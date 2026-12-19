@@ -4,6 +4,7 @@
 
 // Colophon: type, color, build (each tool a card chip, as About's profiles are), and the licenses
 // for the code, writing and photos.
+import { iconName } from "@markurtz/icons";
 import Chip from "../components/Chip.astro";
 import PageHeader from "../components/PageHeader.astro";
 import Prose from "../components/Prose.astro";
@@ -55,7 +56,7 @@ const swatch = (hex: string): string => {
       <ul class="chips chips--cards colo-build" role="list">
         {(rows["build"] ?? []).map(([label, name, icon, url]) => (
           <li>
-            <Chip href={url} pic={icon} sub={label} external>
+            <Chip href={url} pic={icon ? iconName(icon) : undefined} sub={label} external>
               {name}
             </Chip>
           </li>

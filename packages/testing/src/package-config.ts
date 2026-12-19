@@ -18,12 +18,16 @@ import { TAGS } from "./tags.ts";
 /** How long an integration test and its setup may take, in ms. */
 const INTEGRATION_TIMEOUT = 60_000;
 
+/** How long an end-to-end test and its setup may take, in ms: they start servers and browsers. */
+const E2E_TIMEOUT = 300_000;
+
 /** A shared file, by its path from this folder. */
 const shared = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
 /**
  * @param globalSetup The integration project's global setup files, if any, from the project.
- * @param options e2e adds an `e2e` project over its tests/e2e/, for end-to-end tests in Vitest;
+ * @param options e2e adds an `e2e` project over its tests/e2e/, for end-to-end tests in Vitest,
+ *   which reach the real network, so they get the live setup without the fake one;
  *   repoRoot starts every test file in the repo's root, for code that works from there; tests
  *   names the tests' folder, for the joined tests, whose project is that folder itself.
  */
@@ -35,7 +39,8 @@ export const packageConfig = (
     tests = "tests",
   }: { e2e?: boolean; repoRoot?: boolean; tests?: string } = {},
 ): ViteUserConfig => {
-  const setupFiles = [shared("./setup-node.ts"), ...(repoRoot ? [shared("./repo-root.ts")] : [])];
+  const rooted = repoRoot ? [shared("./repo-root.ts")] : [];
+  const setupFiles = [shared("./setup-node.ts"), ...rooted];
   return defineConfig({
     test: {
       globals: true,
@@ -71,7 +76,9 @@ export const packageConfig = (
                   name: "e2e",
                   environment: "node",
                   include: [`${tests}/e2e/**/*.test.ts`],
-                  setupFiles,
+                  setupFiles: [shared("./setup-live.ts"), ...rooted],
+                  testTimeout: E2E_TIMEOUT,
+                  hookTimeout: E2E_TIMEOUT,
                 },
               },
             ]

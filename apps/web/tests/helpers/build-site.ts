@@ -16,6 +16,7 @@ import { BUILD_ROOT, OFFLINE_MEDIA, TARGETS, WEB_DIR, type Target } from "./site
  */
 const BUILD_VARS = new Set([
   "SITE_URL",
+  "WEB_PREVIEW",
   "PUBLIC_CF_ANALYTICS_TOKEN",
   "FETCH_METRICS",
   "BASE_URL",
@@ -62,7 +63,7 @@ export const buildTarget = (
       encoding: "utf8",
       stdio: "pipe",
       maxBuffer: MAX_OUTPUT_BYTES,
-      env: { ...ownEnv(), WEB_BASE_PATH: TARGETS[target], PUBLIC_MEDIA_BASE: OFFLINE_MEDIA },
+      env: { ...ownEnv(), ...TARGETS[target], PUBLIC_MEDIA_BASE: OFFLINE_MEDIA },
     });
   } catch (error) {
     const { stdout = "", stderr = "" } = error as { stdout?: string; stderr?: string };

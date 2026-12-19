@@ -6,7 +6,15 @@
 #USAGE flag "--lock" help="Only rewrite the lockfiles (needs the network)"
 #USAGE flag "--hooks" help="Also install the commit hook"
 #USAGE flag "--settings" help="Only apply .github/settings.toml to GitHub"
+#
+# The root's setup verb sets NODE_SETUP_ONCE to a file it removes when done: the first project to
+# get here installs and leaves the file, and the others skip, so one setup runs pnpm once.
 set -euo pipefail
 if [ "${usage_settings:-false}" = "true" ]; then exit 0; fi
-if [ "${usage_lock:-false}" = "true" ]; then exec pnpm install --lockfile-only --silent; fi
-exec pnpm install --frozen-lockfile --silent
+if [ -n "${NODE_SETUP_ONCE:-}" ] && [ -e "$NODE_SETUP_ONCE" ]; then exit 0; fi
+if [ "${usage_lock:-false}" = "true" ]; then
+	pnpm install --lockfile-only --silent
+else
+	pnpm install --frozen-lockfile --silent
+fi
+if [ -n "${NODE_SETUP_ONCE:-}" ]; then : >"$NODE_SETUP_ONCE"; fi

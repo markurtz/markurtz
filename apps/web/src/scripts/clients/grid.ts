@@ -58,10 +58,11 @@ const tile = (p: Portal, s: Session, photo: Photo, n: number): HTMLElement => {
   a.append(img);
   const pick = $<HTMLButtonElement>(".pick", li) as HTMLButtonElement;
   pick.hidden = p.isShare && !p.canDownload();
-  pick.setAttribute("aria-label", p.t("pick", { n }));
+  pick.setAttribute("aria-label", p.t(film ? "pickFilm" : "pick", { n }));
   const share = $<HTMLButtonElement>("[data-photo-share]", li) as HTMLButtonElement;
   share.hidden = p.isShare;
   share.dataset["photo"] = photo.id;
+  share.setAttribute("aria-label", p.t(film ? "shareFilm" : "sharePhoto"));
   const download = $<HTMLAnchorElement>("[data-photo-dl]", li) as HTMLAnchorElement;
   download.hidden = !p.canDownload();
   if (p.canDownload()) {

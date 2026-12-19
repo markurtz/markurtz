@@ -64,6 +64,17 @@ describe("initToolkit", { tags: ["sanity"] }, () => {
     expect(location.hash).toBe("");
   });
 
+  test("a link with broken escapes after # still marks the page's pieces", () => {
+    const scroll = vi.fn<() => void>();
+    Element.prototype.scrollIntoView = scroll;
+    usedPage();
+    history.replaceState(null, "", "?for=studio/albums/a#%");
+    expect(() => initToolkit()).not.toThrow();
+    expect(marked()).toEqual(["EOS R8", "RF24-240mm"]);
+    expect((scroll.mock.contexts[0] as HTMLElement).id).toBe("cameras");
+    expect(location.hash).toBe("");
+  });
+
   test("Clear takes the marks and the line away and drops the page from the address", () => {
     usedPage();
     history.replaceState(null, "", "?for=lab/projects/b");

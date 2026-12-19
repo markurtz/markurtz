@@ -4,6 +4,8 @@
 // @vitest-environment node
 // The license scan: a runtime dependency passes when its SPDX
 // expression holds with only the allowed licenses true, or when it is a listed exception.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { ALLOWED, filterOf, main, problems, satisfies } from "../../../tasks/node/scan";
@@ -98,8 +100,20 @@ describe("main", { tags: ["regression"] }, () => {
     expect(main({}, () => "")).toBe(0);
   });
 
-  test("the real runtime dependencies pass", { tags: ["on_main"] }, () => {
-    captureConsole();
-    expect(main({})).toBe(0);
+  test("every workspace package's real runtime dependencies pass", { tags: ["on_main"] }, () => {
+    // The root has no runtime dependencies, so each package with some is scanned by name, as
+    // its own scan task does, and each must have had packages to check.
+    const named = execFileSync("git", ["ls-files", "*/package.json"], { encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean)
+      .map((f) => JSON.parse(readFileSync(f, "utf8")) as { name: string; dependencies?: object })
+      .filter((pkg) => Object.keys(pkg.dependencies ?? {}).length > 0)
+      .map((pkg) => pkg.name);
+    expect(named).toEqual(expect.arrayContaining(["@markurtz/web", "@markurtz/api"]));
+    for (const name of named) {
+      const printed = captureConsole();
+      expect({ name, code: main({ usage_filter: name }) }).toEqual({ name, code: 0 });
+      expect(`${name} ${printed.log.at(-1)}`).toMatch(/checked [1-9]\d* runtime packages/);
+    }
   });
 });

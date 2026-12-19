@@ -5,18 +5,17 @@
 // icons.ts drew before the library (tests/helpers/today.json holds a hash of each drawing at each size).
 // @vitest-environment node
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { build } from "../../../src/build.ts";
 import {
   ALIASES,
+  CATEGORIES,
   GLYPH_NAMES,
   ICON_NAMES,
   ICONS,
   glyph,
   icon,
+  iconName,
   iconUse,
   sprite,
   type IconSize,
@@ -47,6 +46,31 @@ describe("the icon set", { tags: ["smoke"] }, () => {
     expect(tags.length).toBeGreaterThan(0);
   });
 
+  test("every name is lowercase words joined by hyphens, safe in a class and an id", () => {
+    for (const name of ICON_NAMES) expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+  });
+
+  test("the list runs by category, as CATEGORIES orders them, then by name", () => {
+    const order = ICONS.map((i) => [CATEGORIES.indexOf(i.category), i.name] as const);
+    expect(order.every(([c]) => c >= 0)).toBe(true);
+    expect(order).toEqual(
+      order.toSorted(([a, x], [b, y]) => a - b || (x < y ? -1 : x > y ? 1 : 0)),
+    );
+  });
+
+  test("a name read from content is checked", () => {
+    expect(iconName("studio")).toBe("studio");
+    expect(() => iconName("no-such-icon")).toThrow("Unknown icon: no-such-icon");
+  });
+
+  test("every line weight draws, thicker as it goes up", () => {
+    const widths = (["hairline", "light", "medium", "bold"] as const).map((w) =>
+      Number(/stroke-width="([\d.]+)"/.exec(glyph("pin", "sm", w))?.[1]),
+    );
+    expect(widths).toEqual(widths.toSorted((a, b) => a - b));
+    expect(new Set(widths).size).toBe(4);
+  });
+
   test("draws every icon exactly as before, at every size", () => {
     const now = Object.fromEntries(
       ICON_NAMES.flatMap((name) =>
@@ -57,8 +81,11 @@ describe("the icon set", { tags: ["smoke"] }, () => {
   });
 
   test("an icon is hidden from screen readers unless it has a label", () => {
-    expect(icon("mail")).toContain('aria-hidden="true"');
-    expect(icon("mail", 'Write "now"')).toContain('role="img" aria-label="Write &#34;now&#34;"');
+    expect(icon("message")).toContain('aria-hidden="true"');
+    expect(icon("message", "   ")).toContain('aria-hidden="true"');
+    expect(icon("message", ' Write "now" <&> ')).toContain(
+      'role="img" aria-label="Write &#34;now&#34; &#60;&#38;&#62;"',
+    );
   });
 
   test("an unknown name throws", () => {
@@ -69,9 +96,10 @@ describe("the icon set", { tags: ["smoke"] }, () => {
     expect(iconUse("studio", "", "/icons.svg")).toBe(
       '<svg class="icon icon-studio" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="/icons.svg#camera"/></svg>',
     );
-    expect(iconUse("mail", 'Write "now"', "/i.svg")).toContain(
+    expect(iconUse("message", 'Write "now"', "/i.svg")).toContain(
       'role="img" aria-label="Write &#34;now&#34;"',
     );
+    expect(iconUse("message", " ", "/i.svg")).toContain('aria-hidden="true"');
     expect(() => iconUse("no-such-icon", "", "/i.svg")).toThrow(/no-such-icon/);
   });
 
@@ -84,18 +112,5 @@ describe("the icon set", { tags: ["smoke"] }, () => {
     const symbols = sprite().match(/<symbol [^>]*>/g) ?? [];
     expect(symbols).toHaveLength(GLYPH_NAMES.length);
     for (const s of symbols) expect(s).toContain('overflow="visible"');
-  });
-
-  test("the build writes an SVG per name, the sprite and the typed names", () => {
-    const out = mkdtempSync(join(tmpdir(), "icons-"));
-    try {
-      const files = build(out);
-      expect(files).toContain("sprite.svg");
-      expect(readdirSync(join(out, "svg"))).toHaveLength(ICON_NAMES.length);
-      const names = readFileSync(join(out, "names.d.ts"), "utf8");
-      for (const name of ICON_NAMES) expect(names).toContain(`"${name}"`);
-    } finally {
-      rmSync(out, { recursive: true, force: true });
-    }
   });
 });

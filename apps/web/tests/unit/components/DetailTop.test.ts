@@ -52,16 +52,16 @@ describe("DetailTop", { tags: ["sanity"] }, () => {
     expect(body.querySelector(".dv-side img")).not.toBeNull();
   });
 
-  test("beside the title, a video plays in place and a thing with no picture shows a pattern", async () => {
+  test("beside the title, a video plays in place and a thing with no picture shows none", async () => {
     const video = await mountSample("DetailTop.astro", { mode: "side", cover: { yt: YT } });
     expect(video.querySelector(".dv-side [data-yt]")).not.toBeNull();
     const none = await mountSample("DetailTop.astro", {
       mode: "side",
-      cover: { grid: "Diagram" },
+      cover: {},
       chips: [],
       share: undefined,
     });
-    expect(none.querySelector(".dv-side .grid-art")?.getAttribute("aria-label")).toBe("Diagram");
+    expect(none.querySelector(".dv-side")?.children).toHaveLength(0);
     expect(none.querySelector(".dv-acts")).toBeNull();
   });
 

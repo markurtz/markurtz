@@ -5,7 +5,8 @@
 import { describe, expect, test, vi } from "vitest";
 import { GALLERY_PATH, iconGallery, iconSprite } from "../../../src/astro/integration";
 import { GET } from "../../../src/astro/sprite";
-import { sprite, SPRITE_FILE } from "../../../src/index";
+import { SPRITE_FILE } from "../../../src/astro/sprite-file";
+import { sprite } from "../../../src/index";
 
 type Setup = (options: { command: string; injectRoute: (route: unknown) => void }) => void;
 const setup = iconGallery().hooks["astro:config:setup"] as unknown as Setup;
@@ -43,6 +44,9 @@ describe("iconSprite", { tags: ["sanity"] }, () => {
   test("the route answers with the sprite as SVG", async () => {
     const res = await (GET as unknown as () => Response)();
     expect(res.headers.get("content-type")).toBe("image/svg+xml; charset=utf-8");
+    // Its name changes with its content, so a copy is good for good (in dev; the site's own headers
+    // file says so for the built file).
+    expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
     expect(await res.text()).toBe(sprite());
   });
 });

@@ -56,7 +56,7 @@ fi
 if is "$INT" && ! is "${usage_smoke:-false}"; then
 	lychee=(lychee --config .config/lychee.toml --no-progress)
 	if is "${usage_weekly:-false}"; then lychee+=(--cache); else lychee+=(--offline); fi
-	select_files '\.md$'
+	select_files '\.mdx?$'
 	if [ -n "${FILES[*]:-}" ]; then step links "${lychee[@]}" "${FILES[@]}"; fi
 fi
 exit "$STATUS"

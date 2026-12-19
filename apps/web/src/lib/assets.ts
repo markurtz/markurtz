@@ -9,7 +9,7 @@
  */
 
 import type { ImageMetadata } from "astro";
-import mark from "../assets/mark/mark.svg";
+import mark from "@markurtz/icons/mark.svg";
 
 /** An imported image module. */
 type ImageModule = { readonly default: ImageMetadata };

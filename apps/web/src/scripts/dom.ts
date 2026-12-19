@@ -34,6 +34,20 @@ export const closest = <T extends Element = HTMLElement>(
 export const ownClick = (event: MouseEvent): boolean =>
   event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
+/**
+ * The element the address's `#` names, if any. A mistyped link can carry broken escapes, such as a
+ * lone `%`, which name nothing rather than stopping the page's scripts.
+ */
+export const hashTarget = (): HTMLElement | null => {
+  try {
+    return location.hash
+      ? document.getElementById(decodeURIComponent(location.hash.slice(1)))
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 /** Escapes text for HTML. */
 export const esc = (text: string): string =>
   text.replace(

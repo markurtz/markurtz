@@ -4,6 +4,7 @@
 // "Links you've made": each share with a few of its photos, Copy link, and a Delete that asks once.
 import { describe, expect, test } from "vitest";
 import {
+  BASE,
   fakeWorker,
   flush,
   openPortal,
@@ -143,13 +144,49 @@ describe("links you've made", { tags: ["sanity"] }, () => {
     await press();
     await press();
     expect(toast()).toBe("Something went wrong. Try again in a moment.");
-    worker.fail(429);
+    worker.fail(429, 60);
     await press();
-    expect(toast()).toBe("That's a lot of links at once. Try again in an hour.");
+    expect(toast()).toBe("That's a lot at once. Try again in a minute.");
     expect(document.querySelectorAll("[data-link-id]")).toHaveLength(2);
     worker.fail(500);
     q("[data-open-links]").click();
     await flush();
     expect(toast()).toBe("Something went wrong. Try again in a moment.");
+    worker.fail(429, 60);
+    q("[data-open-links]").click();
+    await flush();
+    expect(toast()).toBe("That's a lot at once. Try again in a minute.");
+    worker.garble();
+    q("[data-open-links]").click();
+    await flush();
+    expect(toast()).toBe("Something went wrong. Try again in a moment.");
+  });
+
+  test("a share made before any list came back counts by asking for the list", async () => {
+    const worker = fakeWorker();
+    const answer = worker.fetch.getMockImplementation();
+    let firstList = true;
+    worker.fetch.mockImplementation(async (url, init) => {
+      if (url === `${BASE}shares` && init?.method === undefined && firstList) {
+        firstList = false;
+        return new Response("busy", { status: 503 });
+      }
+      return (answer as NonNullable<typeof answer>)(url, init);
+    });
+    await openPortal(worker);
+    q("[data-share-view]").click();
+    await pressCopyLink();
+    await flush();
+    expect(q("[data-open-links]").textContent).toBe("Links you've made · 1");
+  });
+
+  test("a delete recounts from the list it has, without asking for the list again", async () => {
+    const { worker } = await withShares();
+    const lists = () => worker.seen.filter((r) => r === `GET ${BASE}shares`).length;
+    const before = lists();
+    await press();
+    await press();
+    expect(lists()).toBe(before);
+    expect(q("[data-open-links]").textContent).toBe("Links you've made · 1");
   });
 });

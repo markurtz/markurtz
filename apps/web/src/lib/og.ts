@@ -79,7 +79,7 @@ export const ogSource = (key: string): { readonly file: string } | { readonly ur
 /**
  * How a build treats the media host. Only the deploy build
  * reads real files from it to crop their previews, and it fails on any that's missing. Every other
- * build (pull requests, /dev/, local and test builds) never calls the host: its previews of real
+ * build (pull requests, local and test builds) never calls the host: its previews of real
  * photos show the placeholder, so it stays fast and offline. Pages point at the real photos either
  * way.
  */

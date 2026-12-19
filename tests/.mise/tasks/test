@@ -39,6 +39,8 @@ if [ "$E2E" = "true" ]; then
 	if [ -n "$GREP" ]; then playwright+=(--grep "$GREP"); fi
 	if [ -n "$INVERT" ]; then playwright+=(--grep-invert "$INVERT"); fi
 	for project in "${projects[@]}"; do playwright+=("--project=$project"); done
+	# As the site's own: only the specs that changed, or that import a file that did.
+	if is "${usage_changed:-false}"; then playwright+=(--only-changed); fi
 	step "e2e ($LEVEL: ${browsers[*]})" pnpm exec "${playwright[@]}"
 fi
 exit "$STATUS"

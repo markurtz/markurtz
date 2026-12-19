@@ -18,7 +18,6 @@ import {
   sectionName,
   stLine,
   stPlace,
-  subName,
   talkWhen,
   venueOf,
   projectSmall,
@@ -70,8 +69,8 @@ describe("cap, talkKind and startYear", { tags: ["sanity"] }, () => {
 });
 
 describe("names and dates", { tags: ["sanity"] }, () => {
-  test("sections, project parts and event links have their words", () => {
-    expect([sectionName("studio"), subName("builds")]).toEqual(["Studio", "Builds"]);
+  test("sections and event links have their words", () => {
+    expect(sectionName("studio")).toBe("Studio");
     expect([eventLabel({}), eventLabel({ eventKind: "episode" })]).toEqual([
       "Event page",
       "Episode page",

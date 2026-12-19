@@ -28,6 +28,9 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 const readJson = (file: string): Record<string, Json> =>
   JSON.parse(readFileSync(file, "utf8")) as Record<string, Json>;
 
+/** The repo this script is in, whose oxfmt and config format the file wherever it is run from. */
+const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
+
 /** Formats JSON with the repo's formatter, so the file matches what `mise run format` keeps. */
 export const formatted = (json: string): string => {
   const dir = mkdtempSync(join(tmpdir(), "devcontainer-"));
@@ -36,10 +39,8 @@ export const formatted = (json: string): string => {
     writeFileSync(file, json);
     const run = spawnSync(
       "pnpm",
-      ["exec", "oxfmt", "-c", ".config/oxfmtrc.json", "--write", file],
-      {
-        encoding: "utf8",
-      },
+      ["exec", "oxfmt", "-c", join(REPO, ".config/oxfmtrc.json"), "--write", file],
+      { cwd: REPO, encoding: "utf8" },
     );
     if (run.status !== 0) throw new Error(`oxfmt failed: ${run.error?.message ?? run.stderr}`);
     return readFileSync(file, "utf8");

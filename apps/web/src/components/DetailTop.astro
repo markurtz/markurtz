@@ -10,7 +10,6 @@
 //   a phone the cover comes first.
 // - `plain` (a photo's own page): no cover, the photo itself follows.
 import DetailChips from "./DetailChips.astro";
-import GridArt from "./GridArt.astro";
 import ArtPic from "./ArtPic.astro";
 import Held from "./Held.astro";
 import Img from "./Img.astro";
@@ -38,8 +37,6 @@ interface Props {
         readonly art?: string | undefined;
         /** A card drawing that stands in for a photo not posted yet (side only). */
         readonly pic?: string | undefined;
-        /** Words for the stand-in pattern of a project with no picture yet (side only). */
-        readonly grid?: string | undefined;
       }
     | undefined;
   chips: readonly DetailChip[];
@@ -142,15 +139,15 @@ const still = artImage("heroes", artKey);
                 priority
               />
             </a>
-          ) : cover.img ? (
-            <Img
-              key={cover.img}
-              alt={cover.alt ?? title}
-              sizes="(min-width: 960px) 520px, 100vw"
-              priority
-            />
           ) : (
-            <GridArt label={cover.grid ?? ""} cells={20} large />
+            cover.img && (
+              <Img
+                key={cover.img}
+                alt={cover.alt ?? title}
+                sizes="(min-width: 960px) 520px, 100vw"
+                priority
+              />
+            )
           )}
         </figure>
       )}

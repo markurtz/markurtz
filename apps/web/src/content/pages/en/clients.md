@@ -24,6 +24,7 @@ strings:
   downloadPhoto: Download this photo
   downloadFilm: Download this film
   sharePhoto: Share this photo
+  shareFilm: Share this film
   linksMade: Links you've made · {n}
   search: Search photos
   filter: Filter
@@ -51,6 +52,7 @@ strings:
   alt: Photo {n} of {title}
   altFilm: Film {n} of {title}
   pick: Select photo {n}
+  pickFilm: Select film {n}
   selected: "{n} selected"
   shareSelected: Share
   select: Select
@@ -76,6 +78,8 @@ strings:
   ledeRetry: Check your connection, then try again. Your link is still good.
   retry: Try again
   tooMany: That's a lot of links at once. Try again in an hour.
+  tooFast: That's a lot at once. Try again in a minute.
+  tooManyToday: That's a lot of links for one day. Try again tomorrow.
   stored: Saved on this browser. Forget it from Studio.
   headingLinks: Links you've made
   ledeLinks: Anyone with one of these links can see what it covers. Delete one and it stops working within a minute. The others keep working.
@@ -90,5 +94,4 @@ strings:
   deleteSure: Delete for good?
   deleted: Deleted. Anyone opening that link now sees the link-expired page.
   forget: Forget on this browser
-  forgotten: Forgotten on this browser. The link itself still works.
 ---

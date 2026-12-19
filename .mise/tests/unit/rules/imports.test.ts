@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Which folders may use which: what ships (src/, apps/, packages/) never imports a tool, a package
-// never imports an app or the site, and a tool imports only packages. Tests may reach further.
+// Which folders may use which: what ships (apps/, packages/) never imports a tool, a package never
+// imports an app, and a tool imports only packages, never the site. Tests may reach further.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -29,7 +29,6 @@ const SOURCES = execFileSync(
     "--cached",
     "--others",
     "--exclude-standard",
-    "src",
     "apps/*/src",
     "packages/*/src",
     "tools/*/src",
@@ -37,11 +36,10 @@ const SOURCES = execFileSync(
   { encoding: "utf8" },
 )
   .split("\n")
-  .filter((f) => /\.([cm]?[jt]s|astro)$/.test(f));
+  .filter((f) => /\.([cm]?[jt]sx?|astro)$/.test(f));
 
 /** The areas a folder's code may import from, besides its own. */
 const MAY_USE: Readonly<Record<string, readonly string[]>> = {
-  src: ["src", "packages"],
   apps: ["packages"],
   packages: ["packages"],
   tools: ["packages"],
@@ -54,9 +52,8 @@ const target = (file: string, spec: string): string | undefined => {
   return PACKAGES.get(name);
 };
 
-/** A source's own folder: `apps/api`, or `src`. */
-const homeOf = (file: string): string =>
-  file.startsWith("src/") ? "src" : file.split("/").slice(0, 2).join("/");
+/** A source's own folder: `apps/api`. */
+const homeOf = (file: string): string => file.split("/").slice(0, 2).join("/");
 
 /** The imports in a file that its folder may not make. */
 const badImports = (file: string, text: string): string[] =>
@@ -70,12 +67,12 @@ const badImports = (file: string, text: string): string[] =>
 
 describe("imports between folders", { tags: ["sanity"] }, () => {
   test("the rule catches a tool in shipped code, and a tool that reaches into the site", () => {
-    expect(badImports("src/lib/a.ts", 'import x from "@markurtz/media";')).toEqual([
+    expect(badImports("apps/web/src/lib/a.ts", 'import x from "@markurtz/media";')).toEqual([
       "@markurtz/media",
     ]);
-    expect(badImports("tools/media/src/a.ts", 'import x from "../../../src/lib/b.ts";')).toEqual([
-      "../../../src/lib/b.ts",
-    ]);
+    expect(
+      badImports("tools/media/src/page/a.tsx", 'import x from "../../../../apps/web/src/b.svg";'),
+    ).toEqual(["../../../../apps/web/src/b.svg"]);
     expect(
       badImports("apps/api/src/a.ts", 'import x from "@markurtz/media-contract/token";'),
     ).toEqual([]);

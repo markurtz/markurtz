@@ -38,10 +38,10 @@ Every command is a mise task. Nine verbs cover everything, in three groups:
 | Workspace | `mise run setup`  | Installs the tools and the packages, and never touches the commit hook. `--hooks` also installs the hook; `--lock` only rewrites `mise.lock` and `pnpm-lock.yaml`; `--settings` only applies `.github/settings.toml` to GitHub                                                                                                                                                                            |
 | Workspace | `mise run format` | Rewrites files into their format, and writes the generated files: the brand tokens in `packages/tokens/src/` from its `tokens.json`, the README's site blocks and `apps/web/src/content/README.md` from `apps/web/src/content/`, the file tables in `.config/README.md` and `.github/WORKFLOWS.md`, and the VS Code settings in `.devcontainer/devcontainer.json` from `.vscode/`. `--check` only reports |
 | Workspace | `mise run clean`  | Removes build output and tool caches; `--all` also removes `node_modules`. Never a tracked file or `.env`                                                                                                                                                                                                                                                                                                 |
-| Verify    | `mise run lint`   | Static checks, the site's type check included                                                                                                                                                                                                                                                                                                                                                             |
+| Verify    | `mise run lint`   | Static checks, with the type check of every TypeScript project and the repo's scripts and tests                                                                                                                                                                                                                                                                                                           |
 | Verify    | `mise run test`   | Tests by type and level: every type at sanity by default (see [Testing](#testing))                                                                                                                                                                                                                                                                                                                        |
 | Verify    | `mise run scan`   | Secret, tool, dependency, workflow and license scans; `--sarif-dir <dir>` writes SARIF reports. `--settings` only lists what differs between GitHub and `.github/settings.toml`, and whether Renovate is installed                                                                                                                                                                                        |
-| Build     | `mise run build`  | Builds the site into `apps/web/dist/` for `/`; `--target dev` builds for `/dev/` and `--target pr-<n>` for `/pr-<n>/`                                                                                                                                                                                                                                                                                     |
+| Build     | `mise run build`  | Builds the site into `apps/web/dist/` and bundles the client Worker; `--target dev` builds them as `dev.markurtz.com` runs them: the site a preview kept out of search (`WEB_PREVIEW=1` alone does that), the Worker its dev environment                                                                                                                                                                  |
 | Build     | `mise run serve`  | Runs the site's dev server with live reload; `--block api` runs the client Worker, and `--block web --block api` both side by side                                                                                                                                                                                                                                                                        |
 | Build     | `mise run check`  | The quick check: `format --check`, `lint` and `test --unit --smoke`. The commit hook runs `check --changed`                                                                                                                                                                                                                                                                                               |
 
@@ -98,7 +98,7 @@ mise loads a local `.env` (ignored by git) if you keep one. The media tools and 
 | `GH_TOKEN`                                                                   | Lets zizmor run its online audits (read-only is enough).                                                                                                                                                                                           |
 | `SITE_URL`                                                                   | The site's public address with a trailing slash, for canonical links, feeds, previews and the sitemap.                                                                                                                                             |
 | `PUBLIC_MEDIA_BASE`                                                          | Where photos and films are served from, with a trailing slash. Unset, every build loads them from `https://media.markurtz.com/` (`siteConfig.media`), so local and test builds show the real photos.                                               |
-| `PUBLIC_CF_ANALYTICS_TOKEN`                                                  | The Cloudflare Web Analytics token. The beacon loads only in a production build for the site root, never in `serve`, `/dev/` or a pull request's preview.                                                                                          |
+| `PUBLIC_CF_ANALYTICS_TOKEN`                                                  | The Cloudflare Web Analytics token. The beacon loads only in the release's production build, never in `serve` or a preview such as `dev.markurtz.com`.                                                                                             |
 | `FETCH_METRICS`                                                              | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `apps/web/src/site.config.ts` are used. CI's firewall blocks Scholar, so the deploy keeps the stored citation count. |
 | `GITHUB_TOKEN`                                                               | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit.                                                                                                                                                                                     |
 | `MEDIA_DRIVER`, `R2_*`                                                       | Where a sync uploads, client galleries included: see [Photos and films](#photos-and-films).                                                                                                                                                        |
@@ -110,7 +110,7 @@ mise loads a local `.env` (ignored by git) if you keep one. The media tools and 
 
 ## Infrastructure
 
-Every Cloudflare resource the site uses is defined in `infra/` and changed with [OpenTofu](https://opentofu.org/). OpenTofu owns the lasting resources: zones, DNS records, redirect rules, buckets, KV namespaces, Worker domains and routes. Worker code and the site's files are deployed with wrangler, so a deploy never touches DNS and a DNS change never redeploys the site. The state is one file in the private R2 bucket `markurtz-tofu-state`.
+Every Cloudflare resource the site uses is defined in `infra/` and changed with [OpenTofu](https://opentofu.org/). OpenTofu owns the lasting resources: zones, DNS records, redirect rules, each zone's TLS and HSTS settings, buckets (with their `r2.dev` addresses off), KV namespaces, Worker domains and routes. Worker code and the site's files are deployed with wrangler, so a deploy never touches DNS and a DNS change never redeploys the site. The state is one file in the private R2 bucket `markurtz-tofu-state`.
 
 | What OpenTofu owns        | Which                                                                                              |
 | :------------------------ | :------------------------------------------------------------------------------------------------- |
@@ -292,7 +292,7 @@ Every photo in the folder goes unless the run or the folder's settings give a ru
 | Job                     | What it does                                                                                                                                                                                         |
 | :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sync to a gallery       | Sizes every new photo or film (grid, viewer and the 600×315 share crop; a film also gets its copies), uploads them with the originals, zips the gallery for "Download all" and writes `gallery.json` |
-| Make a client link      | A new client link: it can download originals and the zip or not, end after some days, and carry a note saying what it is for                                                                        |
+| Make a client link      | A new client link: it can download originals and the zip or not, end after some days, and carry a note saying what it is for                                                                         |
 | List client links       | Every client link, live or not, and the shares each has made                                                                                                                                         |
 | Revoke a link           | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                                                               |
 | Remove a gallery        | Deletes its files and revokes its links                                                                                                                                                              |
@@ -308,7 +308,7 @@ Before a release, `MEDIA_E2E=1 mise run test --block media --e2e` sends a sample
 
 ### Limits
 
-Workers KV's free plan allows 1,000 writes a day across the whole account, counted to midnight UTC. Making or deleting a share is one write each, and so is minting or revoking a link. One client link can make or delete about 30 shares an hour; after that the page says to try again later. If the day's writes run out, galleries still open, but no link can be made, deleted or revoked until midnight UTC. The namespaces are in `infra/clients.tf`.
+Workers KV's free plan allows 1,000 writes and 1,000 listings a day across the whole account, counted to midnight UTC. Making or deleting a share is one write each, and so is minting or revoking a link. One client link can make about 30 shares an hour and 100 a day, and list, make or delete at most 10 a minute; after that the page says when to try again. A deleted share's record stays a day, so the day's count includes it. If the day's writes run out, galleries still open, but no link can be made, deleted or revoked until midnight UTC. The namespaces are in `infra/clients.tf`.
 
 ### Rotate the signing secret
 
@@ -320,7 +320,7 @@ Cloudflare Workers serves the site: the newest release at `markurtz.com` and mai
 
 ### DNS records
 
-Every record in the three zones is in `infra/zones.tf`, and OpenTofu changes them; don't edit them in the dashboard. The custom domains add their own records for `markurtz.com` and `dev.markurtz.com`, and R2 adds `media` when the bucket's custom domain is connected. `www` is a proxied placeholder, so its redirect rule answers.
+Every record in the three zones is in `infra/zones.tf`, and OpenTofu changes them; don't edit them in the dashboard. The custom domains add their own records for `markurtz.com` and `dev.markurtz.com`, and R2 adds `media` when the bucket's custom domain is connected. `www` is a proxied placeholder, so its redirect rule answers. None of the three domains sends mail, so each has a null SPF record (`v=spf1 -all`) and DMARC `p=reject`: nobody can send mail as them. Each zone uses Full (strict) TLS, sends HTTP on to HTTPS, refuses TLS older than 1.2 and sends HSTS for a year (`infra/security.tf`).
 
 ### Moving the domain from GitHub Pages
 
@@ -341,13 +341,13 @@ To go back, put the records and `deploy.yml`'s Pages jobs back from the history 
 3. Add a repository **variable** named `CF_ANALYTICS_TOKEN` with the token. It ships in every page, so it isn't a secret.
 4. Set data retention to the shortest it offers.
 
-The deploy passes the token to the build, and only the build for the site root uses it, so `/dev/`, pull request builds and `serve` never count. Without the variable, no beacon loads.
+The deploy passes the token to the build, and only the release's build uses it, so `dev.markurtz.com`, pull request builds and `serve` never count. Without the variable, no beacon loads.
 
 ## Quality Checks
 
-- **Formatting:** [rumdl](https://rumdl.dev) for Markdown, [yamlfmt](https://github.com/google/yamlfmt) for YAML, [tombi](https://tombi-toml.github.io/tombi/) for TOML, [shfmt](https://github.com/mvdan/sh) for shell and [oxfmt](https://oxc.rs/docs/guide/usage/formatter) for JSON, JavaScript, TypeScript, CSS and Astro. `format --check` also fails when a generated file (see [Verbs](#verbs)) is out of date.
+- **Formatting:** [rumdl](https://rumdl.dev) for Markdown, [yamlfmt](https://github.com/google/yamlfmt) for YAML, [tombi](https://tombi-toml.github.io/tombi/) for TOML, [shfmt](https://github.com/mvdan/sh) for shell and [oxfmt](https://oxc.rs/docs/guide/usage/formatter) for JSON, JavaScript, TypeScript, CSS, Astro and HTML. `format --check` also fails when a generated file (see [Verbs](#verbs)) is out of date.
 - **Linting:** rumdl, [yamllint](https://yamllint.readthedocs.io/), tombi, [ShellCheck](https://www.shellcheck.net/), [typos](https://github.com/crate-ci/typos), [jactionlint](https://github.com/jdx/jactionlint), [reuse](https://reuse.software) for licensing, [lychee](https://lychee.cli.rs) for local links, [oxlint](https://oxc.rs/docs/guide/usage/linter) and `astro check`. Besides the tools, `lint` checks:
-  - the tool lockfile: every tool and platform has an entry in `.mise/mise.lock`, and there is no `actions.lock` (the workflows pin actions by SHA);
+  - the tool lockfile: every tool and platform has an entry in the root `mise.lock`, and there is no `actions.lock` (the workflows pin actions by SHA);
   - the shape of `.github/settings.toml` (`tasks/repo/lib/settings.ts`);
   - the CHANGELOG: `## [Unreleased]` first, then each release newest first;
   - the folder READMEs' file tables: no row may still say `TODO`;
@@ -357,7 +357,7 @@ The deploy passes the token to the build, and only the build for the site root u
 
 ## Testing
 
-`mise run test` takes types (`--unit`, `--int`, `--e2e`; none runs all three) and a level (`--smoke`, `--sanity` by default, `--regression`, `--nightly`, `--weekly`), plus `--changed` and `--cov`. The commit hook runs smoke; pull requests run sanity, `main` regression, the nightly run nightly and Sunday's run weekly. Every browser run is offline. [tests/README.md](tests/README.md) is the testing guide: the tiers, the intent and cadence tags, coverage, the shared setup and the template for a new test.
+`mise run test` takes types (`--unit`, `--int`, `--e2e`; none runs all three) and a level (`--smoke`, `--sanity` by default, `--regression`, `--nightly`, `--weekly`), plus `--changed` and `--cov`. The commit hook runs smoke; pull requests run sanity, `main` regression, the nightly run nightly and Sunday's run weekly. Browser runs answer the media host with fixtures, except tests tagged `@live`, which load the real one, and the live checks of `dev.markurtz.com` and the domains. [tests/README.md](tests/README.md) is the testing guide: the tiers, the intent and cadence tags, coverage, the shared setup and the template for a new test.
 
 The workflows have tests of their own, from contract rules to running them in act with Docker: see [Testing workflows](tests/README.md#testing-workflows) and [Dry runs](.github/WORKFLOWS.md#dry-runs).
 
@@ -376,7 +376,7 @@ The workflows have tests of their own, from contract rules to running them in ac
 
 ## Releasing
 
-`release.yml` keeps one pull request, `release: vX.Y.Z`, current with every push to `main`: `.github/scripts/release.mjs` works out the version from the Conventional Commit titles since the last tag, moves `[Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` and sets `package.json`'s version. Merging it tags the merge commit, creates the GitHub release from that CHANGELOG section and deploys the site: the newest release at `/` and `main` at `/dev/`. Each pull request's build is a downloadable artifact on its run.
+`release.yml` keeps one pull request, `release: vX.Y.Z`, current with every push to `main`: `.github/scripts/release.mjs` works out the version from the Conventional Commit titles since the last tag, moves `[Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` and sets `package.json`'s version. Merging it tags the merge commit, creates the GitHub release from that CHANGELOG section and deploys the release to `markurtz.com`. Each pull request's build is a downloadable artifact on its run.
 
 A pull request's title becomes its squash commit's subject, so it is a Conventional Commit with an optional known scope (`repo`, `node`, `web`, `deps`, `ci`, `docs` or `release`), such as `feat(web): add the talks page`. The pull request template has only headings and boxes, with no comments, so nothing but what you write reaches the commit.
 
@@ -384,14 +384,14 @@ Running the workflow by hand with `version` (such as `1.0.0` or `0.3.0-rc.1`) fo
 
 ## How publishing works
 
-A merge to `main` doesn't change the live site. It updates the preview at `/dev/`, and the live site changes only when a release is merged:
+A merge to `main` doesn't change the live site. It updates the preview at `dev.markurtz.com`, and the live site changes only when a release is merged:
 
 1. A pull request runs CI. Its build is a downloadable artifact on the run.
-2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which rebuilds `/dev/` from `main`. The same push makes `release.yml` open or update the `release: vX.Y.Z` pull request.
+2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which deploys `main` to `dev.markurtz.com`. The same push makes `release.yml` open or update the `release: vX.Y.Z` pull request.
 3. Its checks wait for you: GitHub doesn't run workflows on a pull request a workflow opened until someone approves them. Open the `release: vX.Y.Z` pull request, choose **Approve workflows to run**, and wait for `CI result` and `Title and template`. Do this again after each push to `main` updates it.
-4. Merging the release pull request tags the release, creates the GitHub release and deploys again. The root, markurtz.com, is built from the newest `v*` tag; pre-release tags (`-rc`, `-alpha`, `-beta`) never go to the root.
+4. Merging the release pull request tags the release, creates the GitHub release and deploys that release to markurtz.com, once. Pre-release tags (`-rc`, `-alpha`, `-beta`) never go to markurtz.com.
 
-So a change, even a typo fix, reaches markurtz.com with two merges: its own, then the release pull request's. Check it on `/dev/` in between. Before the first release, the root holds `main`'s build. Every Sunday `periodic.yml` redeploys both, so the GitHub numbers refresh without a release.
+So a change, even a typo fix, reaches markurtz.com with two merges: its own, then the release pull request's. Check it on `dev.markurtz.com` in between. Every Sunday `periodic.yml` redeploys both, so the GitHub numbers refresh without a release.
 
 ## Rolling back a release
 
@@ -412,7 +412,7 @@ Once, for the first release (0.1.0), in this order:
 - [ ] **Variables:** `SITE_URL`, `MEDIA_BASE` and `CF_ANALYTICS_TOKEN` set ([.github/SECRETS.md](.github/SECRETS.md)).
 - [ ] **Media:** the bucket set up and `https://media.markurtz.com/` answering ([Set up the bucket](#set-up-the-bucket-once)); every recorded file in `apps/web/src/content/media/` uploaded.
 - [ ] **Checks:** `mise run check` passes, the lockfiles are committed, and `mise run test --e2e --nightly` passes on your machine (Firefox and WebKit as well as Chromium).
-- [ ] **Held facts:** `node .github/scripts/release.mjs held` prints nothing.
+- [ ] **Held facts:** `node .github/scripts/release.mjs held` prints `No held facts remain.`
 - [ ] **Domain:** the steps in [Moving the domain from GitHub Pages](#moving-the-domain-from-github-pages).
 - [ ] **Release:** merge the `release: v0.1.0` pull request, and wait for the deploy.
 - [ ] **Live checks** on `https://markurtz.com/`: the home page, a photo page, a feed, `sitemap.xml`, `robots.txt` and `/.well-known/security.txt`; `www.markurtz.com` and `/dev/` redirect; the certificate is valid; a visit shows up in Web Analytics.

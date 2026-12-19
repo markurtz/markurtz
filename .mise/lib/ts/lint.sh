@@ -13,8 +13,9 @@ select_files '\.([cm]?[jt]sx?|astro)$'
 if [ -n "${FILES[*]:-}" ]; then
 	# The linter runs at the root, so it gets full paths.
 	mise run --quiet //:node:lint -- "${FILES[@]/#/$PWD/}" || STATUS=1
-elif [ "$CHANGED" = "true" ] || [ "$OUTSIDE" = "true" ]; then
-	# Nothing changed here, or the paths are all elsewhere: no types to check.
+elif [ "$OUTSIDE" = "true" ] || { [ "$CHANGED" = "true" ] && ! any_changed; }; then
+	# The paths are all elsewhere, or nothing here changed: no types to check. A deleted script or
+	# a changed tsconfig.json, package.json or content file still checks them.
 	exit 0
 fi
 if [ -f astro.config.mjs ]; then

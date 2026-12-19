@@ -2,21 +2,15 @@
   "name": "@markurtz/icons",
   "version": "0.0.0",
   "private": true,
-  "description": "The site's drawn icons: one source file per glyph, one renderer, SVG files, a sprite and typed names.",
+  "description": "The site's drawn icons: one source file per glyph, one renderer, inline SVG, a sprite and typed names.",
   "license": "Apache-2.0",
-  "files": [
-    "src",
-    "dist"
-  ],
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
     "./Icon.astro": "./src/astro/Icon.astro",
-    "./integration": "./src/astro/integration.ts"
-  },
-  "scripts": {
-    "build": "node src/build.ts",
-    "test": "vitest run"
+    "./integration": "./src/astro/integration.ts",
+    "./sprite-file": "./src/astro/sprite-file.ts",
+    "./mark.svg": "./src/mark/mark.svg"
   },
   "devDependencies": {
     "@markurtz/testing": "workspace:*",
@@ -26,5 +20,10 @@
   },
   "peerDependencies": {
     "astro": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "astro": {
+      "optional": true
+    }
   }
 }

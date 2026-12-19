@@ -4,6 +4,7 @@
 
 // A button-styled link, with an icon before or after its words; a link to another site carries the
 // external mark.
+import type { IconName } from "@markurtz/icons";
 import Ext from "./Ext.astro";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
@@ -13,9 +14,9 @@ interface Props {
   label: string;
   kind?: string;
   /** An icon before the words. */
-  lead?: string;
+  lead?: IconName;
   /** An icon after the words. */
-  icon?: string;
+  icon?: IconName;
 }
 
 const { href, label, kind = "", lead, icon } = Astro.props;

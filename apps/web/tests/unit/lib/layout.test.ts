@@ -15,7 +15,7 @@ const layoutWith = async (vars: Record<string, string | undefined>): Promise<Lay
   withEnv({
     PUBLIC_MEDIA_BASE: undefined,
     PUBLIC_CF_ANALYTICS_TOKEN: undefined,
-    WEB_BASE_PATH: undefined,
+    WEB_PREVIEW: undefined,
     ...vars,
   });
   vi.resetModules();
@@ -82,6 +82,10 @@ describe("csp by kind", { tags: ["sanity"] }, () => {
     expect(l.counted("private")).toBe(false);
     expect(l.csp("public")).toContain("cloudflareinsights.com");
     expect(l.csp("private")).not.toContain("cloudflareinsights.com");
+    // The page a dead link opens keeps the search but loads no beacon.
+    expect(l.counted("quiet")).toBe(false);
+    expect(l.csp("quiet")).not.toContain("cloudflareinsights.com");
+    expect(l.csp("quiet")).toContain("'wasm-unsafe-eval'");
   });
 });
 
@@ -96,6 +100,7 @@ describe("cspKindOf", { tags: ["sanity"] }, () => {
     ["studio/clients/gallery/", "private"],
     ["s/", "private"],
     ["s/token/", "private"],
+    ["link-expired/", "quiet"],
   ] as const)("%o is %s", async (path, kind) => {
     const l = await layoutWith({});
     expect(l.cspKindOf(path)).toBe(kind);
@@ -103,14 +108,8 @@ describe("cspKindOf", { tags: ["sanity"] }, () => {
 
   test("every private folder is a whole folder, and the portal is among them", async () => {
     const l = await layoutWith({});
-    for (const path of l.PRIVATE_PATHS) expect(path).toMatch(/^[a-z][a-z/]*\/$/);
-  });
-});
-
-describe("mediaUrl", { tags: ["sanity"] }, () => {
-  test("joins the media address and the file", async () => {
-    const l = await layoutWith({ PUBLIC_MEDIA_BASE: "https://m.example.test" });
-    expect(l.mediaUrl("a/video-1.mp4")).toBe("https://m.example.test/a/video-1.mp4");
+    for (const path of [...l.PRIVATE_PATHS, ...l.QUIET_PATHS])
+      expect(path).toMatch(/^[a-z][a-z/-]*\/$/);
   });
 });
 

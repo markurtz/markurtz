@@ -4,7 +4,16 @@
 // The scripts' small DOM helpers, and copying: the Clipboard API, a
 // failed copy said as such, and a button's label put back.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { $, $$, closest, copyText, esc, everyPage, reducedMotion } from "../../../src/scripts/dom";
+import {
+  $,
+  $$,
+  closest,
+  copyText,
+  esc,
+  everyPage,
+  hashTarget,
+  reducedMotion,
+} from "../../../src/scripts/dom";
 
 const clipboard = (writeText: (text: string) => Promise<void>): void => {
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -38,6 +47,20 @@ describe("everyPage", { tags: ["sanity"] }, () => {
     expect(init).toHaveBeenCalledOnce();
     document.dispatchEvent(new Event("astro:after-swap"));
     expect(init).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("hashTarget", { tags: ["sanity"] }, () => {
+  test.each([
+    ["", null],
+    ["#caf%C3%A9", "café"],
+    ["#nothing-here", null],
+    ["#%", null],
+    ["#%E0%A4%A", null],
+  ])("the address's %j names %j", (hash, id) => {
+    document.body.innerHTML = `<p id="café"></p>`;
+    history.replaceState(null, "", `/${hash}`);
+    expect(hashTarget()?.id ?? null).toBe(id);
   });
 });
 

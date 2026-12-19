@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Install the Cloudflare provider for infra/ (--lock: rewrite infra/.terraform.lock.hcl)"
+#MISE description="Install the workspace's packages and the Cloudflare provider for infra/ (--lock: rewrite pnpm-lock.yaml and infra/.terraform.lock.hcl)"
 #USAGE flag "--lock" help="Only rewrite the lockfiles (needs the network)"
 #USAGE flag "--hooks" help="Also install the commit hook"
 #USAGE flag "--settings" help="Only apply .github/settings.toml to GitHub"
@@ -12,8 +12,11 @@ set -euo pipefail
 # shellcheck source=infra/.mise/lib/tofu.sh
 source .mise/lib/tofu.sh
 if [ "${usage_settings:-false}" = "true" ]; then exit 0; fi
+# infra's own tests and checks run on the shared workspace's packages, like every project's.
 if [ "${usage_lock:-false}" = "true" ]; then
+	mise run --quiet //:node:setup --lock
 	exec tofu -chdir="$INFRA_DIR" providers lock \
 		-platform=linux_amd64 -platform=linux_arm64 -platform=darwin_arm64
 fi
+mise run --quiet //:node:setup
 tofu_offline_init

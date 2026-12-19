@@ -9,14 +9,15 @@ opentofu = "1.13.11"
 tflint = "0.66.0"
 trivy = "0.77.0"
 
+# The shared step, then OpenTofu's own. Both run, and either failing fails the task.
 [tasks.format]
 extends = "ts:format"
-run = ['bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/format.sh"', "bash .mise/lib/format.sh"]
+run = 'status=0; bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/format.sh" || status=1; bash .mise/lib/format.sh || status=1; exit $status'
 
 [tasks.lint]
 extends = "ts:lint"
-run = ['bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/lint.sh"', "bash .mise/lib/lint.sh"]
+run = 'status=0; bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/lint.sh" || status=1; bash .mise/lib/lint.sh || status=1; exit $status'
 
 [tasks.clean]
 extends = "ts:clean"
-run = "rm -rf .terraform dist coverage test-results playwright-report"
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/clean.sh" .terraform dist coverage test-results playwright-report'

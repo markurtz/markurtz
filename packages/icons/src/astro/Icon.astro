@@ -5,10 +5,11 @@
 // One drawn icon. With a label it is announced; without one it is hidden from screen readers.
 // The page's small icons draw from the one cached sprite (the iconSprite integration serves it);
 // a larger detail level is drawn inline, since the sprite holds the small one only.
-import { icon, iconUse, SPRITE_FILE, type IconSize } from "../index.ts";
+import { icon, iconUse, type IconName, type IconSize } from "../index.ts";
+import { SPRITE_FILE } from "./sprite-file.ts";
 
 interface Props {
-  name: string;
+  name: IconName;
   label?: string;
   size?: IconSize;
 }

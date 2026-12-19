@@ -149,6 +149,14 @@ describe("a gallery's films", { tags: ["sanity"] }, () => {
     expect(tile.querySelector("[data-photo-dl]")?.getAttribute("aria-label")).toBe(
       "Download this film",
     );
+    expect(tile.querySelector("[data-photo-share]")?.getAttribute("aria-label")).toBe(
+      "Share this film",
+    );
+    expect(tile.querySelector(".pick")?.getAttribute("aria-label")).toBe("Select film 2");
     expect(q('[data-photo="p1"] .cg-play').hidden).toBe(true);
+    expect(q('[data-photo="p1"] [data-photo-share]').getAttribute("aria-label")).toBe(
+      "Share this photo",
+    );
+    expect(q('[data-photo="p1"] .pick').getAttribute("aria-label")).toBe("Select photo 1");
   });
 });

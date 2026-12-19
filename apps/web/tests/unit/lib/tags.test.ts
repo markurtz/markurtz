@@ -112,15 +112,37 @@ describe("filterTags", { tags: ["sanity"] }, () => {
   });
 });
 
+/** A tag on its first n photos (k1, k2…), for tagsOfPhoto's own tests. */
+const tagOn = (path: string, n: number, group: "what" | "who" = "what") => ({
+  name: path.split("|").at(-1) as string,
+  path,
+  group,
+  value: path.toLowerCase().replaceAll("|", "-"),
+  photos: Array.from({ length: n }, (_, i) => ({ album: north, n: i + 1, key: `k${i + 1}` })),
+});
+
 describe("tagsOfPhoto", { tags: ["sanity"] }, () => {
   test("links a tag the filter offers and leaves one below the minimum as text", async () => {
     const lib = await withLabels();
     const tags = lib.photoTags(albums, media);
     expect(
-      lib.tagsOfPhoto("studio/north/01", tags).map(({ tag, linked }) => [tag.name, linked]),
+      lib.tagsOfPhoto("studio/north/01", tags).map(({ tag, to }) => [tag.name, to?.name]),
     ).toEqual([
-      ["penguin", true],
-      ["aurora", false],
+      ["penguin", "penguin"],
+      ["aurora", undefined],
+    ]);
+  });
+
+  test("a tag below the minimum links the nearest level above it that the filter offers", () => {
+    const tags = [
+      tagOn("Animals", 9),
+      tagOn("Animals|Birds", 4),
+      tagOn("Animals|Birds|Penguin", 1),
+      tagOn("Friends|Ann", 1, "who"),
+    ];
+    expect(tagsOfPhoto("k1", tags).map(({ tag: t, to }) => [t.name, to?.name])).toEqual([
+      ["Penguin", "Birds"],
+      ["Ann", undefined],
     ]);
   });
 

@@ -77,7 +77,6 @@ const related = labProjects()
         yt: w.yt,
         alt: w.title,
         pic: w.yt || ownPicture(w.img) ? undefined : planArt(w.slug),
-        grid: t("lab.diagram"),
       }}
       chips={projectChips(ctx, w)}
       chipsLabel={t("lab.facts")}
@@ -86,16 +85,18 @@ const related = labProjects()
     <DetailTabs
       label={t("lab.tabs")}
       tabs={[
-        ...(overview ? [{ id: "overview", label: t("lab.tab.overview"), icon: "book" }] : []),
+        ...(overview
+          ? [{ id: "overview", label: t("lab.tab.overview"), icon: "book" as const }]
+          : []),
         ...(guide.length > 0
-          ? [{ id: "guide", label: t("lab.tab.guide"), icon: "try-square" }]
+          ? [{ id: "guide", label: t("lab.tab.guide"), icon: "try-square" as const }]
           : []),
         ...(downloads.length + files.length > 0
           ? [
               {
                 id: "downloads",
                 label: t("lab.tab.downloads"),
-                icon: "download",
+                icon: "download" as const,
                 count: downloads.length + files.length,
               },
             ]

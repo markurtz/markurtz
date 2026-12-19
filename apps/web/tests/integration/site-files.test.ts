@@ -42,6 +42,12 @@ describe("the sitemap", { tags: ["sanity"] }, () => {
     const dev = builtSite("dev");
     expect(xml(dev.text("sitemap.xml")).querySelectorAll("url")).toHaveLength(0);
     expect(dev.text("robots.txt")).toMatch(/Disallow: \//);
+    // Every page of it says so too.
+    for (const page of dev.pages.values()) {
+      expect(page.doc.querySelector('meta[name="robots"]')?.getAttribute("content")).toMatch(
+        /noindex/,
+      );
+    }
   });
 });
 

@@ -12,6 +12,7 @@
     "@fontsource-variable/geist-mono": "catalog:",
     "@fontsource-variable/inter": "catalog:",
     "@hono/node-server": "catalog:",
+    "@markurtz/icons": "workspace:*",
     "@markurtz/media-contract": "workspace:*",
     "@markurtz/tokens": "workspace:*",
     "@tanstack/react-query": "catalog:",

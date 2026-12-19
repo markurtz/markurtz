@@ -37,14 +37,17 @@ export const ask = async (url: string, init: RequestInit = {}): Promise<Response
   }
 };
 
-/** Asks the Worker about a token. Undefined when the link no longer works. */
+/**
+ * Asks the Worker about a token. Undefined when the link no longer works (403); too many tries
+ * (429) throws like any other failure, so the page offers to try again and keeps the saved link.
+ */
 export const openSession = async (token: string): Promise<Session | undefined> => {
   const res = await fetch(`${API}session`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
     credentials: "same-origin",
   });
-  if (res.status === 403 || res.status === 429) return undefined;
+  if (res.status === 403) return undefined;
   if (!res.ok) throw new Error(`session: ${res.status}`);
   return (await res.json()) as Session;
 };

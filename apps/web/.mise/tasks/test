@@ -91,7 +91,9 @@ if is "$E2E"; then
 		# --no-sandbox added. lhci takes the flags as one string, which Lighthouse splits like a
 		# command line (hence the quotes in the file).
 		if [ -n "${ACT:-}" ] || [ "${CI:-}" = "true" ]; then
-			rc="$(mktemp -d)/lighthouserc.json"
+			rc_dir=$(mktemp -d)
+			trap 'rm -rf "$rc_dir"' EXIT
+			rc="$rc_dir/lighthouserc.json"
 			node -e '
 				const [from, to] = process.argv.slice(1);
 				const fs = require("node:fs");

@@ -7,6 +7,7 @@
 // teal for a logo with one color, or keeps its ink under its colored parts for an accent logo. A
 // project with no logo, or one that isn't public, shows a site icon in the same tile. Decoration
 // beside the project's name, so it says nothing to a screen reader.
+import type { IconName } from "@markurtz/icons";
 import Icon from "@markurtz/icons/Icon.astro";
 import Logo from "./Logo.astro";
 import LogoInk from "./LogoInk.astro";
@@ -16,7 +17,7 @@ interface Props {
   /** The project record's `logo`, or `none`. */
   logo: string;
   /** The site icon for a project with no logo to show. */
-  icon?: string;
+  icon?: IconName;
   /** The tile's size: `md` (44px, 36px on a phone) or `lg` (56px, for compact cards). */
   size?: "md" | "lg";
   cls?: string;

@@ -6,6 +6,7 @@
 // (for a photo or film with an embed page) and Copy credit line. After a copy the button says what
 // was copied for a moment (src/scripts/share.ts). Without scripts the menu never opens, so the
 // button stays hidden until the script shows it.
+import type { IconName } from "@markurtz/icons";
 import Icon from "@markurtz/icons/Icon.astro";
 import { useTranslations } from "../i18n/utils";
 import { fill } from "../lib/cards";
@@ -19,7 +20,7 @@ interface Props {
 const { share } = Astro.props;
 const t = useTranslations();
 const id = `share-${(Astro.locals.shareIds = (Astro.locals.shareIds ?? 0) + 1)}`;
-const items: (readonly [string, string, string, string])[] = [
+const items: (readonly [IconName, string, string, string])[] = [
   ["link", t("share.copyLink"), share.page, t("share.linkDone")],
   ...(share.embed
     ? ([["code", t("share.copyEmbed"), share.embed, t("share.embedDone")]] as const)

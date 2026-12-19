@@ -1,0 +1,23 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One ingredient's tick box and words. A label may hold no link, so an ingredient that links to
+// another recipe sits in a plain box instead, and its tick box is named by the words.
+interface Props {
+  /** The words hold a link. */
+  linked?: boolean;
+}
+
+const { linked = false } = Astro.props;
+---
+
+{linked ? (
+  <div class="rc-ing">
+    <slot />
+  </div>
+) : (
+  <label class="rc-ing">
+    <slot />
+  </label>
+)}

@@ -192,6 +192,9 @@ afterEach(() => {
 
 /* ---------- the parts that are only arithmetic ---------- */
 
+/** A sound player that wakes when asked. */
+const asleepWakes = async (): Promise<void> => undefined;
+
 describe("timers", { tags: ["sanity"] }, () => {
   test("a timer's length comes from the end of its range, in its unit", () => {
     expect(timerMs({ from: 10, unit: "minutes" })).toBe(600_000);
@@ -218,6 +221,12 @@ describe("a recipe's saved choices", { tags: ["sanity"] }, () => {
     expect(choicesOf("cake").scale).toBe(1);
     localStorage.setItem("recipe.cake", JSON.stringify({ scale: -1, swaps: "none" }));
     expect(choicesOf("cake")).toEqual({ scale: 1, system: "us", swaps: {} });
+    localStorage.setItem("recipe.cake", JSON.stringify([2, "metric"]));
+    expect(choicesOf("cake")).toEqual({ scale: 1, system: "us", swaps: {} });
+    localStorage.setItem("recipe.cake", JSON.stringify({ swaps: [0] }));
+    expect(choicesOf("cake").swaps).toEqual({});
+    localStorage.setItem("recipe.cake", JSON.stringify({ swaps: { 0: "x", 1: 1.5, 2: 0 } }));
+    expect(choicesOf("cake").swaps).toEqual({ 2: 0 });
   });
 
   test("scale, convert and swap an ingredient", () => {
@@ -276,6 +285,19 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
     expect(readSet()).toEqual(["cake", "beans"]);
     localStorage.setItem(SET_KEY, JSON.stringify(["cake", "gone", "beans"]));
     expect(dockRecipes().map((r) => r.slug)).toEqual(["cake", "beans"]);
+  });
+
+  test("a kept copy that is broken or from an older shape is left out, and the rest stay", () => {
+    addToDock(RECIPE);
+    addToDock(BEANS);
+    const kept = JSON.parse(localStorage.getItem(DATA_KEY) ?? "{}") as Record<string, unknown>;
+    localStorage.setItem(
+      DATA_KEY,
+      JSON.stringify({ ...kept, cake: { slug: "cake", title: "Cake" }, old: null }),
+    );
+    expect(dockRecipes().map((r) => r.slug)).toEqual(["beans"]);
+    localStorage.setItem(DATA_KEY, JSON.stringify([BEANS]));
+    expect(dockRecipes()).toEqual([]);
   });
 
   test("taking one out takes its step and timers too; Clear empties it all", () => {
@@ -636,6 +658,73 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(vi.getTimerCount()).toBe(0);
     expect(page.status()).toEqual([`${TITLE} · step 2 of 3`]);
     expect(page.say).not.toHaveBeenCalled();
+  });
+
+  test("the press that starts a timer wakes the sound, and a sleeping player wakes before it beeps", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const start = vi.fn<() => void>();
+    let wake: () => Promise<void> = asleepWakes;
+    const players: { state: string; resume: () => Promise<void> }[] = [];
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        currentTime = 0;
+        destination = {};
+        state = "suspended";
+        resume = vi.fn<() => Promise<void>>(() => wake());
+        constructor() {
+          players.push(this);
+        }
+        createGain = () => ({
+          gain: { setValueAtTime() {}, linearRampToValueAtTime() {} },
+          connect: (to: object) => to,
+        });
+        createOscillator = () => ({
+          frequency: {},
+          connect: (to: object) => to,
+          start,
+          stop() {},
+          addEventListener() {},
+        });
+      },
+    );
+    const page = await openRecipe();
+    page.press();
+    const t0 = $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t0"]');
+    const t1 = $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t1"]');
+    t1.click();
+    // Woken during the press itself, not minutes later when the timer ends.
+    expect(players).toHaveLength(1);
+    expect(players[0]?.resume).toHaveBeenCalledOnce();
+    // Still asleep when the timer ends: it beeps once the player wakes, not before.
+    vi.advanceTimersByTime(120_000);
+    expect(start).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    // A player that won't wake stays quiet, and the timer is still announced.
+    wake = () => Promise.reject(new Error("not allowed"));
+    t0.click();
+    vi.advanceTimersByTime(240_000);
+    await Promise.resolve();
+    expect(start).toHaveBeenCalledOnce();
+    expect(page.live()).toBe(fill("recipe.timeUp", { step: `${TITLE}, step 2` }));
+  });
+
+  test("where there is no sound at all, a timer still ends and says so", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.stubGlobal(
+      "AudioContext",
+      // oxlint-disable-next-line no-extraneous-class -- a browser with no sound: making one throws
+      class {
+        constructor() {
+          throw new Error("no sound");
+        }
+      },
+    );
+    const page = await openRecipe();
+    page.press();
+    $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t1"]').click();
+    vi.advanceTimersByTime(120_000);
+    expect(page.live()).toBe(fill("recipe.timeUp", { step: `${TITLE}, step 3` }));
   });
 
   test("a timer keeps going on the next page, and one that ended while away doesn't ring", async () => {

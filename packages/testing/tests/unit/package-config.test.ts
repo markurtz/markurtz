@@ -32,4 +32,13 @@ describe("packageConfig", { tags: ["sanity"] }, () => {
     expect(integration?.test.globalSetup).toEqual(["./setup.ts"]);
     expect(e2e?.test.include).toEqual(["./e2e/**/*.test.ts"]);
   });
+
+  test("the e2e project reaches the real network: the live setup, no fake one, long timeouts", () => {
+    const [, , e2e] = projects(packageConfig([], { e2e: true, repoRoot: true }));
+    expect(e2e?.test.setupFiles).toEqual([
+      expect.stringMatching(/setup-live\.ts$/),
+      expect.stringMatching(/repo-root\.ts$/),
+    ]);
+    expect(e2e?.test).toMatchObject({ testTimeout: 300_000, hookTimeout: 300_000 });
+  });
 });

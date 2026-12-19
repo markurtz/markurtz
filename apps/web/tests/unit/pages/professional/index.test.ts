@@ -35,7 +35,7 @@ describe("professional/index.astro", { tags: ["sanity"] }, () => {
     ).toBe("true");
   });
 
-  test("its buttons open LinkedIn and GitHub in a new tab, marked as going elsewhere", async () => {
+  test("its buttons open LinkedIn and GitHub in the same tab, marked as going elsewhere", async () => {
     const { doc } = await renderRoute(FILE);
     const buttons = [...doc.querySelectorAll("header.ph a.btn")] as HTMLAnchorElement[];
     expect(buttons.map((a) => a.textContent?.trim().split(/\s/)[0])).toEqual([
@@ -45,8 +45,7 @@ describe("professional/index.astro", { tags: ["sanity"] }, () => {
     for (const [i, name] of ["LinkedIn", "GitHub"].entries()) {
       const a = buttons[i] as HTMLAnchorElement;
       expect(a.getAttribute("href")).toBe(siteConfig.profiles.find((p) => p.name === name)?.url);
-      expect(a.getAttribute("target")).toBe("_blank");
-      expect(a.getAttribute("rel")).toBe("noopener");
+      expect(a.hasAttribute("target")).toBe(false);
       expect(a.querySelector(".ext")).not.toBeNull();
     }
     expect(doc.querySelector("[data-print]")).toBeNull();

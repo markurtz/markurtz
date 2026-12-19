@@ -8,11 +8,12 @@
  * record deleted for an hour, after which KV drops it; with no live record a share never opens
  * again. No record holds a working link: a share's token is signed again when it is listed.
  *
- * The free plan allows 1,000 KV writes a day for the whole account, so each client link may make
- * only so many shares an hour (SHARES_PER_HOUR), deleted ones included. Deleting is never held
- * back by that count, only by the rate limiter's burst limit: a share that exists can be deleted,
- * so deletes write about as often as shares were made, and a burst of repeats (KV's reads lag
- * its writes) stops at the limiter.
+ * The free plan allows 1,000 KV writes and 1,000 listings a day for the whole account, so each
+ * client link may make only so many shares an hour and a day (SHARES_PER_HOUR, SHARES_PER_DAY),
+ * deleted ones included. Deleting is never held back by those counts, only by the rate limiter's
+ * burst limit: a share that exists can be deleted, so deletes write about as often as shares were
+ * made. KV's reads lag its writes by up to a minute, so a share this isolate has just deleted is
+ * remembered here for that minute, and a repeat writes nothing.
  *
  * KV is eventually consistent: a revocation reaches every location within about a minute, which
  * is also how long a location may keep a read (READ_TTL).
@@ -30,8 +31,12 @@ export const LISTED_PHOTOS = 3;
 /** How many shares one client link may make in an hour, deleted ones included. Near enough:
  * KV's listing lags, so a burst can pass it by what the rate limiter lets through in that minute. */
 export const SHARES_PER_HOUR = 30;
-/** The hour the limit counts over, and how long a deleted share is kept, in seconds. */
-const HOUR_S = 60 * 60;
+/** How many shares one client link may make in a day, deleted ones included, likewise. */
+export const SHARES_PER_DAY = 100;
+/** An hour, in seconds. */
+export const HOUR_S = 60 * 60;
+/** A day, in seconds: the longer limit counts over it, and a deleted share is kept that long. */
+export const DAY_S = 24 * HOUR_S;
 
 /** A share link's record. */
 export interface ShareRecord {
@@ -62,6 +67,8 @@ export interface Shares {
   readonly live: readonly (ShareSummary & { readonly id: string })[];
   /** How many were made in the last hour, deleted ones included. */
   readonly recent: number;
+  /** How many were made in the last day, deleted ones included. */
+  readonly today: number;
 }
 
 const revokedKey = (id: string): string => `revoked:${id}`;
@@ -112,7 +119,7 @@ export const putShare = (
   return kv.put(shareKey(parent, id), JSON.stringify(record), { metadata: summary });
 };
 
-/** Every share made from a client link: the live ones, and how many were made in the last hour. */
+/** Every share made from a client link: the live ones, and how many were made in the last hour and day. */
 export const listShares = async (
   kv: KVNamespace,
   parent: string,
@@ -120,7 +127,9 @@ export const listShares = async (
 ): Promise<Shares> => {
   const live: (ShareSummary & { id: string })[] = [];
   const since = new Date(now - HOUR_S * 1000).toISOString();
+  const sinceDay = new Date(now - DAY_S * 1000).toISOString();
   let recent = 0;
+  let today = 0;
   let cursor: string | undefined;
   do {
     // oxlint-disable-next-line no-await-in-loop -- each page needs the cursor of the one before
@@ -131,17 +140,23 @@ export const listShares = async (
     for (const { name, metadata } of page.keys) {
       if (!metadata) continue;
       if (metadata.m > since) recent++;
+      if (metadata.m > sinceDay) today++;
       if (metadata.x === undefined)
         live.push({ ...metadata, id: name.slice(sharePrefix(parent).length) });
     }
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor !== undefined);
-  return { live: live.toSorted((a, b) => b.m.localeCompare(a.m)), recent };
+  return { live: live.toSorted((a, b) => b.m.localeCompare(a.m)), recent, today };
 };
 
+/** Shares this isolate deleted, by key, with when: KV may still read them as live for a minute. */
+const justDeleted = new Map<string, number>();
+
 /**
- * Deletes a share for good, in one write: its record is marked deleted and KV drops it an hour
- * later. Only a share made from this client link is touched; false when there is none by that id.
+ * Deletes a share for good, in one write: its record is marked deleted and KV drops it a day
+ * later, once the day's count no longer needs it. Only a share made from this client link is
+ * touched. True once it is gone, a share already deleted included, so a second tap on Delete
+ * isn't an error; false when this link never made a share by that id.
  */
 export const deleteShare = async (
   kv: KVNamespace,
@@ -150,12 +165,16 @@ export const deleteShare = async (
   now = Date.now(),
 ): Promise<boolean> => {
   const key = shareKey(parent, id);
+  for (const [k, at] of justDeleted) if (now - at >= READ_TTL * 1000) justDeleted.delete(k);
+  if (justDeleted.has(key)) return true;
   const { value, metadata } = await kv.getWithMetadata<ShareRecord, ShareSummary>(key, "json");
-  if (!value || !metadata || value.deleted !== undefined) return false;
+  if (!value || !metadata) return false;
+  if (value.deleted !== undefined) return true;
   const deleted = new Date(now).toISOString();
   await kv.put(key, JSON.stringify({ ...value, deleted }), {
     metadata: { ...metadata, x: deleted },
-    expirationTtl: HOUR_S,
+    expirationTtl: DAY_S,
   });
+  justDeleted.set(key, now);
   return true;
 };

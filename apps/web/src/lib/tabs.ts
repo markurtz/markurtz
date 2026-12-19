@@ -8,6 +8,7 @@
  * @module
  */
 
+import type { IconName } from "@markurtz/icons";
 import { heroArt } from "./art";
 import { CARD_ART } from "./card-art";
 import { POST_ART } from "./cards";
@@ -18,7 +19,7 @@ import { useTranslations } from "../i18n/utils";
 /** One tab: its words, its icon, its page and, on a list, how many things the list holds. */
 export interface Tab {
   readonly label: string;
-  readonly icon: string;
+  readonly icon: IconName;
   readonly path: string;
   readonly count?: number | undefined;
 }

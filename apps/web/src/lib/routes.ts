@@ -186,11 +186,6 @@ export const routeMeta = (path: string): PageMeta => {
   return meta;
 };
 
-/** Every embed page's path: framable anywhere and never indexed. */
-export const embedPaths: readonly string[] = content.studio.flatMap((s) =>
-  studioItemsOf(s).map((which) => `embed/${itemPath(s, which)}`),
-);
-
 /** Paths that are not for search engines or the site map. */
 const PRIVATE = /^(embed\/|link-expired\/|studio\/clients\/|s\/)/;
 

@@ -10,6 +10,7 @@
 import type { GetStaticPaths } from "astro";
 import CookDock from "../../../components/CookDock.astro";
 import Ext from "../../../components/Ext.astro";
+import RecipeTick from "../../../components/RecipeTick.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import DetailTop from "../../../components/DetailTop.astro";
 import Section from "../../../components/Section.astro";
@@ -147,9 +148,13 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
         <ul class="rc-list" role="list">
           {r.ingredients.map((i, k) => (
             <li data-rc-ing={k}>
-              <label>
-                <input type="checkbox" class="rc-tick" />
-                <span>
+              <RecipeTick linked={Boolean(i.recipe)}>
+                <input
+                  type="checkbox"
+                  class="rc-tick"
+                  aria-labelledby={i.recipe ? `rc-ing-${k}` : undefined}
+                />
+                <span id={`rc-ing-${k}`}>
                   {i.amount && (
                     <span
                       class="amt"
@@ -173,7 +178,7 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
                   {i.note && <span class="muted">, {i.note}</span>}
                   {i.optional && <span class="muted"> ({t("recipe.optional")})</span>}
                 </span>
-              </label>
+              </RecipeTick>
               {(cook.swaps[k] ?? []).length > 0 && (
                 <select
                   class="rc-swap"
@@ -214,9 +219,14 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
             <ol class="rc-ol" role="list">
               {sec.steps.map((st) => (
                 <li class="rc-step" data-rc-step={st.n} data-uses={st.uses.join(" ")}>
-                  <span class="rc-n" aria-hidden="true">
+                  <button
+                    class="rc-n"
+                    type="button"
+                    aria-pressed="false"
+                    aria-label={fill("recipe.stepDone", { n: st.n })}
+                  >
                     {st.n}
-                  </span>
+                  </button>
                   <p>
                     {st.parts.map((p) =>
                       p.kind === "text" ? (

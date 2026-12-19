@@ -57,7 +57,7 @@ export const devServer = async (): Promise<() => void> => {
   const server = spawn(
     "pnpm",
     ["exec", "astro", "dev", "--ignore-lock", "--host", "127.0.0.1", "--port", String(DEV_PORT)],
-    { env: { ...process.env, WEB_BASE_PATH: "" }, stdio: "ignore" },
+    { stdio: "ignore" },
   );
   const stop = (): void => {
     server.kill();

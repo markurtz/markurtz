@@ -7,10 +7,12 @@ import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -74,36 +76,55 @@ export const tempRepo = (files: Readonly<Record<string, string | Uint8Array>> = 
 };
 
 /**
- * The workspace's folders that have installed packages: the root, infra, the joined tests, and
- * each app, package and tool.
+ * The workspace's folders, as pnpm-workspace.yaml lists them (a trailing `/*` is each folder in
+ * that group), with the root first.
  */
-const workspaceDirs = (): string[] =>
-  [
+const workspaceDirs = (root: string): string[] => {
+  const block = /^packages:\n((?:[ \t#].*\n|\n)*)/m.exec(
+    readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"),
+  )?.[1];
+  const listed = [...(block ?? "").matchAll(/^\s*-\s*["']?([^"'\s#]+)["']?\s*$/gm)].map(
+    (m) => m[1] as string,
+  );
+  return [
     ".",
-    "infra",
-    "tests",
-    ...["apps", "packages", "tools"].flatMap((group) =>
-      readdirSync(join(REPO, group)).map((name) => join(group, name)),
-    ),
-  ].filter((project) => existsSync(join(REPO, project, "node_modules")));
+    ...listed
+      .filter((entry) => entry !== ".")
+      .flatMap((entry) =>
+        entry.endsWith("/*")
+          ? readdirSync(join(root, entry.slice(0, -2))).map((name) =>
+              join(entry.slice(0, -2), name),
+            )
+          : [entry],
+      ),
+  ];
+};
 
 /**
- * A temp copy of this repo's tracked files, with each project's node_modules linked in, for running the
- * mise helpers as real commands. Removed when the test finishes.
+ * A temp copy of a repo's tracked files (this one's unless told), with each project's
+ * node_modules linked in, for running the mise helpers as real commands. A tracked file missing
+ * from the working tree is left out, and a link is copied as a link. Removed when the test
+ * finishes.
  *
+ * @param root The repo to copy.
  * @returns The copy's absolute path.
  */
-export const repoCopy = (): string => {
+export const repoCopy = (root = REPO): string => {
   const dir = tempDir();
-  const files = execFileSync("git", ["ls-files", "-z"], { cwd: REPO, encoding: "utf8" })
+  const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" })
     .split("\0")
     .filter(Boolean);
   for (const file of files) {
+    const from = join(root, file);
+    const stat = lstatSync(from, { throwIfNoEntry: false });
+    if (!stat) continue;
     mkdirSync(dirname(join(dir, file)), { recursive: true });
-    copyFileSync(join(REPO, file), join(dir, file));
+    if (stat.isSymbolicLink()) symlinkSync(readlinkSync(from), join(dir, file));
+    else copyFileSync(from, join(dir, file));
   }
-  for (const project of workspaceDirs())
-    symlinkSync(join(REPO, project, "node_modules"), join(dir, project, "node_modules"));
+  for (const project of workspaceDirs(root))
+    if (existsSync(join(root, project, "node_modules")))
+      symlinkSync(join(root, project, "node_modules"), join(dir, project, "node_modules"));
   execFileSync("git", ["init", "-q"], { cwd: dir });
   execFileSync("git", ["add", "-A"], { cwd: dir });
   return dir;

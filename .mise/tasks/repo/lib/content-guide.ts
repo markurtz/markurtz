@@ -204,7 +204,7 @@ export const WALKTHROUGHS: readonly string[] = [
   "",
   "## Walkthroughs",
   "",
-  "Each change goes live with the next release: a merge to `main` shows it at `/dev/` first (DEVELOPING.md, How publishing works).",
+  "Each change goes live with the next release: a merge to `main` shows it at `dev.markurtz.com` first (DEVELOPING.md, How publishing works).",
   "",
   "### Write a hosted post",
   "",

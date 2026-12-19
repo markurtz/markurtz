@@ -110,7 +110,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     },
     path: workPath(filmed),
   },
-  "GridArt.astro": { props: { label: "Diagram", cells: 12 } },
   "Held.astro": { props: { text: "Plain ⟦held⟧" } },
   "HomeCard.astro": { props: { card: homeCard(ctx, "talk", first(content.talks).id, 0) } },
   "HomeRow.astro": {
@@ -223,6 +222,10 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   },
   "PostEntry.astro": { props: { post: first(content.posts) } },
   "PostStrip.astro": { props: { section: "lab" } },
+  "RecipeTick.astro": {
+    props: {},
+    slots: { default: '<input type="checkbox" class="rc-tick" /><span>2 cups flour</span>' },
+  },
   "ProjectCard.astro": { props: { project: first(content.projects), withId: true } },
   "Prose.astro": { props: { page: "about" } },
   "RecipeCard.astro": { props: { recipe: first(recipes), withId: true } },

@@ -3,6 +3,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Home: who Mark is, the three doors, and a row of each kind of work.
+import { iconName } from "@markurtz/icons";
 import ArtPic from "../components/ArtPic.astro";
 import Held from "../components/Held.astro";
 import HomeRow from "../components/HomeRow.astro";
@@ -77,7 +78,7 @@ const ROWS: readonly (readonly [string, HomeKind, string, boolean])[] = [
             <ArtPic kind="heroes" name={art ?? ""} width={1920} height={660} cls="pos-right" lazy />
             <div class="door-body">
               <span class="door-icon">
-                <Icon name={icon} />
+                <Icon name={iconName(icon)} />
               </span>
               <h3 class="door-title">
                 <a class="stretch" href={ctx.href(path)}>

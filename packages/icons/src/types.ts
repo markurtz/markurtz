@@ -20,12 +20,6 @@ export interface Source {
   readonly p?: readonly string[];
   /** Free-standing dots that are part of the picture (a keyhole, a marked day). */
   readonly d?: string;
-  /** Joints from earlier versions, kept for reference and not drawn. */
-  readonly n?: string;
-  /** Marker points from earlier versions, kept for reference and not drawn. */
-  readonly m?: string;
-  /** The marker's point from earlier versions, kept for reference and not drawn. */
-  readonly k?: string;
   /** A brand's own outline, as SVG markup; a brand is not drawn as a graph. */
   readonly brand?: string;
 }

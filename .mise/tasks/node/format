@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Format JSON, JavaScript, TypeScript, CSS and Astro files with oxfmt (--check only reports)"
+#MISE description="Format JSON, JavaScript, TypeScript, CSS, Astro and HTML files with oxfmt (--check only reports)"
 #MISE hide=true
 #USAGE flag "--check" help="Only report files that would change"
 #USAGE flag "--changed" help="With no paths: only the files of its types that differ from HEAD"
@@ -15,7 +15,7 @@ source .mise/lib/task.sh
 mode=--write
 if [ "${usage_check:-false}" = "true" ]; then mode=--check; fi
 if [ -z "${PATHS[*]:-}" ] && [ "$CHANGED" = "true" ]; then
-	select_files '\.(json[c5]?|[cm]?[jt]sx?|css|astro)$'
+	select_files '\.(json[c5]?|[cm]?[jt]sx?|css|astro|html)$'
 	if [ -z "${FILES[*]:-}" ]; then exit 0; fi
 	PATHS=("${FILES[@]}")
 fi

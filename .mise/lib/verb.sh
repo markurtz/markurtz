@@ -42,6 +42,7 @@ listing() {
 
 tasks=()
 known=" "
+ran=" "
 while read -r block group task task_verb; do
 	known="$known$block $group "
 	if [ "$task_verb" != "$verb" ]; then continue; fi
@@ -49,8 +50,13 @@ while read -r block group task task_verb; do
 		tasks+=("$task")
 		continue
 	fi
+	# Once, however many of the names (a project and its group, say) take it in.
 	for name in "${blocks[@]}"; do
-		if [ "$name" = "$block" ] || [ "$name" = "$group" ]; then tasks+=("$task"); fi
+		if [ "$name" = "$block" ] || [ "$name" = "$group" ]; then
+			tasks+=("$task")
+			ran="$ran$block $group "
+			break
+		fi
 	done
 done < <(listing)
 
@@ -61,6 +67,19 @@ for name in ${blocks[@]+"${blocks[@]}"}; do
 		*)
 			# shellcheck disable=SC2086 # $known splits into its names
 			echo "error: --block $name names no project; one of:$(printf '%s\n' $known | sort -u | tr '\n' ' ' | sed 's/^/ /; s/ $//')" >&2
+			exit 2
+			;;
+	esac
+done
+
+# A --block with no task for this verb fails too, rather than doing nothing and passing.
+for name in ${blocks[@]+"${blocks[@]}"}; do
+	case "$ran" in
+		*" $name "*) ;;
+		*)
+			hint=""
+			if [ "$name" = media ] && [ "$verb" = serve ]; then hint=": the media app starts with \`media\`"; fi
+			echo "error: --block $name has no $verb task$hint" >&2
 			exit 2
 			;;
 	esac
@@ -99,13 +118,46 @@ if [ -n "${usage_paths+set}" ]; then
 	paths=(-- ${full[@]+"${full[@]}"})
 fi
 
+# Every TypeScript project's setup installs the one shared workspace (//:node:setup): the first
+# does it, and the rest see its mark and skip it, so one setup runs pnpm once.
+if [ "$verb" = setup ]; then
+	NODE_SETUP_ONCE="${TMPDIR:-/tmp}/markurtz-node-setup.$$"
+	export NODE_SETUP_ONCE
+	trap 'rm -f "$NODE_SETUP_ONCE"' EXIT
+fi
+
 status=0
 # Servers run side by side, each in the foreground until stopped; stopping this stops them all.
+# They stay in the terminal's own process group, with no input from it: a server that sets the
+# terminal up (wrangler dev does) is then never stopped for touching it from the background, and
+# Ctrl+C reaches every one. Stopping this stops each server's whole tree (mise, pnpm, astro dev,
+# wrangler dev, and what they started), leaves first, and wakes any that was stopped, so a
+# stopped one cannot outlive it.
 if [ "$verb" = serve ]; then
 	pids=()
-	trap 'kill ${pids[@]+"${pids[@]}"} 2>/dev/null' INT TERM EXIT
+	# shellcheck disable=SC2329 # run from the traps
+	tree() {
+		local child
+		for child in $(pgrep -P "$1"); do tree "$child"; done
+		echo "$1"
+	}
+	# shellcheck disable=SC2329 # run from the traps
+	stop() {
+		local pid all=""
+		trap - INT TERM EXIT
+		for pid in ${pids[@]+"${pids[@]}"}; do all="$all $(tree "$pid")"; done
+		# Process ids, one word each.
+		# shellcheck disable=SC2086
+		if [ -n "${all// /}" ]; then
+			kill -TERM $all 2>/dev/null
+			kill -CONT $all 2>/dev/null
+		fi
+	}
+	trap 'stop; exit 130' INT
+	trap 'stop; exit 143' TERM
+	trap stop EXIT
 	for task in ${tasks[@]+"${tasks[@]}"}; do
-		mise run --quiet "$task" ${args[@]+"${args[@]}"} &
+		mise run --quiet "$task" ${args[@]+"${args[@]}"} </dev/null &
 		pids+=($!)
 	done
 	for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" || status=1; done

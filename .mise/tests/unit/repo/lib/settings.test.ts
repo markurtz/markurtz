@@ -5,7 +5,7 @@
 // Repository settings as code: `check` reads the file's shape offline,
 // `drift` names each difference from GitHub, and `apply` writes the file, safe to rerun. GitHub
 // is a fake on MSW.
-import { chmodSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { describe, expect, test } from "vitest";
@@ -41,7 +41,10 @@ describe("check", { tags: ["smoke"] }, () => {
     s.repo = "nope";
     s.security = { vulnerability_alerts: "yes" as unknown as boolean };
     s.pages = { build_type: "branch" as "workflow", cname: "Not A Domain" };
-    s.environments = { prod: { wait: 1 } as never };
+    s.environments = {
+      prod: { wait: 1 } as never,
+      dev: { branches: "main", reviewers: [1], prevent_self_review: "yes" } as never,
+    };
     s.rulesets = {
       bad: {
         target: "commit" as "tag",
@@ -63,6 +66,9 @@ describe("check", { tags: ["smoke"] }, () => {
       "pages.build_type must be workflow or legacy",
       'pages.cname must be a domain name, such as "example.com"',
       "environments.prod.wait is unknown",
+      "environments.dev.branches must be a list of branch names",
+      "environments.dev.reviewers must be a list of logins",
+      "environments.dev.prevent_self_review must be true or false",
       "rulesets.bad.target must be branch or tag",
       "rulesets.bad.include must list refs",
       'rulesets.bad: unknown rule "merge"',
@@ -135,6 +141,8 @@ describe("hidden", { tags: ["sanity"] }, () => {
     [{ a: 1 }, null, []],
     [[1], [], []],
     [{ a: { b: 1 } }, { a: [1] }, []],
+    [{ r: [{ a: 1, b: 2 }] }, { r: [{ a: 1 }] }, ["r[0].b"]],
+    [{ r: [{ a: 1 }, { a: 2 }] }, { r: [{ a: 1 }] }, []],
   ])("want %j, live %j", (want, live, found) => {
     expect(hidden(want, live as never)).toEqual(found);
   });
@@ -153,8 +161,8 @@ describe("token", { tags: ["sanity"] }, () => {
     expect(() => token()).toThrow("No GitHub token: set GH_TOKEN, or install gh");
   });
 
-  test("with neither, uses gh's token", () => {
-    const bin = tempDir({ gh: "#!/bin/sh\necho from-gh\n" });
+  test("with neither, uses gh's token, asking gh once", () => {
+    const bin = tempDir({ gh: '#!/bin/sh\necho asked >> "$(dirname "$0")/asked"\necho from-gh\n' });
     // A script needs its execute bit.
     chmodSync(join(bin, "gh"), 0o755);
     withEnv({
@@ -163,6 +171,8 @@ describe("token", { tags: ["sanity"] }, () => {
       PATH: `${bin}:${process.env["PATH"] ?? ""}`,
     });
     expect(token()).toBe("from-gh");
+    expect(token()).toBe("from-gh");
+    expect(readFileSync(join(bin, "asked"), "utf8")).toBe("asked\n");
   });
 });
 
@@ -287,6 +297,28 @@ describe("main", { tags: ["regression"] }, () => {
     expect(await main("apply", file)).toBe(0);
     expect(await main("drift", file)).toBe(0);
     expect(gh.calls).toContainEqual({ method: "GET", path: "/users/markurtz" });
+  });
+
+  test("a reviewer GitHub doesn't know stops the run, naming them", async () => {
+    captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    fakeGitHub().issues.push("Dependency Dashboard");
+    const file = fileWith("reviewers = []", 'reviewers = ["no such/one"]');
+    await expect(main("apply", file)).rejects.toThrow(
+      "environments.release: reviewer no such/one is no GitHub user",
+    );
+  });
+
+  test("an environment's prevent_self_review is compared too", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    fakeGitHub().issues.push("Dependency Dashboard");
+    expect(await main("apply")).toBe(0);
+    const stricter = fileWith("prevent_self_review = false", "prevent_self_review = true");
+    expect(await main("drift", stricter)).toBe(1);
+    expect(printed.error.join("\n")).toMatch(
+      /drift: environments\.release: [^\n]*prevent_self_review/,
+    );
   });
 });
 

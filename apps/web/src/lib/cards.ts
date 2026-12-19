@@ -8,6 +8,7 @@
  * @module
  */
 
+import type { IconName } from "@markurtz/icons";
 import { useTranslations } from "../i18n/utils";
 import type { Profile } from "../site.config";
 import type { UiKey } from "../i18n/ui";
@@ -59,9 +60,6 @@ export const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice
 
 /** A site section's name: Professional, Lab or Studio. */
 export const sectionName = (section: string): string => t(`nav.${section}` as UiKey);
-
-/** A project part's name: Builds, Designs or Code. */
-export const subName = (sub: string): string => t(`sub.${sub}` as UiKey);
 
 /** A talk's date line: "Oct 2025" when its month is known, else its year. */
 export const talkWhen = (k: {
@@ -188,8 +186,8 @@ export const newest = (list: readonly Post[]): Post[] =>
 /** A label with an icon before or after its words. */
 export interface Tag {
   readonly text: string;
-  readonly lead?: string;
-  readonly trail?: string;
+  readonly lead?: IconName;
+  readonly trail?: IconName;
 }
 
 /** What a compact card shows: a thumbnail or an icon tile, then eyebrow and title. */
@@ -198,7 +196,7 @@ export interface CompactCard {
   readonly eye: string;
   readonly title: string;
   readonly thumb?: string;
-  readonly iconName?: string;
+  readonly iconName?: IconName;
   /** A project's own logo, shown in place of the icon. */
   readonly logo?: string | undefined;
   readonly external?: boolean;

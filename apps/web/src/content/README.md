@@ -111,7 +111,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `year` | yes | a whole number | The year, 1990 to 2100. |
 | `month` | no | a whole number | The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". |
 | `yt` | no | text | Its YouTube video's id. |
-| `img` | no | text | Its picture when there's no recording yet, by key: a photo in src/assets/photos (`site/…`). |
+| `img` | no | text | Its picture when there's no recording yet, by key: a site picture in photos.yaml, such as site/avatar. |
 | `event` | no | an https address | Its event page. |
 | `eventKind` | no | `event`, `session`, `episode`, `post` | What the event link is, for its label: an event page (the default), a session page, an episode page or an event post. |
 | `tags` | yes | a list of one of the talk kind labels | What it's about: its filters on the site. |
@@ -294,7 +294,7 @@ Each album, project, recipe, talk, paper or hosted post with photos, films or fi
 
 ## Walkthroughs
 
-Each change goes live with the next release: a merge to `main` shows it at `/dev/` first (DEVELOPING.md, How publishing works).
+Each change goes live with the next release: a merge to `main` shows it at `dev.markurtz.com` first (DEVELOPING.md, How publishing works).
 
 ### Write a hosted post
 
