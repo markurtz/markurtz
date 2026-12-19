@@ -11,7 +11,7 @@
 import { iconName, type IconName } from "@markurtz/icons";
 import { useTranslations } from "../i18n/utils";
 import { gearNamed, gearUse, type GearUse } from "./gear";
-import { albumGearNames, gearKey } from "./toolkit";
+import { albumGearNames, gearKey, splitList, toolkitHref } from "./toolkit";
 import { cap, fill, sectionName, stPlace } from "./cards";
 import { absolute, OWNER } from "./config";
 import type { Image, Post, Project, Recipe, Work } from "./content";
@@ -74,7 +74,7 @@ export const gearChips = (
 ): DetailChip[] =>
   (use?.gear ?? []).map((g) => ({
     text: g.name,
-    href: ctx.href(`toolkit/?for=${path.replace(/\/$/, "")}#${g.id}`),
+    href: toolkitHref(ctx, path, g.id),
     icon,
   }));
 
@@ -126,7 +126,7 @@ const gearChip = (
   const gear = name ? gearNamed(name) : undefined;
   return {
     text: gear?.name ?? name ?? "",
-    href: gear && ctx.href(`toolkit/?for=${workPath(s).replace(/\/$/, "")}#${gear.id}`),
+    href: gear && toolkitHref(ctx, workPath(s), gear.id),
     icon,
   };
 };
@@ -197,11 +197,7 @@ export const postLine = (p: Pick<Post, "date" | "read">): string =>
 
 /** Splits a list written as text ("a, b and c") into its entries. */
 export const listOf = (text: string | undefined): string[] =>
-  (text ?? "")
-    .split(/,\s*|\s+and\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((s) => s.charAt(0).toUpperCase() + s.slice(1));
+  splitList(text ?? "").map((s) => s.charAt(0).toUpperCase() + s.slice(1));
 
 /**
  * A Lab project's chips: its year, what kind of build it is, the gear it was made with (each linked

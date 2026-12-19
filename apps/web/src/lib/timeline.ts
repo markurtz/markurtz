@@ -20,6 +20,9 @@
  * @module
  */
 
+/** The fewest stops a jump bar shows: a list with fewer parts has none. */
+export const MIN_JUMPS = 3;
+
 /** An item's priority: 1 (the default), 2 or 3. */
 export type Priority = 1 | 2 | 3;
 

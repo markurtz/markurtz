@@ -4,16 +4,15 @@
 // How a time and a day read, and the toast: it goes with the view it was about, and shows over an
 // open photo viewer.
 import { describe, expect, test } from "vitest";
-import { clock, day, findPortal } from "../../../../src/scripts/clients/page";
+import { clock, findPortal } from "../../../../src/scripts/clients/page";
 import { noFilters } from "../../../../src/scripts/clients/filter";
 import { fakeWorker, openPortal, q, toast } from "../../../helpers/portal";
 
-describe("clock and day", { tags: ["sanity"] }, () => {
+describe("clock", { tags: ["sanity"] }, () => {
   test("read as a person would say them", () => {
     expect(clock("2026-06-14T00:05:00")).toBe("12:05 AM");
     expect(clock("2026-06-14T15:30:00")).toBe("3:30 PM");
     expect(clock("2026-06-14")).toBe("12:00 AM");
-    expect(day("2026-06-14T23:59:00Z")).toBe("Jun 14, 2026");
   });
 });
 

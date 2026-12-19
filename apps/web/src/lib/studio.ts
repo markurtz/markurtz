@@ -15,6 +15,7 @@ import { COMING_SOON, content, workPath, type Work } from "./content";
 
 export { workPath };
 import type { Media } from "./content/schema";
+import { shortDay } from "./dates";
 import { plain, type PageContext } from "./html";
 import type { Moment } from "./gallery";
 
@@ -64,15 +65,6 @@ export const itemLinks =
     local: ctx.href(itemPath(s, which)),
   });
 
-/** A capture time's calendar day where it was taken, such as "Dec 28, 2024". */
-const takenDay = (taken: string): string =>
-  new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${taken.slice(0, 10)}T00:00:00Z`));
-
 /**
  * How a photo was taken, for its own page: the day, camera, lens and settings the media helper
  * recorded, each left out when it's unknown.
@@ -84,7 +76,7 @@ export const photoDetails = (
 ): string[] => {
   const e = m?.exposure;
   return [
-    m?.taken && takenDay(m.taken),
+    m?.taken && shortDay(m.taken),
     m?.camera,
     m?.lens,
     e?.focal && fill("item.focal", { n: e.focal }),

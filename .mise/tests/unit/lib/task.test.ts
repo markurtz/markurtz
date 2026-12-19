@@ -4,9 +4,10 @@
 // @vitest-environment node
 // The shared task helpers under macOS's Bash 3.2: a path that is a mistyped flag or doesn't exist
 // stops the task before it checks nothing, and --changed run from a project's folder lists that
-// project's own changes, by their path from there, and nothing outside it.
+// project's own changes, by their path from there, and nothing outside it; the Playwright helpers
+// pick a level's browsers, tags and projects.
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir, writeIn } from "@markurtz/testing/fs";
@@ -18,6 +19,7 @@ const PROBE = [
   'source "$HELPERS"',
   'if [ -n "${PROBE_ANY:-}" ]; then if any_changed; then echo yes; else echo no; fi; exit 0; fi',
   'if [ -n "${PROBE_PATHS:-}" ]; then echo "$OUTSIDE" ${PATHS[@]+"${PATHS[@]}"}; exit 0; fi',
+  'if [ -n "${PROBE_PW:-}" ]; then test_level; playwright_browsers; playwright_install "${BROWSERS[@]}"; playwright_run "${BROWSERS[@]}" phone; exit "$STATUS"; fi',
   "select_files '\\.md$'",
   'printf "%s\\n" ${FILES[@]+"${FILES[@]}"}',
 ].join("\n");
@@ -143,5 +145,36 @@ describe("task.sh --changed", { tags: ["sanity"] }, () => {
     const run = probe(".", { usage_changed: "true" });
     expect(run.code).toBe(0);
     expect(run.out).toBe("README.md\npackages/tokens/notes.md\n");
+  });
+});
+
+/** Runs the probe's Playwright part with a pnpm that prints what it was asked. */
+const playwright = (env: Record<string, string>) => {
+  const { dir, probe } = projectRepo();
+  writeIn(dir, "bin/pnpm", '#!/usr/bin/env bash\necho "pnpm $*"\n');
+  chmodSync(join(dir, "bin/pnpm"), 0o755);
+  const run = probe(".", {
+    PROBE_PW: "1",
+    PATH: `${join(dir, "bin")}:${process.env["PATH"] ?? ""}`,
+    ...env,
+  });
+  return run.out.trim().split("\n");
+};
+
+describe("task.sh Playwright helpers", { tags: ["sanity"] }, () => {
+  test("a pull request's level runs Chromium, its tags, and the extra project named", () => {
+    expect(playwright({ CI: "" })).toEqual([
+      "pnpm exec playwright install chromium",
+      "-- tokens: e2e (sanity: chromium)",
+      "pnpm exec playwright test --pass-with-no-tests --grep @(smoke|sanity|on_pr) --grep-invert @on_(main|nightly|weekly) --project=chromium --project=phone",
+    ]);
+  });
+
+  test("nightly adds Firefox and WebKit; CI installs their libraries; --changed only what changed", () => {
+    expect(playwright({ CI: "true", usage_nightly: "true", usage_changed: "true" })).toEqual([
+      "pnpm exec playwright install chromium firefox webkit --with-deps",
+      "-- tokens: e2e (nightly: chromium firefox webkit)",
+      "pnpm exec playwright test --pass-with-no-tests --grep-invert @on_weekly --project=chromium --project=firefox --project=webkit --project=phone --only-changed",
+    ]);
   });
 });

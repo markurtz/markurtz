@@ -166,7 +166,7 @@ A Worker's domain or routes can only be made once wrangler has deployed it, so `
 
 ## Photos and films
 
-Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record at `apps/web/src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [media tools](tools/media/README.md) keep them: their jobs fix the facts inside your files, make items and change their records, and send pictures, films, PDFs and downloads up and record them. Each job shows what it would change before it changes anything. Nothing keeps state on your machine: a sync matches a folder with its record by the files' pixels.
+Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record at `apps/web/src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [media app](tools/media/README.md) keeps them: it fixes the facts inside your files, makes items and changes their records, and sends pictures, films, PDFs and downloads up. Each job shows what it would change before it changes anything. How each job works, and what each kind of file becomes, is in its README.
 
 ### Set up the bucket (once)
 
@@ -190,15 +190,11 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
 
 5. **Set the repository variable.** Once `https://media.markurtz.com/` answers, add a repository **variable** (not a secret) named `MEDIA_BASE` with that address, under Settings, Secrets and variables, Actions, Variables. The deploy passes it to the build as `PUBLIC_MEDIA_BASE`.
 
-### Items and their records
+### What the site does with records
 
-An album is made from a folder of its files: its file in the site, with its title, dates, places and camera filled in from them, and an empty record. An item's title, summary, cover, order, captions, alt text, tags and select rule change in its record and its own file, and an item or any of its files can be switched to draft and back.
+A file's number is its folder on the media host and never changes: `studio/albums/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the picture's pixels and the way its files are made, so a re-edited photo has a new address and nothing needs a cache purge. A film is `<item>/<number>/video-1080p-<version>.mp4` (and `video-2160p-<version>.mp4` for a 4K one), with a poster `poster-<version>.jpg` beside it; the player plays the 4K copy on screens wider than 1920 pixels.
 
-A file's number is its folder on the media host and never changes: `studio/albums/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the picture's pixels and the way its files are made, so a re-edited photo has a new address and nothing needs a cache purge. A film is `<item>/<number>/video-1080p-<version>.mp4` (and `video-2160p-<version>.mp4` for a 4K one), with a poster `poster-<version>.jpg` beside it; the player plays the 4K copy on screens wider than 1920 pixels. A PDF or other download keeps its own name under its version, `<item>/<number>/<version>/<name>`, and a PDF's cover sits beside it like a picture's copies.
-
-A draft item, or a draft file, is left off every page, search, the sitemap and feeds. An item can get a new short name only before its files go up; its record keeps its old names.
-
-A talk's slides and a paper's PDF come from their records, so a talk shows its slides and a paper links its PDF once a sync to the talk (or paper) has sent it; a Lab project lists its PDFs and other files under Downloads.
+A draft item, or a draft file, is left off every page, search, the sitemap and feeds. A talk shows its slides and a paper links its PDF once a sync has sent them; a Lab project lists its PDFs and other files under Downloads.
 
 Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. Pictures the site itself uses (the avatar, a talk's cover, the coming-soon placeholder) are listed in `apps/web/src/content/photos.yaml`.
 
@@ -209,45 +205,23 @@ The deploy build checks that every recorded file is on the media host, fails if 
 Tags say who is in a photo, what it shows and which scene it belongs to.
 
 1. In Lightroom, make three top-level keywords: **Who** (people and pets, such as `Who > Smith family > Ana` or `Who > Pets > Rex`), **What** (what it shows, wild animals included, such as `What > Animals > Birds > Penguin`) and **Scene** (a trip's theme or a part of the day, such as `Scene > Wildlife` or `Scene > Reception > First dance`). Nest them as deep as you like: a tag is its full path under its group, and every level counts, so `Birds` finds every bird and `Smith family` every Smith. A level in square brackets, such as `Who > [Clients] > Smith wedding`, only organizes Lightroom's list: it never leaves the files, so that tag is `Smith wedding`.
-2. Names Lightroom's face recognition gave show in the media app: its inspector adds a photo's as Who tags, and its Faces panel tags every photo a face is in at once, after you check each one in the review.
-3. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`, by its path (`Animals|Birds|Penguin`). Setting tags on an item's files and syncing add a new tag to its list for you.
-4. The tag list gives every tag with how many files carry it, with near-identical ones (`penguin`, `penguins`) side by side; renaming, merging and retiring a tag changes it in every record and in the lists. Each takes a level as well as a tag, and moves every path under it: renaming `what|Animals|Seals` to `Seal` makes `Animals|Seals|Harbor` into `Animals|Seal|Harbor`.
+2. Names Lightroom's face recognition gave show in the media app: the right panel adds a picture's as Who tags, and Tools, Faces tags every picture a face is in at once, after you check each one in the review.
+3. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`, by its path (`Animals|Birds|Penguin`). Tagging files and syncing add a new tag to its list for you. Renaming, merging and retiring a tag, or a whole level of tags, changes it in every record and in the lists.
 
-Tags are public: the pages show them, and a tag on enough photos to be one of Studio's filters opens the site search for it. To keep someone private, leave them untagged. A public picture or film that names a person under Who (pets aside) needs a model release: set **Model Release Status** in Lightroom's IPTC Extension panel to Unlimited or Not Applicable, or set the release to unlimited when fixing the files. A Limited release may not cover the site, so it doesn't count. Syncing, setting tags on an item's files and the site build all refuse a named person with no release, even with gaps allowed.
-
-Sync also keeps each file's headline (a short title for its page and link previews), creator, credit (only where it says more than the creator), copyright (`© <year> Mark Kurtz` when the file has none) and the software it was edited with, as Toolkit names it. The web copies carry the creator, credit, copyright and a link to the license. The web copies also carry the headline. On a photo's page the camera, lens and software link to Toolkit, the creator to About (when it's me) and the license to the Colophon. The software is what Lightroom or another editor writes as the file's creator tool; a camera's firmware is never shown as one.
-
-### Fix the facts in your files
-
-A fix works on your files where they are and never uploads. It fills each file's capture time and zone, a place for files with none (from a GPX track or a Google Maps Timeline export, then the same camera's photos by file number, then photos taken near the same time, then a town you give), and its town, state and country. It runs in rounds until nothing changes, as a place found can give a zone and a zone a time. Fix an originals folder and an exports folder together, and each original and its exports get the same facts; where they disagree, the export's win. Every fact can be shown with the field it came from.
-
-A fix can also set the headline, creator, credit, copyright and model release on every file.
-
-Run a fix, or set tags, place, time and words on the files you pick, in the media app (`media`). For alt text, captions and tags in bulk, the folder's Sheets panel downloads one row per picture (CSV or YAML); edit it and apply it to write it back into the files: a blank cell leaves a fact alone and a single `-` clears it. Each shows what it would change first, and the history can undo a write.
+Tags are public: the pages show them, and a tag on enough photos to be one of Studio's filters opens the site search for it. To keep someone private, leave them untagged. A public picture or film that names a person under Who (pets aside) needs a model release: set **Model Release Status** in Lightroom's IPTC Extension panel to Unlimited or Not Applicable. A Limited release may not cover the site, so it doesn't count. Syncing and the site build refuse a named person with no release, even with gaps allowed.
 
 ### Send pictures, films and files
 
 1. **In Lightroom,** rate and label as you like, and export JPEGs with Metadata set to **All Metadata** (sync reads the stars, color label and keywords, and the RAW's sidecar where the export lacks them).
+2. **In the media app** (`media`), attach the export folder to its album, run Fill in for times, zones and places, and add alt text, captions and tags. Every edit is collected first and written to the files only when you accept its review.
+3. **Sync**, looking at the plan first: what each file's outcome is, what stays and why, new tags and gear. A picture with no time, zone, place or alt text holds its album back, and only pictures that pass the select rule go (3 stars or more and never keyworded `private`, unless the album or folder says otherwise).
+4. **Commit the record**, with `labels.yaml` and `toolkit.yaml` when the run adds tags or gear. The site shows the pictures on its next deploy.
 
-2. **Fill the gaps** ([Fix the facts in your files](#fix-the-facts-in-your-files)). A sync holds back an item with a picture that has no time, zone, place or alt text, and lists what each lacks.
-
-3. **Send them**, looking at the plan first: what each file's outcome is, what stays and why, new tags and gear. In the app, attach each folder to the albums its files go to, each with its own select rule and the files it skips.
-
-   Only pictures that pass the select rule go: 3 stars or more and never keyworded `private` unless the item, the folder's settings or the run say otherwise (by stars, color label or keywords, or every file). The default rule is in `tools/media/select.yaml`.
-
-4. **Commit the record** (and `labels.yaml`, when the run names new tags). The site shows the pictures on its next deploy.
-
-Films, PDFs and 3D, CAD or data files go the same way, from the same folder or their own: the select rule picks pictures only, so every film and file the item takes goes. Films are made into 1080p (and 4K) H.264 copies with a poster, which takes a while for a long film; PDFs get a cover from their first page.
-
-Each picture's and film's record names its camera and lens as Toolkit does (`apps/web/src/content/toolkit.yaml`), so its page links them there: Canon's short `EOS R5m2` is Toolkit's EOS R5 Mark II, and an item's `exif` list adds names a camera writes for itself, such as a phone's. A camera or lens Toolkit doesn't list yet is added to it: a Canon body to Canon bodies, an action camera to Action and 360, a Canon lens to Wide, Standard, Telephoto or APS-C by its range. Gear with no such home is listed with the line to add. An album's camera and lenses facts are filled in from its photos. Commit `toolkit.yaml` and the album's file with the record.
-
-A rerun sends only what changed: new files, re-edited ones, and any copy the host lacks; new facts change only the record. A picture gone from the folder is listed as missing and stays on the site until it is removed by number or name. Their numbers are never given out again.
-
-Each picture's web copy carries only the camera, lens and exposure, the time and its zone, the town, state and country, and the title, caption and alt text; a film's copies carry nothing at all. GPS, serial numbers, your name as the camera writes it, editing history, face regions and street lines never leave your machine. PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it.
+A picture's web copies carry what the site shows, and nothing else: no GPS, serial numbers, owner's name, edit history, face regions or street lines (the README lists exactly what goes). PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it.
 
 ### Keep the host tidy
 
-A host check lists each file a record names but the host lacks (a sync of its folder puts it back), and each stray file (one no record, main's records or a recent release uses), which it deletes when asked. A clean-up deletes old copies 30 days after the newest release stopped using them: it reads each release tag's records with git, so a copy stays while the newest release, or one replaced less than 30 days ago, shows it. A release from before the records existed can't be read that way, so a clean-up deletes nothing until the first release with records is out. Removing an item takes it away whole: its record and its own file in the site go, and its copies wait for a clean-up. Filling records makes a missing preview from the file's smallest copy on the host, so it never needs the originals.
+Tools in the media app checks the host for files a record names but the host lacks and for stray files, and cleans up old copies 30 days after the newest release stopped using them. Removing an item takes it away whole: its record and its own file in the site go, and its copies wait for a clean-up.
 
 ## Client galleries
 
