@@ -52,7 +52,7 @@ const nine = cloudPicture(9);
 const ten = { ...cloudPicture(10), cloud: { ...cloudPicture(10).cloud, draft: true } } as Picture;
 
 describe("picture actions", { tags: ["sanity"] }, () => {
-  test("arranges one picture: the cover, the order, drafts, and removing it", async () => {
+  test("arranges one picture: the cover, the order, and removing it", async () => {
     const asked = arranging();
     const tell = actions([nine]);
     fireEvent.click(screen.getByRole("button", { name: "Set as cover" }));
@@ -75,29 +75,13 @@ describe("picture actions", { tags: ["sanity"] }, () => {
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     expect(asked.at(-1)).toEqual({ album: ANT, move: { entries: ["9"], to: "last" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "Unpublish" })).toHaveLength(2),
-    );
-    fireEvent.click(screen.getAllByRole("button", { name: "Unpublish" })[1] as HTMLElement);
-    await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Unpublished" }));
-    expect(asked.at(-1)).toEqual({ album: ANT, draft: { entries: ["9"], draft: true } });
+    // Published or Draft is the album's: a picture has no such switch.
+    expect(screen.queryByRole("button", { name: /^(Un)?publish$/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Remove from album" }));
     fireEvent.click(await screen.findByRole("button", { name: "Remove IMG_9.jpg" }));
     await waitFor(() => expect(tell).toHaveBeenCalledWith({ text: "Removed" }));
     expect(asked.at(-1)).toEqual({ album: ANT, remove: ["9"], names: ["IMG_9.jpg"] });
-  });
-
-  test("publishes drafts, and removes a client gallery's pictures by name only", async () => {
-    const asked = arranging();
-    actions([ten]);
-    expect(screen.queryByRole("button", { name: "Set as cover" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Publish" })).toHaveLength(2));
-    fireEvent.click(screen.getAllByRole("button", { name: "Publish" })[1] as HTMLElement);
-    await waitFor(() => expect(asked).toHaveLength(1));
-    expect(asked[0]).toEqual({ album: ANT, draft: { entries: ["10"], draft: false } });
   });
 
   test("in a client gallery, only removes, by the photos' own ids", async () => {

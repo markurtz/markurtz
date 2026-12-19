@@ -12,12 +12,12 @@ import { Listed, useAsked } from "./Confirm.tsx";
 type Arrange =
   | { readonly cover: string }
   | { readonly move: { readonly entries: string[]; readonly to: "first" | "last" } }
-  | { readonly draft: { readonly entries: string[]; readonly draft: boolean } }
   | { readonly remove: string[]; readonly names?: string[] };
 
 /**
  * What can be done to pictures on the site with no folder here: set one as the cover, move them
- * to the start or end, unpublish or publish them, or remove them from the album. Each is
+ * to the start or end, or remove them from the album. Published or Draft is the album's alone, so
+ * a picture has no such switch. Each is
  * previewed, and runs once confirmed; the record changes here, to commit. The selection panel
  * shows these for the pictures selected. Putting first or last keeps the rest in the
  * order the site shows them.
@@ -54,7 +54,6 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
         done,
       };
     });
-  const drafts = own.filter((p) => p.cloud?.draft).length;
   return (
     <div className="picture-actions">
       {!gallery && (
@@ -86,20 +85,6 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
             onClick={() => arrange({ move: { entries, to: "last" } }, "Move to end", "Order saved")}
           >
             Move to end
-          </button>
-          <button
-            type="button"
-            className="btn btn--sm"
-            disabled={job.busy}
-            onClick={() =>
-              arrange(
-                { draft: { entries, draft: drafts < own.length } },
-                drafts < own.length ? "Unpublish" : "Publish",
-                drafts < own.length ? "Unpublished" : "Published",
-              )
-            }
-          >
-            {drafts < own.length ? "Unpublish" : "Publish"}
           </button>
         </>
       )}
