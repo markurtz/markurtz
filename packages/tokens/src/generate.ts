@@ -158,7 +158,7 @@ export const render = (tokens: Record<string, Group>): string => {
 :root {
 ${lines.join("\n")}
   --shadow-overlay: 0 12px 32px color-mix(in srgb, var(--palette-navy-950) 18%, transparent), 0 2px 6px color-mix(in srgb, var(--palette-navy-950) 8%, transparent);
-  --focus-ring: 2px solid var(--color-mark);
+  --focus-ring: 2px solid var(--color-link);
   --focus-offset: 2px;
   color-scheme: light;
 }
