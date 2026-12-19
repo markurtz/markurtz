@@ -12,7 +12,7 @@
 import { PREVIEW_BUILD, SITE_URL, absolute } from "./config";
 import { content, postsByDate, type Post } from "./content";
 import { unmark } from "./held";
-import { PRIVATE_PATHS, sentCsp } from "./layout";
+import { PRIVATE_PATHS, QUIET_PATHS, sentCsp } from "./layout";
 import { esc, plain, slug } from "./html";
 import { publicPaths, routes } from "./routes";
 
@@ -142,9 +142,12 @@ export const llms = (): string => {
     const title = page.home ? "Home" : unmark(plain(page.title));
     return `- [${title}](${absolute(path)})${page.description ? `: ${unmark(page.description)}` : ""}`;
   };
-  // Section pages, albums, and each Lab project and recipe (one level deeper than the albums).
+  // Section pages, each album, and each Lab project and recipe; no photo's or film's own page.
   const top = publicPaths().filter(
-    (p) => p.split("/").filter(Boolean).length <= 2 || p.startsWith("lab/"),
+    (p) =>
+      p.split("/").filter(Boolean).length <= 2 ||
+      p.startsWith("lab/") ||
+      /^studio\/albums\/[^/]+\/$/.test(p),
   );
   return `# ${name}
 
@@ -215,10 +218,14 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
     // rule that matches it, in file order, and joins two values of one header with a comma: two
     // policies, both enforced. So each of these rules comes after "/*" and first detaches the
     // public ones.
-    ...PRIVATE_PATHS.flatMap((path) => [
+    ...[
+      ...PRIVATE_PATHS.map((path) => [path, "private"] as const),
+      // The page a dead link opens keeps the search, but counts no visits and sends no referrer.
+      ...QUIET_PATHS.map((path) => [path, "quiet"] as const),
+    ].flatMap(([path, kind]) => [
       `/${path}*`,
       "  ! Content-Security-Policy",
-      `  Content-Security-Policy: ${sentCsp("private")}`,
+      `  Content-Security-Policy: ${sentCsp(kind)}`,
       "  ! Referrer-Policy",
       "  Referrer-Policy: no-referrer",
       "",
