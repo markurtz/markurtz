@@ -41,7 +41,7 @@ tofu_test() {
 	mkdir -p "$dir/tests"
 	# settings.auto.tfvars too, so the switches as they are on main are checked with the rest.
 	cp "$INFRA_DIR"/*.tf "$INFRA_DIR/settings.auto.tfvars" "$INFRA_DIR/.terraform.lock.hcl" "$dir/"
-	rm "$dir/imports.tf"
+	rm -f "$dir/imports.tf"
 	cp -R "$INFRA_DIR/tests/unit" "$dir/tests/unit"
 	TF_PLUGIN_CACHE_DIR='' tofu -chdir="$dir" init -backend=false -input=false -no-color \
 		-plugin-dir="$PWD/.terraform/providers" >/dev/null || status=1

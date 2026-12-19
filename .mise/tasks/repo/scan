@@ -35,7 +35,7 @@ secrets_uncommitted() {
 		git diff --cached -z --name-only --diff-filter=d
 	} | while IFS= read -r -d '' path; do
 		if [ -f "$path" ]; then printf '%s\0' "$path"; fi
-	done | tar --null -T - -cf - | tar -xf - -C "$work"
+	done | sort -zu | tar --null -T - -cf - | tar -xf - -C "$work"
 	gitleaks dir --config .config/gitleaks.toml --redact --no-banner "$work"
 	# What is staged, as the next commit will hold it, even where the file has changed since.
 	if git rev-parse --verify --quiet HEAD >/dev/null; then
@@ -93,7 +93,11 @@ report() {
 		python3 - "$sarif_dir/$name.sarif" <<'PY' >&2 || true
 import json, sys
 
-for run in json.load(open(sys.argv[1], encoding="utf-8")).get("runs", []):
+try:
+    sarif = json.load(open(sys.argv[1], encoding="utf-8"))
+except (OSError, ValueError):
+    sys.exit(f"{sys.argv[1]}: the scanner wrote no SARIF to show")
+for run in sarif.get("runs", []):
     for r in run.get("results", []):
         where = next(iter(r.get("locations") or []), {}).get("physicalLocation", {})
         line = where.get("region", {}).get("startLine")
