@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { answer, api, type Change, type CloudPreview } from "../api.ts";
 import { ChangesList, useCloudChanges } from "../changes/index.tsx";
 import { done } from "../changes/model.ts";
@@ -42,15 +42,17 @@ export const useWaiting = () => {
       ),
     onSuccess: () => void queries.invalidateQueries({ queryKey: ["waiting"] }),
   });
-  const key = written.join(" ");
+  // The ids as one value, to compare lists by; the list itself is what is sent.
+  const key = JSON.stringify(written);
   const { mutate, isPending } = drop;
   // Once the files hold an edit, it waits no more. A drop that failed isn't tried again for the
   // same edits: its error shows, and the next change to the list tries again.
-  const failedFor = drop.isError ? drop.variables?.join(" ") : undefined;
-  useEffect(() => {
-    if (!key || isPending || failedFor === key) return;
-    mutate(key.split(" "));
-  }, [key, isPending, failedFor, mutate]);
+  const failedFor = drop.isError ? JSON.stringify(drop.variables) : undefined;
+  const send = useEffectEvent((now: string, busy: boolean, failed: string | undefined) => {
+    if (!written.length || busy || failed === now) return;
+    mutate(written);
+  });
+  useEffect(() => send(key, isPending, failedFor), [key, isPending, failedFor]);
   return {
     waiting,
     /** The edits whose folder is here, not yet in the files. */

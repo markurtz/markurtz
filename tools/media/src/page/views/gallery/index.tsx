@@ -142,7 +142,9 @@ export const GalleryView = () => {
   // The keyboard's place stays in sight when it moves, whichever view or panel moved it; a layout
   // changing under a scroll doesn't pull the view back to it.
   const placed = useRef(lines);
-  placed.current = lines;
+  useLayoutEffect(() => {
+    placed.current = lines;
+  }, [lines]);
   // Coming back from Single, the focus is already set: it is scrolled to once there is a width.
   useEffect(() => {
     if (focus === undefined || !sized) return;
