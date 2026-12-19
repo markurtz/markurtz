@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
-import { zoneFor } from "../../meta/times.ts";
+import { instant, offsetAt, offsetIn } from "../../meta/times.ts";
 import { InputError } from "../../shared/job.ts";
 import { siteDir } from "../../shared/site.ts";
 import { readLocal } from "../albums/local.ts";
@@ -90,6 +90,12 @@ export const placesApiOf = (ctx: AppContext) => {
                 lat: z.number().min(-90).max(90),
                 lon: z.number().min(-180).max(180),
                 taken: local,
+                // The zone the picture has now: with it the moment is known, and the place's
+                // zone is read at that moment, not at a wall time a fall-back may repeat.
+                zone: z
+                  .string()
+                  .regex(/^(Z|[+-]\d{2}:\d{2})$/)
+                  .optional(),
               }),
             )
             .min(1),
@@ -99,7 +105,9 @@ export const placesApiOf = (ctx: AppContext) => {
         const zones = await Promise.all(
           c.req.valid("json").points.map(async (p) => {
             const name = (await places.nearest(p))?.timeZone;
-            return (name && zoneFor(name, p.taken.replace("T", " "))) ?? null;
+            if (!name) return null;
+            const wall = p.taken.replace("T", " ");
+            return (p.zone ? offsetAt(name, instant(wall, p.zone)) : offsetIn(name, wall)) ?? null;
           }),
         );
         return c.json({ zones });

@@ -19,6 +19,7 @@ import {
   shiftText,
   wallMs,
   wallText,
+  zoneAt,
   zoneFor,
 } from "../../meta/times.ts";
 import type { Change, Picture } from "../api.ts";
@@ -102,12 +103,13 @@ export const moveTimes = (pictures: readonly Laid[], op: TimeOp): Moved[] => {
       after = { taken: shiftLocal(taken, op.ms), zone: p.zone };
     else if (op.kind === "zone") {
       // A zone's name gives the offset it kept at the picture's moment: keeping the moment, that
-      // is read again at the clock reading the first guess gives, for a picture near a clock change.
+      // moment is known, so the offset is read at it (in the hour a fall-back repeats, the wall
+      // time alone has two); keeping the clock, at the clock reading.
       const guess = zoneFor(op.zone, taken.slice(0, 19));
       if (!guess) return [];
       const zone =
         op.keep === "moment" && p.zone
-          ? (zoneFor(op.zone, (keepMoment(guess, "moment").taken as string).slice(0, 19)) as string)
+          ? (zoneAt(op.zone, instant(taken, p.zone)) as string)
           : guess;
       after = keepMoment(zone, op.keep);
     } else {

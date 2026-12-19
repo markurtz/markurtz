@@ -105,10 +105,8 @@ describe("filling places and times", { tags: ["sanity"], timeout: 60_000 }, () =
       context: [],
       track,
     });
-    expect(all.suggestions[0]?.set).toMatchObject({
-      zone: expect.stringMatching(/^-0\d:00$/),
-      lat: "-54.8",
-    });
+    // The phone's own zone that day, and the place it stayed from 10 to 11.
+    expect(all.suggestions[0]?.set).toMatchObject({ zone: "-03:00", lat: "-54.8" });
     expect(all.rounds).toBeGreaterThan(0);
     // Places only leaves the zone.
     const placesOnly = await fill(tool, places, {

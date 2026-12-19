@@ -8,7 +8,7 @@
  * @module
  */
 
-import { meters, type Gazetteer, type TrackPoint } from "../../meta/places.ts";
+import { firstFrom, meters, type Gazetteer, type TrackPoint } from "../../meta/places.ts";
 import type { Track } from "../../meta/timeline.ts";
 
 /** How far the phone may wander and still be in one place. */
@@ -41,9 +41,9 @@ export interface History {
   readonly left: number;
 }
 
-/** The track's points in a span, in time order. */
+/** The track's points in a span, in time order: found by halves, as a Timeline is long. */
 const within = (points: readonly TrackPoint[], from: number, to: number): TrackPoint[] =>
-  points.filter((p) => p.at >= from && p.at <= to);
+  points.slice(firstFrom(points, from), firstFrom(points, to + 1));
 
 /** The points as stays and moves: a run of points near the first of them, long enough, is a stay. */
 export const staysOf = (points: readonly TrackPoint[]): Stay[] => {

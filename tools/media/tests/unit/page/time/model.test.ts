@@ -119,6 +119,16 @@ describe("the Time tool's sums", { tags: ["smoke"] }, () => {
       moveTimes(layOver([early], []), { kind: "zone", zone: "America/New_York", keep: "moment" })[0]
         ?.after,
     ).toEqual({ taken: "2024-03-10 04:30:00", zone: "-04:00" });
+    // In the hour a fall-back repeats, the moment decides which of the two it was: 06:30 UTC is
+    // 01:30 the second time, under -05:00 (the wall time alone would say -04:00).
+    const repeated = zoned("f.jpg", "2024-11-03 06:30:00", "+00:00");
+    expect(
+      moveTimes(layOver([repeated], []), {
+        kind: "zone",
+        zone: "America/New_York",
+        keep: "moment",
+      })[0]?.after,
+    ).toEqual({ taken: "2024-11-03 01:30:00", zone: "-05:00" });
   });
 
   test("each picture's place's zone; a picture with none stays", () => {

@@ -43,11 +43,12 @@ import {
   trackAt,
 } from "./places.ts";
 import { pairUp, type Unit } from "./pairs.ts";
-import type { Track } from "./timeline.ts";
+import type { Track, ZoneSpan } from "./timeline.ts";
 import { addTags, type TagSpec } from "./tags.ts";
 import {
   instant,
   localAt,
+  offsetAt,
   offsetIn,
   shiftLocal,
   shiftText,
@@ -352,11 +353,25 @@ export const fileNumberOf = (file: string): number | undefined => {
 
 /** The zone a Timeline kept for a local time: one whose span holds the instant that zone gives. */
 const zoneFromTimeline = (track: Track, local: string): string | undefined => {
-  const z = track.zones.find((s) => {
+  // Any zone puts the instant within 14 hours of the wall time read as UTC; the spans follow one
+  // another in time, so only those near it are tried, by halves, and the earliest that holds wins.
+  const wall = wallMs(local);
+  const zones = track.zones;
+  let lo = 0;
+  let hi = zones.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((zones[mid] as ZoneSpan).from <= wall + 12 * 3_600_000) lo = mid + 1;
+    else hi = mid;
+  }
+  let found: ZoneSpan | undefined;
+  for (let i = lo - 1; i >= 0; i -= 1) {
+    const s = zones[i] as ZoneSpan;
+    if (s.to < wall - 14 * 3_600_000) break;
     const at = instant(local, zoneOf(s.minutes));
-    return s.from <= at && at <= s.to;
-  });
-  return z ? zoneOf(z.minutes) : undefined;
+    if (s.from <= at && at <= s.to) found = s;
+  }
+  return found ? zoneOf(found.minutes) : undefined;
 };
 
 /** The most rounds a run works through before it stops and reports what still moves. */
@@ -508,10 +523,18 @@ export const planFix = async (
       const there = await gazetteer.nearest(mid);
       const zoneThere =
         there?.timeZone && (there.km ?? 0) <= REGION_KM
-          ? offsetIn(there.timeZone, new Date(mid.at).toISOString().slice(0, 19).replace("T", " "))
+          ? offsetAt(there.timeZone, mid.at)
           : undefined;
-      const fit = fitTrack(unplaced, track, zoneThere ? zoneMinutes(zoneThere) : undefined);
-      if (fit.zone !== undefined) {
+      // Those with a zone before the fit: only their clocks can be off by whole hours.
+      const zoned = unplaced.filter((u) => u.facts.taken && u.facts.zone);
+      const fit = fitTrack(
+        options.track.zones.length ? zoned : unplaced,
+        track,
+        zoneThere ? zoneMinutes(zoneThere) : undefined,
+      );
+      // A Timeline keeps the phone's own zones, which the zone round reads for each picture: a
+      // track that long fits every zone, so a fit would only guess.
+      if (fit.zone !== undefined && !options.track.zones.length) {
         const zone = zoneOf(fit.zone);
         for (const p of unplaced.filter((u) => u.facts.taken && !u.facts.zone)) {
           p.facts.zone = zone;
@@ -520,7 +543,7 @@ export const planFix = async (
       }
       if (fit.shiftHours !== undefined && options.shiftMs === undefined) {
         const ms = fit.shiftHours * 3_600_000;
-        for (const p of unplaced.filter((u) => u.facts.taken && u.facts.zone)) {
+        for (const p of zoned) {
           p.facts.taken = shiftLocal(p.facts.taken as string, ms);
           guess(
             p,
@@ -605,8 +628,15 @@ export const planFix = async (
         let why = "";
         if (p.facts.lat !== undefined && (!p.facts.zone || options.rezone)) {
           const town = await gazetteer.nearest({ lat: p.facts.lat, lon: p.facts.lon as number });
+          // At the instant where it is known (a zone already, or a film's UTC time): a wall time
+          // in the hour a fall-back repeats has two offsets.
+          const ms = momentOf(p);
           zone =
-            town?.timeZone && (town.km ?? 0) <= REGION_KM ? offsetIn(town.timeZone, at) : undefined;
+            town?.timeZone && (town.km ?? 0) <= REGION_KM
+              ? ms === undefined
+                ? offsetIn(town.timeZone, at)
+                : offsetAt(town.timeZone, ms)
+              : undefined;
           why = `the time zone where it was taken (${town?.timeZone ?? ""})`;
         }
         if (!zone && !p.facts.zone && p.facts.taken) {

@@ -173,6 +173,7 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
               lat: p.lat as number,
               lon: p.lon as number,
               taken: (p.taken as string).slice(0, 19),
+              ...(p.zone ? { zone: p.zone } : {}),
             })),
           },
         }),
