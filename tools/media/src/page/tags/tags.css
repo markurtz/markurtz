@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
 /* Fast tagging: the tag box, quick tags and paint. */
 .tagging h2 {
   margin: 0 0 var(--space-2);
