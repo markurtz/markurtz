@@ -378,7 +378,7 @@ The workflows have tests of their own, from contract rules to running them in ac
 
 `release.yml` keeps one pull request, `release: vX.Y.Z`, current with every push to `main`: `.github/scripts/release.mjs` works out the version from the Conventional Commit titles since the last tag, moves `[Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` and sets `package.json`'s version. Merging it tags the merge commit, creates the GitHub release from that CHANGELOG section and deploys the release to `markurtz.com`. Each pull request's build is a downloadable artifact on its run.
 
-A pull request's title becomes its squash commit's subject, so it is a Conventional Commit with an optional known scope (`repo`, `node`, `web`, `deps`, `ci`, `docs` or `release`), such as `feat(web): add the talks page`. The pull request template has only headings and boxes, with no comments, so nothing but what you write reaches the commit.
+A pull request's title becomes its squash commit's subject, so it is a Conventional Commit with an optional known scope (a block: `repo`, `node`, `web`, `api`, `media`, `tests`, `packages` or `infra`; or `deps`, `ci`, `docs` or `release`), such as `feat(web): add the talks page`. The pull request template has only headings and boxes, with no comments, so nothing but what you write reaches the commit.
 
 Running the workflow by hand with `version` (such as `1.0.0` or `0.3.0-rc.1`) forces the next version, and with `cut` (such as `0.2`) creates `release/v0.2` from `main`, whose own release pull request ships patches while `main` moves on. Only the owner of `CHANGELOG.md` in `.github/CODEOWNERS` may do either.
 

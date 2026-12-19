@@ -58,7 +58,8 @@ const fake = (
 describe("the release titles", { tags: ["sanity"] }, () => {
   test.each([
     ["release: v1.2.3", true],
-    ["release(web): v1.2.3-rc.1", true],
+    ["release: v1.2.3-rc.1", true],
+    ["release(web): v1.2.3", false],
     ["docs(release): add v0.1.1 to the CHANGELOG", true],
     ["docs: add v0.1.1 to the CHANGELOG", false],
     ["feat: a list", false],

@@ -119,7 +119,7 @@ export const next = (args) => {
   let bump = "";
   if (found.some((c) => c.breaking)) bump = major === 0 ? "minor" : "major";
   else if (found.some((c) => c.type === "feat")) bump = "minor";
-  else if (found.some((c) => c.type in SECTIONS)) bump = "patch";
+  else if (found.some((c) => Object.hasOwn(SECTIONS, c.type))) bump = "patch";
   if (bump && args.includes("--patch-only")) bump = "patch";
   if (!bump) return "";
   // After a pre-release, the next release is the version it previewed.
@@ -188,7 +188,7 @@ export const prepare = (version) => {
   let notes = body.trim();
   if (!notes) {
     const groups = {};
-    for (const c of commits(tag).filter((x) => x.type in SECTIONS || x.breaking))
+    for (const c of commits(tag).filter((x) => Object.hasOwn(SECTIONS, x.type) || x.breaking))
       (groups[SECTIONS[c.type] ?? "Changed"] ??= []).push(
         `- ${c.breaking ? "**Breaking:** " : ""}${c.subject}`,
       );

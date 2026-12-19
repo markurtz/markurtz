@@ -57,12 +57,17 @@ jobs:
             ci
             chore
             revert
-            deprecate
             release
+          # Each block (.github/filters.yml), and deps, ci, docs and release; a test keeps them in step.
           scopes: |
             repo
             node
             web
+            api
+            media
+            tests
+            packages
+            infra
             deps
             ci
             docs

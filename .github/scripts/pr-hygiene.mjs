@@ -16,7 +16,8 @@ import { appendFileSync } from "node:fs";
 const VERSION = String.raw`v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?`;
 /** The titles of the pull requests the release workflow opens. */
 export const RELEASE_TITLES = [
-  new RegExp(String.raw`^release(?:\([\w-]+\))?: ${VERSION}$`),
+  // The title release.yml looks for when the PR merges: no scope.
+  new RegExp(String.raw`^release: ${VERSION}$`),
   new RegExp(String.raw`^docs\(release\): add ${VERSION} to the CHANGELOG$`),
 ];
 
