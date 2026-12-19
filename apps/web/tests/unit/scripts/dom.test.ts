@@ -13,6 +13,7 @@ import {
   everyPage,
   hashTarget,
   reducedMotion,
+  moveFor,
 } from "../../../src/scripts/dom";
 
 const clipboard = (writeText: (text: string) => Promise<void>): void => {
@@ -122,5 +123,15 @@ describe("copyText", { tags: ["sanity"] }, () => {
   test("with no button, only the result comes back", async () => {
     clipboard(async () => undefined);
     expect(await copyText(null, "x")).toBe(true);
+  });
+});
+
+describe("moveFor", { tags: ["sanity"] }, () => {
+  test("the arrow keys wrap, Home and End go to the ends, other keys do nothing", () => {
+    expect(moveFor("ArrowDown", 2, 3)).toBe(0);
+    expect(moveFor("ArrowUp", 0, 3)).toBe(2);
+    expect(moveFor("Home", 2, 3)).toBe(0);
+    expect(moveFor("End", 0, 3)).toBe(2);
+    expect(moveFor("x", 0, 3)).toBeUndefined();
   });
 });

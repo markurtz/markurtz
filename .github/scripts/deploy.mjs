@@ -3,7 +3,7 @@
 
 /**
  * The production site's build, which workers.yml deploys to markurtz.com: the newest release's,
- * built in its own worktree, or main's while there is no release. A release and main may lay the
+ * built in its own worktree with its own Worker config, or main's while there is no release. A release and main may lay the
  * site out differently: the site's build is in out/ at the root up to v0.2.0, and in
  * apps/web/dist/ once the site lives in apps/web/, so each checkout's build is looked for where
  * its own layout puts it, and the release's lands where main's own layout puts it.
@@ -18,7 +18,8 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, renameSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { addSummary } from "./summary.mjs";
@@ -26,6 +27,9 @@ import { addSummary } from "./summary.mjs";
 /** The site's build folder in the old layout and in apps/web/. */
 export const OUT = "out";
 export const WEB_DIST = "apps/web/dist";
+
+/** The site's Worker config, which workers.yml deploys the site with. */
+export const SITE_CONFIG = "apps/web/wrangler.jsonc";
 
 /**
  * Where a checkout's site build goes: apps/web/dist/ once the site lives in apps/web/, else out/.
@@ -60,16 +64,38 @@ export const sh = (cmd, args, { cwd, capture = false }) =>
     : (execFileSync(cmd, args, { cwd, stdio: "inherit" }), "");
 
 /**
- * Builds the site's root into the checkout's own build folder.
+ * Moves a folder, replacing whatever is at `to`; across file systems (EXDEV), copies it instead.
  *
- * @param {{ run?: typeof sh, cwd?: string, tmp?: string }} [options] How commands run (a test
- *   passes a fake), the checkout, and a scratch folder for the release's worktree.
+ * @param {string} from The folder.
+ * @param {string} to Where it goes.
+ * @param {typeof renameSync} [rename] The rename to use (a test passes one that fails).
+ */
+export const moveFolder = (from, to, rename = renameSync) => {
+  rmSync(to, { recursive: true, force: true });
+  mkdirSync(dirname(to), { recursive: true });
+  try {
+    rename(from, to);
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code !== "EXDEV") throw error;
+    cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+    rmSync(from, { recursive: true, force: true });
+  }
+};
+
+/**
+ * Builds the site's root into the checkout's own build folder. Only the repo's tools and the site
+ * are set up and built: the media app's and infra's tools are never needed to deploy.
+ *
+ * @param {{ run?: typeof sh, cwd?: string, tmp?: string, move?: typeof moveFolder }} [options] How
+ *   commands run (a test passes a fake), the checkout, a scratch folder for the release's worktree
+ *   (the system's temp folder when RUNNER_TEMP is unset), and how the build is moved.
  * @returns {string} What the root holds: a tag, or "main".
  */
 export const buildRoot = ({
   run = sh,
   cwd = process.cwd(),
-  tmp = process.env.RUNNER_TEMP ?? "",
+  tmp = process.env.RUNNER_TEMP || tmpdir(),
+  move = moveFolder,
 } = {}) => {
   const tag = newestRelease(
     run("git", ["tag", "--list", "v*", "--sort=-v:refname"], { cwd, capture: true }),
@@ -80,16 +106,18 @@ export const buildRoot = ({
     run("git", ["worktree", "add", "--detach", release, tag], { cwd });
     for (const args of [
       ["trust", "--yes"],
-      ["run", "setup"],
-      ["run", "build"],
+      ["run", "setup", "--block", "repo", "--block", "web"],
+      ["run", "build", "--block", "web"],
     ])
       run("mise", args, { cwd: release });
-    const into = join(cwd, siteBuild(cwd));
-    mkdirSync(dirname(into), { recursive: true });
-    renameSync(join(release, siteBuild(release)), into);
+    move(join(release, siteBuild(release)), join(cwd, siteBuild(cwd)));
+    // The site's Worker config is the release's too, so an unreleased change to it on main never
+    // reaches markurtz.com. Its assets folder is relative to it, where the build now is.
+    const config = join(release, SITE_CONFIG);
+    if (existsSync(config)) cpSync(config, join(cwd, SITE_CONFIG));
   } else {
     console.log("No release yet: the root holds main's build.");
-    run("mise", ["run", "build"], { cwd });
+    run("mise", ["run", "build", "--block", "web"], { cwd });
   }
   const head = run("git", ["rev-parse", "--short", "HEAD"], { cwd, capture: true }).trim();
   addSummary([`- root: ${tag ?? `main (${head})`}`]);
@@ -112,6 +140,7 @@ const WAIT_MS = 5_000;
 const tryPage = async (url, init, ok, { get = fetch, wait = WAIT_MS } = {}) => {
   let status = 0;
   for (let i = 0; i < TRIES; i++) {
+    // oxlint-disable-next-line no-await-in-loop -- a wait between tries, one at a time
     if (i) await new Promise((done) => setTimeout(done, wait));
     // oxlint-disable-next-line no-await-in-loop -- one try at a time, until one answers
     status = await get(url, init).then(

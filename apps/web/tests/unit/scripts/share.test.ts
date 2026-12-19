@@ -5,7 +5,7 @@
 // one menu at a time, and a pick copies its text and has the button say what it copied for a
 // moment.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { initShare, moveFor } from "../../../src/scripts/share";
+import { initShare } from "../../../src/scripts/share";
 
 const share = (id: string): string =>
   `<div class="share" data-share hidden><button class="share-btn" type="button" aria-expanded="false" aria-controls="${id}"><span data-share-say>Share</span></button><div class="share-menu" id="${id}" role="menu" hidden><button type="button" role="menuitem" data-share-copy="https://x/${id}/" data-done="Link copied">Copy link</button><button type="button" role="menuitem" data-share-copy="Credit ${id}" data-done="Credit line copied">Copy credit line</button></div><span class="vh" aria-live="polite" data-share-live></span></div>`;
@@ -35,16 +35,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-});
-
-describe("moveFor", { tags: ["sanity"] }, () => {
-  test("the arrow keys wrap, Home and End go to the ends, other keys do nothing", () => {
-    expect(moveFor("ArrowDown", 2, 3)).toBe(0);
-    expect(moveFor("ArrowUp", 0, 3)).toBe(2);
-    expect(moveFor("Home", 2, 3)).toBe(0);
-    expect(moveFor("End", 0, 3)).toBe(2);
-    expect(moveFor("x", 0, 3)).toBeUndefined();
-  });
 });
 
 describe("initShare", { tags: ["sanity"] }, () => {

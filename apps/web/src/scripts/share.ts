@@ -9,7 +9,7 @@
  * @module
  */
 
-import { $, $$, closest } from "./dom";
+import { $, $$, closest, moveFor } from "./dom";
 import { uiText } from "./strings";
 
 /** How long the button says what it copied, in ms. */
@@ -29,10 +29,6 @@ const setOpen = (share: HTMLElement, open: boolean, focus = false): void => {
   menu.hidden = !open;
   if (open && focus) $("[role=menuitem]", menu)?.focus();
 };
-
-/** Where focus goes from the entry at `at` of `n` for a key, or undefined for another key. */
-export const moveFor = (key: string, at: number, n: number): number | undefined =>
-  ({ ArrowDown: (at + 1) % n, ArrowUp: (at - 1 + n) % n, Home: 0, End: n - 1 })[key];
 
 /** Each button's timer that puts its label back. */
 const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();

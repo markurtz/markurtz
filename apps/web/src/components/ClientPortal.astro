@@ -14,6 +14,7 @@ import Icon from "@markurtz/icons/Icon.astro";
 import Dock from "./Dock.astro";
 import MessageView from "./MessageView.astro";
 import { pageCopy } from "../lib/content";
+import { FACETS } from "../scripts/clients/filter";
 
 interface Props {
   share?: boolean;
@@ -24,13 +25,10 @@ const { ctx } = Astro.locals;
 const copy = pageCopy("clients");
 const s = copy.strings ?? {};
 const str = (key: string): string => s[key] ?? key;
-const FACETS = [
-  ["who", "facetWho"],
-  ["what", "facetWhat"],
-  ["scene", "facetScene"],
-  ["where", "facetWhere"],
-  ["delivery", "facetDelivery"],
-] as const;
+/** Each facet of the Filter menu, with its label's key (facetWho, ...). */
+const FACET_LABELS = FACETS.map(
+  (f) => [f, `facet${f.charAt(0).toUpperCase()}${f.slice(1)}`] as const,
+);
 ---
 
 <div class="cg" data-portal={share ? "share" : "client"} data-studio={ctx.href("studio/")}>
@@ -145,7 +143,7 @@ const FACETS = [
               <span class="cg-badge" data-badge hidden></span>
             </summary>
             <div class="cg-pop" role="group" aria-label={str("filterLabel")}>
-              {FACETS.map(([facet, label]) => (
+              {FACET_LABELS.map(([facet, label]) => (
                 <div data-facet={facet} hidden>
                   <h3>{str(label)}</h3>
                   <div class="cg-chips" data-chips></div>

@@ -16,7 +16,7 @@ import { fill } from "../../lib/cards";
 import { pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
 import { WORLD } from "../../lib/map";
-import { countriesOf, placePath } from "../../lib/places";
+import { countriesOf, placeHref } from "../../lib/places";
 
 const ctx = pageContext("studio/map/");
 Astro.locals.ctx = ctx;
@@ -28,7 +28,7 @@ const visited = new Map(countries.map((c) => [c.name, c.places.map((p) => p.pin)
 const pins = countries.flatMap((c) =>
   c.places.map((p) => ({
     label: c.split ? `${p.name}, ${c.name}` : c.name,
-    href: ctx.href(c.split ? placePath(c, p) : placePath(c)),
+    href: ctx.href(placeHref(c, p)),
     pin: p.pin,
     albums: p.albums.map((a) => a.slug),
   })),

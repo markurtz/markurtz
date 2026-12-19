@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 # repo block pins: the tools for the repo's own files. Renovate's mise manager
-# bumps them; `mise run setup --lock` locks them in the root mise.lock.
+# bumps them; `mise run setup --lock` locks them in the root's mise.lock.
 [tools]
 # setup: the commit hook.
 prek = "0.6.1"

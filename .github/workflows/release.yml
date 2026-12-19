@@ -12,7 +12,7 @@
 #   from a release/* branch, opens a PR carrying the CHANGELOG back to main.
 # - dry_run: runs the pr job against the pull request's base, printing the next
 #   version, its notes and tag, and every push, PR and dispatch instead of making
-#   it. pr.yml calls it this way when a pull request changes .github/.
+#   it. act runs it this way (tests/README.md), or a dispatch with dry_run.
 #
 # Who can release: CODEOWNERS owns the files a release PR changes, the release
 # environment can require reviewers before publish, and a dispatch that cuts or
@@ -23,7 +23,7 @@ name: Release
 on:
   push:
     branches: [main, "release/*"]
-  # pr.yml calls it with dry_run on pull requests that change .github/.
+  # Called with dry_run by act's tests (tests/README.md).
   workflow_call:
     inputs:
       dry_run:
@@ -76,6 +76,7 @@ jobs:
         continue-on-error: true
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-
@@ -87,6 +88,7 @@ jobs:
         timeout-minutes: 2
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-
@@ -137,6 +139,7 @@ jobs:
         continue-on-error: true
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-
@@ -148,6 +151,7 @@ jobs:
         timeout-minutes: 2
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-
@@ -179,14 +183,39 @@ jobs:
       pull-requests: write
       actions: write
     steps:
+      # It runs only release.mjs (node, git and gh, nothing installed), so it reaches GitHub alone.
+      # A firewall start that hangs or fails gets 2 minutes, then one more try.
+      - name: Start the egress firewall
+        id: firewall
+        if: ${{ !env.ACT }}
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        with:
+          enable-sudo: false
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+      - name: Start the egress firewall (second try)
+        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
+        timeout-minutes: 2
+        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        with:
+          enable-sudo: false
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The history and tags, to find the commits since the last release.
           fetch-depth: 0
-      - uses: ./.github/actions/setup
-        with:
-          cache: none
       - name: Open or update the release PR
         id: release
         if: ${{ !env.ACT }}
@@ -204,12 +233,6 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: node .github/scripts/release.mjs publish "$VERSION" "$(git rev-parse HEAD)"
-      # The hosts the job reached outside its list, and whether a failure was the network's.
-      - uses: ./.github/actions/network
-        if: ${{ always() }}
-        with:
-          job: pr
-          status: ${{ job.status }}
 
   publish:
     name: Publish
@@ -225,13 +248,38 @@ jobs:
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
+      # It runs only release.mjs (node, git and gh, nothing installed), so it reaches GitHub alone.
+      # A firewall start that hangs or fails gets 2 minutes, then one more try.
+      - name: Start the egress firewall
+        id: firewall
+        if: ${{ !env.ACT }}
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        with:
+          enable-sudo: false
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+      - name: Start the egress firewall (second try)
+        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
+        timeout-minutes: 2
+        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        with:
+          enable-sudo: false
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: ./.github/actions/setup
-        with:
-          cache: none
       - name: Tag the merge and create the GitHub release
         if: ${{ !env.ACT }}
         env:
@@ -246,12 +294,6 @@ jobs:
           REF: ${{ github.ref_name }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: node .github/scripts/release.mjs sync-back "$VERSION" "$REF"
-      # The hosts the job reached outside its list, and whether a failure was the network's.
-      - uses: ./.github/actions/network
-        if: ${{ always() }}
-        with:
-          job: publish
-          status: ${{ job.status }}
 
   deploy:
     name: Deploy
@@ -265,6 +307,8 @@ jobs:
       # A real boolean: on push or schedule, inputs.dry_run is empty, which GitHub refuses
       # for the called workflow's boolean input before the job starts.
       dry_run: ${{ inputs.dry_run == true }}
+      # The merge's own main.yml run deploys dev; this deploys the release, once.
+      environment: production
     permissions:
       contents: read
 
@@ -291,6 +335,7 @@ jobs:
         continue-on-error: true
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-
@@ -302,6 +347,7 @@ jobs:
         timeout-minutes: 2
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-

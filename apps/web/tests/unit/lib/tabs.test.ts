@@ -5,8 +5,8 @@
 import { describe, expect, test } from "vitest";
 import { CARD_ART } from "../../../src/lib/card-art";
 import { POST_ART } from "../../../src/lib/cards";
-import { content, recipes } from "../../../src/lib/content";
-import { RECIPE_ART, labProjects, postsIn } from "../../../src/lib/items";
+import { content, labProjects, recipes } from "../../../src/lib/content";
+import { RECIPE_ART, postsIn } from "../../../src/lib/items";
 import { TABBED, isTabbed, tabsOf } from "../../../src/lib/tabs";
 
 describe("tabsOf", { tags: ["sanity"] }, () => {

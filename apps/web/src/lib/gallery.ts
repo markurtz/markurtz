@@ -9,7 +9,7 @@
  */
 
 import { fill } from "./cards";
-import { esc, plain } from "./html";
+import { esc, plain, type FilmSource } from "./html";
 import { OWNER } from "./config";
 
 /** One photo in a gallery: its key and its 0-based number in the work. */
@@ -76,3 +76,23 @@ export const creditLine = (
   });
 
 export { RATIO_MAX, RATIO_MIN, RATIO_STEPS, gridClass, gridSizes, ratioClass } from "./ratio";
+
+/**
+ * A gallery's film for the viewer, as data attributes on the gallery: its copies, its poster and,
+ * when the film has a page, that page's address. None when there is no film to play.
+ *
+ * @param f The film's files, or null when the gallery has no film.
+ * @param page The film's own page, if it has one.
+ */
+export const filmAttrs = (
+  f: FilmSource | null,
+  page?: string | undefined,
+): Record<string, string> =>
+  f?.src
+    ? {
+        "data-film": f.src,
+        ...(f.big ? { "data-film-big": f.big } : {}),
+        "data-film-poster": f.poster,
+        ...(page ? { "data-film-link": page } : {}),
+      }
+    : {};

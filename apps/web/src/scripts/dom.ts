@@ -108,3 +108,7 @@ export const copyText = async (button: HTMLElement | null, text: string): Promis
   said.set(target, { before, timer });
   return ok;
 };
+
+/** Where focus goes from the entry at `at` of `n` for a key, or undefined for another key. */
+export const moveFor = (key: string, at: number, n: number): number | undefined =>
+  ({ ArrowDown: (at + 1) % n, ArrowUp: (at - 1 + n) % n, Home: 0, End: n - 1 })[key];

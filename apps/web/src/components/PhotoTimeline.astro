@@ -8,7 +8,7 @@ import Gallery from "./Gallery.astro";
 import Held from "./Held.astro";
 import JumpBar from "./JumpBar.astro";
 import { fill } from "../lib/cards";
-import type { Moment } from "../lib/gallery";
+import { filmAttrs, type Moment } from "../lib/gallery";
 import { unmark } from "../lib/html";
 import { MIN_JUMPS } from "../lib/list";
 import type { ItemLink, Which } from "../lib/studio";
@@ -28,18 +28,10 @@ const { caption, moments, film = null, links, story = [], alt, grid = false } = 
 const { ctx } = Astro.locals;
 const f = film ? ctx.film(film.key) : null;
 const marks = moments.map((m) => ({ id: m.id, label: m.label, at: m.at, n: m.items.length }));
-const filmAttrs =
-  film && f?.src
-    ? {
-        "data-film": f.src,
-        ...(f.big ? { "data-film-big": f.big } : {}),
-        "data-film-poster": f.poster,
-        ...(links ? { "data-film-link": links("film").page } : {}),
-      }
-    : {};
+const filmData = filmAttrs(f, links?.("film").page);
 ---
 
-<div class="ptl" data-gallery data-timeline data-caption={unmark(caption)} {...filmAttrs}>
+<div class="ptl" data-gallery data-timeline data-caption={unmark(caption)} {...filmData}>
   {marks.length >= MIN_JUMPS && (
     <div class="tl-row tl-row--solo">
       <JumpBar marks={marks} label={fill("gallery.jump", { caption })} />

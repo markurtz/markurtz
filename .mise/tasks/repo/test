@@ -7,7 +7,7 @@
 #USAGE flag "--e2e" help="Nothing for repo"
 #USAGE flag "--smoke" help="Only the smoke tests: the workflow contract rules"
 #USAGE flag "--sanity" help="Smoke, sanity and on_pr tests; act plans every workflow and runs the changes job; internal links (the default)"
-#USAGE flag "--regression" help="All but on_nightly and on_weekly tests; act runs every ci.yml stage and the deploy build too; internal links"
+#USAGE flag "--regression" help="All but on_nightly and on_weekly tests; act runs every ci.yml stage too; internal links"
 #USAGE flag "--nightly" help="All but on_weekly tests; act as at --regression; internal links"
 #USAGE flag "--weekly" help="Every test; act as at --regression; external links too (needs the network)"
 #USAGE flag "--changed" help="Only the tests related to files that differ from HEAD; act only when .github/ or .config/act/ differ; only changed Markdown files"

@@ -37,7 +37,10 @@ export const readLabels = async ({ github, context, core }, { event, number }) =
   if (!FULL_EVENTS.has(event)) {
     const { owner, repo } = context.repo;
     const at = { owner, repo, per_page: 100 };
-    const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, { ...at, issue_number: number });
+    const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
+      ...at,
+      issue_number: number,
+    });
     outputs = decide({ event, labels: labels.map((l) => l.name) });
   }
   for (const [key, value] of Object.entries(outputs)) core.setOutput(key, value);

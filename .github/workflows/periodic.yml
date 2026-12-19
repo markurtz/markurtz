@@ -8,9 +8,8 @@
 # Each night with changes it also rebuilds dev.markurtz.com from main and runs the
 # portal's browser test against it, site and client Worker together, with a link
 # minted for the run.
-# Dispatch with a level to run one now. With dry_run (pr.yml, on pull requests
-# that change .github/), only the plan and, at weekly, the read-only settings
-# check run.
+# Dispatch with a level to run one now. With dry_run (a dispatch, or act), only
+# the plan and, at weekly, the read-only settings check run.
 name: Periodic
 
 on:
@@ -179,11 +178,15 @@ jobs:
     with:
       environment: dev
       dry_run: ${{ inputs.dry_run == true }}
+      # The commit this run tests, not main's tip, which may be a later merge still in CI.
+      ref: ${{ github.sha }}
 
+  # After the nightly's dev deploy, or Sunday's deploy of both, so a commit the weekly run
+  # tested (which the next nightly then skips) still has its live pages checked.
   dev-check:
     name: Dev check
-    needs: [plan, dev]
-    if: ${{ needs.dev.result == 'success' && contains(vars.CLIENT_WORKERS, 'dev') && !inputs.dry_run }}
+    needs: [plan, dev, deploy]
+    if: ${{ always() && (needs.dev.result == 'success' || needs.deploy.result == 'success') && contains(vars.CLIENT_WORKERS, 'dev') && !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -197,6 +200,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: read
+          # The browsers' system packages install with sudo.
+          enable-sudo: true
           allow: |-
             dev.markurtz.com
       # The link is view only, to dev's sample gallery, and stops working in two hours. Chromium,
@@ -230,6 +235,8 @@ jobs:
       name: infra-plan
     permissions:
       contents: read
+    # It holds the plan token and the state's keys: no cache is restored or saved.
+    cache-mode: none
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
@@ -239,7 +246,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           block: infra
-          cache: read
+          cache: none
           allow: |-
             api.cloudflare.com
             *.r2.cloudflarestorage.com
@@ -280,6 +287,7 @@ jobs:
         continue-on-error: true
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-
@@ -291,6 +299,7 @@ jobs:
         timeout-minutes: 2
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: block
           dns-policy: allowed-domains-only
           allowed-domains: |-

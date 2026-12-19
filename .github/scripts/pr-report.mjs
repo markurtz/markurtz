@@ -29,7 +29,12 @@ export const reportBody = ({ conclusion, runUrl }) =>
 export const upsertReport = async ({ github, context }, { number, conclusion, runUrl }) => {
   const { owner, repo } = context.repo;
   const body = reportBody({ conclusion, runUrl });
-  const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number, per_page: 100 });
+  const comments = await github.paginate(github.rest.issues.listComments, {
+    owner,
+    repo,
+    issue_number: number,
+    per_page: 100,
+  });
   const mine = comments.find((c) => c.user?.type === "Bot" && c.body?.startsWith(MARKER));
   if (mine) {
     await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });

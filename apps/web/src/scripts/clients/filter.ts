@@ -10,12 +10,12 @@
  */
 
 import type { Gallery, Photo } from "@markurtz/media-contract/gallery";
-import { allLevels, tagLeaf } from "@markurtz/media-contract/tags";
+import { TAG_GROUPS, allLevels, tagLeaf } from "@markurtz/media-contract/tags";
 import { $, $$ } from "../dom";
 import { day, type Portal } from "./page";
 
 /** The facets, in the Filter menu's order. */
-export const FACETS = ["who", "what", "scene", "where", "delivery"] as const;
+export const FACETS = [...TAG_GROUPS, "where", "delivery"] as const;
 export type Facet = (typeof FACETS)[number];
 /** What is switched on, per facet. */
 export type Filters = Record<Facet, Set<string>>;
@@ -58,7 +58,7 @@ export const labelPhotos = (g: Gallery, deliveryLabel: (date: string) => string)
     const words = [
       parts.get(p.part),
       deliveries.get(p.delivery),
-      ...[...allLevels(p.who), ...allLevels(p.what), ...allLevels(p.scene)].map(tagLeaf),
+      ...TAG_GROUPS.flatMap((group) => allLevels(p[group])).map(tagLeaf),
       p.where,
     ];
     searchTexts.set(p, words.filter(Boolean).join(" ").toLowerCase());

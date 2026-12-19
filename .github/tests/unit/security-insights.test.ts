@@ -6,6 +6,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { parse } from "yaml";
 import { actions, workflows } from "../helpers/workflows";
 
 const INSIGHTS = ".github/security-insights.yml";
@@ -13,7 +14,17 @@ const TASKS = ".mise/tasks";
 
 /** The tool names under `repository.security.tools`. */
 const toolsOf = (text: string): string[] =>
-  [...text.matchAll(/^ {6}- name: "([^"]+)"$/gm)].map((m) => m[1] ?? "");
+  (
+    (parse(text) as { repository?: { security?: { tools?: { name: string }[] } } })?.repository
+      ?.security?.tools ?? []
+  ).map((t) => t.name);
+
+/** A file's text without its comments (# for YAML and shell, // for scripts). */
+const code = (text: string): string =>
+  text
+    .split("\n")
+    .filter((line) => !/^\s*(#|\/\/|\*)/.test(line))
+    .join("\n");
 
 /** Every file under a folder, recursively. */
 const filesUnder = (dir: string): string[] =>
@@ -24,8 +35,8 @@ const filesUnder = (dir: string): string[] =>
 describe("security-insights.yml names only tools that run", { tags: ["smoke"] }, () => {
   test("each listed tool appears in a workflow, an action or a task", () => {
     const sources = [
-      ...[...workflows(), ...actions()].map((f) => f.text),
-      ...filesUnder(TASKS).map((f) => readFileSync(f, "utf8")),
+      ...[...workflows(), ...actions()].map((f) => code(f.text)),
+      ...filesUnder(TASKS).map((f) => code(readFileSync(f, "utf8"))),
     ]
       .join("\n")
       .toLowerCase();
@@ -39,7 +50,8 @@ describe("security-insights.yml names only tools that run", { tags: ["smoke"] },
 describe("toolsOf", { tags: ["sanity"] }, () => {
   test("reads the tool names, and nothing else named", () => {
     const text =
-      'project:\n  name: "x"\n    tools:\n      - name: "gitleaks"\n      - name: "zizmor"\n';
+      'project:\n  name: "x"\nrepository:\n  security:\n    tools:\n      - name: "gitleaks"\n      - name: zizmor\n';
     expect(toolsOf(text)).toEqual(["gitleaks", "zizmor"]);
+    expect(toolsOf("project: {}\n")).toEqual([]);
   });
 });

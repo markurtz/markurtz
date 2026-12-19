@@ -51,7 +51,7 @@ select_files '\.mdx?$'
 if [ -n "${FILES[*]:-}" ]; then
 	step links lychee --config .config/lychee.toml --offline --no-progress "${FILES[@]}"
 fi
-select_files '^(\.mise/(tasks|lib|tests)|\.github/tests)/.*\.[cm]?[jt]s$'
+select_files '^(\.mise/(tasks|lib|tests)|\.github/(scripts|tests))/.*\.[cm]?[jt]s$'
 if [ -n "${FILES[*]:-}" ]; then
 	mise run --quiet node:lint -- "${FILES[@]}" || STATUS=1
 fi

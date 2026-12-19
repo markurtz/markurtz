@@ -15,6 +15,7 @@ import type { UiKey } from "../i18n/ui";
 import {
   COMING_SOON,
   content,
+  labProjects,
   paperById,
   postByKey,
   projectBySlug,
@@ -270,7 +271,7 @@ const homeCandidates = (
       return content.research.map((r) => ({ r, key: r.id }));
     case "project":
       // A project has an entry per part; its first part stands for it.
-      return content.projects.filter((p) => p.sub === p.views[0]).map((r) => ({ r, key: r.slug }));
+      return labProjects().map((r) => ({ r, key: r.slug }));
     case "studio":
       return content.studio.map((r) => ({ r, key: r.slug }));
     case "post":

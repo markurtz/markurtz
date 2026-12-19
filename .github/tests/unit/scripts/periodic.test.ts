@@ -61,6 +61,7 @@ describe("plan", { tags: ["sanity"] }, () => {
           repo: "r",
           workflow_id: "periodic.yml",
           branch: "main",
+          event: "schedule",
           status: "success",
           per_page: 1,
         },

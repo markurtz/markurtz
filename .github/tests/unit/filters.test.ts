@@ -8,7 +8,7 @@
 // per block, each made by the repo's settings.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { matchesGlob } from "node:path";
+import { dirname, join, matchesGlob } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse as parseToml } from "smol-toml";
 import { parse } from "yaml";
@@ -71,6 +71,33 @@ describe("the site block's paths", { tags: ["smoke"] }, () => {
         (f) => !covered(f),
       ),
     ).toEqual([]);
+  });
+
+  test.each([
+    ["web", "apps/web"],
+    ["api", "apps/api"],
+    ["tests", "tests"],
+    ["media", "tools/media"],
+    ["infra", "infra"],
+  ])("the %s block's paths cover each workspace package it depends on", (block, folder) => {
+    const own = filters.filter(([b]) => b === block).map(([, p]) => p);
+    const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as Record<
+      string,
+      Record<string, string> | undefined
+    >;
+    const local = Object.entries({ ...manifest["dependencies"], ...manifest["devDependencies"] })
+      .filter(([, version]) => version.startsWith("workspace:"))
+      .map(([name]) => name);
+    expect(local.length).toBeGreaterThan(0);
+    const folders = execFileSync("git", ["ls-files", "*/package.json"], { encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean)
+      .map((f) => [JSON.parse(readFileSync(f, "utf8")).name as string, dirname(f)] as const);
+    const uncovered = local.filter((name) => {
+      const dir = folders.find(([n]) => n === name)?.[1] ?? name;
+      return !own.some((p) => matchesGlob(`${dir}/package.json`, p));
+    });
+    expect(uncovered).toEqual([]);
   });
 
   test.each(["node", "web", "api", "tests", "media", "packages", "infra"])(

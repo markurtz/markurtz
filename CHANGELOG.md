@@ -12,6 +12,32 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+### Added
+
+- the media app: a local app around albums, with gallery, single picture, table, map and timeline views, in place of the media command (#122, #123)
+- editing in the media app: Who, What and Scene tags, words, places and times, with a preview before anything is written and undo (#119, #124, #126)
+- the media app's cloud: send albums and galleries, edit pictures that are only on the cloud, client gallery links and host upkeep (#125)
+- media app duplicates, sheets, gear and faces (#127)
+- client galleries built from Lightroom Who, What and Scene keywords (#120)
+- every album, gallery, project, recipe, post, paper and talk can be picked in the media app, even with no media yet, in the site's own order
+- markurtz.com sends no mail and says so (null SPF, DMARC reject)
+
+### Changed
+
+- **Breaking:** the `media` command's subcommands are gone; the media app does that work (`media` starts it) (#122)
+- **Breaking:** a folder's settings moved from `.media.yaml` to the app's own settings, and "Local only" folders are gone: the app writes any old ones to `.local/moved.txt` and shows them under Warnings
+- **Breaking:** the media app's earlier change history is not carried over, and the folder-wide fixes of tags, words and formats are gone
+- main deploys only dev.markurtz.com; markurtz.com changes once, when a release is merged, from that release's own config
+- the old /dev/ build is gone; dev.markurtz.com is the preview
+- client photos are private and revalidated (no-cache with an ETag); originals, zips and share previews are never stored
+- the client API limits each link to 100 new shares a day on top of 30 an hour, and says when to try again
+- every CI job runs behind the firewall without sudo, except the ones that install browsers
+
+### Fixed
+
+- repo-wide review fixes before 0.5.0: client API caching, film ranges and limits; Cloudflare zone security settings in code; contrast of the design tokens; workflow scripts linted; setup runs pnpm once; stopping `mise run serve` stops every server
+- saving a folder's settings refuses when its file changed since the preview (#128)
+
 ## [0.4.0] - 2026-12-17
 
 ### Added

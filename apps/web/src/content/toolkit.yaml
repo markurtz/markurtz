@@ -75,6 +75,10 @@ sections:
           - name: Prints
             items:
               - {name: "Epson EcoTank Photo ET-8550", why: "Wide-format photo printer and scanner."}
+          - name: Past gear
+            past: true
+            items:
+              - {name: "GoPro Studio"}
   - id: workshop
     name: Workshop
     cards:
