@@ -10,6 +10,7 @@ import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import { KEEP_PREVIEWS } from "../../../src/app/edits.ts";
 import { Jobs, type News } from "../../../src/app/jobs.ts";
 import { filledOf } from "../../../src/app/cloud.ts";
+import { keeperOf } from "../../../src/app/sync/keep.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
@@ -182,6 +183,22 @@ describe("previews", { tags: ["smoke"] }, () => {
       // oxlint-disable-next-line no-await-in-loop -- one preview after another, in order
       await ask();
     await expect(call(app, `/cloud/${first.id}/run`, {})).rejects.toThrow("that preview is gone");
+  });
+});
+
+describe("a preview that fails part way", { tags: ["smoke"] }, () => {
+  test("is gone, so it is previewed again rather than run twice", async () => {
+    const app = appOf(ctx);
+    const { id } = await keeperOf(ctx).preview(
+      new AbortController().signal,
+      "Half done",
+      async () => "looked",
+      async () => {
+        throw new Error("the host went away");
+      },
+    );
+    await expect(call(app, `/cloud/${id}/run`, {})).rejects.toThrow("the host went away");
+    await expect(call(app, `/cloud/${id}/run`, {})).rejects.toThrow("that preview is gone");
   });
 });
 

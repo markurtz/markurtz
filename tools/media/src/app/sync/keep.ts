@@ -95,12 +95,13 @@ const makeKeeper = (ctx: AppContext) => {
       if (!job) throw new InputError("that preview is gone: preview it again");
       if (job.typed !== undefined && c.req.valid("json").typed !== job.typed)
         throw new InputError(`type ${job.typed} to delete it`);
-      // Taken out first, so a second click can't run it twice; back if it fails.
+      // Taken out first, so a second click can't run it twice. Back only when it was refused
+      // before it did anything; a run that failed part way is previewed again, never replayed.
       kept.delete(id);
       try {
         return c.json({ title: job.title, done: await ctx.jobs.run(job.title, job.run) });
       } catch (error) {
-        kept.set(id, job);
+        if (error instanceof InputError) kept.set(id, job);
         throw error;
       }
     },
