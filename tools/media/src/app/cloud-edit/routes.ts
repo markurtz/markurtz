@@ -324,9 +324,13 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           const { title, dev, run, album, before } = preview;
           if (before !== undefined && JSON.stringify(readRecord(album) ?? null) !== before)
             throw new InputError(`${album}'s record changed since the preview: preview it again`);
-          await ctx.jobs.run(title, (job) => run({ ...job, dev }));
-          // A client gallery's pictures come from the cache of galleries: read it afresh.
-          ctx.forgetGalleries?.();
+          // A client gallery's pictures come from the cache of galleries: read it afresh, also
+          // after a run that failed or was stopped part-way, which may have changed some.
+          try {
+            await ctx.jobs.run(title, (job) => run({ ...job, dev }));
+          } finally {
+            ctx.forgetGalleries?.();
+          }
           const logged = logTo(ctx.localFile, [album], {
             title,
             files: 0,
@@ -345,9 +349,14 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           });
         }
         const { plan, dev, undoes } = preview;
-        const done = await ctx.jobs.run(plan.title, (job) =>
-          writeCloud(plan, place(dev), { ...job, dev }),
-        );
+        let done: Awaited<ReturnType<typeof writeCloud>>;
+        try {
+          done = await ctx.jobs.run(plan.title, (job) =>
+            writeCloud(plan, place(dev), { ...job, dev }),
+          );
+        } finally {
+          ctx.forgetGalleries?.();
+        }
         const entry = logTo(ctx.localFile, [plan.album], {
           title: plan.title,
           files: done.written,
@@ -362,7 +371,6 @@ export const cloudEditApiOf = (ctx: AppContext) => {
         }) as { id: string };
         if (undoes !== undefined) markUndone(ctx.localFile, undoes, entry.id);
         addWaiting(ctx.localFile, plan.album, waitingOf(plan, entry.id));
-        ctx.forgetGalleries?.();
         ctx.jobs.tell({ type: "library" });
         return c.json({
           title: plan.title,

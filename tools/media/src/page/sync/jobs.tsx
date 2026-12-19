@@ -103,19 +103,28 @@ export const Confirm = (props: {
   );
 };
 
-/** A job's preview as it is shown. */
-export interface Shown {
+/** A job's preview as it is shown: with its button and toast, or none when it found nothing to do. */
+export type Shown = {
   readonly kept: Kept;
   readonly body: ReactNode;
-  /** The button that runs it; none when the preview found nothing to do. */
-  readonly label?: string;
-  readonly danger?: boolean;
-  readonly typed?: string;
-  /** The toast once it ran. */
-  readonly done: string;
   /** More, after it ran. */
   readonly after?: (done: unknown) => void;
-}
+} & (
+  | {
+      /** The button that runs it. */
+      readonly label: string;
+      readonly danger?: boolean;
+      readonly typed?: string;
+      /** The toast once it ran. */
+      readonly done: string;
+    }
+  | {
+      readonly label?: undefined;
+      readonly danger?: undefined;
+      readonly typed?: undefined;
+      readonly done?: undefined;
+    }
+);
 
 /** A previewed job: its title, what the preview found, and the button. */
 export const Previewed = (props: {
@@ -163,7 +172,7 @@ export const usePreview = (onTell: Tell) => {
       onCancel={() => setShown(undefined)}
       onDone={(done) => {
         refresh();
-        onTell({ text: shown.done });
+        if (shown.done) onTell({ text: shown.done });
         setShown(undefined);
         shown.after?.(done);
       }}

@@ -120,6 +120,9 @@ const edit = (entries: readonly string[], set: Change["set"]): Change => ({
   source: "edit",
 });
 
+/** The next job run fails, as one stopped part-way does. */
+const stopped = () => vi.spyOn(ctx.jobs, "run").mockRejectedValueOnce(new Error("stopped"));
+
 const history = (): Promise<{ json: any }> => ask(`/history?album=${encodeURIComponent(ANT)}`);
 
 describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
@@ -247,6 +250,20 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect((await ask(`/cloud-edit/${first.json.id}/run`, {})).json.error).toBe(
       "that preview is gone: preview it again",
     );
+  });
+
+  test("a run that fails or is stopped part-way still reads client galleries afresh", async () => {
+    const cover = await ask("/cloud-edit/arrange", { album: ANT, cover: "2" });
+    stopped();
+    expect((await ask(`/cloud-edit/${cover.json.id}/run`, {})).status).toBe(500);
+    expect(forgot).toBe(1);
+    const preview = await ask("/cloud-edit/preview", {
+      album: ANT,
+      changes: [edit(["1"], { alt: "A seal" })],
+    });
+    stopped();
+    expect((await ask(`/cloud-edit/${preview.json.id}/run`, {})).status).toBe(500);
+    expect(forgot).toBe(2);
   });
 
   test("arranges: the cover, the order, live or draft, and removing", async () => {

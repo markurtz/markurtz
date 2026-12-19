@@ -7,9 +7,12 @@
  *
  * Commands go one at a time. Each ends with `-execute<n>`, and exiftool marks the end of its
  * answer with `{ready<n>}` on stdout and, through `-echo4`, the same on stderr. A command that
- * takes too long stops its exiftool, and one that stopped starts again for the next command. Where reading many
- * files is the work (the media app), {@link ExifTools} keeps a few running and gives each command
- * to the least busy, so reading uses more than one core.
+ * takes too long stops its exiftool, and one that stopped starts again for the next command.
+ * Arguments that would break that framing (a bare `--`, which makes the mark a file name, or
+ * exiftool's own `-execute`, `-stay_open` and `-@`) are refused before anything is sent; anything
+ * else exiftool cannot answer is caught by the time limit. Where reading many files is the work
+ * (the media app), {@link ExifTools} keeps a few running and gives each command to the least
+ * busy, so reading uses more than one core.
  *
  * @module
  */
@@ -29,6 +32,10 @@ export const argLine = (arg: string): string =>
   /[\n\r\\]/.test(arg)
     ? `#[CSTR]${arg.replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll("\r", "\\r")}`
     : arg;
+
+/** An argument that would end or reshape the command it is in, so its end mark never comes. */
+const breaksFraming = (arg: string): boolean =>
+  arg === "--" || /^-(execute|stay_open|@$)/i.test(arg);
 
 /** How long one command may take before its exiftool is taken for stuck: a film's write is long. */
 export const COMMAND_MS = 10 * 60_000;
@@ -66,11 +73,14 @@ export class ExifTool {
     this.ended = undefined;
     proc.stdout.setEncoding("utf8");
     proc.stderr.setEncoding("utf8");
+    // What a stopped program still prints belongs to no command that is waiting now.
     proc.stdout.on("data", (d: string) => {
+      if (this.proc !== proc) return;
       this.out += d;
       this.settle();
     });
     proc.stderr.on("data", (d: string) => {
+      if (this.proc !== proc) return;
       this.err += d;
       this.settle();
     });
@@ -114,16 +124,24 @@ export class ExifTool {
     return this.ended !== undefined;
   }
 
-  /** Runs one command, after any before it. */
+  /** Runs one command, after any before it. One given after close is refused. */
   run(args: readonly string[]): Promise<Answer> {
+    const bad = args.find(breaksFraming);
+    if (bad !== undefined) {
+      return Promise.reject(new Error(`exiftool can't be given "${bad}" here`));
+    }
+    if (this.closed) return Promise.reject(this.ended ?? new Error("exiftool stopped (closed)"));
     const turn = this.chain.then(
       () =>
         new Promise<Answer>((resolve, reject) => {
-          if (this.closed) {
-            reject(this.ended ?? new Error("exiftool stopped (closed)"));
-            return;
+          if (this.ended) {
+            // Closed while this waited its turn behind one that stopped it: it stays stopped.
+            if (this.closed) {
+              reject(this.ended);
+              return;
+            }
+            this.start();
           }
-          if (this.ended) this.start();
           this.next += 1;
           const id = this.next;
           const proc = this.proc;

@@ -283,8 +283,13 @@ export const Upkeep = ({ album }: { readonly album: Album }) => {
                     <Listed title="Stray files" items={strays} tone="warn" />
                   </>
                 ),
-                ...(deletes ? { label: `Delete ${strays.length} strays`, danger: true } : {}),
-                done: "Strays deleted",
+                ...(deletes
+                  ? {
+                      label: `Delete ${strays.length} strays`,
+                      danger: true,
+                      done: "Strays deleted",
+                    }
+                  : {}),
               };
             })
           }
@@ -307,8 +312,7 @@ export const Upkeep = ({ album }: { readonly album: Album }) => {
                   ) : (
                     <p>Its record has its previews, pins and licenses.</p>
                   ),
-                  ...(lines.length ? { label: "Fill them in" } : {}),
-                  done: "Record filled in",
+                  ...(lines.length ? { label: "Fill them in", done: "Record filled in" } : {}),
                 };
               })
             }

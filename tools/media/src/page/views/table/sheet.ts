@@ -19,19 +19,25 @@ export type SheetKind = "csv" | "yaml";
 /** What a spreadsheet would read as a formula, at a cell's start: a zone's sign among them. */
 const FORMULA = /^[=+\-@\t\r]/;
 
+/** A plain number, a negative latitude say: a spreadsheet keeps it as it is. */
+const NUMBER = /^-?\d+(\.\d+)?$/;
+
+/** A cell given an apostrophe when written: the apostrophe and what it kept from a spreadsheet. */
+const ESCAPED = /^'[=+\-@\t\r']/;
+
 /**
  * One CSV field, quoted where it must be. One a spreadsheet would take for a formula (a zone like
  * -03:00, or a caption starting with =) starts with an apostrophe, which keeps it text there and
- * comes off again when the sheet is read back.
+ * comes off again when the sheet is read back; so does one that itself starts with an apostrophe
+ * before such a sign, so that it reads back whole.
  */
 const field = (cell: string): string => {
-  const text = FORMULA.test(cell) ? `'${cell}` : cell;
+  const text = (FORMULA.test(cell) && !NUMBER.test(cell)) || ESCAPED.test(cell) ? `'${cell}` : cell;
   return /[",\r\n]/.test(text) || text !== text.trim() ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
-/** A cell read back: without the apostrophe a written formula-like cell was given. */
-const unfield = (cell: string): string =>
-  cell.startsWith("'") && FORMULA.test(cell.slice(1)) ? cell.slice(1) : cell;
+/** A cell read back: without the apostrophe it was given when written. */
+const unfield = (cell: string): string => (ESCAPED.test(cell) ? cell.slice(1) : cell);
 
 /** A byte-order mark: tells a spreadsheet the CSV is UTF-8, so names with accents read right. */
 const BOM = "\uFEFF";
