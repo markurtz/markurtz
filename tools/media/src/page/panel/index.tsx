@@ -453,7 +453,6 @@ const timeLine = (seen: readonly Seen[]): string => {
 
 /** The picture at the top, or a few of many and how many, with its state or their days. */
 const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
-  const [album] = useStore((s) => s.album);
   if (seen.length > 1)
     return (
       <div className="card">
