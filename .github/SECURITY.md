@@ -14,6 +14,7 @@ This is the vulnerability disclosure policy for markurtz.com, Mark Kurtz's perso
 - The live site at [markurtz.com](https://markurtz.com) and its pages, feeds and embeds.
 - This repository: its code, build and deploy workflows, and configuration.
 - The client galleries: the page at `/studio/clients/`, the API under `/clients/api/` and the share links under `/s/`. Test only with a link you were given, and never try to open someone else's gallery.
+- The media tools in `tools/media/`. They run only on Mark's own machine, are never deployed, and answer only on `127.0.0.1`, so there is no live instance to test: report a way for a web page or another machine to reach them, or for them to send more than they should to the media host, from the code.
 
 **Out of scope:**
 
