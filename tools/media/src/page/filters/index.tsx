@@ -65,8 +65,8 @@ const Value = (props: {
 const FacetValues = (props: {
   readonly facet: Facet;
   readonly counts: Readonly<Record<string, number>>;
-  /** Why its values can't be picked now, if they can't. */
-  readonly off?: string | undefined;
+  /** Whether its values can't be picked now. */
+  readonly off?: boolean;
 }) => {
   const [picked, store] = useStore((s) => s.filter.values[props.facet.id]);
   const [all, setAll] = useState(false);
@@ -78,13 +78,9 @@ const FacetValues = (props: {
   const long = facet.found !== undefined && values.length > SHORT;
   const shown = long && !all ? values.slice(0, SHORT) : values;
   return (
-    <fieldset className={`facet facet--${facet.id}`} disabled={props.off !== undefined}>
+    <fieldset className={`facet facet--${facet.id}`} disabled={props.off === true}>
       <legend>{facet.name}</legend>
-      {props.off ? (
-        <p className="facet-off">{props.off}</p>
-      ) : (
-        facet.help && <p className="facet-off">{facet.help}</p>
-      )}
+      {facet.help && <p className="facet-help">{facet.help}</p>}
       <ul>
         {shown.map((v) => (
           <li key={v.value}>
@@ -174,9 +170,8 @@ export const FilterButton = (props: { readonly facets?: readonly Facet[] }) => {
     () => (pictures ?? []).flatMap((p) => (p.day ? [p.day] : [])).toSorted(),
     [pictures],
   );
-  /** Why a facet's values can't be picked: the album's check failed, and it needs it. */
-  const offOf = (f: Facet): string | undefined =>
-    f.needsCheck && unchecked ? `This album couldn't be checked: ${unchecked.reason}` : undefined;
+  /** Whether a facet's values can't be picked: the album's check failed, and it needs it. */
+  const offOf = (f: Facet): boolean => f.needsCheck === true && unchecked !== undefined;
   const picked = pickedOf(filter, facets).length;
   const menu = facets.filter((f) => !f.quick);
   const row = menu.filter((f) => SIDE_BY_SIDE.has(f.id));
@@ -220,6 +215,7 @@ export const FilterButton = (props: { readonly facets?: readonly Facet[] }) => {
               <FacetValues key={f.id} facet={f} counts={counts[f.id] ?? {}} off={offOf(f)} />
             ))}
           </div>
+          {unchecked && <p className="facet-off">Not available until the album can be checked.</p>}
           {under.map((f) => (
             <FacetValues key={f.id} facet={f} counts={counts[f.id] ?? {}} off={offOf(f)} />
           ))}

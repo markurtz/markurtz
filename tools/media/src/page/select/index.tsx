@@ -177,6 +177,7 @@ export const Toolbar = () => {
 /** One quick filter: its name and count, its meaning in a tip. */
 const Quick = (props: {
   readonly name: string;
+  readonly short?: string | undefined;
   readonly help?: string | undefined;
   readonly count: number;
   readonly pressed: boolean;
@@ -187,7 +188,16 @@ const Quick = (props: {
     <>
       <span {...tip} className="quick" data-empty={(!props.count && !props.pressed) || undefined}>
         <ToggleChip pressed={props.pressed} count={props.count} onClick={props.onClick}>
-          {props.name}
+          {props.short ? (
+            <>
+              <span className="quick-long">{props.name}</span>
+              <span className="quick-short" aria-hidden="true">
+                {props.short}
+              </span>
+            </>
+          ) : (
+            props.name
+          )}
         </ToggleChip>
       </span>
       {shown}
@@ -231,13 +241,14 @@ export const QuickFilters = () => {
         <Quick
           key={q.value}
           name={q.name}
+          short={q.short}
           help={q.help}
           count={counts[q.value] ?? 0}
           pressed={on === q.value}
           onClick={() => pick(on === q.value ? undefined : q.value)}
         />
       ))}
-      <span className="count" aria-live="polite">
+      <span className="count" aria-live="polite" data-all={shown.length === total || undefined}>
         {shown.length === total
           ? `${countText(total)} ${total === 1 ? "item" : "items"}`
           : `${countText(shown.length)} of ${countText(total)}`}

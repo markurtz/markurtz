@@ -192,7 +192,7 @@ describe("finding", { tags: ["smoke"] }, () => {
       within(quick).getByRole("button", { name: new RegExp(`^${name}`) });
     expect(chip("All").getAttribute("aria-pressed")).toBe("true");
     expect(chip("All").textContent).toBe("All7");
-    expect(chip("Changes at next Sync").textContent).toBe("Changes at next Sync5");
+    expect(chip("Changes at next Sync").textContent).toBe("Changes at next SyncNext Sync5");
     fireEvent.click(chip("Changes at next Sync"));
     expect(count()).toBe("5 of 7");
     expect(store.get().filter.values["quick"]).toEqual(["next"]);

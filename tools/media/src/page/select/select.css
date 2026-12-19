@@ -73,9 +73,33 @@
     cursor: text;
   }
 
-  /* Quick filters with nothing to show, and not on, fold away: the rest fit one line. */
+  /* Quick filters with nothing to show, and not on, fold away; the rest draw smaller to fit one
+   * line, and the count says only what a filter narrows, as the right column has the total. */
   .quick[data-empty] {
     display: none;
+  }
+
+  .quick .chip {
+    min-height: 26px;
+    padding-inline: 8px;
+    font-size: var(--text-sm);
+  }
+
+  .quick-filters > .count[data-all] {
+    display: none;
+  }
+
+  /* The short name shows; the full one is still read out. */
+  .quick .quick-short {
+    display: inline;
+  }
+
+  .quick .quick-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -95,6 +119,10 @@
 
 .quick .chip {
   white-space: nowrap;
+}
+
+.quick-short {
+  display: none;
 }
 
 .quick-filters > .count {

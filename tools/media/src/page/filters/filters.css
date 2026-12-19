@@ -31,7 +31,8 @@
   opacity: 0.55;
 }
 
-.facet-off {
+.facet-off,
+.facet-help {
   margin: var(--space-1) 0 0;
   color: var(--color-ink-muted);
   font-size: var(--text-sm);

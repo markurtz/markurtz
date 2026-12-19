@@ -304,16 +304,20 @@ export const PLACE_FACET: Facet = {
 /** The quick filters, each one click above the pictures; none picked is All. */
 export const QUICK: readonly (FacetValue & {
   readonly test: (p: Picture, context: FilterContext) => boolean;
+  /** Its name in a narrow middle, where the full names don't fit one line. */
+  readonly short?: string;
 })[] = [
   {
     value: "attention",
     name: "Needs attention",
+    short: "Attention",
     help: "Blocked, or missing something the site needs.",
     test: needsAttention,
   },
   {
     value: "edits",
     name: "Unsaved edits",
+    short: "Edits",
     help: "Edits made here, not yet written to files.",
     test: (p, { touched }) => touched?.get(p.id)?.changed === true,
   },
@@ -326,6 +330,7 @@ export const QUICK: readonly (FacetValue & {
   {
     value: "next",
     name: "Changes at next Sync",
+    short: "Next Sync",
     help: "Pending: what the next Sync sends, updates or takes off.",
     test: (p, { album, checked }) => syncOf(p, album, checked) === "pending",
   },
