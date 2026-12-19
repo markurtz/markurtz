@@ -31,7 +31,13 @@ describe("the Timeline cache", { tags: ["smoke"] }, () => {
     const cache = join(d, "tracks");
     const tracks = new Tracks(cache);
     expect(tracks.ready(file)).toBe(false);
-    const first = await tracks.one(file);
+    // Asked twice at once, the file is read once, and both are given the same track.
+    const both = [tracks.one(file), tracks.one(file)];
+    expect(tracks.reading(file)).toBe(true);
+    const [first, same] = await Promise.all(both);
+    expect(same).toBe(first);
+    expect(tracks.reading(file)).toBe(false);
+    if (!first) throw new Error("no track");
     expect(first.points[0]).toMatchObject({ lat: -54.8, lon: -68.3 });
     expect(first.zones).toEqual([expect.objectContaining({ minutes: -180 })]);
     expect(tracks.ready(file)).toBe(true);

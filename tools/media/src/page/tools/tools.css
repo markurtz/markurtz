@@ -1,7 +1,327 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* The tools' drawers: the tag tree, people, hosts and settings. */
+/* What the top bar opens: Activity, History and Settings, and the lists Settings holds. */
+
+/* Activity: a turning ring while a job runs; running jobs as cards, finished ones as lines. */
+.activity-button {
+  max-width: 16rem;
+}
+
+.activity-ring {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-line-strong);
+  border-top-color: var(--color-accent-fill);
+  border-radius: 50%;
+  animation: activity-turn 900ms linear infinite;
+}
+
+@keyframes activity-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-ring {
+    animation: none;
+  }
+}
+
+.activity {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.activity h3,
+.settings-part h3,
+.history-list h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--color-ink-muted);
+  font: 600 var(--text-sm)/1.3 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.activity p {
+  margin: 0;
+}
+
+.job-cards,
+.job-lines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.job-card {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm, 6px);
+}
+
+.job-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.job-title {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.job-on {
+  font-size: var(--text-sm);
+}
+
+.job-line-body,
+.job-line summary {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.job-line summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.job-line summary::-webkit-details-marker {
+  display: none;
+}
+
+.job-line .job-title {
+  font-weight: 500;
+}
+
+.job-mark {
+  font: 600 var(--text-sm)/1 var(--font-mono);
+  text-align: center;
+}
+
+.job-line[data-state="done"] .job-mark {
+  color: var(--color-accent-fill);
+}
+
+.job-line[data-state="failed"] .job-mark,
+.activity .job-why {
+  color: var(--color-danger);
+}
+
+.job-result {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.activity .job-why {
+  margin: var(--space-1) 0 0 calc(1rem + var(--space-2));
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* History: by day, each save or sync on two lines, Undo at its end. */
+.history-list {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.history-list p {
+  margin: 0;
+}
+
+.history {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.history li[data-undone] {
+  color: var(--color-ink-muted);
+}
+
+.history-entry {
+  display: grid;
+  min-width: 0;
+}
+
+.history-entry small {
+  font-size: var(--text-sm);
+}
+
+/* Settings: its sections, each a heading, a help line and its controls. */
+.settings {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.settings header h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.settings .back {
+  justify-self: start;
+}
+
+.settings-part {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.settings-part > p {
+  margin: 0;
+}
+
+.settings-part > .btn {
+  justify-self: start;
+}
+
+/* An action in a list: its button, the help line under it. */
+.action-row {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  min-width: 0;
+  padding-block: var(--space-1);
+}
+
+/* An action's preview or result, under its row, as wide as the row. */
+.action-row > .asked,
+.action-row > .callout {
+  justify-self: stretch;
+  margin-top: var(--space-2);
+}
+
+/* Taken by the focus only so the keys start there: a ring would read as a button. */
+.asked:focus,
+.settings-part > h3:focus {
+  outline: none;
+}
+
+/* Location history's files: a name and what it covers, Replace and Remove at the end. */
+.timeline-files {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-files li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm, 6px);
+}
+
+.timeline-file {
+  display: grid;
+  min-width: 0;
+}
+
+.timeline-file .truncate:last-child {
+  font-size: var(--text-sm);
+}
+
+.timeline-name {
+  font-weight: 600;
+}
+
+.timeline-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+.typed-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.typed-path .field {
+  flex: 1 1 14rem;
+}
+
+.add-location-history {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  min-width: 0;
+}
+
+/* Two or three choices, one on: Production or Dev. */
+.segmented {
+  position: relative;
+  display: inline-flex;
+  justify-self: start;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm, 6px);
+}
+
+.segmented label {
+  padding: var(--space-1) var(--space-3);
+  border-radius: 4px;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmented label:has(input:checked) {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.segmented label:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent-fill);
+  outline-offset: 1px;
+}
+
+.segmented label:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* The library's lists inside Settings: the tag tree, people. */
 .tag-tree fieldset {
   margin: 0 0 var(--space-3);
   padding: 0;
@@ -13,23 +333,23 @@
 }
 
 .tag-tree ul,
-.people ul,
-.settings ul {
+.people ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.tag-tree li,
-.settings li {
+.tag-tree li {
   display: flex;
   gap: var(--space-2);
   align-items: baseline;
   justify-content: space-between;
+  min-width: 0;
 }
 
 .people li button {
   display: flex;
+  gap: var(--space-2);
   justify-content: space-between;
   width: 100%;
   background: none;
@@ -37,15 +357,45 @@
   cursor: pointer;
 }
 
-.settings section {
-  margin-block-end: var(--space-4);
-}
-
-.settings form,
 .picture-actions,
 .form-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
+}
+
+/* A page inside Settings: a way back, its name and what it is for, close together. */
+.settings--page {
+  gap: var(--space-3);
+}
+
+.settings--page header p {
+  margin: var(--space-1) 0 0;
+}
+
+.tag-tree label {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+
+.history-album {
+  font-weight: 600;
+}
+
+/* A long list in a preview: its first lines, each on one line, and Show all. */
+.listed ul {
+  display: grid;
+  min-width: 0;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A line as text, not a flex box, so a long one ends in an ellipsis. */
+.listed li {
+  display: block;
+  min-width: 0;
 }

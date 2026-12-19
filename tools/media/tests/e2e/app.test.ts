@@ -163,8 +163,8 @@ describe("the media app", { tags: ["sanity"] }, () => {
 
     await page.locator(".top").getByRole("button", { name: "History" }).click();
     await page
-      .getByRole("region", { name: "History" })
-      .getByRole("button", { name: "Undo" })
+      .getByRole("dialog", { name: "History" })
+      .getByRole("button", { name: /^Undo / })
       .first()
       .click();
     await page.locator("dialog.review").waitFor();

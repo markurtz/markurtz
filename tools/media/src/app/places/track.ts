@@ -109,6 +109,7 @@ export class Tracks {
   private readonly dir: string;
   private readonly most: number;
   private readonly held = new Map<string, Seen & { readonly track: Track }>();
+  private readonly reads = new Map<string, Promise<Track>>();
 
   /** @param most The largest file it reads, in bytes (as much as fits in one text). */
   constructor(dir: string, most = MOST_BYTES) {
@@ -145,10 +146,25 @@ export class Tracks {
     const seen = seenOf(file);
     const held = this.held.get(file);
     if (held && held.size === seen.size && held.mtimeMs === seen.mtimeMs) return held.track;
-    const cached = this.fromDisk(file, seen);
-    const track = cached ?? (await this.read(file, seen));
-    this.held.set(file, { ...seen, track });
-    return track;
+    // A read already under way is shared, so a file is read once however often it's asked for.
+    const going = this.reads.get(file);
+    if (going) return going;
+    const read = (async () => {
+      const track = this.fromDisk(file, seen) ?? (await this.read(file, seen));
+      this.held.set(file, { ...seen, track });
+      return track;
+    })();
+    this.reads.set(file, read);
+    try {
+      return await read;
+    } finally {
+      this.reads.delete(file);
+    }
+  }
+
+  /** Whether a file is being read now. */
+  reading(file: string): boolean {
+    return this.reads.has(file);
   }
 
   /** Every file's tracks, as one. */
@@ -194,3 +210,17 @@ export class Tracks {
     return track;
   }
 }
+
+/** The one cache of each settings file's folder, shared by every route that reads a track. */
+const caches = new Map<string, Tracks>();
+
+/** The Timeline files' cache beside a local settings file, the same one for every caller. */
+export const tracksBeside = (localFile: string): Tracks => {
+  const dir = join(dirname(localFile), "tracks");
+  let cache = caches.get(dir);
+  if (!cache) {
+    cache = new Tracks(dir);
+    caches.set(dir, cache);
+  }
+  return cache;
+};

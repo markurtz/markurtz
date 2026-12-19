@@ -7,14 +7,14 @@ import { Dialog } from "./Dialog.tsx";
 /** The keyboard shortcuts, as the help shows them. */
 export const SHORTCUTS: readonly (readonly [string, string])[] = [
   ["⌥1–5", "Gallery, single, table, map, timeline"],
-  ["← → ↑ ↓", "Move between pictures, with Shift pick as you go"],
+  ["← → ↑ ↓", "Move between pictures; with Shift, select as you go"],
   ["Space", "Open the picture on its own, or go back"],
   ["Enter", "Open the picture on its own"],
   ["Page Up / Page Down", "The picture before or after, even while typing"],
-  ["⌘A", "Pick every picture shown"],
+  ["⌘A", "Select every picture shown"],
   ["1–9", "Quick tags: add or take off the pinned tag"],
   ["B", "Paint tags on pictures"],
-  ["T, P, K", "Tag, place or time the picked pictures"],
+  ["T, P, K", "Tag, place or time the selected pictures"],
   ["[ and ]", "Fold the album, or the details"],
   ["/", "Search"],
   ["?", "These shortcuts"],

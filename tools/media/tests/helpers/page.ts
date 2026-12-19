@@ -130,6 +130,8 @@ export const job = (id: number, state: JobView["state"], label = ""): JobView =>
   done: 1,
   total: 2,
   label,
+  started: 0,
+  ...(state === "running" ? {} : { ended: 0 }),
 });
 
 /** A picture from a stack: here and in the cloud unless told, with how the next Sync changes it. */
@@ -274,6 +276,7 @@ export const albumRoutes = (): Routes => {
       { items: [{ path: ANT, kind: "album", files: 4, draft: false }], galleries: ["lee"] },
     ],
     "GET /jobs": () => [200, []],
+    "GET /timeline": () => [200, { files: [], picker: false }],
     "POST /jobs/1/stop": () => [200, { stopped: true }],
   };
 };
