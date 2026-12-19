@@ -4,7 +4,7 @@
 # v* release to markurtz.com, each with its client Worker. main.yml calls it for dev after CI
 # passes, release.yml for production once after a release, and periodic.yml for both on Sundays
 # so the site's GitHub numbers refresh. No schedule of its own; deploys queue in one concurrency
-# group. Needs the SITE_URL variable (.github/SECRETS.md). With dry_run, GitHub loads it and
+# group. Reads the SITE_URL variable when set (.github/SECRETS.md). With dry_run, GitHub loads it and
 # deploys nothing. main.yml passes ref, the commit its CI tested, so a later merge still in CI is
 # never deployed untested.
 name: Deploy

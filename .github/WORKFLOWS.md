@@ -61,7 +61,7 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 
 `main.yml`, `release.yml`, `deploy.yml` and `periodic.yml` take a `dry_run` input. A dry run goes through every job but stops before anything leaves the run: each step that pushes, tags, publishes, deploys, comments, labels, dispatches or opens an issue is skipped, or hands `DRY_RUN` to a script that prints what it would do instead. A call to another workflow passes the input on.
 
-Dry runs happen locally, in act: `mise run test` runs the release dry run from the quick tier, and the full set at the regression level ([tests/README.md](../tests/README.md#testing-workflows)). Pull requests don't run them on GitHub. To run one there by hand, dispatch it with `dry_run` set. `.github/tests/unit/dry-run.test.ts` fails any step that could leave a dry run unguarded, and [tests/README.md](../tests/README.md#testing-workflows) covers the other workflow tests.
+Dry runs happen locally, in act: `mise run test --int` plans every workflow and runs `ci.yml`'s changes job at the sanity level, and runs every `ci.yml` stage at regression and above ([tests/README.md](../tests/README.md#testing-workflows)); it never runs act at smoke or in CI. Pull requests don't run them on GitHub. To run one there by hand, dispatch it with `dry_run` set. `.github/tests/unit/dry-run.test.ts` fails any step that could leave a dry run unguarded, and [tests/README.md](../tests/README.md#testing-workflows) covers the other workflow tests.
 
 ## Network access
 
