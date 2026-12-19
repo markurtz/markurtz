@@ -7,8 +7,10 @@ import { content } from "../../../src/lib/content";
 import { SITE_URL } from "../../../src/lib/config";
 import {
   atom,
+  BUNDLED,
   headers,
   HSTS,
+  IMMUTABLE,
   TEXT_FILES,
   jsonFeed,
   llms,
@@ -165,6 +167,15 @@ describe("machine files", { tags: ["sanity"] }, () => {
       "/s/",
     );
     expect(joined.get("content-security-policy")).toBe("a, b");
+  });
+
+  test("_headers lets the hash-named files in _astro/ be kept for a year, and nothing else", () => {
+    const sent = (path: string): string | undefined =>
+      headersFor(headers(false), path).get("cache-control");
+    expect(sent(`/${BUNDLED}/icons.0123456789.svg`)).toBe(IMMUTABLE);
+    expect(IMMUTABLE).toBe("public, max-age=31536000, immutable");
+    for (const path of ["/", "/studio/", "/robots.txt", "/favicon.svg"])
+      expect(sent(path), path).toBeUndefined();
   });
 
   test("_headers says UTF-8 for each text file, which Cloudflare serves with no charset", () => {

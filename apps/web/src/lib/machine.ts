@@ -184,6 +184,10 @@ Policy: https://github.com/markurtz/markurtz/blob/main/.github/SECURITY.md
 /** HSTS for a year, subdomains included (media, dev and the portal), and not yet preloaded. */
 export const HSTS = "max-age=31536000; includeSubDomains";
 
+/** The folder the build puts its hash-named files in, and how long a copy of one stays good. */
+export const BUNDLED = "_astro";
+export const IMMUTABLE = "public, max-age=31536000, immutable";
+
 /** The plain-text files the build writes, by their path from the site's root. */
 export const TEXT_FILES = ["robots.txt", "llms.txt", ".well-known/security.txt"];
 
@@ -191,7 +195,8 @@ export const TEXT_FILES = ["robots.txt", "llms.txt", ".well-known/security.txt"]
  * `_headers`, which Cloudflare reads when it serves the site's files: HSTS, the content security
  * policy (the one the page's meta tag carries: the public one, the strict one for the client
  * portal and shared links, and the embeds' own, each with who may frame the page), the rest of
- * the site's response headers, and UTF-8 for the text files.
+ * the site's response headers, a year's caching for the hash-named files, and UTF-8 for the text
+ * files.
  * A preview build is never indexed, nor is any workers.dev address. The client portal sends no
  * referrer at all. Responses the client Worker makes set their own headers.
  */
@@ -204,6 +209,11 @@ export const headers = (preview: boolean = PREVIEW_BUILD): string =>
     "  Referrer-Policy: strict-origin-when-cross-origin",
     "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()",
     ...(preview ? ["  X-Robots-Tag: noindex"] : []),
+    "",
+    // Every file in _astro/ (bundles, images, the icon sprite) is named by a hash of its content,
+    // so a copy is good for good.
+    `/${BUNDLED}/*`,
+    `  Cache-Control: ${IMMUTABLE}`,
     "",
     // Cloudflare serves a .txt file as text/plain with no charset, so a browser may misread its
     // accents; these say UTF-8.
