@@ -28,7 +28,7 @@ import {
   TAG_GROUPS,
   type TagGroup,
 } from "@markurtz/media-contract/records";
-import { tagLeaf, unreleased } from "@markurtz/media-contract/tags";
+import { publicPath, publicPaths, tagLeaf, unreleased } from "@markurtz/media-contract/tags";
 import { learnTags } from "../../catalog/labels.ts";
 import { itemOf, readRecord, withRun, writeRecord } from "../../catalog/records.ts";
 import type { Facts } from "../../meta/facts.ts";
@@ -173,7 +173,7 @@ export const applyChanges = (
     for (const [field, value] of Object.entries(c.set)) {
       const fact = kept(field);
       out[fact] = TAG_GROUPS.includes(fact as TagGroup)
-        ? [...new Set(value === undefined ? [] : typeof value === "string" ? [value] : value)]
+        ? publicPaths(value === undefined ? [] : typeof value === "string" ? [value] : value)
         : typeof value === "string" && value.trim()
           ? value.trim()
           : undefined;
@@ -185,9 +185,12 @@ export const applyChanges = (
       for (const tag of tags) {
         const at = tag.indexOf("|");
         const group = kept(tag.slice(0, at));
-        const path = tag.slice(at + 1);
-        if (at < 1 || !path || !TAG_GROUPS.includes(group as TagGroup))
+        const typed = tag.slice(at + 1);
+        if (at < 1 || !typed || !TAG_GROUPS.includes(group as TagGroup))
           throw new InputError(`${tag} isn't a tag such as who|Family|Ana`);
+        // A record keeps tags as pages show them: Lightroom's organizing levels left out.
+        const path = publicPath(typed);
+        if (!path) continue;
         const own = (out[group] ?? []) as readonly string[];
         out[group] = on ? [...new Set([...own, path])] : own.filter((t) => t !== path);
       }

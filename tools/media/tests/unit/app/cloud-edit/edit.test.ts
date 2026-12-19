@@ -176,6 +176,13 @@ describe("working out a cloud edit", { tags: ["smoke"] }, () => {
     ).toThrow("alt needs the picture's own file");
     expect(factText(undefined)).toBe("");
     expect(factText(["a", "b"])).toBe("a; b");
+    // Lightroom's organizing levels stay out of the record, as Sync leaves them out.
+    expect(
+      applyChanges({ who: [] } as never, [
+        edit([], { add: ["who|[People]|Family|Ana", "who|[Unsorted]"] }),
+        edit([], { set: { scene: ["[Places]|Beach"] } }),
+      ]),
+    ).toMatchObject({ who: ["Family|Ana"], scene: ["Beach"] });
   });
 
   test("makes a record file and a gallery photo from facts", () => {

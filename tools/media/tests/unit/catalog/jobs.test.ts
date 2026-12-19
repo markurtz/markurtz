@@ -493,6 +493,14 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
       "file 04 names Ana with no model release",
     );
     expect(record(ANT).files[3]).not.toHaveProperty("tags");
+    // A pet renamed or merged into a person is refused too, on a page that is live.
+    setItem(ANT, { numbers: [4], tags: "who|Pets|Bo" });
+    const named = `${ANT} file 04 would name Bo with no model release`;
+    expect(refusal(() => renameTag("who|Pets|Bo", "who|Family|Bo"))).toContain(named);
+    expect(refusal(() => renameTag("who|Pets", "who|Family", { dryRun: true }))).toContain(named);
+    setItem(ANT, { numbers: [3], tags: "who|Family|Bo" });
+    expect(refusal(() => mergeTags(["who|Pets|Bo"], "who|Family|Bo"))).toContain(named);
+    expect(record(ANT).files[3]).toMatchObject({ tags: { who: ["Pets|Bo"] } });
   });
 
   test("renames a level of a path, and every path under it", () => {
