@@ -121,6 +121,19 @@ describe("the window", { tags: ["smoke"] }, () => {
     );
   });
 
+  test("an album with no record yet says where to make it, with no Retry", async () => {
+    win.routes["GET /albums/media"] = () => [
+      200,
+      { ...TRIP_MEDIA, unchecked: { reason: "it has no record yet", noRecord: true } },
+    ];
+    await open();
+    const banner = await screen.findByRole("region", { name: "Album not checked" });
+    expect(banner.textContent).toBe(
+      "This album couldn't be checked: it has no record yet. Make it with New in the album list.",
+    );
+    expect(within(banner).queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
   test("picks a view by button and by ⌥ and a digit; plain digits are left alone", async () => {
     const store = await open();
     press("3");

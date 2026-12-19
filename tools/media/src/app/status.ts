@@ -95,6 +95,8 @@ export const mostUrgent = (standings: readonly Standing[]): Standing | undefined
 /** What a standing is worked out from: the records, and a gallery's gallery.json. */
 export interface Sources {
   readonly records: readonly { readonly path: string; readonly record: MediaRecord }[];
+  /** Records that can't be read, each with why; their items can't be checked. */
+  readonly broken?: readonly { readonly path: string; readonly reason: string }[];
   readonly gallery: (id: string) => Promise<Gallery | undefined>;
 }
 
@@ -260,6 +262,12 @@ export const standingsOf = async (
         // oxlint-disable-next-line no-await-in-loop -- a folder goes to few places
         got = withGallery(item.path, await sources.gallery(item.slug), uploads, place.select);
       else {
+        const broken = sources.broken?.find((b) => b.path === item.path);
+        if (broken) {
+          problems.push(`${item.path}: ${broken.reason}`);
+          failed.push({ to: item.path, reason: broken.reason });
+          continue;
+        }
         const record =
           sources.records.find((r) => r.path === item.path)?.record ?? startedRecord(item.path);
         if (!record) {

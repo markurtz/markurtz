@@ -19,7 +19,6 @@ import type { Facts } from "../../meta/facts.ts";
 import { checkStop, type Job } from "../../shared/job.ts";
 import { type FolderView, type Scanner, scanFolder, type Stack } from "../scan.ts";
 import type { Status } from "../status.ts";
-import { skips } from "../../sync/settings.ts";
 import { foldersOf, isIn, type Local, routesOf } from "./local.ts";
 import type { AlbumId, AlbumMedia, CloudEntry, Mark, Picture } from "./types.ts";
 
@@ -136,6 +135,10 @@ const shapeOf = (size: {
 const dayOf = (facts: Facts): { day?: string } =>
   facts.taken ? { day: facts.taken.slice(0, 10) } : {};
 
+/** Whether a name is on a skip list, in any case. */
+const onSkipList = (skip: readonly string[], name: string): boolean =>
+  skip.some((s) => s.toLowerCase() === name.toLowerCase());
+
 /**
  * An album's media: the cloud's entries merged with the stacks of its connected folders.
  *
@@ -172,10 +175,13 @@ export const albumMedia = async (
   const used = new Set<number>();
   const pictures: Picture[] = [];
   const failed = views.flatMap((v) => v.unchecked).find((u) => u.to === id);
-  /** Why a stack with no standing here is out: its folder's skip list, else its kind of file. */
+  /**
+   * Why a stack with no standing here is out: a file's name on its folder's skip list (that list
+   * alone, so nothing else that keeps a file back reads as by hand), else its kind of file.
+   */
   const outOf = (stack: Stack): "skip" | "kind" =>
     stack.files.some((f) =>
-      routes(dirname(f.file)).some((r) => r.item === id && skips(r, basename(f.file))),
+      routes(dirname(f.file)).some((r) => r.item === id && onSkipList(r.skip, basename(f.file))),
     )
       ? "skip"
       : "kind";
