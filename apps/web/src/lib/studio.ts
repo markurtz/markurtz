@@ -8,6 +8,7 @@
  * @module
  */
 
+import { instantOf } from "@markurtz/media-contract/records";
 import { useTranslations } from "../i18n/utils";
 import { fill, stPlace } from "./cards";
 import { absolute } from "./config";
@@ -132,13 +133,6 @@ export const photoAlt = (s: Work, n: number): string =>
 /** The local calendar day a capture time falls on, by its own offset. */
 const dayOf = (taken: string): string => taken.slice(0, 10);
 
-/**
- * A capture time as an instant, for ordering. A time with no offset is read as UTC, so the order
- * never depends on the time zone of the machine running the build.
- */
-const instant = (taken: string): number =>
-  Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(taken) ? taken : `${taken}Z`);
-
 /** Whole days from one `YYYY-MM-DD` to another. */
 const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -177,7 +171,7 @@ export const storyDays = (
   const first = withTime.map((it) => dayOf(it.taken)).toSorted()[0] ?? "";
   const timed = withTime
     .map(({ key, n, taken }) => ({ key, n, taken, day: daysBetween(first, dayOf(taken)) + 1 }))
-    .toSorted((a, b) => a.day - b.day || instant(a.taken) - instant(b.taken));
+    .toSorted((a, b) => a.day - b.day || instantOf(a.taken) - instantOf(b.taken));
   const days: { day: number; items: { key: string; n: number }[] }[] = [];
   for (const { key, n, day } of timed) {
     const last = days.at(-1);
