@@ -122,6 +122,11 @@
   gap: var(--space-1);
 }
 
+/* No padding under the footer, so nothing scrolls into sight beneath it. */
+.sync-dialog {
+  padding-block-end: 0;
+}
+
 .sync-dialog > header {
   display: flex;
   gap: var(--space-2);
