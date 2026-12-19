@@ -107,9 +107,9 @@ run = "bash .mise/lib/verb.sh scan"
 # ------------------------------------------------------------------ build
 
 [tasks.build]
-description = "Build the site into apps/web/dist/ and bundle the client Worker, as a deploy would (--target dev: the Worker's dev environment)"
+description = "Build the site into apps/web/dist/ and bundle the client Worker, as a deploy would (--target dev: the dev site and the Worker's dev environment)"
 usage = '''
-flag "--target <target>" help="dev bundles the client Worker's dev environment; none bundles production"
+flag "--target <target>" help="dev builds the dev site (a preview) and bundles the client Worker's dev environment; none builds production"
 flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages, tools); repeatable" var=#true
 '''
 run = "bash .mise/lib/verb.sh build"

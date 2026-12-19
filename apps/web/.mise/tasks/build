@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Build the site into dist/, then check its styles and size budget (WEB_PREVIEW=1: a preview, kept out of search)"
-#USAGE flag "--target <target>" help="Ignored: the site builds one way (WEB_PREVIEW=1 makes a preview kept out of search)"
+#MISE description="Build the site into dist/, then check its styles and size budget (--target dev or WEB_PREVIEW=1: a preview, kept out of search)"
+#USAGE flag "--target <target>" help="dev builds the dev site, a preview kept out of search; none builds the release"
 set -euo pipefail
-echo "-- web: build"
+case "${usage_target:-}" in
+	"") ;;
+	dev) export WEB_PREVIEW=1 ;;
+	*)
+		echo "web: build: unknown target ${usage_target}; use dev" >&2
+		exit 2
+		;;
+esac
+echo "-- web: build${WEB_PREVIEW:+ (a preview, kept out of search)}"
 pnpm exec astro build
 # Every class in the stylesheets is one the site or its source shows.
 node .mise/lib/dead-styles.ts dist
