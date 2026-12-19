@@ -42,6 +42,7 @@ listing() {
 
 tasks=()
 known=" "
+ran=" "
 while read -r block group task task_verb; do
 	known="$known$block $group "
 	if [ "$task_verb" != "$verb" ]; then continue; fi
@@ -49,8 +50,13 @@ while read -r block group task task_verb; do
 		tasks+=("$task")
 		continue
 	fi
+	# Once, however many of the names (a project and its group, say) take it in.
 	for name in "${blocks[@]}"; do
-		if [ "$name" = "$block" ] || [ "$name" = "$group" ]; then tasks+=("$task"); fi
+		if [ "$name" = "$block" ] || [ "$name" = "$group" ]; then
+			tasks+=("$task")
+			ran="$ran$block $group "
+			break
+		fi
 	done
 done < <(listing)
 
@@ -61,6 +67,19 @@ for name in ${blocks[@]+"${blocks[@]}"}; do
 		*)
 			# shellcheck disable=SC2086 # $known splits into its names
 			echo "error: --block $name names no project; one of:$(printf '%s\n' $known | sort -u | tr '\n' ' ' | sed 's/^/ /; s/ $//')" >&2
+			exit 2
+			;;
+	esac
+done
+
+# A --block with no task for this verb fails too, rather than doing nothing and passing.
+for name in ${blocks[@]+"${blocks[@]}"}; do
+	case "$ran" in
+		*" $name "*) ;;
+		*)
+			hint=""
+			if [ "$name" = media ] && [ "$verb" = serve ]; then hint=": the media app starts with \`media\`"; fi
+			echo "error: --block $name has no $verb task$hint" >&2
 			exit 2
 			;;
 	esac
@@ -109,9 +128,12 @@ fi
 
 status=0
 # Servers run side by side, each in the foreground until stopped; stopping this stops them all.
+# Each runs in a process group of its own (job control), so stopping one stops the server it
+# started (astro dev, wrangler dev) and not only mise.
 if [ "$verb" = serve ]; then
+	set -m
 	pids=()
-	trap 'kill ${pids[@]+"${pids[@]}"} 2>/dev/null' INT TERM EXIT
+	trap 'kill -TERM ${pids[@]+"${pids[@]/#/-}"} 2>/dev/null' INT TERM EXIT
 	for task in ${tasks[@]+"${tasks[@]}"}; do
 		mise run --quiet "$task" ${args[@]+"${args[@]}"} &
 		pids+=($!)

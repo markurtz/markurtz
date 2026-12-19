@@ -82,6 +82,43 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
     expect(readIn(run.dir, "mise.log")).toBe("tasks ls --all --no-header\n");
   });
 
+  test("a project named twice, or with its group, runs once", () => {
+    const run = runTask(
+      TASK,
+      { mise: { out: LISTING } },
+      { env: { usage_block: "icons packages icons" }, args: ["task"], shell: BASH },
+    );
+    expect(run.code).toBe(0);
+    expect(readIn(run.dir, "mise.log").split("\n").slice(1)).toEqual([
+      "run --quiet //packages/icons:task",
+      "run --quiet //packages/tokens:task",
+      "",
+    ]);
+  });
+
+  test("a --block with no task for the verb fails, rather than running nothing", () => {
+    const run = runTask(
+      TASK,
+      { mise: { out: LISTING } },
+      { env: { usage_block: "web icons" }, args: ["other"], shell: BASH },
+    );
+    expect(run.code).toBe(2);
+    expect(run.stderr).toBe("error: --block icons has no other task\n");
+    expect(readIn(run.dir, "mise.log")).toBe("tasks ls --all --no-header\n");
+  });
+
+  test("serve --block media says how the media app starts", () => {
+    const run = runTask(
+      TASK,
+      { mise: { out: "//apps/web:serve  The site\n//tools/media:test  Its tests" } },
+      { env: { usage_block: "media" }, args: ["serve"], shell: BASH },
+    );
+    expect(run.code).toBe(2);
+    expect(run.stderr).toBe(
+      "error: --block media has no serve task: the media app starts with `media`\n",
+    );
+  });
+
   test("a SARIF folder is passed on in full, since each project runs in its own folder", () => {
     const run = runTask(
       TASK,
