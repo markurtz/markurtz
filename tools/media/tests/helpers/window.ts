@@ -46,11 +46,15 @@ export const tile = (name: string): HTMLElement => {
   return found;
 };
 
-/** The window, open on the trip album unless told (null for none). */
-export const open = async (album: string | null = ANT): Promise<Store> => {
+/**
+ * The window, open on the trip album unless told (null for none).
+ *
+ * @param shown Whether to wait for the trip's first tile: not when the gallery has no width yet.
+ */
+export const open = async (album: string | null = ANT, shown = true): Promise<Store> => {
   const store = testStore(album ?? undefined);
   showWith(store, createElement(Shell));
-  if (album === ANT) await waitFor(() => tile("a.jpg"));
+  if (album === ANT && shown) await waitFor(() => tile("a.jpg"));
   return store;
 };
 

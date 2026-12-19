@@ -16,7 +16,7 @@
  */
 
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Picture } from "../../api.ts";
 import { isArrow, useViewKeys } from "../../select/keys.ts";
 import { touchedOf, warningOf } from "../../select/marks.ts";
@@ -103,15 +103,27 @@ export const GalleryView = () => {
   const [measured, onLoad] = useRatios((id) => !byId.get(id)?.width);
   const [box, setBox] = useState<Box>();
   const drag = useRef<Drag>(undefined);
-  useEffect(() => {
+  // Its width is read before the first paint, and again whenever it changes: rows laid out for
+  // no width would be a pixel tall, and the list would ask for every thumbnail at once.
+  useLayoutEffect(() => {
+    const el = scroller.current as HTMLDivElement;
+    setWidth(el.clientWidth);
     const watch = new ResizeObserver(([e]) => setWidth(e?.contentRect.width ?? 0));
-    watch.observe(scroller.current as HTMLDivElement);
+    watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const across = Math.max(1, width - PAD * 2);
+  const sized = width > 0;
   const { lines, height } = useMemo(
-    () => layoutOf(groupsOf(shown, grouping), (p) => ratioOf(p, measured), across, size),
-    [shown, grouping, measured, across, size],
+    () =>
+      sized
+        ? layoutOf(
+            groupsOf(shown, grouping),
+            (p) => ratioOf(p, measured),
+            Math.max(1, width - PAD * 2),
+            size,
+          )
+        : { lines: [], height: 0 },
+    [sized, shown, grouping, measured, width, size],
   );
   const order = useMemo(() => orderOf(lines), [lines]);
   const touched = useMemo(() => touchedOf(changes, shown), [changes, shown]);
@@ -128,11 +140,12 @@ export const GalleryView = () => {
   // changing under a scroll doesn't pull the view back to it.
   const placed = useRef(lines);
   placed.current = lines;
+  // Coming back from Single, the focus is already set: it is scrolled to once there is a width.
   useEffect(() => {
-    if (focus === undefined) return;
+    if (focus === undefined || !sized) return;
     const row = lineOf(placed.current, focus);
     if (row !== -1) list.scrollToIndex(row, { align: "auto" });
-  }, [focus, list]);
+  }, [focus, list, sized]);
   useViewKeys((e) => {
     if (isArrow(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const to = stepOf(lines, focus, e.key);

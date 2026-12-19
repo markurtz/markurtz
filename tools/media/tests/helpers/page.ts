@@ -9,7 +9,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
 import { vi } from "vitest";
 import type { Album, AlbumMedia, AlbumRow, Change, Picture } from "../../src/app/albums/types.ts";
@@ -308,6 +308,23 @@ export class Plain {
   }
 }
 
+/** Size reports held back until {@link releaseResizes}, as a browser sends them after layout. */
+let held: (() => void)[] | undefined;
+
+/** From now until the test ends, an element's size is reported only on {@link releaseResizes}. */
+export const holdResizes = (): void => {
+  held = [];
+};
+
+/** Reports the sizes held back, as the browser would once it has laid the page out. */
+export const releaseResizes = (): void => {
+  const now = held ?? [];
+  held = [];
+  act(() => {
+    for (const report of now) report();
+  });
+};
+
 /** A dialog opened, as jsdom can't. */
 function showModal(this: HTMLDialogElement): void {
   this.open = true;
@@ -343,25 +360,33 @@ export const fakeBrowser = (routes: Routes): Call[] => {
     "ResizeObserver",
     class {
       readonly heard: ResizeObserverCallback;
+      off = false;
       constructor(heard: ResizeObserverCallback) {
         this.heard = heard;
       }
       observe(target: Element): void {
         const box = [{ inlineSize: SIZE.width, blockSize: SIZE.height }];
-        this.heard(
-          [
-            {
-              target,
-              contentRect: { ...SIZE, x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0 },
-              borderBoxSize: box,
-              contentBoxSize: box,
-            } as unknown as ResizeObserverEntry,
-          ],
-          this as unknown as ResizeObserver,
-        );
+        const report = (): void => {
+          if (this.off) return;
+          this.heard(
+            [
+              {
+                target,
+                contentRect: { ...SIZE, x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0 },
+                borderBoxSize: box,
+                contentBoxSize: box,
+              } as unknown as ResizeObserverEntry,
+            ],
+            this as unknown as ResizeObserver,
+          );
+        };
+        if (held) held.push(report);
+        else report();
       }
       unobserve(): void {}
-      disconnect(): void {}
+      disconnect(): void {
+        this.off = true;
+      }
     },
   );
   const proto = HTMLElement.prototype;
@@ -398,4 +423,5 @@ export const tidyPage = (): void => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   FakeEvents.last = undefined;
+  held = undefined;
 };
