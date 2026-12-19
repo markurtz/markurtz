@@ -394,7 +394,8 @@
   list-style: none;
 }
 
+/* A line as text, not a flex box, so a long one ends in an ellipsis. */
 .listed li {
-  display: flex;
+  display: block;
   min-width: 0;
 }
