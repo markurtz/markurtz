@@ -163,7 +163,7 @@ export const token = (): string => {
   if (fromEnv) return fromEnv;
   try {
     const path = process.env["PATH"];
-    if (fromGh?.path !== path)
+    if (fromGh === undefined || fromGh.path !== path)
       fromGh = { path, token: execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim() };
     return fromGh.token;
   } catch {
