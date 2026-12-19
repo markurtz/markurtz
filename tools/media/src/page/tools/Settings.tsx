@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { answer, api, useMode } from "../api.ts";
+import { useMode, useSetDev } from "../api.ts";
 import { useLocal } from "../album/local.ts";
 import { lastName } from "../model.ts";
 
@@ -13,20 +12,10 @@ import { lastName } from "../model.ts";
  * local settings at once, refused if they changed since they were read.
  */
 export const SettingsTool = () => {
-  const queries = useQueryClient();
   const { read: local, save } = useLocal();
   const mode = useMode();
   const [timeline, setTimeline] = useState("");
-  const dev = useMutation({
-    mutationFn: (on: boolean) => answer(api.dev.$put({ json: { dev: on } })),
-    onSuccess: (now) => {
-      queries.setQueryData(["mode"], now);
-      void queries.invalidateQueries({
-        predicate: (q) =>
-          ["albums", "album", "album-media", "items"].includes(String(q.queryKey[0])),
-      });
-    },
-  });
+  const dev = useSetDev();
   const now = local.data?.local;
   const add = (e: FormEvent): void => {
     e.preventDefault();

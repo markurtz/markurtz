@@ -9,9 +9,9 @@
  * @module
  */
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { answer, api } from "../api.ts";
+import { answer, api, useReread } from "../api.ts";
 import type { Toast } from "../shared/Overlays.tsx";
 import "./sync.css";
 
@@ -33,18 +33,6 @@ export const Host = ({ dev }: { readonly dev: boolean }) => (
 /** Runs a kept preview; deleting a whole album needs its address typed. */
 export const runKept = (id: string, typed?: string) =>
   answer(api.cloud[":id"].run.$post({ param: { id }, json: typed === undefined ? {} : { typed } }));
-
-/** Rereads what a cloud job may have changed: the albums, the album, links and the deploy list. */
-export const useCloudRefresh = (): (() => void) => {
-  const queries = useQueryClient();
-  return () =>
-    void queries.invalidateQueries({
-      predicate: (q) =>
-        ["albums", "album", "album-media", "local", "links", "awaiting", "item"].includes(
-          String(q.queryKey[0]),
-        ),
-    });
-};
 
 /** A list under a heading, or nothing when empty. */
 export const Listed = (props: {
@@ -153,7 +141,7 @@ export const Previewed = (props: {
 
 /** Asks for a preview, and shows it until it runs or is put away. */
 export const usePreview = (onTell: Tell) => {
-  const refresh = useCloudRefresh();
+  const refresh = useReread("cloud");
   const [shown, setShown] = useState<Shown>();
   const ask = useMutation({
     mutationFn: (make: () => Promise<Shown>) => make(),

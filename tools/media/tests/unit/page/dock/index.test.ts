@@ -111,6 +111,10 @@ describe("the dock", { tags: ["smoke"] }, () => {
     const first = within(jobs).getByText("1 of 2 · a.jpg").closest("li") as HTMLElement;
     fireEvent.click(within(first).getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(read("/jobs/1/stop")).toBe(1));
+    // A stop the server refuses says so.
+    const other = within(jobs).getByText("Working").closest("li") as HTMLElement;
+    fireEvent.click(within(other).getByRole("button", { name: "Stop" }));
+    expect(await screen.findByText(/didn't stop: no such route/)).toBeTruthy();
   });
 });
 

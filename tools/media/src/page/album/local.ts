@@ -10,7 +10,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type AlbumId, answer, api, type Local } from "../api.ts";
+import { type AlbumId, answer, api, type Local, useReread } from "../api.ts";
 
 /** An attached folder as the settings keep it. */
 type Attached = Local["albums"][string][number];
@@ -43,6 +43,7 @@ export const withoutFolder = (local: Local, album: AlbumId, path: string): Local
 /** The local settings, and a way to change them. */
 export const useLocal = () => {
   const queries = useQueryClient();
+  const reread = useReread("local");
   const read = useQuery({ queryKey: ["local"], queryFn: () => answer(api.local.$get()) });
   const save = useMutation({
     mutationFn: (change: (local: Local) => Local) => {
@@ -52,9 +53,7 @@ export const useLocal = () => {
     },
     onSuccess: (saved) => {
       queries.setQueryData(["local"], saved);
-      void queries.invalidateQueries({
-        predicate: (q) => ["albums", "album", "album-media"].includes(String(q.queryKey[0])),
-      });
+      reread();
     },
   });
   return { read, save };

@@ -300,6 +300,14 @@ export const testStore = (album?: string): Store => {
 export const showWith = (store: Store, page: ReactElement): ReturnType<typeof render> =>
   show(createElement(StoreProvider, { store }, page));
 
+/** A reply's body as plain text, not JSON: what a refused request or a proxy answers. */
+export class Plain {
+  readonly text: string;
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
 /** A dialog opened, as jsdom can't. */
 function showModal(this: HTMLDialogElement): void {
   this.open = true;
@@ -323,6 +331,8 @@ export const fakeBrowser = (routes: Routes): Call[] => {
     calls.push(call);
     const route = routes[`${call.method} ${call.path}`];
     const [status, body] = route ? await route(call) : [404, { error: "no such route" }];
+    if (body instanceof Plain)
+      return new Response(body.text, { status, headers: { "content-type": "text/plain" } });
     return new Response(JSON.stringify(body), {
       status,
       headers: { "content-type": "application/json" },

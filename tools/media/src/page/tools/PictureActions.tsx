@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { useQueryClient } from "@tanstack/react-query";
-import { answer, api, type Picture } from "../api.ts";
+import { answer, api, type Picture, useReread } from "../api.ts";
 import { useShell } from "../shell/context.ts";
 import { nameOf, useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
@@ -25,12 +24,9 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
   const [album] = useStore((s) => s.album);
   const media = useMedia();
   const { tell } = useShell();
-  const queries = useQueryClient();
+  const reread = useReread("cloud");
   const job = useAsked((text) => {
-    void queries.invalidateQueries({
-      predicate: (q) =>
-        ["albums", "album", "album-media", "history"].includes(String(q.queryKey[0])),
-    });
+    reread();
     tell({ text });
   });
   const own = props.pictures.filter((p) => p.cloud?.ref.album === album);

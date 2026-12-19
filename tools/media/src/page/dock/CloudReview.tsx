@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { answer, api, type CloudPreview } from "../api.ts";
+import { useMutation } from "@tanstack/react-query";
+import { answer, api, type CloudPreview, useReread } from "../api.ts";
 import { label } from "../model.ts";
 import { Dialog } from "../shared/Overlays.tsx";
 import { useShell } from "../shell/context.ts";
@@ -18,16 +18,6 @@ export interface CloudDone {
   readonly log?: string;
 }
 
-/** Rereads what a cloud write changes: the albums, their media, history and write backs. */
-export const useCloudRefresh = (): (() => void) => {
-  const queries = useQueryClient();
-  return () =>
-    void queries.invalidateQueries({
-      predicate: (q) =>
-        ["albums", "album", "album-media", "history", "waiting"].includes(String(q.queryKey[0])),
-    });
-};
-
 /**
  * A cloud edit's review: each picture's facts, old and new, and the tags new to the site. Writing
  * changes the record (or the client gallery) and stamps the new facts into the web copies.
@@ -39,7 +29,7 @@ export const CloudReview = (props: {
 }) => {
   const { preview } = props;
   const { tell } = useShell();
-  const refresh = useCloudRefresh();
+  const refresh = useReread("cloud");
   const count = preview.pictures.reduce((n, p) => n + p.changes.length, 0);
   const since = preview.pictures.some((p) => p.changes.some((c) => c.since));
   /** Says what a write did, offering to stamp again the copies it couldn't. */
