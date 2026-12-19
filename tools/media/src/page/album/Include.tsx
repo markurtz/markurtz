@@ -153,7 +153,7 @@ export const IncludeField = (props: {
         <span className="caret" aria-hidden="true" />
       </MenuButton>
       <small className="field-help">
-        {props.help ?? "Which files in the folder are part of the album."}
+        {props.help ?? "Which of this folder's files to include."}
       </small>
       {picked.kind === "label" && (
         <fieldset className="include-more">

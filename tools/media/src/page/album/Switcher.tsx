@@ -64,7 +64,7 @@ const byYear = (rows: readonly AlbumRow[]): [string, AlbumRow[]][] => {
  */
 export const rowEnd = (row: AlbumRow): string => {
   const albums = row.section === "albums";
-  if (row.empty) return albums ? "" : "Not sent";
+  if (row.empty) return albums ? "" : "Not synced";
   return [albums ? "" : (row.year ?? ""), row.count.toLocaleString("en-US")]
     .filter(Boolean)
     .join(" · ");
@@ -97,12 +97,12 @@ export const rowMenu = (
       row.draft
         ? {
             label: "Publish…",
-            help: "Show it on the site after the next deploy.",
+            help: "Shows it on the site at the next deploy.",
             onSelect: () => open("switch"),
           }
         : {
             label: "Unpublish…",
-            help: "Hide it from the site after the next deploy. Nothing is deleted.",
+            help: "Hides it at the next deploy. Nothing is deleted.",
             onSelect: () => open("switch"),
           },
     );
@@ -110,7 +110,7 @@ export const rowMenu = (
     if (items.length) items.push(DIVIDER);
     items.push({
       label: "Delete…",
-      help: "Lists what is removed before anything is.",
+      help: "Shows what will be deleted first.",
       danger: true,
       onSelect: () => open("delete"),
     });
@@ -200,8 +200,8 @@ export const AlbumList = (props: {
           {p}
         </p>
       ))}
-      {albums.isPending && <p className="muted">Reading albums…</p>}
-      {words.trim() && !found && <p className="muted">No album matches “{words.trim()}”.</p>}
+      {albums.isPending && <p className="muted">Loading albums…</p>}
+      {words.trim() && !found && <p className="muted">No match for “{words.trim()}”.</p>}
       {sections.map(({ section, rows }) =>
         rows.length || !words.trim() ? (
           <section key={section} aria-label={SECTION_WORDS[section]}>
@@ -221,7 +221,7 @@ export const AlbumList = (props: {
             {section === "albums" ? (
               byYear(rows).map(([year, own]) => (
                 <div key={year}>
-                  <h3 className="year">{year || "Not sent yet"}</h3>
+                  <h3 className="year">{year || "Not synced yet"}</h3>
                   <ul>{own.map(row)}</ul>
                 </div>
               ))

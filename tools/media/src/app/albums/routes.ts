@@ -94,7 +94,7 @@ export const albumApiOf = (ctx: AppContext) => {
       const local = readLocal(ctx.localFile);
       const counts = attentionNow();
       const { attention: needs, ...media } = await ctx.jobs.run(
-        `Reading ${album.slice(album.lastIndexOf("/") + 1)}`,
+        `Loading ${album.slice(album.lastIndexOf("/") + 1)}`,
         (job) =>
           albumMedia(
             ctx.scanner,

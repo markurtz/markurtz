@@ -72,7 +72,7 @@ describe("a tile", { tags: ["smoke"] }, () => {
     // Its marks in words, read out and in its tip.
     expect(tile.querySelector(".cloud-mark")).toBeTruthy();
     const words =
-      "Site only · Blocked (New): no alt text · Missing: alt text · Unsaved edits · Suggestion to review";
+      "Site only · Blocked (New): no alt text · Missing: alt text · Unsaved edits · Suggestion";
     expect(screen.getByText(words).className).toBe("vh");
     fireEvent.focus(tile);
     fireEvent.pointerEnter(tile);

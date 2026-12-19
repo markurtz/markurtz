@@ -114,7 +114,7 @@ describe("finding", { tags: ["smoke"] }, () => {
     expect(within(pop).getByText("Counts Pending and Blocked pictures.")).toBeTruthy();
     // Its meaning shows in a tip as the keys reach it.
     act(() => value("Site only").focus());
-    const meaning = { name: "Drive unplugged, or only ever uploaded." };
+    const meaning = { name: "No file on this Mac." };
     expect(screen.getByRole("tooltip", meaning)).toBeTruthy();
     act(() => value("Site only").blur());
     expect(screen.queryByRole("tooltip", meaning)).toBeNull();

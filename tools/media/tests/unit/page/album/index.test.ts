@@ -59,7 +59,6 @@ const sent = (path: string): unknown => win.calls.findLast((c) => c.path === pat
 describe("the switcher", { tags: ["smoke"] }, () => {
   test("opens first on a first launch, and picks an album by section", async () => {
     const store = await open(null);
-    expect(screen.getByText("Choose an album.")).toBeTruthy();
     expect(within(column()).getByText("No album open.")).toBeTruthy();
     expect(switcher().textContent).toBe("Choose an album");
     const list = screen.getByRole("dialog", { name: "Albums" });
@@ -76,13 +75,13 @@ describe("the switcher", { tags: ["smoke"] }, () => {
     expect(within(list).getByRole("button", { name: "New in Projects" })).toBeTruthy();
     // Each line ends with its year (outside Albums) and count, or that nothing is sent.
     expect(within(list).getByRole("button", { name: /^Lee ?2$/ })).toBeTruthy();
-    expect(within(list).getByRole("button", { name: /^Bench ?Not sent$/ })).toBeTruthy();
+    expect(within(list).getByRole("button", { name: /^Bench ?Not synced$/ })).toBeTruthy();
     // The search box leaves only the sections with an album whose name or path has the words.
     fireEvent.change(within(list).getByRole("searchbox"), { target: { value: "clients/" } });
     expect(within(list).queryByRole("heading", { name: "Albums" })).toBeNull();
     expect(within(list).queryByRole("heading", { name: "Recipes" })).toBeNull();
     fireEvent.change(within(list).getByRole("searchbox"), { target: { value: "zzz" } });
-    expect(within(list).getByText("No album matches “zzz”.")).toBeTruthy();
+    expect(within(list).getByText("No match for “zzz”.")).toBeTruthy();
     fireEvent.change(within(list).getByRole("searchbox"), { target: { value: "" } });
     // A cover the cloud can't show is hidden, not shown broken.
     const cover = list.querySelector(".album-row img") as HTMLImageElement;
@@ -127,9 +126,7 @@ describe("the switcher", { tags: ["smoke"] }, () => {
   test("each row's menu renames, unpublishes and deletes, each looked at first", async () => {
     const store = await open();
     const menu = await rowMenu("Antarctica");
-    expect(
-      within(menu).getByText("Hide it from the site after the next deploy. Nothing is deleted."),
-    ).toBeTruthy();
+    expect(within(menu).getByText("Hides it at the next deploy. Nothing is deleted.")).toBeTruthy();
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Rename…" }));
     const rename = screen.getByRole("dialog", { name: "Rename Antarctica" });
     // Its files are up, so its short name stays.
@@ -174,7 +171,7 @@ describe("the switcher", { tags: ["smoke"] }, () => {
       within(lee)
         .getAllByRole("menuitem")
         .map((m) => m.textContent),
-    ).toEqual(["Delete…Lists what is removed before anything is."]);
+    ).toEqual(["Delete…Shows what will be deleted first."]);
   });
 
   test("a draft is published; a gallery is deleted with its links; a dialog closes unused", async () => {
@@ -300,7 +297,7 @@ describe("the switcher", { tags: ["smoke"] }, () => {
     expect(picker().querySelector("span.row-menu")).toBeTruthy();
   });
 
-  test("files unsent albums under Not sent yet, which says it once for them all", async () => {
+  test("files unsent albums under Not synced yet, which says it once for them all", async () => {
     const { year: _year, ...row } = ALBUMS[0] as (typeof ALBUMS)[number];
     win.routes["GET /albums"] = () => [
       200,
@@ -308,7 +305,7 @@ describe("the switcher", { tags: ["smoke"] }, () => {
     ];
     await open(null);
     const list = screen.getByRole("dialog", { name: "Albums" });
-    expect(await within(list).findByRole("heading", { name: "Not sent yet" })).toBeTruthy();
+    expect(await within(list).findByRole("heading", { name: "Not synced yet" })).toBeTruthy();
     expect(
       within(list).getByRole("button", { name: /^Antarctica ?Needs attention$/ }),
     ).toBeTruthy();
@@ -338,7 +335,7 @@ describe("the album", { tags: ["smoke"] }, () => {
     expect(await within(column()).findByText("Draft")).toBeTruthy();
     expect(within(column()).getByText("4 on the site")).toBeTruthy();
     expect(column().querySelector("img.album-cover")).toBeNull();
-    expect(within(column()).getByText("Reading the album…")).toBeTruthy();
+    expect(within(column()).getByText("Loading album…")).toBeTruthy();
   });
 
   test("lists its folders on one line each, with what the next Sync does with them", async () => {
@@ -359,7 +356,7 @@ describe("the album", { tags: ["smoke"] }, () => {
     // Each folder inside with its count; one attached by itself says where it goes instead.
     expect(within(tree).getByRole("checkbox", { name: /^Day 2 ?5$/ })).toBeTruthy();
     expect(within(tree).getByRole("checkbox", { name: /^Rejects ?1$/ })).toBeTruthy();
-    expect(within(tree).getByText("Goes to Lee")).toBeTruthy();
+    expect(within(tree).getByText("Already in Lee")).toBeTruthy();
     expect(within(tree).queryByRole("checkbox", { name: /^Lee/ })).toBeNull();
     // Leaving one out writes it, and the folders beneath it show left out too.
     fireEvent.click(within(tree).getByRole("checkbox", { name: /^Day 2 ?5$/ }));
@@ -412,13 +409,11 @@ describe("the album", { tags: ["smoke"] }, () => {
     win.routes["GET /albums/tree"] = () => promise;
     await open();
     fireEvent.click(folderLine(/^trip ?6 pictures/));
-    expect(within(column()).getByText("Reading folders…")).toBeTruthy();
+    expect(within(column()).getByText("Loading folders…")).toBeTruthy();
     answer([200, { path: "/pics/trip", files: 2, subfolders: [] }]);
-    expect(await within(column()).findByText("No folders inside this one.")).toBeTruthy();
+    expect(await within(column()).findByText("No subfolders.")).toBeTruthy();
     fireEvent.click(folderLine(/^trip ?Drive not connected/));
-    expect(
-      within(column()).getByText("Connect the drive to see the folders inside it."),
-    ).toBeTruthy();
+    expect(within(column()).getByText("Connect the drive to see its folders.")).toBeTruthy();
   });
 
   test("a folder whose tree can't be read says why", async () => {
@@ -591,7 +586,7 @@ describe("the album", { tags: ["smoke"] }, () => {
     win.routes["GET /albums/one"] = () => [200, { ...TRIP_ALBUM, attached: [] }];
     await open();
     expect(
-      within(column()).getByText("No folder yet. Add one to bring its pictures into the album."),
+      within(column()).getByText("No folders. Add one to bring in its pictures."),
     ).toBeTruthy();
     expect(within(column()).getByText("Add a folder to sync its pictures.")).toBeTruthy();
   });
@@ -695,8 +690,8 @@ describe("the album", { tags: ["smoke"] }, () => {
   test("Maintenance: each action with what it does, looked at first", async () => {
     await open();
     for (const help of [
-      /Finds a place and time zone for pictures missing them/,
-      /Checks that every file of this album is on the site's storage/,
+      /Suggests missing places and time zones/,
+      /Checks this album's files are in storage/,
       /Rebuilds missing previews, map pins and licenses/,
     ])
       expect(within(column()).getByText(help)).toBeTruthy();
@@ -734,7 +729,7 @@ describe("the album", { tags: ["smoke"] }, () => {
     ];
     fireEvent.click(within(column()).getByRole("button", { name: "Cancel" }));
     fireEvent.click(within(column()).getByRole("button", { name: "Verify uploads" }));
-    expect(await within(column()).findByText("Every file is on the site's storage.")).toBeTruthy();
+    expect(await within(column()).findByText("Every file is in storage.")).toBeTruthy();
     expect(within(column()).getByText("Leftover files")).toBeTruthy();
     fireEvent.click(within(column()).getByRole("button", { name: "Delete 1 leftover file" }));
     await waitFor(() => expect(ran(win.calls, "c9")).toBe(true));
@@ -799,7 +794,7 @@ describe("the album", { tags: ["smoke"] }, () => {
     expect(rail.querySelector(".attention")?.textContent).toBe("1 need attention");
     fireEvent.click(
       within(rail).getByRole("button", {
-        name: "Sync 5 changes. 4 new · 1 edited. You see a preview first.",
+        name: "Sync 5 changes. 4 new · 1 edited. Shows a preview first.",
       }),
     );
     const dialog = screen.getByRole("dialog", { name: "Sync" });

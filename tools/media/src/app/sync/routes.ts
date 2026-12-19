@@ -231,7 +231,7 @@ export const syncApiOf = (ctx: AppContext) => {
     })
     .get("/links", checked("query", z.object({ path: z.string() })), async (c) =>
       c.json(
-        await ctx.jobs.run("Reading links", (job) => listLinks(c.req.valid("query").path, job)),
+        await ctx.jobs.run("Loading links", (job) => listLinks(c.req.valid("query").path, job)),
       ),
     )
     .post(

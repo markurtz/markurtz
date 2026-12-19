@@ -16,7 +16,7 @@ useWindow();
 describe("empty", { tags: ["smoke"] }, () => {
   test("no album open: choose one", async () => {
     await open(null);
-    expect(await screen.findByText("Choose an album.")).toBeTruthy();
+    expect((await screen.findAllByText("No album open.")).length).toBe(2);
   });
 
   test("an album with no folder: Add a folder, from the Mac's picker", async () => {
@@ -36,7 +36,7 @@ describe("empty", { tags: ["smoke"] }, () => {
     expect(puts).toHaveLength(0);
     win.routes["POST /pick-folders"] = () => [200, { paths: ["/pics/bench"] }];
     fireEvent.click(add);
-    expect(await screen.findByText("bench added to Bench")).toBeTruthy();
+    expect(await screen.findByText("Added bench to Bench")).toBeTruthy();
     expect(puts[0]?.albums[BENCH]).toEqual([{ path: "/pics/bench", skip: [] }]);
     win.routes["POST /pick-folders"] = () => [200, { paths: ["/a", "/b"] }];
     win.routes["PUT /local"] = () => [400, { error: "the settings changed" }];
@@ -47,7 +47,7 @@ describe("empty", { tags: ["smoke"] }, () => {
   test("an album whose folders have nothing it takes says so", async () => {
     win.routes["GET /albums/media"] = () => [200, { ...TRIP_MEDIA, pictures: [] }];
     await open(ANT, false);
-    expect(await screen.findByText(/folders have no pictures it includes/)).toBeTruthy();
+    expect(await screen.findByText(/folders have no included pictures/)).toBeTruthy();
     expect(TRIP_ALBUM.attached.length).toBeGreaterThan(0);
   });
 });

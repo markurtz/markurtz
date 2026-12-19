@@ -60,18 +60,18 @@ describe("location history", { tags: ["smoke"] }, () => {
     });
     expect(third).toMatchObject({ name: "Timeline.json" });
     expect(third?.["problem"]).toBe("can't read the file: is its drive connected?");
-    const reads = ctx.jobs.list().filter((j) => j.title === "Reading location history");
+    const reads = ctx.jobs.list().filter((j) => j.title === "Loading location history");
     expect(reads).toHaveLength(3);
     // Asked again, the file read is answered from the cache; only the two that failed are tried.
     await ask("/api/timeline");
-    expect(ctx.jobs.list().filter((j) => j.title === "Reading location history")).toHaveLength(5);
+    expect(ctx.jobs.list().filter((j) => j.title === "Loading location history")).toHaveLength(5);
   });
 
   test("reads a file asked for twice at once as one job", async () => {
     const { ctx, ask } = appWith([join(FIXTURES, "track.gpx")], { platform: "linux" });
     const [one, two] = await Promise.all([ask("/api/timeline"), ask("/api/timeline")]);
     expect(two).toEqual(one);
-    expect(ctx.jobs.list().filter((j) => j.title === "Reading location history")).toHaveLength(1);
+    expect(ctx.jobs.list().filter((j) => j.title === "Loading location history")).toHaveLength(1);
   });
 
   test("offers the picker on a Mac, and gives back the file chosen or none", async () => {

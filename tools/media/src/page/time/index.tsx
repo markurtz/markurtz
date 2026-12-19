@@ -209,8 +209,8 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
     return (
       <p className="muted">
         {waiting
-          ? "The selected pictures' times are only suggested so far. Accept them under Suggestions first."
-          : "No selected picture has a capture time. Suggest places and times, under Maintenance, can find one."}
+          ? "These times are suggestions. Accept them first."
+          : "No capture times here. Try Suggest places and times, under Maintenance."}
       </p>
     );
 

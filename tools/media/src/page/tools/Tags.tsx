@@ -47,7 +47,7 @@ export const TagsTool = (props: { readonly onPreview: (preview: Previewed) => vo
   };
   return (
     <div className="tag-tree">
-      {tags.isPending && <p className="muted">Reading the library's tags…</p>}
+      {tags.isPending && <p className="muted">Loading tags…</p>}
       {tags.error && <p className="problem">{tags.error.message}</p>}
       {tags.data && (
         <form onSubmit={submit}>
@@ -127,7 +127,7 @@ export const PeopleTool = () => {
   const [, store] = useStore((s) => s.album);
   return (
     <div className="people">
-      {tags.isPending && <p className="muted">Reading the library's tags…</p>}
+      {tags.isPending && <p className="muted">Loading tags…</p>}
       {tags.error && <p className="problem">{tags.error.message}</p>}
       {tags.data?.people.length === 0 && <p className="muted">No one is tagged yet.</p>}
       <ul>

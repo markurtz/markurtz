@@ -368,7 +368,7 @@ export const editApiOf = (ctx: AppContext) => {
     .get("/faces", async (c) =>
       c.json(
         await ctx.jobs.run(
-          "Reading the library's faces",
+          "Loading faces",
           async () => facesIn(await picturesIn(tool, folders())),
           c.req.raw.signal,
         ),
@@ -421,7 +421,7 @@ export const editApiOf = (ctx: AppContext) => {
     .get("/tags", async (c) =>
       c.json(
         await ctx.jobs.run(
-          "Reading the library's tags",
+          "Loading tags",
           async () => tagsOf(await picturesIn(tool, folders())),
           c.req.raw.signal,
         ),

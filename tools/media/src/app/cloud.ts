@@ -31,7 +31,7 @@ export const cloudApiOf = (ctx: AppContext) => {
         const { path } = c.req.valid("json");
         const { found, ...head } = await preview(
           c.req.raw.signal,
-          `Verify uploads of ${path ?? "every album"}`,
+          `Verify uploads, ${path ?? "all albums"}`,
           (job) => checkHosts(path, { deleteStray: true }, job),
           (job, f) => checkHosts(path, { deleteStray: true }, { ...job, confirm: f.strays }),
         );
@@ -54,7 +54,7 @@ export const cloudApiOf = (ctx: AppContext) => {
         const { path } = c.req.valid("json");
         const { found, ...head } = await preview(
           c.req.raw.signal,
-          `Repair site data of ${path ?? "every album"}`,
+          `Repair site data, ${path ?? "all albums"}`,
           (job) => fillRecords(path, job),
           (job, f) =>
             fillRecords(path, {

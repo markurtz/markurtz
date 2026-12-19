@@ -287,9 +287,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           (x) => x !== undefined,
         ).length;
         if (asked !== 1)
-          throw new InputError(
-            "arrange one thing at a time: the cover, the order, publishing, or removing",
-          );
+          throw new InputError("change one thing at a time: cover, order, publishing or removal");
         if (remove)
           return c.json(
             await previewArrange(

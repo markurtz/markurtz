@@ -30,6 +30,8 @@ describe("the Timeline file's reader", { tags: ["smoke"] }, () => {
     writeFileSync(file, "[]");
     const read = new Tracks(join(d, "tracks")).one(file);
     await expect(read).rejects.toThrow(InputError);
-    await expect(read).rejects.toThrow(/couldn't read the Timeline file .*: Worker terminated/);
+    await expect(read).rejects.toThrow(
+      /couldn't read the location history file .*: Worker terminated/,
+    );
   });
 });

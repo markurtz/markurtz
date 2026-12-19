@@ -31,17 +31,13 @@ export const Storage = () => {
     <section className="settings-part" aria-labelledby="settings-storage">
       <h3 id="settings-storage">Storage</h3>
       <p className="muted">
-        The site&apos;s file storage, for every album. Each action shows what it would do first;
-        nothing changes until you confirm.
+        The site&apos;s file storage, all albums. Each action previews first; nothing changes until
+        you confirm.
       </p>
-      {dev && (
-        <p className="callout warn">
-          These work on the production site only. Switch to Production to use them.
-        </p>
-      )}
+      {dev && <p className="callout warn">Production only. Switch to Production to use these.</p>}
       <ActionRow
         label="Verify uploads"
-        help="Checks that every album's files are on the site's storage, and lists any that are missing or left over."
+        help="Checks every album's files are in storage, and lists missing and leftover files."
         disabled={busy}
         onClick={() => {
           setPressed("verify");
@@ -86,7 +82,7 @@ export const Storage = () => {
       </ActionRow>
       <ActionRow
         label="Delete old copies"
-        help="Removes earlier copies of pictures that no release of the site has used for 30 days."
+        help="Deletes old picture copies no site release has used in 30 days."
         disabled={busy}
         onClick={() => {
           setPressed("old");
@@ -99,7 +95,7 @@ export const Storage = () => {
                   {c.unknown && <p className="callout warn">{c.unknown}</p>}
                   <p>
                     {c.old.length
-                      ? `${many(c.old.length, "old copy", "old copies")} no release has used for 30 days. Deleting removes them from the site's storage. It can't be undone.`
+                      ? `${many(c.old.length, "old copy", "old copies")} unused for 30 days. Deleting can't be undone.`
                       : "No old copies to delete."}
                   </p>
                 </>
@@ -128,10 +124,10 @@ export const Storage = () => {
               body: lines.length ? (
                 <>
                   <Listed title="To add" items={lines} />
-                  <p className="muted">This writes to the albums&apos; site records.</p>
+                  <p className="muted">Writes to the site records.</p>
                 </>
               ) : (
-                <p>Every site record has its previews, map pins and licenses.</p>
+                <p>Nothing to repair.</p>
               ),
               ...(lines.length ? { label: `Repair ${many(lines.length, "item")}` } : {}),
               run: () => runKept(kept.id),

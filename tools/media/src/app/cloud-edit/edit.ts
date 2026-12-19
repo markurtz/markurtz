@@ -349,7 +349,7 @@ export const planCloud = async (
       const now = work(p.id, p.file, p.fp, photoFacts(p), (f) => GALLERY_FACTS.has(f));
       return now ? photoWith(p, now) : p;
     });
-    if (!pictures.length) throw new InputError("these edits change nothing on the site");
+    if (!pictures.length) throw new InputError("no change to the site");
     // A new time or Scene moves a photo in the day, or into another part of it.
     const moves = pictures.some((p) => p.changes.some((c) => RESORTS.has(c.field)));
     return {
@@ -363,13 +363,12 @@ export const planCloud = async (
     };
   }
   const record = readRecord(item.path);
-  if (!record)
-    throw new InputError(`${item.path} has no site record, so none of it is on the site`);
+  if (!record) throw new InputError(`${item.path} isn't on the site yet`);
   const files = record.files.map((f) => {
     const now = work(String(f.n), f.name, f.fingerprint, recordFacts(f));
     return now ? fileWith(f, now) : f;
   });
-  if (!pictures.length) throw new InputError("these edits change nothing on the site");
+  if (!pictures.length) throw new InputError("no change to the site");
   const next = { ...record, files };
   const checked = recordSchema.safeParse(next);
   if (!checked.success)
@@ -669,7 +668,7 @@ export const stampAgain = async (
   job: Job = {},
 ): Promise<CloudWritten> => {
   const record = readRecord(album);
-  if (!record) throw new InputError(`${album} has no site record, so none of it is on the site`);
+  if (!record) throw new InputError(`${album} isn't on the site yet`);
   const files = record.files.filter((f) => entries.includes(String(f.n)));
   const was = JSON.stringify(record);
   const stamp = await stampCopies(album, files, place, job);

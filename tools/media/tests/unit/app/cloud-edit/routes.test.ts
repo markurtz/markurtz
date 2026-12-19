@@ -303,7 +303,7 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect((await run({ album: ANT, remove: ["1"] })).notes).toEqual(["remove 1"]);
     expect(readRecord(ANT)?.files.map((f) => f.n)).toEqual([2]);
     expect((await ask("/cloud-edit/arrange", { album: ANT })).json.error).toBe(
-      "arrange one thing at a time: the cover, the order, publishing, or removing",
+      "change one thing at a time: cover, order, publishing or removal",
     );
     expect((await ask("/cloud-edit/arrange", { album: ANT, cover: "x" })).json.error).toBe(
       "x is no file number",

@@ -187,10 +187,10 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(f?.standings[0]).toEqual({ to: ANT, status: "blocked", why: ["no alt text"] });
     expect(f?.day).toBe("2024-12-28");
     expect(view.stacks.find((x) => x.id.endsWith("h.jpg"))?.standings[0]?.why).toEqual([
-      "no model release for Alex",
+      "no release for Alex",
     ]);
     expect(view.stacks.find((x) => x.id.endsWith("k.jpg"))?.standings[0]?.why).toEqual([
-      "no model release for Sam",
+      "no release for Sam",
     ]);
     expect(view.stacks.find((s) => s.id.endsWith("b.jpg"))?.standings[0]?.why).toEqual([
       "re-edited",

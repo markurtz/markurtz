@@ -142,7 +142,7 @@ describe("the Tags tool", { tags: ["smoke"] }, () => {
     win.routes["GET /tags"] = () => [500, { error: "exiftool stopped" }];
     await open();
     const tags = tool("Tags");
-    expect(within(tags).getByText("Reading the library's tags…")).toBeTruthy();
+    expect(within(tags).getByText("Loading tags…")).toBeTruthy();
     expect(await within(tags).findByText("exiftool stopped")).toBeTruthy();
     fireEvent.click(within(tags).getByRole("button", { name: "Close" }));
     const people = tool("People and releases");
@@ -223,7 +223,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
     const verify = button("Verify uploads");
     expect(
       document.getElementById(verify.getAttribute("aria-describedby") as string)?.textContent,
-    ).toMatch(/^Checks that every album's files are on the site's storage/);
+    ).toMatch(/^Checks every album's files are in storage/);
     fireEvent.click(verify);
     expect(
       await within(storage).findByText("Checked 3 items on R2: 1 file missing, 1 leftover file."),
@@ -249,14 +249,14 @@ describe("Storage", { tags: ["smoke"] }, () => {
       },
     ];
     fireEvent.click(button("Delete old copies"));
-    expect(await within(storage).findByText(/^2 old copies no release has used/)).toBeTruthy();
+    expect(await within(storage).findByText(/^2 old copies unused for 30 days/)).toBeTruthy();
     fireEvent.click(within(storage).getByRole("button", { name: "Delete 2 copies" }));
     await waitFor(() => expect(ran("c6")).toBe(true));
     expect(await screen.findByText("Old copies deleted")).toBeTruthy();
 
     fireEvent.click(button("Repair site data"));
     expect(await within(storage).findByText(`${ANT}: 01 a.jpg: pin`)).toBeTruthy();
-    expect(within(storage).getByText("This writes to the albums' site records.")).toBeTruthy();
+    expect(within(storage).getByText("Writes to the site records.")).toBeTruthy();
     fireEvent.click(button("Repair 1 item"));
     await waitFor(() => expect(ran("c7")).toBe(true));
     win.routes["POST /hosts/fill"] = () => [
@@ -264,11 +264,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
       { id: "c7", title: "Fill in", filled: { items: [] } },
     ];
     fireEvent.click(button("Repair site data"));
-    expect(
-      await within(storage).findByText(
-        "Every site record has its previews, map pins and licenses.",
-      ),
-    ).toBeTruthy();
+    expect(await within(storage).findByText("Nothing to repair.")).toBeTruthy();
     fireEvent.click(button("Done"));
 
     win.routes["POST /hosts/check"] = () => [
@@ -307,7 +303,7 @@ describe("Storage", { tags: ["smoke"] }, () => {
     win.routes["GET /mode"] = () => [200, { dev: true }];
     await open();
     const storage = within(tool()).getByRole("region", { name: "Storage" });
-    expect(await within(storage).findByText(/These work on the production site only/)).toBeTruthy();
+    expect(await within(storage).findByText(/Production only\. Switch/)).toBeTruthy();
     for (const name of ["Verify uploads", "Delete old copies", "Repair site data"])
       expect(within(storage).getByRole("button", { name })).toHaveProperty("disabled", true);
   });
@@ -449,7 +445,7 @@ describe("location history", { tags: ["smoke"] }, () => {
     win.routes["GET /local"] = () => [400, { error: "settings.yaml: the file is empty" }];
     await open();
     const history = within(tool()).getByRole("region", { name: "Location history" });
-    expect(within(history).getByText("Reading your location history…")).toBeTruthy();
+    expect(within(history).getByText("Loading location history…")).toBeTruthy();
     expect(await within(history).findByText("the settings file is empty")).toBeTruthy();
   });
 });

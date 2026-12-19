@@ -74,14 +74,14 @@ const Middle = () => {
   if (filtered && !shown.length && view !== "map")
     return (
       <Empty
-        title="No pictures match these filters."
+        title="No pictures match."
         action={
           <button type="button" className="btn" onClick={store.clearFilter}>
             Clear filters
           </button>
         }
       >
-        Take a filter off, or clear them all.
+        Remove a filter, or clear them all.
       </Empty>
     );
   return <View />;

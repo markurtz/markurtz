@@ -278,7 +278,7 @@ describe("the media app", { tags: ["sanity"] }, () => {
     await page.keyboard.press("Alt+Digit4");
     await page.locator("canvas.maplibregl-canvas").waitFor();
     await page.getByText(/Street detail didn't load/).waitFor();
-    const tray = page.getByRole("region", { name: "No place yet" });
+    const tray = page.getByRole("region", { name: "No place" });
     await tray.getByRole("button", { name: "IMG_0101.jpg" }).click();
     // Away from the placed picture's pin, a click offers the spot.
     const box = await page.locator(".map-box").boundingBox();

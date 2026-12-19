@@ -15,12 +15,7 @@ import { useShell } from "../shell/context.ts";
 import { useAlbum } from "../store/media.ts";
 
 /** No album open yet. */
-export const NoAlbum = () => (
-  <Empty title="Choose an album.">
-    Pick one from the album switcher at the top. Its pictures show here, from the site and from its
-    folders on this Mac.
-  </Empty>
-);
+export const NoAlbum = () => <Empty title="No album open.">Choose one at the top.</Empty>;
 
 /** An album with no pictures: Add a folder when it has none, else that its folders are empty. */
 export const EmptyAlbum = () => {
@@ -30,7 +25,7 @@ export const EmptyAlbum = () => {
   if (album?.attached.length)
     return (
       <Empty title="No pictures yet.">
-        This album's folders have no pictures it includes, and the site has none.
+        Its folders have no included pictures, and the site has none.
       </Empty>
     );
   const add = async (): Promise<void> => {
@@ -39,7 +34,7 @@ export const EmptyAlbum = () => {
     save.mutate((local) => withFolders(local, album.id, picked), {
       onSuccess: () =>
         tell({
-          text: `${picked.length === 1 ? lastName(picked[0] as string) : `${picked.length} folders`} added to ${album.title}`,
+          text: `Added ${picked.length === 1 ? lastName(picked[0] as string) : `${picked.length} folders`} to ${album.title}`,
         }),
       onError: (error) => tell({ text: `Not added: ${error.message}`, tone: "problem" }),
     });
@@ -58,7 +53,7 @@ export const EmptyAlbum = () => {
         </button>
       }
     >
-      Add a folder on this Mac to bring its pictures into the album.
+      Add a folder to bring in its pictures.
     </Empty>
   );
 };

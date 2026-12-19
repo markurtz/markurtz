@@ -88,7 +88,7 @@ export class RecordError extends Error {
 /** Why a record couldn't be read, short: for a bad file, the file and the first thing wrong. */
 export const whyUnread = (error: unknown): string =>
   error instanceof RecordError
-    ? `its record file can't be read (${error.file}, ${error.short})`
+    ? `can't read its record file (${error.file}: ${error.short})`
     : (error as Error).message;
 
 /**

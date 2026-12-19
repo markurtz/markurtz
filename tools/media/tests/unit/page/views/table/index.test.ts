@@ -157,7 +157,7 @@ describe("the keys", { tags: ["smoke"] }, () => {
     const store = await openTable();
     act(() => store.setFilter({ words: "nothing has this" }));
     expect(screen.queryByRole("table", { name: "Pictures as a table" })).toBeNull();
-    expect(screen.getByText("No pictures match these filters.")).toBeTruthy();
+    expect(screen.getByText("No pictures match.")).toBeTruthy();
   });
 });
 

@@ -211,7 +211,7 @@ describe("the place tools", { tags: ["smoke"] }, () => {
     showPart(store, createElement(PlaceTools, { pictures: [cloud as Picture] }));
     fireEvent.click(screen.getByRole("button", { name: "Suggest places" }));
     expect(told.at(-1)).toEqual({
-      text: "Suggestions need pictures with their files on this Mac.",
+      text: "Suggestions need the files on this Mac.",
       tone: "problem",
     });
   });

@@ -58,7 +58,7 @@ describe("the window", { tags: ["smoke"] }, () => {
       return [400, { error: "studio/x can't be read" }];
     };
     await open("studio/x");
-    expect(await screen.findByLabelText("Reading the folder")).toBeTruthy();
+    expect(await screen.findByLabelText("Loading folder")).toBeTruthy();
     gate();
     expect(await screen.findByText("This album can't be read.")).toBeTruthy();
     expect(screen.getByText("studio/x can't be read")).toBeTruthy();
@@ -82,14 +82,15 @@ describe("the window", { tags: ["smoke"] }, () => {
   test("says so when the filters leave nothing, and clears them from there", async () => {
     const store = await open();
     act(() => store.toggleValue("sync", "blocked"));
-    await screen.findByText("No pictures match these filters.");
+    await screen.findByText("No pictures match.");
     act(() => store.setView("map"));
-    await waitFor(() => expect(screen.queryByText("No pictures match these filters.")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("No pictures match.")).toBeNull());
     act(() => store.setView("gallery"));
     fireEvent.click(
-      within(
-        screen.getByText("No pictures match these filters.").parentElement as HTMLElement,
-      ).getByRole("button", { name: "Clear filters" }),
+      within(screen.getByText("No pictures match.").parentElement as HTMLElement).getByRole(
+        "button",
+        { name: "Clear filters" },
+      ),
     );
     await waitFor(() => expect(store.get().filter.values).toEqual({}));
   });
@@ -102,20 +103,18 @@ describe("the window", { tags: ["smoke"] }, () => {
     const store = await open();
     const banner = await screen.findByRole("region", { name: "Album not checked" });
     expect(banner.textContent).toBe(
-      "This album couldn't be checked: no bucket. Pictures only on the site don't show until it can.Retry",
+      "Couldn't check this album: no bucket. Site-only pictures show once it's checked.Retry",
     );
     // Picks of Selection and Sync wait: every picture still shows.
     act(() => store.toggleValue("sync", "blocked"));
-    expect(screen.queryByText("No pictures match these filters.")).toBeNull();
+    expect(screen.queryByText("No pictures match.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
     const pop = screen.getByRole("dialog", { name: "Filter" });
     expect(within(pop).getByRole("group", { name: "Sync" })).toHaveProperty("disabled", true);
     expect(within(pop).getByRole("group", { name: "Selection" })).toHaveProperty("disabled", true);
     expect(within(pop).getByRole("group", { name: "Location" })).toHaveProperty("disabled", false);
     // Why, said once under the groups, short; the banner has the reason.
-    expect(within(pop).getAllByText("Not available until the album can be checked.")).toHaveLength(
-      1,
-    );
+    expect(within(pop).getAllByText("Unavailable until the album is checked.")).toHaveLength(1);
     fireEvent.keyDown(document, { key: "Escape" });
     // Retry reads the album again; checked now, the banner goes.
     const reads = read("/albums/media");
@@ -135,7 +134,7 @@ describe("the window", { tags: ["smoke"] }, () => {
     await open();
     const banner = await screen.findByRole("region", { name: "Album not checked" });
     expect(banner.textContent).toBe(
-      "This album couldn't be checked: it has no record yet. Make it with New in the album list.",
+      "This album has no site record yet. Create it with New in the album list.",
     );
     expect(within(banner).queryByRole("button", { name: "Retry" })).toBeNull();
   });

@@ -124,7 +124,7 @@ export const Review = (props: {
       <div className="review-body">
         {!preview.choose && preview.changes.length > 0 && (
           <p className="review-where">
-            Writes into the original files on this Mac. You can undo it from History.
+            Writes to the original files on this Mac. Undo from History.
           </p>
         )}
         {preview.changes.length > 0 && (

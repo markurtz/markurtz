@@ -37,7 +37,7 @@ describe("activity", { tags: ["smoke"] }, () => {
     expect(within(top()).queryByRole("button", { name: "Keyboard shortcuts" })).toBeNull();
     const activity = within(top()).getByRole("button", { name: /^Activity/ });
     fireEvent.click(activity);
-    expect(screen.getByText("Nothing has run since the app started.")).toBeTruthy();
+    expect(screen.getByText("Nothing has run yet.")).toBeTruthy();
     const now = Date.now();
     act(() => {
       FakeEvents.tell({ type: "job", job: job(1, "running", "a.jpg") });
@@ -178,13 +178,13 @@ describe("history", { tags: ["sanity"] }, () => {
     let panel = history();
     await within(panel).findByText("Tags for a.jpg");
     expect(within(panel).getByText("Antarctica").className).toBe("truncate history-album");
-    expect(within(panel).getByText(/^Saves and syncs of this album/)).toBeTruthy();
+    expect(within(panel).getByText(/^This album's saves and syncs/)).toBeTruthy();
     for (const text of [
       / · Tags · 1 file$/,
       / · Alt text, place · 2 files · Undone$/,
       / · Tags · 1 picture on the site$/,
       / · 3 files synced$/,
-      / · sky · 1 file · Also changed the site's records, so it can't be undone here$/,
+      / · sky · 1 file · Changed site records, so it can't be undone here$/,
     ])
       expect(within(panel).getAllByText(text)).toHaveLength(1);
     expect(within(panel).getAllByRole("button", { name: /^Undo / })).toHaveLength(2);
@@ -205,18 +205,14 @@ describe("history", { tags: ["sanity"] }, () => {
 
   test("says when there is no album, no history yet, or it can't be read", async () => {
     await open(null);
-    expect(history().textContent).toContain("Choose an album to see its saves and syncs.");
+    expect(history().textContent).toContain("Choose an album to see its history.");
     expect(read("/history")).toBe(0);
   });
 
   test("says when there is nothing yet", async () => {
     win.routes["GET /history"] = () => [200, []];
     await open();
-    expect(
-      await within(history()).findByText(
-        "Nothing yet. Each save and sync of this album shows here.",
-      ),
-    ).toBeTruthy();
+    expect(await within(history()).findByText("No saves or syncs yet.")).toBeTruthy();
   });
 
   test("says when it can't be read", async () => {
@@ -224,7 +220,7 @@ describe("history", { tags: ["sanity"] }, () => {
     win.routes["GET /albums/one"] = () => [400, { error: "no album" }];
     await open(ANT, false);
     const panel = history();
-    expect(within(panel).getByText(/^Saves and syncs of this album/)).toBeTruthy();
+    expect(within(panel).getByText(/^This album's saves and syncs/)).toBeTruthy();
     expect(await within(panel).findByText("the history can't be read")).toBeTruthy();
   });
 
@@ -255,12 +251,12 @@ describe("location history in place", { tags: ["smoke"] }, () => {
     ];
     win.routes["POST /timeline/pick"] = () => [200, { path: "/data/T.json" }];
     showWith(testStore(), createElement(AddLocationHistory));
-    const add = await screen.findByRole("button", { name: "Add your location history…" });
+    const add = await screen.findByRole("button", { name: "Add location history…" });
     await waitFor(() => expect(add).toHaveProperty("disabled", false));
     fireEvent.click(add);
     await waitFor(() => expect(timeline).toEqual(["/data/T.json"]));
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Add your location history…" })).toBeNull(),
+      expect(screen.queryByRole("button", { name: "Add location history…" })).toBeNull(),
     );
   });
 
@@ -277,7 +273,7 @@ describe("location history in place", { tags: ["smoke"] }, () => {
     win.routes["GET /timeline"] = () => [200, { picker: true, files: [] }];
     win.routes["POST /timeline/pick"] = () => [500, { error: "osascript failed" }];
     showWith(testStore(), createElement(AddLocationHistory));
-    const add = await screen.findByRole("button", { name: "Add your location history…" });
+    const add = await screen.findByRole("button", { name: "Add location history…" });
     await waitFor(() => expect(add).toHaveProperty("disabled", false));
     fireEvent.click(add);
     expect(await screen.findByText("osascript failed")).toBeTruthy();

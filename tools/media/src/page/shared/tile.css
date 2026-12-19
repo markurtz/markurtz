@@ -12,6 +12,7 @@
   gap: var(--space-1);
   align-items: center;
   min-width: 0;
+  container: tile-name / inline-size;
 }
 
 .tile .name > .truncate {
@@ -35,6 +36,13 @@
   flex: none;
   color: var(--color-ink-muted);
   font: 600 var(--text-sm)/1 var(--font-display);
+}
+
+/* A small tile keeps its name: the dimming and the tip still say Skipped or Excluded. */
+@container tile-name (max-width: 8rem) {
+  .tile-selection {
+    display: none;
+  }
 }
 
 .tile-film {

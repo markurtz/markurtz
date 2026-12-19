@@ -87,7 +87,7 @@ describe("marks", { tags: ["sanity"] }, () => {
       "Blocked (New): no alt text",
       "Missing: alt text, place, time zone",
       "Unsaved edits",
-      "Suggestion to review",
+      "Suggestion",
       "Site edits not in files",
     ]);
     // Blocked with no reason given, and problems named on their own.

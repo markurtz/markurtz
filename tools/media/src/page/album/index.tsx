@@ -31,9 +31,11 @@ export { AlbumSwitcher, SECTION_WORDS } from "./Switcher.tsx";
  * How many items an album has, and how many have a copy on the site, whatever the next Sync does
  * with them: "37 items, 1 on the site".
  */
-export const itemsLine = (pictures: readonly Picture[]): string => {
-  const site = pictures.filter((p) => locationOf(p) !== "mac").length;
+export const itemsLine = (pictures: readonly Picture[], checked = true): string => {
   const items = `${pictures.length.toLocaleString("en-US")} ${pictures.length === 1 ? "item" : "items"}`;
+  // Unchecked, what is on the site isn't known.
+  if (!checked) return items;
+  const site = pictures.filter((p) => locationOf(p) !== "mac").length;
   return `${items}, ${site.toLocaleString("en-US")} on the site`;
 };
 
@@ -54,7 +56,10 @@ const DeleteAlbum = ({ album }: { readonly album: Album }) => {
 const Head = ({ album }: { readonly album: Album }) => {
   const media = useMedia();
   const line = useMemo(
-    () => (media.data ? itemsLine(media.data.pictures) : `${album.count} on the site`),
+    () =>
+      media.data
+        ? itemsLine(media.data.pictures, media.data.unchecked === undefined)
+        : `${album.count} on the site`,
     [media.data, album.count],
   );
   // Public or client, and Published or Draft, belong to the album, never to a picture.
@@ -87,9 +92,7 @@ export const AlbumColumn = () => {
   const a = album.data;
   return (
     <nav className="album-column" aria-label="Album">
-      {albumId === undefined && (
-        <Empty title="No album open.">Choose one with the switcher at the top.</Empty>
-      )}
+      {albumId === undefined && <Empty title="No album open.">Choose one at the top.</Empty>}
       {album.error && <p className="callout problem">{album.error.message}</p>}
       {a && (
         <>

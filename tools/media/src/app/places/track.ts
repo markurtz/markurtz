@@ -43,11 +43,15 @@ const readOff = (file: string): Promise<Track> =>
     });
     // A reader that dies (out of memory on a huge file, say) is a failed read, not a crash.
     worker.once("error", (error: Error) =>
-      fail(new InputError(`couldn't read the Timeline file ${file}: ${error.message}`)),
+      fail(new InputError(`couldn't read the location history file ${file}: ${error.message}`)),
     );
     // Once it has answered this changes nothing; before, it says the reader stopped short.
     worker.once("exit", (code) =>
-      fail(new InputError(`couldn't read the Timeline file ${file} (the reader stopped, ${code})`)),
+      fail(
+        new InputError(
+          `couldn't read the location history file ${file} (the reader stopped, ${code})`,
+        ),
+      ),
     );
   });
 
@@ -81,7 +85,7 @@ const seenOf = (file: string): Seen => {
     const s = statSync(file);
     return { size: s.size, mtimeMs: s.mtimeMs };
   } catch {
-    throw new InputError(`can't read the Timeline file ${file}: is its drive connected?`);
+    throw new InputError(`can't read the location history file ${file}: is its drive connected?`);
   }
 };
 
@@ -216,7 +220,7 @@ export class Tracks {
   private async read(file: string, seen: Seen): Promise<Track> {
     if (seen.size > this.most) {
       throw new InputError(
-        `the Timeline file ${file} is ${mb(seen.size)} MB, more than the ${mb(this.most)} MB this app can read at once: export a shorter span, or split it`,
+        `the location history file ${file} is ${mb(seen.size)} MB, more than the ${mb(this.most)} MB this app can read at once: export a shorter span, or split it`,
       );
     }
     const track = await readOff(file);

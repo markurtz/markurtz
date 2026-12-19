@@ -113,7 +113,7 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     const media = await json<{ pictures: { where: string }[] }>(`/albums/media?id=${ANT}`);
     expect(media.pictures.map((p) => p.where)).toEqual(["local", "cloud"]);
     expect(media).not.toHaveProperty("attention");
-    expect(ctx.jobs.list()[0]).toMatchObject({ title: "Reading antarctica", state: "done" });
+    expect(ctx.jobs.list()[0]).toMatchObject({ title: "Loading antarctica", state: "done" });
     // What needed Mark when it was read shows in the list after.
     expect((await json<Rows>("/albums")).albums.find((r) => r.id === ANT)).toMatchObject({
       attention: 0,
@@ -146,7 +146,7 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(albums.map((a) => a.id)).toContain(ANT);
     expect(
       problems.some(
-        (p) => p.startsWith(`${broken}: `) && p.includes("its record file can't be read ("),
+        (p) => p.startsWith(`${broken}: `) && p.includes("can't read its record file ("),
       ),
     ).toBe(true);
     // Another album still reads, and is checked.

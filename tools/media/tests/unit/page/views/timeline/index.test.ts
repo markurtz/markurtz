@@ -139,6 +139,6 @@ describe("the timeline view", { tags: ["smoke"] }, () => {
     ];
     await open(null).then((s) => s.openAlbum("studio/albums/antarctica"));
     view(5);
-    expect(await screen.findByText(/No picture here has a capture time/)).toBeTruthy();
+    expect(await screen.findByText(/No capture times here/)).toBeTruthy();
   });
 });

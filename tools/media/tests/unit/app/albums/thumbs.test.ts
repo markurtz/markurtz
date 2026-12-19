@@ -75,7 +75,7 @@ describe("cloud thumbnails", { tags: ["smoke"] }, () => {
       "no picture to show",
     );
     await expect(cloudThumb({ album: ANT, entry: "1" }, from)).rejects.toThrow(
-      "the site's storage has no copy at",
+      "no copy in storage at",
     );
     await expect(cloudThumb({ album: "studio/albums/none", entry: "1" }, from)).rejects.toThrow(
       "has no file 1",

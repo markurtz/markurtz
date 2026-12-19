@@ -95,7 +95,7 @@ const TypedPath = (props: { readonly onAdd: (path: string) => Promise<unknown> }
           onChange={(e) => setPath(e.target.value)}
         />
         <small id={`${id}-help`} className="field-help">
-          There is no file picker on this system: paste the file&apos;s full path.
+          Paste the file&apos;s full path.
         </small>
       </div>
       <button type="submit" className="btn btn--sm">
@@ -139,10 +139,10 @@ export const LocationHistory = (props: { readonly focus?: boolean }) => {
         Location history
       </h3>
       <p className="muted">
-        Your Google Maps Timeline export, or a GPX file. Used to suggest places and time zones for
-        pictures with no GPS, and to draw your path on the map. It stays on this Mac.
+        A Google Maps Timeline export or GPX file. Suggests places and time zones for pictures
+        without GPS, and draws your path on the map. Stays on this Mac.
       </p>
-      {timeline.isPending && <p className="muted">Reading your location history…</p>}
+      {timeline.isPending && <p className="muted">Loading location history…</p>}
       {timeline.error && <p className="problem">{timeline.error.message}</p>}
       {listed.length > 0 && (
         <ul className="timeline-files">
@@ -221,14 +221,13 @@ export const AddLocationHistory = () => {
           disabled={!files.ready || files.choose.isPending}
           onClick={() => files.choose.mutate(undefined)}
         >
-          Add your location history…
+          Add location history…
         </button>
       ) : (
         <TypedPath onAdd={files.add} />
       )}
       <small className="field-help">
-        Your Google Maps Timeline export helps suggest places and time zones for pictures with no
-        GPS.
+        A Google Maps Timeline export helps suggest places and time zones.
       </small>
       {files.error && <p className="problem">{files.error.message}</p>}
     </div>

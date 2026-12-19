@@ -248,7 +248,7 @@ describe("working out a cloud edit", { tags: ["smoke"] }, () => {
 
   test("works out a record's changes, refusing a record left wrong or a person unreleased", async () => {
     await expect(planCloud(ANT, [edit(["1"], { set: { title: "x" } })], place)).rejects.toThrow(
-      `${ANT} has no site record, so none of it is on the site`,
+      `${ANT} isn't on the site yet`,
     );
     await trip();
     const plan = await planCloud(
@@ -296,7 +296,7 @@ describe("working out a cloud edit", { tags: ["smoke"] }, () => {
     );
     expect(many.title).toBe("On the site: 4 facts for IMG_0001.jpg");
     await expect(planCloud(ANT, [edit(["1"], { set: { title: "Seal" } })], place)).rejects.toThrow(
-      "these edits change nothing on the site",
+      "no change to the site",
     );
     await expect(planCloud(ANT, [edit(["2"], { set: { alt: "" } })], place)).rejects.toThrow(
       "IMG_0002.jpg: every picture that is not a draft needs its alt",
@@ -347,7 +347,7 @@ describe("working out a cloud edit", { tags: ["smoke"] }, () => {
     );
     await expect(
       planCloud(LEE, [edit(["a"], { set: { town: "Austin" } }, LEE)], place),
-    ).rejects.toThrow("these edits change nothing on the site");
+    ).rejects.toThrow("no change to the site");
   });
 
   test("a client gallery's photos with new times or Scenes go back in order, in their parts", async () => {
@@ -464,7 +464,7 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     // Nothing named stamps nothing; an album with no record is refused.
     expect(await stampAgain(ANT, [], place)).toMatchObject({ written: 0, stamped: 0 });
     await expect(stampAgain("studio/albums/none", [], place)).rejects.toThrow(
-      "studio/albums/none has no site record, so none of it is on the site",
+      "studio/albums/none isn't on the site yet",
     );
   });
 

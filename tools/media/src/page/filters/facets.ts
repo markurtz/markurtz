@@ -112,7 +112,7 @@ const TAG_FACTS = ["who", "what", "scene"] as const;
 
 /** The help line of a missing value that needs one. */
 const MISSING_HELP: Readonly<Record<string, string>> = {
-  release: "Names a person with no signed model release.",
+  release: "Shows a person with no model release.",
 };
 
 /** What a picture can be missing: what the site needs, then the tags. */
@@ -136,7 +136,7 @@ export const MISSING_FACET: Facet = {
 
 /** What waits for a look, by value. */
 const REVIEW: readonly (readonly [string, string, string, keyof Touched])[] = [
-  ["edits", "Unsaved edits", "Edits made here, not yet written to files.", "changed"],
+  ["edits", "Unsaved edits", "Edits not yet saved to files.", "changed"],
   [
     "suggestions",
     "Suggestions",
@@ -146,7 +146,7 @@ const REVIEW: readonly (readonly [string, string, string, keyof Touched])[] = [
   [
     "site-edits",
     "Site edits not in files",
-    "Edits made on the site, not yet copied into the files.",
+    "Edited on the site, not yet in the files.",
     "siteEdit",
   ],
 ];
@@ -164,10 +164,10 @@ export const REVIEW_FACET: Facet = {
 
 /** Each problem's one-line meaning. */
 const PROBLEM_HELP: Readonly<Record<string, string | undefined>> = {
-  "missing-on-site": "The site's record names a file its storage doesn't have.",
-  duplicate: "Has the same pixels as another picture here.",
-  disagree: "Its RAW's sidecar and its export say different things.",
-  pair: "A RAW with no export, or an export with no original.",
+  "missing-on-site": "The site record names a file missing from storage.",
+  duplicate: "Same pixels as another picture here.",
+  disagree: "Its RAW sidecar and export don't match.",
+  pair: "A RAW with no export, or an export with no RAW.",
 };
 
 /** The problems facet: files the site's storage lacks, that share pixels, disagree, or miss their pair. */
@@ -318,20 +318,20 @@ export const QUICK: readonly (FacetValue & {
     value: "edits",
     name: "Unsaved edits",
     short: "Edits",
-    help: "Edits made here, not yet written to files.",
+    help: "Edits not yet saved to files.",
     test: (p, { touched }) => touched?.get(p.id)?.changed === true,
   },
   {
     value: "suggestions",
     name: "Suggestions",
-    help: "Places, times or tags offered for you to accept or dismiss.",
+    help: "Suggested places, times and tags to accept or dismiss.",
     test: (p, { touched }) => touched?.get(p.id)?.suggestion === true,
   },
   {
     value: "next",
     name: "Changes at next Sync",
     short: "Next Sync",
-    help: "Pending: what the next Sync sends, updates or takes off.",
+    help: "What the next Sync adds, updates or removes.",
     test: (p, { album, checked }) => syncOf(p, album, checked) === "pending",
   },
 ];

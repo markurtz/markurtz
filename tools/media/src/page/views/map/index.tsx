@@ -659,12 +659,12 @@ export const MapView = () => {
                 Select all {stack.length}
               </button>
               <span className="map-card-help">
-                {stack.length.toLocaleString("en-US")} pictures at this spot.
+                {stack.length.toLocaleString("en-US")} pictures here.
               </span>
             </div>
           )}
           {pin.kind === "estimated" && pin.reason && (
-            <p className="map-card-help">Why: {pin.reason}</p>
+            <p className="map-card-help">From {pin.reason}</p>
           )}
           {pin.kind === "estimated" && change && (
             <div className="map-card-actions">
@@ -678,7 +678,7 @@ export const MapView = () => {
               >
                 Accept
               </button>
-              <span className="map-card-help">Or drag the pin to the right place.</span>
+              <span className="map-card-help">Or drag the pin.</span>
             </div>
           )}
           {pin.kind === "moved" && change && !accepted(change.id) && (
@@ -693,7 +693,7 @@ export const MapView = () => {
               >
                 Undo move
               </button>
-              <span className="map-card-help">Puts back the place in the file.</span>
+              <span className="map-card-help">Restores the file's place.</span>
             </div>
           )}
         </>
@@ -761,14 +761,12 @@ export const MapView = () => {
   if (broken !== undefined)
     return (
       <div className="map-pane">
-        <Empty title="This browser can't draw the map">
-          The map needs WebGL, which is turned off or not available here ({broken}). Places can
-          still be set from the right column.
+        <Empty title="Can't draw the map">
+          WebGL is off or unavailable ({broken}). Set places from the right column.
         </Empty>
       </div>
     );
 
-  const placed = shown.length - unplaced.length;
   return (
     <div className="map-pane">
       <div ref={area} className="map-box">
@@ -791,17 +789,17 @@ export const MapView = () => {
               setNotFound(false);
             }}
           />
-          {finding && <span className="map-find-busy">Finding…</span>}
+          {finding && <span className="map-find-busy">Searching…</span>}
           {notFound && (
             <output className="map-note">
-              Nothing found. Try a town and country, such as Ushuaia, AR.
+              Nothing found. Try a town and country, like Ushuaia, AR.
             </output>
           )}
           {streets.state === "failed" && !notFound && !streetsHidden && (
             <output className="map-note map-streets" title={streets.why}>
               <span>
-                Street detail didn&apos;t load.{" "}
-                <span className="map-streets-more">Countries and pins still show.</span>
+                Street map didn&apos;t load.{" "}
+                <span className="map-streets-more">Pins still show.</span>
               </span>
               <button
                 type="button"
@@ -813,8 +811,8 @@ export const MapView = () => {
               <button
                 type="button"
                 className="btn btn--sm btn--ghost map-hide"
-                aria-label="Hide this note"
-                title="Hide this note"
+                aria-label="Hide note"
+                title="Hide note"
                 onClick={() => setStreetsHidden(true)}
               >
                 ×
@@ -858,12 +856,12 @@ export const MapView = () => {
                 </li>
                 <li>
                   <span className="map-key on-path" aria-hidden="true" />
-                  Picture at its time on the path
+                  Picture on the path
                 </li>
               </>
             )}
           </ul>
-          <p>Drag any pin to move it. Shift and drag to select an area.</p>
+          <p>Drag a pin to move it. Shift-drag to select.</p>
         </aside>
         {body && card?.kind !== "pin" && (
           <span className="map-spot" aria-hidden="true" style={{ left: card?.x, top: card?.y }} />
@@ -903,13 +901,10 @@ export const MapView = () => {
         )}
       </div>
       {unplaced.length > 0 && (
-        <section className="map-tray" aria-label="No place yet">
+        <section className="map-tray" aria-label="No place">
           <h3>
-            No place yet <small>{unplaced.length}</small>
-            <small className="muted">
-              {" "}
-              · {placed} placed · drag onto the map, or select and click the map
-            </small>
+            No place <small>{unplaced.length}</small>
+            <small className="muted"> · drag onto the map, or select and click it</small>
           </h3>
           <ol>
             {unplaced.map(({ picture: p }) => (

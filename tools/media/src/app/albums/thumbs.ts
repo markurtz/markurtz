@@ -73,7 +73,7 @@ export const cloudThumb = async (ref: CloudRef, sources: ThumbSources): Promise<
   const file = join(dir, `${name}.${type === "image/jpeg" ? "jpg" : "webp"}`);
   if (!existsSync(file)) {
     const bytes = await storage.bytes(key);
-    if (!bytes) throw new InputError(`the site's storage has no copy at ${key}`);
+    if (!bytes) throw new InputError(`no copy in storage at ${key}`);
     writeWhole(file, bytes);
   }
   return { file, type };

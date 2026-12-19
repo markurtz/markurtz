@@ -54,7 +54,7 @@ describe("states", { tags: ["smoke"] }, () => {
     expect(SELECTIONS.map((w) => w.name)).toEqual(["Included", "Skipped", "Excluded"]);
     expect(SYNCS.map((w) => w.name)).toEqual(["Up to date", "Pending", "Blocked"]);
     expect(KINDS.map((w) => w.name)).toEqual(["New", "Edited", "Removing"]);
-    expect(SELECTIONS[2]?.help).toBe("You left it out by hand.");
+    expect(SELECTIONS[2]?.help).toBe("Left out by hand.");
   });
 
   test("where a picture is: on both, the Mac only, or the site only", () => {
@@ -71,14 +71,14 @@ describe("states", { tags: ["smoke"] }, () => {
     // Only a name on its folder's skip list is left out by hand.
     const byHand = { ...standing(), outOf: "skip" as const };
     expect(selectionOf(byHand, ANT)).toBe("excluded");
-    expect(selectionHelpOf(byHand, ANT)).toBe("You left it out by hand.");
+    expect(selectionHelpOf(byHand, ANT)).toBe("Left out by hand.");
     // A kind of file the album doesn't take is skipped, with a line of its own, and up to date.
     const kind = { ...standing(), outOf: "kind" as const };
     expect(selectionOf(kind, ANT)).toBe("skipped");
-    expect(selectionHelpOf(kind, ANT)).toBe("This album doesn't take this kind of file.");
+    expect(selectionHelpOf(kind, ANT)).toBe("This album doesn't take this file type.");
     const folder = { ...standing(), outOf: "folder" as const };
     expect(selectionOf(folder, ANT)).toBe("skipped");
-    expect(selectionHelpOf(folder, ANT)).toBe("Its folder is left out of the album.");
+    expect(selectionHelpOf(folder, ANT)).toBe("Its folder isn't in the album.");
     expect(syncOf(kind, ANT)).toBe("current");
     expect(selectionHelpOf(standing("not selected"), ANT)).toBe(
       "The folder's Include rule leaves it out.",
