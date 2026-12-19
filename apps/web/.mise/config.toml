@@ -19,7 +19,7 @@ run = ['bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/lint.sh"', "node .mise/lib/colors
 
 [tasks.clean]
 extends = "ts:clean"
-run = "rm -rf dist .astro coverage test-results playwright-report .lighthouseci"
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/clean.sh" dist .astro coverage test-results playwright-report .lighthouseci'
 
 [tasks.serve]
 description = "Run the site's dev server with live reload, at /"

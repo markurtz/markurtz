@@ -19,4 +19,4 @@ run = ['bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/lint.sh"', "bash .mise/lib/lint.s
 
 [tasks.clean]
 extends = "ts:clean"
-run = "rm -rf .terraform dist coverage test-results playwright-report"
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/clean.sh" .terraform dist coverage test-results playwright-report'

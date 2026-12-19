@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Remove the tool caches"
-#USAGE flag "--all" help="Nothing more for repo"
+#MISE description="Remove the tool caches (--all: also every node_modules in the workspace)"
+#USAGE flag "--all" help="Also remove every node_modules, the root's included"
 set -euo pipefail
 rm -rf .rumdl_cache .lycheecache .lighthouseci
+if [ "${usage_all:-false}" = "true" ]; then exec mise run --quiet //:node:clean; fi

@@ -197,8 +197,8 @@ flag "--settings" help="Only compare GitHub's live settings with .github/setting
 run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/scan.sh"'
 
 [task_templates."ts:clean"]
-description = "Remove this project's build and reports (--all: the repo's clean also removes node_modules)"
+description = "Remove this project's build and reports (--all: also its node_modules)"
 usage = '''
 flag "--all" help="Also remove node_modules"
 '''
-run = "rm -rf dist coverage"
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/clean.sh"'

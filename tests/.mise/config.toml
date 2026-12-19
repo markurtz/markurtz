@@ -18,4 +18,4 @@ extends = "ts:scan"
 
 [tasks.clean]
 extends = "ts:clean"
-run = "rm -rf coverage test-results playwright-report"
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/clean.sh" coverage test-results playwright-report'

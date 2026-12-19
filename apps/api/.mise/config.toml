@@ -21,4 +21,4 @@ extends = "ts:scan"
 
 [tasks.clean]
 extends = "ts:clean"
-run = "rm -rf dist coverage .wrangler"
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/clean.sh" dist coverage .wrangler'

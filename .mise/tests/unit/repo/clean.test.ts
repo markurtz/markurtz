@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// @vitest-environment node
+// repo:clean removes the tool caches; --all also hands over to node:clean, which removes every
+// node_modules in the workspace.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { readIn } from "@markurtz/testing/fs";
+import { runTask } from "@markurtz/testing/shell";
+
+const FILES = { ".lycheecache": "x", ".rumdl_cache/a": "x", "keep.md": "x" };
+
+describe("repo:clean", { tags: ["sanity"] }, () => {
+  test("removes the tool caches and keeps every other file", () => {
+    const run = runTask(".mise/tasks/repo/clean", { mise: {} }, { files: FILES });
+    expect(run.code).toBe(0);
+    expect(existsSync(join(run.dir, ".lycheecache"))).toBe(false);
+    expect(existsSync(join(run.dir, ".rumdl_cache"))).toBe(false);
+    expect(existsSync(join(run.dir, "keep.md"))).toBe(true);
+    expect(existsSync(join(run.dir, "mise.log"))).toBe(false);
+  });
+
+  test("--all also removes every node_modules", () => {
+    const run = runTask(
+      ".mise/tasks/repo/clean",
+      { mise: {} },
+      { env: { usage_all: "true" }, files: FILES },
+    );
+    expect(run.code).toBe(0);
+    expect(readIn(run.dir, "mise.log")).toBe("run --quiet //:node:clean\n");
+  });
+});
+
+describe("node:clean", { tags: ["sanity"] }, () => {
+  test("removes the root's and every project's node_modules, and nothing else", () => {
+    const run = runTask(
+      ".mise/tasks/node/clean",
+      {},
+      {
+        files: {
+          "node_modules/a/index.js": "x",
+          "apps/web/node_modules/b/index.js": "x",
+          "packages/icons/node_modules/c/index.js": "x",
+          "tools/media/node_modules/d/index.js": "x",
+          "infra/node_modules/e/index.js": "x",
+          "apps/web/src/main.ts": "x",
+        },
+      },
+    );
+    expect(run.code).toBe(0);
+    for (const dir of [
+      "node_modules",
+      "apps/web/node_modules",
+      "packages/icons/node_modules",
+      "tools/media/node_modules",
+      "infra/node_modules",
+    ]) {
+      expect(existsSync(join(run.dir, dir))).toBe(false);
+    }
+    expect(existsSync(join(run.dir, "apps/web/src/main.ts"))).toBe(true);
+  });
+});
