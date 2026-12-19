@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import mark from "../../../../../apps/web/src/assets/mark/mark.svg";
+import mark from "@markurtz/icons/mark.svg";
 import { answer, api, useMode } from "../api.ts";
 import { ToolsMenu } from "../tools/index.tsx";
 

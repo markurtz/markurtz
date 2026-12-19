@@ -12,7 +12,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./Icon.astro": "./src/astro/Icon.astro",
-    "./integration": "./src/astro/integration.ts"
+    "./integration": "./src/astro/integration.ts",
+    "./mark.svg": "./src/mark/mark.svg"
   },
   "scripts": {
     "build": "node src/build.ts",
@@ -26,5 +27,10 @@
   },
   "peerDependencies": {
     "astro": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "astro": {
+      "optional": true
+    }
   }
 }
