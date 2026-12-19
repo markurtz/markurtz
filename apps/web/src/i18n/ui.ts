@@ -241,7 +241,7 @@ export const ui = {
     "recipe.next": "Next",
     "recipe.close": "Close",
     "recipe.stepShort": "Step {n}",
-    "recipe.stepDone": "Step {n} done",
+    "recipe.stepDone": "Mark step {n} done",
     "recipe.timerStop": "Stop the {what} timer",
     "recipe.timerDone": "Done",
     "recipe.cookClear": "Clear",

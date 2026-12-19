@@ -235,7 +235,7 @@ describe("crossing off steps", { tags: ["sanity"] }, () => {
     open();
     const step = el('[data-rc-step="2"]');
     const n = el<HTMLButtonElement>(".rc-n", step);
-    expect(n).toHaveAccessibleName("Step 2 done");
+    expect(n).toHaveAccessibleName("Mark step 2 done");
     expect(n).toHaveAttribute("aria-pressed", "false");
     n.click();
     expect(step).toHaveClass("rc-done");
