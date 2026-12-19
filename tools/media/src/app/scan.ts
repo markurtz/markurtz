@@ -440,5 +440,15 @@ export const scanFolder = async (
   const duplicates = [...prints]
     .filter(([, dupes]) => dupes.length > 1 && dupes.some(inside))
     .map(([fingerprint, dupes]) => ({ fingerprint, files: dupes.toSorted() }));
-  return { folder: first, stacks, kept, unsure, absent, problems, unchecked, duplicates };
+  // Each group of folders reads the same records, so the same problem can come from several.
+  return {
+    folder: first,
+    stacks,
+    kept,
+    unsure,
+    absent,
+    problems: [...new Set(problems)],
+    unchecked,
+    duplicates,
+  };
 };

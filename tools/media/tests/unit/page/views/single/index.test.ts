@@ -78,6 +78,13 @@ describe("one picture", { tags: ["smoke"] }, () => {
     );
     fireEvent.click(within(tabs).getByRole("tab", { name: "Web copy" }));
     expect(shown()).toContain("/api/albums/thumb");
+    // A copy that won't load shows the placeholder, named, in place of a broken picture.
+    fireEvent.error(document.querySelector(".single-picture img") as HTMLImageElement);
+    expect(
+      within(document.querySelector(".single-picture") as HTMLElement).getByText(
+        "Preview not available",
+      ),
+    ).toBeTruthy();
   });
 
   test("the neighbors strip moves to the one clicked and shows their marks", async () => {
@@ -86,7 +93,11 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.doubleClick(tile("c.jpg"));
     const strip = document.querySelector(".single-strip") as HTMLElement;
     expect(strip.querySelectorAll(".tile")).toHaveLength(7);
-    expect(strip.querySelector("[data-changed]")?.getAttribute("data-id")).toBe("/pics/trip/a.jpg");
+    expect(strip.querySelector(".mark-edit")?.closest(".tile")?.getAttribute("data-id")).toBe(
+      "/pics/trip/a.jpg",
+    );
+    // The caption names what the next Sync does with the picture.
+    expect(document.querySelector("figcaption .sync-badge")?.textContent).toBe("New");
     fireEvent.click(strip.querySelector('[data-id="/pics/trip/e.jpg"]') as HTMLElement);
     expect(named()).toBe("e.jpg");
   });

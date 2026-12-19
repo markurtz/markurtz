@@ -168,7 +168,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     const f = nothingTakes("f.jpg");
     const store = await openKept();
     act(() => store.pick(f.id));
-    expect(stateText()).toBe("Mac only · Excluded · Up to date");
+    expect(stateText()).toBe("Mac only · Excluded");
     // Left out, it isn't going to the site: nothing about it needs attention.
     expect(within(panel()).queryByRole("list", { name: "Needs attention" })).toBeNull();
     // A preview that can't be drawn gives way to the plain square.
@@ -528,6 +528,7 @@ describe("unsaved edits and suggestions of the selection", { tags: ["smoke"] }, 
     expect(
       within(asked).getByText("Discard 1 edit to 2 pictures? This can't be undone."),
     ).toBeTruthy();
+    expect(within(asked).getByRole("button", { name: "Keep it" })).toBeTruthy();
     fireEvent.click(within(asked).getByRole("button", { name: "Discard it" }));
     expect(store.get().changes).toEqual([]);
   });

@@ -12,6 +12,7 @@
 import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type AlbumId, answer, api, type Picture, type PictureRef, type Stack } from "../api.ts";
+import { duplicatesOf, type FilterContext, touchedOf } from "../filters/attention.ts";
 import { passes } from "../filters/facets.ts";
 import { type Filter, type Sort, useStore } from "./store.ts";
 
@@ -140,27 +141,45 @@ export const useChecked = (): boolean => useMedia().data?.unchecked === undefine
 /** The pictures a filter leaves, in the order a sort puts them. */
 export const shownOf = (
   pictures: readonly Picture[],
-  album: AlbumId | undefined,
+  context: FilterContext,
   filter: Filter,
   sort: Sort,
-  checked = true,
 ): Picture[] => {
-  const out = pictures.filter((p) => passes(p, filter, { album, checked }));
+  const out = pictures.filter((p) => passes(p, filter, context));
   // Pictures come in time order; only a name sort or a reversal needs work.
   const sorted =
     sort.by === "name" ? out.toSorted((a, b) => nameOf(a).localeCompare(nameOf(b))) : out;
   return sort.desc ? sorted.toReversed() : sorted;
 };
 
+/**
+ * What the filter and the marks know of the open album's pictures besides their facts: the
+ * album, what the collected changes say of each picture, and which share their pixels.
+ */
+export const useFilterContext = (): FilterContext => {
+  const media = useMedia();
+  const [album] = useStore((s) => s.album);
+  const [changes] = useStore((s) => s.changes);
+  return useMemo(
+    () => ({
+      album,
+      touched: touchedOf(changes, media.data?.pictures ?? []),
+      duplicates: duplicatesOf(media.data),
+      checked: media.data?.unchecked === undefined,
+    }),
+    [album, changes, media.data],
+  );
+};
+
 /** The open album's pictures as the filter and sort leave them. */
 export const useShown = (): readonly Picture[] => {
   const media = useMedia();
-  const [album] = useStore((s) => s.album);
+  const context = useFilterContext();
   const [filter] = useStore((s) => s.filter);
   const [sort] = useStore((s) => s.sort);
   return useMemo(
-    () => shownOf(media.data?.pictures ?? [], album, filter, sort, !media.data?.unchecked),
-    [media.data, album, filter, sort],
+    () => shownOf(media.data?.pictures ?? [], context, filter, sort),
+    [media.data, context, filter, sort],
   );
 };
 

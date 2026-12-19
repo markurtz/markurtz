@@ -34,6 +34,11 @@ export const routeSchema = z.strictObject({
   select: ruleField.optional(),
   /** Files, by name, that never go there from this folder. */
   skip: z.array(z.string().min(1)).default([]),
+  /**
+   * Set when no file of the folder goes there: a subfolder its attached folder leaves out. Its
+   * files stay in sight, not included, as a skipped file does.
+   */
+  off: z.literal(true).optional(),
 });
 
 /** One place a folder's files go. */
@@ -45,6 +50,8 @@ export type Routes = (folder: string) => readonly Route[];
 /** No folder goes anywhere of its own: each goes to the item that has its files. */
 export const NO_ROUTES: Routes = () => [];
 
-/** Whether a file is on a route's skip list, by its name in any case. */
-export const skips = (route: { readonly skip: readonly string[] }, name: string): boolean =>
-  route.skip.some((s) => s.toLowerCase() === name.toLowerCase());
+/** Whether a file is on a route's skip list, by its name in any case, or the route takes none. */
+export const skips = (
+  route: { readonly skip: readonly string[]; readonly off?: true | undefined },
+  name: string,
+): boolean => route.off === true || route.skip.some((s) => s.toLowerCase() === name.toLowerCase());

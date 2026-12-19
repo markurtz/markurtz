@@ -9,8 +9,8 @@
  * @module
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { type MediaRecord, shownFiles } from "@markurtz/media-contract/records";
@@ -18,12 +18,15 @@ import { type ItemFile, itemFileOf, readFacts } from "../../catalog/items.ts";
 import { itemOf } from "../../catalog/records.ts";
 import { InputError } from "../../shared/job.ts";
 import { contentDir } from "../../shared/site.ts";
-import type { Local } from "./local.ts";
+import { gather, kindOf } from "../../meta/files.ts";
+import { type Attached, isIn, type Local } from "./local.ts";
 import {
   type Album,
   type AlbumFolder,
   type AlbumId,
   type AlbumRow,
+  type FolderTree,
+  type Subfolder,
   SECTION_OF,
   SECTIONS,
 } from "./types.ts";
@@ -273,16 +276,69 @@ const rowOf = async (local: Local, cloud: Cloud, id: AlbumId): Promise<AlbumRow 
 };
 
 /** An attached folder, and whether its drive is there now. */
-const folderOf = (f: {
-  readonly path: string;
-  readonly skip: readonly string[];
-  readonly select?: string | undefined;
-}): AlbumFolder => ({
+const folderOf = (f: Attached): AlbumFolder => ({
   path: f.path,
   ...(f.select === undefined ? {} : { select: f.select }),
   skip: [...f.skip],
+  subfolders: f.subfolders !== false,
+  skipFolders: [...(f.skipFolders ?? [])],
   state: existsSync(f.path) ? "connected" : "offline",
 });
+
+/** Whether a file counts toward a folder's files: one sync can send or the app shows. */
+const counted = (file: string): boolean => {
+  const kind = kindOf(file);
+  return kind !== "sidecar" && kind !== "other";
+};
+
+/**
+ * The folders beneath an attached folder, with how many files each holds and, for one attached by
+ * itself, the albums it goes to (the folders beneath it left out of the list).
+ */
+export const treeOf = (local: Local, path: string): FolderTree => {
+  if (!existsSync(path)) return { path, files: 0, subfolders: [], offline: true };
+  const files = gather([path]).filter(counted);
+  const own = new Map<string, number>();
+  let top = 0;
+  for (const f of files) {
+    const dir = relative(path, dirname(f)).split(sep).join("/");
+    if (!dir) {
+      top += 1;
+      continue;
+    }
+    // Each folder on the way counts the file: a folder's count holds the folders beneath it.
+    const parts = dir.split("/");
+    for (let i = 1; i <= parts.length; i += 1) {
+      const at = parts.slice(0, i).join("/");
+      own.set(at, (own.get(at) ?? 0) + 1);
+    }
+  }
+  // Folders with no file that counts are listed too, so the tree is the folder as Finder shows it.
+  const walk = (dir: string, at: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true }))
+      if (entry.isDirectory() && !entry.name.startsWith(".")) {
+        const sub = at ? `${at}/${entry.name}` : entry.name;
+        if (!own.has(sub)) own.set(sub, 0);
+        walk(join(dir, entry.name), sub);
+      }
+  };
+  walk(path, "");
+  const elsewhere = new Map<string, AlbumId[]>();
+  for (const [album, folders] of Object.entries(local.albums))
+    for (const f of folders)
+      if (f.path !== path && isIn(f.path, path)) {
+        const at = relative(path, f.path).split(sep).join("/");
+        elsewhere.set(at, [...(elsewhere.get(at) ?? []), album]);
+      }
+  const subfolders: Subfolder[] = [];
+  for (const at of [...own.keys()].toSorted((a, b) => a.localeCompare(b))) {
+    // Beneath a folder attached by itself: that folder decides, so it isn't listed.
+    if ([...elsewhere.keys()].some((e) => at !== e && at.startsWith(`${e}/`))) continue;
+    const albums = elsewhere.get(at);
+    subfolders.push({ path: at, files: own.get(at) ?? 0, ...(albums ? { attached: albums } : {}) });
+  }
+  return { path, files: top, subfolders };
+};
 
 /**
  * One album: its row, its folders with whether each is there, and its record's rule.

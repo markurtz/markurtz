@@ -63,6 +63,34 @@ export const recordOf = (word: string): { item: Item; record: MediaRecord } => {
 /** A record's file, in the site. */
 export const recordPath = (path: string): string => join(siteDir(), recordFile(path));
 
+/** A record file that doesn't hold a valid record: which file, and each thing wrong with it. */
+export class RecordError extends Error {
+  readonly file: string;
+  readonly issues: readonly { readonly at: string; readonly message: string }[];
+
+  constructor(file: string, issues: readonly { readonly at: string; readonly message: string }[]) {
+    super(
+      `${file} is not a valid record: ${issues.map((i) => `${i.at}: ${i.message}`).join("; ")}`,
+    );
+    this.file = file;
+    this.issues = issues;
+  }
+
+  /** The first thing wrong, short: where, and the message up to its details. */
+  get short(): string {
+    const first = this.issues[0];
+    const more = this.issues.length - 1;
+    const head = first ? `${first.at}: ${first.message.split(":")[0]}` : "unreadable";
+    return more > 0 ? `${head}, and ${more} more` : head;
+  }
+}
+
+/** Why a record couldn't be read, short: for a bad file, the file and the first thing wrong. */
+export const whyUnread = (error: unknown): string =>
+  error instanceof RecordError
+    ? `its record file can't be read (${error.file}, ${error.short})`
+    : (error as Error).message;
+
 /**
  * One item's record, checked.
  *
@@ -74,10 +102,9 @@ export const readRecord = (path: string): MediaRecord | undefined => {
   if (!existsSync(file)) return undefined;
   const checked = recordSchema.safeParse(parse(readFileSync(file, "utf8")));
   if (!checked.success)
-    throw new Error(
-      `${recordFile(path)} is not a valid record: ${checked.error.issues
-        .map((i) => `${i.path.join(".") || "the file"}: ${i.message}`)
-        .join("; ")}`,
+    throw new RecordError(
+      recordFile(path),
+      checked.error.issues.map((i) => ({ at: i.path.join(".") || "the file", message: i.message })),
     );
   return checked.data;
 };
@@ -165,7 +192,7 @@ export const readableRecords = (): {
     try {
       records.push({ path, record: readRecord(path) as MediaRecord });
     } catch (error) {
-      broken.push({ path, reason: (error as Error).message });
+      broken.push({ path, reason: whyUnread(error) });
     }
   return { records, broken };
 };

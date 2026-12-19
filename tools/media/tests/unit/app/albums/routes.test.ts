@@ -125,6 +125,12 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     ctx.mode.dev = false;
     expect((await ask("/albums/one?id=studio/albums/none")).status).toBe(400);
+    // The folders inside an attached folder, and none of any other folder.
+    expect(await json(`/albums/tree?path=${encodeURIComponent(pics)}`)).toMatchObject({
+      path: pics,
+      files: 1,
+    });
+    expect((await ask("/albums/tree?path=/etc")).status).toBe(400);
     // A folder is no album: only items are read.
     expect((await ask("/albums/media?id=/etc")).status).toBe(400);
     expect((await ask("/albums/media")).status).toBe(400);
@@ -139,7 +145,9 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     const { albums, problems } = await json<List>("/albums");
     expect(albums.map((a) => a.id)).toContain(ANT);
     expect(
-      problems.some((p) => p.startsWith(`${broken}: `) && p.includes("not a valid record")),
+      problems.some(
+        (p) => p.startsWith(`${broken}: `) && p.includes("its record file can't be read ("),
+      ),
     ).toBe(true);
     // Another album still reads, and is checked.
     const ant = await json<{ unchecked?: unknown }>(`/albums/media?id=${ANT}`);

@@ -16,7 +16,7 @@ import { basename } from "node:path";
 import { keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
 import { ITEMS, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 import { startedRecord } from "../catalog/items.ts";
-import { itemOf } from "../catalog/records.ts";
+import { itemOf, whyUnread } from "../catalog/records.ts";
 import { clientFromEnv, readJson } from "../shared/client.ts";
 import { diffItem, matchItem } from "../sync/match.ts";
 import type { Folder } from "../sync/read.ts";
@@ -243,7 +243,7 @@ export const standingsOf = async (
 ): Promise<Standings> => {
   const problems: string[] = [];
   const matched = routes.length ? undefined : matchItem(sources.records, read.uploads);
-  const places: readonly Pick<Route, "item" | "select" | "skip">[] = routes.length
+  const places: readonly Pick<Route, "item" | "select" | "skip" | "off">[] = routes.length
     ? routes
     : matched === undefined
       ? []
@@ -278,8 +278,8 @@ export const standingsOf = async (
         got = withItem(item.path, record, uploads, place.select);
       }
     } catch (error) {
-      problems.push(`${item.path}: ${(error as Error).message}`);
-      failed.push({ to: item.path, reason: (error as Error).message });
+      problems.push(`${item.path}: ${whyUnread(error)}`);
+      failed.push({ to: item.path, reason: whyUnread(error) });
       continue;
     }
     for (const [file, st] of got.files) files[file] = [...(files[file] ?? []), st];

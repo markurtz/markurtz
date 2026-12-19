@@ -13,7 +13,7 @@
  */
 
 import { type CSSProperties, useCallback, useMemo, useState } from "react";
-import { AlbumColumn, AlbumRail } from "../album/index.tsx";
+import { AlbumColumn, AlbumRail, AlbumSwitcher } from "../album/index.tsx";
 import {
   answer,
   api,
@@ -26,6 +26,7 @@ import {
 import { ChangesKeeper } from "../changes/index.tsx";
 import { CloudReview, Keepers } from "../dock/index.tsx";
 import { RightColumn } from "../panel/index.tsx";
+import { EmptyAlbum, NoAlbum } from "../select/empty.tsx";
 import { SelectionBar } from "../select/index.tsx";
 import { Empty } from "../shared/Empty.tsx";
 import { Help, Skeleton, Toasts, useToasts } from "../shared/Overlays.tsx";
@@ -65,14 +66,10 @@ const Middle = () => {
   const media = useMedia();
   const shown = useShown();
   const View = VIEW_PARTS[view];
-  if (album === undefined)
-    return (
-      <Empty title="Choose an album.">Its pictures show here, from the site and its folders.</Empty>
-    );
+  if (album === undefined) return <NoAlbum />;
   if (media.isPending) return <Skeleton />;
   if (media.error) return <Empty title="This album can't be read.">{media.error.message}</Empty>;
-  if (!media.data.pictures.length)
-    return <Empty title="Nothing here yet.">Attach a folder to add its pictures.</Empty>;
+  if (!media.data.pictures.length) return <EmptyAlbum />;
   // The map keeps drawing with nothing shown: its places and history still help.
   if (filtered && !shown.length && view !== "map")
     return (
@@ -152,7 +149,7 @@ export const Shell = () => {
             } as CSSProperties
           }
         >
-          <TopBar onHelp={onHelp} />
+          <TopBar onHelp={onHelp} switcher={<AlbumSwitcher />} />
           <aside className="left">
             <button
               type="button"

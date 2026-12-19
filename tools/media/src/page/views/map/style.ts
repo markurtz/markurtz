@@ -90,6 +90,7 @@ export const TRACK_DOTS_FROM = 8;
 const pinLayer = (
   id: string,
   source: string,
+  c: MapColors,
   filter?: FilterSpecification,
 ): SymbolLayerSpecification => ({
   id,
@@ -100,7 +101,20 @@ const pinLayer = (
     "icon-image": ["get", "image"],
     "icon-allow-overlap": true,
     "icon-ignore-placement": true,
+    // Pins stacked on one spot say how many they are, beside the top one.
+    "text-field": [
+      "case",
+      [">", ["coalesce", ["get", "here"], 1], 1],
+      ["to-string", ["get", "here"]],
+      "",
+    ],
+    "text-font": ["Noto Sans Bold"],
+    "text-size": 10,
+    "text-offset": [1.5, -1.2],
+    "text-allow-overlap": true,
+    "text-ignore-placement": true,
   },
+  paint: { "text-color": c.ink, "text-halo-color": c.bg, "text-halo-width": 1.5 },
 });
 
 /** The location history's layers. */
@@ -200,9 +214,9 @@ export const mapStyle = (c: MapColors): StyleSpecification => ({
       },
       paint: { "text-color": c.bg },
     },
-    pinLayer("points", "pins", ["!", ["has", "point_count"]]),
-    pinLayer("chosen", "chosen"),
-    { ...pinLayer("dragging", "dragging"), paint: { "icon-opacity": 0.8 } },
+    pinLayer("points", "pins", c, ["!", ["has", "point_count"]]),
+    pinLayer("chosen", "chosen", c),
+    { ...pinLayer("dragging", "dragging", c), paint: { "icon-opacity": 0.8 } },
   ],
 });
 

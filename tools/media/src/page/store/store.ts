@@ -28,7 +28,7 @@ export const VIEWS = ["gallery", "single", "table", "map", "timeline"] as const;
 export type ViewName = (typeof VIEWS)[number];
 
 /** How pictures are grouped in the gallery. */
-export type Grouping = "day" | "scene" | "none";
+export type Grouping = "day" | "scene" | "folder" | "none";
 
 /** What the middle shows of the album's pictures. */
 export interface Filter {
@@ -182,7 +182,9 @@ const startOf = (kept: Storage | null): State => {
       ...(typeof got.album === "string" ? { album: got.album } : {}),
       ...(VIEWS.includes(got.view as ViewName) ? { view: got.view as ViewName } : {}),
       ...(typeof got.size === "number" ? { size: clamp(got.size) } : {}),
-      ...(got.grouping === "scene" || got.grouping === "none" ? { grouping: got.grouping } : {}),
+      ...(got.grouping === "scene" || got.grouping === "folder" || got.grouping === "none"
+        ? { grouping: got.grouping }
+        : {}),
       ...(got.folded && typeof got.folded === "object" ? { folded: got.folded } : {}),
       ...(got.widths && typeof got.widths === "object"
         ? {

@@ -26,11 +26,19 @@ import {
   type MapMouseEvent,
   setWorkerUrl,
 } from "maplibre-gl";
-import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { answer, api, type Picture } from "../../api.ts";
 import { useKept, useVerdicts } from "../../changes/index.tsx";
 import { findTown, placeAt, placeText, usePutPlace } from "../../places/index.tsx";
-import { layOver, namedPictures, parsePoint, type Place } from "../../places/model.ts";
+import { fileNameOf, layOver, namedPictures, parsePoint, type Place } from "../../places/model.ts";
 import { Empty } from "../../shared/Empty.tsx";
 import { pickOf, pictureThumb } from "../../shared/Tile.tsx";
 import { Truncate } from "../../shared/Tip.tsx";
@@ -49,7 +57,16 @@ import {
   pathTimeText,
   spanOf,
 } from "./path.ts";
-import { type Box, type Countries, pinData, pinsInBox, pinsOf, visitedOf } from "./pins.ts";
+import {
+  type Box,
+  type Countries,
+  pinData,
+  pinsInBox,
+  pinsOf,
+  spotOf,
+  stacksOf,
+  visitedOf,
+} from "./pins.ts";
 import { colorsNow, mapStyle, STREETS, streetLayers } from "./style.ts";
 import "./map.css";
 
@@ -68,6 +85,29 @@ export const DRAG_PX = 4;
 export const CARD_LINGER_MS = 250;
 
 /** The room kept around the pins when the map fits them, clear of what floats over it. */
+/** How far a card keeps from its point, and from the map's edges, in pixels. */
+export const CARD_GAP = 14;
+export const CARD_EDGE = 8;
+
+/**
+ * Where a card goes for a point: centred above it, or below when there's no room above, and
+ * kept inside the map near its edges.
+ */
+export const cardSpot = (
+  at: { x: number; y: number },
+  card: { width: number; height: number },
+  map: { width: number; height: number },
+): { left: number; top: number } => {
+  const most = Math.max(CARD_EDGE, map.width - card.width - CARD_EDGE);
+  const left = Math.min(Math.max(at.x - card.width / 2, CARD_EDGE), most);
+  const above = at.y - CARD_GAP - card.height;
+  return { left, top: above >= CARD_EDGE ? above : at.y + CARD_GAP };
+};
+
+/** How close a found place is shown: nearer with street detail, farther with outlines only. */
+export const FOUND_ZOOM = 11;
+export const FOUND_ZOOM_BARE = 6;
+
 export const FIT_PADDING = { top: 72, bottom: 96, left: 48, right: 48 };
 
 /** Each kind of pin, in the legend's words. */
@@ -153,11 +193,17 @@ export const MapView = () => {
   const [countries, setCountries] = useState<Countries>();
   const [drawing, setDrawing] = useState<Box>();
   const [card, setCard] = useState<Card>();
+  const cardBox = useRef<HTMLDialogElement>(null);
   const [q, setQ] = useState("");
   const [finding, setFinding] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [streetsHidden, setStreetsHidden] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const [historyOn, setHistoryOn] = useState(false);
-  const [custom, setCustom] = useState<Days>();
+  // Dates set by hand belong to the album they were set in.
+  const [byHand, setByHand] = useState<{ album: typeof album; days: Days }>();
+  const custom = byHand && byHand.album === album ? byHand.days : undefined;
+  const setCustom = (days: Days | undefined): void => setByHand(days ? { album, days } : undefined);
 
   const laid = useMemo(() => layOver(shown, changes), [shown, changes]);
   const accepted = (id: string): boolean => kept.verdicts[id] === "accepted";
@@ -166,6 +212,7 @@ export const MapView = () => {
     [laid, kept.verdicts],
   );
   const pinById = useMemo(() => new Map(pins.map((p) => [p.id, p])), [pins]);
+  const stacks = useMemo(() => stacksOf(pins), [pins]);
   const laidById = useMemo(() => new Map(laid.map((l) => [l.picture.id, l])), [laid]);
   const unplaced = laid.filter((p) => p.lat === undefined && p.picture.where !== "cloud");
 
@@ -228,6 +275,32 @@ export const MapView = () => {
     dropPin,
     screenOf,
   }));
+
+  // Esc closes an open card, and only the card: the selection stays.
+  useEffect(() => {
+    if (!card) return;
+    const close = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setCard(undefined);
+    };
+    globalThis.addEventListener("keydown", close, true);
+    return () => globalThis.removeEventListener("keydown", close, true);
+  }, [card]);
+
+  // A card takes its place once its size is known.
+  useLayoutEffect(() => {
+    const el = cardBox.current;
+    const within = el?.parentElement;
+    if (!el || !within || !card) return;
+    const spot = cardSpot(
+      card,
+      { width: el.offsetWidth, height: el.offsetHeight },
+      { width: within.clientWidth, height: within.clientHeight },
+    );
+    el.style.left = `${spot.left}px`;
+    el.style.top = `${spot.top}px`;
+  }, [card]);
 
   useEffect(() => {
     let live = true;
@@ -349,7 +422,9 @@ export const MapView = () => {
         const id = e.features?.[0]?.properties["id"];
         if (typeof id !== "string" || e.originalEvent.shiftKey || e.originalEvent.button !== 0)
           return;
+        // Neither the map pans nor the page selects text while a pin is dragged.
         e.preventDefault();
+        e.originalEvent.preventDefault();
         const start = e.point;
         let moved = false;
         const ghost = m.getSource("dragging") as GeoJSONSource;
@@ -365,13 +440,30 @@ export const MapView = () => {
             geometry: { type: "Point", coordinates: [ev.lngLat.lng, ev.lngLat.lat] },
           });
         };
-        m.on("mousemove", move);
-        m.once("mouseup", (ev: MapMouseEvent) => {
+        /** Ends the drag; a pin let go over the map goes there, anywhere else it stays put. */
+        const end = (): void => {
           m.off("mousemove", move);
+          m.off("mouseup", drop);
+          globalThis.removeEventListener("mouseup", end);
+          globalThis.removeEventListener("keydown", escape, true);
           m.getCanvas().style.cursor = "";
           ghost.setData({ type: "FeatureCollection", features: [] });
+        };
+        const drop = (ev: MapMouseEvent): void => {
+          end();
           if (moved) latest().dropPin(id, ev.lngLat.lat, ev.lngLat.lng);
-        });
+        };
+        /** Esc takes the pin back, and is the drag's alone. */
+        const escape = (ev: KeyboardEvent): void => {
+          if (ev.key !== "Escape") return;
+          ev.stopPropagation();
+          end();
+        };
+        m.on("mousemove", move);
+        m.on("mouseup", drop);
+        // The map hears a release over it first; one anywhere else only ends the drag.
+        globalThis.addEventListener("mouseup", end);
+        globalThis.addEventListener("keydown", escape, true);
       });
     }
     // Whatever was tied to this map goes with it: one made again (React does so in development,
@@ -518,7 +610,10 @@ export const MapView = () => {
             for: latest().selected,
           }),
         );
-        m.jumpTo({ center: [found.lon, found.lat], zoom: Math.max(m.getZoom(), 11) });
+        m.jumpTo({
+          center: [found.lon, found.lat],
+          zoom: Math.max(m.getZoom(), streets.state === "failed" ? FOUND_ZOOM_BARE : FOUND_ZOOM),
+        });
       }
     } catch (error) {
       tell({ text: (error as Error).message, tone: "problem" });
@@ -536,6 +631,7 @@ export const MapView = () => {
       if (!pin || !own) return undefined;
       const change = changes.find((c) => c.id === pin.change);
       const where = [own.town, own.country].filter(Boolean).join(", ");
+      const stack = stacks.get(spotOf(pin)) ?? [];
       return (
         <>
           <div className="map-card-head">
@@ -543,13 +639,30 @@ export const MapView = () => {
               <Thumb picture={own.picture} />
             </span>
             <span className="map-card-title">
-              <Truncate text={nameOf(own.picture)} />
+              <Truncate text={fileNameOf(own.picture)} />
               <small className={`map-card-kind ${pin.kind}`}>
                 {PIN_WORDS[pin.kind]}
                 {where ? ` · ${where}` : ""}
               </small>
             </span>
           </div>
+          {stack.length > 1 && (
+            <div className="map-card-actions">
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                onClick={() => {
+                  store.select(stack.map((p) => p.id));
+                  setCard(undefined);
+                }}
+              >
+                Select all {stack.length}
+              </button>
+              <span className="map-card-help">
+                {stack.length.toLocaleString("en-US")} pictures at this spot.
+              </span>
+            </div>
+          )}
           {pin.kind === "estimated" && pin.reason && (
             <p className="map-card-help">Why: {pin.reason}</p>
           )}
@@ -684,15 +797,27 @@ export const MapView = () => {
               Nothing found. Try a town and country, such as Ushuaia, AR.
             </output>
           )}
-          {streets.state === "failed" && (
+          {streets.state === "failed" && !notFound && !streetsHidden && (
             <output className="map-note map-streets" title={streets.why}>
-              <span>Street detail didn&apos;t load. Countries and pins still show.</span>
+              <span>
+                Street detail didn&apos;t load.{" "}
+                <span className="map-streets-more">Countries and pins still show.</span>
+              </span>
               <button
                 type="button"
                 className="btn btn--sm btn--ghost"
                 onClick={() => retry.current?.()}
               >
                 Retry
+              </button>
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost map-hide"
+                aria-label="Hide this note"
+                title="Hide this note"
+                onClick={() => setStreetsHidden(true)}
+              >
+                ×
               </button>
             </output>
           )}
@@ -708,7 +833,16 @@ export const MapView = () => {
           loading={historyOn && path.isFetching}
           failed={historyOn && path.error ? path.error.message : undefined}
         />
-        <aside className="map-legend" aria-label="Legend">
+        <aside className="map-legend" aria-label="Legend" data-open={legendOpen}>
+          {/* On a narrow map the legend folds to this button. */}
+          <button
+            type="button"
+            className="btn btn--sm btn--ghost map-legend-toggle"
+            aria-expanded={legendOpen}
+            onClick={() => setLegendOpen(!legendOpen)}
+          >
+            Key
+          </button>
           <ul>
             {PIN_KINDS.map((kind) => (
               <li key={kind}>
@@ -739,6 +873,7 @@ export const MapView = () => {
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
           <dialog
             open
+            ref={cardBox}
             className="map-card"
             aria-label={
               card?.kind === "pin"
@@ -747,7 +882,6 @@ export const MapView = () => {
                   ? "Location history point"
                   : "Place here?"
             }
-            style={{ left: card?.x, top: card?.y }}
             onMouseEnter={() => clearTimeout(linger.current)}
             onMouseLeave={() => {
               if (card?.kind === "pin") setCard(undefined);

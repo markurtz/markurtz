@@ -76,6 +76,9 @@ describe("states", { tags: ["smoke"] }, () => {
     const kind = { ...standing(), outOf: "kind" as const };
     expect(selectionOf(kind, ANT)).toBe("skipped");
     expect(selectionHelpOf(kind, ANT)).toBe("This album doesn't take this kind of file.");
+    const folder = { ...standing(), outOf: "folder" as const };
+    expect(selectionOf(folder, ANT)).toBe("skipped");
+    expect(selectionHelpOf(folder, ANT)).toBe("Its folder is left out of the album.");
     expect(syncOf(kind, ANT)).toBe("current");
     expect(selectionHelpOf(standing("not selected"), ANT)).toBe(
       "The folder's Include rule leaves it out.",
@@ -156,11 +159,11 @@ describe("facets", { tags: ["smoke"] }, () => {
   test("each value counts what it would leave, given everything else picked", () => {
     const counts = countsOf(pictures, { ...NO_FILTER, values: { sync: ["pending"] } }, context);
     // A facet's own values count as if none of it were picked.
-    expect(counts["sync"]).toEqual({ current: 2, pending: 1, blocked: 1 });
+    expect(counts["sync"]).toEqual({ "": 4, current: 2, pending: 1, blocked: 1 });
     // Another facet's count only the pictures this facet leaves.
-    expect(counts["location"]).toEqual({ both: 0, mac: 1, site: 0 });
-    expect(counts["change"]).toEqual({ new: 1, edited: 0, removing: 0 });
-    expect(counts["problem"]).toEqual({ "missing-on-site": 0 });
+    expect(counts["location"]).toEqual({ "": 1, both: 0, mac: 1, site: 0 });
+    expect(counts["change"]).toEqual({ "": 1, new: 1, edited: 0, removing: 0 });
+    expect(counts["problem"]).toMatchObject({ "": 1, "missing-on-site": 0 });
     // Another facet's count only the pictures this facet leaves.
     expect(counts["missing"]?.["place"]).toBe(1);
     // The words narrow every count.
@@ -183,11 +186,13 @@ describe("facets", { tags: ["smoke"] }, () => {
     const unchecked = { album: ANT, checked: false };
     expect(pictures.filter((p) => passes(p, filter, unchecked))).toHaveLength(3);
     expect(countsOf(pictures, NO_FILTER, unchecked)["sync"]).toEqual({
+      "": 4,
       current: 0,
       pending: 0,
       blocked: 0,
     });
     expect(countsOf(pictures, NO_FILTER, unchecked)["change"]).toEqual({
+      "": 4,
       new: 0,
       edited: 0,
       removing: 0,

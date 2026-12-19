@@ -99,3 +99,8 @@
 .single-strip > .tile .tile-marks {
   display: none;
 }
+
+/* The neighbors are small: their waiting marks only. */
+.single-strip .tile-marks > .sync-badge {
+  display: none;
+}

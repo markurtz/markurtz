@@ -2,72 +2,105 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * What a picture's tile carries beyond where it is: whether a collected change or a waiting
- * suggestion names it, and why it needs a look. Worked out for every picture at once, so a
- * bulk change over thousands of pictures costs one pass.
+ * What a picture's marks say: where it is, whether the album takes it, what the next Sync does
+ * with it and the kind of change, whether an unsaved edit or a suggestion waits for it, how many
+ * things it is missing or has wrong, and all of it in words for the hover tip and screen readers,
+ * such as "Blocked (New): no alt text · Missing: alt text, place · Unsaved edits".
  *
  * @module
  */
 
-import type { AlbumId, Change, Picture, PictureRef } from "../api.ts";
-import { label } from "../model.ts";
-import { statusOf } from "../store/media.ts";
+import type { Picture } from "../api.ts";
+import { type FilterContext, type Issue, issuesOf } from "../filters/attention.ts";
+import {
+  type Kind,
+  KIND_WORDS,
+  type Location,
+  LOCATION_WORDS,
+  locationOf,
+  type Selection,
+  SELECTION_WORDS,
+  selectionOf,
+  type Sync,
+  syncOf,
+  kindOf,
+} from "../filters/states.ts";
 
-/** What the collected changes say of one picture. */
-export interface Touched {
-  /** An edit waits for it. */
+export { type Touched, touchedOf } from "../filters/attention.ts";
+
+/** A picture's marks, as a tile, a row of the table or the film strip shows them. */
+export interface Marks {
+  readonly location: Location;
+  /** None while the album couldn't be checked, or for files the check gave no answer for. */
+  readonly selection: Selection | undefined;
+  readonly sync: Sync | undefined;
+  /** The kind of change, for a picture that is pending or blocked. */
+  readonly kind: Kind | undefined;
+  /** Why a blocked picture is held back, as its standing says. */
+  readonly why: readonly string[];
   readonly changed: boolean;
-  /** A suggestion waits for it. */
   readonly suggestion: boolean;
+  readonly siteEdit: boolean;
+  readonly issues: readonly Issue[];
 }
 
-/** The keys a picture is known by: each file, its cloud copy, its fingerprint. */
-const keysOf = (ref: PictureRef): string[] => [
-  ...ref.files.map((f) => `file:${f}`),
-  ...(ref.cloud ? [`cloud:${ref.cloud.album}#${ref.cloud.entry}`] : []),
-  ...(ref.fingerprint === undefined ? [] : [`print:${ref.fingerprint}`]),
-];
-
-/** A picture's own keys. */
-const ownKeys = (p: Picture): string[] =>
-  keysOf({
-    files: p.stack?.files.map((f) => f.file) ?? [],
-    ...(p.cloud ? { cloud: p.cloud.ref } : {}),
-    ...((p.stack?.fingerprint ?? p.cloud?.fingerprint) === undefined
-      ? {}
-      : { fingerprint: (p.stack?.fingerprint ?? p.cloud?.fingerprint) as string }),
-  });
-
-/** Which pictures the collected changes name, by picture id; a picture named by none is left out. */
-export const touchedOf = (
-  changes: readonly Change[],
-  pictures: readonly Picture[],
-): ReadonlyMap<string, Touched> => {
-  const byKey = new Map<string, string>();
-  for (const p of pictures) for (const k of ownKeys(p)) byKey.set(k, p.id);
-  const out = new Map<string, Touched>();
-  for (const change of changes)
-    for (const target of change.targets)
-      for (const k of keysOf(target.ref)) {
-        const id = byKey.get(k);
-        if (id === undefined) continue;
-        const was = out.get(id) ?? { changed: false, suggestion: false };
-        out.set(
-          id,
-          change.source === "suggestion" ? { ...was, suggestion: true } : { ...was, changed: true },
-        );
-      }
-  return out;
+/** A picture's marks with the album open. */
+export const marksOf = (p: Picture, context: FilterContext): Marks => {
+  const touched = context.touched?.get(p.id);
+  return {
+    location: locationOf(p),
+    selection: selectionOf(p, context.album, context.checked),
+    sync: syncOf(p, context.album, context.checked),
+    kind: context.checked === false ? undefined : kindOf(p, context.album),
+    why: p.stack?.standings.find((s) => s.to === context.album)?.why ?? [],
+    changed: touched?.changed === true,
+    suggestion: touched?.suggestion === true,
+    siteEdit: touched?.siteEdit === true,
+    issues: issuesOf(p, context),
+  };
 };
 
-/** Why a picture needs a look, if it does: blocked from its album, missing its pair, or its files disagree. */
-export const warningOf = (p: Picture, album: AlbumId | undefined): string | undefined => {
-  if (statusOf(p, album) === "blocked") {
-    const why = p.stack?.standings.find((s) => s.to === album)?.why;
-    return why?.length ? `Blocked: ${why.join(", ")}` : "Blocked";
-  }
-  if (p.stack?.alone) return label(p.stack.alone);
-  if (p.stack?.disagree?.length)
-    return `The sidecar and the export disagree on ${p.stack.disagree.join(", ")}`;
-  return undefined;
+/**
+ * What the next Sync does, as the badge says it: the kind of change for a pending picture, and for
+ * a blocked one the change it holds and why, such as "Blocked (New): no alt text"; none when up to
+ * date.
+ */
+export const syncWords = (marks: Pick<Marks, "sync" | "kind" | "why">): string | undefined => {
+  const kind = marks.kind ? KIND_WORDS[marks.kind].name : undefined;
+  if (marks.sync === "pending") return kind;
+  if (marks.sync !== "blocked") return undefined;
+  const held = kind ? `Blocked (${kind})` : "Blocked";
+  return marks.why.length ? `${held}: ${marks.why.join(", ")}` : held;
+};
+
+/** A list in words, its first letter kept: "alt text, place". */
+const listOf = (names: readonly string[]): string => names.map((n) => n.toLowerCase()).join(", ");
+
+/** What a picture misses, has wrong, and what waits for it, one part each. */
+export const waitingWords = (marks: Marks): string[] => {
+  const missing = marks.issues.filter((i) => i.kind === "missing").map((i) => i.name);
+  const problems = marks.issues.filter((i) => i.kind === "problem").map((i) => i.name);
+  return [
+    ...(missing.length ? [`Missing: ${listOf(missing)}`] : []),
+    ...problems,
+    ...(marks.changed ? ["Unsaved edits"] : []),
+    ...(marks.suggestion ? ["Suggestion to review"] : []),
+    ...(marks.siteEdit ? ["Site edits not in files"] : []),
+  ];
+};
+
+/**
+ * What a picture's marks say, one part each, leaving out what is plain: Site only, Skipped or
+ * Excluded, the next Sync's change, then what it misses and what waits for it.
+ */
+export const marksWords = (marks: Marks): string[] => {
+  const sync = syncWords(marks);
+  return [
+    ...(marks.location === "site" ? [LOCATION_WORDS.site.name] : []),
+    ...(marks.selection && marks.selection !== "included"
+      ? [SELECTION_WORDS[marks.selection].name]
+      : []),
+    ...(sync ? [sync] : []),
+    ...waitingWords(marks),
+  ];
 };

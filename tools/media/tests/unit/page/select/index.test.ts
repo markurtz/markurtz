@@ -5,9 +5,14 @@
 // Picking pictures: clicks, the selection bar, ⌘A, and the finding tools.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
-import { count, open, press, pressed, tile, useWindow } from "../../../helpers/window.ts";
+import type { Picture } from "../../../../src/page/api.ts";
+import { TRIP_MEDIA } from "../../../helpers/page.ts";
+import { count, open, press, pressed, tile, useWindow, win } from "../../../helpers/window.ts";
 
 useWindow();
+
+/** The View menu, open. */
+const viewPop = (): HTMLElement => screen.getByRole("dialog", { name: "View" });
 
 /** The selection bar. */
 const bar = (): HTMLElement => screen.getByRole("toolbar", { name: "Selection" });
@@ -31,25 +36,25 @@ describe("picking", { tags: ["smoke"] }, () => {
     expect(pressed()).toEqual([]);
   });
 
-  test("⌘A picks every picture shown; Pick all and Show only these from the bar", async () => {
+  test("⌘A selects every picture shown; Select all and Filter to selection from the bar", async () => {
     const store = await open();
     press("a", { metaKey: true, shiftKey: true });
     press("a");
     expect(pressed()).toEqual([]);
     press("a", { ctrlKey: true });
     expect(pressed()).toHaveLength(7);
-    expect(within(bar()).queryByRole("button", { name: /Pick all/ })).toBeNull();
+    expect(within(bar()).queryByRole("button", { name: /Select all/ })).toBeNull();
     fireEvent.click(tile("a.jpg"));
     fireEvent.click(tile("b.jpg"), { metaKey: true });
-    fireEvent.click(within(bar()).getByRole("button", { name: "Show only these" }));
+    fireEvent.click(within(bar()).getByRole("button", { name: "Filter to selection" }));
     expect(count()).toBe("2 of 7");
-    expect(within(bar()).queryByRole("button", { name: "Show only these" })).toBeNull();
+    expect(within(bar()).queryByRole("button", { name: "Filter to selection" })).toBeNull();
     // What the filter hides stays picked, and the bar says so.
     act(() => store.setFilter({ only: ["/pics/trip/a.jpg"] }));
     expect(within(bar()).getByText(/1 hidden by the filter/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove 1 selected" }));
     expect(count()).toBe("7");
-    fireEvent.click(within(bar()).getByRole("button", { name: "Pick all 7" }));
+    fireEvent.click(within(bar()).getByRole("button", { name: "Select all 7" }));
     expect(pressed()).toHaveLength(7);
   });
 
@@ -89,11 +94,12 @@ describe("finding", { tags: ["smoke"] }, () => {
   test("by words; by states and what is missing, each with its count; Clear filters", async () => {
     await open();
     expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search" }), {
-      target: { value: "Ushuaia" },
-    });
+    const search = screen.getByRole("searchbox", { name: "Search names, words, tags and places" });
+    fireEvent.change(search, { target: { value: "Ushuaia" } });
     expect(count()).toBe("1 of 7");
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    // Words alone are in the box: no chips line for them.
+    expect(document.querySelector(".filter-chips")).toBeNull();
+    fireEvent.change(search, { target: { value: "" } });
     expect(count()).toBe("7");
     const filter = screen.getByRole("button", { name: "Filter" });
     fireEvent.click(filter);
@@ -104,6 +110,8 @@ describe("finding", { tags: ["smoke"] }, () => {
     for (const group of ["Location", "Selection", "Sync", "Change", "Missing", "Problems"])
       expect(within(pop).getByRole("group", { name: group })).toBeTruthy();
     expect(value("Site only").closest("label")?.textContent).toBe("Site only1");
+    // Change counts Pending and Blocked alike, and says so.
+    expect(within(pop).getByText("Counts Pending and Blocked pictures.")).toBeTruthy();
     // Its meaning shows in a tip as the keys reach it.
     act(() => value("Site only").focus());
     const meaning = { name: "Drive unplugged, or only ever uploaded." };
@@ -145,24 +153,105 @@ describe("finding", { tags: ["smoke"] }, () => {
     expect(count()).toBe("1 of 7");
     fireEvent.click(screen.getByRole("button", { name: "Remove what › Ice" }));
     expect(count()).toBe("7");
+    act(() => store.setFilter({ tags: ["what|Ice"] }));
+    fireEvent.click(
+      within(document.querySelector(".filter-chips") as HTMLElement).getByRole("button", {
+        name: "Clear filters",
+      }),
+    );
+    expect(count()).toBe("7");
   });
 
-  test("the order, and in the gallery its groups and size", async () => {
+  test("the View menu: the order, and in the gallery its groups and size", async () => {
     const store = await open();
-    fireEvent.change(screen.getByRole("combobox", { name: "Order" }), { target: { value: "1" } });
+    const view = screen.getByRole("button", { name: "View" });
+    fireEvent.click(view);
+    fireEvent.click(within(viewPop()).getByRole("radio", { name: "Newest first" }));
     expect(store.get().sort).toEqual({ by: "taken", desc: true });
-    fireEvent.change(screen.getByRole("combobox", { name: "Order" }), { target: { value: "2" } });
+    fireEvent.click(within(viewPop()).getByRole("radio", { name: "Name, A to Z" }));
     expect(store.get().sort).toEqual({ by: "name", desc: false });
-    fireEvent.change(screen.getByRole("combobox", { name: "Groups" }), {
-      target: { value: "scene" },
-    });
-    expect(store.get().grouping).toBe("scene");
-    fireEvent.change(screen.getByRole("slider", { name: "Picture size" }), {
+    fireEvent.click(within(viewPop()).getByRole("radio", { name: "By folder" }));
+    expect(store.get().grouping).toBe("folder");
+    fireEvent.change(within(viewPop()).getByRole("slider", { name: "Picture size" }), {
       target: { value: "300" },
     });
     expect(store.get().size).toBe(300);
     act(() => store.setView("single"));
-    expect(screen.queryByRole("combobox", { name: "Groups" })).toBeNull();
-    expect(screen.queryByRole("slider", { name: "Picture size" })).toBeNull();
+    expect(within(viewPop()).queryByRole("radio", { name: "By day" })).toBeNull();
+    expect(within(viewPop()).queryByRole("slider", { name: "Picture size" })).toBeNull();
+    expect(within(viewPop()).getByRole("radio", { name: "Name, A to Z" })).toHaveProperty(
+      "checked",
+      true,
+    );
+  });
+
+  test("the quick filters: one at a time, each with its count, All for none", async () => {
+    const store = await open();
+    const quick = document.querySelector(".quick-filters") as HTMLElement;
+    const chip = (name: string) =>
+      within(quick).getByRole("button", { name: new RegExp(`^${name}`) });
+    expect(chip("All").getAttribute("aria-pressed")).toBe("true");
+    expect(chip("All").textContent).toBe("All7");
+    expect(chip("Changes at next Sync").textContent).toBe("Changes at next SyncNext Sync5");
+    fireEvent.click(chip("Changes at next Sync"));
+    expect(count()).toBe("5 of 7");
+    expect(store.get().filter.values["quick"]).toEqual(["next"]);
+    // Quick filters show pressed, not as chips.
+    expect(document.querySelector(".filter-chips")).toBeNull();
+    fireEvent.click(chip("Needs attention"));
+    expect(store.get().filter.values["quick"]).toEqual(["attention"]);
+    fireEvent.click(chip("Needs attention"));
+    expect(store.get().filter.values["quick"]).toBeUndefined();
+    // One with nothing to show is marked, so a narrow middle folds it away; on, it stays.
+    expect(chip("Suggestions").closest(".quick")?.hasAttribute("data-empty")).toBe(true);
+    fireEvent.click(chip("Unsaved edits"));
+    expect(count()).toBe("0 of 7");
+    expect(chip("Unsaved edits").closest(".quick")?.hasAttribute("data-empty")).toBe(false);
+    fireEvent.click(chip("All"));
+    expect(count()).toBe("7");
+    // Its meaning shows in a tip as the keys reach it.
+    act(() => chip("Suggestions").focus());
+    expect(screen.getByRole("tooltip", { name: /accept or dismiss/ })).toBeTruthy();
+  });
+
+  test("what the pictures are: the album's own values, a long list cut short, a date range", async () => {
+    const store = await open();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const pop = screen.getByRole("dialog", { name: "Filter" });
+    expect(within(pop).getByText("About the picture")).toBeTruthy();
+    fireEvent.click(within(pop).getByRole("checkbox", { name: /^trip/ }));
+    expect(count()).toBe("6 of 7");
+    expect(screen.getByRole("button", { name: "Remove Folder: /pics/trip" })).toBeTruthy();
+    fireEvent.change(within(pop).getByLabelText("From"), { target: { value: "2024-12-29" } });
+    expect(count()).toBe("2 of 7");
+    fireEvent.change(within(pop).getByLabelText("To"), { target: { value: "2024-12-29" } });
+    expect(store.get().filter.values["date"]).toEqual(["from:2024-12-29", "to:2024-12-29"]);
+    fireEvent.change(within(pop).getByLabelText("From"), { target: { value: "" } });
+    fireEvent.change(within(pop).getByLabelText("To"), { target: { value: "" } });
+    expect(store.get().filter.values["date"]).toBeUndefined();
+    expect(within(pop).queryByRole("button", { name: /Show all/ })).toBeNull();
+  });
+
+  test("a long list of the album's values shows six, then all on asking", async () => {
+    // Twelve cameras: each picture with files, twice over.
+    const many = structuredClone(TRIP_MEDIA.pictures) as Picture[];
+    const twice = structuredClone(TRIP_MEDIA.pictures) as Picture[];
+    for (const [i, p] of many.entries()) {
+      if (p.stack) Object.assign(p.stack, { camera: `Camera ${i}` });
+      const again = twice[i] as Picture;
+      Object.assign(again, { id: `${p.id}+` });
+      if (again.stack) Object.assign(again.stack, { camera: `Camera ${i} II` });
+    }
+    win.routes["GET /albums/media"] = () => [200, { ...TRIP_MEDIA, pictures: [...many, ...twice] }];
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const pop = screen.getByRole("dialog", { name: "Filter" });
+    const cameras = (): number =>
+      within(pop).getAllByRole("checkbox", { name: /^Camera \d/ }).length;
+    expect(cameras()).toBe(6);
+    fireEvent.click(within(pop).getByRole("button", { name: "Show all 12" }));
+    expect(cameras()).toBe(12);
+    fireEvent.click(within(pop).getByRole("button", { name: "Show fewer" }));
+    expect(cameras()).toBe(6);
   });
 });

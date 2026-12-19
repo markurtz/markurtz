@@ -42,11 +42,14 @@ import {
   textOf,
   valueOf,
 } from "../../changes/model.ts";
-import { SourceMark } from "../../shared/marks.tsx";
-import { pickOf, pictureThumb } from "../../shared/Tile.tsx";
+import { type FilterContext } from "../../filters/attention.ts";
+import { LOCATION_WORDS, SELECTION_WORDS, SYNC_WORDS } from "../../filters/states.ts";
+import { type Marks, marksOf, syncWords, waitingWords } from "../../select/marks.ts";
+import { SourceMark, SyncBadge, WaitingMarks } from "../../shared/marks.tsx";
+import { pickOf, Thumb } from "../../shared/Tile.tsx";
+import { useTip } from "../../shared/Tip.tsx";
 import { useShell } from "../../shell/context.ts";
-import { stateWords } from "../../filters/states.ts";
-import { nameOf, useChecked, useShown } from "../../store/media.ts";
+import { nameOf, useFilterContext, useShown } from "../../store/media.ts";
 import { type Store, useStore } from "../../store/store.ts";
 import { type Column, COLUMNS, HEADINGS, isEditable, useLayout } from "./columns.ts";
 import { kindOf, readSheet, type SheetRow, toCsv, toYaml } from "./sheet.ts";
@@ -55,13 +58,12 @@ import "./table.css";
 /** What the table does beyond showing rows: hide columns and order them. */
 const FEATURES = tableFeatures({ columnVisibilityFeature, columnOrderingFeature });
 
-/** A row: its picture, its values with the changes collected, and the album open. */
+/** A row: its picture, its values with the changes collected, the album open, and its marks. */
 interface Row {
   readonly picture: Picture;
   readonly seen: Applied;
   readonly album: string | undefined;
-  /** Whether the album's files were checked against it. */
-  readonly checked: boolean;
+  readonly marks: Marks;
 }
 
 /** A row's value of a fact, as the changes leave it. */
@@ -69,25 +71,76 @@ const valueIn = (row: Row, fact: string) =>
   fact in row.seen.values ? row.seen.values[fact] : valueOf(row.picture.facts, fact);
 
 /** A cell's text: a fact's value, or what the column says of the picture. */
-const cellText = (row: Row, column: Column, album: string | undefined): string => {
+const cellText = (row: Row, column: Column): string => {
   if (column === "name") return nameOf(row.picture);
-  if (column === "status") return stateWords(row.picture, album, row.checked);
+  if (column === "location") return LOCATION_WORDS[row.marks.location].name;
+  if (column === "selection")
+    return row.marks.selection ? SELECTION_WORDS[row.marks.selection].name : "";
+  if (column === "sync")
+    return row.marks.sync === "current" ? SYNC_WORDS.current.name : (syncWords(row.marks) ?? "");
+  if (column === "marks") return waitingWords(row.marks).join(" · ");
   if (column === "thumb") return "";
   return textOf(valueIn(row, column));
 };
 
-/** One cell: a thumbnail, where the picture is, or a value with the mark of where it came from. */
+/** A row's waiting marks, with what they say in a tip and for screen readers. */
+const MarksCell = ({ row }: { readonly row: Row }) => {
+  const words = cellText(row, "marks");
+  const { props: tip, tip: shown } = useTip<HTMLSpanElement>(words || undefined);
+  return (
+    <>
+      <span {...tip} className="cell-marks">
+        <WaitingMarks marks={row.marks} />
+        {words && <span className="vh">{words}</span>}
+      </span>
+      {shown}
+    </>
+  );
+};
+
+/** A tag as a chip: its last part, its whole path in a tip. */
+const TagChip = ({ tag }: { readonly tag: string }) => {
+  const { props: tip, tip: shown } = useTip<HTMLSpanElement>(
+    tag.includes("|") ? tag.replaceAll("|", " › ") : undefined,
+  );
+  return (
+    <>
+      <span {...tip} className="cell-tag">
+        {tag.slice(tag.lastIndexOf("|") + 1)}
+      </span>
+      {shown}
+    </>
+  );
+};
+
+/**
+ * One cell: a thumbnail, what the next Sync does, the waiting marks, tags as chips, or a value, each fact with
+ * the mark of where it came from.
+ */
 const TableCell = ({ row, column }: CellContext<typeof FEATURES, Row>) => {
   const r = row.original;
   const c = column.id as Column;
-  if (c === "thumb") {
-    const src = pictureThumb(r.picture);
-    return src ? <img src={src} alt="" loading="lazy" /> : null;
-  }
+  if (c === "thumb") return <Thumb picture={r.picture} small />;
+  if (c === "sync" && r.marks.sync !== undefined)
+    return r.marks.sync === "current" ? (
+      <span className="cell-quiet">{SYNC_WORDS.current.name}</span>
+    ) : (
+      <SyncBadge marks={r.marks} tip />
+    );
+  if (c === "marks") return <MarksCell row={r} />;
   const origin: Origin | undefined = r.seen.origins[c];
+  const value = valueIn(r, c);
   return (
     <>
-      <span className="cell-text">{cellText(r, c, r.album)}</span>
+      {isTagFact(c) && Array.isArray(value) ? (
+        <span className="cell-tags">
+          {(value as readonly string[]).map((t) => (
+            <TagChip key={t} tag={t} />
+          ))}
+        </span>
+      ) : (
+        <span className="cell-text">{cellText(r, c)}</span>
+      )}
       {origin && <SourceMark source={origin.source} reason={origin.reason} />}
     </>
   );
@@ -266,7 +319,7 @@ export const TableView = () => {
   const shown = useShown();
   const [selected, store] = useStore((s) => s.selected);
   const [album] = useStore((s) => s.album);
-  const checked = useChecked();
+  const context: FilterContext = useFilterContext();
   const [changes] = useStore((s) => s.changes);
   const { kept } = useKept();
   const collect = useCollect();
@@ -281,9 +334,9 @@ export const TableView = () => {
         picture,
         seen: applied(picture, changes, kept),
         album,
-        checked,
+        marks: marksOf(picture, context),
       })),
-    [shown, changes, kept, album, checked],
+    [shown, changes, kept, album, context],
   );
   const order = useMemo(() => rows.map((r) => r.picture.id), [rows]);
   const columns = layout.shown;
@@ -313,7 +366,7 @@ export const TableView = () => {
   /** Ends editing a cell: keeps the text when given, and moves the cursor. */
   const done = (row: Row, column: Column, text: string | undefined, move?: "down" | "right") => {
     setEditing(false);
-    if (text !== undefined && text !== cellText(row, column, album)) setOn([row], column, text);
+    if (text !== undefined && text !== cellText(row, column)) setOn([row], column, text);
     const next =
       move &&
       step(
@@ -339,7 +392,7 @@ export const TableView = () => {
       tell({ text: "Pick a cell to fill from, then the rows below it to fill." });
       return;
     }
-    setOn(rest, column, cellText(first, column, album));
+    setOn(rest, column, cellText(first, column));
   };
 
   const keys = (e: KeyboardEvent<HTMLTableElement>): void => {
@@ -402,10 +455,10 @@ export const TableView = () => {
   };
 
   const exportAs = (kind: "csv" | "yaml"): void => {
-    const cols = ["file", ...columns.filter((c) => c !== "thumb")];
+    const cols = ["file", ...columns.filter((c) => c !== "thumb" && c !== "marks")];
     const sheet: SheetRow[] = rows.map((r) => ({
       file: r.picture.stack?.files[0]?.file ?? r.picture.cloud?.name ?? r.picture.id,
-      ...Object.fromEntries(columns.map((c) => [c, cellText(r, c, album)])),
+      ...Object.fromEntries(columns.map((c) => [c, cellText(r, c)])),
     }));
     const name = (album ?? "album").split("/").at(-1) as string;
     if (kind === "csv") download(`${name}.csv`, "text/csv;charset=utf-8", toCsv(cols, sheet));
@@ -439,7 +492,7 @@ export const TableView = () => {
           // A blank cell (or one a short row lacks) leaves the fact alone; a lone "-" clears it.
           if (!isEditable(column) || !cell.trim()) continue;
           const text = cell.trim() === CLEAR ? "" : cell;
-          if (text === cellText(row, column as Column, album)) continue;
+          if (text === cellText(row, column as Column)) continue;
           const key = `${column}\u0000${text}`;
           const group = groups.get(key) ?? { column: column as Column, text, rows: [] };
           groups.set(key, { ...group, rows: [...group.rows, row] });
@@ -510,7 +563,7 @@ export const TableView = () => {
                     >
                       {here && editing ? (
                         <CellEditor
-                          text={cellText(row.original, column, album)}
+                          text={cellText(row.original, column)}
                           name={`${HEADINGS[column]} of ${nameOf(row.original.picture)}`}
                           onDone={(text, move) => done(row.original, column, text, move)}
                         />

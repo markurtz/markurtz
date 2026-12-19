@@ -3,7 +3,7 @@
 
 /**
  * The gallery: the pictures shown, in rows that keep each picture's shape, under a heading for
- * each day (with the day's scene), each scene, or none. The heading of the group at the top stays
+ * each day (with the day's scene), each scene, each folder, or none. The heading of the group at the top stays
  * in sight while the rows scroll under it, and clicking any heading picks its group. Only the rows
  * on screen are drawn, so an album of thousands scrolls as easily as one of ten.
  *
@@ -19,9 +19,10 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Picture } from "../../api.ts";
 import { isArrow, useViewKeys } from "../../select/keys.ts";
-import { touchedOf, warningOf } from "../../select/marks.ts";
+import { marksOf } from "../../select/marks.ts";
 import { Tile } from "../../shared/Tile.tsx";
-import { statusOf, useShown } from "../../store/media.ts";
+import { Truncate } from "../../shared/Tip.tsx";
+import { useFilterContext, useShown } from "../../store/media.ts";
 import { type Store, useStore } from "../../store/store.ts";
 import {
   type Box,
@@ -53,7 +54,7 @@ const Heading = (props: {
     <h2 className={props.sticky ? "gallery-head sticky" : "gallery-head"}>
       <button
         type="button"
-        title={`Pick the ${g.pictures.length} ${g.pictures.length === 1 ? "picture" : "pictures"}`}
+        title={`${g.full ? `${g.full}: select` : "Select"} the ${g.pictures.length} ${g.pictures.length === 1 ? "picture" : "pictures"}`}
         onClick={(e) =>
           props.store.select(
             g.pictures.map((p) => p.id),
@@ -61,7 +62,7 @@ const Heading = (props: {
           )
         }
       >
-        <span>{g.title}</span>
+        <Truncate text={g.title ?? ""} className="gallery-title" />
         {g.scene !== undefined && (
           <span className="gallery-scene">
             {g.scene}
@@ -94,8 +95,7 @@ export const GalleryView = () => {
   const [focus] = useStore((s) => s.focus);
   const [size] = useStore((s) => s.size);
   const [grouping] = useStore((s) => s.grouping);
-  const [album] = useStore((s) => s.album);
-  const [changes] = useStore((s) => s.changes);
+  const context = useFilterContext();
   const scroller = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const byId = useMemo(() => new Map(shown.map((p) => [p.id, p])), [shown]);
@@ -126,7 +126,6 @@ export const GalleryView = () => {
     [sized, shown, grouping, measured, width, size],
   );
   const order = useMemo(() => orderOf(lines), [lines]);
-  const touched = useMemo(() => touchedOf(changes, shown), [changes, shown]);
   // TanStack Virtual's hook answers with functions the compiler can't memoize: this view is left
   // as it is written, and nothing memoized is handed the list.
   // oxlint-disable-next-line react/incompatible-library
@@ -224,7 +223,6 @@ export const GalleryView = () => {
               ) : (
                 line.cells.map((c) => {
                   const p = byId.get(c.id) as Picture;
-                  const marks = touched.get(c.id);
                   return (
                     <div
                       key={c.id}
@@ -235,11 +233,7 @@ export const GalleryView = () => {
                         picture={p}
                         selected={selected.has(c.id)}
                         focused={focus === c.id}
-                        suggestion={marks?.suggestion === true}
-                        changed={marks?.changed === true}
-                        warning={warningOf(p, album)}
-                        status={statusOf(p, album)}
-                        why={p.stack?.standings.find((s) => s.to === album)?.why}
+                        marks={marksOf(p, context)}
                         onPick={(how) => store.pick(c.id, how, order)}
                         onOpen={() => {
                           store.pick(c.id);

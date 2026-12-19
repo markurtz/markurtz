@@ -177,14 +177,18 @@ export const albumMedia = async (
   const failed = views.flatMap((v) => v.unchecked).find((u) => u.to === id);
   /**
    * Why a stack with no standing here is out: a file's name on its folder's skip list (that list
-   * alone, so nothing else that keeps a file back reads as by hand), else its kind of file.
+   * alone, so nothing else that keeps a file back reads as by hand), its folder left out of the
+   * album, else its kind of file.
    */
-  const outOf = (stack: Stack): "skip" | "kind" =>
-    stack.files.some((f) =>
-      routes(dirname(f.file)).some((r) => r.item === id && onSkipList(r.skip, basename(f.file))),
-    )
-      ? "skip"
-      : "kind";
+  const outOf = (stack: Stack): "skip" | "folder" | "kind" => {
+    const own = stack.files.flatMap((f) =>
+      routes(dirname(f.file))
+        .filter((r) => r.item === id)
+        .map((r) => ({ r, name: basename(f.file) })),
+    );
+    if (own.some(({ r, name }) => onSkipList(r.skip, name))) return "skip";
+    return own.some(({ r }) => r.off === true) ? "folder" : "kind";
+  };
   let attention = 0;
   // A folder beneath one of the album's that goes elsewhere is left out.
   for (const stack of views.flatMap((v) => v.stacks).filter(ours)) {

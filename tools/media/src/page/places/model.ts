@@ -161,7 +161,13 @@ export const keyOfIds = (ids: readonly string[]): string => {
 
 /** The pictures, for a title: a name, or how many. */
 export const namedPictures = (pictures: readonly Picture[]): string =>
-  pictures.length === 1 ? nameOf(pictures[0] as Picture) : `${pictures.length} pictures`;
+  pictures.length === 1 ? fileNameOf(pictures[0] as Picture) : `${pictures.length} pictures`;
+
+/** A picture's file name without its folders, short enough for a toast or a card. */
+export const fileNameOf = (p: Picture): string => {
+  const name = nameOf(p);
+  return name.slice(name.lastIndexOf("/") + 1);
+};
 
 /** A change that sets some facts on some pictures, with what each had. */
 export const changeOf = (

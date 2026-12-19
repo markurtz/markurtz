@@ -23,6 +23,8 @@ export type { JobView };
 export type {
   Album,
   AlbumFolder,
+  FolderTree,
+  Subfolder,
   AlbumId,
   AlbumMedia,
   AlbumRow,
@@ -92,7 +94,7 @@ const REREAD = {
     "awaiting",
     "local",
   ],
-  local: ["albums", "album", "album-media"],
+  local: ["albums", "album", "album-media", "tree"],
 } as const satisfies Record<string, readonly string[]>;
 
 /** Rereads what a kind of write may have changed. */

@@ -14,6 +14,10 @@ import { useState } from "react";
 export const COLUMNS = [
   "thumb",
   "name",
+  "location",
+  "selection",
+  "sync",
+  "marks",
   "taken",
   "zone",
   "town",
@@ -25,7 +29,6 @@ export const COLUMNS = [
   "rating",
   "headline",
   "caption",
-  "status",
 ] as const;
 
 /** One column. */
@@ -35,6 +38,10 @@ export type Column = (typeof COLUMNS)[number];
 export const HEADINGS: Readonly<Record<Column, string>> = {
   thumb: "Picture",
   name: "Name",
+  location: "Location",
+  selection: "Selection",
+  sync: "Sync",
+  marks: "Marks",
   taken: "Taken",
   zone: "Zone",
   town: "Town",
@@ -46,7 +53,6 @@ export const HEADINGS: Readonly<Record<Column, string>> = {
   rating: "Rating",
   headline: "Headline",
   caption: "Caption",
-  status: "State",
 };
 
 /** The columns that hold a fact, which a cell edits. */

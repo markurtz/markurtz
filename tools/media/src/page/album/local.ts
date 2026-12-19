@@ -3,8 +3,8 @@
 
 /**
  * The local settings as the album column changes them: which folders feed which album, each with
- * its rule and skip list. Each change is written against the stamp it
- * was read with, so a change made elsewhere since is refused, not overwritten.
+ * its rule, the files it excludes, and which of its subfolders go with it. Each change is written
+ * against the stamp it was read with, so a change made elsewhere since is refused, not overwritten.
  *
  * @module
  */
@@ -33,6 +33,58 @@ export const withFolders = (local: Local, album: AlbumId, paths: readonly string
     local,
   );
 
+/** Settings with some of an attached folder's settings changed, the rest as they were. */
+export const withFolderSet = (
+  local: Local,
+  album: AlbumId,
+  path: string,
+  patch: Partial<Omit<Attached, "path">>,
+): Local => {
+  const was = (local.albums[album] ?? []).find((f) => f.path === path);
+  if (!was) return local;
+  const next: Record<string, unknown> = { ...was, ...patch };
+  // A setting set back to its default leaves the file.
+  for (const [k, v] of Object.entries(patch)) if (v === undefined) delete next[k];
+  return withFolder(local, album, next as Attached);
+};
+
+/** Whether a path is a folder or inside it. */
+const isIn = (path: string, folder: string): boolean =>
+  path === folder || path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
+
+/** The folder of an album a file comes in by: the nearest attached folder that holds it. */
+export const folderFor = (local: Local, album: AlbumId, file: string): string | undefined =>
+  (local.albums[album] ?? [])
+    .map((f) => f.path)
+    .filter((f) => isIn(file, f))
+    .reduce<string | undefined>(
+      (a, f) => (a === undefined || f.length > a.length ? f : a),
+      undefined,
+    );
+
+/** A file's name, its folders aside. */
+const nameOf = (file: string): string => file.slice(file.lastIndexOf("/") + 1);
+
+/**
+ * Settings with files excluded from an album by hand, or included again: each file's name goes on,
+ * or off, the exclude list of the album's folder it comes in by. A file in no folder of the album
+ * is passed over.
+ */
+export const withExcluded = (
+  local: Local,
+  album: AlbumId,
+  files: readonly string[],
+  excluded = true,
+): Local =>
+  files.reduce((l, file) => {
+    const path = folderFor(l, album, file);
+    const folder = (l.albums[album] ?? []).find((f) => f.path === path);
+    if (!folder) return l;
+    const name = nameOf(file).toLowerCase();
+    const rest = folder.skip.filter((s) => s.toLowerCase() !== name);
+    return withFolder(l, album, { ...folder, skip: excluded ? [...rest, nameOf(file)] : rest });
+  }, local);
+
 /** Settings without a folder in an album (nothing on disk changes). */
 export const withoutFolder = (local: Local, album: AlbumId, path: string): Local => {
   const { [album]: own = [], ...rest } = local.albums;
@@ -58,6 +110,14 @@ export const useLocal = () => {
   });
   return { read, save };
 };
+
+/** The folders beneath an attached folder, with their counts; read again as the settings change. */
+export const useTree = (path: string, enabled = true) =>
+  useQuery({
+    queryKey: ["tree", path],
+    queryFn: () => answer(api.albums.tree.$get({ query: { path } })),
+    enabled,
+  });
 
 /** Asks for folders with the Mac's own picker; none when it was cancelled. */
 export const pickFolders = async (): Promise<string[]> =>

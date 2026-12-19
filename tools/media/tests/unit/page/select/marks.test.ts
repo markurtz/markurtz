@@ -2,13 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// Which pictures the collected changes name, and why a picture needs a look.
+// Which pictures the collected changes name, and what a picture's marks say.
 import { describe, expect, test } from "vitest";
 import type { Change, Picture } from "../../../../src/app/albums/types.ts";
-import { touchedOf, warningOf } from "../../../../src/page/select/marks.ts";
+import { MADE_IN_CLOUD } from "../../../../src/app/albums/types.ts";
+import { marksOf, marksWords, syncWords, touchedOf } from "../../../../src/page/select/marks.ts";
 import { ANT, change, stack, TRIP_MEDIA } from "../../../helpers/page.ts";
 
-const [a, b, c, cloud, , e] = TRIP_MEDIA.pictures as Picture[];
+const [a, b, c, cloud] = TRIP_MEDIA.pictures as Picture[];
 
 /** A change of a source, naming pictures by these refs. */
 const named = (id: string, source: Change["source"], refs: Change["targets"][number]["ref"][]) => ({
@@ -53,27 +54,65 @@ describe("touched", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("warnings", { tags: ["sanity"] }, () => {
-  test("blocked with why, blocked alone, no pair, files that disagree, or none", () => {
-    const held = stack("c.jpg", undefined, {
+describe("marks", { tags: ["sanity"] }, () => {
+  test("a site edit waiting for the files is its own mark", () => {
+    const site = {
+      ...named("5", "edit", [{ files: ["/pics/trip/a.jpg"] }]),
+      reason: MADE_IN_CLOUD,
+    };
+    expect(touchedOf([site], [a as Picture]).get((a as Picture).id)).toEqual({
+      changed: false,
+      suggestion: false,
+      siteEdit: true,
+    });
+  });
+
+  test("what the next Sync does, why it is blocked, what it misses, and what waits, in words", () => {
+    const held = stack("c.jpg", "2024-12-28 10:00:00", {
       standings: [{ to: ANT, status: "blocked", why: ["no alt text"] }],
     });
-    expect(warningOf({ id: held.id, where: "local", facts: held.facts, stack: held }, ANT)).toBe(
-      "Blocked: no alt text",
-    );
+    const p: Picture = { id: held.id, where: "local", facts: held.facts, stack: held };
+    const touched = new Map([[p.id, { changed: true, suggestion: true, siteEdit: true }]]);
+    const marks = marksOf(p, { album: ANT, touched });
+    expect(marks).toMatchObject({
+      location: "mac",
+      selection: "included",
+      sync: "blocked",
+      kind: "new",
+      why: ["no alt text"],
+      changed: true,
+    });
+    expect(marks.issues.map((i) => i.id)).toEqual(["alt", "place", "zone"]);
+    expect(marksWords(marks)).toEqual([
+      "Blocked (New): no alt text",
+      "Missing: alt text, place, time zone",
+      "Unsaved edits",
+      "Suggestion to review",
+      "Site edits not in files",
+    ]);
+    // Blocked with no reason given, and problems named on their own.
     const bare = stack("x.jpg", undefined, { standings: [{ to: ANT, status: "blocked" }] });
-    expect(warningOf({ id: bare.id, where: "local", facts: bare.facts, stack: bare }, ANT)).toBe(
-      "Blocked",
-    );
-    expect(warningOf(e as Picture, ANT)).toBe("An export with no original");
-    const split = {
-      ...(a?.stack as NonNullable<Picture["stack"]>),
-      disagree: ["title", "alt"] as const,
+    const split: Picture = {
+      id: bare.id,
+      where: "local",
+      facts: { ...bare.facts, alt: "x", lat: 1, lon: 2, zone: "+00:00", taken: "2024-01-01" },
+      stack: { ...bare, disagree: ["title"] },
     };
-    expect(
-      warningOf({ ...(a as Picture), stack: { ...split, disagree: ["title", "alt"] } }, ANT),
-    ).toBe("The sidecar and the export disagree on title, alt");
-    expect(warningOf(a as Picture, ANT)).toBeUndefined();
-    expect(warningOf(cloud as Picture, ANT)).toBeUndefined();
+    expect(marksWords(marksOf(split, { album: ANT }))).toEqual([
+      "Blocked (New)",
+      "Files that disagree",
+    ]);
+    // A pending change reads as its kind; a site-only picture says so.
+    expect(syncWords({ sync: "pending", kind: "edited", why: [] })).toBe("Edited");
+    expect(syncWords({ sync: "blocked", kind: undefined, why: [] })).toBe("Blocked");
+    expect(syncWords({ sync: "current", kind: undefined, why: [] })).toBeUndefined();
+    expect(marksWords(marksOf(cloud as Picture, { album: ANT }))[0]).toBe("Site only");
+  });
+
+  test("a picture the album doesn't take misses nothing it needs", () => {
+    const out = stack("y.jpg", undefined, { standings: [{ to: ANT, status: "not selected" }] });
+    const p: Picture = { id: out.id, where: "local", facts: out.facts, stack: out };
+    expect(marksOf(p, { album: ANT }).issues).toEqual([]);
+    expect(marksWords(marksOf(p, { album: ANT }))).toEqual(["Skipped"]);
   });
 });

@@ -227,7 +227,7 @@ export const DiscardEdits = (props: { readonly rows: readonly EditRow[] }) => {
               className="btn btn--ghost btn--sm"
               onClick={() => setAsking(false)}
             >
-              Keep them
+              {count === 1 ? "Keep it" : "Keep them"}
             </button>
           </div>
         </Dialog>

@@ -62,12 +62,14 @@ export const StateLine = (props: {
   const selection = selectionOf(p, album, checked);
   const sync = syncOf(p, album, checked);
   const why = selectionHelpOf(p, album, checked);
+  const out = selection === "skipped" || selection === "excluded";
   return (
     <>
       <p className="state-line" aria-label="Picture state">
         <Value name={location.name} help={location.help} />
         {selection && <Value name={SELECTION_WORDS[selection].name} help={why ?? ""} />}
-        {sync && (
+        {/* Nothing to do for a picture the album leaves out goes without saying. */}
+        {sync && !(out && sync === "current") && (
           <Value
             name={syncText(sync, kindOf(p, album))}
             help={SYNC_WORDS[sync].help}
@@ -75,7 +77,7 @@ export const StateLine = (props: {
           />
         )}
       </p>
-      {selection && selection !== "included" && <p className="state-why muted">{why}</p>}
+      {out && <p className="state-why muted">{why}</p>}
     </>
   );
 };
