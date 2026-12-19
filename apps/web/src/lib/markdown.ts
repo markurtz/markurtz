@@ -8,6 +8,7 @@
  * @module
  */
 
+import { esc } from "./escape.ts";
 import { hasHeld, markHeld } from "./held.ts";
 
 /** The parts of Sätteri's visitor context the plugins use (its plugins are plain objects). */
@@ -15,11 +16,6 @@ interface Context {
   replaceNode(node: object, replacement: { raw: string; mdxExpressions: false }): void;
   setProperty(node: object, key: string, value: unknown): void;
 }
-
-const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
-
-/** Escapes text for HTML. */
-const escape = (text: string): string => text.replace(/[&<>"]/g, (c) => ENTITIES[c] as string);
 
 // held-guard: ignore-file (the plugin shows the marks; release.mjs skips this file)
 
@@ -31,7 +27,7 @@ export const heldMarks = {
   name: "held-marks",
   text(node: { value: string }, ctx: Context): void {
     if (hasHeld(node.value))
-      ctx.replaceNode(node, { raw: markHeld(escape(node.value)), mdxExpressions: false });
+      ctx.replaceNode(node, { raw: markHeld(esc(node.value)), mdxExpressions: false });
   },
 };
 

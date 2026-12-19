@@ -113,9 +113,11 @@ export const repoById: (id: string) => Repo = index(content.software, (r) => r.i
 export const paperById: (id: string) => Paper = index(content.research, (r) => r.id, "paper");
 /** A talk by id. */
 export const talkById: (id: string) => Talk = index(content.talks, (r) => r.id, "talk");
+/** Lab's projects: one per project, its first part (build, then design, then code) standing for it. */
+export const labProjects = (): Project[] => content.projects.filter((w) => w.sub === w.views[0]);
 /** A Lab project by slug, as its first part shows it (its build, then its design, then its code). */
 export const projectBySlug: (slug: string) => Project = index(
-  content.projects.filter((w) => w.sub === w.views[0]),
+  labProjects(),
   (r) => r.slug,
   "project",
 );

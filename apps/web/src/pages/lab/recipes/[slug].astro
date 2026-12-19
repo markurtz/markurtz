@@ -20,7 +20,8 @@ import VideoButton from "../../../components/VideoButton.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
 import { fill, recipeFactsLine } from "../../../lib/cards";
-import { content, pageCopy, recipes, weights, type Recipe } from "../../../lib/content";
+import { pageCopy, recipes, weights, type Recipe } from "../../../lib/content";
+import { hasRecipePhoto } from "../../../lib/items";
 import { absolute } from "../../../lib/config";
 import { pageCredit, recipeChips } from "../../../lib/details";
 import { pageContext } from "../../../lib/html";
@@ -38,10 +39,7 @@ Astro.locals.ctx = ctx;
 const t = useTranslations();
 const copy = pageCopy("recipes");
 const s = copy.strings ?? {};
-const photo =
-  r.image && content.media.images.some((m) => m.key === r.image && !m.placeholder)
-    ? r.image
-    : undefined;
+const photo = hasRecipePhoto(r) ? r.image : undefined;
 const related = recipes.filter((o) => o.slug !== r.slug).slice(0, 3);
 /** The recipe as Cook carries it; its grams in a cup cover each swap's ingredient too. */
 const cook = cookRecipe(r, weights);

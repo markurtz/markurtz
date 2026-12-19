@@ -19,11 +19,11 @@ import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
 import { downloadLine, projectField, projectSmall } from "../../../lib/cards";
 import { absolute } from "../../../lib/config";
-import type { Project } from "../../../lib/content";
+import { labProjects, type Project } from "../../../lib/content";
 import { pageCredit, projectChips } from "../../../lib/details";
 import { pageContext } from "../../../lib/html";
 import { ownPicture } from "../../../lib/card-art";
-import { labProjects, planArt, projectParts } from "../../../lib/items";
+import { planArt, projectParts } from "../../../lib/items";
 import { searchWords } from "../../../lib/search";
 
 export const getStaticPaths = (() =>

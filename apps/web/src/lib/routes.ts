@@ -10,8 +10,7 @@
  */
 
 import { fill } from "./cards";
-import { content, pageCopy, recipes, type PageCopy } from "./content";
-import { labProjects } from "./items";
+import { content, labProjects, pageCopy, recipes, type PageCopy } from "./content";
 import { countriesOf, placePath } from "./places";
 import { postsIn } from "./items";
 import {

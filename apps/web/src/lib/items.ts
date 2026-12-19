@@ -11,7 +11,7 @@
 import { useTranslations } from "../i18n/utils";
 import { ownPicture, placeholder, placeholderTurns, projectSet } from "./card-art";
 import { fillIn } from "./cards";
-import { content, type Post, type Project, type Recipe, type Work } from "./content";
+import { content, labProjects, type Post, type Project, type Recipe, type Work } from "./content";
 import { plain } from "./html";
 import type { Filter, ListItem, OwnSort, SortKey } from "./list";
 import { citesOf, compact, starsOf } from "./metrics";
@@ -184,9 +184,6 @@ export const talkItems = (kinds: Words = {}): ListItem[] =>
     own: byList(Object.keys(kinds), k.tags[0] as string, kinds, i),
     priority: k.priority,
   }));
-
-/** Lab's projects, one each: a project shows as its first part (its build, else its plans, else its code). */
-export const labProjects = (): Project[] => content.projects.filter((w) => w.sub === w.views[0]);
 
 /** A project's parts beyond its first: its plans and its code, shown on its one page. */
 export const projectParts = (w: Project): Project[] =>

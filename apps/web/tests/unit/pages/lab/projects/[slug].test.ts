@@ -10,7 +10,7 @@ import { buildRecord, buildRecordFile } from "../../../../helpers/builders";
 import { withCollections, withRecords } from "../../../../helpers/content";
 import { renderRoute, routesOf } from "../../../../helpers/pages";
 import { useTranslations } from "../../../../../src/i18n/utils";
-import { labProjects } from "../../../../../src/lib/items";
+import { labProjects } from "../../../../../src/lib/content";
 
 /** A project file's entry, as the collection gives it. */
 type Entry = { id: string; body?: string; data: Record<string, unknown> };
