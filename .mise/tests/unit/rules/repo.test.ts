@@ -25,6 +25,16 @@ describe("the repo's files", { tags: ["smoke"] }, () => {
     expect(docs.filter((f) => invites.test(readFileSync(f, "utf8")))).toEqual([]);
   });
 
+  test("no content record holds a path on someone's machine", () => {
+    // A media run records its command; a temp or home folder in it says nothing to a reader and
+    // names the machine it ran on.
+    const local = new RegExp(["/var/fold", "ers/|/private/var/|/Users/|/home/"].join(""));
+    const records = TRACKED.filter(
+      (f) => f.startsWith("apps/web/src/content/") && !f.endsWith(".md"),
+    );
+    expect(records.filter((f) => local.test(readFileSync(f, "utf8")))).toEqual([]);
+  });
+
   test("no file cites the build plans, which live outside the repo", () => {
     // A decision id (N or R, a dash and two to four digits), or the plans' repository by name. Binary files and
     // the generated lockfile hold hashes and versions, not prose.

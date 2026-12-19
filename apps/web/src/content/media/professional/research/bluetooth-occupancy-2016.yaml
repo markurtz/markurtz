@@ -19,7 +19,7 @@ files:
     preview: data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAABwAwCdASoQABUAPtFUo0uoJKMhsAgBABoJaTuAABMIJy1zOAAA/vDkUNgeTrvQYzi73kWIEu3uxB5hoflrarZ1BPi8ba81iiLNlgAAAAA=
 runs:
   - at: "2026-12-16T18:01:12Z"
-    command: media sync /var/folders/v7/1tndhbjj2v7bsq9hxbr6mr1h0000gn/T/tmp.A2Bu1cKq2r/paper --to professional/research/bluetooth-occupancy-2016 --yes
+    command: media sync paper --to professional/research/bluetooth-occupancy-2016 --yes
     counts:
       repaired: 1
     files:
