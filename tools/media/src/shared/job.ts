@@ -81,3 +81,17 @@ export const partOf = (job: Job, from: number, size: number, total: number): Job
   progress: (done, of, label) =>
     job.progress?.(Math.round(from + (of ? (size * Math.min(done, of)) / of : size)), total, label),
 });
+
+/**
+ * Refuses a job on public pictures, their host or the site's records while Dev is on: they have
+ * one host, so nothing there would go to dev as the Dev switch says.
+ *
+ * @param what What would be done, such as `syncing ant`.
+ * @throws InputError with Dev on.
+ */
+export const noDevHost = (job: Job, what: string): void => {
+  if (job.dev === true)
+    throw new InputError(
+      `Dev is on, and ${what} has no dev host: public pictures and the site's records have one. Switch Dev off to do it.`,
+    );
+};

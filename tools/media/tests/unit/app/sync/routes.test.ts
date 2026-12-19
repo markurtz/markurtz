@@ -60,13 +60,15 @@ beforeEach(() => {
   settle({});
   news = [];
   forgot = 0;
-  const jobs = new Jobs();
+  const mode = { dev: false };
+  // As the app's own: each job starts on the host the Dev switch names now.
+  const jobs = new Jobs(() => ({ dev: mode.dev }));
   jobs.listen((n) => news.push(n));
   const gallery = galleryReader(false);
   ctx = {
     key: KEY,
     port: PORT,
-    mode: { dev: false },
+    mode,
     localFile: local,
     jobs,
     scanner: { tool, places: new Gazetteer(tool), probe, gallery },
@@ -308,6 +310,15 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     const leaving = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     expect(leaving.sync.remove).toHaveLength(2);
+    // With Dev on, a Sync that only takes pictures off is refused too: they have no dev host.
+    ctx.mode.dev = true;
+    try {
+      await expect(call(app, "/album-sync/preview", { album: ANT })).rejects.toThrow(
+        `Dev is on, and syncing ${ANT} has no dev host`,
+      );
+    } finally {
+      ctx.mode.dev = false;
+    }
     // Keeping one of them on the site keeps that one only.
     const stays = leaving.sync.remove[1] as Line;
     const one = await call<SyncPreview>(app, "/album-sync/preview", {

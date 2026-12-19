@@ -338,6 +338,25 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect((await ask("/cloud-edit/stamp", { album: ANT, entries: [] })).status).toBe(400);
   });
 
+  test("with Dev on, leaves a public album alone: it has no dev host", async () => {
+    ctx.mode.dev = true;
+    try {
+      const asks = [
+        ask("/cloud-edit/preview", { album: ANT, changes: [edit(["2"], { title: "Ice" })] }),
+        ask("/cloud-edit/arrange", { album: ANT, cover: "2" }),
+        ask("/cloud-edit/stamp", { album: ANT, entries: ["2"] }),
+      ];
+      for (const refused of await Promise.all(asks)) {
+        expect(refused.status).toBe(400);
+        expect(refused.json.error).toContain("Dev is on, and ");
+        expect(refused.json.error).toContain("has no dev host");
+      }
+      expect(readRecord(ANT)?.cover).toBeUndefined();
+    } finally {
+      ctx.mode.dev = false;
+    }
+  });
+
   test("reads what the move from the old settings couldn't keep, or nothing", async () => {
     expect((await ask("/history/moved")).json).toEqual({ lines: [] });
     writeFileSync(join(dirname(local), REPORT_FILE), "/pics/old: skip-only file\n\n  \n");

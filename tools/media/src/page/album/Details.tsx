@@ -11,7 +11,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { type Album, answer, api } from "../api.ts";
+import { type Album, answer, api, useMode } from "../api.ts";
 import { label } from "../model.ts";
 import { useShell } from "../shell/context.ts";
 import { Section } from "../shared/Section.tsx";
@@ -131,8 +131,10 @@ export const Details = ({ album }: { readonly album: Album }) => {
 export const Links = ({ album }: { readonly album: Album }) => {
   const { tell } = useShell();
   const path = album.id;
+  // Keyed by host too, so one host's signed links never show while the other's are read.
+  const dev = useMode().data?.dev === true;
   const links = useQuery({
-    queryKey: ["links", path],
+    queryKey: ["links", path, dev],
     queryFn: () => answer(api.links.$get({ query: { path } })),
   });
   const [download, setDownload] = useState(false);

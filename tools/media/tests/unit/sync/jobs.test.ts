@@ -447,7 +447,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
 
   test("refuses what it can't send", async () => {
     const d = await folder();
-    await refused(planSync([d], {}, { dev: true }), "only client galleries go to dev");
+    await refused(planSync([d], {}, { dev: true }), "has no dev host");
     await refused(
       planSync([d], { tagsMode: "merge" as never }),
       "tags join as add, keep or replace",

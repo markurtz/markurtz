@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { answer, api } from "../api.ts";
+import { answer, api, useMode } from "../api.ts";
 import { useShell } from "../shell/context.ts";
 import { Listed, useAsked } from "./Confirm.tsx";
 
@@ -12,16 +12,25 @@ const runKept = (id: string) => answer(api.cloud[":id"].run.$post({ param: { id 
 export const HostsTool = () => {
   const { tell } = useShell();
   const job = useAsked((text) => tell({ text }));
+  // The public host and the site's records have no dev host: with Dev on, these wait.
+  const dev = useMode().data?.dev === true;
+  const busy = job.busy || dev;
   return (
     <div className="hosts">
       <p className="muted">
         Each looks first and shows what it would do; nothing changes until you confirm.
       </p>
+      {dev && (
+        <p className="callout warn">
+          Dev is on. These work on the public host and the site&apos;s records, which have no dev
+          host: switch Dev off to use them.
+        </p>
+      )}
       <div className="cloud-actions">
         <button
           type="button"
           className="btn btn--sm"
-          disabled={job.busy}
+          disabled={busy}
           onClick={() =>
             job.ask(async () => {
               const kept = await answer(api.hosts.check.$post({ json: {} }));
@@ -55,7 +64,7 @@ export const HostsTool = () => {
         <button
           type="button"
           className="btn btn--sm"
-          disabled={job.busy}
+          disabled={busy}
           onClick={() =>
             job.ask(async () => {
               const kept = await answer(api.hosts.clean.$post());
@@ -83,7 +92,7 @@ export const HostsTool = () => {
         <button
           type="button"
           className="btn btn--sm"
-          disabled={job.busy}
+          disabled={busy}
           onClick={() =>
             job.ask(async () => {
               const kept = await answer(api.hosts.fill.$post({ json: {} }));

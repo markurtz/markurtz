@@ -243,6 +243,17 @@ describe("the Host upkeep tool", { tags: ["smoke"] }, () => {
     fireEvent.click(button("Check the host"));
     expect(await within(hosts).findByText("no host")).toBeTruthy();
   });
+
+  test("waits while Dev is on: the public host has no dev one", async () => {
+    win.routes["GET /mode"] = () => [200, { dev: true }];
+    await open();
+    const hosts = tool("Host upkeep");
+    expect(
+      await within(hosts).findByText(/Dev is on\. These work on the public host/),
+    ).toBeTruthy();
+    for (const name of ["Check the host", "Clean up", "Fill in records"])
+      expect(within(hosts).getByRole("button", { name })).toHaveProperty("disabled", true);
+  });
 });
 
 describe("the Settings tool", { tags: ["smoke"] }, () => {

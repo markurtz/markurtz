@@ -6,6 +6,7 @@ import { answer, api, type CloudPreview, useReread } from "../api.ts";
 import { label } from "../model.ts";
 import { Dialog } from "../shared/Overlays.tsx";
 import { useShell } from "../shell/context.ts";
+import { Host } from "../sync/jobs.tsx";
 
 /** What a cloud write did. */
 export interface CloudDone {
@@ -78,8 +79,8 @@ export const CloudReview = (props: {
         <h2>{preview.title}</h2>
         <p className="muted">
           {count} {count === 1 ? "change" : "changes"} to {preview.pictures.length}{" "}
-          {preview.pictures.length === 1 ? "picture" : "pictures"} in the cloud
-          {preview.dev && " · dev"}
+          {preview.pictures.length === 1 ? "picture" : "pictures"} in the cloud{" "}
+          <Host dev={preview.dev} />
         </p>
       </header>
       <div className="review-body">

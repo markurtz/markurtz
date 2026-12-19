@@ -489,7 +489,7 @@ describe("the history", { tags: ["sanity"] }, () => {
     expect(await within(listed).findByText(/can't be undone: arrange it again/)).toBeTruthy();
     fireEvent.click(within(listed).getAllByRole("button", { name: "Undo" })[1] as HTMLElement);
     const cloud = await screen.findByRole("dialog", { name: "Undo: In the cloud: what" });
-    expect(within(cloud).getByText(/in the cloud · dev/)).toBeTruthy();
+    expect(within(cloud).getByText("Dev").className).toBe("chip dev");
     expect(within(cloud).getByText("New tags for the site: what|Ice.")).toBeTruthy();
     // A fact changed since the edit is marked, and the review says what putting it back does.
     expect(within(cloud).getByText("changed since")).toBeTruthy();

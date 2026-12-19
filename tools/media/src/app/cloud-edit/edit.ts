@@ -86,7 +86,10 @@ export interface CloudPlace {
   readonly tool: ExifTool;
 }
 
-/** The cloud's place, as .env names it. */
+/**
+ * The cloud's place, as .env names it. Public pictures have one host, so only the client bucket
+ * follows Dev; work on a public album is refused with Dev on before it gets here.
+ */
 export const placeFromEnv = (tool: ExifTool, dev: boolean): CloudPlace => ({
   media: () => storageFromEnv(),
   client: () => clientFromEnv(dev).storage,
