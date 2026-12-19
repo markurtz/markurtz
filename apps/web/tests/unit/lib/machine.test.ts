@@ -35,7 +35,7 @@ const xml = (text: string): Document => {
 };
 
 describe("machine files", { tags: ["sanity"] }, () => {
-  test("a preview build (/dev/ or a pull request) lists no pages in its sitemap", () => {
+  test("a preview build (dev.markurtz.com or a pull request) lists no pages in its sitemap", () => {
     expect(xml(sitemap(true)).querySelectorAll("url")).toHaveLength(0);
     expect(xml(sitemap(false)).querySelectorAll("url").length).toBeGreaterThan(0);
   });

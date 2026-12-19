@@ -112,8 +112,8 @@ export const jsonFeed = (): string => {
 };
 
 /**
- * Every indexable page, for search engines. A preview build (/dev/ or a pull request's folder)
- * lists none, so its pages stay out of search.
+ * Every indexable page, for search engines. A preview build (dev.markurtz.com, a pull
+ * request's or a local one) lists none, so its pages stay out of search.
  */
 export const sitemap = (
   preview: boolean = PREVIEW_BUILD,
