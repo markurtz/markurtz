@@ -5,7 +5,8 @@
  * The album drop-down: a search box, then every album by section (Albums by year, newest first,
  * Client galleries, Projects, Recipes, Posts, Research and talks), each item listed whether or
  * not anything has been sent for it yet. Each row has its cover, title, count and a dot when it
- * needs you, and a small menu (open, rename, live or draft, delete); each section has New.
+ * needs you, and a small menu (open, rename, live or draft, delete). Albums, client galleries and
+ * projects have New.
  *
  * @module
  */
@@ -133,7 +134,7 @@ const Row = (props: { readonly row: AlbumRow; readonly onPicked: () => void }) =
   );
 };
 
-/** The drop-down: a search box and every album by section, each with New. */
+/** The drop-down: a search box and every album by section. */
 export const AlbumPicker = (props: { readonly onPicked: () => void }) => {
   const albums = useAlbums();
   const [words, setWords] = useState("");
@@ -162,14 +163,16 @@ export const AlbumPicker = (props: { readonly onPicked: () => void }) => {
           <section key={section}>
             <header>
               <h2>{SECTION_WORDS[section]}</h2>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                aria-label={`New in ${SECTION_WORDS[section]}`}
-                onClick={() => setMaking(section)}
-              >
-                New
-              </button>
+              {KIND_OF[section] !== undefined && (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  aria-label={`New in ${SECTION_WORDS[section]}`}
+                  onClick={() => setMaking(section)}
+                >
+                  New
+                </button>
+              )}
             </header>
             {section === "albums" ? (
               byYear(rows).map(([year, own]) => (
@@ -193,7 +196,7 @@ export const AlbumPicker = (props: { readonly onPicked: () => void }) => {
         ) : null,
       )}
       {making !== undefined && (
-        <NewAlbumDialog kind={KIND_OF[making]} onClose={() => setMaking(undefined)} />
+        <NewAlbumDialog kind={KIND_OF[making] as string} onClose={() => setMaking(undefined)} />
       )}
     </section>
   );

@@ -20,15 +20,18 @@ import { useStore } from "../store/store.ts";
 import { Listed, type Shown, usePreview } from "../sync/jobs.tsx";
 import { pickFolders } from "./local.ts";
 
-/** The kind a section's New makes first. */
-export const KIND_OF: Readonly<Record<Exclude<SectionId, "local">, string>> = {
+/**
+ * The kind a section's New makes. Only pictures' own homes are made here: recipes, posts, papers
+ * and talks start as their page's file in the site, and then show up here to sync.
+ */
+export const KIND_OF: Readonly<Partial<Record<SectionId, string>>> = {
   albums: "album",
   galleries: "gallery",
   projects: "project",
-  recipes: "recipe",
-  posts: "post",
-  research: "talk",
 };
+
+/** The kinds New makes. */
+const MADE: readonly string[] = Object.values(KIND_OF);
 
 /** Each kind, in words. */
 export const KIND_WORDS: Readonly<Record<string, string>> = {
@@ -166,11 +169,13 @@ export const NewAlbumDialog = (props: { readonly kind: string; readonly onClose:
             <label>
               Kind
               <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                {(kinds.data ?? [kind]).map((k) => (
-                  <option key={k} value={k}>
-                    {KIND_WORDS[k] ?? k}
-                  </option>
-                ))}
+                {(kinds.data ?? [kind])
+                  .filter((k) => MADE.includes(k))
+                  .map((k) => (
+                    <option key={k} value={k}>
+                      {KIND_WORDS[k] ?? k}
+                    </option>
+                  ))}
               </select>
             </label>
             <label>

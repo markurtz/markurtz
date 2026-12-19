@@ -45,7 +45,9 @@ describe("the drop-down", { tags: ["smoke"] }, () => {
     expect(within(list).getByRole("heading", { name: "Research and talks" })).toBeTruthy();
     expect(within(list).getByTitle("Needs you")).toBeTruthy();
     // Every section has New, even an empty one.
-    expect(within(list).getByRole("button", { name: "New in Recipes" })).toBeTruthy();
+    // Recipes start as their page in the site: only albums, galleries and projects have New.
+    expect(within(list).queryByRole("button", { name: "New in Recipes" })).toBeNull();
+    expect(within(list).getByRole("button", { name: "New in Projects" })).toBeTruthy();
     // The search box leaves only the sections with an album whose name or path has the words.
     fireEvent.change(within(list).getByRole("searchbox"), { target: { value: "clients/" } });
     expect(within(list).queryByRole("heading", { name: "Albums" })).toBeNull();
@@ -179,6 +181,8 @@ describe("the drop-down", { tags: ["smoke"] }, () => {
     });
     expect(within(dialog).getByText("Shown at /studio/albums/cave")).toBeTruthy();
     expect(await within(dialog).findByRole("option", { name: "Client gallery" })).toBeTruthy();
+    // A recipe starts as its page in the site, not here.
+    expect(within(dialog).queryByRole("option", { name: "Recipe" })).toBeNull();
     fireEvent.change(within(dialog).getByRole("combobox", { name: "Kind" }), {
       target: { value: "project" },
     });

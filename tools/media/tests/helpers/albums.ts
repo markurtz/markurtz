@@ -88,7 +88,7 @@ export const albumColumnRoutes = (routes: Routes): void => {
         history: [],
       },
     ],
-    "GET /albums/kinds": () => [200, ["gallery", "album", "project"]],
+    "GET /albums/kinds": () => [200, ["gallery", "album", "project", "recipe"]],
     "GET /albums/project-types": () => [200, ["woodworking", "electronics"]],
     "POST /album-sync/preview": () => [200, kept("c1", "Sync antarctica", { sync: SYNC })],
     "POST /albums/new": ({ body }: Call) => {
