@@ -108,9 +108,8 @@ describe("one picture", { tags: ["smoke"] }, () => {
   });
 
   test("a picture in a nested folder leads with its own name, its folders under it", async () => {
-    withA({
-      files: (A.stack?.files ?? []).map((f, i) => (i ? f : { ...f, name: "Day 07/a.jpg" })),
-    });
+    const [first, ...rest] = A.stack?.files ?? [];
+    withA({ files: [{ ...(first as NonNullable<typeof first>), name: "Day 07/a.jpg" }, ...rest] });
     await openKept();
     fireEvent.click(tile("a.jpg"));
     expect(panel().querySelector(".card-name")?.textContent).toBe("a.jpg");
