@@ -7,22 +7,25 @@ SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 The site's drawn icons as a library: each glyph is the monogram's chisel marker stroke in one
 color, leaning 10 degrees, with ink dots at every corner and line end. One source file per glyph,
-one renderer for all of them, inline SVG for pages, and a build that writes each icon as an SVG
-file, a sprite and the typed names. It is private to this repository.
+one renderer for all of them, inline SVG for pages, one sprite, and every name as a type
+(`IconName`). It is private to this repository, and needs no Node at run time, so a browser bundle
+can use it.
 
 ```ts
 import { icon } from "@markurtz/icons";
 
-icon("mail"); // decorative: aria-hidden
-icon("mail", "Email Mark"); // announced: role="img" with the label
+icon("message"); // decorative: aria-hidden
+icon("message", "Send a message"); // announced: role="img" with the label
 ```
 
 In an Astro page, `import Icon from "@markurtz/icons/Icon.astro"` and write
-`<Icon name="mail" />`. The component draws a small icon from one shared sprite
-(`<svg><use href="/_astro/icons.<hash>.svg#mail"/></svg>`), so the drawing is fetched and cached
+`<Icon name="message" />`; a name the library doesn't have fails the type check. A name read from
+content or data goes through `iconName()`, which fails the build on one it doesn't know. The
+component draws a small icon from one shared sprite
+(`<svg><use href="/_astro/icons.<hash>.svg#message"/></svg>`), so the drawing is fetched and cached
 once for the whole site instead of repeated in every page. Add `iconSprite()` from
-`@markurtz/icons/integration` to the site's `integrations` to serve the sprite; its name changes
-with its content. A larger `size` is drawn inline.
+`@markurtz/icons/integration` to the site's `integrations` to serve the sprite; its name
+(`@markurtz/icons/sprite-file`) changes with its content. A larger `size` is drawn inline.
 
 ## Development
 
@@ -30,8 +33,5 @@ with its content. A larger `size` is drawn inline.
   the 24-unit grid, and one line in `src/glyphs/index.ts`. The tests check that the two agree.
 - **The gallery** at `/dev/icons/` shows every icon at its three sizes while the site's dev server
   runs; the integration in `src/astro/integration.ts` adds it only to `astro dev`.
-- **Build** with `pnpm --filter @markurtz/icons build`: `dist/svg/`, `dist/sprite.svg`,
-  `dist/names.d.ts` and `dist/icons.json`. `dist/` is never committed.
-- **Test** with `pnpm --filter @markurtz/icons test`; the site's `mise run test` runs these tests
-  too. `tests/helpers/today.json` holds a hash of every drawing, so a change to the renderer or a glyph
+- **Test** with `mise run test --block icons` (or the whole `packages` block). `tests/helpers/today.json` holds a hash of every drawing, so a change to the renderer or a glyph
   that alters what an icon looks like fails until the hashes are updated on purpose.

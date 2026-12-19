@@ -9,7 +9,7 @@
  */
 
 import type { AstroIntegration } from "astro";
-import { SPRITE_FILE } from "../index.ts";
+import { SPRITE_FILE } from "./sprite-file.ts";
 
 /**
  * The integration that serves the sprite at /_astro/icons.<hash>.svg, under `astro dev` and in a

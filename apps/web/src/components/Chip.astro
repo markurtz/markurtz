@@ -7,6 +7,7 @@
 // (`logo`, or `pic` for an icon in that tile), as Built here does on a role. The card size (`card`)
 // adds a second line, as About's profiles and Toolkit do. A filter in use, removable, is the same
 // part made in the browser (scripts/list.ts).
+import type { IconName } from "@markurtz/icons";
 import Ext from "./Ext.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import LogoTile from "./LogoTile.astro";
@@ -15,11 +16,11 @@ interface Props {
   /** Where it points; without it the chip is a plain fact. */
   href?: string | undefined;
   /** A small icon before the words. */
-  icon?: string | undefined;
+  icon?: IconName | undefined;
   /** A project's logo, in a round tile before the words. */
   logo?: string | undefined;
   /** An icon in that round tile, when there is no logo. */
-  pic?: string | undefined;
+  pic?: IconName | undefined;
   /** The card size: a second line under the words. */
   sub?: string | undefined;
   /** Whether the link leaves the site. */

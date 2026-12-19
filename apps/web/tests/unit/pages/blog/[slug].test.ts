@@ -53,8 +53,8 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
       {
         ...buildHostedEntry("2026-01-a-post", {
           date: "2026-01-05",
-          section: "workshop",
-          sub: "builds",
+          section: "lab",
+          sub: "projects",
           firstRan: { source: "Medium", date: "2022-03-01", url: original },
         }),
         body: "Words.",
@@ -62,8 +62,8 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
       {
         ...buildHostedEntry("2026-01-b-post", {
           date: "2026-01-06",
-          section: "workshop",
-          sub: "builds",
+          section: "lab",
+          sub: "projects",
           firstRan: { source: "Reddit", date: "2021-04-11" },
         }),
         body: "Words.",

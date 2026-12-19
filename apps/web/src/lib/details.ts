@@ -8,6 +8,7 @@
  * @module
  */
 
+import { iconName, type IconName } from "@markurtz/icons";
 import { useTranslations } from "../i18n/utils";
 import { gearNamed, gearUse, type GearUse } from "./gear";
 import { albumGearNames, gearKey } from "./toolkit";
@@ -28,7 +29,7 @@ export interface DetailChip {
   /** Where it goes, as a link relative to the page; a chip without one is a plain fact. */
   readonly href?: string | undefined;
   /** The glyph before the words. */
-  readonly icon?: string | undefined;
+  readonly icon?: IconName | undefined;
   /** Words before the value, such as "Serves" before "6". */
   readonly label?: string | undefined;
   /** Attributes for the value, for a script that changes it (the recipe's servings). */
@@ -68,7 +69,7 @@ export const pageCredit = (title: string, page: string): string =>
 export const gearChips = (
   ctx: PageContext,
   path: string,
-  icon: string,
+  icon: IconName,
   use: GearUse | undefined = gearUse(path),
 ): DetailChip[] =>
   (use?.gear ?? []).map((g) => ({
@@ -99,16 +100,16 @@ export const albumChips = (
       ? places.map(({ country, place }) => ({
           text: country.split ? `${place.name}, ${country.name}` : country.name,
           href: ctx.href(placeHref(country, place)),
-          icon: "pin",
+          icon: "pin" as const,
         }))
-      : [{ text: stPlace(s, false), icon: "pin" }]),
+      : [{ text: stPlace(s, false), icon: "pin" as const }]),
     { text: s.dates },
     ...gear,
     // What the album names that Toolkit doesn't hold, such as a phone, as plain chips.
     ...albumGearNames(s, [])
       .filter((name) => !linked.has(gearKey(gearNamed(name)?.name ?? name)))
-      .map((name) => ({ text: name, icon: "camera" })),
-    edit ? { ...edit, icon: "monitor" } : { text: s.editor, icon: "monitor" },
+      .map((name) => ({ text: name, icon: "camera" as const })),
+    edit ? { ...edit, icon: "monitor" as const } : { text: s.editor, icon: "monitor" as const },
   ]);
 };
 
@@ -120,7 +121,7 @@ const gearChip = (
   ctx: PageContext,
   s: Work,
   name: string | undefined,
-  icon = "camera",
+  icon: IconName = "camera",
 ): DetailChip => {
   const gear = name ? gearNamed(name) : undefined;
   return {
@@ -161,7 +162,7 @@ export const photoChips = (
 ): DetailChip[] => {
   const [taken] = photoDetails(record?.taken ? { taken: record.taken } : undefined);
   return shown([
-    { text: stPlace(s, false), icon: "pin" },
+    { text: stPlace(s, false), icon: "pin" as const },
     { text: taken ?? s.dates },
     gearChip(ctx, s, record?.camera),
     gearChip(ctx, s, record?.lens),
@@ -170,7 +171,7 @@ export const photoChips = (
     {
       text: record?.creator ?? "",
       href: record?.creator === OWNER ? ctx.href("about/") : undefined,
-      icon: "user",
+      icon: "user" as const,
     },
     { text: record?.credit ? fill("item.credit", { name: creditName(record.credit) }) : "" },
     { text: record?.license ?? "", href: ctx.href("colophon/#licenses") },
@@ -179,7 +180,7 @@ export const photoChips = (
         ? {
             text: tag.name,
             href: ctx.href(`studio/?tag=${to.value}#tag-${to.value}`),
-            icon: "search",
+            icon: "search" as const,
           }
         : { text: tag.name },
     ),
@@ -188,7 +189,7 @@ export const photoChips = (
 
 /** A post's chips: its section and its topic. */
 export const postChips = (p: Pick<Post, "section" | "sub">): DetailChip[] =>
-  shown([{ text: sectionName(p.section), icon: p.section }, { text: cap(p.sub) }]);
+  shown([{ text: sectionName(p.section), icon: iconName(p.section) }, { text: cap(p.sub) }]);
 
 /** A post's one line under its title: its date and reading time (the page adds where it first ran). */
 export const postLine = (p: Pick<Post, "date" | "read">): string =>
