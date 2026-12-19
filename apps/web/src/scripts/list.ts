@@ -14,7 +14,7 @@
 import { $, $$, closest, ownClick } from "./dom";
 import { initJumps } from "./jumps";
 import { uiText } from "./strings";
-import { fitTimeline, spanLabel, type Priority, type Row } from "../lib/timeline";
+import { fitTimeline, MIN_JUMPS, spanLabel, type Priority, type Row } from "../lib/timeline";
 
 /** One sort as the template writes it: its key on each item, its name in the address, its words. */
 export interface SortInfo {
@@ -29,9 +29,6 @@ export interface SortInfo {
 
 /** How long the address waits after the last key typed in the search box, in milliseconds. */
 const TYPING_PAUSE = 400;
-
-/** The fewest stops the jump row shows. */
-const MIN_JUMPS = 3;
 
 /** An item's place under one sort: its group and its rank within it. */
 export const keyOf = (el: HTMLElement, id: string): [group: number, rank: number] => {
