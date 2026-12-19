@@ -2,10 +2,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Reading files as the app does, with its own exiftool: a track, and originals with their sidecar.
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { readTracks } from "../../src/meta/fix.ts";
 import { Gazetteer } from "../../src/meta/places.ts";
+import { readTrack } from "../../src/meta/timeline.ts";
 import { ExifTool } from "../../src/shared/exiftool.ts";
 import { readFolder } from "../../src/sync/read.ts";
 import { FIXTURES, picture, raw, sidecar, scratch } from "../helpers/media.ts";
@@ -20,7 +21,8 @@ describe("reading files", { tags: ["sanity"] }, () => {
     raw(d, "IMG_0001.CR3", t);
     sidecar(d, "IMG_0001.xmp");
     await picture(d, "IMG_0001.jpg", t);
-    expect(readTracks([join(FIXTURES, "track.gpx")]).points.length).toBeGreaterThan(0);
+    const gpx = join(FIXTURES, "track.gpx");
+    expect(readTrack(readFileSync(gpx, "utf8"), gpx).points.length).toBeGreaterThan(0);
     const tool = new ExifTool("exiftool");
     try {
       const read = await readFolder({ tool, places: new Gazetteer(tool) }, [

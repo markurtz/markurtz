@@ -16,9 +16,8 @@
 
 import type { ExifTool } from "../../shared/exiftool.ts";
 import type { Job } from "../../shared/job.ts";
-import { planFix, readFiles } from "../../meta/engine.ts";
-import { fixOptions } from "../../meta/fix.ts";
-import type { Gazetteer } from "../../meta/places.ts";
+import { type FixKind, type FixOptions, planFix, readFiles } from "../../meta/engine.ts";
+import { type Gazetteer, NEAR_DEFAULT } from "../../meta/places.ts";
 import type { Facts, Read } from "../../meta/facts.ts";
 import type { Track } from "../../meta/timeline.ts";
 
@@ -97,12 +96,10 @@ export const fill = async (
   },
   job: Job = {},
 ): Promise<Filled> => {
-  const options = {
-    ...(await fixOptions(
-      { only: input.kind === "places" ? ["places"] : ["times", "places"] },
-      gazetteer,
-    )),
+  const options: FixOptions = {
+    only: new Set<FixKind>(input.kind === "places" ? ["places"] : ["times", "places"]),
     track: input.track,
+    near: NEAR_DEFAULT,
   };
   const files = [...new Set([...input.targets.flat(), ...input.context])].toSorted();
   const { reads } = await readFiles(tool, files, job);

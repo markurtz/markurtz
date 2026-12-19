@@ -2,17 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * What meta fix, sheet and apply share: reading a run's files (with their Lightroom sidecars),
- * working out the facts each unit of paired files should have, and writing them.
+ * What Fill in and the app's edits share: reading files (with their Lightroom sidecars), working
+ * out the facts each unit of paired files should have, and writing them.
  *
  * @module
  */
 
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { OWNER } from "@markurtz/media-contract/files";
 import { askAll, type ExifTool } from "../shared/exiftool.ts";
-import { InputError, type Job, stepper } from "../shared/job.ts";
+import { type Job, stepper } from "../shared/job.ts";
 import {
   type Fact,
   FACT_NAMES,
@@ -24,13 +23,11 @@ import {
   type Read,
   READ_TAGS,
   readRow,
-  type Release,
   type Row,
   same,
   setFact,
 } from "./facts.ts";
 import { fixable, kindOf, stemOf } from "./files.ts";
-import { formatFixes, formatProblem } from "./format.ts";
 import {
   fromNeighbors,
   fromNumbers,
@@ -44,86 +41,34 @@ import {
 } from "./places.ts";
 import { pairUp, type Unit } from "./pairs.ts";
 import type { Track, ZoneSpan } from "./timeline.ts";
-import { addTags, type TagSpec } from "./tags.ts";
 import {
   instant,
-  localAt,
   offsetAt,
   offsetIn,
   shiftLocal,
   shiftText,
   wallMs,
-  zoneFor,
   zoneMinutes,
   zoneOf,
 } from "./times.ts";
 import { writesFor } from "./write.ts";
 
-/** The kinds of fix a run can be limited to. */
-export const FIX_KINDS = ["times", "places", "tags", "words", "format"] as const;
+/** What a fill works out: times (and zones), places, or both. */
+export type FixKind = "times" | "places";
 
-/** One kind of fix. */
-export type FixKind = (typeof FIX_KINDS)[number];
-
-/** The facts each kind of fix may change. */
+/** The facts each kind of fill may change. */
 export const FACTS_OF: Readonly<Record<FixKind, readonly Fact[]>> = {
   times: ["taken", "zone"],
   places: ["lat", "lon", "town", "state", "country", "countryCode"],
-  tags: ["who", "what", "scene", "keywords", "rating", "label"],
-  words: ["title", "headline", "caption", "alt", "creator", "credit", "copyright", "release"],
-  format: [],
 };
 
-/** Two photos of the same moment: one from a camera, one from the phone, by their files. */
-export interface ClockPair {
-  readonly camera: string;
-  readonly phone: string;
-}
-
-/** How a run fills gaps. */
+/** How a fill fills gaps. */
 export interface FixOptions {
   readonly only: ReadonlySet<FixKind>;
   /** Where the phone was, from GPX files and the Timeline. */
   readonly track: Track;
-  readonly shiftMs?: number;
-  readonly zone?: string;
-  /** Pairs that set each camera's clock by the phone's. */
-  readonly pairs?: readonly ClockPair[];
-  /** Change a zone the place contradicts, keeping the instant (not only fill missing ones). */
-  readonly rezone?: boolean;
-  /** The town the run names, already found. */
-  readonly place?: {
-    readonly name: string;
-    readonly lat: number;
-    readonly lon: number;
-    readonly town?: string;
-    readonly state?: string;
-    readonly country?: string;
-    readonly countryCode?: string;
-  };
   readonly near: Near;
-  readonly tags: readonly TagSpec[];
-  readonly title?: string;
-  readonly headline?: string;
-  readonly caption?: string;
-  readonly alt?: string;
-  readonly creator?: string;
-  readonly credit?: string;
-  readonly copyright?: string;
-  readonly release?: Release;
 }
-
-/** The words a run can set on every file. */
-export const WORD_FACTS = [
-  "title",
-  "headline",
-  "caption",
-  "alt",
-  "creator",
-  "credit",
-  "copyright",
-  "release",
-] as const;
 
 /** One fact of one file that changes. */
 export interface Change {
@@ -155,12 +100,6 @@ export interface Gap {
   readonly facts: readonly string[];
 }
 
-/** A file and what is wrong with it. */
-export interface Problem {
-  readonly file: string;
-  readonly problem: string;
-}
-
 /** A unit and the facts its files should have. */
 export interface Planned {
   readonly unit: Unit;
@@ -178,7 +117,6 @@ export interface Plan {
   readonly changes: Change[];
   readonly guesses: Guess[];
   readonly gaps: Gap[];
-  readonly problems: Problem[];
   readonly unsure: string[];
   /** Facts the rounds couldn't settle. */
   readonly conflicts: Conflict[];
@@ -427,49 +365,36 @@ export class Settle {
 }
 
 /**
- * Runs rounds until one changes nothing, up to {@link MAX_ROUNDS}; then, with a fallback, up to
- * as many more with it until they settle again. Rounds still changing at the end of either are a
- * conflict.
+ * Runs rounds until one changes nothing, up to {@link MAX_ROUNDS}; rounds still changing then
+ * are a conflict.
  *
- * @param round Runs one round, with or without the fallback, and says whether it changed anything.
+ * @param round Runs one round and says whether it changed anything.
  * @returns How many rounds ran.
  */
 export const inRounds = async (
-  round: (n: number, fallback: boolean) => Promise<boolean>,
-  hasFallback: boolean,
+  round: (n: number) => Promise<boolean>,
   settle: Settle,
 ): Promise<number> => {
-  let n = 0;
-  /** Rounds until one changes nothing: whether they settled. */
-  const until = async (fallback: boolean): Promise<boolean> => {
-    for (let i = 0; i < MAX_ROUNDS; i += 1) {
-      n += 1;
-      // oxlint-disable-next-line no-await-in-loop -- each round works on the last one's facts
-      if (!(await round(n, fallback))) return true;
-    }
-    return false;
-  };
-  const settled = await until(false);
-  const fell = hasFallback ? await until(true) : true;
-  if (!settled || !fell)
-    settle.conflicts.push({
-      file: "",
-      fact: "rounds",
-      values: [`still changing after ${MAX_ROUNDS} rounds`],
-    });
-  return n;
+  for (let n = 1; n <= MAX_ROUNDS; n += 1)
+    // oxlint-disable-next-line no-await-in-loop -- each round works on the last one's facts
+    if (!(await round(n))) return n;
+  settle.conflicts.push({
+    file: "",
+    fact: "rounds",
+    values: [`still changing after ${MAX_ROUNDS} rounds`],
+  });
+  return MAX_ROUNDS;
 };
 
 /**
- * Works out what a run changes, guesses and can't fill, writing nothing.
+ * Works out what a fill changes, guesses and can't fill, writing nothing.
  *
- * What the run is told comes first: a shift, a zone, a clock pair, words and tags; and what a
- * track says of the clocks. Then the facts that depend on each other are filled in rounds until a
- * round changes nothing, up to {@link MAX_ROUNDS}: places from the track, places from the same
- * camera's neighbors by file number and then from the files nearest in time, zones from places
- * (and from the Timeline's offsets), and local times from zones. A town given for the run places
- * what nothing else could, and the rounds go on. A fact that would go back to a value it had is a
- * conflict: it stays as it is, and the run reports it.
+ * What a track says of the clocks comes first. Then the facts that depend on each other are
+ * filled in rounds until a round changes nothing, up to {@link MAX_ROUNDS}: places from the
+ * track, places from the same camera's neighbors by file number and then from the files nearest
+ * in time, zones from places (and from the Timeline's offsets) for files with none, and local
+ * times from zones. A fact that would go back to a value it had is a conflict: it stays as it is,
+ * and the run reports it.
  */
 export const planFix = async (
   reads: readonly Read[],
@@ -493,29 +418,11 @@ export const planFix = async (
   const set = (p: Planned, values: Partial<Record<RoundFact, string | number>>): boolean =>
     settle.set(p, lead(p), p.facts, values);
 
-  // What the run is told.
   if (times) {
-    const drift = clockDrift(planned, options.pairs ?? []);
+    // A film that kept only UTC gets its local time now, so the track fit below can move it.
     for (const p of timed) {
-      const ms = (options.shiftMs ?? 0) + (drift.get(cameraKey(p) ?? "") ?? 0);
-      if (ms && p.facts.taken) p.facts.taken = shiftLocal(p.facts.taken, ms);
-      if (drift.get(cameraKey(p) ?? "") && p.facts.taken)
-        guess(
-          p,
-          ["taken"],
-          `its camera's clock is ${shiftText(-(drift.get(cameraKey(p) ?? "") as number))} off, by the pair of photos given`,
-        );
-      if (!p.facts.zone && options.zone) {
-        const at = p.facts.taken ?? utcOf(p.unit);
-        const z = at ? zoneFor(options.zone, at) : undefined;
-        if (z) p.facts.zone = z;
-      }
-      // A video that kept only UTC gets its local time now, so the track fit below can move it.
       const utc = p.facts.taken ? undefined : utcOf(p.unit);
-      if (utc && p.facts.zone) {
-        const local = fromUtc(utc, p.facts.zone);
-        p.facts.taken = options.shiftMs === undefined ? local : shiftLocal(local, options.shiftMs);
-      }
+      if (utc && p.facts.zone) p.facts.taken = fromUtc(utc, p.facts.zone);
     }
     const unplaced = timed.filter((p) => p.facts.lat === undefined);
     if (track.length && unplaced.length) {
@@ -541,7 +448,7 @@ export const planFix = async (
           guess(p, ["zone"], `the track fits these photos' times at ${zone}`);
         }
       }
-      if (fit.shiftHours !== undefined && options.shiftMs === undefined) {
+      if (fit.shiftHours !== undefined) {
         const ms = fit.shiftHours * 3_600_000;
         for (const p of zoned) {
           p.facts.taken = shiftLocal(p.facts.taken as string, ms);
@@ -554,20 +461,12 @@ export const planFix = async (
       }
     }
   }
-  for (const p of planned) {
-    if (options.only.has("tags") && options.tags.length)
-      Object.assign(p.facts, addTags(p.facts, options.tags));
-    if (options.only.has("words"))
-      for (const k of WORD_FACTS)
-        if (options[k] !== undefined) Object.assign(p.facts, { [k]: options[k] });
-  }
-
   // Only a place a file knows itself, or the track gives it, is lent to neighbors: a guess lent
   // on would spread the same place ever further each round.
   const known = new Set(timed.filter((p) => p.facts.lat !== undefined));
 
-  /** Places from the track, then from file numbers, then from times; the town given last. */
-  const placeRound = (fallback: boolean): void => {
+  /** Places from the track, then from file numbers, then from times. */
+  const placeRound = (): void => {
     for (const p of timed.filter((u) => u.facts.lat === undefined)) {
       const at = momentOf(p);
       const point = at === undefined ? undefined : trackAt(track, at);
@@ -608,17 +507,9 @@ export const planFix = async (
       const lent = at === undefined ? undefined : fromNeighbors(at, placed, options.near);
       if (lent && set(p, { lat: lent.lat, lon: lent.lon })) guess(p, ["place"], lent.reason);
     }
-    const place = options.place;
-    if (fallback && place)
-      for (const p of timed.filter((u) => u.facts.lat === undefined)) {
-        set(p, { lat: place.lat, lon: place.lon });
-        for (const f of ["town", "state", "country", "countryCode"] as const)
-          if (!p.facts[f] && place[f]) p.facts[f] = place[f];
-        guess(p, ["place"], `the center of ${place.name}, the town given`);
-      }
   };
 
-  /** Zones from places and the Timeline; with `rezone`, a zone the place contradicts too. */
+  /** Zones from places, else from the Timeline. */
   const zoneRound = async (): Promise<void> => {
     await Promise.all(
       timed.map(async (p) => {
@@ -626,7 +517,7 @@ export const planFix = async (
         if (!at) return;
         let zone: string | undefined;
         let why = "";
-        if (p.facts.lat !== undefined && (!p.facts.zone || options.rezone)) {
+        if (p.facts.lat !== undefined && !p.facts.zone) {
           const town = await gazetteer.nearest({ lat: p.facts.lat, lon: p.facts.lon as number });
           // At the instant where it is known (a zone already, or a film's UTC time): a wall time
           // in the hour a fall-back repeats has two offsets.
@@ -643,40 +534,23 @@ export const planFix = async (
           zone = zoneFromTimeline(options.track, p.facts.taken);
           why = "the phone's time zone in the Timeline then";
         }
-        if (!zone || zone === p.facts.zone) return;
-        // A zone that was wrong moves the wall time with it: the instant stays.
-        const was = p.facts.zone;
-        const taken =
-          was && p.facts.taken
-            ? localAt(instant(p.facts.taken, was), zone, p.facts.taken.includes("."))
-            : p.facts.taken;
-        if (set(p, { zone, ...(taken ? { taken } : {}) }))
-          guess(p, was ? ["zone", "taken"] : ["zone"], why);
+        if (zone && set(p, { zone })) guess(p, ["zone"], why);
       }),
     );
     for (const p of timed) {
       const utc = utcOf(p.unit);
-      if (!p.facts.taken && utc && p.facts.zone) {
-        const local = fromUtc(utc, p.facts.zone);
-        set(p, {
-          taken: options.shiftMs === undefined ? local : shiftLocal(local, options.shiftMs),
-        });
-      }
+      if (!p.facts.taken && utc && p.facts.zone) set(p, { taken: fromUtc(utc, p.facts.zone) });
     }
   };
 
-  // The rounds, until one changes nothing; the town given joins only once nothing else moves.
-  const rounds = await inRounds(
-    async (n, fallback) => {
-      round = n;
-      settle.changed = false;
-      if (places) placeRound(fallback);
-      if (times) await zoneRound();
-      return settle.changed;
-    },
-    places && options.place !== undefined,
-    settle,
-  );
+  // The rounds, until one changes nothing.
+  const rounds = await inRounds(async (n) => {
+    round = n;
+    settle.changed = false;
+    if (places) placeRound();
+    if (times) await zoneRound();
+    return settle.changed;
+  }, settle);
   round = 0;
   const { conflicts } = settle;
 
@@ -713,33 +587,7 @@ export const planFix = async (
         }),
     );
 
-  return { ...finish(planned, unsure, scope, options.only.has("format")), conflicts, rounds };
-};
-
-/**
- * How far each camera's clock is off, from pairs of photos of the same moment: one from the
- * camera, one from the phone (whose clock is set by the network). Keyed by camera.
- */
-export const clockDrift = (
-  planned: readonly Planned[],
-  pairs: readonly ClockPair[],
-): Map<string, number> => {
-  const byFile = (file: string): Planned | undefined =>
-    planned.find((p) => p.unit.members.some((m) => m.info.file === file));
-  const out = new Map<string, number>();
-  for (const pair of pairs) {
-    const camera = byFile(pair.camera);
-    const phone = byFile(pair.phone);
-    const a = camera && momentOf(camera);
-    const b = phone && momentOf(phone);
-    const cam = camera && cameraKey(camera);
-    if (a === undefined || b === undefined || cam === undefined)
-      throw new InputError(
-        `${pair.camera} and ${pair.phone} need a time and zone each, and the first its camera, to set a clock by`,
-      );
-    out.set(cam, b - a);
-  }
-  return out;
+  return { ...finish(planned, unsure, scope), conflicts, rounds };
 };
 
 /** The facts a unit still lacks: a PDF its title; a picture or film its time, place and alt text. */
@@ -761,23 +609,14 @@ const gapsOf = (p: Planned): Gap | undefined => {
 };
 
 /** Turns planned facts into each file's changes and writes. */
-export const finish = (
-  planned: Planned[],
-  unsure: string[],
-  scope: ReadonlySet<Fact>,
-  format: boolean,
-): Plan => {
+export const finish = (planned: Planned[], unsure: string[], scope: ReadonlySet<Fact>): Plan => {
   const changes: Change[] = [];
   const writes: Plan["writes"][number][] = [];
-  const problems: Problem[] = [];
   const gaps: Gap[] = [];
   for (const p of planned) {
-    const exported = p.unit.members.some((m) => m.info.kind === "image");
     const gap = gapsOf(p);
     if (gap) gaps.push(gap);
     for (const m of p.unit.members) {
-      const problem = format ? formatProblem(m.info, exported) : undefined;
-      if (problem) problems.push({ file: m.info.file, problem });
       const changed = new Set<Fact>(
         [...(p.scope ?? scope)].filter(
           (f) =>
@@ -794,11 +633,8 @@ export const finish = (
           from: factText(m.facts, f),
           to: factText(p.facts, f),
         });
-      const fixes = format ? formatFixes(m.info, OWNER) : [];
-      for (const x of fixes)
-        changes.push({ file: m.info.file, field: x.field, from: x.from, to: x.to });
       const w = writesFor(m.info, p.facts, changed);
-      const args = [...w.file, ...fixes.map((x) => x.arg)];
+      const args = w.file;
       if (!args.length) continue;
       const side = m.info.sidecar;
       writes.push({
@@ -813,7 +649,6 @@ export const finish = (
     changes,
     guesses: planned.flatMap((p) => p.guesses),
     gaps,
-    problems,
     unsure,
     conflicts: [],
     rounds: 0,
@@ -831,19 +666,13 @@ export interface Failure {
 export const writePlan = async (
   tool: ExifTool,
   plan: Plan,
-  backup: boolean,
   job: Job = {},
 ): Promise<{ written: number; failed: Failure[] }> => {
   const step = stepper(job, plan.writes.length);
   let written = 0;
   const failed: Failure[] = [];
   const write = async (file: string, args: readonly string[]): Promise<boolean> => {
-    const { out, err } = await tool.run([
-      ...(backup ? [] : ["-overwrite_original"]),
-      "-m",
-      ...args,
-      file,
-    ]);
+    const { out, err } = await tool.run(["-overwrite_original", "-m", ...args, file]);
     const error = err.split("\n").find((l) => l.startsWith("Error"));
     if (error || !/\b1 image files updated/.test(out)) {
       failed.push({

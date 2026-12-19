@@ -297,7 +297,7 @@ export const planEdits = async (
   });
   const scope = new Set<Fact>();
   for (const p of planned) for (const f of p.scope ?? []) scope.add(f);
-  const plan = finish(planned, [], scope, false);
+  const plan = finish(planned, [], scope);
   const stamps = new Map<string, Stamp>();
   for (const r of reads)
     for (const f of [r.info.file, ...(r.info.sidecar ? [r.info.sidecar] : [])]) {
@@ -355,7 +355,7 @@ export const writeEdits = async (
   const dryRun = job.dryRun === true;
   const { written, failed } = dryRun
     ? { written: 0, failed: [] }
-    : await writePlan(tool, plan, false, job);
+    : await writePlan(tool, plan, job);
   const broke = new Set(failed.map((f) => f.file));
   const done = plan.writes.filter((w) => !broke.has(w.file));
   return {

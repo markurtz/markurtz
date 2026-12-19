@@ -23,7 +23,7 @@ import { setItem } from "../../../src/catalog/set.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
 import { type ItemPlan, planSync, sendSync } from "../../../src/sync/send.ts";
-import { checkRoute, type Route, type Routes } from "../../../src/sync/settings.ts";
+import { type Route, type Routes } from "../../../src/sync/settings.ts";
 import {
   fakePdftoppm,
   other,
@@ -438,11 +438,6 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     // A folder attached to nothing goes to the item that has its files, skipping nothing.
     expect(only(await planSync([d])).counts).toEqual({ new: 3 });
-    expect(checkRoute({ item: ANT })).toEqual({ item: ANT, skip: [] });
-    expect(() => checkRoute({ item: "nowhere", extra: 1 })).toThrow(
-      /item: not an item's page path; : Unrecognized key/,
-    );
-    expect(() => checkRoute({ item: ANT, select: "lots" })).toThrow(InputError);
   });
 
   test("refuses what it can't send", async () => {
