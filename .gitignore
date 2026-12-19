@@ -346,3 +346,4 @@ tools/media/.local/
 .wrangler/
 # A client gallery's description, kept beside its photos and never committed.
 gallery.yaml
+gallery.yml
