@@ -174,7 +174,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 700ms var(--ease-out);
+  transition: transform var(--duration-zoom) var(--ease-out);
 }
 .row:hover .row-aside img:not(:where(.pic > img)),
 .row:hover .row-aside span:where(.pic),
@@ -339,7 +339,7 @@
   height: 100%;
   object-fit: cover;
   transition:
-    transform 600ms var(--ease-out),
+    transform var(--duration-zoom) var(--ease-out),
     opacity var(--duration-base);
 }
 .video:hover img:not(:where(.pic > img)),
@@ -475,7 +475,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 700ms var(--ease-out);
+  transition: transform var(--duration-zoom) var(--ease-out);
 }
 .gc:hover .gc-main > img:not(:where(.pic > img)),
 .gc:hover .gc-main > span:where(.pic),
@@ -623,7 +623,7 @@
   position: absolute;
   inset: 0;
   opacity: 0;
-  transition: opacity 200ms;
+  transition: opacity var(--duration-base);
 }
 .vlead.is-playing > video {
   opacity: 1;

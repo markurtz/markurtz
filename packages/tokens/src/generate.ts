@@ -171,7 +171,9 @@ ${[...dark, ...darkExtra].map((l) => `    ${l}`).join("\n")}
 ${[...dark, ...darkExtra].map((l) => `  ${l}`).join("\n")}
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --duration-fast: 0ms; --duration-base: 0ms; --duration-slow: 0ms; }
+  :root { ${entries(tokens["duration"])
+    .map(([k]) => `--duration-${k}: 0ms;`)
+    .join(" ")} }
 }
 `;
 };
