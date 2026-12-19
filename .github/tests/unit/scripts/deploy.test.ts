@@ -59,6 +59,11 @@ const workspace = () => {
   return { cwd, tmp };
 };
 
+/** A rename that fails with this error code. */
+const failing = (code: string) => (): never => {
+  throw Object.assign(new Error(code), { code });
+};
+
 describe("newestRelease", { tags: ["sanity"] }, () => {
   test("the first tag that isn't a prerelease", () => {
     expect(newestRelease("v2.0.0-rc.1\nv1.2.0\nv1.1.0\n")).toBe("v1.2.0");
@@ -299,20 +304,16 @@ describe("moveFolder", { tags: ["sanity"] }, () => {
 
   test("copies across file systems, where a rename can't", () => {
     const dir = tempDir({ "from/a/index.html": "new" });
-    const crossDevice = () => {
-      throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
-    };
-    moveFolder(join(dir, "from"), join(dir, "deep/to"), crossDevice);
+    moveFolder(join(dir, "from"), join(dir, "deep/to"), failing("EXDEV"));
     expect(readIn(dir, "deep/to/a/index.html")).toBe("new");
     expect(existsSync(join(dir, "from"))).toBe(false);
   });
 
   test("any other failure stops the deploy", () => {
     const dir = tempDir({ "from/index.html": "new" });
-    const denied = () => {
-      throw Object.assign(new Error("EACCES"), { code: "EACCES" });
-    };
-    expect(() => moveFolder(join(dir, "from"), join(dir, "to"), denied)).toThrow("EACCES");
+    expect(() => moveFolder(join(dir, "from"), join(dir, "to"), failing("EACCES"))).toThrow(
+      "EACCES",
+    );
   });
 });
 
