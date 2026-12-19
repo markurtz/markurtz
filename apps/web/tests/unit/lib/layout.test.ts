@@ -15,7 +15,7 @@ const layoutWith = async (vars: Record<string, string | undefined>): Promise<Lay
   withEnv({
     PUBLIC_MEDIA_BASE: undefined,
     PUBLIC_CF_ANALYTICS_TOKEN: undefined,
-    WEB_BASE_PATH: undefined,
+    WEB_PREVIEW: undefined,
     ...vars,
   });
   vi.resetModules();

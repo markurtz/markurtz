@@ -41,13 +41,10 @@ export const MEDIA_BASE: string = folder(env("PUBLIC_MEDIA_BASE") || siteConfig.
 const ANALYTICS_TOKEN_FORMAT = /^[0-9a-f]{32}$/;
 
 /**
- * Whether this build is a preview in a folder of the live site: main's at /dev/, or a pull
- * request's at /pr-<n>/, or a preview on a host of its own (WEB_PREVIEW=1, as dev.markurtz.com
- * is built). Its pages carry noindex and its sitemap is empty, so search engines keep
- * to the release at the root.
+ * Whether this build is a preview (WEB_PREVIEW=1, as dev.markurtz.com is built). Its pages carry
+ * noindex and its sitemap is empty, so search engines keep to the release.
  */
-export const PREVIEW_BUILD: boolean =
-  (process.env["WEB_BASE_PATH"] || "/") !== "/" || process.env["WEB_PREVIEW"] === "1";
+export const PREVIEW_BUILD: boolean = process.env["WEB_PREVIEW"] === "1";
 
 /**
  * Whether this is Astro's dev server (`mise run serve`). Vite serves styles there as inline style
@@ -56,7 +53,7 @@ export const PREVIEW_BUILD: boolean =
  */
 export const DEV_SERVER: boolean = (import.meta.env as { MODE?: string }).MODE === "development";
 
-/** Whether this is a production build of the site root (not the dev server, /dev/ or a PR). */
+/** Whether this is a production build of the release (not the dev server or a preview). */
 const productionRoot = (): boolean =>
   !PREVIEW_BUILD && Boolean((import.meta.env as { PROD?: boolean }).PROD);
 
@@ -71,8 +68,7 @@ export const DEPLOY_BUILD: boolean = productionRoot() && env("FETCH_METRICS") ==
 /**
  * The Cloudflare Web Analytics token for page counts, or empty. The beacon loads only in
  * the production build: a token is set (the deploy passes the CF_ANALYTICS_TOKEN repository
- * variable), the build is for the site root rather than /dev/ or a pull request's folder, and it
- * isn't the dev server.
+ * variable), the build is the release's rather than a preview, and it isn't the dev server.
  */
 export const ANALYTICS_TOKEN: string = (() => {
   const token = env("PUBLIC_CF_ANALYTICS_TOKEN") ?? "";

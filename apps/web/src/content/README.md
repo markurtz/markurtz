@@ -294,7 +294,7 @@ Each album, project, recipe, talk, paper or hosted post with photos, films or fi
 
 ## Walkthroughs
 
-Each change goes live with the next release: a merge to `main` shows it at `/dev/` first (DEVELOPING.md, How publishing works).
+Each change goes live with the next release: a merge to `main` shows it at `dev.markurtz.com` first (DEVELOPING.md, How publishing works).
 
 ### Write a hosted post
 
