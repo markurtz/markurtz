@@ -174,6 +174,38 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.change(box("Add to Keywords"), { target: { value: "ice" } });
     fireEvent.keyDown(box("Add to Keywords"), { key: "Enter" });
     expect(store.get().changes).toHaveLength(3);
+    // Another key leaves the box as typed; a group's name in front is its own.
+    fireEvent.change(box("Add to Keywords"), { target: { value: "keywords|snow" } });
+    fireEvent.keyDown(box("Add to Keywords"), { key: "a" });
+    expect(store.get().changes).toHaveLength(3);
+    fireEvent.keyDown(box("Add to Keywords"), { key: "Enter" });
+    expect(store.get().changes.at(-1)?.title).toBe("Keywords: add snow for a.jpg");
+    const words = panel().querySelector(".field.tags") as HTMLElement;
+    fireEvent.click(within(words).getByRole("button", { name: "Changed" }));
+    const from = within(words).getByRole("region", { name: "Where Keywords came from" });
+    fireEvent.click(within(from).getByRole("button", { name: "Close" }));
+    expect(within(words).queryByRole("region")).toBeNull();
+    // With another picture picked, a tag only some have adds to all, and comes off.
+    fireEvent.click(tile("b.jpg"), { metaKey: true });
+    fireEvent.click(within(words).getByRole("button", { name: "Add snow to all" }));
+    expect(store.get().changes.at(-1)?.title).toBe("Keywords: add snow for b.jpg");
+    fireEvent.click(within(words).getByRole("button", { name: "Take snow off" }));
+    // An add made for both, taken off one, stays for the other.
+    fireEvent.change(box("Add to Keywords"), { target: { value: "hail" } });
+    fireEvent.keyDown(box("Add to Keywords"), { key: "Enter" });
+    fireEvent.click(tile("b.jpg"));
+    fireEvent.click(within(words).getByRole("button", { name: "Take hail off" }));
+    expect(store.get().changes.at(-1)).toMatchObject({
+      title: "Keywords: add hail for a.jpg",
+      targets: [expect.anything()],
+    });
+    // Each add just made comes out again.
+    expect(
+      store
+        .get()
+        .changes.filter((c) => c.title.includes("snow"))
+        .map((c) => c.title),
+    ).toEqual([]);
   });
 
   test("Lightroom's faces add as Who, by the path the library uses", async () => {

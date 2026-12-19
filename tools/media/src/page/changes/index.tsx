@@ -200,8 +200,31 @@ export const useCollect = () => {
       tell({ text: `${namedOf(pictures)}: ${problem}.`, tone: "problem" });
       return;
     }
-    if (pictures.length && pictures.every((p) => done(change, p))) store.dropChange(change.id);
-    else store.addChange(change.album === undefined && album ? { ...change, album } : change);
+    if (pictures.length && pictures.every((p) => done(change, p))) {
+      store.dropChange(change.id);
+      // Taking a tag off pictures it was just added to takes them out of those adds too.
+      for (const c of store.get().changes) {
+        const undoes =
+          !Object.keys(c.set).length &&
+          c.add.length + c.remove.length === 1 &&
+          (change.remove.includes(c.add[0] as string) ||
+            change.add.includes(c.remove[0] as string));
+        if (!undoes) continue;
+        const left = c.targets.filter((t) => !pictures.some((p) => refersTo(t.ref, p)));
+        if (!left.length) store.dropChange(c.id);
+        else if (left.length < c.targets.length)
+          store.replaceChange({
+            ...c,
+            title: c.title.replace(
+              / for [^]*$/,
+              ` for ${namedOf(
+                (media.data?.pictures ?? []).filter((p) => left.some((t) => refersTo(t.ref, p))),
+              )}`,
+            ),
+            targets: left,
+          });
+      }
+    } else store.addChange(change.album === undefined && album ? { ...change, album } : change);
   };
 };
 

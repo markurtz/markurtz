@@ -236,6 +236,10 @@ describe("the place tools", { tags: ["smoke"] }, () => {
         more: "p.jpg: its files disagree, so it is left alone.",
       }),
     );
+    // Asked again, the same suggestion stands as it was.
+    fireEvent.click(screen.getByRole("button", { name: "Fill places" }));
+    await waitFor(() => expect(told).toHaveLength(2));
+    expect(store.get().changes).toHaveLength(1);
   });
 
   test("Fill in works out places and times for the whole album", async () => {
