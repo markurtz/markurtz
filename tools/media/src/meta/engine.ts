@@ -419,6 +419,12 @@ export const planFix = async (
     settle.set(p, lead(p), p.facts, values);
 
   if (times) {
+    // A film that kept UTC and a zone but no local time gets it now, so the track fit below can
+    // move it with the camera's other files.
+    for (const p of timed) {
+      const utc = p.facts.taken ? undefined : utcOf(p.unit);
+      if (utc && p.facts.zone) p.facts.taken = fromUtc(utc, p.facts.zone);
+    }
     const unplaced = timed.filter((p) => p.facts.lat === undefined);
     if (track.length && unplaced.length) {
       const mid = track[Math.floor(track.length / 2)] as TrackPoint;

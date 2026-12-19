@@ -195,6 +195,23 @@ describe("engine", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("a film that kept UTC and a zone moves with its camera's clock", async () => {
+    const d = scratch();
+    const zoned = { "ExifIFD:OffsetTimeOriginal": "-03:00" };
+    const files = [
+      await picture(d, "a.jpg", { ...time("2024:12:24 12:05:00"), ...zoned }),
+      await picture(d, "b.jpg", { ...time("2024:12:24 12:35:00"), ...zoned }),
+      video(d, "v.mov", { "QuickTime:CreateDate": "2024:12:24 15:20:00" }),
+    ];
+    const { reads } = await readFiles(tool, files);
+    // Its zone, as a film's own offset tag gives it, with no local time of its own.
+    const film = reads.find((r) => r.info.file.endsWith("v.mov")) as (typeof reads)[number];
+    (film.facts as { zone?: string }).zone = "-03:00";
+    const plan = await planFix(reads, options({ track: TRACK }), gazetteer);
+    expect(changesOf(plan, "v.mov").taken).toBe("2024-12-24 10:20:00");
+    expect(changesOf(plan, "a.jpg").taken).toBe("2024-12-24 10:05:00");
+  });
+
   test("neighbors in time lend their place, and a zone comes from the place", async () => {
     const d = scratch();
     const placed = {
