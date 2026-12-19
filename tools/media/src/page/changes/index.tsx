@@ -39,6 +39,7 @@ import {
   isReady,
   kindOf,
   namedOf,
+  tagTitle,
   type Origin,
   problemOf,
   prune,
@@ -215,11 +216,10 @@ export const useCollect = () => {
         else if (left.length < c.targets.length)
           store.replaceChange({
             ...c,
-            title: c.title.replace(
-              / for [^]*$/,
-              ` for ${namedOf(
-                (media.data?.pictures ?? []).filter((p) => left.some((t) => refersTo(t.ref, p))),
-              )}`,
+            title: tagTitle(
+              (c.add[0] ?? c.remove[0]) as string,
+              c.add.length ? "add" : "remove",
+              (media.data?.pictures ?? []).filter((p) => left.some((t) => refersTo(t.ref, p))),
             ),
             targets: left,
           });

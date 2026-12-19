@@ -278,6 +278,16 @@ export const setChange = (
   };
 };
 
+/** The title of a change that adds a tag to some pictures, or takes it off. */
+export const tagTitle = (
+  tag: string,
+  how: "add" | "remove",
+  pictures: readonly Picture[],
+): string => {
+  const [group, path] = splitTag(tag);
+  return `${factName(group)}: ${how === "add" ? "add" : "take off"} ${path.replaceAll("|", " › ")} for ${namedOf(pictures)}`;
+};
+
 /**
  * The change that adds a tag to some pictures, or takes it off, or none when none would change.
  * The opposite of an earlier change of the same tag on the same pictures replaces it.
@@ -299,7 +309,7 @@ export const tagChange = (
   if (!changing.length) return undefined;
   return {
     id: `tag|${tag}|${keyOf(changing)}`,
-    title: `${factName(group)}: ${how === "add" ? "add" : "take off"} ${path.replaceAll("|", " › ")} for ${namedOf(changing)}`,
+    title: tagTitle(tag, how, changing),
     set: {},
     add: how === "add" ? [tag] : [],
     remove: how === "remove" ? [tag] : [],
