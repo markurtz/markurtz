@@ -255,7 +255,8 @@ describe("after a write", { tags: ["smoke"] }, () => {
     const left = prune(
       {
         changes: [edit, waiting, accepted, checked, elsewhere],
-        verdicts: { [accepted.id]: "accepted", [checked.id]: "checked" },
+        // A verdict for a change no longer collected goes with it.
+        verdicts: { [accepted.id]: "accepted", [checked.id]: "checked", gone: "accepted" },
         kept,
       },
       [written, unmarked as Picture],

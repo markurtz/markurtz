@@ -367,8 +367,10 @@ export const prune = (collected: Collected, pictures: readonly Picture[]): Prune
     });
     if (left.length === c.targets.length) changes.push(c);
     else if (left.length) changes.push({ ...c, targets: left });
-    else delete verdicts[c.id];
   }
+  // A verdict for a change no longer collected goes too: a new change of that id waits for its own.
+  const ids = new Set(changes.map((c) => c.id));
+  for (const id of Object.keys(verdicts)) if (!ids.has(id)) delete verdicts[id];
   return { changes, kept: lastPerFact(kept), verdicts };
 };
 

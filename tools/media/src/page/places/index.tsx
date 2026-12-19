@@ -13,6 +13,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { answer, api, type Picture } from "../api.ts";
+import { useForgetVerdicts } from "../changes/index.tsx";
 import { Drawer } from "../shared/Overlays.tsx";
 import { useShell } from "../shell/context.ts";
 import { useMedia, usePicked, writableFiles } from "../store/media.ts";
@@ -126,6 +127,7 @@ export const useFill = (): [
 ] => {
   const media = useMedia();
   const [collected, store] = useStore((s) => s.changes);
+  const forget = useForgetVerdicts();
   const { tell } = useShell();
   const [busy, setBusy] = useState(false);
   const run = async (kind: "places" | "all", pictures: readonly Picture[]): Promise<void> => {
@@ -151,16 +153,31 @@ export const useFill = (): [
         }),
       );
       const changes = suggestionChanges(kind, targets, filled.suggestions);
+      // A suggestion that now says something else waits for its own verdict, not the last one's.
+      const before = new Map(store.get().changes.map((c) => [c.id, c]));
+      const fresh = changes.filter(
+        (c) => JSON.stringify(before.get(c.id)?.set) !== JSON.stringify(c.set),
+      );
       for (const c of changes) store.addChange(c);
+      forget(fresh.map((c) => c.id));
       const n = changes.length;
       const left = filled.gaps.length;
+      const torn = filled.conflicts.length;
+      const more = [
+        ...(left
+          ? [
+              `${left} ${left === 1 ? "picture is" : "pictures are"} still missing a ${kind === "places" ? "place" : "place or time"}.`,
+            ]
+          : []),
+        ...(torn
+          ? [
+              `${namedPictures(filled.conflicts.flatMap((i) => targets[i] ?? []))}: ${torn === 1 ? "its files disagree, so it is" : "their files disagree, so they are"} left alone.`,
+            ]
+          : []),
+      ];
       tell({
         text: `${kind === "places" ? "Fill places" : "Fill in"}: ${n} ${n === 1 ? "suggestion" : "suggestions"} in Changes.`,
-        ...(left
-          ? {
-              more: `${left} ${left === 1 ? "picture is" : "pictures are"} still missing a ${kind === "places" ? "place" : "place or time"}.`,
-            }
-          : {}),
+        ...(more.length ? { more: more.join(" ") } : {}),
       });
     } catch (error) {
       tell({ text: (error as Error).message, tone: "problem" });

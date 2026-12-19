@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { createElement } from "react";
 import { describe, expect, test } from "vitest";
 import type { AlbumMedia, Change } from "../../../../src/page/api.ts";
-import { ChangesList } from "../../../../src/page/changes/index.tsx";
+import { ChangesList, useForgetVerdicts } from "../../../../src/page/changes/index.tsx";
 import { setChange } from "../../../../src/page/changes/model.ts";
 import { lent, openKept, server, withChanges, useSettledSaves } from "../../../helpers/changes.ts";
 import {
@@ -317,6 +317,27 @@ describe("two windows and a broken file", { tags: ["smoke"] }, () => {
       expect(server.kept.changes.map((c) => c.id).toSorted()).toEqual(["new", "stays"]),
     );
     expect(store.get().changes.map((c) => c.id)).toEqual(["stays", "new"]);
+  });
+
+  test("a suggestion that now says something else lets its verdict go", async () => {
+    withChanges({
+      changes: [change("fill:a"), change("fill:b")],
+      verdicts: { "fill:a": "accepted", "fill:b": "checked" },
+    });
+    let forget: (ids: readonly string[]) => void = () => undefined;
+    const Forget = () => {
+      forget = useForgetVerdicts();
+      return null;
+    };
+    await openKept(testStore(ANT), createElement(Forget));
+    await waitFor(() => expect(server.stamp).toBeGreaterThan(0));
+    const stamp = server.stamp;
+    // None of these has a verdict: nothing is saved.
+    act(() => forget(["fill:c"]));
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(server.stamp).toBe(stamp);
+    act(() => forget(["fill:a"]));
+    await waitFor(() => expect(server.kept.verdicts).toEqual({ "fill:b": "checked" }));
   });
 
   test("says when the kept changes can't be read", async () => {

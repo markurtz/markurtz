@@ -41,13 +41,13 @@ const openMap = async (): Promise<Store> => {
 /** The map: the last one made. */
 const map = () => seen.maps.at(-1) as NonNullable<(typeof seen.maps)[number]>;
 
-/** The pins the map was given last. */
 /** A click on the map at a spot. */
 const click = (lat: number, lng: number) =>
   act(() =>
     map().fire("click", { point: { x: 10, y: 20 }, lngLat: { lat, lng }, originalEvent: {} }),
   );
 
+/** The pins the map was given last. */
 const pinIds = (): string[] =>
   (
     (map().sources["pins"] as { data: unknown }).data as {
@@ -138,6 +138,27 @@ describe("the map view", { tags: ["smoke"] }, () => {
     expect(pinIds()).toEqual([a?.id, phone?.id]);
   });
 
+  test("an offer goes when the map moves, or other pictures are picked, and stays gone", async () => {
+    const store = await openMap();
+    act(() => store.select([b?.id as string]));
+    click(-54.9, -68.1);
+    expect(screen.getByRole("dialog", { name: "Put here?" })).toBeTruthy();
+    act(() => map().fire("movestart"));
+    expect(screen.queryByRole("dialog", { name: "Put here?" })).toBeNull();
+    click(-54.9, -68.1);
+    act(() => store.clear());
+    act(() => store.select([b?.id as string]));
+    expect(screen.queryByRole("dialog", { name: "Put here?" })).toBeNull();
+  });
+
+  test("with no network, says the street detail can't load", async () => {
+    await openMap();
+    act(() => map().fire("error", { sourceId: "countries", error: new Error("other") }));
+    expect(screen.queryByText(/Street detail can't load/)).toBeNull();
+    act(() => map().fire("error", { error: new Error("fonts/Noto Sans/0-255.pbf: failed") }));
+    expect(screen.getByText(/Street detail can't load/)).toBeTruthy();
+  });
+
   test("a failed look-up says why", async () => {
     win.routes["GET /places/near"] = () => [500, { error: "exiftool is gone" }];
     const store = await openMap();
@@ -216,8 +237,10 @@ describe("the map view", { tags: ["smoke"] }, () => {
     act(() => store.select([b?.id as string]));
     fireEvent.mouseDown(box, { clientX: 112, clientY: 145, shiftKey: true });
     fireEvent.mouseMove(box, { clientX: 111, clientY: 144 });
-    fireEvent.mouseUp(box, { metaKey: true });
+    // Let go past the map, the box ends all the same.
+    fireEvent.mouseUp(globalThis.window, { metaKey: true });
     expect(store.get().selected).toEqual(new Set([b?.id, a?.id, phone?.id]));
+    expect(document.querySelector(".map-drawn")).toBeNull();
   });
 
   test("a picture dragged from the strip goes where it's dropped, with the picked", async () => {

@@ -214,6 +214,30 @@ describe("the place tools", { tags: ["smoke"] }, () => {
     });
   });
 
+  test("Fill names pictures whose files disagree", async () => {
+    routes["POST /places/fill"] = () => [
+      200,
+      {
+        suggestions: [{ target: 0, set: { lat: "-54.8", lon: "-68.3" }, was: {}, reasons: [] }],
+        gaps: [],
+        conflicts: [1],
+        rounds: 1,
+      },
+    ];
+    const store = testStore(ANT);
+    showPart(
+      store,
+      createElement(PlaceTools, { pictures: [unplaced as Picture, phone as Picture] }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Fill places" }));
+    await waitFor(() =>
+      expect(told.at(-1)).toEqual({
+        text: "Fill places: 1 suggestion in Changes.",
+        more: "p.jpg: its files disagree, so it is left alone.",
+      }),
+    );
+  });
+
   test("Fill in works out places and times for the whole album", async () => {
     routes["POST /places/fill"] = () => [
       200,

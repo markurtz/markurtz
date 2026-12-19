@@ -166,7 +166,8 @@ export const ChangesKeeper = () => {
     const same =
       left.changes.length === now.changes.length &&
       left.changes.every((c, i) => c === now.changes[i]) &&
-      JSON.stringify(left.kept) === JSON.stringify(now.kept);
+      JSON.stringify(left.kept) === JSON.stringify(now.kept) &&
+      JSON.stringify(left.verdicts) === JSON.stringify(now.verdicts);
     if (same) return;
     for (const c of now.changes) {
       const after = left.changes.find((x) => x.id === c.id);
@@ -225,6 +226,21 @@ export const useDropChange = () => {
           tone: "problem",
         }),
     );
+  };
+};
+
+/**
+ * Lets the verdicts on some changes go, so each waits for a new one: for a suggestion that now
+ * says something else. It reads the kept verdicts when called, without watching them.
+ */
+export const useForgetVerdicts = () => {
+  const queries = useQueryClient();
+  const save = useSave();
+  return (ids: readonly string[]): void => {
+    const verdicts = { ...queries.getQueryData<Stamped>(["changes"])?.verdicts };
+    const had = ids.filter((id) => verdicts[id] !== undefined);
+    for (const id of had) delete verdicts[id];
+    if (had.length) save({ verdicts });
   };
 };
 

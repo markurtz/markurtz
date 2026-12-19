@@ -80,8 +80,19 @@ export const MapView = () => {
   const [loaded, setLoaded] = useState(false);
   const [countries, setCountries] = useState<Countries>();
   const [drawing, setDrawing] = useState<Box>();
-  /** A click on the map with pictures picked: where, waiting for a yes before they go there. */
-  const [offer, setOffer] = useState<{ lat: number; lon: number; x: number; y: number }>();
+  /**
+   * A click on the map with pictures picked: where, waiting for a yes before they go there. It
+   * holds for the pictures picked then: picking others, or none, lets it go.
+   */
+  const [offer, setOffer] = useState<{
+    lat: number;
+    lon: number;
+    x: number;
+    y: number;
+    for: ReadonlySet<string>;
+  }>();
+  /** Why street detail can't load, such as no network: the map shows the outlines alone. */
+  const [offline, setOffline] = useState<string>();
   const laid = useMemo(() => layOver(shown, changes), [shown, changes]);
   const pins = useMemo(() => pinsOf(laid), [laid]);
   const unplaced = laid.filter((p) => p.lat === undefined && p.picture.where !== "cloud");
@@ -97,7 +108,16 @@ export const MapView = () => {
   };
 
   // What the map's handlers read: the latest values, not those of its first render.
-  const latest = useEffectEvent(() => ({ pins, picked, shown, store, placeHere, setOffer }));
+  const latest = useEffectEvent(() => ({
+    pins,
+    picked,
+    shown,
+    store,
+    placeHere,
+    setOffer,
+    selected,
+    setOffline,
+  }));
 
   useEffect(() => {
     let live = true;
@@ -193,13 +213,21 @@ export const MapView = () => {
     );
     m.on("click", (e: MapMouseEvent) => {
       const hit = m.queryRenderedFeatures(e.point, { layers: ["clusters", "points"] });
-      const { picked: chosen } = latest();
+      const { picked: chosen, selected: now } = latest();
       // A stray click must not move a whole selection: it offers the spot, and waits for a yes.
       latest().setOffer(
         !hit.length && chosen.length && !e.originalEvent.shiftKey
-          ? { lat: e.lngLat.lat, lon: e.lngLat.lng, x: e.point.x, y: e.point.y }
+          ? { lat: e.lngLat.lat, lon: e.lngLat.lng, x: e.point.x, y: e.point.y, for: now }
           : undefined,
       );
+    });
+    // The offer sits where the click was on the screen: once the map moves, it goes.
+    m.on("movestart", () => latest().setOffer(undefined));
+    // With no network the street tiles and names don't come: the outlines and pins still show.
+    m.on("error", (e) => {
+      const { sourceId, error } = e as { sourceId?: string; error?: { message?: string } };
+      const message = error?.message ?? "no answer";
+      if (sourceId === "streets" || /fonts|glyph|pbf/i.test(message)) latest().setOffline(message);
     });
     // Whatever was tied to this map goes with it: one made again (React does so in development,
     // and when a hidden view comes back) loads, takes the pins and fits the view afresh.
@@ -224,15 +252,17 @@ export const MapView = () => {
   useEffect(() => {
     const m = map.current as MapLibre;
     if (!loaded) return;
+    // Past the most marks, the rest join the count pins rather than go unseen.
+    const own = pins.filter((p) => p.state !== "file" || selected.has(p.id)).slice(0, MOST_MARKS);
+    const marked = new Set(own.map((p) => p.id));
     (m.getSource("pins") as GeoJSONSource).setData(
       pinData(
-        pins.filter((p) => p.state === "file"),
+        pins.filter((p) => p.state === "file" || !marked.has(p.id)),
         selected,
       ) as never,
     );
     for (const old of marks.current) old.remove();
     marks.current = [];
-    const own = pins.filter((p) => p.state !== "file" || selected.has(p.id)).slice(0, MOST_MARKS);
     for (const pin of own) {
       const chosen = selected.has(pin.id);
       const marker = new Marker({
@@ -275,7 +305,10 @@ export const MapView = () => {
   const boxMove = (e: MouseEvent): void => {
     if (!drawing) return;
     const r = (area.current as HTMLDivElement).getBoundingClientRect();
-    setDrawing({ ...drawing, x1: e.clientX - r.left, y1: e.clientY - r.top });
+    // Past the map's edge the box stops at it.
+    const x1 = Math.min(Math.max(e.clientX - r.left, 0), r.width);
+    const y1 = Math.min(Math.max(e.clientY - r.top, 0), r.height);
+    setDrawing({ ...drawing, x1, y1 });
   };
   const boxUp = (e: MouseEvent): void => {
     if (!drawing) return;
@@ -308,15 +341,20 @@ export const MapView = () => {
     const el = area.current as HTMLDivElement;
     const on: [string, (e: never) => void, boolean][] = [
       ["mousedown", (e: MouseEvent) => handlers().boxDown(e), true],
-      ["mousemove", (e: MouseEvent) => handlers().boxMove(e), false],
-      ["mouseup", (e: MouseEvent) => handlers().boxUp(e), false],
       ["dragover", (e: DragEvent) => handlers().over(e), false],
       ["drop", (e: DragEvent) => handlers().drop(e), false],
     ];
+    // A box is drawn and let go of anywhere in the window, so one let go past the map ends too.
+    const outside: [string, (e: never) => void][] = [
+      ["mousemove", (e: MouseEvent) => handlers().boxMove(e)],
+      ["mouseup", (e: MouseEvent) => handlers().boxUp(e)],
+    ];
     for (const [type, run, capture] of on) el.addEventListener(type, run as EventListener, capture);
+    for (const [type, run] of outside) globalThis.addEventListener(type, run as EventListener);
     return () => {
       for (const [type, run, capture] of on)
         el.removeEventListener(type, run as EventListener, capture);
+      for (const [type, run] of outside) globalThis.removeEventListener(type, run as EventListener);
     };
   }, []);
 
@@ -330,10 +368,15 @@ export const MapView = () => {
             ? `Click the map, or drag a picked pin, to put ${namedPictures(picked)} somewhere.`
             : "Pick pins to place them; Shift and drag to pick a box."}
         </p>
+        {offline !== undefined && (
+          <p className="muted" title={offline}>
+            Street detail can&apos;t load (no network?): the map shows countries and pins only.
+          </p>
+        )}
       </div>
       <div ref={area} className="map-box">
         <section ref={box} className="map" aria-label="Map" />
-        {offer && picked.length > 0 && (
+        {offer?.for === selected && picked.length > 0 && (
           <dialog
             open
             className="map-offer"
