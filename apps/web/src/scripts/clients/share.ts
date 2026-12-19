@@ -9,7 +9,7 @@
  */
 
 import { anyOn, shown } from "./filter";
-import { countLinks, failure, noteMade, type MadeLink } from "./links";
+import { failure, noteMade, recountLinks, type MadeLink } from "./links";
 import { LONG_TOAST_MS, type Portal } from "./page";
 import { ask, photoUrl, type Session } from "./session";
 
@@ -71,7 +71,7 @@ const makeShare = async (
   }
   if (await copying) p.toast(made.download ? p.t("copiedDownload") : p.t("copiedView"));
   else p.toast(p.t("copyFailed", { url: made.url }), LONG_TOAST_MS);
-  void countLinks(p, s);
+  recountLinks(p, s);
 };
 
 /** Wires the share sheet, on a page that has one. */

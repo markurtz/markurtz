@@ -76,6 +76,8 @@ strings:
   ledeRetry: Check your connection, then try again. Your link is still good.
   retry: Try again
   tooMany: That's a lot of links at once. Try again in an hour.
+  tooFast: That's a lot at once. Try again in a minute.
+  tooManyToday: That's a lot of links for one day. Try again tomorrow.
   stored: Saved on this browser. Forget it from Studio.
   headingLinks: Links you've made
   ledeLinks: Anyone with one of these links can see what it covers. Delete one and it stops working within a minute. The others keep working.

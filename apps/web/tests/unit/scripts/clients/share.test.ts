@@ -109,12 +109,15 @@ describe("the share sheet", { tags: ["sanity"] }, () => {
   });
 
   test.each([
-    [429, "That's a lot of links at once. Try again in an hour."],
-    [500, "Something went wrong. Try again in a moment."],
-  ])("a %i says what to do", async (status, text) => {
+    [429, 3600, "That's a lot of links at once. Try again in an hour."],
+    [429, undefined, "That's a lot of links at once. Try again in an hour."],
+    [429, 86_400, "That's a lot of links for one day. Try again tomorrow."],
+    [429, 60, "That's a lot at once. Try again in a minute."],
+    [500, undefined, "Something went wrong. Try again in a moment."],
+  ])("a %i with Retry-After %s says what to do", async (status, after, text) => {
     const worker = fakeWorker();
     await openPortal(worker);
-    worker.fail(status);
+    worker.fail(status, after);
     q("[data-share-view]").click();
     await pressCopyLink();
     expect(toast()).toBe(text);

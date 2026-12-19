@@ -3,7 +3,7 @@
 
 /**
  * In-memory stand-ins for the Worker's bindings, holding only what the Worker calls: an R2 bucket
- * that reads and describes files, a KV namespace that reads, writes and lists with metadata, a rate limiter that counts,
+ * that reads byte ranges, answers If-None-Match and describes files, a KV namespace that reads, writes and lists with metadata, a rate limiter that counts,
  * and the site's share page. A sample
  * gallery of six photos in two parts and two deliveries, and helpers to mint links and call the app.
  */
@@ -16,35 +16,25 @@ export const SECRET = "test-secret-test-secret-test-secret-0123";
 
 export const fakeBucket = (files: Record<string, string>): R2Bucket =>
   ({
-    async get(key: string, options?: { range?: Headers }) {
+    async get(
+      key: string,
+      options?: {
+        range?: { offset: number; length: number };
+        onlyIf?: { etagDoesNotMatch?: string };
+      },
+    ) {
       const text = files[key];
       if (text === undefined) return null;
-      // Ranges as R2 reads them from a Range header: `bytes=a-b`, `bytes=a-` or `bytes=-n`.
-      const m = /^bytes=(\d*)-(\d*)$/.exec(options?.range?.get("range") ?? "");
-      const range =
-        m === null
-          ? undefined
-          : m[1] === ""
-            ? { suffix: Number(m[2]) }
-            : {
-                offset: Number(m[1]),
-                length: (m[2] === "" ? text.length - 1 : Number(m[2])) - Number(m[1]) + 1,
-              };
-      // R2 refuses a range that starts past the end, and cuts one that runs past it.
-      if (range !== undefined && "offset" in range && range.offset >= text.length)
-        throw new Error("InvalidRange");
-      const part =
-        range === undefined
-          ? text
-          : "suffix" in range
-            ? text.slice(text.length - range.suffix)
-            : text.slice(range.offset, range.offset + range.length);
+      const etag = String(key.length);
+      const about = { size: text.length, etag, httpEtag: `"${etag}"`, httpMetadata: {} };
+      // A request whose copy is still this one gets the file's details and no body, as R2 does.
+      if (options?.onlyIf?.etagDoesNotMatch === etag) return about;
+      const range = options?.range;
+      const part = range ? text.slice(range.offset, range.offset + range.length) : text;
       return {
+        ...about,
         body: new Response(part).body,
-        size: text.length,
         ...(range === undefined ? {} : { range }),
-        httpEtag: `"${key.length}"`,
-        httpMetadata: {},
         json: async () => JSON.parse(text),
         text: async () => text,
       };
@@ -211,6 +201,7 @@ export const makeEnv = (
 ): Env & { LINKS: ReturnType<typeof fakeKv> } => ({
   SITE: fakeSite(),
   LIMITER: fakeLimiter(),
+  LINK_LIMITER: fakeLimiter(),
   PHOTOS: fakeBucket(files),
   LINKS: fakeKv(),
   SIGNING_SECRET: SECRET,

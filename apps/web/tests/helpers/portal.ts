@@ -134,9 +134,19 @@ export const fakeWorker = ({
       return new Response("not found", { status: 404 });
     },
   );
-  /** Answers every request from now on with this status. */
-  const fail = (status: number): void => {
-    fetch.mockImplementation(async () => new Response("nope", { status }));
+  /** Answers every request from now on with this status, and Retry-After when given. */
+  const fail = (status: number, retryAfter?: number): void => {
+    fetch.mockImplementation(
+      async () =>
+        new Response("nope", {
+          status,
+          headers: retryAfter === undefined ? {} : { "retry-after": String(retryAfter) },
+        }),
+    );
+  };
+  /** Answers the list of shares with a body that isn't JSON from now on. */
+  const garble = (): void => {
+    fetch.mockImplementation(async () => new Response("<html>", { status: 200 }));
   };
   /** Gives no answer to any request from now on, as when offline. */
   const drop = (): void => {
@@ -146,7 +156,7 @@ export const fakeWorker = ({
   const catchUp = (): void => {
     listed = [...shares];
   };
-  return { fetch, seen, shares, fail, drop, catchUp };
+  return { fetch, seen, shares, fail, garble, drop, catchUp };
 };
 
 /** Lets the page's fetches and their follow-ups settle: each step waits on the one before. */

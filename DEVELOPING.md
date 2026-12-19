@@ -308,7 +308,7 @@ Before a release, `MEDIA_E2E=1 mise run test --block media --e2e` sends a sample
 
 ### Limits
 
-Workers KV's free plan allows 1,000 writes a day across the whole account, counted to midnight UTC. Making or deleting a share is one write each, and so is minting or revoking a link. One client link can make or delete about 30 shares an hour; after that the page says to try again later. If the day's writes run out, galleries still open, but no link can be made, deleted or revoked until midnight UTC. The namespaces are in `infra/clients.tf`.
+Workers KV's free plan allows 1,000 writes and 1,000 listings a day across the whole account, counted to midnight UTC. Making or deleting a share is one write each, and so is minting or revoking a link. One client link can make about 30 shares an hour and 100 a day, and list, make or delete at most 10 a minute; after that the page says when to try again. A deleted share's record stays a day, so the day's count includes it. If the day's writes run out, galleries still open, but no link can be made, deleted or revoked until midnight UTC. The namespaces are in `infra/clients.tf`.
 
 ### Rotate the signing secret
 

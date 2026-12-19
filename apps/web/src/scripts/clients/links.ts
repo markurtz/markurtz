@@ -13,8 +13,12 @@ import { ask, photoUrl, type Session } from "./session";
 
 /** How many photos a row shows. */
 const LINK_THUMBS = 3;
-/** The Worker's answer once a client link has made or deleted too many shares in an hour. */
+/** The Worker's answer once a client link has asked too much: its Retry-After says for how long. */
 const TOO_MANY = 429;
+/** Retry-After at or under this, in seconds, is a burst held back for a minute. */
+const MINUTE_S = 60;
+/** Retry-After over this, in seconds, is the day's count. */
+const HOUR_S = 60 * 60;
 /** The answer once the link no longer works, or its cookie is gone. */
 const REFUSED = 403;
 
@@ -30,8 +34,13 @@ export interface MadeLink {
 }
 
 /** What to say when something the link asked for didn't work, or got no answer. */
-export const failure = (p: Portal, res: Response | undefined): string =>
-  p.t(res?.status === TOO_MANY ? "tooMany" : res?.status === REFUSED ? "refused" : "failed");
+export const failure = (p: Portal, res: Response | undefined): string => {
+  if (res?.status === TOO_MANY) {
+    const after = Number(res.headers.get("retry-after") ?? HOUR_S);
+    return p.t(after <= MINUTE_S ? "tooFast" : after > HOUR_S ? "tooManyToday" : "tooMany");
+  }
+  return p.t(res?.status === REFUSED ? "refused" : "failed");
+};
 
 /**
  * The shares made or deleted on this page that the Worker's list may not show yet: it lists them
@@ -68,21 +77,44 @@ export const withPending = (s: Session, listed: readonly MadeLink[]): MadeLink[]
   );
 };
 
-const fetchLinks = async (s: Session): Promise<MadeLink[]> => {
-  const res = await fetch(`${s.base}shares`, { credentials: "same-origin" });
-  if (!res.ok) throw new Error(`shares: ${res.status}`);
-  return withPending(s, ((await res.json()) as { shares: MadeLink[] }).shares);
+/** The Worker's last list for each session, so a change on this page recounts without asking. */
+const listed = new WeakMap<Session, readonly MadeLink[]>();
+
+/** The list, or the Worker's answer when it gave none. */
+const fetchLinks = async (s: Session): Promise<MadeLink[] | Response | undefined> => {
+  const res = await ask(`${s.base}shares`);
+  if (!res?.ok) return res;
+  let shares: MadeLink[];
+  try {
+    ({ shares } = (await res.json()) as { shares: MadeLink[] });
+  } catch {
+    return undefined;
+  }
+  listed.set(s, shares);
+  return withPending(s, shares);
 };
 
-/** Brings the count on the "Links you've made" button up to date. */
-export const countLinks = async (p: Portal, s: Session): Promise<void> => {
+const setCount = (p: Portal, n: number): void => {
   const button = $("[data-open-links]", p.root);
-  if (!button || s.link.kind !== "client") return;
-  try {
-    button.textContent = p.t("linksMade", { n: (await fetchLinks(s)).length });
-  } catch {
-    // The count is a nicety; the list itself says what went wrong.
-  }
+  if (button) button.textContent = p.t("linksMade", { n });
+};
+
+/** Brings the count on the "Links you've made" button up to date from the Worker's list. */
+export const countLinks = async (p: Portal, s: Session): Promise<void> => {
+  if (!$("[data-open-links]", p.root) || s.link.kind !== "client") return;
+  const links = await fetchLinks(s);
+  // The count is a nicety; the list itself says what went wrong.
+  if (Array.isArray(links)) setCount(p, links.length);
+};
+
+/**
+ * Recounts after a share made or deleted here, from the list already fetched and this page's own
+ * changes: each listing is one of KV's 1,000 a day for the whole account.
+ */
+export const recountLinks = (p: Portal, s: Session): void => {
+  const known = listed.get(s);
+  if (known && s.link.kind === "client") setCount(p, withPending(s, known).length);
+  else void countLinks(p, s);
 };
 
 /** One share's row. */
@@ -114,11 +146,9 @@ export const showLinks = async (p: Portal, s: Session): Promise<void> => {
   p.el("[data-back]").textContent = p.t("back", { title: s.gallery.title });
   const list = p.el("[data-links]");
   list.replaceChildren();
-  let links: MadeLink[];
-  try {
-    links = await fetchLinks(s);
-  } catch {
-    p.toast(p.t("failed"));
+  const links = await fetchLinks(s);
+  if (!Array.isArray(links)) {
+    p.toast(failure(p, links));
     return;
   }
   p.el("[data-no-links]").hidden = links.length > 0;
@@ -145,7 +175,7 @@ export const deleteLink = async (p: Portal, s: Session, button: HTMLElement): Pr
   p.el("[data-no-links]").hidden = $$("[data-link-id]", p.root).length > 0;
   p.keepFocus();
   p.toast(p.t("deleted"));
-  void countLinks(p, s);
+  recountLinks(p, s);
 };
 
 /** Copies a row's link. */

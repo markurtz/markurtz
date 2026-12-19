@@ -4,8 +4,8 @@
 // What the Worker keeps about links in KV: the revoked list, and shares as records that stop
 // opening once deleted and are listed over as many pages as KV gives.
 import { newLinkId } from "@markurtz/media-contract/token";
-import { describe, expect, test } from "vitest";
-import { deleteShare, listShares, liveRecord, putShare, revoke } from "../../src/links";
+import { describe, expect, test, vi } from "vitest";
+import { deleteShare, listShares, liveRecord, putShare, READ_TTL, revoke } from "../../src/links";
 import { fakeKv } from "../helpers/fakes";
 
 const PARENT = newLinkId();
@@ -35,34 +35,55 @@ describe("listShares", { tags: ["sanity"] }, () => {
     for (const [i, id] of ids.entries())
       // oxlint-disable-next-line no-await-in-loop -- in order, oldest first
       await put(kv, id, at(i - 100));
-    const { live, recent } = await listShares(kv, PARENT, NOW);
+    const { live, recent, today } = await listShares(kv, PARENT, NOW);
     expect(live.map((s) => s.id)).toEqual(ids.toReversed());
     expect(live[0]?.f).toEqual(["p1", "p2", "p3"]);
     // The last hour holds the ones made from minute -59 on; none was made after minute -56.
     expect(recent).toBe(4);
+    expect(today).toBe(45);
   });
 
   test("skips a key with no summary", async () => {
     const kv = fakeKv();
     await kv.put(`share:${PARENT}:x`, "{}");
-    expect(await listShares(kv, PARENT, NOW)).toEqual({ live: [], recent: 0 });
+    expect(await listShares(kv, PARENT, NOW)).toEqual({ live: [], recent: 0, today: 0 });
   });
 });
 
 describe("deleteShare", { tags: ["sanity"] }, () => {
-  test("a deleted share never opens again, leaves the list, and counts only for the hour it was made in", async () => {
+  test("a deleted share never opens again, leaves the list, and counts for the hour and day it was made in", async () => {
     const kv = fakeKv();
     const old = newLinkId();
     await put(kv, old, at(-120));
     expect(await deleteShare(kv, PARENT, old, NOW)).toBe(true);
     expect((await liveRecord(kv, share(old))).live).toBe(false);
-    expect(await listShares(kv, PARENT, NOW)).toEqual({ live: [], recent: 0 });
+    expect(await listShares(kv, PARENT, NOW)).toEqual({ live: [], recent: 0, today: 1 });
     const id = newLinkId();
     await put(kv, id, at(-30));
     expect(await deleteShare(kv, PARENT, id, NOW)).toBe(true);
-    expect(await listShares(kv, PARENT, NOW)).toEqual({ live: [], recent: 1 });
-    expect(await listShares(kv, PARENT, NOW + 31 * 60_000)).toEqual({ live: [], recent: 0 });
-    expect(await deleteShare(kv, PARENT, id, NOW)).toBe(false);
+    expect(await listShares(kv, PARENT, NOW)).toEqual({ live: [], recent: 1, today: 2 });
+    expect(await listShares(kv, PARENT, NOW + 31 * 60_000)).toEqual({
+      live: [],
+      recent: 0,
+      today: 2,
+    });
+    expect(await deleteShare(kv, PARENT, id, NOW + 2 * READ_TTL * 1000)).toBe(false);
+  });
+
+  test("a repeat while KV still reads the share as live writes nothing for a minute", async () => {
+    const kv = fakeKv();
+    const id = newLinkId();
+    await put(kv, id, at(0));
+    const live = kv.data.get(`share:${PARENT}:${id}`);
+    expect(await deleteShare(kv, PARENT, id, NOW)).toBe(true);
+    // Another location's read still sees the share as it was.
+    if (live) kv.data.set(`share:${PARENT}:${id}`, live);
+    const write = vi.spyOn(kv, "put");
+    expect(await deleteShare(kv, PARENT, id, NOW + 1000)).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    // A minute on, KV has caught up everywhere, so its own read decides again.
+    expect(await deleteShare(kv, PARENT, id, NOW + READ_TTL * 1000)).toBe(true);
+    expect(write).toHaveBeenCalledOnce();
   });
 
   test("another client link's share is left alone", async () => {

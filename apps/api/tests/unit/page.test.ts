@@ -44,6 +44,25 @@ describe("sharePage", { tags: ["sanity"] }, () => {
     expect(html).toContain("A &quot;B&quot;");
   });
 
+  test("names the tab and bookmark after the gallery, with the line about its photos", async () => {
+    useFakeRewriter();
+    const shell = SHELL.replace(
+      "<title>Photos</title>",
+      '<title>Shared photos · Mark Kurtz</title><meta name="description" content="A private photo gallery.">',
+    );
+    const res = sharePage(new Response(shell), {
+      title: "Alex & Sam",
+      description: "2 photos from Alex & Sam",
+      image: "https://markurtz.com/s/t/preview.jpg",
+    });
+    const html = await res.text();
+    expect(html.match(/<title>/g)).toHaveLength(1);
+    expect(html).toContain("<title>Alex &amp; Sam · Mark Kurtz</title>");
+    expect(html.match(/name="description"/g)).toHaveLength(1);
+    expect(html).toContain('<meta name="description" content="2 photos from Alex &amp; Sam">');
+    expect(html).toContain('<meta property="og:image:type" content="image/jpeg">');
+  });
+
   test("sends no referrer and loads no visit counter, whatever the site's page carries", async () => {
     useFakeRewriter();
     const shell = SHELL.replace(
