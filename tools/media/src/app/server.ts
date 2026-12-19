@@ -67,6 +67,11 @@ export interface AppContext {
   readonly pickFolders?: () => Promise<string[]>;
   /** Drops the client galleries read so far, after a send changes one. */
   readonly forgetGalleries?: () => void;
+  /**
+   * The .env the old folder settings move from, while they may still wait to (a drive unplugged
+   * at the first launch); none when MEDIA_LOCAL names the settings.
+   */
+  readonly envFile?: string;
   /** Hears the local settings change, to watch their folders. */
   readonly onLocal?: (local: Local) => void;
   /** Where cloud thumbnails come from, in place of the buckets .env names (for tests). */

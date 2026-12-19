@@ -3,7 +3,7 @@
 
 // The album routes through the app: the albums, one album, its media as a job, a cloud
 // thumbnail, and the local settings. On a scratch copy of the site.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
@@ -178,6 +178,46 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(((await stale.json()) as { error: string }).error).toContain("changed since");
     // A file read by any route is checked too.
     expect((await ask("/local", { method: "PUT", body: "{}" })).status).toBe(400);
+    expect((await json<{ waits: unknown }>("/local")).waits).toBeNull();
+  });
+
+  test("hold the folder settings while the old ones wait on a folder, then move them", async () => {
+    const d = scratch();
+    const here = join(d, "Here");
+    const gone = join(d, "Drive");
+    mkdirSync(here);
+    const env = join(d, ".env");
+    writeFileSync(env, `MEDIA_LIBRARY="${here}:${gone}"\n`);
+    const fresh = join(d, "settings.yaml");
+    const heard = vi.fn<(local: unknown) => void>();
+    const move = (without: boolean) =>
+      ask("/local/move", { method: "POST", body: JSON.stringify({ without }) });
+    // With settings named by MEDIA_LOCAL, nothing moves from .env.
+    expect(((await (await move(true)).json()) as { error: string }).error).toBe(
+      "there are no old folder settings to move",
+    );
+    ctx = { ...ctx, localFile: fresh, envFile: env, onLocal: heard };
+    const read = await json<{ waits: string[]; stamp: string; local: unknown }>("/local");
+    expect(read.waits).toEqual([gone]);
+    // Saving now would make the file, and the old settings would never move.
+    const put = await ask("/local", {
+      method: "PUT",
+      body: JSON.stringify({ local: read.local, stamp: read.stamp }),
+    });
+    expect(((await put.json()) as { error: string }).error).toContain("haven't moved yet");
+    const waits = await move(false);
+    expect(waits.status).toBe(400);
+    expect(((await waits.json()) as { error: string }).error).toBe(
+      `these folders aren't here yet: ${gone}. Plug them in, or move without them`,
+    );
+    const moved = (await (await move(true)).json()) as { dropped: string[] };
+    expect(moved.dropped[0]).toContain(`${gone}: wasn't plugged in`);
+    expect(heard).toHaveBeenCalled();
+    expect(news).toContainEqual({ type: "library" });
+    expect((await json<{ waits: unknown }>("/local")).waits).toBeNull();
+    expect(((await (await move(true)).json()) as { error: string }).error).toBe(
+      "there are no old folder settings to move",
+    );
   });
 });
 

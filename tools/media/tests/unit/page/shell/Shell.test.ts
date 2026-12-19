@@ -196,6 +196,52 @@ describe("the dev switch", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("old folder settings waiting on a drive", { tags: ["smoke"] }, () => {
+  test("names the folders, moves without them once sure, or moves when they are back", async () => {
+    let waits: string[] | null = ["/Volumes/Trip"];
+    const local = { albums: {}, timeline: [] };
+    win.routes["GET /local"] = () => [200, { local, stamp: "s1", waits }];
+    win.routes["POST /local/move"] = ({ body }) => {
+      if ((body as { without: boolean }).without === false)
+        return [400, { error: "these folders aren't here yet" }];
+      waits = null;
+      return [200, { dropped: ["/Volumes/Trip: wasn't plugged in"], report: "/x/moved.txt" }];
+    };
+    await open();
+    const banner = await screen.findByRole("region", { name: "Old folder settings" });
+    expect(banner.textContent).toContain("folder settings are locked until then");
+    expect(banner.textContent).toContain("/Volumes/Trip");
+    fireEvent.click(screen.getByRole("button", { name: "Move without them…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move without them…" }));
+    expect(screen.getByText("The settings in those folders won't be moved.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Move without them" }));
+    expect(await screen.findByText("Moved the folder settings from .env.")).toBeTruthy();
+    expect(screen.getByText("1 not kept whole: see Warnings.")).toBeTruthy();
+    await waitFor(() => expect(document.querySelector(".unplugged")).toBeNull());
+  });
+
+  test("offers the move once every folder is back, and says why one fails", async () => {
+    let fails = true;
+    win.routes["GET /local"] = () => [
+      200,
+      { local: { albums: {}, timeline: [] }, stamp: "s1", waits: [] },
+    ];
+    win.routes["POST /local/move"] = () =>
+      fails ? [400, { error: "a folder went again" }] : [200, { dropped: [], report: "/x" }];
+    await open();
+    expect(await screen.findByText(/Every library folder is here now/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Move them now" }));
+    expect(await screen.findByText("a folder went again")).toBeTruthy();
+    fails = false;
+    fireEvent.click(screen.getByRole("button", { name: "Move them now" }));
+    expect(await screen.findByText("Moved the folder settings from .env.")).toBeTruthy();
+    expect(win.calls.findLast((c) => c.path === "/local/move")?.body).toEqual({
+      without: false,
+    });
+  });
+});
+
 describe("news", { tags: ["smoke"] }, () => {
   test("rereads the albums and the album's media when the library or a folder changes", async () => {
     await open();

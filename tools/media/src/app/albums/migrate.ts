@@ -115,6 +115,31 @@ export type Moved =
       readonly missing: readonly string[];
     };
 
+/** The old settings .env holds, while they wait to move: none once moved, or with none to move. */
+const oldSettings = (envFile: string, file: string) => {
+  if (existsSync(file) || !existsSync(envFile)) return undefined;
+  const lines = readFileSync(envFile, "utf8").split("\n");
+  const at = (name: string): number => lines.findIndex((l) => lineOf(name).test(l));
+  const folders = at(NAMES.folders) === -1 ? [] : listOf(lines[at(NAMES.folders)] as string);
+  const timeline = at(NAMES.timeline) === -1 ? [] : listOf(lines[at(NAMES.timeline)] as string);
+  if (!folders.length && !timeline.length) return undefined;
+  return { lines, folders, timeline };
+};
+
+/**
+ * Whether the old settings still wait to move, and for which library folders that aren't here
+ * (none when every one is back).
+ *
+ * @returns Nothing when there is nothing left to move.
+ */
+export const waitingMove = (
+  envFile: string,
+  file: string = LOCAL_FILE,
+): { readonly missing: readonly string[] } | undefined => {
+  const held = oldSettings(envFile, file);
+  return held && { missing: held.folders.filter((f) => !existsSync(f)) };
+};
+
 /**
  * Moves the old settings into the local settings file, once: when that file doesn't exist yet
  * and .env names a library. It never sends a picture anywhere the old files didn't: each folder
@@ -124,22 +149,29 @@ export type Moved =
  * library folder inside no attached folder is attached to nothing: both are reported, to attach
  * to an item by hand. What can't be carried over whole is reported,
  * on the console and in a file beside the settings. While a library folder is missing (a drive
- * unplugged), nothing moves and .env is left as it is, so its files are read when it is back.
+ * unplugged), nothing moves and .env is left as it is, so its files are read when it is back;
+ * `without` moves the rest, and reports the folders that weren't there.
  *
  * @returns What it moved, or which folders it waits for; nothing when there was nothing to move.
  */
-export const moveOldSettings = (envFile: string, file: string = LOCAL_FILE): Moved | undefined => {
-  if (existsSync(file) || !existsSync(envFile)) return undefined;
-  const lines = readFileSync(envFile, "utf8").split("\n");
-  const at = (name: string): number => lines.findIndex((l) => lineOf(name).test(l));
-  const folders = at(NAMES.folders) === -1 ? [] : listOf(lines[at(NAMES.folders)] as string);
-  const timeline = at(NAMES.timeline) === -1 ? [] : listOf(lines[at(NAMES.timeline)] as string);
-  if (!folders.length && !timeline.length) return undefined;
-  const missing = folders.filter((f) => !existsSync(f));
-  if (missing.length) return { moved: false, missing };
+export const moveOldSettings = (
+  envFile: string,
+  file: string = LOCAL_FILE,
+  opts: { readonly without?: boolean } = {},
+): Moved | undefined => {
+  const held = oldSettings(envFile, file);
+  if (!held) return undefined;
+  const { lines, timeline } = held;
+  const missing = held.folders.filter((f) => !existsSync(f));
+  if (missing.length && opts.without !== true) return { moved: false, missing };
+  // Moving without them: their folders' old files stay unread, and the report says so.
+  const folders = held.folders.filter((f) => !missing.includes(f));
   const albums: Record<string, Attached[]> = {};
   const oldFiles: string[] = [];
-  const dropped: string[] = [];
+  const dropped = missing.map(
+    (f) =>
+      `${f}: wasn't plugged in, so its ${OLD_FILE} files weren't moved; attach it to an album when it is back`,
+  );
   /** Folders with an old file that sends them nowhere: they stop an outer folder's items. */
   const stops: string[] = [];
   for (const root of folders)

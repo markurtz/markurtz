@@ -113,6 +113,12 @@ small,
   filter: brightness(1.08);
 }
 
+/* An action that can't be taken back: outlined in red. */
+.btn--danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
 /* A quiet action: no box until hovered. */
 .btn--ghost {
   background: none;
