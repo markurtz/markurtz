@@ -116,6 +116,12 @@ describe("the map view", { tags: ["smoke"] }, () => {
     const legend = screen.getByRole("complementary", { name: "Legend" });
     expect(legend.textContent).toContain("Known placeEstimatedMoved, not saved");
     expect(legend.textContent).toContain("Drag any pin to move it.");
+    // On a narrow map it folds to its Key button, which opens and closes it.
+    const key = within(legend).getByRole("button", { name: "Key" });
+    expect(key.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(key);
+    expect(key.getAttribute("aria-expanded")).toBe("true");
+    expect(legend.dataset["open"]).toBe("true");
   });
 
   test("without the street detail, says so and tries again on Retry", async () => {
@@ -132,6 +138,10 @@ describe("the map view", { tags: ["smoke"] }, () => {
     expect(screen.queryByText(/Street detail didn't load/)).toBeNull();
     expect(map().sources["streets"]).not.toBe(streets);
     expect(map().layers.filter((l) => l.id === "roads")).toHaveLength(1);
+    // The note can be put away; it stays away.
+    act(() => map().fire("error", { sourceId: "streets" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide this note" }));
+    expect(screen.queryByText(/Street detail didn't load/)).toBeNull();
   });
 
   test("with no WebGL, says the map can't be drawn here", async () => {

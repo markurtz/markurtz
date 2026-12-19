@@ -3,7 +3,7 @@
 
 /*
  * The map view: the map fills the middle, with the place search at its top left, the location
- * history at its top right, the legend at its foot, and the pictures with no place in a tray
+ * history at its top right (bottom right on a narrow map), the legend at its foot, and the pictures with no place in a tray
  * under it. The cards over the map (a pin, a spot to place pictures, a point of the path) sit
  * above where they point.
  */
@@ -221,9 +221,12 @@
 
 .map-streets {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-1);
   align-items: center;
-  justify-content: space-between;
+}
+
+.map-streets > span {
+  flex: 1;
 }
 
 /* The spot a card offers: a ring where the click or the search landed. */
@@ -365,15 +368,57 @@
 }
 
 /* A narrow map: the location history takes the top row, the search the one under it. */
+/* The legend's fold button shows only on a narrow map. */
+.map-legend .map-legend-toggle {
+  display: none;
+}
+
+.map-hide {
+  padding-inline: var(--space-2);
+}
+
+/*
+ * A narrow map keeps its middle clear: the search alone at the top with a one-line street note,
+ * the legend folded to a Key button at the bottom left, and the location history at the bottom
+ * right.
+ */
 @container (width < 680px) {
-  .map-history {
-    inset-inline: var(--space-3) auto;
-    justify-content: flex-start;
-    max-width: calc(100% - 2 * var(--space-3));
+  .map-find {
+    width: calc(100% - 2 * var(--space-3));
   }
 
-  .map-find {
-    inset-block-start: calc(var(--space-3) + 48px);
+  .map-streets-more {
+    display: none;
+  }
+
+  .map-history {
+    inset-block: auto var(--space-3);
+    flex-direction: column;
+    align-items: flex-end;
+    max-width: calc(100% - 80px - 3 * var(--space-3));
+  }
+
+  .map-legend {
+    max-width: calc(100% - 2 * var(--space-3));
+    padding: var(--space-1);
+  }
+
+  .map-legend .map-legend-toggle {
+    display: inline-flex;
+  }
+
+  .map-legend:not([data-open="true"]) ul,
+  .map-legend:not([data-open="true"]) p {
+    display: none;
+  }
+
+  .map-legend[data-open="true"] {
+    z-index: 3;
+    padding: var(--space-1) var(--space-3) var(--space-2);
+  }
+
+  .map-legend[data-open="true"] ul {
+    margin-block-start: var(--space-1);
   }
 }
 

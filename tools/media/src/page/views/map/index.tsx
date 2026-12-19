@@ -197,6 +197,8 @@ export const MapView = () => {
   const [q, setQ] = useState("");
   const [finding, setFinding] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [streetsHidden, setStreetsHidden] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const [historyOn, setHistoryOn] = useState(false);
   // Dates set by hand belong to the album they were set in.
   const [byHand, setByHand] = useState<{ album: typeof album; days: Days }>();
@@ -795,15 +797,27 @@ export const MapView = () => {
               Nothing found. Try a town and country, such as Ushuaia, AR.
             </output>
           )}
-          {streets.state === "failed" && !notFound && (
+          {streets.state === "failed" && !notFound && !streetsHidden && (
             <output className="map-note map-streets" title={streets.why}>
-              <span>Street detail didn&apos;t load. Countries and pins still show.</span>
+              <span>
+                Street detail didn&apos;t load.{" "}
+                <span className="map-streets-more">Countries and pins still show.</span>
+              </span>
               <button
                 type="button"
                 className="btn btn--sm btn--ghost"
                 onClick={() => retry.current?.()}
               >
                 Retry
+              </button>
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost map-hide"
+                aria-label="Hide this note"
+                title="Hide this note"
+                onClick={() => setStreetsHidden(true)}
+              >
+                ×
               </button>
             </output>
           )}
@@ -819,7 +833,16 @@ export const MapView = () => {
           loading={historyOn && path.isFetching}
           failed={historyOn && path.error ? path.error.message : undefined}
         />
-        <aside className="map-legend" aria-label="Legend">
+        <aside className="map-legend" aria-label="Legend" data-open={legendOpen}>
+          {/* On a narrow map the legend folds to this button. */}
+          <button
+            type="button"
+            className="btn btn--sm btn--ghost map-legend-toggle"
+            aria-expanded={legendOpen}
+            onClick={() => setLegendOpen(!legendOpen)}
+          >
+            Key
+          </button>
           <ul>
             {PIN_KINDS.map((kind) => (
               <li key={kind}>
