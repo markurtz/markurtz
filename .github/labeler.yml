@@ -39,9 +39,13 @@ block:media:
   - changed-files:
       - any-glob-to-any-file:
           - "tools/media/**"
+          - "packages/icons/**"
           - "packages/media-contract/**"
           - "packages/testing/**"
+          - "packages/tokens/**"
           - "apps/web/src/lib/content/**"
+          - "apps/web/src/content/**"
+          - "apps/api/wrangler.jsonc"
           - "tsconfig.json"
           - ".config/coverage.toml"
 block:packages:
