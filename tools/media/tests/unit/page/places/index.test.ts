@@ -3,7 +3,8 @@
 // @vitest-environment jsdom
 
 // The place tools: a town or a pasted point puts the pictures there, a place copies and pastes,
-// and Fill places and Fill in collect suggestions; each goes into Changes, nothing is written.
+// and Suggest places and Suggest places and times collect suggestions; each waits in the unsaved
+// edits, nothing is written.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -83,13 +84,13 @@ describe("the place tools", { tags: ["smoke"] }, () => {
     expect(await screen.findByText(/No town by that name/)).toBeTruthy();
     fireEvent.change(box, { target: { value: "Ushuaia" } });
     fireEvent.submit(box.closest("form") as HTMLFormElement);
-    fireEvent.click(await screen.findByRole("button", { name: "Put 2 pictures here" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Place 2 pictures here" }));
     expect(store.get().changes.map((c) => c.title)).toEqual([
       "Place: Ushuaia for b.jpg",
       "Town: Ushuaia for IMG_9.jpg",
     ]);
     expect(told.at(-1)).toEqual({
-      text: "Ushuaia, Argentina for 2 pictures, in Changes.",
+      text: "Ushuaia, Argentina for 2 pictures, added to unsaved edits.",
       more: "1 only in the cloud get the town alone: an exact place needs the file.",
     });
     // An empty box finds nothing.
@@ -104,7 +105,7 @@ describe("the place tools", { tags: ["smoke"] }, () => {
     const box = screen.getByRole("searchbox", { name: "Town or coordinates" });
     fireEvent.change(box, { target: { value: "-54.81, -68.32" } });
     fireEvent.click(screen.getByRole("button", { name: "Find" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Put b.jpg here" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Place b.jpg here" }));
     expect(store.get().changes[0]?.set).toMatchObject({ lat: "-54.810000", town: "Ushuaia" });
     expect(calls.find((c) => c.path === "/places/near")?.query).toEqual({
       lat: "-54.81",
@@ -148,11 +149,11 @@ describe("the place tools", { tags: ["smoke"] }, () => {
 
   test("with no pictures, nothing can be put or filled", () => {
     showPart(testStore(ANT), createElement(PlaceTools, { pictures: [] }));
-    expect(screen.getByRole("button", { name: "Fill places" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Suggest places" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: "Copy place" })).toHaveProperty("disabled", true);
   });
 
-  test("Fill places asks against the whole album and collects suggestions", async () => {
+  test("Suggest places asks against the whole album and collects suggestions", async () => {
     routes["POST /places/fill"] = () => [
       200,
       {
@@ -173,7 +174,7 @@ describe("the place tools", { tags: ["smoke"] }, () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
-    fireEvent.click(screen.getByRole("button", { name: "Fill places" }));
+    fireEvent.click(screen.getByRole("button", { name: "Suggest places" }));
     await waitFor(() => expect(store.get().changes).toHaveLength(1));
     const asked = calls.find((c) => c.path === "/places/fill")?.body as {
       targets: string[][];
@@ -182,10 +183,10 @@ describe("the place tools", { tags: ["smoke"] }, () => {
     expect(asked.targets).toEqual([["/pics/trip/b.jpg"]]);
     expect(asked.context).toEqual(["/pics/trip/a.jpg", "/pics/trip/p.jpg", "/pics/trip/n.jpg"]);
     expect(store.get().changes[0]).toMatchObject({ source: "suggestion", reason: "Timeline" });
-    expect(told.at(-1)).toEqual({ text: "Fill places: 1 suggestion in Changes." });
+    expect(told.at(-1)).toEqual({ text: "Suggest places: 1 suggestion to review." });
   });
 
-  test("Fill says what it left, why it failed, and needs files here", async () => {
+  test("Suggest places says what it left, why it failed, and needs files here", async () => {
     routes["POST /places/fill"] = () => [
       200,
       { suggestions: [], gaps: [0, 1], conflicts: [], rounds: 1 },
@@ -195,27 +196,27 @@ describe("the place tools", { tags: ["smoke"] }, () => {
       store,
       createElement(PlaceTools, { pictures: [unplaced as Picture, phone as Picture] }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Fill places" }));
+    fireEvent.click(screen.getByRole("button", { name: "Suggest places" }));
     await waitFor(() =>
       expect(told.at(-1)).toEqual({
-        text: "Fill places: 0 suggestions in Changes.",
+        text: "Suggest places: 0 suggestions to review.",
         more: "2 pictures are still missing a place.",
       }),
     );
     routes["POST /places/fill"] = () => [400, { error: "no Timeline" }];
-    fireEvent.click(screen.getByRole("button", { name: "Fill places" }));
+    fireEvent.click(screen.getByRole("button", { name: "Suggest places" }));
     await waitFor(() => expect(told.at(-1)).toEqual({ text: "no Timeline", tone: "problem" }));
     tidyPage();
     fakeBrowser(routes);
     showPart(store, createElement(PlaceTools, { pictures: [cloud as Picture] }));
-    fireEvent.click(screen.getByRole("button", { name: "Fill places" }));
+    fireEvent.click(screen.getByRole("button", { name: "Suggest places" }));
     expect(told.at(-1)).toEqual({
-      text: "Fill needs pictures with their files here.",
+      text: "Suggestions need pictures with their files on this Mac.",
       tone: "problem",
     });
   });
 
-  test("Fill names pictures whose files disagree", async () => {
+  test("Suggest places names pictures whose files disagree", async () => {
     routes["POST /places/fill"] = () => [
       200,
       {
@@ -230,20 +231,20 @@ describe("the place tools", { tags: ["smoke"] }, () => {
       store,
       createElement(PlaceTools, { pictures: [unplaced as Picture, phone as Picture] }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Fill places" }));
+    fireEvent.click(screen.getByRole("button", { name: "Suggest places" }));
     await waitFor(() =>
       expect(told.at(-1)).toEqual({
-        text: "Fill places: 1 suggestion in Changes.",
+        text: "Suggest places: 1 suggestion to review.",
         more: "p.jpg: its files disagree, so it is left alone.",
       }),
     );
     // Asked again, the same suggestion stands as it was.
-    fireEvent.click(screen.getByRole("button", { name: "Fill places" }));
+    fireEvent.click(screen.getByRole("button", { name: "Suggest places" }));
     await waitFor(() => expect(told).toHaveLength(2));
     expect(store.get().changes).toHaveLength(1);
   });
 
-  test("Fill in works out places and times for the whole album", async () => {
+  test("Suggest places and times works out places and times for the whole album", async () => {
     routes["POST /places/fill"] = () => [
       200,
       {
@@ -255,13 +256,13 @@ describe("the place tools", { tags: ["smoke"] }, () => {
     ];
     const store = testStore(ANT);
     showPart(store, createElement(FillIn));
-    const button = await screen.findByRole("button", { name: "Fill in" });
+    const button = await screen.findByRole("button", { name: "Suggest places and times" });
     await waitFor(() => expect(button).toHaveProperty("disabled", false));
     fireEvent.click(button);
-    expect(await screen.findByRole("button", { name: "Filling in…" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Suggesting…" })).toBeTruthy();
     await waitFor(() =>
       expect(told.at(-1)).toEqual({
-        text: "Fill in: 1 suggestion in Changes.",
+        text: "Suggest places and times: 1 suggestion to review.",
         more: "1 picture is still missing a place or time.",
       }),
     );

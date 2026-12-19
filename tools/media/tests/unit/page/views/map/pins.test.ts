@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The map's data: pins and where their place came from, the parts of countries with a pin, the
-// pins in a dragged box, and the map's look for each theme.
+// The map's data: pins and how their place is known, the parts of countries with a pin, the
+// pins in a dragged box, and the map's look for each theme: a base that needs no network, and
+// street detail laid on.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/page/api.ts";
 import { changeOf, layOver } from "../../../../../src/page/places/model.ts";
@@ -14,7 +15,15 @@ import {
   pinsOf,
   visitedOf,
 } from "../../../../../src/page/views/map/pins.ts";
-import { colorsNow, DARK, LIGHT, mapStyle } from "../../../../../src/page/views/map/style.ts";
+import {
+  colorsNow,
+  DARK,
+  LIGHT,
+  mapStyle,
+  STREETS,
+  streetLayers,
+  TILES,
+} from "../../../../../src/page/views/map/style.ts";
 import { picture, stack } from "../../../../helpers/page.ts";
 
 const at = (name: string, lat?: number, lon?: number): Picture => {
@@ -60,32 +69,54 @@ afterEach(() => {
 });
 
 describe("the map's data", { tags: ["smoke"] }, () => {
-  test("pins from the file, suggested, or changed by hand", () => {
-    const [f, s, c, n] = [at("f.jpg", 1, 2), at("s.jpg"), at("c.jpg"), at("n.jpg")];
+  test("pins known from the file, estimated, or moved by hand and not saved", () => {
+    const [f, s, t, c, n] = [at("f.jpg", 1, 2), at("s.jpg"), at("t.jpg"), at("c.jpg"), at("n.jpg")];
     const suggested = {
       ...changeOf("fill", "Place", [s as Picture], { lat: "3", lon: "4" }),
       source: "suggestion" as const,
       reason: "Timeline",
     };
+    const taken = {
+      ...changeOf("fill", "Place", [t as Picture], { lat: "7", lon: "8" }),
+      source: "suggestion" as const,
+    };
     const changed = changeOf("place", "Place", [c as Picture], { lat: "5", lon: "6" });
-    const pins = pinsOf(layOver([f, s, c, n] as Picture[], [suggested, changed]));
+    const laid = layOver([f, s, t, c, n] as Picture[], [suggested, taken, changed]);
+    // An accepted suggestion is a move, waiting to be saved like one by hand.
+    const pins = pinsOf(laid, (id) => id === taken.id);
     expect(pins).toEqual([
-      { id: f?.id, lat: 1, lon: 2, state: "file" },
-      { id: s?.id, lat: 3, lon: 4, state: "suggested", reason: "Timeline" },
-      { id: c?.id, lat: 5, lon: 6, state: "changed" },
+      { id: f?.id, lat: 1, lon: 2, kind: "known" },
+      {
+        id: s?.id,
+        lat: 3,
+        lon: 4,
+        kind: "estimated",
+        change: suggested.id,
+        reason: "Timeline",
+      },
+      { id: t?.id, lat: 7, lon: 8, kind: "moved", change: taken.id },
+      { id: c?.id, lat: 5, lon: 6, kind: "moved", change: changed.id },
     ]);
-    expect(pinData(pins.slice(0, 1), new Set([f?.id as string])).features[0]).toEqual({
-      type: "Feature",
-      properties: { id: f?.id, picked: true },
-      geometry: { type: "Point", coordinates: [2, 1] },
-    });
+    expect(pinsOf(laid)[2]?.kind).toBe("estimated");
+    expect(pinData(pins.slice(0, 2), new Set([f?.id as string])).features).toEqual([
+      {
+        type: "Feature",
+        properties: { id: f?.id, kind: "known", image: "pin-known-picked" },
+        geometry: { type: "Point", coordinates: [2, 1] },
+      },
+      {
+        type: "Feature",
+        properties: { id: s?.id, kind: "estimated", image: "pin-estimated" },
+        geometry: { type: "Point", coordinates: [4, 3] },
+      },
+    ]);
   });
 
   test("tints only the parts with a pin", () => {
     expect(inRing(0.5, 0.5, square(0, 0))).toBe(true);
     expect(inRing(2, 0.5, square(0, 0))).toBe(false);
     expect(inRing(0, 0, [])).toBe(false);
-    const visited = visitedOf(COUNTRIES, [{ id: "x", lat: 10.5, lon: 10.5, state: "file" }]);
+    const visited = visitedOf(COUNTRIES, [{ id: "x", lat: 10.5, lon: 10.5, kind: "known" }]);
     expect(visited.features).toEqual([
       expect.objectContaining({
         properties: { name: "Two parts" },
@@ -111,18 +142,18 @@ describe("the map's data", { tags: ["smoke"] }, () => {
         },
       ],
     };
-    expect(visitedOf(ell, [{ id: "x", lat: 1.5, lon: 1.5, state: "file" }]).features).toEqual([]);
+    expect(visitedOf(ell, [{ id: "x", lat: 1.5, lon: 1.5, kind: "known" }]).features).toEqual([]);
   });
 
   test("the pins in a box, its corners either way", () => {
     const pins = [
-      { id: "in", lat: 0, lon: 0, state: "file" as const },
-      { id: "out", lat: 0, lon: 50, state: "file" as const },
+      { id: "in", lat: 0, lon: 0, kind: "known" as const },
+      { id: "out", lat: 0, lon: 50, kind: "known" as const },
     ];
     expect(pinsInBox(pins, { x0: 20, y0: 20, x1: -5, y1: 0 }, onScreen)).toEqual(["in"]);
   });
 
-  test("the look of each theme", () => {
+  test("the look of each theme: everything to draw from the app, street detail laid on", () => {
     expect(colorsNow()).toBe(LIGHT);
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("dark") }));
     expect(colorsNow()).toBe(DARK);
@@ -132,12 +163,30 @@ describe("the map's data", { tags: ["smoke"] }, () => {
       "land",
       "visited",
       "borders",
+      "track-line",
+      "track-points",
+      "on-track",
+      "clusters",
+      "counts",
+      "points",
+      "chosen",
+      "dragging",
+    ]);
+    // Nothing in the base comes from the network but the cluster counts' glyphs.
+    expect(Object.values(style.sources).map((s) => s.type)).toEqual(
+      Array.from({ length: 8 }, () => "geojson"),
+    );
+    expect(style.layers[0]).toMatchObject({ paint: { "background-color": DARK.bg } });
+    expect(style.layers.find((l) => l.id === "dragging")).toMatchObject({
+      paint: { "icon-opacity": 0.8 },
+    });
+    expect(STREETS).toEqual({ type: "vector", url: TILES });
+    expect(streetLayers(LIGHT).map((l) => l.id)).toEqual([
       "water",
       "buildings",
       "roads",
       "road-names",
       "towns",
     ]);
-    expect(style.layers[0]).toMatchObject({ paint: { "background-color": DARK.bg } });
   });
 });
