@@ -43,11 +43,24 @@ export const versionFor = (fingerprint: string, made = MADE): string =>
   createHash("sha256").update(`${fingerprint}\n${made}`).digest("hex").slice(0, VERSION_LENGTH);
 
 /**
- * The version a file's copies get when sent again by force over the same version: another one,
- * so browsers and the CDN, which keep each address for good, fetch the new copies. Either counts
- * as current.
+ * The version a file's copies get when sent again by force over the version they have: another
+ * one, so browsers and the CDN, which keep each address for good, fetch the new copies. Each force
+ * goes one further along the chain from the made version, never back to an address used before.
  */
 export const againOf = (version: string): string => versionFor(version, "sent again");
+
+/** How many forces over one file's copies are still known as its version. */
+export const MOST_FORCES = 256;
+
+/** Whether a kept version is the made one, or that sent again by force up to {@link MOST_FORCES} times. */
+export const forcedFrom = (kept: string, made: string): boolean => {
+  let version = made;
+  for (let n = 0; n <= MOST_FORCES; n += 1) {
+    if (kept === version) return true;
+    version = againOf(version);
+  }
+  return false;
+};
 
 /** The widths a picture gets: the site's, never wider than the picture itself. */
 export const widthsFor = (width: number): number[] => {

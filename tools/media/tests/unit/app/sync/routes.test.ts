@@ -197,10 +197,13 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(after.every((v, i) => v !== before[i])).toBe(true);
     const settled = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     expect([settled.sync.send, settled.sync.update, settled.sync.remove]).toEqual([[], [], []]);
-    // Forced again, they go back to the versions they were made with.
+    // Forced again, they go on to versions never used before: no address caches keep comes back.
     const twice = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT, force: true });
     await call(app, `/cloud/${twice.id}/run`, {});
-    expect(readRecord(ANT)?.files.map((f) => f.version)).toEqual(before);
+    const third = readRecord(ANT)?.files.map((f) => f.version) ?? [];
+    expect(third.every((v, i) => v !== before[i] && v !== after[i])).toBe(true);
+    const still = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    expect([still.sync.send, still.sync.update, still.sync.remove]).toEqual([[], [], []]);
   });
 
   test("leaves out the pictures unticked, and keeps on the site the ones told to stay", async () => {

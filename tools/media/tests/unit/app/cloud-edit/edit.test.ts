@@ -419,7 +419,7 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
       "-XMP-xmpRights:WebStatement",
     );
     expect(stamped).toMatchObject({
-      // The licence goes in as its address, as a sync writes it.
+      // The license goes in as its address, as a sync writes it.
       "XMP-xmpRights:WebStatement": "https://creativecommons.org/licenses/by-nc/4.0/",
       "XMP-dc:Title": "Fur seal",
       "XMP-photoshop:City": "Puerto Williams",

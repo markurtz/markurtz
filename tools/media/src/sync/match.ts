@@ -28,10 +28,7 @@ import {
   type Outcome,
   type RecordFile,
 } from "@markurtz/media-contract/records";
-import { againOf } from "./make/image.ts";
-
-/** Whether a kept version is a file's version now: as made, or as last forced over it. */
-const current = (kept: string, now: string): boolean => kept === now || kept === againOf(now);
+import { forcedFrom } from "./make/image.ts";
 
 /** A file in the folder, read and fingerprinted. */
 export interface Candidate {
@@ -147,7 +144,7 @@ export const diffItem = <C extends Candidate>(
       before.fingerprint !== c.fingerprint
         ? "re-edited"
         : on.force === true ||
-            !current(before.version, on.version(c, on.entry(c, before))) ||
+            !forcedFrom(before.version, on.version(c, on.entry(c, before))) ||
             // A download's address carries its name, so a new name must go up too.
             copiesOf(path, on.entry(c, before)).some((k) => !on.hosted(k))
           ? "repaired"

@@ -63,6 +63,7 @@ import {
   MADE,
   makeCopies,
   againOf,
+  forcedFrom,
   versionFor,
   writeCopies,
   type Copies,
@@ -183,7 +184,7 @@ const recordedFacts = (u: Upload, entry: RecordFile): Facts => {
   return facts;
 };
 
-/** What the copies say beyond the facts, from the record entry: the licence as its address. */
+/** What the copies say beyond the facts, from the record entry: the license as its address. */
 export const publishedMore = (entry: RecordFile): Published => ({
   license: entry.license && LICENSE_URLS[entry.license],
   tags: entry.tags,
@@ -208,7 +209,7 @@ export const sendFile = async (
   over?: string,
 ): Promise<Made> => {
   const made = versionOf(u, entry);
-  const version = over === made ? againOf(made) : made;
+  const version = over !== undefined && forcedFrom(over, made) ? againOf(over) : made;
   if (u.kind === "file") {
     await storage.put(downloadFile(key, version, u.name), { path: u.file }, u.type as string);
     return { version, bytes: u.bytes, type: u.type as string };

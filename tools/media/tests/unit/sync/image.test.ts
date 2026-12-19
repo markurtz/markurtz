@@ -16,6 +16,9 @@ import {
   readable,
   sizeOf,
   versionFor,
+  againOf,
+  forcedFrom,
+  MOST_FORCES,
   widthsFor,
 } from "../../../src/sync/make/image.ts";
 import { CAMERA, photo, scratch, tagsOf } from "../../helpers/media.ts";
@@ -26,6 +29,17 @@ describe("versions and widths", { tags: ["sanity"] }, () => {
     expect(v).toMatch(/^[0-9a-f]{8}$/);
     expect(versionFor("a".repeat(64))).toBe(v);
     expect(versionFor("a".repeat(64), "another way")).not.toBe(v);
+  });
+
+  test("each force goes one further from the made version, known as current up to a limit", () => {
+    const made = versionFor("a".repeat(64));
+    let v = made;
+    for (let n = 0; n < MOST_FORCES; n += 1) v = againOf(v);
+    expect(forcedFrom(made, made)).toBe(true);
+    expect(forcedFrom(againOf(againOf(made)), made)).toBe(true);
+    expect(forcedFrom(v, made)).toBe(true);
+    expect(forcedFrom(againOf(v), made)).toBe(false);
+    expect(forcedFrom(versionFor("b".repeat(64)), made)).toBe(false);
   });
 
   test("never wider than the picture", () => {
