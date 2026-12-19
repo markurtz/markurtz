@@ -10,7 +10,15 @@
  */
 
 import type { Change, Collected, FactValue, Picture } from "../api.ts";
-import { factName, isReady, splitTag, targets, textOf, valueOf } from "../changes/model.ts";
+import {
+  factName,
+  isReady,
+  splitTag,
+  targets,
+  textOf,
+  valueOf,
+  valueWords,
+} from "../changes/model.ts";
 import { refersTo } from "../store/media.ts";
 
 /** The facts a place sets together, finest first, and the time's. */
@@ -36,7 +44,7 @@ export interface EditRow {
 const joined = (facts: readonly string[], value: (fact: string) => FactValue): string =>
   facts
     .filter((f) => f !== "countryCode" && !(f === "lat" || f === "lon"))
-    .map((f) => textOf(value(f)))
+    .map((f) => valueWords(f, textOf(value(f))))
     .filter(Boolean)
     .join(", ") ||
   // A place set only as a point reads as the point.

@@ -545,7 +545,7 @@ describe("unsaved edits and suggestions of the selection", { tags: ["smoke"] }, 
     await openKept();
     fireEvent.click(tile("a.jpg"));
     const listed = await within(panel()).findByRole("list", { name: "Suggestions" });
-    expect(within(listed).getByText("Time: -03:00")).toBeTruthy();
+    expect(within(listed).getByText("Time: UTC\u221203:00")).toBeTruthy();
     fireEvent.click(within(listed).getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(server.kept.verdicts).toEqual({ [suggestion.id]: "accepted" }));
     expect(within(panel()).queryByRole("list", { name: "Suggestions" })).toBeNull();
@@ -607,6 +607,9 @@ describe("unsaved edits and suggestions of the selection", { tags: ["smoke"] }, 
         "In use: UTC\u221205:00. Where it was taken: America/Argentina/Ushuaia (UTC\u221203:00).",
       ),
     ).toBeTruthy();
+    // The unsaved edit's row reads the zone against UTC too.
+    expect(section("Unsaved edits").getAllByText(/UTC\u221205:00/).length).toBeGreaterThan(0);
+    expect(section("Unsaved edits").queryByText(/(^|[ ,])-05:00/)).toBeNull();
     // Many with one zone say it against UTC in their time line.
     fireEvent.click(tile("b.jpg"), { metaKey: true });
     const b = TRIP_MEDIA.pictures.find((p) => p.id.endsWith("/b.jpg")) as Picture;
