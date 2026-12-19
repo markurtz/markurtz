@@ -61,6 +61,9 @@ export const SELECTIONS: readonly Words<Selection>[] = [
 /** Why a file of a kind the album doesn't take is skipped. */
 export const KIND_SKIPPED = "This album doesn't take this kind of file.";
 
+/** Why a picture in a folder left out of the album is skipped. */
+export const FOLDER_SKIPPED = "Its folder is left out of the album.";
+
 /** Sync's values, in order. */
 export const SYNCS: readonly Words<Sync>[] = [
   { value: "current", name: "Up to date", help: "Nothing to do." },
@@ -110,7 +113,7 @@ export const selectionOf = (
   if (own === "not selected" || own === "deselected") return "skipped";
   if (own) return "included";
   if (p.outOf === "skip") return "excluded";
-  return p.outOf === "kind" ? "skipped" : undefined;
+  return p.outOf === "kind" || p.outOf === "folder" ? "skipped" : undefined;
 };
 
 /** Why a picture has its Selection, in one line: the kind line for a kind the album doesn't take. */
@@ -121,7 +124,8 @@ export const selectionHelpOf = (
 ): string | undefined => {
   const selection = selectionOf(p, album, checked);
   if (selection === undefined) return undefined;
-  return p.outOf === "kind" ? KIND_SKIPPED : SELECTION_WORDS[selection].help;
+  if (p.outOf === "kind") return KIND_SKIPPED;
+  return p.outOf === "folder" ? FOLDER_SKIPPED : SELECTION_WORDS[selection].help;
 };
 
 /**

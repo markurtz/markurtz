@@ -236,6 +236,21 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(media).not.toHaveProperty("unchecked");
   });
 
+  test("says a file in a folder left out of the album is out by its folder", async () => {
+    const d = scratch();
+    putRecord(site, ANT, { kind: "album" });
+    mkdirSync(join(d, "Rejects"));
+    await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
+    await photo(join(d, "Rejects"), "c.jpg", good("2024:12:28 11:00:00"), { color: "#333333" });
+    const local = checkLocal({ albums: { [ANT]: [{ path: d, skipFolders: ["Rejects"] }] } });
+    const s = scanner();
+    const media = await albumMedia(s, local, ANT, side(s));
+    const outOf = Object.fromEntries(
+      media.pictures.map((p) => [p.id.slice(p.id.lastIndexOf("/") + 1), p.outOf]),
+    );
+    expect(outOf).toEqual({ "a.jpg": undefined, "c.jpg": "folder" });
+  });
+
   test("an album that couldn't be checked says why, and marks no picture", async () => {
     const d = scratch();
     await photo(d, "a.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Making, renaming, switching and deleting an album, each in a small dialog that looks first and
+ * Making, renaming, publishing and deleting an album, each in a small dialog that looks first and
  * runs what it showed. New starts as a draft; Delete asks for the album's address typed, and
  * lists what goes.
  *
@@ -18,6 +18,7 @@ import { useShell } from "../shell/context.ts";
 import { Dialog } from "../shared/Dialog.tsx";
 import { useStore } from "../store/store.ts";
 import { Listed, type Shown, usePreview } from "../sync/jobs.tsx";
+import { IncludeField } from "./Include.tsx";
 import { pickFolders } from "./local.ts";
 
 /**
@@ -158,7 +159,7 @@ export const NewAlbumDialog = (props: { readonly kind: string; readonly onClose:
             return {
               kept,
               body: <p>{madeWords(kept.made)}</p>,
-              label: "Make it",
+              label: "Create",
               done: `Made ${kept.made.path}`,
               after: () => store.openAlbum(kept.made.path),
             };
@@ -195,7 +196,7 @@ export const NewAlbumDialog = (props: { readonly kind: string; readonly onClose:
               <label>
                 Type
                 <select value={type} onChange={(e) => setType(e.target.value)}>
-                  <option value="">Pick one</option>
+                  <option value="">Choose one</option>
                   {(types.data ?? []).map((t) => (
                     <option key={t} value={t}>
                       {t}
@@ -213,7 +214,7 @@ export const NewAlbumDialog = (props: { readonly kind: string; readonly onClose:
                     <button
                       type="button"
                       className="btn btn--ghost btn--sm"
-                      aria-label={`Take ${lastName(f)} off`}
+                      aria-label={`Remove ${lastName(f)}`}
                       onClick={() => setFolders((was) => was.filter((x) => x !== f))}
                     >
                       ×
@@ -234,14 +235,7 @@ export const NewAlbumDialog = (props: { readonly kind: string; readonly onClose:
               </button>
             </div>
             {folders.length > 0 && (
-              <label>
-                Pick by
-                <input
-                  value={select}
-                  onChange={(e) => setSelect(e.target.value)}
-                  placeholder="Its own rule"
-                />
-              </label>
+              <IncludeField rule={select || undefined} onChange={(rule) => setSelect(rule ?? "")} />
             )}
             {kind !== "gallery" && (
               <label>
@@ -259,7 +253,7 @@ export const NewAlbumDialog = (props: { readonly kind: string; readonly onClose:
               className="btn btn--sm"
               disabled={busy || !address || needsFolder || needsType}
             >
-              Look first
+              Create…
             </button>
           </form>
         );
@@ -310,8 +304,8 @@ export const RenameDialog = (props: { readonly album: AlbumRow; readonly onClose
               title={props.album.count > 0 ? "Its files are up under this name" : undefined}
             />
           </label>
-          <button type="submit" className="btn btn--sm" disabled={busy}>
-            Look first
+          <button type="submit" className="btn btn--primary btn--sm" disabled={busy}>
+            Save…
           </button>
         </form>
       )}
@@ -319,24 +313,24 @@ export const RenameDialog = (props: { readonly album: AlbumRow; readonly onClose
   );
 };
 
-/** Puts an album live, or makes it a draft. */
+/** Publishes an album, or unpublishes it. */
 export const SwitchDialog = (props: { readonly album: AlbumRow; readonly onClose: () => void }) => {
   const draft = !props.album.draft;
   return (
     <JobDialog
-      label={draft ? `Make ${props.album.title} a draft` : `Put ${props.album.title} live`}
+      label={draft ? `Unpublish ${props.album.title}` : `Publish ${props.album.title}`}
       onClose={props.onClose}
       ask={async () => ({
         kept: await answer(api.albums.switch.$post({ json: { id: props.album.id, draft } })),
         body: (
           <p>
             {draft
-              ? "It leaves every page, search, the sitemap and feeds after the next deploy."
+              ? "It leaves every page, search, the sitemap and feeds after the next deploy. Nothing is deleted, and Publish brings it back."
               : "It shows on the site after the next deploy."}
           </p>
         ),
-        label: draft ? "Make a draft" : "Put live",
-        done: draft ? `${props.album.title} is a draft` : `${props.album.title} is live`,
+        label: draft ? "Unpublish" : "Publish",
+        done: draft ? `Unpublished ${props.album.title}` : `Published ${props.album.title}`,
       })}
     />
   );

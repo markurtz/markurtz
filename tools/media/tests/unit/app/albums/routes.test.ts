@@ -125,6 +125,12 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     ctx.mode.dev = false;
     expect((await ask("/albums/one?id=studio/albums/none")).status).toBe(400);
+    // The folders inside an attached folder, and none of any other folder.
+    expect(await json(`/albums/tree?path=${encodeURIComponent(pics)}`)).toMatchObject({
+      path: pics,
+      files: 1,
+    });
+    expect((await ask("/albums/tree?path=/etc")).status).toBe(400);
     // A folder is no album: only items are read.
     expect((await ask("/albums/media?id=/etc")).status).toBe(400);
     expect((await ask("/albums/media")).status).toBe(400);

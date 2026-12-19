@@ -404,49 +404,7 @@ button.source-mark {
   color: var(--color-on-selected);
 }
 
-/* The album column: its name opens the drop-down; then its cover, kind and parts. */
-.album-column {
-  display: grid;
-  gap: var(--space-2);
-  padding-block-start: var(--space-3);
-}
-
-.album-name {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  font-weight: 650;
-  text-align: start;
-  cursor: pointer;
-}
-
-.album-name::after {
-  color: var(--color-ink-muted);
-  content: "▾";
-}
-
-.album-picker {
-  display: grid;
-  gap: var(--space-1);
-  max-height: 60vh;
-  overflow: auto;
-  padding: var(--space-2);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--palette-navy-950) 16%, transparent);
-}
-
-.album-picker h2 {
-  margin-block: var(--space-3) var(--space-1);
-}
-
-.album-picker li > button,
-.counts li > button,
+/* In view's lines: each a button that filters to its pictures. */
 .in-view-lines li > button {
   display: flex;
   gap: var(--space-2);
@@ -462,68 +420,12 @@ button.source-mark {
   cursor: pointer;
 }
 
-.album-picker li > button:hover,
-.counts li > button:hover,
 .in-view-lines li > button:hover {
   background: var(--color-surface-hover);
 }
 
-.album-picker small,
-.counts small,
-.in-view small,
-.folders small {
+.in-view small {
   font: 500 var(--text-sm)/1 var(--font-mono);
-}
-
-.attention-dot {
-  width: 8px;
-  height: 8px;
-  margin-inline-start: auto;
-  background: var(--color-warning);
-  border-radius: 50%;
-}
-
-.album-cover {
-  width: 100%;
-  aspect-ratio: 3 / 2;
-  object-fit: cover;
-  border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
-}
-
-.folders li {
-  display: flex;
-  justify-content: space-between;
-  padding: var(--space-1) var(--space-2);
-  overflow-wrap: anywhere;
-}
-
-.folders li[data-state="offline"] {
-  color: var(--color-ink-muted);
-}
-
-.album-rail {
-  display: grid;
-  gap: var(--space-2);
-  justify-items: center;
-  padding-block-start: var(--space-3);
-}
-
-.album-rail img {
-  width: 2.5rem;
-  height: 2.5rem;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-}
-
-.album-rail .attention {
-  min-width: 1.4rem;
-  padding: 2px 6px;
-  background: var(--color-warning);
-  border-radius: var(--radius-full);
-  color: var(--palette-navy-950);
-  font: 600 var(--text-sm)/1 var(--font-mono);
-  text-align: center;
 }
 
 /* A part that folds: its heading opens and closes it. */

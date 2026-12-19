@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The album's one Sync button, with a line saying what it would do, and its preview: four lists
+ * The album's one Sync button, saying what it sends, and its preview: four lists
  * (To send, To update, To remove, To write back), each ticked whole or picture by picture. Taking
  * a picture out looks again without it, so the button always runs exactly the preview shown.
  *
@@ -11,12 +11,23 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { type AlbumSync, answer, api, type Picture, type SyncLine, useReread } from "../api.ts";
+import {
+  type AlbumId,
+  type AlbumSync,
+  answer,
+  api,
+  type Picture,
+  type SyncLine,
+  useReread,
+} from "../api.ts";
+import { kindOf, syncOf } from "../filters/states.ts";
 import { label } from "../model.ts";
 import { useShell } from "../shell/context.ts";
 import { Dialog } from "../shared/Dialog.tsx";
 import { pictureThumb } from "../shared/Tile.tsx";
+import { IconButton } from "../shared/Tip.tsx";
 import { useAlbum, useMedia } from "../store/media.ts";
+import { useStore } from "../store/store.ts";
 import { Confirm, Host, Listed } from "./jobs.tsx";
 
 /** The four lists, in order, with their names. */
@@ -30,16 +41,71 @@ export const LISTS = [
 /** One of the four lists. */
 export type ListId = (typeof LISTS)[number][0];
 
-/** What the next Sync would do, from the album's marks: such as "3 to send · 1 to remove". */
-export const summaryOf = (pictures: readonly Picture[]): string => {
-  const n = { new: 0, changed: 0, leaving: 0 };
-  for (const p of pictures) if (p.mark) n[p.mark] += 1;
-  const parts = [
-    n.new ? `${n.new} to send` : "",
-    n.changed ? `${n.changed} to update` : "",
-    n.leaving ? `${n.leaving} to remove` : "",
-  ].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "Up to date";
+/** What the next Sync does to an album's pictures, by state, and what it holds back. */
+export interface NextSync {
+  readonly new: number;
+  readonly edited: number;
+  readonly removing: number;
+  readonly blocked: number;
+  /** Why pictures are blocked, the most common first, each once. */
+  readonly why: readonly string[];
+}
+
+/** A reason a picture is blocked, as the Sync button says it: a release, whoever it names. */
+const reasonOf = (why: string): string =>
+  why.startsWith("no model release") ? "no model release" : why;
+
+/** What the next Sync does to the album's pictures, from their states. */
+export const nextSync = (
+  pictures: readonly Picture[],
+  album: AlbumId | undefined,
+  checked = true,
+): NextSync => {
+  const n = { new: 0, edited: 0, removing: 0, blocked: 0 };
+  const why = new Map<string, number>();
+  for (const p of pictures) {
+    const sync = syncOf(p, album, checked);
+    const kind = kindOf(p, album);
+    if (sync === "pending" && kind) n[kind] += 1;
+    if (sync === "blocked") n.blocked += 1;
+    if (sync === "blocked")
+      for (const w of new Set(
+        (p.stack?.standings.find((s) => s.to === album)?.why ?? []).map(reasonOf),
+      ))
+        why.set(w, (why.get(w) ?? 0) + 1);
+  }
+  return {
+    ...n,
+    why: [...why].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([w]) => w),
+  };
+};
+
+/** How many changes the next Sync sends. */
+export const changesOf = (n: NextSync): number => n.new + n.edited + n.removing;
+
+/** The Sync button's own words: "Sync 14 changes", or Up to date with nothing to send. */
+export const buttonText = (n: NextSync): string => {
+  const total = changesOf(n);
+  return total
+    ? `Sync ${total.toLocaleString("en-US")} ${total === 1 ? "change" : "changes"}`
+    : "Up to date";
+};
+
+/** The line under the button: "9 new · 4 edited · 1 removing". */
+export const breakdownOf = (n: NextSync): string =>
+  [
+    n.new ? `${n.new} new` : "",
+    n.edited ? `${n.edited} edited` : "",
+    n.removing ? `${n.removing} removing` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+/** What is held back, in words: "36 blocked: no alt text, no place". Two reasons at most. */
+export const heldText = (n: NextSync): string => {
+  if (!n.blocked) return "";
+  const why = n.why.slice(0, 2).join(", ") + (n.why.length > 2 ? ", and more" : "");
+  return `${n.blocked} blocked${why ? `: ${why}` : ""}`;
 };
 
 /** A line's own key, the same in every preview. */
@@ -290,18 +356,18 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
           {plan.data.sync.host && <p className="muted">To {plan.data.sync.host}.</p>}
           {plan.data.sync.offline.length > 0 && (
             <Listed
-              title="Offline: their pictures neither go nor leave"
+              title="Drive not connected: their pictures neither go nor leave"
               items={plan.data.sync.offline}
               tone="warn"
             />
           )}
           {plan.data.sync.writeBack.length > 0 && (
             <p className="callout warn">
-              Cloud edits waiting: {plan.data.sync.writeBack.length}{" "}
+              Site edits not in files: {plan.data.sync.writeBack.length}{" "}
               {plan.data.sync.writeBack.length === 1 ? "picture has" : "pictures have"} edits made
-              in the cloud that aren't in the files yet, so this Sync holds them back. Write the
-              edits back first (they're in Changes), or tick a picture under To write back to send
-              its files as they are, which undoes its cloud edit.
+              on the site that aren't in the files yet, so this Sync holds them back. Copy site
+              edits to files first, or tick a picture under To write back to send its files as they
+              are, which undoes its site edit.
             </p>
           )}
           {LISTS.map(([id, title]) =>
@@ -356,29 +422,78 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
 };
 
 /**
- * The album's Sync: the button, what it would do in one line, and its preview when opened.
+ * The album's Sync: the button with what it sends on it, what that is under it, what is held back
+ * as a link that shows those pictures, and its preview when pressed. Nothing is sent before the
+ * preview is confirmed.
  *
- * @param compact On the folded rail: the button alone, what it would do as its tooltip.
+ * @param compact On the folded rail: the button alone, what it would do as its tip.
  */
 export const SyncButton = (props: { readonly compact?: boolean }) => {
   const album = useAlbum();
   const media = useMedia();
+  const [albumId] = useStore((s) => s.album);
+  const [, store] = useStore((s) => s.filter);
   const [open, setOpen] = useState(false);
+  // An album that couldn't be checked has no counts: its preview, and the note above the
+  // pictures, say why.
+  const checked = media.data?.unchecked === undefined;
+  const next = useMemo(
+    () => nextSync(media.data?.pictures ?? [], albumId, checked),
+    [media.data, albumId, checked],
+  );
   if (!album.data) return null;
   const folders = album.data.attached.length > 0;
-  const line = folders ? summaryOf(media.data?.pictures ?? []) : "Add a folder to sync";
+  const total = changesOf(next);
+  // An item nothing was sent for yet has a record to make, whatever its pictures.
+  const first = album.data.empty === true;
+  const ready = folders && media.data !== undefined;
+  const text = !folders || !media.data || !checked || (first && !total) ? "Sync" : buttonText(next);
+  const line = !folders
+    ? "Add a folder to sync its pictures."
+    : !media.data
+      ? "Reading the album…"
+      : !checked
+        ? "Couldn't check this album. The preview says why."
+        : total
+          ? `${breakdownOf(next)}. You see a preview first.`
+          : first
+            ? "The first Sync makes its record. You see a preview first."
+            : "Nothing to send.";
+  const held = heldText(next);
+  if (props.compact)
+    return (
+      <div className="sync-button">
+        <IconButton
+          label={`${text}. ${line}`}
+          className="btn btn--primary btn--sm btn--icon"
+          disabled={!ready || !(total || first || !checked)}
+          onClick={() => setOpen(true)}
+        >
+          <span aria-hidden="true">⇅</span>
+        </IconButton>
+        {open && <SyncDialog album={album.data.id} onClose={() => setOpen(false)} />}
+      </div>
+    );
   return (
     <div className="sync-button">
       <button
         type="button"
-        className="btn btn--primary btn--sm"
-        disabled={!folders}
-        title={props.compact ? line : undefined}
+        className="btn btn--primary"
+        disabled={!ready || !(total || first || !checked)}
         onClick={() => setOpen(true)}
       >
-        Sync
+        {text}
       </button>
-      {!props.compact && <small className="muted">{line}</small>}
+      <small className="muted">{line}</small>
+      {held && (
+        <button
+          type="button"
+          className="link held"
+          onClick={() => store.setFilter({ values: { sync: ["blocked"] } })}
+        >
+          {held}
+        </button>
+      )}
       {open && <SyncDialog album={album.data.id} onClose={() => setOpen(false)} />}
     </div>
   );

@@ -13,7 +13,7 @@
  */
 
 import { type CSSProperties, useCallback, useMemo, useState } from "react";
-import { AlbumColumn, AlbumRail } from "../album/index.tsx";
+import { AlbumColumn, AlbumRail, AlbumSwitcher } from "../album/index.tsx";
 import {
   answer,
   api,
@@ -152,7 +152,7 @@ export const Shell = () => {
             } as CSSProperties
           }
         >
-          <TopBar onHelp={onHelp} />
+          <TopBar onHelp={onHelp} switcher={<AlbumSwitcher />} />
           <aside className="left">
             <button
               type="button"

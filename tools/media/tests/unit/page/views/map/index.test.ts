@@ -402,7 +402,7 @@ describe("the map view", { tags: ["smoke"] }, () => {
       },
     ];
     const store = await open(null);
-    store.openAlbum("studio/albums/antarctica");
+    act(() => store.openAlbum("studio/albums/antarctica"));
     view(4);
     await waitFor(() => expect(document.querySelector(".map-tray .tile-none")).toBeTruthy());
     win.routes["GET /albums/media"] = () => [200, { ...PLACED, pictures: [a] }];
@@ -535,7 +535,7 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
       { timeline: true, points: [], zones: [], skipped: query["from"] ? 0 : 0 },
     ];
     const store = await open(null);
-    store.openAlbum("studio/albums/antarctica");
+    act(() => store.openAlbum("studio/albums/antarctica"));
     view(4);
     fireEvent.click(await screen.findByRole("switch", { name: "Location history" }));
     fireEvent.click(screen.getByRole("button", { name: "Album" }));
