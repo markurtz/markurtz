@@ -12,7 +12,7 @@
 #   from a release/* branch, opens a PR carrying the CHANGELOG back to main.
 # - dry_run: runs the pr job against the pull request's base, printing the next
 #   version, its notes and tag, and every push, PR and dispatch instead of making
-#   it. pr.yml calls it this way when a pull request changes .github/.
+#   it. act runs it this way (tests/README.md), or a dispatch with dry_run.
 #
 # Who can release: CODEOWNERS owns the files a release PR changes, the release
 # environment can require reviewers before publish, and a dispatch that cuts or
@@ -23,7 +23,7 @@ name: Release
 on:
   push:
     branches: [main, "release/*"]
-  # pr.yml calls it with dry_run on pull requests that change .github/.
+  # Called with dry_run by act's tests (tests/README.md).
   workflow_call:
     inputs:
       dry_run:

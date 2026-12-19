@@ -26,7 +26,7 @@ Run `setup --hooks` once after cloning; afterwards plain `mise run setup` keeps 
 
 A new repository on GitHub needs two more steps, once:
 
-1. `mise run setup --settings` applies `.github/settings.toml` (merge rules, rulesets, environments, Pages and labels). It needs an admin: `gh auth login`, or `GH_TOKEN`.
+1. `mise run setup --settings` applies `.github/settings.toml` (merge rules, rulesets, environments and labels). It needs an admin: `gh auth login`, or `GH_TOKEN`.
 2. Install [Renovate](https://github.com/apps/renovate) and choose **All repositories**. This is the one step no command can do; `setup --settings` and `scan --settings` say so until Renovate's dashboard issue or onboarding pull request appears.
 
 ## Verbs
@@ -99,7 +99,7 @@ mise loads a local `.env` (ignored by git) if you keep one. The media tools and 
 | `SITE_URL`                                                                   | The site's public address with a trailing slash, for canonical links, feeds, previews and the sitemap.                                                                                                                                             |
 | `PUBLIC_MEDIA_BASE`                                                          | Where photos and films are served from, with a trailing slash. Unset, every build loads them from `https://media.markurtz.com/` (`siteConfig.media`), so local and test builds show the real photos.                                               |
 | `PUBLIC_CF_ANALYTICS_TOKEN`                                                  | The Cloudflare Web Analytics token. The beacon loads only in the release's production build, never in `serve` or a preview such as `dev.markurtz.com`.                                                                                             |
-| `FETCH_METRICS`                                                              | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `apps/web/src/site.config.ts` are used. CI's firewall blocks Scholar, so the deploy keeps the stored citation count. |
+| `FETCH_METRICS`                                                              | 1 fetches GitHub stars and Google Scholar citations during the build; otherwise, or when a fetch fails, the numbers stored in `apps/web/src/site.config.ts` are used. The deploy fetches both (its firewall allows GitHub and Scholar); a fetch that fails keeps the stored number. |
 | `GITHUB_TOKEN`                                                               | Optional, for `FETCH_METRICS`: raises GitHub's API rate limit.                                                                                                                                                                                     |
 | `MEDIA_DRIVER`, `R2_*`                                                       | Where a sync uploads, client galleries included: see [Photos and films](#photos-and-films).                                                                                                                                                        |
 | `CLIENT_SIGNING_SECRET`, `CLIENT_SIGNING_SECRET_DEV`, `R2_CLIENT_BUCKET_DEV` | What client galleries are signed with and uploaded to: see [Client galleries](#client-galleries).                                                                                                                                                  |
@@ -388,7 +388,7 @@ A merge to `main` doesn't change the live site. It updates the preview at `dev.m
 
 1. A pull request runs CI. Its build is a downloadable artifact on the run.
 2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which deploys `main` to `dev.markurtz.com`. The same push makes `release.yml` open or update the `release: vX.Y.Z` pull request.
-3. Its checks wait for you: GitHub doesn't run workflows on a pull request a workflow opened until someone approves them. Open the `release: vX.Y.Z` pull request, choose **Approve workflows to run**, and wait for `CI result` and `Title and template`. Do this again after each push to `main` updates it.
+3. Its checks start on their own: a pull request the built-in token opens starts no run, so `release.yml` dispatches `pr.yml` and `pr-hygiene.yml` on its branch after each push to `main` updates it. Wait for `CI result` and `Title and template`. GitHub may also offer **Approve workflows to run** on the pull request; the dispatched runs already report both required checks, so it isn't needed.
 4. Merging the release pull request tags the release, creates the GitHub release and deploys that release to markurtz.com, once. Pre-release tags (`-rc`, `-alpha`, `-beta`) never go to markurtz.com.
 
 So a change, even a typo fix, reaches markurtz.com with two merges: its own, then the release pull request's. Check it on `dev.markurtz.com` in between. Every Sunday `periodic.yml` redeploys both, so the GitHub numbers refresh without a release.

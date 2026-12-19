@@ -15,12 +15,12 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 
 | Workflow | Trigger | What it runs |
 | :--- | :--- | :--- |
-| `ci.yml` | Called by other workflows | Stage jobs quality, security, test, build and e2e, each fanned out over the changed blocks with the verb, behind the `stage \| *` gates |
+| `ci.yml` | Called by other workflows | Stage jobs quality, security, test, build and e2e, each fanned out over the changed blocks with the verb, behind the `Quality gate`, `Functional gate`, `Build gate` and `E2E gate` jobs |
 | `deploy.yml` | Called by other workflows; dispatch | Both environments through `workers.yml`: the newest `v*` tag to `markurtz.com`, `main` to `dev.markurtz.com`, each checked live after it deploys |
 | `main.yml` | Push to `main`; called by other workflows | `ci.yml` at regression, every block, then `deploy.yml` of the tested commit, and an infra plan applied when it has anything to apply |
 | `maintenance.yml` | Schedule `19 9 2 1 *` (UTC); PR closed; dispatch | Evicts a closed PR's caches; opens the yearly policy review |
 | `periodic.yml` | Schedule `23 6 * * 1-6`, `23 6 * * 0` (UTC); called by other workflows; dispatch | `ci.yml` at nightly Monday to Saturday (skipped when `main` is unchanged), weekly on Sunday with `scan --settings` and a redeploy |
-| `pr-hygiene.yml` | Pull request; merge queue; dispatch | The Conventional Commit title and body rules: the required `pr \| hygiene` |
+| `pr-hygiene.yml` | Pull request; merge queue; dispatch | The Conventional Commit title and body rules: the required `Title and template` |
 | `pr-report.yml` | After `PR` | Labels the PR by path and keeps one report comment current |
 | `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity, dependency review, then the required `CI result` |
 | `release.yml` | Push to `main`, `release/*`; called by other workflows; dispatch | Keeps the `release: vX.Y.Z` PR current; on its merge tags, releases and deploys; `cut` creates `release/vX.Y` |

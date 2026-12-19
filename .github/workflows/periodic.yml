@@ -8,9 +8,8 @@
 # Each night with changes it also rebuilds dev.markurtz.com from main and runs the
 # portal's browser test against it, site and client Worker together, with a link
 # minted for the run.
-# Dispatch with a level to run one now. With dry_run (pr.yml, on pull requests
-# that change .github/), only the plan and, at weekly, the read-only settings
-# check run.
+# Dispatch with a level to run one now. With dry_run (a dispatch, or act), only
+# the plan and, at weekly, the read-only settings check run.
 name: Periodic
 
 on:
