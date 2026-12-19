@@ -223,6 +223,10 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   },
   "PostEntry.astro": { props: { post: first(content.posts) } },
   "PostStrip.astro": { props: { section: "lab" } },
+  "RecipeTick.astro": {
+    props: {},
+    slots: { default: '<input type="checkbox" class="rc-tick" /><span>2 cups flour</span>' },
+  },
   "ProjectCard.astro": { props: { project: first(content.projects), withId: true } },
   "Prose.astro": { props: { page: "about" } },
   "RecipeCard.astro": { props: { recipe: first(recipes), withId: true } },

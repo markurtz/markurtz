@@ -175,13 +175,16 @@
 .rc-list li + li {
   border-top: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
 }
-.rc-list label {
+.rc-ing {
   display: flex;
   align-items: baseline;
   gap: 12px;
   padding: 9px 0;
   line-height: 1.45;
   cursor: pointer;
+}
+div.rc-ing {
+  cursor: auto;
 }
 .rc-tick {
   flex-shrink: 0;
@@ -193,10 +196,10 @@
   opacity: 0.75;
 }
 .rc-tick:checked,
-.rc-list label:hover .rc-tick {
+.rc-ing:hover .rc-tick {
   opacity: 1;
 }
-.rc-list label:has(.rc-tick:checked) > span {
+.rc-ing:has(.rc-tick:checked) > span {
   color: var(--color-ink-muted);
   text-decoration: line-through;
 }
@@ -229,7 +232,7 @@
   font-size: 0.85rem;
 }
 @media (max-width: 600px) {
-  .rc-list label {
+  .rc-ing {
     min-height: var(--target);
     padding: 11px 0;
   }
@@ -282,7 +285,10 @@
   width: 30px;
   height: 30px;
   margin-top: 0.2em;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
+  cursor: pointer;
   background: color-mix(in srgb, var(--color-mark) 14%, transparent);
   color: var(--color-link);
   font: 600 0.85rem/1 var(--font-mono);
