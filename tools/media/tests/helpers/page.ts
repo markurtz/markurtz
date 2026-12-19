@@ -245,8 +245,8 @@ export const ALBUMS: AlbumRow[] = [
 export const TRIP_ALBUM: Album = {
   ...(ALBUMS[0] as AlbumRow),
   attached: [
-    { path: "/pics/trip", skip: [], state: "connected" },
-    { path: "/drive/trip", skip: [], state: "offline" },
+    { path: "/pics/trip", skip: [], subfolders: true, skipFolders: [], state: "connected" },
+    { path: "/drive/trip", skip: [], subfolders: true, skipFolders: [], state: "offline" },
   ],
 };
 

@@ -8,7 +8,13 @@ import { type ItemKind, itemPath } from "@markurtz/media-contract/records";
 import { join } from "node:path";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { type Cloud, listAlbums, showAlbum, titleOf } from "../../../../src/app/albums/list.ts";
+import {
+  type Cloud,
+  listAlbums,
+  showAlbum,
+  titleOf,
+  treeOf,
+} from "../../../../src/app/albums/list.ts";
 import { checkLocal, EMPTY } from "../../../../src/app/albums/local.ts";
 import { allRecords } from "../../../../src/catalog/records.ts";
 import { scratch } from "../../../helpers/media.ts";
@@ -328,14 +334,21 @@ describe("one album", { tags: ["smoke"] }, () => {
       albums: {
         [ANT]: [
           { path: join(pics, "Day 2"), select: "every file", skip: ["a.jpg"] },
-          { path: "/drive/ant" },
+          { path: "/drive/ant", subfolders: false, skipFolders: ["RAW"] },
         ],
       },
     });
     const album = await showAlbum(local, cloudWith({}), ANT);
     expect(album.attached).toEqual([
-      { path: join(pics, "Day 2"), select: "every file", skip: ["a.jpg"], state: "connected" },
-      { path: "/drive/ant", skip: [], state: "offline" },
+      {
+        path: join(pics, "Day 2"),
+        select: "every file",
+        skip: ["a.jpg"],
+        subfolders: true,
+        skipFolders: [],
+        state: "connected",
+      },
+      { path: "/drive/ant", skip: [], subfolders: false, skipFolders: ["RAW"], state: "offline" },
     ]);
     expect(album.select).toBe("4+ stars");
     await expect(showAlbum(local, cloudWith({}), join(pics, "Other"))).rejects.toThrow(
@@ -361,5 +374,51 @@ describe("one album", { tags: ["smoke"] }, () => {
     await expect(showAlbum(EMPTY, cloudWith({}), "studio/albums/none")).rejects.toThrow(
       "studio/albums/none is no album",
     );
+  });
+});
+
+describe("the folders inside a folder", { tags: ["smoke"] }, () => {
+  test("each with its files, those beneath it counted too, and where one attached by itself goes", () => {
+    const pics = scratch();
+    const put = (file: string): void => {
+      mkdirSync(join(pics, file, ".."), { recursive: true });
+      writeFileSync(join(pics, file), "x");
+    };
+    for (const f of [
+      "a.jpg",
+      "a.xmp",
+      "notes.txt",
+      "Day 2/b.jpg",
+      "Day 2/Rejects/c.CR3",
+      "Day 2/Rejects/c.xmp",
+      "RAW/d.CR3",
+      "Lee/e.jpg",
+      "Lee/Inner/f.jpg",
+      ".media-cache/g.jpg",
+    ])
+      put(f);
+    mkdirSync(join(pics, "Empty"));
+    mkdirSync(join(pics, ".hidden"));
+    const local = checkLocal({
+      albums: { [ANT]: [{ path: pics }], [LEE]: [{ path: join(pics, "Lee") }] },
+    });
+    expect(treeOf(local, pics)).toEqual({
+      path: pics,
+      files: 1,
+      subfolders: [
+        { path: "Day 2", files: 2 },
+        { path: "Day 2/Rejects", files: 1 },
+        { path: "Empty", files: 0 },
+        // Attached by itself: where it goes, and nothing beneath it.
+        { path: "Lee", files: 2, attached: [LEE] },
+        { path: "RAW", files: 1 },
+      ],
+    });
+    expect(treeOf(local, "/drive/none")).toEqual({
+      path: "/drive/none",
+      files: 0,
+      subfolders: [],
+      offline: true,
+    });
   });
 });

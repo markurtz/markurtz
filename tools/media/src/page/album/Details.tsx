@@ -1,74 +1,127 @@
-// SPDX-License-Identifier: Apache-2.0
-// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-
 /**
- * The album's own parts below its folders: Details (title, one line, cover, order, the album's
- * rule), Links (a client gallery's), and Upkeep (Fill in for places and times, checking the host
- * and filling in its record), each looked at first and run as shown.
+ * The album's own parts below its folders: Details (title, summary, cover, order and the album's
+ * Include, edited in place from their current values and saved through a preview), Links (a client
+ * gallery's), and Maintenance (Suggest places and times, Verify uploads, Repair site data), each
+ * with a line saying what it does, and each looked at first and run as shown.
  *
  * @module
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
-import { type Album, answer, api, useMode } from "../api.ts";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type Album, answer, api, type Picture, useMode } from "../api.ts";
 import { label } from "../model.ts";
+import { useFill } from "../places/index.tsx";
 import { useShell } from "../shell/context.ts";
 import { Section } from "../shared/Section.tsx";
-import { FillIn } from "../places/index.tsx";
+import { useMedia } from "../store/media.ts";
+import { useStore } from "../store/store.ts";
 import { Listed, usePreview } from "../sync/jobs.tsx";
+import { IncludeField, includeOf, includeText } from "./Include.tsx";
 
-/** The fields Details can change, in words: blank leaves one as it is. */
-const FIELDS = [
-  ["title", "Title"],
-  ["summary", "One line"],
-  ["cover", "Cover"],
-  ["order", "Order"],
-  ["select", "Pick files by"],
-] as const;
+/** How a page can order an album's files, in words; by hand only with a list already set. */
+export const ORDER_WORDS: Readonly<Record<string, string>> = {
+  time: "By capture time",
+  name: "By name",
+  list: "By hand",
+};
 
-/** A field of Details. */
-type Field = (typeof FIELDS)[number][0];
+/** The fields Details shows and changes. */
+type Key = "title" | "summary" | "cover" | "order" | "select";
+
+/** The album's details as the form holds them: each a string, blank for none. */
+export type DetailValues = Readonly<Record<Key, string>>;
 
 /** A value as a field shows it. */
 const text = (v: unknown): string =>
   typeof v === "string" || typeof v === "number" ? String(v) : "";
 
-/** An album's details: what it holds now, and a form to change it, looked at first. */
+/** What a Save sends: the fields changed, the cover as its file number. */
+export interface DetailChanges {
+  title?: string;
+  summary?: string;
+  cover?: number;
+  order?: string;
+  select?: string;
+}
+
+/** What a Save sends: only the fields changed, the cover as its file number. */
+export const changedOf = (was: DetailValues, now: DetailValues): DetailChanges => {
+  const set: DetailChanges = {};
+  for (const k of Object.keys(now) as Key[]) {
+    const v = now[k].trim();
+    if (v === was[k].trim()) continue;
+    if (k === "cover") set.cover = Number(v);
+    else set[k] = v;
+  }
+  return set;
+};
+
+/** The picture an album's cover is, by its file number on the site. */
+export const coverPicture = (
+  pictures: readonly Picture[],
+  album: string,
+  cover: string,
+): Picture | undefined =>
+  cover
+    ? pictures.find((p) => p.cloud?.ref.album === album && p.cloud.ref.entry === cover)
+    : undefined;
+
+/** The cover as Details names it: its file's name, else its number. */
+const coverName = (pictures: readonly Picture[], album: string, cover: string): string =>
+  coverPicture(pictures, album, cover)?.cloud?.name ?? (cover ? `File ${cover}` : "");
+
+/** A detail as a line of the list: its name and its value. */
+const Line = (props: { readonly name: string; readonly children: ReactNode }) => (
+  <div>
+    <dt>{props.name}</dt>
+    <dd className="truncate">{props.children}</dd>
+  </div>
+);
+
+/** An album's details: what it holds now, and Edit, which fills a form with the same values. */
 export const Details = ({ album }: { readonly album: Album }) => {
   const { tell } = useShell();
+  const id = useId();
+  const media = useMedia();
+  const [selected] = useStore((s) => s.selected);
   const item = useQuery({
     queryKey: ["item", album.id],
     queryFn: () => answer(api.item.$get({ query: { path: album.id } })),
   });
   const job = usePreview(tell);
-  const [editing, setEditing] = useState(false);
-  const [fields, setFields] = useState<Partial<Record<Field, string>>>({});
   const view = item.data?.item;
-  const shown = FIELDS.filter(([k]) => k !== "summary" || view?.summary);
-  const now: Record<Field, string> = {
+  const pictures = media.data?.pictures ?? [];
+  const now: DetailValues = {
     title: album.title,
     summary: view?.summary ? text(view.facts[view.summary]) : "",
     cover: text(view?.cover ?? album.cover?.entry),
-    order: text(view?.order),
+    order: text(view?.order) || "time",
     select: album.select ?? "",
   };
+  const [form, setForm] = useState<DetailValues>();
+  const editing = form !== undefined;
+  const set = (k: Key, v: string): void => setForm((was) => ({ ...(was ?? now), [k]: v }));
+  const changed = form ? changedOf(now, form) : {};
+  // Set as cover takes the one picture selected, when the site has it in this album.
+  const [one] = selected.size === 1 ? [...selected] : [];
+  const pick = pictures.find((p) => p.id === one);
+  // A record's file number; anything else (a gallery's photo id) can't be its cover.
+  const pickEntry =
+    pick?.cloud?.ref.album === album.id && /^\d+$/.test(pick.cloud.ref.entry)
+      ? pick.cloud.ref.entry
+      : undefined;
+  const orders = Object.keys(ORDER_WORDS).filter((o) => o !== "list" || now.order === "list");
   const submit = (e: FormEvent): void => {
     e.preventDefault();
-    const set: Record<string, string | number> = {};
-    for (const [k, v] of Object.entries(fields))
-      if (v.trim()) set[k] = k === "cover" ? Number(v.trim()) : v.trim();
     job.ask(async () => {
-      const kept = await answer(api.albums.details.$post({ json: { id: album.id, set } }));
+      const kept = await answer(api.albums.details.$post({ json: { id: album.id, set: changed } }));
       return {
         kept,
-        body: <Listed title="Changes" items={kept.changed.notes} />,
+        body: <Listed title="Changes on the site" items={kept.changed.notes} />,
         label: "Save",
-        done: `Changed ${album.title}`,
-        after: () => {
-          setFields({});
-          setEditing(false);
-        },
+        done: `Saved ${album.title}`,
+        after: () => setForm(undefined),
       };
     });
   };
@@ -77,49 +130,127 @@ export const Details = ({ album }: { readonly album: Album }) => {
       id="album.details"
       title="Details"
       actions={
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          aria-expanded={editing}
-          onClick={() => setEditing((was) => !was)}
-        >
-          {editing ? "Done" : "Edit…"}
-        </button>
+        editing ? undefined : (
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            disabled={!view}
+            onClick={() => setForm(now)}
+          >
+            Edit
+          </button>
+        )
       }
     >
       {item.error && <p className="callout problem">{item.error.message}</p>}
       {!editing && (
         <dl className="details">
-          {shown
-            .filter(([k]) => now[k])
-            .map(([k, words]) => (
-              <div key={k}>
-                <dt>{words}</dt>
-                <dd>{now[k]}</dd>
-              </div>
-            ))}
+          <Line name="Title">{now.title}</Line>
+          {view?.summary && <Line name="Summary">{now.summary || "None yet"}</Line>}
+          <Line name="Cover">
+            {coverName(pictures, album.id, now.cover) || "The first picture"}
+          </Line>
+          <Line name="Order">{ORDER_WORDS[now.order] ?? now.order}</Line>
+          <Line name="Include">{includeText(includeOf(now.select || "every file"))}</Line>
         </dl>
       )}
-      {editing && (
-        <form className="cloud-form cloud-edit" aria-label="Details" onSubmit={submit}>
-          {shown.map(([k, words]) => (
-            <label key={k}>
-              {words}
-              <input
-                value={fields[k] ?? ""}
-                placeholder={now[k]}
-                inputMode={k === "cover" ? "numeric" : undefined}
-                onChange={(e) => setFields((was) => ({ ...was, [k]: e.target.value }))}
-              />
+      {form && (
+        <form className="details-form" aria-label="Details" onSubmit={submit}>
+          <div className="field">
+            <label className="field-label" htmlFor={`${id}-title`}>
+              Title
             </label>
-          ))}
-          <button
-            type="submit"
-            className="btn btn--sm"
-            disabled={job.busy || !Object.values(fields).some((v) => v.trim())}
-          >
-            Look first
-          </button>
+            <input
+              id={`${id}-title`}
+              value={form.title}
+              onChange={(e) => set("title", e.target.value)}
+            />
+          </div>
+          {view?.summary && (
+            <div className="field">
+              <label className="field-label" htmlFor={`${id}-summary`}>
+                Summary
+              </label>
+              <textarea
+                id={`${id}-summary`}
+                rows={2}
+                aria-describedby={`${id}-summary-help`}
+                value={form.summary}
+                onChange={(e) => set("summary", e.target.value)}
+              />
+              <small id={`${id}-summary-help`} className="field-help">
+                The album's one-sentence description on the site.
+              </small>
+            </div>
+          )}
+          <div className="field">
+            <span className="field-label" id={`${id}-cover`}>
+              Cover
+            </span>
+            <div className="cover-pick">
+              <span className="truncate" aria-labelledby={`${id}-cover`}>
+                {coverName(pictures, album.id, form.cover) || "The first picture"}
+              </span>
+              <button
+                type="button"
+                className="btn btn--sm"
+                disabled={pickEntry === undefined || pickEntry === form.cover}
+                aria-describedby={`${id}-cover-help`}
+                onClick={() => set("cover", pickEntry as string)}
+              >
+                Set as cover
+              </button>
+            </div>
+            <small id={`${id}-cover-help`} className="field-help">
+              Select one picture that is on the site, then Set as cover.
+            </small>
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor={`${id}-order`}>
+              Order
+            </label>
+            <select
+              id={`${id}-order`}
+              aria-describedby={`${id}-order-help`}
+              value={form.order}
+              onChange={(e) => set("order", e.target.value)}
+            >
+              {orders.map((o) => (
+                <option key={o} value={o}>
+                  {ORDER_WORDS[o]}
+                </option>
+              ))}
+            </select>
+            <small id={`${id}-order-help`} className="field-help">
+              How the album's page orders its pictures.
+            </small>
+          </div>
+          <IncludeField
+            rule={form.select || "every file"}
+            album={false}
+            help="Which files of the album's folders are part of it, unless a folder sets its own."
+            onChange={(rule) => set("select", rule ?? "")}
+          />
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => {
+                setForm(undefined);
+                job.cancel();
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn--primary btn--sm"
+              disabled={job.busy || !Object.keys(changed).length}
+            >
+              Save…
+            </button>
+          </div>
+          <small className="field-help">Save shows what changes on the site before it does.</small>
         </form>
       )}
       {job.view}
@@ -254,20 +385,56 @@ export const Links = ({ album }: { readonly album: Album }) => {
   );
 };
 
-/** The album's upkeep: is every file on the host, and does its record have its previews. */
-export const Upkeep = ({ album }: { readonly album: Album }) => {
+/** One action of Maintenance: its button, and the line under it saying what it does. */
+const Action = (props: {
+  readonly name: string;
+  readonly help: string;
+  readonly busy?: string | undefined;
+  readonly disabled?: boolean;
+  readonly onRun: () => void;
+}) => {
+  const id = useId();
+  return (
+    <li className="maintenance-action">
+      <button
+        type="button"
+        className="btn btn--sm"
+        aria-describedby={id}
+        disabled={props.disabled}
+        onClick={props.onRun}
+      >
+        {props.busy ?? props.name}
+      </button>
+      <small id={id} className="field-help">
+        {props.help}
+      </small>
+    </li>
+  );
+};
+
+/** The album's maintenance: suggest places and times, verify its uploads, repair its site data. */
+export const Maintenance = ({ album }: { readonly album: Album }) => {
   const { tell } = useShell();
   const job = usePreview(tell);
+  const media = useMedia();
+  const [fill, filling] = useFill();
+  const pictures = media.data?.pictures ?? [];
   const path = album.id;
   return (
-    <Section id="album.upkeep" title="Upkeep">
-      <div className="cloud-actions">
-        <FillIn />
-        <button
-          type="button"
-          className="btn btn--sm"
+    <Section id="album.maintenance" title="Maintenance">
+      <ul className="maintenance">
+        <Action
+          name="Suggest places and times"
+          help="Finds a place and time zone for pictures missing them, from GPS, your location history and nearby pictures. You review each suggestion."
+          busy={filling ? "Suggesting…" : undefined}
+          disabled={filling || !pictures.some((p) => p.stack)}
+          onRun={() => void fill("all", pictures)}
+        />
+        <Action
+          name="Verify uploads"
+          help="Checks that every file of this album is on the site's storage, and lists any that are missing or left over."
           disabled={job.busy}
-          onClick={() =>
+          onRun={() =>
             job.ask(async () => {
               const kept = await answer(api.hosts.check.$post({ json: { path } }));
               const { missing, strays, unknown } = kept.check;
@@ -278,51 +445,47 @@ export const Upkeep = ({ album }: { readonly album: Album }) => {
                   <>
                     <p>
                       {missing.length
-                        ? `${missing.length} files missing on ${kept.check.host}.`
-                        : "Every file is on the host."}
+                        ? `${missing.length} ${missing.length === 1 ? "file is" : "files are"} missing on ${kept.check.host}.`
+                        : "Every file is on the site's storage."}
                     </p>
                     {unknown && <p className="callout warn">{unknown}</p>}
-                    <Listed title="Stray files" items={strays} tone="warn" />
+                    <Listed title="Leftover files" items={strays} tone="warn" />
                   </>
                 ),
                 ...(deletes
                   ? {
-                      label: `Delete ${strays.length} strays`,
+                      label: `Delete ${strays.length} leftover ${strays.length === 1 ? "file" : "files"}`,
                       danger: true,
-                      done: "Strays deleted",
+                      done: "Leftover files deleted",
                     }
                   : {}),
               };
             })
           }
-        >
-          Check the host
-        </button>
+        />
         {album.kind !== "gallery" && (
-          <button
-            type="button"
-            className="btn btn--sm"
+          <Action
+            name="Repair site data"
+            help="Rebuilds missing previews, map pins and licenses in the album's site record."
             disabled={job.busy}
-            onClick={() =>
+            onRun={() =>
               job.ask(async () => {
                 const kept = await answer(api.hosts.fill.$post({ json: { path } }));
                 const lines = kept.filled.items.flatMap((i) => i.added);
                 return {
                   kept,
                   body: lines.length ? (
-                    <Listed title="Adds" items={lines} />
+                    <Listed title="To add" items={lines} />
                   ) : (
-                    <p>Its record has its previews, pins and licenses.</p>
+                    <p>Its site data has every preview, map pin and license.</p>
                   ),
-                  ...(lines.length ? { label: "Fill them in", done: "Record filled in" } : {}),
+                  ...(lines.length ? { label: "Repair", done: "Site data repaired" } : {}),
                 };
               })
             }
-          >
-            Fill in the record
-          </button>
+          />
         )}
-      </div>
+      </ul>
       {job.view}
     </Section>
   );

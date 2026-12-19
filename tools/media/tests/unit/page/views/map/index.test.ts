@@ -290,7 +290,7 @@ describe("the map view", { tags: ["smoke"] }, () => {
       },
     ];
     const store = await open(null);
-    store.openAlbum("studio/albums/antarctica");
+    act(() => store.openAlbum("studio/albums/antarctica"));
     view(4);
     await waitFor(() => expect(document.querySelector(".map-strip .tile-none")).toBeTruthy());
     win.routes["GET /albums/media"] = () => [200, { ...PLACED, pictures: [a] }];

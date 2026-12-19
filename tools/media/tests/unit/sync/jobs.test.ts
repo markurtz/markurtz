@@ -485,6 +485,10 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(
       (await planSync([day2], { routes: under(d, { item: ANT, skip: ["e.jpg"] }) })).items,
     ).toEqual([]);
+    // A route that takes none of a folder's files (a subfolder left out) sends nothing from it.
+    expect(
+      (await planSync([day2], { routes: under(d, { item: ANT, skip: [], off: true }) })).items,
+    ).toEqual([]);
     const { plan, results } = await syncNow([d], { routes: under(d, { item: ANT, skip: [] }) });
     expect(plan.items).toHaveLength(1);
     expect(only(plan).counts).toEqual({ new: 4 });

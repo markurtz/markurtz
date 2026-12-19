@@ -63,6 +63,18 @@ export const SYNC: AlbumSync = {
   offline: ["/drive/trip"],
 };
 
+/** The folders inside a folder: two levels, one attached by itself to a client gallery. */
+export const TREE = (path: string) => ({
+  path,
+  files: 2,
+  subfolders: [
+    { path: "Day 2", files: 5 },
+    { path: "Day 2/Rejects", files: 1 },
+    { path: "Lee", files: 4, attached: ["studio/clients/lee"] },
+    { path: "RAW", files: 6 },
+  ],
+});
+
 /** A kept preview's answer. */
 const kept = (id: string, title: string, more: Record<string, unknown>) => ({
   id,
@@ -81,6 +93,7 @@ export const albumColumnRoutes = (routes: Routes): void => {
       return [200, { local, stamp: "s2" }];
     },
     "POST /pick-folders": () => [200, { paths: ["/pics/new"] }],
+    "GET /albums/tree": ({ query }: Call) => [200, TREE(query["path"] as string)],
     "GET /item": () => [
       200,
       {

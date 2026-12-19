@@ -78,8 +78,35 @@ export interface AlbumFolder {
   readonly select?: string;
   /** Files, by name, that never go to this album from it. */
   readonly skip: readonly string[];
+  /** Whether the folders beneath it go with it. */
+  readonly subfolders: boolean;
+  /** Folders beneath it left out, each by its path from it. */
+  readonly skipFolders: readonly string[];
   /** Connected when it is there, offline when it isn't (a drive unplugged). */
   readonly state: "connected" | "offline";
+}
+
+/** One folder beneath an attached folder, as its tree lists it. */
+export interface Subfolder {
+  /** Its path from the attached folder, such as `Day 2/Rejects`. */
+  readonly path: string;
+  /** How many files it holds, those of the folders beneath it included. */
+  readonly files: number;
+  /**
+   * The albums it goes to when it is attached by itself, in which case it goes where it says and
+   * the folders beneath it with it, so they aren't listed.
+   */
+  readonly attached?: readonly AlbumId[];
+}
+
+/** The folders beneath an attached folder, outermost first, each before those beneath it. */
+export interface FolderTree {
+  readonly path: string;
+  /** Files directly in the folder itself. */
+  readonly files: number;
+  readonly subfolders: readonly Subfolder[];
+  /** Set when the folder isn't there now (a drive unplugged): it has no tree to show. */
+  readonly offline?: true;
 }
 
 /** One album: its row, its attached folders, and its record's own settings. */

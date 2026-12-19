@@ -180,6 +180,51 @@ describe("asking it", { tags: ["smoke"] }, () => {
     expect(routesOf(both)("/p/x").map((r) => r.item)).toEqual([ANT, LEE]);
   });
 
+  test("leaves out the subfolders a folder doesn't take, keeping their files in sight", () => {
+    const some = checkLocal({
+      albums: {
+        [ANT]: [{ path: "/p", skipFolders: ["RAW/", "/Day 2//Rejects", "RAW"] }],
+        [LEE]: [
+          { path: "/p", subfolders: false },
+          { path: "/q", subfolders: true },
+        ],
+      },
+    });
+    // Tidied: each once, no slash at either end; subfolders shown only when off.
+    expect(some.albums[ANT]).toEqual([
+      { path: "/p", skip: [], skipFolders: ["Day 2/Rejects", "RAW"] },
+    ]);
+    expect(some.albums[LEE]).toEqual([
+      { path: "/p", skip: [], subfolders: false },
+      { path: "/q", skip: [] },
+    ]);
+    const routes = routesOf(some);
+    // The folder itself always goes; a subfolder left out goes taking none of its files.
+    expect(routes("/p")).toEqual([
+      { item: ANT, skip: [] },
+      { item: LEE, skip: [] },
+    ]);
+    expect(routes("/p/RAW/x")).toEqual([
+      { item: ANT, skip: [], off: true },
+      { item: LEE, skip: [], off: true },
+    ]);
+    expect(routes("/p/Day 2")).toEqual([
+      { item: ANT, skip: [] },
+      { item: LEE, skip: [], off: true },
+    ]);
+    expect(routes("/p/Day 2/Rejects")[0]).toEqual({ item: ANT, skip: [], off: true });
+    expect(() =>
+      checkLocal({ albums: { [ANT]: [{ path: "/p", skipFolders: ["../x"] }] } }),
+    ).toThrow("../x isn't a folder inside it");
+    expect(() =>
+      checkLocal({ albums: { [ANT]: [{ path: "/p", skipFolders: ["a/./b"] }] } }),
+    ).toThrow(InputError);
+    // A route of its own can't be set in the file: only the folder's settings make one.
+    expect(() => checkLocal({ albums: { [ANT]: [{ path: "/p", off: true }] } })).toThrow(
+      InputError,
+    );
+  });
+
   test("knows the paths it may read", () => {
     expect(known(local, "/pics/ant/a.jpg")).toBe("/pics/ant/a.jpg");
     expect(() => known(local, "/elsewhere/a.jpg")).toThrow("in no folder the media app reads");

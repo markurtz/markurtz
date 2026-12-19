@@ -18,7 +18,7 @@ import { allRecords } from "../../catalog/records.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
-import { type Cloud, listAlbums, showAlbum } from "./list.ts";
+import { type Cloud, listAlbums, showAlbum, treeOf } from "./list.ts";
 import { InputError } from "../../shared/job.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
@@ -79,6 +79,14 @@ export const albumApiOf = (ctx: AppContext) => {
     .get("/albums/one", checked("query", id), async (c) =>
       c.json(await showAlbum(readLocal(ctx.localFile), await cloud(), c.req.valid("query").id)),
     )
+    .get("/albums/tree", checked("query", z.object({ path: z.string().min(1) })), (c) => {
+      const local = readLocal(ctx.localFile);
+      const { path } = c.req.valid("query");
+      // Only a folder attached to an album is listed: the page can't walk the disk.
+      if (!Object.values(local.albums).some((own) => own.some((f) => f.path === path)))
+        throw new InputError(`${path} is attached to no album`);
+      return c.json(treeOf(local, path));
+    })
     .get("/albums/media", checked("query", id), async (c) => {
       const album = c.req.valid("query").id;
       const local = readLocal(ctx.localFile);

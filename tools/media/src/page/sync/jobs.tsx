@@ -180,5 +180,14 @@ export const usePreview = (onTell: Tell) => {
   ) : ask.error ? (
     <p className="callout problem">{ask.error.message}</p>
   ) : null;
-  return { view, ask: (make: () => Promise<Shown>) => ask.mutate(make), busy: ask.isPending };
+  return {
+    view,
+    ask: (make: () => Promise<Shown>) => ask.mutate(make),
+    busy: ask.isPending,
+    /** Puts the preview away, and any problem asking for it. */
+    cancel: () => {
+      setShown(undefined);
+      ask.reset();
+    },
+  };
 };

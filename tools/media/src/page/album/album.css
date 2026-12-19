@@ -1,130 +1,555 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* The album column's own parts: the drop-down's rows and menus, folders, and its dialogs. */
+/*
+ * The album's parts: the switcher in the top bar and its list, the left column's head, folders
+ * and their settings, Details, Maintenance, and the album dialogs. Every name stays on one line,
+ * cut short with its full text on hover; nothing here scrolls sideways.
+ */
 
-.album-picker > section > header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.album-picker .year {
-  margin: var(--space-2) 0 0;
-  color: var(--color-ink-muted);
-  font: 600 var(--text-sm)/1 var(--font-mono);
-}
-
-.album-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.album-row > .album-open {
-  display: flex;
-  flex: 1;
+/* The switcher's button in the top bar: the album's cover and title, and a caret. */
+.album-switch {
+  display: inline-flex;
   gap: var(--space-2);
   align-items: center;
-  min-height: 34px;
-  padding: 0 var(--space-2);
-  background: none;
-  border: 0;
-  border-radius: var(--radius-sm);
-  text-align: start;
+  min-width: 0;
+  max-width: min(28rem, 40vw);
+  height: 36px;
+  padding: 0 var(--space-3) 0 var(--space-1);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  font-weight: 650;
   cursor: pointer;
 }
 
-.album-row > .album-open:hover {
-  background: var(--color-surface-hover);
+.album-switch:hover,
+.album-switch[aria-expanded="true"] {
+  border-color: var(--color-line-strong);
 }
 
-.album-row img,
-.album-row .no-cover {
+.album-switch:not(:has(img)) {
+  padding-inline-start: var(--space-3);
+}
+
+.album-switch img {
   flex: none;
   width: 28px;
   height: 28px;
   object-fit: cover;
-  background: var(--color-surface-sunken);
   border-radius: var(--radius-sm);
 }
 
-.album-row .album-title {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.album-switch-caret,
+.caret {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: auto;
+  border-block-end: 1.5px solid var(--color-ink-muted);
+  border-inline-end: 1.5px solid var(--color-ink-muted);
+  rotate: 45deg;
+  translate: 0 -2px;
 }
 
-.row-menu {
-  padding: 0 var(--space-2);
-  background: none;
-  border: 0;
-  color: var(--color-ink-muted);
-  cursor: pointer;
+/* The switcher's list: up and down only. */
+.switcher.popover {
+  max-height: min(70vh, 640px);
+  padding: 0;
 }
 
-.album-row > [role="menu"] {
-  position: absolute;
-  inset-inline-end: 0;
-  inset-block-start: 100%;
-  z-index: 2;
-  min-width: 10rem;
+.album-list {
+  display: grid;
+  min-width: 0;
+}
+
+.album-list > input[type="search"] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   margin: 0;
-  padding: var(--space-1);
+  padding: var(--space-2) var(--space-3);
   background: var(--color-surface-raised);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  list-style: none;
-}
-
-.album-row > [role="menu"] button {
-  width: 100%;
-  padding: var(--space-1) var(--space-2);
-  background: none;
   border: 0;
-  text-align: start;
-  cursor: pointer;
+  border-bottom: 1px solid var(--color-line);
+  border-radius: 0;
 }
 
-.folders > li {
-  display: grid;
-  gap: var(--space-1);
+.album-list > .callout,
+.album-list > .muted {
+  margin: var(--space-2) var(--space-3) 0;
 }
 
-.folder-head {
+.album-list > section {
+  min-width: 0;
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.album-list > section:last-child {
+  border-bottom: 0;
+}
+
+.album-list > section > header {
   display: flex;
-  gap: var(--space-2);
   align-items: center;
+  justify-content: space-between;
+  padding-inline-start: var(--space-2);
 }
 
-.folder-head > span {
-  flex: 1;
+.album-list h2 {
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-.folder-rule,
-.album-dialog .address {
-  margin: 0;
-  font-size: var(--text-md);
+.album-list .year {
+  margin: var(--space-2) 0 var(--space-1);
+  padding-inline-start: var(--space-2);
+  color: var(--color-ink-muted);
+  font: 600 var(--text-sm)/1 var(--font-mono);
 }
 
-.album-delete {
+.album-list ul {
   display: grid;
-  gap: var(--space-2);
-  padding-block: var(--space-2);
-}
-
-.album-dialog,
-.sync-dialog {
-  width: min(44rem, 92vw);
-}
-
-.new-folders ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.album-list .none {
+  margin: 0;
+  padding-inline-start: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+/* One album: a single line, its title cut short, year and count at the end. */
+.album-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+}
+
+.album-row:hover,
+.album-row:focus-within {
+  background: var(--color-surface-hover);
+}
+
+.album-open {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  text-align: start;
+  cursor: pointer;
+}
+
+.album-open[aria-current] {
+  font-weight: 650;
+}
+
+.album-open .no-cover {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
+.album-open img[hidden] {
+  display: none;
+}
+
+.album-open img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.album-open .album-title {
+  flex: 1;
+}
+
+.album-end {
+  flex: none;
+  color: var(--color-ink-muted);
+  font: 500 var(--text-sm)/1 var(--font-mono);
+  white-space: nowrap;
+}
+
+.attention-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--color-warning);
+  border-radius: 50%;
+}
+
+.row-menu {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-inline-end: var(--space-1);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.album-row:hover .row-menu,
+.album-row:focus-within .row-menu,
+.row-menu[aria-expanded="true"] {
+  opacity: 1;
+}
+
+span.row-menu {
+  display: block;
+}
+
+button.row-menu:hover {
+  background: var(--color-surface-sunken);
+}
+
+/* The left column. */
+.album-column {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-block: var(--space-3);
+}
+
+.album-head {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.album-cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  margin-block-end: var(--space-1);
+  object-fit: cover;
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-md);
+}
+
+.album-cover[hidden] {
+  display: none;
+}
+
+.album-head .album-title {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: 1.3;
+}
+
+.album-meta {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.pill {
+  flex: none;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.pill[data-status="published"] {
+  border-color: color-mix(in srgb, var(--color-success) 45%, transparent);
+  color: var(--color-success);
+}
+
+/* Sync: the button carries what it sends; the lines under it say what and what is held back. */
+.album-column .sync-button {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.album-column .sync-button > .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.sync-button .held {
+  color: var(--color-warning);
+  font-size: var(--text-sm);
+  text-align: start;
+}
+
+/* Folders: one line each, its settings under it at full width. */
+.folders {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder {
+  min-width: 0;
+  border-radius: var(--radius-sm);
+}
+
+.folder[data-open] {
+  background: var(--color-surface-sunken);
+}
+
+.folder-line {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.folder-line:hover {
+  background: var(--color-surface-hover);
+}
+
+.folder-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.folder-name {
+  font-weight: 550;
+}
+
+.folder-text small {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.folder[data-state="offline"] .folder-name {
+  color: var(--color-ink-muted);
+}
+
+.folder-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--color-success);
+  border-radius: 50%;
+}
+
+.folder-dot[data-dot="changing"] {
+  background: var(--color-link);
+}
+
+.folder-dot[data-dot="offline"] {
+  background: none;
+  border: 1.5px solid var(--color-ink-muted);
+}
+
+.folder[data-open] .fold-chevron {
+  rotate: 45deg;
+}
+
+.folder-settings {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2) var(--space-3);
+}
+
+/* Include: the menu's button, and a color label, keyword or rule under it. */
+.include {
+  min-width: 0;
+}
+
+.include-button {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+}
+
+.include-more {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+
+.include-more input {
+  flex: 1;
+  min-width: 0;
+}
+
+.include-more .field-help {
+  flex-basis: 100%;
+}
+
+.label-pick {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: 2px var(--space-2);
+  background: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.label-pick::before {
+  width: 8px;
+  height: 8px;
+  background: var(--label);
+  border-radius: 50%;
+  content: "";
+}
+
+.label-pick[aria-pressed="true"] {
+  border-color: var(--color-ink);
+  font-weight: 600;
+}
+
+.label-pick[data-label="red"] {
+  --label: #d9443f;
+}
+
+.label-pick[data-label="yellow"] {
+  --label: #e2b93b;
+}
+
+.label-pick[data-label="green"] {
+  --label: #3f9d55;
+}
+
+.label-pick[data-label="blue"] {
+  --label: #3b7bd9;
+}
+
+.label-pick[data-label="purple"] {
+  --label: #8a55c9;
+}
+
+/* The folders inside a folder: a box, the name cut short and a count each, indented by depth. */
+.tree {
+  display: grid;
+  max-height: 16rem;
+  margin: calc(var(--space-2) * -1) 0 0;
+  padding: 0;
+  overflow: hidden auto;
+  list-style: none;
+}
+
+.tree-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  min-height: 28px;
+  padding-inline-start: calc(var(--depth, 0) * var(--space-3) + var(--space-1));
+  font-size: var(--text-md);
+}
+
+.tree li {
+  min-width: 0;
+}
+
+.tree-row > .truncate {
+  flex: 1;
+}
+
+.tree-row > small {
+  flex: none;
+  min-width: 0;
+  max-width: 55%;
+  color: var(--color-ink-muted);
+  font: 500 var(--text-sm)/1 var(--font-mono);
+}
+
+.tree-elsewhere > small {
+  font-family: inherit;
+}
+
+.tree-mark {
+  flex: none;
+  width: 13px;
+  color: var(--color-ink-muted);
+  text-align: center;
+}
+
+.tree-row input:disabled + .truncate {
+  color: var(--color-ink-muted);
+}
+
+.tree-note {
+  margin: calc(var(--space-2) * -1) 0 0;
+  font-size: var(--text-sm);
+}
+
+.folder-excluded {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.folder-excluded button.link {
+  color: var(--color-link);
+}
+
+.folder-excluded button.link:disabled {
+  color: var(--color-ink-muted);
+  cursor: default;
+  text-decoration: none;
+}
+
+.folder-remove {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+
+.btn.danger {
+  color: var(--color-danger);
+}
+
+/* Details: a list of name and value, one line each; Edit fills a form with the same values. */
 .details {
   display: grid;
   gap: var(--space-1);
@@ -133,9 +558,9 @@
 }
 
 .details > div {
-  display: flex;
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
   gap: var(--space-2);
-  justify-content: space-between;
 }
 
 .details dt {
@@ -144,6 +569,89 @@
 
 .details dd {
   margin: 0;
+}
+
+.details-form {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.details-form :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+
+.cover-pick {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.cover-pick > .truncate {
+  flex: 1;
+}
+
+/* Maintenance: each action with the line saying what it does. */
+.maintenance {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.maintenance-action {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.album-delete {
+  padding-block: var(--space-1);
+}
+
+/* The folded rail: the cover, Sync, and how many need attention. */
+.album-rail {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: center;
+  padding-block-start: var(--space-3);
+}
+
+.album-rail img {
+  width: 2.5rem;
+  height: 2.5rem;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}
+
+.album-rail .attention {
+  min-width: 1.4rem;
+  padding: 2px 6px;
+  background: var(--color-warning);
+  border-radius: var(--radius-full);
+  color: var(--palette-navy-950);
+  font: 600 var(--text-sm)/1 var(--font-mono);
+  text-align: center;
+}
+
+/* The album dialogs. */
+.album-dialog,
+.sync-dialog {
+  width: min(44rem, 92vw);
+}
+
+.album-dialog .address {
+  margin: 0;
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
-  text-align: end;
+}
+
+.new-folders ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
