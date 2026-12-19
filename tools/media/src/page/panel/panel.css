@@ -358,6 +358,12 @@
 }
 
 .selection-panel .card > .state-line,
+.selection-panel .card > .state-why,
 .selection-panel .card > .state-counts {
   flex-basis: 100%;
+}
+
+.state-why {
+  margin: 0;
+  font-size: var(--text-sm);
 }

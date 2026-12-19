@@ -83,7 +83,11 @@ export const nothingTakes = (name: string): Picture => {
   const pictures = [...TRIP_MEDIA.pictures];
   const at = pictures.findIndex((p) => p.id.endsWith(`/${name}`));
   const was = pictures[at] as Picture;
-  const now: Picture = { ...was, stack: { ...(was.stack as Stack), standings: [] } };
+  const now: Picture = {
+    ...was,
+    stack: { ...(was.stack as Stack), standings: [] },
+    outOf: "skip",
+  };
   pictures[at] = now;
   win.routes["GET /albums/media"] = () => [200, { ...TRIP_MEDIA, pictures }];
   return now;

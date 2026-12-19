@@ -147,12 +147,34 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(cloud.getByRole("button", { name: "Remove from album" })).toBeTruthy();
   });
 
-  test("a picture with no standing in the album reads Excluded", async () => {
+  test("with an album that couldn't be checked, only where a picture is shows", async () => {
+    withChanges();
+    win.routes["GET /albums/media"] = () => [
+      200,
+      { ...TRIP_MEDIA, unchecked: { reason: "no bucket" } },
+    ];
+    await openKept();
+    fireEvent.click(tile("a.jpg"));
+    expect(stateText()).toBe("Mac and site");
+    fireEvent.click(tile("b.jpg"), { metaKey: true });
+    const states = within(within(panel()).getByLabelText("Picture states"));
+    expect(states.getByText("Location")).toBeTruthy();
+    expect(states.queryByText("Selection")).toBeNull();
+    expect(states.queryByText("Sync")).toBeNull();
+  });
+
+  test("a picture on its folder's skip list reads Excluded, and says why", async () => {
     withChanges();
     const f = nothingTakes("f.jpg");
     const store = await openKept();
     act(() => store.pick(f.id));
     expect(stateText()).toBe("Mac only · Excluded · Up to date");
+    // Left out, it isn't going to the site: nothing about it needs attention.
+    expect(within(panel()).queryByRole("list", { name: "Needs attention" })).toBeNull();
+    // A preview that can't be drawn gives way to the plain square.
+    fireEvent.error(panel().querySelector(".card img") as HTMLElement);
+    expect(panel().querySelector(".card .no-preview")).toBeTruthy();
+    expect(within(panel()).getByText("You left it out by hand.")).toBeTruthy();
     expect(within(panel()).getByText("No camera named.")).toBeTruthy();
   });
 
@@ -476,7 +498,7 @@ describe("unsaved edits and suggestions of the selection", { tags: ["smoke"] }, 
     fireEvent.click(within(panel()).getByRole("button", { name: "Discard" }));
     const asked = screen.getByRole("dialog", { name: "Discard edits" });
     expect(
-      within(asked).getByText("2 unsaved edits to 2 pictures go, and can't be brought back."),
+      within(asked).getByText("Discard 2 edits to 2 pictures? This can't be undone."),
     ).toBeTruthy();
     fireEvent.click(within(asked).getByRole("button", { name: "Keep them" }));
     expect(store.get().changes).toHaveLength(2);
@@ -504,7 +526,7 @@ describe("unsaved edits and suggestions of the selection", { tags: ["smoke"] }, 
     fireEvent.click(within(panel()).getByRole("button", { name: "Discard" }));
     const asked = screen.getByRole("dialog", { name: "Discard edits" });
     expect(
-      within(asked).getByText("1 unsaved edit to 2 pictures goes, and can't be brought back."),
+      within(asked).getByText("Discard 1 edit to 2 pictures? This can't be undone."),
     ).toBeTruthy();
     fireEvent.click(within(asked).getByRole("button", { name: "Discard it" }));
     expect(store.get().changes).toEqual([]);

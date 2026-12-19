@@ -94,6 +94,33 @@ describe("the window", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(store.get().filter.values).toEqual({}));
   });
 
+  test("an album that couldn't be checked says why, with Retry; Selection and Sync wait", async () => {
+    win.routes["GET /albums/media"] = () => [
+      200,
+      { ...TRIP_MEDIA, unchecked: { reason: "no bucket" } },
+    ];
+    const store = await open();
+    const banner = await screen.findByRole("region", { name: "Album not checked" });
+    expect(banner.textContent).toContain("This album couldn't be checked: no bucket");
+    // Picks of Selection and Sync wait: every picture still shows.
+    act(() => store.toggleValue("sync", "blocked"));
+    expect(screen.queryByText("No pictures match these filters.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+    const pop = screen.getByRole("dialog", { name: "Filter" });
+    expect(within(pop).getByRole("group", { name: "Sync" })).toHaveProperty("disabled", true);
+    expect(within(pop).getByRole("group", { name: "Selection" })).toHaveProperty("disabled", true);
+    expect(within(pop).getByRole("group", { name: "Location" })).toHaveProperty("disabled", false);
+    fireEvent.keyDown(document, { key: "Escape" });
+    // Retry reads the album again; checked now, the banner goes.
+    const reads = read("/albums/media");
+    win.routes["GET /albums/media"] = () => [200, TRIP_MEDIA];
+    fireEvent.click(within(banner).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(read("/albums/media")).toBeGreaterThan(reads));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Album not checked" })).toBeNull(),
+    );
+  });
+
   test("picks a view by button and by ⌥ and a digit; plain digits are left alone", async () => {
     const store = await open();
     press("3");

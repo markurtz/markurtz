@@ -216,7 +216,7 @@ export const DiscardEdits = (props: { readonly rows: readonly EditRow[] }) => {
         <Dialog label="Discard edits" className="discard-dialog" onClose={() => setAsking(false)}>
           <h2>Discard edits</h2>
           <p>
-            {`${count} unsaved ${count === 1 ? "edit" : "edits"} to ${pictures} ${pictures === 1 ? "picture" : "pictures"} ${count === 1 ? "goes" : "go"}, and can't be brought back.`}
+            {`Discard ${count} ${count === 1 ? "edit" : "edits"} to ${pictures} ${pictures === 1 ? "picture" : "pictures"}? This can't be undone.`}
           </p>
           <div className="row-actions">
             <button type="button" className="btn btn--danger btn--sm" onClick={discard}>

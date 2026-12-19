@@ -14,7 +14,7 @@ import { isPet, RELEASED } from "@markurtz/media-contract/tags";
 import type { AlbumId, Change, FactValue, Picture } from "../api.ts";
 import { applied } from "../changes/model.ts";
 import { label } from "../model.ts";
-import { kindOf, syncOf } from "../filters/states.ts";
+import { selectionOf, syncOf } from "../filters/states.ts";
 
 /** The editor a kind's fix opens: a fact's box, or the place or time editor. */
 export type Fix = "alt" | "release" | "place" | "time";
@@ -99,16 +99,10 @@ export const KINDS: readonly Kind[] = [
     test: (p) => p.stack?.alone !== undefined,
   },
   {
-    id: "blocked-new",
-    name: "Blocked: New",
-    help: "Not on the site yet, and can't go at the next Sync until what it is missing is filled.",
-    test: (p, album) => syncOf(p, album) === "blocked" && kindOf(p, album) === "new",
-  },
-  {
-    id: "blocked-edited",
-    name: "Blocked: Edited",
-    help: "Its changes can't go to the site at the next Sync until what it is missing is filled.",
-    test: (p, album) => syncOf(p, album) === "blocked" && kindOf(p, album) === "edited",
+    id: "blocked",
+    name: "Blocked",
+    help: "Can't sync until what's missing is filled in.",
+    test: (p, album) => syncOf(p, album) === "blocked",
   },
 ];
 
@@ -123,7 +117,7 @@ export interface Row {
 
 /** What one picture's row says beyond its name. */
 const detailOf = (kind: Kind, p: Picture, album: AlbumId | undefined): string | undefined => {
-  if (kind.id.startsWith("blocked")) return blockedWhy(p, album).join(", ") || undefined;
+  if (kind.id === "blocked") return blockedWhy(p, album).join(", ") || undefined;
   if (kind.id === "disagree") return (p.stack?.disagree ?? []).map(label).join(", ");
   if (kind.id === "alone") return label(p.stack?.alone as string);
   if (kind.id === "release") return unreleased(p).join(", ");
@@ -131,13 +125,19 @@ const detailOf = (kind: Kind, p: Picture, album: AlbumId | undefined): string | 
 };
 
 /** The rows for some pictures, in the kinds' order; kinds none of them have are left out. */
-export const rowsOf = (pictures: readonly Picture[], album: AlbumId | undefined): Row[] =>
-  KINDS.flatMap((kind) => {
-    const hit = pictures.filter((p) => kind.test(p, album));
+export const rowsOf = (pictures: readonly Picture[], album: AlbumId | undefined): Row[] => {
+  // A picture the album leaves out isn't going to the site: nothing about it needs attention.
+  const taken = pictures.filter((p) => {
+    const selection = selectionOf(p, album);
+    return selection !== "skipped" && selection !== "excluded";
+  });
+  return KINDS.flatMap((kind) => {
+    const hit = taken.filter((p) => kind.test(p, album));
     if (!hit.length) return [];
     const detail = hit.length === 1 ? detailOf(kind, hit[0] as Picture, album) : undefined;
     return [{ kind, ids: hit.map((p) => p.id), ...(detail ? { detail } : {}) }];
   });
+};
 
 /**
  * Pictures as their unsaved edits leave them, so a fact filled in here no longer counts as

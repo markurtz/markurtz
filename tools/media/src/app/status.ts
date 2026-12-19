@@ -73,6 +73,17 @@ export interface Standings {
   readonly problems: readonly string[];
   /** The places worked out, each its item's path, as {@link Absent} names them. */
   readonly places: readonly string[];
+  /** The places that couldn't be worked out, each with why: no record yet, or a read error. */
+  readonly failed: readonly Unchecked[];
+}
+
+/** A place whose standings couldn't be worked out, and why. */
+export interface Unchecked {
+  /** The item's path. */
+  readonly to: string;
+  readonly reason: string;
+  /** Whether it is because the item has no record yet, which its first Sync starts. */
+  readonly noRecord?: true;
 }
 
 /** The most urgent of a file's standings. */
@@ -238,6 +249,7 @@ export const standingsOf = async (
   const files: Record<string, Standing[]> = {};
   const absent: Absent[] = [];
   const worked: string[] = [];
+  const failed: Unchecked[] = [];
   for (const place of places) {
     const item = itemOf(place.item);
     // A file on the place's skip list never goes there, so it has no standing with it.
@@ -252,17 +264,19 @@ export const standingsOf = async (
           sources.records.find((r) => r.path === item.path)?.record ?? startedRecord(item.path);
         if (!record) {
           problems.push(`${item.path} has no record yet: make the item first`);
+          failed.push({ to: item.path, reason: "it has no record yet", noRecord: true });
           continue;
         }
         got = withItem(item.path, record, uploads, place.select);
       }
     } catch (error) {
       problems.push(`${item.path}: ${(error as Error).message}`);
+      failed.push({ to: item.path, reason: (error as Error).message });
       continue;
     }
     for (const [file, st] of got.files) files[file] = [...(files[file] ?? []), st];
     absent.push(...got.absent);
     worked.push(item.path);
   }
-  return { files, absent, problems, places: worked };
+  return { files, absent, problems, places: worked, failed };
 };

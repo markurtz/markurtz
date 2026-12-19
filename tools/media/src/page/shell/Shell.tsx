@@ -44,6 +44,7 @@ import { useShellKeys } from "./keys.ts";
 import { MiddleBar } from "./MiddleBar.tsx";
 import { Resizer, useColumns } from "./Resizer.tsx";
 import { TopBar } from "./TopBar.tsx";
+import { Unchecked } from "./Unchecked.tsx";
 import { Unplugged } from "./Unplugged.tsx";
 import "./shell.css";
 
@@ -169,6 +170,7 @@ export const Shell = () => {
             <MiddleBar />
             <SelectionBar />
             <PaintBar />
+            <Unchecked />
             <div className="view">
               <Middle />
             </div>

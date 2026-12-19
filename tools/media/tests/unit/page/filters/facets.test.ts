@@ -21,6 +21,7 @@ import {
   locationOf,
   missingOnSite,
   SELECTIONS,
+  selectionHelpOf,
   selectionOf,
   stateWords,
   SYNCS,
@@ -62,13 +63,35 @@ describe("states", { tags: ["smoke"] }, () => {
     expect(locationOf(cloudPicture(1))).toBe("site");
   });
 
-  test("whether the album takes it: by its rule, by hand, or included", () => {
+  test("whether the album takes it: by its rule, by its kind, by hand, or included", () => {
     expect(selectionOf(standing("ready"), ANT)).toBe("included");
     expect(selectionOf(standing("not selected"), ANT)).toBe("skipped");
     expect(selectionOf(standing("deselected"), ANT)).toBe("skipped");
-    // On the folder's skip list, its files have no standing with the album.
-    expect(selectionOf(standing(), ANT)).toBe("excluded");
     expect(selectionOf(cloudPicture(1), ANT)).toBe("included");
+    // Only a name on its folder's skip list is left out by hand.
+    const byHand = { ...standing(), outOf: "skip" as const };
+    expect(selectionOf(byHand, ANT)).toBe("excluded");
+    expect(selectionHelpOf(byHand, ANT)).toBe("You left it out by hand.");
+    // A kind of file the album doesn't take is skipped, with a line of its own, and up to date.
+    const kind = { ...standing(), outOf: "kind" as const };
+    expect(selectionOf(kind, ANT)).toBe("skipped");
+    expect(selectionHelpOf(kind, ANT)).toBe("This album doesn't take this kind of file.");
+    expect(syncOf(kind, ANT)).toBe("current");
+    expect(selectionHelpOf(standing("not selected"), ANT)).toBe(
+      "The folder's Include rule leaves it out.",
+    );
+    // Files the check gave no answer for have neither.
+    expect(selectionOf(standing(), ANT)).toBeUndefined();
+    expect(syncOf(standing(), ANT)).toBeUndefined();
+    expect(selectionHelpOf(standing(), ANT)).toBeUndefined();
+  });
+
+  test("an album that couldn't be checked gives no Selection or Sync, only where it is", () => {
+    const p = standing("ready");
+    expect(selectionOf(p, ANT, false)).toBeUndefined();
+    expect(syncOf(p, ANT, false)).toBeUndefined();
+    expect(stateWords(p, ANT, false)).toBe("Mac only");
+    expect(stateWords(cloudPicture(1), ANT, false)).toBe("Site only");
   });
 
   test("what the next Sync does, and the kind of change", () => {
@@ -98,13 +121,20 @@ describe("states", { tags: ["smoke"] }, () => {
       "Mac and site · Included · Up to date",
     );
     expect(stateWords(standing("ready"), ANT)).toBe("Mac only · Included · New");
-    expect(stateWords(standing("blocked"), ANT)).toBe("Mac only · Included · Blocked");
-    expect(stateWords(standing(), ANT)).toBe("Mac only · Excluded · Up to date");
+    expect(stateWords(standing("blocked"), ANT)).toBe("Mac only · Included · Blocked: New");
+    expect(stateWords({ ...standing(), outOf: "skip" }, ANT)).toBe(
+      "Mac only · Excluded · Up to date",
+    );
   });
 });
 
 describe("facets", { tags: ["smoke"] }, () => {
-  const pictures = [standing("ready"), standing("blocked"), standing(), cloudPicture(1)];
+  const pictures = [
+    standing("ready"),
+    standing("blocked"),
+    { ...standing(), outOf: "skip" as const },
+    cloudPicture(1),
+  ];
   const context = { album: ANT };
 
   test("a picture passes any value of a facet, and every facet picked", () => {
@@ -146,6 +176,22 @@ describe("facets", { tags: ["smoke"] }, () => {
       { facet: "missing", value: "alt", name: "Missing: Alt text" },
     ]);
     expect(pickedOf(filter).map((p) => p.name)).toEqual(["Sync: Pending", "Missing: Alt text"]);
+  });
+
+  test("while the album couldn't be checked, Selection and Sync picks wait", () => {
+    const filter = { ...NO_FILTER, values: { sync: ["pending"], location: ["mac"] } };
+    const unchecked = { album: ANT, checked: false };
+    expect(pictures.filter((p) => passes(p, filter, unchecked))).toHaveLength(3);
+    expect(countsOf(pictures, NO_FILTER, unchecked)["sync"]).toEqual({
+      current: 0,
+      pending: 0,
+      blocked: 0,
+    });
+    expect(countsOf(pictures, NO_FILTER, unchecked)["change"]).toEqual({
+      new: 0,
+      edited: 0,
+      removing: 0,
+    });
   });
 
   test("whether a filter narrows anything", () => {
