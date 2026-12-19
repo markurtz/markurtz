@@ -118,6 +118,9 @@ const changeOf = (
 ): Change | undefined =>
   setChange(pictures, column, isTagFact(column) ? tagsIn(text) : text.trim(), { changes });
 
+/** What a sheet's cell holds to clear a fact: a blank one leaves it as it is. */
+const CLEAR = "-";
+
 /** Starts a download of some text as a file. */
 const download = (name: string, type: string, text: string): void => {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -428,8 +431,11 @@ export const TableView = () => {
           unmatched += 1;
           continue;
         }
-        for (const [column, text] of Object.entries(line)) {
-          if (!isEditable(column) || text === cellText(row, column as Column, album)) continue;
+        for (const [column, cell] of Object.entries(line)) {
+          // A blank cell (or one a short row lacks) leaves the fact alone; a lone "-" clears it.
+          if (!isEditable(column) || !cell.trim()) continue;
+          const text = cell.trim() === CLEAR ? "" : cell;
+          if (text === cellText(row, column as Column, album)) continue;
           const key = `${column}\u0000${text}`;
           const group = groups.get(key) ?? { column: column as Column, text, rows: [] };
           groups.set(key, { ...group, rows: [...group.rows, row] });

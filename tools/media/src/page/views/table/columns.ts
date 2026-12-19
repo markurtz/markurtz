@@ -23,6 +23,8 @@ export const COLUMNS = [
   "title",
   "alt",
   "rating",
+  "headline",
+  "caption",
   "status",
   "where",
 ] as const;
@@ -43,6 +45,8 @@ export const HEADINGS: Readonly<Record<Column, string>> = {
   title: "Title",
   alt: "Alt text",
   rating: "Rating",
+  headline: "Headline",
+  caption: "Caption",
   status: "Status",
   where: "Where",
 };
@@ -58,6 +62,8 @@ export const EDITABLE: readonly Column[] = [
   "title",
   "alt",
   "rating",
+  "headline",
+  "caption",
 ];
 
 /** Whether a column holds a fact that can be edited. */

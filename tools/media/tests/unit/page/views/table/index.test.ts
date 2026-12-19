@@ -256,7 +256,7 @@ describe("the menu", { tags: ["smoke"] }, () => {
     expect([...new Uint8Array(await sheet.arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const csv = texts.find((t) => t.startsWith("file,")) as string;
     expect(csv.split("\r\n")[0]).toBe(
-      "file,name,taken,zone,town,who,what,scene,title,alt,rating,status,where",
+      "file,name,taken,zone,town,who,what,scene,title,alt,rating,headline,caption,status,where",
     );
     expect(csv).toContain("/pics/trip/a.jpg,a.jpg,2024-12-28T09:00:00,,,,penguin");
     expect(csv).toContain("IMG_9.jpg,IMG_9.jpg");
@@ -287,6 +287,20 @@ describe("importing a sheet", { tags: ["smoke"] }, () => {
       "Alt text: A seal for 2 pictures",
       "Title: x for b.jpg",
       "Title: y for IMG_9.jpg",
+    ]);
+  });
+
+  test("leaves a fact for a blank cell, clears it for a lone dash, and takes headlines and captions", async () => {
+    const store = await openTable();
+    choose(
+      "trip.csv",
+      "name,title,headline,caption\na.jpg, - ,,\nb.jpg,,On the ice,A long caption\nIMG_9.jpg\n",
+    );
+    expect(await screen.findByText("trip.csv: 3 changes collected.")).toBeTruthy();
+    expect(titles(store)).toEqual([
+      "Title: clear for a.jpg",
+      "Headline: On the ice for b.jpg",
+      "Caption: A long caption for b.jpg",
     ]);
   });
 
