@@ -13,7 +13,7 @@ import { Jobs, type News } from "../../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { addWaiting } from "../../../../src/app/cloud-edit/waiting.ts";
-import { readRecord } from "../../../../src/catalog/records.ts";
+import { readRecord, writeRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { siteDir } from "../../../../src/shared/site.ts";
@@ -128,6 +128,7 @@ interface Line {
   file?: string;
   outcome: string;
   entry?: string;
+  live?: true;
 }
 
 interface SyncPreview extends Preview {
@@ -241,6 +242,33 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     expect(ran.done.removed.removed).toEqual([1]);
     expect(readRecord(ANT)?.files.map((f) => f.name)).toEqual(["b.jpg"]);
+  });
+
+  test("lists a picture held back before that now goes live; unticked, it stays held", async () => {
+    const app = appOf(ctx);
+    const d = await folder("Antarctica");
+    await makeTrip(app, d);
+    const first = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    await call(app, `/cloud/${first.id}/run`, {});
+    // Kept a draft by an older run, though it has alt text now.
+    const record = readRecord(ANT) as NonNullable<ReturnType<typeof readRecord>>;
+    const { draft: _draft, ...live } = record;
+    for (const f of record.files) Object.assign(f, { draft: true });
+    writeRecord(ANT, { ...live, files: record.files });
+    const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    expect(shown.sync.update.map((l) => [l.name, l.outcome, l.live])).toEqual([
+      ["a.jpg", "details changed", true],
+      ["b.jpg", "details changed", true],
+    ]);
+    const one = await call<SyncPreview>(app, "/album-sync/preview", {
+      album: ANT,
+      leave: [join(d, "b.jpg")],
+    });
+    await call(app, `/cloud/${one.id}/run`, {});
+    expect(readRecord(ANT)?.files.map((f) => [f.name, f.draft])).toEqual([
+      ["a.jpg", undefined],
+      ["b.jpg", true],
+    ]);
   });
 
   test("holds back a picture with cloud edits waiting, unless asked to send it anyway", async () => {

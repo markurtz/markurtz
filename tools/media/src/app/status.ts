@@ -173,7 +173,14 @@ const withItem = (
       continue;
     }
     if (s.outcome === "same") {
-      files.set(u.file, standing(to, record.draft || s.before?.draft ? "draft" : "public"));
+      // One held back from the site for what it lacks (alt text) can't go live until it has it.
+      const held = s.before?.draft === true && !record.draft ? blockers(u, s.n, s.before) : [];
+      files.set(
+        u.file,
+        held.length
+          ? standing(to, "blocked", held)
+          : standing(to, record.draft || s.before?.draft ? "draft" : "public"),
+      );
       continue;
     }
     // The same pixels with new details (a caption, a tag) go up again: a change for Sync, held

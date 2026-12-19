@@ -16,6 +16,7 @@ import {
   type FileKind,
   type ItemKind,
   type RecordFile,
+  type MediaRecord,
   type TagGroup,
 } from "@markurtz/media-contract/records";
 import { publicPaths, unreleased } from "@markurtz/media-contract/tags";
@@ -241,6 +242,21 @@ const some = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V
  * @param mode How the file's tags join the record's.
  * @param item The kind of item it goes in, for its license.
  */
+/**
+ * Whether a file held back from the site before goes live in this run: it now has alt text, and
+ * the item itself isn't a draft.
+ */
+export const goesLive = (
+  u: Upload | undefined,
+  before: RecordFile | undefined,
+  record: Pick<MediaRecord, "draft">,
+): boolean =>
+  before?.draft === true &&
+  record.draft !== true &&
+  u !== undefined &&
+  isShot(u.kind) &&
+  Boolean(u.facts.alt ?? before.alt);
+
 export const entryFor = (
   p: Upload,
   n: number,
@@ -264,8 +280,9 @@ export const entryFor = (
     name: p.name,
     fingerprint: p.fingerprint,
     version: made.version,
-    // A picture or film with no alt text stays off the site until it has some.
-    ...(before?.draft || (shot && !alt) ? { draft: true as const } : {}),
+    // A picture or film with no alt text stays off the site until it has some: worked out anew
+    // each run, so one held back goes live once it has alt text.
+    ...(shot && !alt ? { draft: true as const } : {}),
     ...Object.fromEntries(
       MADE_FIELDS.flatMap((k) =>
         made[k] === undefined ? [] : [[k, Array.isArray(made[k]) ? [...made[k]] : made[k]]],

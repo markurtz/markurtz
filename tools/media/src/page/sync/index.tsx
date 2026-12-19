@@ -175,6 +175,7 @@ const SyncList = (props: {
                   <span className="sync-name">
                     {l.name}
                     {l.was && <small> was {l.was}</small>}
+                    {l.live && <small> Held back before, now going live</small>}
                     {l.edits && <small> {l.edits.join("; ")}</small>}
                   </span>
                   <span className={`badge ${l.outcome}`}>{label(l.outcome)}</span>

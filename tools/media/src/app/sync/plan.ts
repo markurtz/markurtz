@@ -21,6 +21,7 @@ import { itemOf } from "../../catalog/records.ts";
 import { gather } from "../../meta/files.ts";
 import { InputError, type Job, noDevHost } from "../../shared/job.ts";
 import type { GalleryPlan, GalleryResult } from "../../sync/gallery.ts";
+import { goesLive } from "../../sync/record.ts";
 import { type FilesRemoved, removeFiles } from "../../sync/remove.ts";
 import { type Routes } from "../../sync/settings.ts";
 import {
@@ -100,6 +101,8 @@ export interface SyncLine {
    * number, or the client gallery photo's id. Names can repeat in an album; this can't.
    */
   readonly entry?: string;
+  /** Held back from the site before (it lacked alt text), and going live in this Sync. */
+  readonly live?: true;
   /** A To write back line's cloud edits, in words, such as "alt for IMG_1.jpg". */
   readonly edits?: readonly string[];
 }
@@ -153,6 +156,7 @@ const linesOf = (p: ItemPlan | GalleryPlan): SyncLine[] =>
             { name: s.candidate?.name ?? "", outcome: s.outcome },
             s.candidate ? { file: s.candidate.file } : {},
             s.outcome === "renamed" && s.before ? { was: s.before.name } : {},
+            goesLive(s.candidate, s.before, p.record) ? { live: true as const } : {},
           ),
         )
     : p.gallerySteps

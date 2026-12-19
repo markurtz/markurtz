@@ -205,6 +205,8 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
     expect(within(list("To send")).getByText("d.jpg")).toBeTruthy();
     expect(within(list("To update")).getByText(/was old\.jpg/)).toBeTruthy();
     expect(within(list("To update")).getByText("Renamed")).toBeTruthy();
+    // One held back before (no alt text) goes live now: unticked, it stays held for this Sync.
+    expect(within(list("To update")).getByText("Held back before, now going live")).toBeTruthy();
     expect(within(list("To remove")).getByText("IMG_9.jpg")).toBeTruthy();
     expect(within(list("To write back")).getByText("Nothing.")).toBeTruthy();
     // A picture found in the album shows its thumbnail; one only the cloud has, by its name.

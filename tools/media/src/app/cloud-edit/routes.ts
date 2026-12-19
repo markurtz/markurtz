@@ -6,7 +6,7 @@
  *
  * Like every write, a cloud edit is previewed first and kept on the server under an id; the page
  * sends back only that id, so what runs is what was shown. Facts go through {@link planCloud};
- * the cover, the order, live or draft and removing go through the catalog's own jobs, each as its
+ * the cover, the order and removing go through the catalog's own jobs, each as its
  * dry run first. A cloud edit goes in the album's history with what puts it back, and waits to
  * be written back into the picture's own files once its folder is here.
  *
@@ -19,7 +19,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { shownFiles } from "@markurtz/media-contract/records";
 import { itemOf, readRecord } from "../../catalog/records.ts";
-import { setItem, switchItem } from "../../catalog/set.ts";
+import { setItem } from "../../catalog/set.ts";
 import { InputError, type Job, noDevHost } from "../../shared/job.ts";
 import { removeFiles } from "../../sync/remove.ts";
 import { REPORT_FILE } from "../albums/local.ts";
@@ -273,21 +273,18 @@ export const cloudEditApiOf = (ctx: AppContext) => {
               to: z.enum(["first", "last"]),
             })
             .optional(),
-          draft: z
-            .strictObject({ entries: z.array(z.string()).min(1), draft: z.boolean() })
-            .optional(),
           remove: z.array(z.string()).min(1).optional(),
           /** The pictures' names, as the preview says them. */
           names: z.array(z.string()).optional(),
         }),
       ),
       async (c) => {
-        const { album, cover, move, draft, remove, names } = c.req.valid("json");
-        const asked = [cover, c.req.valid("json").order, move, draft, remove].filter(
+        const { album, cover, move, remove, names } = c.req.valid("json");
+        const asked = [cover, c.req.valid("json").order, move, remove].filter(
           (x) => x !== undefined,
         ).length;
         if (asked !== 1)
-          throw new InputError("change one thing at a time: cover, order, publishing or removal");
+          throw new InputError("change one thing at a time: cover, order or removal");
         if (remove)
           return c.json(
             await previewArrange(
@@ -305,7 +302,7 @@ export const cloudEditApiOf = (ctx: AppContext) => {
             ),
           );
         if (album.startsWith("studio/clients/"))
-          throw new InputError("a client gallery's cover, order and drafts are set on its page");
+          throw new InputError("a client gallery's cover and order are set on its page");
         if (cover !== undefined) {
           const set = { cover: numbers([cover])[0] as number };
           return c.json(
@@ -317,26 +314,17 @@ export const cloudEditApiOf = (ctx: AppContext) => {
             ),
           );
         }
-        const order = move ? movedOrder(album, move.entries, move.to) : c.req.valid("json").order;
-        if (order) {
-          const set = { order: "list", numbers: numbers(order) };
-          return c.json(
-            await previewArrange(
-              album,
-              `Order of ${album}`,
-              async (job) => setItem(album, set, job),
-              async (job) => setItem(album, set, job),
-            ),
-          );
-        }
-        const { entries, draft: off } = draft as { entries: string[]; draft: boolean };
-        const which = numbers(entries);
+        // One of the four was asked, and it is neither removal nor the cover: the order.
+        const order = move
+          ? movedOrder(album, move.entries, move.to)
+          : (c.req.valid("json").order as string[]);
+        const set = { order: "list", numbers: numbers(order) };
         return c.json(
           await previewArrange(
             album,
-            `${off ? "Unpublish" : "Publish"} ${entries.length} in ${album}`,
-            async (job) => switchItem(album, off, which, job),
-            async (job) => switchItem(album, off, which, job),
+            `Order of ${album}`,
+            async (job) => setItem(album, set, job),
+            async (job) => setItem(album, set, job),
           ),
         );
       },

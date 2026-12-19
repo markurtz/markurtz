@@ -29,7 +29,9 @@ export const SYNC: AlbumSync = {
   album: ANT,
   host: "R2",
   send: [{ name: "d.jpg", file: "/pics/trip/d.jpg", outcome: "new" }],
-  update: [{ name: "b.jpg", file: "/pics/trip/b.jpg", outcome: "renamed", was: "old.jpg" }],
+  update: [
+    { name: "b.jpg", file: "/pics/trip/b.jpg", outcome: "renamed", was: "old.jpg", live: true },
+  ],
   remove: [{ name: "IMG_9.jpg", outcome: "leaving", entry: "9" }],
   writeBack: [],
   parts: [

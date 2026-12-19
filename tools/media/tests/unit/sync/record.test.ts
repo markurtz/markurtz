@@ -8,6 +8,7 @@ import { noFacts, type Facts, type FileInfo } from "../../../src/meta/facts.ts";
 import {
   cameraOf,
   entryFor,
+  goesLive,
   exposureOf,
   copyrightOf,
   gapsOf,
@@ -180,13 +181,22 @@ describe("entryFor", { tags: ["sanity"] }, () => {
     expect(entryFor(now, 2, MADE, sized, "add")).toMatchObject({ priority: 2 });
   });
 
-  test("a picture with no alt text, or a draft before, stays a draft", () => {
+  test("a picture is a draft while it has no alt text, and goes live once it has some", () => {
     expect(entryFor(pic(), 1, MADE, undefined, "add").draft).toBe(true);
     const before = {
       ...entryFor(pic({ alt: "x" }), 1, MADE, undefined, "add"),
       draft: true,
     } as RecordFile;
-    expect(entryFor(pic({ alt: "x" }), 1, MADE, before, "add").draft).toBe(true);
+    expect(entryFor(pic({ alt: "x" }), 1, MADE, before, "add").draft).toBeUndefined();
+    // Held back before: it goes live now it has alt text, unless the item itself is a draft.
+    expect(goesLive(pic({ alt: "x" }), before, {})).toBe(true);
+    expect(goesLive(pic({ alt: "x" }), before, { draft: true })).toBe(false);
+    const { alt: _alt, ...noAlt } = before;
+    const { draft: _draft, ...live } = before;
+    expect(goesLive(pic(), noAlt as RecordFile, {})).toBe(false);
+    expect(goesLive(pic({ alt: "x" }), live as RecordFile, {})).toBe(false);
+    expect(goesLive(undefined, before, {})).toBe(false);
+    expect(goesLive({ ...pic({ alt: "x" }), kind: "pdf" } as Upload, before, {})).toBe(false);
   });
 });
 

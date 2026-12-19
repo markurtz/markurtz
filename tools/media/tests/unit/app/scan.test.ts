@@ -218,6 +218,29 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
   });
 
+  test("a picture held back from the site waits for alt text, then goes live", async () => {
+    const d = join(scratch(), "2024-12 Antarctica");
+    mkdirSync(d);
+    await photo(
+      d,
+      "held.jpg",
+      good("2024:12:28 09:00:00", { "XMP-iptcCore:AltTextAccessibility": "" }),
+      {
+        color: "#111111",
+      },
+    );
+    await photo(d, "ready.jpg", good("2024:12:28 10:00:00"), { color: "#222222" });
+    await syncNow([d], { to: ANT, allowGaps: true });
+    // Kept a draft by an older run, though it has alt text now.
+    const record = readRecord(ANT) as NonNullable<ReturnType<typeof readRecord>>;
+    Object.assign(record.files.find((f) => f.name === "ready.jpg") as object, { draft: true });
+    writeRecord(ANT, record);
+    const view = await scanFolder(scanner(), d, [d], {}, only(d, { item: ANT, skip: [] }));
+    const of = (name: string) => view.stacks.find((x) => x.id.endsWith(name))?.standings[0];
+    expect(of("held.jpg")).toEqual({ to: ANT, status: "blocked", why: ["no alt text"] });
+    expect(of("ready.jpg")).toEqual({ to: ANT, status: "changed", why: ["details changed"] });
+  });
+
   test("folders going to one album with rules of their own miss only what none of them has", async () => {
     const root = scratch();
     const [one, two] = [join(root, "one"), join(root, "two")];

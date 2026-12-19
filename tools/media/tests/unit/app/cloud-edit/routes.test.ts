@@ -266,7 +266,7 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(forgot).toBe(2);
   });
 
-  test("arranges: the cover, the order, publishing, and removing", async () => {
+  test("arranges: the cover, the order, and removing", async () => {
     const run = async (body: unknown): Promise<any> => {
       const look = await ask("/cloud-edit/arrange", body);
       expect(look.status).toBe(200);
@@ -290,27 +290,25 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
         })
       ).json.error,
     ).toBe("studio/albums/none has no record");
-    expect((await run({ album: ANT, draft: { entries: ["1"], draft: true } })).title).toBe(
-      `Unpublish 1 in ${ANT}`,
-    );
-    expect(readRecord(ANT)?.files[0]?.draft).toBe(true);
-    expect((await run({ album: ANT, draft: { entries: ["1"], draft: false } })).title).toBe(
-      `Publish 1 in ${ANT}`,
-    );
+    // Published or Draft is the album's: no picture is set live or draft from here.
+    expect(
+      (await ask("/cloud-edit/arrange", { album: ANT, draft: { entries: ["1"], draft: true } }))
+        .status,
+    ).toBe(400);
     expect((await ask("/cloud-edit/arrange", { album: ANT, remove: ["1", "2"] })).json.title).toBe(
       `Remove 2 pictures from ${ANT}`,
     );
     expect((await run({ album: ANT, remove: ["1"] })).notes).toEqual(["remove 1"]);
     expect(readRecord(ANT)?.files.map((f) => f.n)).toEqual([2]);
     expect((await ask("/cloud-edit/arrange", { album: ANT })).json.error).toBe(
-      "change one thing at a time: cover, order, publishing or removal",
+      "change one thing at a time: cover, order or removal",
     );
     expect((await ask("/cloud-edit/arrange", { album: ANT, cover: "x" })).json.error).toBe(
       "x is no file number",
     );
     expect(
       (await ask("/cloud-edit/arrange", { album: "studio/clients/lee", cover: "a" })).json.error,
-    ).toBe("a client gallery's cover, order and drafts are set on its page");
+    ).toBe("a client gallery's cover and order are set on its page");
     // Removal names a file by its number, never its name; the names only say it.
     expect(
       (await ask("/cloud-edit/arrange", { album: ANT, remove: ["IMG_0002.jpg"] })).status,
