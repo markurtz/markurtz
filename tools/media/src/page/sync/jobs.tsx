@@ -107,7 +107,8 @@ export const Confirm = (props: {
 export interface Shown {
   readonly kept: Kept;
   readonly body: ReactNode;
-  readonly label: string;
+  /** The button that runs it; none when the preview found nothing to do. */
+  readonly label?: string;
   readonly danger?: boolean;
   readonly typed?: string;
   /** The toast once it ran. */
@@ -128,14 +129,23 @@ export const Previewed = (props: {
       <Host dev={props.shown.kept.dev} />
     </header>
     {props.shown.body}
-    <Confirm
-      kept={props.shown.kept}
-      label={props.shown.label}
-      {...(props.shown.danger ? { danger: true } : {})}
-      {...(props.shown.typed === undefined ? {} : { typed: props.shown.typed })}
-      onCancel={props.onCancel}
-      onDone={props.onDone}
-    />
+    {props.shown.label === undefined ? (
+      // Nothing to run: putting it away is all there is.
+      <div className="form-actions">
+        <button type="button" className="btn btn--sm" onClick={props.onCancel}>
+          Done
+        </button>
+      </div>
+    ) : (
+      <Confirm
+        kept={props.shown.kept}
+        label={props.shown.label}
+        {...(props.shown.danger ? { danger: true } : {})}
+        {...(props.shown.typed === undefined ? {} : { typed: props.shown.typed })}
+        onCancel={props.onCancel}
+        onDone={props.onDone}
+      />
+    )}
   </section>
 );
 

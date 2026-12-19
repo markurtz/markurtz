@@ -17,6 +17,10 @@ beforeEach(() => {
   Object.assign(navigator, { clipboard: { writeText: vi.fn<(t: string) => Promise<void>>() } });
 });
 
+/** How many previewed jobs the page has run. */
+const runs = (calls: readonly { path: string }[]): number =>
+  calls.filter((c) => c.path.endsWith("/run")).length;
+
 /** The album column. */
 const column = (): HTMLElement => screen.getByRole("navigation", { name: "Album" });
 
@@ -392,7 +396,11 @@ describe("the album", { tags: ["smoke"] }, () => {
     fireEvent.click(within(column()).getByRole("button", { name: "Check the host" }));
     expect(await within(column()).findByText("1 files missing on R2.")).toBeTruthy();
     expect(within(column()).getByText("no git")).toBeTruthy();
+    // Done puts it away: with nothing to delete, nothing runs.
+    const before = runs(win.calls);
     fireEvent.click(within(column()).getByRole("button", { name: "Done" }));
+    expect(within(column()).queryByText("1 files missing on R2.")).toBeNull();
+    expect(runs(win.calls)).toBe(before);
     win.routes["POST /hosts/check"] = () => [
       200,
       { id: "c9", title: "Check", dev: false, check: { host: "R2", missing: [], strays: ["s"] } },
@@ -414,6 +422,7 @@ describe("the album", { tags: ["smoke"] }, () => {
       await within(column()).findByText("Its record has its previews, pins and licenses."),
     ).toBeTruthy();
     fireEvent.click(within(column()).getByRole("button", { name: "Done" }));
+    expect(runs(win.calls)).toBe(before + 2);
     win.routes["POST /hosts/fill"] = () => [400, { error: "no host" }];
     fireEvent.click(within(column()).getByRole("button", { name: "Fill in the record" }));
     expect(await within(column()).findByText("no host")).toBeTruthy();
