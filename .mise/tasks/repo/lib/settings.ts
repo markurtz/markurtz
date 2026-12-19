@@ -60,8 +60,6 @@ export interface Settings {
   repository: Table & { security_and_analysis?: Record<string, "enabled" | "disabled"> };
   security: Record<string, boolean>;
   actions: Table & { selected: Table; workflow: Table; retention: { days: number } };
-  /** cname: the custom domain. */
-  pages: { build_type: "workflow" | "legacy"; cname?: string; https_enforced?: boolean };
   environments: Record<string, Environment>;
   rulesets: Record<string, Ruleset>;
   labels: Label[];
@@ -84,7 +82,6 @@ export const check = (s: Settings): string[] => {
     "repository",
     "security",
     "actions",
-    "pages",
     "environments",
     "rulesets",
     "labels",
@@ -93,18 +90,6 @@ export const check = (s: Settings): string[] => {
   want(/^[\w.-]+\/[\w.-]+$/.test(s.repo ?? ""), `repo must be "owner/name"`);
   for (const [key, value] of Object.entries(s.security ?? {}))
     want(typeof value === "boolean", `security.${key} must be true or false`);
-  want(
-    ["workflow", "legacy"].includes(s.pages?.build_type),
-    `pages.build_type must be workflow or legacy`,
-  );
-  want(
-    s.pages?.cname === undefined || /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s.pages.cname),
-    `pages.cname must be a domain name, such as "example.com"`,
-  );
-  want(
-    s.pages?.https_enforced === undefined || typeof s.pages.https_enforced === "boolean",
-    "pages.https_enforced must be true or false",
-  );
   for (const [name, env] of Object.entries(s.environments ?? {})) {
     for (const key of Object.keys(env))
       want(
@@ -310,17 +295,6 @@ export const sections = async (s: Settings): Promise<Section[]> => {
       write: () => api("PUT", `${r}/actions/${path}`, want as Json),
     });
   }
-  list.push({
-    name: "pages",
-    want: s.pages,
-    read: () => api("GET", `${r}/pages`),
-    write: async () => {
-      // Creating a site ignores its domain and HTTPS setting, so the update below sets them.
-      if ((await api("GET", `${r}/pages`)) === undefined)
-        await api("POST", `${r}/pages`, { build_type: s.pages.build_type });
-      await api("PUT", `${r}/pages`, s.pages);
-    },
-  });
   for (const [name, env] of Object.entries(s.environments)) {
     const path = `${r}/environments/${encodeURIComponent(name)}`;
     const reviewers = env.reviewers ?? [];
