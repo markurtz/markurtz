@@ -1,5 +1,5 @@
 {
-  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vitest", "jsx-a11y"],
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vitest", "react", "jsx-a11y"],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -15,7 +15,8 @@
       {
         "allow": ["**/*.css", "@testing-library/jest-dom/vitest"]
       }
-    ]
+    ],
+    "react/react-in-jsx-scope": "off"
   },
   "ignorePatterns": [
     "**/pkg/**",
@@ -27,8 +28,15 @@
   ],
   "overrides": [
     {
-      "files": ["apps/web/**", "packages/icons/**"],
-      "env": { "browser": true }
+      "files": [
+        "apps/web/**",
+        "packages/icons/**",
+        "tools/media/src/page/**",
+        "tools/media/tests/unit/page/**"
+      ],
+      "env": {
+        "browser": true
+      }
     },
     {
       "files": ["**/src/scripts/art/**/*.js"],
