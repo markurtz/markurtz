@@ -104,9 +104,9 @@ describe("the Filter menu", { tags: ["regression"] }, () => {
   });
 
   test.each([
-    ["left out of a client's gallery", "client", true],
-    ["kept on a share", "share", false],
-  ] as const)("with nothing to choose, it is %s", async (_, kind, hidden) => {
+    ["a client's gallery", "client", true],
+    ["a share", "share", true],
+  ] as const)("with nothing to choose, it is left out of %s", async (_, kind, hidden) => {
     const gallery = { ...GALLERY, photos: GALLERY.photos.slice(0, 1) };
     await openPortal(fakeWorker({ gallery, kind }), { share: kind === "share" });
     expect(q("[data-filter]").hidden).toBe(hidden);
