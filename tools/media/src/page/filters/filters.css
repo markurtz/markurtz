@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
 
-/* The Filter pop-over: each facet's values under their headings, with counts; the chips line. */
+/* The Filter pop-over: each facet's values with counts; the chips line. */
 .filter-pop {
   gap: var(--space-3);
 }
@@ -20,10 +20,23 @@
   text-transform: uppercase;
 }
 
-.facet-section {
-  margin: var(--space-2) 0 var(--space-1);
-  font-size: var(--text-sm);
-  font-weight: 600;
+/* Location, Selection and Sync side by side; the kind of change and the rest as rows of values. */
+.facet-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.facet ul {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filter-pop > .facet ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
 }
 
 .facet-value {

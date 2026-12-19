@@ -3,13 +3,14 @@
 
 /**
  * The filter, as the middle's top line shows it: a Filter button with how many values are picked,
- * opening a pop-over of every facet's values, each with its count and a help line; and a chip for
+ * opening a pop-over of every facet's values, each with its count and a help line (Location,
+ * Selection and Sync side by side, the kind of change under them); and a chip for
  * each thing the filter holds, with Clear filters.
  *
  * @module
  */
 
-import { Fragment, useMemo } from "react";
+import { useMemo } from "react";
 import { label } from "../model.ts";
 import { RemovableChip } from "../shared/Chip.tsx";
 import { Popover, usePopover } from "../shared/Popover.tsx";
@@ -47,34 +48,27 @@ const FacetValues = (props: {
   readonly counts: Readonly<Record<string, number>>;
 }) => {
   const [picked, store] = useStore((s) => s.filter.values[props.facet.id]);
-  const sections = [...new Set(props.facet.values.map((v) => v.section))];
   return (
-    <fieldset className="facet">
+    <fieldset className={`facet facet--${props.facet.id}`}>
       <legend>{props.facet.name}</legend>
-      {sections.map((section) => (
-        <Fragment key={section ?? ""}>
-          {section && <p className="facet-section">{section}</p>}
-          <ul>
-            {props.facet.values
-              .filter((v) => v.section === section)
-              .map((v) => {
-                return (
-                  <li key={v.value}>
-                    <Value
-                      value={v}
-                      count={props.counts[v.value] ?? 0}
-                      picked={picked?.includes(v.value) === true}
-                      onToggle={() => store.toggleValue(props.facet.id, v.value)}
-                    />
-                  </li>
-                );
-              })}
-          </ul>
-        </Fragment>
-      ))}
+      <ul>
+        {props.facet.values.map((v) => (
+          <li key={v.value}>
+            <Value
+              value={v}
+              count={props.counts[v.value] ?? 0}
+              picked={picked?.includes(v.value) === true}
+              onToggle={() => store.toggleValue(props.facet.id, v.value)}
+            />
+          </li>
+        ))}
+      </ul>
     </fieldset>
   );
 };
+
+/** The facets shown side by side, as a picture has one value of each. */
+const SIDE_BY_SIDE: ReadonlySet<string> = new Set(["location", "selection", "sync"]);
 
 /** The Filter button and its pop-over. */
 export const FilterButton = (props: { readonly facets?: readonly Facet[] }) => {
@@ -100,10 +94,25 @@ export const FilterButton = (props: { readonly facets?: readonly Facet[] }) => {
         {picked > 0 && <span className="chip-count">{picked}</span>}
       </button>
       {pop.open && (
-        <Popover anchor={pop.anchor} label="Filter" className="filter-pop" onClose={pop.close}>
-          {facets.map((f) => (
-            <FacetValues key={f.id} facet={f} counts={counts[f.id] ?? {}} />
-          ))}
+        <Popover
+          anchor={pop.anchor}
+          label="Filter"
+          className="filter-pop"
+          width={560}
+          onClose={pop.close}
+        >
+          <div className="facet-row">
+            {facets
+              .filter((f) => SIDE_BY_SIDE.has(f.id))
+              .map((f) => (
+                <FacetValues key={f.id} facet={f} counts={counts[f.id] ?? {}} />
+              ))}
+          </div>
+          {facets
+            .filter((f) => !SIDE_BY_SIDE.has(f.id))
+            .map((f) => (
+              <FacetValues key={f.id} facet={f} counts={counts[f.id] ?? {}} />
+            ))}
           <footer className="filter-pop-foot">
             <button
               type="button"

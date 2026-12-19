@@ -29,7 +29,7 @@ export const ToggleChip = (props: {
 export const RemovableChip = (props: {
   /** What it holds, cut short when long and then shown in full in a tip. */
   readonly text: string;
-  /** The full name of what it holds, read out with Remove, such as "State: New". */
+  /** The full name of what it holds, read out with Remove, such as "Sync: Pending". */
   readonly title?: string;
   readonly onRemove: () => void;
 }) => (

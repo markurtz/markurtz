@@ -66,8 +66,8 @@ describe("the breakdown", { tags: ["sanity"] }, () => {
     expect(counts("day")?.map(([, n]) => n)).toEqual([4, 2, 1]);
     expect(counts("day")?.at(-1)?.[0]).toBe("No time");
     expect(counts("where")).toEqual([
-      ["Local only", 4],
-      ["Cloud and local", 2],
+      ["Mac only", 4],
+      ["Mac and site", 2],
       ["Site only", 1],
     ]);
   });

@@ -2,10 +2,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Each picture's one state with the album open, in three groups of three: on the site (Public,
- * Client, Draft), changing at the next Sync (New, Edited, Removing), and not syncing (Blocked, Not
- * included, Site only). Each comes from where the picture's files stand with the album, or from
- * what the cloud has of a picture with no files here.
+ * A picture's state with the album open, as three separate answers of three values each: where
+ * it is (Location), whether the album takes it (Selection), and what the next Sync does with it
+ * (Sync). A picture that will change, or would but can't, also has a kind of change: New, Edited
+ * or Removing. Whether a picture is public, for a client, or a draft is the album's, not the
+ * picture's, so it is none of these.
  *
  * @module
  */
@@ -24,99 +25,114 @@ export const statusOf = (p: Picture, album: AlbumId | undefined): Status | undef
   return p.cloud.draft ? "draft" : "public";
 };
 
-/** The three groups of states. */
-export type StateGroup = "site" | "next" | "held";
+/** Where a picture is: on this Mac and the site, this Mac only, or the site only. */
+export type Location = "both" | "mac" | "site";
 
-/** A picture's state. */
-export type State =
-  | "public"
-  | "client"
-  | "draft"
-  | "new"
-  | "edited"
-  | "removing"
-  | "blocked"
-  | "not-included"
-  | "site-only";
+/** Whether the album takes a picture: included, skipped by its folder's rule, or excluded by hand. */
+export type Selection = "included" | "skipped" | "excluded";
 
-/** A state's name and what it means. */
-export interface StateWords {
-  readonly state: State;
+/** What the next Sync does with a picture: nothing, a change, or a change it can't make yet. */
+export type Sync = "current" | "pending" | "blocked";
+
+/** The kind of change a pending or blocked picture has. */
+export type Kind = "new" | "edited" | "removing";
+
+/** A value's name and what it means. */
+export interface Words<T extends string> {
+  readonly value: T;
   readonly name: string;
-  readonly meaning: string;
+  readonly help: string;
 }
 
-/** The groups in order, each with its states in order. */
-export const STATE_GROUPS: readonly {
-  readonly group: StateGroup;
-  readonly name: string;
-  readonly states: readonly StateWords[];
-}[] = [
-  {
-    group: "site",
-    name: "On the site",
-    states: [
-      { state: "public", name: "Public", meaning: "Anyone can see it." },
-      { state: "client", name: "Client", meaning: "Only people with the gallery's link." },
-      { state: "draft", name: "Draft", meaning: "Sent, hidden until published." },
-    ],
-  },
-  {
-    group: "next",
-    name: "Changing at next Sync",
-    states: [
-      { state: "new", name: "New", meaning: "Will be uploaded." },
-      { state: "edited", name: "Edited", meaning: "Will be updated." },
-      { state: "removing", name: "Removing", meaning: "Will be taken off." },
-    ],
-  },
-  {
-    group: "held",
-    name: "Not syncing",
-    states: [
-      { state: "blocked", name: "Blocked", meaning: "Missing something it needs to go." },
-      {
-        state: "not-included",
-        name: "Not included",
-        meaning: "The folder's Include setting or an exclude leaves it out.",
-      },
-      { state: "site-only", name: "Site only", meaning: "On the site, with no file on this Mac." },
-    ],
-  },
+/** Location's values, in order. */
+export const LOCATIONS: readonly Words<Location>[] = [
+  { value: "both", name: "Mac and site", help: "A file on this Mac and a copy on the site." },
+  { value: "mac", name: "Mac only", help: "Nothing on the site yet." },
+  { value: "site", name: "Site only", help: "Drive unplugged, or only ever uploaded." },
 ];
 
-/** Every state's words, by state. */
-export const STATE_WORDS: Readonly<Record<State, StateWords>> = Object.fromEntries(
-  STATE_GROUPS.flatMap((g) => g.states.map((s) => [s.state, s])),
-) as Record<State, StateWords>;
+/** Selection's values, in order. */
+export const SELECTIONS: readonly Words<Selection>[] = [
+  { value: "included", name: "Included", help: "Part of the album." },
+  { value: "skipped", name: "Skipped", help: "The folder's Include rule leaves it out." },
+  { value: "excluded", name: "Excluded", help: "You left it out by hand." },
+];
 
-/** Each state's group. */
-const GROUP_OF: Readonly<Record<State, StateGroup>> = Object.fromEntries(
-  STATE_GROUPS.flatMap((g) => g.states.map((s) => [s.state, g.group])),
-) as Record<State, StateGroup>;
+/** Sync's values, in order. */
+export const SYNCS: readonly Words<Sync>[] = [
+  { value: "current", name: "Up to date", help: "Nothing to do." },
+  { value: "pending", name: "Pending", help: "Will change at the next Sync." },
+  { value: "blocked", name: "Blocked", help: "Would change, but something required is missing." },
+];
 
-/** A state's group. */
-export const stateGroupOf = (state: State): StateGroup => GROUP_OF[state];
+/** The kinds of change, in order. */
+export const KINDS: readonly Words<Kind>[] = [
+  { value: "new", name: "New", help: "No copy on the site yet." },
+  { value: "edited", name: "Edited", help: "On both, and they differ." },
+  { value: "removing", name: "Removing", help: "On the site, no longer included." },
+];
 
-/** The state each status of a picture's files is. */
-export const STATE_OF_STATUS: Readonly<Record<Status, State>> = {
-  public: "public",
-  client: "client",
-  draft: "draft",
-  ready: "new",
-  changed: "edited",
-  deselected: "removing",
-  blocked: "blocked",
-  "not selected": "not-included",
-  missing: "site-only",
+/** A value's words, by value. */
+const byValue = <T extends string>(words: readonly Words<T>[]): Readonly<Record<T, Words<T>>> =>
+  Object.fromEntries(words.map((w) => [w.value, w])) as Record<T, Words<T>>;
+
+/** Each group's words, by value. */
+export const LOCATION_WORDS = byValue(LOCATIONS);
+export const SELECTION_WORDS = byValue(SELECTIONS);
+export const SYNC_WORDS = byValue(SYNCS);
+export const KIND_WORDS = byValue(KINDS);
+
+/** The standing of a picture's own files with an album, if it has files here and one. */
+const ownStatus = (p: Picture, album: AlbumId | undefined): Status | undefined =>
+  p.stack?.standings.find((s) => s.to === album)?.status;
+
+/** Where a picture is. */
+export const locationOf = (p: Picture): Location =>
+  !p.stack ? "site" : p.where === "both" ? "both" : "mac";
+
+/**
+ * Whether the album takes a picture. Files on an attached folder's skip list have no standing
+ * with the album, so a picture with files here and none is excluded by hand; one the folder's
+ * Include rule leaves out, or now drops, is skipped. A site-only picture is included.
+ */
+export const selectionOf = (p: Picture, album: AlbumId | undefined): Selection => {
+  if (!p.stack) return "included";
+  const own = ownStatus(p, album);
+  if (!own) return "excluded";
+  return own === "not selected" || own === "deselected" ? "skipped" : "included";
+};
+
+/** What the next Sync does with a picture. A file missing from the site's storage is a problem. */
+export const syncOf = (p: Picture, album: AlbumId | undefined): Sync => {
+  const own = ownStatus(p, album);
+  if (own === "blocked") return "blocked";
+  return own === "ready" || own === "changed" || own === "deselected" ? "pending" : "current";
 };
 
 /**
- * A picture's state with an album: site only with no files here; else its files' standing there,
- * else what the cloud has; and not included with neither (no attached place takes it).
+ * The kind of change a picture has, if pending or blocked: a blocked one is new or edited by
+ * whether the site has a copy.
  */
-export const stateOf = (p: Picture, album: AlbumId | undefined): State => {
-  if (!p.stack) return "site-only";
-  const status = statusOf(p, album);
-  return status ? STATE_OF_STATUS[status] : "not-included";
+export const kindOf = (p: Picture, album: AlbumId | undefined): Kind | undefined => {
+  const own = ownStatus(p, album);
+  if (own === "ready") return "new";
+  if (own === "changed") return "edited";
+  if (own === "deselected") return "removing";
+  if (own === "blocked") return p.where === "both" ? "edited" : "new";
+  return undefined;
+};
+
+/** Whether the record has a file of the picture that the site's storage lacks. */
+export const missingOnSite = (p: Picture, album: AlbumId | undefined): boolean =>
+  ownStatus(p, album) === "missing";
+
+/** A picture's three values and kind of change in words, such as "Mac only · Included · New". */
+export const stateWords = (p: Picture, album: AlbumId | undefined): string => {
+  const sync = syncOf(p, album);
+  const kind = kindOf(p, album);
+  return [
+    LOCATION_WORDS[locationOf(p)].name,
+    SELECTION_WORDS[selectionOf(p, album)].name,
+    sync === "pending" && kind ? KIND_WORDS[kind].name : SYNC_WORDS[sync].name,
+  ].join(" · ");
 };

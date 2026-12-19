@@ -89,7 +89,7 @@ describe("the window", { tags: ["smoke"] }, () => {
 
   test("says so when the filters leave nothing, and clears them from there", async () => {
     const store = await open();
-    act(() => store.toggleValue("state", "blocked"));
+    act(() => store.toggleValue("sync", "blocked"));
     await screen.findByText("No pictures match these filters.");
     act(() => store.setView("map"));
     await waitFor(() => expect(screen.queryByText("No pictures match these filters.")).toBeNull());

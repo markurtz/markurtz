@@ -267,11 +267,11 @@ describe("the album", { tags: ["smoke"] }, () => {
     expect((column().querySelector(".album-cover") as HTMLImageElement).hidden).toBe(true);
     const status = (name: RegExp) => within(column()).getByRole("button", { name });
     fireEvent.click(status(/^Changing at next Sync 5/));
-    expect(store.get().filter.values).toEqual({ state: ["new", "edited", "removing"] });
+    expect(store.get().filter.values).toEqual({ sync: ["pending"] });
     // A count of none is left out.
     expect(within(column()).queryByRole("button", { name: /^Blocked/ })).toBeNull();
     fireEvent.click(status(/^Site only 1/));
-    expect(store.get().filter.values).toEqual({ state: ["site-only"] });
+    expect(store.get().filter.values).toEqual({ location: ["site"] });
     fireEvent.click(status(/^All 7/));
     expect(store.get().filter.values).toEqual({});
     expect(within(column()).queryByRole("button", { name: /^Unsaved edits/ })).toBeNull();

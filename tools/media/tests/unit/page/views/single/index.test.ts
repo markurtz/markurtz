@@ -49,7 +49,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     store.setView("single");
     store.focus(`${ANT}#9`);
     // Only the site-only picture shows: there is none after it.
-    act(() => store.setFilter({ values: { state: ["site-only"] } }));
+    act(() => store.setFilter({ values: { location: ["site"] } }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "The picture after" })).toHaveProperty(
         "disabled",
@@ -280,7 +280,7 @@ describe("a picture's faces", { tags: ["sanity"] }, () => {
     const store = await open(null);
     act(() => store.openAlbum(ANT));
     // Blocked until exported: the filter shows it alone.
-    act(() => store.setFilter({ values: { state: ["blocked"] } }));
+    act(() => store.setFilter({ values: { sync: ["blocked"] } }));
     act(() => store.setView("single"));
     await waitFor(() =>
       expect(
