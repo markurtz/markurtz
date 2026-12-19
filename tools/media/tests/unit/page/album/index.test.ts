@@ -179,9 +179,20 @@ describe("the drop-down", { tags: ["smoke"] }, () => {
       target: { value: "project" },
     });
     expect(within(dialog).getByText("Shown at /lab/projects/cave")).toBeTruthy();
+    // A project needs its type before it can be looked at.
+    const look = within(dialog).getByRole("button", { name: "Look first" }) as HTMLButtonElement;
+    expect(look.disabled).toBe(true);
+    expect(await within(dialog).findByRole("option", { name: "electronics" })).toBeTruthy();
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Type" }), {
+      target: { value: "electronics" },
+    });
+    expect(look.disabled).toBe(false);
     fireEvent.change(within(dialog).getByRole("combobox", { name: "Kind" }), {
       target: { value: "album" },
     });
+    // An album's facts come from its folder: none, no look.
+    expect(look.disabled).toBe(true);
+    expect(within(dialog).getByText("Add the folder its pictures are in.")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Add folder…" }));
     expect(await within(dialog).findByText("new")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Add folder…" }));
@@ -215,13 +226,17 @@ describe("the drop-down", { tags: ["smoke"] }, () => {
     });
     fireEvent.click(within(gallery).getByRole("button", { name: "Add folder…" }));
     fireEvent.click(await within(gallery).findByRole("button", { name: "Take new off" }));
-    fireEvent.click(within(gallery).getByRole("button", { name: "Look first" }));
-    expect(
-      await within(gallery).findByText(
-        "Makes studio/albums/lee. Add a folder to it to send its pictures.",
-      ),
-    ).toBeTruthy();
-    expect(sent("/albums/new")).toEqual({ kind: "gallery", title: "Lee", folders: [] });
+    const lookAt = within(gallery).getByRole("button", { name: "Look first" }) as HTMLButtonElement;
+    expect(lookAt.disabled).toBe(true);
+    fireEvent.click(within(gallery).getByRole("button", { name: "Add folder…" }));
+    await waitFor(() => expect(lookAt.disabled).toBe(false));
+    fireEvent.click(lookAt);
+    expect(await within(gallery).findByText("Makes studio/clients/lee, fed by new.")).toBeTruthy();
+    expect(sent("/albums/new")).toEqual({
+      kind: "gallery",
+      title: "Lee",
+      folders: [{ path: "/pics/new" }],
+    });
   });
 
   test("lists an item nothing has been sent for, with nothing to rename, switch or delete", async () => {

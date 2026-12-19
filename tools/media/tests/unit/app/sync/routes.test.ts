@@ -445,6 +445,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("are made, renamed, changed, switched and deleted, each as previewed", async () => {
     const app = appOf(ctx);
     expect(await call(app, "/albums/kinds")).toEqual(expect.arrayContaining(["gallery", "album"]));
+    expect(await call(app, "/albums/project-types")).toContain("woodworking");
     const d = await folder("Ice");
     settle({});
     await expect(call(app, "/albums/new", { kind: "album", title: "Ice cave" })).rejects.toThrow(

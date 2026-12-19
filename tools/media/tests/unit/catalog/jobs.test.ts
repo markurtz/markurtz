@@ -180,14 +180,18 @@ describe("catalog new", { tags: ["sanity"] }, () => {
 
   test("makes a draft project, and records for items written by hand", async () => {
     const dry = await newItem(
-      { kind: "project", name: "desk", title: "Desk", tags: ["furniture"] },
+      { kind: "project", name: "desk", title: "Desk", tags: ["furniture"], type: "woodworking" },
       { dryRun: true },
     );
-    expect(dry).toMatchObject({ made: false, facts: { title: "Desk", tags: ["furniture"] } });
+    expect(dry).toMatchObject({
+      made: false,
+      facts: { title: "Desk", tags: ["furniture"], type: "woodworking" },
+    });
     const made = await newItem({
       kind: "project",
       name: "lab/projects/desk",
       title: "Desk",
+      type: "woodworking",
       draft: true,
     });
     expect(made).toMatchObject({ path: "lab/projects/desk", draft: true, made: true });
@@ -195,6 +199,8 @@ describe("catalog new", { tags: ["sanity"] }, () => {
       /^---\norder: \d+\ntitle: Desk\ndesc: "\[confirm desc\]"/,
     );
     expect(content(site, "projects/desk.md")).toContain("---\n\n[confirm what I built and how]\n");
+    // The site sorts projects by type: a new one has one the labels file allows.
+    expect(content(site, "projects/desk.md")).toMatch(/^type: woodworking$/m);
     expect(record("lab/projects/desk")).toMatchObject({
       draft: true,
       runs: [{ command: "media app: new", notes: ["made as a draft"] }],
@@ -219,6 +225,9 @@ describe("catalog new", { tags: ["sanity"] }, () => {
       [{ kind: "album", name: "x" }, "a new album needs the folder its files are in"],
       [{ kind: "talk", name: "ai-reality-check", tags: ["x"] }, "tags are given for projects"],
       [{ kind: "project", name: "x", tags: ["nope"] }, 'unknown project tag "nope"'],
+      [{ kind: "project", name: "x" }, "a new project needs its type: woodworking, "],
+      [{ kind: "project", name: "x", type: "knitting" }, '"knitting" isn\'t a project type'],
+      [{ kind: "recipe", name: "chili", type: "woodworking" }, "a type is given for projects"],
       [{ kind: "album", from: "/no/such/folder" }, "no such"],
     ];
     await Promise.all(cases.map(([input, message]) => refused(newItem(input), message)));

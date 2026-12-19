@@ -17,7 +17,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { galleriesIn, linkGallery, listLinks, revokeLink } from "../../catalog/links.ts";
 import { allRecords } from "../../catalog/records.ts";
-import { NEW_KINDS } from "../../catalog/new.ts";
+import { NEW_KINDS, projectTypes } from "../../catalog/new.ts";
 import { TAG_MODES } from "../../catalog/set.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { InputError } from "../../shared/job.ts";
@@ -109,6 +109,7 @@ export const syncApiOf = (ctx: AppContext) => {
           title: z.string(),
           name: z.string().optional(),
           draft: z.boolean().optional(),
+          type: z.string().optional(),
           folders: z.array(folderSchema).optional(),
         }),
       ),
@@ -277,5 +278,6 @@ export const syncApiOf = (ctx: AppContext) => {
       },
     )
     .get("/albums/kinds", (c) => c.json(ALBUM_KINDS))
+    .get("/albums/project-types", (c) => c.json(projectTypes()))
     .get("/awaiting", (c) => c.json([...awaiting].toSorted()));
 };

@@ -89,14 +89,18 @@ export const albumColumnRoutes = (routes: Routes): void => {
       },
     ],
     "GET /albums/kinds": () => [200, ["gallery", "album", "project"]],
+    "GET /albums/project-types": () => [200, ["woodworking", "electronics"]],
     "POST /album-sync/preview": () => [200, kept("c1", "Sync antarctica", { sync: SYNC })],
     "POST /albums/new": ({ body }: Call) => {
       const b = body as { title: string; kind: string; folders: { path: string }[] };
+      const at = { gallery: "studio/clients", project: "lab/projects" }[b.kind] ?? "studio/albums";
+      if (b.kind !== "project" && !b.folders.length)
+        return [400, { error: "a new album needs the folder its files are in" }];
       return [
         200,
         kept("c2", `New ${b.kind}`, {
           made: {
-            path: `studio/albums/${b.title.toLowerCase()}`,
+            path: `${at}/${b.title.toLowerCase()}`,
             kind: b.kind,
             draft: b.kind !== "gallery",
             folders: b.folders.map((f) => f.path),
