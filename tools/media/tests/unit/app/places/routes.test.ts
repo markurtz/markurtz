@@ -174,6 +174,20 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect((await ask(`/places/history?from=${to}&to=${from}`)).status).toBe(400);
   });
 
+  test("the location history as a path, and whether a Timeline file is named", async () => {
+    const from = Date.UTC(2024, 11, 24, 12);
+    const to = Date.UTC(2024, 11, 24, 15);
+    const none = { timeline: false, points: [], zones: [], skipped: 0 };
+    expect((await ask("/places/path")).json).toEqual(none);
+    expect((await ask(`/places/path?from=${from}&to=${to}`)).json).toEqual(none);
+    settings([join(FIXTURES, "track.gpx")]);
+    expect((await ask("/places/path")).json).toEqual({ ...none, timeline: true });
+    const { json } = await ask(`/places/path?from=${from}&to=${to}`);
+    expect(json["timeline"]).toBe(true);
+    expect((json["points"] as unknown[]).length).toBeGreaterThan(0);
+    expect((await ask(`/places/path?from=${to}&to=${from}`)).status).toBe(400);
+  });
+
   test("the country outlines, from the site, and none when it has none", async () => {
     expect((await ask("/places/countries")).json).toEqual({
       type: "FeatureCollection",

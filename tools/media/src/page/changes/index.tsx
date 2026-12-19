@@ -37,7 +37,6 @@ import {
   done,
   factName,
   isReady,
-  kindOf,
   namedOf,
   tagTitle,
   type Origin,
@@ -330,25 +329,34 @@ export const useCloudChanges = (): {
 };
 
 /**
- * Review changes: previews every ready change on the pictures' files in the one review, which
- * writes them together. Pictures only the cloud has go to the cloud review instead: at once when no
- * file is changed, or on the next Review changes once the files' review is written.
+ * Saving edits: previews every ready edit of some pictures (the selection's, else every picture an
+ * edit names) on their files in the one confirmation, which writes them together. Pictures only
+ * the site has go to the site's confirmation instead: at once when no file is changed, or as soon
+ * as the files' confirmation is written.
  */
-export const ReviewChanges = () => {
+export const useSaveEdits = (only?: readonly Picture[]) => {
   const [changes] = useStore((s) => s.changes);
   const { verdicts } = useKept();
   const media = useChangedMedia();
-  const { review, tell } = useShell();
-  const { album, cloud, taken } = useCloudChanges();
+  const { review, tell, writes } = useShell();
+  const all = useCloudChanges();
+  // The site's part of a save waits for the files' to be written: the count of writes then.
+  const siteNext = useRef<number>(undefined);
   const [cloudShown, setCloudShown] = useState<{ preview: CloudPreview; sent: Change[] }>();
-  const plan = reviewPlan({ changes, verdicts }, media.pictures);
+  const plan = reviewPlan({ changes, verdicts }, only ?? media.pictures);
+  const cloud = only
+    ? all.cloud.flatMap((c) => {
+        const own = c.targets.filter((t) => only.some((p) => refersTo(t.ref, p)));
+        return own.length ? [{ ...c, targets: own }] : [];
+      })
+    : all.cloud;
   const preview = useMutation({
     mutationFn: () => {
       const n = plan.edits.length;
       return answer(
         api.edits.$post({
           json: {
-            title: `Changes to ${n} ${n === 1 ? "picture" : "pictures"}`,
+            title: `Edits to ${n} ${n === 1 ? "picture" : "pictures"}`,
             edits: plan.edits as never,
           },
         }),
@@ -362,125 +370,69 @@ export const ReviewChanges = () => {
       sent,
       preview: await answer(
         api["cloud-edit"].preview.$post({
-          json: { album: album as string, changes: sent as never },
+          json: { album: all.album as string, changes: sent as never },
         }),
       ),
     }),
     onSuccess: setCloudShown,
     onError: (error) => tell({ text: error.message, tone: "problem" }),
   });
+  const follow = useEffectEvent((made: number) => {
+    if (siteNext.current === undefined || made <= siteNext.current) return;
+    siteNext.current = undefined;
+    if (cloud.length) cloudPreview.mutate(cloud);
+  });
+  useEffect(() => follow(writes), [writes]);
   const run = (): void => {
+    siteNext.current = undefined;
     for (const { change, problem } of plan.bad)
       tell({ text: `${change.title} waits: ${problem}.`, tone: "problem" });
     const since = conflictsOf(plan.changes, media.pictures);
     if (since.length)
       tell({
-        text: `${since.length} ${since.length === 1 ? "value was" : "values were"} changed in the files since ${since.length === 1 ? "it was" : "they were"} edited: ${since.map((c) => `${nameOf(c.picture)} ${factName(c.fact)}`).join(", ")}. The review writes over ${since.length === 1 ? "it" : "them"}.`,
+        text: `${since.length} ${since.length === 1 ? "value was" : "values were"} changed in the files since ${since.length === 1 ? "it was" : "they were"} edited: ${since.map((c) => `${nameOf(c.picture)} ${factName(c.fact)}`).join(", ")}. Saving writes over ${since.length === 1 ? "it" : "them"}.`,
       });
     if (plan.edits.length) {
-      if (plan.cloud.length)
-        tell({
-          text: `${plan.cloud.length} ${plan.cloud.length === 1 ? "picture is" : "pictures are"} only in the cloud: Review changes again for ${plan.cloud.length === 1 ? "it" : "them"} once the files are written.`,
-        });
+      if (cloud.length) siteNext.current = writes;
       preview.mutate();
     } else if (cloud.length) cloudPreview.mutate(cloud);
   };
+  return {
+    run,
+    /** Whether there is anything to save. */
+    ready: plan.changes.length > 0 || plan.bad.length > 0,
+    busy: preview.isPending || cloudPreview.isPending,
+    /** The site's confirmation, while it is open. */
+    shown: cloudShown && (
+      <CloudReview
+        key={cloudShown.preview.id}
+        preview={cloudShown.preview}
+        onClose={() => setCloudShown(undefined)}
+        onWritten={() => all.taken(cloudShown.sent)}
+      />
+    ),
+  };
+};
+
+/** Save edits: opens the confirmation for every ready edit, or the pictures given's. */
+export const SaveEdits = (props: {
+  readonly pictures?: readonly Picture[];
+  /** Its words, where they aren't Save edits. */
+  readonly name?: string;
+}) => {
+  const save = useSaveEdits(props.pictures);
   return (
     <>
       <button
         type="button"
         className="btn btn--primary btn--sm"
-        disabled={
-          (!plan.changes.length && !plan.bad.length) || preview.isPending || cloudPreview.isPending
-        }
-        onClick={run}
+        disabled={!save.ready || save.busy}
+        onClick={save.run}
       >
-        Review changes
+        {props.name ?? "Save edits…"}
       </button>
-      {cloudShown && (
-        <CloudReview
-          key={cloudShown.preview.id}
-          preview={cloudShown.preview}
-          onClose={() => setCloudShown(undefined)}
-          onWritten={() => taken(cloudShown.sent)}
-        />
-      )}
+      {save.shown}
     </>
-  );
-};
-
-/**
- * The collected changes by kind, with Review changes for the pictures' files: each change can be
- * dropped, a waiting suggestion accepted, and a value changed in the files since is said. A cloud
- * edit offered back says what dropping it means.
- */
-/** An album as the list names it: the last part of its address. */
-const albumName = (album: AlbumId): string => album.slice(album.lastIndexOf("/") + 1);
-
-export const ChangesList = () => {
-  const [changes] = useStore((s) => s.changes);
-  const [open] = useStore((s) => s.album);
-  const dropChange = useDropChange();
-  const { verdicts } = useKept();
-  const { pictures } = useChangedMedia();
-  const { accept } = useVerdicts();
-  const conflicts = conflictsOf(changes, pictures);
-  if (!changes.length) return <p className="muted">No changes waiting.</p>;
-  const kinds = new Map<string, Change[]>();
-  for (const c of changes) kinds.set(kindOf(c), [...(kinds.get(kindOf(c)) ?? []), c]);
-  return (
-    <div className="changes-list">
-      <ReviewChanges />
-      {[...kinds].map(([kind, own]) => (
-        <section key={kind} className="change-kind">
-          <h3>
-            {kind} <small>{own.length}</small>
-          </h3>
-          <ul>
-            {own.map((c) => {
-              const waiting = !isReady(c, verdicts);
-              return (
-                <li key={c.id} data-waiting={waiting || undefined}>
-                  <span className="change-title">{c.title}</span>
-                  {c.reason && <small>· {c.reason}</small>}
-                  {c.album !== undefined && c.album !== open && (
-                    <small className="change-album" title={c.album}>
-                      · in {albumName(c.album)}
-                    </small>
-                  )}
-                  {waiting && (
-                    <button type="button" className="link" onClick={() => accept(c)}>
-                      Accept
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="link"
-                    aria-label={`Drop ${c.title}`}
-                    onClick={() => dropChange(c)}
-                  >
-                    Drop
-                  </button>
-                  {c.reason === MADE_IN_CLOUD && (
-                    <small className="change-note">
-                      Dropping it puts the files' value back on the site at the next Sync.
-                    </small>
-                  )}
-                  {conflicts
-                    .filter((x) => x.change === c)
-                    .map((x) => (
-                      <p key={`${x.picture.id}|${x.fact}`} className="callout warn">
-                        {nameOf(x.picture)}: {factName(x.fact)} changed since, from{" "}
-                        {textOf(x.was) || "none"} to {textOf(x.now) || "none"}.
-                      </p>
-                    ))}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
   );
 };
 
@@ -507,7 +459,11 @@ export const MarkDetail = (props: {
   return (
     <section className="mark-detail" aria-label={`Where ${factName(props.fact)} came from`}>
       <p>
-        <strong>{SOURCE_WORDS[props.origin.source]}</strong>
+        <strong>
+          {props.picture.where === "cloud" && props.origin.source === "file"
+            ? "From the site"
+            : SOURCE_WORDS[props.origin.source]}
+        </strong>
         {props.origin.reason && <span>: {props.origin.reason}</span>}
       </p>
       <dl>

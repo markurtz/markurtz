@@ -2,46 +2,66 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The map's data: a pin for each picture with a place (the file's, or one collected in Changes),
- * the parts of countries with a pin, which the map tints, and the pins inside a dragged box.
+ * The map's data: a pin for each picture with a place (the file's, or one waiting in the unsaved
+ * edits), the parts of countries with a pin, which the map tints, and the pins inside a dragged
+ * box.
  *
  * @module
  */
 
 import type { Laid } from "../../places/model.ts";
+import { imageName, type PinKind } from "./images.ts";
 
-/** A pin: a picture's place, where that place came from, and why. */
+/** A pin: a picture's place, how it is known, and for an estimate, the edit and why. */
 export interface Pin {
   readonly id: string;
   readonly lat: number;
   readonly lon: number;
-  /** From the file; suggested by a fill; or changed by hand and not yet written. */
-  readonly state: "file" | "suggested" | "changed";
+  /**
+   * Known (from the file), estimated (a suggestion not yet accepted), or moved (an edit by hand,
+   * or an accepted suggestion, not yet saved).
+   */
+  readonly kind: PinKind;
+  /** The unsaved edit or suggestion that sets the place. */
+  readonly change?: string | undefined;
   readonly reason?: string | undefined;
 }
 
-/** The pins of the pictures with a place. */
-export const pinsOf = (pictures: readonly Laid[]): Pin[] =>
+/**
+ * The pins of the pictures with a place.
+ *
+ * @param accepted - Whether a suggestion was accepted: then it is a move, not an estimate.
+ */
+export const pinsOf = (
+  pictures: readonly Laid[],
+  accepted: (change: string) => boolean = () => false,
+): Pin[] =>
   pictures.flatMap((p): Pin[] => {
     if (p.lat === undefined || p.lon === undefined) return [];
     const pending = p.pending["lat"] ?? p.pending["lon"];
+    const kind: PinKind = !pending
+      ? "known"
+      : pending.source === "suggested" && !accepted(pending.change)
+        ? "estimated"
+        : "moved";
     return [
       {
         id: p.picture.id,
         lat: p.lat,
         lon: p.lon,
-        state: pending?.source ?? "file",
+        kind,
+        ...(pending ? { change: pending.change } : {}),
         ...(pending?.reason ? { reason: pending.reason } : {}),
       },
     ];
   });
 
-/** Pins as the map's data, the picked ones marked. */
+/** Pins as the map's data, each with its image: the picked ones marked. */
 export const pinData = (pins: readonly Pin[], picked: ReadonlySet<string>) => ({
   type: "FeatureCollection" as const,
   features: pins.map((p) => ({
     type: "Feature" as const,
-    properties: { id: p.id, picked: picked.has(p.id) },
+    properties: { id: p.id, kind: p.kind, image: imageName(p.kind, picked.has(p.id)) },
     geometry: { type: "Point" as const, coordinates: [p.lon, p.lat] },
   })),
 });

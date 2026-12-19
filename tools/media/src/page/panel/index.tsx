@@ -2,19 +2,22 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The right column with pictures picked: their values, section by section, each with where it
- * came from. One picture shows its own; many show a value they share as it is, and a value that
- * differs as Mixed, with how many have each. Editing a value sets it on every picture picked and
- * collects the change for the one review; nothing is written from here.
+ * The right column. With pictures selected: what needs attention in them, each kind with the fix
+ * beside it; their unsaved edits, each with the value before and after and an undo, with Save
+ * edits and Discard; suggestions to accept or dismiss; then their values, section by section,
+ * each with where it came from. One picture shows its own; many show a value they share as it is,
+ * and a value that differs as one line (how many values, how many not set) with Show values.
+ * Editing a value sets it on every picture selected and collects it as an unsaved edit; nothing
+ * is written until Save edits. With nothing selected, the album overview.
  *
  * @module
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { RELEASES } from "@markurtz/media-contract/tags";
 import { answer, api, type FactValue, type Picture } from "../api.ts";
-import { MarkDetail, useCollect, useKept } from "../changes/index.tsx";
+import { MarkDetail, SaveEdits, useCollect, useKept } from "../changes/index.tsx";
 import {
   applied,
   conflictsOf,
@@ -29,16 +32,28 @@ import {
   valueOf,
 } from "../changes/model.ts";
 import { dayText, label } from "../model.ts";
+import { AlbumOverview } from "../inview/index.tsx";
 import { SourceMark, StatusMark, WhereMark } from "../shared/marks.tsx";
 import { Section } from "../shared/Section.tsx";
 import { pictureThumb } from "../shared/Tile.tsx";
 import { PlaceDrawer } from "../places/index.tsx";
 import { TimeDrawer } from "../time/index.tsx";
-import { TagBox } from "../tags/TagBox.tsx";
+import { PaintTags, QuickTags, TagBox } from "../tags/index.tsx";
 import { PictureActions } from "../tools/PictureActions.tsx";
 import { selectionHelpOf, selectionOf, stateWords } from "../filters/states.ts";
+import { IconButton, Truncate } from "../shared/Tip.tsx";
 import { nameOf, useChecked, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
+import { asEdited, type Fix, rowsOf } from "./attention.ts";
+import {
+  AttentionRows,
+  ChangedSince,
+  EditRows,
+  type OnFix,
+  SuggestionRows,
+  DiscardEdits,
+  useEditRows,
+} from "./Attention.tsx";
 import "./panel.css";
 
 /** A picked picture with its values as the changes leave them, and where each came from. */
@@ -85,6 +100,7 @@ const Mark = (props: {
     <SourceMark
       source={origin.source}
       reason={origin.reason}
+      site={props.seen.every((s) => s.picture.where === "cloud")}
       onOpen={props.seen.length === 1 ? props.onOpen : undefined}
     />
   );
@@ -109,11 +125,11 @@ const Detail = (props: {
   );
 };
 
-/** Mixed: each value with how many pictures have it, a click picking those. */
+/** Mixed: each value with how many pictures have it, a click selecting those. */
 const Mixed = (props: { readonly values: readonly [string, Picture[]][] }) => {
   const [, store] = useStore((s) => s.selected);
   return (
-    <ul className="mixed" aria-label="Mixed">
+    <ul className="mixed" aria-label="Values">
       {props.values.map(([text, pictures]) => (
         <li key={text}>
           <button
@@ -121,12 +137,40 @@ const Mixed = (props: { readonly values: readonly [string, Picture[]][] }) => {
             className="link"
             onClick={() => store.select(pictures.map((p) => p.id))}
           >
-            {text || "none"}
+            {text || "Not set"}
           </button>{" "}
           <small>{pictures.length}</small>
         </li>
       ))}
     </ul>
+  );
+};
+
+/**
+ * Where many pictures differ, one line: how many values, and how many have none, with Show
+ * values to list them.
+ */
+const MixedLine = (props: {
+  readonly values: readonly [string, Picture[]][];
+  /** The line, where it isn't how many values. */
+  readonly words?: string;
+}) => {
+  const [open, setOpen] = useState(false);
+  const set = props.values.filter(([t]) => t).length;
+  const none = props.values.find(([t]) => !t)?.[1].length ?? 0;
+  return (
+    <div className="mixed-line">
+      <p>
+        <span className="truncate">
+          {props.words ??
+            `${set} ${set === 1 ? "value" : "values"}${none ? `, ${none} not set` : ""}`}
+        </span>
+        <button type="button" className="link" onClick={() => setOpen(!open)}>
+          {open ? "Hide values" : "Show values"}
+        </button>
+      </p>
+      {open && <Mixed values={props.values} />}
+    </div>
   );
 };
 
@@ -140,6 +184,8 @@ interface FieldProps {
   readonly long?: boolean;
   /** Choices, in place of typing. */
   readonly choices?: readonly string[];
+  /** Asks for the keys, each time it changes: a fix opening this box. */
+  readonly focus?: number | undefined;
 }
 
 /**
@@ -161,6 +207,12 @@ const Field = (props: FieldProps) => {
     setDraft(shown);
   }
   const name = props.name ?? factName(props.fact);
+  const box = useRef<HTMLInputElement & HTMLTextAreaElement & HTMLSelectElement>(null);
+  useEffect(() => {
+    if (props.focus === undefined) return;
+    box.current?.focus();
+    box.current?.scrollIntoView?.({ block: "center" });
+  }, [props.focus]);
   const commit = (text: string): void => {
     if (text === shown || (mixed && !text.trim())) return;
     collect(
@@ -179,7 +231,12 @@ const Field = (props: FieldProps) => {
     }
   };
   const input = props.choices ? (
-    <select aria-label={name} value={mixed ? "" : shown} onChange={(e) => commit(e.target.value)}>
+    <select
+      ref={box}
+      aria-label={name}
+      value={mixed ? "" : shown}
+      onChange={(e) => commit(e.target.value)}
+    >
       <option value="">{mixed ? "Mixed" : "none"}</option>
       {props.choices.map((c) => (
         <option key={c} value={c}>
@@ -189,6 +246,7 @@ const Field = (props: FieldProps) => {
     </select>
   ) : props.long ? (
     <textarea
+      ref={box}
       aria-label={name}
       rows={2}
       value={draft}
@@ -199,6 +257,7 @@ const Field = (props: FieldProps) => {
     />
   ) : (
     <input
+      ref={box}
       aria-label={name}
       value={draft}
       placeholder={mixed ? "Mixed" : ""}
@@ -214,7 +273,7 @@ const Field = (props: FieldProps) => {
         <Mark seen={props.seen} fact={props.fact} onOpen={() => setOpen(!open)} />
       </span>
       {input}
-      {mixed && <Mixed values={values} />}
+      {mixed && <MixedLine values={values} />}
       {open && <Detail seen={props.seen} fact={props.fact} onClose={() => setOpen(false)} />}
     </div>
   );
@@ -347,7 +406,52 @@ const Faces = (props: { readonly seen: Seen; readonly faces: readonly string[] }
   );
 };
 
-/** The picture at the top, or a few of many and how many. */
+/** A day as a short date, such as "Jan 10". */
+const shortDay = (day: string): string =>
+  new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+/** The days some pictures were taken: one day, or how many from the first to the last. */
+export const daysText = (pictures: readonly Picture[]): string => {
+  const days = [...new Set(pictures.flatMap((p) => (p.day ? [p.day] : [])))].toSorted();
+  if (!days.length) return "";
+  if (days.length === 1) return dayText(days[0] as string);
+  return `${days.length} days, ${shortDay(days[0] as string)} to ${shortDay(days.at(-1) as string)}`;
+};
+
+/** A picture's place in words: town, state and country that are set. */
+const placeText = (s: Seen): string =>
+  ["town", "state", "country"]
+    .map((f) => textOf(seenValue(s, f)))
+    .filter(Boolean)
+    .join(", ");
+
+/** Many pictures' places, in one line: how many are on the map, their named places, and how many are not. */
+const placeLine = (seen: readonly Seen[]): string => {
+  const places = new Set(seen.map(placeText).filter(Boolean)).size;
+  const missing = seen.filter(
+    (s) => !textOf(seenValue(s, "lat")) || !textOf(seenValue(s, "lon")),
+  ).length;
+  const placed = seen.length - missing;
+  return [
+    placed ? `${placed} on the map` : "None on the map",
+    ...(places ? [`${places} named ${places === 1 ? "place" : "places"}`] : []),
+    ...(missing ? [`${missing} missing`] : []),
+  ].join(", ");
+};
+
+/** Many pictures' times, in one line: their days, and how many have no zone. */
+const timeLine = (seen: readonly Seen[]): string => {
+  const days = daysText(seen.map((s) => s.picture)) || "No times";
+  const zones = new Set(seen.map((s) => textOf(seenValue(s, "zone"))).filter(Boolean));
+  const none = seen.filter((s) => !textOf(seenValue(s, "zone"))).length;
+  return [
+    days,
+    ...(zones.size === 1 ? [`UTC${[...zones][0] as string}`] : []),
+    ...(none ? [`${none} with no zone`] : []),
+  ].join(" · ");
+};
+
+/** The picture at the top, or a few of many and how many, with its state or their days. */
 const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
   if (seen.length > 1)
     return (
@@ -360,7 +464,7 @@ const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
         </span>
         <div>
           <p className="card-name">{seen.length} selected</p>
-          <p className="muted">A value set here is set on them all.</p>
+          <p className="muted">{daysText(seen.map((s) => s.picture)) || "No times"}</p>
         </div>
       </div>
     );
@@ -368,10 +472,14 @@ const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
   const src = pictureThumb(p);
   return (
     <div className="card">
-      {src && <img src={src} alt={p.facts.alt ?? ""} />}
+      {src ? (
+        <img src={src} alt={p.facts.alt ?? ""} />
+      ) : (
+        <span className="no-preview" aria-hidden="true" />
+      )}
       <div>
-        <p className="card-name" title={p.id}>
-          {nameOf(p)}
+        <p className="card-name">
+          <Truncate text={nameOf(p)} />
         </p>
         <p className="muted">
           {[p.stack?.camera, p.day && `${dayText(p.day)}, ${p.facts.taken?.slice(11, 16) ?? ""}`]
@@ -383,7 +491,7 @@ const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
   );
 };
 
-/** Where the pictures are, how the next Sync changes them, and their status with each place. */
+/** How the next Sync takes the pictures: one's state with each place, or how many in each. */
 const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
   const [album] = useStore((s) => s.album);
   const checked = useChecked();
@@ -419,7 +527,7 @@ const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
           {standings.map((s) => (
             <li key={s.to}>
               <StatusMark status={s.status} why={s.why} />
-              <span>
+              <span className="truncate" title={s.to}>
                 {s.to}
                 {s.why && <small>{s.why.join(", ")}</small>}
               </span>
@@ -431,30 +539,7 @@ const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
   );
 };
 
-/** What needs a look: a picture alone, files that disagree, values changed since a change. */
-const useWarnings = (seen: readonly Seen[]): string[] => {
-  const [changes] = useStore((s) => s.changes);
-  const pictures = seen.map((s) => s.picture);
-  const many = seen.length > 1;
-  return [
-    ...pictures.flatMap((p) =>
-      p.stack?.alone ? [`${many ? `${nameOf(p)}: ` : ""}${label(p.stack.alone)}`] : [],
-    ),
-    ...pictures.flatMap((p) =>
-      p.stack?.disagree?.length
-        ? [
-            `${many ? `${nameOf(p)}: ` : ""}The RAW's Lightroom sidecar says otherwise about ${p.stack.disagree.join(", ")}.`,
-          ]
-        : [],
-    ),
-    ...conflictsOf(changes, pictures).map(
-      (c) =>
-        `${nameOf(c.picture)}: ${factName(c.fact)} changed since it was edited, from ${textOf(c.was) || "none"} to ${textOf(c.now) || "none"}.`,
-    ),
-  ];
-};
-
-/** The pictures picked, with their values as the changes collected leave them. */
+/** The pictures selected, with their values as the unsaved edits leave them. */
 const useSeen = (): Seen[] => {
   const picked = usePicked();
   const [changes] = useStore((s) => s.changes);
@@ -465,66 +550,138 @@ const useSeen = (): Seen[] => {
   });
 };
 
-export const SelectionPanel = () => {
+/** A fix asked for: which editor, and a count so the same one asked again opens again. */
+interface Asked {
+  readonly to: Fix;
+  readonly n: number;
+}
+
+/**
+ * The right column with pictures selected: what needs attention, with fixes; unsaved edits and
+ * suggestions; then tags, place, time, alt text and the rest, each folding.
+ */
+export const SelectionPanel = (props: {
+  readonly asked?: Asked | undefined;
+  readonly onFix: OnFix;
+}) => {
   const seen = useSeen();
-  const warnings = useWarnings(seen);
-  const [drawer, setDrawer] = useState<"place" | "time">();
+  const pictures = useMemo(() => seen.map((s) => s.picture), [seen]);
   const [album] = useStore((s) => s.album);
+  const [changes] = useStore((s) => s.changes);
+  const [drawer, setDrawer] = useState<"place" | "time">();
+  const [focus, setFocus] = useState<{ fact: string; n: number }>();
+  const rows = useMemo(
+    () => rowsOf(asEdited(pictures, changes), album),
+    [pictures, changes, album],
+  );
+  const edits = useEditRows(pictures);
+  // A fix asked for opens its drawer or puts the cursor in its box, once per ask.
+  const [handled, setHandled] = useState(0);
+  if (props.asked && props.asked.n !== handled) {
+    const asked = props.asked;
+    setHandled(asked.n);
+    if (asked.to === "place" || asked.to === "time") setDrawer(asked.to);
+    else setFocus({ fact: asked.to, n: asked.n });
+  }
   if (!seen.length) return null;
-  const inCloud = seen.map((s) => s.picture).filter((p) => p.cloud?.ref.album === album);
-  const one = seen.length === 1 ? (seen[0] as Seen) : undefined;
+  const many = seen.length > 1;
+  const ready = edits.filter((r) => !r.waiting);
+  const waiting = edits.filter((r) => r.waiting);
+  const since = conflictsOf(changes, pictures).length;
+  const inCloud = pictures.filter((p) => p.cloud?.ref.album === album);
+  const one = many ? undefined : (seen[0] as Seen);
   const stack = one?.picture.stack;
-  const facts = (list: readonly string[]) =>
-    list.map((f) => <Field key={f} seen={seen} fact={f} />);
+  const focused = (fact: string): number | undefined =>
+    focus?.fact === fact ? focus.n : undefined;
   return (
-    <aside className="selection-panel" aria-label="Picked">
+    <aside className="selection-panel" aria-label="Selected">
       <Head seen={seen} />
-      <Section id="panel.status" title="Status and where it goes">
-        <Status seen={seen} />
-      </Section>
+      {(rows.length > 0 || since > 0) && (
+        <Section id="panel.needs" title="Needs attention" summary={rows.length + since}>
+          <AttentionRows rows={rows} of={seen.length} onFix={props.onFix} />
+          <ChangedSince pictures={pictures} />
+        </Section>
+      )}
+      {ready.length > 0 && (
+        <Section id="panel.edits" title="Unsaved edits" summary={ready.length}>
+          <EditRows rows={ready} many={many} />
+          <div className="row-actions">
+            <SaveEdits pictures={pictures} />
+            <DiscardEdits rows={ready} />
+          </div>
+        </Section>
+      )}
+      {waiting.length > 0 && (
+        <Section id="panel.suggestions" title="Suggestions" summary={waiting.length}>
+          <SuggestionRows rows={waiting} many={many} />
+        </Section>
+      )}
       <Section id="panel.tags" title="Tags">
-        <TagBox
-          pictures={seen.map((x) => x.picture)}
-          renderMark={(g) => <GroupMark seen={seen} group={g} />}
-        />
+        <TagBox pictures={pictures} renderMark={(g) => <GroupMark seen={seen} group={g} />} />
         <TagGroup seen={seen} group="keywords" />
         {one && stack?.faces && <Faces seen={one} faces={stack.faces} />}
+        <QuickTags pictures={pictures} />
+        <PaintTags />
       </Section>
-      <Section id="panel.place" title="Place">
-        {facts(["town", "state", "country", "lat", "lon"])}
-        <button
-          type="button"
-          className="btn btn--sm"
-          title="Find a town or a point, copy and paste a place, or fill places"
-          onClick={() => setDrawer("place")}
-        >
-          Place…
-        </button>
+      <Section
+        id="panel.place"
+        title="Place"
+        actions={
+          <IconButton
+            label="Change place"
+            className="btn btn--ghost btn--sm"
+            onClick={() => setDrawer("place")}
+          >
+            Change…
+          </IconButton>
+        }
+      >
+        {many && <MixedLine values={valuesOf(seen, "town")} words={placeLine(seen)} />}
+        <Field seen={seen} fact="town" />
+        <Field seen={seen} fact="state" />
+        <Field seen={seen} fact="country" />
       </Section>
-      <Section id="panel.time" title="Time">
-        {facts(["taken", "zone"])}
-        <button
-          type="button"
-          className="btn btn--sm"
-          title="Shift times, set a zone, take the zone from the place, or line up cameras"
-          onClick={() => setDrawer("time")}
-        >
-          Time…
-        </button>
+      <Section
+        id="panel.time"
+        title="Time"
+        actions={
+          <IconButton
+            label="Change time"
+            className="btn btn--ghost btn--sm"
+            onClick={() => setDrawer("time")}
+          >
+            Change…
+          </IconButton>
+        }
+      >
+        {many ? (
+          <MixedLine values={valuesOf(seen, "taken")} words={timeLine(seen)} />
+        ) : (
+          <Field seen={seen} fact="taken" />
+        )}
+        <Field seen={seen} fact="zone" name="Time zone" />
+      </Section>
+      <Section id="panel.alt" title="Alt text">
+        <Field seen={seen} fact="alt" long focus={focused("alt")} />
       </Section>
       <Section id="panel.words" title="Words">
         <Field seen={seen} fact="title" />
         <Field seen={seen} fact="headline" />
         <Field seen={seen} fact="caption" long />
-        <Field seen={seen} fact="alt" long />
-        {facts(["creator", "credit", "copyright"])}
+        <Field seen={seen} fact="creator" />
+        <Field seen={seen} fact="credit" />
+        <Field seen={seen} fact="copyright" />
       </Section>
       <Section id="panel.rights" title="Rights and release">
-        <Field seen={seen} fact="release" choices={RELEASES} />
-        {facts(["rating", "label"])}
+        <Field seen={seen} fact="release" choices={RELEASES} focus={focused("release")} />
+        <Field seen={seen} fact="rating" />
+        <Field seen={seen} fact="label" />
+      </Section>
+      <Section id="panel.status" title="Sync">
+        <Status seen={seen} />
       </Section>
       {inCloud.length > 0 && (
-        <Section id="panel.cloud" title="Cloud" summary={inCloud.length}>
+        <Section id="panel.cloud" title="On the site" summary={inCloud.length}>
           <PictureActions pictures={inCloud} />
         </Section>
       )}
@@ -552,18 +709,9 @@ export const SelectionPanel = () => {
         <Section id="panel.files" title="Files" summary={stack.files.length}>
           <ul className="files">
             {stack.files.map((f, i) => (
-              <li key={f.file} title={f.file}>
-                {f.name} <small>{i ? stack.why[i - 1] : f.kind}</small>
+              <li key={f.file}>
+                <Truncate text={f.name} /> <small>{i ? stack.why[i - 1] : f.kind}</small>
               </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-      {warnings.length > 0 && (
-        <Section id="panel.warnings" title="Warnings" summary={warnings.length}>
-          <ul className="problems">
-            {warnings.map((w) => (
-              <li key={w}>{w}</li>
             ))}
           </ul>
         </Section>
@@ -572,4 +720,22 @@ export const SelectionPanel = () => {
       {drawer === "time" && <TimeDrawer onClose={() => setDrawer(undefined)} />}
     </aside>
   );
+};
+
+/**
+ * The right column: the pictures selected, or the album overview with none. A fix from either
+ * selects the pictures it is for and opens its editor here.
+ */
+export const RightColumn = () => {
+  const [picked, store] = useStore((s) => s.selected.size > 0);
+  const [asked, setAsked] = useState<Asked>();
+  // An ask is for the selection it made: once that is cleared, a new selection opens nothing.
+  if (!picked && asked) setAsked(undefined);
+  const onFix: OnFix = (ids, to) => {
+    store.select(ids);
+    if (to === "alt") store.fold("panel.alt", true);
+    if (to === "release") store.fold("panel.rights", true);
+    setAsked((was) => ({ to, n: (was?.n ?? 0) + 1 }));
+  };
+  return picked ? <SelectionPanel asked={asked} onFix={onFix} /> : <AlbumOverview onFix={onFix} />;
 };

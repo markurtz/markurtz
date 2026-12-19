@@ -334,7 +334,11 @@ const reviewAlt = async (): Promise<void> => {
   const alt = screen.getByRole("textbox", { name: "Alt text of a.jpg" });
   fireEvent.change(alt, { target: { value: "A seal" } });
   fireEvent.keyDown(alt, { key: "Enter" });
-  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  fireEvent.click(
+    within(document.querySelector(".table-bar") as HTMLElement).getByRole("button", {
+      name: "Save edits…",
+    }),
+  );
 };
 
 describe("writing the changes", { tags: ["smoke"] }, () => {
@@ -342,17 +346,17 @@ describe("writing the changes", { tags: ["smoke"] }, () => {
     withEdits();
     await openTable();
     await reviewAlt();
-    const review = await screen.findByRole("dialog", { name: "Changes to 1 picture" });
+    const review = await screen.findByRole("dialog", { name: "Edits to 1 picture" });
     // Keys go to the review while it is open.
     press("?");
     expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
-    fireEvent.click(within(review).getByRole("button", { name: "Write 1 change" }));
-    expect(await screen.findByText("Changes to 1 picture: wrote 1 file.")).toBeTruthy();
+    fireEvent.click(within(review).getByRole("button", { name: "Save 1 edit" }));
+    expect(await screen.findByText("Edits to 1 picture: wrote 1 file.")).toBeTruthy();
     expect(screen.getByText("In Lightroom, Read Metadata from Files in trip.")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     const back = await screen.findByRole("dialog", { name: "Undo: Words for a.jpg" });
-    fireEvent.click(within(back).getByRole("button", { name: "Write 1 change" }));
+    fireEvent.click(within(back).getByRole("button", { name: "Save 1 edit" }));
     expect(await screen.findByText("Undo: Words for a.jpg: wrote 1 file.")).toBeTruthy();
     for (const b of screen.getAllByRole("button", { name: "Dismiss" })) fireEvent.click(b);
     expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
@@ -366,24 +370,32 @@ describe("writing the changes", { tags: ["smoke"] }, () => {
     ];
     await openTable();
     await reviewAlt();
-    fireEvent.click(await screen.findByRole("button", { name: "Write 1 change" }));
-    expect(await screen.findByText("Changes to 1 picture: wrote 2 files, 1 failed.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Save 1 edit" }));
+    expect(await screen.findByText("Edits to 1 picture: wrote 2 files, 1 failed.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
     win.routes["POST /previews/1/write"] = () => [
       200,
       { written: 1, failed: [], lightroom: [], log: "L0", records: true },
     ];
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Write 1 change" }));
-    expect(await screen.findAllByText("Changes to 1 picture: wrote 1 file.")).toHaveLength(1);
+    fireEvent.click(
+      within(document.querySelector(".table-bar") as HTMLElement).getByRole("button", {
+        name: "Save edits…",
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Save 1 edit" }));
+    expect(await screen.findAllByText("Edits to 1 picture: wrote 1 file.")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
     win.routes["POST /previews/1/write"] = () => [
       200,
       { written: 1, failed: [], lightroom: [], log: "L1" },
     ];
     win.routes["POST /log/L1/undo"] = () => [400, { error: "that write is already undone" }];
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Write 1 change" }));
+    fireEvent.click(
+      within(document.querySelector(".table-bar") as HTMLElement).getByRole("button", {
+        name: "Save edits…",
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Save 1 edit" }));
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     expect(await screen.findByText("that write is already undone")).toBeTruthy();
   });

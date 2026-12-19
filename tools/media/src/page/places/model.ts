@@ -265,7 +265,8 @@ export const suggestionChanges = (
         ? "Place and time"
         : "Place"
       : "Time";
-    const reason = s.reasons.join("; ") || (kind === "places" ? "Fill places" : "Fill in");
+    const reason =
+      s.reasons.join("; ") || (kind === "places" ? "Suggest places" : "Suggest places and times");
     return [
       {
         id: `fill:${keyOfPicture(p)}`,

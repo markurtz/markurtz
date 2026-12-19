@@ -3,7 +3,8 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { answer, api, type CloudPreview, useReread } from "../api.ts";
-import { label } from "../model.ts";
+import { factName, valueWords } from "../changes/model.ts";
+import { EditsTable } from "../changes/EditsTable.tsx";
 import { Dialog } from "../shared/Dialog.tsx";
 import { useShell } from "../shell/context.ts";
 import { Host } from "../sync/jobs.tsx";
@@ -20,8 +21,9 @@ export interface CloudDone {
 }
 
 /**
- * A cloud edit's review: each picture's facts, old and new, and the tags new to the site. Writing
- * changes the record (or the client gallery) and stamps the new facts into the web copies.
+ * A site edit's confirmation: each picture's facts, now and after, as a table, and the tags new to
+ * the site. Writing changes the record (or the client gallery) and stamps the new facts into the
+ * web copies.
  */
 export const CloudReview = (props: {
   readonly preview: CloudPreview;
@@ -78,30 +80,28 @@ export const CloudReview = (props: {
       <header>
         <h2>{preview.title}</h2>
         <p className="muted">
-          {count} {count === 1 ? "change" : "changes"} to {preview.pictures.length}{" "}
-          {preview.pictures.length === 1 ? "picture" : "pictures"} in the cloud{" "}
+          {count} {count === 1 ? "edit" : "edits"} to {preview.pictures.length}{" "}
+          {preview.pictures.length === 1 ? "picture" : "pictures"} on the site{" "}
           <Host dev={preview.dev} />
         </p>
       </header>
       <div className="review-body">
-        {preview.pictures.map((p) => (
-          <section key={p.entry}>
-            <h3>{p.name}</h3>
-            <ul className="changes">
-              {p.changes.map((c) => (
-                <li key={c.field} data-since={c.since}>
-                  <span className="field">{label(c.field)}</span>
-                  <del>{c.from || "none"}</del>
-                  <span aria-hidden="true" className="arrow">
-                    →
-                  </span>
-                  <ins>{c.to || "none"}</ins>
-                  {c.since && <small className="problem"> changed since</small>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        <p className="review-where">
+          Writes into the album's site record, ready to commit, and puts web copies with these facts
+          on the site's storage now. You can undo it from History.
+        </p>
+        <EditsTable
+          lines={preview.pictures.flatMap((p) =>
+            p.changes.map((c, i) => ({
+              key: `${p.entry}\u0000${c.field}`,
+              ...(i === 0 ? { picture: p.name } : {}),
+              fact: factName(c.field),
+              now: valueWords(c.field, c.from),
+              after: valueWords(c.field, c.to),
+              ...(c.since ? { note: <small className="problem"> changed since</small> } : {}),
+            })),
+          )}
+        />
         {preview.newTags.length > 0 && (
           <p className="callout">New tags for the site: {preview.newTags.join(", ")}.</p>
         )}
@@ -110,11 +110,6 @@ export const CloudReview = (props: {
             Some facts changed since that edit: putting them back drops the later change.
           </p>
         )}
-        <p className="muted">
-          The record changes here, to commit. Web copies with these facts go up on the host now,
-          under new addresses the site uses once it is released; host upkeep cleans the old ones 30
-          days after no release uses them.
-        </p>
       </div>
       {write.error && <p className="callout problem">{write.error.message}</p>}
       <footer>
@@ -127,7 +122,7 @@ export const CloudReview = (props: {
           disabled={write.isPending}
           onClick={() => write.mutate()}
         >
-          {write.isPending ? "Writing…" : `Write ${count} ${count === 1 ? "change" : "changes"}`}
+          {write.isPending ? "Saving…" : `Save ${count} ${count === 1 ? "edit" : "edits"}`}
         </button>
       </footer>
     </Dialog>

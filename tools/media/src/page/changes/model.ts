@@ -27,9 +27,7 @@ import type {
 } from "../api.ts";
 import { RELEASES } from "@markurtz/media-contract/tags";
 import { normalZone, parseStamp } from "../../meta/times.ts";
-import { label } from "../model.ts";
 import type { Source } from "../shared/marks.tsx";
-import { partsOf } from "../tags/model.ts";
 import { nameOf, refersTo, refOf, writableFiles } from "../store/media.ts";
 
 /** The tag groups a picture's facts hold as lists: none, one or many tags each. */
@@ -41,6 +39,10 @@ export type TagFact = (typeof TAG_FACTS)[number];
 /** Whether a fact is a list of tags. */
 export const isTagFact = (fact: string): fact is TagFact =>
   (TAG_FACTS as readonly string[]).includes(fact);
+
+/** A value as a confirmation shows it: a tag's levels as `Birds › Penguin`, not its raw path. */
+export const valueWords = (fact: string, text: string): string =>
+  isTagFact(fact) ? text.replaceAll("|", " › ") : text;
 
 /** A picture's facts, by name, loosely. */
 type Loose = Readonly<Record<string, unknown>>;
@@ -475,17 +477,6 @@ export const reviewPlan = (
   }
   return { edits, cloud: [...cloud], changes: ready, bad };
 };
-
-/** What a change changes, as its kind: the facts it sets, and the tag groups it adds to or takes from. */
-export const kindOf = (c: Change): string =>
-  [
-    ...new Set([
-      ...Object.keys(c.set),
-      ...[...c.add, ...c.remove].map((t) => partsOf(t)?.group ?? "tags"),
-    ]),
-  ]
-    .map(label)
-    .join(", ");
 
 /** The part of a change that only the cloud can take: its targets with no file here, in this album. */
 export const cloudPart = (c: Change, album: AlbumId | undefined): Change | undefined => {

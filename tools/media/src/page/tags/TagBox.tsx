@@ -142,7 +142,7 @@ export const TagBox = (props: {
                     title={tagText(tag)}
                     onClick={() => count < n && change([tag])}
                   >
-                    {leafOf(tag)}
+                    <span className="chip-text">{leafOf(tag)}</span>
                     {count < n && (
                       <small>
                         {count} of {n}
