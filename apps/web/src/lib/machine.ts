@@ -168,7 +168,7 @@ ${top.map(line).join("\n")}
 
 /**
  * security.txt (RFC 9116): reports go to GitHub's private advisories. It expires a year after the
- * build, so the daily rebuild keeps it current.
+ * build, so each release and Sunday's redeploy keep it current.
  */
 export const securityTxt = (now = new Date()): string => {
   const expires = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);

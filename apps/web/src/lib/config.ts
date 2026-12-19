@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The few values that change between the GitHub Pages address, the domain and local builds
- *. Each comes from the environment at build time, with a default that builds
- * the site for local preview.
+ * The few values that change between markurtz.com, dev.markurtz.com and local builds. Each
+ * comes from the environment at build time, with a default that builds the site for local
+ * preview.
  *
  * @module
  */
