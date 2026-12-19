@@ -134,8 +134,8 @@ describe("the host list", { tags: ["smoke"] }, () => {
   test("holds every host a firewall step in a workflow lets through", () => {
     const steps = inlineSteps();
     // Two (a try and a second try) before each checkout that runs no setup: main,
-    // maintenance, pr-report, periodic, security (3) and release (3).
-    expect(steps.length).toBe(20);
+    // maintenance, pr-report, periodic, security (3) and release (5).
+    expect(steps.length).toBe(24);
     for (const { step, hosts } of steps) {
       const missing = hosts.filter((h) => !listed.has(h));
       expect(missing, `${step.file}:${step.line}`).toEqual([]);
