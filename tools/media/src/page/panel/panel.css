@@ -58,6 +58,7 @@
 }
 
 .selection-panel .card > div {
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -311,4 +312,52 @@
 /* Discard's question: how many edits go. */
 .discard-dialog {
   width: min(28rem, 92vw);
+}
+
+/* Pictures' states: one picture's three values in a line; many's counts, a line a group. */
+.state-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+}
+
+.state-value {
+  color: var(--color-ink-muted);
+}
+
+.state-counts {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+}
+
+.state-counts > div {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.state-counts dt {
+  font: 500 var(--text-xs)/1.6 var(--font-mono);
+  color: var(--color-ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.state-counts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.selection-panel .card {
+  flex-wrap: wrap;
+}
+
+.selection-panel .card > .state-line,
+.selection-panel .card > .state-counts {
+  flex-basis: 100%;
 }

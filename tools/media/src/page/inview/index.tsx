@@ -20,6 +20,7 @@ import { useWaitingEdits } from "../changes/waiting.ts";
 import { lastName } from "../model.ts";
 import { asEdited, type Row, rowsOf } from "../panel/attention.ts";
 import { AttentionRows, type OnFix } from "../panel/Attention.tsx";
+import { StateCounts } from "../panel/States.tsx";
 import { touchedOf } from "../select/marks.ts";
 import { Section } from "../shared/Section.tsx";
 import { Truncate } from "../shared/Tip.tsx";
@@ -213,6 +214,7 @@ export const AlbumOverview = (props: { readonly onFix: OnFix }) => {
           : `${shown.length} of ${all} pictures in view`}
         , none selected. Click a row to select its pictures.
       </p>
+      <StateCounts pictures={shown} album={album} />
       <Section
         id="overview.needs"
         title="Needs attention"

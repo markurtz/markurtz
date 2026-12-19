@@ -191,8 +191,8 @@ export const EditRows = (props: { readonly rows: readonly EditRow[]; readonly ma
 };
 
 /**
- * Discard: takes the pictures out of every one of the rows' edits. One edit goes at once, like its
- * undo; more ask first, saying how many go, since they can't be brought back.
+ * Discard: takes the pictures out of every one of the rows' edits. One edit to one picture goes at
+ * once, like its undo; more ask first, saying how many go, since they can't be brought back.
  */
 export const DiscardEdits = (props: { readonly rows: readonly EditRow[] }) => {
   const undo = useUndo();
@@ -208,7 +208,7 @@ export const DiscardEdits = (props: { readonly rows: readonly EditRow[] }) => {
       <button
         type="button"
         className="btn btn--ghost btn--sm"
-        onClick={() => (count > 1 ? setAsking(true) : discard())}
+        onClick={() => (count > 1 || pictures > 1 ? setAsking(true) : discard())}
       >
         Discard
       </button>
@@ -216,11 +216,11 @@ export const DiscardEdits = (props: { readonly rows: readonly EditRow[] }) => {
         <Dialog label="Discard edits" className="discard-dialog" onClose={() => setAsking(false)}>
           <h2>Discard edits</h2>
           <p>
-            {`${count} unsaved edits to ${pictures} ${pictures === 1 ? "picture" : "pictures"} go, and can't be brought back.`}
+            {`${count} unsaved ${count === 1 ? "edit" : "edits"} to ${pictures} ${pictures === 1 ? "picture" : "pictures"} ${count === 1 ? "goes" : "go"}, and can't be brought back.`}
           </p>
           <div className="row-actions">
             <button type="button" className="btn btn--danger btn--sm" onClick={discard}>
-              {`Discard ${count} edits`}
+              {count === 1 ? "Discard it" : `Discard ${count} edits`}
             </button>
             <button
               type="button"

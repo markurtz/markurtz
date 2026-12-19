@@ -34,6 +34,10 @@ describe("the album overview", { tags: ["smoke"] }, () => {
   test("shows with nothing selected; a row selects its pictures, Shift adds another's", async () => {
     await open();
     expect(within(panel()).getByText(/^7 pictures, none selected/)).toBeTruthy();
+    // Where the pictures in view are, whether the album takes them, and what Sync does.
+    const states = within(within(panel()).getByLabelText("Picture states"));
+    expect(states.getByText("Location").nextElementSibling?.textContent).toMatch(/Mac and site/);
+    expect(states.getByText("Sync").nextElementSibling?.textContent).toMatch(/Up to date/);
     fireEvent.click(within(row("Missing capture time")).getByRole("button", { name: /^Missing/ }));
     expect(pressed()).toEqual(["f.jpg"]);
     expect(screen.queryByRole("region", { name: "Album overview" })).toBeNull();

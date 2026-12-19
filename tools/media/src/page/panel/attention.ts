@@ -14,7 +14,7 @@ import { isPet, RELEASED } from "@markurtz/media-contract/tags";
 import type { AlbumId, Change, FactValue, Picture } from "../api.ts";
 import { applied } from "../changes/model.ts";
 import { label } from "../model.ts";
-import { statusOf } from "../store/media.ts";
+import { kindOf, syncOf } from "../filters/states.ts";
 
 /** The editor a kind's fix opens: a fact's box, or the place or time editor. */
 export type Fix = "alt" | "release" | "place" | "time";
@@ -99,10 +99,16 @@ export const KINDS: readonly Kind[] = [
     test: (p) => p.stack?.alone !== undefined,
   },
   {
-    id: "blocked",
-    name: "Blocked from the site",
-    help: "Can't go at the next Sync until what it is missing is filled.",
-    test: (p, album) => statusOf(p, album) === "blocked",
+    id: "blocked-new",
+    name: "Blocked: New",
+    help: "Not on the site yet, and can't go at the next Sync until what it is missing is filled.",
+    test: (p, album) => syncOf(p, album) === "blocked" && kindOf(p, album) === "new",
+  },
+  {
+    id: "blocked-edited",
+    name: "Blocked: Edited",
+    help: "Its changes can't go to the site at the next Sync until what it is missing is filled.",
+    test: (p, album) => syncOf(p, album) === "blocked" && kindOf(p, album) === "edited",
   },
 ];
 
@@ -117,7 +123,7 @@ export interface Row {
 
 /** What one picture's row says beyond its name. */
 const detailOf = (kind: Kind, p: Picture, album: AlbumId | undefined): string | undefined => {
-  if (kind.id === "blocked") return blockedWhy(p, album).join(", ") || undefined;
+  if (kind.id.startsWith("blocked")) return blockedWhy(p, album).join(", ") || undefined;
   if (kind.id === "disagree") return (p.stack?.disagree ?? []).map(label).join(", ");
   if (kind.id === "alone") return label(p.stack?.alone as string);
   if (kind.id === "release") return unreleased(p).join(", ");

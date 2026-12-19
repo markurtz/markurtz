@@ -28,6 +28,19 @@ const [A, B] = TRIP_MEDIA.pictures as [Picture, Picture];
 const panel = (): HTMLElement => screen.getByRole("complementary", { name: "Selected" });
 
 /** A box in the panel by its name. */
+/** The one picture's three values, as the header writes them. */
+const stateText = (): string =>
+  [...within(panel()).getByLabelText("Picture state").children]
+    .map((c) => c.textContent)
+    .join(" · ");
+
+/** How many of the pictures selected have each value of a group. */
+const counts = (group: string): string =>
+  (
+    within(within(panel()).getByLabelText("Picture states")).getByText(group)
+      .nextElementSibling as HTMLElement
+  ).textContent ?? "";
+
 const section = (title: string) =>
   within(within(panel()).getByRole("heading", { name: title }).closest("section") as HTMLElement);
 const box = (name: string): HTMLInputElement =>
@@ -85,7 +98,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(box("Alt text").value).toBe("A penguin");
     expect(box("Title").value).toBe("Title of a.jpg");
     // Where it is, whether the album takes it, and what the next Sync does, in words.
-    expect(within(panel()).getByText("Mac and site · Included · Up to date")).toBeTruthy();
+    expect(stateText()).toBe("Mac and site · Included · Up to date");
     expect(within(panel()).queryByText("Public")).toBeNull();
     expect(within(panel()).getByText("a.CR3")).toBeTruthy();
     expect(within(panel()).getByRole("link", { name: "EOS R8" })).toBeTruthy();
@@ -125,7 +138,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.click(tile("IMG_9.jpg"));
     expect(box("Town").value).toBe("Ushuaia");
     expect(box("Taken").value).toBe("2024-12-28 12:00:00");
-    expect(within(panel()).getByText("Site only · Included · Up to date")).toBeTruthy();
+    expect(stateText()).toBe("Site only · Included · Up to date");
     expect(within(panel()).queryByText("Files")).toBeNull();
     // Its On the site section arranges it there.
     const heading = within(panel()).getByRole("heading", { name: "On the site" });
@@ -139,7 +152,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     const f = nothingTakes("f.jpg");
     const store = await openKept();
     act(() => store.pick(f.id));
-    expect(within(panel()).getByText("Mac only · Excluded · Up to date")).toBeTruthy();
+    expect(stateText()).toBe("Mac only · Excluded · Up to date");
     expect(within(panel()).getByText("No camera named.")).toBeTruthy();
   });
 
@@ -404,8 +417,9 @@ describe("many pictures", { tags: ["smoke"] }, () => {
     expect(within(panel()).queryByRole("button", { name: "From the file" })).toBeNull();
     type("Title", "Ice");
     expect(store.get().changes.map((c) => c.title)).toEqual(["Title: Ice for 2 pictures"]);
-    expect(within(panel()).getByText("Mac and site · Included · Up to date")).toBeTruthy();
-    expect(within(panel()).getByText("Mac and site · Included · Edited")).toBeTruthy();
+    expect(counts("Location")).toBe("2 Mac and site");
+    expect(counts("Selection")).toBe("2 Included");
+    expect(counts("Sync")).toBe("1 Up to date, 1 Pending");
     // A tag some have can go on the rest.
     addTag("who › Ana");
     fireEvent.click(tile("c.jpg"), { metaKey: true });
@@ -479,6 +493,21 @@ describe("unsaved edits and suggestions of the selection", { tags: ["smoke"] }, 
     );
     expect(store.get().changes).toEqual([]);
     expect(screen.queryByRole("dialog", { name: "Discard edits" })).toBeNull();
+  });
+
+  test("Discard of one edit to more than one picture asks too", async () => {
+    withChanges();
+    const store = await openKept();
+    fireEvent.click(tile("a.jpg"));
+    fireEvent.click(tile("b.jpg"), { metaKey: true });
+    type("Title", "Ice");
+    fireEvent.click(within(panel()).getByRole("button", { name: "Discard" }));
+    const asked = screen.getByRole("dialog", { name: "Discard edits" });
+    expect(
+      within(asked).getByText("1 unsaved edit to 2 pictures goes, and can't be brought back."),
+    ).toBeTruthy();
+    fireEvent.click(within(asked).getByRole("button", { name: "Discard it" }));
+    expect(store.get().changes).toEqual([]);
   });
 
   test("a suggestion says where it came from; Accept makes it an unsaved edit", async () => {

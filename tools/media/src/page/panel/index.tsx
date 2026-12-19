@@ -33,14 +33,13 @@ import {
 } from "../changes/model.ts";
 import { dayText, label } from "../model.ts";
 import { AlbumOverview } from "../inview/index.tsx";
-import { SourceMark, StatusMark, WhereMark } from "../shared/marks.tsx";
+import { SourceMark, StatusMark } from "../shared/marks.tsx";
 import { Section } from "../shared/Section.tsx";
 import { pictureThumb } from "../shared/Tile.tsx";
 import { PlaceDrawer } from "../places/index.tsx";
 import { TimeDrawer } from "../time/index.tsx";
 import { PaintTags, QuickTags, TagBox } from "../tags/index.tsx";
 import { PictureActions } from "../tools/PictureActions.tsx";
-import { stateWords } from "../filters/states.ts";
 import { IconButton, Truncate } from "../shared/Tip.tsx";
 import { nameOf, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
@@ -54,6 +53,7 @@ import {
   DiscardEdits,
   useEditRows,
 } from "./Attention.tsx";
+import { StateCounts, StateLine } from "./States.tsx";
 import "./panel.css";
 
 /** A picked picture with its values as the changes leave them, and where each came from. */
@@ -453,6 +453,7 @@ const timeLine = (seen: readonly Seen[]): string => {
 
 /** The picture at the top, or a few of many and how many, with its state or their days. */
 const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
+  const [album] = useStore((s) => s.album);
   if (seen.length > 1)
     return (
       <div className="card">
@@ -466,6 +467,7 @@ const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
           <p className="card-name">{seen.length} selected</p>
           <p className="muted">{daysText(seen.map((s) => s.picture)) || "No times"}</p>
         </div>
+        <StateCounts pictures={seen.map((s) => s.picture)} album={album} />
       </div>
     );
   const p = (seen[0] as Seen).picture;
@@ -487,52 +489,25 @@ const Head = ({ seen }: { readonly seen: readonly Seen[] }) => {
             .join(" · ")}
         </p>
       </div>
+      <StateLine picture={p} album={album} />
     </div>
   );
 };
 
-/** How the next Sync takes the pictures: one's state with each place, or how many in each. */
-const Status = ({ seen }: { readonly seen: readonly Seen[] }) => {
-  const [album] = useStore((s) => s.album);
-  if (seen.length > 1) {
-    const by = new Map<string, number>();
-    for (const s of seen) {
-      const key = stateWords(s.picture, album);
-      by.set(key, (by.get(key) ?? 0) + 1);
-    }
-    return (
-      <ul className="standings">
-        {[...by].map(([k, n]) => (
-          <li key={k}>
-            {k} <small>{n}</small>
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  const p = (seen[0] as Seen).picture;
-  const standings = p.stack?.standings ?? [];
-  return (
-    <>
-      <p className="where-line">
-        <WhereMark where={p.where} /> {stateWords(p, album)}
-      </p>
-      {standings.length > 0 && (
-        <ul className="standings">
-          {standings.map((s) => (
-            <li key={s.to}>
-              <StatusMark status={s.status} why={s.why} />
-              <span className="truncate" title={s.to}>
-                {s.to}
-                {s.why && <small>{s.why.join(", ")}</small>}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-};
+/** One picture's status with each place it goes, and why one is held back. */
+const Standings = ({ picture }: { readonly picture: Picture }) => (
+  <ul className="standings">
+    {(picture.stack?.standings ?? []).map((s) => (
+      <li key={s.to}>
+        <StatusMark status={s.status} why={s.why} />
+        <span className="truncate" title={s.to}>
+          {s.to}
+          {s.why && <small>{s.why.join(", ")}</small>}
+        </span>
+      </li>
+    ))}
+  </ul>
+);
 
 /** The pictures selected, with their values as the unsaved edits leave them. */
 const useSeen = (): Seen[] => {
@@ -672,9 +647,11 @@ export const SelectionPanel = (props: {
         <Field seen={seen} fact="rating" />
         <Field seen={seen} fact="label" />
       </Section>
-      <Section id="panel.status" title="Sync">
-        <Status seen={seen} />
-      </Section>
+      {one?.picture.stack?.standings.length ? (
+        <Section id="panel.status" title="Sync">
+          <Standings picture={one.picture} />
+        </Section>
+      ) : null}
       {inCloud.length > 0 && (
         <Section id="panel.cloud" title="On the site" summary={inCloud.length}>
           <PictureActions pictures={inCloud} />

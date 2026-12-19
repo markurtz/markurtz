@@ -37,13 +37,13 @@ describe("needs attention", { tags: ["sanity"] }, () => {
       to: "alt",
       name: "Write",
     });
-    expect(rows.find((r) => r.kind.id === "blocked")?.kind.fix).toBeUndefined();
+    expect(rows.find((r) => r.kind.id === "blocked-new")?.kind.fix).toBeUndefined();
   });
 
   test("one picture's row says what it lacks or differs on", () => {
     expect(named([a])).toContainEqual(["Files that disagree", 1, "Taken"]);
     expect(named([b])).toContainEqual(["Missing release", 1, "Ben"]);
-    expect(named([c])).toContainEqual(["Blocked from the site", 1, "no time zone, no place"]);
+    expect(named([c])).toContainEqual(["Blocked: New", 1, "no time zone, no place"]);
     // A released picture, and a pet, need no release.
     expect(named([a]).some(([n]) => n === "Missing release")).toBe(false);
     const alone = { ...a, stack: { ...a.stack, alone: "a RAW with no export" } } as Picture;
@@ -54,7 +54,13 @@ describe("needs attention", { tags: ["sanity"] }, () => {
     ]);
     // Blocked with no reason given, it says none.
     const bare = { ...c, stack: { ...c.stack, standings: [{ to: ANT, status: "blocked" }] } };
-    expect(named([bare as Picture])).toContainEqual(["Blocked from the site", 1, undefined]);
+    expect(named([bare as Picture])).toContainEqual(["Blocked: New", 1, undefined]);
+    // Blocked with a copy on the site already: its edits are what is held.
+    expect(named([{ ...c, where: "both" }])).toContainEqual([
+      "Blocked: Edited",
+      1,
+      "no time zone, no place",
+    ]);
   });
 
   test("a film needs alt text too; a file, or a picture leaving, doesn't", () => {
