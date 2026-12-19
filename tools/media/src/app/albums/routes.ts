@@ -41,8 +41,12 @@ export const filmUrlOf = (
 
 /** The album routes, by themselves, so the page's client knows their types. */
 export const albumApiOf = (ctx: AppContext) => {
-  /** How many pictures of each album needed Mark when its media was last read. */
-  const attention = new Map<AlbumId, number>();
+  /**
+   * How many pictures of each album needed Mark when its media was last read, apart for Dev: its
+   * galleries are other ones.
+   */
+  const attention = { prod: new Map<AlbumId, number>(), dev: new Map<AlbumId, number>() };
+  const attentionNow = () => (ctx.mode.dev ? attention.dev : attention.prod);
   const cloud = async (): Promise<Cloud> => {
     let galleries: string[] = [];
     const problems: string[] = [];
@@ -56,7 +60,7 @@ export const albumApiOf = (ctx: AppContext) => {
       items: allItems(),
       galleries,
       gallery: ctx.scanner.gallery,
-      attention,
+      attention: attentionNow(),
       problems,
     };
   };
@@ -78,6 +82,7 @@ export const albumApiOf = (ctx: AppContext) => {
     .get("/albums/media", checked("query", id), async (c) => {
       const album = c.req.valid("query").id;
       const local = readLocal(ctx.localFile);
+      const counts = attentionNow();
       const { attention: needs, ...media } = await ctx.jobs.run(
         `Reading ${album.slice(album.lastIndexOf("/") + 1)}`,
         (job) =>
@@ -90,7 +95,7 @@ export const albumApiOf = (ctx: AppContext) => {
           ),
         c.req.raw.signal,
       );
-      attention.set(album, needs);
+      counts.set(album, needs);
       return c.json(media);
     })
     .get(

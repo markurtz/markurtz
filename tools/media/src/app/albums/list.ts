@@ -44,13 +44,25 @@ export interface Cloud {
   readonly problems?: readonly string[];
 }
 
+/** An item file's facts; undefined when it isn't there or can't be read, which the list reports. */
+const factsIn = (file: string | undefined): Record<string, unknown> | undefined => {
+  if (file === undefined || !existsSync(file)) return undefined;
+  try {
+    return readFacts(file);
+  } catch {
+    return undefined;
+  }
+};
+
 /** An item's title, from its own file (the one given, else where it would be); its short name when it has none. */
 export const titleOf = (path: string, own?: string): string => {
   const item = itemOf(path);
-  const file = own ?? itemFileOf(item);
-  const title = file && existsSync(file) ? readFacts(file)["title"] : undefined;
+  const title = factsIn(own ?? itemFileOf(item))?.["title"];
   return typeof title === "string" && title.trim() ? title.trim() : item.slug;
 };
+
+/** Whether a record's file has a picture to show: a photo, a film's poster or a PDF's cover. */
+const isPicture = (f: MediaRecord["files"][number]): boolean => f.kind !== "file";
 
 /** The year a record is filed under: its newest file's. */
 const yearOf = (record: MediaRecord): string | undefined =>
@@ -62,7 +74,9 @@ const yearOf = (record: MediaRecord): string | undefined =>
 
 /** A record's row. */
 const recordRow = (path: string, record: MediaRecord, local: Local, cloud: Cloud): AlbumRow => {
-  const cover = record.cover ?? shownFiles(record)[0]?.n ?? record.files[0]?.n;
+  // A download has no picture to show, so the cover is the first file that has one.
+  const cover =
+    record.cover ?? (shownFiles(record).find(isPicture) ?? record.files.find(isPicture))?.n;
   const year = yearOf(record);
   const attention = cloud.attention?.get(path);
   return {
@@ -147,7 +161,7 @@ const numberOf = (value: unknown, fallback: number): number =>
  * galleries newest first. A row whose file can't be read goes last.
  */
 const siteKey = (row: AlbumRow, file: string | undefined, labels: RecipeLabels): number[] => {
-  const facts = file && existsSync(file) ? readFacts(file) : undefined;
+  const facts = factsIn(file);
   const year = numberOf(facts?.["year"], Number(row.year ?? 0));
   if (!facts) return [Number.MAX_SAFE_INTEGER, -year];
   switch (row.kind) {
@@ -203,9 +217,7 @@ const emptyRow = (path: string, local: Local, file?: string): AlbumRow => {
     title: item.kind === "gallery" ? item.slug : titleOf(path, file),
     count: 0,
     // On the site already when it has a file there, unless that says draft; a new one is a draft.
-    draft:
-      item.kind !== "gallery" &&
-      (file === undefined || (existsSync(file) && readFacts(file)["draft"] === true)),
+    draft: item.kind !== "gallery" && (file === undefined || factsIn(file)?.["draft"] === true),
     empty: true,
     folders: local.albums[path]?.length ?? 0,
   };
@@ -239,6 +251,12 @@ export const listAlbums = async (local: Local, cloud: Cloud): Promise<AlbumList>
     .filter((path) => !known.has(path))
     .map((path) => emptyRow(path, local));
   const files = new Map(cloud.items.map(({ item, file }) => [item.path, file]));
+  for (const { item, file } of cloud.items.filter((f) => existsSync(f.file)))
+    try {
+      readFacts(file);
+    } catch (error) {
+      problems.push(`${item.path}: its site file can't be read (${(error as Error).message})`);
+    }
   return { albums: ordered([...rows, ...galleries, ...empty, ...waiting], files), problems };
 };
 

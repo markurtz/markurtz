@@ -278,6 +278,40 @@ describe("the albums", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a site file that can't be read lists by its short name, and says why", async () => {
+    const bad = join(site, "bad.md");
+    writeFileSync(bad, "no front matter");
+    const { albums: rows, problems } = await listAlbums(
+      EMPTY,
+      cloudWith({}, { items: [own("project", "bad", bad)] }),
+    );
+    expect(rows).toEqual([
+      expect.objectContaining({ id: "lab/projects/bad", title: "bad", draft: false }),
+    ]);
+    expect(problems).toEqual([
+      `lab/projects/bad: its site file can't be read (${bad}: no front matter between --- lines)`,
+    ]);
+  });
+
+  test("a record whose first file is a download has its first picture for a cover", async () => {
+    const LAB = "lab/projects/coffee-table";
+    const download = {
+      n: 1,
+      kind: "file",
+      name: "plan.3mf",
+      fingerprint: "b".repeat(64),
+      version: "0123abcd",
+      bytes: 10,
+      type: "model/3mf",
+    };
+    putRecord(site, LAB, { kind: "project", next: 3, files: [download, imageEntry(2)] });
+    const { albums: rows } = await listAlbums(EMPTY, cloudWith({}));
+    expect(rows.find((r) => r.id === LAB)).toMatchObject({ cover: { entry: "2" } });
+    putRecord(site, LAB, { kind: "project", next: 3, files: [download] });
+    const bare = await listAlbums(EMPTY, cloudWith({}));
+    expect(bare.albums.find((r) => r.id === LAB)).not.toHaveProperty("cover");
+  });
+
   test("an item's title is its own file's, else its short name", () => {
     expect(titleOf(ANT)).toBe("Silence at the Bottom of the World");
     expect(titleOf("studio/albums/no-such-album")).toBe("no-such-album");

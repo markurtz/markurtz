@@ -118,6 +118,12 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect((await json<Rows>("/albums")).albums.find((r) => r.id === ANT)).toMatchObject({
       attention: 0,
     });
+    // Dev's galleries are other ones: what was read without it isn't Dev's.
+    ctx.mode.dev = true;
+    expect((await json<Rows>("/albums")).albums.find((r) => r.id === ANT)).not.toHaveProperty(
+      "attention",
+    );
+    ctx.mode.dev = false;
     expect((await ask("/albums/one?id=studio/albums/none")).status).toBe(400);
     // A folder is no album: only items are read.
     expect((await ask("/albums/media?id=/etc")).status).toBe(400);

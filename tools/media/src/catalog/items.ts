@@ -37,27 +37,31 @@ export const SUMMARY_FIELD: Partial<Record<ItemKind, string>> = {
 /** The field that repeats an item's short name inside its file, for kinds that have one. */
 const NAME_FIELD: Partial<Record<ItemKind, string>> = { album: "slug", talk: "id", paper: "id" };
 
-/** A hosted post's folder: `<yyyy-mm>-<slug>`. */
-const postFolder = (slug: string): string | undefined => {
+/**
+ * A post's own file: a hosted post's `<yyyy-mm>-<slug>/index.mdx`, or a linked post's
+ * `<yyyy-mm>-<slug>.yaml`.
+ */
+const postFile = (slug: string): string | undefined => {
   const dir = join(contentDir(), "posts");
-  return existsSync(dir)
-    ? readdirSync(dir).find(
-        (f) => f.replace(/^\d{4}-\d{2}-/, "") === slug && existsSync(join(dir, f, "index.mdx")),
-      )
-    : undefined;
+  if (!existsSync(dir)) return undefined;
+  // In name order, as the list takes them: the first of one short name stands.
+  for (const f of readdirSync(dir).toSorted()) {
+    const linked = f.endsWith(".yaml");
+    if (f.replace(/\.yaml$/, "").replace(/^\d{4}-\d{2}-/, "") !== slug) continue;
+    const file = linked ? join(dir, f) : join(dir, f, "index.mdx");
+    if (existsSync(file)) return file;
+  }
+  return undefined;
 };
 
 /**
  * Where an item's own file would be, whether or not it is there yet.
  *
  * @returns The path, or undefined for a kind with no files in the site (galleries, experiments)
- *   and a hosted post that has no folder.
+ *   and a post that has no file.
  */
 export const itemFileOf = (item: Pick<Item, "kind" | "slug">): string | undefined => {
-  if (item.kind === "post") {
-    const folder = postFolder(item.slug);
-    return folder ? join(contentDir(), "posts", folder, "index.mdx") : undefined;
-  }
+  if (item.kind === "post") return postFile(item.slug);
   const place = PLACES[item.kind];
   return place ? join(contentDir(), place.dir, `${item.slug}${place.ext}`) : undefined;
 };
@@ -84,6 +88,7 @@ const postsIn = (): ItemFile[] => {
   const at = join(contentDir(), "posts");
   if (!existsSync(at)) return [];
   return readdirSync(at)
+    .toSorted()
     .filter((f) => !f.startsWith("_"))
     .flatMap((f) => {
       const hosted = join(at, f, "index.mdx");
@@ -169,20 +174,19 @@ export const editFacts = (file: string, changes: Readonly<Record<string, unknown
  */
 export const renameItemFile = (item: Item, slug: string): string => {
   const from = itemFileOf(item) as string;
-  // A hosted post is a folder, which keeps its date in front of the new name.
+  // A post keeps its date in front of the new name: a hosted one is a folder, a linked one a file.
+  const hosted = item.kind === "post" && isFront(from);
   const [moveFrom, moveTo] =
     item.kind === "post"
-      ? [
-          dirname(from),
-          join(
-            dirname(dirname(from)),
-            `${basename(dirname(from)).slice(0, -item.slug.length)}${slug}`,
-          ),
-        ]
+      ? ((at: string) => {
+          const name = basename(at, hosted ? "" : ".yaml");
+          const dated = `${name.slice(0, -item.slug.length)}${slug}${hosted ? "" : ".yaml"}`;
+          return [at, join(dirname(at), dated)];
+        })(hosted ? dirname(from) : from)
       : [from, itemFileOf({ kind: item.kind, slug }) as string];
   if (existsSync(moveTo)) throw new Error(`${moveTo} is there already`);
   renameSync(moveFrom, moveTo);
-  const to = item.kind === "post" ? join(moveTo, "index.mdx") : moveTo;
+  const to = hosted ? join(moveTo, "index.mdx") : moveTo;
   const field = NAME_FIELD[item.kind];
   if (field) editFacts(to, { [field]: slug });
   return to;

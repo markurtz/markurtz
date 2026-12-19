@@ -239,6 +239,10 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     expect(itemFileOf({ kind: "post", slug: "my-post" })).toBe(
       join(c, "posts/2026-12-my-post/index.mdx"),
     );
+    // A linked post is its own .yaml file; a folder with no page in it is no post.
+    writeFileSync(join(c, "posts/2026-11-linked.yaml"), "title: Out there\n");
+    mkdirSync(join(c, "posts/2026-10-linked"));
+    expect(itemFileOf({ kind: "post", slug: "linked" })).toBe(join(c, "posts/2026-11-linked.yaml"));
     rmSync(join(c, "posts"), { recursive: true });
     expect(itemFileOf({ kind: "post", slug: "my-post" })).toBeUndefined();
   });
@@ -282,6 +286,11 @@ describe("items' own files", { tags: ["sanity"] }, () => {
       "our-post",
     );
     expect(moved).toBe(join(c, "posts/2026-12-our-post/index.mdx"));
+    writeFileSync(join(c, "posts/2026-11-linked.yaml"), "title: Out there\n");
+    expect(
+      renameItemFile({ kind: "post", slug: "linked", path: "blog/posts/linked" }, "elsewhere"),
+    ).toBe(join(c, "posts/2026-11-elsewhere.yaml"));
+    expect(readFacts(join(c, "posts/2026-11-elsewhere.yaml"))).toEqual({ title: "Out there" });
     writeFileSync(join(c, "projects/bare.md"), "---\ntitle: Bare\n---");
     expect(readFacts(join(c, "projects/bare.md"))).toEqual({ title: "Bare" });
     writeFileSync(join(c, "projects/none.md"), "title: none");
