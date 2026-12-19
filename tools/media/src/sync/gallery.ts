@@ -203,6 +203,26 @@ export const partsOf = (
   return { titles, partOf };
 };
 
+/**
+ * The ids of a gallery's parts of the day, by their titles: a part keeps the id it had while its
+ * title stays, so an address a client keeps still leads to it; a new one gets an id no part had.
+ */
+const partIdsOf = (
+  titles: readonly string[],
+  before: readonly { readonly id: string; readonly title: string }[],
+): string[] => {
+  const had = new Map<string, string[]>();
+  for (const part of before) had.set(part.title, [...(had.get(part.title) ?? []), part.id]);
+  const taken = new Set(before.map((p) => p.id));
+  const ids: string[] = [];
+  for (const title of titles) {
+    const id = had.get(title)?.shift() ?? photoId(title, taken);
+    taken.add(id);
+    ids.push(id);
+  }
+  return ids;
+};
+
 /** The folder's gallery.yaml, checked; undefined when it has none. */
 export const readYaml = (folder: string): GalleryYaml | undefined => {
   const file = join(folder, GALLERY_YAML);
@@ -234,8 +254,7 @@ export const galleryOf = (
       a.taken.localeCompare(b.taken) || a.file.localeCompare(b.file, "en", { numeric: true }),
   );
   const { titles, partOf } = partsOf(ordered, yaml.title);
-  const partIds: string[] = [];
-  for (const title of titles) partIds.push(photoId(title, new Set(partIds)));
+  const partIds = partIdsOf(titles, previous?.parts ?? []);
   const parts = titles.map((title, i) => ({ id: partIds[i] as string, title }));
 
   const deliveries: Delivery[] = [...(previous?.deliveries ?? [])];
@@ -290,8 +309,7 @@ export const resorted = (gallery: Gallery): Gallery => {
     photos.map((p) => ({ file: p.file, tags: p.scene ? { scene: p.scene } : {} })),
     gallery.title,
   );
-  const partIds: string[] = [];
-  for (const title of titles) partIds.push(photoId(title, new Set(partIds)));
+  const partIds = partIdsOf(titles, gallery.parts);
   const placed: Photo[] = [];
   for (const p of photos)
     placed.push({ ...p, part: partIds[partOf.get(p.file) as number] as string });

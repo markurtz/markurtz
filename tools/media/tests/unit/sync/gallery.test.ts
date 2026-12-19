@@ -241,6 +241,35 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     );
     expect(back.parts.map((p) => p.id)).toEqual(["dancing", "cake", "dancing-2"]);
     expect(back.photos.map((p) => p.part)).toEqual(["dancing", "cake", "dancing-2"]);
+    // A part keeps its id while its title stays; a new one never takes an id a part had.
+    const kept = galleryOf(
+      "lee",
+      { title: "t", date: "2026-06-14" },
+      [
+        shot("b", "2026-06-14T19:00:00", undefined, { scene: ["Cake"] }),
+        shot("c", "2026-06-14T20:00:00", undefined, { scene: ["Dancing"] }),
+      ],
+      {
+        ...back,
+        parts: [
+          { id: "sweet", title: "Cake" },
+          { id: "cake", title: "Toasts" },
+        ],
+      },
+      "d",
+    );
+    expect(kept.parts).toEqual([
+      { id: "sweet", title: "Cake" },
+      { id: "dancing", title: "Dancing" },
+    ]);
+    const gone = galleryOf(
+      "lee",
+      { title: "t", date: "2026-06-14" },
+      [shot("b", "2026-06-14T19:00:00", undefined, { scene: ["Cake"] })],
+      { ...back, parts: [{ id: "cake", title: "Toasts" }] },
+      "d",
+    );
+    expect(gone.parts).toEqual([{ id: "cake-2", title: "Cake" }]);
   });
 
   test("each file's outcome", () => {
