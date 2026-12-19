@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * A picture's marks, the same in every view: what the next Sync does as a badge, a cloud for a
+ * picture only on the site; a spark
+ * for a suggestion, a blue dot for unsaved edits and an amber count of what it misses; and the
+ * quiet box shown for a picture with no preview.
+ */
+
+:root {
+  /* Unsaved edits: the one blue, on tiles, rows, pins and the right column alike. */
+  --color-edit: light-dark(var(--palette-blue-500), var(--palette-blue-300));
+}
+
+/* The Sync badge keeps the round chip's colors; on a tile it sits over the picture. */
+.sync-badge {
+  flex: none;
+  min-height: 18px;
+}
+
+/* Site only: a small cloud in the muted ink. */
+.cloud-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--color-ink-muted);
+}
+
+.cloud-mark svg {
+  width: 14px;
+  height: 14px;
+  fill: currentcolor;
+}
+
+.waiting-marks {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.mark-spark {
+  color: var(--color-mark);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.mark-edit {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-edit);
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.mark-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-warning);
+  color: var(--palette-navy-950);
+  font: 700 var(--text-sm)/1 var(--font-mono);
+}
+
+.no-preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-2);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.no-preview.small {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+}
+
+/* A framed picture with a slash: no preview. */
+.no-preview-mark {
+  width: 22px;
+  height: 18px;
+  border: 1.5px solid currentcolor;
+  border-radius: 3px;
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.75px),
+    currentcolor calc(50% - 0.75px) calc(50% + 0.75px),
+    transparent calc(50% + 0.75px)
+  );
+  opacity: 0.7;
+}
+
+.no-preview-name {
+  max-width: 100%;
+  font-family: var(--font-mono);
+}

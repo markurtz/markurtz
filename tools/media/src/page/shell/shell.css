@@ -198,34 +198,6 @@
   border-bottom: 1px solid var(--color-line);
 }
 
-.middle-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-  align-items: center;
-  min-width: 0;
-}
-
-.view-tools {
-  display: flex;
-  flex: 1 1 24rem;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  min-width: 0;
-}
-
-.view-tools input[type="search"] {
-  flex: 1 1 10rem;
-  min-width: 6rem;
-  max-width: 26rem;
-}
-
-.view-tools select {
-  min-width: 0;
-  max-width: 11rem;
-}
-
 .selection-bar {
   display: flex;
   gap: var(--space-3);
@@ -242,17 +214,6 @@
   overflow: hidden auto;
 }
 
-/* A tile's marks: where it is, how the next Sync changes it, a film, a warning. */
-.tile-marks {
-  position: absolute;
-  inset-block-start: var(--space-2);
-  inset-inline: var(--space-2);
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  pointer-events: none;
-}
-
 .tile img {
   background-position: center;
   background-size: cover;
@@ -261,28 +222,6 @@
 .tile-none {
   flex: 1;
   background: var(--color-surface-sunken);
-}
-
-.tile[data-suggestion]::after {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  width: 18px;
-  height: 18px;
-  border-block-start: 2px dashed var(--color-mark);
-  border-inline-end: 2px dashed var(--color-mark);
-  border-start-end-radius: var(--radius-md);
-  content: "";
-}
-
-.tile[data-changed] .name::after {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-inline-start: var(--space-1);
-  background: var(--color-warning);
-  border-radius: 50%;
-  content: "";
 }
 
 .where-mark {
@@ -334,14 +273,6 @@
 .tile-film {
   background: var(--color-band);
   color: var(--color-on-band);
-}
-
-.tile-warning {
-  width: 0;
-  height: 0;
-  margin-inline-start: auto;
-  border-inline: 6px solid transparent;
-  border-block-end: 11px solid var(--color-warning);
 }
 
 .source-mark {
@@ -570,8 +501,4 @@ button.source-mark {
 /* In view: what the middle shows, with nothing picked. */
 .in-view h2 {
   margin-block-start: 0;
-}
-
-.middle-line .views {
-  margin-inline-start: 0;
 }

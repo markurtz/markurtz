@@ -62,7 +62,9 @@ describe("the rows", { tags: ["smoke"] }, () => {
     const f = nothingTakes("f.jpg");
     const store = await openTable();
     act(() => store.setFilter({ only: [f.id] }));
-    expect(cell("f.jpg", "status").textContent).toBe("Mac only · Excluded · Up to date");
+    expect(cell("f.jpg", "location").textContent).toBe("Mac only");
+    expect(cell("f.jpg", "selection").textContent).toBe("Excluded");
+    expect(cell("f.jpg", "sync").textContent).toBe("Up to date");
   });
 
   test("list the pictures, their places and where they are; a click picks one", async () => {
@@ -71,12 +73,20 @@ describe("the rows", { tags: ["smoke"] }, () => {
     fireEvent.click(within(grid()).getByText("IMG_9.jpg"));
     expect(store.get().selected).toEqual(new Set([`${ANT}#9`]));
     expect(within(grid()).getByText("Ushuaia")).toBeTruthy();
-    // Its state: where it is among them; no Where column, and no Public.
-    expect(within(grid()).queryByRole("columnheader", { name: "Where" })).toBeNull();
+    // Where it is, whether the album takes it, what the next Sync does, and its waiting marks.
     expect(within(grid()).queryByText("Public")).toBeNull();
     expect(cell("a.jpg", "thumb").querySelector("img")).toBeTruthy();
-    expect(cell("IMG_9.jpg", "status").textContent).toBe("Site only · Included · Up to date");
-    expect(cell("f.jpg", "status").textContent).toBe("Mac only · Included · New");
+    expect(cell("IMG_9.jpg", "location").textContent).toBe("Site only");
+    expect(cell("IMG_9.jpg", "selection").textContent).toBe("Included");
+    expect(cell("IMG_9.jpg", "sync").textContent).toBe("Up to date");
+    expect(cell("f.jpg", "sync").textContent).toBe("New");
+    expect(cell("a.jpg", "marks").textContent).toBe("2Missing: place, time zone");
+    expect(cell("e.jpg", "marks").querySelector(".mark-count")?.textContent).toBe("4");
+    // Tags as chips, each its last part, its whole path in a tip.
+    expect(cell("a.jpg", "what").querySelector(".cell-tag")?.textContent).toBe("penguin");
+    // A thumbnail that won't load shows the small placeholder.
+    fireEvent.error(cell("a.jpg", "thumb").querySelector("img") as HTMLImageElement);
+    expect(cell("a.jpg", "thumb").querySelector(".no-preview.small")).toBeTruthy();
   });
 });
 
@@ -213,7 +223,7 @@ describe("the menu", { tags: ["smoke"] }, () => {
     expect(headings()).not.toContain("Zone");
     fireEvent.click(within(menu).getByRole("button", { name: "Move Taken later" }));
     // A hidden column is passed over.
-    expect(headings().slice(1, 4)).toEqual(["Name", "Town", "Taken"]);
+    expect(headings().slice(5, 8)).toEqual(["Marks", "Town", "Taken"]);
     fireEvent.click(within(menu).getByRole("button", { name: "Move Name earlier" }));
     expect(headings()[0]).toBe("Name");
     expect(JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "")).toMatchObject({
@@ -257,9 +267,11 @@ describe("the menu", { tags: ["smoke"] }, () => {
     expect([...new Uint8Array(await sheet.arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const csv = texts.find((t) => t.startsWith("file,")) as string;
     expect(csv.split("\r\n")[0]).toBe(
-      "file,name,taken,zone,town,who,what,scene,title,alt,rating,headline,caption,status",
+      "file,name,location,selection,sync,taken,zone,town,who,what,scene,title,alt,rating,headline,caption",
     );
-    expect(csv).toContain("/pics/trip/a.jpg,a.jpg,2024-12-28T09:00:00,,,,penguin");
+    expect(csv).toContain(
+      "/pics/trip/a.jpg,a.jpg,Mac and site,Included,Up to date,2024-12-28T09:00:00,,,,penguin",
+    );
     expect(csv).toContain("IMG_9.jpg,IMG_9.jpg");
     expect(texts.find((t) => t.startsWith("- file:"))).toContain("name: a.jpg");
   });

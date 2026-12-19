@@ -23,7 +23,7 @@ const names = (pictures: readonly Picture[]): string[] => pictures.map(nameOf);
 
 /** The names a filter leaves. */
 const left = (filter: Partial<typeof NO_FILTER>): string[] =>
-  names(shownOf(ALL, ANT, { ...NO_FILTER, ...filter }, BY_TIME));
+  names(shownOf(ALL, { album: ANT }, { ...NO_FILTER, ...filter }, BY_TIME));
 
 describe("statuses", { tags: ["smoke"] }, () => {
   test("from the local files' standing, else what the cloud has", () => {
@@ -90,14 +90,16 @@ describe("what a filter leaves", { tags: ["smoke"] }, () => {
       { ...stand("none"), outOf: "skip" as const },
     ];
     const ids = (filter: Partial<typeof NO_FILTER> = {}): string[] =>
-      shownOf([...ALL, ...held], ANT, { ...NO_FILTER, ...filter }, BY_TIME).map((p) => p.id);
+      shownOf([...ALL, ...held], { album: ANT }, { ...NO_FILTER, ...filter }, BY_TIME).map(
+        (p) => p.id,
+      );
     expect(ids()).toHaveLength(ALL.length + held.length);
     expect(ids({ values: { sync: ["blocked"] } })).toEqual(["blocked"]);
     // One the rule leaves out is skipped; one on its folder's skip list was left out by hand.
     expect(ids({ values: { selection: ["skipped"] } })).toEqual(["unpicked"]);
     expect(ids({ values: { selection: ["excluded"] } })).toEqual(["none"]);
     expect(ids({ only: ["none"] })).toEqual(["none"]);
-    expect(shownOf(held, undefined, NO_FILTER, BY_TIME)).toHaveLength(3);
+    expect(shownOf(held, { album: undefined }, NO_FILTER, BY_TIME)).toHaveLength(3);
   });
 
   test("by words, state, what is missing, tags and a pick of ids", () => {
@@ -115,7 +117,7 @@ describe("what a filter leaves", { tags: ["smoke"] }, () => {
   });
 
   test("sorted by name, or reversed", () => {
-    expect(names(shownOf(ALL, ANT, NO_FILTER, { by: "name", desc: false }))).toEqual([
+    expect(names(shownOf(ALL, { album: ANT }, NO_FILTER, { by: "name", desc: false }))).toEqual([
       "a.jpg",
       "b.jpg",
       "c.jpg",
@@ -124,6 +126,8 @@ describe("what a filter leaves", { tags: ["smoke"] }, () => {
       "f.jpg",
       "IMG_9.jpg",
     ]);
-    expect(names(shownOf(ALL, ANT, NO_FILTER, { by: "taken", desc: true }))[0]).toBe("f.jpg");
+    expect(names(shownOf(ALL, { album: ANT }, NO_FILTER, { by: "taken", desc: true }))[0]).toBe(
+      "f.jpg",
+    );
   });
 });

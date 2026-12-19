@@ -66,7 +66,7 @@ describe("the window", { tags: ["smoke"] }, () => {
 
   test("an album with no pictures yet says so", async () => {
     await open(BENCH);
-    expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
+    expect(await screen.findByText("No pictures yet.")).toBeTruthy();
   });
 
   test("an album opens on every picture, held back or not, from the cloud and each folder", async () => {
@@ -193,7 +193,7 @@ describe("keys", { tags: ["smoke"] }, () => {
     press("Escape");
     expect(pressed()).toEqual([]);
 
-    const search = screen.getByRole("searchbox", { name: "Search" });
+    const search = screen.getByRole("searchbox", { name: "Search names, words, tags and places" });
     press("/");
     expect(document.activeElement).toBe(search);
     fireEvent.keyDown(search, { key: "2" });

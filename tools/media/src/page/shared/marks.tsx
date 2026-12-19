@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The small marks the whole window shares: where a picture is, how the next Sync changes it, a
- * state, and where a value came from. Each is written once here so tiles, table cells, pins,
+ * The small marks the whole window shares: where a picture is, how the next Sync changes it, what
+ * waits for it, a missing preview, and where a value came from. Each is written once here so tiles, table cells, pins,
  * timeline dots and the panel all look and read alike.
  *
  * @module
@@ -11,6 +11,9 @@
 
 import type { Mark, Status, Where } from "../api.ts";
 import { KIND_WORDS, type Kind } from "../filters/states.ts";
+import { type Marks, syncWords } from "../select/marks.ts";
+import { useTip } from "./Tip.tsx";
+import "./marks.css";
 
 /** Where a picture is, in words. */
 export const WHERE_WORDS: Readonly<Record<Where, string>> = {
@@ -84,6 +87,69 @@ export const StatusMark = (props: {
     </span>
   );
 };
+
+/**
+ * What the next Sync does with a picture, as a tile, a row or the open picture shows it: New,
+ * Edited or Removing for a pending change, Blocked in amber for one held back; nothing when up to
+ * date. With `tip`, hovering a blocked one names the change it holds and why.
+ */
+export const SyncBadge = (props: {
+  readonly marks: Pick<Marks, "sync" | "kind" | "why">;
+  readonly tip?: boolean;
+}) => {
+  const words = syncWords(props.marks);
+  const blocked = props.marks.sync === "blocked";
+  const { props: tip, tip: shown } = useTip<HTMLSpanElement>(
+    props.tip && blocked ? words : undefined,
+  );
+  if (!words) return null;
+  return (
+    <>
+      <span {...tip} className={`badge sync-badge ${props.marks.sync}`}>
+        {blocked ? "Blocked" : words}
+      </span>
+      {shown}
+    </>
+  );
+};
+
+/** A picture only on the site: a small cloud, its words for screen readers. */
+export const CloudMark = () => (
+  <span className="cloud-mark">
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M4.5 13a3.5 3.5 0 0 1-.6-6.95A4.5 4.5 0 0 1 12.5 6a3.5 3.5 0 0 1-.5 7z" />
+    </svg>
+    <span className="vh">Site only</span>
+  </span>
+);
+
+/** A picture's waiting marks: a spark for a suggestion, a blue dot for unsaved edits, an amber count. */
+export const WaitingMarks = ({ marks }: { readonly marks: Marks }) => {
+  const n = marks.issues.length;
+  if (!marks.suggestion && !marks.changed && !marks.siteEdit && !n) return null;
+  return (
+    <span className="waiting-marks" aria-hidden="true">
+      {marks.suggestion && <span className="mark-spark">✦</span>}
+      {(marks.changed || marks.siteEdit) && <span className="mark-edit" />}
+      {n > 0 && <span className="mark-count">{n}</span>}
+    </span>
+  );
+};
+
+/** A picture with no preview to show: a quiet box saying so, its name under it where given. */
+export const NoPreview = (props: { readonly name?: string; readonly small?: boolean }) => (
+  <span className={props.small ? "no-preview small" : "no-preview"}>
+    {props.small ? (
+      <span className="vh">Preview not available</span>
+    ) : (
+      <>
+        <span className="no-preview-mark" aria-hidden="true" />
+        <span className="no-preview-words">Preview not available</span>
+        {props.name && <span className="no-preview-name truncate">{props.name}</span>}
+      </>
+    )}
+  </span>
+);
 
 /**
  * Where a value came from, with the reason for a suggestion (such as "Timeline" or "neighbor

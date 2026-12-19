@@ -82,3 +82,53 @@
   align-items: center;
   min-width: 0;
 }
+
+/* Two columns: the picture's state and needs on the left, what it is on the right. */
+.filter-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.filter-column {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.filter-heading {
+  margin: 0;
+  font: 650 var(--text-md)/1.2 var(--font-display);
+}
+
+.facet ul {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facet-value[data-empty] {
+  color: var(--color-ink-muted);
+}
+
+.facet-more {
+  margin-block-start: var(--space-1);
+}
+
+.facet-dates {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.facet-dates label {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-sm);
+}
+
+.facet-dates input {
+  min-width: 0;
+}

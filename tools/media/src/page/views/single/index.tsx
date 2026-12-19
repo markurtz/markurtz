@@ -15,10 +15,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cloudThumbUrl, filmUrl, type Picture, thumbUrl } from "../../api.ts";
 import { useViewKeys } from "../../select/keys.ts";
-import { touchedOf, warningOf } from "../../select/marks.ts";
-import { SyncMark, WhereMark } from "../../shared/marks.tsx";
+import { SELECTION_WORDS } from "../../filters/states.ts";
+import { marksOf } from "../../select/marks.ts";
+import { CloudMark, NoPreview, SyncBadge } from "../../shared/marks.tsx";
 import { Tile } from "../../shared/Tile.tsx";
-import { nameOf, useShown } from "../../store/media.ts";
+import { nameOf, useFilterContext, useShown } from "../../store/media.ts";
 import { type Store, useStore } from "../../store/store.ts";
 import "./single.css";
 
@@ -113,6 +114,7 @@ const Stage = ({ picture }: { readonly picture: Picture }) => {
   const faces = facesOf(picture);
   const [tab, setTab] = useState(faces[0]?.key);
   const face = faces.find((f) => f.key === tab) ?? faces[0];
+  const [failed, setFailed] = useState<string>();
   return (
     <div className="single-stage">
       {faces.length > 1 && (
@@ -136,16 +138,19 @@ const Stage = ({ picture }: { readonly picture: Picture }) => {
           <video src={face.play} poster={face.src} controls preload="metadata">
             <track kind="captions" />
           </video>
-        ) : face?.src ? (
+        ) : face?.src && failed !== face.src ? (
           <img
             src={face.src}
             alt={picture.facts.alt ?? ""}
+            onError={() => setFailed(face.src)}
             style={
               picture.cloud?.preview
                 ? { backgroundImage: `url("${picture.cloud.preview}")` }
                 : undefined
             }
           />
+        ) : face?.src ? (
+          <NoPreview name={face.title} />
         ) : (
           <p className="single-none">
             {face?.source
@@ -164,8 +169,7 @@ const Stage = ({ picture }: { readonly picture: Picture }) => {
 export const SingleView = () => {
   const shown = useShown();
   const [focus, store] = useStore((s) => s.focus);
-  const [album] = useStore((s) => s.album);
-  const [changes] = useStore((s) => s.changes);
+  const context = useFilterContext();
   const [selected] = useStore((s) => s.selected);
   const strip = useRef<HTMLDivElement>(null);
   // With several picked, Single steps through those (the right column edits them all); else
@@ -216,8 +220,8 @@ export const SingleView = () => {
   /* v8 ignore next -- as above */
   if (!p) return null;
   const near = run.slice(Math.max(0, at - NEAR), at + NEAR + 1);
-  const touched = touchedOf(changes, near);
   const go = (by: number): void => moveKeeping(store, (run[at + by] as Picture).id, many);
+  const marks = marksOf(p, context);
   return (
     <figure className="single">
       <Stage key={p.id} picture={p} />
@@ -231,14 +235,17 @@ export const SingleView = () => {
         >
           ←
         </button>
-        <WhereMark where={p.where} />
+        <SyncBadge marks={marks} tip />
+        {marks.location === "site" && <CloudMark />}
         <span className="single-name">{nameOf(p)}</span>
+        {marks.selection && marks.selection !== "included" && (
+          <span className="single-at">{SELECTION_WORDS[marks.selection].name}</span>
+        )}
         <span className="single-at">
           {at + 1} of {run.length}
           {run === picked && " selected"}
         </span>
         {p.facts.taken && <span className="single-at">{p.facts.taken.replace("T", " ")}</span>}
-        {p.mark && <SyncMark mark={p.mark} />}
         <button
           type="button"
           aria-label="The picture after"
@@ -257,9 +264,7 @@ export const SingleView = () => {
             selected={selected.has(q.id)}
             focused={q.id === p.id}
             size={64}
-            suggestion={touched.get(q.id)?.suggestion === true}
-            changed={touched.get(q.id)?.changed === true}
-            warning={warningOf(q, album)}
+            marks={marksOf(q, context)}
             onPick={() => moveKeeping(store, q.id, many)}
           />
         ))}

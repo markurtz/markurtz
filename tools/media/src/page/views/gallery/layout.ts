@@ -3,7 +3,7 @@
 
 /**
  * Where the gallery puts everything, worked out ahead of drawing: the pictures in groups (by day,
- * by scene, or one run), each group a heading and rows that keep every picture's shape and fill
+ * by scene, by folder, or one run), each group a heading and rows that keep every picture's shape and fill
  * the width, like the site's album pages. Knowing every tile's place without the page lets the
  * gallery draw only what is on screen, step the keyboard up and down rows, and find the tiles a
  * dragged box covers.
@@ -12,6 +12,7 @@
  */
 
 import type { Picture } from "../../api.ts";
+import { folderName, folderOf } from "../../filters/attention.ts";
 import { dayText } from "../../model.ts";
 import type { Grouping } from "../../store/store.ts";
 
@@ -20,6 +21,8 @@ export interface Group {
   readonly key: string;
   /** The heading: a day, or a scene; none when the gallery isn't grouped. */
   readonly title?: string;
+  /** The heading's full text, when it is short for it: a folder's path. */
+  readonly full?: string | undefined;
   /** Beside a day: its first scene. */
   readonly scene?: string | undefined;
   /** How many more scenes the day has past the first. */
@@ -57,6 +60,13 @@ export const leafOf = (tag: string): string => tag.slice(tag.lastIndexOf("|") + 
 /** The pictures in the gallery's groups, each group in the order its first picture comes. */
 export const groupsOf = (pictures: readonly Picture[], grouping: Grouping): Group[] => {
   if (grouping === "none") return pictures.length ? [{ key: "all", pictures }] : [];
+  if (grouping === "folder")
+    return [...Map.groupBy(pictures, (p) => folderOf(p) ?? "")].map(([folder, here]) => ({
+      key: `folder:${folder}`,
+      title: folder ? folderName(folder) : "Site only",
+      full: folder || undefined,
+      pictures: here,
+    }));
   if (grouping === "scene")
     return [...Map.groupBy(pictures, (p) => p.facts.scene[0] ?? "")].map(([scene, here]) => ({
       key: `scene:${scene}`,

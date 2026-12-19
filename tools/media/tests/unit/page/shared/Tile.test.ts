@@ -45,27 +45,109 @@ describe("a tile", { tags: ["smoke"] }, () => {
         selected: true,
         focused: true,
         size: 100,
-        suggestion: true,
-        changed: true,
-        warning: "no alt text",
-        status: "blocked",
-        why: ["no alt text", "no place"],
+        marks: {
+          location: "site",
+          selection: "included",
+          sync: "blocked",
+          kind: "new",
+          why: ["no alt text"],
+          changed: true,
+          suggestion: true,
+          siteEdit: false,
+          issues: [{ id: "alt", name: "Alt text", kind: "missing", test: () => true }],
+        },
         onPick,
         onOpen,
       }),
     );
     const tile = screen.getByRole("button", { pressed: true });
     expect(tile.style.width).toBe("150px");
-    expect(tile.dataset["suggestion"]).toBe("true");
-    expect(tile.dataset["changed"]).toBe("true");
+    expect(tile.dataset["selection"]).toBe("included");
     expect(screen.getByText("Film")).toBeTruthy();
-    expect(screen.getByText("New")).toBeTruthy();
-    expect(screen.getByText("Blocked").title).toBe("no alt text, no place");
-    expect(screen.getByTitle("no alt text")).toBeTruthy();
+    expect(screen.getByText("Blocked")).toBeTruthy();
+    expect(screen.getByText("✦")).toBeTruthy();
+    expect(tile.querySelector(".mark-edit")).toBeTruthy();
+    expect(tile.querySelector(".mark-count")?.textContent).toBe("1");
+    expect(tile.querySelector(".tile-check")).toBeTruthy();
+    // Its marks in words, read out and in its tip.
+    expect(tile.querySelector(".cloud-mark")).toBeTruthy();
+    const words =
+      "Site only · Blocked (New): no alt text · Missing: alt text · Unsaved edits · Suggestion to review";
+    expect(screen.getByText(words).className).toBe("vh");
+    fireEvent.focus(tile);
+    fireEvent.pointerEnter(tile);
     fireEvent.click(tile, { shiftKey: true });
     expect(onPick).toHaveBeenCalledWith("range");
     fireEvent.doubleClick(tile);
     expect(onOpen).toHaveBeenCalled();
+  });
+
+  test("an up to date picture shows no badge, and nothing waits", () => {
+    render(
+      createElement(Tile, {
+        picture: a,
+        selected: false,
+        marks: {
+          location: "both",
+          selection: "included",
+          sync: "current",
+          kind: undefined,
+          why: [],
+          changed: false,
+          suggestion: false,
+          siteEdit: false,
+          issues: [],
+        },
+        onPick: () => undefined,
+      }),
+    );
+    expect(document.querySelector(".sync-badge")).toBeNull();
+    expect(document.querySelector(".cloud-mark")).toBeNull();
+    expect(document.querySelector(".waiting-marks")).toBeNull();
+    expect(document.querySelector(".tile .vh")).toBeNull();
+  });
+
+  test("a skipped picture is dimmed and says so; a pending one names its change", () => {
+    render(
+      createElement(Tile, {
+        picture: a,
+        selected: false,
+        marks: {
+          location: "both",
+          selection: "skipped",
+          sync: "pending",
+          kind: "removing",
+          why: [],
+          changed: false,
+          suggestion: false,
+          siteEdit: false,
+          issues: [],
+        },
+        onPick: () => undefined,
+      }),
+    );
+    const tile = screen.getByRole("button");
+    expect(tile.dataset["selection"]).toBe("skipped");
+    expect(tile.querySelector(".tile-selection")?.textContent).toBe("Skipped");
+    expect(tile.querySelector(".sync-badge.pending")?.textContent).toBe("Removing");
+    expect(screen.getByText("Skipped · Removing").className).toBe("vh");
+  });
+
+  test("a picture in a nested folder shows its own name, its path in the tip", () => {
+    const nested = picture({
+      ...stack("Day 07/IMG_0411.jpg", undefined),
+      files: [
+        { file: "/pics/trip/Day 07/IMG_0411.jpg", kind: "image", name: "Day 07/IMG_0411.jpg" },
+      ],
+    });
+    render(createElement(Tile, { picture: nested, selected: false, onPick: () => undefined }));
+    expect(document.querySelector(".name .truncate")?.textContent).toBe("IMG_0411.jpg");
+  });
+
+  test("a thumbnail that won't load shows the placeholder", () => {
+    render(createElement(Tile, { picture: a, selected: false, onPick: () => undefined }));
+    fireEvent.error(document.querySelector(".tile img") as HTMLImageElement);
+    expect(screen.getByText("Preview not available")).toBeTruthy();
   });
 
   test("a 360 camera's own film is a film too", () => {
@@ -90,7 +172,8 @@ describe("a tile", { tags: ["smoke"] }, () => {
       }),
     );
     const tile = screen.getByRole("button", { pressed: false });
-    expect(tile.querySelector(".tile-none")).toBeTruthy();
+    expect(tile.querySelector(".no-preview")).toBeTruthy();
+    expect(screen.getByText("Preview not available")).toBeTruthy();
     expect(tile.style.width).toBe("90px");
     expect(tile.hasAttribute("data-focus")).toBe(false);
   });

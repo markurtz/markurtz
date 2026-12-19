@@ -73,7 +73,8 @@
   outline-offset: -2px;
 }
 
-.table-scroll td[data-column="thumb"] img {
+.table-scroll td[data-column="thumb"] img,
+.table-scroll td[data-column="thumb"] .no-preview {
   display: block;
   width: 40px;
   height: 28px;
@@ -87,4 +88,37 @@
   font: inherit;
   color: var(--color-ink);
   background: var(--color-surface);
+}
+
+/* Tags as chips, each its last part; the whole path shows in a tip. */
+.cell-tags {
+  display: inline-flex;
+  gap: var(--space-1);
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.cell-tag {
+  flex: none;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 6px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.cell-marks {
+  display: inline-flex;
+  min-height: 18px;
+  align-items: center;
+}
+
+/* Up to date is the plain case: said quietly, so the changes stand out down the column. */
+.cell-quiet {
+  color: var(--color-ink-muted);
 }

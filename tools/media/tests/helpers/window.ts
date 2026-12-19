@@ -40,7 +40,7 @@ export const useWindow = (): void => {
 /** A tile by its name. */
 export const tile = (name: string): HTMLElement => {
   const found = [...document.querySelectorAll<HTMLElement>(".tile")].find(
-    (t) => t.querySelector(".name")?.textContent === name,
+    (t) => t.querySelector(".name .truncate")?.textContent === name,
   );
   if (!found) throw new Error(`no tile ${name}`);
   return found;
@@ -64,11 +64,12 @@ export const nothing = (): void => undefined;
 /** The names of the pressed tiles. */
 export const pressed = (): string[] =>
   [...document.querySelectorAll<HTMLElement>(".tile[aria-pressed=true]")].map(
-    (t) => t.querySelector(".name")?.textContent ?? "",
+    (t) => t.querySelector(".name .truncate")?.textContent ?? "",
   );
 
 /** What the count beside the filters says. */
-export const count = (): string | null | undefined => document.querySelector(".count")?.textContent;
+export const count = (): string | null | undefined =>
+  document.querySelector(".quick-filters .count")?.textContent?.replace(/ items?$/, "");
 
 /** How many times the page called a path. */
 export const read = (path: string): number => win.calls.filter((c) => c.path === path).length;

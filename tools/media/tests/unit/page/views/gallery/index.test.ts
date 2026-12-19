@@ -43,12 +43,14 @@ describe("the gallery", { tags: ["smoke"] }, () => {
     const store = await open();
     expect(heading(/No time/)).toBeTruthy();
     expect(tile("IMG_9.jpg").querySelector("img")?.style.backgroundImage).toContain("data:");
-    expect(tile("b.jpg").querySelector(".sync-mark")?.textContent).toBe("Changed");
-    expect(tile("d.jpg").querySelector(".sync-mark")?.textContent).toBe("New");
-    // The status, with why on hover, and a warning's triangle.
-    expect(tile("b.jpg").querySelector(".badge")?.getAttribute("title")).toBe("re-edited");
-    expect(tile("e.jpg").querySelector(".tile-warning")?.getAttribute("title")).toBe(
-      "An export with no original",
+    // Each tile's Sync badge, but for one up to date; how many things it misses; all in words.
+    expect(tile("b.jpg").querySelector(".sync-badge")?.textContent).toBe("Edited");
+    expect(tile("d.jpg").querySelector(".sync-badge")?.textContent).toBe("New");
+    expect(tile("a.jpg").querySelector(".sync-badge")).toBeNull();
+    expect(tile("IMG_9.jpg").querySelector(".cloud-mark")).toBeTruthy();
+    expect(tile("e.jpg").querySelector(".mark-count")?.textContent).toBe("4");
+    expect(tile("e.jpg").querySelector(".vh")?.textContent).toBe(
+      "New · Missing: alt text, place, time zone · Missing its pair",
     );
     // A day's heading picks its day; with Shift, another day as well.
     fireEvent.click(within(heading(/Dec 28/)).getByRole("button"));
@@ -70,9 +72,9 @@ describe("the gallery", { tags: ["smoke"] }, () => {
         targets: [{ ref: { files: ["/pics/trip/b.jpg"] }, was: {} }],
       });
     });
-    expect(tile("a.jpg").hasAttribute("data-changed")).toBe(true);
-    expect(tile("b.jpg").hasAttribute("data-suggestion")).toBe(true);
-    expect(tile("c.jpg").hasAttribute("data-changed")).toBe(false);
+    expect(tile("a.jpg").querySelector(".mark-edit")).toBeTruthy();
+    expect(tile("b.jpg").querySelector(".mark-spark")).toBeTruthy();
+    expect(tile("c.jpg").querySelector(".mark-edit")).toBeNull();
   });
 
   test("groups by scene, or not at all; a day names its first scene and how many more", async () => {
@@ -88,6 +90,13 @@ describe("the gallery", { tags: ["smoke"] }, () => {
       screen.queryAllByRole("heading", { level: 2 }).filter((h) => h.closest(".gallery")),
     ).toEqual([]);
     expect(document.querySelectorAll(".gallery .tile")).toHaveLength(7);
+    // By folder: each folder by its last name, its whole path on hover; site-only pictures apart.
+    act(() => store.setGrouping("folder"));
+    expect(heading(/^trip/)).toBeTruthy();
+    expect(within(heading(/^trip/)).getByRole("button").title).toBe(
+      "/pics/trip: select the 6 pictures",
+    );
+    expect(within(heading(/^Site only/)).getByRole("button").title).toBe("Select the 1 picture");
   });
 
   test("the heading of the group at the top stays in sight, and picks its group", async () => {
@@ -143,7 +152,9 @@ describe("the gallery's width", { tags: ["sanity"] }, () => {
       expect(tile("a.jpg")).toBeTruthy();
     });
     // Back from Single on a picture: no scroll until the width is known, then one to it.
-    const last = [...document.querySelectorAll(".gallery .tile .name")].at(-1)?.textContent;
+    const last = [...document.querySelectorAll(".gallery .tile .name .truncate")].at(
+      -1,
+    )?.textContent;
     act(() => store.pick(`/pics/trip/${last}`));
     view(2);
     await waitFor(() => expect(document.querySelector(".gallery")).toBeNull());
@@ -199,7 +210,7 @@ describe("the gallery's keys", { tags: ["sanity"] }, () => {
 
   test("keys wait while typing, and when the keyboard is on no tile shown", async () => {
     const store = await open();
-    const search = screen.getByRole("searchbox", { name: "Search" });
+    const search = screen.getByRole("searchbox", { name: "Search names, words, tags and places" });
     search.focus();
     fireEvent.keyDown(search, { key: "ArrowRight" });
     expect(pressed()).toEqual([]);
