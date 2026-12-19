@@ -50,6 +50,8 @@ export const gearUses: readonly GearUse[] = [
         s.photos.flatMap((k) => PHOTOS.get(k) ?? []),
       ),
       s.editor,
+      // A photo edited in other software than the album's editor links there too.
+      ...s.photos.flatMap((k) => PHOTOS.get(k)?.software ?? []),
     ]),
   })),
 ].filter((u) => u.gear.length > 0);
