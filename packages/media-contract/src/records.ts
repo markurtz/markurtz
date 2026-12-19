@@ -341,9 +341,9 @@ export const shownFiles = (r: MediaRecord): RecordFile[] => {
   );
 };
 
-/** A capture time as milliseconds, reading a time with no offset as UTC. */
-const instantOf = (taken: string | undefined): number =>
-  taken ? Date.parse(/[+-]\d{2}:\d{2}$/.test(taken) ? taken : `${taken}Z`) : 0;
+/** A capture time as milliseconds, reading a time with no offset as UTC; 0 for none. */
+export const instantOf = (taken: string | undefined): number =>
+  taken ? Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(taken) ? taken : `${taken}Z`) : 0;
 
 /** The file an item's card shows: its cover, else its first shown picture. */
 export const coverFile = (r: MediaRecord): RecordFile | undefined => {

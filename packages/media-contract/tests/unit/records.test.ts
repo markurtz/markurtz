@@ -7,6 +7,7 @@ import { PREVIEW_MAX_BYTES } from "../../src/files";
 import {
   coverFile,
   fileKey,
+  instantOf,
   itemPath,
   parseItemPath,
   preview,
@@ -86,6 +87,14 @@ describe("page paths and addresses", { tags: ["smoke"] }, () => {
 });
 
 describe("the record's schema", { tags: ["sanity"] }, () => {
+  test("a capture time as an instant: its own offset, else UTC", () => {
+    expect(instantOf("2024-12-24T10:00:00-03:00")).toBe(Date.UTC(2024, 11, 24, 13));
+    expect(instantOf("2024-12-24T10:00:00-0300")).toBe(Date.UTC(2024, 11, 24, 13));
+    expect(instantOf("2024-12-24T10:00:00Z")).toBe(Date.UTC(2024, 11, 24, 10));
+    expect(instantOf("2024-12-24T10:00:00")).toBe(Date.UTC(2024, 11, 24, 10));
+    expect(instantOf(undefined)).toBe(0);
+  });
+
   test("a preview is a small WebP data URI, as the site checks it too", () => {
     expect(preview.safeParse("data:image/webp;base64,UklGRg==").success).toBe(true);
     expect(preview.safeParse("data:image/png;base64,iVBORw==").success).toBe(false);
