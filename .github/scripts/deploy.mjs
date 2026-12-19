@@ -140,6 +140,7 @@ const WAIT_MS = 5_000;
 const tryPage = async (url, init, ok, { get = fetch, wait = WAIT_MS } = {}) => {
   let status = 0;
   for (let i = 0; i < TRIES; i++) {
+    // oxlint-disable-next-line no-await-in-loop -- a wait between tries, one at a time
     if (i) await new Promise((done) => setTimeout(done, wait));
     // oxlint-disable-next-line no-await-in-loop -- one try at a time, until one answers
     status = await get(url, init).then(

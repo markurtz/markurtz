@@ -44,13 +44,13 @@ export const JOBS = {
 };
 
 /** The levels whose end-to-end tests reach live hosts. */
-const LIVE_LEVELS = ["nightly", "weekly"];
+const LIVE_LEVELS = new Set(["nightly", "weekly"]);
 
 /** For each stage job, the blocks that skip it, and at which levels. */
 export const SKIPS = {
   build: { infra: () => true },
   e2e: {
-    infra: (/** @type {string} */ level) => !LIVE_LEVELS.includes(level),
+    infra: (/** @type {string} */ level) => !LIVE_LEVELS.has(level),
   },
 };
 

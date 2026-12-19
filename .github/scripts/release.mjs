@@ -42,7 +42,13 @@ const CHANGELOG = "CHANGELOG.md";
 const PACKAGE = "package.json";
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 /** Commit types that make a release on their own, and the CHANGELOG heading for each. */
-const SECTIONS = { feat: "Added", fix: "Fixed", perf: "Changed", refactor: "Changed", revert: "Changed" };
+const SECTIONS = {
+  feat: "Added",
+  fix: "Fixed",
+  perf: "Changed",
+  refactor: "Changed",
+  revert: "Changed",
+};
 
 /** Where held facts can be: the words and the code that writes words. */
 const HELD_ROOTS = ["apps/web/src"];
@@ -61,9 +67,15 @@ const BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
  * Git's identity for every command, not just commits: with none set, git guesses one from the
  * host name for each ref it moves, and that lookup stalls behind the runner's firewall.
  */
-const IDENT = { GIT_AUTHOR_NAME: BOT_NAME, GIT_AUTHOR_EMAIL: BOT_EMAIL, GIT_COMMITTER_NAME: BOT_NAME, GIT_COMMITTER_EMAIL: BOT_EMAIL };
+const IDENT = {
+  GIT_AUTHOR_NAME: BOT_NAME,
+  GIT_AUTHOR_EMAIL: BOT_EMAIL,
+  GIT_COMMITTER_NAME: BOT_NAME,
+  GIT_COMMITTER_EMAIL: BOT_EMAIL,
+};
 
-const git = (...args) => execFileSync("git", args, { encoding: "utf8", env: { ...process.env, ...IDENT } }).trim();
+const git = (...args) =>
+  execFileSync("git", args, { encoding: "utf8", env: { ...process.env, ...IDENT } }).trim();
 const repoUrl = () => `https://github.com/${process.env.GITHUB_REPOSITORY || "markurtz/markurtz"}`;
 
 /** The newest v* tag reachable from HEAD, or "" before the first release. */
@@ -124,7 +136,11 @@ export const splitChangelog = (text) => {
   const bodyStart = text.indexOf("\n", start) + 1;
   const rest = text.slice(bodyStart);
   const end = rest.search(/^(## \[|\[[^\]]+\]: )/m);
-  return { head: text.slice(0, start), body: rest.slice(0, end < 0 ? rest.length : end), tail: end < 0 ? "" : rest.slice(end) };
+  return {
+    head: text.slice(0, start),
+    body: rest.slice(0, end < 0 ? rest.length : end),
+    tail: end < 0 ? "" : rest.slice(end),
+  };
 };
 
 /**
@@ -134,7 +150,10 @@ export const splitChangelog = (text) => {
 export const heldFacts = () =>
   git("ls-files", "-z", "--", ...HELD_ROOTS)
     .split("\0")
-    .filter((file) => file && !file.split("/").some((part) => part.startsWith("_") || part === "README.md"))
+    .filter(
+      (file) =>
+        file && !file.split("/").some((part) => part.startsWith("_") || part === "README.md"),
+    )
     .flatMap((file) => {
       let text;
       try {
@@ -143,11 +162,13 @@ export const heldFacts = () =>
         return [];
       }
       if (text.includes("\0") || text.includes(`${HELD_IGNORE}-file`)) return [];
-      return text.split("\n").flatMap((line, i) =>
-        line.includes(HELD_IGNORE)
-          ? []
-          : [...line.matchAll(HELD)].map((m) => `${file}:${i + 1}: ${m[0].trim()}`),
-      );
+      return text
+        .split("\n")
+        .flatMap((line, i) =>
+          line.includes(HELD_IGNORE)
+            ? []
+            : [...line.matchAll(HELD)].map((m) => `${file}:${i + 1}: ${m[0].trim()}`),
+        );
     });
 
 /** Fails with every held fact's file and line while any remains. */
@@ -168,7 +189,9 @@ export const prepare = (version) => {
   if (!notes) {
     const groups = {};
     for (const c of commits(tag).filter((x) => x.type in SECTIONS || x.breaking))
-      (groups[SECTIONS[c.type] ?? "Changed"] ??= []).push(`- ${c.breaking ? "**Breaking:** " : ""}${c.subject}`);
+      (groups[SECTIONS[c.type] ?? "Changed"] ??= []).push(
+        `- ${c.breaking ? "**Breaking:** " : ""}${c.subject}`,
+      );
     notes = ["Added", "Changed", "Fixed"]
       .filter((h) => groups[h])
       .map((h) => `### ${h}\n\n${groups[h].join("\n")}`)
@@ -181,7 +204,10 @@ export const prepare = (version) => {
       /^(\[Unreleased\]: .*)$/m,
       `$1\n[${version}]: ${tag ? `${repoUrl()}/compare/${tag}...v${version}` : `${repoUrl()}/releases/tag/v${version}`}`,
     );
-  writeFileSync(CHANGELOG, `${head}## [Unreleased]\n\n## [${version}] - ${date}\n\n${notes}\n\n${links}`);
+  writeFileSync(
+    CHANGELOG,
+    `${head}## [Unreleased]\n\n## [${version}] - ${date}\n\n${notes}\n\n${links}`,
+  );
   const pkg = JSON.parse(readFileSync(PACKAGE, "utf8"));
   pkg.version = version;
   writeFileSync(PACKAGE, `${JSON.stringify(pkg, null, 2)}\n`);
@@ -192,7 +218,10 @@ export const section = (text, version) => {
   if (start < 0) throw new Error(`${CHANGELOG} has no ## [${version}] section`);
   const rest = text.slice(text.indexOf("\n", start) + 1);
   const end = rest.search(/^(## \[|\[[^\]]+\]: )/m);
-  return { header: text.slice(start, text.indexOf("\n", start)), body: rest.slice(0, end < 0 ? rest.length : end).trim() };
+  return {
+    header: text.slice(start, text.indexOf("\n", start)),
+    body: rest.slice(0, end < 0 ? rest.length : end).trim(),
+  };
 };
 
 export const notes = (version) => section(readFileSync(CHANGELOG, "utf8"), version).body;
@@ -251,7 +280,10 @@ const auth = () => ({
 
 /** Force-pushes HEAD to a branch on origin. */
 const pushBranch = (branch) =>
-  shell("git", ["push", "--force", "origin", `HEAD:refs/heads/${branch}`], { writes: true, env: auth() });
+  shell("git", ["push", "--force", "origin", `HEAD:refs/heads/${branch}`], {
+    writes: true,
+    env: auth(),
+  });
 
 /** Adds a line to the job's summary, when there is one. */
 const summary = (line) => {
@@ -261,8 +293,20 @@ const summary = (line) => {
 /** The open pull request from `head` into `base`: { number, body }, or {} when there is none. */
 const openPull = (head, base) =>
   JSON.parse(
-    shell("gh", ["pr", "list", "--head", head, "--base", base, "--state", "open", "--json", "number,body", "--jq", "first // {}"]) ||
-      "{}",
+    shell("gh", [
+      "pr",
+      "list",
+      "--head",
+      head,
+      "--base",
+      base,
+      "--state",
+      "open",
+      "--json",
+      "number,body",
+      "--jq",
+      "first // {}",
+    ]) || "{}",
   );
 
 /**
@@ -274,16 +318,31 @@ const upsertPull = ({ number, head, base, title, body }) => {
     shell("gh", ["pr", "edit", String(number), "--title", title, "--body", body], { writes: true });
     return String(number);
   }
-  shell("gh", ["pr", "create", "--head", head, "--base", base, "--title", title, "--body", body], { writes: true });
-  return dryRun() ? "new" : shell("gh", ["pr", "view", head, "--json", "number", "--jq", ".number"]);
+  shell("gh", ["pr", "create", "--head", head, "--base", base, "--title", title, "--body", body], {
+    writes: true,
+  });
+  return dryRun()
+    ? "new"
+    : shell("gh", ["pr", "view", head, "--json", "number", "--jq", ".number"]);
 };
 
 /** Starts every required check on a branch, for the pull request given. */
 const startChecks = (branch, number) => {
   for (const workflow of REQUIRED)
-    shell("gh", ["workflow", "run", workflow, "--ref", branch, ...(workflow === "pr-hygiene.yml" ? ["-f", `pr=${number}`] : [])], {
-      writes: true,
-    });
+    shell(
+      "gh",
+      [
+        "workflow",
+        "run",
+        workflow,
+        "--ref",
+        branch,
+        ...(workflow === "pr-hygiene.yml" ? ["-f", `pr=${number}`] : []),
+      ],
+      {
+        writes: true,
+      },
+    );
 };
 
 /**
@@ -297,7 +356,9 @@ export const mayRelease = (actor, codeowners = readFileSync(".github/CODEOWNERS"
       .map((line) => line.replace(/#.*/, "").trim().split(/\s+/))
       .findLast(([path]) => path === "/CHANGELOG.md" || path === "CHANGELOG.md")
       ?.slice(1) ?? [];
-  return Boolean(actor) && owners.some((owner) => owner.toLowerCase() === `@${actor}`.toLowerCase());
+  return (
+    Boolean(actor) && owners.some((owner) => owner.toLowerCase() === `@${actor}`.toLowerCase())
+  );
 };
 
 /** The forced version kept in a release PR's body, or "". */
@@ -314,10 +375,18 @@ export const openRelease = (base, forced = "") => {
   const head = `release-pr/${base}`;
   const open = openPull(head, base);
   const keep = forced || forcedVersion(open.body);
-  const version = next([...(keep ? ["--version", keep] : []), ...(base.startsWith("release/") ? ["--patch-only"] : [])]);
+  const version = next([
+    ...(keep ? ["--version", keep] : []),
+    ...(base.startsWith("release/") ? ["--patch-only"] : []),
+  ]);
   if (!version) {
     console.log("Nothing to release since the last tag.");
-    if (open.number) shell("gh", ["pr", "close", String(open.number), "--delete-branch", "--comment", "Nothing to release."], { writes: true });
+    if (open.number)
+      shell(
+        "gh",
+        ["pr", "close", String(open.number), "--delete-branch", "--comment", "Nothing to release."],
+        { writes: true },
+      );
     return "";
   }
   git("switch", "-qC", head);
@@ -346,7 +415,9 @@ export const openRelease = (base, forced = "") => {
 export const publish = (version, sha) => {
   if (!SEMVER.test(version ?? "") || !sha) throw new Error("publish needs a version and a commit");
   const tag = `v${version}`;
-  const at = shell("git", ["ls-remote", "origin", `refs/tags/${tag}`], { env: auth() }).split(/\s/)[0];
+  const at = shell("git", ["ls-remote", "origin", `refs/tags/${tag}`], { env: auth() }).split(
+    /\s/,
+  )[0];
   if (at && at !== sha) throw new Error(`${tag} already tags ${at}, not ${sha}`);
   if (at) console.log(`${tag} already tags ${sha}.`);
   else shell("git", ["push", "origin", `${sha}:refs/tags/${tag}`], { writes: true, env: auth() });
@@ -363,9 +434,23 @@ export const publish = (version, sha) => {
   else {
     const file = join(process.env.RUNNER_TEMP || tmpdir(), `notes-${tag}.md`);
     writeFileSync(file, `${text}\n`);
-    shell("gh", ["release", "create", tag, "--verify-tag", "--title", tag, "--notes-file", file, ...(version.includes("-") ? ["--prerelease"] : [])], {
-      writes: true,
-    });
+    shell(
+      "gh",
+      [
+        "release",
+        "create",
+        tag,
+        "--verify-tag",
+        "--title",
+        tag,
+        "--notes-file",
+        file,
+        ...(version.includes("-") ? ["--prerelease"] : []),
+      ],
+      {
+        writes: true,
+      },
+    );
   }
   summary(`- released ${tag}`);
 };
@@ -407,11 +492,12 @@ export const main = ([command, ...args]) => {
   else if (command === "sync-back") syncBack(args[0], args[1]);
   else if (command === "may-release") {
     if (!mayRelease(args[0])) {
-      console.error(`${args[0]} does not own CHANGELOG.md in .github/CODEOWNERS, so may not cut or force a release`);
+      console.error(
+        `${args[0]} does not own CHANGELOG.md in .github/CODEOWNERS, so may not cut or force a release`,
+      );
       process.exitCode = 1;
     }
-  }
-  else if (command === "held") {
+  } else if (command === "held") {
     try {
       held();
       console.log("No held facts remain.");
@@ -420,7 +506,9 @@ export const main = ([command, ...args]) => {
       process.exitCode = 1;
     }
   } else {
-    console.error("usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held | open-release <base> [version] | publish <version> <sha> | sync-back <version> <ref> | may-release <actor>");
+    console.error(
+      "usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held | open-release <base> [version] | publish <version> <sha> | sync-back <version> <ref> | may-release <actor>",
+    );
     process.exitCode = 2;
   }
 };

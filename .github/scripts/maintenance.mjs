@@ -41,7 +41,12 @@ export const openPolicyReview = async ({ github, context }, { now = Date.now() }
   const { owner, repo } = context.repo;
   const today = new Date(now).toISOString().slice(0, 10);
   const title = titleFor(today.slice(0, 4));
-  const issues = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "all", per_page: 100 });
+  const issues = await github.paginate(github.rest.issues.listForRepo, {
+    owner,
+    repo,
+    state: "all",
+    per_page: 100,
+  });
   if (issues.some((issue) => issue.title === title && !issue.pull_request)) {
     addSummary([`- Policy review issue already open for \`${today.slice(0, 4)}\``]);
     return false;

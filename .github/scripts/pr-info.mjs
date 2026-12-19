@@ -60,11 +60,21 @@ export const factsOf = (pr, artifacts, { repo, headRepo }) => ({
  */
 export const lookUp = async ({ github, context, core }, { runId, headSha, headRepo }) => {
   const { owner, repo } = context.repo;
-  const pulls = await github.paginate(github.rest.pulls.list, { owner, repo, state: "open", per_page: 100 });
+  const pulls = await github.paginate(github.rest.pulls.list, {
+    owner,
+    repo,
+    state: "open",
+    per_page: 100,
+  });
   const pr = matchPr(pulls, headSha, headRepo);
   let outputs = { ...NO_PR };
   if (pr) {
-    const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, { owner, repo, run_id: runId, per_page: 100 });
+    const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+      owner,
+      repo,
+      run_id: runId,
+      per_page: 100,
+    });
     outputs = factsOf(pr, artifacts, { repo: `${owner}/${repo}`, headRepo });
   } else {
     core.notice(`No open PR has head ${headSha}; it was closed or has moved on`);
