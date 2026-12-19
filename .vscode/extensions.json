@@ -10,6 +10,7 @@
     "mkhl.shfmt",
     "tekumara.typos-vscode",
     "github.vscode-github-actions",
-    "astro-build.astro-vscode"
+    "astro-build.astro-vscode",
+    "opentofu.vscode-opentofu"
   ]
 }
