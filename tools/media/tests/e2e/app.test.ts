@@ -8,8 +8,8 @@
 // time; then tags through the dock. On the map it fills a place from the same camera's neighbor,
 // into Changes only, and the timeline gives the camera its column. It opens an album from the
 // drop-down and looks at its Sync, which sends nothing. It stays on this machine: local
-// folders only, and the map's tiles are refused. Run by hand with the e2e project
-// (`mise run test --block media --e2e`, MEDIA_E2E=1).
+// folders only, and the map's tiles are refused. It runs with the e2e project, in CI too
+// (`mise run test --block media --e2e`).
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:net";
@@ -80,7 +80,7 @@ const start = (env: NodeJS.ProcessEnv, port: number): Promise<[ChildProcess, str
     app.once("exit", (code) => fail(new Error(`media stopped (${code}): ${said}`)));
   });
 
-describe("the media app", { tags: ["regression"] }, () => {
+describe("the media app", { tags: ["sanity"] }, () => {
   let app: ChildProcess | undefined;
   let browser: Browser | undefined;
   let url = "";
