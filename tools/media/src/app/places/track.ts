@@ -60,9 +60,12 @@ interface Seen {
   readonly mtimeMs: number;
 }
 
-/** A cached track on disk: points as [ms, lat, lon] and zones as [from, to, minutes]. */
+/**
+ * A cached track on disk: points as [ms, lat, lon] (and a Timeline visit's start, for its ends)
+ * and zones as [from, to, minutes].
+ */
 interface Kept extends Seen {
-  readonly points: readonly (readonly [number, number, number])[];
+  readonly points: readonly (readonly [number, number, number, number?])[];
   readonly zones: readonly (readonly [number, number, number])[];
 }
 
@@ -85,13 +88,19 @@ const seenOf = (file: string): Seen => {
 /** A track as the cache keeps it. */
 const keptOf = (track: Track, seen: Seen): Kept => ({
   ...seen,
-  points: track.points.map((p) => [p.at, p.lat, p.lon] as const),
+  points: track.points.map((p) =>
+    p.stay === undefined
+      ? ([p.at, p.lat, p.lon] as const)
+      : ([p.at, p.lat, p.lon, p.stay] as const),
+  ),
   zones: track.zones.map((z) => [z.from, z.to, z.minutes] as const),
 });
 
 /** A kept track as a track. */
 const trackOf = (kept: Kept): Track => ({
-  points: kept.points.map(([at, lat, lon]) => ({ at, lat, lon })),
+  points: kept.points.map(([at, lat, lon, stay]) =>
+    stay === undefined ? { at, lat, lon } : { at, lat, lon, stay },
+  ),
   zones: kept.zones.map(([from, to, minutes]) => ({ from, to, minutes })),
 });
 
@@ -109,7 +118,11 @@ export class Tracks {
 
   /** Where a file's cached track is kept. */
   private keptFile(file: string): string {
-    return join(this.dir, `${createHash("sha256").update(file).digest("hex").slice(0, 32)}.json`);
+    // The name's version moves with the kept form, so an older copy is read afresh.
+    return join(
+      this.dir,
+      `${createHash("sha256").update(`2\0${file}`).digest("hex").slice(0, 32)}.json`,
+    );
   }
 
   /** Whether a file is read and unchanged, so asking for it costs nothing. */

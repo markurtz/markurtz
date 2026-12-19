@@ -22,6 +22,8 @@ export interface Point {
 /** A point of a GPS track and when it was there, in ms. */
 export interface TrackPoint extends Point {
   readonly at: number;
+  /** For a Timeline visit's start and end: the visit, by its start, so they span it. */
+  readonly stay?: number;
 }
 
 /** The longest gap a track may have around a time and still place it: exiftool's default. */
@@ -77,12 +79,13 @@ export const firstFrom = (list: readonly { readonly at: number }[], at: number):
   return lo;
 };
 
-/** How near two points are to be one place: a Timeline visit's start and end, say. */
+/** How near a Timeline visit's start and end are to be one place. */
 export const SAME_PLACE_METERS = 100;
 
 /**
  * Where a track was at a time: between two points no more than TRACK_GAP_MS apart, or any time
- * between two at one place (a stay, as a Timeline visit keeps it: its start and its end).
+ * of a Timeline visit (its start and end, at one place). A gap in a logger's track, however
+ * near its ends are, places nothing.
  */
 export const trackAt = (track: readonly TrackPoint[], at: number): Point | undefined => {
   const firstPoint = track[0];
@@ -93,7 +96,8 @@ export const trackAt = (track: readonly TrackPoint[], at: number): Point | undef
   const i = firstFrom(track, at);
   const b = track[i] as TrackPoint;
   const a = track[i - 1] as TrackPoint;
-  if (b.at - a.at > TRACK_GAP_MS && meters(a, b) > SAME_PLACE_METERS) return undefined;
+  const stay = a.stay !== undefined && a.stay === b.stay && meters(a, b) <= SAME_PLACE_METERS;
+  if (b.at - a.at > TRACK_GAP_MS && !stay) return undefined;
   const f = b.at === a.at ? 0 : (at - a.at) / (b.at - a.at);
   return { lat: round6(a.lat + (b.lat - a.lat) * f), lon: round6(a.lon + (b.lon - a.lon) * f) };
 };

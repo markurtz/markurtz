@@ -96,9 +96,12 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
         { lat: -54.8, lon: -68.3, taken: "2024-12-24 10:00:00" },
         { lat: 48.85, lon: 2.35, taken: "2024-07-01T10:00:00" },
         { lat: 0, lon: -160, taken: "2024-07-01 10:00:00" },
+        // A zone known reads the place's at that moment; one in another form is left out.
+        { lat: 48.85, lon: 2.35, taken: "2024-07-01 10:00:00", zone: "+02:00" },
+        { lat: 48.85, lon: 2.35, taken: "2024-07-01 10:00:00", zone: "UTC+2" },
       ],
     });
-    expect(json["zones"]).toEqual(["-03:00", "+02:00", null]);
+    expect(json["zones"]).toEqual(["-03:00", "+02:00", null, "+02:00", "+02:00"]);
     expect((await ask("/places/zones", { points: [] })).status).toBe(400);
   });
 

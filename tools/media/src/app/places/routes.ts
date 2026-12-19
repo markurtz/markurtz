@@ -23,6 +23,9 @@ import { fill } from "./fill.ts";
 import { type History, historyOf } from "./history.ts";
 import { Tracks } from "./track.ts";
 
+/** A UTC offset as a picture's zone holds it. */
+const ZONE = /^(Z|[+-]\d{2}:\d{2})$/;
+
 /** A country as the site keeps its outline: its name and its polygons' outer rings. */
 interface Outline {
   readonly n: string;
@@ -91,11 +94,9 @@ export const placesApiOf = (ctx: AppContext) => {
                 lon: z.number().min(-180).max(180),
                 taken: local,
                 // The zone the picture has now: with it the moment is known, and the place's
-                // zone is read at that moment, not at a wall time a fall-back may repeat.
-                zone: z
-                  .string()
-                  .regex(/^(Z|[+-]\d{2}:\d{2})$/)
-                  .optional(),
+                // zone is read at that moment, not at a wall time a fall-back may repeat. One the
+                // picture holds in another form is read as no zone, for that point alone.
+                zone: z.string().optional(),
               }),
             )
             .min(1),
@@ -107,7 +108,8 @@ export const placesApiOf = (ctx: AppContext) => {
             const name = (await places.nearest(p))?.timeZone;
             if (!name) return null;
             const wall = p.taken.replace("T", " ");
-            return (p.zone ? offsetAt(name, instant(wall, p.zone)) : offsetIn(name, wall)) ?? null;
+            const zone = p.zone !== undefined && ZONE.test(p.zone) ? p.zone : undefined;
+            return (zone ? offsetAt(name, instant(wall, zone)) : offsetIn(name, wall)) ?? null;
           }),
         );
         return c.json({ zones });
