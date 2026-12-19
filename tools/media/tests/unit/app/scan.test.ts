@@ -96,6 +96,9 @@ afterAll(async () => {
 /** A standing with the album. */
 const standing = (status: Standing["status"]): Standing => ({ to: ANT, status });
 
+/** Every folder goes to the one album. */
+const toAnt: Routes = () => [{ item: ANT, skip: [] }];
+
 describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("with an item: online, local and out of sync", async () => {
     const root = join(scratch(), "2024-12 Antarctica");
@@ -377,8 +380,7 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(root, "a.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
     writeFileSync(join(root, "VID_1.insv"), "360 film");
     writeFileSync(join(root, "LRV_1.lrv"), "preview");
-    const routes: Routes = () => [{ item: ANT, skip: [] }];
-    const view = await scanFolder(scanner(), root, [root], {}, routes);
+    const view = await scanFolder(scanner(), root, [root], {}, toAnt);
     expect(view.stacks.map((s) => s.files.map((f) => [f.name, f.kind]))).toEqual([
       [["a.jpg", "image"]],
       [["VID_1.insv", "source"]],
@@ -396,8 +398,7 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(root, "PIC_2.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
     writeFileSync(join(root, "PIC_2.insp"), "360 photo");
     writeFileSync(join(root, "GS010.360"), "GoPro Max film");
-    const routes: Routes = () => [{ item: ANT, skip: [] }];
-    const view = await scanFolder(scanner(), root, [root], {}, routes);
+    const view = await scanFolder(scanner(), root, [root], {}, toAnt);
     expect(view.stacks.map((s) => s.files.map((f) => [f.name, f.kind]))).toEqual([
       [
         ["PIC_2.jpg", "image"],

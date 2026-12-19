@@ -31,9 +31,6 @@ import { getCookie, setCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import { validator } from "hono/validator";
 import { z } from "zod";
-import { galleriesIn } from "../catalog/links.ts";
-import { listItems } from "../catalog/list.ts";
-import { clientFromEnv } from "../shared/client.ts";
 import { kindOf } from "../meta/files.ts";
 import { InputError } from "../shared/job.ts";
 import { editApiOf } from "./edits.ts";
@@ -219,15 +216,6 @@ const apiOf = (ctx: AppContext) =>
       return c.json({ dev: ctx.mode.dev });
     })
     .post("/pick-folders", async (c) => c.json({ paths: await (ctx.pickFolders ?? pickFolders)() }))
-    .get("/items", async (c) => {
-      let galleries: string[] = [];
-      try {
-        galleries = await galleriesIn(clientFromEnv(ctx.mode.dev));
-      } catch {
-        // No client bucket here (such as in CI): the items have no galleries.
-      }
-      return c.json({ items: listItems(), galleries });
-    })
     .get(
       "/thumb",
       checked(

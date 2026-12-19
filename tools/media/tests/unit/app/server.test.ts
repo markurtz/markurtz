@@ -154,18 +154,6 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(((await bad.json()) as { error: string }).error).toContain("dev");
   });
 
-  test("lists the items and the galleries", async () => {
-    const items = (await (await ask("/api/items")).json()) as {
-      items: unknown[];
-      galleries: string[];
-    };
-    expect(items.galleries).toEqual([]);
-    vi.stubEnv("CI", "true");
-    expect(((await (await ask("/api/items")).json()) as { galleries: string[] }).galleries).toEqual(
-      [],
-    );
-  });
-
   test("serves thumbnails of files in its folders only", async () => {
     const a = await photo(join(lib, "trip"), "a.jpg", {
       "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00",

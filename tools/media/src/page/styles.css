@@ -342,68 +342,6 @@ select:focus-visible {
   accent-color: var(--color-mark);
 }
 
-/* Left pane. */
-.side {
-  grid-area: side;
-  overflow: auto;
-  padding: 0 var(--space-3) var(--space-4);
-  border-right: 1px solid var(--color-line);
-}
-
-.side li > button,
-.paths li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-  min-height: 30px;
-  padding: 0 var(--space-2);
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background: none;
-  border: 0;
-  border-radius: var(--radius-sm);
-}
-
-.side li > button {
-  cursor: pointer;
-}
-
-.side li > button:hover {
-  background: var(--color-surface-hover);
-}
-
-.side li > button[aria-current="true"] {
-  background: var(--color-selected);
-  color: var(--color-on-selected);
-}
-
-.side li small {
-  font: 500 0.72rem/1 var(--font-mono);
-}
-
-.side summary {
-  margin-block: var(--space-3) var(--space-2);
-  color: var(--color-link);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.paths button {
-  padding: 0 var(--space-1);
-  background: none;
-  border: 0;
-  color: var(--color-ink-muted);
-  cursor: pointer;
-}
-
-.side form input {
-  width: 100%;
-  margin-block: var(--space-1);
-}
-
 .problems li {
   padding-block: var(--space-1);
   color: var(--color-warning);
@@ -415,12 +353,6 @@ select:focus-visible {
   grid-area: middle;
   min-width: 0;
   min-height: 0;
-}
-
-.scroller {
-  height: 100%;
-  overflow: auto;
-  padding: 0 var(--space-4);
 }
 
 .row {
@@ -494,44 +426,6 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-.list .tile {
-  flex-direction: row;
-  gap: var(--space-3);
-  align-items: center;
-  width: 100%;
-  height: 52px;
-}
-
-.list .tile img {
-  flex: 0 0 64px;
-  height: 100%;
-}
-
-.list .tile {
-  border-radius: var(--radius-sm);
-}
-
-.stacked,
-.alone {
-  position: absolute;
-  top: var(--space-2);
-  padding: 2px 6px;
-  border-radius: var(--radius-full);
-  font: 600 0.7rem/1 var(--font-mono);
-}
-
-.stacked {
-  left: var(--space-2);
-  background: var(--color-band);
-  color: var(--color-on-band);
-}
-
-.alone {
-  left: calc(var(--space-2) + 2rem);
-  background: var(--color-warning);
-  color: var(--palette-navy-950);
-}
-
 /* A status: a round chip, in its group's color. */
 .badge {
   display: inline-flex;
@@ -543,17 +437,6 @@ select:focus-visible {
   background: var(--color-surface);
   font: 500 0.72rem/1 var(--font-display);
   white-space: nowrap;
-}
-
-.tile .badge {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-}
-
-.list .tile .badge {
-  position: static;
-  margin-inline-start: auto;
 }
 
 .badge.out {
@@ -570,14 +453,6 @@ select:focus-visible {
   border-color: transparent;
   background: color-mix(in srgb, var(--color-mark) 18%, var(--color-surface));
   color: var(--color-link);
-}
-
-/* Right pane: the picture's card, then a panel per kind of fact, each with Edit. */
-.inspector {
-  overflow: auto;
-  padding: var(--space-4);
-  background: var(--color-surface-sunken);
-  border-left: 1px solid var(--color-line);
 }
 
 .card {
@@ -651,31 +526,6 @@ select:focus-visible {
   display: flex;
   gap: var(--space-2);
   align-items: baseline;
-}
-
-.inspector dl {
-  margin: 0;
-}
-
-.inspector dl div {
-  display: grid;
-  grid-template-columns: 5.5rem 1fr;
-  gap: var(--space-2);
-  padding-block: 5px;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-line) 50%, transparent);
-}
-
-.inspector dl div:last-child {
-  border-bottom: 0;
-}
-
-.inspector dt {
-  color: var(--color-ink-muted);
-}
-
-.inspector dd {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .inspector dd small,
@@ -819,13 +669,6 @@ legend {
   cursor: pointer;
 }
 
-/* The map: pins in the mark's teal; a guess dashed. */
-.map-view {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  height: 100%;
-}
-
 .map {
   min-height: 0;
 }
@@ -837,84 +680,7 @@ legend {
   font: 500 0.78rem/1.4 var(--font-mono);
 }
 
-.pin {
-  width: 16px;
-  height: 16px;
-  background: var(--color-mark);
-  border: 2px solid var(--color-surface);
-  border-radius: var(--radius-full);
-  cursor: grab;
-}
-
-.pin.guess {
-  background: none;
-  border: 2px dashed var(--color-mark);
-  cursor: help;
-}
-
-/* The timeline: a lane per camera, a dot per picture along the folder's time. */
-.lanes {
-  height: 100%;
-  padding: var(--space-4);
-  overflow: auto;
-}
-
-.lane {
-  display: grid;
-  grid-template-columns: 12rem 1fr;
-  align-items: center;
-  min-height: 48px;
-  border-bottom: 1px solid var(--color-line);
-}
-
-.lane h3 {
-  margin: 0;
-  font: 500 0.78rem/1.2 var(--font-mono);
-}
-
-.grip {
-  padding: var(--space-1) var(--space-2);
-  background: none;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  cursor: ew-resize;
-  touch-action: none;
-}
-
-.grip:hover {
-  border-color: var(--color-line-strong);
-}
-
-.lane ol {
-  position: relative;
-  height: 24px;
-  margin: 0 var(--space-3);
-  padding: 0;
-  list-style: none;
-}
-
-.lane li {
-  position: absolute;
-  top: 4px;
-  translate: -50% 0;
-}
-
-.dot {
-  display: block;
-  width: 12px;
-  height: 12px;
-  padding: 0;
-  background: var(--color-surface);
-  border: 2px solid var(--color-mark);
-  border-radius: var(--radius-full);
-  cursor: pointer;
-}
-
-.dot[aria-pressed="true"] {
-  background: var(--color-mark);
-}
-
-/* Tags and people in the left pane. */
+/* Tags and people. */
 .tags fieldset ul li,
 .people li {
   display: flex;
@@ -940,12 +706,6 @@ legend {
   align-items: center;
 }
 
-.side .tags input[type="checkbox"] {
-  width: auto;
-  margin: 0;
-  accent-color: var(--color-mark);
-}
-
 .tags fieldset ul {
   margin-block: var(--space-1) var(--space-2);
 }
@@ -954,18 +714,7 @@ legend {
   font: 500 0.72rem/1 var(--font-mono);
 }
 
-/* Bottom: the activity bar, running jobs with their bars, the last done, and History. */
-.tray {
-  display: flex;
-  gap: var(--space-4);
-  align-items: center;
-  min-height: 44px;
-  padding: var(--space-1) var(--space-4);
-  background: var(--color-surface);
-  border-top: 1px solid var(--color-line);
-  font-size: 0.8rem;
-}
-
+/* Running jobs with their bars, the last done, and History. */
 .jobs {
   display: flex;
   flex: 1;
@@ -1253,6 +1002,11 @@ ol.history {
   animation: rise var(--duration-base) var(--ease-out);
 }
 
+/* On the band the link color is too dark for a focus ring: the band's own ring. */
+.toast :focus-visible {
+  outline: var(--focus-ring-band, var(--focus-ring));
+}
+
 .toast.problem {
   border-inline-start-color: var(--color-danger);
 }
@@ -1306,15 +1060,6 @@ button.link:hover {
   text-decoration: underline;
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* The inspector's gear, each linked to the site's Toolkit. */
 .gear {
   display: flex;
@@ -1336,13 +1081,6 @@ button.link:hover {
   gap: var(--space-2);
 }
 
-.side .problems li > button.link {
-  display: block;
-  padding: var(--space-1) 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .faces-panel {
   display: grid;
   gap: var(--space-2);
@@ -1354,16 +1092,6 @@ button.link:hover {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.side .face-list li > button {
-  display: flex;
-  justify-content: space-between;
-}
-
-.side .face-list button[aria-pressed="true"] {
-  color: var(--color-link);
-  font-weight: 600;
 }
 
 .face-tag {

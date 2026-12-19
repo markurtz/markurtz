@@ -124,11 +124,3 @@ export const withEdits = (): void => {
     { who: [], what: [{ tag: "penguin", pictures: 1 }], scene: [], keywords: [], people: [] },
   ];
 };
-
-/** Edits the picked picture's alt text and writes it. */
-export const writeAlt = async (): Promise<void> => {
-  fireEvent.click(screen.getByRole("button", { name: "Edit words" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Alt" }), { target: { value: "A seal" } });
-  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Write 1 change" }));
-};

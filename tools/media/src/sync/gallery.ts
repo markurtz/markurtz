@@ -292,10 +292,13 @@ export const resorted = (gallery: Gallery): Gallery => {
   );
   const partIds: string[] = [];
   for (const title of titles) partIds.push(photoId(title, new Set(partIds)));
+  const placed: Photo[] = [];
+  for (const p of photos)
+    placed.push({ ...p, part: partIds[partOf.get(p.file) as number] as string });
   return {
     ...gallery,
     parts: titles.map((title, i) => ({ id: partIds[i] as string, title })),
-    photos: photos.map((p) => ({ ...p, part: partIds[partOf.get(p.file) as number] as string })),
+    photos: placed,
   };
 };
 

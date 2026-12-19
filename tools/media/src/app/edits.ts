@@ -129,11 +129,11 @@ const shownOf = (
   id: string,
   title: string,
   r: FixResult,
-  more: { records?: TagChange; choose?: boolean; held?: readonly Held[]; leads?: Leads } = {},
+  more: { records?: TagChange; held?: readonly Held[]; leads?: Leads } = {},
 ) => ({
   id,
   title,
-  choose: more.choose === true || more.leads !== undefined,
+  choose: more.leads !== undefined,
   // Chosen a picture at a time, each file's changes go with its picture's.
   pictures: more.leads !== undefined,
   changes: r.changes.map((c) => ({

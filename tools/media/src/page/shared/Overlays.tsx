@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { type Stack, thumbUrl } from "../api.ts";
 import { useHoldKeys } from "../shell/keys.ts";
 
 /** The keyboard shortcuts, as the help shows them. */
@@ -40,19 +39,6 @@ export const Dialog = (props: {
     </dialog>
   );
 };
-
-export const Preview = ({
-  stack,
-  onClose,
-}: {
-  readonly stack: Stack;
-  readonly onClose: () => void;
-}) => (
-  <Dialog label="Preview" className="preview" onClose={onClose}>
-    <img src={thumbUrl(stack.id, "preview")} alt={stack.facts.alt ?? ""} />
-    <p>{stack.files[0]?.name}</p>
-  </Dialog>
-);
 
 export const Help = ({ onClose }: { readonly onClose: () => void }) => (
   <Dialog label="Keyboard shortcuts" className="help" onClose={onClose}>

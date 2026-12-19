@@ -488,7 +488,7 @@ export const SelectionPanel = () => {
       <Section id="panel.tags" title="Tags">
         <TagBox
           pictures={seen.map((x) => x.picture)}
-          marks={(g) => <GroupMark seen={seen} group={g} />}
+          renderMark={(g) => <GroupMark seen={seen} group={g} />}
         />
         <TagGroup seen={seen} group="keywords" />
         {one && stack?.faces && <Faces seen={one} faces={stack.faces} />}

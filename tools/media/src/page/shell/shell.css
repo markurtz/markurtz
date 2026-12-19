@@ -563,12 +563,6 @@ button.source-mark {
   box-shadow: 0 -8px 24px color-mix(in srgb, var(--palette-navy-950) 12%, transparent);
 }
 
-.dock-drawer .tray {
-  position: static;
-  border: 0;
-  padding: 0;
-}
-
 /* The Tools menu. */
 .tools-menu {
   position: relative;

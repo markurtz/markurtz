@@ -85,7 +85,7 @@ export const TagBox = (props: {
   readonly pictures: readonly Picture[];
   readonly palette?: boolean;
   /** More under each group's heading: the panel's mark of where its tags came from. */
-  readonly marks?: (group: (typeof TAG_GROUPS)[number]) => ReactNode;
+  readonly renderMark?: (group: (typeof TAG_GROUPS)[number]) => ReactNode;
 }) => {
   const addTags = useAddTags();
   const pictures = useTagged(props.pictures);
@@ -131,7 +131,7 @@ export const TagBox = (props: {
         return (
           <div key={g} className="tag-group">
             <h3>{GROUP_NAMES[g]}</h3>
-            {props.marks?.(g)}
+            {props.renderMark?.(g)}
             {own.length === 0 && <span className="muted">None</span>}
             <ul>
               {own.map(([tag, count]) => (

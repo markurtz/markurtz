@@ -2,12 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// The overlays: a picture's preview, and toasts that keep the last few and go by themselves.
+// The overlays: an empty state, and toasts that keep the last few and go by themselves.
 import { act, renderHook, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { Empty, Preview, TOAST_MS, useToasts } from "../../../../src/page/shared/Overlays.tsx";
-import { fakeBrowser, show, stack, tidyPage } from "../../../helpers/page.ts";
+import { Empty, TOAST_MS, useToasts } from "../../../../src/page/shared/Overlays.tsx";
+import { show, tidyPage } from "../../../helpers/page.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -15,12 +15,7 @@ afterEach(() => {
 });
 
 describe("overlays", { tags: ["smoke"] }, () => {
-  test("a preview reads its alt text out, and an empty state may say only what", () => {
-    fakeBrowser({});
-    show(
-      createElement(Preview, { stack: stack("a.jpg", undefined, { alt: "A seal" }), onClose() {} }),
-    );
-    expect(screen.getByRole("img", { name: "A seal" })).toBeTruthy();
+  test("an empty state may say only what", () => {
     show(createElement(Empty, { title: "Nothing here." }));
     expect(screen.getByText("Nothing here.").nextElementSibling).toBeNull();
   });

@@ -405,7 +405,7 @@ export const scanFolder = async (
     .map((f) => `${nameOf(f)}: exiftool could not read it`);
   const unsure = paired.unsure;
   const duplicates = [...prints]
-    .filter(([, own]) => own.length > 1 && own.some(inside))
-    .map(([fingerprint, own]) => ({ fingerprint, files: own.toSorted() }));
+    .filter(([, dupes]) => dupes.length > 1 && dupes.some(inside))
+    .map(([fingerprint, dupes]) => ({ fingerprint, files: dupes.toSorted() }));
   return { folder: first, stacks, kept, unsure, absent, problems, duplicates };
 };

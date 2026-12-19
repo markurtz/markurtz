@@ -5,11 +5,13 @@
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { readTracks } from "../../src/meta/fix.ts";
-import { showFiles } from "../../src/meta/show.ts";
+import { Gazetteer } from "../../src/meta/places.ts";
+import { ExifTool } from "../../src/shared/exiftool.ts";
+import { readFolder } from "../../src/sync/read.ts";
 import { FIXTURES, picture, raw, sidecar, scratch } from "../helpers/media.ts";
 
 describe("reading files", { tags: ["sanity"] }, () => {
-  test("reads a track, and shows an original with its sidecar", async () => {
+  test("reads a track, and an original with its sidecar and export as one picture", async () => {
     const d = scratch();
     const t = {
       "ExifIFD:DateTimeOriginal": "2024:12:24 10:05:00",
@@ -19,7 +21,17 @@ describe("reading files", { tags: ["sanity"] }, () => {
     sidecar(d, "IMG_0001.xmp");
     await picture(d, "IMG_0001.jpg", t);
     expect(readTracks([join(FIXTURES, "track.gpx")]).points.length).toBeGreaterThan(0);
-    const shown = await showFiles([join(d, "IMG_0001.CR3")]);
-    expect(shown.files[0]?.["sidecar"]).toBe(join(d, "IMG_0001.xmp"));
+    const tool = new ExifTool("exiftool");
+    try {
+      const read = await readFolder({ tool, places: new Gazetteer(tool) }, [
+        join(d, "IMG_0001.CR3"),
+        join(d, "IMG_0001.xmp"),
+        join(d, "IMG_0001.jpg"),
+      ]);
+      expect(read.kept).toEqual([]);
+      expect(read.uploads.map((u) => u.kind)).toEqual(["image"]);
+    } finally {
+      await tool.close();
+    }
   });
 });

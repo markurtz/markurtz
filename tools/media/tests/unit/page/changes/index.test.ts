@@ -324,7 +324,7 @@ describe("two windows and a broken file", { tags: ["smoke"] }, () => {
       changes: [change("fill:a"), change("fill:b")],
       verdicts: { "fill:a": "accepted", "fill:b": "checked" },
     });
-    let forget: (ids: readonly string[]) => void = () => undefined;
+    let forget: ((ids: readonly string[]) => void) | undefined;
     const Forget = () => {
       forget = useForgetVerdicts();
       return null;
@@ -333,10 +333,10 @@ describe("two windows and a broken file", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(server.stamp).toBeGreaterThan(0));
     const stamp = server.stamp;
     // None of these has a verdict: nothing is saved.
-    act(() => forget(["fill:c"]));
+    act(() => forget?.(["fill:c"]));
     await act(() => new Promise((done) => setTimeout(done, 20)));
     expect(server.stamp).toBe(stamp);
-    act(() => forget(["fill:a"]));
+    act(() => forget?.(["fill:a"]));
     await waitFor(() => expect(server.kept.verdicts).toEqual({ "fill:b": "checked" }));
   });
 

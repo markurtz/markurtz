@@ -12,7 +12,6 @@ import { Jobs, type News } from "../../../src/app/jobs.ts";
 import { filledOf } from "../../../src/app/cloud.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
-import { readRecord } from "../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { EMPTY, type Local, saveLocal } from "../../../src/app/albums/local.ts";
@@ -40,7 +39,6 @@ const attach = (...pairs: [string, string][]): void => {
   saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }], ...albums } }, local);
 };
 let news: News[];
-let forgot: number;
 
 /** A picture's facts as a good export has them. */
 const good = (when: string, extra: Tags = {}): Tags => ({
@@ -65,7 +63,6 @@ beforeEach(() => {
   local = join(d, "settings.yaml");
   saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }] } }, local);
   news = [];
-  forgot = 0;
   const jobs = new Jobs();
   jobs.listen((n) => news.push(n));
   ctx = {
@@ -75,9 +72,6 @@ beforeEach(() => {
     localFile: local,
     jobs,
     scanner: { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) },
-    forgetGalleries: () => {
-      forgot += 1;
-    },
   };
 });
 
@@ -132,7 +126,7 @@ const sync = async (app: ReturnType<typeof appOf>, album: string): Promise<void>
 };
 
 describe("an item's files", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("are changed and trimmed, each as previewed, and its page shows its history", async () => {
+  test("are filled in as previewed, and its page shows it", async () => {
     const app = appOf(ctx);
     const d = await trip();
     attach([d, ANT]);
@@ -144,46 +138,15 @@ describe("an item's files", { tags: ["smoke"], timeout: 60_000 }, () => {
     await call(app, `/cloud/${made.id}/run`, {});
     await sync(app, ANT);
 
-    const set = await call<Preview & { changed: { written: boolean } }>(app, "/items/set", {
-      path: ANT,
-      set: { cover: 2 },
-    });
-    expect(set.changed.written).toBe(false);
-    await call(app, `/cloud/${set.id}/run`, {});
-    expect(readRecord(ANT)?.cover).toBe(2);
-
     const fill = await call<Preview>(app, "/hosts/fill", { path: ANT });
     expect(fill.title).toBe(`Fill in ${ANT}`);
     await call(app, `/cloud/${fill.id}/run`, {});
 
-    const trim = await call<Preview & { removed: { removed: number[] } }>(
-      app,
-      "/items/remove-files",
-      { path: ANT, names: ["a.jpg"] },
-    );
-    expect(trim.title).toBe(`Remove a.jpg from ${ANT}`);
-    expect(trim.removed.removed).toEqual([1]);
-    await call(app, `/cloud/${trim.id}/run`, {});
-    expect(readRecord(ANT)?.files.map((f) => f.name)).toEqual(["b.jpg"]);
-    expect(forgot).toBeGreaterThan(0);
-    expect(
-      (
-        await call<Preview>(app, "/items/remove-files", {
-          path: ANT,
-          names: ["b.jpg", "x.jpg"],
-        }).catch((e: Error) => ({ id: "", title: e.message }))
-      ).title,
-    ).toContain("x.jpg");
-
-    const item = await call<{ item: { path: string }; history: unknown[] }>(
-      app,
-      `/item?path=${ANT}`,
-    );
+    const item = await call<{ item: { path: string } }>(app, `/item?path=${ANT}`);
     expect(item.item.path).toBe(ANT);
-    expect(item.history.length).toBeGreaterThan(0);
   });
 
-  test("of a client gallery are checked and trimmed", async () => {
+  test("of a client gallery are checked", async () => {
     const app = appOf(ctx);
     const d = join(lib, "Lee party");
     mkdirSync(d);
@@ -198,8 +161,6 @@ describe("an item's files", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     expect(check.check).toMatchObject({ checked: 2, strays: [] });
     await call(app, `/cloud/${check.id}/run`, {});
-    const trim = await call<Preview>(app, "/items/remove-files", { path: LEE, names: ["p1.jpg"] });
-    await call(app, `/cloud/${trim.id}/run`, {});
   });
 });
 

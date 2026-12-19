@@ -11,18 +11,8 @@ import { fixOptions, type FixInput, resultOf } from "../../../src/meta/fix.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import type { Job } from "../../../src/shared/job.ts";
 import { withExifTool } from "../../../src/shared/run.ts";
-import { showFiles } from "../../../src/meta/show.ts";
 import { InputError } from "../../../src/shared/job.ts";
-import {
-  FIXTURES,
-  pdf,
-  picture,
-  raw,
-  scratch,
-  sidecar,
-  tagsOf,
-  video,
-} from "../../helpers/media.ts";
+import { FIXTURES, pdf, picture, raw, scratch, tagsOf } from "../../helpers/media.ts";
 
 /** Plans a fix of a folder's files, as filling places does, and writes it unless a dry run. */
 const fixFiles = (
@@ -146,33 +136,5 @@ describe("fix", { tags: ["sanity"] }, () => {
       town: "Ushuaia",
     });
     expect(ok.guesses[0]?.reason).toBe("the center of Ushuaia, the town given");
-  });
-});
-
-describe("show", { tags: ["sanity"] }, () => {
-  test("every fact with where it came from, its pairs and sidecar", async () => {
-    const d = scratch();
-    const cr3 = raw(d, "IMG_1.CR3", {
-      "IFD0:Make": "Canon",
-      "IFD0:Model": "EOS R8",
-      "ExifIFD:SerialNumber": "1",
-      "ExifIFD:LensModel": "RF",
-    });
-    sidecar(d, "IMG_1.xmp", { "XMP-dc:Title": "Two\nlines" });
-    await picture(d, "IMG_1.jpg", { "IFD0:Make": "Canon", "IFD0:Model": "Canon EOS R8" });
-    const mov = video(d, "clip.mov", { "QuickTime:CreateDate": "2024:12:24 13:00:00" });
-    const shown = await showFiles([cr3, join(d, "IMG_1.jpg"), mov, join(d, "IMG_1.xmp")]);
-    expect(shown.files[0]).toMatchObject({
-      kind: "raw",
-      camera: "Canon EOS R8",
-      serial: "1",
-      facts: {
-        title: { value: "Two\nlines", from: "sidecar XMP-dc:Title" },
-        label: { value: "Green", from: "sidecar XMP-xmp:Label" },
-      },
-    });
-    expect(shown.files[1]).toMatchObject({ camera: "Canon EOS R8" });
-    expect(shown.files[2]).toMatchObject({ utc: "2024-12-24 13:00:00" });
-    expect(shown.skipped).toEqual([expect.stringMatching(/IMG_1\.xmp$/)]);
   });
 });

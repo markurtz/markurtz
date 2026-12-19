@@ -32,7 +32,7 @@ Every job is a function that takes what it is asked and a `Job` (`src/shared/job
 
 ### Fixing files
 
-`planFix`, `showFiles`, `planEdits` and `writeEdits` work on files on this machine. They never take a destination, never go online and never upload.
+`planFix`, `planEdits` and `writeEdits` work on files on this machine. They never take a destination, never go online and never upload.
 
 - **What a fix fills.** Capture time and its zone (a shift, a zone, a pair of photos that gives a camera's clock drift, or worked out from a track), a place for files with none (from a GPX track or a Google Maps Timeline export, then the same camera's neighbors by file number, then neighbors by time, then a town given), town, state and country from exiftool's own offline list of towns, tags (`what|animals|penguin;scene|ice`), and title, headline, caption, alt text, creator, credit, copyright and model release. `only` runs only some of times, places, tags, words and format. When unsure it writes its best guess and lists it with the reason.
 - **Rounds.** A place found can give a zone, and a zone a time, which can lend a place to a neighbor: the fix runs in rounds until nothing changes, five at most. A fact that comes back to an earlier value is listed as a conflict. With `rezone`, a zone from the place replaces the recorded one and the moment stays the same, so the wall time moves; a Timeline export's zones fill in the zone of a photo that has none.
