@@ -60,6 +60,7 @@ export const changeSchema = z.strictObject({
   ),
   source: z.enum(["edit", "suggestion"]),
   reason: z.string().optional(),
+  album: z.string().optional(),
 });
 
 /** A preview kept until it runs. */

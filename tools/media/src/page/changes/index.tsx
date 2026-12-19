@@ -12,6 +12,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
+  type AlbumId,
   answer,
   api,
   type Change,
@@ -27,7 +28,7 @@ import { STALE } from "../../app/changes/types.ts";
 import { CloudReview } from "../dock/CloudReview.tsx";
 import { SOURCE_WORDS } from "../shared/marks.tsx";
 import { useShell } from "../shell/context.ts";
-import { nameOf, refersTo, refOf, useMedia } from "../store/media.ts";
+import { nameOf, refersTo, refOf, useChangedMedia, useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import {
   afterCloud,
@@ -130,7 +131,7 @@ export const useSave = () => {
 export const ChangesKeeper = () => {
   const [changes, store] = useStore((s) => s.changes);
   const got = useCollected();
-  const media = useMedia();
+  const media = useChangedMedia();
   const save = useSave();
   const loaded = useRef(false);
   const { tell } = useShell();
@@ -175,8 +176,8 @@ export const ChangesKeeper = () => {
     save({ verdicts: left.verdicts, kept: left.kept });
   });
   useEffect(() => {
-    if (media.data && got.data) tidy(media.data.pictures, got.data);
-  }, [media.data, got.data]);
+    if (media.read && got.data) tidy(media.pictures, got.data);
+  }, [media.read, media.pictures, got.data]);
   return null;
 };
 
@@ -187,6 +188,7 @@ export const ChangesKeeper = () => {
  */
 export const useCollect = () => {
   const [, store] = useStore((s) => s.changes);
+  const [album] = useStore((s) => s.album);
   const media = useMedia();
   const { tell } = useShell();
   return (change: Change | undefined): void => {
@@ -198,7 +200,7 @@ export const useCollect = () => {
       return;
     }
     if (pictures.length && pictures.every((p) => done(change, p))) store.dropChange(change.id);
-    else store.addChange(change);
+    else store.addChange(change.album === undefined && album ? { ...change, album } : change);
   };
 };
 
@@ -259,15 +261,21 @@ export const useVerdicts = () => {
  * what to do once the review wrote them, which takes out only what was sent.
  */
 export const useCloudChanges = (): {
+  /** The album whose cloud review comes next. */
+  readonly album: AlbumId | undefined;
   readonly cloud: Change[];
   readonly taken: (sent: readonly Change[]) => void;
 } => {
   const [changes, store] = useStore((s) => s.changes);
-  const [album] = useStore((s) => s.album);
+  const [open] = useStore((s) => s.album);
   const { verdicts } = useKept();
-  const media = useMedia();
-  const ready = reviewPlan({ changes, verdicts }, media.data?.pictures ?? []).changes;
+  const media = useChangedMedia();
+  const ready = reviewPlan({ changes, verdicts }, media.pictures).changes;
+  // One album's cloud review at a time: the open album's first, then the others in turn.
+  const albums = [...new Set(ready.flatMap((c) => c.targets.map((t) => t.ref.cloud?.album)))];
+  const album = albums.includes(open) ? open : albums.find((a) => a !== undefined);
   return {
+    album,
     cloud: ready.flatMap((c) => cloudPart(c, album) ?? []),
     taken: (sent) => {
       const now = store.get().changes;
@@ -289,13 +297,12 @@ export const useCloudChanges = (): {
  */
 export const ReviewChanges = () => {
   const [changes] = useStore((s) => s.changes);
-  const [album] = useStore((s) => s.album);
   const { verdicts } = useKept();
-  const media = useMedia();
+  const media = useChangedMedia();
   const { review, tell } = useShell();
-  const { cloud, taken } = useCloudChanges();
+  const { album, cloud, taken } = useCloudChanges();
   const [cloudShown, setCloudShown] = useState<{ preview: CloudPreview; sent: Change[] }>();
-  const plan = reviewPlan({ changes, verdicts }, media.data?.pictures ?? []);
+  const plan = reviewPlan({ changes, verdicts }, media.pictures);
   const preview = useMutation({
     mutationFn: () => {
       const n = plan.edits.length;
@@ -326,7 +333,7 @@ export const ReviewChanges = () => {
   const run = (): void => {
     for (const { change, problem } of plan.bad)
       tell({ text: `${change.title} waits: ${problem}.`, tone: "problem" });
-    const since = conflictsOf(plan.changes, media.data?.pictures ?? []);
+    const since = conflictsOf(plan.changes, media.pictures);
     if (since.length)
       tell({
         text: `${since.length} ${since.length === 1 ? "value was" : "values were"} changed in the files since ${since.length === 1 ? "it was" : "they were"} edited: ${since.map((c) => `${nameOf(c.picture)} ${factName(c.fact)}`).join(", ")}. The review writes over ${since.length === 1 ? "it" : "them"}.`,
@@ -368,13 +375,16 @@ export const ReviewChanges = () => {
  * dropped, a waiting suggestion accepted, and a value changed in the files since is said. A cloud
  * edit offered back says what dropping it means.
  */
+/** An album as the list names it: the last part of its address. */
+const albumName = (album: AlbumId): string => album.slice(album.lastIndexOf("/") + 1);
+
 export const ChangesList = () => {
   const [changes] = useStore((s) => s.changes);
+  const [open] = useStore((s) => s.album);
   const dropChange = useDropChange();
   const { verdicts } = useKept();
-  const media = useMedia();
+  const { pictures } = useChangedMedia();
   const { accept } = useVerdicts();
-  const pictures = media.data?.pictures ?? [];
   const conflicts = conflictsOf(changes, pictures);
   if (!changes.length) return <p className="muted">No changes waiting.</p>;
   const kinds = new Map<string, Change[]>();
@@ -394,6 +404,11 @@ export const ChangesList = () => {
                 <li key={c.id} data-waiting={waiting || undefined}>
                   <span className="change-title">{c.title}</span>
                   {c.reason && <small>· {c.reason}</small>}
+                  {c.album !== undefined && c.album !== open && (
+                    <small className="change-album" title={c.album}>
+                      · in {albumName(c.album)}
+                    </small>
+                  )}
                   {waiting && (
                     <button type="button" className="link" onClick={() => accept(c)}>
                       Accept

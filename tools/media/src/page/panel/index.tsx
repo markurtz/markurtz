@@ -34,6 +34,7 @@ import { Section } from "../shared/Section.tsx";
 import { pictureThumb } from "../shared/Tile.tsx";
 import { PlaceDrawer } from "../places/index.tsx";
 import { TimeDrawer } from "../time/index.tsx";
+import { TagBox } from "../tags/TagBox.tsx";
 import { PictureActions } from "../tools/PictureActions.tsx";
 import { nameOf, statusOf, usePicked } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
@@ -305,6 +306,17 @@ const TagGroup = (props: { readonly seen: readonly Seen[]; readonly group: TagFa
   );
 };
 
+/** A tag group's mark in the tag box, and what it opens. */
+const GroupMark = (props: { readonly seen: readonly Seen[]; readonly group: TagFact }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Mark seen={props.seen} fact={props.group} onOpen={() => setOpen(!open)} />
+      {open && <Detail seen={props.seen} fact={props.group} onClose={() => setOpen(false)} />}
+    </>
+  );
+};
+
 /** People Lightroom named in a picture's faces that its Who tags lack, to add as Who tags. */
 const Faces = (props: { readonly seen: Seen; readonly faces: readonly string[] }) => {
   const collect = useCollect();
@@ -474,9 +486,11 @@ export const SelectionPanel = () => {
         <Status seen={seen} />
       </Section>
       <Section id="panel.tags" title="Tags">
-        {(["who", "what", "scene", "keywords"] as const).map((g) => (
-          <TagGroup key={g} seen={seen} group={g} />
-        ))}
+        <TagBox
+          pictures={seen.map((x) => x.picture)}
+          marks={(g) => <GroupMark seen={seen} group={g} />}
+        />
+        <TagGroup seen={seen} group="keywords" />
         {one && stack?.faces && <Faces seen={one} faces={stack.faces} />}
       </Section>
       <Section id="panel.place" title="Place">

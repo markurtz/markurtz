@@ -179,6 +179,8 @@ export interface Change {
   readonly source: "edit" | "suggestion";
   /** Why, for a suggestion: such as "Timeline" or "neighbor IMG_2101". */
   readonly reason?: string;
+  /** The album it was collected in, which the list names and the review reads again. */
+  readonly album?: AlbumId;
 }
 
 /** The reason a cloud edit carries once it is offered back as a change for the files. */

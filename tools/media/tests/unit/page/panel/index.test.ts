@@ -147,33 +147,33 @@ describe("one picture", { tags: ["smoke"] }, () => {
     withChanges();
     const store = await openKept();
     fireEvent.click(tile("a.jpg"));
-    const who = box("Add to Who");
-    fireEvent.change(who, { target: { value: "Ana; who|Family|Bo" } });
-    fireEvent.keyDown(who, { key: "x" });
-    fireEvent.keyDown(who, { key: "Enter" });
-    expect(who.value).toBe("");
-    const chips = within(panel()).getByRole("list", { name: "Who" });
-    expect(within(chips).getByText("Ana")).toBeTruthy();
-    expect(within(chips).getByText("Family › Bo")).toBeTruthy();
-    fireEvent.click(within(panel()).getByRole("button", { name: "Take penguin off" }));
+    addTag("who › Ana");
+    addTag("who › Family › Bo");
+    const group = (name: string): HTMLElement =>
+      within(panel()).getByRole("heading", { name }).closest(".tag-group") as HTMLElement;
+    expect(within(group("Who")).getByText("Ana")).toBeTruthy();
+    expect(within(group("Who")).getByText("Bo")).toBeTruthy();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Take off What › penguin" }));
     expect(store.get().changes.map((c) => c.title)).toEqual([
-      "Who: add Ana for a.jpg",
-      "Who: add Family › Bo for a.jpg",
-      "What: take off penguin for a.jpg",
+      "Who: add Ana (1 picture)",
+      "Who: add Bo (1 picture)",
+      "What: take off penguin (1 picture)",
     ]);
     // Taking off a tag just added takes its change out.
-    fireEvent.click(within(chips).getByRole("button", { name: "Take Ana off" }));
+    fireEvent.click(within(group("Who")).getByRole("button", { name: "Take off Who › Ana" }));
     expect(store.get().changes).toHaveLength(2);
     // A tag it has already changes nothing.
-    fireEvent.change(who, { target: { value: "Family|Bo" } });
-    fireEvent.keyDown(who, { key: "Enter" });
+    addTag("who › Family › Bo");
     expect(store.get().changes).toHaveLength(2);
     // The group's mark opens what its last change did.
-    const field = chips.closest(".field") as HTMLElement;
-    fireEvent.click(within(field).getByRole("button", { name: "Changed" }));
-    const detail = within(field).getByRole("region", { name: "Where Who came from" });
+    fireEvent.click(within(group("Who")).getByRole("button", { name: "Changed" }));
+    const detail = within(group("Who")).getByRole("region", { name: "Where Who came from" });
     fireEvent.click(within(detail).getByRole("button", { name: "Close" }));
-    expect(within(field).queryByRole("region")).toBeNull();
+    expect(within(group("Who")).queryByRole("region")).toBeNull();
+    // Keywords keep their own list and box.
+    fireEvent.change(box("Add to Keywords"), { target: { value: "ice" } });
+    fireEvent.keyDown(box("Add to Keywords"), { key: "Enter" });
+    expect(store.get().changes).toHaveLength(3);
   });
 
   test("Lightroom's faces add as Who, by the path the library uses", async () => {
@@ -296,6 +296,14 @@ describe("a value's mark", { tags: ["smoke"] }, () => {
   });
 });
 
+/** Adds a tag through the panel's tag box. */
+const addTag = (text: string): void => {
+  const input = within(panel()).getByRole("combobox", { name: "Add a tag" });
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: text } });
+  fireEvent.keyDown(input, { key: "Enter" });
+};
+
 describe("many pictures", { tags: ["smoke"] }, () => {
   test("show a shared value as it is, a differing one as Mixed, and set them all", async () => {
     withChanges();
@@ -320,13 +328,11 @@ describe("many pictures", { tags: ["smoke"] }, () => {
     expect(within(panel()).getByText("Cloud and local, Public")).toBeTruthy();
     expect(within(panel()).getByText("Cloud and local, Changed")).toBeTruthy();
     // A tag some have can go on the rest.
-    fireEvent.change(box("Add to Who"), { target: { value: "Ana" } });
-    fireEvent.keyDown(box("Add to Who"), { key: "Enter" });
+    addTag("who › Ana");
     fireEvent.click(tile("c.jpg"), { metaKey: true });
-    const who = within(panel()).getByRole("list", { name: "Who" });
-    expect(within(who).getByText("2/3")).toBeTruthy();
-    fireEvent.click(within(who).getByRole("button", { name: "Add Ana to all" }));
-    expect(store.get().changes.at(-1)?.title).toBe("Who: add Ana for c.jpg");
+    const partial = within(panel()).getByText("2 of 3").closest("button") as HTMLElement;
+    fireEvent.click(partial);
+    expect(store.get().changes.at(-1)?.add).toEqual(["who|Ana"]);
     // A Mixed value picks the pictures that have it.
     fireEvent.click(within(mixedOf("Title")).getByText("Ice"));
     expect([...store.get().selected]).toEqual([A.id, B.id]);

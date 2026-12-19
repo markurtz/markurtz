@@ -9,7 +9,7 @@
  * @module
  */
 
-import { useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import {
   type AlbumId,
@@ -37,15 +37,42 @@ export const useAlbum = () => {
   });
 };
 
+/** How an album's media is read: one query per album, which every reader shares. */
+const mediaQuery = (album: AlbumId | undefined) => ({
+  queryKey: ["album-media", album],
+  queryFn: ({ signal }: { readonly signal: AbortSignal }) =>
+    answer(api.albums.media.$get({ query: { id: album as string } }, { init: { signal } })),
+  enabled: album !== undefined,
+});
+
 /** The open album's media: its pictures, merged from the cloud and its folders. */
 export const useMedia = () => {
   const [album] = useStore((s) => s.album);
-  return useQuery({
-    queryKey: ["album-media", album],
-    queryFn: ({ signal }) =>
-      answer(api.albums.media.$get({ query: { id: album as string } }, { init: { signal } })),
-    enabled: album !== undefined,
-  });
+  return useQuery(mediaQuery(album));
+};
+
+/** The pictures of several albums read: each once, and whether every album is read. */
+const joined = (
+  results: readonly UseQueryResult<{ readonly pictures: readonly Picture[] }>[],
+): { readonly pictures: readonly Picture[]; readonly read: boolean } => {
+  const seen = new Set<string>();
+  const pictures = results.flatMap((r) =>
+    (r.data?.pictures ?? []).filter((p) => !seen.has(p.id) && seen.add(p.id)),
+  );
+  return { pictures, read: results.every((r) => r.data !== undefined) };
+};
+
+/**
+ * The pictures the changes are about: the open album's and every album a change was collected in,
+ * so the one list of changes, its review and its tidying reach every album, not only the open one.
+ */
+export const useChangedMedia = () => {
+  const [album] = useStore((s) => s.album);
+  const [changes] = useStore((s) => s.changes);
+  const albums = [
+    ...new Set([album, ...changes.map((c) => c.album)].filter((a) => a !== undefined)),
+  ];
+  return useQueries({ queries: albums.map(mediaQuery), combine: joined });
 };
 
 /**

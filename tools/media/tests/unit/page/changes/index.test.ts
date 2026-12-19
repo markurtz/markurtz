@@ -149,6 +149,41 @@ describe("the list and the review", { tags: ["smoke"] }, () => {
     });
   });
 
+  test("lists and reviews the changes of every album, naming the ones in another", async () => {
+    withEdits();
+    const OTHER = "studio/albums/iceland";
+    const stack = A?.stack as NonNullable<NonNullable<typeof A>["stack"]>;
+    const { cloud: _cloud, ...local } = A as NonNullable<typeof A>;
+    const there = {
+      ...local,
+      id: "/pics/iceland/x.jpg",
+      stack: {
+        ...stack,
+        fingerprint: "iceland-x",
+        files: [{ ...stack.files[0], file: "/pics/iceland/x.jpg" }],
+      },
+    } as NonNullable<typeof A>;
+    const routes = win.routes["GET /albums/media"];
+    win.routes["GET /albums/media"] = (asked) =>
+      asked.query["id"] === OTHER
+        ? [200, { ...TRIP_MEDIA, album: OTHER, pictures: [there] }]
+        : (routes as NonNullable<typeof routes>)(asked);
+    const away = { ...(setChange([there as never], "alt", "A glacier") as Change), album: OTHER };
+    const here = setChange([A as never], "alt", "A seal") as Change;
+    withChanges({ changes: [away, here] });
+    await openKept(testStore(ANT), createElement(ChangesList));
+    expect(await screen.findByText("· in iceland")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Review changes" }));
+    await waitFor(() => expect(win.calls.some((c) => c.path === "/edits")).toBe(true));
+    expect(win.calls.find((c) => c.path === "/edits")?.body).toEqual({
+      title: "Changes to 2 pictures",
+      edits: expect.arrayContaining([
+        { files: ["/pics/iceland/x.jpg"], set: { alt: "A glacier" } },
+        { files: ["/pics/trip/a.jpg", "/pics/trip/a.CR3"], set: { alt: "A seal" } },
+      ]),
+    });
+  });
+
   test("says why a preview failed, and how many cloud pictures wait", async () => {
     win.routes["POST /edits"] = () => [400, { error: "a.jpg changed" }];
     const D = cloudPicture(8);

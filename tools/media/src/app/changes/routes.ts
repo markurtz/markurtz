@@ -40,6 +40,7 @@ const change = z.strictObject({
   targets: z.array(z.strictObject({ ref, was: z.record(z.string(), value) })),
   source: z.enum(["edit", "suggestion"]),
   reason: z.string().optional(),
+  album: z.string().optional(),
 });
 
 /** Everything kept. */
