@@ -262,6 +262,8 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
     const h = within(list("To send")).getByRole("checkbox", { name: /h\.jpg/ }) as HTMLInputElement;
     expect([h.checked, h.disabled]).toEqual([false, true]);
     expect(within(list("To send")).getByText("Blocked: no alt text")).toBeTruthy();
+    // Folded under its count, so the rest and the button stay in sight.
+    expect(within(list("To send")).getByText("1 blocked").tagName).toBe("SUMMARY");
     expect(within(list("To send")).getByText("1")).toBeTruthy();
     fireEvent.click(within(list("To update")).getByRole("checkbox", { name: /b\.jpg/ }));
     // The tick shows at once, once, while it looks again.

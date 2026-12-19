@@ -139,6 +139,8 @@ const SyncList = (props: {
   readonly sending?: readonly string[];
   /** Lines ticked back in, shown ticked until the next look has them. */
   readonly back?: readonly SyncLine[];
+  /** Where a line first showed, so a tick never moves it. */
+  readonly rank: (line: SyncLine) => number;
 }) => {
   // A tick shows at once: a line taken out shows unticked, one put back ticked, before the
   // next look comes back; each line shows once.
@@ -150,9 +152,37 @@ const SyncList = (props: {
     ...(props.back ?? []).filter((l) => !seen.has(keyOf(l))),
   ];
   const held = listed.filter((l) => l.held);
-  const all = [...going, ...props.off.map((o) => o.line)];
+  const all = [...going, ...props.off.map((o) => o.line)].toSorted(
+    (a, b) => props.rank(a) - props.rank(b),
+  );
   const on = new Set(props.sending ?? going.map(keyOf));
   const whole = all.length > 0 && all.every((l) => on.has(keyOf(l)));
+  /** One picture's line: its tick, thumbnail, name with what to know, and outcome. */
+  const row = (l: SyncLine) => {
+    const p = pictureOf(props.pictures, l);
+    const thumb = p && pictureThumb(p);
+    return (
+      <li key={keyOf(l)}>
+        <label>
+          <input
+            type="checkbox"
+            checked={!l.held && on.has(keyOf(l))}
+            disabled={l.held !== undefined}
+            onChange={(e) => props.onTick([l], e.target.checked)}
+          />
+          {thumb ? <img src={thumb} alt="" loading="lazy" /> : <span className="no-thumb" />}
+          <span className="sync-name">
+            {l.name}
+            {l.was && <small> was {l.was}</small>}
+            {l.live && <small> Held back before, now going live</small>}
+            {l.held && <small className="sync-held"> Blocked: {l.held.join(", ")}</small>}
+            {l.edits && <small> {l.edits.join("; ")}</small>}
+          </span>
+          <span className={`badge ${l.outcome}`}>{label(l.outcome)}</span>
+        </label>
+      </li>
+    );
+  };
   return (
     <section className="sync-list" aria-label={props.title}>
       <header>
@@ -166,40 +196,13 @@ const SyncList = (props: {
           <strong>{props.title}</strong> <small>{going.length}</small>
         </label>
       </header>
-      {all.length || held.length ? (
-        <ul>
-          {[...all, ...held].map((l) => {
-            const p = pictureOf(props.pictures, l);
-            const thumb = p && pictureThumb(p);
-            return (
-              <li key={keyOf(l)}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={!l.held && on.has(keyOf(l))}
-                    disabled={l.held !== undefined}
-                    onChange={(e) => props.onTick([l], e.target.checked)}
-                  />
-                  {thumb ? (
-                    <img src={thumb} alt="" loading="lazy" />
-                  ) : (
-                    <span className="no-thumb" />
-                  )}
-                  <span className="sync-name">
-                    {l.name}
-                    {l.was && <small> was {l.was}</small>}
-                    {l.live && <small> Held back before, now going live</small>}
-                    {l.held && <small className="sync-held"> Blocked: {l.held.join(", ")}</small>}
-                    {l.edits && <small> {l.edits.join("; ")}</small>}
-                  </span>
-                  <span className={`badge ${l.outcome}`}>{label(l.outcome)}</span>
-                </label>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="muted">Nothing.</p>
+      {all.length ? <ul>{all.map(row)}</ul> : !held.length && <p className="muted">Nothing.</p>}
+      {held.length > 0 && (
+        // What can't go folds away, so a long list of it never pushes the rest out of sight.
+        <details className="sync-held-list">
+          <summary>{held.length} blocked</summary>
+          <ul>{held.map(row)}</ul>
+        </details>
       )}
     </section>
   );
@@ -278,6 +281,8 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
   const [off, setOff] = useState<readonly Off[]>([]);
   /** Lines ticked back in, by list, shown ticked until the next look has them. */
   const [back, setBack] = useState<readonly Off[]>([]);
+  /** Where each line first showed, so ticking one never moves it. */
+  const [order, setOrder] = useState<ReadonlyMap<string, number>>(new Map());
   const [tagsMode, setTagsMode] = useState<TagsMode>("add");
   const [allowGaps, setAllowGaps] = useState(false);
   const [force, setForce] = useState(false);
@@ -332,6 +337,13 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
     });
   };
   const sync = plan.data?.sync;
+  const fresh = (
+    sync ? [...sync.send, ...sync.update, ...sync.remove, ...sync.writeBack].map(keyOf) : []
+  ).filter((k) => !order.has(k));
+  if (fresh.length)
+    setOrder(new Map([...order, ...fresh.map((k, i) => [k, order.size + i] as const)]));
+  // Every line shown has been seen, so each has its place.
+  const rank = (l: SyncLine): number => order.get(keyOf(l)) as number;
   // A look that has come back has every line ticked back in.
   const looked = !plan.isPlaceholderData && settled === asked;
   if (looked && back.length) setBack([]);
@@ -426,6 +438,7 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
                 off={[]}
                 pictures={pictures}
                 sending={sendWaiting}
+                rank={rank}
                 onTick={tickWaiting}
               />
             ) : (
@@ -436,6 +449,7 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
                 lines={plan.data.sync[id]}
                 off={off.filter((o) => o.list === id)}
                 back={back.filter((o) => o.list === id).map((o) => o.line)}
+                rank={rank}
                 pictures={pictures}
                 onTick={tick(id)}
               />
@@ -444,25 +458,27 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
           {plan.data.sync.parts.map((p) => (
             <Part key={p.path} part={p} />
           ))}
-          {!looked && <output className="muted">Looking again…</output>}
-          <Confirm
-            kept={plan.data}
-            label={
-              total
-                ? `Sync ${total} ${total === 1 ? "picture" : "pictures"}`
-                : "Bring the record up to date"
-            }
-            disabled={blocked || !looked}
-            onCancel={props.onClose}
-            onDone={() => {
-              refresh();
-              tell({
-                text: `Synced ${plan.data.title.slice("Sync ".length)}`,
-                more: "Commit the changed records: the site shows them on its next deploy.",
-              });
-              props.onClose();
-            }}
-          />
+          <div className="sync-foot">
+            {!looked && <output className="muted">Looking again…</output>}
+            <Confirm
+              kept={plan.data}
+              label={
+                total
+                  ? `Sync ${total} ${total === 1 ? "picture" : "pictures"}`
+                  : "Bring the record up to date"
+              }
+              disabled={blocked || !looked}
+              onCancel={props.onClose}
+              onDone={() => {
+                refresh();
+                tell({
+                  text: `Synced ${plan.data.title.slice("Sync ".length)}`,
+                  more: "Commit the changed records: the site shows them on its next deploy.",
+                });
+                props.onClose();
+              }}
+            />
+          </div>
         </div>
       )}
     </Dialog>
