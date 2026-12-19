@@ -163,15 +163,11 @@ describe("units", { tags: ["sanity"] }, () => {
 });
 
 describe("weights", { tags: ["sanity"] }, () => {
-  test("the page's grams in a cup are Cook's, so a swap's ingredient converts too", () => {
+  test("the page holds its grams in a cup and swaps once, in Cook's data", () => {
     for (const slug of Object.keys(pages)) {
       const root = open(slug);
-      const cook = JSON.parse(root.querySelector("[data-cook-recipe]")?.textContent ?? "{}") as {
-        weights: Record<string, number>;
-        swaps: unknown;
-      };
-      expect(JSON.parse(root.dataset["weights"] ?? "")).toEqual(cook.weights);
-      expect(JSON.parse(root.dataset["swaps"] ?? "")).toEqual(cook.swaps);
+      expect([root.dataset["weights"], root.dataset["swaps"]]).toEqual([undefined, undefined]);
+      expect(root.querySelector("[data-cook-recipe]")?.textContent).toContain('"weights"');
     }
   });
 });
