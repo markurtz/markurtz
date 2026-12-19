@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # Deploys the site to Cloudflare Workers (workers.yml): main to dev.markurtz.com and the newest
-# v* release to markurtz.com, each with its client Worker. main.yml calls it after CI passes,
-# release.yml after a release, and periodic.yml on Sundays so the site's GitHub numbers refresh.
-# No schedule of its own; deploys queue in one concurrency group. Needs the SITE_URL variable
-# (.github/SECRETS.md). With dry_run (pr.yml, on pull requests that change .github/), GitHub
-# loads it and deploys nothing. main.yml passes ref, the commit its CI tested, so a later merge
-# still in CI is never deployed untested; scheduled and release deploys build main's tip.
+# v* release to markurtz.com, each with its client Worker. main.yml calls it for dev after CI
+# passes, release.yml for production once after a release, and periodic.yml for both on Sundays
+# so the site's GitHub numbers refresh. No schedule of its own; deploys queue in one concurrency
+# group. Needs the SITE_URL variable (.github/SECRETS.md). With dry_run, GitHub loads it and
+# deploys nothing. main.yml passes ref, the commit its CI tested, so a later merge still in CI is
+# never deployed untested.
 name: Deploy
 
 on:
@@ -16,6 +16,10 @@ on:
         description: Load the workflow, but don't deploy
         type: boolean
         default: false
+      environment:
+        description: dev, production, or both
+        type: string
+        default: both
       ref:
         description: The commit to build for dev.markurtz.com (empty, main's tip)
         type: string
@@ -26,8 +30,16 @@ on:
         description: Load the workflow, but don't deploy
         type: boolean
         default: false
+      environment:
+        description: Which site to deploy
+        type: choice
+        options: [both, dev, production]
+        default: both
 
 permissions: {}
+
+# Deploys hold the Cloudflare deploy token: no cache is restored or saved.
+cache-mode: none
 
 defaults:
   run:
@@ -45,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        environment: [dev, production]
+        environment: ${{ fromJSON(inputs.environment == 'dev' && '["dev"]' || inputs.environment == 'production' && '["production"]' || '["dev","production"]') }}
     uses: ./.github/workflows/workers.yml
     # workers.yml's deploy found CF_DEPLOY_TOKEN, a secret of its cloudflare-<environment>
     # environment, empty while no caller passed secrets on. The repository has no

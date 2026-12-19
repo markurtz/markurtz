@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# After each merge to main: every block at the regression level, then the site
-# (deploy.yml) built from the commit CI tested, and the Cloudflare account planned and,
-# when the plan has anything to apply, applied. A failure opens or updates the ci-failure issue; the next green
-# run closes it. With dry_run (pr.yml, on pull requests that change .github/),
+# After each merge to main: every block at the regression level, then dev.markurtz.com
+# (deploy.yml) built from the commit CI tested, and the Cloudflare account planned and, when the
+# plan has anything to apply, applied. markurtz.com changes only with a release (release.yml). A
+# failure opens or updates the ci-failure issue; the next green run closes it. With dry_run,
 # GitHub loads the workflow and the ones it calls, and nothing runs.
 name: Main
 
@@ -56,6 +56,8 @@ jobs:
       # A real boolean: on push or schedule, inputs.dry_run is empty, which GitHub refuses
       # for the called workflow's boolean input before the job starts.
       dry_run: ${{ inputs.dry_run == true }}
+      # Only the preview: the live site deploys from a release, with the release's own config.
+      environment: dev
       # The commit CI tested, not main's tip, which may be a later merge still in CI.
       ref: ${{ github.sha }}
 
@@ -72,6 +74,8 @@ jobs:
       name: infra
     permissions:
       contents: read
+    # It holds the apply token and the state's write keys: no cache is restored or saved.
+    cache-mode: none
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CF_APPLY_TOKEN }}
@@ -86,6 +90,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           block: infra
+          cache: none
           allow: |-
             api.cloudflare.com
             *.r2.cloudflarestorage.com

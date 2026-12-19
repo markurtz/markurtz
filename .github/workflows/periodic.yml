@@ -179,11 +179,15 @@ jobs:
     with:
       environment: dev
       dry_run: ${{ inputs.dry_run == true }}
+      # The commit this run tests, not main's tip, which may be a later merge still in CI.
+      ref: ${{ github.sha }}
 
+  # After the nightly's dev deploy, or Sunday's deploy of both, so a commit the weekly run
+  # tested (which the next nightly then skips) still has its live pages checked.
   dev-check:
     name: Dev check
-    needs: [plan, dev]
-    if: ${{ needs.dev.result == 'success' && contains(vars.CLIENT_WORKERS, 'dev') && !inputs.dry_run }}
+    needs: [plan, dev, deploy]
+    if: ${{ always() && (needs.dev.result == 'success' || needs.deploy.result == 'success') && contains(vars.CLIENT_WORKERS, 'dev') && !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -230,6 +234,8 @@ jobs:
       name: infra-plan
     permissions:
       contents: read
+    # It holds the plan token and the state's keys: no cache is restored or saved.
+    cache-mode: none
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
@@ -239,7 +245,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           block: infra
-          cache: read
+          cache: none
           allow: |-
             api.cloudflare.com
             *.r2.cloudflarestorage.com

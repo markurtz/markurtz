@@ -12,6 +12,7 @@ import {
   checkLive,
   clientPage,
   main,
+  moveFolder,
   newestRelease,
   sh,
   siteBuild,
@@ -40,7 +41,7 @@ const runner = (tags: string, { newLayout = false } = {}) => {
       if (newLayout) mkdirSync(join(args[3] as string, "apps", "web"), { recursive: true });
       if (newLayout) writeFileSync(join(args[3] as string, "apps", "web", "package.json"), "{}");
     }
-    if (args.join(" ") === "run build") {
+    if (args.join(" ") === "run build --block web") {
       const out = join(cwd, siteBuild(cwd));
       mkdirSync(out, { recursive: true });
       writeFileSync(join(out, "index.html"), cwd);
@@ -77,12 +78,30 @@ describe("buildRoot", { tags: ["sanity"] }, () => {
       `${here}: git tag --list v* --sort=-v:refname`,
       `${here}: git worktree add --detach ${join(tmp, "release")} v1.0.0`,
       "release: mise trust --yes",
-      "release: mise run setup",
-      "release: mise run build",
+      "release: mise run setup --block repo --block web",
+      "release: mise run build --block web",
       `${here}: git rev-parse --short HEAD`,
     ]);
     expect(readIn(cwd, "out/index.html")).toBe(join(tmp, "release"));
     expect(readIn(tmp, "summary.md")).toBe("- root: v1.0.0\n");
+  });
+
+  test("the release's own Worker config replaces main's", () => {
+    captureConsole();
+    const { cwd, tmp } = workspace();
+    mkdirSync(join(cwd, "apps/web"), { recursive: true });
+    writeFileSync(join(cwd, "apps/web/package.json"), "{}");
+    writeFileSync(join(cwd, "apps/web/wrangler.jsonc"), "main's");
+    const { run } = runner("v1.0.0\n", { newLayout: true });
+    const withConfig: typeof run = (cmd, args, opts) => {
+      const out = run(cmd, args, opts);
+      if (args[0] === "worktree")
+        writeFileSync(join(args[3] as string, "apps/web/wrangler.jsonc"), "the release's");
+      return out;
+    };
+    buildRoot({ run: withConfig, cwd, tmp });
+    expect(readIn(cwd, "apps/web/wrangler.jsonc")).toBe("the release's");
+    expect(readIn(cwd, "apps/web/dist/index.html")).toBe(join(tmp, "release"));
   });
 
   test("with no release yet, the root is main's own build", () => {
@@ -91,7 +110,7 @@ describe("buildRoot", { tags: ["sanity"] }, () => {
     const { run, calls } = runner("");
     expect(buildRoot({ run, cwd, tmp })).toBe("main");
     expect(calls.filter((c) => c.includes("mise"))).toEqual([
-      `${cwd.split("/").pop()}: mise run build`,
+      `${cwd.split("/").pop()}: mise run build --block web`,
     ]);
     expect(readIn(cwd, "out/index.html")).toBe(cwd);
     expect(existsSync(join(tmp, "release"))).toBe(false);
@@ -254,8 +273,46 @@ describe("buildRoot's defaults", { tags: ["sanity"] }, () => {
     withEnv({ RUNNER_TEMP: tmp });
     const { run, calls } = runner("v1.0.0\n");
     buildRoot({ run });
-    expect(calls).toContain("release: mise run build");
+    expect(calls).toContain("release: mise run build --block web");
     expect(existsSync(join(realpathSync(cwd), "out", "index.html"))).toBe(true);
+  });
+
+  test("with no RUNNER_TEMP, the worktree goes in the system's temp folder, not the checkout", () => {
+    captureConsole();
+    const { cwd } = workspace();
+    withEnv({ RUNNER_TEMP: "", TMPDIR: tempDir() });
+    const { run, calls } = runner("v1.0.0\n");
+    buildRoot({ run, cwd });
+    const worktree = calls.find((c) => c.includes("worktree")) ?? "";
+    expect(worktree).toContain(join(process.env["TMPDIR"] as string, "release"));
+  });
+});
+
+describe("moveFolder", { tags: ["sanity"] }, () => {
+  test("replaces a build already there", () => {
+    const dir = tempDir({ "from/index.html": "new", "to/stale.html": "old" });
+    moveFolder(join(dir, "from"), join(dir, "to"));
+    expect(readIn(dir, "to/index.html")).toBe("new");
+    expect(existsSync(join(dir, "to/stale.html"))).toBe(false);
+    expect(existsSync(join(dir, "from"))).toBe(false);
+  });
+
+  test("copies across file systems, where a rename can't", () => {
+    const dir = tempDir({ "from/a/index.html": "new" });
+    const crossDevice = () => {
+      throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
+    };
+    moveFolder(join(dir, "from"), join(dir, "deep/to"), crossDevice);
+    expect(readIn(dir, "deep/to/a/index.html")).toBe("new");
+    expect(existsSync(join(dir, "from"))).toBe(false);
+  });
+
+  test("any other failure stops the deploy", () => {
+    const dir = tempDir({ "from/index.html": "new" });
+    const denied = () => {
+      throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+    };
+    expect(() => moveFolder(join(dir, "from"), join(dir, "to"), denied)).toThrow("EACCES");
   });
 });
 
