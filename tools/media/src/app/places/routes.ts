@@ -184,14 +184,18 @@ export const placesApiOf = (ctx: AppContext) => {
       async (c) => {
         const { from, to } = c.req.valid("query");
         const files = named();
-        const none: Path = { points: [], zones: [], skipped: 0 };
+        const none: Path & { unread: string[] } = { points: [], zones: [], skipped: 0, unread: [] };
         // With no span it only says whether a Timeline file is named, without reading one.
         if (from === undefined || to === undefined || !files.length)
           return c.json({ timeline: files.length > 0, ...none });
         if (to < from) throw new InputError("a span ends after it starts");
+        // One file that doesn't read leaves the path of the others, and is named.
         const path = await ctx.jobs.run(
           "Reading the Timeline file",
-          async () => pathOf(await tracks.all(files), from, to),
+          async () => {
+            const { track, unread } = await tracks.readable(files);
+            return { ...pathOf(track, from, to), unread: unread.map((u) => u.problem) };
+          },
           c.req.raw.signal,
         );
         return c.json({ timeline: true, ...path });

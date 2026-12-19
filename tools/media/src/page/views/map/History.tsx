@@ -42,6 +42,8 @@ export interface PathAnswer {
     readonly minutes: number;
   }[];
   readonly skipped: number;
+  /** Why each Timeline file that didn't read was left out of the path. */
+  readonly unread?: readonly string[];
 }
 
 /** Asks the window to open Settings at Location history, which the top bar takes. */
@@ -102,6 +104,8 @@ export const HistoryControl = (props: {
               ? `, ${props.path.skipped.toLocaleString("en-US")} more passed over to keep the path quick`
               : "")
           : "No location history for these dates.";
+  const unread = props.path?.unread ?? [];
+  const leftOut = unread.length ? ` · Left out: ${unread.join("; ")}` : "";
   /** A date box's value, kept a real span: the other end moves with it when they cross. */
   const setEnd = (end: "from" | "to", value: string): void => {
     // The boxes take dates only with custom dates on.
@@ -189,11 +193,21 @@ export const HistoryControl = (props: {
               </label>
             </div>
           </fieldset>
-          <output className="map-dates-status">{status}</output>
+          <output className="map-dates-status">
+            {status}
+            {leftOut}
+          </output>
         </Popover>
       )}
       {props.on && props.failed && (
         <output className="map-note">Couldn&apos;t read the Timeline file.</output>
+      )}
+      {props.on && !props.failed && unread.length > 0 && (
+        <output className="map-note">
+          {unread.length === 1
+            ? "One location history file can't be read; its days are missing."
+            : `${unread.length} location history files can't be read; their days are missing.`}
+        </output>
       )}
     </div>
   );
