@@ -131,6 +131,34 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     expect(rows()[0]?.[2]).toBe("24 Dec 2024 08:00:00 -05:00");
   });
 
+  test("a client gallery photo only the cloud has keeps no zone", () => {
+    const party = {
+      ...(cloud as Picture),
+      taken: "2026-06-01 10:00:00",
+      cloud: {
+        ...(cloud as Picture).cloud,
+        ref: { album: "studio/clients/lee", entry: "a" },
+      },
+    } as Picture;
+    showPart(testStore(ANT), createElement(TimeTool, { pictures: [party] }));
+    expect((screen.getByRole("radio", { name: "Zone" }) as HTMLInputElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("radio", { name: "Zone from place" }) as HTMLInputElement).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByText("A client gallery keeps no zone, only the clock reading."),
+    ).toBeTruthy();
+    tidyPage();
+    // Picked with others, a zone change leaves it as it is.
+    showPart(testStore(ANT), createElement(TimeTool, { pictures: [a as Picture, party] }));
+    screen.getByText(/1 picked is a client gallery photo, which keep no zone/);
+    mode("Zone");
+    fireEvent.change(screen.getByRole("textbox", { name: "Zone" }), {
+      target: { value: "-05:00" },
+    });
+    expect(rows()).toHaveLength(1);
+  });
+
   test("takes the zone from each picture's place", async () => {
     const store = testStore(ANT);
     showPart(

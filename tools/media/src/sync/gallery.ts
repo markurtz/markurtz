@@ -277,6 +277,28 @@ export const galleryOf = (
   });
 };
 
+/**
+ * A gallery after its photos' times or Scenes changed in the cloud: its photos back in capture
+ * order and its parts of the day made again from their Scenes, as a run would make them.
+ */
+export const resorted = (gallery: Gallery): Gallery => {
+  const photos = gallery.photos.toSorted(
+    (a, b) =>
+      a.taken.localeCompare(b.taken) || a.file.localeCompare(b.file, "en", { numeric: true }),
+  );
+  const { titles, partOf } = partsOf(
+    photos.map((p) => ({ file: p.file, tags: p.scene ? { scene: p.scene } : {} })),
+    gallery.title,
+  );
+  const partIds: string[] = [];
+  for (const title of titles) partIds.push(photoId(title, new Set(partIds)));
+  return {
+    ...gallery,
+    parts: titles.map((title, i) => ({ id: partIds[i] as string, title })),
+    photos: photos.map((p) => ({ ...p, part: partIds[partOf.get(p.file) as number] as string })),
+  };
+};
+
 /** One file's place in a gallery run. */
 export interface GalleryStep {
   readonly outcome: Outcome;

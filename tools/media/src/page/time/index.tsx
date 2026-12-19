@@ -21,6 +21,7 @@ import { useStore } from "../store/store.ts";
 import {
   cameraOf,
   type Keep,
+  keepsZone,
   type Moved,
   moveTimes,
   pairShift,
@@ -124,6 +125,8 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
     [props.pictures, changes],
   );
   const first = laid.find((p) => p.taken);
+  /** Client gallery photos only the cloud has keep no zone. */
+  const zoneless = laid.filter((p) => !keepsZone(p.picture)).length;
   const [mode, setMode] = useState<Mode>("shift");
   const [exact, setExact] = useState(first?.taken?.slice(0, 19) ?? "");
   const [shift, setShift] = useState("");
@@ -221,19 +224,30 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
       )}
       <fieldset className="segmented">
         <legend className="vh">What to do</legend>
-        {MODES.map(([id, words]) => (
-          <label key={id}>
-            <input
-              type="radio"
-              name="time-mode"
-              className="vh"
-              checked={mode === id}
-              onChange={() => setMode(id)}
-            />
-            {words}
-          </label>
-        ))}
+        {MODES.map(([id, words]) => {
+          const off = (id === "zone" || id === "place") && zoneless === laid.length;
+          return (
+            <label key={id}>
+              <input
+                type="radio"
+                name="time-mode"
+                className="vh"
+                checked={mode === id}
+                disabled={off}
+                onChange={() => setMode(id)}
+              />
+              {words}
+            </label>
+          );
+        })}
       </fieldset>
+      {zoneless > 0 && (
+        <p className="muted">
+          {zoneless === laid.length
+            ? "A client gallery keeps no zone, only the clock reading."
+            : `${zoneless} picked ${zoneless === 1 ? "is a client gallery photo" : "are client gallery photos"}, which keep no zone: a zone change leaves ${zoneless === 1 ? "it" : "them"} as ${zoneless === 1 ? "it is" : "they are"}.`}
+        </p>
+      )}
       {mode === "exact" && (
         <label className="time-field">
           Time

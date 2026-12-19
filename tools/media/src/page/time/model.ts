@@ -81,9 +81,20 @@ export const whenText = (when: When): string => {
   return `${day} ${year} ${when.taken.slice(11, 19)}${when.zone ? ` ${when.zone}` : ""}`;
 };
 
-/** What a time becomes, one picture at a time; pictures with no time stay as they are. */
+/**
+ * Whether a picture's zone can change: not a client gallery photo only the cloud has, as its
+ * gallery keeps the clock reading alone.
+ */
+export const keepsZone = (picture: Picture): boolean =>
+  !(picture.where === "cloud" && picture.cloud?.ref.album.startsWith("studio/clients/") === true);
+
+/**
+ * What a time becomes, one picture at a time; pictures with no time stay as they are, and so do
+ * pictures that keep no zone when the zone is what changes.
+ */
 export const moveTimes = (pictures: readonly Laid[], op: TimeOp): Moved[] => {
-  const timed = pictures.filter((p) => p.taken);
+  const zoned = op.kind === "zone" || op.kind === "place";
+  const timed = pictures.filter((p) => p.taken && (!zoned || keepsZone(p.picture)));
   /** How far an exact time moves the earliest picture: the rest move with it. */
   const first = timed.toSorted((a, b) => wallMs(a.taken as string) - wallMs(b.taken as string))[0];
   const delta =

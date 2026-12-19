@@ -349,6 +349,28 @@ describe("working out a cloud edit", { tags: ["smoke"] }, () => {
       planCloud(LEE, [edit(["a"], { set: { town: "Austin" } }, LEE)], place),
     ).rejects.toThrow("these changes change nothing in the cloud");
   });
+
+  test("a client gallery's photos with new times or Scenes go back in order, in their parts", async () => {
+    await lee();
+    const plan = await planCloud(
+      LEE,
+      [
+        edit(["a"], { set: { taken: "2026-06-01 12:00:00" }, add: ["scene|Dance"] }, LEE),
+        edit(["b"], { add: ["scene|Dinner"] }, LEE),
+      ],
+      place,
+    );
+    const next = plan.next as Gallery;
+    expect(next.photos.map((p) => [p.id, p.taken])).toEqual([
+      ["b", "2026-06-01T11:00:00"],
+      ["a", "2026-06-01T12:00:00"],
+    ]);
+    expect(next.parts.map((p) => p.title)).toEqual(["Dinner", "Dance"]);
+    expect(next.photos.map((p) => p.part)).toEqual(next.parts.map((p) => p.id));
+    // Other facts leave the day as it is.
+    const town = await planCloud(LEE, [edit(["b"], { set: { town: "Waco" } }, LEE)], place);
+    expect((town.next as Gallery).parts).toEqual([]);
+  });
 });
 
 describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {

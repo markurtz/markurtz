@@ -38,6 +38,7 @@ import type { ExifTool } from "../../shared/exiftool.ts";
 import { byOf, InputError, type Job } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
 import { storageFromEnv, type Storage } from "../../storage.ts";
+import { resorted } from "../../sync/gallery.ts";
 import { sharedArgs, versionFor } from "../../sync/make/image.ts";
 import { publishedMore, publishedOf } from "../../sync/send.ts";
 import { photoFacts, recordFacts } from "../albums/media.ts";
@@ -66,6 +67,9 @@ export const CLOUD_FACTS = [
 
 /** A fact the cloud keeps. */
 export type CloudFact = (typeof CLOUD_FACTS)[number];
+
+/** The facts that put a client gallery photo in its place in the day. */
+const RESORTS: ReadonlySet<string> = new Set(["scene", "taken"]);
 
 /** The facts a client gallery keeps of a photo. */
 const GALLERY_FACTS: ReadonlySet<CloudFact> = new Set(["who", "what", "scene", "town", "taken"]);
@@ -346,13 +350,15 @@ export const planCloud = async (
       return now ? photoWith(p, now) : p;
     });
     if (!pictures.length) throw new InputError("these changes change nothing in the cloud");
+    // A new time or Scene moves a photo in the day, or into another part of it.
+    const moves = pictures.some((p) => p.changes.some((c) => RESORTS.has(c.field)));
     return {
       album: item.path,
       kind: "gallery",
       title: titleOf(pictures),
       pictures,
       was: JSON.stringify(gallery),
-      next: { ...gallery, photos },
+      next: moves ? resorted({ ...gallery, photos }) : { ...gallery, photos },
       newTags: [],
     };
   }
