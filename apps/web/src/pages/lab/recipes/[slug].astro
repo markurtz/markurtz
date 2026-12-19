@@ -53,8 +53,6 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
   <article
     class="detail recipe"
     data-recipe={r.slug}
-    data-weights={JSON.stringify(cook.weights)}
-    data-swaps={JSON.stringify(cook.swaps)}
     data-servings={r.servings}
     {...searchWords([...r.tags, ...r.diet])}
   >

@@ -44,10 +44,9 @@ interface Node {
   readonly "x-labels"?: string;
 }
 
-/** What each schema variable's fields mean: `variable.field` and `field` alone → its comment. */
+/** What each schema variable's fields mean: `variable.field` → its comment. */
 export interface FieldDocs {
   readonly byVariable: ReadonlyMap<string, string>;
-  readonly byField: ReadonlyMap<string, string>;
   /** The doc comment above each schema variable itself. */
   readonly variables: ReadonlyMap<string, string>;
 }
@@ -72,13 +71,11 @@ const commentOf = (node: ts.Node): string =>
 
 /**
  * The doc comment above each field in the schema's source, keyed by the variable it sits in.
- * A field name with one meaning across the file is also keyed by itself.
  */
 export const fieldDocs = (source: string): FieldDocs => {
   const file = ts.createSourceFile(SCHEMA_FILE, source, ts.ScriptTarget.Latest, true);
   const byVariable = new Map<string, string>();
   const variables = new Map<string, string>();
-  const seen = new Map<string, Set<string>>();
   const visit = (node: ts.Node, variable: string): void => {
     const inside =
       ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) ? node.name.text : variable;
@@ -92,18 +89,12 @@ export const fieldDocs = (source: string): FieldDocs => {
         const field = node.name.text;
         const doc = flat(comment);
         byVariable.set(`${inside}.${field}`, doc);
-        seen.set(field, (seen.get(field) ?? new Set()).add(doc));
       }
     }
     ts.forEachChild(node, (child) => visit(child, inside));
   };
   visit(file, "");
-  const byField = new Map(
-    [...seen]
-      .filter(([, docs]) => docs.size === 1)
-      .map(([field, docs]) => [field, [...docs][0] ?? ""]),
-  );
-  return { byVariable, byField, variables };
+  return { byVariable, variables };
 };
 
 /**
@@ -357,12 +348,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     for (const [field, value] of Object.entries(node.properties ?? {})) {
       const item = recordOf(value);
       if (value.type === "array" && item.type === "object")
-        out.push(
-          "",
-          `Each of \`${field}\`:`,
-          "",
-          table(fieldRows(item, docs, [`${name}Schema`, "mediaFacts"])),
-        );
+        out.push("", `Each of \`${field}\`:`, "", table(fieldRows(item, docs, [`${name}Schema`])));
     }
   }
   out.push("", "### Page files", "", table(fieldRows(jsonOf(pageSchema), docs, ["pageSchema"])));

@@ -24,12 +24,24 @@ interface State {
   swaps: Record<string, number>;
 }
 
+/** The grams in a cup and the swaps from the page's Cook data, or none when it can't be read. */
+const cookData = (root: HTMLElement): { weights?: Record<string, number>; swaps?: Swap[][] } => {
+  try {
+    return JSON.parse($("[data-cook-recipe]", root)?.textContent ?? "{}") as {
+      weights?: Record<string, number>;
+      swaps?: Swap[][];
+    };
+  } catch {
+    return {};
+  }
+};
+
 /** Wires one recipe page. */
 const initOne = (root: HTMLElement): void => {
   const slug = root.dataset["recipe"] ?? "";
   const key = `recipe.${slug}`;
-  const weights = JSON.parse(root.dataset["weights"] ?? "{}") as Record<string, number>;
-  const swaps = JSON.parse(root.dataset["swaps"] ?? "[]") as Swap[][];
+  // Cook's copy of the recipe carries the grams in a cup and the swaps: the page holds them once.
+  const { weights = {}, swaps = [] } = cookData(root);
   const live = $<HTMLElement>("[data-rc-live]", root);
   const names = new Map(
     $$<HTMLElement>(".rc-list .ing-name", root).map((el) => [

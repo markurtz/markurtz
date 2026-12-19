@@ -316,13 +316,7 @@ sbom*.json
 # node
 node_modules/
 # web
-/dist/
-/.next/
-/.astro/
 /next-env.d.ts
-coverage/
-/test-results/
-/playwright-report/
 .lighthouseci/
 
 # Patch files for protected paths, applied by a maintainer (never committed).
@@ -330,7 +324,6 @@ patches/
 
 # Each project's build is in its own dist/, and is never committed.
 apps/*/dist/
-apps/*/test-results/
 packages/*/dist/
 infra/dist/
 
@@ -340,7 +333,6 @@ apps/web/public/media/
 tools/media/.clients/
 # The media app's local settings (which folders feed which album) and its cloud thumbnails.
 tools/media/.local/
-
 
 # The client Worker's local state (its bundle, from api:build, is in apps/api/dist/).
 .wrangler/
