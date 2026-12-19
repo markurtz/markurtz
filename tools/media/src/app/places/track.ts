@@ -178,6 +178,27 @@ export class Tracks {
     return joinTracks(tracks);
   }
 
+  /**
+   * The tracks of the files that read, as one, and the problem with each that didn't; only when
+   * none reads is that a problem for the caller.
+   */
+  async readable(
+    files: readonly string[],
+  ): Promise<{ track: Track; unread: readonly { file: string; problem: string }[] }> {
+    const tracks: Track[] = [];
+    const unread: { file: string; problem: string }[] = [];
+    for (const file of files) {
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- one at a time: each may be hundreds of MB
+        tracks.push(await this.one(file));
+      } catch (error) {
+        unread.push({ file, problem: (error as Error).message });
+      }
+    }
+    if (files.length && !tracks.length) throw new Error(unread[0]?.problem);
+    return { track: joinTracks(tracks), unread };
+  }
+
   /** The track kept on disk, if it is of the file as it is now. */
   private fromDisk(file: string, seen: Seen): Track | undefined {
     try {

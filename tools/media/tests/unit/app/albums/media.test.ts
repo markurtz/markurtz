@@ -268,11 +268,23 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(lee.unchecked).toEqual({ reason: "no bucket" });
     // A record that can't be read: why, as its own read says it.
     putRecord(site, ANT, { kind: "album", files: [{ n: 1 }] } as never);
-    const ant = await albumMedia(s, checkLocal({ albums: { [ANT]: [{ path: d }] } }), ANT, {
-      records: [],
-      gallery: s.gallery,
-    });
-    expect(ant.unchecked?.reason).toContain("is not a valid record");
+    const d2 = scratch();
+    await photo(d2, "b.jpg", good("2024:12:28 10:00:00"), { color: "#222222" });
+    const ant = await albumMedia(
+      s,
+      checkLocal({ albums: { [ANT]: [{ path: d }, { path: d2, skip: ["x.jpg"] }] } }),
+      ANT,
+      {
+        records: [],
+        gallery: s.gallery,
+      },
+    );
+    // Short: the file and the first thing wrong, not every allowed value.
+    expect(ant.unchecked?.reason).toBe(
+      `its record file can't be read (src/content/media/${ANT}.yaml, files.0.kind: Invalid option, and 3 more)`,
+    );
+    // The same problem from two folders is listed once.
+    expect(new Set(ant.problems).size).toBe(ant.problems.length);
   });
 
   test("an album with no record yet has no cloud side", async () => {

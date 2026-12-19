@@ -14,6 +14,7 @@ import { changeOf } from "../../../../../src/page/places/model.ts";
 import type { Store } from "../../../../../src/page/store/store.ts";
 import {
   CARD_LINGER_MS,
+  cardSpot,
   DRAG_TYPE,
   FIT_PADDING,
   foundText,
@@ -72,13 +73,25 @@ const idsOf = (source: string): unknown[] => dataOf(source).features.map((f) => 
 const onPin = (id: string | undefined, more: Record<string, unknown> = {}) => ({
   features: [{ properties: { id } }],
   point: { x: 0, y: 0 },
-  originalEvent: { button: 0, shiftKey: false, metaKey: false, ctrlKey: false },
+  originalEvent: {
+    button: 0,
+    shiftKey: false,
+    metaKey: false,
+    ctrlKey: false,
+    preventDefault: vi.fn<() => void>(),
+  },
   preventDefault: vi.fn<() => void>(),
   ...more,
 });
 
 /** The card over the map. */
 const card = () => document.querySelector<HTMLElement>(".map-card");
+
+/** A path answer with some Timeline files left out. */
+const answerWith = (unread: string[]) => (): [number, unknown] => [
+  200,
+  { timeline: true, points: [[1, 2, 3]], zones: [], skipped: 0, unread },
+];
 
 describe("the map view", { tags: ["smoke"] }, () => {
   test("draws the outlines and pins from the app, then lays street detail on, and fits once", async () => {
@@ -103,6 +116,12 @@ describe("the map view", { tags: ["smoke"] }, () => {
     const legend = screen.getByRole("complementary", { name: "Legend" });
     expect(legend.textContent).toContain("Known placeEstimatedMoved, not saved");
     expect(legend.textContent).toContain("Drag any pin to move it.");
+    // On a narrow map it folds to its Key button, which opens and closes it.
+    const key = within(legend).getByRole("button", { name: "Key" });
+    expect(key.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(key);
+    expect(key.getAttribute("aria-expanded")).toBe("true");
+    expect(legend.dataset["open"]).toBe("true");
   });
 
   test("without the street detail, says so and tries again on Retry", async () => {
@@ -119,6 +138,10 @@ describe("the map view", { tags: ["smoke"] }, () => {
     expect(screen.queryByText(/Street detail didn't load/)).toBeNull();
     expect(map().sources["streets"]).not.toBe(streets);
     expect(map().layers.filter((l) => l.id === "roads")).toHaveLength(1);
+    // The note can be put away; it stays away.
+    act(() => map().fire("error", { sourceId: "streets" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide this note" }));
+    expect(screen.queryByText(/Street detail didn't load/)).toBeNull();
   });
 
   test("with no WebGL, says the map can't be drawn here", async () => {
@@ -163,8 +186,9 @@ describe("the map view", { tags: ["smoke"] }, () => {
     expect(card()).toBeNull();
     click(-54.9, -68.1);
     const offer = screen.getByRole("dialog", { name: "Place here?" });
-    expect(offer.style.left).toBe("10px");
-    expect(document.querySelector(".map-spot")).toBeTruthy();
+    // The ring marks the spot; the card is placed beside it, inside the map (here no size).
+    expect((document.querySelector(".map-spot") as HTMLElement).style.left).toBe("10px");
+    expect(offer.style.left).toBe("8px");
     fireEvent.click(within(offer).getByRole("button", { name: "Cancel" }));
     expect(card()).toBeNull();
     expect(store.get().changes).toEqual([]);
@@ -222,6 +246,7 @@ describe("the map view", { tags: ["smoke"] }, () => {
     const press = onPin(a?.id);
     act(() => map().fire("mousedown points", press));
     expect(press.preventDefault).toHaveBeenCalled();
+    expect(press.originalEvent.preventDefault).toHaveBeenCalled();
     act(() => map().fire("mousemove", { point: { x: 30, y: 0 }, lngLat: { lat: -54, lng: -67 } }));
     act(() => map().fire("mousemove", { point: { x: 40, y: 0 }, lngLat: { lat: -54, lng: -67 } }));
     expect(canvas.style.cursor).toBe("grabbing");
@@ -244,6 +269,23 @@ describe("the map view", { tags: ["smoke"] }, () => {
     act(() => map().fire("mousedown points", onPin("gone")));
     act(() => map().fire("mousemove", { point: { x: 30, y: 0 }, lngLat: { lat: 1, lng: 1 } }));
     act(() => map().fire("mouseup", { point: { x: 30, y: 0 }, lngLat: { lat: 1, lng: 1 } }));
+    expect(store.get().changes).toHaveLength(2);
+    // Let go off the map, the pin stays put, and the next release over the map moves nothing.
+    const off = { point: { x: 30, y: 0 }, lngLat: { lat: 2, lng: 2 } };
+    act(() => map().fire("mousedown points", onPin(a?.id)));
+    act(() => map().fire("mousemove", off));
+    act(() => void globalThis.dispatchEvent(new MouseEvent("mouseup")));
+    expect(map().sources["dragging"]?.data).toEqual({ type: "FeatureCollection", features: [] });
+    act(() => map().fire("mousemove", off));
+    act(() => map().fire("mouseup", off));
+    // Esc takes a pin back too, and leaves the selection alone; other keys don't.
+    act(() => map().fire("mousedown points", onPin(a?.id)));
+    act(() => map().fire("mousemove", off));
+    fireEvent.keyDown(document, { key: "a" });
+    expect(map().sources["dragging"]?.data).toMatchObject({ type: "Feature" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(store.get().selected.size).toBe(3);
+    act(() => map().fire("mouseup", off));
     expect(store.get().changes).toHaveLength(2);
   });
 
@@ -274,6 +316,29 @@ describe("the map view", { tags: ["smoke"] }, () => {
     act(() => map().fire("mouseenter points", onPin(undefined)));
     expect(card()).toBeNull();
     vi.useRealTimers();
+  });
+
+  test("pins on one spot offer to select them all; Esc closes a card and keeps the selection", async () => {
+    const store = await openMap();
+    const at = { point: { x: 30, y: 0 }, lngLat: { lat: -50, lng: -60 } };
+    for (const id of [a?.id, b?.id]) {
+      act(() => map().fire("mousedown points", onPin(id)));
+      act(() => map().fire("mousemove", at));
+      act(() => map().fire("mouseup", at));
+    }
+    await waitFor(() => expect(store.get().changes).toHaveLength(2));
+    act(() => map().fire("mouseenter points", onPin(a?.id)));
+    expect(card()?.textContent).toContain("2 pictures at this spot.");
+    fireEvent.click(within(card() as HTMLElement).getByRole("button", { name: "Select all 2" }));
+    expect([...store.get().selected].toSorted()).toEqual([a?.id, b?.id].toSorted());
+    expect(card()).toBeNull();
+    click(1, 2);
+    expect(card()).toBeTruthy();
+    fireEvent.keyDown(document, { key: "a" });
+    expect(card()).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(card()).toBeNull();
+    expect(store.get().selected.size).toBe(2);
   });
 
   test("a pin's card goes once its picture leaves the view; a spot's stays as the pointer leaves", async () => {
@@ -557,7 +622,7 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
   test("a long span's path says how many points it passed over; a failed read says why", async () => {
     win.routes["GET /places/path"] = ({ query }) =>
       query["from"]
-        ? [200, { timeline: true, points: [[1, 2, 3]], zones: [], skipped: 1204 }]
+        ? [200, { timeline: true, points: [[1, 2, 3]], zones: [], skipped: 1204, unread: [] }]
         : [200, { timeline: true, points: [], zones: [], skipped: 0 }];
     await openMap();
     fireEvent.click(await screen.findByRole("switch", { name: "Location history" }));
@@ -578,6 +643,27 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
       ),
     );
     expect(screen.getByText("Couldn't read the Timeline file.")).toBeTruthy();
+  });
+
+  test("a Timeline file that didn't read is left out and named; the others still draw", async () => {
+    win.routes["GET /places/path"] = answerWith(["old.json has no timed points"]);
+    await openMap();
+    fireEvent.click(await screen.findByRole("switch", { name: "Location history" }));
+    expect(
+      await screen.findByText("One location history file can't be read; its days are missing."),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Album · Dec 24, 2024" }));
+    const pop = screen.getByRole("dialog", { name: "Location history dates" });
+    expect(within(pop).getByRole("status").textContent).toBe(
+      "1 point · Left out: old.json has no timed points",
+    );
+    win.routes["GET /places/path"] = answerWith(["a has no timed points", "b is neither"]);
+    fireEvent.click(within(pop).getByRole("radio", { name: /Custom dates/ }));
+    const [from] = within(pop).getAllByDisplayValue("2024-12-24") as HTMLInputElement[];
+    fireEvent.change(from as HTMLInputElement, { target: { value: "2024-12-20" } });
+    expect(
+      await screen.findByText("2 location history files can't be read; their days are missing."),
+    ).toBeTruthy();
   });
 
   test("a point of the path gives its time, and places the selected pictures there", async () => {
@@ -622,5 +708,19 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
     const panel = await screen.findByRole("dialog", { name: "Settings" });
     expect(within(panel).getByRole("heading", { name: "Location history" })).toBeTruthy();
     expect(screen.queryByText(/Add your Timeline file in Settings/)).toBeNull();
+  });
+});
+
+describe("where a card goes", { tags: ["sanity"] }, () => {
+  const size = { width: 200, height: 100 };
+  const box = { width: 1000, height: 600 };
+  test("centred above its point", () => {
+    expect(cardSpot({ x: 500, y: 300 }, size, box)).toEqual({ left: 400, top: 186 });
+  });
+  test("kept inside the map at its sides, and below the point near the top", () => {
+    expect(cardSpot({ x: 20, y: 50 }, size, box)).toEqual({ left: 8, top: 64 });
+    expect(cardSpot({ x: 990, y: 300 }, size, box)).toEqual({ left: 792, top: 186 });
+    // A map narrower than the card keeps its left edge in.
+    expect(cardSpot({ x: 50, y: 300 }, size, { width: 100, height: 600 }).left).toBe(8);
   });
 });

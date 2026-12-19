@@ -46,14 +46,13 @@ const Value = (props: {
 const FacetValues = (props: {
   readonly facet: Facet;
   readonly counts: Readonly<Record<string, number>>;
-  /** Why its values can't be picked now, if they can't. */
-  readonly off?: string | undefined;
+  /** Whether its values can't be picked now. */
+  readonly off?: boolean;
 }) => {
   const [picked, store] = useStore((s) => s.filter.values[props.facet.id]);
   return (
-    <fieldset className={`facet facet--${props.facet.id}`} disabled={props.off !== undefined}>
+    <fieldset className={`facet facet--${props.facet.id}`} disabled={props.off === true}>
       <legend>{props.facet.name}</legend>
-      {props.off && <p className="facet-off">{props.off}</p>}
       <ul>
         {props.facet.values.map((v) => (
           <li key={v.value}>
@@ -88,9 +87,8 @@ export const FilterButton = (props: { readonly facets?: readonly Facet[] }) => {
         : {},
     [pop.open, media.data, filter, album, facets, unchecked],
   );
-  /** Why a facet's values can't be picked: the album's check failed, and it needs it. */
-  const offOf = (f: Facet): string | undefined =>
-    f.needsCheck && unchecked ? `This album couldn't be checked: ${unchecked.reason}` : undefined;
+  /** Whether a facet's values can't be picked: the album's check failed, and it needs it. */
+  const offOf = (f: Facet): boolean => f.needsCheck === true && unchecked !== undefined;
   const picked = pickedOf(filter, facets).length;
   return (
     <>
@@ -118,6 +116,7 @@ export const FilterButton = (props: { readonly facets?: readonly Facet[] }) => {
                 <FacetValues key={f.id} facet={f} counts={counts[f.id] ?? {}} off={offOf(f)} />
               ))}
           </div>
+          {unchecked && <p className="facet-off">Not available until the album can be checked.</p>}
           {facets
             .filter((f) => !SIDE_BY_SIDE.has(f.id))
             .map((f) => (

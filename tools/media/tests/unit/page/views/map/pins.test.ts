@@ -11,6 +11,8 @@ import {
   type Countries,
   inRing,
   pinData,
+  spotOf,
+  stacksOf,
   pinsInBox,
   pinsOf,
   visitedOf,
@@ -101,15 +103,30 @@ describe("the map's data", { tags: ["smoke"] }, () => {
     expect(pinData(pins.slice(0, 2), new Set([f?.id as string])).features).toEqual([
       {
         type: "Feature",
-        properties: { id: f?.id, kind: "known", image: "pin-known-picked" },
+        properties: { id: f?.id, kind: "known", image: "pin-known-picked", here: 1 },
         geometry: { type: "Point", coordinates: [2, 1] },
       },
       {
         type: "Feature",
-        properties: { id: s?.id, kind: "estimated", image: "pin-estimated" },
+        properties: { id: s?.id, kind: "estimated", image: "pin-estimated", here: 1 },
         geometry: { type: "Point", coordinates: [4, 3] },
       },
     ]);
+  });
+
+  test("pins on one spot say how many they are", () => {
+    const spot = { lat: 1, lon: 2, kind: "known" as const };
+    const stacked = [
+      { id: "a", ...spot },
+      { id: "b", ...spot },
+      { id: "c", lat: 3, lon: 4, kind: "known" as const },
+    ];
+    expect(pinData(stacked, new Set()).features.map((f) => f.properties.here)).toEqual([2, 2, 1]);
+    expect(
+      stacksOf(stacked)
+        .get(spotOf(spot))
+        ?.map((p) => p.id),
+    ).toEqual(["a", "b"]);
   });
 
   test("tints only the parts with a pin", () => {

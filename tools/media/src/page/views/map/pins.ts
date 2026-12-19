@@ -56,15 +56,40 @@ export const pinsOf = (
     ];
   });
 
-/** Pins as the map's data, each with its image: the picked ones marked. */
-export const pinData = (pins: readonly Pin[], picked: ReadonlySet<string>) => ({
-  type: "FeatureCollection" as const,
-  features: pins.map((p) => ({
-    type: "Feature" as const,
-    properties: { id: p.id, kind: p.kind, image: imageName(p.kind, picked.has(p.id)) },
-    geometry: { type: "Point" as const, coordinates: [p.lon, p.lat] },
-  })),
-});
+/** Where a pin is, as a key: pins at the same spot share it. */
+export const spotOf = (p: { readonly lat: number; readonly lon: number }): string =>
+  `${p.lat},${p.lon}`;
+
+/** The pins at each spot, so pins stacked on one spot can say how many they are. */
+export const stacksOf = (pins: readonly Pin[]): Map<string, Pin[]> => {
+  const stacks = new Map<string, Pin[]>();
+  for (const p of pins) {
+    const key = spotOf(p);
+    stacks.set(key, [...(stacks.get(key) ?? []), p]);
+  }
+  return stacks;
+};
+
+/**
+ * Pins as the map's data, each with its image (the picked ones marked) and how many pins share
+ * its spot (`here`), counted among these pins.
+ */
+export const pinData = (pins: readonly Pin[], picked: ReadonlySet<string>) => {
+  const stacks = stacksOf(pins);
+  return {
+    type: "FeatureCollection" as const,
+    features: pins.map((p) => ({
+      type: "Feature" as const,
+      properties: {
+        id: p.id,
+        kind: p.kind,
+        image: imageName(p.kind, picked.has(p.id)),
+        here: stacks.get(spotOf(p))?.length ?? 1,
+      },
+      geometry: { type: "Point" as const, coordinates: [p.lon, p.lat] },
+    })),
+  };
+};
 
 /** The country outlines as the server gives them. */
 export interface Countries {
