@@ -113,13 +113,6 @@ describe("cspKindOf", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("mediaUrl", { tags: ["sanity"] }, () => {
-  test("joins the media address and the file", async () => {
-    const l = await layoutWith({ PUBLIC_MEDIA_BASE: "https://m.example.test" });
-    expect(l.mediaUrl("a/video-1.mp4")).toBe("https://m.example.test/a/video-1.mp4");
-  });
-});
-
 describe("ogImageKey", { tags: ["sanity"] }, () => {
   test.each([
     ["a film's poster first", { film: { key: "f" }, image: "studio/a/01" }, "f-poster"],

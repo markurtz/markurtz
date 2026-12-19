@@ -117,10 +117,11 @@ describe("render", { tags: ["sanity"] }, () => {
     const fluid = (sizes["$extensions"] as Record<string, Record<string, unknown>>)[
       "com.markkurtz.fluid"
     ] as { maxBase: number; maxRatio: number; steps: Record<string, number> };
-    for (const [name, step] of Object.entries(fluid.steps)) {
+    const off = Object.entries(fluid.steps).filter(([name, step]) => {
       const { value } = (sizes[name] as { $value: { value: number } }).$value;
-      expect(value, name).toBeCloseTo(fluid.maxBase * fluid.maxRatio ** step, 2);
-    }
+      return Math.abs(value - fluid.maxBase * fluid.maxRatio ** step) >= 0.005;
+    });
+    expect(off).toEqual([]);
   });
 
   test("a font size with no fluid step stops, naming it", () => {

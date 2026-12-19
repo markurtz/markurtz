@@ -69,6 +69,10 @@ export interface Settings {
 
 // ------------------------------------------------------------------ check
 
+/** Whether a value is missing or a list of strings. */
+const strings = (v: unknown): boolean =>
+  v === undefined || (Array.isArray(v) && v.every((x) => typeof x === "string"));
+
 /** Lists what is wrong with the file's shape: unknown sections, wrong types, bad values. */
 export const check = (s: Settings): string[] => {
   const found: string[] = [];
@@ -101,8 +105,6 @@ export const check = (s: Settings): string[] => {
     s.pages?.https_enforced === undefined || typeof s.pages.https_enforced === "boolean",
     "pages.https_enforced must be true or false",
   );
-  const strings = (v: unknown): boolean =>
-    v === undefined || (Array.isArray(v) && v.every((x) => typeof x === "string"));
   for (const [name, env] of Object.entries(s.environments ?? {})) {
     for (const key of Object.keys(env))
       want(

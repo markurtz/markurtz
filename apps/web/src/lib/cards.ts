@@ -61,9 +61,6 @@ export const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice
 /** A site section's name: Professional, Lab or Studio. */
 export const sectionName = (section: string): string => t(`nav.${section}` as UiKey);
 
-/** A project part's name: Builds, Designs or Code. */
-export const subName = (sub: string): string => t(`sub.${sub}` as UiKey);
-
 /** A talk's date line: "Oct 2025" when its month is known, else its year. */
 export const talkWhen = (k: {
   readonly year: number;

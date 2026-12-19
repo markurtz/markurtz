@@ -62,15 +62,14 @@ describe("contrast", { tags: ["sanity"] }, () => {
     ["dark", dark],
   ])("the %s theme", (_, theme) => {
     test.each(SURFACES)("text reads at 4.5:1 or more on %s", (surface) => {
-      for (const role of TEXT)
-        expect(contrast(theme[role], theme[surface]), role).toBeGreaterThanOrEqual(4.5);
+      expect(TEXT.filter((role) => contrast(theme[role], theme[surface]) < 4.5)).toEqual([]);
     });
 
     test.each(SURFACES)(
       "control borders and the focus ring (the link color) show at 3:1 or more on %s",
       (surface) => {
-        for (const role of ["line-strong", "link"] as const)
-          expect(contrast(theme[role], theme[surface]), role).toBeGreaterThanOrEqual(3);
+        const roles = ["line-strong", "link"] as const;
+        expect(roles.filter((role) => contrast(theme[role], theme[surface]) < 3)).toEqual([]);
       },
     );
 
@@ -79,8 +78,8 @@ describe("contrast", { tags: ["sanity"] }, () => {
     });
 
     test("marks show at 3:1 or more on the page and on cards", () => {
-      for (const surface of ["bg", "surface"] as const)
-        expect(contrast(theme.mark, theme[surface]), surface).toBeGreaterThanOrEqual(3);
+      const surfaces = ["bg", "surface"] as const;
+      expect(surfaces.filter((surface) => contrast(theme.mark, theme[surface]) < 3)).toEqual([]);
     });
 
     test.each(ON)("%s reads at 4.5:1 or more on %s", (text, fill) => {

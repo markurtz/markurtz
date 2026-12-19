@@ -164,6 +164,9 @@ export const readers = (all: string[], file: string): string | undefined => {
   return found.length > 0 ? found.join(", ") : undefined;
 };
 
+/** Items in backticks, comma-separated. */
+const quoted = (items: string[]): string => items.map((i) => `\`${i}\``).join(", ");
+
 /** A workflow's triggers, from its `on:` key: one event, a list of them, or a map of each to its settings. */
 export const triggers = (file: string): string => {
   let on: unknown;
@@ -185,7 +188,6 @@ export const triggers = (file: string): string => {
     const value = (events[event] as Record<string, unknown> | null)?.[key];
     return value === undefined || value === null ? [] : [value].flat().map(String);
   };
-  const quoted = (items: string[]): string => items.map((i) => `\`${i}\``).join(", ");
   const crons = [(events["schedule"] as { cron?: string }[] | null) ?? []]
     .flat()
     .flatMap((s) => (s?.cron ? [s.cron] : []));

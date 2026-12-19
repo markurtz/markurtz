@@ -154,9 +154,6 @@ export const embedCsp = (): string => {
 export const sentCsp = (kind: CspKind | "embed"): string =>
   kind === "embed" ? `${csp("public")}; frame-ancestors *` : `${csp(kind)}; frame-ancestors 'none'`;
 
-/** The absolute address of a photo or film file, for link previews. */
-export const mediaUrl = (file: string): string => `${MEDIA_BASE}${file}`;
-
 /** The link-preview image for a page: its photo or film poster cropped to 1200×630, else the section banner. */
 export const ogImageKey = (page: Pick<PageMeta, "image" | "film">): string =>
   // A YouTube thumbnail is not Mark's to crop into a preview: those pages show their banner.

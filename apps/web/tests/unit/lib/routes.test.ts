@@ -12,12 +12,12 @@ import {
 import { withRecords } from "../../helpers/content";
 import { withPlaces } from "../../helpers/places";
 import { content } from "../../../src/lib/content";
-import { embedPaths, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
+import { publicPaths, routeMeta, routes } from "../../../src/lib/routes";
 import { itemPath, studioItemsOf } from "../../../src/lib/studio";
 
 describe("routes", { tags: ["smoke"] }, () => {
   test("every path is unique and is a folder", () => {
-    const paths = [...routes.map((r) => r.path), ...embedPaths];
+    const paths = routes.map((r) => r.path);
     expect(new Set(paths).size).toBe(paths.length);
     for (const p of paths) expect(p === "" || p.endsWith("/")).toBe(true);
   });
@@ -33,12 +33,10 @@ describe("routes", { tags: ["smoke"] }, () => {
     expect(publicPaths()).not.toContain("lab/experiments/");
   });
 
-  test("every Studio item has a page and an embed page", () => {
+  test("every Studio item has a page", () => {
     for (const s of content.studio)
-      for (const which of studioItemsOf(s)) {
+      for (const which of studioItemsOf(s))
         expect(routeMeta(itemPath(s, which)).current).toBe("studio/");
-        expect(embedPaths).toContain(`embed/${itemPath(s, which)}`);
-      }
   });
 
   test("an unknown path fails loudly", () => {

@@ -192,6 +192,9 @@ afterEach(() => {
 
 /* ---------- the parts that are only arithmetic ---------- */
 
+/** A sound player that wakes when asked. */
+const asleepWakes = async (): Promise<void> => undefined;
+
 describe("timers", { tags: ["sanity"] }, () => {
   test("a timer's length comes from the end of its range, in its unit", () => {
     expect(timerMs({ from: 10, unit: "minutes" })).toBe(600_000);
@@ -660,7 +663,7 @@ describe("the dock", { tags: ["sanity"] }, () => {
   test("the press that starts a timer wakes the sound, and a sleeping player wakes before it beeps", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const start = vi.fn<() => void>();
-    let wake: () => Promise<void> = async () => undefined;
+    let wake: () => Promise<void> = asleepWakes;
     const players: { state: string; resume: () => Promise<void> }[] = [];
     vi.stubGlobal(
       "AudioContext",
@@ -710,6 +713,7 @@ describe("the dock", { tags: ["sanity"] }, () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     vi.stubGlobal(
       "AudioContext",
+      // oxlint-disable-next-line no-extraneous-class -- a browser with no sound: making one throws
       class {
         constructor() {
           throw new Error("no sound");

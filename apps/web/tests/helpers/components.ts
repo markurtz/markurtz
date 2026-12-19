@@ -110,7 +110,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     },
     path: workPath(filmed),
   },
-  "GridArt.astro": { props: { label: "Diagram", cells: 12 } },
   "Held.astro": { props: { text: "Plain ⟦held⟧" } },
   "HomeCard.astro": { props: { card: homeCard(ctx, "talk", first(content.talks).id, 0) } },
   "HomeRow.astro": {
