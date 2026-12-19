@@ -305,6 +305,16 @@ export const blockProblems = (log: string, blocks: NonNullable<Fixture["blocks"]
   });
 };
 
+/** Runs git in `dir` and returns its output; a failure stops the run, naming the command. */
+const git = (run: Run, dir: string, args: readonly string[]): string => {
+  const result = run("git", args, { cwd: dir });
+  if (result.status !== 0)
+    throw new Error(
+      `git ${args.join(" ")} failed in ${dir} (exit ${result.status}) ${result.stdout}`.trim(),
+    );
+  return result.stdout;
+};
+
 /** Copies the work tree's files (tracked, and untracked but not ignored) to `dir` as a new repo. */
 export const stage = (root: string, dir: string, run: Run): void => {
   const files = run("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: root })
@@ -319,28 +329,28 @@ export const stage = (root: string, dir: string, run: Run): void => {
       readFileSync(path, "utf8").replace(UNKNOWN_KEYS, "").replace(BLANKS, "\n\n"),
     );
   }
-  run("git", ["init", "-q", "-b", "main"], { cwd: dir });
-  for (const [key, value] of Object.entries(GIT_CONFIG))
-    run("git", ["config", key, value], { cwd: dir });
+  git(run, dir, ["init", "-q", "-b", "main"]);
+  for (const [key, value] of Object.entries(GIT_CONFIG)) git(run, dir, ["config", key, value]);
   // act names the repository after origin; without one it guesses.
   const origin = run("git", ["remote", "get-url", "origin"], { cwd: root });
-  if (origin.status === 0)
-    run("git", ["remote", "add", "origin", origin.stdout.trim()], { cwd: dir });
-  run("git", ["add", "-A"], { cwd: dir });
-  run("git", ["commit", "-q", "--no-verify", "-m", "base"], { cwd: dir });
-  run("git", ["tag", BASE_TAG], { cwd: dir });
+  if (origin.status === 0) git(run, dir, ["remote", "add", "origin", origin.stdout.trim()]);
+  git(run, dir, ["add", "-A"]);
+  git(run, dir, ["commit", "-q", "--no-verify", "--allow-empty", "-m", "base"]);
+  git(run, dir, ["tag", BASE_TAG]);
 };
 
 /** Resets the copy to its base, makes the fixture's change, and writes its event file. */
 export const prepare = (dir: string, fixture: Fixture, run: Run): string => {
-  run("git", ["reset", "-q", "--hard", BASE_TAG], { cwd: dir });
-  for (const file of fixture.touch) appendFileSync(join(dir, file), "\n");
-  if (fixture.touch.length > 0) {
-    run("git", ["commit", "-q", "--no-verify", "-am", `touch ${fixture.name}`], {
-      cwd: dir,
-    });
+  git(run, dir, ["reset", "-q", "--hard", BASE_TAG]);
+  // A fixture that names a file the repo no longer has would otherwise test an empty change.
+  for (const file of fixture.touch) {
+    if (!existsSync(join(dir, file)))
+      throw new Error(`${fixture.name}: touches ${file}, which the repo no longer has`);
+    appendFileSync(join(dir, file), "\n");
   }
-  const sha = (ref: string): string => run("git", ["rev-parse", ref], { cwd: dir }).stdout.trim();
+  if (fixture.touch.length > 0)
+    git(run, dir, ["commit", "-q", "--no-verify", "-am", `touch ${fixture.name}`]);
+  const sha = (ref: string): string => git(run, dir, ["rev-parse", ref]).trim();
   const event = join(dir, "..", `${fixture.name}.json`);
   writeFileSync(
     event,
