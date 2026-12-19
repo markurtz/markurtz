@@ -20,6 +20,7 @@ import {
   itemLinks,
   itemName,
   itemPath,
+  itemRecord,
   itemSlug,
   studioItemsOf,
   workPath,
@@ -42,10 +43,12 @@ const list = studioItemsOf(s);
 const at = list.indexOf(which);
 const film = which === "film" ? s.film : undefined;
 const key = typeof which === "number" ? (s.photos[which - 1] as string) : undefined;
-const record = content.media.images.find((i) => i.key === key);
-// A photo's headline, when it has one, is its title here and in its link previews.
+const record = itemRecord(s, which);
+// A photo's or film's headline, when it has one, is its title here, in its link previews and in
+// what its Share menu copies.
 const name = record?.headline ?? itemName(s, which);
 const alt = itemAlt(s, which);
+const shareTitle = record?.headline ?? (film ? fill("studio.film", { title: s.title }) : alt);
 const link = itemLinks(ctx, s)(which);
 const near = (d: number): [string, string] | null => {
   const other = list[at + d];
@@ -68,9 +71,11 @@ const workHref = ctx.href(workPath(s));
       mode="plain"
       chips={photoChips(ctx, s, key, record)}
       chipsLabel={t("item.factsLabel")}
-      share={itemShare(link, film ? fill("studio.film", { title: s.title }) : alt, name, {
+      share={itemShare(link, shareTitle, name, {
         film: Boolean(film),
         ratio: w / h,
+        creator: record?.creator,
+        license: record?.license,
       })}
     />
     <div class="frame">
@@ -93,7 +98,7 @@ const workHref = ctx.href(workPath(s));
           <a href={workHref}>
             <Held text={fill("item.seeAll", { title: s.title })} />
           </a>{" "}
-          · {t("item.license")}
+          · {record?.license ?? t("item.license")}
         </figcaption>
       </figure>
     </div>

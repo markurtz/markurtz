@@ -14,7 +14,7 @@ import { albumGearNames, gearKey } from "./toolkit";
 import { cap, fill, sectionName, stPlace } from "./cards";
 import { absolute, OWNER } from "./config";
 import type { Image, Post, Project, Recipe, Work } from "./content";
-import { creditLine, embedFrame } from "./gallery";
+import { creditLine, embedFrame, type Attribution } from "./gallery";
 import { longDate, unmark, type PageContext } from "./html";
 import { placeHref, placesOf } from "./places";
 import { duration } from "./recipe-units";
@@ -33,8 +33,6 @@ export interface DetailChip {
   readonly label?: string | undefined;
   /** Attributes for the value, for a script that changes it (the recipe's servings). */
   readonly attrs?: Readonly<Record<string, string>> | undefined;
-  /** Words the site search opens with when the chip is clicked; its link is where it goes without script. */
-  readonly search?: string | undefined;
 }
 
 /** What a Share menu copies. */
@@ -132,15 +130,24 @@ const gearChip = (
   };
 };
 
+/** A photo's or film's media record: a film's has no widths. */
+type MediaFile = Omit<Image, "widths">;
+
 /** The exposure settings of a photo in one chip's words, such as "1/1000 s · f/8 · ISO 200". */
-const settingsOf = (record: Image | undefined): string =>
+const settingsOf = (record: MediaFile | undefined): string =>
   record?.exposure ? photoDetails({ exposure: record.exposure }).join(" · ") : "";
 
 /**
- * A photo's chips: where and when it was taken, its camera, lens, settings and editing software
+ * Whom a credit names: a credit recorded whole ("Photo by Jane Doe") loses its own "Photo by", since
+ * the chip adds it.
+ */
+const creditName = (credit: string): string => credit.replace(/^photo by\s+/i, "");
+
+/**
+ * A photo's or film's chips: where and when it was taken, its camera, lens, settings and editing software
  * (each Toolkit lists linked there), who took it (About, when it is Mark), its credit, its license (linked
- * to the Colophon's licenses), and its tags. A tag on enough photos for Studio's filter opens the
- * site search for it, or without script that filter; any other tag is plain text.
+ * to the Colophon's licenses), and its tags. A tag opens Studio's filter for it, or for the nearest
+ * level above it the filter offers; a tag with neither is plain text.
  *
  * @param record The photo's media record, when it has one.
  * @param tags Every photo tag (for tests).
@@ -149,7 +156,7 @@ export const photoChips = (
   ctx: PageContext,
   s: Work,
   key: string | undefined,
-  record: Image | undefined,
+  record: MediaFile | undefined,
   tags?: readonly PhotoTag[],
 ): DetailChip[] => {
   const [taken] = photoDetails(record?.taken ? { taken: record.taken } : undefined);
@@ -165,15 +172,14 @@ export const photoChips = (
       href: record?.creator === OWNER ? ctx.href("about/") : undefined,
       icon: "user",
     },
-    { text: record?.credit ? fill("item.credit", { name: record.credit }) : "" },
+    { text: record?.credit ? fill("item.credit", { name: creditName(record.credit) }) : "" },
     { text: record?.license ?? "", href: ctx.href("colophon/#licenses") },
-    ...(key ? tagsOfPhoto(key, tags) : []).map(({ tag, linked }) =>
-      linked
+    ...(key ? tagsOfPhoto(key, tags) : []).map(({ tag, to }) =>
+      to
         ? {
             text: tag.name,
-            href: ctx.href(`studio/?tag=${tag.value}#tag-${tag.value}`),
+            href: ctx.href(`studio/?tag=${to.value}#tag-${to.value}`),
             icon: "search",
-            search: tag.name,
           }
         : { text: tag.name },
     ),
@@ -234,11 +240,16 @@ export const itemShare = (
   link: Pick<ItemLink, "page" | "embed">,
   title: string,
   label: string,
-  { film, ratio }: { readonly film: boolean; readonly ratio: number },
+  {
+    film,
+    ratio,
+    creator,
+    license,
+  }: { readonly film: boolean; readonly ratio: number } & Attribution,
 ): ShareTarget => ({
   page: link.page,
-  embed: unmark(embedFrame(link.embed, title, ratio)),
-  credit: unmark(creditLine(title, film, link.page)),
+  embed: unmark(embedFrame(link.embed, title, ratio, { creator })),
+  credit: unmark(creditLine(title, film, link.page, { creator, license })),
   label,
 });
 

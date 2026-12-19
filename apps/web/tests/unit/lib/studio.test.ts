@@ -15,6 +15,7 @@ import {
   itemLinks,
   itemName,
   itemPath,
+  itemRecord,
   itemSlug,
   itemTitle,
   photoAlt,
@@ -177,6 +178,19 @@ describe("a work's lines", { tags: ["sanity"] }, () => {
       "Photo 2 of 3 from Ice, South.",
     ]);
     expect([itemAlt(s, "film"), itemAlt(s, 3)]).toEqual(["**Ice** film", "**Ice**, photo 3 of 3"]);
+  });
+
+  test("a photo's or film's headline is its title, and its record is its photo's or film's", () => {
+    const s = buildWork({ photos: ["a", "b"], film: { key: "f", dur: "1:00" } });
+    const media = {
+      images: [{ key: "b", headline: "The leap" }] as unknown as Media["images"],
+      films: [{ key: "f", headline: "Ice in motion" }] as unknown as Media["films"],
+    };
+    expect(itemTitle(s, 2, media)).toBe("The leap");
+    expect(itemTitle(s, "film", media)).toBe("Ice in motion");
+    expect(itemTitle(s, 1, media)).toMatch(/, photo 1$/);
+    expect(itemRecord(s, 2, media)?.key).toBe("b");
+    expect(itemRecord(buildWork({ photos: ["a"] }), "film", media)).toBeUndefined();
   });
 });
 
