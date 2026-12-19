@@ -218,8 +218,18 @@ export const createStore = (kept: Storage | null = globalThis.localStorage) => {
       const { [key]: _was, ...rest } = state.folded;
       set({ folded: closed ? { ...rest, [key]: true } : rest });
     },
+    /** Adds a change, or makes one again: last either way, as the newest. */
     addChange: (change: Change): void =>
       set({ changes: [...state.changes.filter((c) => c.id !== change.id), change] }),
+    /**
+     * Puts a change where the one with its id is, or last when there is none: for a change made
+     * smaller (a picture taken out), which must stay before the changes made after it.
+     */
+    replaceChange: (change: Change): void => {
+      const at = state.changes.findIndex((c) => c.id === change.id);
+      if (at === -1) set({ changes: [...state.changes, change] });
+      else set({ changes: state.changes.with(at, change) });
+    },
     dropChange: (id: string): void => set({ changes: state.changes.filter((c) => c.id !== id) }),
     clearChanges: (): void => set({ changes: [] }),
   };

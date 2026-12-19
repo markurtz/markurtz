@@ -268,6 +268,22 @@ describe("two windows and a broken file", { tags: ["smoke"] }, () => {
     expect(server.kept.kept).toEqual([other, ours]);
   });
 
+  test("a change dropped here doesn't come back from another window's save", async () => {
+    withChanges({ changes: [change("gone"), change("stays")] });
+    const store = await openKept();
+    await waitFor(() => expect(store.get().changes.map((c) => c.id)).toEqual(["gone", "stays"]));
+    // The launch's saves settle first.
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+    // Another window saves meanwhile, still holding the change this window drops.
+    server.kept = { ...server.kept, changes: [change("gone"), change("stays"), change("new")] };
+    server.stamp = 99;
+    act(() => store.dropChange("gone"));
+    await waitFor(() =>
+      expect(server.kept.changes.map((c) => c.id).toSorted()).toEqual(["new", "stays"]),
+    );
+    expect(store.get().changes.map((c) => c.id)).toEqual(["stays", "new"]);
+  });
+
   test("says when the kept changes can't be read", async () => {
     withChanges();
     win.routes["GET /changes"] = () => [400, { error: "changes.json: Unexpected token" }];

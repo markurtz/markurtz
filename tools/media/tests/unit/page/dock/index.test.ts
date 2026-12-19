@@ -244,9 +244,15 @@ describe("the changes", { tags: ["sanity"] }, () => {
     expect(within(listed).queryByRole("button", { name: /Write back/ })).toBeNull();
     expect(drops).toEqual([]);
     // Dropped from the changes, the files' value stands: it leaves the waiting list.
-    act(() => store.dropChange("w1"));
+    fireEvent.click(within(listed).getByRole("button", { name: /^Drop / }));
+    expect(store.get().changes).toEqual([]);
     await waitFor(() => expect(drops).toEqual([["w1"]]));
     await waitFor(() => expect(within(listed).queryByText(/in the review above/)).toBeNull());
+    // A drop the server refuses is said: the edit still waits.
+    win.routes["POST /cloud-edit/waiting/drop"] = () => [400, { error: "no history" }];
+    act(() => store.addChange(made("w9", "9")));
+    fireEvent.click(await within(listed).findByRole("button", { name: /^Drop / }));
+    expect(await screen.findByText(/still waits to be written back: no history/)).toBeTruthy();
   });
 
   test("lets an edit go once the files hold it, and says when it can't", async () => {
@@ -264,6 +270,19 @@ describe("the changes", { tags: ["sanity"] }, () => {
     expect(await within(listed).findByText("the album's history can't be written")).toBeTruthy();
     expect(drops).toBe(1);
     expect(within(listed).queryByRole("button", { name: /Write back/ })).toBeNull();
+  });
+
+  test("an edit the files hold leaves the waiting list", async () => {
+    let waiting = [{ ...made("w4", "a"), set: { title: "Title of a.jpg" } }];
+    win.routes["GET /cloud-edit/waiting"] = () => [200, waiting];
+    win.routes["POST /cloud-edit/waiting/drop"] = ({ body }) => {
+      expect(body).toMatchObject({ ids: ["w4"] });
+      waiting = [];
+      return [200, { dropped: 1 }];
+    };
+    await open();
+    // Dropped, the list is read again, and now has nothing.
+    await waitFor(() => expect(read("/cloud-edit/waiting")).toBe(2));
   });
 
   test("says when the waiting edits can't be read", async () => {

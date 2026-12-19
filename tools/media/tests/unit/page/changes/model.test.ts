@@ -276,6 +276,28 @@ describe("after a write", { tags: ["smoke"] }, () => {
     expect(done(edit, B)).toBe(false);
   });
 
+  test("knows a write did a change even where the files keep the value their own way", () => {
+    const facts = {
+      taken: "2024-12-28 09:00:00",
+      zone: "+00:00",
+      countryCode: "US",
+      release: "unlimited" as const,
+      lat: -54.801234,
+    };
+    const written: Picture = { ...A, facts: { ...A.facts, ...facts } };
+    const asTyped = {
+      taken: "2024-12-28T09:00:00",
+      zone: "Z",
+      countryCode: "us",
+      release: "Unlimited",
+      lat: "-54.8012341",
+    };
+    for (const [fact, v] of Object.entries(asTyped))
+      expect([fact, done(setChange([A], fact, v) as Change, written)]).toEqual([fact, true]);
+    expect(done(setChange([A], "lat", "-54.9") as Change, written)).toBe(false);
+    expect(done(setChange([A], "zone", "+01:00") as Change, written)).toBe(false);
+  });
+
   test("names values the files changed since a change was made", () => {
     const edit = setChange([A, B], "alt", "A seal") as Change;
     const elsewhere = setChange([C], "alt", "Far") as Change;

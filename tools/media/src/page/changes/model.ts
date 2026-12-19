@@ -77,6 +77,26 @@ export const same = (a: FactValue, b: FactValue): boolean => {
   return (a ?? "") === (b ?? "");
 };
 
+/**
+ * A fact's value as the files hold it, for telling whether a write did it: a time without its
+ * `T`, a zone as `±HH:MM` (Z is +00:00), a country code in capitals, a release in small letters,
+ * a lat or lon to the six places exiftool keeps.
+ */
+const normalOf = (fact: string, v: FactValue): FactValue => {
+  if (typeof v !== "string" || !v.trim()) return v;
+  const t = v.trim();
+  if (fact === "taken") return parseStamp(t)?.local ?? t;
+  if (fact === "zone") return normalZone(t) ?? t;
+  if (fact === "countryCode") return t.toUpperCase();
+  if (fact === "release") return t.toLowerCase();
+  if ((fact === "lat" || fact === "lon") && Number.isFinite(Number(t))) return Number(t).toFixed(6);
+  return t;
+};
+
+/** Whether a fact's two values are the same once written: see {@link normalOf}. */
+export const sameFact = (fact: string, a: FactValue, b: FactValue): boolean =>
+  same(normalOf(fact, a), normalOf(fact, b));
+
 /** A tag's group and its path: `who|Family|Ana` is Who's `Family|Ana`. */
 export const splitTag = (tag: string): [TagFact, string] => {
   const at = tag.indexOf("|");
@@ -298,7 +318,7 @@ const wanted = (change: Change, p: Picture): Readonly<Record<string, FactValue>>
 
 /** Whether a picture already has what a change asks of it. */
 export const done = (change: Change, p: Picture): boolean =>
-  Object.entries(wanted(change, p)).every(([fact, v]) => same(valueOf(p.facts, fact), v));
+  Object.entries(wanted(change, p)).every(([fact, v]) => sameFact(fact, valueOf(p.facts, fact), v));
 
 /** What a write did, and what is left: changes with their done targets taken out, marks to keep. */
 export interface Pruned {

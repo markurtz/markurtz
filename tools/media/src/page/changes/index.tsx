@@ -93,6 +93,8 @@ export const useSave = () => {
       stamp: "none",
     };
     const next = { verdicts: now.verdicts, kept: now.kept, ...patch };
+    // What this window last kept: a change there and gone from the store now was dropped here.
+    const known = new Set(now.changes.map((c) => c.id));
     queries.setQueryData(["changes"], { ...next, changes: store.get().changes, stamp: now.stamp });
     try {
       await put({ ...next, changes: store.get().changes, stamp: now.stamp });
@@ -100,7 +102,7 @@ export const useSave = () => {
       if (!(error as Error).message.startsWith(STALE)) throw error;
       const theirs = await answer(api.changes.$get());
       const have = new Set(store.get().changes.map((c) => c.id));
-      for (const c of theirs.changes) if (!have.has(c.id)) store.addChange(c);
+      for (const c of theirs.changes) if (!have.has(c.id) && !known.has(c.id)) store.addChange(c);
       await put({
         verdicts: { ...theirs.verdicts, ...next.verdicts },
         kept: joinKept(theirs.kept, next.kept),
@@ -161,10 +163,10 @@ export const ChangesKeeper = () => {
     for (const c of now.changes) {
       const after = left.changes.find((x) => x.id === c.id);
       if (!after) store.dropChange(c.id);
-      else if (after !== c) store.addChange(after);
+      else if (after !== c) store.replaceChange(after);
     }
     save({ verdicts: left.verdicts, kept: left.kept });
-  }, [media.data]);
+  }, [media.data, got.data]);
   return null;
 };
 
@@ -190,9 +192,34 @@ export const useCollect = () => {
   };
 };
 
+/**
+ * Drops a collected change. A cloud edit offered back for the files is dropped from its album's
+ * waiting list too, whichever album is open, so Sync stops holding its picture: the files' value
+ * stands.
+ */
+export const useDropChange = () => {
+  const [, store] = useStore((s) => s.changes);
+  const queries = useQueryClient();
+  const { tell } = useShell();
+  return (change: Change): void => {
+    store.dropChange(change.id);
+    const album = change.targets.find((t) => t.ref.cloud)?.ref.cloud?.album;
+    if (change.reason !== MADE_IN_CLOUD || album === undefined) return;
+    answer(api["cloud-edit"].waiting.drop.$post({ json: { album, ids: [change.id] } })).then(
+      () => void queries.invalidateQueries({ queryKey: ["waiting"] }),
+      (error: unknown) =>
+        tell({
+          text: `${change.title} still waits to be written back: ${(error as Error).message}`,
+          tone: "problem",
+        }),
+    );
+  };
+};
+
 /** What a source mark's actions do: Accept, Put back and Looks right. */
 export const useVerdicts = () => {
   const [, store] = useStore((s) => s.changes);
+  const dropChange = useDropChange();
   const kept = useKept();
   const save = useSave();
   const verdict = (id: string, v: Verdict): void =>
@@ -205,8 +232,8 @@ export const useVerdicts = () => {
     /** Takes a picture out of a change: its value goes back to the file's. */
     putBack: (change: Change, picture: Picture): void => {
       const left = change.targets.filter((t) => !refersTo(t.ref, picture));
-      if (left.length) store.addChange({ ...change, targets: left });
-      else store.dropChange(change.id);
+      if (left.length) store.replaceChange({ ...change, targets: left });
+      else dropChange(change);
     },
     /** Lets a written suggestion's mark go: Mark looked, and it is right. */
     looksRight: (picture: Picture, fact: string): void =>
@@ -238,7 +265,7 @@ export const useCloudChanges = (): {
       for (const c of now) {
         if (!sent.some((s) => s.id === c.id)) continue;
         const kept = left.find((x) => x.id === c.id);
-        if (kept) store.addChange(kept);
+        if (kept) store.replaceChange(kept);
         else store.dropChange(c.id);
       }
     },
@@ -332,7 +359,8 @@ export const ReviewChanges = () => {
  * edit offered back says what dropping it means.
  */
 export const ChangesList = () => {
-  const [changes, store] = useStore((s) => s.changes);
+  const [changes] = useStore((s) => s.changes);
+  const dropChange = useDropChange();
   const { verdicts } = useKept();
   const media = useMedia();
   const { accept } = useVerdicts();
@@ -365,7 +393,7 @@ export const ChangesList = () => {
                     type="button"
                     className="link"
                     aria-label={`Drop ${c.title}`}
-                    onClick={() => store.dropChange(c.id)}
+                    onClick={() => dropChange(c)}
                   >
                     Drop
                   </button>
