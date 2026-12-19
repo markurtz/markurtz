@@ -74,7 +74,7 @@ const Head = ({ album }: { readonly album: Album }) => {
         <span className="pill" data-status={album.draft ? "draft" : "published"}>
           {album.draft ? "Draft" : "Published"}
         </span>
-        <span className="truncate">{line}</span>
+        <span>{line}</span>
       </p>
     </header>
   );

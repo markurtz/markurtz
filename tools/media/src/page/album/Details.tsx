@@ -26,6 +26,24 @@ export const ORDER_WORDS: Readonly<Record<string, string>> = {
   list: "By hand",
 };
 
+/**
+ * A line of what Save changes, in Details' own words: "Summary: …" for the record's "moment: …",
+ * "Order: By name" for "order by name". A line it doesn't know stays as it is.
+ */
+export const noteWords = (note: string): string => {
+  const said = /^(title|moment|desc|excerpt): ([\s\S]*)$/.exec(note);
+  if (said) return `${said[1] === "title" ? "Title" : "Summary"}: ${said[2]}`;
+  const cover = /^cover (\d+)$/.exec(note);
+  if (cover) return `Cover: File ${Number(cover[1])}`;
+  const order = /^order by (\w+)$/.exec(note);
+  if (order) return `Order: ${ORDER_WORDS[order[1] as string] ?? order[1]}`;
+  if (note.startsWith("order ")) return `Order: ${ORDER_WORDS["list"]}`;
+  if (note === "select: the default rule") return "Include: Every file";
+  if (note.startsWith("select: "))
+    return `Include: ${includeText(includeOf(note.slice("select: ".length)))}`;
+  return note;
+};
+
 /** The fields Details shows and changes. */
 type Key = "title" | "summary" | "cover" | "order" | "select";
 
@@ -118,7 +136,7 @@ export const Details = ({ album }: { readonly album: Album }) => {
       const kept = await answer(api.albums.details.$post({ json: { id: album.id, set: changed } }));
       return {
         kept,
-        body: <Listed title="Changes on the site" items={kept.changed.notes} />,
+        body: <Listed title="Changes on the site" items={kept.changed.notes.map(noteWords)} />,
         label: "Save",
         done: `Saved ${album.title}`,
         after: () => setForm(undefined),

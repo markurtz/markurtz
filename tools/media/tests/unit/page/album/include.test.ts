@@ -5,6 +5,7 @@
 // keyword, the album's own, or a typed rule.
 import { describe, expect, test } from "vitest";
 import { includeOf, includeText, ruleOf } from "../../../../src/page/album/Include.tsx";
+import { noteWords } from "../../../../src/page/album/Details.tsx";
 
 describe("Include", { tags: ["smoke"] }, () => {
   test("reads each rule as its choice, and anything else as Custom", () => {
@@ -42,5 +43,37 @@ describe("Include", { tags: ["smoke"] }, () => {
     expect(includeText({ kind: "custom", value: "not private" })).toBe("not private");
     expect(includeText({ kind: "custom", value: "" })).toBe("Custom");
     expect(includeText({ kind: "3", value: "" })).toBe("Rated 3 stars or more");
+  });
+});
+
+describe("what Save changes, in Details' words", { tags: ["sanity"] }, () => {
+  test("names each field as Details does, and leaves the rest as it is", () => {
+    expect(
+      [
+        "title: Ice",
+        "moment: Kayaking with penguins",
+        "desc: A bench",
+        "cover 0003",
+        "order by name",
+        "order by time",
+        "order by moon",
+        "order 0002 0001",
+        "select: the default rule",
+        "select: 4+ stars",
+        "new tags for the site: ice",
+      ].map(noteWords),
+    ).toEqual([
+      "Title: Ice",
+      "Summary: Kayaking with penguins",
+      "Summary: A bench",
+      "Cover: File 3",
+      "Order: By name",
+      "Order: By capture time",
+      "Order: moon",
+      "Order: By hand",
+      "Include: Every file",
+      "Include: Rated 4 stars or more",
+      "new tags for the site: ice",
+    ]);
   });
 });

@@ -164,7 +164,7 @@ export const usePreview = (onTell: Tell) => {
   const [shown, setShown] = useState<Shown>();
   const ask = useMutation({
     mutationFn: (make: () => Promise<Shown>) => make(),
-    onSuccess: setShown,
+    onSuccess: (s) => setShown(s),
   });
   const view = shown ? (
     <Previewed

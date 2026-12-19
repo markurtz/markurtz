@@ -40,24 +40,38 @@ const inside = (path: string, folder: string): boolean =>
 export const picturesIn = (pictures: readonly Picture[], folder: string): Picture[] =>
   pictures.filter((p) => p.stack && inside(p.stack.id, folder));
 
-/** What the next Sync does with a folder's pictures, by state, and how many it holds back. */
+/** Whether a picture has a file on a folder's exclude list. */
+const onList = (p: Picture, skip: readonly string[]): boolean => {
+  const names = new Set(skip.map((s) => s.toLowerCase()));
+  return p.stack?.files.some((f) => names.has(lastName(f.file).toLowerCase())) === true;
+};
+
+/**
+ * What the next Sync does with a folder's pictures, by state, how many it holds back, and how
+ * many the album doesn't take: excluded by hand (on the folder's exclude list), or skipped (by
+ * its Include rule, or in a folder inside it that is left out).
+ */
 export const changesIn = (
   pictures: readonly Picture[],
   album: AlbumId,
+  skip: readonly string[] = [],
 ): {
   readonly new: number;
   readonly edited: number;
   readonly removing: number;
   readonly blocked: number;
+  readonly skipped: number;
   readonly excluded: number;
 } => {
-  const n = { new: 0, edited: 0, removing: 0, blocked: 0, excluded: 0 };
+  const n = { new: 0, edited: 0, removing: 0, blocked: 0, skipped: 0, excluded: 0 };
   for (const p of pictures) {
     const sync = syncOf(p, album);
     const kind = kindOf(p, album);
     if (sync === "pending" && kind) n[kind] += 1;
     if (sync === "blocked") n.blocked += 1;
-    if (selectionOf(p, album) === "excluded") n.excluded += 1;
+    const selection = selectionOf(p, album);
+    if (selection === "excluded" && onList(p, skip)) n.excluded += 1;
+    else if (selection !== "included") n.skipped += 1;
   }
   return n;
 };
@@ -71,17 +85,18 @@ export const counted = (n: number, one: string, many = `${one}s`): string =>
  * many it holds back.
  */
 export const folderLine = (
-  folder: Pick<AlbumFolder, "state">,
+  folder: Pick<AlbumFolder, "state" | "skip">,
   pictures: readonly Picture[],
   album: AlbumId,
 ): string => {
   if (folder.state === "offline") return "Drive not connected";
-  const n = changesIn(pictures, album);
+  const n = changesIn(pictures, album, folder.skip);
   const next = [
     n.new ? `${n.new} new` : "",
     n.edited ? `${n.edited} edited` : "",
     n.removing ? `${n.removing} removing` : "",
     n.blocked ? `${n.blocked} blocked` : "",
+    n.skipped ? `${n.skipped} skipped` : "",
     n.excluded ? `${n.excluded} excluded` : "",
   ].filter(Boolean);
   return [counted(pictures.length, "picture"), ...next].join(" · ");
@@ -95,12 +110,8 @@ const dotOf = (folder: AlbumFolder, pictures: readonly Picture[], album: AlbumId
 };
 
 /** The pictures of a folder excluded by hand: those with a file on its exclude list. */
-export const excludedIn = (pictures: readonly Picture[], folder: AlbumFolder): Picture[] => {
-  const names = new Set(folder.skip.map((s) => s.toLowerCase()));
-  return picturesIn(pictures, folder.path).filter((p) =>
-    p.stack?.files.some((f) => names.has(lastName(f.file).toLowerCase())),
-  );
-};
+export const excludedIn = (pictures: readonly Picture[], folder: AlbumFolder): Picture[] =>
+  picturesIn(pictures, folder.path).filter((p) => onList(p, folder.skip));
 
 /** Whether a subfolder is left out by itself or by a folder above it on the list. */
 export const leftOut = (path: string, skipFolders: readonly string[]): boolean =>

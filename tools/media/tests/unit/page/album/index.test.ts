@@ -510,7 +510,15 @@ describe("the album", { tags: ["smoke"] }, () => {
     );
   });
 
-  test("a folder's line counts the pictures left out by hand", async () => {
+  test("a folder's line counts the pictures excluded by hand, and those skipped", async () => {
+    win.routes["GET /albums/one"] = () => [
+      200,
+      {
+        ...TRIP_ALBUM,
+        attached: [{ ...TRIP_ALBUM.attached[0], skip: ["q.jpg"] }, TRIP_ALBUM.attached[1]],
+      },
+    ];
+    // Neither has a standing: q.jpg is on the exclude list; r.jpg is in a folder left out.
     win.routes["GET /albums/media"] = () => [
       200,
       {
@@ -523,7 +531,9 @@ describe("the album", { tags: ["smoke"] }, () => {
       },
     ];
     await open();
-    expect(folderLine(/^trip ?8 pictures · 4 new · 1 edited · 2 excluded/)).toBeTruthy();
+    expect(
+      folderLine(/^trip ?8 pictures · 4 new · 1 edited · 1 skipped · 1 excluded$/),
+    ).toBeTruthy();
   });
 
   test("lists the files excluded by hand, shows them and includes them again", async () => {
@@ -633,7 +643,7 @@ describe("the album", { tags: ["smoke"] }, () => {
     fireEvent.click(within(form).getByRole("button", { name: "Include: Every file" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Rated 3 stars or more" }));
     fireEvent.click(save);
-    expect(await within(column()).findByText("title: Ice")).toBeTruthy();
+    expect(await within(column()).findByText("Title: Ice")).toBeTruthy();
     expect(sent("/albums/details")).toEqual({
       id: ANT,
       set: { title: "Ice", cover: 2, order: "name", select: "3+ stars" },
@@ -652,9 +662,9 @@ describe("the album", { tags: ["smoke"] }, () => {
       target: { value: "Ice" },
     });
     fireEvent.click(within(form).getByRole("button", { name: "Save…" }));
-    expect(await within(column()).findByText("title: Ice")).toBeTruthy();
+    expect(await within(column()).findByText("Title: Ice")).toBeTruthy();
     fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
-    expect(within(column()).queryByText("title: Ice")).toBeNull();
+    expect(within(column()).queryByText("Title: Ice")).toBeNull();
     expect(within(column()).queryByRole("form", { name: "Details" })).toBeNull();
   });
 
