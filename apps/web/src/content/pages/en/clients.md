@@ -24,6 +24,7 @@ strings:
   downloadPhoto: Download this photo
   downloadFilm: Download this film
   sharePhoto: Share this photo
+  shareFilm: Share this film
   linksMade: Links you've made · {n}
   search: Search photos
   filter: Filter
@@ -51,6 +52,7 @@ strings:
   alt: Photo {n} of {title}
   altFilm: Film {n} of {title}
   pick: Select photo {n}
+  pickFilm: Select film {n}
   selected: "{n} selected"
   shareSelected: Share
   select: Select
@@ -92,5 +94,4 @@ strings:
   deleteSure: Delete for good?
   deleted: Deleted. Anyone opening that link now sees the link-expired page.
   forget: Forget on this browser
-  forgotten: Forgotten on this browser. The link itself still works.
 ---
