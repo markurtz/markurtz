@@ -55,7 +55,7 @@ describe("activity", { tags: ["smoke"] }, () => {
       FakeEvents.tell({ type: "job", job: unended });
     });
     // The button names the newest job running.
-    expect(activity.textContent).toBe("Job 3");
+    expect(activity.textContent).toBe("Job 3 · 2 running");
     const list = screen.getByRole("dialog", { name: "Activity" });
     const running = within(list).getByRole("region", { name: "Running" });
     expect(within(running).getByText("1 of 2")).toBeTruthy();

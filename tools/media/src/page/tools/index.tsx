@@ -15,4 +15,4 @@ export { Activity, activityText } from "./Activity.tsx";
 export { HistoryList } from "./History.tsx";
 export { AddLocationHistory } from "./LocationHistory.tsx";
 export { PictureActions } from "./PictureActions.tsx";
-export { SettingsPanel } from "./Settings.tsx";
+export { OPEN_SETTINGS, SettingsPanel, type SettingsSection } from "./Settings.tsx";

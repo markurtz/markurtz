@@ -76,8 +76,19 @@ const PAGES = {
 /** A page inside Settings. */
 type Page = keyof typeof PAGES;
 
+/**
+ * The window event that asks for Settings at a section, as `{ section }`. Whatever opens Settings
+ * takes it (preventDefault), so the one asking knows it was heard.
+ */
+export const OPEN_SETTINGS = "media:open-settings";
+
+/** The sections Settings can be opened at. */
+export type SettingsSection = "location-history";
+
 /** What Settings holds: its sections, or one of the library's pages. */
 export const SettingsPanel = (props: {
+  /** The section to open at, which takes the focus. */
+  readonly at?: SettingsSection | undefined;
   /** Opens a previewed write in the review. */
   readonly onPreview: (preview: Previewed) => void;
   /** Shows the keyboard shortcuts. */
@@ -105,7 +116,7 @@ export const SettingsPanel = (props: {
     );
   return (
     <div className="settings">
-      <LocationHistory />
+      <LocationHistory focus={props.at === "location-history"} />
       <WritesTo />
       <Storage />
       <section className="settings-part" aria-labelledby="settings-library">

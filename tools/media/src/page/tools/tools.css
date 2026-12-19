@@ -211,6 +211,19 @@
   padding-block: var(--space-1);
 }
 
+/* An action's preview or result, under its row, as wide as the row. */
+.action-row > .asked,
+.action-row > .callout {
+  justify-self: stretch;
+  margin-top: var(--space-2);
+}
+
+/* Taken by the focus only so the keys start there: a ring would read as a button. */
+.asked:focus,
+.settings-part > h3:focus {
+  outline: none;
+}
+
 /* Location history's files: a name and what it covers, Replace and Remove at the end. */
 .timeline-files {
   display: grid;

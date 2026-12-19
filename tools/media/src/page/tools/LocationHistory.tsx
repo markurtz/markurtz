@@ -11,7 +11,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useLocal } from "../album/local.ts";
 import { answer, api } from "../api.ts";
 import { countText } from "../shared/Progress.tsx";
@@ -105,16 +105,39 @@ const TypedPath = (props: { readonly onAdd: (path: string) => Promise<unknown> }
   );
 };
 
-/** Settings' Location history: each file, what it covers, Replace and Remove; Choose a file. */
-export const LocationHistory = () => {
+/**
+ * Settings' Location history: each file, what it covers, Replace and Remove; Choose a file.
+ *
+ * @param props.focus Whether Settings opened here, so the section takes the focus as it shows.
+ */
+export const LocationHistory = (props: { readonly focus?: boolean }) => {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { focus } = props;
+  useEffect(() => {
+    if (!focus) return undefined;
+    // After the panel has opened, which puts the focus on its first button.
+    const later = setTimeout(() => {
+      heading.current?.scrollIntoView?.({ block: "start" });
+      heading.current?.focus();
+    });
+    return () => clearTimeout(later);
+  }, [focus]);
   const timeline = useTimeline();
   const files = useTimelineFiles();
   const busy = !files.ready || files.choose.isPending;
   const picker = timeline.data?.picker === true;
   const listed = timeline.data?.files ?? [];
+  /** A file's name, with its folder's when another file has the same name. */
+  const shownName = (f: { readonly path: string; readonly name: string }): string => {
+    if (listed.filter((o) => o.name === f.name).length < 2) return f.name;
+    const folder = f.path.slice(0, f.path.lastIndexOf("/"));
+    return `${f.name} (${folder.slice(folder.lastIndexOf("/") + 1) || "/"})`;
+  };
   return (
     <section className="settings-part" aria-labelledby="settings-location">
-      <h3 id="settings-location">Location history</h3>
+      <h3 id="settings-location" ref={heading} tabIndex={-1}>
+        Location history
+      </h3>
       <p className="muted">
         Your Google Maps Timeline export, or a GPX file. Used to suggest places and time zones for
         pictures with no GPS, and to draw your path on the map. It stays on this Mac.
@@ -126,7 +149,7 @@ export const LocationHistory = () => {
           {listed.map((f) => (
             <li key={f.path} data-problem={"problem" in f || undefined}>
               <div className="timeline-file">
-                <Truncate className="timeline-name" text={f.name} />
+                <Truncate className="timeline-name" text={shownName(f)} />
                 {"problem" in f ? (
                   <small className="problem">Can&apos;t be read: {f.problem}</small>
                 ) : (
@@ -141,7 +164,7 @@ export const LocationHistory = () => {
                   <button
                     type="button"
                     className="btn btn--ghost btn--sm"
-                    aria-label={`Replace ${f.name}`}
+                    aria-label={`Replace ${shownName(f)}`}
                     disabled={busy}
                     onClick={() => files.choose.mutate(f.path)}
                   >
@@ -151,7 +174,7 @@ export const LocationHistory = () => {
                 <button
                   type="button"
                   className="btn btn--ghost btn--sm"
-                  aria-label={`Remove ${f.name}`}
+                  aria-label={`Remove ${shownName(f)}`}
                   disabled={busy}
                   onClick={() => void files.remove(f.path).catch(() => undefined)}
                 >

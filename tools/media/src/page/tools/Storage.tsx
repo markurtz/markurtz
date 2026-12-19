@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+import { useState } from "react";
 import { answer, api, useMode } from "../api.ts";
 import { ActionRow } from "../shared/ActionRow.tsx";
 import { countText } from "../shared/Progress.tsx";
@@ -21,6 +22,8 @@ const many = (n: number, one: string, more = `${one}s`): string =>
 export const Storage = () => {
   const { tell } = useShell();
   const job = useAsked((text) => tell({ text }));
+  // The preview and result show under the action that asked for them.
+  const [pressed, setPressed] = useState<"verify" | "old" | "repair">();
   // The public storage and the site's records have no dev copies: with Dev on, these wait.
   const dev = useMode().data?.dev === true;
   const busy = job.busy || dev;
@@ -40,7 +43,8 @@ export const Storage = () => {
         label="Verify uploads"
         help="Checks that every album's files are on the site's storage, and lists any that are missing or left over."
         disabled={busy}
-        onClick={() =>
+        onClick={() => {
+          setPressed("verify");
           job.ask(async () => {
             const kept = await answer(api.hosts.check.$post({ json: {} }));
             const c = kept.check;
@@ -75,14 +79,17 @@ export const Storage = () => {
               run: () => runKept(kept.id),
               done: "Leftover files deleted",
             };
-          })
-        }
-      />
+          });
+        }}
+      >
+        {pressed === "verify" && job.view}
+      </ActionRow>
       <ActionRow
         label="Delete old copies"
         help="Removes earlier copies of pictures that no release of the site has used for 30 days."
         disabled={busy}
-        onClick={() =>
+        onClick={() => {
+          setPressed("old");
           job.ask(async () => {
             const kept = await answer(api.hosts.clean.$post());
             const c = kept.cleaned;
@@ -103,14 +110,17 @@ export const Storage = () => {
               run: () => runKept(kept.id),
               done: "Old copies deleted",
             };
-          })
-        }
-      />
+          });
+        }}
+      >
+        {pressed === "old" && job.view}
+      </ActionRow>
       <ActionRow
         label="Repair site data"
         help="Rebuilds missing previews, map pins and licenses in every album's site record."
         disabled={busy}
-        onClick={() =>
+        onClick={() => {
+          setPressed("repair");
           job.ask(async () => {
             const kept = await answer(api.hosts.fill.$post({ json: {} }));
             const lines = kept.filled.items.flatMap((i) => i.added.map((a) => `${i.path}: ${a}`));
@@ -127,10 +137,11 @@ export const Storage = () => {
               run: () => runKept(kept.id),
               done: "Site data repaired",
             };
-          })
-        }
-      />
-      {job.view}
+          });
+        }}
+      >
+        {pressed === "repair" && job.view}
+      </ActionRow>
     </section>
   );
 };

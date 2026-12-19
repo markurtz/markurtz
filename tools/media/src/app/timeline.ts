@@ -71,9 +71,11 @@ export const timelineApiOf = (ctx: AppContext) => {
   /** What one file holds, or why it can't be read. */
   const about = async (path: string): Promise<TimelineFile> => {
     try {
-      const track = tracks.ready(path)
-        ? await tracks.one(path)
-        : await ctx.jobs.run("Reading location history", () => tracks.one(path));
+      // A read that's done, or already under way as a job, needs no job of its own.
+      const track =
+        tracks.ready(path) || tracks.reading(path)
+          ? await tracks.one(path)
+          : await ctx.jobs.run("Reading location history", () => tracks.one(path));
       const first = track.points[0]?.at as number;
       const last = track.points.at(-1)?.at as number;
       return { path, name: nameOf(path), points: track.points.length, from: first, to: last };

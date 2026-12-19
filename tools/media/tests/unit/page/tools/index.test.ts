@@ -4,8 +4,9 @@
 
 // Settings, from the top bar: location history, where writes go, the site's storage, and the
 // library's lists (Tags, People and releases, Import faces from Lightroom), each a page inside it.
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
+import { OPEN_SETTINGS } from "../../../../src/page/tools/index.tsx";
 import { ANT } from "../../../helpers/page.ts";
 import {
   open,
@@ -46,6 +47,10 @@ const tool = (name = "Settings"): HTMLElement => {
   if (name !== "Settings") fireEvent.click(within(panel).getByRole("button", { name }));
   return panel;
 };
+
+/** Asks for Settings as the map does, and says whether no one took it. */
+const ask = (detail?: object): boolean =>
+  globalThis.dispatchEvent(new CustomEvent(OPEN_SETTINGS, { detail, cancelable: true }));
 
 /** A kept cloud preview's run, as the server answers it. */
 const ran = (id: string): boolean => win.calls.some((c) => c.path === `/cloud/${id}/run`);
@@ -151,11 +156,28 @@ describe("the People and releases tool", { tags: ["smoke"] }, () => {
     const store = await open();
     const people = tool("People and releases");
     expect(await within(people).findByText("1 of 2 released")).toBeTruthy();
-    expect(within(people).getByText("Can't go public: b.jpg")).toBeTruthy();
+    const blocked = within(people).getByText("Can't go public, no release").closest(".listed");
+    expect(within(blocked as HTMLElement).getByText("b.jpg")).toBeTruthy();
     fireEvent.click(within(people).getByRole("button", { name: "Show Ben" }));
     expect(store.get().filter.tags).toEqual(["who|Ben"]);
     fireEvent.click(within(people).getByRole("button", { name: "Close" }));
     win.routes["GET /tags"] = () => [200, { ...TAGS, people: [] }];
+  });
+
+  test("lists the first few pictures that can't go public, and the rest when asked", async () => {
+    const blocked = Array.from({ length: 10 }, (_, i) => `/pics/trip/p${i}.jpg`);
+    win.routes["GET /tags"] = () => [
+      200,
+      { ...TAGS, people: [{ who: "Ben", pictures: 10, released: 0, blocked }] },
+    ];
+    await open();
+    const people = tool("People and releases");
+    const list = (await within(people).findByText("Can't go public, no release")).closest(
+      ".listed",
+    ) as HTMLElement;
+    expect(within(list).getAllByRole("listitem")).toHaveLength(6);
+    fireEvent.click(within(list).getByRole("button", { name: "Show all 10" }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(10);
   });
 
   test("says when no one is tagged", async () => {
@@ -207,6 +229,10 @@ describe("Storage", { tags: ["smoke"] }, () => {
       await within(storage).findByText("Checked 3 items on R2: 1 file missing, 1 leftover file."),
     ).toBeTruthy();
     expect(within(storage).getByText("no git here")).toBeTruthy();
+    // The result shows under the action asked, and takes the focus, so it is seen and read first.
+    const shown = verify.closest(".action-row")?.querySelector(".asked");
+    expect(shown).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(shown));
     expect(within(storage).getByText(`${ANT}: a.jpg`)).toBeTruthy();
     // With a doubt about the storage, leftover files aren't deleted: there is only Done.
     fireEvent.click(button("Done"));
@@ -361,6 +387,36 @@ describe("location history", { tags: ["smoke"] }, () => {
         "the local settings changed since they were read: look again",
       ),
     ).toBeTruthy();
+  });
+
+  test("tells files of the same name apart by their folders", async () => {
+    keepLocal(["/a/Timeline.json", "/Timeline.json", "/b/walk.gpx"]);
+    await open();
+    const history = within(tool()).getByRole("region", { name: "Location history" });
+    expect(await within(history).findByText("Timeline.json (a)")).toBeTruthy();
+    expect(within(history).getByText("Timeline.json (/)")).toBeTruthy();
+    expect(within(history).getByText("walk.gpx")).toBeTruthy();
+    expect(within(history).getByRole("button", { name: "Remove Timeline.json (a)" })).toBeTruthy();
+  });
+
+  test("opens at Location history when another part of the window asks for it", async () => {
+    keepLocal([]);
+    await open();
+    let unheard = true;
+    act(() => {
+      unheard = ask({ section: "location-history" });
+    });
+    expect(unheard).toBe(false);
+    const panel = screen.getByRole("dialog", { name: "Settings" });
+    const heading = within(panel).getByRole("heading", { name: "Location history" });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+    // With no section, Settings opens at its top.
+    act(() => {
+      unheard = ask();
+    });
+    expect(unheard).toBe(false);
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
   });
 
   test("takes a typed path where there is no picker, and says what it can't read", async () => {

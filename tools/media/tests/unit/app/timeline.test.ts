@@ -67,6 +67,13 @@ describe("location history", { tags: ["smoke"] }, () => {
     expect(ctx.jobs.list().filter((j) => j.title === "Reading location history")).toHaveLength(5);
   });
 
+  test("reads a file asked for twice at once as one job", async () => {
+    const { ctx, ask } = appWith([join(FIXTURES, "track.gpx")], { platform: "linux" });
+    const [one, two] = await Promise.all([ask("/api/timeline"), ask("/api/timeline")]);
+    expect(two).toEqual(one);
+    expect(ctx.jobs.list().filter((j) => j.title === "Reading location history")).toHaveLength(1);
+  });
+
   test("offers the picker on a Mac, and gives back the file chosen or none", async () => {
     const chosen: (string | undefined)[] = ["/Users/me/Timeline.json", undefined];
     const { ask } = appWith([], { platform: "darwin", pickFile: async () => chosen.shift() });

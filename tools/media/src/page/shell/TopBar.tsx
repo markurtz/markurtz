@@ -9,10 +9,16 @@
  */
 
 import mark from "@markurtz/icons/mark.svg";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useMode } from "../api.ts";
 import { SidePanel } from "../shared/Dialog.tsx";
-import { Activity, HistoryList, SettingsPanel } from "../tools/index.tsx";
+import {
+  Activity,
+  HistoryList,
+  OPEN_SETTINGS,
+  SettingsPanel,
+  type SettingsSection,
+} from "../tools/index.tsx";
 import { useShell } from "./context.ts";
 
 /** The panels the top bar opens. */
@@ -26,7 +32,21 @@ export const TopBar = (props: {
   const mode = useMode();
   const { review, cloud } = useShell();
   const [panel, setPanel] = useState<Panel>();
-  const close = (): void => setPanel(undefined);
+  const [at, setAt] = useState<SettingsSection>();
+  const close = (): void => {
+    setPanel(undefined);
+    setAt(undefined);
+  };
+  useEffect(() => {
+    /** Another part of the window asks for Settings at a section, such as the map. */
+    const asked = (e: Event): void => {
+      e.preventDefault();
+      setAt((e as CustomEvent<{ section?: SettingsSection }>).detail?.section);
+      setPanel("settings");
+    };
+    globalThis.addEventListener(OPEN_SETTINGS, asked);
+    return () => globalThis.removeEventListener(OPEN_SETTINGS, asked);
+  }, []);
   const isDev = mode.data?.dev === true;
   return (
     <header className="top">
@@ -82,6 +102,7 @@ export const TopBar = (props: {
       {panel === "settings" && (
         <SidePanel label="Settings" onClose={close}>
           <SettingsPanel
+            at={at}
             onPreview={(preview) => {
               close();
               review(preview);

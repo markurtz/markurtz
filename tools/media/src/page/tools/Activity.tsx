@@ -17,11 +17,16 @@ import { Progress } from "../shared/Progress.tsx";
 import { Truncate } from "../shared/Tip.tsx";
 import { useShell } from "../shell/context.ts";
 
-/** What Activity's button says: the first job running and how far, or Activity. */
+/**
+ * What Activity's button says: the first job running and how far, and how many run when more
+ * than one does; otherwise Activity.
+ */
 export const activityText = (jobs: readonly JobView[]): string => {
-  const job = jobs.find((j) => j.state === "running");
+  const running = jobs.filter((j) => j.state === "running");
+  const job = running[0];
   if (!job) return "Activity";
-  return job.total ? `${job.title} ${Math.floor((job.done / job.total) * 100)}%` : job.title;
+  const first = job.total ? `${job.title} ${Math.floor((job.done / job.total) * 100)}%` : job.title;
+  return running.length > 1 ? `${first} · ${running.length} running` : first;
 };
 
 /** How long ago a time was, in the fewest words: "Just now", "4 min ago", "2 hr ago", "3 days ago". */

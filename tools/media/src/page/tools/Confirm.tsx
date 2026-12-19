@@ -3,7 +3,6 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { Truncate } from "../shared/Tip.tsx";
 
 /** A preview to confirm: what it would do, and the button that does it. */
 export interface Asked {
@@ -16,6 +15,12 @@ export interface Asked {
   /** What to say once it is done. */
   readonly done: string;
 }
+
+/** A preview, as it opens: brought into view, with the keys going to it. */
+const seen = (box: HTMLDivElement | null): void => {
+  box?.scrollIntoView?.({ block: "nearest" });
+  box?.focus();
+};
 
 /**
  * Asks for a preview and shows it until it is confirmed or put away: nothing runs before the
@@ -35,7 +40,7 @@ export const useAsked = (onDone: (said: string) => void) => {
     },
   });
   const view = shown ? (
-    <div className="asked">
+    <div className="asked" ref={seen} tabIndex={-1}>
       {shown.body}
       {run.error && <p className="callout problem">{run.error.message}</p>}
       <div className="form-actions">
@@ -91,8 +96,8 @@ export const Listed = (props: {
       </strong>
       <ul>
         {shown.map((i) => (
-          <li key={i}>
-            <Truncate text={i} />
+          <li key={i} className="truncate" title={i}>
+            {i}
           </li>
         ))}
       </ul>
