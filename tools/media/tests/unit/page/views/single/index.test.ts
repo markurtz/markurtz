@@ -82,7 +82,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.error(document.querySelector(".single-picture img") as HTMLImageElement);
     expect(
       within(document.querySelector(".single-picture") as HTMLElement).getByText(
-        "Preview not available",
+        "No preview",
       ),
     ).toBeTruthy();
   });
