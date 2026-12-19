@@ -251,6 +251,13 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
       gallery: () => Promise.resolve(undefined),
     });
     expect(lee.unchecked).toEqual({ reason: "no bucket" });
+    // A record that can't be read: why, as its own read says it.
+    putRecord(site, ANT, { kind: "album", files: [{ n: 1 }] } as never);
+    const ant = await albumMedia(s, checkLocal({ albums: { [ANT]: [{ path: d }] } }), ANT, {
+      records: [],
+      gallery: s.gallery,
+    });
+    expect(ant.unchecked?.reason).toContain("is not a valid record");
   });
 
   test("an album with no record yet has no cloud side", async () => {

@@ -13,7 +13,7 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, relative, sep } from "node:path";
 import { recordName, toolkitId } from "../catalog/gear.ts";
-import { allRecords } from "../catalog/records.ts";
+import { readableRecords } from "../catalog/records.ts";
 import { readFiles } from "../meta/engine.ts";
 import { type Fact, type Facts, has, noFacts, same } from "../meta/facts.ts";
 import {
@@ -350,7 +350,8 @@ export const scanFolder = async (
     group.files.push(f);
     groups.set(key, group);
   }
-  const sources: Sources = { records: allRecords(), gallery: scanner.gallery };
+  const { records, broken } = readableRecords();
+  const sources: Sources = { records, broken, gallery: scanner.gallery };
   const standings = new Map<string, readonly Standing[]>();
   /** Each place's missing pictures, with how many of the groups going there miss each. */
   const missing = new Map<string, { absent: Absent; times: number }>();

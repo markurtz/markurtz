@@ -14,7 +14,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { galleriesIn } from "../../catalog/links.ts";
 import { allItems } from "../../catalog/items.ts";
-import { allRecords } from "../../catalog/records.ts";
+import { readableRecords } from "../../catalog/records.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
@@ -55,8 +55,10 @@ export const albumApiOf = (ctx: AppContext) => {
     } catch (error) {
       problems.push(`The client galleries can't be listed: ${(error as Error).message}`);
     }
+    const { records, broken } = readableRecords();
+    for (const b of broken) problems.push(`${b.path}: ${b.reason}`);
     return {
-      records: allRecords(),
+      records,
       items: allItems(),
       galleries,
       gallery: ctx.scanner.gallery,
@@ -65,7 +67,7 @@ export const albumApiOf = (ctx: AppContext) => {
     };
   };
   const thumbs = (): ThumbSources => ({
-    records: allRecords(),
+    records: readableRecords().records,
     media: () => storageFromEnv(),
     client: () => clientFromEnv(ctx.mode.dev).storage,
     ...ctx.thumbs,
@@ -90,7 +92,11 @@ export const albumApiOf = (ctx: AppContext) => {
             ctx.scanner,
             local,
             album,
-            { records: allRecords(), gallery: ctx.scanner.gallery, url: filmUrlOf(thumbs()) },
+            {
+              records: readableRecords().records,
+              gallery: ctx.scanner.gallery,
+              url: filmUrlOf(thumbs()),
+            },
             job,
           ),
         c.req.raw.signal,

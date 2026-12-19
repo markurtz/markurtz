@@ -138,14 +138,36 @@ export const moveRecord = (from: string, to: string, r: MediaRecord): void => {
 };
 
 /** Every record, by page path, sorted. */
-export const allRecords = (): { path: string; record: MediaRecord }[] => {
+export const allRecords = (): { path: string; record: MediaRecord }[] =>
+  recordPaths().map((path) => ({ path, record: readRecord(path) as MediaRecord }));
+
+/** Every record's item path, in order. */
+const recordPaths = (): string[] => {
   const dir = join(siteDir(), RECORDS_DIR);
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
     .filter((f) => f.endsWith(".yaml"))
     .map((f) => relative(dir, join(dir, f)).replace(/\.yaml$/, ""))
-    .toSorted()
-    .map((path) => ({ path, record: readRecord(path) as MediaRecord }));
+    .toSorted();
+};
+
+/**
+ * Every record that reads, and why each other one doesn't: for what lists or checks albums, so
+ * one broken record leaves the rest standing. Sync reads with {@link allRecords}, which stops.
+ */
+export const readableRecords = (): {
+  records: { path: string; record: MediaRecord }[];
+  broken: { path: string; reason: string }[];
+} => {
+  const records: { path: string; record: MediaRecord }[] = [];
+  const broken: { path: string; reason: string }[] = [];
+  for (const path of recordPaths())
+    try {
+      records.push({ path, record: readRecord(path) as MediaRecord });
+    } catch (error) {
+      broken.push({ path, reason: (error as Error).message });
+    }
+  return { records, broken };
 };
 
 /** A new record for an item with no files yet. */

@@ -130,6 +130,22 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect((await ask("/albums/media")).status).toBe(400);
   });
 
+  test("one broken record leaves the list standing, and its album says it can't be checked", async () => {
+    putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
+    const broken = "studio/albums/iceland-2025";
+    putRecord(site, broken, { kind: "album", files: [{ n: 1 }] } as never);
+    await photo(pics, "a.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
+    type List = { albums: { id: string }[]; problems: string[] };
+    const { albums, problems } = await json<List>("/albums");
+    expect(albums.map((a) => a.id)).toContain(ANT);
+    expect(
+      problems.some((p) => p.startsWith(`${broken}: `) && p.includes("not a valid record")),
+    ).toBe(true);
+    // Another album still reads, and is checked.
+    const ant = await json<{ unchecked?: unknown }>(`/albums/media?id=${ANT}`);
+    expect(ant).not.toHaveProperty("unchecked");
+  });
+
   test("lists no galleries where there is no client bucket", async () => {
     vi.stubEnv("CI", "true");
     const { albums, problems } = await json<{ albums: { id: string }[]; problems: string[] }>(
