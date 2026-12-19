@@ -89,7 +89,9 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
     const app = appOf(ctx);
     const res = (path: string, headers: Record<string, string>) => app.request(path, { headers });
     expect((await res("/api/mode", { host: "evil.example:5199" })).status).toBe(403);
-    expect((await res("/api/mode", { host: `127.0.0.1:${PORT}` })).status).toBe(403);
+    const keyless = await res("/api/mode", { host: `127.0.0.1:${PORT}` });
+    expect(keyless.status).toBe(403);
+    expect(keyless.headers.get("x-content-type-options")).toBe("nosniff");
     expect((await res("/?key=other", { host: `127.0.0.1:${PORT}` })).status).toBe(403);
     const opened = await res(`/x?a=1&key=${KEY}`, { host: `localhost:${PORT}` });
     expect(opened.status).toBe(303);
@@ -110,6 +112,11 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
     expect(await from({ "sec-fetch-site": "same-site" })).toBe(403);
     expect(await from({ "sec-fetch-site": "same-origin" })).toBe(200);
     expect(await from({ origin: "https://evil.example" })).toBe(403);
+    // The page's own files too: another port can't read them through Vite.
+    const files = await ask("/@fs/etc/passwd", {
+      headers: { "sec-fetch-site": "same-site" },
+    });
+    expect(files.status).toBe(403);
     expect(ownPage({ "sec-fetch-site": "none" }, PORT)).toBe(true);
     expect(ownPage({ origin: `http://localhost:${PORT}` }, PORT)).toBe(true);
     expect(ownPage({ origin: `http://127.0.0.1:${PORT}` }, PORT)).toBe(true);
@@ -121,6 +128,7 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
     const writeHead = vi.fn<(code: number) => { end: () => void }>(() => ({
       end: vi.fn<() => void>(),
     }));
+    const setHeader = vi.fn<(name: string, value: string) => void>();
     const page = vi.fn<(req: unknown, res: unknown, next: () => void) => void>((_req, _res, next) =>
       next(),
     );
@@ -128,8 +136,9 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
     const req = new Request(`http://127.0.0.1:${PORT}/`, {
       headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
     });
-    await appOf(ctx).fetch(req, { incoming: {}, outgoing: { writeHead } });
+    await appOf(ctx).fetch(req, { incoming: {}, outgoing: { writeHead, setHeader } });
     expect(page).toHaveBeenCalled();
+    expect(setHeader).toHaveBeenCalledWith("X-Frame-Options", "DENY");
     expect(writeHead).toHaveBeenCalledWith(404);
   });
 });

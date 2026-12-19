@@ -29,12 +29,13 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 import { itemOf } from "../../catalog/records.ts";
@@ -272,14 +273,23 @@ export const routesOf = (local: Local): Routes => {
   };
 };
 
+/** Where a path really is, links followed: through its nearest part that is there now. */
+export const realOf = (path: string): string => {
+  const at = resolve(path);
+  if (existsSync(at)) return realpathSync(at);
+  // The root is always there, so this ends.
+  return join(realOf(dirname(at)), basename(at));
+};
+
 /**
- * A path the page asked for, if it is in a folder the app reads.
+ * A path the page asked for, if it is in a folder the app reads, where it really is: a link in a
+ * folder can't lead out of them.
  *
  * @throws InputError for one outside them all.
  */
 export const known = (local: Local, path: string): string => {
-  const at = resolve(path);
-  if (!foldersOf(local).some((f) => isIn(at, f)))
-    throw new InputError(`${at} is in no folder the media app reads`);
+  const at = realOf(path);
+  if (!foldersOf(local).some((f) => isIn(at, realOf(f))))
+    throw new InputError(`${resolve(path)} is in no folder the media app reads`);
   return at;
 };

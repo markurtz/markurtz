@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The local settings file: which folders feed which album, checked, written and asked.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -13,6 +13,7 @@ import {
   foldersOf,
   isIn,
   known,
+  realOf,
   LOCAL_FILE,
   readLocal,
   REPORT_FILE,
@@ -185,5 +186,23 @@ describe("asking it", { tags: ["smoke"] }, () => {
     expect(isIn("/a/b", "/a/")).toBe(true);
     expect(isIn("/ab", "/a")).toBe(false);
     expect(expand("~")).toBe(homedir());
+  });
+
+  test("follows links, so none leads out of the folders", () => {
+    const dir = scratch();
+    mkdirSync(join(dir, "pics"));
+    mkdirSync(join(dir, "secret"));
+    writeFileSync(join(dir, "secret", "key.pem"), "x");
+    symlinkSync(join(dir, "secret"), join(dir, "pics", "out"));
+    symlinkSync(join(dir, "pics"), join(dir, "linked"));
+    const linked = checkLocal({ albums: { [ANT]: [{ path: join(dir, "linked") }] } });
+    expect(() => known(linked, join(dir, "linked", "out", "key.pem"))).toThrow(
+      "in no folder the media app reads",
+    );
+    // A folder reached through a link is still its folder.
+    expect(known(linked, join(dir, "linked", "new.jpg"))).toBe(
+      join(realOf(dir), "pics", "new.jpg"),
+    );
+    expect(realOf("/")).toBe("/");
   });
 });

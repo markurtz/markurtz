@@ -2,8 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Starts the media app: `media [--dev] [--port <n>] [--no-open]`. It serves the app on
- * 127.0.0.1, prints the address with this launch's key, and opens it in the browser.
+ * Starts the media app: `media [--dev] [--port <n>] [--no-open] [--hot]`. It serves the app on
+ * 127.0.0.1, prints the address with this launch's key, and opens it in the browser. `--hot`
+ * reloads the page as its code is edited (working on the app itself); without it no update is
+ * sent.
  *
  * @module
  */
@@ -16,7 +18,7 @@ import { parseArgs } from "node:util";
 import { createServer } from "node:http";
 import { getRequestListener } from "@hono/node-server";
 import react from "@vitejs/plugin-react";
-import { createServer as createVite } from "vite";
+import { createServer as createVite, searchForWorkspaceRoot } from "vite";
 import { Gazetteer } from "../meta/places.ts";
 import { fileHash } from "../sync/make/file.ts";
 import { probe } from "../sync/make/video.ts";
@@ -27,6 +29,9 @@ import { ENV_FILE, moveOldSettings, OLD_FILE } from "./albums/migrate.ts";
 import { appOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
 import { watchFolders } from "./watch.ts";
+
+/** Files Vite never serves: its own list, and the app's local settings and caches. */
+export const VITE_DENY = [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.local/**"];
 
 /** The port the app takes unless told another. */
 export const PORT = 5180;
@@ -40,6 +45,8 @@ export interface Launch {
   readonly dev: boolean;
   readonly port: number;
   readonly open: boolean;
+  /** Whether the page reloads as its code changes. */
+  readonly hot: boolean;
 }
 
 /**
@@ -54,13 +61,14 @@ export const launchOf = (args: readonly string[]): Launch => {
       dev: { type: "boolean", default: false },
       port: { type: "string", default: String(PORT) },
       "no-open": { type: "boolean", default: false },
+      hot: { type: "boolean", default: false },
     },
     strict: true,
   });
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1 || port > 65_535)
     throw new Error(`--port takes a port number, not "${values.port}"`);
-  return { dev: values.dev, port, open: !values["no-open"] };
+  return { dev: values.dev, port, open: !values["no-open"], hot: values.hot };
 };
 
 /* v8 ignore start -- the launch itself; its parts are tested on their own */
@@ -96,13 +104,25 @@ const main = async (): Promise<void> => {
     );
   let unwatch = watching(foldersOf(readLocal(localFile)));
   const server = createServer();
+  const root = resolve(import.meta.dirname, "../page");
   const vite = await createVite({
     configFile: false,
-    root: resolve(import.meta.dirname, "../page"),
+    root,
     appType: "spa",
     logLevel: "warn",
     plugins: [react()],
-    server: { middlewareMode: true, hmr: { server }, host: "127.0.0.1" },
+    // No other site's page may read it, nor files the app keeps to itself.
+    server: {
+      middlewareMode: true,
+      // The page's socket is on the app's own port, and Vite takes a browser on it only with the
+      // token it puts in the page, which only the app's own page with the key can read. It sends
+      // updates only with --hot.
+      hmr: launch.hot,
+      ws: { server },
+      host: "127.0.0.1",
+      cors: false,
+      fs: { strict: true, allow: [searchForWorkspaceRoot(root)], deny: VITE_DENY },
+    },
   });
   const app = appOf({
     key,
