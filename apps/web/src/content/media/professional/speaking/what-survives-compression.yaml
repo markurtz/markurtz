@@ -26,12 +26,12 @@ runs:
     files:
       "01": repaired
   - at: "2026-12-16T17:17:29Z"
-    command: media sync /tmp/p1 --to professional/speaking/what-survives-compression --yes
+    command: media sync talk --to professional/speaking/what-survives-compression --yes
     counts:
       new: 1
     files:
       "01": new
   - at: "2026-12-16T17:17:25Z"
-    command: media catalog new talk professional/speaking/what-survives-compression --from /tmp/p1 --yes
+    command: media catalog new talk professional/speaking/what-survives-compression --from talk --yes
     notes:
       - made

@@ -28,7 +28,7 @@ describe("the repo's files", { tags: ["smoke"] }, () => {
   test("no content record holds a path on someone's machine", () => {
     // A media run records its command; a temp or home folder in it says nothing to a reader and
     // names the machine it ran on.
-    const local = new RegExp(["/var/fold", "ers/|/private/var/|/Users/|/home/"].join(""));
+    const local = new RegExp(["/var/fold", "ers/|/private/var/|/tmp/|/Users/|/home/"].join(""));
     const records = TRACKED.filter(
       (f) => f.startsWith("apps/web/src/content/") && !f.endsWith(".md"),
     );
