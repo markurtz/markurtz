@@ -11,22 +11,28 @@
  * facts. An original and a print file go up with their pixels untouched: a copy has its
  * metadata cleared and these facts written back, keeping its color profile, its orientation and
  * an HDR picture's gain map. A film goes into a new container with its streams copied as they
- * are, so its location track and maker data stay behind.
+ * are, so its location track and maker data stay behind. A JPEG keeps only its pictures, so a
+ * motion photo's film goes; a TIFF's main folder, which can't be cleared whole, is cleared tag by
+ * tag. Last, every file is read once more, every part of it, and one that still says where it
+ * was taken, a serial or an owner is refused.
  *
  * @module
  */
 
 import { execFile } from "node:child_process";
-import { copyFileSync } from "node:fs";
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { extname } from "node:path";
 import { promisify } from "node:util";
 import { publicPaths } from "@markurtz/media-contract/tags";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import type { Upload } from "../record.ts";
-import { publishedArgs, writeCopies } from "./image.ts";
+import { hasGainMap, publishedArgs, writeCopies } from "./image.ts";
 import { filmArgs } from "./video.ts";
 
 const run = promisify(execFile);
+
+/** Whether a file is a JPEG, by its name. */
+const isJpeg = (file: string): boolean => /^\.jpe?g$/i.test(extname(file));
 
 /** The upload a gallery file is made from: its file, its facts and its camera. */
 export type Source = Pick<Upload, "file" | "kind" | "facts" | "info">;
@@ -49,29 +55,114 @@ export const factArgs = (u: Source): string[] => {
 };
 
 /**
- * The main folder's tags that say something of a TIFF beyond its pixels, which clearing all leaves
- * in a TIFF: the facts written after put back those the site shows.
+ * The main-folder tags a TIFF's pixels need: its size, layout, compression and resolution, and
+ * which way up it is. Clearing all leaves a TIFF's main folder, so every other tag in it is
+ * cleared by name.
  */
-export const MAIN_FOLDER_TEXT = [
-  "ImageDescription",
-  "DocumentName",
-  "PageName",
-  "Make",
-  "Model",
-  "Software",
-  "ModifyDate",
-  "Artist",
-  "HostComputer",
-  "TargetPrinter",
-  "Copyright",
-  "Rating",
-  "RatingPercent",
-  "XPTitle",
-  "XPComment",
-  "XPAuthor",
-  "XPKeywords",
-  "XPSubject",
-];
+export const MAIN_FOLDER_KEEP = new Set([
+  "SubfileType",
+  "OldSubfileType",
+  "ImageWidth",
+  "ImageHeight",
+  "BitsPerSample",
+  "Compression",
+  "PhotometricInterpretation",
+  "FillOrder",
+  "StripOffsets",
+  "Orientation",
+  "SamplesPerPixel",
+  "RowsPerStrip",
+  "StripByteCounts",
+  "XResolution",
+  "YResolution",
+  "PlanarConfiguration",
+  "ResolutionUnit",
+  "Predictor",
+  "ColorMap",
+  "TileWidth",
+  "TileLength",
+  "TileOffsets",
+  "TileByteCounts",
+  "ExtraSamples",
+  "SampleFormat",
+  "JPEGTables",
+  "YCbCrCoefficients",
+  "YCbCrSubSampling",
+  "YCbCrPositioning",
+  "ReferenceBlackWhite",
+]);
+
+/** The exiftool arguments that clear a TIFF's main-folder tags its pixels don't need. */
+export const mainFolderArgs = async (tool: ExifTool, file: string): Promise<string[]> => {
+  const [row = {}] = await tool.json<Record<string, unknown>>(["-G1", "-s", "-IFD0:all", file]);
+  return Object.keys(row)
+    .filter((k) => k.startsWith("IFD0:") && !MAIN_FOLDER_KEEP.has(k.slice(5)))
+    .map((k) => `-${k}=`);
+};
+
+/**
+ * Where a JPEG's pictures end: its own, then each it holds right after it (an HDR photo's gain
+ * map), from its start marker to its end marker. What follows, such as a motion photo's film, is
+ * not a picture. A file that doesn't start as a JPEG ends where it ends.
+ */
+export const picturesEnd = (data: Uint8Array): number => {
+  let at = 0;
+  for (;;) {
+    const end = data[at] === 0xff && data[at + 1] === 0xd8 ? jpegEnd(data, at) : undefined;
+    if (end === undefined) return at === 0 ? data.length : at;
+    at = end;
+  }
+};
+
+/** Where one JPEG ends, just past its end marker; undefined when it doesn't. */
+const jpegEnd = (data: Uint8Array, start: number): number | undefined => {
+  let i = start + 2;
+  while (i + 1 < data.length) {
+    if (data[i] !== 0xff) return undefined;
+    const marker = data[i + 1] as number;
+    if (marker === 0xd9) return i + 2;
+    if (marker === 0xff) {
+      // A fill byte before a marker.
+      i += 1;
+      continue;
+    }
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      i += 2;
+      continue;
+    }
+    i += 2 + (((data[i + 2] ?? 0) << 8) | (data[i + 3] ?? 0));
+    if (marker !== 0xda) continue;
+    // After a scan's header comes its coded data, where a 0xff is followed by 0 or a restart.
+    while (i + 1 < data.length) {
+      const next = data[i + 1] as number;
+      if (data[i] === 0xff && next !== 0 && (next < 0xd0 || next > 0xd7)) break;
+      i += 1;
+    }
+  }
+  return undefined;
+};
+
+/** What a file sent to a client must never say: where it was taken, a serial or an owner. */
+const NEVER = /GPS|Serial|Owner|HostComputer|Location/i;
+
+/**
+ * Checks a file about to go to a client: anything it still says of where it was taken, a serial
+ * or an owner, in any part of it (a held picture, a film's own tracks), stops it.
+ *
+ * @param what The file it was made from, for the error.
+ * @throws When it says any of that.
+ */
+export const checkClean = async (tool: ExifTool, what: string, file: string): Promise<void> => {
+  const [row = {}] = await tool.json<Record<string, unknown>>(["-a", "-G1", "-s", "-ee3", file]);
+  const left = Object.keys(row).filter((k) => {
+    const [group = "", name = ""] = k.split(":");
+    return !["Composite", "System", "File", "ExifTool"].includes(group) && NEVER.test(name);
+  });
+  if (left.length)
+    throw new Error(
+      `${what}: its copy for the client still says ${left.join(", ")}, so it isn't sent; export it again without them`,
+    );
+};
 
 /**
  * The exiftool arguments that clear a picture file's metadata but what its pixels need: its
@@ -80,7 +171,7 @@ export const MAIN_FOLDER_TEXT = [
  * take the gain map's segments too.
  */
 export const clearArgs = (file: string): string[] =>
-  /^\.jpe?g$/i.test(extname(file))
+  isJpeg(file)
     ? [
         "-EXIF:all=",
         "-XMP:all=",
@@ -96,20 +187,15 @@ export const clearArgs = (file: string): string[] =>
         "-XMP-hdrgm:all",
         "-XMP-GContainer:all",
       ]
-    : [
-        "-all=",
-        "--ICC_Profile:all",
-        // A TIFF's main folder can't be cleared whole, so its text fields go by name.
-        ...MAIN_FOLDER_TEXT.map((t) => `-IFD0:${t}=`),
-        "-tagsFromFile",
-        "@",
-        "-IFD0:Orientation",
-      ];
+    : ["-all=", "--ICC_Profile:all", "-tagsFromFile", "@", "-IFD0:Orientation"];
 
 /**
- * Copies a picture file, its export or its print file, with only its export's facts in it.
+ * Copies a picture file, its export or its print file, with only its export's facts in it. A
+ * JPEG keeps its pictures (and an HDR photo's gain map) and loses what follows them, such as a
+ * motion photo's film; a TIFF's main folder is cleared by name.
  *
  * @param file The file to copy: the export's own, or its print file.
+ * @throws When an HDR photo's gain map didn't survive, or the copy still says what it mustn't.
  */
 export const cleanPicture = async (
   tool: ExifTool,
@@ -117,8 +203,16 @@ export const cleanPicture = async (
   file: string,
   out: string,
 ): Promise<void> => {
-  copyFileSync(file, out);
-  await writeCopies(tool, file, [...clearArgs(file), ...factArgs(u)], [out]);
+  const jpeg = isJpeg(file);
+  if (jpeg) {
+    const data = readFileSync(file);
+    writeFileSync(out, data.subarray(0, picturesEnd(data)));
+  } else copyFileSync(file, out);
+  const main = jpeg ? [] : await mainFolderArgs(tool, file);
+  await writeCopies(tool, file, [...clearArgs(file), ...main, ...factArgs(u)], [out]);
+  if ((await hasGainMap(file)) && !(await hasGainMap(out)))
+    throw new Error(`${file}: its gain map didn't survive clearing its metadata`);
+  await checkClean(tool, file, out);
 };
 
 /** The ffmpeg arguments that put a film's streams, as they are, in a container with no metadata. */
@@ -155,6 +249,7 @@ export const cleanFilm = async (tool: ExifTool, u: Source, out: string): Promise
     maxBuffer: 1 << 24,
   });
   await writeCopies(tool, u.file, factArgs(u), [out]);
+  await checkClean(tool, u.file, out);
 };
 
 /** Copies a gallery entry's file, picture or film, with only its facts in it. */

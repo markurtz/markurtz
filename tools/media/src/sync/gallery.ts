@@ -26,7 +26,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -57,7 +57,14 @@ import { count } from "../shared/words.ts";
 import { pool } from "../shared/pool.ts";
 import { withScratch } from "../shared/run.ts";
 import type { Storage } from "../storage.ts";
-import { cleanFilm, cleanOriginal, cleanPicture, factArgs, type Source } from "./make/clean.ts";
+import {
+  checkClean,
+  cleanFilm,
+  cleanOriginal,
+  cleanPicture,
+  factArgs,
+  type Source,
+} from "./make/clean.ts";
 import { colorOf, leavingColor, siteColor, type Space } from "./make/color.ts";
 import { HDR_QUALITY, hasGainMap, writeCopies } from "./make/image.ts";
 import { makeFilm, type Probe } from "./make/video.ts";
@@ -489,6 +496,7 @@ export const makeDownload = async (
   await writeCopies(tool, file, factArgs(u), [out]);
   if (hdr && !(await hasGainMap(out)))
     throw new Error(`the full-size download of ${file} lost its gain map`);
+  await checkClean(tool, file, out);
 };
 
 /**
@@ -638,12 +646,10 @@ export const cleanHosted = async (
   dir: string,
 ): Promise<void> => {
   const ext = extname(p.file).toLowerCase();
+  // Saved straight to disk: a film's original can be gigabytes.
   const fetched = async (key: string, name: string): Promise<string | undefined> => {
-    const body = await storage.bytes(key);
-    if (!body) return undefined;
     const file = join(dir, name);
-    writeFileSync(file, body);
-    return file;
+    return (await storage.save(key, file)) ? file : undefined;
   };
   const file = await fetched(keys.original(gallery, p.id), `hosted${ext}`);
   const downloads = [

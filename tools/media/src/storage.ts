@@ -11,10 +11,12 @@
  */
 
 import { createHash, createHmac } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeStream } from "node:stream/web";
 import { siteDir } from "./shared/site.ts";
 
 /** What a file holds: bytes in memory, or a file on disk, which is streamed and never read whole. */
@@ -45,6 +47,8 @@ export interface Storage {
   read(key: string): Promise<string | undefined>;
   /** A file's bytes; undefined when it doesn't exist. */
   bytes(key: string): Promise<Uint8Array | undefined>;
+  /** Saves a file to disk, streamed, however big; false when it doesn't exist. */
+  save(key: string, path: string): Promise<boolean>;
   /** Every key that starts with a prefix, sorted. */
   list(prefix?: string): Promise<string[]>;
   /** Removes one file; a file that is already gone is not an error. */
@@ -88,6 +92,14 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
       return new Uint8Array(await readFile(join(dir, checkKey(key))));
     } catch {
       return undefined;
+    }
+  },
+  async save(key, path) {
+    try {
+      await copyFile(join(dir, checkKey(key)), path);
+      return true;
+    } catch {
+      return false;
     }
   },
   async list(prefix = "") {
@@ -324,6 +336,14 @@ export const r2Storage = (o: R2Options): Storage => {
       if (res.status === 404) return undefined;
       if (!res.ok) throw new Error(`R2 get ${key} failed: ${res.status}`);
       return new Uint8Array(await res.arrayBuffer());
+    },
+    async save(key, path) {
+      const res = await call("GET", `/${checkKey(key)}`);
+      if (!res.ok) await discard(res);
+      if (res.status === 404) return false;
+      if (!res.ok || !res.body) throw new Error(`R2 get ${key} failed: ${res.status}`);
+      await pipeline(Readable.fromWeb(res.body as NodeStream), createWriteStream(path));
+      return true;
     },
     async list(prefix = "") {
       // One page after another: each page names the token for the next.

@@ -3,7 +3,7 @@
 
 // The storage drivers syncs and the catalog work through.
 // @vitest-environment node
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -95,6 +95,11 @@ describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, ma
     expect(await storage.read("g/none.json")).toBeUndefined();
     expect(await storage.bytes("g/gallery.json")).toEqual(new TextEncoder().encode('{"a":1}'));
     expect(await storage.bytes("g/none.json")).toBeUndefined();
+    // Saved to disk, as a film too big to hold is.
+    const path = join(mkdtempSync(join(tmpdir(), "media-save-")), "gallery.json");
+    expect(await storage.save("g/gallery.json", path)).toBe(true);
+    expect(readFileSync(path, "utf8")).toBe('{"a":1}');
+    expect(await storage.save("g/none.json", path)).toBe(false);
   });
 
   test("deletes a file, and deleting one already gone is no error", async () => {
@@ -209,6 +214,7 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
     ["head", (s: Storage) => s.has("a.webp"), "R2 head a.webp failed: 500"],
     ["get", (s: Storage) => s.read("a.webp"), "R2 get a.webp failed: 500"],
     ["get bytes", (s: Storage) => s.bytes("a.webp"), "R2 get a.webp failed: 500"],
+    ["save", (s: Storage) => s.save("a.webp", "/nowhere/a.webp"), "R2 get a.webp failed: 500"],
     ["list", (s: Storage) => s.list("a/"), "R2 list failed: 500"],
     ["delete", (s: Storage) => s.delete("a.webp"), "R2 delete a.webp failed: 500 nope"],
   ])("a failed %s says so, with its status", async (_name, call, message) => {
