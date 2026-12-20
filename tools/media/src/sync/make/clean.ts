@@ -181,26 +181,114 @@ const jpegEnd = (data: Uint8Array, start: number): number | undefined => {
 /** A file this Sync won't send to a client: it can't be made clean. */
 export class Refused extends Error {}
 
-/** What a file sent to a client must never say: where it was taken, a serial or an owner. */
-const NEVER = /GPS|Serial|Owner|HostComputer|Location/i;
+/**
+ * What the site shows of a picture, by exiftool's group and tag: the only facts a file a client
+ * gets may keep. The camera, lens and exposure, the time and its zone, the town, state and
+ * country, the words, who made it, the credit, rights and license, the software, and the tags.
+ */
+export const SHOWN = new Set([
+  "IFD0:Make",
+  "IFD0:Model",
+  "IFD0:Artist",
+  "IFD0:Copyright",
+  "IFD0:Software",
+  "ExifIFD:LensMake",
+  "ExifIFD:LensModel",
+  "ExifIFD:FocalLength",
+  "ExifIFD:FNumber",
+  "ExifIFD:ExposureTime",
+  "ExifIFD:ISO",
+  "ExifIFD:DateTimeOriginal",
+  "ExifIFD:SubSecTimeOriginal",
+  "ExifIFD:OffsetTimeOriginal",
+  "XMP-tiff:Make",
+  "XMP-tiff:Model",
+  "XMP-exifEX:LensModel",
+  "XMP-exif:DateTimeOriginal",
+  "XMP-photoshop:City",
+  "XMP-photoshop:State",
+  "XMP-photoshop:Country",
+  "XMP-iptcCore:CountryCode",
+  "XMP-dc:Title",
+  "XMP-photoshop:Headline",
+  "XMP-dc:Description",
+  "XMP-iptcCore:AltTextAccessibility",
+  "XMP-dc:Creator",
+  "XMP-photoshop:Credit",
+  "XMP-dc:Rights",
+  "XMP-xmpRights:WebStatement",
+  "XMP-xmp:CreatorTool",
+  "XMP-lr:HierarchicalSubject",
+  "XMP-dc:Subject",
+  "XMP-iptcExt:PersonInImage",
+]);
 
 /**
- * Checks a file about to go to a client: anything it still says of where it was taken, a serial
- * or an owner, in any part of it (a held picture, a film's own tracks), stops it.
+ * The groups that only describe a file's pixels, kept whole: its color profile, an HDR photo's
+ * gain map and its index, a film's tracks, and each format's own layout.
+ */
+const LAYOUT_GROUPS =
+  /^(JFIF|Adobe|APP2|ICC_Profile\d*|ICC-\w+?\d*|MPF\d+|MPImage\d+|RIFF|QuickTime|Track\d+|XMP-x|XMP-hdrgm|XMP-GContainer|XMP-Item)$/;
+
+/** The layout tags, in the groups that also hold facts. */
+const LAYOUT = new Set([
+  ...[...MAIN_FOLDER_KEEP].map((t) => `IFD0:${t}`),
+  "ExifIFD:ExifVersion",
+  "ExifIFD:FlashpixVersion",
+  "ExifIFD:ColorSpace",
+  "ExifIFD:ComponentsConfiguration",
+  "ExifIFD:ExifImageWidth",
+  "ExifIFD:ExifImageHeight",
+  ...[
+    "ImageWidth",
+    "ImageHeight",
+    "BitDepth",
+    "ColorType",
+    "Compression",
+    "Filter",
+    "Interlace",
+    "Gamma",
+    "SRGBRendering",
+    "PixelsPerUnitX",
+    "PixelsPerUnitY",
+    "PixelUnits",
+    "SignificantBits",
+  ].map((t) => `PNG:${t}`),
+]);
+
+/** exiftool's own groups: what it says of the file, not what the file says. */
+const OWN = /^(SourceFile|System|File|ExifTool|Composite)(:|$)/;
+
+/** Whether a file a client gets may hold this tag (exiftool's `group:tag`). */
+export const kept = (tag: string): boolean =>
+  OWN.test(tag) || SHOWN.has(tag) || LAYOUT.has(tag) || LAYOUT_GROUPS.test(tag.split(":")[0] ?? "");
+
+/**
+ * Checks a file about to go to a client, every part of it (a held picture, a film's own tracks):
+ * it may hold only what the site shows and what its pixels need. Anything else stops it.
  *
  * @param what The file it was made from, for the error.
- * @throws When it says any of that.
+ * @throws Refused, naming what it still holds.
  */
 export const checkClean = async (tool: ExifTool, what: string, file: string): Promise<void> => {
   const [row = {}] = await tool.json<Record<string, unknown>>(["-a", "-G1", "-s", "-ee3", file]);
-  const left = Object.keys(row).filter((k) => {
-    const [group = "", name = ""] = k.split(":");
-    return !["Composite", "System", "File", "ExifTool"].includes(group) && NEVER.test(name);
-  });
+  const left = [...new Set(Object.keys(row).filter((k) => !kept(k)))];
   if (left.length)
     throw new Refused(
       `${what}: its copy for the client still says ${left.join(", ")}, so this Sync stops before sending it; export it again without them, or take it out of the folder`,
     );
+};
+
+/**
+ * The exiftool arguments that clear what else a JPEG holds, in groups the clear list doesn't
+ * name (a camera's or an app's own segment): every group of it that isn't its layout.
+ */
+export const otherGroupArgs = async (tool: ExifTool, file: string): Promise<string[]> => {
+  const [row = {}] = await tool.json<Record<string, unknown>>(["-a", "-G1", "-s", file]);
+  const groups = new Set(Object.keys(row).map((k) => k.split(":")[0] ?? ""));
+  return [...groups]
+    .filter((g) => g && !OWN.test(`${g}:`) && !LAYOUT_GROUPS.test(g))
+    .map((g) => `-${g}:all=`);
 };
 
 /**
@@ -247,8 +335,12 @@ export const cleanPicture = async (
     const data = readFileSync(file);
     writeFileSync(out, data.subarray(0, picturesEnd(data)));
   } else copyFileSync(file, out);
-  const main = jpeg ? [] : await mainFolderArgs(tool, file);
-  await writeCopies(tool, file, [...clearArgs(file), ...main, ...factArgs(u)], [out]);
+  // A JPEG's other groups go before what it keeps is put back; a TIFF's main folder, after
+  // clearing all, which leaves it.
+  const clear = jpeg
+    ? [...(await otherGroupArgs(tool, file)), ...clearArgs(file)]
+    : [...clearArgs(file), ...(await mainFolderArgs(tool, file))];
+  await writeCopies(tool, file, [...clear, ...factArgs(u)], [out]);
   if ((await hasGainMap(file)) && !(await hasGainMap(out)))
     throw new Refused(
       `${file}: its gain map didn't survive clearing its metadata, so this Sync stops before sending it; export it again`,

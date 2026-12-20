@@ -587,6 +587,7 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
         ]);
         return { out: "", err: "" };
       },
+      json: async () => [],
     } as unknown as ExifTool;
     await expect(makeDownload(strip, u, join(d, "lost.jpg"), { hdr: true })).rejects.toThrow(
       `the full-size download of ${file} lost its gain map`,
@@ -894,6 +895,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
         writeFileSync(out, readFileSync(out).subarray(0, 200));
         return { out: "", err: "" };
       },
+      json: async () => [],
     } as unknown as ExifTool;
     await cleanHosted(breaks, storage, "g", { ...pic("a.jpg"), id: "a" }, scratch());
     const gone = [keys.original("g", "a"), keys.share("g", "a"), keys.screen("g", "a")];
@@ -903,6 +905,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     await sendPhoto(tool, storage, "g", "a", { file, kind: "image", facts: noFacts() });
     const fails = {
       run: async () => Promise.reject(new Error("exiftool stopped")),
+      json: async () => Promise.reject(new Error("exiftool stopped")),
     } as unknown as ExifTool;
     await expect(
       cleanHosted(fails, storage, "g", { ...pic("a.jpg"), id: "a" }, scratch()),

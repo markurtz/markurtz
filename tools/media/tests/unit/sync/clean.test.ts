@@ -10,9 +10,11 @@ import sharp from "sharp";
 import { afterAll, describe, expect, test } from "vitest";
 import { noFacts } from "../../../src/meta/facts.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
-import { checkClean, cleanPicture, picturesEnd } from "../../../src/sync/make/clean.ts";
+import { checkClean, cleanPicture, kept, picturesEnd } from "../../../src/sync/make/clean.ts";
+import { makeCopies } from "../../../src/sync/make/image.ts";
 import {
   ADOBE_RGB,
+  CAMERA,
   exif,
   hdrPhoto,
   photo,
@@ -78,6 +80,7 @@ describe("a client gallery's clean files", { tags: ["sanity"] }, () => {
         ]);
         return { out: "", err: "" };
       },
+      json: async () => [],
     } as unknown as ExifTool;
     await expect(cleanPicture(strip, source(file), file, join(d, "out.jpg"))).rejects.toThrow(
       `${file}: its gain map didn't survive clearing its metadata, so this Sync stops before sending it; export it again`,
@@ -109,6 +112,7 @@ describe("a client gallery's clean files", { tags: ["sanity"] }, () => {
         writeFileSync(at, readFileSync(at).subarray(0, 200));
         return { out: "", err: "" };
       },
+      json: async () => [],
     } as unknown as ExifTool;
     await expect(cleanPicture(breaks, source(jpg), jpg, join(d, "b-out.jpg"))).rejects.toThrow(
       `${jpg}: its copy for the client no longer opens as the same picture`,
@@ -145,6 +149,41 @@ describe("a client gallery's clean files", { tags: ["sanity"] }, () => {
     await expect(checkClean(tool, "the export", file)).rejects.toThrow(
       /^the export: its copy for the client still says GPS:GPS\w+, .*GPS:GPSLatitude/,
     );
+  });
+
+  test("only what the site shows is kept: an app's own segment goes, anything else stops it", async () => {
+    const d = scratch();
+    const file = await photo(d, "k.jpg", CAMERA);
+    exif(["-q", "-overwrite_original", "-Ducky:Copyright=Studio", "-Ducky:Comment=draft", file]);
+    const out = join(d, "out.jpg");
+    await cleanPicture(tool, source(file), file, out);
+    expect(
+      Object.keys(tagsOf(out, "-a", "-G1", "-s", "-ee3", "-all:all")).filter((t) => !kept(t)),
+    ).toEqual([]);
+    expect(JSON.stringify(tagsOf(out, "-Ducky:all"))).not.toContain("Studio");
+    // A field the site doesn't show, even a harmless one, isn't sent.
+    exif(["-q", "-overwrite_original", "-XMP-xmpMM:DocumentID=xmp.did:1234", out]);
+    await expect(checkClean(tool, "the export", out)).rejects.toThrow(
+      "the export: its copy for the client still says XMP-xmpMM:DocumentID",
+    );
+  });
+
+  test("the site's own copies hold only what the site shows", async () => {
+    const d = scratch();
+    const hdr = await hdrPhoto(d, "h.jpg", CAMERA, 1200);
+    const facts = { ...noFacts(), taken: "2026-06-14 15:00:00", town: "Boston", what: ["Dog"] };
+    const made = await makeCopies(
+      tool,
+      hdr,
+      facts,
+      scratch(),
+      { tags: { what: ["Dog"] } },
+      { hdr: true },
+    );
+    for (const c of [...made.files, ...(made.hdr ?? [])])
+      expect(
+        Object.keys(tagsOf(c.file, "-a", "-G1", "-s", "-ee3", "-all:all")).filter((t) => !kept(t)),
+      ).toEqual([]);
   });
 
   test("where a JPEG's pictures end, marker by marker", () => {
