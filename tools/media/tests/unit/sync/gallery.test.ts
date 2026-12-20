@@ -35,6 +35,7 @@ import {
   SHARE_EDGE,
   zipBytes,
   zipFiles,
+  zipStale,
   wallTime,
   type Shot,
   type ShotTags,
@@ -494,6 +495,18 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     await expect(makeDownload(strip, file, join(d, "lost.jpg"), { hdr: true })).rejects.toThrow(
       `the full-size download of ${file} lost its gain map`,
     );
+  });
+
+  test("a repair makes the zip again when the photo's full-size download changes", () => {
+    const before = pic("a", "1");
+    const hosted = new Set(entryFiles("g", before));
+    expect(zipStale("g", before, {}, hosted)).toBe(false);
+    // Sent before photos had downloads, or its HDR came or went.
+    expect(zipStale("g", before, {}, new Set([keys.original("g", "a")]))).toBe(true);
+    expect(zipStale("g", before, { hdr: true }, hosted)).toBe(true);
+    // A film's zip file is its original, which a repair doesn't change.
+    const film = { ...before, film: { copies: [1080 as const], duration: "0:10" } };
+    expect(zipStale("g", film, {}, new Set())).toBe(false);
   });
 
   test("the zip holds each photo's full-size JPEG and each film as it is, by name", async () => {

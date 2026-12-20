@@ -75,28 +75,25 @@ const profileWords = (profile: string | undefined): string =>
   profile === undefined ? "sRGB" : profile === "sP3C" ? "Display P3" : profile;
 
 /**
- * A photo's color as the right column says it: its profile, bits and range ("Display P3 · 8-bit ·
- * HDR"), and its print file's ("Adobe RGB (1998) · 16-bit TIFF (print)"). None for a photo with no
- * local file.
+ * A photo's color as the right column says it: its profile, bits and range ("Color: Display P3 ·
+ * 8-bit · HDR"), and its print file's ("Print file: Adobe RGB (1998) · 16-bit TIFF"). None for a
+ * photo with no local file.
  */
 export const colorLines = (p: Picture): string[] => {
   const range = rangeOf(p);
   const color = p.stack?.color;
   if (!range || !p.stack || !color) return [];
   const lines = [
-    [
+    `Color: ${[
       profileWords(color.profile),
       ...(color.bits ? [`${color.bits}-bit`] : []),
       (RANGES.find((r) => r.value === range) as Words<Range>).name,
-    ].join(" · "),
+    ].join(" · ")}`,
   ];
   const { print } = p.stack;
   if (print)
     lines.push(
-      [
-        profileWords(print.profile),
-        `${print.bits ? `${print.bits}-bit ` : ""}TIFF (${DOWNLOAD_NAMES.print.toLowerCase()})`,
-      ].join(" · "),
+      `Print file: ${[profileWords(print.profile), `${print.bits ? `${print.bits}-bit ` : ""}TIFF`].join(" · ")}`,
     );
   return lines;
 };

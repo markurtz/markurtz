@@ -87,10 +87,26 @@ const fill = (s: Session, menu: HTMLElement, photo: Photo, has: readonly Downloa
   }
 };
 
-/** Wires the menu: a choice starts its download and closes it. */
+/** Where the arrow keys move in the menu, from the choice the keyboard is on. */
+const STEPS: Readonly<Record<string, (at: number, n: number) => number>> = {
+  ArrowDown: (at, n) => (at + 1) % n,
+  ArrowUp: (at, n) => (at - 1 + n) % n,
+  Home: () => 0,
+  End: (_, n) => n - 1,
+};
+
+/** Wires the menu: a choice starts its download and closes it; the arrow keys move between them. */
 export const initDownloads = (): void => {
   const menu = $<HTMLElement>("[data-dl-menu]");
   menu?.addEventListener("click", (e) => {
     if (e.target instanceof Element && e.target.closest("a[data-dl]")) menu.hidePopover();
+  });
+  menu?.addEventListener("keydown", (e) => {
+    const step = STEPS[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const choices = $$<HTMLAnchorElement>("a[data-dl]:not([hidden])", menu);
+    const at = choices.indexOf(document.activeElement as HTMLAnchorElement);
+    choices[step(Math.max(at, 0), choices.length)]?.focus();
   });
 };

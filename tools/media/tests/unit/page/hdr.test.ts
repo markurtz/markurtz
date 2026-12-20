@@ -102,7 +102,7 @@ describe("HDR in the window", { tags: ["sanity"] }, () => {
     act(() => store.pick((ranged()[0] as Picture).id));
     const panel = screen.getByRole("complementary", { name: "Selected" });
     expect(within(panel).getByText("Color: Display P3 · 8-bit · HDR")).toBeTruthy();
-    expect(within(panel).getByText("Color: Adobe RGB (1998) · 16-bit TIFF (print)")).toBeTruthy();
+    expect(within(panel).getByText("Print file: Adobe RGB (1998) · 16-bit TIFF")).toBeTruthy();
     expect(within(panel).queryByText(NOT_KEPT)).toBeNull();
     act(() => store.pick((ranged()[2] as Picture).id));
     expect(within(panel).getByText("Color: sRGB · 8-bit · HDR not kept")).toBeTruthy();
@@ -157,7 +157,9 @@ describe("a photo's file notes", { tags: ["sanity"] }, () => {
     // A photo only on the site has no file to note, nor a color line.
     const cloud = cloudPicture(5);
     expect([notesOf(cloud), colorLines(cloud)]).toEqual([[], []]);
-    expect(colorLines(without({ color: { profile: "sP3C" } }))).toEqual(["Display P3 · HDR"]);
-    expect(colorLines(withStack({ print: { file: "a.tif" } }))[1]).toBe("sRGB · TIFF (print)");
+    expect(colorLines(without({ color: { profile: "sP3C" } }))).toEqual([
+      "Color: Display P3 · HDR",
+    ]);
+    expect(colorLines(withStack({ print: { file: "a.tif" } }))[1]).toBe("Print file: sRGB · TIFF");
   });
 });

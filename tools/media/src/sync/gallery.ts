@@ -410,6 +410,19 @@ export const printOf = (u: Pick<Upload, "kind" | "print">): Print | undefined =>
     ? { file: basename(u.print), bytes: statSync(u.print).size }
     : undefined;
 
+/**
+ * Whether a repaired photo's file in the zip is out of date: it had no full-size download yet, or
+ * its HDR came or went, which changes that download.
+ */
+export const zipStale = (
+  gallery: string,
+  before: Photo,
+  u: Pick<Upload, "hdr">,
+  hosted: ReadonlySet<string>,
+): boolean =>
+  !before.film &&
+  (!hosted.has(keys.screen(gallery, before.id)) || (u.hdr === true) !== (before.hdr === true));
+
 /** Whether an outcome sends the photo's files. */
 const sends = (o: Outcome): boolean => o === "new" || o === "re-edited" || o === "repaired";
 
@@ -900,7 +913,14 @@ export const sendGallery = async (
   );
   // An old zip goes first: until the new one is up, "Download all" goes photo by photo. A repair
   // that also renames changes the zip's file names, so it goes too.
-  const changed = todo.some((s) => s.outcome !== "repaired" || s.before?.file !== s.upload?.name);
+  // So does one that makes its full-size download anew: a photo sent before it had downloads, or
+  // whose HDR came or went; its zip holds the old file.
+  const changed = todo.some(
+    (s) =>
+      s.outcome !== "repaired" ||
+      s.before?.file !== s.upload?.name ||
+      zipStale(id, s.before as Photo, s.upload as Upload, hosted),
+  );
   if (changed) await storage.delete(keys.zip(id));
   await writeJson(storage, keys.gallery(id), gallery);
   // A re-edit can leave files the new entry doesn't have, such as a film's 4K copy.

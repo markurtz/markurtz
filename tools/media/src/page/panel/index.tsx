@@ -425,7 +425,7 @@ const FileLines = ({ picture }: { readonly picture: Picture }) => {
     <>
       {lines.map((line) => (
         <p key={line} className="muted range-line">
-          Color: {line}
+          {line}
         </p>
       ))}
       {notes.map((note) => (

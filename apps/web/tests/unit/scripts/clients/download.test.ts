@@ -38,6 +38,9 @@ afterEach(() => {
   delete HTMLElement.prototype.hidePopover;
 });
 
+/** The download choice that has focus. */
+const on = (): string | null | undefined => document.activeElement?.getAttribute("data-dl");
+
 describe("a photo's download menu", { tags: ["sanity"] }, () => {
   test("offers its small and full-size JPEGs, and its print file only when it has one", async () => {
     const photos = GALLERY.photos.map((p) =>
@@ -92,6 +95,32 @@ describe("a photo's download menu", { tags: ["sanity"] }, () => {
     button.click();
     expect(clicked).toEqual([`${BASE}photo/p3/original clip.mov`]);
     expect(shown).toEqual([]);
+  });
+
+  test("the arrow keys move between its choices, round at either end", async () => {
+    const photos = GALLERY.photos.map((p) =>
+      p.id === "p1" ? { ...p, print: { file: "p1.tif", bytes: 9 } } : p,
+    );
+    await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
+    q('[data-photo-dl][data-photo="p1"]').click();
+    const menu = q("[data-dl-menu]");
+    // jsdom keeps a popover's choices from the keyboard, as it can't show one.
+    menu.removeAttribute("popover");
+    const press = (key: string) =>
+      menu.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    press("ArrowDown");
+    expect(on()).toBe("screen");
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(on()).toBe("share");
+    press("ArrowUp");
+    expect(on()).toBe("print");
+    press("Home");
+    expect(on()).toBe("share");
+    press("End");
+    expect(on()).toBe("print");
+    // Other keys are the browser's.
+    expect(press("a")).toBe(true);
   });
 
   test("goes under its button, else over it, and stays inside the window", () => {
