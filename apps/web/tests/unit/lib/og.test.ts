@@ -198,10 +198,12 @@ describe("preview sources", { tags: ["sanity"] }, () => {
     expect((await sharp(jpeg).metadata()).width).toBe(OG.width);
   });
 
-  test("a preview is a 1200×630 JPEG", async () => {
+  test("a preview is a 1200×630 sRGB JPEG", async () => {
     const jpeg = await ogImage("site/avatar", { strict: false });
     const meta = await sharp(jpeg).metadata();
     expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", OG.width, OG.height]);
+    // Tagged sRGB: the profile's own name, in its description tag.
+    expect(meta.icc?.toString("latin1").replaceAll("\0", "")).toMatch(/sRGB/);
   });
 });
 

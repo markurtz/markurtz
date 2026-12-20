@@ -6,10 +6,13 @@
  * record, with each photo's fingerprint, and `runs.json` beside it keeps what each run did.
  *
  * Every photo goes unless the run passes a select rule. Each new photo gets a grid size, a viewer
- * size and the 600×315 share crop, and its original goes up as it is; new photos join a new dated
- * delivery, so a later run adds a delivery. A photo gone from the folder is reported as missing and
+ * size and the 600×315 share crop, and its original goes up as it is; a photo (not a film) also
+ * gets its two downloads, a 2048-pixel sRGB JPEG and a full-size sRGB JPEG (keeping an HDR
+ * photo's gain map), and its print file, a TIFF of the same name beside it, goes up as it is. New
+ * photos join a new dated delivery, so a later run adds a delivery. A photo gone from the folder is reported as missing and
  * stays in the gallery until it is removed by name. The zip for "Download all" is made again
- * whenever the photos change, while the folder has every one of them.
+ * whenever the photos change, while the folder has every one of them: the full-size JPEGs, and a
+ * film's original.
  *
  * A photo's Lightroom keywords tag it: its Who, What and Scene paths, and its town as where. Its
  * top-level Scene (`Scene > Reception > First dance` is Reception) is its part of the day, a heading
@@ -37,12 +40,13 @@ import {
   type Film,
   type Gallery,
   type Photo,
+  type Print,
 } from "@markurtz/media-contract/gallery";
 import { levelsOf, publicPaths, tagTop } from "@markurtz/media-contract/tags";
 import { GALLERY_ID } from "@markurtz/media-contract/token";
 import { TAG_GROUPS, type Outcome } from "@markurtz/media-contract/records";
 import { folderTitle } from "../catalog/new.ts";
-import { kindOf } from "../meta/files.ts";
+import { kindOf, stemOf } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
 import { clientFromEnv, readJson, runsKey, writeJson } from "../shared/client.ts";
 import { byOf, checkStop, confirmed, InputError, type Job, stepper } from "../shared/job.ts";
@@ -51,7 +55,8 @@ import { count } from "../shared/words.ts";
 import { pool } from "../shared/pool.ts";
 import { withScratch } from "../shared/run.ts";
 import type { Storage } from "../storage.ts";
-import { HDR_QUALITY } from "./make/image.ts";
+import { colorOf, leavingColor, siteColor, type Space } from "./make/color.ts";
+import { HDR_QUALITY, hasGainMap, writeCopies } from "./make/image.ts";
 import { makeFilm, type Probe } from "./make/video.ts";
 import { readFolder } from "./read.ts";
 import type { Upload } from "./record.ts";
@@ -68,6 +73,11 @@ export const CROP = { width: 600, height: 315 } as const;
 const THUMB_QUALITY = 76;
 const WEB_QUALITY = 82;
 const CROP_QUALITY = 78;
+/** The small download's longest edge, in pixels. */
+export const SHARE_EDGE = 2048;
+const SHARE_QUALITY = 90;
+/** The full-size download's JPEG quality: high, for prints from a print shop too. */
+export const SCREEN_QUALITY = 95;
 /** Photos prepared and sent at once. */
 const POOL = 4;
 /** The largest file one upload can carry (R2's single-upload limit is 5 GiB), with a margin. */
@@ -131,6 +141,8 @@ export interface Shot {
   readonly film?: Film | undefined;
   /** Whether it was exported with HDR, once its sizes are made. */
   readonly hdr?: true | undefined;
+  /** Its print file, once sent. */
+  readonly print?: Print | undefined;
   /** Its tags, from its keywords; a missing photo keeps the gallery's. */
   readonly tags?: ShotTags | undefined;
   /** The gallery's photo it was. */
@@ -284,6 +296,7 @@ export const galleryOf = (
       shot.fp ? { fp: shot.fp } : {},
       shot.film ? { film: shot.film } : {},
       shot.hdr ? { hdr: true as const } : {},
+      shot.print ? { print: shot.print } : {},
       ...TAG_GROUPS.map((g) => (t[g]?.length ? { [g]: [...(t[g] ?? [])] } : {})),
       t.where ? { where: t.where } : {},
     );
@@ -380,14 +393,22 @@ export const galleryDiff = (
     if (!before) return { outcome: "new", upload: u };
     if (before.fp !== u.fingerprint) return { outcome: "re-edited", upload: u, before };
     const whole = entryFiles((previous as Gallery).id, before).every((k) => hosted.has(k));
-    // A photo sent before HDR copies were made, or now exported without HDR, is made again.
+    // A photo sent before HDR copies were made, or now exported without HDR, is made again; so is
+    // one whose print file came, went or changed.
     const hdr = (u.hdr === true) === (before.hdr === true);
-    if (force || !whole || !hdr) return { outcome: "repaired", upload: u, before };
+    const print = isDeepStrictEqual(printOf(u), before.print);
+    if (force || !whole || !hdr || !print) return { outcome: "repaired", upload: u, before };
     return { outcome: before.file === u.name ? "same" : "renamed", upload: u, before };
   });
   for (const p of photos) if (!used.has(p.id)) steps.push({ outcome: "missing", before: p });
   return steps;
 };
+
+/** A file's print file as its gallery entry keeps it; none for a film. */
+export const printOf = (u: Pick<Upload, "kind" | "print">): Print | undefined =>
+  u.kind === "image" && u.print !== undefined
+    ? { file: basename(u.print), bytes: statSync(u.print).size }
+    : undefined;
 
 /** Whether an outcome sends the photo's files. */
 const sends = (o: Outcome): boolean => o === "new" || o === "re-edited" || o === "repaired";
@@ -414,27 +435,76 @@ export interface Sent {
   readonly film?: Film;
   /** Set when its viewer size has an HDR copy. */
   readonly hdr?: true | undefined;
+  /** Its print file, when it has one. */
+  readonly print?: Print | undefined;
 }
 
 /**
+ * What a download carries of its export: every fact the export has, as the gallery has always
+ * shared it, but its own color profile, orientation, size and gain map, which are the download's.
+ */
+const DOWNLOAD_ARGS = [
+  "-all:all",
+  "--ICC_Profile:all",
+  "--MPF:all",
+  "--XMP-hdrgm:all",
+  "--XMP-GContainer:all",
+  "--IFD1:all",
+  "--Orientation",
+  "--ExifImageWidth",
+  "--ExifImageHeight",
+];
+
+/**
+ * Makes one of a photo's downloads: an sRGB JPEG, upright, with its export's facts.
+ *
+ * @param edge Its longest edge; none for full size.
+ * @param hdr Keep the export's gain map: only the full-size download does.
+ * @throws When the gain map didn't survive.
+ */
+export const makeDownload = async (
+  tool: ExifTool,
+  file: string,
+  out: string,
+  { edge, hdr = false }: { readonly edge?: number; readonly hdr?: boolean },
+): Promise<void> => {
+  const turned = sharp(file).autoOrient();
+  const sized = edge
+    ? turned.resize(edge, edge, { fit: "inside", withoutEnlargement: true })
+    : turned;
+  const colored = leavingColor(sized);
+  await (hdr ? colored.keepGainMap() : colored)
+    // Baseline, not progressive: some print shops' and older apps' readers want it.
+    .jpeg({ quality: edge ? SHARE_QUALITY : SCREEN_QUALITY })
+    .toFile(out);
+  await writeCopies(tool, file, ["-tagsFromFile", file, ...DOWNLOAD_ARGS], [out]);
+  if (hdr && !(await hasGainMap(out)))
+    throw new Error(`the full-size download of ${file} lost its gain map`);
+};
+
+/**
  * Makes an entry's three sizes and puts them, with its original, in the bucket: a photo's from
- * the photo, a film's from its poster frame, after its 1080p (and 4K) copies. An HDR photo (a JPEG
- * with a gain map) gets an HDR copy of its viewer size too; its original is the HDR JPEG itself.
+ * the photo, a film's from its poster frame, after its 1080p (and 4K) copies. A photo gets its two
+ * downloads too, and its print file goes up as it is. An HDR photo (a JPEG with a gain map) gets
+ * an HDR copy of its viewer size too, and its full-size download keeps the gain map. The grid and
+ * viewer sizes keep the photo's profile, Display P3 at most; the share crop is sRGB.
  */
 export const sendPhoto = (
+  tool: ExifTool,
   storage: Storage,
   gallery: string,
   photo: string,
-  u: Pick<Upload, "file" | "kind" | "probe" | "hdr">,
+  u: Pick<Upload, "file" | "kind" | "probe" | "hdr" | "print">,
 ): Promise<Sent> =>
-  withScratch("media-gallery", (dir) => sendPhotoIn(storage, gallery, photo, u, dir));
+  withScratch("media-gallery", (dir) => sendPhotoIn(tool, storage, gallery, photo, u, dir));
 
 /** {@link sendPhoto}, with a film's copies made in a scratch folder the caller deletes. */
 const sendPhotoIn = async (
+  tool: ExifTool,
   storage: Storage,
   gallery: string,
   photo: string,
-  u: Pick<Upload, "file" | "kind" | "probe" | "hdr">,
+  u: Pick<Upload, "file" | "kind" | "probe" | "hdr" | "print">,
   dir: string,
 ): Promise<Sent> => {
   const { file } = u;
@@ -454,20 +524,23 @@ const sendPhotoIn = async (
     still = made.poster;
   }
   const image = sharp(still).rotate();
+  const space: Space = (await colorOf(still)).space === "wide" ? "wide" : "srgb";
   const [thumb, web, crop] = await Promise.all([
-    image
-      .clone()
-      .resize(THUMB_EDGE, THUMB_EDGE, { fit: "inside", withoutEnlargement: true })
+    siteColor(
+      image.clone().resize(THUMB_EDGE, THUMB_EDGE, { fit: "inside", withoutEnlargement: true }),
+      space,
+    )
       .webp({ quality: THUMB_QUALITY })
       .toBuffer(),
-    image
-      .clone()
-      .resize(WEB_EDGE, WEB_EDGE, { fit: "inside", withoutEnlargement: true })
+    siteColor(
+      image.clone().resize(WEB_EDGE, WEB_EDGE, { fit: "inside", withoutEnlargement: true }),
+      space,
+    )
       .webp({ quality: WEB_QUALITY })
       .toBuffer({ resolveWithObject: true }),
-    image
-      .clone()
-      .resize(CROP.width, CROP.height, { fit: "cover", position: "attention" })
+    leavingColor(
+      image.clone().resize(CROP.width, CROP.height, { fit: "cover", position: "attention" }),
+    )
       .jpeg({ quality: CROP_QUALITY, mozjpeg: true })
       .toBuffer(),
   ]);
@@ -478,15 +551,26 @@ const sendPhotoIn = async (
   if (hdr)
     await storage.put(
       keys.hdr(gallery, photo),
-      await sharp(file)
-        .autoOrient()
-        .resize(WEB_EDGE, WEB_EDGE, { fit: "inside", withoutEnlargement: true })
-        .keepIccProfile()
+      await siteColor(
+        sharp(file)
+          .autoOrient()
+          .resize(WEB_EDGE, WEB_EDGE, { fit: "inside", withoutEnlargement: true }),
+        space,
+      )
         .keepGainMap()
         .jpeg({ quality: HDR_QUALITY })
         .toBuffer(),
       "image/jpeg",
     );
+  if (u.kind === "image") {
+    const share = join(dir, "share.jpg");
+    const screen = join(dir, "screen.jpg");
+    await makeDownload(tool, file, share, { edge: SHARE_EDGE });
+    await makeDownload(tool, file, screen, { hdr });
+    await storage.put(keys.share(gallery, photo), { path: share }, "image/jpeg");
+    await storage.put(keys.screen(gallery, photo), { path: screen }, "image/jpeg");
+    if (u.print) await storage.put(keys.print(gallery, photo), { path: u.print }, "image/tiff");
+  }
   await storage.put(
     keys.original(gallery, photo),
     { path: file },
@@ -498,15 +582,45 @@ const sendPhotoIn = async (
       h: film.h,
       film: { copies: film.copies, duration: film.duration },
       hdr: undefined,
+      print: undefined,
     };
   const meta = await sharp(file).metadata();
   const sideways = (meta.orientation ?? 1) >= 5;
   return {
     w: (sideways ? meta.height : meta.width) as number,
     h: (sideways ? meta.width : meta.height) as number,
-    // Always said, so a photo now exported without HDR loses the flag it had.
+    // Always said, so a photo now exported without HDR, or its print file, loses what it had.
     hdr: hdr ? true : undefined,
+    print: printOf(u),
   };
+};
+
+/**
+ * The files "Download all" zips: each photo's full-size download, made again in a scratch folder
+ * under its export's name as a JPEG, and each film's original.
+ */
+export const zipFiles = async (
+  tool: ExifTool,
+  uploads: readonly Pick<Upload, "file" | "name" | "kind" | "hdr">[],
+  dir: string,
+): Promise<string[]> => {
+  const names = new Set(uploads.filter((u) => u.kind !== "image").map((u) => u.name.toLowerCase()));
+  const files: string[] = [];
+  for (const u of uploads) {
+    if (u.kind !== "image") {
+      files.push(u.file);
+      continue;
+    }
+    // Two exports of one name, a.jpg and a.png, keep their own: the second as a.png.jpg.
+    const stem = `${stemOf(u.name)}.jpg`;
+    const name = names.has(stem.toLowerCase()) ? `${u.name}.jpg` : stem;
+    names.add(name.toLowerCase());
+    const out = join(dir, name);
+    // oxlint-disable-next-line no-await-in-loop -- one full-size picture at a time, for memory
+    await makeDownload(tool, u.file, out, { hdr: u.hdr === true });
+    files.push(out);
+  }
+  return files;
 };
 
 /** An upper bound on the size of the uncompressed zip of these files, without making it. */
@@ -517,7 +631,7 @@ export const zipBytes = (files: readonly string[]): number =>
   );
 
 /**
- * Zips the originals, uncompressed (photos don't compress), and puts it up as "Download all".
+ * Zips the files, uncompressed (photos don't compress), and puts it up as "Download all".
  *
  * @returns Whether it went up; a zip over the single-upload limit doesn't.
  */
@@ -672,6 +786,7 @@ export const planGallery = async (
           h: s.before?.h ?? 0,
           film: s.before?.film,
           hdr: s.before?.hdr,
+          print: s.before?.print,
           tags: {
             who: publicPaths(s.upload.facts.who),
             what: publicPaths(s.upload.facts.what),
@@ -688,6 +803,7 @@ export const planGallery = async (
           h: (s.before as Photo).h,
           film: (s.before as Photo).film,
           hdr: (s.before as Photo).hdr,
+          print: (s.before as Photo).print,
           tags: s.before,
           before: s.before,
         },
@@ -739,7 +855,11 @@ export const planGallery = async (
 };
 
 /** Sends a gallery's plan: its photos' files first, then gallery.json, then the zip and the run. */
-export const sendGallery = async (plan: GalleryPlan, job: Job = {}): Promise<GalleryResult> => {
+export const sendGallery = async (
+  tool: ExifTool,
+  plan: GalleryPlan,
+  job: Job = {},
+): Promise<GalleryResult> => {
   const { id, previous, shots, uploads, runs } = plan;
   const done = (sent: number, zipNote?: GalleryResult["zipNote"]): GalleryResult => ({
     path: plan.path,
@@ -767,7 +887,7 @@ export const sendGallery = async (plan: GalleryPlan, job: Job = {}): Promise<Gal
     const u = s.upload as Upload;
     checkStop(job);
     const photo = planned.photos.find((p) => p.file === u.name) as Photo;
-    sized.set(u.name, await sendPhoto(storage, id, photo.id, u));
+    sized.set(u.name, await sendPhoto(tool, storage, id, photo.id, u));
     step(u.name);
   });
   const gallery = galleryOf(
@@ -795,10 +915,8 @@ export const sendGallery = async (plan: GalleryPlan, job: Job = {}): Promise<Gal
     if (missing) zipNote = "missing";
     else if (
       !plan.zipFits ||
-      !(await sendZip(
-        storage,
-        id,
-        uploads.map((u) => u.file),
+      !(await withScratch("media-gallery-zip", async (dir) =>
+        sendZip(storage, id, await zipFiles(tool, uploads, dir)),
       ))
     )
       /* v8 ignore next -- a zip this big can't be made in a test; sendZip's own test covers the limit */

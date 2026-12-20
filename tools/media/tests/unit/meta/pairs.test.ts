@@ -4,8 +4,8 @@
 // Which files are one picture: RAW + JPEG, Live Photos, and originals with their exports.
 import { describe, expect, test } from "vitest";
 import { noFacts, type Read } from "../../../src/meta/facts.ts";
-import { kindOf } from "../../../src/meta/files.ts";
-import { pairUp } from "../../../src/meta/pairs.ts";
+import { isTiff, kindOf, printOf } from "../../../src/meta/files.ts";
+import { pairUp, type Unit } from "../../../src/meta/pairs.ts";
 
 /** A read file with only what pairing looks at. */
 const read = (
@@ -45,6 +45,34 @@ describe("pairs", { tags: ["sanity"] }, () => {
     ]);
     expect(units[0]?.why).toEqual(["RAW original of the same name"]);
     expect(units[1]?.why).toEqual(["Live Photo video of the same name"]);
+  });
+
+  test("a TIFF beside an export of the same name is its print file, after it", () => {
+    const { units } = pairUp([
+      read("/a/IMG_4.tif"),
+      read("/a/IMG_4.CR3"),
+      read("/a/IMG_4.jpg"),
+      read("/a/IMG_5.TIFF"),
+    ]);
+    expect(units.map(files)).toEqual([
+      ["/a/IMG_4.jpg", "/a/IMG_4.tif", "/a/IMG_4.CR3"],
+      ["/a/IMG_5.TIFF"],
+    ]);
+    expect(units[0]?.why).toEqual(["print file of the same name", "RAW original of the same name"]);
+    expect(printOf(files(units[0] as Unit))).toBe("/a/IMG_4.tif");
+    // A TIFF alone, or leading, is no export's print file.
+    expect(printOf(files(units[1] as Unit))).toBeUndefined();
+    expect(printOf(["/a/x.tif", "/a/y.tif"])).toBeUndefined();
+    expect(printOf([])).toBeUndefined();
+    expect(["a.tif", "a.TIFF", "a.jpg", "a.tiff.jpg"].map(isTiff)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    // Two TIFFs of one name: the second is another copy.
+    const two = pairUp([read("/c/x.tif"), read("/c/X.TIF")]).units;
+    expect(two[0]?.why).toEqual(["another copy of the same name"]);
   });
 
   test("a Live Photo by its content id", () => {

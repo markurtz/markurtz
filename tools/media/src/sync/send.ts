@@ -68,6 +68,7 @@ import { MADE_FILE } from "./make/file.ts";
 import {
   MADE,
   MADE_HDR,
+  MADE_P3,
   makeCopies,
   againOf,
   forcedFrom,
@@ -107,8 +108,11 @@ export const MADE_BY: Readonly<Record<FileKind, string>> = {
 };
 
 /** How a file's web copies are made: an HDR picture's its own way, as it gets HDR copies too. */
-export const madeFor = (u: Pick<Upload, "kind" | "hdr">): string =>
-  u.kind === "image" && u.hdr === true ? MADE_HDR : MADE_BY[u.kind];
+export const madeFor = (u: Pick<Upload, "kind" | "hdr" | "wide">): string => {
+  if (u.kind !== "image") return MADE_BY[u.kind];
+  const made = u.hdr === true ? MADE_HDR : MADE;
+  return u.wide === true ? `${made}${MADE_P3}` : made;
+};
 
 /** Each kind of file in words, for the run's lines. */
 const KIND_WORDS: Readonly<Record<FileKind, string>> = {
@@ -180,7 +184,7 @@ export const publishedOf = (entry: RecordFile): string => {
  * @param entry Its record entry, as the run will write it.
  */
 export const versionOf = (
-  u: Pick<Upload, "fingerprint" | "kind" | "hdr">,
+  u: Pick<Upload, "fingerprint" | "kind" | "hdr" | "wide">,
   entry: RecordFile,
 ): string =>
   versionFor(u.fingerprint, isShot(u.kind) ? `${madeFor(u)}\n${publishedOf(entry)}` : madeFor(u));
@@ -270,7 +274,7 @@ const sendMade = async (
       recordedFacts(u, entry),
       dir,
       publishedMore(entry),
-      u.hdr === true,
+      { hdr: u.hdr === true, wide: u.wide === true },
     );
     await putWidths(storage, key, version, copies);
     return madeFromCopies(version, copies);
@@ -847,7 +851,7 @@ export const sendSync = async (
     for (const p of plan.items) {
       /* oxlint-disable no-await-in-loop -- one item at a time */
       const sent =
-        p.kind === "item" ? await sendItem(tool, storage, p, job) : await sendGallery(p, job);
+        p.kind === "item" ? await sendItem(tool, storage, p, job) : await sendGallery(tool, p, job);
       /* oxlint-enable no-await-in-loop */
       out.push(sent);
     }

@@ -153,6 +153,7 @@ export const GALLERY: Gallery = {
       part: "ceremony",
       delivery: "2",
       file: "DSC_0003.jpg",
+      print: { file: "DSC_0003.tif", bytes: 9 },
     },
     {
       id: "p4",
@@ -195,6 +196,12 @@ export const sampleFiles = (): Record<string, string> => {
     files[keys.size("sample", "crop", p.id)] = `crop ${p.id}`;
     files[keys.original("sample", p.id)] = `original ${p.id}`;
     if (p.hdr) files[keys.hdr("sample", p.id)] = `hdr ${p.id}`;
+    // p1 is from a gallery sent before photos had downloads: it has its original only.
+    if (p.id !== "p1" && !p.film) {
+      files[keys.share("sample", p.id)] = `share ${p.id}`;
+      files[keys.screen("sample", p.id)] = `screen ${p.id}`;
+    }
+    if (p.print) files[keys.print("sample", p.id)] = `print ${p.id}`;
   }
   return files;
 };

@@ -165,7 +165,7 @@ describe("downloads", { tags: ["sanity"] }, () => {
     q("[data-sel-download]").click();
     expect(toast()).toBe("Starting 1 download.");
     vi.runAllTimers();
-    expect(clicked).toEqual([`${BASE}photo/p2/original p2.jpg`]);
+    expect(clicked).toEqual([`${BASE}photo/p2/screen p2.jpg`]);
     q("[data-sel-clear]").click();
 
     const search = q<HTMLInputElement>("#cg-q");
@@ -175,8 +175,8 @@ describe("downloads", { tags: ["sanity"] }, () => {
     expect(toast()).toBe("Starting 2 downloads. Your browser may ask once to allow them.");
     vi.runAllTimers();
     expect(clicked.slice(1)).toEqual([
-      `${BASE}photo/p3/original p3.jpg`,
-      `${BASE}photo/p4/original p4.jpg`,
+      `${BASE}photo/p3/screen p3.jpg`,
+      `${BASE}photo/p4/screen p4.jpg`,
     ]);
     vi.useRealTimers();
   });

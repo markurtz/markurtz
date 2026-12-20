@@ -65,13 +65,12 @@ const tile = (p: Portal, s: Session, photo: Photo, n: number): HTMLElement => {
   share.hidden = p.isShare;
   share.dataset["photo"] = photo.id;
   share.setAttribute("aria-label", p.t(film ? "shareFilm" : "sharePhoto"));
-  const download = $<HTMLAnchorElement>("[data-photo-dl]", li) as HTMLAnchorElement;
+  // A photo's opens its menu of downloads; a film's downloads it as it is.
+  const download = $<HTMLButtonElement>("[data-photo-dl]", li) as HTMLButtonElement;
   download.hidden = !p.canDownload();
-  if (p.canDownload()) {
-    download.href = photoUrl(s, photo.id, "original");
-    download.download = photo.file;
-    download.setAttribute("aria-label", p.t(film ? "downloadFilm" : "downloadPhoto"));
-  }
+  download.dataset["photo"] = photo.id;
+  download.setAttribute("aria-label", p.t(film ? "downloadFilm" : "downloadPhoto"));
+  if (film) download.removeAttribute("aria-haspopup");
   ($(".cg-num", li) as HTMLElement).textContent = String(n).padStart(2, "0");
   ($(".cg-time", li) as HTMLElement).textContent = clock(photo.taken);
   return li;

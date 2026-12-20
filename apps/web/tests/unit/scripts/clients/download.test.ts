@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A photo's download menu: its small and full-size JPEGs, and its print file when it has one; a
+// film downloads as it is; and where the menu goes beside its button.
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { menuAt } from "../../../../src/scripts/clients/download";
+import { BASE, fakeWorker, GALLERY, openPortal, q } from "../../../helpers/portal";
+
+/** The menu's choices that show: each one's words, address and file name. */
+const choices = (): string[][] =>
+  [...q("[data-dl-menu]").querySelectorAll<HTMLAnchorElement>("a[data-dl]:not([hidden])")].map(
+    (a) => [
+      a.querySelector("strong")?.textContent ?? "",
+      a.querySelector("small")?.textContent ?? "",
+      new URL(a.href, "https://x").pathname,
+      a.download,
+    ],
+  );
+
+let shown: string[] = [];
+
+beforeEach(() => {
+  shown = [];
+  // jsdom has no popovers yet; every browser the portal supports does.
+  HTMLElement.prototype.showPopover = function (this: HTMLElement) {
+    shown.push("show");
+  };
+  HTMLElement.prototype.hidePopover = function (this: HTMLElement) {
+    shown.push("hide");
+  };
+});
+
+afterEach(() => {
+  // @ts-expect-error -- put back as jsdom has it, with none
+  delete HTMLElement.prototype.showPopover;
+  // @ts-expect-error -- as above
+  delete HTMLElement.prototype.hidePopover;
+});
+
+describe("a photo's download menu", { tags: ["sanity"] }, () => {
+  test("offers its small and full-size JPEGs, and its print file only when it has one", async () => {
+    const photos = GALLERY.photos.map((p) =>
+      p.id === "p1"
+        ? { ...p, file: "IMG_1.JPG", print: { file: "IMG_1.tif", bytes: 9 } }
+        : p.id === "p3"
+          ? { ...p, film: { copies: [1080 as const], duration: "0:09" } }
+          : p,
+    );
+    await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
+    q('[data-photo-dl][data-photo="p1"]').click();
+    expect(shown).toEqual(["show"]);
+    expect(choices()).toEqual([
+      [
+        "Share",
+        "A smaller JPEG for messages and social media.",
+        `${BASE}photo/p1/share`,
+        "IMG_1-2048.jpg",
+      ],
+      [
+        "Screen",
+        "The full-size JPEG, for screens and print shops.",
+        `${BASE}photo/p1/screen`,
+        "IMG_1.jpg",
+      ],
+      ["Print", "A 16-bit TIFF for high-end printing.", `${BASE}photo/p1/print`, "IMG_1.tif"],
+    ]);
+    expect(q("[data-dl-menu]").getAttribute("aria-label")).toBe("Download as");
+    q('[data-dl-menu] a[data-dl="screen"]').dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    expect(shown).toEqual(["show", "hide"]);
+    q('[data-photo-dl][data-photo="p2"]').click();
+    expect(choices().map((c) => c[0])).toEqual(["Share", "Screen"]);
+  });
+
+  test("a film's downloads as it is, with no menu", async () => {
+    const photos = GALLERY.photos.map((p) =>
+      p.id === "p3"
+        ? { ...p, file: "clip.mov", film: { copies: [1080 as const], duration: "0:09" } }
+        : p,
+    );
+    await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
+    const clicked: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(`${new URL(this.href, "https://x").pathname} ${this.download}`);
+    });
+    const button = q('[data-photo-dl][data-photo="p3"]');
+    expect(button.hasAttribute("aria-haspopup")).toBe(false);
+    button.click();
+    expect(clicked).toEqual([`${BASE}photo/p3/original clip.mov`]);
+    expect(shown).toEqual([]);
+  });
+
+  test("goes under its button, else over it, and stays inside the window", () => {
+    const view = { width: 1000, height: 800 };
+    const menu = { width: 300, height: 200 };
+    expect(menuAt({ left: 600, right: 640, top: 100, bottom: 140 }, menu, view)).toEqual({
+      left: 340,
+      top: 148,
+    });
+    expect(menuAt({ left: 600, right: 640, top: 700, bottom: 740 }, menu, view)).toEqual({
+      left: 340,
+      top: 492,
+    });
+    expect(menuAt({ left: 0, right: 40, top: 10, bottom: 50 }, menu, view).left).toBe(8);
+    expect(menuAt({ left: 980, right: 1100, top: 10, bottom: 50 }, menu, view).left).toBe(692);
+  });
+});

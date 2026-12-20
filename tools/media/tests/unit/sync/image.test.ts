@@ -15,8 +15,10 @@ import {
   HDR_QUALITY,
   MADE,
   MADE_HDR,
+  MADE_P3,
   makeCopies,
   makePreview,
+  webCopies,
   needsSips,
   publishedArgs,
   tagArgs,
@@ -33,7 +35,17 @@ import { MADE_BY, madeFor, sendFile, versionOf } from "../../../src/sync/send.ts
 import type { Upload } from "../../../src/sync/record.ts";
 import { localStorage } from "../../../src/storage.ts";
 import { hdrFile, imageFile } from "@markurtz/media-contract/files";
-import { CAMERA, hdrPhoto, HDR_PATTERN, photo, scratch, tagsOf } from "../../helpers/media.ts";
+import { profileName } from "../../../src/sync/make/color.ts";
+import {
+  ADOBE_RGB,
+  CAMERA,
+  hdrPhoto,
+  HDR_PATTERN,
+  photo,
+  profiled,
+  scratch,
+  tagsOf,
+} from "../../helpers/media.ts";
 
 describe("versions and widths", { tags: ["sanity"] }, () => {
   test("a version comes from the pixels and the way copies are made", () => {
@@ -235,6 +247,40 @@ describe("web copies", { tags: ["sanity"], timeout: 30_000 }, () => {
   });
 });
 
+/** A file's color profile, by name. */
+const nameOf = async (file: string): Promise<string | undefined> => {
+  const { icc } = await sharp(file).metadata();
+  return icc ? profileName(icc) : undefined;
+};
+
+describe("wide color", { tags: ["sanity"], timeout: 30_000 }, () => {
+  test("a wide picture's copies turn into Display P3 and take their own version", async () => {
+    const d = scratch();
+    const adobe = await profiled(d, "a.jpg", ADOBE_RGB, { width: 600, height: 400 });
+    const p3 = await profiled(d, "p.jpg", "p3", { width: 600, height: 400 });
+    const wide = await webCopies(adobe, scratch(), { wide: true });
+    expect(await nameOf((wide.files[0] as { file: string }).file)).toMatch(/P3|sP3C/);
+    const kept = await webCopies(p3, scratch());
+    expect(await nameOf((kept.files[0] as { file: string }).file)).toBe(await nameOf(p3));
+    expect(madeFor({ kind: "image", wide: true })).toBe(`${MADE}${MADE_P3}`);
+    expect(madeFor({ kind: "image", hdr: true, wide: true })).toBe(`${MADE_HDR}${MADE_P3}`);
+    expect(madeFor({ kind: "pdf", wide: true })).toBe(MADE_BY.pdf);
+    const entry = { n: 1, kind: "image", name: "a.jpg" } as RecordFile;
+    expect(versionOf({ fingerprint: "a".repeat(64), kind: "image", wide: true }, entry)).not.toBe(
+      versionOf({ fingerprint: "a".repeat(64), kind: "image" }, entry),
+    );
+  });
+
+  test("a wide HDR picture's HDR copies turn into Display P3 and keep the gain map", async () => {
+    const d = scratch();
+    const file = await hdrPhoto(d, "hdr.jpg", {}, 600);
+    const [copy] = await hdrCopies(file, d, [480], "wide");
+    const m = await sharp((copy as { file: string }).file).metadata();
+    expect(m.gainMap).toBeDefined();
+    expect(profileName(m.icc as Buffer)).toMatch(/P3|sP3C/);
+  });
+});
+
 describe("HDR pictures", () => {
   test(
     "an HDR copy of a picture with no gain map to keep is refused",
@@ -326,7 +372,7 @@ describe("HDR pictures", () => {
       const file = await hdrPhoto(d, "hdr.jpg", {}, 2600);
       const tool = new ExifTool();
       try {
-        const copies = await makeCopies(tool, file, noFacts(), d, {}, true);
+        const copies = await makeCopies(tool, file, noFacts(), d, {}, { hdr: true });
         expect(copies.files.map((f) => f.width)).toEqual([480, 960, 1600, 2400]);
         expect(copies.hdr?.map((f) => f.width)).toEqual([480, 960, 1600, 2400]);
         for (const c of copies.hdr ?? []) {
@@ -368,7 +414,7 @@ describe("HDR pictures", () => {
           { ...noFacts(), title: "Gentoo", alt: "A penguin", creator: "Mark Kurtz" },
           d,
           {},
-          true,
+          { hdr: true },
         );
         const [hdr] = copies.hdr ?? [];
         const at = (hdr as { file: string }).file;
@@ -418,7 +464,7 @@ describe("HDR pictures", () => {
           return { out: "", err: "" };
         },
       } as unknown as ExifTool;
-      await expect(makeCopies(strip, file, noFacts(), d, {}, true)).rejects.toThrow(
+      await expect(makeCopies(strip, file, noFacts(), d, {}, { hdr: true })).rejects.toThrow(
         /dropped the gain map from .*hdr\.jpg's HDR copy/,
       );
     },

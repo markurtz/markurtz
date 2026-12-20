@@ -76,6 +76,131 @@ export const photo = async (
   return tag(file, tags);
 };
 
+/** A number as ICC's s15Fixed16. */
+const fixed = (n: number): Buffer => {
+  const b = Buffer.alloc(4);
+  b.writeInt32BE(Math.round(n * 65_536));
+  return b;
+};
+
+/** Bytes padded to ICC's four-byte steps. */
+const pad = (buf: Buffer): Buffer => Buffer.concat([buf, Buffer.alloc((4 - (buf.length % 4)) % 4)]);
+
+/** An ICC tag's XYZ value. */
+const xyz = (x: number, y: number, z: number): Buffer =>
+  Buffer.concat([Buffer.from("XYZ \0\0\0\0", "latin1"), fixed(x), fixed(y), fixed(z)]);
+
+/**
+ * A small ICC 2 matrix profile by name: an RGB space by its primaries (adapted to D50) and one
+ * gamma, enough for color management to read and convert from. The test's Adobe RGB and ProPhoto
+ * stand-ins are made from their published numbers, so no profile file ships with the tests.
+ */
+export const iccProfile = (
+  name: string,
+  primaries: readonly [readonly number[], readonly number[], readonly number[]],
+  gamma: number,
+): Buffer => {
+  const text = Buffer.from(`${name}\0`, "latin1");
+  const desc = Buffer.concat([
+    Buffer.from("desc\0\0\0\0", "latin1"),
+    Buffer.from([0, 0, 0, text.length]),
+    text,
+    Buffer.alloc(4 + 4 + 2 + 1 + 67),
+  ]);
+  const curve = Buffer.concat([
+    Buffer.from("curv\0\0\0\0", "latin1"),
+    Buffer.from([0, 0, 0, 1, Math.floor(gamma), Math.round((gamma % 1) * 256)]),
+    Buffer.alloc(2),
+  ]);
+  const [r, g, b] = primaries.map(([x, y, z]) => xyz(x as number, y as number, z as number));
+  const tags: [string, Buffer][] = [
+    ["desc", desc],
+    ["wtpt", xyz(0.9642, 1, 0.8249)],
+    ["rXYZ", r as Buffer],
+    ["gXYZ", g as Buffer],
+    ["bXYZ", b as Buffer],
+    ["rTRC", curve],
+    ["gTRC", curve],
+    ["bTRC", curve],
+  ];
+  let at = 128 + 4 + tags.length * 12;
+  const table: Buffer[] = [];
+  const data: Buffer[] = [];
+  for (const [sig, value] of tags) {
+    const entry = Buffer.alloc(12);
+    entry.write(sig, 0, "latin1");
+    entry.writeUInt32BE(at, 4);
+    entry.writeUInt32BE(value.length, 8);
+    table.push(entry);
+    data.push(pad(value));
+    at += pad(value).length;
+  }
+  const count = Buffer.alloc(4);
+  count.writeUInt32BE(tags.length);
+  const header = Buffer.alloc(128);
+  header.writeUInt32BE(at, 0);
+  header.writeUInt32BE(0x02_10_00_00, 8);
+  header.write("mntrRGB XYZ ", 12, "latin1");
+  header.write("acsp", 36, "latin1");
+  fixed(0.9642).copy(header, 68);
+  fixed(1).copy(header, 72);
+  fixed(0.8249).copy(header, 76);
+  return Buffer.concat([header, count, ...table, ...data]);
+};
+
+/** Adobe RGB (1998), from its published primaries adapted to D50. */
+export const ADOBE_RGB = iccProfile(
+  "Adobe RGB (1998)",
+  [
+    [0.6097, 0.3111, 0.0195],
+    [0.2053, 0.6257, 0.0609],
+    [0.1492, 0.0632, 0.7446],
+  ],
+  2.2,
+);
+
+/** ProPhoto RGB, from its published primaries. */
+export const PROPHOTO_RGB = iccProfile(
+  "ProPhoto RGB",
+  [
+    [0.7977, 0.288, 0],
+    [0.1352, 0.7119, 0],
+    [0.0313, 0.0001, 0.8249],
+  ],
+  1.8,
+);
+
+/**
+ * A picture in a color profile: a saturated red tagged with the profile, as Lightroom exports in
+ * it; `srgb` and `p3` are sharp's own. A 16-bit TIFF when the name ends in .tif.
+ */
+export const profiled = async (
+  dir: string,
+  name: string,
+  profile: Buffer | "srgb" | "p3",
+  look: { width?: number; height?: number } = {},
+): Promise<string> => {
+  const file = join(dir, name);
+  // The profile file goes elsewhere, so a folder of pictures holds only them.
+  const icc =
+    typeof profile === "string" ? profile : join(mkdtempSync(join(tmpdir(), "icc-")), "p.icc");
+  if (typeof profile !== "string") writeFileSync(icc, profile);
+  const image = sharp({
+    create: {
+      width: look.width ?? 48,
+      height: look.height ?? 32,
+      channels: 3,
+      background: "#d01010",
+    },
+  }).withIccProfile(icc, { attach: true });
+  await (
+    /\.tiff?$/i.test(name)
+      ? image.toColourspace("rgb16").tiff({ compression: "deflate" })
+      : image.jpeg({ quality: 92 })
+  ).toFile(file);
+  return file;
+};
+
 /** A test pattern with an ISO 21496-1 gain map, as an HDR export from Lightroom has. */
 export const HDR_PATTERN = join(FIXTURES, "hdr-pattern.jpg");
 

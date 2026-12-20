@@ -22,6 +22,7 @@ import { makeGrid, type Grid } from "./grid";
 import { copyLink, countLinks, deleteLink, showLinks } from "./links";
 import { findPortal, focusLost, type Portal } from "./page";
 import { isToken, openSession, type Session } from "./session";
+import { initDownloads, openDownloads } from "./download";
 import { downloadEach, downloadShown, makeSheet, type Sheet } from "./share";
 import { forget, loadSaved, save, type Saved } from "./store";
 
@@ -179,6 +180,7 @@ export const initClients = (): void => {
   const grid = makeGrid(p);
   const sheet = isShare ? undefined : makeSheet(p);
   const inGallery = actions(p, grid, sheet);
+  initDownloads();
 
   p.el("[data-cg-search]").addEventListener("submit", (e) => e.preventDefault());
   p.el<HTMLInputElement>("#cg-q").addEventListener("input", (e) => {
@@ -189,9 +191,11 @@ export const initClients = (): void => {
     // A click outside the open Filter menu closes it.
     const menu = $<HTMLDetailsElement>("[data-filter]", root);
     if (menu?.open && !menu.contains(e.target as Node)) menu.open = false;
-    // A photo's share button is also copied into the photo viewer, outside the portal.
+    // A photo's share and download buttons are also copied into the photo viewer, outside the portal.
     const share = closest(e, "[data-photo-share]");
     if (share && state.session) sheet?.open([share.dataset["photo"] as string]);
+    const download = closest(e, "[data-photo-dl]");
+    if (download && state.session) openDownloads(p, state.session, download);
   });
   root.addEventListener("click", (e) => {
     const b = closest(e, "button, a");

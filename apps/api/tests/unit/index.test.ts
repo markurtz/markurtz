@@ -146,6 +146,50 @@ describe("photos", { tags: ["sanity"] }, () => {
     );
   });
 
+  it("gives a photo's downloads to a link with Download: small, full size, print file", async () => {
+    const env = makeEnv();
+    const owner = await clientLink(true);
+    const get = async (id: string, size: string) => {
+      const res = await call(env, ...photo(owner.id, id, size, owner.token));
+      return [
+        res.status,
+        res.headers.get("content-type"),
+        res.headers.get("content-disposition")?.split(";")[1]?.trim(),
+        await res.text(),
+      ];
+    };
+    expect(await get("p3", "share")).toEqual([
+      200,
+      "image/jpeg",
+      'filename="DSC_0003-2048.jpg"',
+      "share p3",
+    ]);
+    expect(await get("p3", "screen")).toEqual([
+      200,
+      "image/jpeg",
+      'filename="DSC_0003.jpg"',
+      "screen p3",
+    ]);
+    expect(await get("p3", "print")).toEqual([
+      200,
+      "image/tiff",
+      'filename="DSC_0003.tif"',
+      "print p3",
+    ]);
+    // No print file, no print download; a gallery sent before downloads gives its original.
+    expect(await refusal(call(env, ...photo(owner.id, "p2", "print", owner.token)))).toEqual(
+      REFUSAL,
+    );
+    expect((await get("p1", "screen"))[3]).toBe("original p1");
+    expect(await refusal(call(env, ...photo(owner.id, "p1", "share", owner.token)))).toEqual(
+      REFUSAL,
+    );
+    const viewer = await clientLink(false);
+    expect(await refusal(call(env, ...photo(viewer.id, "p3", "screen", viewer.token)))).toEqual(
+      REFUSAL,
+    );
+  });
+
   it("says how big a download is, and answers HEAD from the file's details alone", async () => {
     const env = makeEnv();
     const get = vi.spyOn(env.PHOTOS, "get");

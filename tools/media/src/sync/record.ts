@@ -86,6 +86,13 @@ export interface Upload extends Candidate {
   readonly type?: string | undefined;
   /** A picture exported with HDR: a JPEG with a gain map, which gets HDR copies too. */
   readonly hdr?: boolean | undefined;
+  /**
+   * A picture whose profile is wider than Display P3, or another one (Adobe RGB, ProPhoto): its
+   * site copies are turned into Display P3.
+   */
+  readonly wide?: boolean | undefined;
+  /** Its print file: a TIFF of the same name beside it, which only a client gallery sends. */
+  readonly print?: string | undefined;
 }
 
 /** Whether a kind of file is shot with a camera: a picture or a film. */

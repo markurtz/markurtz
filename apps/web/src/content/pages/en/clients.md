@@ -23,6 +23,13 @@ strings:
   downloadOne: Download 1 photo
   downloadPhoto: Download this photo
   downloadFilm: Download this film
+  downloadAs: Download as
+  dl.share: Share
+  dl.share.help: A smaller JPEG for messages and social media.
+  dl.screen: Screen
+  dl.screen.help: The full-size JPEG, for screens and print shops.
+  dl.print: Print
+  dl.print.help: A 16-bit TIFF for high-end printing.
   sharePhoto: Share this photo
   shareFilm: Share this film
   linksMade: Links you've made · {n}

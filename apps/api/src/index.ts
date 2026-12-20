@@ -11,8 +11,9 @@
  * - `POST /clients/api/session`: the gallery page sends the token from its address (`#<token>`,
  *   or `/s/<token>`) once; the answer is the gallery as that link sees it, and a cookie scoped to
  *   that link's own paths, so photos load as plain images.
- * - `GET /clients/api/t/<id>/photo/<photo>/<thumb|web|web-hdr|original>` (web-hdr only for an HDR
- *   photo) and `GET /clients/api/t/<id>/zip`.
+ * - `GET /clients/api/t/<id>/photo/<photo>/<thumb|web|web-hdr|original|share|screen|print>`
+ *   (web-hdr only for an HDR photo; share, screen and print are a photo's downloads, print only
+ *   when it has a print file) and `GET /clients/api/t/<id>/zip`.
  * - `GET|POST /clients/api/t/<id>/shares` and `DELETE /clients/api/t/<id>/shares/<share>`: the
  *   shares a client link has made.
  * - `GET /s/<token>`: the share page, with its preview tags, and `GET /s/<token>/preview.jpg`.
@@ -24,6 +25,10 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import {
   filmCopyOf,
+  DOWNLOADS,
+  downloadKey,
+  downloadName,
+  downloadsOf,
   HDR_SIZE,
   keys,
   PHOTO_ID,
@@ -395,6 +400,25 @@ app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
     if (!body) return refuse(c);
     return object(body, body.httpMetadata?.contentType ?? "application/octet-stream", NO_STORE, {
       "content-disposition": attachment(entry.file),
+    });
+  }
+  // A photo's downloads: the small and full-size JPEGs, and its print file when it has one.
+  const download = DOWNLOADS.find((d) => d === size);
+  if (download !== undefined) {
+    if (!canDownload(link) || !downloadsOf(entry).includes(download)) return refuse(c);
+    const body = await read(c, downloadKey(link.claims.gallery, photo, download));
+    // A gallery sent before photos had downloads has its originals only, until its next run.
+    const original = !body && download === "screen";
+    const file =
+      body ?? (original ? await read(c, keys.original(link.claims.gallery, photo)) : null);
+    if (!file) return refuse(c);
+    const type = original
+      ? (file.httpMetadata?.contentType ?? "application/octet-stream")
+      : download === "print"
+        ? "image/tiff"
+        : "image/jpeg";
+    return object(file, type, NO_STORE, {
+      "content-disposition": attachment(original ? entry.file : downloadName(entry, download)),
     });
   }
   const filmCopy = filmCopyOf(entry, size);

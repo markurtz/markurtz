@@ -246,6 +246,15 @@ const FACET_LABELS = FACETS.map(
 
   <div class="cg-toast" role="status" data-toast hidden></div>
 
+  <div class="cg-dl" popover data-dl-menu role="menu" aria-label={str("downloadAs")}>
+    {(["share", "screen", "print"] as const).map((d) => (
+      <a role="menuitem" data-dl={d}>
+        <strong>{str(`dl.${d}`)}</strong>
+        <small>{str(`dl.${d}.help`)}</small>
+      </a>
+    ))}
+  </div>
+
   <template data-tpl="tile">
     <li>
       <a data-lightbox></a>
@@ -262,9 +271,16 @@ const FACET_LABELS = FACETS.map(
         >
           <Icon name="link" />
         </button>
-        <a class="tile-link cg-tile-dl" data-photo-dl hidden>
+        <button
+          class="tile-link cg-tile-dl"
+          type="button"
+          data-photo-dl
+          hidden
+          aria-haspopup="menu"
+          aria-label={str("downloadPhoto")}
+        >
           <Icon name="download" />
-        </a>
+        </button>
       </span>
       <span class="cg-play" aria-hidden="true" hidden>
         <Icon name="play" />

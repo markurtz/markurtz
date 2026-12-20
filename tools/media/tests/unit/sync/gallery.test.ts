@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import sharp from "sharp";
 import { entryFiles, keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
 import { localStorage } from "../../../src/storage.ts";
@@ -29,16 +29,30 @@ import {
   planGallery,
   readYaml,
   type GalleryPlan,
+  makeDownload,
   sendPhoto,
   sendZip,
+  SHARE_EDGE,
   zipBytes,
+  zipFiles,
   wallTime,
   type Shot,
   type ShotTags,
 } from "../../../src/sync/gallery.ts";
 import { clientFromEnv } from "../../../src/shared/client.ts";
 import type { Upload } from "../../../src/sync/record.ts";
-import { hdrPhoto, other, photo, scratch, video } from "../../helpers/media.ts";
+import {
+  ADOBE_RGB,
+  hdrPhoto,
+  other,
+  photo,
+  profiled,
+  scratch,
+  tagsOf,
+  video,
+} from "../../helpers/media.ts";
+import { profileName } from "../../../src/sync/make/color.ts";
+import { ExifTool } from "../../../src/shared/exiftool.ts";
 import { siteCopy } from "../../helpers/site.ts";
 import { previewed, refused, syncNow } from "../../helpers/sync.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -94,6 +108,9 @@ const scened = (file: string, scene?: string[]) => ({
 
 /** A folder file, as the diff sees it. */
 const upload = (name: string, fingerprint: string) => ({ name, fingerprint }) as Upload;
+/** The tests' exiftool, for the downloads' facts. */
+const tool = new ExifTool();
+afterAll(() => tool.close());
 /** A gallery photo, with or without its fingerprint. */
 const pic = (file: string, fp?: string): Photo => ({
   id: file,
@@ -292,6 +309,8 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
         keys.size("g", "thumb", id),
         keys.size("g", "web", id),
         keys.size("g", "crop", id),
+        keys.share("g", id),
+        keys.screen("g", id),
       ]),
     );
     const steps = galleryDiff(
@@ -333,6 +352,8 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
         keys.size("g", "thumb", id),
         keys.size("g", "web", id),
         keys.size("g", "crop", id),
+        keys.share("g", id),
+        keys.screen("g", id),
       ]),
     );
     const steps = galleryDiff(
@@ -365,16 +386,21 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     const d = scratch();
     const storage = localStorage(scratch());
     const hdr = await hdrPhoto(d, "hdr.jpg", {}, 2600);
-    const sent = await sendPhoto(storage, "g", "hdr", { file: hdr, kind: "image", hdr: true });
-    expect(sent).toEqual({ w: 2600, h: 1463, hdr: true });
+    const sent = await sendPhoto(tool, storage, "g", "hdr", {
+      file: hdr,
+      kind: "image",
+      hdr: true,
+    });
+    expect(sent).toEqual({ w: 2600, h: 1463, hdr: true, print: undefined });
     const copy = await storage.bytes(keys.hdr("g", "hdr"));
     const m = await sharp(copy as Buffer).metadata();
     expect([m.format, m.width, m.gainMap !== undefined]).toEqual(["jpeg", 2048, true]);
     const sdr = await photo(d, "sdr.jpg");
-    expect(await sendPhoto(storage, "g", "sdr", { file: sdr, kind: "image" })).toEqual({
+    expect(await sendPhoto(tool, storage, "g", "sdr", { file: sdr, kind: "image" })).toEqual({
       w: 48,
       h: 32,
       hdr: undefined,
+      print: undefined,
     });
     expect(await storage.has(keys.hdr("g", "sdr"))).toBe(false);
     // The HDR copy is one of the photo's files, so a gallery missing it is repaired.
@@ -395,6 +421,99 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     expect(steps.map((s) => s.outcome)).toEqual(["repaired", "same"]);
     // Exported again without HDR, the same pixels are made again as SDR.
     expect(galleryDiff([upload("b", "2")], prev, hosted)[0]?.outcome).toBe("repaired");
+  });
+
+  test("a photo's downloads: small and full-size sRGB JPEGs with its facts, and its print file", async () => {
+    const d = scratch();
+    const host = scratch();
+    const storage = localStorage(host);
+    const file = await profiled(d, "a.jpg", ADOBE_RGB, { width: 3000, height: 2000 });
+    execFileSync("exiftool", [
+      "-q",
+      "-overwrite_original",
+      "-XMP-dc:Title=Vows",
+      "-IPTC:ObjectName=Vows",
+      "-ExifIFD:DateTimeOriginal=2026:06:14 15:00:00",
+      file,
+    ]);
+    const print = await profiled(d, "a.tif", ADOBE_RGB);
+    const sent = await sendPhoto(tool, storage, "g", "a", { file, kind: "image", print });
+    expect(sent.print).toEqual({ file: "a.tif", bytes: statSync(print).size });
+    const share = join(host, keys.share("g", "a"));
+    const screen = join(host, keys.screen("g", "a"));
+    const sizes = await Promise.all([share, screen].map((f) => sharp(f).metadata()));
+    expect(sizes.map((m) => [m.format, m.width, m.isProgressive])).toEqual([
+      ["jpeg", SHARE_EDGE, false],
+      ["jpeg", 3000, false],
+    ]);
+    for (const m of sizes) expect(profileName(m.icc as Buffer)).toBe("sRGB");
+    expect(
+      tagsOf(screen, "-XMP-dc:Title", "-IPTC:ObjectName", "-ExifIFD:DateTimeOriginal"),
+    ).toMatchObject({
+      "XMP-dc:Title": "Vows",
+      "IPTC:ObjectName": "Vows",
+      "ExifIFD:DateTimeOriginal": "2026:06:14 15:00:00",
+    });
+    // The print file goes up as it is; the viewer size keeps P3 at most, the share crop is sRGB.
+    expect(readFileSync(join(host, keys.print("g", "a")))).toEqual(readFileSync(print));
+    const web = await sharp(join(host, keys.size("g", "web", "a"))).metadata();
+    expect(profileName(web.icc as Buffer)).toMatch(/P3|sP3C/);
+    const crop = await sharp(join(host, keys.size("g", "crop", "a"))).metadata();
+    expect(profileName(crop.icc as Buffer)).toBe("sRGB");
+    // A print file that came, went or changed makes the photo again.
+    const before = { ...pic("a", "1"), print: { file: "a.tif", bytes: statSync(print).size } };
+    const prev = { id: "g", photos: [before] } as unknown as Gallery;
+    const hosted = new Set(entryFiles("g", before));
+    const printed = { ...upload("a", "1"), kind: "image" as const, print };
+    expect(galleryDiff([printed], prev, hosted)[0]?.outcome).toBe("same");
+    expect(galleryDiff([upload("a", "1")], prev, hosted)[0]?.outcome).toBe("repaired");
+    writeFileSync(print, "re-exported");
+    expect(galleryDiff([printed], prev, hosted)[0]?.outcome).toBe("repaired");
+  });
+
+  test("an HDR photo's full-size download keeps its gain map; its small one doesn't", async () => {
+    const d = scratch();
+    const file = await hdrPhoto(d, "h.jpg", {}, 2600);
+    await makeDownload(tool, file, join(d, "screen.jpg"), { hdr: true });
+    await makeDownload(tool, file, join(d, "share.jpg"), { edge: SHARE_EDGE });
+    expect((await sharp(join(d, "screen.jpg")).metadata()).gainMap).toBeDefined();
+    expect((await sharp(join(d, "share.jpg")).metadata()).gainMap).toBeUndefined();
+    // An exiftool that drops the gain map is caught.
+    const strip = {
+      run: async (args: readonly string[]) => {
+        execFileSync("exiftool", [
+          "-q",
+          "-q",
+          "-overwrite_original",
+          "-trailer:all=",
+          args.at(-1) as string,
+        ]);
+        return { out: "", err: "" };
+      },
+    } as unknown as ExifTool;
+    await expect(makeDownload(strip, file, join(d, "lost.jpg"), { hdr: true })).rejects.toThrow(
+      `the full-size download of ${file} lost its gain map`,
+    );
+  });
+
+  test("the zip holds each photo's full-size JPEG and each film as it is, by name", async () => {
+    const d = scratch();
+    const a = await photo(d, "a.jpg");
+    const b = await photo(d, "a.png");
+    const out = scratch();
+    const film = join(d, "clip.mov");
+    writeFileSync(film, "film");
+    const files = await zipFiles(
+      tool,
+      [
+        { file: a, name: "a.jpg", kind: "image" },
+        { file: b, name: "a.png", kind: "image" },
+        { file: film, name: "clip.mov", kind: "video" },
+      ],
+      out,
+    );
+    expect(files).toEqual([join(out, "a.jpg"), join(out, "a.png.jpg"), film]);
+    expect((await sharp(files[1] as string).metadata()).format).toBe("jpeg");
   });
 
   test("a zip too big for one upload doesn't go up", async () => {

@@ -202,6 +202,8 @@ export const checkMedia = async (
 const encode = async (source: Buffer): Promise<Buffer> =>
   sharp(source)
     .resize(OG.width, OG.height, { fit: "cover", position: "center" })
+    // Link previews are always sRGB, tagged so: chat apps and social sites show nothing wider.
+    .withIccProfile("srgb")
     .jpeg({ quality: 82, progressive: true, mozjpeg: true })
     .toBuffer();
 

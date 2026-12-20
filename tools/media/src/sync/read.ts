@@ -16,12 +16,20 @@
 import { basename } from "node:path";
 import { merged, readFiles } from "../meta/engine.ts";
 import { noFacts, type Read, type Row } from "../meta/facts.ts";
-import { exportOf, kindOf, NEEDS_EXPORT } from "../meta/files.ts";
+import {
+  exportOf,
+  isTiff,
+  kindOf,
+  NEEDS_EXPORT,
+  printOf,
+  TIFF_NEEDS_EXPORT,
+} from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import type { Gazetteer } from "../meta/places.ts";
 import { askAll, type ExifTool } from "../shared/exiftool.ts";
 import type { Job } from "../shared/job.ts";
 import { bytesOf, fileHash, isJunk, typeOf } from "./make/file.ts";
+import { colorOf } from "./make/color.ts";
 import { hasGainMap } from "./make/image.ts";
 import { probe as probeFilm, type Probe } from "./make/video.ts";
 import type { Upload } from "./record.ts";
@@ -60,6 +68,15 @@ export interface Readers {
   readonly hash?: (file: string) => Promise<string>;
 }
 
+/** Whether a picture's profile is turned into Display P3 for the site; a file sharp can't read isn't. */
+export const isWide = async (file: string): Promise<boolean> => {
+  try {
+    return (await colorOf(file)).space === "wide";
+  } catch {
+    return false;
+  }
+};
+
 /** A unit's leader: the file that goes up. */
 const leaderOf = (u: Unit): Read => u.members[0] as Read;
 
@@ -97,10 +114,14 @@ export const readFolder = async (
     ...pairUp(reads.filter((r) => r.info.kind !== "pdf")).units,
     ...reads.filter((r) => r.info.kind === "pdf").map((r) => ({ members: [r], why: [] })),
   ];
-  const leaders = units.filter((u) => leaderOf(u).info.kind !== "raw");
+  const leaders = units.filter(
+    (u) => leaderOf(u).info.kind !== "raw" && !isTiff(leaderOf(u).info.file),
+  );
   for (const u of units)
     if (leaderOf(u).info.kind === "raw")
       kept.push(`${leaderOf(u).info.file}: a RAW file never goes up; export it from Lightroom`);
+    else if (isTiff(leaderOf(u).info.file))
+      kept.push(`${leaderOf(u).info.file}: a print file ${TIFF_NEEDS_EXPORT}, so it stays`);
   const leaderFiles = leaders.map((u) => leaderOf(u).info.file);
   const got = await askAll<Row>(
     tool,
@@ -168,6 +189,7 @@ export const readFolder = async (
           : // oxlint-disable-next-line no-await-in-loop -- the same exiftool
             await places.nearest({ lat: facts.lat, lon: facts.lon })))
       : undefined;
+    const print = printOf(u.members.map((m) => m.info.file));
     uploads.push({
       ...base,
       kind: film ? "video" : "image",
@@ -184,6 +206,9 @@ export const readFolder = async (
       ...(film ? { probe: film } : {}),
       // oxlint-disable-next-line no-await-in-loop -- a header read, one picture at a time
       ...(!film && (await hasGainMap(lead.file)) ? { hdr: true } : {}),
+      // oxlint-disable-next-line no-await-in-loop -- a header read, one picture at a time
+      ...(!film && (await isWide(lead.file)) ? { wide: true } : {}),
+      ...(!film && print ? { print } : {}),
       ...(town?.at ? { pin: [town.at.lat, town.at.lon] as const } : {}),
     });
   }

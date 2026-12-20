@@ -4,6 +4,10 @@
 // Where a gallery's files live in the bucket, and the part of a gallery one link sees.
 import { describe, expect, test } from "vitest";
 import {
+  DOWNLOADS,
+  downloadKey,
+  downloadName,
+  downloadsOf,
   entryFiles,
   filmCopyOf,
   filmSize,
@@ -89,10 +93,32 @@ describe("films", { tags: ["sanity"] }, () => {
       "galleries/g/thumb/p1.webp",
       "galleries/g/web/p1.webp",
       "galleries/g/crop/p1.jpg",
+      "galleries/g/share/p1.jpg",
+      "galleries/g/screen/p1.jpg",
     ]);
     expect(entryFiles("g", film).slice(-2)).toEqual([
       "galleries/g/film/f1-1080p.mp4",
       "galleries/g/film/f1-2160p.mp4",
+    ]);
+    expect(entryFiles("g", { ...still, print: { file: "p1.tif", bytes: 9 } }).at(-1)).toBe(
+      "galleries/g/print/p1.tif",
+    );
+  });
+
+  test("a photo's downloads: small, full size, and its print file when it has one", () => {
+    const print = { ...still, file: "IMG_1.JPG", print: { file: "IMG_1.tif", bytes: 9 } };
+    expect(downloadsOf(still)).toEqual(["share", "screen"]);
+    expect(downloadsOf(print)).toEqual(["share", "screen", "print"]);
+    expect(downloadsOf(film)).toEqual([]);
+    expect(DOWNLOADS.map((d) => downloadKey("g", "p1", d))).toEqual([
+      "galleries/g/share/p1.jpg",
+      "galleries/g/screen/p1.jpg",
+      "galleries/g/print/p1.tif",
+    ]);
+    expect(DOWNLOADS.map((d) => downloadName(print, d))).toEqual([
+      "IMG_1-2048.jpg",
+      "IMG_1.jpg",
+      "IMG_1.tif",
     ]);
   });
 });

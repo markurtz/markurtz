@@ -82,6 +82,19 @@ export const exportOf = (source: string, files: readonly string[]): string | und
   );
 };
 
+/** Whether a file is a TIFF, which beside an export of the same name is its print file. */
+export const isTiff = (file: string): boolean => /^\.tiff?$/i.test(extname(file));
+
+/**
+ * Why a TIFF with no export of the same name beside it isn't sent: it is a print file, and the
+ * site's copies come from the export.
+ */
+export const TIFF_NEEDS_EXPORT = "needs a JPEG export for the site";
+
+/** A unit's print file: a TIFF that came with an export of the same name, not leading it. */
+export const printOf = (files: readonly string[]): string | undefined =>
+  files[0] !== undefined && !isTiff(files[0]) ? files.slice(1).find(isTiff) : undefined;
+
 /** A file's name without its extension. */
 export const stemOf = (file: string): string => basename(file, extname(file));
 
