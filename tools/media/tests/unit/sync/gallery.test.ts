@@ -16,7 +16,8 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
+import sharp from "sharp";
+import { entryFiles, keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
 import { localStorage } from "../../../src/storage.ts";
 import {
   defaultYaml,
@@ -28,6 +29,7 @@ import {
   planGallery,
   readYaml,
   type GalleryPlan,
+  sendPhoto,
   sendZip,
   zipBytes,
   wallTime,
@@ -36,7 +38,7 @@ import {
 } from "../../../src/sync/gallery.ts";
 import { clientFromEnv } from "../../../src/shared/client.ts";
 import type { Upload } from "../../../src/sync/record.ts";
-import { other, photo, scratch, video } from "../../helpers/media.ts";
+import { hdrPhoto, other, photo, scratch, video } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
 import { previewed, refused, syncNow } from "../../helpers/sync.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -357,6 +359,42 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
       ["d", "repaired", "c"],
       ["c", "new", undefined],
     ]);
+  });
+
+  test("an HDR photo gets an HDR viewer copy; one sent before it had one is made again", async () => {
+    const d = scratch();
+    const storage = localStorage(scratch());
+    const hdr = await hdrPhoto(d, "hdr.jpg", {}, 2600);
+    const sent = await sendPhoto(storage, "g", "hdr", { file: hdr, kind: "image", hdr: true });
+    expect(sent).toEqual({ w: 2600, h: 1463, hdr: true });
+    const copy = await storage.bytes(keys.hdr("g", "hdr"));
+    const m = await sharp(copy as Buffer).metadata();
+    expect([m.format, m.width, m.gainMap !== undefined]).toEqual(["jpeg", 2048, true]);
+    const sdr = await photo(d, "sdr.jpg");
+    expect(await sendPhoto(storage, "g", "sdr", { file: sdr, kind: "image" })).toEqual({
+      w: 48,
+      h: 32,
+      hdr: undefined,
+    });
+    expect(await storage.has(keys.hdr("g", "sdr"))).toBe(false);
+    // The HDR copy is one of the photo's files, so a gallery missing it is repaired.
+    expect(entryFiles("g", { ...pic("a", "1"), hdr: true })).toContain(keys.hdr("g", "a"));
+    const prev = {
+      id: "g",
+      photos: [pic("a", "1"), { ...pic("b", "2"), hdr: true }],
+    } as unknown as Gallery;
+    const hosted = new Set(prev.photos.flatMap((p) => entryFiles("g", p)));
+    const steps = galleryDiff(
+      [
+        { ...upload("a", "1"), hdr: true },
+        { ...upload("b", "2"), hdr: true },
+      ],
+      prev,
+      hosted,
+    );
+    expect(steps.map((s) => s.outcome)).toEqual(["repaired", "same"]);
+    // Exported again without HDR, the same pixels are made again as SDR.
+    expect(galleryDiff([upload("b", "2")], prev, hosted)[0]?.outcome).toBe("repaired");
   });
 
   test("a zip too big for one upload doesn't go up", async () => {

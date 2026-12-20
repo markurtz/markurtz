@@ -9,7 +9,7 @@
  * @module
  */
 
-import type { Gallery, Part, Photo } from "@markurtz/media-contract/gallery";
+import { HDR_SIZE, type Gallery, type Part, type Photo } from "@markurtz/media-contract/gallery";
 import { gridClass, ratioClass } from "../../lib/ratio";
 import { MIN_JUMPS } from "../../lib/timeline";
 import { $, $$ } from "../dom";
@@ -42,6 +42,8 @@ const tile = (p: Portal, s: Session, photo: Photo, n: number): HTMLElement => {
   const a = $<HTMLAnchorElement>("a[data-lightbox]", li) as HTMLAnchorElement;
   a.href = photoUrl(s, photo.id, "web");
   a.dataset["full"] = photoUrl(s, photo.id, "web");
+  // The viewer shows an HDR photo's HDR copy on an HDR screen; the grid stays SDR.
+  if (photo.hdr) a.dataset["fullHdr"] = photoUrl(s, photo.id, HDR_SIZE);
   a.dataset["caption"] = title;
   const { film } = photo;
   if (film) {

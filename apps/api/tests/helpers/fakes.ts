@@ -143,6 +143,7 @@ export const GALLERY: Gallery = {
       part: "ceremony",
       delivery: "1",
       file: "DSC_0002.jpg",
+      hdr: true,
     },
     {
       id: "p3",
@@ -193,6 +194,7 @@ export const sampleFiles = (): Record<string, string> => {
     files[keys.size("sample", "web", p.id)] = `web ${p.id}`;
     files[keys.size("sample", "crop", p.id)] = `crop ${p.id}`;
     files[keys.original("sample", p.id)] = `original ${p.id}`;
+    if (p.hdr) files[keys.hdr("sample", p.id)] = `hdr ${p.id}`;
   }
   return files;
 };

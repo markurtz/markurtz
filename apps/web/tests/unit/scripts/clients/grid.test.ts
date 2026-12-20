@@ -7,6 +7,7 @@ import { describe, expect, test } from "vitest";
 import { fakeWorker, flush, GALLERY, openPortal, q, visible } from "../../../helpers/portal";
 
 const pick = (id: string): HTMLButtonElement => q(`[data-photo="${id}"] .pick`);
+const link = (id: string): HTMLAnchorElement => q(`[data-photo="${id}"] a[data-lightbox]`);
 
 describe("a gallery", { tags: ["sanity"] }, () => {
   test("is laid out by part, leaving out an empty one, with each photo numbered and timed", async () => {
@@ -48,6 +49,14 @@ describe("a gallery", { tags: ["sanity"] }, () => {
     await flush();
     expect(document.querySelectorAll("[data-jump]")).toHaveLength(2);
     expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
+  });
+
+  test("an HDR photo opens the viewer in HDR on an HDR screen; its tile and the rest stay SDR", async () => {
+    const photos = GALLERY.photos.map((p, i) => (i === 1 ? { ...p, hdr: true as const } : p));
+    await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
+    expect(link("p2").dataset["fullHdr"]).toMatch(/\/photo\/p2\/web-hdr(\?|$)/);
+    expect(link("p1").hasAttribute("data-full-hdr")).toBe(false);
+    expect(q('[data-photo="p2"] img').getAttribute("src")).toMatch(/\/photo\/p2\/thumb/);
   });
 
   test("a view-only link offers no downloads", async () => {

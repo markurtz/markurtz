@@ -62,6 +62,8 @@ export interface Photo {
   readonly scene?: readonly string[];
   /** The town it was taken in. */
   readonly where?: string;
+  /** Exported with HDR: its viewer size has an HDR copy too, and its original keeps the gain map. */
+  readonly hdr?: true;
 }
 
 /** A whole gallery, in capture order. */
@@ -99,6 +101,8 @@ export const keys = {
     `galleries/${g}/${size}/${photo}.${SIZES[size].ext}`,
   original: (g: string, photo: string): string => `galleries/${g}/original/${photo}`,
   zip: (g: string): string => `galleries/${g}/all.zip`,
+  /** An HDR photo's viewer size as a gain-map JPEG, which HDR screens get in the viewer. */
+  hdr: (g: string, photo: string): string => `galleries/${g}/web-hdr/${photo}.jpg`,
   film: (g: string, photo: string, copy: FilmCopy): string =>
     `galleries/${g}/film/${photo}-${copy}p.mp4`,
 };
@@ -110,11 +114,18 @@ export const filmSize = (copy: FilmCopy): string => `film-${copy}`;
 export const filmCopyOf = (photo: Photo, size: string): FilmCopy | undefined =>
   photo.film?.copies.find((c) => filmSize(c) === size);
 
-/** Every file of one entry in the bucket: its sizes, its original and a film's copies. */
+/** The size a link asks for an HDR photo's HDR viewer copy by. */
+export const HDR_SIZE = "web-hdr";
+
+/**
+ * Every file of one entry in the bucket: its sizes, its original, a film's copies and an HDR
+ * photo's HDR viewer copy.
+ */
 export const entryFiles = (g: string, photo: Photo): string[] => [
   keys.original(g, photo.id),
   ...(Object.keys(SIZES) as Size[]).map((s) => keys.size(g, s, photo.id)),
   ...(photo.film?.copies ?? []).map((c) => keys.film(g, photo.id, c)),
+  ...(photo.hdr ? [keys.hdr(g, photo.id)] : []),
 ];
 
 /**

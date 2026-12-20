@@ -51,6 +51,7 @@ import { count } from "../shared/words.ts";
 import { pool } from "../shared/pool.ts";
 import { withScratch } from "../shared/run.ts";
 import type { Storage } from "../storage.ts";
+import { HDR_QUALITY } from "./make/image.ts";
 import { makeFilm, type Probe } from "./make/video.ts";
 import { readFolder } from "./read.ts";
 import type { Upload } from "./record.ts";
@@ -128,6 +129,8 @@ export interface Shot {
   readonly h: number;
   /** A film's copies and length, once known. */
   readonly film?: Film | undefined;
+  /** Whether it was exported with HDR, once its sizes are made. */
+  readonly hdr?: true | undefined;
   /** Its tags, from its keywords; a missing photo keeps the gallery's. */
   readonly tags?: ShotTags | undefined;
   /** The gallery's photo it was. */
@@ -280,6 +283,7 @@ export const galleryOf = (
       },
       shot.fp ? { fp: shot.fp } : {},
       shot.film ? { film: shot.film } : {},
+      shot.hdr ? { hdr: true as const } : {},
       ...TAG_GROUPS.map((g) => (t[g]?.length ? { [g]: [...(t[g] ?? [])] } : {})),
       t.where ? { where: t.where } : {},
     );
@@ -376,7 +380,9 @@ export const galleryDiff = (
     if (!before) return { outcome: "new", upload: u };
     if (before.fp !== u.fingerprint) return { outcome: "re-edited", upload: u, before };
     const whole = entryFiles((previous as Gallery).id, before).every((k) => hosted.has(k));
-    if (force || !whole) return { outcome: "repaired", upload: u, before };
+    // A photo sent before HDR copies were made, or now exported without HDR, is made again.
+    const hdr = (u.hdr === true) === (before.hdr === true);
+    if (force || !whole || !hdr) return { outcome: "repaired", upload: u, before };
     return { outcome: before.file === u.name ? "same" : "renamed", upload: u, before };
   });
   for (const p of photos) if (!used.has(p.id)) steps.push({ outcome: "missing", before: p });
@@ -406,17 +412,20 @@ export interface Sent {
   readonly w: number;
   readonly h: number;
   readonly film?: Film;
+  /** Set when its viewer size has an HDR copy. */
+  readonly hdr?: true | undefined;
 }
 
 /**
  * Makes an entry's three sizes and puts them, with its original, in the bucket: a photo's from
- * the photo, a film's from its poster frame, after its 1080p (and 4K) copies.
+ * the photo, a film's from its poster frame, after its 1080p (and 4K) copies. An HDR photo (a JPEG
+ * with a gain map) gets an HDR copy of its viewer size too; its original is the HDR JPEG itself.
  */
 export const sendPhoto = (
   storage: Storage,
   gallery: string,
   photo: string,
-  u: Pick<Upload, "file" | "kind" | "probe">,
+  u: Pick<Upload, "file" | "kind" | "probe" | "hdr">,
 ): Promise<Sent> =>
   withScratch("media-gallery", (dir) => sendPhotoIn(storage, gallery, photo, u, dir));
 
@@ -425,7 +434,7 @@ const sendPhotoIn = async (
   storage: Storage,
   gallery: string,
   photo: string,
-  u: Pick<Upload, "file" | "kind" | "probe">,
+  u: Pick<Upload, "file" | "kind" | "probe" | "hdr">,
   dir: string,
 ): Promise<Sent> => {
   const { file } = u;
@@ -465,17 +474,38 @@ const sendPhotoIn = async (
   await storage.put(keys.size(gallery, "thumb", photo), thumb, SIZES.thumb.type);
   await storage.put(keys.size(gallery, "web", photo), web.data, SIZES.web.type);
   await storage.put(keys.size(gallery, "crop", photo), crop, SIZES.crop.type);
+  const hdr = u.kind === "image" && u.hdr === true;
+  if (hdr)
+    await storage.put(
+      keys.hdr(gallery, photo),
+      await sharp(file)
+        .autoOrient()
+        .resize(WEB_EDGE, WEB_EDGE, { fit: "inside", withoutEnlargement: true })
+        .keepIccProfile()
+        .keepGainMap()
+        .jpeg({ quality: HDR_QUALITY })
+        .toBuffer(),
+      "image/jpeg",
+    );
   await storage.put(
     keys.original(gallery, photo),
     { path: file },
     ORIGINAL_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
   );
-  if (film) return { w: film.w, h: film.h, film: { copies: film.copies, duration: film.duration } };
+  if (film)
+    return {
+      w: film.w,
+      h: film.h,
+      film: { copies: film.copies, duration: film.duration },
+      hdr: undefined,
+    };
   const meta = await sharp(file).metadata();
   const sideways = (meta.orientation ?? 1) >= 5;
   return {
     w: (sideways ? meta.height : meta.width) as number,
     h: (sideways ? meta.width : meta.height) as number,
+    // Always said, so a photo now exported without HDR loses the flag it had.
+    hdr: hdr ? true : undefined,
   };
 };
 
@@ -641,6 +671,7 @@ export const planGallery = async (
           w: s.before?.w ?? 0,
           h: s.before?.h ?? 0,
           film: s.before?.film,
+          hdr: s.before?.hdr,
           tags: {
             who: publicPaths(s.upload.facts.who),
             what: publicPaths(s.upload.facts.what),
@@ -656,6 +687,7 @@ export const planGallery = async (
           w: (s.before as Photo).w,
           h: (s.before as Photo).h,
           film: (s.before as Photo).film,
+          hdr: (s.before as Photo).hdr,
           tags: s.before,
           before: s.before,
         },

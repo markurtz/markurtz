@@ -105,6 +105,18 @@ describe("photos", { tags: ["sanity"] }, () => {
     expect(await viaCookie.text()).toBe("thumb p2");
   });
 
+  it("serves an HDR photo's HDR viewer copy, and refuses it for an SDR photo", async () => {
+    const env = makeEnv();
+    const link = await clientLink(false);
+    const res = await call(env, ...photo(link.id, "p2", "web-hdr", link.token));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("hdr p2");
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(await refusal(call(env, ...photo(link.id, "p1", "web-hdr", link.token)))).toEqual(
+      REFUSAL,
+    );
+  });
+
   it("refuses a token for another link id, and photos that don't exist", async () => {
     const env = makeEnv();
     const a = await clientLink(true);
