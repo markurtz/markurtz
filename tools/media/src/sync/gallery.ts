@@ -26,7 +26,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -47,6 +47,7 @@ import { levelsOf, publicPaths, tagTop } from "@markurtz/media-contract/tags";
 import { GALLERY_ID } from "@markurtz/media-contract/token";
 import { TAG_GROUPS, type Outcome } from "@markurtz/media-contract/records";
 import { folderTitle } from "../catalog/new.ts";
+import { noFacts, type Facts } from "../meta/facts.ts";
 import { kindOf, stemOf } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
 import { clientFromEnv, readJson, runsKey, writeJson } from "../shared/client.ts";
@@ -612,6 +613,76 @@ const sendPhotoIn = async (
   };
 };
 
+/** A photo's facts as its gallery entry keeps them: its time, town and tags. */
+export const entryFacts = (p: Photo): Facts => ({
+  ...noFacts(),
+  ...(p.taken ? { taken: p.taken.replace("T", " ") } : {}),
+  ...(p.where ? { town: p.where } : {}),
+  who: [...(p.who ?? [])],
+  what: [...(p.what ?? [])],
+  scene: [...(p.scene ?? [])],
+});
+
+/**
+ * Cleans the hosted files of a photo whose file is gone from its folder, so none keeps GPS or a
+ * camera serial: its original and print file get their metadata cleared and its downloads are
+ * made again from its original, each with the facts its gallery entry keeps. Its grid, viewer and
+ * crop sizes, and a film's copies, never had any. A photo whose original isn't there loses its
+ * downloads.
+ */
+export const cleanHosted = async (
+  tool: ExifTool,
+  storage: Storage,
+  gallery: string,
+  p: Photo,
+  dir: string,
+): Promise<void> => {
+  const ext = extname(p.file).toLowerCase();
+  const fetched = async (key: string, name: string): Promise<string | undefined> => {
+    const body = await storage.bytes(key);
+    if (!body) return undefined;
+    const file = join(dir, name);
+    writeFileSync(file, body);
+    return file;
+  };
+  const file = await fetched(keys.original(gallery, p.id), `hosted${ext}`);
+  const downloads = [
+    keys.share(gallery, p.id),
+    keys.screen(gallery, p.id),
+    keys.print(gallery, p.id),
+  ];
+  if (!file) {
+    await pool(downloads, POOL, (k) => storage.delete(k));
+    return;
+  }
+  const u: Source = {
+    file,
+    kind: p.film ? "video" : "image",
+    facts: entryFacts(p),
+    info: undefined,
+  };
+  const original = join(dir, `original${ext}`);
+  await cleanOriginal(tool, u, original);
+  await storage.put(
+    keys.original(gallery, p.id),
+    { path: original },
+    ORIGINAL_TYPES[ext] ?? "application/octet-stream",
+  );
+  if (p.film) return;
+  const share = join(dir, "share.jpg");
+  const screen = join(dir, "screen.jpg");
+  await makeDownload(tool, u, share, { edge: SHARE_EDGE });
+  await makeDownload(tool, u, screen, { hdr: p.hdr === true });
+  await storage.put(keys.share(gallery, p.id), { path: share }, "image/jpeg");
+  await storage.put(keys.screen(gallery, p.id), { path: screen }, "image/jpeg");
+  const hostedPrint = p.print && (await fetched(keys.print(gallery, p.id), "hosted.tif"));
+  if (hostedPrint) {
+    const print = join(dir, "print.tif");
+    await cleanPicture(tool, u, hostedPrint, print);
+    await storage.put(keys.print(gallery, p.id), { path: print }, "image/tiff");
+  }
+};
+
 /**
  * The files "Download all" zips: each photo's full-size download, made again in a scratch folder
  * under its export's name as a JPEG, and each film, as it goes up as its original.
@@ -847,6 +918,8 @@ export const planGallery = async (
   const zipFits = !missing && zipBytes(uploads.map((u) => u.file)) <= ZIP_LIMIT_BYTES;
   const zip = zipFits && uploads.length > 0 && !hosted.has(keys.zip(id));
   const changing = steps.some((s) => s.outcome !== "same" && s.outcome !== "missing");
+  // A photo gone from the folder that went up with its GPS and camera serial is cleaned on the host.
+  const unclean = steps.some((s) => s.outcome === "missing" && s.before?.clean !== true);
   return {
     kind: "gallery",
     path,
@@ -864,7 +937,9 @@ export const planGallery = async (
     kept: left.toSorted(),
     details,
     zip,
-    todo: (changing || details || zip || (!previous && uploads.length > 0)) && yaml !== undefined,
+    todo:
+      (changing || details || zip || unclean || (!previous && uploads.length > 0)) &&
+      yaml !== undefined,
     gallerySteps: steps,
     uploads,
     shots,
@@ -912,10 +987,25 @@ export const sendGallery = async (
     sized.set(u.name, await sendPhoto(tool, storage, id, photo.id, u));
     step(u.name);
   });
+  // A photo gone from the folder has its hosted files cleaned in place, from its original there.
+  const unclean = plan.gallerySteps
+    .filter((s) => s.outcome === "missing" && s.before?.clean !== true)
+    .map((s) => s.before as Photo);
+  await pool(unclean, POOL, (p) =>
+    withScratch("media-gallery", (dir) => cleanHosted(tool, storage, id, p, dir)),
+  );
+  const cleaned = new Set(unclean.map((p) => p.id));
   const gallery = galleryOf(
     id,
     yaml,
-    shots.map((s) => Object.assign({}, s, sized.get(s.file))),
+    shots.map((s) =>
+      Object.assign(
+        {},
+        s,
+        sized.get(s.file),
+        s.before && cleaned.has(s.before.id) ? { clean: true as const } : {},
+      ),
+    ),
     previous,
     today,
     retired,
@@ -924,12 +1014,14 @@ export const sendGallery = async (
   // that also renames changes the zip's file names, so it goes too.
   // So does one that makes its full-size download anew: a photo sent before it had downloads, or
   // whose HDR came or went, or one sent before its files were cleaned; its zip holds the old file.
-  const changed = todo.some(
-    (s) =>
-      s.outcome !== "repaired" ||
-      s.before?.file !== s.upload?.name ||
-      zipStale(id, s.before as Photo, s.upload as Upload, hosted),
-  );
+  const changed =
+    unclean.length > 0 ||
+    todo.some(
+      (s) =>
+        s.outcome !== "repaired" ||
+        s.before?.file !== s.upload?.name ||
+        zipStale(id, s.before as Photo, s.upload as Upload, hosted),
+    );
   if (changed) await storage.delete(keys.zip(id));
   await writeJson(storage, keys.gallery(id), gallery);
   // A re-edit can leave files the new entry doesn't have, such as a film's 4K copy.

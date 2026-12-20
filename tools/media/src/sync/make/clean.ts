@@ -49,6 +49,31 @@ export const factArgs = (u: Source): string[] => {
 };
 
 /**
+ * The main folder's tags that say something of a TIFF beyond its pixels, which clearing all leaves
+ * in a TIFF: the facts written after put back those the site shows.
+ */
+export const MAIN_FOLDER_TEXT = [
+  "ImageDescription",
+  "DocumentName",
+  "PageName",
+  "Make",
+  "Model",
+  "Software",
+  "ModifyDate",
+  "Artist",
+  "HostComputer",
+  "TargetPrinter",
+  "Copyright",
+  "Rating",
+  "RatingPercent",
+  "XPTitle",
+  "XPComment",
+  "XPAuthor",
+  "XPKeywords",
+  "XPSubject",
+];
+
+/**
  * The exiftool arguments that clear a picture file's metadata but what its pixels need: its
  * color profile, its orientation, and an HDR JPEG's gain map (its MPF index, its ISO 21496-1
  * segment and its XMP description). A JPEG's are cleared group by group, as clearing all would
@@ -71,7 +96,15 @@ export const clearArgs = (file: string): string[] =>
         "-XMP-hdrgm:all",
         "-XMP-GContainer:all",
       ]
-    : ["-all=", "--ICC_Profile:all", "-tagsFromFile", "@", "-IFD0:Orientation"];
+    : [
+        "-all=",
+        "--ICC_Profile:all",
+        // A TIFF's main folder can't be cleared whole, so its text fields go by name.
+        ...MAIN_FOLDER_TEXT.map((t) => `-IFD0:${t}=`),
+        "-tagsFromFile",
+        "@",
+        "-IFD0:Orientation",
+      ];
 
 /**
  * Copies a picture file, its export or its print file, with only its export's facts in it.

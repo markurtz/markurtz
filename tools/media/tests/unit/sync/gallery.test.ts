@@ -44,6 +44,7 @@ import { clientFromEnv } from "../../../src/shared/client.ts";
 import type { Upload } from "../../../src/sync/record.ts";
 import {
   ADOBE_RGB,
+  exif,
   hdrPhoto,
   other,
   photo,
@@ -453,98 +454,117 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     expect(galleryDiff([upload("b", "2")], prev, hosted)[0]?.outcome).toBe("repaired");
   });
 
-  test("a photo's downloads: small and full-size sRGB JPEGs with its facts, and its print file", async () => {
-    const d = scratch();
-    const host = scratch();
-    const storage = localStorage(host);
-    const file = await profiled(d, "a.jpg", ADOBE_RGB, { width: 3000, height: 2000 });
-    const print = await profiled(d, "a.tif", ADOBE_RGB);
-    for (const f of [file, print])
-      execFileSync("exiftool", [
-        "-q",
-        "-overwrite_original",
-        "-IFD0:Make=Canon",
-        "-IFD0:Model=EOS R8",
-        "-ExifIFD:LensModel=RF50mm F1.8 STM",
-        "-ExifIFD:SerialNumber=0123456789",
-        "-ExifIFD:LensSerialNumber=9876",
-        "-XMP-aux:SerialNumber=0123456789",
-        "-GPS:GPSLatitude=40.7",
-        "-GPS:GPSLatitudeRef=N",
-        "-XMP-exif:GPSLongitude=74 W",
-        "-XMP-iptcCore:Location=12 Main St",
-        "-XMP-photoshop:City=Old name",
-        "-XMP-dc:Subject=private",
-        f,
-      ]);
-    const facts = {
-      ...noFacts(),
-      taken: "2026-06-14 15:00:00",
-      town: "Boston",
-      state: "Massachusetts",
-      country: "United States",
-      title: "Vows",
-      who: ["Smith family|Ana"],
-    };
-    const sent = await sendPhoto(tool, storage, "g", "a", { file, kind: "image", print, facts });
-    expect(sent.print).toEqual({ file: "a.tif", bytes: statSync(print).size });
-    const share = join(host, keys.share("g", "a"));
-    const screen = join(host, keys.screen("g", "a"));
-    const sizes = await Promise.all([share, screen].map((f) => sharp(f).metadata()));
-    expect(sizes.map((m) => [m.format, m.width, m.isProgressive])).toEqual([
-      ["jpeg", SHARE_EDGE, false],
-      ["jpeg", 3000, false],
-    ]);
-    for (const m of sizes) expect(profileName(m.icc as Buffer)).toBe("sRGB");
-    // Every file that downloads says what the site shows, and no GPS, serial or street.
-    const original = join(host, keys.original("g", "a"));
-    const hostedPrint = join(host, keys.print("g", "a"));
-    for (const f of [share, screen, original, hostedPrint]) {
-      const said = JSON.stringify(tagsOf(f, "-all:all"));
-      for (const gone of ["GPS", "Serial", "Main St", "Old name", "private"])
-        expect(said).not.toContain(gone);
-      expect(
-        tagsOf(
+  // A full-size picture, a TIFF and seven exiftool writes: slower than most on a busy machine.
+  test(
+    "a photo's downloads: small and full-size sRGB JPEGs with its facts, and its print file",
+    { timeout: 30_000 },
+    async () => {
+      const d = scratch();
+      const host = scratch();
+      const storage = localStorage(host);
+      const file = await profiled(d, "a.jpg", ADOBE_RGB, { width: 3000, height: 2000 });
+      const print = await profiled(d, "a.tif", ADOBE_RGB);
+      for (const f of [file, print])
+        execFileSync("exiftool", [
+          "-q",
+          "-overwrite_original",
+          "-IFD0:Make=Canon",
+          "-IFD0:Model=EOS R8",
+          "-ExifIFD:LensModel=RF50mm F1.8 STM",
+          "-ExifIFD:SerialNumber=0123456789",
+          "-ExifIFD:LensSerialNumber=9876",
+          "-XMP-aux:SerialNumber=0123456789",
+          "-GPS:GPSLatitude=40.7",
+          "-GPS:GPSLatitudeRef=N",
+          "-XMP-exif:GPSLongitude=74 W",
+          "-XMP-iptcCore:Location=12 Main St",
+          "-XMP-photoshop:City=Old name",
+          "-XMP-dc:Subject=private",
+          "-IFD0:HostComputer=Mark's Mac",
+          "-IFD0:ImageDescription=Kitchen notes",
+          "-IFD0:XPComment=Note to self",
           f,
-          "-IFD0:Make",
-          "-ExifIFD:LensModel",
-          "-ExifIFD:DateTimeOriginal",
-          "-XMP-photoshop:City",
-          "-XMP-photoshop:Country",
-          "-XMP-dc:Title",
-          "-XMP-dc:Subject",
-        ),
-      ).toMatchObject({
-        "IFD0:Make": "Canon",
-        "ExifIFD:LensModel": "RF50mm F1.8 STM",
-        "ExifIFD:DateTimeOriginal": "2026:06:14 15:00:00",
-        "XMP-photoshop:City": "Boston",
-        "XMP-photoshop:Country": "United States",
-        "XMP-dc:Title": "Vows",
-        "XMP-dc:Subject": "Ana",
-      });
-    }
-    // The original and the print file keep their pixels and profile.
-    expect(profileName((await sharp(hostedPrint).metadata()).icc as Buffer)).toBe(
-      profileName((await sharp(print).metadata()).icc as Buffer),
-    );
-    expect(await sharp(hostedPrint).raw().toBuffer()).toEqual(await sharp(print).raw().toBuffer());
-    expect(await sharp(original).raw().toBuffer()).toEqual(await sharp(file).raw().toBuffer());
-    // The viewer size keeps P3 at most, the share crop is sRGB.
-    const web = await sharp(join(host, keys.size("g", "web", "a"))).metadata();
-    expect(profileName(web.icc as Buffer)).toMatch(/P3|sP3C/);
-    const crop = await sharp(join(host, keys.size("g", "crop", "a"))).metadata();
-    expect(profileName(crop.icc as Buffer)).toBe("sRGB");
-    // A print file that came, went or changed makes the photo again.
-    const before = { ...pic("a", "1"), print: { file: "a.tif", bytes: statSync(print).size } };
-    const prev = { id: "g", photos: [before] } as unknown as Gallery;
-    const hosted = new Set(entryFiles("g", before));
-    const printed = { ...upload("a", "1"), kind: "image" as const, print };
-    expect(galleryDiff([printed], prev, hosted)[0]?.outcome).toBe("same");
-    expect(galleryDiff([upload("a", "1")], prev, hosted)[0]?.outcome).toBe("repaired");
-    writeFileSync(print, "re-exported");
-    expect(galleryDiff([printed], prev, hosted)[0]?.outcome).toBe("repaired");
-  });
+        ]);
+      const facts = {
+        ...noFacts(),
+        taken: "2026-06-14 15:00:00",
+        town: "Boston",
+        state: "Massachusetts",
+        country: "United States",
+        title: "Vows",
+        who: ["Smith family|Ana"],
+      };
+      const sent = await sendPhoto(tool, storage, "g", "a", { file, kind: "image", print, facts });
+      expect(sent.print).toEqual({ file: "a.tif", bytes: statSync(print).size });
+      const share = join(host, keys.share("g", "a"));
+      const screen = join(host, keys.screen("g", "a"));
+      const sizes = await Promise.all([share, screen].map((f) => sharp(f).metadata()));
+      expect(sizes.map((m) => [m.format, m.width, m.isProgressive])).toEqual([
+        ["jpeg", SHARE_EDGE, false],
+        ["jpeg", 3000, false],
+      ]);
+      for (const m of sizes) expect(profileName(m.icc as Buffer)).toBe("sRGB");
+      // Every file that downloads says what the site shows, and no GPS, serial or street.
+      const original = join(host, keys.original("g", "a"));
+      const hostedPrint = join(host, keys.print("g", "a"));
+      for (const f of [share, screen, original, hostedPrint]) {
+        const said = JSON.stringify(tagsOf(f, "-all:all"));
+        for (const gone of [
+          "GPS",
+          "Serial",
+          "Main St",
+          "Old name",
+          "private",
+          "Mac",
+          "Kitchen",
+          "Note to",
+        ])
+          expect(said).not.toContain(gone);
+        expect(
+          tagsOf(
+            f,
+            "-IFD0:Make",
+            "-ExifIFD:LensModel",
+            "-ExifIFD:DateTimeOriginal",
+            "-XMP-photoshop:City",
+            "-XMP-photoshop:Country",
+            "-XMP-dc:Title",
+            "-XMP-dc:Subject",
+          ),
+        ).toMatchObject({
+          "IFD0:Make": "Canon",
+          "ExifIFD:LensModel": "RF50mm F1.8 STM",
+          "ExifIFD:DateTimeOriginal": "2026:06:14 15:00:00",
+          "XMP-photoshop:City": "Boston",
+          "XMP-photoshop:Country": "United States",
+          "XMP-dc:Title": "Vows",
+          "XMP-dc:Subject": "Ana",
+        });
+      }
+      // The original and the print file keep their pixels and profile.
+      expect(profileName((await sharp(hostedPrint).metadata()).icc as Buffer)).toBe(
+        profileName((await sharp(print).metadata()).icc as Buffer),
+      );
+      expect(await sharp(hostedPrint).raw().toBuffer()).toEqual(
+        await sharp(print).raw().toBuffer(),
+      );
+      expect(await sharp(original).raw().toBuffer()).toEqual(await sharp(file).raw().toBuffer());
+      // The viewer size keeps P3 at most, the share crop is sRGB.
+      const web = await sharp(join(host, keys.size("g", "web", "a"))).metadata();
+      expect(profileName(web.icc as Buffer)).toMatch(/P3|sP3C/);
+      const crop = await sharp(join(host, keys.size("g", "crop", "a"))).metadata();
+      expect(profileName(crop.icc as Buffer)).toBe("sRGB");
+      // A print file that came, went or changed makes the photo again.
+      const before = { ...pic("a", "1"), print: { file: "a.tif", bytes: statSync(print).size } };
+      const prev = { id: "g", photos: [before] } as unknown as Gallery;
+      const hosted = new Set(entryFiles("g", before));
+      const printed = { ...upload("a", "1"), kind: "image" as const, print };
+      expect(galleryDiff([printed], prev, hosted)[0]?.outcome).toBe("same");
+      expect(galleryDiff([upload("a", "1")], prev, hosted)[0]?.outcome).toBe("repaired");
+      writeFileSync(print, "re-exported");
+      expect(galleryDiff([printed], prev, hosted)[0]?.outcome).toBe("repaired");
+    },
+  );
 
   test("an HDR photo's full-size download keeps its gain map; its small one doesn't", async () => {
     const d = scratch();
@@ -790,6 +810,75 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect((await send(d)).results[0]).toMatchObject({ written: false });
     expect(galleryJson().photos.find((p) => p.id === "p0")).not.toHaveProperty("fp");
   });
+
+  test(
+    "a photo gone from the folder that went up with its GPS is cleaned on the host",
+    { timeout: 30_000 },
+    async () => {
+      const d = await party();
+      await profiled(d, "p3.tif", ADOBE_RGB);
+      video(d, "clip.mp4", {
+        "Keys:CreationDate": "2026:06:14 21:00:00-05:00",
+        "Keys:GPSCoordinates": "40.7, -74.0",
+      });
+      await send(d);
+      const g = galleryJson();
+      // As a gallery sent before files were cleaned: its files say where and with what.
+      const files = ["p2", "p3"].flatMap((id) => [
+        keys.original("lee-party", id),
+        keys.share("lee-party", id),
+        keys.screen("lee-party", id),
+      ]);
+      for (const k of [...files, keys.print("lee-party", "p3")])
+        exif([
+          "-q",
+          "-overwrite_original",
+          "-GPS:GPSLatitude=40.7",
+          "-GPS:GPSLatitudeRef=N",
+          "-ExifIFD:SerialNumber=0123456789",
+          "-IFD0:HostComputer=Mark's Mac",
+          join(bucket, k),
+        ]);
+      writeFileSync(
+        join(bucket, keys.gallery("lee-party")),
+        JSON.stringify({
+          ...g,
+          photos: g.photos.map((p) =>
+            Object.assign({}, p, { clean: undefined, where: p.id === "p3" ? "Austin" : undefined }),
+          ),
+        }),
+      );
+      rmSync(join(d, "p3.jpg"));
+      rmSync(join(d, "p3.tif"));
+      rmSync(join(d, "p2.jpg"));
+      rmSync(join(d, "clip.mp4"));
+      // One whose original isn't there loses its downloads.
+      rmSync(join(bucket, keys.original("lee-party", "p2")));
+      const run = await send(d);
+      expect(run.results[0]).toMatchObject({ written: true, zipNote: "missing" });
+      expect(has(keys.zip("lee-party"))).toBe(false);
+      for (const k of [
+        keys.original("lee-party", "p3"),
+        keys.share("lee-party", "p3"),
+        keys.screen("lee-party", "p3"),
+        keys.print("lee-party", "p3"),
+      ]) {
+        expect(JSON.stringify(tagsOf(join(bucket, k), "-all:all"))).not.toMatch(/GPS|Serial|Mac/);
+        expect(tagsOf(join(bucket, k), "-XMP-photoshop:City")).toMatchObject({
+          "XMP-photoshop:City": "Austin",
+        });
+      }
+      const clip = galleryJson().photos.find((p) => p.film) as Photo;
+      expect(
+        JSON.stringify(tagsOf(join(bucket, keys.original("lee-party", clip.id)), "-all:all")),
+      ).not.toMatch(/GPS/);
+      expect(has(keys.share("lee-party", "p2"))).toBe(false);
+      expect(has(keys.screen("lee-party", "p2"))).toBe(false);
+      expect(galleryJson().photos.every((p) => p.clean === true)).toBe(true);
+      // Once clean, a missing photo changes nothing.
+      expect((await send(d)).results[0]).toMatchObject({ written: false });
+    },
+  );
 
   test("Lightroom keywords make the parts and tags, and a rule picks photos", async () => {
     const d = await party();
