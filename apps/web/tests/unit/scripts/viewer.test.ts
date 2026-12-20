@@ -274,6 +274,26 @@ describe("the viewer and the browser's own ways to open a link", { tags: ["sanit
     expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("src")).toBe("/media/a1.jpg");
   });
 
+  test.each([
+    [true, "/media/a1-hdr.jpg"],
+    [false, "/media/a1.webp"],
+  ])("an HDR photo shows its HDR copy only on an HDR screen (HDR screen: %s)", (hdr, src) => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: hdr && q === "(dynamic-range: high)" }));
+    try {
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        `<ul data-gallery data-caption="HDR"><li><a href="/p/" data-full="/media/a1.webp" data-full-hdr="/media/a1-hdr.jpg" data-lightbox><img src="/t/a1.jpg" alt="A"></a></li><li><a href="/q/" data-full="/media/a2.webp" data-lightbox><img src="/t/a2.jpg" alt="B"></a></li></ul>`,
+      );
+      press(document.querySelector('[data-caption="HDR"] a'));
+      expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("src")).toBe(src);
+      // An SDR photo shows its WebP whatever the screen.
+      key("ArrowRight");
+      expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("src")).toBe("/media/a2.webp");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   test("a photo with its own page gives the viewer its address; stepping swaps it and closing takes it back", () => {
     document.body.insertAdjacentHTML(
       "beforeend",

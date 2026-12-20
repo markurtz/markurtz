@@ -40,6 +40,7 @@ const { Content } = await render(entry);
       up={[t("nav.blog"), "blog/"]}
       title={post.title}
       mode="behind"
+      hdr
       cover={{ img: post.img, art: "blog" }}
       chips={postChips(post)}
       chipsLabel={t("post.factsLabel")}

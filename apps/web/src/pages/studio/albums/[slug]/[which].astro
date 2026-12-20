@@ -14,7 +14,7 @@ import Base from "../../../../layouts/Base.astro";
 import { fill } from "../../../../lib/cards";
 import { itemShare, photoChips } from "../../../../lib/details";
 import { content, type Work } from "../../../../lib/content";
-import { dims, pageContext, unmark } from "../../../../lib/html";
+import { dims, hdrSrc, pageContext, unmark } from "../../../../lib/html";
 import {
   itemAlt,
   itemLinks,
@@ -87,8 +87,20 @@ const workHref = ctx.href(workPath(s));
         ) : (
           key && (
             <div class="item-media" data-gallery data-caption={unmark(s.title)}>
-              <a href={ctx.src(key)} data-full={ctx.src(key)} data-lightbox data-link={link.page}>
-                <Img key={key} alt={alt} sizes="(min-width: 1100px) 1100px, 100vw" priority />
+              <a
+                href={ctx.src(key)}
+                data-full={ctx.src(key)}
+                data-full-hdr={hdrSrc(key)}
+                data-lightbox
+                data-link={link.page}
+              >
+                <Img
+                  key={key}
+                  alt={alt}
+                  sizes="(min-width: 1100px) 1100px, 100vw"
+                  priority
+                  hdr="full"
+                />
               </a>
             </div>
           )

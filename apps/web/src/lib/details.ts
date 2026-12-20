@@ -168,6 +168,8 @@ export const photoChips = (
     gearChip(ctx, s, record?.lens),
     { text: settingsOf(record) },
     gearChip(ctx, s, record?.software, "monitor"),
+    // An HDR photo says so, with a link to what HDR means here and which browsers show it.
+    { text: record?.hdr ? t("item.hdr") : "", href: ctx.href("colophon/#hdr-photos") },
     {
       text: record?.creator ?? "",
       href: record?.creator === OWNER ? ctx.href("about/") : undefined,

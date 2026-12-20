@@ -16,6 +16,7 @@ import { MEDIA_BASE } from "./config";
 import {
   FILM_COPIES,
   filmFile,
+  hdrFile,
   imageFile,
   posterFile,
   versionOf,
@@ -115,6 +116,8 @@ export interface PageContext {
 export interface ImgAttrs {
   readonly src: string;
   readonly srcset: string | undefined;
+  /** An HDR photo's HDR copies, as a srcset, for the large views to offer HDR screens. */
+  readonly hdrSrcset?: string | undefined;
   readonly width: number;
   readonly height: number;
 }
@@ -144,15 +147,27 @@ export const imgAttrs = (ctx: PageContext, key: string): ImgAttrs => {
   if (local) return { src: local.src, srcset: undefined, width: local.width, height: local.height };
   const image = imageByKey(key);
   const media = MEDIA_BASE;
+  const set = (file: typeof imageFile): string =>
+    image.widths.map((w) => `${media}${file(key, versionOf(image), w)} ${w}w`).join(", ");
   return {
     src: ctx.src(key),
-    srcset:
-      image.widths.length > 1 && !image.placeholder
-        ? image.widths.map((w) => `${media}${imageFile(key, versionOf(image), w)} ${w}w`).join(", ")
-        : undefined,
+    srcset: image.widths.length > 1 && !image.placeholder ? set(imageFile) : undefined,
+    ...(image.hdr && !image.placeholder ? { hdrSrcset: set(hdrFile) } : {}),
     width: image.width,
     height: image.height,
   };
+};
+
+/**
+ * An HDR photo's largest HDR copy, which the viewer shows on HDR screens in place of the largest
+ * WebP; nothing for any other photo.
+ */
+export const hdrSrc = (key: string): string | undefined => {
+  if (ytThumb(key) || posterFilm(key) || repoPhoto(key)) return undefined;
+  const image = imageByKey(key);
+  return image.hdr && !image.placeholder
+    ? `${MEDIA_BASE}${hdrFile(key, versionOf(image), Math.max(...image.widths))}`
+    : undefined;
 };
 
 /** How deep a page is: the number of folders between it and the root. */

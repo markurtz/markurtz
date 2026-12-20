@@ -168,7 +168,7 @@
   aspect-ratio: 16 / 10;
   background: var(--color-surface-sunken);
 }
-.row-aside img:not(:where(.pic > img)),
+.row-aside img:not(:where(.pic img)),
 .row-aside span:where(.pic),
 .row-aside .art.page-art {
   width: 100%;
@@ -176,7 +176,7 @@
   object-fit: cover;
   transition: transform var(--duration-zoom) var(--ease-out);
 }
-.row:hover .row-aside img:not(:where(.pic > img)),
+.row:hover .row-aside img:not(:where(.pic img)),
 .row:hover .row-aside span:where(.pic),
 .row:hover .row-aside .art.page-art {
   transform: scale(1.04);
@@ -332,7 +332,7 @@
   background: var(--palette-navy-950);
   cursor: pointer;
 }
-.video img:not(:where(.pic > img)),
+.video img:not(:where(.pic img)),
 .video span:where(.pic),
 .video .art.page-art {
   width: 100%;
@@ -342,7 +342,7 @@
     transform var(--duration-zoom) var(--ease-out),
     opacity var(--duration-base);
 }
-.video:hover img:not(:where(.pic > img)),
+.video:hover img:not(:where(.pic img)),
 .video:hover span:where(.pic),
 .video:hover .art.page-art {
   transform: scale(1.03);
@@ -466,9 +466,9 @@
   aspect-ratio: 4 / 3;
   background: var(--color-surface-sunken);
 }
-.gc-main > img:not(:where(.pic > img)),
+.gc-main > img:not(:where(.pic img)),
 .gc-main > span:where(.pic),
-.gc-mos img:not(:where(.pic > img)),
+.gc-mos img:not(:where(.pic img)),
 .gc-mos span:where(.pic),
 .gc-main > .art.page-art,
 .gc-mos .art.page-art {
@@ -477,7 +477,7 @@
   object-fit: cover;
   transition: transform var(--duration-zoom) var(--ease-out);
 }
-.gc:hover .gc-main > img:not(:where(.pic > img)),
+.gc:hover .gc-main > img:not(:where(.pic img)),
 .gc:hover .gc-main > span:where(.pic),
 .gc:hover .gc-main > .art.page-art {
   transform: scale(1.04);
@@ -503,13 +503,13 @@
   grid-template-rows: 1fr 1fr;
   gap: 3px;
 }
-.gc-mos > img:not(:where(.pic > img)):first-child,
+.gc-mos > img:not(:where(.pic img)):first-child,
 .gc-mos > span:where(.pic):first-child,
 .gc-mos > .vlead,
 .gc-mos > .art.page-art:first-child {
   grid-row: span 2;
 }
-.gc-mos img:not(:where(.pic > img)),
+.gc-mos img:not(:where(.pic img)),
 .gc-mos span:where(.pic),
 .gc-mos .art.page-art {
   min-height: 0;
@@ -590,7 +590,7 @@
   border-color: transparent;
   box-shadow: 0 0 0 2px var(--color-mark);
 }
-.gc--over:hover .gc-main > img:not(:where(.pic > img)),
+.gc--over:hover .gc-main > img:not(:where(.pic img)),
 .gc--over:hover .gc-main > span:where(.pic),
 .gc--over:hover .gc-main > .art.page-art {
   transform: scale(1.04);
@@ -607,7 +607,7 @@
   position: absolute;
   inset: 0;
 }
-.vlead > img:not(:where(.pic > img)),
+.vlead > img:not(:where(.pic img)),
 .vlead > span:where(.pic),
 .vlead > video,
 .vlead > .art.page-art {

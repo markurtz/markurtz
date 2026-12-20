@@ -6,8 +6,9 @@
  * swipe; a work's film is in the set. Any picture opens it on the page it is on: a gallery's photo
  * with the rest of its gallery, a lone `data-lightbox` link or a picture in an article's words on
  * its own, with no arrows or filmstrip. Without JavaScript each photo links to its own page; the
- * viewer shows the full-size file its link names in `data-full`. A click the browser handles itself
- * (a new tab) is left alone.
+ * viewer shows the full-size file its link names in `data-full`, or on an HDR screen the HDR copy in
+ * `data-full-hdr`, where the photo has one. A click the browser handles itself (a new tab) is left
+ * alone.
  *
  * A photo with a page of its own (`data-link`) gives the viewer its address: opening adds it to the
  * history, stepping swaps it, and Back or closing returns to the album where the visitor was. A
@@ -22,6 +23,9 @@ import { uiText } from "./strings";
 
 /** The screens a film's 4K copy is for: wider than its 1080p copy (BIG_SCREEN in lib/html.ts). */
 const BIG_SCREEN = "(min-width: 1921px)";
+
+/** The screens an HDR photo's HDR copy is for, as the large views' picture sources ask. */
+const HDR_SCREEN = "(dynamic-range: high)";
 
 interface ViewItem {
   readonly kind: "photo" | "film";
@@ -72,7 +76,9 @@ const itemOf = (a: HTMLAnchorElement): ViewItem => {
       ? big && matchMedia(BIG_SCREEN).matches
         ? big
         : film
-      : (a.dataset["full"] ?? a.href),
+      : a.dataset["fullHdr"] && matchMedia(HDR_SCREEN).matches
+        ? a.dataset["fullHdr"]
+        : (a.dataset["full"] ?? a.href),
     thumb: im.currentSrc || im.src,
     alt: im.alt,
     w: im.getAttribute("width"),

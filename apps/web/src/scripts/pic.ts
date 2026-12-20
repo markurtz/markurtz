@@ -16,7 +16,7 @@ export const WAITING = "pic-wait";
 
 /** Wires every photo over a preview that has not loaded yet. */
 export const initPics = (): void => {
-  for (const img of $$<HTMLImageElement>(".pic > img:not(.pic-blur)")) {
+  for (const img of $$<HTMLImageElement>(".pic img:not(.pic-blur)")) {
     if (img.complete) continue;
     img.classList.add(WAITING);
     const show = (): void => img.classList.remove(WAITING);

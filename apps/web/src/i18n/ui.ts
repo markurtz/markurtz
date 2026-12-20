@@ -312,6 +312,7 @@ export const ui = {
     "item.seeAll": "Back to {title}",
     "item.license": "CC BY-NC",
     "item.credit": "Photo by {name}",
+    "item.hdr": "HDR",
     "item.focal": "{n} mm",
     "item.aperture": "f/{n}",
     "item.shutter": "{t} s",
