@@ -20,6 +20,7 @@ import { SELECTION_WORDS } from "../../filters/states.ts";
 import { marksOf } from "../../select/marks.ts";
 import { CloudMark, NoPreview, SyncBadge } from "../../shared/marks.tsx";
 import { Tile } from "../../shared/Tile.tsx";
+import { useTip } from "../../shared/Tip.tsx";
 import { nameOf, useFilterContext, useShown } from "../../store/media.ts";
 import { type Store, useStore } from "../../store/store.ts";
 import "./single.css";
@@ -114,6 +115,30 @@ const moveKeeping = (store: Store, id: string, many: boolean): void => {
     );
 };
 
+/** The sides of an HDR photo's preview switch, with their tips. */
+const RANGE_SIDES = [
+  { name: "HDR", help: "As HDR screens show it on the site" },
+  { name: "SDR", help: "As every other screen shows it" },
+] as const;
+
+/** One side of the preview switch, with its tip. */
+const RangeButton = (props: {
+  readonly name: string;
+  readonly help: string;
+  readonly on: boolean;
+  readonly onPick: () => void;
+}) => {
+  const { props: tip, tip: shown } = useTip<HTMLButtonElement>(props.help);
+  return (
+    <>
+      <button type="button" aria-pressed={props.on} onClick={props.onPick} {...tip}>
+        {props.name}
+      </button>
+      {shown}
+    </>
+  );
+};
+
 /** The picture large, in the tab picked. */
 const Stage = ({ picture }: { readonly picture: Picture }) => {
   const faces = facesOf(picture);
@@ -172,20 +197,14 @@ const Stage = ({ picture }: { readonly picture: Picture }) => {
       </div>
       {face?.hdr && (
         <fieldset className="single-range" aria-label="Dynamic range">
-          {(["HDR", "SDR"] as const).map((name) => (
-            <button
+          {RANGE_SIDES.map(({ name, help }) => (
+            <RangeButton
               key={name}
-              type="button"
-              aria-pressed={(name === "SDR") === sdr}
-              title={
-                name === "HDR"
-                  ? "As HDR screens show it on the site"
-                  : "As every other screen shows it"
-              }
-              onClick={() => setSdr(name === "SDR")}
-            >
-              {name}
-            </button>
+              name={name}
+              help={help}
+              on={(name === "SDR") === sdr}
+              onPick={() => setSdr(name === "SDR")}
+            />
           ))}
         </fieldset>
       )}

@@ -11,11 +11,17 @@
   padding: var(--space-3) var(--space-4) var(--space-2);
 }
 
+/* The tabs and the HDR / SDR switch keep their own height; the picture takes the rest. */
 .single-stage {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
   min-height: 0;
+}
+
+.single-tabs,
+.single-range {
+  flex: none;
 }
 
 .single-tabs {
@@ -59,6 +65,7 @@
 
 .single-picture {
   position: relative;
+  flex: 1 1 0;
   display: grid;
   place-items: center;
   min-height: 0;

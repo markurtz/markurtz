@@ -8,7 +8,7 @@ import { basename, dirname, join } from "node:path";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
-import { filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
+import { filmFile, hdrFile, imageFile, posterFile } from "@markurtz/media-contract/files";
 import type { RecordFile } from "@markurtz/media-contract/records";
 import type { Change } from "../../../../src/app/albums/types.ts";
 import {
@@ -607,6 +607,12 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(copiesOf(ANT, { ...film, kind: "file" } as unknown as RecordFile)).toEqual([]);
     expect(copiesOf(ANT, { ...film, copies: undefined } as unknown as RecordFile)).toEqual([]);
     expect(copiesOf(ANT, { ...film, kind: "image" } as unknown as RecordFile)).toEqual([]);
+    // An HDR picture's HDR copies are restamped too, after its WebP.
+    const hdr = { ...film, kind: "image", widths: [480], hdr: true } as unknown as RecordFile;
+    expect(copiesOf(ANT, hdr)).toEqual([
+      { key: imageFile(`${ANT}/03`, "0123abcd", 480), type: "image/webp" },
+      { key: hdrFile(`${ANT}/03`, "0123abcd", 480), type: "image/jpeg" },
+    ]);
   });
 
   test("finds the cloud as .env names it", () => {

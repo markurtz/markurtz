@@ -11,6 +11,7 @@ import { noFacts } from "../../../src/meta/facts.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
 import {
   hasGainMap,
+  hdrCopies,
   HDR_QUALITY,
   MADE,
   MADE_HDR,
@@ -28,7 +29,10 @@ import {
   widthsFor,
 } from "../../../src/sync/make/image.ts";
 import type { RecordFile } from "@markurtz/media-contract/records";
-import { MADE_BY, madeFor, versionOf } from "../../../src/sync/send.ts";
+import { MADE_BY, madeFor, sendFile, versionOf } from "../../../src/sync/send.ts";
+import type { Upload } from "../../../src/sync/record.ts";
+import { localStorage } from "../../../src/storage.ts";
+import { hdrFile, imageFile } from "@markurtz/media-contract/files";
 import { CAMERA, hdrPhoto, HDR_PATTERN, photo, scratch, tagsOf } from "../../helpers/media.ts";
 
 describe("versions and widths", { tags: ["sanity"] }, () => {
@@ -232,6 +236,52 @@ describe("web copies", { tags: ["sanity"], timeout: 30_000 }, () => {
 });
 
 describe("HDR pictures", () => {
+  test(
+    "an HDR copy of a picture with no gain map to keep is refused",
+    { tags: ["sanity"] },
+    async () => {
+      const d = scratch();
+      const sdr = await photo(d, "sdr.jpg", {}, { width: 600, height: 400 });
+      await expect(hdrCopies(sdr, d, [480])).rejects.toThrow(
+        `the HDR copy of ${sdr} at 480 lost its gain map`,
+      );
+    },
+  );
+
+  test(
+    "an HDR picture's copies go up beside the WebP, as JPEGs",
+    { tags: ["regression"], timeout: 30_000 },
+    async () => {
+      const d = scratch();
+      const file = await hdrPhoto(d, "hdr.jpg", {}, 1000);
+      const host = scratch();
+      const storage = localStorage(host);
+      const tool = new ExifTool();
+      try {
+        const u = {
+          file,
+          name: "hdr.jpg",
+          fingerprint: "a".repeat(64),
+          kind: "image",
+          facts: noFacts(),
+          exposure: {},
+          hdr: true,
+        } as unknown as Upload;
+        const entry = { n: 1, kind: "image", name: "hdr.jpg" } as RecordFile;
+        const made = await sendFile(tool, storage, "a/01", u, entry);
+        expect(made).toMatchObject({ hdr: true, widths: [480, 960] });
+        for (const w of [480, 960]) {
+          // oxlint-disable-next-line no-await-in-loop -- two small reads
+          expect(await storage.has(imageFile("a/01", made.version, w))).toBe(true);
+          // oxlint-disable-next-line no-await-in-loop -- two small reads
+          expect(await hasGainMap(join(host, hdrFile("a/01", made.version, w)))).toBe(true);
+        }
+      } finally {
+        await tool.close();
+      }
+    },
+  );
+
   test("only a JPEG with a gain map counts as HDR", { tags: ["sanity"] }, async () => {
     const d = scratch();
     expect(await hasGainMap(HDR_PATTERN)).toBe(true);
