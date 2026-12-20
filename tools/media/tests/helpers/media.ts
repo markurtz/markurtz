@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Fixture files for the meta tests, made small at test time and tagged with exiftool as a
-// camera, a phone and Lightroom would tag them: JPEG and PNG exports, a Canon RAW (a minimal
-// CR3: its file type box, a Canon box and an empty movie), a short MP4 or MOV, and a one-page PDF.
+// camera, a phone and Lightroom would tag them: JPEG and PNG exports, an HDR JPEG with a gain map
+// (from a test pattern), a Canon RAW (a minimal CR3: its file type box, a Canon box and an empty
+// movie), a short MP4 or MOV, and a one-page PDF.
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -72,6 +73,24 @@ export const photo = async (
       background: look.color ?? "#2c7a78",
     },
   }).toFile(file);
+  return tag(file, tags);
+};
+
+/** A test pattern with an ISO 21496-1 gain map, as an HDR export from Lightroom has. */
+export const HDR_PATTERN = join(FIXTURES, "hdr-pattern.jpg");
+
+/**
+ * An HDR JPEG (with a gain map) this wide, from the test pattern, with these tags. sharp makes the
+ * gain map anew for the new size.
+ */
+export const hdrPhoto = async (
+  dir: string,
+  name: string,
+  tags: Tags = {},
+  width = 64,
+): Promise<string> => {
+  const file = join(dir, name);
+  await sharp(HDR_PATTERN).withGainMap().resize({ width }).jpeg({ quality: 80 }).toFile(file);
   return tag(file, tags);
 };
 

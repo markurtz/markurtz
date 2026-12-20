@@ -21,7 +21,13 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { keys } from "@markurtz/media-contract/gallery";
-import { downloadFile, filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
+import {
+  downloadFile,
+  filmFile,
+  hdrFile,
+  imageFile,
+  posterFile,
+} from "@markurtz/media-contract/files";
 import {
   fileKey,
   fileNumber,
@@ -61,6 +67,7 @@ import { type GalleryPlan, planGallery, sendGallery, type GalleryResult } from "
 import { MADE_FILE } from "./make/file.ts";
 import {
   MADE,
+  MADE_HDR,
   makeCopies,
   againOf,
   forcedFrom,
@@ -99,6 +106,10 @@ export const MADE_BY: Readonly<Record<FileKind, string>> = {
   file: MADE_FILE,
 };
 
+/** How a file's web copies are made: an HDR picture's its own way, as it gets HDR copies too. */
+export const madeFor = (u: Pick<Upload, "kind" | "hdr">): string =>
+  u.kind === "image" && u.hdr === true ? MADE_HDR : MADE_BY[u.kind];
+
 /** Each kind of file in words, for the run's lines. */
 const KIND_WORDS: Readonly<Record<FileKind, string>> = {
   image: "pictures",
@@ -127,14 +138,18 @@ const madeFromCopies = (version: string, c: Copies): Made => ({
   width: c.width,
   height: c.height,
   widths: c.files.map((f) => f.width),
+  ...(c.hdr?.length ? { hdr: true as const } : {}),
   preview: c.preview,
 });
 
-/** Puts a picture's or PDF cover's WebP copies on the host. */
+/** Puts a picture's or PDF cover's WebP copies on the host, and an HDR picture's HDR copies. */
 const putWidths = async (storage: Storage, key: string, version: string, c: Copies) => {
   for (const f of c.files)
     // oxlint-disable-next-line no-await-in-loop -- one file's copies go up in turn
     await storage.put(imageFile(key, version, f.width), { path: f.file }, "image/webp");
+  for (const f of c.hdr ?? [])
+    // oxlint-disable-next-line no-await-in-loop -- one file's copies go up in turn
+    await storage.put(hdrFile(key, version, f.width), { path: f.file }, "image/jpeg");
 };
 
 /** The fields of a file's record entry its web copies carry, beside its camera's own tags. */
@@ -164,11 +179,11 @@ export const publishedOf = (entry: RecordFile): string => {
  *
  * @param entry Its record entry, as the run will write it.
  */
-export const versionOf = (u: Pick<Upload, "fingerprint" | "kind">, entry: RecordFile): string =>
-  versionFor(
-    u.fingerprint,
-    isShot(u.kind) ? `${MADE_BY[u.kind]}\n${publishedOf(entry)}` : MADE_BY[u.kind],
-  );
+export const versionOf = (
+  u: Pick<Upload, "fingerprint" | "kind" | "hdr">,
+  entry: RecordFile,
+): string =>
+  versionFor(u.fingerprint, isShot(u.kind) ? `${madeFor(u)}\n${publishedOf(entry)}` : madeFor(u));
 
 /** The words and rights fields a record entry gives the copies' facts. */
 const RECORDED = ["title", "headline", "caption", "alt", "creator", "credit", "copyright"] as const;
@@ -255,6 +270,7 @@ const sendMade = async (
       recordedFacts(u, entry),
       dir,
       publishedMore(entry),
+      u.hdr === true,
     );
     await putWidths(storage, key, version, copies);
     return madeFromCopies(version, copies);

@@ -30,6 +30,8 @@ path = [
   "pnpm-lock.yaml",
   # GitHub copies the PR template verbatim into new PR bodies and squash commits.
   ".github/PULL_REQUEST_TEMPLATE.md",
+  # A test pattern with a gain map, drawn for the HDR tests: a JPEG carries no comment header.
+  "tools/media/tests/fixtures/hdr-pattern.jpg",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright contributors to the markurtz project"

@@ -176,6 +176,11 @@ export const recordFileSchema = z.strictObject({
   height: z.number().int().positive().optional(),
   /** The widths of its web copies. */
   widths: z.array(z.number().int().positive()).min(1).optional(),
+  /**
+   * Set for a picture exported with HDR (a JPEG with a gain map): each of its widths has an HDR
+   * copy too, which HDR screens get in the large views.
+   */
+  hdr: z.literal(true).optional(),
   /** A film's copies, by their short side in pixels: 1080, and 2160 for a 4K film. */
   copies: z.array(z.literal(FILM_COPIES)).min(1).optional(),
   /** A film's length, as m:ss. */

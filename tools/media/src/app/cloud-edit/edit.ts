@@ -17,7 +17,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
-import { filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
+import { filmFile, hdrFile, imageFile, posterFile } from "@markurtz/media-contract/files";
 import {
   fileKey,
   type MediaRecord,
@@ -462,11 +462,16 @@ export const restampArgs = (f: RecordFile): string[] => {
   return [...CLEARED.map((t) => `-${t}=`), ...args, ...sharedArgs(facts, more)];
 };
 
-/** A record file's web copies on the media host, with their media type. */
+/** A record file's web copies on the media host, with their media type: an HDR picture's HDR ones too. */
 export const copiesOf = (path: string, f: RecordFile): { key: string; type: string }[] => {
   const at = fileKey(path, f.n);
-  if (f.kind === "image")
-    return (f.widths ?? []).map((w) => ({ key: imageFile(at, f.version, w), type: "image/webp" }));
+  if (f.kind === "image") {
+    const widths = f.widths ?? [];
+    return [
+      ...widths.map((w) => ({ key: imageFile(at, f.version, w), type: "image/webp" })),
+      ...(f.hdr ? widths : []).map((w) => ({ key: hdrFile(at, f.version, w), type: "image/jpeg" })),
+    ];
+  }
   if (f.kind === "video")
     return (f.copies ?? []).map((c) => ({ key: filmFile(at, f.version, c), type: "video/mp4" }));
   return [];

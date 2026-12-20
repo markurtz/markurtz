@@ -2,12 +2,18 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A picture's web copies: their sizes, their preview, and only the published facts in them.
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
 import { noFacts } from "../../../src/meta/facts.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
 import {
+  hasGainMap,
+  HDR_QUALITY,
+  MADE,
+  MADE_HDR,
   makeCopies,
   makePreview,
   needsSips,
@@ -21,7 +27,9 @@ import {
   MOST_FORCES,
   widthsFor,
 } from "../../../src/sync/make/image.ts";
-import { CAMERA, photo, scratch, tagsOf } from "../../helpers/media.ts";
+import type { RecordFile } from "@markurtz/media-contract/records";
+import { MADE_BY, madeFor, versionOf } from "../../../src/sync/send.ts";
+import { CAMERA, hdrPhoto, HDR_PATTERN, photo, scratch, tagsOf } from "../../helpers/media.ts";
 
 describe("versions and widths", { tags: ["sanity"] }, () => {
   test("a version comes from the pixels and the way copies are made", () => {
@@ -221,4 +229,148 @@ describe("web copies", { tags: ["sanity"], timeout: 30_000 }, () => {
       /a\.jpg's copies: Error: no way/,
     );
   });
+});
+
+describe("HDR pictures", () => {
+  test("only a JPEG with a gain map counts as HDR", { tags: ["sanity"] }, async () => {
+    const d = scratch();
+    expect(await hasGainMap(HDR_PATTERN)).toBe(true);
+    expect(await hasGainMap(await photo(d, "sdr.jpg"))).toBe(false);
+    // Another type with HDR, or a file that isn't a picture, is SDR here.
+    expect(await hasGainMap(join(d, "a.heic"))).toBe(false);
+    const broken = join(d, "broken.jpg");
+    writeFileSync(broken, "not a picture");
+    expect(await hasGainMap(broken)).toBe(false);
+  });
+
+  test(
+    "an HDR picture's copies are made their own way, so only it takes a new version",
+    {
+      tags: ["sanity"],
+    },
+    () => {
+      expect(MADE_HDR).toBe(`${MADE}+hdr-jpeg-q${HDR_QUALITY}-gain-map`);
+      expect(versionFor("a".repeat(64), MADE_HDR)).not.toBe(versionFor("a".repeat(64)));
+      expect(madeFor({ kind: "image", hdr: true })).toBe(MADE_HDR);
+      expect(madeFor({ kind: "image" })).toBe(MADE);
+      // A film is never HDR here: an HDR film doesn't go up at all.
+      expect(madeFor({ kind: "video", hdr: true })).toBe(MADE_BY.video);
+      const entry = { n: 1, kind: "image", name: "a.jpg" } as RecordFile;
+      const sdr = versionOf({ fingerprint: "a".repeat(64), kind: "image" }, entry);
+      expect(versionOf({ fingerprint: "a".repeat(64), kind: "image", hdr: false }, entry)).toBe(
+        sdr,
+      );
+      expect(versionOf({ fingerprint: "a".repeat(64), kind: "image", hdr: true }, entry)).not.toBe(
+        sdr,
+      );
+    },
+  );
+
+  test(
+    "an HDR picture gets a gain-map JPEG at each of its widths, beside the WebP",
+    {
+      tags: ["regression"],
+    },
+    async () => {
+      const d = scratch();
+      const file = await hdrPhoto(d, "hdr.jpg", {}, 2600);
+      const tool = new ExifTool();
+      try {
+        const copies = await makeCopies(tool, file, noFacts(), d, {}, true);
+        expect(copies.files.map((f) => f.width)).toEqual([480, 960, 1600, 2400]);
+        expect(copies.hdr?.map((f) => f.width)).toEqual([480, 960, 1600, 2400]);
+        for (const c of copies.hdr ?? []) {
+          // oxlint-disable-next-line no-await-in-loop -- four small reads
+          const m = await sharp(c.file).metadata();
+          expect(m).toMatchObject({ format: "jpeg", width: c.width });
+          expect(m.gainMap).toBeDefined();
+        }
+        // An SDR picture, or one not asked for HDR, gets the WebP alone.
+        expect((await makeCopies(tool, file, noFacts(), scratch())).hdr).toBeUndefined();
+      } finally {
+        await tool.close();
+      }
+    },
+  );
+
+  test(
+    "HDR copies keep the gain map and only the published facts",
+    {
+      tags: ["regression"],
+    },
+    async () => {
+      const d = scratch();
+      const file = await hdrPhoto(d, "hdr.jpg", {
+        ...CAMERA,
+        "IFD0:Artist": "Someone",
+        "GPS:GPSLatitude": 54.8,
+        "GPS:GPSLatitudeRef": "S",
+        "XMP-iptcExt:LocationShownSublocation": "Main street",
+        "XMP-photoshop:History": "edited",
+        "XMP-mwg-rs:RegionName": "Ana",
+        "XMP-aux:OwnerName": "Owner",
+      });
+      const tool = new ExifTool();
+      try {
+        const copies = await makeCopies(
+          tool,
+          file,
+          { ...noFacts(), title: "Gentoo", alt: "A penguin", creator: "Mark Kurtz" },
+          d,
+          {},
+          true,
+        );
+        const [hdr] = copies.hdr ?? [];
+        const at = (hdr as { file: string }).file;
+        expect((await sharp(at).metadata()).gainMap).toBeDefined();
+        const tags = tagsOf(at, "-a");
+        expect(tags).toMatchObject({
+          "IFD0:Model": "Canon EOS R8",
+          "IFD0:Artist": "Mark Kurtz",
+          "XMP-dc:Title": "Gentoo",
+          "XMP-iptcCore:AltTextAccessibility": "A penguin",
+          "APP2:UniformResourceName": "urn:iso:std:iso:ts:21496:-1",
+        });
+        expect(Object.keys(tags).join(" ")).not.toMatch(
+          /GPS|Serial|Owner|History|Region|Sublocation/,
+        );
+        // The gain map itself is a picture of its own: it carries none of them either.
+        const map = join(d, "map.jpg");
+        writeFileSync(map, execFileSync("exiftool", ["-b", "-MPImage2", at]));
+        expect(Object.keys(tagsOf(map, "-a")).join(" ")).not.toMatch(
+          /GPS|Serial|Owner|History|Region|Sublocation|Artist|Model/,
+        );
+      } finally {
+        await tool.close();
+      }
+    },
+  );
+
+  test(
+    "a lost gain map stops the picture rather than sending SDR as HDR",
+    {
+      tags: ["regression"],
+    },
+    async () => {
+      const d = scratch();
+      const file = await hdrPhoto(d, "hdr.jpg");
+      // An exiftool that strips everything stands in for one that drops the gain map.
+      const strip = {
+        run: async (args: string[]) => {
+          execFileSync("exiftool", [
+            "-q",
+            "-q",
+            "-m",
+            "-overwrite_original",
+            "-all=",
+            ...args.filter((a) => a.startsWith("/")),
+          ]);
+          return { out: "", err: "" };
+        },
+      } as unknown as ExifTool;
+      await expect(makeCopies(strip, file, noFacts(), d, {}, true)).rejects.toThrow(
+        /dropped the gain map from .*hdr\.jpg's HDR copy/,
+      );
+    },
+  );
 });

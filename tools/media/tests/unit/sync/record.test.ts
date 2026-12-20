@@ -177,6 +177,11 @@ describe("entryFor", { tags: ["sanity"] }, () => {
     expect(entryFor(now, 2, MADE, before, "keep").tags).toEqual({ what: ["ice"] });
     expect(entryFor(now, 2, MADE, before, "replace").tags).toEqual({ what: ["penguin"] });
     expect(madeOf(entryFor(now, 2, MADE, before, "add"))).toEqual(MADE);
+    // An HDR picture's flag comes with its copies, and goes when they are made SDR.
+    const hdr = entryFor(now, 2, { ...MADE, hdr: true }, before, "add");
+    expect(hdr.hdr).toBe(true);
+    expect(madeOf(hdr)).toEqual({ ...MADE, hdr: true });
+    expect(entryFor(now, 2, MADE, hdr, "add").hdr).toBeUndefined();
     const sized = { ...before, priority: 2 } as RecordFile;
     expect(entryFor(now, 2, MADE, sized, "add")).toMatchObject({ priority: 2 });
   });

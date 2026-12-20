@@ -84,6 +84,8 @@ export interface Upload extends Candidate {
   readonly bytes?: number | undefined;
   /** A download's media type. */
   readonly type?: string | undefined;
+  /** A picture exported with HDR: a JPEG with a gain map, which gets HDR copies too. */
+  readonly hdr?: boolean | undefined;
 }
 
 /** Whether a kind of file is shot with a camera: a picture or a film. */
@@ -175,6 +177,8 @@ export interface Made {
   readonly pages?: number | undefined;
   readonly bytes?: number | undefined;
   readonly type?: string | undefined;
+  /** Set when its widths have HDR copies too. */
+  readonly hdr?: true | undefined;
 }
 
 /** The fields of Made, in the record's order. */
@@ -182,6 +186,7 @@ const MADE_FIELDS = [
   "width",
   "height",
   "widths",
+  "hdr",
   "copies",
   "duration",
   "pages",
@@ -200,6 +205,7 @@ const SET_BY_SYNC = new Set([
   "width",
   "height",
   "widths",
+  "hdr",
   "copies",
   "duration",
   "pages",

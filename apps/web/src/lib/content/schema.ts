@@ -682,10 +682,12 @@ export interface Image {
   readonly exposure?: RecordFile["exposure"];
   /** How large it shows in its album's grid: 1 (the default), 2 or 3 columns. */
   readonly priority?: RecordFile["priority"];
+  /** Exported with HDR: each width has an HDR copy, which HDR screens get in the large views. */
+  readonly hdr?: true | undefined;
 }
 
 /** One film as pages show it. */
-export interface Film extends Omit<Image, "widths"> {
+export interface Film extends Omit<Image, "widths" | "hdr"> {
   /** Its copies, by their short side: 1080, and 2160 for a 4K film. */
   readonly copies: readonly number[];
   /** Its length, as m:ss. */

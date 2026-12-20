@@ -388,11 +388,12 @@ const imageOf = (path: string, f: RecordFile): Image => ({
   lens: f.lens,
   exposure: f.exposure,
   priority: f.priority,
+  hdr: f.hdr,
 });
 
 /** A film as the pages see it: a film that is not a draft has its size, copies and length. */
 const filmOf = (path: string, f: RecordFile): Film => {
-  const { widths: _widths, ...rest } = imageOf(path, f);
+  const { widths: _widths, hdr: _hdr, ...rest } = imageOf(path, f);
   return { ...rest, copies: f.copies as number[], duration: f.duration };
 };
 

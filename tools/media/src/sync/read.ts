@@ -22,6 +22,7 @@ import type { Gazetteer } from "../meta/places.ts";
 import { askAll, type ExifTool } from "../shared/exiftool.ts";
 import type { Job } from "../shared/job.ts";
 import { bytesOf, fileHash, isJunk, typeOf } from "./make/file.ts";
+import { hasGainMap } from "./make/image.ts";
 import { probe as probeFilm, type Probe } from "./make/video.ts";
 import type { Upload } from "./record.ts";
 
@@ -181,6 +182,8 @@ export const readFolder = async (
         }).filter(([, v]) => v !== undefined),
       ),
       ...(film ? { probe: film } : {}),
+      // oxlint-disable-next-line no-await-in-loop -- a header read, one picture at a time
+      ...(!film && (await hasGainMap(lead.file)) ? { hdr: true } : {}),
       ...(town?.at ? { pin: [town.at.lat, town.at.lon] as const } : {}),
     });
   }

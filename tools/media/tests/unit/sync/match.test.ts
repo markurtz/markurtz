@@ -193,4 +193,13 @@ describe("outcomes and matching", { tags: ["sanity"] }, () => {
     expect(stable({ b: 1, a: { d: [2, 1], c: 0 } })).toBe(stable({ a: { c: 0, d: [2, 1] }, b: 1 }));
     expect(copiesOf(PATH, { ...file(1, "a.jpg", "1"), widths: undefined } as never)).toEqual([]);
   });
+
+  test("an HDR picture's copies are its WebP and its HDR JPEG at each width", () => {
+    expect(copiesOf(PATH, file(1, "a.jpg", "1", { hdr: true }))).toEqual([
+      `${PATH}/01/480-0000aaaa.webp`,
+      `${PATH}/01/960-0000aaaa.webp`,
+      `${PATH}/01/480-0000aaaa-hdr.jpg`,
+      `${PATH}/01/960-0000aaaa-hdr.jpg`,
+    ]);
+  });
 });
