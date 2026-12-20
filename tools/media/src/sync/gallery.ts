@@ -6,9 +6,10 @@
  * record, with each photo's fingerprint, and `runs.json` beside it keeps what each run did.
  *
  * Every photo goes unless the run passes a select rule. Each new photo gets a grid size, a viewer
- * size and the 600×315 share crop, and its original goes up as it is; a photo (not a film) also
- * gets its two downloads, a 2048-pixel sRGB JPEG and a full-size sRGB JPEG (keeping an HDR
- * photo's gain map), and its print file, a TIFF of the same name beside it, goes up as it is. New
+ * size and the 600×315 share crop, and its original goes up; a photo (not a film) also gets its
+ * two downloads, a 2048-pixel sRGB JPEG and a full-size sRGB JPEG (keeping an HDR photo's gain
+ * map), and its print file, a TIFF of the same name beside it, goes up too. Every file that can be
+ * downloaded says only what the site shows as tags: no GPS or camera serial (see make/clean.ts). New
  * photos join a new dated delivery, so a later run adds a delivery. A photo gone from the folder is reported as missing and
  * stays in the gallery until it is removed by name. The zip for "Download all" is made again
  * whenever the photos change, while the folder has every one of them: the full-size JPEGs, and a
@@ -55,6 +56,7 @@ import { count } from "../shared/words.ts";
 import { pool } from "../shared/pool.ts";
 import { withScratch } from "../shared/run.ts";
 import type { Storage } from "../storage.ts";
+import { cleanFilm, cleanOriginal, cleanPicture, factArgs, type Source } from "./make/clean.ts";
 import { colorOf, leavingColor, siteColor, type Space } from "./make/color.ts";
 import { HDR_QUALITY, hasGainMap, writeCopies } from "./make/image.ts";
 import { makeFilm, type Probe } from "./make/video.ts";
@@ -145,6 +147,8 @@ export interface Shot {
   readonly print?: Print | undefined;
   /** Its tags, from its keywords; a missing photo keeps the gallery's. */
   readonly tags?: ShotTags | undefined;
+  /** Whether its files went up with only the facts the site shows. */
+  readonly clean?: true | undefined;
   /** The gallery's photo it was. */
   readonly before?: Photo | undefined;
 }
@@ -297,6 +301,7 @@ export const galleryOf = (
       shot.film ? { film: shot.film } : {},
       shot.hdr ? { hdr: true as const } : {},
       shot.print ? { print: shot.print } : {},
+      shot.clean ? { clean: true as const } : {},
       ...TAG_GROUPS.map((g) => (t[g]?.length ? { [g]: [...(t[g] ?? [])] } : {})),
       t.where ? { where: t.where } : {},
     );
@@ -394,10 +399,11 @@ export const galleryDiff = (
     if (before.fp !== u.fingerprint) return { outcome: "re-edited", upload: u, before };
     const whole = entryFiles((previous as Gallery).id, before).every((k) => hosted.has(k));
     // A photo sent before HDR copies were made, or now exported without HDR, is made again; so is
-    // one whose print file came, went or changed.
+    // one whose print file came, went or changed, or one sent with its GPS and camera serial.
     const hdr = (u.hdr === true) === (before.hdr === true);
     const print = isDeepStrictEqual(printOf(u), before.print);
-    if (force || !whole || !hdr || !print) return { outcome: "repaired", upload: u, before };
+    if (force || !whole || !hdr || !print || before.clean !== true)
+      return { outcome: "repaired", upload: u, before };
     return { outcome: before.file === u.name ? "same" : "renamed", upload: u, before };
   });
   for (const p of photos) if (!used.has(p.id)) steps.push({ outcome: "missing", before: p });
@@ -411,8 +417,8 @@ export const printOf = (u: Pick<Upload, "kind" | "print">): Print | undefined =>
     : undefined;
 
 /**
- * Whether a repaired photo's file in the zip is out of date: it had no full-size download yet, or
- * its HDR came or went, which changes that download.
+ * Whether a repaired photo's file in the zip is out of date: it had no full-size download yet, its
+ * HDR came or went, which changes that download, or it went up with its GPS and camera serial.
  */
 export const zipStale = (
   gallery: string,
@@ -420,8 +426,9 @@ export const zipStale = (
   u: Pick<Upload, "hdr">,
   hosted: ReadonlySet<string>,
 ): boolean =>
-  !before.film &&
-  (!hosted.has(keys.screen(gallery, before.id)) || (u.hdr === true) !== (before.hdr === true));
+  before.clean !== true ||
+  (!before.film &&
+    (!hosted.has(keys.screen(gallery, before.id)) || (u.hdr === true) !== (before.hdr === true)));
 
 /** Whether an outcome sends the photo's files. */
 const sends = (o: Outcome): boolean => o === "new" || o === "re-edited" || o === "repaired";
@@ -450,26 +457,13 @@ export interface Sent {
   readonly hdr?: true | undefined;
   /** Its print file, when it has one. */
   readonly print?: Print | undefined;
+  /** Its files went up with only the facts the site shows. */
+  readonly clean: true;
 }
 
 /**
- * What a download carries of its export: every fact the export has, as the gallery has always
- * shared it, but its own color profile, orientation, size and gain map, which are the download's.
- */
-const DOWNLOAD_ARGS = [
-  "-all:all",
-  "--ICC_Profile:all",
-  "--MPF:all",
-  "--XMP-hdrgm:all",
-  "--XMP-GContainer:all",
-  "--IFD1:all",
-  "--Orientation",
-  "--ExifImageWidth",
-  "--ExifImageHeight",
-];
-
-/**
- * Makes one of a photo's downloads: an sRGB JPEG, upright, with its export's facts.
+ * Makes one of a photo's downloads: an sRGB JPEG, upright, with the facts the site shows of its
+ * export.
  *
  * @param edge Its longest edge; none for full size.
  * @param hdr Keep the export's gain map: only the full-size download does.
@@ -477,10 +471,11 @@ const DOWNLOAD_ARGS = [
  */
 export const makeDownload = async (
   tool: ExifTool,
-  file: string,
+  u: Source,
   out: string,
   { edge, hdr = false }: { readonly edge?: number; readonly hdr?: boolean },
 ): Promise<void> => {
+  const { file } = u;
   const turned = sharp(file).autoOrient();
   const sized = edge
     ? turned.resize(edge, edge, { fit: "inside", withoutEnlargement: true })
@@ -490,7 +485,7 @@ export const makeDownload = async (
     // Baseline, not progressive: some print shops' and older apps' readers want it.
     .jpeg({ quality: edge ? SHARE_QUALITY : SCREEN_QUALITY })
     .toFile(out);
-  await writeCopies(tool, file, ["-tagsFromFile", file, ...DOWNLOAD_ARGS], [out]);
+  await writeCopies(tool, file, factArgs(u), [out]);
   if (hdr && !(await hasGainMap(out)))
     throw new Error(`the full-size download of ${file} lost its gain map`);
 };
@@ -498,7 +493,8 @@ export const makeDownload = async (
 /**
  * Makes an entry's three sizes and puts them, with its original, in the bucket: a photo's from
  * the photo, a film's from its poster frame, after its 1080p (and 4K) copies. A photo gets its two
- * downloads too, and its print file goes up as it is. An HDR photo (a JPEG with a gain map) gets
+ * downloads too, and its print file. Its original and print file keep their pixels as they are,
+ * with only the facts the site shows. An HDR photo (a JPEG with a gain map) gets
  * an HDR copy of its viewer size too, and its full-size download keeps the gain map. The grid and
  * viewer sizes keep the photo's profile, Display P3 at most; the share crop is sRGB.
  */
@@ -507,7 +503,7 @@ export const sendPhoto = (
   storage: Storage,
   gallery: string,
   photo: string,
-  u: Pick<Upload, "file" | "kind" | "probe" | "hdr" | "print">,
+  u: Pick<Upload, "file" | "kind" | "probe" | "hdr" | "print" | "facts" | "info">,
 ): Promise<Sent> =>
   withScratch("media-gallery", (dir) => sendPhotoIn(tool, storage, gallery, photo, u, dir));
 
@@ -517,7 +513,7 @@ const sendPhotoIn = async (
   storage: Storage,
   gallery: string,
   photo: string,
-  u: Pick<Upload, "file" | "kind" | "probe" | "hdr" | "print">,
+  u: Pick<Upload, "file" | "kind" | "probe" | "hdr" | "print" | "facts" | "info">,
   dir: string,
 ): Promise<Sent> => {
   const { file } = u;
@@ -578,15 +574,21 @@ const sendPhotoIn = async (
   if (u.kind === "image") {
     const share = join(dir, "share.jpg");
     const screen = join(dir, "screen.jpg");
-    await makeDownload(tool, file, share, { edge: SHARE_EDGE });
-    await makeDownload(tool, file, screen, { hdr });
+    await makeDownload(tool, u, share, { edge: SHARE_EDGE });
+    await makeDownload(tool, u, screen, { hdr });
     await storage.put(keys.share(gallery, photo), { path: share }, "image/jpeg");
     await storage.put(keys.screen(gallery, photo), { path: screen }, "image/jpeg");
-    if (u.print) await storage.put(keys.print(gallery, photo), { path: u.print }, "image/tiff");
+    if (u.print) {
+      const print = join(dir, "print.tif");
+      await cleanPicture(tool, u, u.print, print);
+      await storage.put(keys.print(gallery, photo), { path: print }, "image/tiff");
+    }
   }
+  const original = join(dir, `original${extname(file).toLowerCase()}`);
+  await cleanOriginal(tool, u, original);
   await storage.put(
     keys.original(gallery, photo),
-    { path: file },
+    { path: original },
     ORIGINAL_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
   );
   if (film)
@@ -596,6 +598,7 @@ const sendPhotoIn = async (
       film: { copies: film.copies, duration: film.duration },
       hdr: undefined,
       print: undefined,
+      clean: true,
     };
   const meta = await sharp(file).metadata();
   const sideways = (meta.orientation ?? 1) >= 5;
@@ -605,23 +608,27 @@ const sendPhotoIn = async (
     // Always said, so a photo now exported without HDR, or its print file, loses what it had.
     hdr: hdr ? true : undefined,
     print: printOf(u),
+    clean: true,
   };
 };
 
 /**
  * The files "Download all" zips: each photo's full-size download, made again in a scratch folder
- * under its export's name as a JPEG, and each film's original.
+ * under its export's name as a JPEG, and each film, as it goes up as its original.
  */
 export const zipFiles = async (
   tool: ExifTool,
-  uploads: readonly Pick<Upload, "file" | "name" | "kind" | "hdr">[],
+  uploads: readonly Pick<Upload, "file" | "name" | "kind" | "hdr" | "facts" | "info">[],
   dir: string,
 ): Promise<string[]> => {
   const names = new Set(uploads.filter((u) => u.kind !== "image").map((u) => u.name.toLowerCase()));
   const files: string[] = [];
   for (const u of uploads) {
     if (u.kind !== "image") {
-      files.push(u.file);
+      const out = join(dir, u.name);
+      // oxlint-disable-next-line no-await-in-loop -- one film at a time
+      await cleanFilm(tool, u, out);
+      files.push(out);
       continue;
     }
     // Two exports of one name, a.jpg and a.png, keep their own: the second as a.png.jpg.
@@ -630,7 +637,7 @@ export const zipFiles = async (
     names.add(name.toLowerCase());
     const out = join(dir, name);
     // oxlint-disable-next-line no-await-in-loop -- one full-size picture at a time, for memory
-    await makeDownload(tool, u.file, out, { hdr: u.hdr === true });
+    await makeDownload(tool, u, out, { hdr: u.hdr === true });
     files.push(out);
   }
   return files;
@@ -800,6 +807,7 @@ export const planGallery = async (
           film: s.before?.film,
           hdr: s.before?.hdr,
           print: s.before?.print,
+          clean: s.before?.clean,
           tags: {
             who: publicPaths(s.upload.facts.who),
             what: publicPaths(s.upload.facts.what),
@@ -817,6 +825,7 @@ export const planGallery = async (
           film: (s.before as Photo).film,
           hdr: (s.before as Photo).hdr,
           print: (s.before as Photo).print,
+          clean: (s.before as Photo).clean,
           tags: s.before,
           before: s.before,
         },
@@ -914,7 +923,7 @@ export const sendGallery = async (
   // An old zip goes first: until the new one is up, "Download all" goes photo by photo. A repair
   // that also renames changes the zip's file names, so it goes too.
   // So does one that makes its full-size download anew: a photo sent before it had downloads, or
-  // whose HDR came or went; its zip holds the old file.
+  // whose HDR came or went, or one sent before its files were cleaned; its zip holds the old file.
   const changed = todo.some(
     (s) =>
       s.outcome !== "repaired" ||

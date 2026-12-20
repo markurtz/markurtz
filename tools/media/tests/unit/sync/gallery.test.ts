@@ -54,6 +54,8 @@ import {
 } from "../../helpers/media.ts";
 import { profileName } from "../../../src/sync/make/color.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
+import { noFacts } from "../../../src/meta/facts.ts";
+import { cleanFilm, type Source } from "../../../src/sync/make/clean.ts";
 import { siteCopy } from "../../helpers/site.ts";
 import { previewed, refused, syncNow } from "../../helpers/sync.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -112,6 +114,25 @@ const upload = (name: string, fingerprint: string) => ({ name, fingerprint }) as
 /** The tests' exiftool, for the downloads' facts. */
 const tool = new ExifTool();
 afterAll(() => tool.close());
+/** A film's first frame, as pixels. */
+const frames = (f: string): Promise<Buffer> =>
+  sharp(
+    execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-i",
+      f,
+      "-frames:v",
+      "1",
+      "-f",
+      "image2pipe",
+      "-c:v",
+      "png",
+      "-",
+    ]),
+  )
+    .raw()
+    .toBuffer();
 /** A gallery photo, with or without its fingerprint. */
 const pic = (file: string, fp?: string): Photo => ({
   id: file,
@@ -122,6 +143,7 @@ const pic = (file: string, fp?: string): Photo => ({
   delivery: "1",
   file,
   ...(fp ? { fp } : {}),
+  clean: true,
 });
 
 describe("the gallery's parts", { tags: ["smoke"] }, () => {
@@ -391,17 +413,24 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
       file: hdr,
       kind: "image",
       hdr: true,
+      facts: noFacts(),
     });
-    expect(sent).toEqual({ w: 2600, h: 1463, hdr: true, print: undefined });
+    expect(sent).toEqual({ w: 2600, h: 1463, hdr: true, print: undefined, clean: true });
     const copy = await storage.bytes(keys.hdr("g", "hdr"));
     const m = await sharp(copy as Buffer).metadata();
     expect([m.format, m.width, m.gainMap !== undefined]).toEqual(["jpeg", 2048, true]);
+    // Its original, cleared of all but the site's facts, keeps its gain map.
+    const original = await storage.bytes(keys.original("g", "hdr"));
+    expect((await sharp(original as Buffer).metadata()).gainMap).toBeDefined();
     const sdr = await photo(d, "sdr.jpg");
-    expect(await sendPhoto(tool, storage, "g", "sdr", { file: sdr, kind: "image" })).toEqual({
+    expect(
+      await sendPhoto(tool, storage, "g", "sdr", { file: sdr, kind: "image", facts: noFacts() }),
+    ).toEqual({
       w: 48,
       h: 32,
       hdr: undefined,
       print: undefined,
+      clean: true,
     });
     expect(await storage.has(keys.hdr("g", "sdr"))).toBe(false);
     // The HDR copy is one of the photo's files, so a gallery missing it is repaired.
@@ -429,16 +458,35 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     const host = scratch();
     const storage = localStorage(host);
     const file = await profiled(d, "a.jpg", ADOBE_RGB, { width: 3000, height: 2000 });
-    execFileSync("exiftool", [
-      "-q",
-      "-overwrite_original",
-      "-XMP-dc:Title=Vows",
-      "-IPTC:ObjectName=Vows",
-      "-ExifIFD:DateTimeOriginal=2026:06:14 15:00:00",
-      file,
-    ]);
     const print = await profiled(d, "a.tif", ADOBE_RGB);
-    const sent = await sendPhoto(tool, storage, "g", "a", { file, kind: "image", print });
+    for (const f of [file, print])
+      execFileSync("exiftool", [
+        "-q",
+        "-overwrite_original",
+        "-IFD0:Make=Canon",
+        "-IFD0:Model=EOS R8",
+        "-ExifIFD:LensModel=RF50mm F1.8 STM",
+        "-ExifIFD:SerialNumber=0123456789",
+        "-ExifIFD:LensSerialNumber=9876",
+        "-XMP-aux:SerialNumber=0123456789",
+        "-GPS:GPSLatitude=40.7",
+        "-GPS:GPSLatitudeRef=N",
+        "-XMP-exif:GPSLongitude=74 W",
+        "-XMP-iptcCore:Location=12 Main St",
+        "-XMP-photoshop:City=Old name",
+        "-XMP-dc:Subject=private",
+        f,
+      ]);
+    const facts = {
+      ...noFacts(),
+      taken: "2026-06-14 15:00:00",
+      town: "Boston",
+      state: "Massachusetts",
+      country: "United States",
+      title: "Vows",
+      who: ["Smith family|Ana"],
+    };
+    const sent = await sendPhoto(tool, storage, "g", "a", { file, kind: "image", print, facts });
     expect(sent.print).toEqual({ file: "a.tif", bytes: statSync(print).size });
     const share = join(host, keys.share("g", "a"));
     const screen = join(host, keys.screen("g", "a"));
@@ -448,15 +496,41 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
       ["jpeg", 3000, false],
     ]);
     for (const m of sizes) expect(profileName(m.icc as Buffer)).toBe("sRGB");
-    expect(
-      tagsOf(screen, "-XMP-dc:Title", "-IPTC:ObjectName", "-ExifIFD:DateTimeOriginal"),
-    ).toMatchObject({
-      "XMP-dc:Title": "Vows",
-      "IPTC:ObjectName": "Vows",
-      "ExifIFD:DateTimeOriginal": "2026:06:14 15:00:00",
-    });
-    // The print file goes up as it is; the viewer size keeps P3 at most, the share crop is sRGB.
-    expect(readFileSync(join(host, keys.print("g", "a")))).toEqual(readFileSync(print));
+    // Every file that downloads says what the site shows, and no GPS, serial or street.
+    const original = join(host, keys.original("g", "a"));
+    const hostedPrint = join(host, keys.print("g", "a"));
+    for (const f of [share, screen, original, hostedPrint]) {
+      const said = JSON.stringify(tagsOf(f, "-all:all"));
+      for (const gone of ["GPS", "Serial", "Main St", "Old name", "private"])
+        expect(said).not.toContain(gone);
+      expect(
+        tagsOf(
+          f,
+          "-IFD0:Make",
+          "-ExifIFD:LensModel",
+          "-ExifIFD:DateTimeOriginal",
+          "-XMP-photoshop:City",
+          "-XMP-photoshop:Country",
+          "-XMP-dc:Title",
+          "-XMP-dc:Subject",
+        ),
+      ).toMatchObject({
+        "IFD0:Make": "Canon",
+        "ExifIFD:LensModel": "RF50mm F1.8 STM",
+        "ExifIFD:DateTimeOriginal": "2026:06:14 15:00:00",
+        "XMP-photoshop:City": "Boston",
+        "XMP-photoshop:Country": "United States",
+        "XMP-dc:Title": "Vows",
+        "XMP-dc:Subject": "Ana",
+      });
+    }
+    // The original and the print file keep their pixels and profile.
+    expect(profileName((await sharp(hostedPrint).metadata()).icc as Buffer)).toBe(
+      profileName((await sharp(print).metadata()).icc as Buffer),
+    );
+    expect(await sharp(hostedPrint).raw().toBuffer()).toEqual(await sharp(print).raw().toBuffer());
+    expect(await sharp(original).raw().toBuffer()).toEqual(await sharp(file).raw().toBuffer());
+    // The viewer size keeps P3 at most, the share crop is sRGB.
     const web = await sharp(join(host, keys.size("g", "web", "a"))).metadata();
     expect(profileName(web.icc as Buffer)).toMatch(/P3|sP3C/);
     const crop = await sharp(join(host, keys.size("g", "crop", "a"))).metadata();
@@ -475,8 +549,9 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
   test("an HDR photo's full-size download keeps its gain map; its small one doesn't", async () => {
     const d = scratch();
     const file = await hdrPhoto(d, "h.jpg", {}, 2600);
-    await makeDownload(tool, file, join(d, "screen.jpg"), { hdr: true });
-    await makeDownload(tool, file, join(d, "share.jpg"), { edge: SHARE_EDGE });
+    const u = { file, kind: "image" as const, facts: noFacts() };
+    await makeDownload(tool, u, join(d, "screen.jpg"), { hdr: true });
+    await makeDownload(tool, u, join(d, "share.jpg"), { edge: SHARE_EDGE });
     expect((await sharp(join(d, "screen.jpg")).metadata()).gainMap).toBeDefined();
     expect((await sharp(join(d, "share.jpg")).metadata()).gainMap).toBeUndefined();
     // An exiftool that drops the gain map is caught.
@@ -492,9 +567,44 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
         return { out: "", err: "" };
       },
     } as unknown as ExifTool;
-    await expect(makeDownload(strip, file, join(d, "lost.jpg"), { hdr: true })).rejects.toThrow(
+    await expect(makeDownload(strip, u, join(d, "lost.jpg"), { hdr: true })).rejects.toThrow(
       `the full-size download of ${file} lost its gain map`,
     );
+  });
+
+  test("a film goes up in a new container: its streams as they are, no GPS or serial", async () => {
+    const d = scratch();
+    const film = video(d, "clip.mov", {
+      "Keys:GPSCoordinates": "40.7, -74.0",
+      "UserData:GPSCoordinates": "40.7, -74.0",
+      "XMP-aux:SerialNumber": "0123456789",
+    });
+    const out = join(d, "clean.mov");
+    const u = {
+      file: film,
+      kind: "video" as const,
+      facts: { ...noFacts(), town: "Boston", what: ["Toast"] },
+      info: { make: "Apple", model: "iPhone 17 Pro" },
+    } as unknown as Source;
+    await cleanFilm(tool, u, out);
+    const said = JSON.stringify(tagsOf(out, "-all:all"));
+    expect(said).not.toMatch(/GPS|Serial/);
+    expect(tagsOf(out, "-XMP-tiff:Model", "-XMP-photoshop:City", "-XMP-dc:Subject")).toMatchObject({
+      "XMP-tiff:Model": "iPhone 17 Pro",
+      "XMP-photoshop:City": "Boston",
+      "XMP-dc:Subject": "Toast",
+    });
+    expect(await frames(out)).toEqual(await frames(film));
+  });
+
+  test("a photo sent with its GPS and camera serial is sent again, and its zip made again", () => {
+    const { clean: _, ...sent } = pic("a", "1");
+    const prev = { id: "g", photos: [sent] } as unknown as Gallery;
+    const hosted = new Set(entryFiles("g", sent));
+    expect(galleryDiff([upload("a", "1")], prev, hosted)[0]?.outcome).toBe("repaired");
+    expect(zipStale("g", sent, {}, hosted)).toBe(true);
+    const film = { ...sent, film: { copies: [1080 as const], duration: "0:10" } };
+    expect(zipStale("g", film, {}, new Set())).toBe(true);
   });
 
   test("a repair makes the zip again when the photo's full-size download changes", () => {
@@ -514,18 +624,18 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     const a = await photo(d, "a.jpg");
     const b = await photo(d, "a.png");
     const out = scratch();
-    const film = join(d, "clip.mov");
-    writeFileSync(film, "film");
+    const film = video(d, "clip.mov");
+    const facts = noFacts();
     const files = await zipFiles(
       tool,
       [
-        { file: a, name: "a.jpg", kind: "image" },
-        { file: b, name: "a.png", kind: "image" },
-        { file: film, name: "clip.mov", kind: "video" },
+        { file: a, name: "a.jpg", kind: "image", facts },
+        { file: b, name: "a.png", kind: "image", facts },
+        { file: film, name: "clip.mov", kind: "video", facts },
       ],
       out,
     );
-    expect(files).toEqual([join(out, "a.jpg"), join(out, "a.png.jpg"), film]);
+    expect(files).toEqual([join(out, "a.jpg"), join(out, "a.png.jpg"), join(out, "clip.mov")]);
     expect((await sharp(files[1] as string).metadata()).format).toBe("jpeg");
   });
 

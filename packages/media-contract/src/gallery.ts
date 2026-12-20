@@ -64,11 +64,13 @@ export interface Photo {
   readonly where?: string;
   /** Exported with HDR: its viewer size has an HDR copy too, and its downloads keep the gain map. */
   readonly hdr?: true;
-  /** Its print file, a TIFF sent as it is: its name, for its download, and its size. */
+  /** Its print file, a TIFF of its export: its name, for its download, and its size. */
   readonly print?: Print;
+  /** Its files went up saying only what the site shows: no GPS or camera serial. */
+  readonly clean?: true;
 }
 
-/** A photo's print file: the TIFF exported beside it, which downloads as it is. */
+/** A photo's print file: the TIFF exported beside it, which downloads with its pixels as they are. */
 export interface Print {
   readonly file: string;
   readonly bytes: number;
@@ -113,7 +115,7 @@ export const keys = {
   share: (g: string, photo: string): string => `galleries/${g}/share/${photo}.jpg`,
   /** A photo's full-size download: an sRGB JPEG, with its gain map when it is HDR. */
   screen: (g: string, photo: string): string => `galleries/${g}/screen/${photo}.jpg`,
-  /** A photo's print file, the TIFF as it was exported. */
+  /** A photo's print file, the TIFF as it was exported, its pixels untouched. */
   print: (g: string, photo: string): string => `galleries/${g}/print/${photo}.tif`,
   /** An HDR photo's viewer size as a gain-map JPEG, which HDR screens get in the viewer. */
   hdr: (g: string, photo: string): string => `galleries/${g}/web-hdr/${photo}.jpg`,
