@@ -168,6 +168,46 @@ describe("a client gallery's clean files", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("a layout group is kept for its layout, never for a place, a serial or an owner", () => {
+    expect(
+      ["Track1:ImageWidth", "QuickTime:Duration", "IFD1:ImageWidth", "MPImage2:MPImageLength"].map(
+        kept,
+      ),
+    ).toEqual([true, true, true, true]);
+    expect(
+      [
+        "Track3:GPSLatitude",
+        "QuickTime:GPSCoordinates",
+        "QuickTime:LocationInformation",
+        "Track1:CameraSerialNumber",
+        "MPImage2:OwnerName",
+        "IFD1:ImageDescription",
+      ].map(kept),
+    ).toEqual([false, false, false, false, false, false]);
+  });
+
+  test("a TIFF with more pages keeps them, without their text", async () => {
+    const d = scratch();
+    const file = join(d, "pyr.tif");
+    await sharp({ create: { width: 600, height: 400, channels: 3, background: "#468" } })
+      .tiff({ pyramid: true, tile: true, compression: "deflate" })
+      .toFile(file);
+    exif([
+      "-q",
+      "-m",
+      "-overwrite_original",
+      "-IFD0:HostComputer=Mark's Mac",
+      "-IFD1:ImageDescription=page",
+      file,
+    ]);
+    const out = join(d, "out.tif");
+    await cleanPicture(tool, source(file), file, out);
+    const said = JSON.stringify(tagsOf(out, "-a", "-G1", "-s", "-all:all"));
+    expect(said).not.toMatch(/Mac|page/);
+    expect(said).toMatch(/IFD1:ImageWidth/);
+    expect(await sharp(out).raw().toBuffer()).toEqual(await sharp(file).raw().toBuffer());
+  });
+
   test("the site's own copies hold only what the site shows", async () => {
     const d = scratch();
     const hdr = await hdrPhoto(d, "h.jpg", CAMERA, 1200);

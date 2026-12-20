@@ -128,11 +128,20 @@ export const MAIN_FOLDER_KEEP = new Set([
   "ThumbnailLength",
 ]);
 
-/** The exiftool arguments that clear a TIFF's main-folder tags its pixels don't need. */
+/** The exiftool arguments that clear a TIFF's main-folder (and other pages') tags its pixels don't need. */
 export const mainFolderArgs = async (tool: ExifTool, file: string): Promise<string[]> => {
-  const [row = {}] = await tool.json<Record<string, unknown>>(["-G1", "-s", "-IFD0:all", file]);
+  const [row = {}] = await tool.json<Record<string, unknown>>([
+    "-a",
+    "-G1",
+    "-s",
+    "-EXIF:all",
+    file,
+  ]);
   return Object.keys(row)
-    .filter((k) => k.startsWith("IFD0:") && !MAIN_FOLDER_KEEP.has(k.slice(5)))
+    .filter((k) => {
+      const [group = "", name = ""] = k.split(":");
+      return (group === "IFD0" || OTHER_PAGES.test(group)) && !MAIN_FOLDER_KEEP.has(name);
+    })
     .map((k) => `-${k}=`);
 };
 
@@ -256,12 +265,27 @@ const LAYOUT = new Set([
   ].map((t) => `PNG:${t}`),
 ]);
 
+/** Names that say where a file was taken, or whose camera or computer: never kept. */
+const NEVER = /GPS|Serial|Owner|HostComputer|Location/i;
+
+/** A TIFF's other pages (a pyramid's smaller sizes, a thumbnail page), laid out as its first. */
+const OTHER_PAGES = /^(IFD[1-9]\d*|SubIFD\d*)$/;
+
 /** exiftool's own groups: what it says of the file, not what the file says. */
 const OWN = /^(SourceFile|System|File|ExifTool|Composite)(:|$)/;
 
 /** Whether a file a client gets may hold this tag (exiftool's `group:tag`). */
-export const kept = (tag: string): boolean =>
-  OWN.test(tag) || SHOWN.has(tag) || LAYOUT.has(tag) || LAYOUT_GROUPS.test(tag.split(":")[0] ?? "");
+export const kept = (tag: string): boolean => {
+  if (OWN.test(tag) || SHOWN.has(tag)) return true;
+  const [group = "", name = ""] = tag.split(":");
+  // A layout group is trusted for its layout, never for a place, a serial or an owner.
+  if (NEVER.test(name)) return false;
+  return (
+    LAYOUT.has(tag) ||
+    LAYOUT_GROUPS.test(group) ||
+    (OTHER_PAGES.test(group) && MAIN_FOLDER_KEEP.has(name))
+  );
+};
 
 /**
  * Checks a file about to go to a client, every part of it (a held picture, a film's own tracks):
