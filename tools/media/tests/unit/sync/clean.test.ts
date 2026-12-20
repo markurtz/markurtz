@@ -80,7 +80,38 @@ describe("a client gallery's clean files", { tags: ["sanity"] }, () => {
       },
     } as unknown as ExifTool;
     await expect(cleanPicture(strip, source(file), file, join(d, "out.jpg"))).rejects.toThrow(
-      `${file}: its gain map didn't survive clearing its metadata`,
+      `${file}: its gain map didn't survive clearing its metadata, so this Sync stops before sending it; export it again`,
+    );
+  });
+
+  test("a JPEG-compressed TIFF keeps its strips; a copy that no longer opens is refused", async () => {
+    const d = scratch();
+    const file = join(d, "j.tif");
+    await sharp({ create: { width: 40, height: 30, channels: 3, background: "#468" } })
+      .tiff({ compression: "jpeg" })
+      .toFile(file);
+    exif(["-q", "-overwrite_original", "-IFD0:HostComputer=Mark's Mac", file]);
+    const out = join(d, "out.tif");
+    await cleanPicture(tool, source(file), file, out);
+    expect(await sharp(out).raw().toBuffer()).toEqual(await sharp(file).raw().toBuffer());
+    expect(JSON.stringify(tagsOf(out, "-IFD0:all"))).not.toContain("Mac");
+    // A file that doesn't open to its end (cut short) is no worse for its clean-up.
+    const cut = await photo(d, "cut.jpg", {}, { width: 400, height: 300 });
+    writeFileSync(cut, readFileSync(cut).subarray(0, 600));
+    await expect(
+      cleanPicture(tool, source(cut), cut, join(d, "cut-out.jpg")),
+    ).resolves.toBeUndefined();
+    // A clean-up that broke the picture stops it.
+    const jpg = await photo(d, "b.jpg");
+    const breaks = {
+      run: async (args: readonly string[]) => {
+        const at = args.at(-1) as string;
+        writeFileSync(at, readFileSync(at).subarray(0, 200));
+        return { out: "", err: "" };
+      },
+    } as unknown as ExifTool;
+    await expect(cleanPicture(breaks, source(jpg), jpg, join(d, "b-out.jpg"))).rejects.toThrow(
+      `${jpg}: its copy for the client no longer opens as the same picture`,
     );
   });
 

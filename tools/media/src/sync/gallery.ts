@@ -63,6 +63,7 @@ import {
   cleanOriginal,
   cleanPicture,
   factArgs,
+  Refused,
   type Source,
 } from "./make/clean.ts";
 import { colorOf, leavingColor, siteColor, type Space } from "./make/color.ts";
@@ -635,8 +636,8 @@ export const entryFacts = (p: Photo): Facts => ({
  * Cleans the hosted files of a photo whose file is gone from its folder, so none keeps GPS or a
  * camera serial: its original and print file get their metadata cleared and its downloads are
  * made again from its original, each with the facts its gallery entry keeps. Its grid, viewer and
- * crop sizes, and a film's copies, never had any. A photo whose original isn't there loses its
- * downloads.
+ * crop sizes, and a film's copies, never had any. A photo whose original isn't there, or whose
+ * files can't be made clean, loses its downloads.
  */
 export const cleanHosted = async (
   tool: ExifTool,
@@ -668,25 +669,33 @@ export const cleanHosted = async (
     info: undefined,
   };
   const original = join(dir, `original${ext}`);
-  await cleanOriginal(tool, u, original);
+  const share = join(dir, "share.jpg");
+  const screen = join(dir, "screen.jpg");
+  const print = join(dir, "print.tif");
+  let hostedPrint: string | undefined;
+  try {
+    await cleanOriginal(tool, u, original);
+    if (!p.film) {
+      await makeDownload(tool, u, share, { edge: SHARE_EDGE });
+      await makeDownload(tool, u, screen, { hdr: p.hdr === true });
+      hostedPrint = p.print && (await fetched(keys.print(gallery, p.id), "hosted.tif"));
+      if (hostedPrint) await cleanPicture(tool, u, hostedPrint, print);
+    }
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    // Its file isn't here to export again: it can't be downloaded until it is.
+    await pool([keys.original(gallery, p.id), ...downloads], POOL, (k) => storage.delete(k));
+    return;
+  }
   await storage.put(
     keys.original(gallery, p.id),
     { path: original },
     ORIGINAL_TYPES[ext] ?? "application/octet-stream",
   );
   if (p.film) return;
-  const share = join(dir, "share.jpg");
-  const screen = join(dir, "screen.jpg");
-  await makeDownload(tool, u, share, { edge: SHARE_EDGE });
-  await makeDownload(tool, u, screen, { hdr: p.hdr === true });
   await storage.put(keys.share(gallery, p.id), { path: share }, "image/jpeg");
   await storage.put(keys.screen(gallery, p.id), { path: screen }, "image/jpeg");
-  const hostedPrint = p.print && (await fetched(keys.print(gallery, p.id), "hosted.tif"));
-  if (hostedPrint) {
-    const print = join(dir, "print.tif");
-    await cleanPicture(tool, u, hostedPrint, print);
-    await storage.put(keys.print(gallery, p.id), { path: print }, "image/tiff");
-  }
+  if (hostedPrint) await storage.put(keys.print(gallery, p.id), { path: print }, "image/tiff");
 };
 
 /**

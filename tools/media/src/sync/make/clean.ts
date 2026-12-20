@@ -23,13 +23,36 @@ import { execFile } from "node:child_process";
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { extname } from "node:path";
 import { promisify } from "node:util";
+import sharp from "sharp";
 import { publicPaths } from "@markurtz/media-contract/tags";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import type { Upload } from "../record.ts";
-import { hasGainMap, publishedArgs, writeCopies } from "./image.ts";
+import { hasGainMap, publishedArgs, sizeOf, writeCopies } from "./image.ts";
 import { filmArgs } from "./video.ts";
 
 const run = promisify(execFile);
+
+/** Whether a picture opens, read through to its last pixel, small so a big one isn't held whole. */
+const opens = async (file: string): Promise<boolean> => {
+  try {
+    await sharp(file).resize(64, 64, { fit: "inside" }).raw().toBuffer();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Whether a cleaned copy is still its file's picture: the same size, and it opens whenever its
+ * file does. A cleared tag the picture needs shows here.
+ */
+const samePicture = async (file: string, out: string): Promise<boolean> => {
+  const [before, after] = await Promise.all(
+    [file, out].map((f) => sizeOf(f).catch(() => undefined)),
+  );
+  if (before?.width !== after?.width || before?.height !== after?.height) return false;
+  return (await opens(out)) || !(await opens(file));
+};
 
 /** Whether a file is a JPEG, by its name. */
 const isJpeg = (file: string): boolean => /^\.jpe?g$/i.test(extname(file));
@@ -90,6 +113,19 @@ export const MAIN_FOLDER_KEEP = new Set([
   "YCbCrSubSampling",
   "YCbCrPositioning",
   "ReferenceBlackWhite",
+  // What exiftool names a JPEG-compressed TIFF's strips, and a raw file's JPEG.
+  "PreviewImage",
+  "PreviewImageStart",
+  "PreviewImageLength",
+  "JpgFromRaw",
+  "JpgFromRawStart",
+  "JpgFromRawLength",
+  "OtherImage",
+  "OtherImageStart",
+  "OtherImageLength",
+  "ThumbnailImage",
+  "ThumbnailOffset",
+  "ThumbnailLength",
 ]);
 
 /** The exiftool arguments that clear a TIFF's main-folder tags its pixels don't need. */
@@ -142,6 +178,9 @@ const jpegEnd = (data: Uint8Array, start: number): number | undefined => {
   return undefined;
 };
 
+/** A file this Sync won't send to a client: it can't be made clean. */
+export class Refused extends Error {}
+
 /** What a file sent to a client must never say: where it was taken, a serial or an owner. */
 const NEVER = /GPS|Serial|Owner|HostComputer|Location/i;
 
@@ -159,8 +198,8 @@ export const checkClean = async (tool: ExifTool, what: string, file: string): Pr
     return !["Composite", "System", "File", "ExifTool"].includes(group) && NEVER.test(name);
   });
   if (left.length)
-    throw new Error(
-      `${what}: its copy for the client still says ${left.join(", ")}, so it isn't sent; export it again without them`,
+    throw new Refused(
+      `${what}: its copy for the client still says ${left.join(", ")}, so this Sync stops before sending it; export it again without them, or take it out of the folder`,
     );
 };
 
@@ -211,7 +250,13 @@ export const cleanPicture = async (
   const main = jpeg ? [] : await mainFolderArgs(tool, file);
   await writeCopies(tool, file, [...clearArgs(file), ...main, ...factArgs(u)], [out]);
   if ((await hasGainMap(file)) && !(await hasGainMap(out)))
-    throw new Error(`${file}: its gain map didn't survive clearing its metadata`);
+    throw new Refused(
+      `${file}: its gain map didn't survive clearing its metadata, so this Sync stops before sending it; export it again`,
+    );
+  if (!(await samePicture(file, out)))
+    throw new Refused(
+      `${file}: its copy for the client no longer opens as the same picture, so this Sync stops before sending it; export it again as a JPEG, or a TIFF with ZIP or no compression`,
+    );
   await checkClean(tool, file, out);
 };
 

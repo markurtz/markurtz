@@ -21,6 +21,7 @@ import { entryFiles, keys, type Gallery, type Photo } from "@markurtz/media-cont
 import { localStorage } from "../../../src/storage.ts";
 import {
   defaultYaml,
+  cleanHosted,
   galleryDiff,
   galleryOf,
   idOf,
@@ -879,6 +880,34 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       expect((await send(d)).results[0]).toMatchObject({ written: false });
     },
   );
+
+  test("a missing photo whose files can't be made clean loses them, and the run goes on", async () => {
+    const d = scratch();
+    const host = scratch();
+    const storage = localStorage(host);
+    const file = await photo(d, "a.jpg");
+    await sendPhoto(tool, storage, "g", "a", { file, kind: "image", facts: noFacts() });
+    // A clean-up that breaks the picture is refused.
+    const breaks = {
+      run: async (args: readonly string[]) => {
+        const out = args.at(-1) as string;
+        writeFileSync(out, readFileSync(out).subarray(0, 200));
+        return { out: "", err: "" };
+      },
+    } as unknown as ExifTool;
+    await cleanHosted(breaks, storage, "g", { ...pic("a.jpg"), id: "a" }, scratch());
+    const gone = [keys.original("g", "a"), keys.share("g", "a"), keys.screen("g", "a")];
+    expect(await Promise.all(gone.map((k) => storage.has(k)))).toEqual([false, false, false]);
+    expect(await storage.has(keys.size("g", "web", "a"))).toBe(true);
+    // Any other failure still stops the run.
+    await sendPhoto(tool, storage, "g", "a", { file, kind: "image", facts: noFacts() });
+    const fails = {
+      run: async () => Promise.reject(new Error("exiftool stopped")),
+    } as unknown as ExifTool;
+    await expect(
+      cleanHosted(fails, storage, "g", { ...pic("a.jpg"), id: "a" }, scratch()),
+    ).rejects.toThrow("exiftool stopped");
+  });
 
   test("Lightroom keywords make the parts and tags, and a rule picks photos", async () => {
     const d = await party();
