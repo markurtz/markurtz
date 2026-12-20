@@ -72,6 +72,12 @@
   margin-inline-end: var(--space-1);
 }
 
+/* A photo's dynamic range under its card, and the note when its HDR doesn't reach the site. */
+.selection-panel .range-line {
+  margin-block: var(--space-1) 0;
+  font-size: var(--text-sm);
+}
+
 /* A picture with no preview: a plain square in its place. */
 .no-preview {
   flex: none;

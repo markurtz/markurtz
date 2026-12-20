@@ -8,6 +8,7 @@
  * shows its values; with several picked, it steps through those, which stay picked, and says so: the arrows move when no field has the cursor, and Page Up and Page Down move
  * even from a field, which keeps its place, so a caption or a tag can be typed picture after
  * picture. Space goes back to the gallery. A film plays from its local file, or its web copy.
+ * An HDR photo's export shows in HDR, with a switch to see it in standard range.
  *
  * @module
  */
@@ -40,6 +41,8 @@ interface Face {
   readonly source?: boolean;
   /** Where a film plays from; none for a film with no copy that plays (a client gallery's). */
   readonly play?: string | undefined;
+  /** Where its HDR preview is: only an HDR photo's leader, the JPEG exported with HDR. */
+  readonly hdr?: string | undefined;
 }
 
 /** The kind of a file, in a tab's words. */
@@ -72,6 +75,8 @@ export const facesOf = (p: Picture): Face[] => {
         source: f.kind === "source",
         film: f.kind === "video",
         play: f.kind === "video" ? filmUrl(f.file) : undefined,
+        hdr:
+          f.file === p.stack?.id && p.stack.range === "hdr" ? thumbUrl(f.file, "hdr") : undefined,
       };
     }),
     ...(p.cloud && p.cloud.kind !== "file"
@@ -115,6 +120,8 @@ const Stage = ({ picture }: { readonly picture: Picture }) => {
   const [tab, setTab] = useState(faces[0]?.key);
   const face = faces.find((f) => f.key === tab) ?? faces[0];
   const [failed, setFailed] = useState<string>();
+  const [sdr, setSdr] = useState(false);
+  const src = face?.hdr && !sdr ? face.hdr : face?.src;
   return (
     <div className="single-stage">
       {faces.length > 1 && (
@@ -138,11 +145,12 @@ const Stage = ({ picture }: { readonly picture: Picture }) => {
           <video src={face.play} poster={face.src} controls preload="metadata">
             <track kind="captions" />
           </video>
-        ) : face?.src && failed !== face.src ? (
+        ) : src && failed !== src ? (
           <img
-            src={face.src}
+            src={src}
             alt={picture.facts.alt ?? ""}
-            onError={() => setFailed(face.src)}
+            className={src === face?.hdr ? "single-hdr" : undefined}
+            onError={() => (src === face?.hdr ? setSdr(true) : setFailed(src))}
             style={
               picture.cloud?.preview
                 ? { backgroundImage: `url("${picture.cloud.preview}")` }
@@ -162,6 +170,25 @@ const Stage = ({ picture }: { readonly picture: Picture }) => {
         )}
         {face?.film && <span className="tile-film">Film</span>}
       </div>
+      {face?.hdr && (
+        <fieldset className="single-range" aria-label="Dynamic range">
+          {(["HDR", "SDR"] as const).map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={(name === "SDR") === sdr}
+              title={
+                name === "HDR"
+                  ? "As HDR screens show it on the site"
+                  : "As every other screen shows it"
+              }
+              onClick={() => setSdr(name === "SDR")}
+            >
+              {name}
+            </button>
+          ))}
+        </fieldset>
+      )}
     </div>
   );
 };

@@ -21,7 +21,7 @@ import { galleryReader } from "../../../src/app/status.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
-import { photo, scratch } from "../../helpers/media.ts";
+import { hdrPhoto, photo, scratch } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
 
 /** An album the whole test library is attached to, so the app reads it. */
@@ -177,6 +177,17 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
       `/api/thumb?${new URLSearchParams({ file: join(scratch(), "x.jpg"), size: "thumb" })}`,
     );
     expect(outside.status).toBe(400);
+  });
+
+  test("serves an HDR photo's HDR preview as a JPEG, and refuses one for an SDR photo", async () => {
+    const a = await hdrPhoto(join(lib, "trip"), "h.jpg", {});
+    const hdr = await ask(`/api/thumb?${new URLSearchParams({ file: a, size: "hdr" })}`);
+    expect(hdr.status).toBe(200);
+    expect(hdr.headers.get("content-type")).toBe("image/jpeg");
+    const b = await photo(join(lib, "trip"), "s.jpg", {});
+    expect((await ask(`/api/thumb?${new URLSearchParams({ file: b, size: "hdr" })}`)).status).toBe(
+      400,
+    );
   });
 
   test("plays a film a part at a time, and nothing else", async () => {

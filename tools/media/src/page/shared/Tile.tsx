@@ -4,6 +4,7 @@
 import { type MouseEvent, useState } from "react";
 import { cloudThumbUrl, type Picture, thumbUrl } from "../api.ts";
 import { typeOf } from "../filters/attention.ts";
+import { rangeOf } from "../filters/range.ts";
 import { SELECTION_WORDS } from "../filters/states.ts";
 import { type Marks, marksWords } from "../select/marks.ts";
 import type { PickHow } from "../store/store.ts";
@@ -67,7 +68,8 @@ export const Thumb = (props: {
  * (none when up to date); a cloud before the name for a picture only on the site; Skipped or
  * Excluded after it, with the picture dimmed; top right, a spark for a suggestion waiting, a blue dot for unsaved edits and an amber
  * count of what it is missing or has wrong. Hovering lists them in words. Picked, it has an outline
- * and a check mark. A film says so. Click picks; double click opens it.
+ * and a check mark. A film says so, and an HDR photo has a small HDR mark at the end of its name
+ * line, bottom right. Click picks; double click opens it.
  */
 export const Tile = (props: {
   readonly picture: Picture;
@@ -114,6 +116,7 @@ export const Tile = (props: {
           {marks?.location === "site" && <CloudMark />}
           <span className="truncate">{leaf}</span>
           {film && <span className="tile-film">Film</span>}
+          {rangeOf(p) === "hdr" && <span className="tile-hdr">HDR</span>}
           {marks?.selection && marks.selection !== "included" && (
             <span className="tile-selection" aria-hidden="true">
               {SELECTION_WORDS[marks.selection].name}

@@ -11,6 +11,7 @@ import {
   list,
   noFacts,
   opt,
+  rangeOf,
   readRow,
   same,
 } from "../../../src/meta/facts.ts";
@@ -173,5 +174,28 @@ describe("a picture's shown size", { tags: ["smoke"] }, () => {
     expect(shownSize("1920 1080", undefined, 180)).toEqual({ width: 1920, height: 1080 });
     expect(shownSize(undefined, 6)).toEqual({});
     expect(shownSize("0 0", 1)).toEqual({});
+  });
+});
+
+describe("a picture's dynamic range", { tags: ["sanity"] }, () => {
+  const ISO = { "APP2:UniformResourceName": "urn:iso:std:iso:ts:21496:-1" };
+  test("a JPEG with a gain map keeps its HDR; other HDR pictures lose it; the rest are SDR", () => {
+    expect(rangeOf({ ...ISO, "MPF0:NumberOfImages": 2 }, "JPEG")).toBe("hdr");
+    expect(rangeOf({ "XMP-hdrgm:Version": "1.0", "MPF0:NumberOfImages": 2 }, "JPEG")).toBe("hdr");
+    // A gain map's tags without its picture, or a JPEG with none: SDR.
+    expect(rangeOf(ISO, "JPEG")).toBeUndefined();
+    expect(rangeOf({ "MPF0:NumberOfImages": 2 }, "JPEG")).toBeUndefined();
+    expect(rangeOf({ "XMP-HDRGainMap:HDRGainMapVersion": 65_536 }, "HEIC")).toBe("lost");
+    expect(rangeOf({ "QuickTime:TransferCharacteristics": 16 }, "AVIF")).toBe("lost");
+    expect(rangeOf({ "QuickTime:TransferCharacteristics": 18 }, "HEIC")).toBe("lost");
+    expect(rangeOf({ ...ISO }, "JXL")).toBe("lost");
+    expect(rangeOf({ "QuickTime:TransferCharacteristics": 1 }, "AVIF")).toBeUndefined();
+  });
+
+  test("read with a picture's facts, and only for a picture", () => {
+    const row = { ...ISO, "MPF0:NumberOfImages": 2, "File:FileType": "JPEG" };
+    expect(readRow({ SourceFile: "/p/a.jpg", ...row }).info.range).toBe("hdr");
+    expect(readRow({ SourceFile: "/p/a.jpg", "File:FileType": "JPEG" }).info.range).toBeUndefined();
+    expect(readRow({ SourceFile: "/p/a.mov", ...row }).info.range).toBeUndefined();
   });
 });

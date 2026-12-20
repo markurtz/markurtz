@@ -118,6 +118,12 @@ export interface FileInfo {
   readonly serial?: string;
   /** The people Lightroom named in the picture's face regions. */
   readonly faces?: readonly string[];
+  /**
+   * A picture's dynamic range, when it is HDR: `hdr` for a JPEG with a gain map, which keeps its
+   * HDR on the site; `lost` for any other HDR picture (a HEIC, AVIF or JPEG XL with a gain map or
+   * a PQ or HLG curve), which goes up as SDR. None for an SDR picture.
+   */
+  readonly range?: DynamicRange;
   /** The capture time in UTC, for a video that keeps only that. */
   readonly utc?: string;
   /** Apple's id tying a Live Photo's still to its video. */
@@ -214,7 +220,34 @@ export const READ_TAGS = [
   "-PDF:Subject",
   "-PDF:Keywords",
   "-PDF:Author",
+  // Whether a picture is HDR: an ISO 21496-1 or Adobe gain map (a JPEG's second picture), Apple's
+  // gain map, or a PQ or HLG curve.
+  "-APP2:UniformResourceName",
+  "-MPF0:NumberOfImages",
+  "-XMP-hdrgm:Version",
+  "-XMP-HDRGainMap:HDRGainMapVersion",
+  "-QuickTime:TransferCharacteristics",
 ];
+
+/** An HDR picture's dynamic range: kept on the site, or lost in its copies (see {@link FileInfo}). */
+export type DynamicRange = "hdr" | "lost";
+
+/** The transfer curves of HDR pictures, as exiftool numbers them (-n): PQ and HLG. */
+const HDR_CURVES = new Set([16, 18]);
+
+/**
+ * A picture's dynamic range from what exiftool read of it: a JPEG with a gain map keeps its HDR;
+ * any other picture with a gain map or an HDR curve loses it; anything else is SDR (none).
+ */
+export const rangeOf = (row: Row, type: string | undefined): DynamicRange | undefined => {
+  const iso = /21496/.test(String(row["APP2:UniformResourceName"] ?? ""));
+  const adobe = row["XMP-hdrgm:Version"] !== undefined;
+  const map = iso || adobe || row["XMP-HDRGainMap:HDRGainMapVersion"] !== undefined;
+  const curve = HDR_CURVES.has(Number(row["QuickTime:TransferCharacteristics"]));
+  if (type === "JPEG")
+    return (iso || adobe) && Number(row["MPF0:NumberOfImages"]) >= 2 ? "hdr" : undefined;
+  return map || curve ? "lost" : undefined;
+};
 
 /** A text value, or nothing when it is empty. */
 const text = (v: unknown): string | undefined => {
@@ -391,6 +424,10 @@ export const readRow = (row: Row): Read => {
     ...opt("author", text(row["PDF:Author"])),
     ...opt("software", first(row, ["XMP-xmp:CreatorTool"])?.[0]),
     ...opt("faces", facesOf(row)),
+    ...opt(
+      "range",
+      kindOf(file) === "image" ? rangeOf(row, text(row["File:FileType"])) : undefined,
+    ),
   };
   return { info, facts, sources };
 };

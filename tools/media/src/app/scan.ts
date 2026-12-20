@@ -15,7 +15,7 @@ import { basename, dirname, relative, sep } from "node:path";
 import { recordName, toolkitId } from "../catalog/gear.ts";
 import { readableRecords } from "../catalog/records.ts";
 import { readFiles } from "../meta/engine.ts";
-import { type Fact, type Facts, has, noFacts, same } from "../meta/facts.ts";
+import { type DynamicRange, type Fact, type Facts, has, noFacts, same } from "../meta/facts.ts";
 import {
   exportOf,
   gather,
@@ -75,6 +75,8 @@ export interface Stack {
   readonly gear?: readonly Gear[];
   /** People Lightroom named in its face regions that its Who tags don't have yet. */
   readonly faces?: readonly string[];
+  /** Its leader's dynamic range, when it is HDR: kept on the site, or lost. */
+  readonly range?: DynamicRange;
 }
 
 /** A camera or lens, with where Toolkit shows it. */
@@ -218,6 +220,7 @@ const stackOf = (
     ...(disagreeing(unit).length ? { disagree: disagreeing(unit) } : {}),
     ...(gear.length ? { gear } : {}),
     ...(faces.length ? { faces } : {}),
+    ...(lead.info.range ? { range: lead.info.range } : {}),
   };
 };
 

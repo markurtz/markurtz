@@ -100,6 +100,7 @@ const cloudOf = async (
         kind: p.film ? ("video" as const) : ("image" as const),
         width: p.w,
         height: p.h,
+        ...(p.hdr ? { hdr: true as const } : {}),
       },
       facts: photoFacts(p),
     }));
@@ -116,6 +117,7 @@ const cloudOf = async (
       ...(f.height === undefined ? {} : { height: f.height }),
       ...(f.draft || record.draft ? { draft: true } : {}),
       ...(f.preview === undefined ? {} : { preview: f.preview }),
+      ...(f.hdr ? { hdr: true as const } : {}),
       ...(f.kind === "video" && side.url
         ? { film: side.url(filmFile(fileKey(item.path, f.n), f.version, 1080)) }
         : {}),

@@ -133,6 +133,12 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     const [plain] = (await albumMedia(s, checkLocal({}), ANT, side(s))).pictures;
     expect(plain?.cloud).not.toHaveProperty("film");
+    expect(plain?.cloud).not.toHaveProperty("hdr");
+
+    // A photo sent with HDR says so.
+    putRecord(site, ANT, { ...record, files: [{ ...first, hdr: true }] });
+    const [hdr] = (await albumMedia(s, checkLocal({}), ANT, side(s))).pictures;
+    expect(hdr?.cloud?.hdr).toBe(true);
   });
 
   test("merges a client gallery's photos, a film among them", async () => {
@@ -160,7 +166,7 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
           who: ["Lee family|Lee"],
           where: "Austin",
         },
-        { id: "p2", file: "p2.jpg", taken: "", w: 4, h: 3 },
+        { id: "p2", file: "p2.jpg", taken: "", w: 4, h: 3, hdr: true },
         { id: "p3", file: "p3.jpg", taken: "", w: 4, h: 3 },
         { id: "v0", file: "v0.jpg", taken: "2026-06-14T19:00:00", w: 4, h: 3 },
       ],
@@ -188,6 +194,14 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(media.pictures[2]?.facts).toMatchObject({ who: ["Lee family|Lee"], town: "Austin" });
     expect(media.pictures[3]).not.toHaveProperty("day");
+    // A photo sent with HDR says so; the rest don't.
+    expect(media.pictures.map((p) => p.cloud?.hdr)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      true,
+      undefined,
+    ]);
   });
 
   test("folders read as one: a stack once, and only what none of them has is missing", async () => {

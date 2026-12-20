@@ -135,6 +135,8 @@ export interface CloudEntry {
   readonly draft?: boolean;
   /** Its blurred preview, a tiny WebP data URI, for showing at once. */
   readonly preview?: string;
+  /** Sent as HDR: the site has HDR copies of it. */
+  readonly hdr?: true;
   /**
    * Where a film's 1080p copy plays from on the media host. A client gallery's films are private,
    * so they have none.

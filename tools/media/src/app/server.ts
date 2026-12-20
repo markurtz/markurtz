@@ -45,7 +45,7 @@ import { cloudEditApiOf } from "./cloud-edit/routes.ts";
 import { known, type Local, readLocal } from "./albums/local.ts";
 import type { ThumbSources } from "./albums/thumbs.ts";
 import type { Scanner } from "./scan.ts";
-import { SIZES, type Size, thumbOf } from "./thumbs.ts";
+import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
 
 /** The cookie the launch key lives in. */
 export const KEY_COOKIE = "media_key";
@@ -233,7 +233,7 @@ const apiOf = (ctx: AppContext) =>
         const tag = `"${thumb.slice(thumb.lastIndexOf(sep) + 1)}"`;
         if (c.req.header("if-none-match") === tag) return c.body(null, 304);
         return c.body(Readable.toWeb(createReadStream(thumb)) as ReadableStream, 200, {
-          "Content-Type": "image/webp",
+          "Content-Type": thumbType(size),
           "Cache-Control": "private, no-cache",
           ETag: tag,
           "Content-Length": String(statSync(thumb).size),

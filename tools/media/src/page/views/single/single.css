@@ -24,7 +24,8 @@
   justify-content: center;
 }
 
-.single-tabs > button {
+.single-tabs > button,
+.single-range > button {
   padding: 3px 10px;
   background: none;
   border: 1px solid var(--color-line);
@@ -34,10 +35,26 @@
   cursor: pointer;
 }
 
-.single-tabs > button[aria-selected="true"] {
+.single-tabs > button[aria-selected="true"],
+.single-range > button[aria-pressed="true"] {
   background: var(--color-ink);
   border-color: var(--color-ink);
   color: var(--color-surface);
+}
+
+.single-range {
+  display: flex;
+  gap: var(--space-1);
+  justify-content: center;
+}
+
+/* The HDR preview may shine past white; everything else in the app stays in standard range. */
+.single-picture img {
+  dynamic-range-limit: standard;
+}
+
+.single-picture img.single-hdr {
+  dynamic-range-limit: no-limit;
 }
 
 .single-picture {

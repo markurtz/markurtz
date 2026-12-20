@@ -23,6 +23,7 @@ import { ExifTool } from "../../../src/shared/exiftool.ts";
 import {
   CAMERA,
   FIXTURES,
+  hdrPhoto,
   other,
   pdf,
   picture,
@@ -456,5 +457,18 @@ describe("rounds", { tags: ["sanity"] }, () => {
     expect(fileNumberOf("/a/IMG_0412.CR3")).toBe(412);
     expect(fileNumberOf("/a/2024-12-24 trip 7.jpg")).toBe(7);
     expect(fileNumberOf("/a/sunset.jpg")).toBeUndefined();
+  });
+});
+
+describe("reading a picture's dynamic range", { tags: ["sanity"] }, () => {
+  test("a JPEG exported with HDR reads as HDR; an SDR one has none", async () => {
+    const d = scratch();
+    const hdr = await hdrPhoto(d, "h.jpg", {});
+    const sdr = await picture(d, "s.jpg");
+    const { reads } = await readFiles(tool, [hdr, sdr]);
+    expect(reads.map((r) => [r.info.file, r.info.range])).toEqual([
+      [hdr, "hdr"],
+      [sdr, undefined],
+    ]);
   });
 });
