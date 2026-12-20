@@ -32,7 +32,7 @@ import {
   valueOf,
 } from "../changes/model.ts";
 import { dayText, label } from "../model.ts";
-import { NOT_KEPT, RANGES, rangeOf } from "../filters/range.ts";
+import { colorLines, notesOf } from "../filters/range.ts";
 import { AlbumOverview } from "../inview/index.tsx";
 import { SourceMark, StatusMark } from "../shared/marks.tsx";
 import { Section } from "../shared/Section.tsx";
@@ -413,17 +413,26 @@ const GroupMark = (props: { readonly seen: readonly Seen[]; readonly group: TagF
 };
 
 /**
- * A photo's dynamic range, as a line of its facts; and, for an HDR file whose HDR doesn't reach
- * the site, why and how to keep it. It never holds a Sync back.
+ * A photo's color and dynamic range as a line of its facts, and its print file's; then the notes on
+ * its files: HDR not kept, too small to print, a print file to re-export, no profile, or a print
+ * file alone. None holds a Sync back but the last, which Sync never sends.
  */
-const RangeLine = ({ picture }: { readonly picture: Picture }) => {
-  const range = rangeOf(picture);
-  if (!range) return null;
-  const words = (RANGES.find((r) => r.value === range) as (typeof RANGES)[number]).name;
+const FileLines = ({ picture }: { readonly picture: Picture }) => {
+  const lines = colorLines(picture);
+  const notes = notesOf(picture);
+  if (!lines.length && !notes.length) return null;
   return (
     <>
-      <p className="muted range-line">Dynamic range: {words}</p>
-      {range === "lost" && <p className="callout range-lost">{NOT_KEPT}</p>}
+      {lines.map((line) => (
+        <p key={line} className="muted range-line">
+          Color: {line}
+        </p>
+      ))}
+      {notes.map((note) => (
+        <p key={note} className="callout range-lost">
+          {note}
+        </p>
+      ))}
     </>
   );
 };
@@ -624,7 +633,7 @@ export const SelectionPanel = (props: {
   return (
     <aside className="selection-panel" aria-label="Selected">
       <Head seen={seen} />
-      {one && <RangeLine picture={one.picture} />}
+      {one && <FileLines picture={one.picture} />}
       {(rows.length > 0 || since > 0) && (
         <Section id="panel.needs" title="Needs attention" summary={rows.length + since}>
           <AttentionRows rows={rows} of={seen.length} onFix={props.onFix} />

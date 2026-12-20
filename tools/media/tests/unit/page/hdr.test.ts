@@ -7,8 +7,8 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../src/page/api.ts";
-import { countsOf, RANGE_FACET } from "../../../src/page/filters/facets.ts";
-import { NOT_KEPT, rangeOf } from "../../../src/page/filters/range.ts";
+import { countsOf, FILE_FACET } from "../../../src/page/filters/facets.ts";
+import { colorLines, NOT_KEPT, NOTES, notesOf, rangeOf } from "../../../src/page/filters/range.ts";
 import { facesOf } from "../../../src/page/views/single/index.tsx";
 import { NO_FILTER } from "../../../src/page/store/store.ts";
 import { ANT, cloudPicture, TRIP_MEDIA } from "../../helpers/page.ts";
@@ -16,11 +16,27 @@ import { open, tile, useWindow, win } from "../../helpers/window.ts";
 
 useWindow();
 
-/** The trip's pictures, the first exported with HDR and the third an HDR file that loses it. */
+/**
+ * The trip's pictures: the first exported with HDR in Display P3, with a 16-bit Adobe RGB print
+ * file, and big enough to print; the third an HDR file that loses it, with no profile.
+ */
 const ranged = (): Picture[] =>
   TRIP_MEDIA.pictures.map((p, i) => {
-    const range = i === 0 ? "hdr" : i === 2 ? "lost" : undefined;
-    return range && p.stack ? { ...p, stack: { ...p.stack, range } } : p;
+    if (!p.stack) return p;
+    if (i === 0)
+      return {
+        ...p,
+        stack: {
+          ...p.stack,
+          range: "hdr",
+          width: 6000,
+          height: 4000,
+          color: { profile: "Display P3", bits: 8 },
+          print: { file: "/pics/trip/a.tif", profile: "Adobe RGB (1998)", bits: 16 },
+        },
+      };
+    if (i === 2) return { ...p, stack: { ...p.stack, range: "lost", color: { bits: 8 } } };
+    return p;
   });
 
 /** The picture the full-window preview shows. */
@@ -56,12 +72,13 @@ describe("a photo's dynamic range", { tags: ["sanity"] }, () => {
     ).toBeUndefined();
   });
 
-  test("the filter counts HDR, SDR and HDR not kept, and finds each", () => {
+  test("the File filter counts HDR, SDR, a print file and HDR not kept, and finds each", () => {
     const all = ranged();
-    const counts = countsOf(all, NO_FILTER, { album: ANT }, [RANGE_FACET])["range"] ?? {};
-    expect(RANGE_FACET.values.map((v) => [v.name, counts[v.value]])).toEqual([
+    const counts = countsOf(all, NO_FILTER, { album: ANT }, [FILE_FACET])["file"] ?? {};
+    expect(FILE_FACET.values.map((v) => [v.name, counts[v.value]])).toEqual([
       ["HDR", 1],
       ["SDR", all.filter((p) => rangeOf(p) === "sdr").length],
+      ["Has print file", 1],
       ["HDR not kept", 1],
     ]);
   });
@@ -76,17 +93,21 @@ describe("a photo's dynamic range", { tags: ["sanity"] }, () => {
 });
 
 describe("HDR in the window", { tags: ["sanity"] }, () => {
-  test("the HDR tile has a mark; the right column says its range, and how to keep a lost one", async () => {
+  test("the tiles mark HDR and a print file; the right column says the color and its notes", async () => {
     const store = await openRanged();
     expect(tile("a.jpg").querySelector(".tile-hdr")?.textContent).toBe("HDR");
+    expect(tile("a.jpg").querySelector(".tile-print")?.textContent).toBe("Print");
     expect(tile("b.jpg").querySelector(".tile-hdr")).toBeNull();
+    expect(tile("b.jpg").querySelector(".tile-print")).toBeNull();
     act(() => store.pick((ranged()[0] as Picture).id));
     const panel = screen.getByRole("complementary", { name: "Selected" });
-    expect(within(panel).getByText("Dynamic range: HDR")).toBeTruthy();
+    expect(within(panel).getByText("Color: Display P3 · 8-bit · HDR")).toBeTruthy();
+    expect(within(panel).getByText("Color: Adobe RGB (1998) · 16-bit TIFF (print)")).toBeTruthy();
     expect(within(panel).queryByText(NOT_KEPT)).toBeNull();
     act(() => store.pick((ranged()[2] as Picture).id));
-    expect(within(panel).getByText("Dynamic range: HDR not kept")).toBeTruthy();
+    expect(within(panel).getByText("Color: sRGB · 8-bit · HDR not kept")).toBeTruthy();
     expect(within(panel).getByText(NOT_KEPT)).toBeTruthy();
+    expect(within(panel).getByText(NOTES.noProfile)).toBeTruthy();
   });
 
   test("the full-window preview shows HDR, switches to SDR, and falls back to SDR", async () => {
@@ -106,5 +127,37 @@ describe("HDR in the window", { tags: ["sanity"] }, () => {
     // The RAW's tab has no switch.
     fireEvent.click(screen.getByRole("tab", { name: "RAW .CR3" }));
     expect(screen.queryByRole("group", { name: "Dynamic range" })).toBeNull();
+  });
+});
+
+describe("a photo's file notes", { tags: ["sanity"] }, () => {
+  test("too small to print, a print file to re-export, no profile, a print file alone", () => {
+    const base = ranged()[0] as Picture;
+    const stack = base.stack as NonNullable<Picture["stack"]>;
+    const { print: _print, ...bare } = stack;
+    const withStack = (more: Partial<NonNullable<Picture["stack"]>>): Picture => ({
+      ...base,
+      stack: { ...stack, ...more },
+    });
+    const without = (more: Partial<NonNullable<Picture["stack"]>>): Picture => ({
+      ...base,
+      stack: { ...bare, ...more },
+    });
+    expect(notesOf(base)).toEqual([]);
+    expect(notesOf(withStack({ width: 2048, height: 1365 }))).toEqual([NOTES.small]);
+    expect(
+      notesOf(withStack({ print: { file: "a.tif", profile: "Display P3", bits: 16 } })),
+    ).toEqual([NOTES.printColor]);
+    expect(
+      notesOf(withStack({ print: { file: "a.tif", profile: "ProPhoto RGB", bits: 8 } })),
+    ).toEqual([NOTES.printColor]);
+    expect(notesOf(withStack({ print: { file: "a.tif" } }))).toEqual([NOTES.printColor]);
+    const alone = without({ id: "/pics/trip/z.tif" });
+    expect(notesOf(alone)).toEqual([NOTES.printAlone]);
+    // A photo only on the site has no file to note, nor a color line.
+    const cloud = cloudPicture(5);
+    expect([notesOf(cloud), colorLines(cloud)]).toEqual([[], []]);
+    expect(colorLines(without({ color: { profile: "sP3C" } }))).toEqual(["Display P3 · HDR"]);
+    expect(colorLines(withStack({ print: { file: "a.tif" } }))[1]).toBe("sRGB · TIFF (print)");
   });
 });

@@ -40,7 +40,7 @@ import {
   syncOf,
   type Words,
 } from "./states.ts";
-import { RANGES, rangeOf } from "./range.ts";
+import { HAS_PRINT, hasPrint, RANGES, rangeOf } from "./range.ts";
 
 export type { FilterContext } from "./attention.ts";
 
@@ -205,13 +205,20 @@ export const TYPE_FACET: Facet = {
   test: (p, value) => typeOf(p) === value,
 };
 
-/** The dynamic range facet: HDR, SDR, or HDR not kept; a fact about the file, not a state. */
-export const RANGE_FACET: Facet = {
-  id: "range",
-  name: "Dynamic range",
+/**
+ * The file facet, facts about a photo's files rather than states: HDR or SDR, a print file beside
+ * it, or HDR not kept.
+ */
+export const FILE_FACET: Facet = {
+  id: "file",
+  name: "File",
   heading: ABOUT,
-  values: RANGES.map((r) => ({ value: r.value, name: r.name, help: r.help })),
-  test: (p, value) => rangeOf(p) === value,
+  values: [...RANGES.slice(0, 2), HAS_PRINT, ...RANGES.slice(2)].map((r) => ({
+    value: r.value,
+    name: r.name,
+    help: r.help,
+  })),
+  test: (p, value) => (value === HAS_PRINT.value ? hasPrint(p) : rangeOf(p) === value),
 };
 
 /** The rating facet: five stars down to one, and none. */
@@ -367,7 +374,7 @@ export const FACETS: readonly Facet[] = [
   REVIEW_FACET,
   PROBLEM_FACET,
   TYPE_FACET,
-  RANGE_FACET,
+  FILE_FACET,
   RATING_FACET,
   CAMERA_FACET,
   FOLDER_FACET,

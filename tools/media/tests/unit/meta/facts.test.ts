@@ -11,6 +11,7 @@ import {
   list,
   noFacts,
   opt,
+  bitsOf,
   rangeOf,
   readRow,
   same,
@@ -197,5 +198,17 @@ describe("a picture's dynamic range", { tags: ["sanity"] }, () => {
     expect(readRow({ SourceFile: "/p/a.jpg", ...row }).info.range).toBe("hdr");
     expect(readRow({ SourceFile: "/p/a.jpg", "File:FileType": "JPEG" }).info.range).toBeUndefined();
     expect(readRow({ SourceFile: "/p/a.mov", ...row }).info.range).toBeUndefined();
+  });
+});
+
+describe("a picture's bits", { tags: ["sanity"] }, () => {
+  test("a TIFF's from its first channel, a JPEG's from the file, none when unsaid", () => {
+    expect(bitsOf({ "IFD0:BitsPerSample": "16 16 16", "File:BitsPerSample": 8 })).toBe(16);
+    expect(bitsOf({ "File:BitsPerSample": 8 })).toBe(8);
+    expect(bitsOf({})).toBeUndefined();
+    expect(readRow({ SourceFile: "/p/a.tif", "IFD0:BitsPerSample": "16 16 16" }).info.bits).toBe(
+      16,
+    );
+    expect(readRow({ SourceFile: "/p/a.mov", "File:BitsPerSample": 8 }).info.bits).toBeUndefined();
   });
 });

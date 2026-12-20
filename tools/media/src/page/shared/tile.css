@@ -52,7 +52,8 @@
 }
 
 /* An HDR photo's mark, at the end of its name line: small, and quiet beside the name. */
-.tile-hdr {
+.tile-hdr,
+.tile-print {
   flex: none;
   order: 1;
   padding: 1px 4px;

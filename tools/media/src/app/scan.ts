@@ -15,14 +15,25 @@ import { basename, dirname, relative, sep } from "node:path";
 import { recordName, toolkitId } from "../catalog/gear.ts";
 import { readableRecords } from "../catalog/records.ts";
 import { readFiles } from "../meta/engine.ts";
-import { type DynamicRange, type Fact, type Facts, has, noFacts, same } from "../meta/facts.ts";
+import {
+  type DynamicRange,
+  type Fact,
+  type Facts,
+  type FileInfo,
+  has,
+  noFacts,
+  same,
+} from "../meta/facts.ts";
 import {
   exportOf,
   gather,
+  isTiff,
   kindOf,
   type Kind,
   NEEDS_EXPORT,
+  printOf,
   RAW_NEEDS_EXPORT,
+  TIFF_NEEDS_EXPORT,
 } from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import { merged } from "../meta/engine.ts";
@@ -77,6 +88,22 @@ export interface Stack {
   readonly faces?: readonly string[];
   /** Its leader's dynamic range, when it is HDR: kept on the site, or lost. */
   readonly range?: DynamicRange;
+  /** Its leader's color, for a picture. */
+  readonly color?: Color;
+  /** Its print file: a TIFF of the same name beside its export. */
+  readonly print?: PrintFile;
+}
+
+/** A picture's color profile and bits a channel, as its file has them. */
+export interface Color {
+  /** Its profile's name; none for a file with no profile, which counts as sRGB. */
+  readonly profile?: string;
+  readonly bits?: number;
+}
+
+/** A picture's print file, and its color. */
+export interface PrintFile extends Color {
+  readonly file: string;
 }
 
 /** A camera or lens, with where Toolkit shows it. */
@@ -221,7 +248,22 @@ const stackOf = (
     ...(gear.length ? { gear } : {}),
     ...(faces.length ? { faces } : {}),
     ...(lead.info.range ? { range: lead.info.range } : {}),
+    ...(lead.info.kind === "image" ? { color: colorFacts(lead.info) } : {}),
+    ...(printFile(unit) ? { print: printFile(unit) as PrintFile } : {}),
   };
+};
+
+/** A picture's color, as exiftool read it. */
+const colorFacts = (info: FileInfo): Color => ({
+  ...(info.profile ? { profile: info.profile } : {}),
+  ...(info.bits ? { bits: info.bits } : {}),
+});
+
+/** A stack's print file: a TIFF that came with its export, with its color. */
+const printFile = (unit: Unit): PrintFile | undefined => {
+  const file = printOf(unit.members.map((m) => m.info.file));
+  const info = unit.members.find((m) => m.info.file === file)?.info;
+  return file && info ? { file, ...colorFacts(info) } : undefined;
 };
 
 /**
@@ -239,8 +281,8 @@ export const sourceStack = (name: string, file: string, routes: readonly Route[]
 });
 
 /**
- * A stack's standings: as sync works them out from what it sends, but a RAW with no export, which
- * sync never reads to send, is blocked everywhere its folder goes, for the export it needs.
+ * A stack's standings: as sync works them out from what it sends, but a RAW or a print file with
+ * no export, which sync never sends, is blocked everywhere its folder goes, for the export it needs.
  */
 const standingOf = (
   unit: Unit,
@@ -248,11 +290,13 @@ const standingOf = (
   routes: (dir: string) => readonly Route[],
 ): readonly Standing[] => {
   const lead = unit.members[0]?.info.file;
-  if (standings.length || lead === undefined || aloneOf(unit) !== RAW_ALONE) return standings;
+  const alone = aloneOf(unit);
+  if (standings.length || lead === undefined || (alone !== RAW_ALONE && alone !== TIFF_ALONE))
+    return standings;
   return routes(dirname(lead)).map((r) => ({
     to: r.item,
     status: "blocked",
-    why: [RAW_NEEDS_EXPORT],
+    why: [alone === RAW_ALONE ? RAW_NEEDS_EXPORT : TIFF_NEEDS_EXPORT],
   }));
 };
 
@@ -280,6 +324,9 @@ const withSources = (
 export const isIn = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(folder + sep);
 
+/** What a print file (a TIFF) with no export of the same name lacks. */
+export const TIFF_ALONE = "a print file with no export";
+
 /** What a RAW with no export lacks. */
 export const RAW_ALONE = "a RAW with no export";
 
@@ -289,6 +336,7 @@ export const RAW_ALONE = "a RAW with no export";
  */
 export const aloneOf = (unit: Unit): string | undefined => {
   const kinds = new Set(unit.members.map((m) => m.info.kind));
+  if (isTiff(unit.members[0]?.info.file ?? "")) return TIFF_ALONE;
   if (kinds.has("raw") && !kinds.has("image") && !kinds.has("video")) return RAW_ALONE;
   const lead = unit.members[0]?.info;
   if (lead?.kind === "image" && !kinds.has("raw") && /lightroom/i.test(lead.software ?? ""))

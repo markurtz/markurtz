@@ -124,6 +124,8 @@ export interface FileInfo {
    * a PQ or HLG curve), which goes up as SDR. None for an SDR picture.
    */
   readonly range?: DynamicRange;
+  /** How many bits a picture's channel has: 8, or 16 for a 16-bit TIFF. */
+  readonly bits?: number;
   /** The capture time in UTC, for a video that keeps only that. */
   readonly utc?: string;
   /** Apple's id tying a Live Photo's still to its video. */
@@ -133,6 +135,7 @@ export interface FileInfo {
   readonly width?: number;
   readonly height?: number;
   readonly colorSpace?: number;
+  /** A picture's color profile, by its own name; none for a picture with no profile. */
   readonly profile?: string;
   readonly author?: string;
   /** The software it was last edited with, as the file names it. */
@@ -227,6 +230,9 @@ export const READ_TAGS = [
   "-XMP-hdrgm:Version",
   "-XMP-HDRGainMap:HDRGainMapVersion",
   "-QuickTime:TransferCharacteristics",
+  // A picture's bits a channel.
+  "-File:BitsPerSample",
+  "-IFD0:BitsPerSample",
 ];
 
 /** An HDR picture's dynamic range: kept on the site, or lost in its copies (see {@link FileInfo}). */
@@ -247,6 +253,14 @@ export const rangeOf = (row: Row, type: string | undefined): DynamicRange | unde
   if (type === "JPEG")
     return (iso || adobe) && Number(row["MPF0:NumberOfImages"]) >= 2 ? "hdr" : undefined;
   return map || curve ? "lost" : undefined;
+};
+
+/** A picture's bits a channel: its first channel's, as a TIFF lists one per channel. */
+export const bitsOf = (row: Row): number | undefined => {
+  const n = Number(
+    String(row["IFD0:BitsPerSample"] ?? row["File:BitsPerSample"] ?? "").split(" ")[0],
+  );
+  return n > 0 ? n : undefined;
 };
 
 /** A text value, or nothing when it is empty. */
@@ -428,6 +442,7 @@ export const readRow = (row: Row): Read => {
       "range",
       kindOf(file) === "image" ? rangeOf(row, text(row["File:FileType"])) : undefined,
     ),
+    ...opt("bits", kindOf(file) === "image" ? bitsOf(row) : undefined),
   };
   return { info, facts, sources };
 };

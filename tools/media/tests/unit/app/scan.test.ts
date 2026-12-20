@@ -12,6 +12,7 @@ import {
   scanFolder,
   type Scanner,
   SOURCE_OF_EXPORT,
+  TIFF_ALONE,
 } from "../../../src/app/scan.ts";
 import { galleryReader, groupOf, mostUrgent, type Standing } from "../../../src/app/status.ts";
 import { readRecord, writeRecord } from "../../../src/catalog/records.ts";
@@ -19,10 +20,12 @@ import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import type { Route, Routes } from "../../../src/sync/settings.ts";
 import {
+  ADOBE_RGB,
   CAMERA,
   fakePdftoppm,
   pdf,
   photo,
+  profiled,
   raw,
   scratch,
   sidecar,
@@ -215,6 +218,27 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(statuses(await scanFolder(scanner(), root, [root], {}, routes))["a.jpg"]).toEqual([
       "draft",
+    ]);
+  });
+
+  test("a print file goes with its export, with its color; one alone is blocked", async () => {
+    const d = join(scratch(), "2024-12 Antarctica");
+    mkdirSync(d);
+    const a = await profiled(d, "a.jpg", ADOBE_RGB);
+    const print = await profiled(d, "a.tif", ADOBE_RGB);
+    const lone = await profiled(d, "z.tif", ADOBE_RGB);
+    const view = await scanFolder(scanner(), d, [d], {}, toAnt);
+    const stack = view.stacks.find((s) => s.id === a);
+    expect(stack?.files.map((f) => f.name)).toEqual(["a.jpg", "a.tif"]);
+    expect(stack?.why).toEqual(["print file of the same name"]);
+    expect([stack?.color, stack?.print]).toEqual([
+      { profile: "Adobe RGB (1998)", bits: 8 },
+      { file: print, profile: "Adobe RGB (1998)", bits: 16 },
+    ]);
+    const alone = view.stacks.find((s) => s.id === lone);
+    expect(alone?.alone).toBe(TIFF_ALONE);
+    expect(alone?.standings).toEqual([
+      { to: ANT, status: "blocked", why: ["needs a JPEG export for the site"] },
     ]);
   });
 

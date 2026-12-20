@@ -4,7 +4,7 @@
 import { type MouseEvent, useState } from "react";
 import { cloudThumbUrl, type Picture, thumbUrl } from "../api.ts";
 import { typeOf } from "../filters/attention.ts";
-import { rangeOf } from "../filters/range.ts";
+import { DOWNLOAD_NAMES, hasPrint, rangeOf } from "../filters/range.ts";
 import { SELECTION_WORDS } from "../filters/states.ts";
 import { type Marks, marksWords } from "../select/marks.ts";
 import type { PickHow } from "../store/store.ts";
@@ -69,7 +69,7 @@ export const Thumb = (props: {
  * Excluded after it, with the picture dimmed; top right, a spark for a suggestion waiting, a blue dot for unsaved edits and an amber
  * count of what it is missing or has wrong. Hovering lists them in words. Picked, it has an outline
  * and a check mark. A film says so, and an HDR photo has a small HDR mark at the end of its name
- * line, bottom right. Click picks; double click opens it.
+ * line, bottom right, and a photo with a print file a Print mark beside it. Click picks; double click opens it.
  */
 export const Tile = (props: {
   readonly picture: Picture;
@@ -117,6 +117,7 @@ export const Tile = (props: {
           <span className="truncate">{leaf}</span>
           {film && <span className="tile-film">Film</span>}
           {rangeOf(p) === "hdr" && <span className="tile-hdr">HDR</span>}
+          {hasPrint(p) && <span className="tile-print">{DOWNLOAD_NAMES.print}</span>}
           {marks?.selection && marks.selection !== "included" && (
             <span className="tile-selection" aria-hidden="true">
               {SELECTION_WORDS[marks.selection].name}
