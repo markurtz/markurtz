@@ -497,7 +497,7 @@ export const Maintenance = ({ album }: { readonly album: Album }) => {
                   ) : (
                     <p>Its site data has every preview, map pin and license.</p>
                   ),
-                  ...(lines.length ? { label: "Repair", done: "Site data repaired" } : {}),
+                  ...(lines.length ? { label: "Repair", done: "Site data fixed" } : {}),
                 };
               })
             }

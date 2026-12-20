@@ -6,7 +6,13 @@
 // picture, its options, and the run of exactly what the preview showed.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test } from "vitest";
-import { breakdownOf, buttonText, heldText, nextSync } from "../../../../src/page/sync/index.tsx";
+import {
+  breakdownOf,
+  buttonText,
+  heldText,
+  nextSync,
+  outcomeWords,
+} from "../../../../src/page/sync/index.tsx";
 import type { Status } from "../../../../src/page/api.ts";
 import { ALBUMS, ANT, BENCH, picture, stack, TRIP_ALBUM } from "../../../helpers/page.ts";
 import { albumColumnRoutes, ran, SYNC } from "../../../helpers/albums.ts";
@@ -193,6 +199,14 @@ describe("the Sync button", { tags: ["smoke"] }, () => {
     expect(heldText(one)).toBe("");
     expect(heldText({ ...one, blocked: 1 })).toBe("1 blocked");
     expect(buttonText(nextSync([], ANT))).toBe("Up to date");
+  });
+});
+
+describe("an outcome's words", { tags: ["smoke"] }, () => {
+  test("copies sent again, for new pixels or new words, are Edited; never Repaired", () => {
+    expect(
+      ["new", "re-edited", "repaired", "renamed", "details changed", "leaving"].map(outcomeWords),
+    ).toEqual(["New", "Edited", "Edited", "Renamed", "Details changed", "Leaving"]);
   });
 });
 

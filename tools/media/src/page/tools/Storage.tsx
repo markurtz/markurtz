@@ -131,7 +131,7 @@ export const Storage = () => {
               ),
               ...(lines.length ? { label: `Repair ${many(lines.length, "item")}` } : {}),
               run: () => runKept(kept.id),
-              done: "Site data repaired",
+              done: "Site data fixed",
             };
           });
         }}

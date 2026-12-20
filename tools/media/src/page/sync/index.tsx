@@ -107,6 +107,13 @@ export const heldText = (n: NextSync): string => {
   return `${n.blocked} blocked${why ? `: ${why}` : ""}`;
 };
 
+/**
+ * What a line's outcome is called, in the words of a picture's state: copies sent again for new
+ * pixels or new words are both Edited.
+ */
+export const outcomeWords = (outcome: string): string =>
+  outcome === "re-edited" || outcome === "repaired" ? "Edited" : label(outcome);
+
 /** A line's own key, the same in every preview. */
 const keyOf = (l: SyncLine): string => l.entry ?? l.file ?? l.name;
 
@@ -178,7 +185,7 @@ const SyncList = (props: {
             {l.held && <small className="sync-held"> Blocked: {l.held.join(", ")}</small>}
             {l.edits && <small> {l.edits.join("; ")}</small>}
           </span>
-          <span className={`badge ${l.outcome}`}>{label(l.outcome)}</span>
+          <span className={`badge ${l.outcome}`}>{outcomeWords(l.outcome)}</span>
         </label>
       </li>
     );
