@@ -62,6 +62,17 @@ describe("PageBlock", { tags: ["sanity"] }, () => {
   test("places from the page, a section and the photos nearby; none shows nothing", async () => {
     const page = await block({ id: "p", type: "place", places: "page", look: "route-line" });
     expect(page.textContent?.trim()).toBe("Ushuaia → Port Lockroy");
+    // A photo with no place, and a country with no town, are named by what they have.
+    const loose = await block(
+      { id: "p", type: "place", places: "nearby", look: "line" },
+      {
+        near: [
+          { id: 9, kind: "photo", key: "x", w: 1, h: 1 },
+          { id: 8, kind: "photo", key: "x", w: 1, h: 1, place: { country: "Chile" } },
+        ],
+      },
+    );
+    expect(loose.textContent?.trim()).toBe("Chile");
     const sec = await block(
       {
         id: "p",

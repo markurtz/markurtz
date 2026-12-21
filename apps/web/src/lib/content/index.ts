@@ -114,6 +114,9 @@ const LAYOUTS = new Map<string, PageLayout>(
 export const pageLayout = (path: string): PageLayout =>
   LAYOUTS.get(path) ?? { flow: "time", sections: [], blocks: [] };
 
+/** Every album's, project's and hosted post's layout, by page path. */
+export const pageLayouts = (): ReadonlyMap<string, PageLayout> => LAYOUTS;
+
 /** The labels filters narrow by (src/content/labels.yaml). */
 export const labels = (await document("labels")) as Labels;
 
