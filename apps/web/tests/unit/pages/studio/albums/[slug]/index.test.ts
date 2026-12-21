@@ -55,16 +55,9 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     expect(await timeline(route)).toEqual({ links: ["01/"], film: true });
   });
 
-  test("an album lists every photo on its timeline, the cover first, with a film or without", async () => {
-    const photos = ["studio/albums/antarctica/01", "site/avatar", "lab/projects/coffee-table/01"];
-    expect(await timeline(await antarctica({ photos, film: undefined }))).toEqual({
-      links: ["01/", "2/", "3/"],
-      film: false,
-    });
-    const filmed = await timeline(
-      await antarctica({ photos, film: { key: "studio/albums/antarctica/02" } as Work["film"] }),
-    );
-    expect(filmed.links).toEqual(["01/", "2/", "3/"]);
+  test("an album's timeline is its record: a film its top doesn't play joins the grid, with no page of its own", async () => {
+    const shown = await timeline(await antarctica({ film: undefined }));
+    expect(shown).toEqual({ links: ["01/", ""], film: false });
   });
 
   test.each([
@@ -131,9 +124,8 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     );
     const none = await renderRoute(FILE, { slug: "jetblue-25-for-25" });
     expect(none.doc.querySelector('.dv-chips a[href*="studio/places/"]')).toBeNull();
-    expect(
-      [...none.doc.querySelectorAll(".dv-tabbar a")].map((a) => a.getAttribute("href")),
-    ).toEqual(["#timeline"]);
+    // Its timeline is its only part: no tab bar.
+    expect(none.doc.querySelector(".dv-tabbar")).toBeNull();
     expect(none.doc.querySelector("#map")).toBeNull();
   });
 

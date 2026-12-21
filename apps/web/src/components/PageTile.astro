@@ -1,0 +1,77 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One photo or film in a page's grid, as wide as its width says and as tall as its shape. A photo
+// opens the viewer, which shows the file in data-full (on an HDR screen, its HDR copy); a film plays
+// there. Without JavaScript it links to its own page, where it has one, else to its file.
+import Icon from "@markurtz/icons/Icon.astro";
+import Img from "./Img.astro";
+import LinkBtn from "./LinkBtn.astro";
+import type { Width } from "@markurtz/page-format/schema";
+import { gridSizes, ratioClass } from "../lib/gallery";
+import { hdrSrc, unmark } from "../lib/html";
+import type { PageItem } from "../lib/page-items";
+import type { ItemLink } from "../lib/studio";
+
+interface Props {
+  item: PageItem;
+  /** Its width in the grid, as compose() gives it. */
+  width: Width;
+  /** The viewer set's name. */
+  caption: string;
+  alt: string;
+  /** Its own pages, and its name for screen readers on its Share button ("photo 3"). */
+  link?: (ItemLink & { readonly label: string }) | undefined;
+  /** Its key among the page's cells, for the toolbar. */
+  cell: string;
+}
+
+const { item, width, caption, alt, link, cell } = Astro.props;
+const { ctx } = Astro.locals;
+const ratio = item.w / item.h;
+const film = item.kind === "film" ? ctx.film(item.key) : null;
+const full = film ? (film.src ?? "") : ctx.src(item.key);
+---
+
+<li class={`${ratioClass(ratio)} pg-${width} ${ratio < 1 ? "pg-p" : "pg-l"}`} data-cell={cell}>
+  <a
+    href={link?.local ?? full}
+    data-full={film ? undefined : full}
+    data-full-hdr={film ? undefined : hdrSrc(item.key)}
+    data-film={film?.src ?? undefined}
+    data-film-big={film?.big ?? undefined}
+    data-lightbox
+    data-caption={unmark(caption)}
+    data-link={link?.page}
+  >
+    {film ? (
+      <img
+        src={film.poster}
+        width={item.w}
+        height={item.h}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+      />
+    ) : (
+      <Img key={item.key} alt={alt} sizes={gridSizes(ratio, width)} />
+    )}
+    {film && (
+      <span class="pg-play" aria-hidden="true">
+        <Icon name="play" />
+      </span>
+    )}
+  </a>
+  {link && (
+    <LinkBtn
+      copy={link.page}
+      embed={link.embed}
+      local={link.local}
+      label={link.label}
+      ratio={ratio}
+      title={alt}
+      film={Boolean(film)}
+    />
+  )}
+</li>

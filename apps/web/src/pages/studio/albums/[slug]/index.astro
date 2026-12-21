@@ -13,7 +13,8 @@ import DetailTop from "../../../../components/DetailTop.astro";
 import FilmTag from "../../../../components/FilmTag.astro";
 import Held from "../../../../components/Held.astro";
 import LinkBtn from "../../../../components/LinkBtn.astro";
-import PhotoTimeline from "../../../../components/PhotoTimeline.astro";
+import PageTimeline from "../../../../components/PageTimeline.astro";
+import PageToolbar from "../../../../components/PageToolbar.astro";
 import Section from "../../../../components/Section.astro";
 import ShareButton from "../../../../components/ShareButton.astro";
 import SmallCard from "../../../../components/SmallCard.astro";
@@ -26,11 +27,15 @@ import Base from "../../../../layouts/Base.astro";
 import { albumArt } from "../../../../lib/card-art";
 import { coverKey, fill, stLine } from "../../../../lib/cards";
 import { albumChips, albumShare } from "../../../../lib/details";
-import { content, type Work } from "../../../../lib/content";
+import { content, pageLayout, type Work } from "../../../../lib/content";
+import { md } from "../../../../lib/md";
+import { toolbarFacets, toolbarWords } from "../../../../lib/page-toolbar";
+import { pageItems } from "../../../../lib/page-items";
+import { slidesOf, topMode } from "../../../../lib/page-top";
 import { pageContext } from "../../../../lib/html";
 import { fit } from "../../../../lib/map";
 import { placeHref, placesOf, type Country } from "../../../../lib/places";
-import { comingSoon, itemLinks, photoAlt, storyDays, workPath } from "../../../../lib/studio";
+import { comingSoon, itemLinks, photoAlt, workPath } from "../../../../lib/studio";
 
 export const getStaticPaths = (() =>
   content.studio.map((s) => ({ params: { slug: s.slug }, props: { s } }))) satisfies GetStaticPaths;
@@ -44,6 +49,17 @@ const links = itemLinks(ctx, s);
 const first = coverKey(s);
 const film = s.film ? ctx.film(s.film.key) : null;
 const filmLink = links("film");
+// The album's page document: its intro, sections and blocks.
+const path = `studio/albums/${s.slug}`;
+const layout = pageLayout(path);
+const intro = await md(s.story);
+/** A photo's place in the album, cover first, by its file number: its page and its words. */
+const position = (n: number): number =>
+  s.photos.indexOf(`${path}/${String(n).padStart(2, "0")}`) + 1;
+// Its top: a film plays at the top unless the page document opens another way.
+const filmTop = film && (layout.top?.layout ?? "film") === "film" ? film : null;
+const filmNumber = filmTop && s.film ? Number(s.film.key.slice(path.length + 1)) : undefined;
+const mode = topMode(layout.top?.layout, "behind");
 // The album's map, when it has a place on it: a pin for each place, and the list of them under
 // their countries.
 const places = placesOf(s);
@@ -63,6 +79,17 @@ const countries: Country[] = [...new Set(places.map((h) => h.country))].map((c) 
   places: c.places.filter((p) => p.albums.includes(s)),
   albums: [s],
 }));
+// The toolbar: search, the Filter menu from the album's photos, and Sort.
+const facets = toolbarFacets(pageItems(path, content.records.get(path)));
+// Each pin's photos, by the pin's label, so filters can hide a place with nothing left.
+const fileOf = (key: string): number => Number(key.slice(key.lastIndexOf("/") + 1));
+const pinPhotos = Object.fromEntries(
+  places.map(({ country, place }) => [
+    country.split ? `${place.name}, ${country.name}` : country.name,
+    (place.photos[s.slug] ?? []).map(fileOf),
+  ]),
+);
+const timeline = !s.yt && !comingSoon(s);
 const tabs = [
   { id: "timeline", label: t("map.timeline"), icon: "timeline" as const, count: s.photos.length },
   ...(places.length > 0 ? [{ id: "map", label: t("map.map"), icon: "pin" as const }] : []),
@@ -75,11 +102,11 @@ const more3 = content.studio
 
 <Base>
   <article class="trip">
-    {film ? (
+    {filmTop ? (
       <header class="cin">
         <div class="cin-in">
           <div class="cin-box">
-            <FilmTag film={film} label={fill("studio.film", { title: s.title })} />
+            <FilmTag film={filmTop} label={fill("studio.film", { title: s.title })} />
             <LinkBtn
               copy={filmLink.page}
               embed={filmLink.embed}
@@ -103,14 +130,15 @@ const more3 = content.studio
       <DetailTop
         up={[t("nav.studio"), "studio/"]}
         title={s.title}
-        mode="behind"
+        mode={mode}
         cover={comingSoon(s) ? { art: albumArt(s.slug) } : { img: first }}
+        slides={comingSoon(s) ? [] : slidesOf(path, layout.top?.covers, first)}
         chips={albumChips(ctx, s)}
         chipsLabel={t("studio.factsLabel")}
         share={albumShare(s)}
       />
     )}
-    {film && (
+    {filmTop && (
       <div class="frame dv-body">
         <DetailChips chips={albumChips(ctx, s)} label={t("studio.factsLabel")} />
         <div class="dv-acts">
@@ -123,31 +151,37 @@ const more3 = content.studio
         <p class="lede">
           <Held text={s.moment} />
         </p>
-        <p class="story">
-          <Held text={s.story} />
-        </p>
+        {intro && <div class="story" set:html={intro} />}
       </div>
     </div>
     <DetailTabs tabs={tabs} label={t("studio.tabs")} />
-    <div class="frame dv-panels">
+    <div class="frame dv-panels" data-page-panels>
+      {timeline && <PageToolbar id="album-q" facets={facets} words={toolbarWords()} />}
       <section class="dv-panel" id="timeline" aria-label={t("map.timeline")}>
         {s.yt ? (
           <div class="detail-video">
             <VideoButton id={s.yt} title={s.title} sizes="(min-width: 1000px) 1100px, 100vw" />
           </div>
         ) : comingSoon(s) ? null : (
-          <PhotoTimeline
+          <PageTimeline
+            path={path}
+            layout={layout}
             caption={s.title}
-            moments={storyDays(s.photos, 0)}
-            film={s.film ?? null}
-            alt={(n) => photoAlt(s, n + 1)}
-            links={links}
-            grid
+            leave={filmNumber === undefined ? [] : [filmNumber]}
+            film={filmTop ? (s.film ?? null) : null}
+            filmLink={filmTop ? filmLink.page : undefined}
+            alt={(n) => photoAlt(s, position(n))}
+            toolbar={{ places: pinPhotos }}
+            links={(n) =>
+              position(n) > 0
+                ? { ...links(position(n)), label: fill("studio.photoN", { n: position(n) }) }
+                : undefined
+            }
           />
         )}
       </section>
       {places.length > 0 && (
-        <section class="dv-panel" id="map" aria-label={t("map.map")}>
+        <section class="dv-panel" id="map" data-panel="map" aria-label={t("map.map")}>
           <StudioMap
             view={fit(pins.map((p) => p.pin))}
             pins={pins}
@@ -155,7 +189,7 @@ const more3 = content.studio
             list="album-places-h"
             label={s.title}
           />
-          <PlaceList id="album-places-h" title={t("map.every")} countries={countries} />
+          <PlaceList id="album-places-h" title={t("map.every")} countries={countries} labelled />
         </section>
       )}
     </div>
@@ -180,5 +214,7 @@ const more3 = content.studio
 
 <script>
   import { initMaps } from "../../../../scripts/map";
+  import { initPageTimelines } from "../../../../scripts/page-timeline";
   initMaps();
+  initPageTimelines();
 </script>

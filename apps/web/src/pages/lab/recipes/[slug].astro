@@ -14,7 +14,9 @@ import CookItem from "../../../components/CookItem.astro";
 import CookScale from "../../../components/CookScale.astro";
 import CookStepWords from "../../../components/CookStepWords.astro";
 import Icon from "@markurtz/icons/Icon.astro";
+import DetailTabs from "../../../components/DetailTabs.astro";
 import DetailTop from "../../../components/DetailTop.astro";
+import PageTimeline from "../../../components/PageTimeline.astro";
 import Section from "../../../components/Section.astro";
 import SmallCard from "../../../components/SmallCard.astro";
 import ToolkitCard from "../../../components/ToolkitCard.astro";
@@ -33,6 +35,8 @@ import { hasRecipePhoto } from "../../../lib/items";
 import { absolute } from "../../../lib/config";
 import { pageCredit, recipeChips } from "../../../lib/details";
 import { pageContext } from "../../../lib/html";
+import { md } from "../../../lib/md";
+import { hasMore, slidesOf, topMode } from "../../../lib/page-top";
 import { searchWords } from "../../../lib/search";
 import { recipeLd } from "../../../lib/recipe-ld";
 import { cookRecipe } from "../../../lib/cook-data";
@@ -57,6 +61,14 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
 /** Where an ingredient links: the recipe it is, if it is one. */
 const recipeHref = (i: RecipeIngredient): string | undefined =>
   i.recipe ? ctx.href(`lab/recipes/${i.recipe}/`) : undefined;
+const path = `lab/recipes/${r.slug}`;
+const intro = r.layout?.intro ? md(r.layout.intro) : undefined;
+// Photos beyond its cover get their own tab, laid out like an album's timeline.
+const photos = hasMore(path, r.covers, photo);
+const Panel = photos ? "section" : Fragment;
+const panel = photos
+  ? { class: "dv-panel", id: "recipe", "aria-label": t("recipe.tabRecipe") }
+  : {};
 ---
 
 <Base>
@@ -69,8 +81,9 @@ const recipeHref = (i: RecipeIngredient): string | undefined =>
     <DetailTop
       up={[t("nav.recipes"), "lab/recipes/"]}
       title={r.title}
-      mode="behind"
+      mode={topMode(r.layout?.top?.layout, "behind")}
       cover={{ img: photo, alt: r.title, art: "recipes" }}
+      slides={slidesOf(`lab/recipes/${r.slug}`, r.covers, photo)}
       chips={chips}
       chipsLabel={t("recipe.factsLabel")}
       share={{ page, credit: pageCredit(r.title, page), label: r.title }}
@@ -88,127 +101,153 @@ const recipeHref = (i: RecipeIngredient): string | undefined =>
         <span class="vh" aria-live="polite" data-rc-live></span>
       </div>
     </DetailTop>
-    {r.video && (
-      <div class="frame">
-        <div class="detail-video">
-          <VideoButton
-            id={r.video}
-            title={r.title}
-            sizes="(min-width: 1000px) 1100px, 100vw"
-            priority
-          />
-        </div>
+    {intro && (
+      <div class="frame trip-intro">
+        <div class="story" set:html={intro} />
       </div>
     )}
-    <div class="frame rc-grid">
-      <section class="rc-ings" aria-labelledby="ing-h">
-        <h2 class="h3" id="ing-h">
-          {t("recipe.ingredients")}
-        </h2>
-        <div class="rc-adjust" data-rc-aids hidden>
-          <label class="seg rc-num rc-serves">
-            <span>{t("recipe.servingsBox")}</span>
-            <input
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              spellcheck="false"
-              size="3"
-              value={String(r.servings)}
-              data-rc-servings-in
+    {photos && (
+      <DetailTabs
+        tabs={[
+          { id: "recipe", label: t("recipe.tabRecipe"), icon: "wok" },
+          { id: "photos", label: t("recipe.tabPhotos"), icon: "image" },
+        ]}
+        label={t("recipe.tabs")}
+      />
+    )}
+    <Panel {...panel}>
+      {r.video && (
+        <div class="frame">
+          <div class="detail-video">
+            <VideoButton
+              id={r.video}
+              title={r.title}
+              sizes="(min-width: 1000px) 1100px, 100vw"
+              priority
             />
-          </label>
-          <div class="seg rc-units" role="group" aria-label={t("recipe.units")}>
-            <button type="button" data-rc-units="us" aria-pressed="true">
-              {t("recipe.us")}
-            </button>
-            <button type="button" data-rc-units="metric" aria-pressed="false">
-              {t("recipe.metric")}
+          </div>
+        </div>
+      )}
+      <div class="frame rc-grid">
+        <section class="rc-ings" aria-labelledby="ing-h">
+          <h2 class="h3" id="ing-h">
+            {t("recipe.ingredients")}
+          </h2>
+          <div class="rc-adjust" data-rc-aids hidden>
+            <label class="seg rc-num rc-serves">
+              <span>{t("recipe.servingsBox")}</span>
+              <input
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                spellcheck="false"
+                size="3"
+                value={String(r.servings)}
+                data-rc-servings-in
+              />
+            </label>
+            <div class="seg rc-units" role="group" aria-label={t("recipe.units")}>
+              <button type="button" data-rc-units="us" aria-pressed="true">
+                {t("recipe.us")}
+              </button>
+              <button type="button" data-rc-units="metric" aria-pressed="false">
+                {t("recipe.metric")}
+              </button>
+            </div>
+            <CookScale />
+          </div>
+          <ul class="rc-list" role="list">
+            {r.ingredients.map((i, k) => (
+              <li data-rc-ing={k}>
+                <CookItem item={i} k={k} href={recipeHref(i)} />
+
+                {(cook.swaps[k] ?? []).length > 0 && (
+                  <select
+                    class="rc-swap"
+                    data-rc-swap={k}
+                    aria-label={fill("recipe.swapFor", { ingredient: i.name })}
+                    hidden
+                  >
+                    <option value="">{i.name}</option>
+                    {(cook.swaps[k] ?? []).map((sw, n) => (
+                      <option value={String(n)}>{sw.use}</option>
+                    ))}
+                  </select>
+                )}
+                <p class="rc-swap-note muted" data-rc-note={k} hidden></p>
+              </li>
+            ))}
+          </ul>
+          {r.tools.length > 0 && (
+            <>
+              <h3 class="rc-sub rc-tools-h">{t("recipe.tools")}</h3>
+              <p class="muted rc-tools">{r.tools.join(" · ")}</p>
+            </>
+          )}
+          <div class="rc-copy" data-rc-aids hidden>
+            <button class="btn btn--sm rc-quiet" type="button" data-rc-copy>
+              <Icon name="copy" />
+              {t("recipe.copyList")}
             </button>
           </div>
-          <CookScale />
-        </div>
-        <ul class="rc-list" role="list">
-          {r.ingredients.map((i, k) => (
-            <li data-rc-ing={k}>
-              <CookItem item={i} k={k} href={recipeHref(i)} />
-              {(cook.swaps[k] ?? []).length > 0 && (
-                <select
-                  class="rc-swap"
-                  data-rc-swap={k}
-                  aria-label={fill("recipe.swapFor", { ingredient: i.name })}
-                  hidden
-                >
-                  <option value="">{i.name}</option>
-                  {(cook.swaps[k] ?? []).map((sw, n) => (
-                    <option value={String(n)}>{sw.use}</option>
-                  ))}
-                </select>
-              )}
-              <p class="rc-swap-note muted" data-rc-note={k} hidden></p>
-            </li>
+        </section>
+        <section class="rc-steps" aria-labelledby="steps-h">
+          <h2 class="h3" id="steps-h">
+            {t("recipe.steps")}
+          </h2>
+          {r.sections.map((sec) => (
+            <>
+              {sec.name && <h3 class="rc-sub rc-part">{sec.name}</h3>}
+              <ol class="rc-ol" role="list">
+                {sec.steps.map((st) => (
+                  <li class="rc-step" data-rc-step={st.n} data-uses={st.uses.join(" ")}>
+                    <button
+                      class="rc-n"
+                      type="button"
+                      aria-pressed="false"
+                      aria-label={fill("recipe.stepDone", { n: st.n })}
+                    >
+                      {st.n}
+                    </button>
+                    <CookStepWords step={st} items={r.ingredients} itemHref={recipeHref} />
+                  </li>
+                ))}
+              </ol>
+            </>
           ))}
-        </ul>
-        {r.tools.length > 0 && (
-          <>
-            <h3 class="rc-sub rc-tools-h">{t("recipe.tools")}</h3>
-            <p class="muted rc-tools">{r.tools.join(" · ")}</p>
-          </>
-        )}
-        <div class="rc-copy" data-rc-aids hidden>
-          <button class="btn btn--sm rc-quiet" type="button" data-rc-copy>
-            <Icon name="copy" />
-            {t("recipe.copyList")}
-          </button>
-        </div>
-      </section>
-      <section class="rc-steps" aria-labelledby="steps-h">
-        <h2 class="h3" id="steps-h">
-          {t("recipe.steps")}
-        </h2>
-        {r.sections.map((sec) => (
-          <>
-            {sec.name && <h3 class="rc-sub rc-part">{sec.name}</h3>}
-            <ol class="rc-ol" role="list">
-              {sec.steps.map((st) => (
-                <li class="rc-step" data-rc-step={st.n} data-uses={st.uses.join(" ")}>
-                  <button
-                    class="rc-n"
-                    type="button"
-                    aria-pressed="false"
-                    aria-label={fill("recipe.stepDone", { n: st.n })}
-                  >
-                    {st.n}
-                  </button>
-                  <CookStepWords step={st} items={r.ingredients} itemHref={recipeHref} />
-                </li>
+          {r.notes.length > 0 && (
+            <>
+              <h2 class="h3 rc-notes-h">{t("recipe.notes")}</h2>
+              {r.notes.map((n) => (
+                <p class="rc-note">{n}</p>
               ))}
-            </ol>
-          </>
-        ))}
-        {r.notes.length > 0 && (
-          <>
-            <h2 class="h3 rc-notes-h">{t("recipe.notes")}</h2>
-            {r.notes.map((n) => (
-              <p class="rc-note">{n}</p>
-            ))}
-          </>
-        )}
-        {r.source && (
-          <p class="muted rc-source">
-            {r.source.url ? (
-              <a href={r.source.url} rel="noopener">
-                {fill("recipe.adapted", { source: r.source.label })}
-                <Ext />
-              </a>
-            ) : (
-              fill("recipe.adapted", { source: r.source.label })
-            )}
-          </p>
-        )}
-        <ToolkitCard path={`lab/recipes/${r.slug}/`} />
+            </>
+          )}
+          {r.source && (
+            <p class="muted rc-source">
+              {r.source.url ? (
+                <a href={r.source.url} rel="noopener">
+                  {fill("recipe.adapted", { source: r.source.label })}
+                  <Ext />
+                </a>
+              ) : (
+                fill("recipe.adapted", { source: r.source.label })
+              )}
+            </p>
+          )}
+          <ToolkitCard path={`lab/recipes/${r.slug}/`} />
+        </section>
+      </div>
+    </Panel>
+    {photos && (
+      <section class="dv-panel frame" id="photos" aria-label={t("recipe.tabPhotos")}>
+        <PageTimeline
+          path={path}
+          layout={{ flow: "time", sections: [], blocks: [], ...r.layout }}
+          caption={r.title}
+        />
       </section>
-    </div>
+    )}
     <script
       type="application/json"
       data-cook-recipe

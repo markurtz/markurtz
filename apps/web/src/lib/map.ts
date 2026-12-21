@@ -50,6 +50,12 @@ export type View = readonly [x: number, y: number, w: number, h: number];
 export const WORLD: View = [0, 0, WORLD_W, WORLD_H];
 
 /**
+ * The narrowest view a page's small place map (a place block) shows, in map units: about 150 km,
+ * so towns a few kilometres apart stay apart. Shared by albums and the client portal.
+ */
+export const BLOCK_SPAN = 4;
+
+/**
  * The view that fits a set of pins with room around them, at the map's shape.
  *
  * @param pins The pins to fit.

@@ -7,7 +7,8 @@ import { albumEntry, buildHostedEntry, filmRecord, projectEntry } from "../../he
 import { withRecords } from "../../helpers/content";
 import { withPlaces } from "../../helpers/places";
 import { content } from "../../../src/lib/content";
-import { publicPaths, routeMeta, routes } from "../../../src/lib/routes";
+import type { PageLayout } from "@markurtz/page-format/schema";
+import { checkLinks, linkIssues, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
 import { itemPath, studioItemsOf } from "../../../src/lib/studio";
 
 describe("routes", { tags: ["smoke"] }, () => {
@@ -82,5 +83,42 @@ describe("place pages", { tags: ["sanity"] }, () => {
     expect(() => routeMeta("studio/places/italy/naples/")).toThrow(/No route/);
     withPlaces();
     expect(routeMeta("studio/places/italy/naples/").title).toBe("Naples");
+  });
+});
+
+describe("links in pages' words", { tags: ["sanity"] }, () => {
+  const layout = (intro: string): [string, PageLayout] => [
+    "studio/albums/x",
+    {
+      flow: "time",
+      intro,
+      sections: [{ id: "s", text: "See [the map](/studio/map/#top)." }],
+      blocks: [
+        {
+          id: "b",
+          type: "text",
+          text: "[Home](https://markurtz.com/) and [Lab](/lab/nope/)",
+        },
+      ],
+    },
+  ];
+
+  test("a link to a page the site has passes, one to none is named with its page document", () => {
+    expect(
+      linkIssues([layout("[Studio](/studio/) and [elsewhere](https://example.com/x)")]),
+    ).toEqual([
+      'studio/albums/x/page.yaml: block "b": the link /lab/nope/ goes to no page of the site',
+    ]);
+    expect(linkIssues([layout("[gone](/studio/gone/)")], ["studio/"])).toEqual([
+      "studio/albums/x/page.yaml: intro: the link /studio/gone/ goes to no page of the site",
+      'studio/albums/x/page.yaml: section "s": the link /studio/map/#top goes to no page of the site',
+      'studio/albums/x/page.yaml: block "b": the link https://markurtz.com/ goes to no page of the site',
+      'studio/albums/x/page.yaml: block "b": the link /lab/nope/ goes to no page of the site',
+    ]);
+  });
+
+  test("a broken link stops the build; the site's own pages have none", () => {
+    expect(() => checkLinks([layout("")])).toThrow(/lab\/nope\/ goes to no page/);
+    expect(() => checkLinks([])).not.toThrow();
   });
 });

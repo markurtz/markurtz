@@ -71,4 +71,17 @@ describe("DetailTop", { tags: ["sanity"] }, () => {
     expect(body.querySelector(".dv-side")).toBeNull();
     expect(body.querySelector("img")).toBeNull();
   });
+
+  test("more covers cross-fade over the first, behind the title or beside it", async () => {
+    const slides = ["lab/projects/coffee-table/01"];
+    const behind = (await mountSample("DetailTop.astro", { slides })).querySelector(
+      "header",
+    ) as HTMLElement;
+    expect(behind.hasAttribute("data-slides")).toBe(true);
+    expect(behind.querySelectorAll(".dv-slide")).toHaveLength(1);
+    const side = await mountSample("DetailTop.astro", { slides, mode: "side" });
+    expect(side.querySelector(".dv-side-open[data-slides] .dv-slide")).not.toBeNull();
+    const one = (await mountSample("DetailTop.astro")).querySelector("header") as HTMLElement;
+    expect(one.hasAttribute("data-slides")).toBe(false);
+  });
 });

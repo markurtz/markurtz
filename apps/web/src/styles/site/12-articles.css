@@ -62,6 +62,24 @@
   font-family: var(--font-display);
   font-size: 0.875rem;
 }
+/* A post's own photos in a row of their own, one under another; a note set aside from the words */
+.post-fig {
+  display: grid;
+  gap: 8px;
+}
+.post-note {
+  margin-block: 1.5em;
+  padding: 12px 16px;
+  border-left: 2px solid var(--color-mark);
+  background: var(--color-surface-sunken);
+  font-size: 0.95em;
+}
+.post-note > :first-child {
+  margin-top: 0;
+}
+.post-note > :last-child {
+  margin-bottom: 0;
+}
 /* Hosted posts: sub-headings, numbered lists, rules, code blocks and tables. A code block or a
    wide table scrolls inside the text column instead of widening the page. */
 .prose h3,
