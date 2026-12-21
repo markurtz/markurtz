@@ -16,6 +16,7 @@ import JumpBar from "./JumpBar.astro";
 import PageBlock from "./PageBlock.astro";
 import PageTile from "./PageTile.astro";
 import { fill } from "../lib/cards";
+import { aboutOf } from "../lib/about";
 import { content } from "../lib/content";
 import { filmAttrs } from "../lib/gallery";
 import { unmark } from "../lib/html";
@@ -92,7 +93,13 @@ const marks = written
       n: r.cells.length,
     }));
 const f = film ? ctx.film(film.key) : null;
-const filmData = filmAttrs(f, filmLink);
+/** Whether a file with its own page has an About there, so the viewer shows its info button. */
+const hasAbout = (n: number): boolean => aboutOf(path, n, layout) !== undefined;
+const filmN = film?.key.startsWith(`${path}/`) ? Number(film.key.slice(path.length + 1)) : NaN;
+const filmData = {
+  ...filmAttrs(f, filmLink),
+  ...(f?.src && filmLink && hasAbout(filmN) ? { "data-film-about": "" } : {}),
+};
 /** What the toolbar lays the page out again from: no keys, sizes or pins, which compose() never reads. */
 const data = toolbar && {
   layout,
@@ -177,6 +184,7 @@ const headOf = (r: Row): { title?: string; text?: string } =>
                     caption={caption}
                     alt={altOf(c.item as PageItem)}
                     link={links?.((c.item as PageItem).id)}
+                    about={!!links?.((c.item as PageItem).id) && hasAbout((c.item as PageItem).id)}
                     cell={cellKey(c)}
                   />
                 ) : (

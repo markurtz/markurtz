@@ -5,16 +5,20 @@
 // days a section spans, blocks beside their photos, widths from compose(), and a written page with
 // no rail.
 import { describe, expect, test } from "vitest";
-import { mountSample } from "../../helpers/components";
+import { componentOf, mountSample } from "../../helpers/components";
+import { renderComponent } from "../../helpers/render";
+import { aboutOf } from "../../../src/lib/about";
+import { pageItems } from "../../../src/lib/page-items";
+import { toolbarFacets, toolbarWords } from "../../../src/lib/page-toolbar";
 import {
   SAMPLE_LAYOUT,
   SAMPLE_PATH,
   SAMPLE_RECORD,
-  withSampleMedia,
+  withSampleRecord,
 } from "../../helpers/page-sample";
 
 const timeline = async (props: Record<string, unknown> = {}): Promise<HTMLElement> => {
-  withSampleMedia();
+  withSampleRecord(SAMPLE_PATH);
   return (
     await mountSample("PageTimeline.astro", {
       path: SAMPLE_PATH,
@@ -103,6 +107,8 @@ describe("PageTimeline", { tags: ["sanity"] }, () => {
     expect(ptl.querySelector(".tl-row nav")).toBeNull();
     expect(ptl.querySelector('[data-cell="i:5"]')).toBeNull();
     expect(ptl.dataset["filmLink"]).toMatch(/\/film\/$/);
+    // The film's page has an About, so the viewer offers its info button.
+    expect(ptl.dataset["filmAbout"]).toBe("");
     const three = await timeline({
       layout: {
         ...SAMPLE_LAYOUT,
@@ -129,6 +135,12 @@ describe("PageTimeline", { tags: ["sanity"] }, () => {
     });
     const a = ptl.querySelector('[data-cell="i:1"] a') as HTMLAnchorElement;
     expect(a.getAttribute("href")).toBe("x/1/");
+    // Its page has an About; without pages of their own the photos have none.
+    expect(a.dataset["about"]).toBe("");
+    const bare = await timeline();
+    expect(
+      (bare.querySelector('[data-cell="i:1"] a') as HTMLElement).dataset["about"],
+    ).toBeUndefined();
     expect(a.querySelector("img:not(.pic-blur)")?.getAttribute("alt")).toBe("Photo 1");
     expect(ptl.querySelectorAll('[data-cell="i:1"] .tile-acts button').length).toBeGreaterThan(0);
   });
@@ -159,5 +171,68 @@ describe("PageTimeline", { tags: ["sanity"] }, () => {
       layout: { flow: "time", sections: [], blocks: [] },
     });
     expect(ptl.querySelectorAll("section")).toHaveLength(0);
+  });
+});
+
+describe("the album sample the end-to-end tests show", { tags: ["sanity"] }, () => {
+  test("its HTML is the sample album's top, toolbar, timeline and a photo's About", async () => {
+    // The real albums have too few photos for sections, filters or a slideshow, so
+    // tests/e2e/page-format.spec.ts shows this sample in Antarctica's place. Rewrite it with
+    // `vitest run -u` when these components change.
+    const path = "studio/albums/antarctica";
+    withSampleRecord(path);
+    const at = `${path}/`;
+    const record = SAMPLE_RECORD;
+    const items = pageItems(path, record);
+    const top = await renderComponent(
+      await componentOf("DetailTop.astro"),
+      {
+        up: ["Studio", "studio/"],
+        title: "Sample trip",
+        mode: "behind",
+        cover: { img: `${path}/01` },
+        slides: [`${path}/02`, `${path}/03`],
+        chips: [{ text: "2024" }],
+        share: { page: "https://markurtz.com/x/", credit: "Credit", label: "Sample trip" },
+      },
+      at,
+    );
+    const toolbar = await renderComponent(
+      await componentOf("PageToolbar.astro"),
+      { id: "album-q", facets: toolbarFacets(items), words: toolbarWords() },
+      at,
+    );
+    const timeline = await renderComponent(
+      await componentOf("PageTimeline.astro"),
+      {
+        path,
+        record,
+        layout: SAMPLE_LAYOUT,
+        caption: "Sample trip",
+        toolbar: { places: {} },
+        links: (n: number) => ({
+          page: `https://markurtz.com/${path}/0${n}/`,
+          embed: `https://markurtz.com/embed/${path}/0${n}/`,
+          local: `0${n}/`,
+          label: `photo ${n}`,
+        }),
+      },
+      at,
+    );
+    const about = await renderComponent(
+      await componentOf("AboutPanel.astro"),
+      { id: "about", about: aboutOf(path, 3, SAMPLE_LAYOUT) },
+      `${path}/03/`,
+    );
+    const html = [
+      "<!-- SPDX-License-Identifier: Apache-2.0 -->",
+      "<!-- SPDX-FileCopyrightText: Copyright contributors to the markurtz project -->",
+      top,
+      `<div class="frame dv-panels" data-page-panels>${toolbar}<section class="dv-panel" id="timeline">${timeline}</section></div>`,
+      "<!-- about -->",
+      about,
+      "",
+    ].join("\n");
+    await expect(html).toMatchFileSnapshot("../../fixtures/page-sample.snap");
   });
 });

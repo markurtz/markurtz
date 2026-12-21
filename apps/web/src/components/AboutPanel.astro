@@ -20,6 +20,9 @@ interface Props {
   film?: boolean;
 }
 
+/** The About map's narrowest view, in map units: wide enough to show the region around a town. */
+const ABOUT_SPAN = 16;
+
 const { about, id, film = false } = Astro.props;
 const t = useTranslations();
 const groups = {
@@ -74,6 +77,7 @@ const place = about.place;
     {place?.pin && (
       <PlaceMap
         places={[place]}
+        span={ABOUT_SPAN}
         label={place.country ? `${place.name}, ${place.country}` : place.name}
       />
     )}

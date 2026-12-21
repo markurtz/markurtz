@@ -15,15 +15,17 @@ interface Props {
   route?: boolean;
   /** What the map shows, for screen readers. */
   label: string;
+  /** The narrowest view, in map units: a page's blocks show towns, an About its region. */
+  span?: number;
 }
 
 const PX = 640;
-const { places, route = false, label } = Astro.props;
+const { places, route = false, label, span = BLOCK_SPAN } = Astro.props;
 const pinned = places.filter((p): p is BlockPlace & { pin: Pin } => p.pin !== undefined);
 const view = fit(
   pinned.map((p) => p.pin as Pin),
   2,
-  BLOCK_SPAN,
+  span,
 );
 const visited = new Map<string, Pin[]>();
 for (const p of pinned) {

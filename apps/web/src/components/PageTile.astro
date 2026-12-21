@@ -25,9 +25,11 @@ interface Props {
   link?: (ItemLink & { readonly label: string }) | undefined;
   /** Its key among the page's cells, for the toolbar. */
   cell: string;
+  /** Whether its own page has an About, so the viewer shows its info button. */
+  about?: boolean;
 }
 
-const { item, width, caption, alt, link, cell } = Astro.props;
+const { item, width, caption, alt, link, cell, about = false } = Astro.props;
 const { ctx } = Astro.locals;
 const ratio = item.w / item.h;
 const film = item.kind === "film" ? ctx.film(item.key) : null;
@@ -44,6 +46,7 @@ const full = film ? (film.src ?? "") : ctx.src(item.key);
     data-lightbox
     data-caption={unmark(caption)}
     data-link={link?.page}
+    data-about={about ? "" : undefined}
   >
     {film ? (
       <img
