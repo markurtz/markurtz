@@ -3,22 +3,14 @@
 
 /**
  * A page's dates: `date`, and `until` for a span, each a year (`2019`), a month (`2017-06`) or a
- * day (`2024-12-23`). YAML reads an unquoted day as a date and an unquoted year as a number; both
- * are taken back to the text they were written as.
+ * day (`2024-12-23`). No schema is read here, so a browser script can use it without zod; the
+ * schema of a date is schema.ts's daySchema.
  *
  * @module
  */
 
-import { z } from "zod";
-
 /** A year, a month or a day: `2019`, `2017-06`, `2024-12-23`. */
 export const DAY = /^\d{4}(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/;
-
-/** A page's date as written: YYYY, YYYY-MM or YYYY-MM-DD. */
-export const daySchema = z.preprocess(
-  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v) : v),
-  z.string().regex(DAY, "a year, month or day, such as 2019, 2017-06 or 2024-12-23"),
-);
 
 /** How exact a date is. */
 export type Precision = "year" | "month" | "day";

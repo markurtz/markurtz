@@ -11,8 +11,10 @@
 // which have no gallery open, head themselves with an h2 styled the same.
 // `share` is the page a share link opens: the same gallery with every way to share taken away.
 import Icon from "@markurtz/icons/Icon.astro";
+import DetailTabs from "./DetailTabs.astro";
 import Dock from "./Dock.astro";
 import MessageView from "./MessageView.astro";
+import { useTranslations } from "../i18n/utils";
 import { pageCopy } from "../lib/content";
 import { FACETS } from "../scripts/clients/filter";
 
@@ -22,6 +24,7 @@ interface Props {
 
 const { share = false } = Astro.props;
 const { ctx } = Astro.locals;
+const t = useTranslations();
 const copy = pageCopy("clients");
 const s = copy.strings ?? {};
 const str = (key: string): string => s[key] ?? key;
@@ -31,9 +34,20 @@ const [noteBefore = "", noteAfter = ""] = str(share ? "noteShare" : "noteClient"
 const FACET_LABELS = FACETS.map(
   (f) => [f, `facet${f.charAt(0).toUpperCase()}${f.slice(1)}`] as const,
 );
+/** The timeline's orders, with their labels' keys. */
+const SORTS = [
+  ["oldest", "sortOldest"],
+  ["newest", "sortNewest"],
+  ["az", "sortAz"],
+] as const;
 ---
 
-<div class="cg" data-portal={share ? "share" : "client"} data-studio={ctx.href("studio/")}>
+<div
+  class="cg"
+  data-portal={share ? "share" : "client"}
+  data-studio={ctx.href("studio/")}
+  data-countries={ctx.href("studio/clients/countries.json")}
+>
   <script
     type="application/json"
     id="cg-strings"
@@ -121,6 +135,20 @@ const FACET_LABELS = FACETS.map(
       </div>
     </header>
 
+    <div class="frame cg-intro" data-intro hidden>
+      <div class="prose" data-intro-words></div>
+    </div>
+
+    <div class="cg-tabs" data-cg-tabs hidden>
+      <DetailTabs
+        tabs={[
+          { id: "timeline", label: t("map.timeline"), icon: "timeline" },
+          { id: "map", label: t("map.map"), icon: "pin" },
+        ]}
+        label={str("tabsLabel")}
+      />
+    </div>
+
     <div class="frame cg-top">
       <div class="list">
         <div class="toolbar cg-toolbar">
@@ -159,8 +187,17 @@ const FACET_LABELS = FACETS.map(
               </p>
             </div>
           </details>
+          <label class="cg-sort">
+            <span class="vh">{str("sortLabel")}</span>
+            <select data-sort>
+              {SORTS.map(([value, label]) => (
+                <option value={value}>{str(label)}</option>
+              ))}
+            </select>
+          </label>
         </div>
         <p class="cg-active" data-active hidden></p>
+        <section class="dv-panel" id="timeline" aria-label={t("map.timeline")}>
         <div class="cg-stick" data-stick>
           <div class="tl-row">
             <p class="count" data-count role="status"></p>
@@ -173,6 +210,10 @@ const FACET_LABELS = FACETS.map(
           </div>
         </div>
         <div class="ptl" data-gallery data-timeline data-ptl></div>
+        </section>
+        <section class="dv-panel cg-map" id="map" aria-label={t("map.map")} data-map-panel hidden>
+          <ul class="cg-towns" role="list" id="cg-towns" data-towns></ul>
+        </section>
         <p class="cg-empty" data-empty hidden>
           {str("noMatch")}
           <button class="link-btn" type="button" data-clear>
@@ -295,6 +336,17 @@ const FACET_LABELS = FACETS.map(
       <span class="cg-num" aria-hidden="true"></span>
       <span class="cg-time" aria-hidden="true"></span>
     </li>
+  </template>
+  <template data-tpl="map">
+    <figure class="smap" data-map>
+      <a class="skip-map" href="#cg-towns">
+        {t("map.skip")}
+      </a>
+      <svg role="group" preserveAspectRatio="xMidYMid meet"></svg>
+      <button class="btn btn--sm smap-out" type="button" data-map-out hidden>
+        {t("map.out")}
+      </button>
+    </figure>
   </template>
   <template data-tpl="link">
     <li class="way">

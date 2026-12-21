@@ -9,6 +9,7 @@
  */
 
 import { $, $$ } from "../dom";
+import type { Sort } from "@markurtz/page-format/compose";
 import type { Filters } from "./filter";
 import type { Session } from "./session";
 
@@ -27,6 +28,8 @@ export interface State {
   filters: Filters;
   /** The search, lowercase. */
   words: string;
+  /** The timeline's order: oldest first, newest first or A to Z. */
+  sort: Sort;
   readonly selected: Set<string>;
 }
 
@@ -62,7 +65,13 @@ export const findPortal = (filters: Filters): Portal | undefined => {
   const words = JSON.parse($("#cg-strings")?.textContent ?? "{}") as Readonly<
     Record<string, string>
   >;
-  const state: State = { session: undefined, filters, words: "", selected: new Set() };
+  const state: State = {
+    session: undefined,
+    filters,
+    words: "",
+    sort: "oldest",
+    selected: new Set(),
+  };
   const el = <T extends HTMLElement = HTMLElement>(selector: string): T =>
     $<T>(selector, root) as T;
   const box = el("[data-toast]");

@@ -11,11 +11,12 @@
  * `/studio/clients/` with no link says to open the one I sent; with one gallery saved on this
  * browser, it opens that gallery; with several, it goes to Studio, which lists them under Your
  * galleries. This file opens links and sends each click to the part that answers it: filter.ts,
- * grid.ts, share.ts and links.ts.
+ * grid.ts, share.ts and links.ts, and map.ts once a map shows.
  *
  * @module
  */
 
+import type { Sort } from "@markurtz/page-format/compose";
 import { $, $$, closest } from "../dom";
 import { anyOn, clearAll, noFilters, shown, toggle, type Facet } from "./filter";
 import { makeGrid, type Grid } from "./grid";
@@ -75,12 +76,52 @@ const open = async (
   if (location.hash.slice(1) === token) history.replaceState(null, "", location.pathname);
   p.state.session = s;
   p.state.selected.clear();
+  p.state.sort = "oldest";
+  p.el<HTMLSelectElement>("[data-sort]").value = "oldest";
   clearAll(p);
   const first = !p.isShare && remember(token, s) && isNew;
   p.show("gallery");
+  showTabs(p, s);
   grid.layOut(s);
   if (first) p.toast(p.t("stored"));
   void countLinks(p, s);
+};
+
+/** Whether a gallery has a town on its map: Timeline and Map show as tabs only then. */
+const hasMap = ({ gallery: g }: Session): boolean =>
+  g.photos.some((x) => x.where !== undefined && g.places?.[x.where] !== undefined);
+
+/** Shows the Timeline and Map tabs for a gallery with a map; one without shows its timeline. */
+const showTabs = (p: Portal, s: Session): void => {
+  const on = hasMap(s);
+  p.el("[data-cg-tabs]").hidden = !on;
+  if (!on) {
+    p.el("#timeline").hidden = false;
+    p.el("[data-map-panel]").hidden = true;
+  }
+};
+
+/** Whether the Map tab is the one showing. */
+const mapShows = (p: Portal): boolean =>
+  !p.el("[data-cg-tabs]").hidden && !p.el("[data-map-panel]").hidden;
+
+/** Draws the map, and the small maps of the place blocks, for what shows now. */
+const drawMaps = async (p: Portal): Promise<void> => {
+  const g = p.state.session?.gallery;
+  const needed = mapShows(p) || $("[data-map-towns]", p.el("[data-ptl]")) !== null;
+  if (!g || !needed) return;
+  const { drawBlockMaps, drawMap } = await import("./map");
+  if (mapShows(p)) await drawMap(p, g, shown(p));
+  await drawBlockMaps(p, g, p.el("[data-ptl]"));
+};
+
+/** Shows one town's photos on the timeline, from the map. */
+const showTown = (p: Portal, grid: Grid, town: string): void => {
+  p.state.filters.where = new Set([town]);
+  grid.render();
+  p.el("#timeline-tab").click();
+  p.el("#timeline-tab").focus({ preventScroll: true });
+  grid.jump("timeline");
 };
 
 /** The client page decides what to show from its address and what this browser remembers. */
@@ -112,6 +153,7 @@ const actions = (
 ): [string, (b: HTMLElement, s: Session) => void][] => {
   const { state } = p;
   return [
+    ["[data-town]", (b) => showTown(p, grid, b.dataset["town"] as string)],
     [
       "[data-clear]",
       () => {
@@ -169,6 +211,19 @@ const actions = (
     ["[data-copy-link]", (b) => void copyLink(p, b)],
     ["[data-delete-link]", (b, s) => void deleteLink(p, s, b)],
     ["[data-jump]", (b) => grid.jump(b.dataset["jump"] as string)],
+    [
+      "[data-hero-play]",
+      (b) => {
+        // A film filtered off the timeline comes back, so the viewer has it to play.
+        const find = () =>
+          $<HTMLElement>(`[data-photo="${b.dataset["heroPlay"]}"] a[data-lightbox]`);
+        if (!find()) {
+          clearAll(p);
+          grid.render();
+        }
+        find()?.click();
+      },
+    ],
   ];
 };
 
@@ -186,6 +241,15 @@ export const initClients = (): void => {
   p.el<HTMLInputElement>("#cg-q").addEventListener("input", (e) => {
     state.words = (e.target as HTMLInputElement).value.trim().toLowerCase();
     grid.render();
+  });
+  p.el<HTMLSelectElement>("[data-sort]").addEventListener("change", (e) => {
+    state.sort = (e.target as HTMLSelectElement).value as Sort;
+    grid.render();
+  });
+  // Each drawing of the timeline, and the Map tab showing, draws the maps that show.
+  root.addEventListener("cg:drawn", () => void drawMaps(p));
+  new MutationObserver(() => void drawMaps(p)).observe(p.el("[data-map-panel]"), {
+    attributeFilter: ["hidden"],
   });
   document.addEventListener("click", (e) => {
     // A click outside the open Filter menu closes it.

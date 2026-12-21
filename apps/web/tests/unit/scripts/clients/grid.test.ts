@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A gallery on its timeline: one section per part with photos, numbered tiles with their times,
-// the hero's line, selection, and the sticky line's stops.
+// A gallery on its timeline: one row per part with photos, numbered tiles with their times, the
+// hero's line, selection, and the sticky line's stops. A page document's sections and blocks are in
+// layout.test.ts.
 import { describe, expect, test } from "vitest";
 import { fakeWorker, flush, GALLERY, openPortal, q, visible } from "../../../helpers/portal";
 
@@ -16,12 +17,13 @@ describe("a gallery", { tags: ["sanity"] }, () => {
     expect(q("[data-meta]").textContent).toBe(
       "Lakeside · Jun 14, 2026 · 4 photos · last added Jun 28, 2026",
     );
-    expect([...document.querySelectorAll("[data-part]")].map((s) => s.id)).toEqual([
-      "part-a",
-      "part-b",
+    expect([...document.querySelectorAll("[data-row]")].map((s) => s.id)).toEqual([
+      "row-part-a",
+      "row-part-b",
     ]);
-    expect(q("#part-a h2").textContent).toBe("Getting ready2:01 PM to 2:02 PM2 photos");
-    expect(q("#part-b [data-sub]").textContent).toBe("2 photos · Garden");
+    expect(q("#row-part-a h2").textContent).toBe("Getting ready2:01 PM to 2:02 PM2 photos");
+    expect(q("#row-part-b h2 small:last-child").textContent).toBe("2 photos · Garden");
+    expect(q("#row-part-a li[data-photo]").className).toBe("r-30 pg-1 pg-l");
     expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
     const tile = q('[data-photo="p3"]');
     expect(tile.querySelector(".cg-num")?.textContent).toBe("03");
@@ -35,11 +37,13 @@ describe("a gallery", { tags: ["sanity"] }, () => {
       i < places.length ? { ...p, part: "a", where: places[i] as string } : { ...p, part: "b" },
     );
     await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
-    expect(q("#part-a [data-sub]").textContent).toBe("3 photos · Garden, Porch, Barn");
-    expect(q("#part-b h2 small").textContent).toBe("4:04 PM");
+    expect(q("#row-part-a h2 small:last-child").textContent).toBe("3 photos · Garden, Porch, Barn");
+    expect(q("#row-part-b h2 small").textContent).toBe("4:04 PM");
+    expect(q("#row-part-b h2 small:last-child").textContent).toBe("1 photo · Garden");
     q('.cg-pop .chip[data-f="what"][data-v="Candid"]').click();
-    expect(q("#part-a [data-sub]").textContent).toBe("2 photos · Garden and Barn");
-    expect(q('[data-jump="part-b"]').classList.contains("is-off")).toBe(true);
+    expect(q("#row-part-a h2 small:last-child").textContent).toBe("2 photos · Garden and Barn");
+    expect(q("#row-part-b")).toBeNull();
+    expect(q('[data-jump="row-part-b"]')).toBeNull();
   });
 
   test("opening another link lays the gallery out afresh", async () => {
@@ -105,13 +109,16 @@ describe("selecting", { tags: ["regression"] }, () => {
 });
 
 describe("the sticky line", { tags: ["regression"] }, () => {
-  test("a stop scrolls to its part, unless a filter hides it", async () => {
+  test("a stop scrolls to its row, and one gone since scrolls nowhere", async () => {
     await openPortal(fakeWorker());
-    q('[data-jump="part-b"]').click();
+    const stop = q('[data-jump="row-part-b"]');
+    stop.click();
     expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "smooth" }));
     const calls = (scrollTo as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
-    q("#part-b").hidden = true;
-    q('[data-jump="part-b"]').click();
+    q('.cg-pop .chip[data-f="what"][data-v="Detail"]').click();
+    stop.dataset["jump"] = "row-part-b";
+    q("[data-jumps]").append(stop);
+    stop.click();
     expect(scrollTo).toHaveBeenCalledTimes(calls);
   });
 
@@ -121,15 +128,15 @@ describe("the sticky line", { tags: ["regression"] }, () => {
     head.className = "site-head";
     head.style.position = "sticky";
     document.body.prepend(head);
-    q("#part-b").getBoundingClientRect = () => ({ top: 500 }) as DOMRect;
+    q("#row-part-b").getBoundingClientRect = () => ({ top: 500 }) as DOMRect;
     dispatchEvent(new Event("resize"));
     dispatchEvent(new Event("scroll"));
-    expect(q('[data-jump="part-a"]').getAttribute("aria-current")).toBe("true");
-    expect(q('[data-jump="part-b"]').hasAttribute("aria-current")).toBe(false);
+    expect(q('[data-jump="row-part-a"]').getAttribute("aria-current")).toBe("true");
+    expect(q('[data-jump="row-part-b"]').hasAttribute("aria-current")).toBe(false);
     q("[data-open-links]").click();
-    q("#part-b").getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
+    q("#row-part-b").getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
     dispatchEvent(new Event("scroll"));
-    expect(q('[data-jump="part-b"]').hasAttribute("aria-current")).toBe(false);
+    expect(q('[data-jump="row-part-b"]').hasAttribute("aria-current")).toBe(false);
   });
 });
 
