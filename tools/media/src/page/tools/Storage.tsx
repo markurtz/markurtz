@@ -82,7 +82,7 @@ export const Storage = () => {
       </ActionRow>
       <ActionRow
         label="Delete old copies"
-        help="Deletes old picture copies no site release has used in 30 days."
+        help="Deletes old picture copies the live site hasn't used in 30 days."
         disabled={busy}
         onClick={() => {
           setPressed("old");
