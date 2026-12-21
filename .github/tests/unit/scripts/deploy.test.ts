@@ -511,6 +511,7 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
       "blog/a-post/index.html": "<title>A post</title>",
       "blog/other/index.html": "<title>Other</title>",
       "lab/recipes/chili/index.html": "<title>Chili</title>",
+      "lab/projects/bench/index.html": "<title>Bench</title>",
       "workshop/index.html": "<title>Workshop</title>",
     });
     expect(
@@ -520,6 +521,7 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
           "apps/web/src/content/studio/albums/antarctica/media.yaml",
           "apps/web/src/content/blog/posts/2024-05-a-post/body.md",
           "apps/web/src/content/lab/recipes/chili/recipe.cook",
+          "apps/web/src/content/lab/projects/bench/guide.cook",
           "apps/web/src/content/workshop.yaml",
           "apps/web/src/content/labels.yaml",
           "apps/web/src/content/gone.yaml",
@@ -528,6 +530,7 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
       ),
     ).toEqual([
       { path: "/blog/a-post/", title: "A post" },
+      { path: "/lab/projects/bench/", title: "Bench" },
       { path: "/lab/recipes/chili/", title: "Chili" },
       { path: "/studio/antarctica/", title: "Antarctica | Mark" },
       { path: "/workshop/", title: "Workshop" },
