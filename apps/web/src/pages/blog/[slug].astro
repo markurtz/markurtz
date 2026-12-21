@@ -2,21 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One hosted post (src/content/posts/<yyyy-mm>-<slug>/index.mdx): the details view with its cover
-// (or the Blog drawing) behind the title, its date, reading time and where it first ran in one line,
-// its chips and Share, then its words and more posts.
-// Posts can use the site's components by name, such as <Video>.
+// One hosted post (src/content/blog/posts/<yyyy-mm>-<slug>/: page.yaml and body.md): the details
+// view with its cover (or the Blog drawing) behind the title, its date, reading time and where it
+// first ran in one line, its chips and Share, then its words and more posts.
 import type { GetStaticPaths } from "astro";
-import { getCollection, render } from "astro:content";
+import { getCollection, getEntry, render } from "astro:content";
 import DetailTop from "../../components/DetailTop.astro";
 import PostStrip from "../../components/PostStrip.astro";
-import VideoButton from "../../components/VideoButton.astro";
 import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
 import { absolute } from "../../lib/config";
 import { fill } from "../../lib/cards";
 import { pageCredit, postChips, postLine } from "../../lib/details";
 import { hostedSlug } from "../../lib/content/load";
+import { hostedPost } from "../../lib/content/pages";
+import type { HostedPage } from "../../lib/content/schema";
 import { pageContext } from "../../lib/html";
 
 export const getStaticPaths = (async () =>
@@ -26,12 +26,14 @@ export const getStaticPaths = (async () =>
   }))) satisfies GetStaticPaths;
 
 const { entry } = Astro.props;
-const post = entry.data;
+const post = hostedPost(entry.data as HostedPage);
 const path = `blog/${hostedSlug(entry.id)}/`;
 Astro.locals.ctx = pageContext(path);
 const page = absolute(path);
 const t = useTranslations();
-const { Content } = await render(entry);
+const body = await getEntry("bodies", entry.id);
+if (!body) throw new Error(`No words for the post: src/content/blog/posts/${entry.id}/body.md`);
+const { Content } = await render(body);
 ---
 
 <Base>
@@ -64,7 +66,7 @@ const { Content } = await render(entry);
     </DetailTop>
     <section class="section section--flush dv-after">
       <div class="frame prose">
-        <Content components={{ Video: VideoButton }} />
+        <Content />
       </div>
     </section>
   </article>

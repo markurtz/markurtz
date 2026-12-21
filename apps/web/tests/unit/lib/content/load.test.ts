@@ -77,6 +77,8 @@ describe("collectionPath", { tags: ["sanity"] }, () => {
   test.each([
     ["software", "src/content/software/"],
     ["photos", "src/content/photos.yaml"],
+    ["studio", "src/content/studio/albums/"],
+    ["projects", "src/content/lab/projects/"],
   ] as const)("%s is at %s", (name, path) => {
     expect(collectionPath(name)).toBe(path);
   });
@@ -92,46 +94,46 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       record("studio/albums/antarctica", {
         files: [buildRecordFile({ tags: { what: ["unicorn"] } })],
       }),
-      "src/content/media/",
-      /^studio\/albums\/antarctica\.yaml: file 1 has an unknown what tag "unicorn"; add it to src\/content\/labels\.yaml$/,
+      "src/content/",
+      /^studio\/albums\/antarctica\/media\.yaml: file 1 has an unknown what tag "unicorn"; add it to src\/content\/labels\.yaml$/,
     ],
     [
       "a person named with no model release",
       record("studio/albums/antarctica", {
         files: [buildRecordFile({ tags: { who: ["Mark Kurtz"] }, release: "limited" })],
       }),
-      "src/content/media/",
-      /^studio\/albums\/antarctica\.yaml: file 1 names Mark Kurtz with no model release; set it in the file and sync it$/,
+      "src/content/",
+      /^studio\/albums\/antarctica\/media\.yaml: file 1 names Mark Kurtz with no model release; set it in the file and sync it$/,
     ],
     [
       "a record at no item's page path",
       record("studio/antarctica"),
-      "src/content/media/",
-      /^studio\/antarctica\.yaml: not at an item's page path, such as studio\/albums\/<name>$/,
+      "src/content/",
+      /^studio\/antarctica\/media\.yaml: not at an item's page path, such as studio\/albums\/<name>$/,
     ],
     [
       "a record of another kind than its path's",
       record("lab/projects/coffee-table"),
-      "src/content/media/",
-      /^lab\/projects\/coffee-table\.yaml: is a album record at a project's path$/,
+      "src/content/",
+      /^lab\/projects\/coffee-table\/media\.yaml: is a album record at a project's path$/,
     ],
     [
       "a client gallery's record",
       record("studio/clients/a-wedding", { kind: "gallery" }),
-      "src/content/media/",
-      /^studio\/clients\/a-wedding\.yaml: client galleries' records live in the private bucket$/,
+      "src/content/",
+      /^studio\/clients\/a-wedding\/media\.yaml: client galleries' records live in the private bucket$/,
     ],
     [
       "a Lab experiment's record",
       record("lab/experiments/a-test", { kind: "experiment" }),
-      "src/content/media/",
-      /^lab\/experiments\/a-test\.yaml: Lab experiments have no pages yet$/,
+      "src/content/",
+      /^lab\/experiments\/a-test\/media\.yaml: Lab experiments have no pages yet$/,
     ],
     [
       "a record for an album the site doesn't have",
       record("studio/albums/nowhere"),
-      "src/content/media/",
-      /^studio\/albums\/nowhere\.yaml: no album "nowhere"$/,
+      "src/content/",
+      /^studio\/albums\/nowhere\/media\.yaml: no album "nowhere"$/,
     ],
     [
       "a role's highlight that doesn't exist",
@@ -150,7 +152,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           i === 0 ? { ...w, data: { ...w.data, gear: ["EOS R8", "A spoon"] } } : w,
         ),
       },
-      "src/content/projects/",
+      "src/content/lab/projects/",
       /: gear: "A spoon" isn't in Toolkit; use its name there \(src\/content\/toolkit\.yaml\)$/,
     ],
     [
@@ -169,7 +171,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           entry(buildWork({ slug: "w", photos: ["yt-aaaaaaaaaaa"], yt: "short", order: 9001 })),
         ],
       },
-      "src/content/studio/",
+      "src/content/studio/albums/",
       /^w: "short" is not a YouTube video id$/,
     ],
     [
@@ -182,7 +184,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           ),
         ],
       },
-      "src/content/projects/",
+      "src/content/lab/projects/",
       /^p: "short" is not a YouTube video id$/,
     ],
     [
@@ -288,9 +290,8 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     ],
     [
       "photos follow the record's order, the cover first, drafts left out",
-      {},
+      { covers: [3] },
       {
-        cover: 3,
         files: [
           buildRecordFile({ n: 1, taken: "2024-01-02T10:00:00-03:00" }),
           buildRecordFile({ n: 2, taken: "2024-01-01T10:00:00-03:00" }),

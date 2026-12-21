@@ -125,7 +125,9 @@ describe("fieldRows", { tags: ["sanity"] }, () => {
 
 /** The guide's rows for the record folders. */
 const folderRows = (text: string): string[] =>
-  text.split("\n").filter((line) => /^\| `src\/content\/[a-z]+\/` \|/.test(line));
+  text
+    .split("\n")
+    .filter((line) => /^\| `src\/content\/(?:[a-z]+\/|[a-z/]+\/<slug>\/page\.yaml)` \|/.test(line));
 
 describe("contentGuide", { tags: ["sanity"] }, () => {
   const guide = repoGuide(readLabels(SITE_CONTENT));
@@ -169,16 +171,24 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
     for (const name of RECORDS) expect(FOLDERS[name]).toBeTruthy();
   });
 
-  test("says a project is one Markdown file, and a recipe one Cooklang file", () => {
+  test("says a project and an album are a folder each, and a recipe a page and a Cooklang file", () => {
     expect(FORMS.projects).toBe(
-      "One Markdown file per project: its facts on top, its write-up below.",
+      "One folder per project: its page document, its write-up in `intro`.",
     );
-    const projects = folderRows(guide).find((row) => row.startsWith("| `src/content/projects/` |"));
+    const projects = folderRows(guide).find((row) =>
+      row.startsWith("| `src/content/lab/projects/<slug>/page.yaml` |"),
+    );
     expect(projects).toContain(
-      "| One Markdown file per project: its facts on top, its write-up below. ",
+      "| One folder per project: its page document, its write-up in `intro`. ",
     );
     expect(projects).not.toContain("One YAML file per record");
-    expect(guide).toContain("| `src/content/recipes/<slug>.cook` | A recipe:");
+    expect(
+      folderRows(guide).some((row) =>
+        row.startsWith("| `src/content/studio/albums/<slug>/page.yaml` |"),
+      ),
+    ).toBe(true);
+    expect(guide).toContain("| `src/content/lab/recipes/<slug>/` | A recipe:");
+    expect(guide).toContain("| `src/content/<page path>/media.yaml` |");
     expect(guide).not.toMatch(/workshop/i);
   });
 
@@ -188,14 +198,16 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
       "### Write a hosted post",
       "### Add a Lab project",
       "### Add a recipe",
+      "### Lay out a page",
       "### Refresh the saved numbers",
     ])
       expect(guide).toContain(`\n${heading}\n`);
-    expect(guide).toContain("src/content/posts/_example/");
-    expect(guide).toContain("src/content/projects/<slug>.md");
+    expect(guide).toContain("src/content/blog/posts/_example/");
+    expect(guide).toContain("src/content/lab/projects/<slug>/page.yaml");
     expect(guide).toContain("`## The plans`");
     expect(guide).toContain("/lab/projects/<slug>/");
-    expect(guide).toContain("src/content/recipes/<slug>.cook");
+    expect(guide).toContain("src/content/lab/recipes/<slug>/");
+    expect(guide).toContain("packages/page-format/README.md");
     expect(guide).toContain("`recipes.group`");
     expect(guide).toContain("/lab/recipes/<slug>/");
     expect(guide).toContain("src/site.config.ts");

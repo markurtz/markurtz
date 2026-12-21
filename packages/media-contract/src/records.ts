@@ -3,10 +3,10 @@
 
 /**
  * The media record of one item: an album, project, recipe, talk and so on, named by its page path
- * (`studio/albums/antarctica`). Each record is one YAML file at `src/content/media/<page path>.yaml`
- * in the site, holding the item's files (number, fingerprint, sizes, facts, preview) and its runs,
- * newest first. The media tools write records and the site reads them, so both check them with
- * this schema.
+ * (`studio/albums/antarctica`). Each record is `media.yaml` in the item's folder in the site
+ * (`src/content/<page folder>/`), beside its page document (`page.yaml`), holding the item's
+ * files (number, fingerprint, sizes, facts, preview) and its runs, newest first. The media tools
+ * write records and the site reads them, so both check them with this schema.
  *
  * A file's address is its item's page path and its number (`studio/albums/antarctica/01`); it is
  * also its folder on the media host. Numbers are never given out twice.
@@ -18,8 +18,14 @@ import { z } from "zod";
 import { FILM_COPIES, MEDIA_VERSION, PREVIEW_MAX_BYTES } from "./files.ts";
 import { RELEASES } from "./tags.ts";
 
-/** Where the records live, from the site's folder (apps/web). */
-export const RECORDS_DIR = "src/content/media";
+/** Where the items' folders live, from the site's folder (apps/web). */
+export const CONTENT_DIR = "src/content";
+
+/** A record's file name in its item's folder. */
+export const RECORD_NAME = "media.yaml";
+
+/** A page document's file name in its item's folder. */
+export const PAGE_NAME = "page.yaml";
 
 /** The kinds of item that hold files. */
 export const ITEM_KINDS = [
@@ -81,8 +87,25 @@ export const parseItemPath = (path: string): { kind: ItemKind; slug: string } | 
 /** An item's page path, such as `studio/albums/antarctica`. */
 export const itemPath = (kind: ItemKind, slug: string): string => `${ITEMS[kind].folder}/${slug}`;
 
-/** A record's file, from the site's folder: `src/content/media/<page path>.yaml`. */
-export const recordFile = (path: string): string => `${RECORDS_DIR}/${path}.yaml`;
+/** Where a post's folder adds its month: `blog/posts/2023-03-<slug>`. */
+const DATED = /^(blog\/posts\/)\d{4}-\d{2}-/;
+
+/**
+ * The page path an item's folder names: the folder itself, but for a post, whose folder starts
+ * with its month (`blog/posts/2023-03-a-post` is `blog/posts/a-post`).
+ */
+export const pathOfFolder = (folder: string): string => folder.replace(DATED, "$1");
+
+/**
+ * A record's file, from the site's folder: `src/content/<folder>/media.yaml`.
+ *
+ * @param folder The item's folder in the content folder: its page path, but for a post, whose
+ *   folder starts with its month (see {@link pathOfFolder}).
+ */
+export const recordFile = (folder: string): string => `${CONTENT_DIR}/${folder}/${RECORD_NAME}`;
+
+/** A page document's file, from the site's folder: `src/content/<folder>/page.yaml`. */
+export const pageFile = (folder: string): string => `${CONTENT_DIR}/${folder}/${PAGE_NAME}`;
 
 /** A file's number as it shows in addresses: two digits at least (`01`, `112`). */
 export const fileNumber = (n: number): string => String(n).padStart(2, "0");
@@ -267,8 +290,6 @@ export const recordSchema = z
     kind: z.enum(ITEM_KINDS),
     /** Left out of pages, search, the sitemap and feeds while set. */
     draft: z.literal(true).optional(),
-    /** The number of the file its card and share picture show; the first file otherwise. */
-    cover: z.number().int().positive().optional(),
     /** How its page orders the files. */
     order: z.enum(ORDERS).default("time"),
     /** The file numbers in page order, for `order: list`. */
@@ -310,8 +331,6 @@ export const recordSchema = z
               message: `every ${NAMES[f.kind]} that is not a draft needs its ${key}`,
             });
     });
-    if (r.cover !== undefined && !seen.has(r.cover))
-      ctx.addIssue({ code: "custom", path: ["cover"], message: `no file ${r.cover}` });
     for (const n of r.list ?? [])
       if (!seen.has(n)) ctx.addIssue({ code: "custom", path: ["list"], message: `no file ${n}` });
     if (r.order === "list" && !r.list)
@@ -350,8 +369,16 @@ export const shownFiles = (r: MediaRecord): RecordFile[] => {
 export const instantOf = (taken: string | undefined): number =>
   taken ? Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(taken) ? taken : `${taken}Z`) : 0;
 
-/** The file an item's card shows: its cover, else its first shown picture. */
-export const coverFile = (r: MediaRecord): RecordFile | undefined => {
+/**
+ * The file an item's card shows: its first cover that is a shown picture, else its first shown
+ * picture.
+ *
+ * @param covers Its page's covers (`top.covers` in its page document), by number.
+ */
+export const coverFile = (
+  r: MediaRecord,
+  covers: readonly (number | string)[] = [],
+): RecordFile | undefined => {
   const shown = shownFiles(r).filter((f) => f.kind === "image");
-  return shown.find((f) => f.n === r.cover) ?? shown[0];
+  return covers.map((n) => shown.find((f) => f.n === n)).find(Boolean) ?? shown[0];
 };

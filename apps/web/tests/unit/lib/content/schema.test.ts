@@ -82,7 +82,10 @@ describe("content", { tags: ["smoke"] }, () => {
 
   test("an album file that lists its own photos fails: they are in its media record", () => {
     const error = errorOf(
-      readWith("studio/antarctica.yaml", changed({ photos: ["studio/albums/antarctica/01"] })),
+      readWith(
+        "studio/albums/antarctica/page.yaml",
+        changed({ photos: ["studio/albums/antarctica/01"] }),
+      ),
     );
     expect(error.message).toMatch(/photos/);
   });
@@ -167,9 +170,10 @@ const copyOf = (): string => {
 describe("adding content needs no code", { tags: ["sanity"] }, () => {
   test("a new record file joins its collection in order", () => {
     const root = copyOf();
-    const bench = readFileSync(join(root, "projects/entryway-bench.md"), "utf8");
+    const bench = readFileSync(join(root, "lab/projects/entryway-bench/page.yaml"), "utf8");
+    mkdirSync(join(root, "lab/projects/test-stool"));
     writeFileSync(
-      join(root, "projects/test-stool.md"),
+      join(root, "lab/projects/test-stool/page.yaml"),
       bench.replace(/^title: .*$/m, "title: Test stool").replace(/^order: .*$/m, "order: 999"),
     );
     const read = readContent(root);
@@ -219,9 +223,9 @@ describe("page files", { tags: ["sanity"] }, () => {
   });
 });
 
-/** The example post with another date. */
+/** The example post's page document with another date. */
 const examplePost = (date: string): string =>
-  readFileSync("src/content/posts/_example/index.mdx", "utf8").replace(
+  readFileSync("src/content/blog/posts/_example/page.yaml", "utf8").replace(
     /^date: .*$/m,
     `date: ${date}`,
   );
@@ -233,21 +237,21 @@ describe("hosted posts", { tags: ["sanity"] }, () => {
 
   test("a new post folder joins the list by date, with its slug from the folder", () => {
     const root = copyOf();
-    mkdirSync(join(root, "posts/2026-12-new-bench"), { recursive: true });
-    writeFileSync(join(root, "posts/2026-12-new-bench/index.mdx"), examplePost("2099-01-01"));
+    mkdirSync(join(root, "blog/posts/2026-12-new-bench"), { recursive: true });
+    writeFileSync(join(root, "blog/posts/2026-12-new-bench/page.yaml"), examplePost("2099-01-01"));
     const first = readContent(root).posts[0];
     expect(first).toMatchObject({ hosted: true, slug: "new-bench", order: 1 });
   });
 
   test("a post's bad front matter names its file and key", () => {
     const root = copyOf();
-    mkdirSync(join(root, "posts/2026-12-bad"), { recursive: true });
+    mkdirSync(join(root, "blog/posts/2026-12-bad"), { recursive: true });
     writeFileSync(
-      join(root, "posts/2026-12-bad/index.mdx"),
+      join(root, "blog/posts/2026-12-bad/page.yaml"),
       examplePost("2026-12-01").replace("lang: en", "lang: fr"),
     );
     const error = errorOf(() => readContent(root));
-    expect(error.message).toContain("posts/2026-12-bad/index.mdx");
+    expect(error.message).toContain("blog/posts/2026-12-bad/page.yaml");
     expect(error.message).toMatch(/lang/);
   });
 });
@@ -328,9 +332,11 @@ describe("images and public/", { tags: ["sanity"] }, () => {
 
   test("a Lab project needs a build, a design or code", () => {
     const root = copyOf();
-    const file = join(root, "projects/pet-shelf.md");
-    writeFileSync(file, readFileSync(file, "utf8").replace(/^build: .*\n/m, ""));
-    expect(() => readContent(root)).toThrow(/pet-shelf\.md[\s\S]*needs a build, a design or code/);
+    const file = join(root, "lab/projects/pet-shelf/page.yaml");
+    writeFileSync(file, readFileSync(file, "utf8").replace(/^build:.*\n(?: .*\n)*/m, ""));
+    expect(() => readContent(root)).toThrow(
+      /pet-shelf\/page\.yaml[\s\S]*needs a build, a design or code/,
+    );
   });
 });
 
@@ -424,14 +430,16 @@ const sitePhoto = (): Record<string, unknown> => ({
   preview: "data:image/webp;base64,UklGRg==",
 });
 
-/** A committed project's facts, as its file's front matter holds them. */
+/** A committed project's page document. */
 const readProject = (): Record<string, unknown> =>
-  parse(
-    /^---\n([\s\S]*?)\n---/.exec(
-      readFileSync("src/content/projects/entryway-bench.md", "utf8"),
-    )?.[1] ?? "",
-  ) as Record<string, unknown>;
+  parse(readFileSync("src/content/lab/projects/entryway-bench/page.yaml", "utf8")) as Record<
+    string,
+    unknown
+  >;
 
-/** The first committed album, as its file holds it. */
+/** The first committed album's page document. */
 const readStudio = (): Record<string, unknown> =>
-  parse(readFileSync("src/content/studio/antarctica.yaml", "utf8")) as Record<string, unknown>;
+  parse(readFileSync("src/content/studio/albums/antarctica/page.yaml", "utf8")) as Record<
+    string,
+    unknown
+  >;

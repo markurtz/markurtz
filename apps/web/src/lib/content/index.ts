@@ -11,10 +11,14 @@
 import { getCollection } from "astro:content";
 import { CONTENT_DIR } from "./files";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
+import { albumRecords, hostedPost, projectRecord } from "./pages";
 import { readRecipes, readWeights, withPhotos } from "./recipes";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
 import type {
+  AlbumPage,
+  HostedPage,
+  ProjectPage,
   Labels,
   PageCopy,
   DocumentCollection,
@@ -48,15 +52,18 @@ export const content = assemble({
   software: await entries("software"),
   research: await entries("research"),
   talks: await entries("talks"),
-  // A project's slug is its file's name, and its body holds its words.
-  projects: (await getCollection("projects")).map(({ id, data, body }) => ({
+  // A project's slug is its folder's name, and its intro holds its words.
+  projects: (await getCollection("projects")).map(({ id, data }) => ({
     id,
-    data: { ...data, slug: id, body },
+    data: projectRecord(id, data as ProjectPage),
   })),
-  studio: await entries("studio"),
+  studio: albumRecords((await entries("studio")) as Entry<AlbumPage>[]),
   posts: mergePosts(
     (await entries("posts")) as Entry<ExternalPost>[],
-    (await getCollection("hosted")).map(({ id, data }) => ({ id, data })),
+    (await getCollection("hosted")).map(({ id, data }) => ({
+      id,
+      data: hostedPost(data as HostedPage),
+    })),
   ),
   labels: await document("labels"),
   toolkit: await document("toolkit"),
@@ -68,7 +75,7 @@ export const content = assemble({
 /** The labels filters narrow by (src/content/labels.yaml). */
 export const labels = (await document("labels")) as Labels;
 
-/** Every recipe, in course order, newest first in each (src/content/recipes/). */
+/** Every recipe, in course order, newest first in each (src/content/lab/recipes/). */
 export const recipes = withPhotos(
   readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit)),
   content,

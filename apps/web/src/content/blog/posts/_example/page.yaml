@@ -1,0 +1,12 @@
+# A template for a hosted post: copy this folder to src/content/blog/posts/<yyyy-mm>-<slug>/,
+# fill in this file and write the post in body.md. Folders starting with _ are never built. The
+# slug is the folder's name without the yyyy-mm-. A post published elsewhere is one file instead,
+# src/content/posts/<yyyy-mm>-<slug>.yaml, with its title, date, section, sub, source and url.
+title: A post's title, in sentence case
+summary: One line on what the post is about, for the blog list and the feeds.
+date: 2026-12-01
+lang: en
+section: lab
+sub: projects
+read: 4
+flow: written

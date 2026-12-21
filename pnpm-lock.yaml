@@ -192,9 +192,6 @@ catalogs:
     '@astrojs/markdown-satteri':
       specifier: 0.4.10
       version: 0.4.10
-    '@astrojs/mdx':
-      specifier: 8.1.6
-      version: 8.1.6
     '@axe-core/playwright':
       specifier: 4.14.1
       version: 4.14.1
@@ -413,9 +410,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@astrojs/mdx':
-        specifier: 'catalog:'
-        version: 8.1.6(@astrojs/markdown-satteri@0.4.10)(astro@7.4.14(@types/node@26.6.11)(esbuild@0.28.2)(yaml@2.9.1))
       '@fontsource-variable/geist-mono':
         specifier: 'catalog:'
         version: 5.3.1
@@ -431,6 +425,9 @@ importers:
       '@markurtz/media-contract':
         specifier: workspace:*
         version: link:../../packages/media-contract
+      '@markurtz/page-format':
+        specifier: workspace:*
+        version: link:../../packages/page-format
       '@markurtz/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
@@ -638,6 +635,9 @@ importers:
       '@markurtz/media-contract':
         specifier: workspace:*
         version: link:../../packages/media-contract
+      '@markurtz/page-format':
+        specifier: workspace:*
+        version: link:../../packages/page-format
       '@markurtz/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
@@ -815,17 +815,6 @@ packages:
 
   '@astrojs/markdown-satteri@0.4.10':
     resolution: {integrity: sha512-3h/wheVjZIcP/m295nkiUjOvCsCs6QpvZ3l4BfDU4ghNQcrcFrNVu1+K+I+YT61hH9tuCDQiGdF8QDzfDoG42w==}
-
-  '@astrojs/mdx@8.1.6':
-    resolution: {integrity: sha512-Zq4iblpzpboFbmdLhPy8Pd9z6yGDpSXkTO+KCeV8Ugr5pDBxoFD0LJqw7MKHMEzw/0Y7Id8jIpNlm7pQhT118g==}
-    engines: {node: '>=22.23.4'}
-    peerDependencies:
-      '@astrojs/markdown-remark': ^7.3.0
-      '@astrojs/markdown-satteri': ^0.4.0
-      astro: ^7.2.10
-    peerDependenciesMeta:
-      '@astrojs/markdown-remark':
-        optional: true
 
   '@astrojs/prism@4.1.2':
     resolution: {integrity: sha512-jMrUEpFDarDO1KWPvVc9eSa8DSfwBlwEOHwX+8zvZQpiqXRGDxFnOXHsYqV6DP7w+0qIgTr98gS1GdQlm8ypWg==}
@@ -5182,13 +5171,6 @@ snapshots:
       '@astrojs/prism': 4.1.2
       github-slugger: 2.0.0
       satteri: 0.11.7
-
-  '@astrojs/mdx@8.1.6(@astrojs/markdown-satteri@0.4.10)(astro@7.4.14(@types/node@26.6.11)(esbuild@0.28.2)(yaml@2.9.1))':
-    dependencies:
-      '@astrojs/internal-helpers': 0.13.2
-      '@astrojs/markdown-satteri': 0.4.10
-      astro: 7.4.14(@types/node@26.6.11)(esbuild@0.28.2)(yaml@2.9.1)
-      es-module-lexer: 3.0.5
 
   '@astrojs/prism@4.1.2':
     dependencies:

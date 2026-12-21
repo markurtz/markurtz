@@ -10,14 +10,16 @@
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { parse } from "yaml";
 import type { z } from "zod";
 
 import {
   pageSchema,
+  type AlbumPage,
   type ExternalPost,
-  type HostedPost,
+  type HostedPage,
+  type ProjectPage,
   type PageCopy,
   accessibilitySchema,
   DOCUMENTS,
@@ -29,10 +31,15 @@ import {
   type DocumentCollection,
   type Labels,
   type MediaRecord,
-  type ProjectRecord,
   type RecordCollection,
 } from "./schema.ts";
-import { recordSchema } from "@markurtz/media-contract/records";
+import {
+  PAGE_NAME,
+  pathOfFolder,
+  RECORD_NAME,
+  recordSchema,
+} from "@markurtz/media-contract/records";
+import { albumRecords, BODY_NAME, hostedPost, PAGE_DIRS, projectRecord } from "./pages.ts";
 import {
   assemble,
   ContentError,
@@ -94,68 +101,66 @@ const yamlOf = (file: string, astro = false): unknown => {
   }
 };
 
-/** The hosted posts' folders: every `src/content/posts/<folder>/index.mdx` but the `_` templates. */
-export const hostedFolders = (root = CONTENT_DIR): string[] => {
-  const dir = join(root, POSTS_DIR);
-  return existsSync(dir)
-    ? readdirSync(dir)
-        .filter((f) => !f.startsWith("_") && existsSync(join(dir, f, "index.mdx")))
+/** Each page folder of a kind that holds `page.yaml`, by name, in name order; `_` ones are templates. */
+export const pageFolders = (root: string, dir: string): string[] => {
+  const at = join(root, dir);
+  return existsSync(at)
+    ? readdirSync(at)
+        .filter((f) => !f.startsWith("_") && existsSync(join(at, f, PAGE_NAME)))
         .toSorted()
     : [];
 };
 
-/** Every hosted post's front matter, checked, and its body, by folder. */
+/** Every page document of a kind, checked, by its folder's name, as its content collection holds them. */
+export const readPageDocs = <T>(root: string, dir: string, schema: z.ZodType): Entry<T>[] =>
+  pageFolders(root, dir).map((folder) => {
+    const file = `${root}/${dir}/${folder}/${PAGE_NAME}`;
+    return {
+      id: folder,
+      data: check(file, yamlOf(join(root, dir, folder, PAGE_NAME), true), schema) as T,
+    };
+  });
+
+/** The hosted posts' folders: every `blog/posts/<folder>/` with a page.yaml but the `_` templates. */
+export const hostedFolders = (root = CONTENT_DIR): string[] => pageFolders(root, PAGE_DIRS.posts);
+
+/** Every hosted post's page document, checked, and its words (`body.md`), by folder. */
 export const readHosted = (
   root = CONTENT_DIR,
   schema: z.ZodType = schemasFor(readLabels(root)).hosted,
-): (Entry<HostedPost> & { body: string })[] =>
-  hostedFolders(root).map((folder) => {
-    const file = `${root}/${POSTS_DIR}/${folder}/index.mdx`;
-    const { data, body } = splitPage(
-      file,
-      readFileSync(join(root, POSTS_DIR, folder, "index.mdx"), "utf8"),
-    );
-    return { id: folder, data: check(file, data, schema) as HostedPost, body };
+): (Entry<HostedPage> & { body: string })[] =>
+  readPageDocs<HostedPage>(root, PAGE_DIRS.posts, schema).map(({ id, data }) => {
+    const body = join(root, PAGE_DIRS.posts, id, BODY_NAME);
+    return { id, data, body: existsSync(body) ? readFileSync(body, "utf8") : "" };
   });
 
 export { POSTS_DIR };
 
-/** Where Lab's projects live: one Markdown file each, `<slug>.md`. */
-export const PROJECTS_DIR = "projects";
-
-/**
- * Every Lab project's file: its front matter checked, its slug from its name, and its body, both
- * on the entry (as Astro gives it) and in the record (for the parts' words).
- */
+/** Every Lab project, from its page document: its facts, its slug (its folder's name) and words. */
 export const readProjects = (
   root = CONTENT_DIR,
   schemas = schemasFor(readLabels(root)),
-): (Entry<ProjectRecord> & { body: string })[] =>
-  readdirSync(join(root, PROJECTS_DIR))
-    .filter((f) => f.endsWith(".md"))
-    .toSorted()
-    .map((f) => {
-      const file = `${root}/${PROJECTS_DIR}/${f}`;
-      const slug = f.replace(/\.md$/, "");
-      const { data, body } = splitPage(file, readFileSync(join(root, PROJECTS_DIR, f), "utf8"));
-      return { id: slug, data: { ...check(file, data, schemas.projects), slug, body }, body };
-    });
+): (Entry<ProjectPage> & { body: string })[] =>
+  readPageDocs<ProjectPage>(root, PAGE_DIRS.projects, schemas.projects).map(({ id, data }) => ({
+    id,
+    data,
+    body: data.intro ?? "",
+  }));
 
-/** Where the items' media records live, inside the content folder: one per item, by page path. */
-export const MEDIA_DIR = "media";
+/** Studio's albums, from their page documents, each in its place in the list. */
+export const readAlbums = (root = CONTENT_DIR, schemas = schemasFor(readLabels(root))) =>
+  albumRecords(readPageDocs<AlbumPage>(root, PAGE_DIRS.albums, schemas.studio));
 
 /** Every item's media record, checked, by its page path (`studio/albums/antarctica`). */
-export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] => {
-  const dir = join(root, MEDIA_DIR);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { recursive: true, encoding: "utf8" })
-    .filter((f) => f.endsWith(".yaml"))
+export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
+  readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter((f) => f.split(sep).join("/").endsWith(`/${RECORD_NAME}`))
+    .map((f) => f.split(sep).join("/"))
     .toSorted()
     .map((f) => ({
-      id: f.replace(/\.yaml$/, ""),
-      data: check(`${root}/${MEDIA_DIR}/${f}`, yamlOf(join(dir, f), true), recordSchema),
+      id: pathOfFolder(f.slice(0, -RECORD_NAME.length - 1)),
+      data: check(`${root}/${f}`, yamlOf(join(root, f), true), recordSchema),
     }));
-};
 
 /**
  * Reads and checks every collection.
@@ -183,12 +188,16 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
   const collections = Object.fromEntries(
     RECORDS.map((name) => [
       name,
-      name === "projects" ? readProjects(root, schemas) : records(name),
+      name === "projects"
+        ? readProjects(root, schemas).map(({ id, data }) => ({ id, data: projectRecord(id, data) }))
+        : name === "studio"
+          ? readAlbums(root, schemas)
+          : records(name),
     ]),
   );
   collections["posts"] = mergePosts(
     collections["posts"] as Entry<ExternalPost>[],
-    readHosted(root, schemas.hosted),
+    readHosted(root, schemas.hosted).map(({ id, data }) => ({ id, data: hostedPost(data) })),
   );
   return {
     ...(collections as unknown as Pick<Collections, RecordCollection>),

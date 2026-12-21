@@ -13,12 +13,12 @@ Every word, record and photo the site shows lives here, in YAML and Markdown. Th
 | `src/content/software/` | One YAML file per record. An open-source project I lead or work on, on the Software page. |
 | `src/content/research/` | One YAML file per record. A paper or patent, on the Research page. |
 | `src/content/talks/` | One YAML file per record. A talk: its recording (`yt`), its event page (`event`), or both. |
-| `src/content/projects/` | One Markdown file per project: its facts on top, its write-up below. One Lab project, written as `<slug>.md` for the page lab/projects/<slug>/: these facts as front matter between `---` lines, then its words in Markdown, with a further part's words under `## The plans` or `## The code`. |
-| `src/content/studio/` | One YAML file per record. A photo album: one trip or place, its story, its photos and its film. |
+| `src/content/lab/projects/<slug>/page.yaml` | One folder per project: its page document, its write-up in `intro`. One Lab project's page document, `lab/projects/<slug>/page.yaml` for the page lab/projects/<slug>/: the shared page keys (title, summary, date as its year), these keys, and its layout, with its words in `intro`. |
+| `src/content/studio/albums/<slug>/page.yaml` | One folder per album: its page document. One Studio album's page document, `studio/albums/<slug>/page.yaml`: the shared page keys (title, summary, date and until, priority, tags as the kinds of photos it holds), these keys, and its layout, with the trip in my words in `intro`. |
 | `src/content/posts/` | One YAML file per record. An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. |
-| `src/content/posts/<folder>/index.mdx` | A post the site hosts: front matter, then the post in MDX. |
-| `src/content/recipes/<slug>.cook` | A recipe: its facts between `---` lines, then its steps in Cooklang (Add a recipe, below). |
-| `src/content/media/<page path>.yaml` | An item's media record: its numbered photos, films and files, and its history (Media and tags, below). |
+| `src/content/blog/posts/<folder>/` | A post the site hosts: its page document (`page.yaml`) and its words in Markdown (`body.md`). |
+| `src/content/lab/recipes/<slug>/` | A recipe: its page document (`page.yaml`) and its Cooklang file (`recipe.cook`: its cooking facts between `---` lines, then its steps; Add a recipe, below). |
+| `src/content/<page path>/media.yaml` | An item's media record, beside its page document: its numbered photos, films and files, and its history (Media and tags, below). |
 | `src/content/labels.yaml` | The labels file: the only values filters may narrow by. |
 | `src/content/toolkit.yaml` | `toolkit.yaml`: Toolkit's three groups (sections), each a run of kinds (cards) with their sub-groups. |
 | `src/content/accessibility.yaml` | `accessibility.yaml`: the accessibility statement's words. |
@@ -122,48 +122,60 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
-| `order` | yes | a whole number | Where the record sits in its list; pages show records in this order. |
 | `title` | yes | text | Its title, as shown. |
-| `desc` | yes | text | One or two lines on what it is, shown on its card. |
-| `year` | yes | a whole number | The year, 1990 to 2100. |
+| `summary` | yes | text | One line on it, under the title and in its card. |
+| `date` | yes | text matching `^\d{4}(?:-(?:0[1-9]\|1[0-2])(?:-(?:0[1-9]\|[12]\d\|3[01]))?)?$` | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD; a post's is the day it was published. |
+| `until` | no | text matching `^\d{4}(?:-(?:0[1-9]\|1[0-2])(?:-(?:0[1-9]\|[12]\d\|3[01]))?)?$` | When it ended, for a span, written like date. |
+| `priority` | no | `1` or `2` or `3` | How large its card is in its list: 1 (the default), 2 or 3. |
+| `pin` | no | `true` | Shown first, with a pin, on its page. |
+| `draft` | no | `true` | Left out of every page while set. |
+| `tags` | yes | a list of one of the project tag labels | What it's about: its filters on the site. |
+| `order` | yes | a whole number | Where it sits in Lab's list. |
 | `yt` | no | text | Its YouTube video's id. |
 | `type` | yes | one of the project type labels | What kind of making it is, for the By type sort: woodworking, 3D printing, electronics. |
-| `tags` | yes | a list of one of the project tag labels | What it's about: its filters on the site. |
-| `priority` | no | `1` or `2` or `3` | How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. |
 | `gear` | no | a list of text | What I made it with, by the gear's names in toolkit.yaml: its page links each to it there. |
-| `build` | no | fields: `status`, `materials`, `time`, `dims`, `cost`, `link` | How I built it, its words in the body: `status` (a project status label; Done when left out), `materials`, `time`, `dims` and `cost` (text, shown as written) and `link` (`label` and `url`, a button). `{}` for a build with no facts. |
+| `build` | no | fields: `status`, `materials`, `time`, `dims`, `cost`, `link` | How I built it, its words in the intro: `status` (a project status label; Done when left out), `materials`, `time`, `dims` and `cost` (text, shown as written) and `link` (`label` and `url`, a button). `{}` for a build with no facts. |
 | `design` | no | fields: `status`, `plans`, `files`, `link` | Its plans or models: `status`, `plans` (`soon` until the files are hosted, then their address), `files` (text such as "PDF · 14 pages") and `link`. |
 | `code` | no | fields: `status`, `link` | Its code: `status` and `link`. |
+| `top` | no | fields: `layout`, `covers` | Its page's top: `layout` (behind, film, side or plain) and `covers`, the pictures shown first, by number or id. |
+| `intro` | no | text | Words under its page's top, in Markdown. |
+| `flow` | no | `time`, `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
+| `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
+| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 
 ### studio
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
-| `order` | yes | a whole number | Where the record sits in its list; pages show records in this order. |
-| `slug` | yes | text | The last part of the record's address on the site. |
-| `priority` | no | `1` or `2` or `3` | How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. |
-| `region` | yes | one of the studio region labels | The part of the world, for the region filter. |
 | `title` | yes | text | Its title, as shown. |
+| `summary` | yes | text | One line on the trip, under the title. |
+| `date` | yes | text matching `^\d{4}(?:-(?:0[1-9]\|1[0-2])(?:-(?:0[1-9]\|[12]\d\|3[01]))?)?$` | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD; a post's is the day it was published. |
+| `until` | no | text matching `^\d{4}(?:-(?:0[1-9]\|1[0-2])(?:-(?:0[1-9]\|[12]\d\|3[01]))?)?$` | When it ended, for a span, written like date. |
+| `priority` | no | `1` or `2` or `3` | How large its card is in its list: 1 (the default), 2 or 3. |
+| `pin` | no | `true` | Shown first, with a pin, on its page. |
+| `draft` | no | `true` | Left out of every page while set. |
+| `tags` | yes | a list of one of the studio kind labels | What kind of photos it holds. Kept for a filter; the site doesn't read it yet. |
+| `region` | yes | one of the studio region labels | The part of the world, for the region filter. |
 | `place` | yes | text | Where it was, in full. |
 | `area` | no | text | A shorter place for cards, such as a country. |
-| `year` | yes | a whole number | The year, 1990 to 2100. |
-| `shown` | no | text | The card's year when the trip spans two, such as 2024–25. |
-| `dates` | yes | text | The trip's dates, such as "Aug 31–Sep 7, 2026". |
+| `when` | no | text | Its dates as shown, when date and until can't say them, such as "…, mostly weekends". |
 | `camera` | yes | text | The camera, shown in the trip's facts. |
 | `lenses` | no | text | The lenses, shown in the trip's facts. |
 | `editor` | yes | text | What the photos were edited in. |
-| `manyTrips` | no | `true` or `false` | An album of many trips: its description says "moments from {place}", not "my trip to". |
-| `moment` | yes | text | One line on the trip, under the title. |
-| `story` | yes | text | The trip in my words. |
-| `kinds` | yes | a list of one of the studio kind labels | What kind of photos it holds. Kept for a filter; the site doesn't read it yet. |
+| `manyTrips` | no | `true` | An album of many trips: its description says "moments from {place}", not "my trip to". |
 | `yt` | no | text | Its YouTube video's id. |
+| `top` | no | fields: `layout`, `covers` | Its page's top: `layout` (behind, film, side or plain) and `covers`, the pictures shown first, by number or id. |
+| `intro` | no | text | Words under its page's top, in Markdown. |
+| `flow` | no | `time`, `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
+| `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
+| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 
 ### posts
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
 | `title` | yes | text | Its title, as shown. |
-| `date` | yes | text matching `^\d{4}-\d{2}-\d{2}$` | When it was published, as YYYY-MM-DD. |
+| `date` | yes | text matching `^\d{4}-\d{2}-\d{2}$` | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD; a post's is the day it was published. |
 | `section` | yes | one of the post section labels | The blog section it's listed under. |
 | `sub` | yes | one of the post sub-section labels | The sub-section it's listed under. |
 | `source` | yes | text | Where it was published, such as a company blog. |
@@ -178,21 +190,30 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 
 ### Hosted posts
 
-The front matter of `src/content/posts/<folder>/index.mdx`.
+The page document of `src/content/blog/posts/<folder>/page.yaml`.
 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
 | `title` | yes | text | Its title, as shown. |
-| `date` | yes | text matching `^\d{4}-\d{2}-\d{2}$` | When it was published, as YYYY-MM-DD. |
+| `summary` | no | text | One line on it, under its title and in its card. |
+| `date` | yes | text matching `^\d{4}(?:-(?:0[1-9]\|1[0-2])(?:-(?:0[1-9]\|[12]\d\|3[01]))?)?$` | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD; a post's is the day it was published. |
+| `until` | no | text matching `^\d{4}(?:-(?:0[1-9]\|1[0-2])(?:-(?:0[1-9]\|[12]\d\|3[01]))?)?$` | When it ended, for a span, written like date. |
+| `priority` | no | `1` or `2` or `3` | How large its card is in its list: 1 (the default), 2 or 3. |
+| `pin` | no | `true` | Shown first, with a pin, on its page. |
+| `draft` | no | `true` | Left out of every page while set. |
+| `tags` | no | a list of text | What it's about: its filters on the site. |
 | `lang` | yes | `en` | Its language. |
 | `section` | yes | one of the post section labels | The blog section it's listed under. |
 | `sub` | yes | one of the post sub-section labels | The sub-section it's listed under. |
-| `excerpt` | no | text | A short summary shown in lists. |
-| `img` | no | text | Its picture's key: a site picture in photos.yaml, such as site/avatar. |
+| `img` | no | text | A picture of the site's own (`site/<name>`) for its card and link previews. |
 | `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
-| `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
 | `list` | no | `explainers`, `notes` | Blog's other lists: a visual guide (explainers) or a short thing learned (notes). |
 | `firstRan` | no | fields: `source`, `date`, `url` | Where a post brought over from elsewhere first ran: the post says so and links there. While `url` is set, search engines are pointed at the original; remove it if the original goes. |
+| `top` | no | fields: `layout`, `covers` | Its page's top: `layout` (behind, film, side or plain) and `covers`, the pictures shown first, by number or id. |
+| `intro` | no | text | Words under its page's top, in Markdown. |
+| `flow` | no | `time`, `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
+| `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
+| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 
 ## Single files
 
@@ -201,7 +222,7 @@ The front matter of `src/content/posts/<folder>/index.mdx`.
 | Field | Required | Takes | What it is |
 |---|---|---|---|
 | `updated` | yes | text | When it was last checked, as shown. |
-| `sections` | yes | a list of fields: `id`, `name`, `cards` |  |
+| `sections` | yes | a list of fields: `id`, `name`, `cards` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
 
 Each of `sections`:
 
@@ -291,7 +312,7 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 
 ## Media and tags
 
-Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The media app keeps the records (tools/media/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.
+Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/<page path>/media.yaml`, such as `studio/albums/antarctica/media.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The media app keeps the records (tools/media/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.
 
 ## Walkthroughs
 
@@ -299,27 +320,31 @@ Each change goes live when it merges to `main`, with no release, as long as the 
 
 ### Write a hosted post
 
-1. Copy `src/content/posts/_example/` to `src/content/posts/<yyyy-mm>-<slug>/`. A folder whose name starts with `_` is never built, and the post's address is `/blog/<slug>/`.
-2. Fill in the front matter: the fields are under Hosted posts above, and `section` and `sub` take labels from `labels.yaml`'s `posts` lists.
-3. Write the post below the front matter in MDX. The example shows the site's components, such as `<Video>`.
+1. Copy `src/content/blog/posts/_example/` to `src/content/blog/posts/<yyyy-mm>-<slug>/`. A folder whose name starts with `_` is never built, and the post's address is `/blog/<slug>/`.
+2. Fill in `page.yaml`: the fields are under Hosted posts above, and `section` and `sub` take labels from `labels.yaml`'s `posts` lists.
+3. Write the post in `body.md`, in Markdown, with its pictures beside it in the folder.
 4. Run `mise run serve`, read it on the Blog page, then run `mise run check` and commit.
 
 A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<slug>.yaml`, with the fields under posts above.
 
 ### Add a Lab project
 
-1. Add `src/content/projects/<slug>.md`: the facts between `---` lines at the top, with the fields under projects above, then the write-up in Markdown. `tags` take labels from `labels.yaml`'s `projects.tag` list.
+1. Add `src/content/lab/projects/<slug>/page.yaml`, with the fields under projects above. `tags` take labels from `labels.yaml`'s `projects.tag` list.
 2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `tools`, `dims` and `cost`, and a design `plans` and `files`.
-3. Write the body: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.
-4. Its photos are in its media record, `src/content/media/lab/projects/<slug>.yaml`, which the media app keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.
+3. Write the write-up in `intro`, in Markdown: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.
+4. Its photos are in its media record, `media.yaml` beside its page document, which the media app keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.
 5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>/`, then run `mise run check` and commit.
 
 ### Add a recipe
 
-1. Add `src/content/recipes/<slug>.cook`: the facts between `---` lines at the top, then the steps in Cooklang. The facts are checked in `src/lib/content/recipes.ts`: `title`, `year`, `course` and `servings` are needed, and `tags` and `diet` take labels from `labels.yaml`'s `recipes.tag` and `recipes.diet` lists.
+1. Add a folder `src/content/lab/recipes/<slug>/` with two files. `page.yaml` holds `title`, `date` (its year), `course`, and optionally `group`, `tags`, `priority`, `video`, `gear` and its page's layout. `recipe.cook` holds the cooking facts between `---` lines at the top (`servings` is needed; `yield`, `prep time`, `cook time`, `cuisine`, `diet`, `source`, `swaps` and `weights` may follow), then the steps in Cooklang. Both are checked in `src/lib/content/recipes.ts`; `tags` and `diet` take labels from `labels.yaml`'s `recipes.tag` and `recipes.diet` lists.
 2. `course` takes a `recipes.course` label and sets the group it's listed under on the Recipes page. The optional `group` takes a `recipes.group` label, such as `chicken` or `beef`, and lists it under that smaller heading within its course; the page's words for each label are in `src/content/pages/en/recipes.md`.
 3. To use another recipe in the steps, write it as `@./<slug>{}`, with an amount if it needs one, such as `@./pico-de-gallo{1%cup}`. The page names it by that recipe's title and links to it, and a link to a recipe that doesn't exist stops the build. Write each ingredient once with its whole amount; later steps say "the rest of the butter".
 4. Run `mise run serve`, check `/lab/recipes/<slug>/`, then run `mise run check` and commit. The tests cook with their own sample recipes in `tests/fixtures/recipes/`, which never reach the site.
+
+### Lay out a page
+
+An album's, project's, recipe's or hosted post's `page.yaml` also says how its page is laid out: `top`, `intro`, `flow`, `sections` and `blocks` (the fields above). The keys and their checks are in `packages/page-format/README.md`; a mistake stops the build and names the file and key.
 
 ### Refresh the saved numbers
 

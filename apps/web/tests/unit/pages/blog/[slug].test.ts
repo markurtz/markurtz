@@ -11,6 +11,10 @@ import { content } from "../../../../src/lib/content";
 
 const FILE = "blog/[slug].astro";
 
+/** The posts' words, as the bodies collection holds them (each post's `body.md`). */
+const bodiesOf = (hosted: readonly { id: string; body: string }[]) =>
+  hosted.map(({ id, body }) => ({ id, data: {}, body }));
+
 describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
   test("every hosted post has a page", async () => {
     const slugs = (await routesOf(FILE)).map((r) => r.params.slug);
@@ -25,13 +29,16 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
           date: "2026-01-05",
           section: "lab",
           sub: "projects",
-          excerpt: "Short.",
+          summary: "Short.",
           read: 3,
         }),
         body: "Hello **world**.",
       },
     ];
-    const pages = await withCollections({ hosted }, () => import("../../../helpers/pages"));
+    const pages = await withCollections(
+      { hosted, bodies: bodiesOf(hosted) },
+      () => import("../../../helpers/pages"),
+    );
     const { doc, head } = await pages.renderRoute(FILE, { slug: "a-post" });
     expect(head).toMatch(/<link rel="canonical" href="[^"]+\/blog\/a-post\/">/);
     expect(doc.querySelector("h1")?.textContent).toContain("A post");
@@ -69,7 +76,10 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
         body: "Words.",
       },
     ];
-    const pages = await withCollections({ hosted }, () => import("../../../helpers/pages"));
+    const pages = await withCollections(
+      { hosted, bodies: bodiesOf(hosted) },
+      () => import("../../../helpers/pages"),
+    );
     const moved = await pages.renderRoute(FILE, { slug: "a-post" });
     expect(moved.head).toContain(`<link rel="canonical" href="${original}">`);
     const line = moved.doc.querySelector(".dv-line") as HTMLElement;

@@ -22,10 +22,10 @@ import {
 } from "../../../src/lib/og";
 import { http, HttpResponse } from "msw";
 import {
+  albumEntry,
   buildFilm,
   buildRecord,
   buildRecordFile,
-  buildWork,
   withMedia,
 } from "../../helpers/builders";
 import { captureConsole } from "@markurtz/testing/console";
@@ -141,7 +141,7 @@ describe("preview sources", { tags: ["sanity"] }, () => {
   test("a photo with no size as wide as the preview is cropped from its largest", async () => {
     const og = await withRecords(
       {
-        studio: [buildWork({ slug: "small", order: 9001 })],
+        studio: [albumEntry("small")],
         media: [
           {
             id: "studio/albums/small",

@@ -109,15 +109,17 @@ export interface Content {
 }
 
 /** Where the items' media records are, for error messages. */
-export const MEDIA_RECORDS = "src/content/media/";
+export const MEDIA_RECORDS = "src/content/";
 
 /** Where a collection's files are, for error messages. */
 export const collectionPath = (name: RecordCollection | DocumentCollection): string =>
-  !["posts", "roles", "education", "software", "research", "talks", "projects", "studio"].includes(
-    name,
-  )
-    ? `src/content/${name}.yaml`
-    : `src/content/${name}/`;
+  name === "studio"
+    ? "src/content/studio/albums/"
+    : name === "projects"
+      ? "src/content/lab/projects/"
+      : ["posts", "roles", "education", "software", "research", "talks"].includes(name)
+        ? `src/content/${name}/`
+        : `src/content/${name}.yaml`;
 
 /** Content that does not hold together. The message names the file and the record. */
 export class ContentError extends Error {
@@ -141,8 +143,9 @@ const fail = (name: RecordCollection | DocumentCollection, issues: string[]): vo
 };
 
 /**
- * Where posts live: an external post is a file (`<yyyy-mm>-<slug>.yaml`), a hosted post a folder
- * (`<yyyy-mm>-<slug>/index.mdx`); a folder starting with `_` is a template.
+ * Where external posts live, one file each (`<yyyy-mm>-<slug>.yaml`). A hosted post is a folder
+ * under `blog/posts/` (`<yyyy-mm>-<slug>/page.yaml` and `body.md`); a folder starting with `_` is
+ * a template.
  */
 export const POSTS_DIR = "posts";
 
@@ -266,7 +269,7 @@ export const assemble = (c: Collections): Content => {
         const who = unreleased(f);
         return who.length
           ? [
-              `${e.id}.yaml: file ${f.n} names ${who.join(", ")} with no model release; set it in the file and sync it`,
+              `${e.id}/media.yaml: file ${f.n} names ${who.join(", ")} with no model release; set it in the file and sync it`,
             ]
           : [];
       }),
@@ -281,7 +284,7 @@ export const assemble = (c: Collections): Content => {
             .filter((t) => !c.labels.media[g].includes(t))
             .map(
               (t) =>
-                `${e.id}.yaml: file ${f.n} has an unknown ${g} tag "${t}"; add it to src/content/labels.yaml`,
+                `${e.id}/media.yaml: file ${f.n} has an unknown ${g} tag "${t}"; add it to src/content/labels.yaml`,
             ),
         ),
       ),
@@ -353,15 +356,15 @@ const recordIssues = (c: Collections): string[] => {
   };
   return c.media.flatMap(({ id, data }) => {
     const at = parseItemPath(id);
-    if (!at) return [`${id}.yaml: not at an item's page path, such as studio/albums/<name>`];
+    if (!at) return [`${id}/media.yaml: not at an item's page path, such as studio/albums/<name>`];
     if (at.kind !== data.kind)
-      return [`${id}.yaml: is a ${data.kind} record at a ${at.kind}'s path`];
+      return [`${id}/media.yaml: is a ${data.kind} record at a ${at.kind}'s path`];
     if (at.kind === "gallery")
-      return [`${id}.yaml: client galleries' records live in the private bucket`];
-    if (at.kind === "experiment") return [`${id}.yaml: Lab experiments have no pages yet`];
+      return [`${id}/media.yaml: client galleries' records live in the private bucket`];
+    if (at.kind === "experiment") return [`${id}/media.yaml: Lab experiments have no pages yet`];
     // A recipe is checked against the recipes, which are read apart from these collections.
     const items = has[at.kind];
-    return items && !items.has(at.slug) ? [`${id}.yaml: no ${at.kind} "${at.slug}"`] : [];
+    return items && !items.has(at.slug) ? [`${id}/media.yaml: no ${at.kind} "${at.slug}"`] : [];
   });
 };
 
@@ -443,12 +446,12 @@ const placeholder = (key: string): Image => ({
 
 /** A project's picture: its record's cover, its video's thumbnail, or its placeholder drawing. */
 const projectImage = (
-  w: Pick<ProjectRecord, "slug" | "yt">,
+  w: Pick<ProjectRecord, "slug" | "yt" | "covers">,
   records: ReadonlyMap<string, MediaRecord>,
 ): string => {
   const path = itemPath("project", w.slug);
   const record = records.get(path);
-  const cover = record && coverFile(record);
+  const cover = record && coverFile(record, w.covers);
   if (cover) return fileKey(path, cover.n);
   return w.yt ? `yt-${w.yt}` : fileKey(path, 1);
 };
@@ -566,7 +569,7 @@ export const projectProse = (
     if (next === undefined || at(next) < 1 || at(next) <= at(part)) {
       const allowed = views.slice(1).map((v) => `"## ${t(`lab.about.${v}`)}"`);
       issues.push(
-        `${r.slug}.md: "## ${head}" isn't a heading for a later part of it, in order; ${
+        `${r.slug}/page.yaml: intro: "## ${head}" isn't a heading for a later part of it, in order; ${
           allowed.length
             ? `use ${allowed.join(" or ")}`
             : "with one part, write its words without a ## heading"
@@ -616,7 +619,7 @@ const withMedia = (w: WorkRecord, record: MediaRecord | undefined): Work => {
   const path = itemPath("album", w.slug);
   const shown = record ? shownFiles(record) : [];
   const pictures = shown.filter((f) => f.kind === "image");
-  const cover = record && coverFile(record);
+  const cover = record && coverFile(record, w.covers);
   // The cover leads; the rest follow in the record's order.
   const lead = cover ? [cover, ...pictures.filter((f) => f !== cover)] : pictures;
   const photos = lead.map((f) => fileKey(path, f.n));

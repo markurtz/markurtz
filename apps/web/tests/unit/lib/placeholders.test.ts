@@ -13,7 +13,7 @@ import {
   placeholderImage,
   placeholderKind,
 } from "../../../src/lib/placeholders";
-import { buildProjectRecord } from "../../helpers/builders";
+import { projectEntry } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
 
 const KINDS = ["album", "film", "build", "design"] as const;
@@ -34,13 +34,8 @@ describe("placeholderKind", { tags: ["sanity"] }, () => {
     const fresh = await withRecords(
       {
         projects: [
-          buildProjectRecord({
-            slug: "plans-only",
-            build: undefined,
-            design: {},
-            order: 9001,
-          } as never),
-          buildProjectRecord({ slug: "made", design: {}, order: 9002 } as never),
+          projectEntry("plans-only", { build: undefined, design: {}, order: 9001 } as never),
+          projectEntry("made", { design: {}, order: 9002 } as never),
         ],
       },
       () => import("../../../src/lib/placeholders"),

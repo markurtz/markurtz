@@ -2,10 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Recipes: one Cooklang file each in `src/content/recipes/`. The facts on top are checked by a strict
- * schema like every other record; the steps below are read by the official Cooklang parser, pinned to
- * one version. Weights for a cup of common ingredients come from `src/content/weights.yaml`. A
- * mistake in any of it stops the build and names the file.
+ * Recipes: one folder each in `src/content/lab/recipes/`, holding its page document (`page.yaml`:
+ * its title, date, course and list keys, and its layout) and its Cooklang file (`recipe.cook`: the
+ * cooking facts on top, then the steps). Both are checked by strict schemas like every other
+ * record; the steps are read by the official Cooklang parser, pinned to one version. Weights for a
+ * cup of common ingredients come from `src/content/weights.yaml`. A mistake in any of it stops the
+ * build and names the file.
  *
  * @module
  */
@@ -17,13 +19,17 @@ import { parse } from "yaml";
 import { z } from "zod";
 
 import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
+import { yearOf } from "@markurtz/page-format/dates";
+import { pageSchema } from "@markurtz/page-format/schema";
 import { coverFile, fileKey, itemPath, parseItemPath } from "@markurtz/media-contract/records";
 import type { Labels } from "./schema.ts";
 import { duration, unitOf, type Amount } from "../recipe-units.ts";
 import { gearIssues, type Gear } from "../toolkit.ts";
 
-/** The recipes folder, inside the content folder. */
-export const RECIPES_DIR = "recipes";
+/** The recipes folder, inside the content folder: one folder per recipe. */
+export const RECIPES_DIR = "lab/recipes";
+/** A recipe's Cooklang file, in its folder. */
+export const COOK_NAME = "recipe.cook";
 
 const text = z.string().min(1);
 /** A time such as "15 minutes", "1 hour" or "1 hr 15 min", in minutes. */
@@ -45,14 +51,21 @@ const one = (list: readonly string[], what: string) =>
     error: (i) => `unknown ${what} label "${String(i.input)}"; add it to src/content/labels.yaml`,
   });
 
-/** The facts at the top of a recipe file. */
-export const recipeFacts = (labels: Labels) => {
-  return z.strictObject({
-    title: text,
-    year: z.number().int().min(1990).max(2100),
+/** A recipe's page document: the shared keys, where it sits in the list, and its layout. */
+export const recipePage = (labels: Labels) =>
+  pageSchema({
     course: one(labels.recipes.course, "recipe course"),
     /** What it's made of, such as chicken or beef: a smaller heading within its course in the list. */
     group: one(labels.recipes.group, "recipe group").optional(),
+    tags: z.array(one(labels.recipes.tag, "recipe tag")).default([]),
+    video: text.optional(),
+    /** The gear it's made with, by its names in toolkit.yaml: its page links to them there. */
+    gear: z.array(text).default([]),
+  });
+
+/** The facts at the top of a recipe's Cooklang file: what cooking it takes. */
+export const cookFacts = (labels: Labels) =>
+  z.strictObject({
     servings: z.number().int().positive(),
     /** What it makes when it isn't servings, such as "12 cookies". */
     yield: text.optional(),
@@ -60,12 +73,6 @@ export const recipeFacts = (labels: Labels) => {
     "cook time": time.optional(),
     cuisine: text.optional(),
     diet: z.array(one(labels.recipes.diet, "recipe diet")).default([]),
-    tags: z.array(one(labels.recipes.tag, "recipe tag")).default([]),
-    /** How large its card is in the list, as for Studio's albums. */
-    priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
-    video: text.optional(),
-    /** The gear it's made with, by its names in toolkit.yaml: its page links to them there. */
-    gear: z.array(text).default([]),
     source: z.strictObject({ label: text, url: z.url().optional() }).optional(),
     /** Alternatives, by the ingredient they replace. */
     swaps: z
@@ -87,7 +94,6 @@ export const recipeFacts = (labels: Labels) => {
     /** Grams in a cup of an ingredient, for this recipe only. */
     weights: z.record(text, z.number().positive()).default({}),
   });
-};
 
 /** The shared weights file: grams in a cup, by ingredient. */
 export const weightsSchema = z.record(text, z.number().positive());
@@ -127,10 +133,22 @@ export interface RecipeSection {
 
 /** One recipe, ready for its page. */
 export interface Recipe extends Omit<
-  z.infer<ReturnType<typeof recipeFacts>>,
+  z.infer<ReturnType<typeof cookFacts>>,
   "prep time" | "cook time"
 > {
   readonly slug: string;
+  readonly title: string;
+  /** The year it's from, from its page's date. */
+  readonly year: number;
+  readonly course: string;
+  readonly group?: string | undefined;
+  readonly tags: readonly string[];
+  /** How large its card is in the list, as for Studio's albums. */
+  readonly priority?: 1 | 2 | 3 | undefined;
+  readonly video?: string | undefined;
+  readonly gear: readonly string[];
+  /** The pictures its page and card show first, by number or id, from its page's top. */
+  readonly covers: readonly (number | string)[];
   readonly prep?: number | undefined;
   readonly cook?: number | undefined;
   readonly total?: number | undefined;
@@ -180,30 +198,46 @@ const split = (file: string, raw: string): { facts: unknown; body: string } => {
   return { facts: parse(m[1] ?? "") ?? {}, body: m[2] ?? "" };
 };
 
+/** A schema's problems, one line each, for a file. */
+const issuesOf = (issues: readonly z.core.$ZodIssue[], what: string): string[] =>
+  issues.map((i) => `${i.path.join(".") || what}: ${i.message}`);
+
 /**
- * One recipe file, read and checked.
+ * One recipe, read and checked.
  *
- * @param file The file's path, for messages.
- * @param slug Its name without `.cook`.
- * @param raw Its text.
+ * @param folder Its folder's path, for messages.
+ * @param slug Its folder's name.
+ * @param files The text of its page document and of its Cooklang file.
  * @param labels The labels file.
  * @param gear Toolkit's gear, to check the recipe's own list against; left out, it isn't checked.
  */
 export const readRecipe = (
-  file: string,
+  folder: string,
   slug: string,
-  raw: string,
+  files: { readonly page: string; readonly cook: string },
   labels: Labels,
   gear?: ReadonlyMap<string, Gear>,
 ): Recipe => {
-  const { facts, body } = split(file, raw);
-  const checked = recipeFacts(labels).safeParse(facts);
-  if (!checked.success)
-    throw new ContentError(
-      file,
-      checked.error.issues.map((i) => `${i.path.join(".") || "facts"}: ${i.message}`),
-    );
-  const f = checked.data;
+  const pageFile = `${folder}/page.yaml`;
+  const file = `${folder}/${COOK_NAME}`;
+  const page = recipePage(labels).safeParse(parse(files.page) ?? {});
+  if (!page.success) throw new ContentError(pageFile, issuesOf(page.error.issues, "page"));
+  const { facts, body } = split(file, files.cook);
+  const checked = cookFacts(labels).safeParse(facts);
+  if (!checked.success) throw new ContentError(file, issuesOf(checked.error.issues, "facts"));
+  const doc = page.data;
+  const f = {
+    title: doc.title,
+    year: yearOf(doc.date),
+    course: doc.course,
+    group: doc.group,
+    tags: doc.tags,
+    priority: doc.priority,
+    video: doc.video,
+    gear: doc.gear,
+    covers: doc.top?.covers ?? [],
+    ...checked.data,
+  };
   const parsed = new Parser().parse(body) as unknown as {
     recipe: {
       sections: {
@@ -248,8 +282,11 @@ export const readRecipe = (
     if (i.amount && i.amount.unit && !/^[a-z ]+$/i.test(i.amount.unit))
       issues.push(`${i.name}: the unit "${i.amount.unit}" can't be read`);
   if (ingredients.length === 0) issues.push("the steps mark no ingredients; mark each with @");
-  if (gear) issues.push(...gearIssues(gear, f.gear));
   if (issues.length > 0) throw new ContentError(file, issues);
+  if (gear) {
+    const wrong = gearIssues(gear, f.gear);
+    if (wrong.length > 0) throw new ContentError(pageFile, wrong);
+  }
   const notes: string[] = [];
   // Steps number through the whole recipe, not per part.
   let n = 0;
@@ -350,15 +387,18 @@ export const readRecipes = (
   gear?: ReadonlyMap<string, Gear>,
   more: readonly string[] = [],
 ): Recipe[] => {
-  const list = [`${root}/${RECIPES_DIR}`, ...more].flatMap((dir) =>
+  const list = [join(root, RECIPES_DIR), ...more].flatMap((dir) =>
     existsSync(dir)
-      ? readdirSync(dir)
-          .filter((f) => f.endsWith(".cook"))
-          .map((f) =>
+      ? readdirSync(dir, { withFileTypes: true })
+          .filter((d) => d.isDirectory() && !d.name.startsWith("_"))
+          .map((d) =>
             readRecipe(
-              `${dir}/${f}`,
-              f.replace(/\.cook$/, ""),
-              readFileSync(join(dir, f), "utf8"),
+              join(dir, d.name),
+              d.name,
+              {
+                page: readFileSync(join(dir, d.name, "page.yaml"), "utf8"),
+                cook: readFileSync(join(dir, d.name, COOK_NAME), "utf8"),
+              },
               labels,
               gear,
             ),
@@ -366,7 +406,7 @@ export const readRecipes = (
       : [],
   );
   const course = (r: Recipe): number => labels.recipes.course.indexOf(r.course);
-  return linkRecipes(list, (slug) => join(root, RECIPES_DIR, `${slug}.cook`)).toSorted(
+  return linkRecipes(list, (slug) => join(root, RECIPES_DIR, slug, COOK_NAME)).toSorted(
     (a, b) => course(a) - course(b) || b.year - a.year || a.title.localeCompare(b.title),
   );
 };
@@ -390,7 +430,8 @@ export const readWeights = (root: string): Record<string, number> => {
 
 /**
  * The recipes with their photos: each one's cover from its media record
- * (`src/content/media/lab/recipes/<slug>.yaml`). A draft record leaves its recipe out.
+ * (`src/content/lab/recipes/<slug>/media.yaml`), the first of its page's covers that the record
+ * shows. A draft record leaves its recipe out.
  *
  * @param list The recipes.
  * @param content The live records, and the page paths of the draft ones.
@@ -408,14 +449,16 @@ export const withPhotos = (
   if (stray.length)
     throw new ContentError(
       MEDIA_RECORDS,
-      stray.map((path) => `${path}.yaml: no recipe "${path.slice(path.lastIndexOf("/") + 1)}"`),
+      stray.map(
+        (path) => `${path}/media.yaml: no recipe "${path.slice(path.lastIndexOf("/") + 1)}"`,
+      ),
     );
   const out: Recipe[] = [];
   for (const r of list) {
     const path = itemPath("recipe", r.slug);
     if (content.drafts.has(path)) continue;
     const record = content.records.get(path);
-    const cover = record && coverFile(record);
+    const cover = record && coverFile(record, r.covers);
     out.push(cover ? { ...r, image: fileKey(path, cover.n) } : r);
   }
   return out;

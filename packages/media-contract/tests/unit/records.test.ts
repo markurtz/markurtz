@@ -11,6 +11,8 @@ import {
   itemPath,
   parseItemPath,
   preview,
+  pageFile,
+  pathOfFolder,
   recordFile,
   recordSchema,
   shownFiles,
@@ -78,7 +80,10 @@ describe("page paths and addresses", { tags: ["smoke"] }, () => {
     expect(parseItemPath("antarctica")).toBeUndefined();
     expect(parseItemPath("studio/albums/Antarctica")).toBeUndefined();
     expect(itemPath("talk", "x")).toBe("professional/speaking/x");
-    expect(recordFile("lab/recipes/chili")).toBe("src/content/media/lab/recipes/chili.yaml");
+    expect(recordFile("lab/recipes/chili")).toBe("src/content/lab/recipes/chili/media.yaml");
+    expect(pageFile("lab/recipes/chili")).toBe("src/content/lab/recipes/chili/page.yaml");
+    expect(pathOfFolder("blog/posts/2023-03-a-post")).toBe("blog/posts/a-post");
+    expect(pathOfFolder("studio/albums/2023-03-trip")).toBe("studio/albums/2023-03-trip");
     expect([fileKey("studio/albums/a", 1), fileKey("studio/albums/a", 112)]).toEqual([
       "studio/albums/a/01",
       "studio/albums/a/112",
@@ -123,7 +128,6 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
       problems({
         kind: "album",
         next: 3,
-        cover: 1,
         order: "list",
         list: [2, 1],
         files: [
@@ -152,7 +156,6 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
       problems({
         kind: "paper",
         next: 2,
-        cover: 9,
         order: "list",
         files: [
           picture(1, { alt: undefined }),
@@ -169,7 +172,6 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
       "files.1.kind: a paper takes no image files",
       "files.2.n: 3 is not below next (2)",
       "files.2.kind: a paper takes no image files",
-      "cover: no file 9",
       "list: order: list needs a list",
     ]);
     expect(problems({ kind: "album", next: 2, files: [picture(1)], list: [4] })).toEqual([
@@ -226,10 +228,11 @@ describe("page order", { tags: ["sanity"] }, () => {
     expect(order({ order: "list", list: [6, 2] })).toEqual([6, 2, 1, 3, 4]);
   });
 
-  test("the cover, else the first picture shown", () => {
-    expect(coverFile(record({ cover: 2 }))?.n).toBe(2);
-    expect(coverFile(record({ cover: 5 }))?.n).toBe(3);
-    expect(coverFile(record({ cover: 6 }))?.n).toBe(3);
+  test("the first cover that is a picture shown, else the first picture shown", () => {
+    expect(coverFile(record({}), [2])?.n).toBe(2);
+    expect(coverFile(record({}), [5, 6, 4])?.n).toBe(4);
+    expect(coverFile(record({}), [5])?.n).toBe(3);
+    expect(coverFile(record({}))?.n).toBe(3);
     expect(coverFile(recordSchema.parse({ kind: "album" }))).toBeUndefined();
   });
 });

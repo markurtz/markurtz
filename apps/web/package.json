@@ -12,12 +12,12 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@astrojs/mdx": "catalog:",
     "@fontsource-variable/geist-mono": "catalog:",
     "@fontsource-variable/inter": "catalog:",
     "@fontsource-variable/source-serif-4": "catalog:",
     "@markurtz/icons": "workspace:*",
     "@markurtz/media-contract": "workspace:*",
+    "@markurtz/page-format": "workspace:*",
     "@markurtz/tokens": "workspace:*",
     "astro": "catalog:",
     "yaml": "catalog:",

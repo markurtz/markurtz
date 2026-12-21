@@ -3,12 +3,7 @@
 
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import {
-  buildHostedEntry,
-  buildProjectRecord,
-  buildWork,
-  filmRecord,
-} from "../../helpers/builders";
+import { albumEntry, buildHostedEntry, filmRecord, projectEntry } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
 import { withPlaces } from "../../helpers/places";
 import { content } from "../../../src/lib/content";
@@ -48,22 +43,15 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
   test("a project with no photo, a video-only work, a real film, and hosted posts get their rows", async () => {
     const { routeMeta: metaOf } = await withRecords(
       {
-        projects: [buildProjectRecord({ slug: "bare", title: "Bare", order: 9001 })],
+        projects: [projectEntry("bare", { title: "Bare", order: 9001 })],
         media: [filmRecord("filmed")],
-        studio: [
-          buildWork({ slug: "video-only", yt: "aaaaaaaaaaa", photos: [], order: 9001 }),
-          buildWork({
-            slug: "filmed",
-            photos: [],
-            order: 9002,
-          }),
-        ],
+        studio: [albumEntry("video-only", { yt: "aaaaaaaaaaa" }), albumEntry("filmed")],
         hosted: [
           buildHostedEntry("2026-02-plain", { title: "Plain" }),
           buildHostedEntry("2026-03-pictured", {
             title: "Pictured",
             date: "2026-03-01",
-            excerpt: "Has a photo.",
+            summary: "Has a photo.",
             img: "site/avatar",
           }),
         ],

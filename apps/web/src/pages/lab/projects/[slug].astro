@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One Lab project's page (src/content/projects/<slug>.md): the details view with its photo or video
-// on the right, then its parts as tabs: Overview (its words from the file's body), Guide (what it
+// One Lab project's page (src/content/lab/projects/<slug>/page.yaml): the details view with its
+// photo or video on the right, then its parts as tabs: Overview (its words, the page's intro), Guide (what it
 // took) and Downloads (its plans, and the PDFs, 3D, CAD and data files from its media record),
 // each tab only when it has something; then more projects.
 import type { GetStaticPaths } from "astro";
@@ -56,7 +56,7 @@ const downloads: [string, string][] =
 const files = w.downloads ?? [];
 /** Its words: the first part's, then each later part's under its own heading. */
 const entry = await getEntry("projects", w.slug);
-if (!entry) throw new Error(`No project file: src/content/projects/${w.slug}.md`);
+if (!entry) throw new Error(`No project page: src/content/lab/projects/${w.slug}/page.yaml`);
 const { Content } = await render(entry);
 /** The Overview only when it has words or a link to show. */
 const overview = Boolean(entry.body?.trim()) || links.length > 0;

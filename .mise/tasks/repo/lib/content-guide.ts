@@ -154,7 +154,18 @@ export const SHARED: Readonly<Record<string, string>> = {
   url: "Where it lives.",
   excerpt: "A short summary shown in lists.",
   read: "Minutes to read; 4 when it isn't given.",
-  date: "When it was published, as YYYY-MM-DD.",
+  date: "When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD; a post's is the day it was published.",
+  until: "When it ended, for a span, written like date.",
+  summary: "One line on it, under its title and in its card.",
+  priority: "How large its card is in its list: 1 (the default), 2 or 3.",
+  draft: "Left out of every page while set.",
+  top: "Its page's top: `layout` (behind, film, side or plain) and `covers`, the pictures shown first, by number or id.",
+  intro: "Words under its page's top, in Markdown.",
+  flow: "How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written).",
+  sections:
+    "Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`.",
+  blocks:
+    "Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md).",
   section: "The blog section it's listed under.",
   sub: "The sub-section it's listed under.",
   lang: "Its language.",
@@ -185,9 +196,16 @@ export const FOLDERS: Readonly<Record<(typeof RECORDS)[number], string>> = {
   posts: "A post published elsewhere, listed on the Blog page with a link to the original.",
 };
 
+/** Where a record folder is, where it isn't `src/content/<name>/`. */
+export const PATHS: Readonly<Partial<Record<(typeof RECORDS)[number], string>>> = {
+  projects: "src/content/lab/projects/<slug>/page.yaml",
+  studio: "src/content/studio/albums/<slug>/page.yaml",
+};
+
 /** How a record folder's files are written, where it isn't one YAML file per record. */
 export const FORMS: Readonly<Partial<Record<(typeof RECORDS)[number], string>>> = {
-  projects: "One Markdown file per project: its facts on top, its write-up below.",
+  projects: "One folder per project: its page document, its write-up in `intro`.",
+  studio: "One folder per album: its page document.",
 };
 
 /** Step-by-step guides for the common changes, at the end of the guide. */
@@ -199,27 +217,31 @@ export const WALKTHROUGHS: readonly string[] = [
   "",
   "### Write a hosted post",
   "",
-  "1. Copy `src/content/posts/_example/` to `src/content/posts/<yyyy-mm>-<slug>/`. A folder whose name starts with `_` is never built, and the post's address is `/blog/<slug>/`.",
-  "2. Fill in the front matter: the fields are under Hosted posts above, and `section` and `sub` take labels from `labels.yaml`'s `posts` lists.",
-  "3. Write the post below the front matter in MDX. The example shows the site's components, such as `<Video>`.",
+  "1. Copy `src/content/blog/posts/_example/` to `src/content/blog/posts/<yyyy-mm>-<slug>/`. A folder whose name starts with `_` is never built, and the post's address is `/blog/<slug>/`.",
+  "2. Fill in `page.yaml`: the fields are under Hosted posts above, and `section` and `sub` take labels from `labels.yaml`'s `posts` lists.",
+  "3. Write the post in `body.md`, in Markdown, with its pictures beside it in the folder.",
   "4. Run `mise run serve`, read it on the Blog page, then run `mise run check` and commit.",
   "",
   "A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<slug>.yaml`, with the fields under posts above.",
   "",
   "### Add a Lab project",
   "",
-  "1. Add `src/content/projects/<slug>.md`: the facts between `---` lines at the top, with the fields under projects above, then the write-up in Markdown. `tags` take labels from `labels.yaml`'s `projects.tag` list.",
+  "1. Add `src/content/lab/projects/<slug>/page.yaml`, with the fields under projects above. `tags` take labels from `labels.yaml`'s `projects.tag` list.",
   "2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `tools`, `dims` and `cost`, and a design `plans` and `files`.",
-  "3. Write the body: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.",
-  "4. Its photos are in its media record, `src/content/media/lab/projects/<slug>.yaml`, which the media app keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.",
+  "3. Write the write-up in `intro`, in Markdown: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.",
+  "4. Its photos are in its media record, `media.yaml` beside its page document, which the media app keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.",
   "5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>/`, then run `mise run check` and commit.",
   "",
   "### Add a recipe",
   "",
-  "1. Add `src/content/recipes/<slug>.cook`: the facts between `---` lines at the top, then the steps in Cooklang. The facts are checked in `src/lib/content/recipes.ts`: `title`, `year`, `course` and `servings` are needed, and `tags` and `diet` take labels from `labels.yaml`'s `recipes.tag` and `recipes.diet` lists.",
+  "1. Add a folder `src/content/lab/recipes/<slug>/` with two files. `page.yaml` holds `title`, `date` (its year), `course`, and optionally `group`, `tags`, `priority`, `video`, `gear` and its page's layout. `recipe.cook` holds the cooking facts between `---` lines at the top (`servings` is needed; `yield`, `prep time`, `cook time`, `cuisine`, `diet`, `source`, `swaps` and `weights` may follow), then the steps in Cooklang. Both are checked in `src/lib/content/recipes.ts`; `tags` and `diet` take labels from `labels.yaml`'s `recipes.tag` and `recipes.diet` lists.",
   "2. `course` takes a `recipes.course` label and sets the group it's listed under on the Recipes page. The optional `group` takes a `recipes.group` label, such as `chicken` or `beef`, and lists it under that smaller heading within its course; the page's words for each label are in `src/content/pages/en/recipes.md`.",
   "3. To use another recipe in the steps, write it as `@./<slug>{}`, with an amount if it needs one, such as `@./pico-de-gallo{1%cup}`. The page names it by that recipe's title and links to it, and a link to a recipe that doesn't exist stops the build. Write each ingredient once with its whole amount; later steps say \"the rest of the butter\".",
   "4. Run `mise run serve`, check `/lab/recipes/<slug>/`, then run `mise run check` and commit. The tests cook with their own sample recipes in `tests/fixtures/recipes/`, which never reach the site.",
+  "",
+  "### Lay out a page",
+  "",
+  "An album's, project's, recipe's or hosted post's `page.yaml` also says how its page is laid out: `top`, `intro`, `flow`, `sections` and `blocks` (the fields above). The keys and their checks are in `packages/page-format/README.md`; a mistake stops the build and names the file and key.",
   "",
   "### Refresh the saved numbers",
   "",
@@ -301,11 +323,11 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "|---|---|",
     ...RECORDS.map(
       (name) =>
-        `| \`src/content/${name}/\` | ${FORMS[name] ?? "One YAML file per record."} ${cell(docs.variables.get(variables.get(name) ?? name) ?? FOLDERS[name])} |`,
+        `| \`${PATHS[name] ?? `src/content/${name}/`}\` | ${FORMS[name] ?? "One YAML file per record."} ${cell(docs.variables.get(variables.get(name) ?? name) ?? FOLDERS[name])} |`,
     ),
-    "| `src/content/posts/<folder>/index.mdx` | A post the site hosts: front matter, then the post in MDX. |",
-    "| `src/content/recipes/<slug>.cook` | A recipe: its facts between `---` lines, then its steps in Cooklang (Add a recipe, below). |",
-    "| `src/content/media/<page path>.yaml` | An item's media record: its numbered photos, films and files, and its history (Media and tags, below). |",
+    "| `src/content/blog/posts/<folder>/` | A post the site hosts: its page document (`page.yaml`) and its words in Markdown (`body.md`). |",
+    "| `src/content/lab/recipes/<slug>/` | A recipe: its page document (`page.yaml`) and its Cooklang file (`recipe.cook`: its cooking facts between `---` lines, then its steps; Add a recipe, below). |",
+    "| `src/content/<page path>/media.yaml` | An item's media record, beside its page document: its numbered photos, films and files, and its history (Media and tags, below). |",
     ...DOCUMENTS.map(
       (name) =>
         `| \`src/content/${name}.yaml\` | ${cell(docs.variables.get(`${name}Schema`) ?? "")} |`,
@@ -336,7 +358,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "",
     "### Hosted posts",
     "",
-    "The front matter of `src/content/posts/<folder>/index.mdx`.",
+    "The page document of `src/content/blog/posts/<folder>/page.yaml`.",
     "",
     table(fieldRows(jsonOf(schemas.hosted), docs, [variables.get("hosted") ?? "hosted"])),
   );
@@ -372,7 +394,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "",
     "## Media and tags",
     "",
-    "Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The media app keeps the records (tools/media/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.",
+    "Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/<page path>/media.yaml`, such as `studio/albums/antarctica/media.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The media app keeps the records (tools/media/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.",
     ...WALKTHROUGHS,
     "",
   );

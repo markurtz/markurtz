@@ -10,14 +10,16 @@ import { content } from "../../src/lib/content";
 import { readContent } from "../../src/lib/content/files";
 import type { Content } from "../../src/lib/content/load";
 import type {
+  AlbumPage,
   ExternalPost,
   Film,
-  HostedPost,
+  HostedPage,
   Image,
   MediaRecord,
   Paper,
   Post,
   Project,
+  ProjectPage,
   ProjectRecord,
   Repo,
   Talk,
@@ -112,7 +114,7 @@ export const buildProject = (overrides: Partial<Project> = {}): Project => ({
   ...overrides,
 });
 
-/** A record in src/content/projects/, as the file holds it (`buildProject` is the loaded shape). */
+/** A project as its loader makes it from src/content/lab/projects/<slug>/page.yaml (`buildProject` is the loaded shape). */
 export const buildProjectRecord = (overrides: Partial<ProjectRecord> = {}): ProjectRecord =>
   ({
     slug: "a-thing",
@@ -127,11 +129,14 @@ export const buildProjectRecord = (overrides: Partial<ProjectRecord> = {}): Proj
     ...overrides,
   }) as ProjectRecord;
 
-/** A post hosted here, as a document collection's entry: its id (date and slug) and its data. */
+/**
+ * A post hosted here, as its collection holds it: its folder (date and slug) and its page document,
+ * checked.
+ */
 export const buildHostedEntry = (
   id = "2026-02-a-post",
-  overrides: Partial<HostedPost> = {},
-): { id: string; data: HostedPost } => ({
+  overrides: Partial<HostedPage> = {},
+): { id: string; data: HostedPage } => ({
   id,
   data: {
     title: "A post",
@@ -139,8 +144,11 @@ export const buildHostedEntry = (
     lang: "en",
     section: "professional",
     sub: "software",
+    flow: "written",
+    sections: [],
+    blocks: [],
     ...overrides,
-  } as HostedPost,
+  } as HostedPage,
 });
 
 /** A post published elsewhere, as src/content/posts/ holds it: its id (date and slug) and its data. */
@@ -175,6 +183,58 @@ export const buildWork = (overrides: Partial<Work> = {}): Work => ({
   kinds: ["photo"],
   photos: [],
   ...overrides,
+});
+
+/**
+ * An album's page document, as `src/content/studio/albums/<slug>/page.yaml` holds it once checked.
+ * Albums list newest first by `date`, so a test places one by its date.
+ */
+export const buildAlbumPage = (overrides: Partial<AlbumPage> = {}): AlbumPage =>
+  ({
+    title: "An album",
+    summary: "A moment.",
+    date: "2024-01-01",
+    until: "2024-01-07",
+    tags: ["photo"],
+    region: "Polar",
+    place: "A place",
+    camera: "A camera",
+    editor: "An editor",
+    intro: "A story.",
+    flow: "time",
+    sections: [],
+    blocks: [],
+    ...overrides,
+  }) as AlbumPage;
+
+/** An album's collection entry: its folder's name and its page document. */
+export const albumEntry = (slug: string, overrides: Partial<AlbumPage> = {}) => ({
+  id: slug,
+  data: buildAlbumPage(overrides),
+});
+
+/** A project's page document, as `src/content/lab/projects/<slug>/page.yaml` holds it once checked. */
+export const buildProjectPage = (overrides: Partial<ProjectPage> = {}): ProjectPage =>
+  ({
+    order: 1,
+    title: "A thing",
+    summary: "A thing.",
+    date: "2020",
+    type: "woodworking",
+    tags: [],
+    gear: [],
+    build: {},
+    intro: "Built.",
+    flow: "time",
+    sections: [],
+    blocks: [],
+    ...overrides,
+  }) as ProjectPage;
+
+/** A project's collection entry: its folder's name and its page document. */
+export const projectEntry = (slug: string, overrides: Partial<ProjectPage> = {}) => ({
+  id: slug,
+  data: buildProjectPage(overrides),
 });
 
 /** A picture in an item's media record, ready for its page. */

@@ -5,11 +5,11 @@
 // exported with HDR (its record says hdr: true) and whose second is SDR. The site's own photos are
 // all SDR so far.
 import { getCollection } from "./astro-content";
-import { buildRecord, buildRecordFile, buildWork } from "./builders";
-import { entriesOf, withCollections } from "./content";
+import { albumEntry, buildRecord, buildRecordFile } from "./builders";
+import { withCollections } from "./content";
 
-/** The fixture album. */
-export const HDR_ALBUM = buildWork({ slug: "hdr-album", title: "HDR album", order: 902 });
+/** The fixture album, older than every album of the repo's, so it lists last. */
+export const HDR_ALBUM = { slug: "hdr-album", title: "HDR album" } as const;
 
 /** Its HDR photo and its SDR photo, by key. */
 export const HDR_KEY = "studio/albums/hdr-album/01";
@@ -33,7 +33,10 @@ export const withHdrPhoto = async <T>(load: () => Promise<T>): Promise<T> => {
   const [studio, media] = await Promise.all([getCollection("studio"), getCollection("media")]);
   return withCollections(
     {
-      studio: [...studio, ...entriesOf([HDR_ALBUM], (w) => w.slug)],
+      studio: [
+        ...studio,
+        albumEntry(HDR_ALBUM.slug, { title: HDR_ALBUM.title, date: "1990-01-01" }),
+      ],
       media: [...media, record],
     },
     load,
