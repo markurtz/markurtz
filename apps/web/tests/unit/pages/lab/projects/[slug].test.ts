@@ -352,9 +352,10 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
     test("many photos get the toolbar over the Story", async () => {
       const pages = await withPhotos(30);
       const { doc } = await pages.renderRoute(FILE, { slug: "couches" });
-      const panels = doc.querySelector("[data-page-panels]") as HTMLElement;
-      expect(panels.querySelector("[data-toolbar]")).not.toBeNull();
-      expect(panels.querySelector("#story")).not.toBeNull();
+      // The toolbar sits in the Story's panel, so it hides with it when the Guide is open.
+      const story = doc.querySelector("#story[data-page-panels]") as HTMLElement;
+      expect(story.querySelector("[data-toolbar]")).not.toBeNull();
+      expect(doc.querySelectorAll("[data-toolbar]")).toHaveLength(1);
     });
   });
 });

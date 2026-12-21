@@ -182,12 +182,18 @@ const related = labProjects()
     )}
     <DetailTabs label={t("lab.tabs")} tabs={tabs} />
     {tabs.length > 0 && (
-      <div class="frame dv-panels" data-page-panels={toolbar ? "" : undefined}>
-        {toolbar && (
-          <PageToolbar id="project-q" facets={toolbarFacets(items)} words={toolbarWords()} />
-        )}
+      <div class="frame dv-panels">
         {story && (
-          <section class="dv-panel" id="story" aria-label={t("lab.tab.story")}>
+          <section
+            class="dv-panel"
+            id="story"
+            aria-label={t("lab.tab.story")}
+            data-page-panels={toolbar ? "" : undefined}
+          >
+            {/* The toolbar is the Story's alone: it hides with it on the Guide tab. */}
+            {toolbar && (
+              <PageToolbar id="project-q" facets={toolbarFacets(items)} words={toolbarWords()} />
+            )}
             <PageTimeline
               path={record}
               layout={layout}
