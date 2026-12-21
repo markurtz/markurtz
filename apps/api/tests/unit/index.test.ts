@@ -91,6 +91,64 @@ describe("session", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("the gallery's page", { tags: ["sanity"] }, () => {
+  const PAGE = {
+    top: { layout: "side", covers: ["p4", "p1"] },
+    intro: "Welcome!",
+    sections: [{ id: "toasts", title: "Toasts", rule: { items: ["p5", "p6"] } }],
+    blocks: [
+      { id: "hello", type: "note", text: "First look", at: { before: "p1" } },
+      { id: "cheers", type: "text", text: "Cheers", at: { start: "toasts" } },
+    ],
+  };
+  const withPage = (page: unknown): Record<string, string> => ({
+    ...sampleFiles(),
+    [keys.gallery("sample")]: JSON.stringify({
+      ...GALLERY,
+      page,
+      places: { Garden: { pin: [42.36, -71.06], country: "United States" } },
+    }),
+  });
+  const pageOf = async (env: Env, token: string): Promise<Record<string, unknown>> => {
+    const res = await call(env, "/clients/api/session", { method: "POST", token });
+    return ((await res.json()) as { gallery: Record<string, unknown> }).gallery;
+  };
+
+  it("comes whole with a client link, with the town pins", async () => {
+    const env = makeEnv(withPage(PAGE));
+    const g = await pageOf(env, (await clientLink(true)).token);
+    expect(g["page"]).toMatchObject({ intro: "Welcome!", top: PAGE.top, flow: "time" });
+    expect(g["places"]).toEqual({ Garden: { pin: [42.36, -71.06], country: "United States" } });
+  });
+
+  it("says nothing about the photos a share leaves out", async () => {
+    const env = makeEnv(withPage(PAGE));
+    const share = await makeShare(env, await clientLink(true), { photos: ["p1", "p4"] });
+    const g = await pageOf(env, share.token);
+    expect(g["page"]).toEqual({
+      top: { layout: "side", covers: ["p4", "p1"] },
+      intro: "Welcome!",
+      flow: "time",
+      sections: [],
+      blocks: [{ id: "hello", type: "note", text: "First look", at: { before: "p1" } }],
+    });
+    expect(g["places"]).toEqual({ Garden: { pin: [42.36, -71.06], country: "United States" } });
+    const later = await makeShare(env, await clientLink(true), { photos: ["p4"] });
+    expect(await pageOf(env, later.token)).toMatchObject({ places: {} });
+  });
+
+  it("is left out when it fails its checks, and the problem is logged", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    const env = makeEnv(withPage({ ...PAGE, intro: "[More](https://markurtz.com/studio/)" }));
+    const g = await pageOf(env, (await clientLink(true)).token);
+    expect(g).not.toHaveProperty("page");
+    expect(warn).toHaveBeenCalledWith("galleries/sample/gallery.json: its page is left out:", [
+      "intro: a client gallery links nowhere in the public or dev site (https://markurtz.com/studio/)",
+    ]);
+  });
+});
+
 describe("photos", { tags: ["sanity"] }, () => {
   it("serves sizes to any live link, by cookie or header", async () => {
     const env = makeEnv();

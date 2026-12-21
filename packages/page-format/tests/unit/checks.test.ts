@@ -98,12 +98,30 @@ describe("a page's checks", { tags: ["smoke"] }, () => {
       sections: [{ id: "s", text: "[Iceland](/studio/albums/iceland/)", rule: { kind: "photo" } }],
     });
     expect(pageIssues(doc, { items: known.items, gallery: true })).toEqual([
-      "intro: a client gallery links nowhere in the public site (/studio/)",
-      'section "s": a client gallery links nowhere in the public site (/studio/albums/iceland/)',
+      "intro: a client gallery links nowhere in the public or dev site (/studio/)",
+      'section "s": a client gallery links nowhere in the public or dev site (/studio/albums/iceland/)',
     ]);
     const full = { ...doc, intro: "[it](https://markurtz.com/studio/)", sections: [] };
     expect(pageIssues(full, { items: known.items, gallery: true })).toEqual([
-      "intro: a client gallery links nowhere in the public site (https://markurtz.com/studio/)",
+      "intro: a client gallery links nowhere in the public or dev site (https://markurtz.com/studio/)",
+    ]);
+    const dev = {
+      ...doc,
+      intro: "[it](https://dev.markurtz.com/studio/) or [this](//DEV.markurtz.com)",
+      sections: [],
+    };
+    expect(pageIssues(dev, { items: known.items, gallery: true })).toEqual([
+      "intro: a client gallery links nowhere in the public or dev site (https://dev.markurtz.com/studio/)",
+      "intro: a client gallery links nowhere in the public or dev site (//DEV.markurtz.com)",
+    ]);
+  });
+
+  test("no page links to the dev site", () => {
+    const doc = galleryPageSchema.parse({
+      intro: "[a](https://dev.markurtz.com/lab/) [b](https://dev.markurtz.com.example.com/)",
+    });
+    expect(pageIssues(doc, known)).toEqual([
+      "intro: the link https://dev.markurtz.com/lab/ goes to the dev site",
     ]);
   });
 
