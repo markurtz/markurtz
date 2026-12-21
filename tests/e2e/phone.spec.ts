@@ -16,9 +16,9 @@ test.describe("the portal at phone size", { tag: ["@sanity"] }, () => {
     const search = await page.locator(".cg-toolbar .tb-search").boundingBox();
     const bar = await page.locator(".cg-toolbar").boundingBox();
     expect(Math.abs((search?.width ?? 0) - (bar?.width ?? -10))).toBeLessThanOrEqual(1);
-    await page.locator("[data-filter] summary").tap();
+    await page.locator("[data-tb-filter] summary").tap();
     expect(await page.evaluate(sideways)).toBeLessThanOrEqual(1);
-    await page.locator("[data-filter] summary").tap();
+    await page.locator("[data-tb-filter] summary").tap();
     await shareFrom(page, "[data-share-view]");
     await page.locator("[data-open-links]").tap();
     await expect(page.locator("[data-link-id]")).toHaveCount(1);
@@ -28,7 +28,7 @@ test.describe("the portal at phone size", { tag: ["@sanity"] }, () => {
 
   test("the line with the parts of the day stays in sight", async ({ page, open }) => {
     await open();
-    await page.locator("[data-part]").last().scrollIntoViewIfNeeded();
+    await page.locator("[data-row]").last().scrollIntoViewIfNeeded();
     const line = page.locator("[data-stick]");
     await expect(line).toHaveClass(/is-stuck/);
     await expect(line).toBeInViewport();

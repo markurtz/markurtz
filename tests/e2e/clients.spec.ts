@@ -38,27 +38,31 @@ test.describe("a client link", () => {
 
   test("filters and searches", { tag: ["@sanity"] }, async ({ page, open }) => {
     await open();
-    await page.locator("[data-filter] summary").click();
+    await page.locator("[data-tb-filter] summary").click();
     await page.locator('.cg-pop .chip[data-v="Candid"]').click();
     await expect(page.locator(photos)).toHaveCount(PHOTOS / 2);
     await expect(page.locator("[data-share-view]")).toHaveText(`Share these ${PHOTOS / 2}`);
     await page.locator("#cg-q").fill("ceremony");
     await expect(page.locator(photos)).toHaveCount(PER_PART / 2);
     await page.locator("#cg-q").fill("nothing like this");
-    await page.locator("[data-empty] [data-clear]").click();
+    await page.locator("[data-tb-empty] [data-tb-clear]").click();
     await expect(page.locator(photos)).toHaveCount(PHOTOS);
   });
 
   test(
-    "downloads a photo under its own name, and the whole gallery as one zip",
+    "downloads a photo under its own name from its menu, and the whole gallery as one zip",
     { tag: ["@sanity"] },
     async ({ page, open }) => {
       await open();
       const tile = page.locator('li[data-photo="p2"]');
       await tile.hover();
-      const one = page.waitForEvent("download");
+      // A photo's button opens its menu of downloads; Screen is the full-size JPEG.
       await tile.locator("[data-photo-dl]").click();
-      expect((await one).suggestedFilename()).toBe("IMG_2.jpg");
+      const one = page.waitForEvent("download");
+      await page.locator('[data-dl-menu] [data-dl="screen"]').click();
+      const photo = await one;
+      expect(photo.suggestedFilename()).toBe("IMG_2.jpg");
+      expect(await photo.failure()).toBeNull();
       const all = page.waitForEvent("download");
       await page.locator("[data-download-view]").click();
       expect((await all).suggestedFilename()).toMatch(/\.zip$/);

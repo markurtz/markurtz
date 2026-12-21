@@ -19,14 +19,16 @@ const ROUNDING = 1;
 const middle = (b: { y: number; height: number }): number => b.y + b.height / 2;
 
 test.describe("the portal's layout", { tag: ["@regression"] }, () => {
-  test("search is 260 px wide, beside Filter at the right", async ({ page, open }) => {
+  test("search is 260 px wide, then Filter, then Sort at the right", async ({ page, open }) => {
     await open();
     const search = await box(page.locator(".cg-toolbar .tb-search"));
-    const filter = await box(page.locator(".cg-toolbar [data-filter]"));
+    const filter = await box(page.locator(".cg-toolbar [data-tb-filter]"));
+    const sort = await box(page.locator(".cg-toolbar [data-tb-sort-box]"));
     const bar = await box(page.locator(".cg-toolbar"));
     expect(Math.abs(search.width - 260)).toBeLessThanOrEqual(ROUNDING);
     expect(filter.x).toBeGreaterThan(search.right);
-    expect(Math.abs(filter.right - bar.right)).toBeLessThanOrEqual(ROUNDING);
+    expect(sort.x).toBeGreaterThan(filter.right);
+    expect(Math.abs(sort.right - bar.right)).toBeLessThanOrEqual(ROUNDING);
   });
 
   test("the Jump to line sticks under the header, and a part's heading under that", async ({
@@ -34,15 +36,15 @@ test.describe("the portal's layout", { tag: ["@regression"] }, () => {
     open,
   }) => {
     await open();
-    await page.locator('[data-jump="part-ceremony"]').click();
-    await expect(page.locator('[data-jump="part-ceremony"]')).toHaveAttribute(
+    await page.locator('[data-jump="row-part-ceremony"]').click();
+    await expect(page.locator('[data-jump="row-part-ceremony"]')).toHaveAttribute(
       "aria-current",
       "true",
     );
     // Partway into the part, its heading is held by the line rather than by the part.
     await page.evaluate(() => scrollBy({ top: 200, behavior: "instant" }));
     const line = page.locator("[data-stick]");
-    const heading = page.locator("#part-ceremony .ptl-y");
+    const heading = page.locator("#row-part-ceremony .ptl-y");
     await expect(line).toHaveClass(/is-stuck/);
     await expect(heading).toBeInViewport();
     const [head, stuck, title] = [
@@ -57,8 +59,8 @@ test.describe("the portal's layout", { tag: ["@regression"] }, () => {
 
   test("a jump lands with the part's heading in full view", async ({ page, open }) => {
     await open();
-    await page.locator('[data-jump="part-ceremony"]').click();
-    const heading = page.locator("#part-ceremony .ptl-y");
+    await page.locator('[data-jump="row-part-ceremony"]').click();
+    const heading = page.locator("#row-part-ceremony .ptl-y");
     await expect
       .poll(async () => {
         const gap = (await box(heading)).y - (await box(page.locator("[data-stick]"))).bottom;
