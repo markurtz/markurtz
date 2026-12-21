@@ -174,6 +174,8 @@ export interface Shot {
   readonly print?: Print | undefined;
   /** Its tags, from its keywords; a missing photo keeps the gallery's. */
   readonly tags?: ShotTags | undefined;
+  /** Its town's country code, from its file, to find the town's pin. */
+  readonly code?: string | undefined;
   /** Whether its files went up with only the facts the site shows. */
   readonly clean?: true | undefined;
   /** The gallery's photo it was. */
@@ -367,21 +369,35 @@ export const galleryOf = (
 
 /**
  * The pins of the towns a gallery's photos were taken in, for its map: each town's center, never
- * a photo's own spot, and its country. A town the gazetteer doesn't know gets no pin.
+ * a photo's own spot, and its country. A town is looked up in the country its photos give, so
+ * two towns of one name don't swap; a town only kept photos name keeps the pin it had. A town the
+ * gazetteer doesn't know gets no pin.
+ *
+ * @param had The gallery's towns as last sent.
  */
 export const pinsOf = async (
   places: Gazetteer,
   shots: readonly Shot[],
+  had: Readonly<Record<string, Town>> = {},
 ): Promise<Record<string, Town>> => {
-  const towns = [...new Set(shots.flatMap((s) => (s.tags?.where ? [s.tags.where] : [])))];
-  const found = await Promise.all(towns.map((t) => places.named(t)));
-  return Object.fromEntries(
-    towns.flatMap((t, i) => {
-      const at = found[i]?.at;
-      const country = found[i]?.country;
-      return at ? [[t, { pin: [at.lat, at.lon] as const, ...(country && { country }) }]] : [];
+  const code = new Map<string, string | undefined>();
+  for (const s of shots) {
+    const town = s.tags?.where;
+    if (town && (!code.has(town) || s.code)) code.set(town, code.get(town) ?? s.code);
+  }
+  const found = await Promise.all(
+    [...code].map(async ([town, cc]): Promise<[string, Town] | undefined> => {
+      if (!cc && had[town]) return [town, had[town]];
+      const at = await places.named(cc ? `${town},${cc}` : town);
+      return at?.at
+        ? [
+            town,
+            { pin: [at.at.lat, at.at.lon] as const, ...(at.country && { country: at.country }) },
+          ]
+        : undefined;
     }),
   );
+  return Object.fromEntries(found.filter((f) => f !== undefined));
 };
 
 /** A gallery's page document, checked against its photos: why it can't go, when it can't. */
@@ -969,6 +985,7 @@ export const planGallery = async (
             scene: publicPaths(s.upload.facts.scene),
             where: s.upload.facts.town,
           },
+          code: s.upload.facts.countryCode,
           before: s.before,
         }
       : {
@@ -998,7 +1015,7 @@ export const planGallery = async (
       date: own.date ?? fallback.date,
       ...(input.page && pageKeysOf(input.page)),
     };
-    places = await pinsOf(gazetteer, shots);
+    places = await pinsOf(gazetteer, shots, previous?.places);
     // Checked before anything goes up: a bad gallery.yaml stops the run here.
     const checked = galleryOf(id, yaml, shots, previous, today, retiredOf(runs), places);
     const problems = pageProblems(checked);

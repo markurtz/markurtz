@@ -27,6 +27,7 @@ import {
   idOf,
   partsOf,
   photoId,
+  pinsOf,
   planGallery,
   readYaml,
   type GalleryPlan,
@@ -1094,6 +1095,31 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(
       galleryOf("lee-party", over.yaml as never, over.shots, undefined, "d").page,
     ).toBeUndefined();
+  });
+
+  test("a town's pin is looked up in its photos' country; one only kept photos name keeps its pin", async () => {
+    const asked: string[] = [];
+    const places = {
+      named: (name: string) => {
+        asked.push(name);
+        return Promise.resolve(
+          name === "Paris,US"
+            ? { country: "United States", at: { lat: 33.66, lon: -95.56 } }
+            : undefined,
+        );
+      },
+    } as never;
+    const shot = (where: string, code?: string) =>
+      ({ file: "x", taken: "t", w: 1, h: 1, tags: { where }, ...(code && { code }) }) as never;
+    expect(
+      await pinsOf(places, [shot("Paris"), shot("Paris", "US"), shot("Lima"), shot("Nowhere")], {
+        Lima: { pin: [-12, -77], country: "Peru" },
+      }),
+    ).toEqual({
+      Paris: { pin: [33.66, -95.56], country: "United States" },
+      Lima: { pin: [-12, -77], country: "Peru" },
+    });
+    expect(asked).toEqual(["Paris,US", "Nowhere"]);
   });
 
   test("an empty folder, or photos in subfolders, are refused before anything is read", async () => {
