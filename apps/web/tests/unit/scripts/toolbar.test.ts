@@ -148,4 +148,50 @@ describe("toolbar", { tags: ["sanity"] }, () => {
     toolbar.setFacets({ who: [], scene: [] });
     expect(q("[data-tb-filter]").hidden).toBe(true);
   });
+
+  test("set puts a facet's tags on and tells the page; reset takes all off quietly", () => {
+    toolbar.set("who", ["Sam"]);
+    expect(chip("Sam").getAttribute("aria-pressed")).toBe("true");
+    expect(calls.at(-1)?.slice(0, 3)).toEqual([
+      "filter",
+      "",
+      { who: ["Sam"], what: [], scene: [] },
+    ]);
+    const select = q<HTMLSelectElement>("[data-tb-sort]");
+    select.value = "newest";
+    select.dispatchEvent(new Event("change"));
+    const input = q<HTMLInputElement>("#page-q");
+    input.value = "ice";
+    input.dispatchEvent(new Event("input"));
+    const told = calls.length;
+    toolbar.reset();
+    expect(calls).toHaveLength(told);
+    expect(toolbar.on()).toBe(false);
+    expect(toolbar.state.sort).toBe("oldest");
+    expect(select.value).toBe("oldest");
+    expect(input.value).toBe("");
+    expect(chip("Sam").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  test("the count and jump line can live outside the toolbar", async () => {
+    bar = (await mountSample("PageToolbar.astro", { line: false, sort: false })).querySelector(
+      "[data-toolbar]",
+    ) as HTMLElement;
+    expect(bar.querySelector(".tl-row")).toBeNull();
+    const own = document.createElement("div");
+    own.innerHTML = "<p data-tb-count></p><nav data-tb-jumps hidden><span>Jump to</span></nav>";
+    document.body.append(own);
+    const away = initToolbar(bar, record, own);
+    away.reset();
+    away.show("3 photos", 3, [
+      { id: "a", label: "Ceremony", at: "3:05 PM" },
+      { id: "b", label: "Dinner" },
+      { id: "c", label: "Dancing" },
+    ]);
+    expect(own.querySelector("[data-tb-count]")?.textContent).toBe("3 photos");
+    const stops = [...own.querySelectorAll("a")];
+    expect(stops.map((x) => x.textContent)).toEqual(["Ceremony 3:05 PM", "Dinner", "Dancing"]);
+    expect(stops[0]?.querySelector("i")?.textContent).toBe("3:05 PM");
+    expect(q("[data-tb-pop-count]").textContent).toBe("3 photos");
+  });
 });
