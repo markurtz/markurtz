@@ -4,7 +4,8 @@
 // The site's behaviors in a browser: search and filters, the photo
 // viewer, the theme button, reading without JavaScript, embeds, the 404 page, the icons and photos
 // fading in over their blurred previews, Cook and the dock with one recipe or several, Build mode
-// for a project's guide; and the shared fixture that fails a test on an uncaught page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
+// for a project's guide, the Download button; and the shared fixture that fails a test on an uncaught page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
+import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
 import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
 import { siteConfig } from "../../src/site.config";
@@ -635,3 +636,65 @@ test(
     await expect(page).toHaveURL(/\/studio\/albums\/antarctica\/$/);
   },
 );
+
+test.describe("downloading", () => {
+  /**
+   * No real project has files yet, so the test puts the Download button's sample on Kitchen table
+   * (tests/fixtures/download-menu.snap, kept equal to the component by its unit test) and answers
+   * the two files it lists.
+   */
+  const withMenu = async (page: Page): Promise<void> => {
+    const menu = await readFile(new URL("../fixtures/download-menu.snap", import.meta.url), "utf8");
+    await page.route("**/lab/projects/kitchen-table/", async (route) => {
+      const response = await route.fetch();
+      const html = (await response.text()).replace(
+        '<div class="dv-acts">',
+        `<div class="dv-acts">${menu}`,
+      );
+      await route.fulfill({ response, body: html });
+    });
+    await page.route(`${siteConfig.media}lab/projects/kitchen-table/**`, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/octet-stream",
+        headers: { "Content-Disposition": "attachment" },
+        body: "file",
+      }),
+    );
+  };
+
+  test(
+    "the Download button lists each file, closes on Escape, and Download all fetches every file",
+    { tag: "@sanity" },
+    async ({ page }) => {
+      await withMenu(page);
+      await page.goto("./lab/projects/kitchen-table/");
+      const summary = page.locator("[data-download] > summary");
+      await expect(summary).toHaveAccessibleName("Download files from Kitchen table");
+      await summary.click();
+      const rows = page.locator("[data-download] .dl-list a");
+      await expect(rows).toHaveCount(3);
+      await expect(rows.first()).toContainText("The plans");
+      await expect(rows.first()).toContainText("PDF · 14 pages · 2.4 MB");
+      expect(await axeViolations(page)).toEqual([]);
+      // Escape closes it and puts focus back on the button.
+      await rows.first().focus();
+      await page.keyboard.press("Escape");
+      await expect(rows.first()).toBeHidden();
+      await expect(summary).toBeFocused();
+      // A click elsewhere closes it too.
+      await summary.click();
+      await page.locator("h1").click();
+      await expect(rows.first()).toBeHidden();
+      // Download all starts both files, one after the other, and the page stays.
+      await summary.click();
+      const names: string[] = [];
+      page.on("download", (d) => names.push(d.suggestedFilename()));
+      await page.getByRole("button", { name: "Download all" }).click();
+      await expect.poll(() => names.sort()).toEqual(["plans.pdf", "top.step"]);
+      await expect(page.locator("[data-dl-live]")).toHaveText("Downloading 2 files");
+      await expect(rows.first()).toBeHidden();
+      await expect(page).toHaveURL(/lab\/projects\/kitchen-table\/$/);
+    },
+  );
+});

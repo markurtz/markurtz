@@ -10,7 +10,9 @@
 import type { GetStaticPaths } from "astro";
 import CookDock from "../../../components/CookDock.astro";
 import Ext from "../../../components/Ext.astro";
-import RecipeTick from "../../../components/RecipeTick.astro";
+import CookItem from "../../../components/CookItem.astro";
+import CookScale from "../../../components/CookScale.astro";
+import CookStepWords from "../../../components/CookStepWords.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import DetailTop from "../../../components/DetailTop.astro";
 import Section from "../../../components/Section.astro";
@@ -20,13 +22,18 @@ import VideoButton from "../../../components/VideoButton.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
 import { fill, recipeFactsLine } from "../../../lib/cards";
-import { pageCopy, recipes, weights, type Recipe } from "../../../lib/content";
+import {
+  pageCopy,
+  recipes,
+  weights,
+  type Recipe,
+  type RecipeIngredient,
+} from "../../../lib/content";
 import { hasRecipePhoto } from "../../../lib/items";
 import { absolute } from "../../../lib/config";
 import { pageCredit, recipeChips } from "../../../lib/details";
 import { pageContext } from "../../../lib/html";
 import { searchWords } from "../../../lib/search";
-import { amountText } from "../../../lib/recipe-units";
 import { recipeLd } from "../../../lib/recipe-ld";
 import { cookRecipe } from "../../../lib/cook-data";
 
@@ -47,6 +54,9 @@ const page = absolute(`lab/recipes/${r.slug}/`);
 /** The one row of chips: its course, cuisine, times and servings. The servings scale with the
  * recipe (src/scripts/recipe.ts); a yield stands without "Serves". */
 const chips = recipeChips(r, s[r.course] ?? r.course);
+/** Where an ingredient links: the recipe it is, if it is one. */
+const recipeHref = (i: RecipeIngredient): string | undefined =>
+  i.recipe ? ctx.href(`lab/recipes/${i.recipe}/`) : undefined;
 ---
 
 <Base>
@@ -116,65 +126,12 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
               {t("recipe.metric")}
             </button>
           </div>
-          <div class="seg rc-scale" role="group" aria-label={t("recipe.scale")}>
-            {[
-              [0.5, "½×"],
-              [1, "1×"],
-              [2, "2×"],
-            ].map(([k, label]) => (
-              <button type="button" data-rc-scale={k} aria-pressed={k === 1 ? "true" : "false"}>
-                {label}
-              </button>
-            ))}
-            <label class="rc-num">
-              <span class="vh">{t("recipe.customScale")}</span>
-              <input
-                type="text"
-                inputmode="decimal"
-                autocomplete="off"
-                spellcheck="false"
-                size="3"
-                value="1"
-                data-rc-scale-in
-              />
-              <span aria-hidden="true">{"×"}</span>
-            </label>
-          </div>
+          <CookScale />
         </div>
         <ul class="rc-list" role="list">
           {r.ingredients.map((i, k) => (
             <li data-rc-ing={k}>
-              <RecipeTick linked={Boolean(i.recipe)}>
-                <input
-                  type="checkbox"
-                  class="rc-tick"
-                  aria-labelledby={i.recipe ? `rc-ing-${k}` : undefined}
-                />
-                <span id={`rc-ing-${k}`}>
-                  {i.amount && (
-                    <span
-                      class="amt"
-                      data-from={i.amount.from}
-                      data-to={i.amount.to}
-                      data-unit={i.amount.unit}
-                      data-fixed={i.amount.fixed ? "" : undefined}
-                      data-ing={k}
-                    >
-                      {amountText(i.amount)}
-                    </span>
-                  )}
-                  {i.words && <span class="amt-words">{i.words}</span>}{" "}
-                  <b class="ing-name" data-name={k}>
-                    {i.recipe ? (
-                      <a href={ctx.href(`lab/recipes/${i.recipe}/`)}>{i.name}</a>
-                    ) : (
-                      i.name
-                    )}
-                  </b>
-                  {i.note && <span class="muted">, {i.note}</span>}
-                  {i.optional && <span class="muted"> ({t("recipe.optional")})</span>}
-                </span>
-              </RecipeTick>
+              <CookItem item={i} k={k} href={recipeHref(i)} />
               {(cook.swaps[k] ?? []).length > 0 && (
                 <select
                   class="rc-swap"
@@ -223,51 +180,7 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
                   >
                     {st.n}
                   </button>
-                  <p>
-                    {st.parts.map((p) =>
-                      p.kind === "text" ? (
-                        <span class="rc-words">{p.text}</span>
-                      ) : p.kind === "tool" ? (
-                        p.name
-                      ) : p.kind === "timer" ? (
-                        <button
-                          class="rc-timer"
-                          type="button"
-                          data-from={p.amount.from}
-                          data-to={p.amount.to}
-                          data-unit={p.amount.unit}
-                          data-step={st.n}
-                        >
-                          <Icon name="clock" />
-                          <span>{amountText(p.amount)}</span>
-                        </button>
-                      ) : (
-                        <span class="ing">
-                          <b class="ing-name" data-name={p.index}>
-                            {r.ingredients[p.index]?.recipe ? (
-                              <a href={ctx.href(`lab/recipes/${r.ingredients[p.index]?.recipe}/`)}>
-                                {r.ingredients[p.index]?.name}
-                              </a>
-                            ) : (
-                              r.ingredients[p.index]?.name
-                            )}
-                          </b>
-                          {r.ingredients[p.index]?.amount && (
-                            <span
-                              class="amt amt--step"
-                              data-from={r.ingredients[p.index]?.amount?.from}
-                              data-to={r.ingredients[p.index]?.amount?.to}
-                              data-unit={r.ingredients[p.index]?.amount?.unit}
-                              data-fixed={r.ingredients[p.index]?.amount?.fixed ? "" : undefined}
-                              data-ing={p.index}
-                            >
-                              {amountText(r.ingredients[p.index]?.amount ?? { from: 0, unit: "" })}
-                            </span>
-                          )}
-                        </span>
-                      ),
-                    )}
-                  </p>
+                  <CookStepWords step={st} items={r.ingredients} itemHref={recipeHref} />
                 </li>
               ))}
             </ol>

@@ -20,7 +20,9 @@ import DownloadButton from "../../../components/DownloadButton.astro";
 import Ext from "../../../components/Ext.astro";
 import Held from "../../../components/Held.astro";
 import Img from "../../../components/Img.astro";
-import RecipeTick from "../../../components/RecipeTick.astro";
+import CookItem from "../../../components/CookItem.astro";
+import CookScale from "../../../components/CookScale.astro";
+import CookStepWords from "../../../components/CookStepWords.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Section from "../../../components/Section.astro";
 import SmallCard from "../../../components/SmallCard.astro";
@@ -36,7 +38,6 @@ import { gearNamed } from "../../../lib/gear";
 import { imgAttrs, pageContext, unmark } from "../../../lib/html";
 import { ownPicture } from "../../../lib/card-art";
 import { planArt, projectParts } from "../../../lib/items";
-import { amountText } from "../../../lib/recipe-units";
 import { searchWords } from "../../../lib/search";
 import { toolkitHref } from "../../../lib/toolkit";
 
@@ -160,7 +161,9 @@ const related = labProjects()
           data-recipe={cook.slug}
         >
           <div class="guide-top">
-            <h2 class="h3" id="guide-h">{t("lab.tab.guide")}</h2>
+            <h2 class="h3" id="guide-h">
+              {t("lab.tab.guide")}
+            </h2>
             <div class="rc-acts" data-rc-aids hidden>
               <button class="btn btn--primary" type="button" data-rc-cook>
                 <Icon name="play" />
@@ -171,63 +174,16 @@ const related = labProjects()
           </div>
           <div class="rc-grid">
             <section class="rc-ings" aria-labelledby="mat-h">
-              <h3 class="h3" id="mat-h">{t("fact.materials")}</h3>
+              <h3 class="h3" id="mat-h">
+                {t("fact.materials")}
+              </h3>
               <div class="rc-adjust" data-rc-aids hidden>
-                <div class="seg rc-scale" role="group" aria-label={t("recipe.scale")}>
-                  {[
-                    [0.5, "½×"],
-                    [1, "1×"],
-                    [2, "2×"],
-                  ].map(([k, label]) => (
-                    <button
-                      type="button"
-                      data-rc-scale={k}
-                      aria-pressed={k === 1 ? "true" : "false"}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                  <label class="rc-num">
-                    <span class="vh">{t("recipe.customScale")}</span>
-                    <input
-                      type="text"
-                      inputmode="decimal"
-                      autocomplete="off"
-                      spellcheck="false"
-                      size="3"
-                      value="1"
-                      data-rc-scale-in
-                    />
-                    <span aria-hidden="true">{"×"}</span>
-                  </label>
-                </div>
+                <CookScale />
               </div>
               <ul class="rc-list" role="list">
                 {guide.materials.map((i, k) => (
                   <li data-rc-ing={k}>
-                    <RecipeTick>
-                      <input type="checkbox" class="rc-tick" />
-                      <span>
-                        {i.amount && (
-                          <span
-                            class="amt"
-                            data-from={i.amount.from}
-                            data-to={i.amount.to}
-                            data-unit={i.amount.unit}
-                            data-fixed={i.amount.fixed ? "" : undefined}
-                            data-ing={k}
-                          >
-                            {amountText(i.amount)}
-                          </span>
-                        )}
-                        {i.words && <span class="amt-words">{i.words}</span>}{" "}
-                        <b class="ing-name" data-name={k}>
-                          {i.name}
-                        </b>
-                        {i.note && <span class="muted">, {i.note}</span>}
-                        {i.optional && <span class="muted"> ({t("recipe.optional")})</span>}
-                      </span>
-                    </RecipeTick>
+                    <CookItem item={i} k={k} />
                   </li>
                 ))}
               </ul>
@@ -244,7 +200,9 @@ const related = labProjects()
               )}
             </section>
             <section class="rc-steps" aria-labelledby="steps-h">
-              <h3 class="h3" id="steps-h">{t("recipe.steps")}</h3>
+              <h3 class="h3" id="steps-h">
+                {t("recipe.steps")}
+              </h3>
               {guide.sections.map((sec) => (
                 <>
                   {sec.name && <h4 class="rc-sub rc-part">{sec.name}</h4>}
@@ -262,59 +220,10 @@ const related = labProjects()
                             {st.n}
                           </button>
                           <div class="guide-step">
-                            <p>
-                              {st.parts.map((p) =>
-                                p.kind === "text" ? (
-                                  <span class="rc-words">{p.text}</span>
-                                ) : p.kind === "tool" ? (
-                                  toolHref(p.name) ? (
-                                    <a href={toolHref(p.name)}>{p.name}</a>
-                                  ) : (
-                                    p.name
-                                  )
-                                ) : p.kind === "timer" ? (
-                                  <button
-                                    class="rc-timer"
-                                    type="button"
-                                    data-from={p.amount.from}
-                                    data-to={p.amount.to}
-                                    data-unit={p.amount.unit}
-                                    data-step={st.n}
-                                  >
-                                    <Icon name="clock" />
-                                    <span>{amountText(p.amount)}</span>
-                                  </button>
-                                ) : (
-                                  <span class="ing">
-                                    <b class="ing-name" data-name={p.index}>
-                                      {guide.materials[p.index]?.name}
-                                    </b>
-                                    {guide.materials[p.index]?.amount && (
-                                      <span
-                                        class="amt amt--step"
-                                        data-from={guide.materials[p.index]?.amount?.from}
-                                        data-to={guide.materials[p.index]?.amount?.to}
-                                        data-unit={guide.materials[p.index]?.amount?.unit}
-                                        data-fixed={
-                                          guide.materials[p.index]?.amount?.fixed ? "" : undefined
-                                        }
-                                        data-ing={p.index}
-                                      >
-                                        {amountText(
-                                          guide.materials[p.index]?.amount ?? { from: 0, unit: "" },
-                                        )}
-                                      </span>
-                                    )}
-                                  </span>
-                                ),
-                              )}
-                            </p>
+                            <CookStepWords step={st} items={guide.materials} toolHref={toolHref} />
                             {key && (
                               <figure class="guide-photo">
-                                <Img
-                                  key={key}
-                                  sizes="(min-width: 1000px) 640px, 100vw"
-                                />
+                                <Img key={key} sizes="(min-width: 500px) 28rem, 100vw" />
                                 <figcaption class="vh">
                                   {fill("lab.stepPhoto", { n: st.n })}
                                 </figcaption>

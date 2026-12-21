@@ -1,0 +1,30 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One amount in a recipe or a guide, as written (1×, US units), with what src/scripts/recipe.ts
+// needs to scale it or change its units. A fixed amount (`{=4}`) never scales.
+import type { Amount } from "../lib/recipe-units";
+import { amountText } from "../lib/recipe-units";
+
+interface Props {
+  amount: Amount;
+  /** The ingredient or material it belongs to, by its place in the list. */
+  ing: number;
+  /** It sits in a step's words rather than in the list. */
+  step?: boolean;
+}
+
+const { amount, ing, step = false } = Astro.props;
+---
+
+<span
+  class={step ? "amt amt--step" : "amt"}
+  data-from={amount.from}
+  data-to={amount.to}
+  data-unit={amount.unit}
+  data-fixed={amount.fixed ? "" : undefined}
+  data-ing={ing}
+>
+  {amountText(amount)}
+</span>
