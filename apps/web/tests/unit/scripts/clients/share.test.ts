@@ -7,12 +7,16 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   BASE,
   fakeWorker,
+  GALLERY,
   flush,
   openPortal,
   pressCopyLink,
   q,
   toast,
 } from "../../../helpers/portal";
+import { downloadEach } from "../../../../src/scripts/clients/share";
+import type { Portal } from "../../../../src/scripts/clients/page";
+import type { Session } from "../../../../src/scripts/clients/session";
 
 const sheet = (): (string | null)[] => [
   q("[data-sheet-title]").textContent,
@@ -129,6 +133,32 @@ describe("downloads", { tags: ["sanity"] }, () => {
   // fires after the page is gone.
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  test("one by one, a film downloads as it is, and a photo gone since the press is skipped", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const clicked: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(`${new URL(this.href, "https://x").pathname} ${this.download}`);
+    });
+    const toasts: string[] = [];
+    const p = {
+      toast: (m: string) => toasts.push(m),
+      t: (key: string) => key,
+    } as unknown as Portal;
+    const film = {
+      ...GALLERY.photos[0],
+      id: "f1",
+      file: "clip.mov",
+      film: { copies: [1080], duration: "0:09" },
+    };
+    const s = { base: BASE, gallery: { ...GALLERY, photos: [film] } } as unknown as Session;
+    downloadEach(p, s, ["f1", "gone"]);
+    vi.runAllTimers();
+    expect(toasts).toEqual(["startDownloads"]);
+    expect(clicked).toEqual([`${BASE}photo/f1/original clip.mov`]);
   });
 
   test("a whole gallery with no zip goes photo by photo, and a dead link stays on the page", async () => {
