@@ -28,6 +28,7 @@ import { coverKey, fill, stLine } from "../../../../lib/cards";
 import { albumChips, albumShare } from "../../../../lib/details";
 import { content, pageLayout, type Work } from "../../../../lib/content";
 import { md } from "../../../../lib/md";
+import { slidesOf, topMode } from "../../../../lib/page-top";
 import { pageContext } from "../../../../lib/html";
 import { fit } from "../../../../lib/map";
 import { placeHref, placesOf, type Country } from "../../../../lib/places";
@@ -52,7 +53,10 @@ const intro = await md(s.story);
 /** A photo's place in the album, cover first, by its file number: its page and its words. */
 const position = (n: number): number =>
   s.photos.indexOf(`${path}/${String(n).padStart(2, "0")}`) + 1;
-const filmNumber = s.film ? Number(s.film.key.slice(path.length + 1)) : undefined;
+// Its top: a film plays at the top unless the page document opens another way.
+const filmTop = film && (layout.top?.layout ?? "film") === "film" ? film : null;
+const filmNumber = filmTop && s.film ? Number(s.film.key.slice(path.length + 1)) : undefined;
+const mode = topMode(layout.top?.layout, "behind");
 // The album's map, when it has a place on it: a pin for each place, and the list of them under
 // their countries.
 const places = placesOf(s);
@@ -84,11 +88,11 @@ const more3 = content.studio
 
 <Base>
   <article class="trip">
-    {film ? (
+    {filmTop ? (
       <header class="cin">
         <div class="cin-in">
           <div class="cin-box">
-            <FilmTag film={film} label={fill("studio.film", { title: s.title })} />
+            <FilmTag film={filmTop} label={fill("studio.film", { title: s.title })} />
             <LinkBtn
               copy={filmLink.page}
               embed={filmLink.embed}
@@ -112,14 +116,15 @@ const more3 = content.studio
       <DetailTop
         up={[t("nav.studio"), "studio/"]}
         title={s.title}
-        mode="behind"
+        mode={mode}
         cover={comingSoon(s) ? { art: albumArt(s.slug) } : { img: first }}
+        slides={comingSoon(s) ? [] : slidesOf(path, layout.top?.covers, first)}
         chips={albumChips(ctx, s)}
         chipsLabel={t("studio.factsLabel")}
         share={albumShare(s)}
       />
     )}
-    {film && (
+    {filmTop && (
       <div class="frame dv-body">
         <DetailChips chips={albumChips(ctx, s)} label={t("studio.factsLabel")} />
         <div class="dv-acts">
@@ -148,8 +153,8 @@ const more3 = content.studio
             layout={layout}
             caption={s.title}
             leave={filmNumber === undefined ? [] : [filmNumber]}
-            film={s.film ?? null}
-            filmLink={filmLink.page}
+            film={filmTop ? (s.film ?? null) : null}
+            filmLink={filmTop ? filmLink.page : undefined}
             alt={(n) => photoAlt(s, position(n))}
             links={(n) =>
               position(n) > 0

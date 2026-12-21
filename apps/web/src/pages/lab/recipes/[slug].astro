@@ -25,6 +25,7 @@ import { hasRecipePhoto } from "../../../lib/items";
 import { absolute } from "../../../lib/config";
 import { pageCredit, recipeChips } from "../../../lib/details";
 import { pageContext } from "../../../lib/html";
+import { slidesOf, topMode } from "../../../lib/page-top";
 import { searchWords } from "../../../lib/search";
 import { amountText } from "../../../lib/recipe-units";
 import { recipeLd } from "../../../lib/recipe-ld";
@@ -59,8 +60,9 @@ const chips = recipeChips(r, s[r.course] ?? r.course);
     <DetailTop
       up={[t("nav.recipes"), "lab/recipes/"]}
       title={r.title}
-      mode="behind"
+      mode={topMode(r.layout?.top?.layout, "behind")}
       cover={{ img: photo, alt: r.title, art: "recipes" }}
+      slides={slidesOf(`lab/recipes/${r.slug}`, r.covers, photo)}
       chips={chips}
       chipsLabel={t("recipe.factsLabel")}
       share={{ page, credit: pageCredit(r.title, page), label: r.title }}

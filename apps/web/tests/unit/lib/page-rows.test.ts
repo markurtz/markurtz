@@ -27,7 +27,7 @@ const section = (span: (Row & { kind: "section" })["span"], title?: string): Row
 
 describe("rail rows", { tags: ["sanity"] }, () => {
   test("a day, a part by its name, and a row of no group", () => {
-    const row = (group: Row & { kind: "group" }["group"]): Row => ({
+    const row = (group: Extract<Row, { kind: "group" }>["group"]): Row => ({
       kind: "group",
       id: "x",
       group,

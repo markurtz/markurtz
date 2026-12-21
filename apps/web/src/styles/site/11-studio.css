@@ -400,9 +400,9 @@
   place-items: center;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
-  background: rgb(0 0 0 / 55%);
-  color: #fff;
+  border-radius: var(--radius-full);
+  color: var(--palette-white);
+  background: color-mix(in srgb, var(--palette-navy-950) 60%, transparent);
 }
 /* On a phone everything is full width: a landscape photo one row, a portrait one two. */
 @container (max-width: 560px) {

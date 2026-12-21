@@ -5,7 +5,7 @@
  * Progressive enhancement for every page. Each page reads and works without it; this adds the theme
  * button, search and filters from the query string, video on click, film previews on hover, the
  * photo viewer, copy buttons, the More menu, the Share menu, the parts of one thing as tabs, the header's page lists, Toolkit's cards and photos fading in over
- * their previews; on a tabbed section's page, the tab band's switch in place.
+ * their previews, a top's cover slideshow; on a tabbed section's page, the tab band's switch in place.
  *
  * @module
  */
@@ -19,6 +19,7 @@ import { initMenu } from "./menu";
 import { initMore } from "./more";
 import { initPics } from "./pic";
 import { initSearch } from "./search";
+import { initSlides } from "./slides";
 import { initHeader, initTheme } from "./theme";
 import { initToolkit } from "./toolkit";
 import { initViewer } from "./viewer";
@@ -32,6 +33,7 @@ export const initPage = (): void => {
   initJumps();
   initPics();
   initHoverplay();
+  initSlides();
 };
 
 /** Runs every enhancement once the page has loaded its HTML. */
