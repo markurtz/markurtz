@@ -334,7 +334,7 @@ const keepLocal = (timeline: string[]) => {
               name: path.slice(path.lastIndexOf("/") + 1),
               points: path.includes("one") ? 1 : 412_330,
               from: Date.UTC(2019, 2, 10),
-              to: path.includes("one") ? Date.UTC(2019, 2, 12) : Date.UTC(2026, 11, 1),
+              to: path.includes("one") ? Date.UTC(2019, 2, 12) : Date.UTC(2026, 11, 15),
             },
       ),
     },

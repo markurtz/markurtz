@@ -90,7 +90,7 @@ export const CARD_GAP = 14;
 export const CARD_EDGE = 8;
 
 /**
- * Where a card goes for a point: centred above it, or below when there's no room above, and
+ * Where a card goes for a point: centered above it, or below when there's no room above, and
  * kept inside the map near its edges.
  */
 export const cardSpot = (
