@@ -29,7 +29,7 @@
 
 import { z } from "zod";
 import { PHOTO_ID } from "@markurtz/media-contract/gallery";
-import { daySchema, firstDay } from "./dates.ts";
+import { DAY, daySchema, firstDay, lastDay } from "./dates.ts";
 
 const text = z.string().trim().min(1);
 
@@ -37,7 +37,7 @@ const text = z.string().trim().min(1);
 export const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** Ids the layout gives its own rows: a day (`day-4`), a part of a gallery (`part-ceremony`). */
-const RESERVED = /^(?:day-\d+|part-.*|rest)$/;
+const RESERVED = /^(?:day-\d+|part-.*|lead|rest)$/;
 
 /** A section's or block's id. */
 export const idSchema = z
@@ -45,7 +45,7 @@ export const idSchema = z
   .regex(ID, "lower case words joined by hyphens, such as day-at-sea")
   .refine((v) => !RESERVED.test(v), {
     error: (i) =>
-      `"${String(i.input)}" is a name the layout uses itself (day-<n>, part-<name>, rest)`,
+      `"${String(i.input)}" is a name the layout uses itself (day-<n>, part-<name>, lead, rest)`,
   });
 
 /** A picture or film of the page: its file number in `media.yaml`, or a client photo's id. */
@@ -66,8 +66,21 @@ const localTime = z.preprocess(
   z.string().regex(LOCAL_TIME, "a local time, such as 2024-12-28T09:25"),
 );
 
-/** A day or a local time, for a rule's `from` and `to`. */
-const dayOrTime = z.union([localTime, daySchema]);
+/**
+ * A day or a local time, for a rule's `from` and `to`. A YAML reader that reads dates gives a bare
+ * day as a Date at midnight: that is the day, not its first second, so `to: 2024-12-28` keeps the
+ * whole 28th whichever reader read it.
+ */
+const dayOrTime = z.preprocess(
+  (v) => {
+    if (!(v instanceof Date)) return typeof v === "number" ? String(v) : v;
+    const iso = v.toISOString();
+    return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : iso.slice(0, 19);
+  },
+  z.union([z.string().regex(LOCAL_TIME), z.string().regex(DAY)], {
+    error: "a day or a local time, such as 2024-12-28 or 2024-12-28T09:25",
+  }),
+);
 
 /** How a page opens. */
 export const LAYOUTS = ["behind", "film", "side", "plain"] as const;
@@ -111,13 +124,17 @@ export const ruleSchema = z
 /** Which pictures and films a section holds. */
 export type Rule = z.infer<typeof ruleSchema>;
 
-/** A section: a titled group of pictures and films the page pulls out of its days. */
+/**
+ * A section: in a page laid out by time, a titled group of pictures and films its rule pulls out
+ * of their days; in a written page, a heading and words, holding the blocks written into it.
+ */
 export const sectionSchema = z.strictObject({
   id: idSchema,
   title: text.optional(),
   /** Its words, in Markdown. */
   text: text.optional(),
-  rule: ruleSchema,
+  /** Which pictures and films it holds: needed in a page laid out by time, refused in a written one. */
+  rule: ruleSchema.optional(),
 });
 
 /** A section. */
@@ -240,6 +257,7 @@ export const sharedShape = {
 /** The problems with a layout that the document alone shows: ids, `at`s and dates. */
 const layoutIssues = (
   doc: {
+    readonly top?: z.output<typeof topSchema> | undefined;
     readonly date?: string | undefined;
     readonly until?: string | undefined;
     readonly flow: Flow;
@@ -258,6 +276,59 @@ const layoutIssues = (
     seen.add(id);
   }
   const sections = new Set(doc.sections.map((s) => s.id));
+  doc.sections.forEach((s, i) => {
+    if (doc.flow === "time" && !s.rule)
+      ctx.addIssue({
+        code: "custom",
+        path: ["sections", i, "rule"],
+        message: `section "${s.id}": a page laid out by time needs each section's rule`,
+      });
+    if (doc.flow === "written" && s.rule)
+      ctx.addIssue({
+        code: "custom",
+        path: ["sections", i, "rule"],
+        message: `section "${s.id}": a written page's sections hold what is written into them, so they take no rule`,
+      });
+    const { from, to } = s.rule ?? {};
+    if (from !== undefined && to !== undefined) {
+      const start = from.includes("T") ? from : firstDay(from);
+      const end = to.includes("T") ? to : `${lastDay(to)}T99`;
+      if (end < start)
+        ctx.addIssue({
+          code: "custom",
+          path: ["sections", i, "rule", "to"],
+          message: `section "${s.id}": its rule ends before it starts`,
+        });
+    }
+  });
+  const covers = doc.top?.covers ?? [];
+  if (new Set(covers).size !== covers.length)
+    ctx.addIssue({ code: "custom", path: ["top", "covers"], message: "a cover is named twice" });
+  if (doc.top?.layout === "plain" && covers.length)
+    ctx.addIssue({
+      code: "custom",
+      path: ["top", "covers"],
+      message: "a plain top shows no cover: leave covers out, or pick another layout",
+    });
+  const inRuns = new Set<ItemRef>();
+  doc.blocks.forEach((b, i) => {
+    if (b.type === "media")
+      for (const ref of b.items) {
+        if (inRuns.has(ref))
+          ctx.addIssue({
+            code: "custom",
+            path: ["blocks", i, "items"],
+            message: `block "${b.id}": ${ref} is in another run of media already`,
+          });
+        inRuns.add(ref);
+      }
+    if (doc.flow === "written" && b.at && !("start" in b.at || "end" in b.at))
+      ctx.addIssue({
+        code: "custom",
+        path: ["blocks", i, "at"],
+        message: `block "${b.id}": a written page's blocks sit in order, or at the start or end of a section`,
+      });
+  });
   doc.blocks.forEach((b, i) => {
     const at = b.at;
     const section = at && ("start" in at ? at.start : "end" in at ? at.end : undefined);

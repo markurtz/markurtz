@@ -79,10 +79,10 @@ describe("a page document", { tags: ["smoke"] }, () => {
 
   test("ids are short names the layout doesn't use itself", () => {
     expect(idSchema.safeParse("day-at-sea").success).toBe(true);
-    for (const bad of ["Day at sea", "day-4", "part-ceremony", "rest", ""])
+    for (const bad of ["Day at sea", "day-4", "part-ceremony", "lead", "rest", ""])
       expect(idSchema.safeParse(bad).success).toBe(false);
     expect(problems(idSchema, "day-4")).toEqual([
-      ': "day-4" is a name the layout uses itself (day-<n>, part-<name>, rest)',
+      ': "day-4" is a name the layout uses itself (day-<n>, part-<name>, lead, rest)',
     ]);
   });
 });
@@ -155,6 +155,68 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
       'blocks.3.places.1.pin: block "d": the place "Port Lockroy" needs its pin',
       'blocks.4.at: block "e": a page laid out by time needs each block\'s at',
       'blocks.5.type: block "f": runs of media are for written pages; a page laid out by time shows every picture already',
+    ]);
+  });
+
+  test("a written page refuses rules, ties to pictures and times, and a picture in two runs", () => {
+    expect(
+      problems(album, {
+        ...base,
+        flow: "written",
+        sections: [{ id: "why", rule: { kind: "photo" } }],
+        blocks: [
+          { id: "a", type: "text", text: "x", at: { before: 1 } },
+          { id: "b", type: "media", items: [1, 2] },
+          { id: "c", type: "media", items: [2], at: { time: "2024-01-01T10:00" } },
+        ],
+      }),
+    ).toEqual([
+      'sections.0.rule: section "why": a written page\'s sections hold what is written into them, so they take no rule',
+      'blocks.0.at: block "a": a written page\'s blocks sit in order, or at the start or end of a section',
+      'blocks.2.items: block "c": 2 is in another run of media already',
+      'blocks.2.at: block "c": a written page\'s blocks sit in order, or at the start or end of a section',
+    ]);
+  });
+
+  test("a time page needs each section's rule, and a rule that ends after it starts", () => {
+    expect(
+      problems(album, {
+        ...base,
+        sections: [
+          { id: "a", title: "A" },
+          { id: "b", rule: { from: "2024-12-25", to: "2024-12-24T23:00" } },
+          { id: "c", rule: { from: "2024-12-25T10:00", to: "2024-12-25" } },
+          { id: "d", rule: { from: "2024-12-25T10:00", to: "2024-12-25T09:00" } },
+        ],
+      }),
+    ).toEqual([
+      'sections.0.rule: section "a": a page laid out by time needs each section\'s rule',
+      'sections.1.rule.to: section "b": its rule ends before it starts',
+      'sections.3.rule.to: section "d": its rule ends before it starts',
+    ]);
+  });
+
+  test("covers once each, and none on a plain top", () => {
+    expect(problems(album, { ...base, top: { layout: "plain", covers: [1, 1] } })).toEqual([
+      "top.covers: a cover is named twice",
+      "top.covers: a plain top shows no cover: leave covers out, or pick another layout",
+    ]);
+  });
+
+  test("a bare day reads as that day whichever YAML reader read it", () => {
+    const rule = (from: unknown, to: unknown) =>
+      album.parse({ ...base, sections: [{ id: "s", rule: { from, to } }] }).sections[0]?.rule;
+    expect(rule(new Date("2024-12-28T00:00:00Z"), new Date("2024-12-28T00:00:00Z"))).toEqual({
+      from: "2024-12-28",
+      to: "2024-12-28",
+    });
+    expect(rule("2024-12-28", new Date("2024-12-28T18:30:00Z"))).toEqual({
+      from: "2024-12-28",
+      to: "2024-12-28T18:30:00",
+    });
+    expect(rule(2024, "2024-12")).toEqual({ from: "2024", to: "2024-12" });
+    expect(problems(album, { ...base, sections: [{ id: "s", rule: { from: "soon" } }] })).toEqual([
+      "sections.0.rule.from: a day or a local time, such as 2024-12-28 or 2024-12-28T09:25",
     ]);
   });
 

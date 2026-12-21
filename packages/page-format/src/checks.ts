@@ -4,7 +4,8 @@
 /**
  * The checks a page document must pass beyond its schema, against its media and the site: each
  * picture or film it names is in its media record, each tag a rule names is one its pictures
- * carry, and each link to the site goes to a page that exists. A problem fails the build; each
+ * carry, and each link to the site goes to a page that exists; a client gallery's page links
+ * nowhere in the public site. A problem fails the build; each
  * line names the section or block it is in. A section whose rule takes no picture is only
  * flagged, in the media app ({@link unmatched}).
  *
@@ -20,19 +21,26 @@ export { unmatched };
 /** What the checks know besides the document. */
 export interface Known {
   /** Every picture, film and file the page's media record has, drafts included. */
-  readonly items: readonly Pick<ComposeItem, "id" | "who" | "what" | "scene">[];
+  readonly items: readonly Pick<
+    ComposeItem,
+    "id" | "who" | "what" | "scene" | "place" | "camera"
+  >[];
   /**
    * Whether a page of the site exists, by its path with no slashes at either end
    * (`studio/albums/antarctica`). Left out, links are not checked.
    */
   readonly pageExists?: (path: string) => boolean;
+  /** A client gallery's page: any link into the public site is refused. */
+  readonly gallery?: boolean;
 }
 
-/** The Markdown links in some words: their addresses. */
+/** The links in some Markdown: inline links, reference definitions and HTML links. */
 const linksIn = (words: string | undefined): string[] =>
-  [...(words ?? "").matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map(
-    (m) => m[1] as string,
-  );
+  [
+    ...(words ?? "").matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g),
+    ...(words ?? "").matchAll(/^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?/gm),
+    ...(words ?? "").matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi),
+  ].map((m) => m[1] as string);
 
 /** A link's page on this site, without slashes at either end; undefined for any other link. */
 export const sitePath = (href: string): string | undefined => {
@@ -83,16 +91,30 @@ export const pageIssues = (
     TAG_GROUPS.map((g) => [g, new Set(known.items.flatMap((i) => allLevels(i[g])))]),
   );
   const links = (where: string, words: string | undefined): void => {
-    if (!known.pageExists) return;
     for (const href of linksIn(words)) {
       const path = sitePath(href);
-      if (path !== undefined && !known.pageExists(path))
+      if (path === undefined) continue;
+      if (known.gallery)
+        issues.push(`${where}: a client gallery links nowhere in the public site (${href})`);
+      else if (known.pageExists && !known.pageExists(path))
         issues.push(`${where}: the link ${href} goes to no page of the site`);
     }
   };
   links("intro", doc.intro);
+  const places = new Set(
+    known.items.flatMap((i) =>
+      [i.place?.town, i.place?.state, i.place?.country].filter((v) => v !== undefined),
+    ),
+  );
+  const cameras = new Set(known.items.flatMap((i) => (i.camera ? [i.camera] : [])));
   for (const s of doc.sections) {
     issues.push(...sectionIssues(s, missing, tags));
+    for (const place of s.rule?.places ?? [])
+      if (!places.has(place))
+        issues.push(`section "${s.id}": no picture or film was taken in "${place}"`);
+    for (const camera of s.rule?.camera ?? [])
+      if (!cameras.has(camera))
+        issues.push(`section "${s.id}": no picture or film was taken with "${camera}"`);
     links(`section "${s.id}"`, s.text);
   }
   for (const b of doc.blocks) {
@@ -110,10 +132,10 @@ const sectionIssues = (
   tags: Record<string, ReadonlySet<string>>,
 ): string[] => {
   const out: string[] = [];
-  const refs = missing(s.rule.items ?? []);
+  const refs = missing(s.rule?.items ?? []);
   if (refs.length) out.push(`section "${s.id}": ${no(refs)}`);
   for (const group of TAG_GROUPS)
-    for (const tag of s.rule[group] ?? [])
+    for (const tag of s.rule?.[group] ?? [])
       if (!tags[group]?.has(tag))
         out.push(`section "${s.id}": no picture or film has the ${group} tag "${tag}"`);
   return out;

@@ -193,21 +193,28 @@ export const sectionOf = (
 ): Map<ItemRef, string> => {
   const out = new Map<ItemRef, string>();
   for (const item of items) {
-    const s = sections.find((sec) => ruleMatches(sec.rule, item));
+    const s = sections.find((sec) => sec.rule && ruleMatches(sec.rule, item));
     if (s) out.set(item.id, s.id);
   }
   return out;
 };
 
-/** The sections whose rules take no item at all, which the media app flags. */
+/**
+ * The sections whose rules take no item at all, which the media app flags. Only a page laid out
+ * by time has rules.
+ */
 export const unmatched = (layout: PageLayout, items: readonly ComposeItem[]): string[] => {
+  if (layout.flow === "written") return [];
   const used = new Set(sectionOf(layout.sections, items).values());
   return layout.sections.filter((s) => !used.has(s.id)).map((s) => s.id);
 };
 
 /** An item's width: its priority, at most two columns when portrait. */
-export const itemWidth = (item: ComposeItem): Width =>
-  item.portrait ? (Math.min(item.priority ?? 1, 2) as Width) : (item.priority ?? 1);
+export const itemWidth = (item: ComposeItem): Width => capped(item, item.priority ?? 1);
+
+/** A width for an item, at most two columns when it is portrait. */
+const capped = (item: ComposeItem, width: Width): Width =>
+  item.portrait ? (Math.min(width, 2) as Width) : width;
 
 /** A block's width: its own, else the whole row. */
 export const blockWidth = (block: Block): Width => block.width ?? 3;
@@ -278,7 +285,9 @@ export const compose = (
   const rows =
     layout.flow === "written"
       ? written(layout, items, new Set(kept), sort)
-      : byTimeRows(layout, items, new Set(kept), sort, view.rail ?? "day");
+      : items.length === 0
+        ? blocksAlone(layout, view, sort)
+        : byTimeRows(layout, items, new Set(kept), sort, view.rail ?? "day");
   return { ...base, flat: false, rows };
 };
 
@@ -295,6 +304,35 @@ const groupOf = (
   if (!item.taken) return { id: "rest", group: null };
   const day = dayNumber(wallTime(item.taken).slice(0, 10)) - firstDayNumber + 1;
   return { id: `day-${day}`, group: { day } };
+};
+
+/**
+ * The rows of a page laid out by time that has no picture or film yet: its blocks at a time, by
+ * day, while no filter or search is on. Blocks tied to a picture or a section have nothing to sit
+ * by, which the checks refuse.
+ */
+const blocksAlone = (layout: PageLayout, view: View, sort: Sort): Row[] => {
+  const on =
+    (view.words ?? "").trim() !== "" || FACETS.some((f) => (view.filters?.[f] ?? []).length > 0);
+  if (on) return [];
+  const timed = layout.blocks
+    .flatMap((block) =>
+      block.at && "time" in block.at ? [{ block, at: wallTime(block.at.time) }] : [],
+    )
+    .toSorted((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const first = timed[0] ? dayNumber(timed[0].at.slice(0, 10)) : 0;
+  const days = new Map<number, Cell[]>();
+  for (const { block, at } of timed) {
+    const day = dayNumber(at.slice(0, 10)) - first + 1;
+    days.set(day, [...(days.get(day) ?? []), { kind: "block", block, width: blockWidth(block) }]);
+  }
+  const rows: Row[] = [...days].map(([day, cells]) => ({
+    kind: "group",
+    id: `day-${day}`,
+    group: { day },
+    cells: sort === "newest" ? cells.toReversed() : cells,
+  }));
+  return sort === "newest" ? rows.toReversed() : rows;
 };
 
 /** The rows of a page laid out by time. */
@@ -340,9 +378,15 @@ const byTimeRows = (
       edges.set(id, edge);
     } else {
       const time = wallTime(at.time);
-      // The row of the last picture taken by then, else of the first one.
+      // The row of its own day's picture taken last by then, else of that day's first; on a day
+      // with no picture, the row of the last picture taken by then, else of the first one.
+      const sameDay = timeline.filter(
+        (i) => i.taken !== undefined && wallTime(i.taken).slice(0, 10) === time.slice(0, 10),
+      );
+      const before = (i: ComposeItem): boolean =>
+        i.taken !== undefined && wallTime(i.taken) <= time;
       const anchor =
-        timeline.findLast((i) => i.taken !== undefined && wallTime(i.taken) <= time) ?? timeline[0];
+        sameDay.findLast(before) ?? sameDay[0] ?? timeline.findLast(before) ?? timeline[0];
       const row = anchor && rowOfItem.get(anchor.id);
       if (row) timed.set(row, [...(timed.get(row) ?? []), { block, at: time }]);
     }
@@ -464,7 +508,7 @@ const written = (
     return shown.map((item) => ({
       kind: "item",
       item,
-      width: block.width ?? itemWidth(item),
+      width: block.width === undefined ? itemWidth(item) : capped(item, block.width),
     }));
   };
   const lead: Cell[] = [];
@@ -481,7 +525,9 @@ const written = (
   if (lead.length) rows.push({ kind: "group", id: "lead", group: null, cells: lead });
   for (const section of layout.sections) {
     const cells = inSection.get(section.id) ?? [];
-    if (cells.length) rows.push({ kind: "section", id: section.id, section, span: null, cells });
+    // A section keeps its heading and words when nothing shows inside it, but not when it has none.
+    if (cells.length || section.title || section.text)
+      rows.push({ kind: "section", id: section.id, section, span: null, cells });
   }
   const rest = all.filter((i) => !named.has(i.id) && kept.has(i)).toSorted(byTime);
   if (rest.length)

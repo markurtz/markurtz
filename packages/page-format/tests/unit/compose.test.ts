@@ -281,10 +281,31 @@ describe("blocks", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("a page with no pictures has no rows", () => {
-    expect(compose(layout({ blocks: [text("x", { time: "2024-12-24T12:00" })] }), []).rows).toEqual(
-      [],
-    );
+  test("a block before its day's first picture stays in its own day", () => {
+    const doc = layout({ blocks: [text("early", { time: "2024-12-24T07:00" })] });
+    expect(shape(compose(doc, ITEMS))[1]).toBe("day-2: [early] 3 4 5");
+    expect(shape(compose(doc, ITEMS, { filters: { who: ["Seals"] } }))).toEqual([
+      "day-2: [early] 5",
+    ]);
+  });
+
+  test("a time page with only blocks at times: a row per day, until a filter is on", () => {
+    const doc = layout({
+      blocks: [
+        text("second", { time: "2024-12-26T08:00" }),
+        text("first", { time: "2024-12-24T07:00" }),
+        text("also", { time: "2024-12-24T09:00" }),
+        text("tied", { after: 3 }),
+      ],
+    });
+    expect(shape(compose(doc, []))).toEqual(["day-1: [first] [also]", "day-3: [second]"]);
+    expect(shape(compose(doc, [], { sort: "newest" }))).toEqual([
+      "day-3: [second]",
+      "day-1: [also] [first]",
+    ]);
+    expect(compose(doc, [], { words: "x" }).rows).toEqual([]);
+    expect(compose(doc, [], { filters: { kind: ["film"] } }).rows).toEqual([]);
+    expect(compose(layout(), [], { filters: { kind: [] } }).rows).toEqual([]);
   });
 });
 
@@ -358,8 +379,9 @@ describe("a written page", { tags: ["sanity"] }, () => {
   const doc = layout({
     flow: "written",
     sections: [
-      { id: "why", title: "Why", rule: { items: [3] } },
-      { id: "empty", rule: { kind: "film" } },
+      { id: "why", title: "Why" },
+      { id: "empty" },
+      { id: "words-only", text: "Just words." },
     ],
     blocks: [
       { id: "opening", type: "text", text: "Hi" },
@@ -375,16 +397,23 @@ describe("a written page", { tags: ["sanity"] }, () => {
     expect(shape(c)).toEqual([
       "lead: [opening] 1 2",
       "why: [why-first] [why-words] 3",
+      "words-only: ",
       "rest: 4 5 6 7",
     ]);
+    expect(unmatched(doc, ITEMS)).toEqual([]);
     expect(c.rows[1]?.kind === "section" && c.rows[1].span).toBe(null);
     expect(c.rows[1]?.cells.at(-1)?.width).toBe(2);
+    const tall = compose(
+      layout({ flow: "written", blocks: [{ id: "m", type: "media", items: [5, 1], width: 3 }] }),
+      ITEMS,
+    );
+    expect(tall.rows[0]?.cells.map((x) => x.width)).toEqual([2, 3]);
   });
 
   test("filters thin its runs of media; newest first turns the rest around", () => {
     expect(
       shape(compose(doc, ITEMS, { sort: "newest", filters: { what: ["Ice", "Ship"] } })),
-    ).toEqual(["lead: [opening] 1", "why: [why-first] [why-words]", "rest: 6 4"]);
+    ).toEqual(["lead: [opening] 1", "why: [why-first] [why-words]", "words-only: ", "rest: 6 4"]);
     expect(shape(compose(layout({ flow: "written" }), []))).toEqual([]);
   });
 });

@@ -7,7 +7,11 @@ import { pageIssues, sitePath, unmatched } from "../../src/checks";
 import { galleryPageSchema } from "../../src/schema";
 
 const known = {
-  items: [{ id: 1, who: ["Birds|Penguins|Gentoo"] }, { id: 2, what: ["Ice"] }, { id: 3 }],
+  items: [
+    { id: 1, who: ["Birds|Penguins|Gentoo"], place: { town: "Ushuaia", country: "Argentina" } },
+    { id: 2, what: ["Ice"], camera: "Canon EOS R8" },
+    { id: 3 },
+  ],
   pageExists: (path: string) => ["studio/albums/iceland", "lab/projects/pet-shelf"].includes(path),
 };
 
@@ -36,7 +40,14 @@ describe("a page's checks", { tags: ["smoke"] }, () => {
         {
           id: "sea",
           text: "From [the shelf](</lab/projects/pet-shelf/>)",
-          rule: { items: [8], who: ["Seals"], what: ["Ice"], scene: ["Kayak"] },
+          rule: {
+            items: [8],
+            who: ["Seals"],
+            what: ["Ice"],
+            scene: ["Kayak"],
+            places: ["Argentina", "Chile"],
+            camera: ["Canon EOS R8", "GoPro"],
+          },
         },
       ],
       blocks: [
@@ -50,6 +61,8 @@ describe("a page's checks", { tags: ["smoke"] }, () => {
       'section "sea": media.yaml has no item 8',
       'section "sea": no picture or film has the who tag "Seals"',
       'section "sea": no picture or film has the scene tag "Kayak"',
+      'section "sea": no picture or film was taken in "Chile"',
+      'section "sea": no picture or film was taken with "GoPro"',
       'block "a": media.yaml has no item 9',
       'block "a": the link /studio/albums/gone/?x=1 goes to no page of the site',
     ]);
@@ -66,6 +79,27 @@ describe("a page's checks", { tags: ["smoke"] }, () => {
     expect(pageIssues(doc, known)).toEqual([
       'block "m": media.yaml has no item 7',
       'block "m": the link /nowhere/ goes to no page of the site',
+    ]);
+  });
+
+  test("reference links and HTML links count too", () => {
+    const doc = galleryPageSchema.parse({
+      intro: "[a]: /gone/\n\n<a href=\"/also-gone/\">x</a> <a href='https://x.com'>y</a>",
+    });
+    expect(pageIssues(doc, known)).toEqual([
+      "intro: the link /gone/ goes to no page of the site",
+      "intro: the link /also-gone/ goes to no page of the site",
+    ]);
+  });
+
+  test("a client gallery's page links nowhere in the public site", () => {
+    const doc = galleryPageSchema.parse({
+      intro: "Welcome! See [my albums](/studio/) and [your venue](https://venue.example).",
+      sections: [{ id: "s", text: "[Iceland](/studio/albums/iceland/)", rule: { kind: "photo" } }],
+    });
+    expect(pageIssues(doc, { items: known.items, gallery: true })).toEqual([
+      "intro: a client gallery links nowhere in the public site (/studio/)",
+      'section "s": a client gallery links nowhere in the public site (/studio/albums/iceland/)',
     ]);
   });
 
