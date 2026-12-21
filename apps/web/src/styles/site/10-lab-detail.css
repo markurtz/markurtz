@@ -388,6 +388,10 @@ div.rc-ing {
 .dv-intro {
   padding-block: clamp(20px, 2.5vw, 32px) 0;
 }
+/* Last on the page, it keeps the room the parts below it would have. */
+.frame:last-child > .dv-intro {
+  padding-bottom: clamp(56px, 7vw, 104px);
+}
 
 /* A project's Guide: the recipe's layout, with Build beside its heading, tools linked to Toolkit,
    and a step's photo under its words. */
