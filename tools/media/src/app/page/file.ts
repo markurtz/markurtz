@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * An album's page document in the site: reading it for the Page view, and writing the edits made
+ * there into it. The document is Mark's own file, so a write changes only what the edits changed:
+ * a section or block keeps its comments, its id and how it was written, and one moved keeps them
+ * too. A write is refused when the file changed since the edits were made, or when the page it
+ * would make fails the build's checks.
+ *
+ * @module
+ */
+
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { relative } from "node:path";
+import { isMap, isPair, isScalar, isSeq, type Document, type YAMLMap, type YAMLSeq } from "yaml";
+import { pageIssues } from "@markurtz/page-format/checks";
+import { anyPageSchema } from "@markurtz/page-format/schema";
+import { hasCovers, PAGE_NAME, type MediaRecord } from "@markurtz/media-contract/records";
+import { itemFileOf, openFacts, saveFacts, setFact } from "../../catalog/items.ts";
+import { itemOf, quoteAmbiguous } from "../../catalog/records.ts";
+import { InputError } from "../../shared/job.ts";
+import { siteDir } from "../../shared/site.ts";
+import { EMPTY, type Editable, type PageDraft, replay } from "./edits.ts";
+
+/** An album's page as the Page view reads it. */
+export interface PageRead {
+  /** A page document in the site, or none for an item without one (a talk, a paper). */
+  readonly kind: "page" | "none";
+  /** Its file, from the site's folder. */
+  readonly file?: string;
+  /** A stamp of the file as read: edits are made on it, and a Sync refuses a file changed since. */
+  readonly stamp: string;
+  /** Its layout; empty when it has none, or can't be read. */
+  readonly layout: Editable;
+  /** What its top shows besides its covers. */
+  readonly head: { readonly title?: string; readonly summary?: string; readonly date?: string };
+  /** Why it can't be edited here, when it can't: the file's own problems, each on a line. */
+  readonly problems: readonly string[];
+}
+
+/** A stamp of some text. */
+const stampOf = (text: string): string =>
+  createHash("sha256").update(text).digest("hex").slice(0, 16);
+
+/** The page document's file of an album, when its kind has one. */
+export const pageFileOf = (album: string): string | undefined => {
+  if (!hasCovers(album)) return undefined;
+  const file = itemFileOf(itemOf(album));
+  return file?.endsWith(PAGE_NAME) ? file : undefined;
+};
+
+/** A schema's issues, each as `path: message`. */
+const issuesOf = (error: {
+  readonly issues: readonly { readonly path: readonly PropertyKey[]; readonly message: string }[];
+}): string[] =>
+  error.issues.map((i) => (i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message));
+
+/** Reads an album's page document. */
+export const readPage = (album: string): PageRead => {
+  const file = pageFileOf(album);
+  const none = { stamp: "none", layout: EMPTY, head: {}, problems: [] };
+  if (file === undefined) return { kind: "none", ...none };
+  const shown = relative(siteDir(), file);
+  if (!existsSync(file))
+    return { kind: "page", ...none, file: shown, problems: [`${shown} isn't there`] };
+  const stamp = stampOf(readFileSync(file, "utf8"));
+  let value: unknown;
+  try {
+    value = openFacts(file).toJS();
+  } catch (error) {
+    return { kind: "page", ...none, file: shown, stamp, problems: [(error as Error).message] };
+  }
+  const read = anyPageSchema.safeParse(value);
+  if (!read.success)
+    return { kind: "page", ...none, file: shown, stamp, problems: issuesOf(read.error) };
+  const { top, intro, flow, sections, blocks, title, summary, date } = read.data;
+  return {
+    kind: "page",
+    file: shown,
+    stamp,
+    layout: {
+      ...(top ? { top } : {}),
+      ...(intro === undefined ? {} : { intro }),
+      flow,
+      sections,
+      blocks,
+    },
+    head: { title, ...(summary === undefined ? {} : { summary }), date },
+    problems: [],
+  };
+};
+
+/** Whether two values are the same, as JSON. */
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** A plain object, not a list. */
+const isPlain = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The order a new section's or block's keys are written in; any others follow. */
+const KEY_ORDER = ["id", "type", "title", "at", "width", "text", "places", "look", "rule"];
+
+/** A new section or block as a node: its keys in order, a small `at` on one line. */
+const newNode = (doc: Document, entry: Record<string, unknown>): YAMLMap => {
+  const keys = Object.keys(entry).toSorted(
+    (a, b) =>
+      (KEY_ORDER.indexOf(a) + 1 || KEY_ORDER.length + 1) -
+      (KEY_ORDER.indexOf(b) + 1 || KEY_ORDER.length + 1),
+  );
+  const node = quoteAmbiguous(
+    doc.createNode(Object.fromEntries(keys.map((k) => [k, entry[k]]))),
+  ) as YAMLMap;
+  const at = node.get("at", true);
+  if (isMap(at)) at.flow = true;
+  compact(node);
+  return node;
+};
+
+/** Writes each list of plain values inside a new node on one line: `what: [Ice]`. */
+const compact = (node: unknown): void => {
+  if (isSeq(node) && node.items.every(isScalar)) node.flow = true;
+  if (isSeq(node) || isMap(node))
+    for (const item of node.items) compact(isPair(item) ? item.value : item);
+};
+
+/** Sets a value that wasn't there before, its lists of plain values on one line. */
+const setNew = (doc: Document, at: Document | YAMLMap, path: readonly string[], value: unknown) => {
+  const had = at.hasIn(path);
+  setFact(doc, at, path, value);
+  if (!had && value !== null) compact(at.getIn(path, true));
+};
+
+/** Changes a map in place to hold `next`, key by key, where it differs from `was`. */
+const updateMap = (
+  doc: Document,
+  node: YAMLMap,
+  was: Record<string, unknown>,
+  next: Record<string, unknown>,
+): void => {
+  for (const key of new Set([...Object.keys(was), ...Object.keys(next)])) {
+    if (same(was[key], next[key])) continue;
+    const inner = node.get(key, true);
+    if (isPlain(was[key]) && isPlain(next[key]) && isMap(inner))
+      updateMap(doc, inner, was[key], next[key]);
+    else setNew(doc, node, [key], next[key] ?? null);
+  }
+};
+
+/**
+ * Changes a list of sections or blocks in place to hold `next`: an entry kept (by its id) stays
+ * the node it was, with its comments, changed only where it differs; a new one is added; one gone
+ * is taken out. Empty, the key goes.
+ */
+const updateList = (
+  doc: Document,
+  key: "sections" | "blocks",
+  was: readonly { readonly id: string }[],
+  next: readonly { readonly id: string }[],
+): void => {
+  if (same(was, next)) return;
+  if (!next.length) {
+    doc.delete(key);
+    return;
+  }
+  const seq = doc.get(key, true);
+  if (!isSeq(seq)) {
+    doc.set(
+      key,
+      doc.createNode(next.map((e) => newNode(doc, e as unknown as Record<string, unknown>))),
+    );
+    return;
+  }
+  // A comment over the list's first entry is the list's own to the reader: it goes with that entry.
+  const first = seq.items[0];
+  if (seq.commentBefore && isMap(first) && !first.commentBefore) {
+    first.commentBefore = seq.commentBefore;
+    seq.commentBefore = null;
+  }
+  const nodes = new Map<string, YAMLMap>();
+  for (const item of (seq as YAMLSeq).items)
+    if (isMap(item)) nodes.set(String(item.get("id")), item);
+  const before = new Map(was.map((e) => [e.id, e as unknown as Record<string, unknown>]));
+  seq.items = next.map((entry) => {
+    const own = entry as unknown as Record<string, unknown>;
+    const node = nodes.get(entry.id);
+    if (!node) return newNode(doc, own);
+    updateMap(doc, node, before.get(entry.id) ?? {}, own);
+    return node;
+  });
+};
+
+/** Writes a layout's changes into a page document, keeping everything it didn't change. */
+export const mergeLayout = (doc: Document, was: Editable, next: Editable): void => {
+  if (!same(was.top?.layout, next.top?.layout))
+    setNew(doc, doc, ["top", "layout"], next.top?.layout ?? null);
+  if (!same(was.top?.covers, next.top?.covers))
+    setNew(doc, doc, ["top", "covers"], next.top?.covers ?? null);
+  if (!same(was.intro, next.intro)) setNew(doc, doc, ["intro"], next.intro ?? null);
+  updateList(doc, "sections", was.sections, next.sections);
+  updateList(doc, "blocks", was.blocks, next.blocks);
+};
+
+/** What writing a page's edits did, or with a dry run would do. */
+export interface PageWritten {
+  readonly file: string;
+  /** The edits, by their titles. */
+  readonly edits: readonly string[];
+  readonly written: boolean;
+}
+
+/**
+ * Lays edits over an album's page and checks the page they make, writing nothing.
+ *
+ * @param record The album's media record as it will be after the Sync, for the checks.
+ * @throws InputError when the file changed since the edits were made, an edit no longer fits
+ *   it, or the page they make fails a check.
+ */
+export const planPage = (
+  album: string,
+  draft: PageDraft,
+  record: MediaRecord | undefined,
+): { readonly read: PageRead; readonly layout: Editable } => {
+  const read = readPage(album);
+  const file = read.file ?? album;
+  if (read.problems.length) throw new InputError(`${file}: ${read.problems.join("; ")}`);
+  if (read.stamp !== draft.base)
+    throw new InputError(
+      `${file} changed since these page edits were made: open Page to lay them over it again`,
+    );
+  const { layout, skipped } = replay(read.layout, draft.edits);
+  if (skipped.length)
+    throw new InputError(`${file}: ${skipped.map((s) => `${s.edit.title}: ${s.why}`).join("; ")}`);
+  const checked = anyPageSchema.safeParse({ ...read.head, ...layout });
+  const issues = [
+    ...(checked.success ? [] : issuesOf(checked.error)),
+    ...pageIssues(layout, {
+      items: (record?.files ?? []).map((f) => ({
+        id: f.n,
+        who: f.tags?.who,
+        what: f.tags?.what,
+        scene: f.tags?.scene,
+        place: f.place,
+        camera: f.camera,
+      })),
+    }),
+  ];
+  if (issues.length) throw new InputError(`${file}: ${issues.join("; ")}`);
+  return { read, layout };
+};
+
+/**
+ * Writes an album's page edits into its page document, as {@link planPage} checked them.
+ *
+ * @throws InputError as {@link planPage} does.
+ */
+export const writePage = (
+  album: string,
+  draft: PageDraft,
+  record: MediaRecord | undefined,
+): PageWritten => {
+  const { read, layout } = planPage(album, draft, record);
+  const file = pageFileOf(album) as string;
+  const doc = openFacts(file);
+  mergeLayout(doc, read.layout, layout);
+  saveFacts(file, doc);
+  return { file: read.file as string, edits: draft.edits.map((e) => e.title), written: true };
+};

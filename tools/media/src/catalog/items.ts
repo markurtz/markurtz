@@ -18,7 +18,16 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { Document, isCollection, isMap, isNode, isSeq, parseDocument, type YAMLSeq } from "yaml";
+import {
+  Document,
+  isCollection,
+  isMap,
+  isNode,
+  isSeq,
+  parseDocument,
+  type YAMLMap,
+  type YAMLSeq,
+} from "yaml";
 import {
   type ItemKind,
   itemPath,
@@ -148,9 +157,8 @@ export const startedRecord = (path: string): MediaRecord | undefined => {
   return own ? emptyRecord(itemOf(path).kind, readFacts(own.file)["draft"] === true) : undefined;
 };
 
-/** A file's facts as a YAML document. */
 /** A file's YAML document; one that doesn't parse is refused, so it is never saved over. */
-const open = (file: string): Document => {
+export const openFacts = (file: string): Document => {
   const doc = parseDocument(readFileSync(file, "utf8"));
   const [error] = doc.errors;
   if (error) throw new Error(`${file}: ${error.message.split("\n")[0]?.replace(/:$/, "")}`);
@@ -158,12 +166,12 @@ const open = (file: string): Document => {
 };
 
 /** Writes a file's facts back. */
-const save = (file: string, doc: Document): void =>
+export const saveFacts = (file: string, doc: Document): void =>
   writeFileSync(file, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
 
 /** An item's facts, as plain values. */
 export const readFacts = (file: string): Record<string, unknown> => {
-  const value: unknown = open(file).toJS();
+  const value: unknown = openFacts(file).toJS();
   return isRecord(value) ? value : {};
 };
 
@@ -188,38 +196,52 @@ const keepItemComments = (was: YAMLSeq, now: YAMLSeq): void => {
 };
 
 /**
+ * Sets one value inside a YAML document or map, keeping its comments: the value's own, and a
+ * list's entries'. A list or map written on one line stays on one line. Null takes the value out,
+ * and any map that leaves empty.
+ *
+ * @param doc The document, for making nodes.
+ * @param at The map the path starts in: the document itself, or a map inside it.
+ * @param path The keys down to the value.
+ */
+export const setFact = (
+  doc: Document,
+  at: Document | YAMLMap,
+  path: readonly string[],
+  value: unknown,
+): void => {
+  if (value === null) {
+    at.deleteIn(path);
+    // A map the change left empty goes too.
+    for (let up = path.length - 1; up > 0; up--) {
+      const parent = at.getIn(path.slice(0, up), true);
+      if (!isMap(parent) || parent.items.length) break;
+      at.deleteIn(path.slice(0, up));
+    }
+    return;
+  }
+  const node = quoteAmbiguous(doc.createNode(value));
+  const was = at.getIn(path, true);
+  if (isNode(was) && isNode(node)) {
+    node.comment = was.comment ?? null;
+    node.commentBefore = was.commentBefore ?? null;
+  }
+  if (isCollection(was) && isCollection(node)) node.flow = was.flow === true;
+  if (isSeq(was) && isSeq(node)) keepItemComments(was, node);
+  at.setIn(path, node);
+};
+
+/**
  * Changes some of an item's facts in place, keeping its comments and its other facts.
  *
  * @param file The item's file.
- * @param changes Each fact's new value; null takes it out.
+ * @param changes Each fact's new value, by its dotted path (`top.covers`); null takes it out.
  */
 export const editFacts = (file: string, changes: Readonly<Record<string, unknown>>): void => {
-  const doc = open(file);
+  const doc = openFacts(file);
   if (!isMap(doc.contents)) throw new Error(`${file}: its facts are not a map`);
-  for (const [key, value] of Object.entries(changes)) {
-    const path = key.split(".");
-    if (value === null) {
-      doc.deleteIn(path);
-      // A map the change left empty goes too.
-      for (let at = path.length - 1; at > 0; at--) {
-        const parent = doc.getIn(path.slice(0, at), true);
-        if (!isMap(parent) || parent.items.length) break;
-        doc.deleteIn(path.slice(0, at));
-      }
-      continue;
-    }
-    const node = quoteAmbiguous(doc.createNode(value));
-    // Its comments stay, and a list or map written on one line stays on one line.
-    const was = doc.getIn(path, true);
-    if (isNode(was) && isNode(node)) {
-      node.comment = was.comment ?? null;
-      node.commentBefore = was.commentBefore ?? null;
-    }
-    if (isCollection(was) && isCollection(node)) node.flow = was.flow === true;
-    if (isSeq(was) && isSeq(node)) keepItemComments(was, node);
-    doc.setIn(path, node);
-  }
-  save(file, doc);
+  for (const [key, value] of Object.entries(changes)) setFact(doc, doc, key.split("."), value);
+  saveFacts(file, doc);
 };
 
 /**
@@ -279,5 +301,5 @@ export const lastOrder = (): number =>
  */
 export const writeItemFile = (file: string, facts: Readonly<Record<string, unknown>>): void => {
   mkdirSync(dirname(file), { recursive: true });
-  save(file, quoteAmbiguous(new Document(facts)));
+  saveFacts(file, quoteAmbiguous(new Document(facts)));
 };
