@@ -14,8 +14,8 @@ describe("studio/clients/terms.astro", { tags: ["sanity"] }, () => {
     expect([...doc.querySelectorAll("main h2")].map((h) => h.textContent?.trim())).toEqual([
       "You can",
       "Please don't",
+      "The fine print",
       "Something else in mind?",
-      "Copyright",
     ]);
   });
 });
