@@ -136,6 +136,7 @@
 /* Ingredients beside the steps; on a wide screen the ingredients stay in view as the steps scroll */
 .rc-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 48px;
   margin-top: 16px;
   margin-bottom: 72px;
@@ -162,6 +163,7 @@
 .rc-list,
 .rc-ol {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
