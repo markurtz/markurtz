@@ -221,7 +221,7 @@ A picture's web copies carry what the site shows, and nothing else: no GPS, seri
 
 ### Keep the host tidy
 
-Tools in the media app checks the host for files a record names but the host lacks and for stray files, and cleans up old copies once no deploy of markurtz.com in the last 30 days used them. It reads those deploys from GitHub with `gh`, so sign in with `gh auth login` first; while it can't read them, it deletes nothing. Removing an item takes it away whole: its record and its own file in the site go, and its copies wait for a clean-up.
+Tools in the media app checks the host for files a record names but the host lacks and for stray files, and cleans up old copies once no content markurtz.com showed in the last 30 days used them. It reads those deploys from GitHub with `gh`, so sign in with `gh auth login` first; while it can't read them, it deletes nothing. Removing an item takes it away whole: its record and its own file in the site go, and its copies wait for a clean-up.
 
 ## Client galleries
 
@@ -375,11 +375,11 @@ Push the branch, then open its pull request with auto-merge on, and it merges an
 gh pr create --editor && gh pr merge --auto --squash
 ```
 
-A content pull request changes nothing outside the two content folders; `Title and template` fails a `content:` title on any other file. Content waits, and markurtz.com keeps what it has, when the content has a held fact (`⟦…⟧` or `[confirm …]`), or when it doesn't build with the released code, such as a new field or MDX component that only `main`'s code knows. One open issue, **Content waiting on a release**, then says why and lists the files. The next content merge or release tries again, and the issue closes itself once the content goes live. After each deploy, the live check opens the home page and each page whose content changed, and fails the run if one doesn't answer with its title.
+A content pull request changes nothing outside the two content folders; `Title and template` fails a `content:` title on any other file. Content waits, and markurtz.com keeps what it has, when the content has a held fact (`⟦…⟧` or `[confirm …]`), or when it doesn't build with the released code, such as a new field or MDX component that only `main`'s code knows. One open issue, **Content waiting on a release**, then says why and lists the files. A release in the meantime still goes out: its code goes live with the content that is live, and the client Worker only ever deploys together with the site. The next content merge, release or Sunday redeploy tries again, as does a rerun of the deploy, and the issue closes itself once the content goes live. A build that fails with the content that is live too fails the run instead, since then the code or the tools are at fault. Each deploy that puts content live notes the content's commit on its GitHub deployment (`Live content <sha>`), and what is live is read from those notes alone, so a deploy whose content waited never counts as live. After each deploy, the live check opens the home page and each page whose content changed, and fails the run if one doesn't answer with its title.
 
 ### Take content back
 
-- **Revert it.** `git revert <sha>` for the content commit, in a pull request titled `revert: ...` that changes only content. It is itself a content change, so it goes live when it merges.
+- **Revert it.** `git revert <sha>` for the content commit, in a pull request titled `content: revert ...` that changes only content. It is itself a content change, so it goes live when it merges, and like any content it never counts toward the next version.
 - **Pause content.** Set the `CONTENT_DEPLOYS` repository variable to `off` ([.github/SECRETS.md](.github/SECRETS.md)). Merges then no longer change markurtz.com's content, and a release or the Sunday redeploy keeps the content that is live. Delete the variable to go on; the next content merge deploys everything on `main`.
 
 ## Rolling back a release
