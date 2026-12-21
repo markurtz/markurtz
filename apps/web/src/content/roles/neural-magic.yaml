@@ -10,8 +10,9 @@ titles:
     when: 2019–2021
 bullets:
   - "Led the company as CTO through the acquisition by Red Hat."
-  - "Grew the ML team to 20+ engineers and researchers."
-  - "Created SparseML, Sparsify, LLM Compressor and GuideLLM."
+  - "Grew the ML team from 5 to 20+ engineers and researchers, and mentored lead engineers into managers."
+  - "Created SparseML, Sparsify, LLM Compressor and GuideLLM; our open and closed libraries reached 10,000+ daily users."
+  - "Led the research behind 10+ papers and patents, and shipped 1,000+ optimized vision and language models a year."
 built:
   - kind: software
     id: llm-compressor

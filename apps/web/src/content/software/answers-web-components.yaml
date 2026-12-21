@@ -1,0 +1,15 @@
+id: answers-web-components
+owner: answers
+name: Answers.com web components
+desc: Modular web components and the rollout projects that used them on answers.com.
+kind: library
+role: Lead
+lang: PHP
+year: 2014
+status: Retired
+tags: []
+org: answers
+size: s
+closed: true
+order: 15
+logo: none
