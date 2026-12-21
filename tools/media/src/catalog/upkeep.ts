@@ -5,14 +5,18 @@
  * Upkeep of the hosts and records:
  *
  * - The host check compares the host with the records: each file a record names but the host
- *   lacks, which a sync puts back, and each stray file no record or recent release uses, deleted
- *   only when asked.
- * - The clean-up deletes old web copies 30 days after the newest release stopped using them.
+ *   lacks, which a sync puts back, and each stray file no record, recent deploy or recent release
+ *   uses, deleted only when asked.
+ * - The clean-up deletes old web copies once no deploy of markurtz.com in the last 30 days used
+ *   them.
  * - The fill adds the small details a record lacks and can get without the originals: blurred
  *   previews (from the host's copies), map pins (from the town) and licenses.
  *
- * What a release uses is read from its tag's records with git, so nothing is deleted that a
- * deployed site still shows. The current records and main's count as in use too.
+ * markurtz.com shows the newest release's code with main's content, which goes live with no
+ * release. Which commits' content it showed in the last 30 days comes from GitHub's deployment
+ * history for production (gh), and what each used is read from that commit's records with git,
+ * so nothing is deleted that the live site, or one a visitor loaded in that time, still shows.
+ * The current records, origin's branches' and the recent releases' count as in use too.
  *
  * @module
  */
@@ -46,7 +50,7 @@ import { licenseFor } from "../sync/record.ts";
 import { galleryOf } from "./links.ts";
 import { allRecords, itemOf, withRun, writeRecord } from "./records.ts";
 
-/** How long an old copy stays after the newest release stopped using it. */
+/** How long an old copy stays after the last deploy that used it was replaced. */
 export const GRACE_DAYS = 30;
 const DAY_MS = 86_400_000;
 
@@ -194,13 +198,14 @@ export type InUse = { readonly keys: Set<string> } | { readonly unknown: string 
 
 /**
  * The keys the current records, origin's branches' records (main's, and an open pull request's,
- * whose preview loads its photos from the same host) and the kept releases use.
+ * whose preview loads its photos from the same host), the kept releases and the kept deploys use.
  *
  * It fails closed: with no repository, branches or release tags that aren't origin's (a stale or
- * shallow clone, tags not fetched or made here, origin out of reach), or no origin/main with
- * records, what is in use can't be told, and nothing may be deleted.
+ * shallow clone, tags not fetched or made here, origin out of reach), no origin/main with
+ * records, or a deploy history gh can't read or whose commits this clone lacks, what is in use
+ * can't be told, and nothing may be deleted.
  */
-export const inUse = (git: Git, now: number): InUse => {
+export const inUse = (git: Git, now: number, gh: Gh = siteGh): InUse => {
   if (git(["rev-parse", "--git-dir"]) === undefined)
     return { unknown: "the site's folder is not a git repository git can read" };
   // A stale main misses what the dev site shows; a missing, extra or moved tag changes which
@@ -240,7 +245,94 @@ export const inUse = (git: Git, now: number): InUse => {
       };
     for (const k of at) used.add(k);
   }
+  const deploys = keptDeploys(gh, now);
+  if (!deploys)
+    return {
+      unknown:
+        "gh can't read markurtz.com's deploys from GitHub; sign in with gh auth login and try again online",
+    };
+  for (const d of deploys) {
+    let at: Set<string> | undefined;
+    try {
+      at = keysAt(git, d.sha);
+    } catch {
+      return {
+        unknown: `this clone lacks ${d.sha.slice(0, 7)}, a recent deploy of markurtz.com; run git fetch origin`,
+      };
+    }
+    // A deploy from before the records showed no recorded files.
+    for (const k of at ?? []) used.add(k);
+  }
   return { keys: used };
+};
+
+/** Runs `gh api` on a path in the site's repository; undefined when it fails. */
+export type Gh = (path: string) => unknown;
+
+/** `gh api` in the site's folder, whose GitHub repository fills in `{owner}/{repo}`. */
+export const siteGh: Gh = (path) => {
+  try {
+    return JSON.parse(
+      execFileSync("gh", ["api", path], {
+        cwd: siteDir(),
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        maxBuffer: 64 * 1024 * 1024,
+      }),
+    );
+  } catch {
+    return undefined;
+  }
+};
+
+/** Production's GitHub environment, whose deploys put markurtz.com live. */
+export const PRODUCTION = "cloudflare-production";
+
+/** A deploy of markurtz.com: a commit whose content it may have shown, and when it was made, in ms. */
+export interface Deploy {
+  readonly sha: string;
+  readonly at: number;
+}
+
+/**
+ * The note a deploy that put content live leaves on its GitHub deployment, as a status's
+ * description, naming the content's commit (.github/scripts/deploy.mjs writes it, liveNote).
+ */
+const LIVE_NOTE = /^Live content ([0-9a-f]{40})$/;
+
+/** The content commit a deployment's statuses note as live, or undefined. */
+const notedContent = (statuses: unknown[]): string | undefined =>
+  statuses
+    .map((s) => LIVE_NOTE.exec((s as { description?: unknown }).description as string)?.[1])
+    .find(Boolean);
+
+/**
+ * The deploys whose content markurtz.com may have shown in the last 30 days: every production
+ * deploy made in that time, with the content it noted as live, and the newest one before that
+ * noted content as live, whose content was live when the 30 days began, however long ago (a
+ * deploy whose content waited notes none). Undefined when GitHub's history can't be read.
+ */
+export const keptDeploys = (gh: Gh, now: number): Deploy[] | undefined => {
+  const kept: Deploy[] = [];
+  const api = "repos/{owner}/{repo}/deployments";
+  for (let page = 1; ; page++) {
+    const list = gh(`${api}?environment=${PRODUCTION}&per_page=100&page=${page}`);
+    if (!Array.isArray(list)) return undefined;
+    for (const d of list as { id: number; sha: string; created_at: string }[]) {
+      const at = Date.parse(d.created_at);
+      const statuses = gh(`${api}/${d.id}/statuses?per_page=100`);
+      if (!Array.isArray(statuses)) return undefined;
+      const noted = notedContent(statuses);
+      if (now - at < GRACE_DAYS * DAY_MS) {
+        kept.push({ sha: d.sha, at });
+        if (noted) kept.push({ sha: noted, at });
+      } else if (noted) {
+        kept.push({ sha: noted, at });
+        return kept;
+      }
+    }
+    if (list.length < 100) return kept;
+  }
 };
 
 /** Every public file on the host, in the item folders only. */
@@ -320,6 +412,7 @@ export const checkHosts = async (
   job: Job = {},
   git: Git = siteGit,
   now = Date.now(),
+  gh: Gh = siteGh,
 ): Promise<HostCheck> => {
   const deleteStray = opts.deleteStray === true;
   const item = path === undefined ? undefined : itemOf(path);
@@ -335,7 +428,7 @@ export const checkHosts = async (
       const gone = copiesOf(p, f).filter((k) => !hosted.has(k));
       if (gone.length) missing.push({ path: p, n: f.n, name: f.name, keys: gone });
     }
-  const use = inUse(git, now);
+  const use = inUse(git, now, gh);
   const current = keysOf(records);
   const strays = [...hosted].filter((k) => !current.has(k) && !("keys" in use && use.keys.has(k)));
   let deleted = 0;
@@ -366,19 +459,22 @@ export interface Cleaned {
 }
 
 /**
- * Deletes old web copies 30 days after the newest release stopped using them. A copy stays while
- * the records, origin's branches' records (main's and open pull requests'), the deployed release,
- * the newest release or any release replaced less than 30 days ago use it. Client galleries are
- * never cleaned: their files go when their photos do.
+ * Deletes old web copies once no deploy of markurtz.com in the last 30 days used them. A copy
+ * stays while the records, origin's branches' records (main's and open pull requests'), any
+ * production deploy made in the last 30 days or the one live when they began, the deployed
+ * release, the newest release or any release replaced less than 30 days ago use it. A version's
+ * copies (its WebP widths and HDR JPEGs) are named by one record entry, so they stay
+ * or go together. Client galleries are never cleaned: their files go when their photos do.
  */
 export const cleanHosts = async (
   job: Job = {},
   git: Git = siteGit,
   now = Date.now(),
+  gh: Gh = siteGh,
 ): Promise<Cleaned> => {
   noDevHost(job, "cleaning up the public host");
   const storage = storageFromEnv();
-  const use = inUse(git, now);
+  const use = inUse(git, now, gh);
   if ("unknown" in use) return { host: storage.name, old: [], unknown: use.unknown, deleted: 0 };
   const old = (await publicFiles(storage)).filter((k) => !use.keys.has(k));
   if (!old.length || job.dryRun === true) return { host: storage.name, old, deleted: 0 };

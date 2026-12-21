@@ -7,9 +7,11 @@
  * - `next [--version X.Y.Z] [--patch-only]`: prints the next version. A forced version wins;
  *   otherwise the Conventional Commits since the last v* tag decide: a breaking change bumps
  *   major (minor before 1.0), feat bumps minor, anything else patch. `--patch-only` (release/*
- *   branches) never goes past a patch. Prints nothing when there is nothing to release.
+ *   branches) never goes past a patch. Prints nothing when there is nothing to release. A
+ *   `content:` commit never counts: content goes live without a release (deploy.mjs).
  * - `prepare <version>`: moves CHANGELOG.md's [Unreleased] section to `## [<version>] - <date>`
- *   (written from the commits when [Unreleased] is empty) and sets package.json's version.
+ *   (written from the commits when [Unreleased] is empty), adds a `### Content` list of the
+ *   `content:` commits since the last release, and sets package.json's version.
  * - `notes <version>`: prints that version's CHANGELOG section, for the GitHub release.
  * - `backport <version> <ref>`: copies that version's section from `<ref>`'s CHANGELOG.md (a
  *   release/* branch) into this one, below [Unreleased], with its link.
@@ -20,9 +22,11 @@
  * - `sync-back <version> <ref>`: opens (or updates) the pull request that carries a release
  *   branch's CHANGELOG section back to main, and starts its required checks.
  * - `may-release <actor>`: fails unless the actor owns CHANGELOG.md in CODEOWNERS.
- * - `held`: lists every held fact still in apps/web/src/, each with its file and
- *   line, and fails when there is one. `prepare` runs it first, so a release never tags while a
- *   guess (`⟦…⟧`) or a missing fact (`[confirm …]`) remains. PR and dev builds still show them.
+ * - `held [--content]`: lists every held fact still in apps/web/src/'s code, each with its file
+ *   and line, and fails when there is one. `prepare` runs it first, so a release never tags while
+ *   a guess (`⟦…⟧`) or a missing fact (`[confirm …]`) remains in code. With `--content` it lists
+ *   the content's instead, which the production deploy refuses (deploy.mjs). PR and dev builds
+ *   still show them.
  *
  * With DRY_RUN=true, every step that would push, tag, release, open or edit a pull request or
  * start a workflow prints what it would do instead, along with the notes and tag.
@@ -37,6 +41,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CONTENT_TYPE, isContent } from "./content.mjs";
 
 const CHANGELOG = "CHANGELOG.md";
 const PACKAGE = "package.json";
@@ -107,6 +112,9 @@ export const commits = (tag) =>
     })
     .filter((c) => c.type !== "release");
 
+/** The commits that count toward a version: every one but content's. */
+const releasable = (found) => found.filter((c) => c.type !== CONTENT_TYPE);
+
 export const next = (args) => {
   const forced = args[args.indexOf("--version") + 1];
   if (args.includes("--version") && forced) {
@@ -114,7 +122,7 @@ export const next = (args) => {
     return forced;
   }
   const tag = lastTag();
-  const found = commits(tag);
+  const found = releasable(commits(tag));
   const [major, minor, patch] = (tag ? tag.slice(1) : "0.0.0").split(/[.-]/).map(Number);
   let bump = "";
   if (found.some((c) => c.breaking)) bump = major === 0 ? "minor" : "major";
@@ -144,20 +152,36 @@ export const splitChangelog = (text) => {
 };
 
 /**
- * Every held fact in the tracked files under src/, skipping templates (a path part
- * starting with `_`), the READMEs that explain the marks, and code marked `held-guard: ignore`.
+ * Every held fact in the tracked files under src/: its code, or with `content` its content (the
+ * folders content.mjs names), as {@link heldIn} finds them.
+ *
+ * @param {{ content?: boolean, root?: string }} [options] Content rather than code, and the
+ *   repository's root.
  */
-export const heldFacts = () =>
-  git("ls-files", "-z", "--", ...HELD_ROOTS)
-    .split("\0")
-    .filter(
-      (file) =>
-        file && !file.split("/").some((part) => part.startsWith("_") || part === "README.md"),
-    )
+export const heldFacts = ({ content = false, root = "." } = {}) =>
+  heldIn(
+    git("-C", root, "ls-files", "-z", "--", ...HELD_ROOTS)
+      .split("\0")
+      .filter((file) => file && isContent(file) === content),
+    root,
+  );
+
+/**
+ * The held facts in these files, from the repository's root at `root`: one `<file>:<line>: <mark>`
+ * each. Skips templates (a path part starting with `_`), READMEs, files it can't read or that
+ * aren't text, and code marked `held-guard: ignore`.
+ *
+ * @param {readonly string[]} files The files, from the repository's root.
+ * @param {string} [root] Where the repository's root is.
+ * @returns {string[]}
+ */
+export const heldIn = (files, root = ".") =>
+  files
+    .filter((file) => !file.split("/").some((part) => part.startsWith("_") || part === "README.md"))
     .flatMap((file) => {
       let text;
       try {
-        text = readFileSync(file, "utf8");
+        text = readFileSync(join(root, file), "utf8");
       } catch {
         return [];
       }
@@ -171,13 +195,31 @@ export const heldFacts = () =>
         );
     });
 
-/** Fails with every held fact's file and line while any remains. */
-export const held = () => {
-  const found = heldFacts();
+/**
+ * Fails with every held fact's file and line while any remains in code, or with `content` in
+ * content.
+ */
+export const held = ({ content = false } = {}) => {
+  const found = heldFacts({ content });
   if (found.length === 0) return;
+  const before = content ? "content goes live" : "a release";
   throw new Error(
-    `${found.length} held facts remain; fill or remove each before a release:\n${found.join("\n")}`,
+    `${found.length} held facts remain; fill or remove each before ${before}:\n${found.join("\n")}`,
   );
+};
+
+/**
+ * The `### Content` list: the subject of each `content:` commit, oldest first, or "" with none.
+ *
+ * @param {{ type: string, subject: string }[]} found The commits since the last release, newest
+ *   first, as `commits` gives them.
+ */
+export const contentNotes = (found) => {
+  const lines = found
+    .filter((c) => c.type === CONTENT_TYPE)
+    .toReversed()
+    .map((c) => `- ${c.subject}`);
+  return lines.length ? `### Content\n\n${lines.join("\n")}` : "";
 };
 
 export const prepare = (version) => {
@@ -185,10 +227,11 @@ export const prepare = (version) => {
   held();
   const tag = lastTag();
   const { head, body, tail } = splitChangelog(readFileSync(CHANGELOG, "utf8"));
+  const found = commits(tag);
   let notes = body.trim();
   if (!notes) {
     const groups = {};
-    for (const c of commits(tag).filter((x) => Object.hasOwn(SECTIONS, x.type) || x.breaking))
+    for (const c of releasable(found).filter((x) => Object.hasOwn(SECTIONS, x.type) || x.breaking))
       (groups[SECTIONS[c.type] ?? "Changed"] ??= []).push(
         `- ${c.breaking ? "**Breaking:** " : ""}${c.subject}`,
       );
@@ -197,6 +240,10 @@ export const prepare = (version) => {
       .map((h) => `### ${h}\n\n${groups[h].join("\n")}`)
       .join("\n\n");
   }
+  // The content that went live since the last release, below the release's own notes; a
+  // hand-written [Unreleased] that already has the section keeps its own.
+  const content = /^### Content$/m.test(notes) ? "" : contentNotes(found);
+  if (content) notes = notes ? `${notes}\n\n${content}` : content;
   const date = new Date().toISOString().slice(0, 10);
   const links = tail
     .replace(/^\[Unreleased\]: .*$/m, `[Unreleased]: ${repoUrl()}/compare/v${version}...HEAD`)
@@ -499,7 +546,7 @@ export const main = ([command, ...args]) => {
     }
   } else if (command === "held") {
     try {
-      held();
+      held({ content: args.includes("--content") });
       console.log("No held facts remain.");
     } catch (error) {
       console.error(error.message);
@@ -507,7 +554,7 @@ export const main = ([command, ...args]) => {
     }
   } else {
     console.error(
-      "usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held | open-release <base> [version] | publish <version> <sha> | sync-back <version> <ref> | may-release <actor>",
+      "usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held [--content] | open-release <base> [version] | publish <version> <sha> | sync-back <version> <ref> | may-release <actor>",
     );
     process.exitCode = 2;
   }

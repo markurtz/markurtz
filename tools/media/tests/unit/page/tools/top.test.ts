@@ -280,7 +280,7 @@ describe("location history in place", { tags: ["smoke"] }, () => {
   });
 
   test("writes a file's dates as months", () => {
-    expect(spanText(Date.UTC(2019, 2, 10), Date.UTC(2026, 11, 1))).toBe("Mar 2019 to Dec 2026");
+    expect(spanText(Date.UTC(2019, 2, 10), Date.UTC(2026, 11, 15))).toBe("Mar 2019 to Dec 2026");
     expect(spanText(Date.UTC(2019, 2, 10), Date.UTC(2019, 2, 20))).toBe("Mar 2019");
   });
 });

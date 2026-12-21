@@ -5,8 +5,8 @@
  * Taking a whole item away.
  *
  * - A public item loses its record and its own file in the site. Its web copies stay on the host
- *   while a release still uses them, and a clean-up deletes them 30 days after the newest release
- *   stopped using them.
+ *   while the site still uses them, and a clean-up deletes them once no deploy of markurtz.com in
+ *   the last 30 days used them.
  * - A client gallery's links are revoked and its files deleted at once, from the private bucket.
  *
  * @module

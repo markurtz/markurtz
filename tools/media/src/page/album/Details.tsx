@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
 /**
  * The album's own parts below its folders: Details (title, summary, cover, order and the album's
  * Include, edited in place from their current values and saved through a preview), Links (a client

@@ -714,7 +714,7 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
 describe("where a card goes", { tags: ["sanity"] }, () => {
   const size = { width: 200, height: 100 };
   const box = { width: 1000, height: 600 };
-  test("centred above its point", () => {
+  test("centered above its point", () => {
     expect(cardSpot({ x: 500, y: 300 }, size, box)).toEqual({ left: 400, top: 186 });
   });
   test("kept inside the map at its sides, and below the point near the top", () => {

@@ -27,7 +27,7 @@ Every word, record and photo the site shows lives here, in YAML and Markdown. Th
 
 ## Held facts
 
-A fact that isn't settled yet is marked, never guessed silently. Preview builds show the marks, and a release stops while any is left (`node .github/scripts/release.mjs held` lists them).
+A fact that isn't settled yet is marked, never guessed silently. Preview builds show the marks, and markurtz.com never does: content with one waits instead of going live (`node .github/scripts/release.mjs held --content` lists them), and a release stops while any is left in code (`node .github/scripts/release.mjs held`).
 
 | Mark | Means | Shown as |
 |---|---|---|
@@ -294,7 +294,7 @@ Each album, project, recipe, talk, paper or hosted post with photos, films or fi
 
 ## Walkthroughs
 
-Each change goes live with the next release: a merge to `main` shows it at `dev.markurtz.com` first (DEVELOPING.md, How publishing works).
+Each change goes live when it merges to `main`, with no release, as long as the released code builds it; `dev.markurtz.com` shows it too (DEVELOPING.md, How publishing works).
 
 ### Write a hosted post
 

@@ -159,6 +159,8 @@ jobs:
     secrets: inherit # zizmor: ignore[secrets-inherit]
     permissions:
       contents: read
+      deployments: write
+      issues: write
     with:
       # A real boolean: on push or schedule, inputs.dry_run is empty, which GitHub refuses
       # for the called workflow's boolean input before the job starts.
@@ -175,6 +177,8 @@ jobs:
     secrets: inherit # zizmor: ignore[secrets-inherit]
     permissions:
       contents: read
+      deployments: write
+      issues: write
     with:
       environment: dev
       dry_run: ${{ inputs.dry_run == true }}

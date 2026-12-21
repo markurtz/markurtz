@@ -4,7 +4,7 @@
 // The jobs that sum up a run see every job they cover. An all-green job (the
 // required check) and the ci-failure reporters need every other job of their workflow; each stage
 // gate needs the gate before it, and every job sits under some gate. A job left out of `needs`
-// can fail without failing the check.
+// can fail without failing the check. NEVER_BLOCKS lists the one job left out on purpose.
 import { describe, expect, test } from "vitest";
 import { type Job, readWorkflow, type Workflow, workflows } from "../helpers/workflows";
 
@@ -15,6 +15,12 @@ const GATE = / gate$/;
 const isAllGreen = (j: Job): boolean => j.steps.some((s) => ALLS_GREEN.test(s.uses ?? ""));
 const isReporter = (j: Job): boolean => j.steps.some((s) => REPORTER.test(s.uses ?? ""));
 const isGate = (j: Job): boolean => GATE.test(j.name ?? "");
+
+/**
+ * Jobs the required check leaves out on purpose, by workflow and id: pr.yml's Released code only
+ * reports whether a change to content goes live on merge, which must never block the merge.
+ */
+const NEVER_BLOCKS = new Set([".github/workflows/pr.yml#released"]);
 
 /** The events a job's `if:` limits it to, or none when it names just one with `==`. */
 const onlyEvent = (j: Job): string | undefined =>
@@ -30,7 +36,9 @@ const gateProblems = (w: Workflow): string[] => {
   const others = (self: Job): Job[] =>
     w.jobs.filter((j) => j.id !== self.id && !isReporter(j) && !isAllGreen(j));
   for (const j of w.jobs.filter(isAllGreen)) {
-    const missing = others(j).filter((o) => !j.needs.includes(o.id));
+    const missing = others(j).filter(
+      (o) => !j.needs.includes(o.id) && !NEVER_BLOCKS.has(`${w.file}#${o.id}`),
+    );
     if (missing.length > 0)
       problems.push(`${w.file}: ${j.id} misses ${missing.map((o) => o.id).join(", ")}`);
   }

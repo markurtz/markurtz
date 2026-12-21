@@ -9,6 +9,8 @@
 # builds run alongside the quality jobs, and e2e starts once quality passes and
 # the build is made, beside the tests rather than after them; the e2e gate still
 # needs every gate before it, so the run passes only when everything passed.
+# A sanity run whose change is content alone (.github/scripts/content.mjs) runs at smoke: the
+# content checks, both builds and the smoke pages; main's regression run follows the merge.
 name: CI
 
 on:
@@ -57,6 +59,7 @@ jobs:
       test: ${{ steps.blocks.outputs.test }}
       build: ${{ steps.blocks.outputs.build }}
       e2e: ${{ steps.blocks.outputs.e2e }}
+      level: ${{ steps.blocks.outputs.level }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,13 +78,29 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: .github/filters.yml
+      # Content alone: every changed file in content.mjs's folders. Kept in step with
+      # CONTENT_PATHS by a test.
+      - name: Detect a change to content alone
+        id: content
+        if: ${{ !inputs.full && inputs.level == 'sanity' }}
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: every
+          filters: |
+            content:
+              - "apps/web/src/{content,assets/photos}/**"
+            code:
+              - "**"
+              - "!apps/web/src/{content,assets/photos}/**"
       - name: List each stage's blocks
         id: blocks
         env:
           FULL: ${{ inputs.full }}
-          LEVEL: ${{ inputs.level }}
+          LEVEL: ${{ steps.content.outputs.content == 'true' && steps.content.outputs.code != 'true' && 'smoke' || inputs.level }}
           CHANGED: ${{ steps.filter.outputs.changes || '[]' }}
         run: |
+          echo "level=$LEVEL" >> "$GITHUB_OUTPUT"
+          echo "- level: $LEVEL" >> "$GITHUB_STEP_SUMMARY"
           args=("$CHANGED" "--level=$LEVEL")
           if [ "$FULL" = "true" ]; then args+=(--all); fi
           node .github/scripts/blocks.mjs "${args[@]}" > "$RUNNER_TEMP/blocks"
@@ -231,12 +250,12 @@ jobs:
           mise run test "${args[@]}"
         env:
           BLOCK: ${{ matrix.block }}
-          LEVEL: ${{ inputs.level }}
+          LEVEL: ${{ needs.changes.outputs.level }}
       - name: Summarize
         if: always()
         env:
           BLOCK: ${{ matrix.block }}
-          LEVEL: ${{ inputs.level }}
+          LEVEL: ${{ needs.changes.outputs.level }}
           STATUS: ${{ job.status }}
         run: |
           echo "test ($BLOCK): unit and integration at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"
@@ -344,7 +363,7 @@ jobs:
           cache: ${{ inputs.cache }}
           egress: ${{ env.EGRESS }}
           # From nightly on, the browser tests load the real photos (Lighthouse stays offline).
-          site: ${{ inputs.level == 'nightly' || inputs.level == 'weekly' }}
+          site: ${{ needs.changes.outputs.level == 'nightly' || needs.changes.outputs.level == 'weekly' }}
           # The site's, the joined tests' and the media app's e2e install their browsers' system
           # packages; no other block's e2e installs a browser, so none other keeps sudo.
           enable-sudo: ${{ matrix.block == 'web' || matrix.block == 'tests' || matrix.block == 'media' }}
@@ -363,7 +382,7 @@ jobs:
       - run: mise run test --e2e --block "$BLOCK" "--$LEVEL"
         env:
           BLOCK: ${{ matrix.block }}
-          LEVEL: ${{ inputs.level }}
+          LEVEL: ${{ needs.changes.outputs.level }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !env.ACT && failure() }}
         with:
@@ -375,7 +394,7 @@ jobs:
         if: always()
         env:
           BLOCK: ${{ matrix.block }}
-          LEVEL: ${{ inputs.level }}
+          LEVEL: ${{ needs.changes.outputs.level }}
           STATUS: ${{ job.status }}
         run: |
           echo "e2e ($BLOCK): browsers and Lighthouse at $LEVEL: $STATUS" >> "$GITHUB_STEP_SUMMARY"

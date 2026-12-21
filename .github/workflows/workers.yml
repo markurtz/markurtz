@@ -3,11 +3,17 @@
 # Deploys one environment to Cloudflare Workers: the built site to its Worker
 # (apps/web/wrangler.jsonc) and the client Worker (apps/api/wrangler.jsonc). Dev builds main as a
 # preview at the root of dev.markurtz.com, never indexed or counted; production builds the
-# newest release, with that release's own Worker config, for markurtz.com. deploy.yml calls it. Each part runs only
+# newest release's code, with that release's own Worker config, and main's content from the
+# run's commit, for markurtz.com (deploy.mjs root). deploy.yml calls it. Each part runs only
 # once its environment is listed in the SITE_WORKERS or CLIENT_WORKERS variable, so nothing
 # deploys before its Cloudflare setup is done (DEVELOPING.md, Infrastructure). The deploy
 # token and the account id come from the cloudflare-<environment> GitHub environment. After
-# a deploy it checks the live pages answer (deploy.mjs check).
+# a deploy it checks the live pages answer (deploy.mjs check). Production content that waits
+# (held facts, or content the released code can't build) keeps the live content (a release's
+# code still goes out with it, the client Worker always with the site) and keeps one "Content
+# waiting on a release" issue, which closes once content goes live. A production deploy notes
+# the content commit it put live on its GitHub deployment, which is how later deploys and the
+# media app's clean-up tell what is live.
 name: Workers
 
 on:
@@ -22,9 +28,13 @@ on:
         type: boolean
         default: false
       ref:
-        description: The commit to build for dev (empty, main's tip); production builds the newest release
+        description: The commit to build for dev (empty, main's tip), or whose content production builds (empty, the run's)
         type: string
         default: ""
+      content:
+        description: A content merge's deploy to production, the site only, skipped when its content is older than what is live
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -45,6 +55,12 @@ jobs:
       name: cloudflare-${{ inputs.environment }}
     permissions:
       contents: read
+      # Production's deploy history says which content is live, and a deploy that put content
+      # live notes its content commit on its own deployment (deploy.mjs).
+      deployments: write
+    outputs:
+      site: ${{ steps.root.outputs.site }}
+      waiting: ${{ steps.root.outputs.waiting }}
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       # wrangler's name for production is the top level, "".
@@ -54,8 +70,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref || 'main' }}
-          # The tags, to find the newest release.
+          # Production's content comes from the run's own commit, the one its caller tested.
+          ref: ${{ inputs.ref || (inputs.environment == 'production' && github.sha || 'main') }}
+          # The tags, to find the newest release, and main's history, to tell which content is newer.
           fetch-depth: 0
       - uses: ./.github/actions/setup
         with:
@@ -70,22 +87,37 @@ jobs:
           WEB_PREVIEW: "1"
           SITE_URL: https://dev.markurtz.com/
         run: mise run build --block web
-      # The work is in .github/scripts/deploy.mjs, with its tests.
-      - name: Build the newest release
+      # The work is in .github/scripts/deploy.mjs, with its tests. Content that waits, or a content
+      # merge older than what is live, sets the site output to false: nothing of the site deploys.
+      - name: Build the newest release with main's content
+        id: root
         if: ${{ inputs.environment == 'production' }}
         env:
           SITE_URL: ${{ vars.SITE_URL }}
           PUBLIC_CF_ANALYTICS_TOKEN: ${{ vars.CF_ANALYTICS_TOKEN }}
           FETCH_METRICS: "1"
           GITHUB_TOKEN: ${{ github.token }}
+          CONTENT_ONLY: ${{ inputs.content }}
+          CONTENT_DEPLOYS: ${{ vars.CONTENT_DEPLOYS }}
         run: node .github/scripts/deploy.mjs root
       - name: Deploy the site
-        if: ${{ contains(vars.SITE_WORKERS, inputs.environment) && !inputs.dry_run }}
+        if: ${{ contains(vars.SITE_WORKERS, inputs.environment) && !inputs.dry_run && steps.root.outputs.site != 'false' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEPLOY_TOKEN }}
         run: pnpm --dir apps/api exec wrangler deploy --config ../web/wrangler.jsonc --env "$WRANGLER_ENV"
+      # What is live is read from these notes alone, so a deploy whose content waits, or that
+      # deployed nothing, never counts its own commit as live. The work is in
+      # .github/scripts/deploy.mjs (note), with its tests.
+      - name: Note the content that went live
+        if: ${{ inputs.environment == 'production' && contains(vars.SITE_WORKERS, 'production') && !inputs.dry_run && steps.root.outputs.site != 'false' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CONTENT: ${{ steps.root.outputs.content }}
+        run: node .github/scripts/deploy.mjs note "$CONTENT"
+      # A content merge's deploy changes the site alone, and the client Worker goes out only with
+      # the site, so the two always run the same release.
       - name: Deploy the client Worker
-        if: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && !inputs.dry_run }}
+        if: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && !inputs.dry_run && !inputs.content && steps.root.outputs.site != 'false' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEPLOY_TOKEN }}
         # Production's code is the release's own, in the worktree deploy.mjs built it in.
@@ -97,15 +129,17 @@ jobs:
             exit 0
           fi
           pnpm --dir "$dir" exec wrangler deploy --env "$WRANGLER_ENV"
-      # What was just deployed answers: the home page, and for the client Worker its page loads
-      # and it refuses a made-up link. A failure fails the run, which opens the ci-failure issue.
+      # What was just deployed answers: the home page and each page whose content changed (with
+      # its title), and for the client Worker its page loads and it refuses a made-up link. A
+      # failure fails the run, which opens the ci-failure issue.
       # The work is in .github/scripts/deploy.mjs, with its tests.
       - name: Check the live pages
         if: ${{ !inputs.dry_run }}
         env:
           ORIGIN: ${{ inputs.environment == 'dev' && 'https://dev.markurtz.com' || vars.SITE_URL || 'https://markurtz.com' }}
-          SITE: ${{ contains(vars.SITE_WORKERS, inputs.environment) }}
-          CLIENT: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) }}
+          SITE: ${{ contains(vars.SITE_WORKERS, inputs.environment) && steps.root.outputs.site != 'false' }}
+          CLIENT: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && !inputs.content && steps.root.outputs.site != 'false' }}
+          PAGES: ${{ steps.root.outputs.pages }}
         run: node .github/scripts/deploy.mjs check "$ORIGIN" "--site=$SITE" "--client=$CLIENT"
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network
@@ -113,3 +147,59 @@ jobs:
         with:
           job: deploy
           status: ${{ job.status }}
+
+  # Production's waiting notice: content that waits opens or rewrites the one "Content waiting on
+  # a release" issue, and a deploy that put the site live closes it. The work is in
+  # .github/scripts/deploy.mjs (notice), with its tests.
+  notice:
+    name: Notice
+    needs: [deploy]
+    if: ${{ inputs.environment == 'production' && !inputs.dry_run && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # A firewall start that hangs or fails gets 2 minutes, then one more try.
+      - name: Start the egress firewall
+        id: firewall
+        if: ${{ !env.ACT }}
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        with:
+          enable-sudo: false
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+      - name: Start the egress firewall (second try)
+        if: ${{ !env.ACT && steps.firewall.outcome == 'failure' }}
+        timeout-minutes: 2
+        uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
+        with:
+          enable-sudo: false
+          egress-policy: block
+          dns-policy: allowed-domains-only
+          allowed-domains: |-
+            github.com
+            api.github.com
+            codeload.github.com
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Open, update or close the waiting issue
+        if: ${{ !env.ACT }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          WAITING: ${{ needs.deploy.outputs.waiting }}
+          DEPLOYED: ${{ needs.deploy.outputs.site == 'true' && contains(vars.SITE_WORKERS, 'production') }}
+        with:
+          script: |-
+            const { notice } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.mjs`);
+            const waiting = process.env.WAITING ? JSON.parse(process.env.WAITING) : undefined;
+            await notice({ github, context }, { waiting, deployed: process.env.DEPLOYED === "true" });

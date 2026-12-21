@@ -242,7 +242,7 @@
   pointer-events: none;
 }
 
-/* Placed by the page from its point (left and top); a dialog's own centring is undone. */
+/* Placed by the page from its point (left and top); a dialog's own centering is undone. */
 .map-card {
   position: absolute;
   inset: 0 auto auto 0;
