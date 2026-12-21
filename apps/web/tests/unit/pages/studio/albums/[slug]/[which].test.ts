@@ -8,6 +8,7 @@
 import { describe, expect, test } from "vitest";
 import { hasRoute, renderRoute } from "../../../../../helpers/pages";
 import { withTaggedPhotos } from "../../../../../helpers/tags";
+import { withSampleRecord } from "../../../../../helpers/page-sample";
 import { useTranslations } from "../../../../../../src/i18n/utils";
 
 const t = useTranslations();
@@ -41,6 +42,17 @@ describe("studio/albums/[slug]/[which].astro", { tags: ["sanity"] }, () => {
   test("only an album with an uploaded film has a film page", async () => {
     expect(await hasRoute(FILE, { slug: "antarctica", which: "film" })).toBe(true);
     expect(await hasRoute(FILE, { slug: "brazil-2025", which: "film" })).toBe(false);
+  });
+
+  test("a photo its record says something about has an About panel; one it says nothing about has none", async () => {
+    const bare = await renderRoute(FILE, { slug: "antarctica", which: "01" });
+    expect(bare.doc.querySelector("[data-about]")).toBeNull();
+    withSampleRecord("studio/albums/antarctica");
+    const { doc } = await renderRoute(FILE, { slug: "antarctica", which: "01" });
+    const dlg = doc.querySelector("dialog[data-about]");
+    expect(dlg?.querySelector("#about-h")?.textContent).toBe("About this photo");
+    expect(dlg?.textContent).toContain("Ushuaia, Argentina");
+    expect(doc.querySelector(".dv-acts [data-about-open], [data-about-open]")).not.toBeNull();
   });
 });
 

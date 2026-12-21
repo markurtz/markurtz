@@ -16,6 +16,7 @@ import { SAMPLE_FILES, SAMPLE_LAYOUT } from "./page-sample";
 import { WORLD } from "../../src/lib/map";
 import { PLACE_COUNTRIES } from "./places";
 import { toolbarWords } from "../../src/lib/page-toolbar";
+import { bodyLayout } from "../../src/lib/post-body";
 
 /** A component's file name, such as `Btn.astro`. */
 export type ComponentName = string;
@@ -211,6 +212,30 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       desc: "Desc",
       photos: [PHOTO],
       count: "3 photos",
+    },
+  },
+  "AboutPanel.astro": {
+    props: {
+      id: "about",
+      about: {
+        caption: "Kayaks among the ice",
+        tags: [
+          { group: "who", names: ["Ali"] },
+          { group: "what", names: ["Penguin"] },
+        ],
+        place: { name: "Port Lockroy", country: "Antarctica", pin: [-64.8, -63.5] },
+        taken: ["Canon EOS R8", "f/8"],
+        section: "Kayaking",
+      },
+    },
+  },
+  "PostBody.astro": {
+    props: {
+      path: "blog/posts/sample-post",
+      folder: "2023-03-2022-state-of-competitive-ml-the-downfall-of-tensorflow",
+      layout: bodyLayout(
+        "The *opening* words.\n\n![A chart](./pytorch-vs-tensorflow.png)\n\n## A part\n\n![Kayaks](3, 4)\n\nMore.",
+      ),
     },
   },
   "PageToolbar.astro": {

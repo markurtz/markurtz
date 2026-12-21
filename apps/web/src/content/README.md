@@ -322,7 +322,7 @@ Each change goes live when it merges to `main`, with no release, as long as the 
 
 1. Copy `src/content/blog/posts/_example/` to `src/content/blog/posts/<yyyy-mm>-<slug>/`. A folder whose name starts with `_` is never built, and the post's address is `/blog/<slug>/`.
 2. Fill in `page.yaml`: the fields are under Hosted posts above, and `section` and `sub` take labels from `labels.yaml`'s `posts` lists.
-3. Write the post in `body.md`, in Markdown, with its pictures beside it in the folder.
+3. Write the post in `body.md`, in Markdown. Each `## ` heading starts a section. A line that is only a picture of the post's own photos or films, by their numbers in its `media.yaml` (`![A line under them](3, 4)`), shows them as a figure; until the media app has them, a picture can sit beside the post in its folder (`![Its words](./chart.png)`).
 4. Run `mise run serve`, read it on the Blog page, then run `mise run check` and commit.
 
 A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<slug>.yaml`, with the fields under posts above.

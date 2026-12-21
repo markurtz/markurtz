@@ -495,3 +495,92 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     expect(document.querySelectorAll("dialog.pv")).toHaveLength(before);
   });
 });
+
+describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
+  const ABOUT = `<html><body><dialog class="about" id="about" data-about><button data-about-close>x</button><p class="about-cap">Penguins</p></dialog></body></html>`;
+  const album = (a = "07", b = "02"): void => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Album">${linked(a)}${linked(b)}</ul>`,
+    );
+    vi.spyOn(history, "pushState").mockImplementation(() => undefined);
+    vi.spyOn(history, "replaceState").mockImplementation(() => undefined);
+    vi.spyOn(history, "back").mockImplementation(() => undefined);
+  };
+  const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+
+  test("a photo with its own page has an About button that opens the page's panel, read once", async () => {
+    album();
+    const get = vi.fn(async (url: string) => ({
+      ok: true,
+      text: async () => (url.includes("07") ? ABOUT : "<p>none</p>"),
+    }));
+    vi.stubGlobal("fetch", get);
+    try {
+      press(document.querySelector('[data-caption="Album"] a'));
+      const button = dlg.querySelector("[data-pv-about]") as HTMLButtonElement;
+      expect(button.hidden).toBe(false);
+      expect(button.getAttribute("aria-label")).toBeTruthy();
+      press(button);
+      await tick();
+      await tick();
+      const panel = dlg.querySelector("dialog.about") as HTMLDialogElement;
+      expect(panel.open).toBe(true);
+      expect(panel.id).toBe("");
+      expect(panel.querySelector(".about-cap")?.textContent).toBe("Penguins");
+      // Clicks and keys inside the panel stay in it: the viewer neither closes nor steps.
+      press(panel.querySelector(".about-cap"));
+      keyOn(panel.querySelector(".about-cap"), "ArrowRight");
+      expect(dlg.open).toBe(true);
+      expect(pos()).toBe("1 / 2");
+      press(panel.querySelector("[data-about-close]"));
+      expect(panel.open).toBe(false);
+      expect(document.activeElement).toBe(button);
+      press(button);
+      await tick();
+      await tick();
+      expect(get).toHaveBeenCalledTimes(1);
+      // A page with no About, or one that fails, hides the button.
+      key("ArrowRight");
+      press(button);
+      await tick();
+      await tick();
+      expect(button.hidden).toBe(true);
+      dlg.close();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
+  test("a photo with no page of its own has no About; a failed read hides it", async () => {
+    press(gallery.querySelector("a"));
+    expect((dlg.querySelector("[data-pv-about]") as HTMLElement).hidden).toBe(true);
+    dlg.close();
+    album("11", "12");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("offline");
+      }),
+    );
+    try {
+      press(document.querySelector('[data-caption="Album"] a'));
+      const button = dlg.querySelector("[data-pv-about]") as HTMLButtonElement;
+      press(button);
+      await tick();
+      await tick();
+      expect(button.hidden).toBe(true);
+      dlg.close();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => ({ ok: false, text: async () => "" })),
+      );
+      press(document.querySelectorAll('[data-caption="Album"] a')[1] as Element);
+      press(button);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+});

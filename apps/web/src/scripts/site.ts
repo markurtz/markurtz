@@ -19,6 +19,7 @@ import { initMenu } from "./menu";
 import { initMore } from "./more";
 import { initPics } from "./pic";
 import { initSearch } from "./search";
+import { initAbout } from "./about";
 import { initPageGrids } from "./page-grid";
 import { initSlides } from "./slides";
 import { initHeader, initTheme } from "./theme";
@@ -36,6 +37,7 @@ export const initPage = (): void => {
   initHoverplay();
   initSlides();
   initPageGrids();
+  initAbout();
 };
 
 /** Runs every enhancement once the page has loaded its HTML. */
