@@ -94,7 +94,11 @@ test.describe("a sample album", { tag: "@sanity" }, () => {
     await expect(rows).toHaveCount(2);
     await expect(page.locator("#kayaking")).toContainText("Kayaking");
     // Its blocks sit in its row: the words it starts with and the route it ends with.
-    await expect(page.locator("#kayaking #start")).toContainText("Into the boats.");
+    const start = page.locator("#kayaking #start");
+    await expect(start).toContainText("Into the boats, with the map at hand.");
+    // Its link reads in its line, not as a photo's tile.
+    await expect(start.locator("a")).toHaveCSS("display", "inline");
+    expect(await start.locator("p").evaluate((p) => p.getClientRects().length)).toBe(1);
     await expect(page.locator("#kayaking #route")).toContainText("Ushuaia");
     await bar.locator("[data-tb-filter] summary").click();
     await bar.locator('button[data-f="scene"][data-v="Kayaking"]').click();

@@ -18,7 +18,7 @@ const words = (n: number): string =>
 /** A grid of photos and every kind of block, in a box this wide. */
 const grid = (width: number): HTMLElement => {
   document.body.innerHTML = `<div class="pg-box" style="width:${width}px"><ul class="gallery pgrid" role="list">
-    <li class="pg-b pg-3 pg-text" id="short"><div class="prose"><p>One line.</p></div></li>
+    <li class="pg-b pg-3 pg-text" id="short"><div class="prose"><p>One line, see <a href="#map">the map</a>.</p></div></li>
     ${photo("pg-1 pg-l")}${photo("pg-1 pg-p")}${photo("pg-1 pg-l")}
     <li class="pg-b pg-1 pg-note" id="note"><aside class="prose"><p>${words(20)}</p></aside></li>
     ${photo("pg-2 pg-l")}
@@ -67,6 +67,16 @@ describe("page grid", { tags: ["sanity"] }, () => {
     // A one-line block is far shorter than a photo row.
     const short = document.querySelector("#short")?.getBoundingClientRect() as DOMRect;
     expect(short.height).toBeLessThan(one.height / 2);
+    // A link in a block's words stays in its line, as a link, not a photo's tile.
+    const link = document.querySelector("#short a") as HTMLElement;
+    expect(getComputedStyle(link).display).toBe("inline");
+    expect(getComputedStyle(link).cursor).not.toBe("zoom-in");
+    const line = Number.parseFloat(getComputedStyle(link).lineHeight);
+    expect((document.querySelector("#short p") as HTMLElement).offsetHeight).toBeLessThan(
+      line * 1.5,
+    );
+    // A photo's link still fills its tile.
+    expect(getComputedStyle(ul.children[1]?.firstElementChild as Element).display).toBe("block");
   });
 
   test("phone: every cell the whole width, nothing overlaps", () => {

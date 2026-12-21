@@ -88,7 +88,12 @@ export const SAMPLE_LAYOUT: PageLayout = z.strictObject(layoutShape).parse({
       at: { time: "2024-12-26T08:00" },
     },
     { id: "cold", type: "note", text: "It was cold.", width: 1, at: { after: 2 } },
-    { id: "start", type: "text", text: "Into the boats.", at: { start: "kayaking" } },
+    {
+      id: "start",
+      type: "text",
+      text: "Into the boats, with [the map](#map) at hand.",
+      at: { start: "kayaking" },
+    },
     { id: "route", type: "place", places: "page", look: "route-line", at: { end: "kayaking" } },
   ],
 });

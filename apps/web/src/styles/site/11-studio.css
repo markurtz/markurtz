@@ -273,7 +273,8 @@
     flex-basis: calc(var(--r) * 300px);
   }
 }
-.gallery a {
+/* A photo's or film's tile; a link in a block's words stays in its line. */
+.gallery > :where(li:not(.pg-b, .cg-blk)) a {
   display: block;
   height: 100%;
   cursor: zoom-in;
@@ -440,9 +441,9 @@
   object-fit: cover;
   transition: transform var(--duration-zoom) var(--ease-out);
 }
-.gallery a:hover img:not(:where(.pic img)),
-.gallery a:hover span:where(.pic),
-.gallery a:hover .art.page-art {
+.gallery > :where(li:not(.pg-b, .cg-blk)) a:hover img:not(:where(.pic img)),
+.gallery > :where(li:not(.pg-b, .cg-blk)) a:hover span:where(.pic),
+.gallery > :where(li:not(.pg-b, .cg-blk)) a:hover .art.page-art {
   transform: scale(1.02);
 }
 .heart {
