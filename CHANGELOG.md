@@ -22,13 +22,14 @@ All notable changes to markurtz are documented in this file. The format follows 
 - every album, gallery, project, recipe, post, paper and talk can be picked in the media app, even with no media yet, in the site's own order
 - the media app in one window: an album switcher in the top bar; folders with subfolders and an Include menu; three picture states (Location, Selection, Sync) to filter on, with quick filters; edits, what needs attention and tags in the right column; a map that always draws, with location history for the pictures' dates; a Timeline file picker; and Activity, History and Settings in the top bar
 - markurtz.com sends no mail and says so (null SPF, DMARC reject)
+- `content:` pull requests, for changes to content alone: they run CI at smoke, report whether they go live on merge, never bump the version, and each release's notes list them under Content; `CONTENT_DEPLOYS=off` pauses content
 
 ### Changed
 
 - **Breaking:** the `media` command's subcommands are gone; the media app does that work (`media` starts it) (#122)
 - **Breaking:** a folder's settings moved from `.media.yaml` to the app's own settings, and "Local only" folders are gone: the app writes any old ones to `.local/moved.txt` and shows them in the album overview
 - **Breaking:** the media app's earlier change history is not carried over, and the folder-wide fixes of tags, words and formats are gone
-- main deploys only dev.markurtz.com; markurtz.com changes once, when a release is merged, from that release's own config
+- markurtz.com runs the newest release's code, from that release's own config, with the content on main: a merge that changes content alone goes live by itself, with no release, and code waits for a release. Content that the released code can't build, or that still has a held fact, waits with one "Content waiting on a release" issue
 - the old /dev/ build is gone; dev.markurtz.com is the preview
 - client photos are private and revalidated (no-cache with an ETag); originals, zips and share previews are never stored
 - the client API limits each link to 100 new shares a day on top of 30 an hour, and says when to try again

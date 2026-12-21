@@ -215,13 +215,13 @@ Tags are public: the pages show them, and a tag on enough photos to be one of St
 1. **In Lightroom,** rate and label as you like, and export JPEGs with Metadata set to **All Metadata** (sync reads the stars, color label and keywords, and the RAW's sidecar where the export lacks them).
 2. **In the media app** (`media`), attach the export folder to its album, run Fill in for times, zones and places, and add alt text, captions and tags. Every edit is collected first and written to the files only when you accept its review.
 3. **Sync**, looking at the plan first: what each file's outcome is, what stays and why, new tags and gear. A picture with no time, zone, place or alt text holds its album back, and only pictures that pass the select rule go (3 stars or more and never keyworded `private`, unless the album or folder says otherwise).
-4. **Commit the record**, with `labels.yaml` and `toolkit.yaml` when the run adds tags or gear. The site shows the pictures on its next deploy.
+4. **Commit the record**, with `labels.yaml` and `toolkit.yaml` when the run adds tags or gear, in a content pull request ([Content goes live without a release](#content-goes-live-without-a-release)). markurtz.com shows the pictures once it merges.
 
 A picture's web copies carry what the site shows, and nothing else: no GPS, serial numbers, owner's name, edit history, face regions or street lines (the README lists exactly what goes). PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it.
 
 ### Keep the host tidy
 
-Tools in the media app checks the host for files a record names but the host lacks and for stray files, and cleans up old copies 30 days after the newest release stopped using them. Removing an item takes it away whole: its record and its own file in the site go, and its copies wait for a clean-up.
+Tools in the media app checks the host for files a record names but the host lacks and for stray files, and cleans up old copies once no deploy of markurtz.com in the last 30 days used them. It reads those deploys from GitHub with `gh`, so sign in with `gh auth login` first; while it can't read them, it deletes nothing. Removing an item takes it away whole: its record and its own file in the site go, and its copies wait for a clean-up.
 
 ## Client galleries
 
@@ -290,7 +290,7 @@ If a secret might have leaked, every link signed with it can be forged. Set a ne
 
 ## Domain and page counts
 
-Cloudflare Workers serves the site: the newest release at `markurtz.com` and main at `dev.markurtz.com`, each a Worker custom domain that OpenTofu makes (`infra/site.tf`), with its own DNS record and certificate. The client Worker answers `/clients/api/*` and `/s/*` on each host through routes (`infra/clients.tf`). markkurtzjr.com and markjkurtz.com redirect to markurtz.com through Cloudflare Redirect Rules, and so does `www.markurtz.com`. The old `/dev/` folder, where GitHub Pages served main, redirects to the same path on `dev.markurtz.com` (`infra/zones.tf`).
+Cloudflare Workers serves the site: the newest release's code with main's content at `markurtz.com`, and main at `dev.markurtz.com`, each a Worker custom domain that OpenTofu makes (`infra/site.tf`), with its own DNS record and certificate. The client Worker answers `/clients/api/*` and `/s/*` on each host through routes (`infra/clients.tf`). markkurtzjr.com and markjkurtz.com redirect to markurtz.com through Cloudflare Redirect Rules, and so does `www.markurtz.com`. The old `/dev/` folder, where GitHub Pages served main, redirects to the same path on `dev.markurtz.com` (`infra/zones.tf`).
 
 ### DNS records
 
@@ -352,20 +352,35 @@ The workflows have tests of their own, from contract rules to running them in ac
 
 `release.yml` keeps one pull request, `release: vX.Y.Z`, current with every push to `main`: `.github/scripts/release.mjs` works out the version from the Conventional Commit titles since the last tag, moves `[Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` and sets `package.json`'s version. Merging it tags the merge commit, creates the GitHub release from that CHANGELOG section and deploys the release to `markurtz.com`. Each pull request's build is a downloadable artifact on its run.
 
-A pull request's title becomes its squash commit's subject, so it is a Conventional Commit with an optional known scope (a block: `repo`, `node`, `web`, `api`, `media`, `tests`, `packages` or `infra`; or `deps`, `ci`, `docs` or `release`), such as `feat(web): add the talks page`. The pull request template has only headings and boxes, with no comments, so nothing but what you write reaches the commit.
+A pull request's title becomes its squash commit's subject, so it is a Conventional Commit with an optional known scope (a block: `repo`, `node`, `web`, `api`, `media`, `tests`, `packages` or `infra`; or `deps`, `ci`, `docs` or `release`), such as `feat(web): add the talks page`. A change to content alone is titled `content:`, such as `content: add the Antarctica album`: it never bumps the version, and the next release lists it under **Content** in its notes and its CHANGELOG section. The pull request template has only headings and boxes, with no comments, so nothing but what you write reaches the commit.
 
 Running the workflow by hand with `version` (such as `1.0.0` or `0.3.0-rc.1`) forces the next version, and with `cut` (such as `0.2`) creates `release/v0.2` from `main`, whose own release pull request ships patches while `main` moves on. Only the owner of `CHANGELOG.md` in `.github/CODEOWNERS` may do either.
 
 ## How publishing works
 
-A merge to `main` doesn't change the live site. It updates the preview at `dev.markurtz.com`, and the live site changes only when a release is merged:
+Code and content go live in different ways. Content is `apps/web/src/content/` and `apps/web/src/assets/photos/`: the words, records and photos. Code is everything else, the content's schema included. markurtz.com always runs the newest release's code with the content on `main`.
 
-1. A pull request runs CI. Its build is a downloadable artifact on the run.
-2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which deploys `main` to `dev.markurtz.com`. The same push makes `release.yml` open or update the `release: vX.Y.Z` pull request.
-3. Its checks start on their own: a pull request the built-in token opens starts no run, so `release.yml` dispatches `pr.yml` and `pr-hygiene.yml` on its branch after each push to `main` updates it. Wait for `CI result` and `Title and template`. GitHub may also offer **Approve workflows to run** on the pull request; the dispatched runs already report both required checks, so it isn't needed.
-4. Merging the release pull request tags the release, creates the GitHub release and deploys that release to markurtz.com, once. Pre-release tags (`-rc`, `-alpha`, `-beta`) never go to markurtz.com.
+1. A pull request runs CI. A change to content alone runs at the smoke level: the content checks, the build, and the smoke pages. A pull request that changes content also builds it with the newest release's code, and its PR report says whether the content goes live on merge or waits for a release. That never blocks the merge. Its build is a downloadable artifact on the run.
+2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which deploys `main` to `dev.markurtz.com`. When the merge changed content, it then deploys markurtz.com too: the newest release's code with the merged content.
+3. A change to code waits for a release. The same push makes `release.yml` open or update the `release: vX.Y.Z` pull request. Its checks start on their own: a pull request the built-in token opens starts no run, so `release.yml` dispatches `pr.yml` and `pr-hygiene.yml` on its branch after each push to `main` updates it. Wait for `CI result` and `Title and template`. GitHub may also offer **Approve workflows to run** on the pull request; the dispatched runs already report both required checks, so it isn't needed.
+4. Merging the release pull request tags the release, creates the GitHub release and deploys that release's code to markurtz.com, once, with the content on `main`. Pre-release tags (`-rc`, `-alpha`, `-beta`) never go to markurtz.com.
 
-So a change, even a typo fix, reaches markurtz.com with two merges: its own, then the release pull request's. Check it on `dev.markurtz.com` in between. Every Sunday `periodic.yml` redeploys both, so the GitHub numbers refresh without a release.
+So a typo fix in content reaches markurtz.com with its own merge, and a code change with two merges: its own, then the release pull request's. Check either on `dev.markurtz.com` in between. Every Sunday `periodic.yml` redeploys both, so the GitHub numbers refresh without a release. A deploy never takes content back: a deploy whose content is older than what is live keeps what is live.
+
+### Content goes live without a release
+
+Push the branch, then open its pull request with auto-merge on, and it merges and goes live once its checks pass. The editor opens with the pull request template: put the title, such as `content: add the Antarctica album`, on the first line, and fill in the template below it.
+
+```bash
+gh pr create --editor && gh pr merge --auto --squash
+```
+
+A content pull request changes nothing outside the two content folders; `Title and template` fails a `content:` title on any other file. Content waits, and markurtz.com keeps what it has, when the content has a held fact (`⟦…⟧` or `[confirm …]`), or when it doesn't build with the released code, such as a new field or MDX component that only `main`'s code knows. One open issue, **Content waiting on a release**, then says why and lists the files. The next content merge or release tries again, and the issue closes itself once the content goes live. After each deploy, the live check opens the home page and each page whose content changed, and fails the run if one doesn't answer with its title.
+
+### Take content back
+
+- **Revert it.** `git revert <sha>` for the content commit, in a pull request titled `revert: ...` that changes only content. It is itself a content change, so it goes live when it merges.
+- **Pause content.** Set the `CONTENT_DEPLOYS` repository variable to `off` ([.github/SECRETS.md](.github/SECRETS.md)). Merges then no longer change markurtz.com's content, and a release or the Sunday redeploy keeps the content that is live. Delete the variable to go on; the next content merge deploys everything on `main`.
 
 ## Rolling back a release
 
@@ -376,7 +391,14 @@ A `v*` tag never moves or goes (`.github/settings.toml`), and the root always se
 
 If `main` already holds other changes that aren't ready to go live, release from the bad tag instead: create `release/vX.Y` from it (`git push origin vX.Y.Z:refs/heads/release/vX.Y`, or use the existing `release/vX.Y`), revert the change there in a pull request, and merge that branch's release pull request. Its patch is now the newest version, so the root serves it, and the release opens a pull request that carries its CHANGELOG section back to `main`. Revert or fix the change on `main` too, or the next release brings it back.
 
-The previous site stays at its tag: to see what was live, check out the tag and run `mise run serve`.
+To see what was live at a deploy, take its release tag's code and its commit's content: the deploy run's summary names both (`root: vX.Y.Z's code, abc1234's content`). In a worktree of the tag, copy in that commit's content and serve it:
+
+```bash
+git worktree add /tmp/live vX.Y.Z && cd /tmp/live
+rm -rf apps/web/src/content apps/web/src/assets/photos
+git archive abc1234 -- apps/web/src/content apps/web/src/assets/photos | tar -x
+mise run serve
+```
 
 ## Launch checklist
 
@@ -386,7 +408,7 @@ Once, for the first release (0.1.0), in this order:
 - [ ] **Variables:** `SITE_URL`, `MEDIA_BASE` and `CF_ANALYTICS_TOKEN` set ([.github/SECRETS.md](.github/SECRETS.md)).
 - [ ] **Media:** the bucket set up and `https://media.markurtz.com/` answering ([Set up the bucket](#set-up-the-bucket-once)); every recorded file in `apps/web/src/content/media/` uploaded.
 - [ ] **Checks:** `mise run check` passes, the lockfiles are committed, and `mise run test --e2e --nightly` passes on your machine (Firefox and WebKit as well as Chromium).
-- [ ] **Held facts:** `node .github/scripts/release.mjs held` prints `No held facts remain.`
+- [ ] **Held facts:** `node .github/scripts/release.mjs held` (code) and `node .github/scripts/release.mjs held --content` each print `No held facts remain.`
 - [ ] **Domain:** the steps in [Moving the domain from GitHub Pages](#moving-the-domain-from-github-pages).
 - [ ] **Release:** merge the `release: v0.1.0` pull request, and wait for the deploy.
 - [ ] **Live checks** on `https://markurtz.com/`: the home page, a photo page, a feed, `sitemap.xml`, `robots.txt` and `/.well-known/security.txt`; `www.markurtz.com` and `/dev/` redirect; the certificate is valid; a visit shows up in Web Analytics.
