@@ -152,8 +152,9 @@ export const setItem = (path: string, input: SetInput, job: Job = {}): Changed =
     // The cover is the page's: the first of its page document's covers.
     if (!(file?.endsWith(PAGE_NAME) && existsSync(file)))
       throw new InputError(`${item.path} has no page document to hold its cover`);
-    const top = (readFacts(file)["top"] ?? {}) as { covers?: unknown[] };
-    itemWords["top"] = { ...top, covers: [n, ...(top.covers ?? []).filter((c) => c !== n)] };
+    // It takes the first cover's place; the others (a slideshow's) stay as they are.
+    const was = (readFacts(file)["top"] as { covers?: unknown[] } | undefined)?.covers ?? [];
+    itemWords["top.covers"] = [n, ...was.slice(1).filter((c) => c !== n)];
     notes.push(`cover ${fileNumber(n)}`);
   }
 

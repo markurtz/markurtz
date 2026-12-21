@@ -10,6 +10,7 @@
  * @module
  */
 
+import { hasCovers } from "@markurtz/media-contract/records";
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { type Album, answer, api, type Picture, useMode } from "../api.ts";
@@ -204,28 +205,30 @@ export const Details = ({ album }: { readonly album: Album }) => {
               </small>
             </div>
           )}
-          <div className="field">
-            <span className="field-label" id={`${id}-cover`}>
-              Cover
-            </span>
-            <div className="cover-pick">
-              <span className="truncate" aria-labelledby={`${id}-cover`}>
-                {coverName(pictures, album.id, form.cover) || "The first picture"}
+          {hasCovers(album.id) && (
+            <div className="field">
+              <span className="field-label" id={`${id}-cover`}>
+                Cover
               </span>
-              <button
-                type="button"
-                className="btn btn--sm"
-                disabled={pickEntry === undefined || pickEntry === form.cover}
-                aria-describedby={`${id}-cover-help`}
-                onClick={() => set("cover", pickEntry as string)}
-              >
-                Set as cover
-              </button>
+              <div className="cover-pick">
+                <span className="truncate" aria-labelledby={`${id}-cover`}>
+                  {coverName(pictures, album.id, form.cover) || "The first picture"}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  disabled={pickEntry === undefined || pickEntry === form.cover}
+                  aria-describedby={`${id}-cover-help`}
+                  onClick={() => set("cover", pickEntry as string)}
+                >
+                  Set as cover
+                </button>
+              </div>
+              <small id={`${id}-cover-help`} className="field-help">
+                Select one picture that is on the site, then Set as cover.
+              </small>
             </div>
-            <small id={`${id}-cover-help`} className="field-help">
-              Select one picture that is on the site, then Set as cover.
-            </small>
-          </div>
+          )}
           <div className="field">
             <label className="field-label" htmlFor={`${id}-order`}>
               Order

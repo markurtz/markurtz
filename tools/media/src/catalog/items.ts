@@ -18,7 +18,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { Document, isMap, parseDocument } from "yaml";
+import { Document, isCollection, isMap, isNode, parseDocument } from "yaml";
 import {
   type ItemKind,
   itemPath,
@@ -159,7 +159,7 @@ const open = (file: string): Document => {
 
 /** Writes a file's facts back. */
 const save = (file: string, doc: Document): void =>
-  writeFileSync(file, doc.toString({ lineWidth: 0 }));
+  writeFileSync(file, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
 
 /** An item's facts, as plain values. */
 export const readFacts = (file: string): Record<string, unknown> => {
@@ -179,9 +179,28 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 export const editFacts = (file: string, changes: Readonly<Record<string, unknown>>): void => {
   const doc = open(file);
   if (!isMap(doc.contents)) throw new Error(`${file}: its facts are not a map`);
-  for (const [key, value] of Object.entries(changes))
-    if (value === null) doc.delete(key);
-    else doc.set(key, quoteAmbiguous(doc.createNode(value)));
+  for (const [key, value] of Object.entries(changes)) {
+    const path = key.split(".");
+    if (value === null) {
+      doc.deleteIn(path);
+      // A map the change left empty goes too.
+      for (let at = path.length - 1; at > 0; at--) {
+        const parent = doc.getIn(path.slice(0, at), true);
+        if (!isMap(parent) || parent.items.length) break;
+        doc.deleteIn(path.slice(0, at));
+      }
+      continue;
+    }
+    const node = quoteAmbiguous(doc.createNode(value));
+    // Its comments stay, and a list or map written on one line stays on one line.
+    const was = doc.getIn(path, true);
+    if (isNode(was) && isNode(node)) {
+      node.comment = was.comment ?? null;
+      node.commentBefore = was.commentBefore ?? null;
+    }
+    if (isCollection(was) && isCollection(node)) node.flow = was.flow === true;
+    doc.setIn(path, node);
+  }
   save(file, doc);
 };
 
@@ -195,12 +214,10 @@ export const editFacts = (file: string, changes: Readonly<Record<string, unknown
 export const dropCovers = (item: Item, gone: readonly number[]): void => {
   const file = itemFileOf(item);
   if (!file?.endsWith(PAGE_NAME) || !existsSync(file)) return;
-  const top = readFacts(file)["top"] as { covers?: unknown[] } | undefined;
-  const covers = top?.covers?.filter((c) => !gone.includes(c as number));
-  if (!top?.covers || covers?.length === top.covers.length) return;
-  const { covers: _was, ...rest } = top;
-  const next = covers?.length ? { ...rest, covers } : rest;
-  editFacts(file, { top: Object.keys(next).length ? next : null });
+  const was = (readFacts(file)["top"] as { covers?: unknown[] } | undefined)?.covers ?? [];
+  const covers = was.filter((c) => !gone.includes(c as number));
+  if (covers.length !== was.length)
+    editFacts(file, { "top.covers": covers.length ? covers : null });
 };
 
 /**

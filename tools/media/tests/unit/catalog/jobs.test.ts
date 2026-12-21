@@ -279,11 +279,26 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     expect(album).toContain("title: Ice");
     expect(album).toContain("summary: Penguins.");
     expect(parse(album)).toMatchObject({ top: { covers: [2] } });
-    // A new cover goes first, and the old one stays after it.
+    // A new cover takes the first one's place; a slideshow's others stay, and so do comments
+    // and a list written on one line.
     setItem(ANT, { cover: 1 });
     expect(parse(content(site, "studio/albums/antarctica/page.yaml"))).toMatchObject({
-      top: { covers: [1, 2] },
+      top: { covers: [1] },
     });
+    const pageAt = join(site, "src/content/studio/albums/antarctica/page.yaml");
+    writeFileSync(
+      pageAt,
+      content(site, "studio/albums/antarctica/page.yaml").replace(
+        /^top:\n(?: .*\n)+/m,
+        "top:\n  layout: side # keep me\n  covers: [2, 3] # the slideshow\n",
+      ),
+    );
+    setItem(ANT, { cover: 3 });
+    const shown = content(site, "studio/albums/antarctica/page.yaml");
+    expect(shown).toContain("  layout: side # keep me\n  covers: [3] # the slideshow\n");
+    writeFileSync(pageAt, shown.replace("covers: [3]", "covers: [2, 3]"));
+    setItem(ANT, { cover: 1 });
+    expect(content(site, "studio/albums/antarctica/page.yaml")).toContain("covers: [1, 3]");
     expect(parse(content(site, "labels.yaml"))).toMatchObject({
       media: { what: ["seal"], who: ["Ana"], scene: ["Wildlife"] },
     });

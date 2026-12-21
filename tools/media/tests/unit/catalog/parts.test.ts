@@ -9,6 +9,7 @@ import { Document } from "yaml";
 import type { Read } from "../../../src/meta/facts.ts";
 import {
   allItems,
+  dropCovers,
   editFacts,
   itemFileOf,
   lastOrder,
@@ -30,6 +31,7 @@ import {
   allRecords,
   emptyRecord,
   itemOf,
+  moveRecord,
   pageFolder,
   quoteAmbiguous,
   recordPath,
@@ -338,6 +340,12 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     expect(() => renameItemFile({ kind: "recipe", slug: "s", path: "lab/recipes/s" }, "s")).toThrow(
       "is there already",
     );
+    // A cover leaves a page's top, which stays while it holds more; a page-less item is left be.
+    const page = join(c, "studio/albums/antarctica/page.yaml");
+    editFacts(page, { "top.layout": "side", "top.covers": [1, 2] });
+    dropCovers({ kind: "album", slug: "antarctica", path: "studio/albums/antarctica" }, [1, 2]);
+    expect(readFacts(page)["top"]).toEqual({ layout: "side" });
+    dropCovers({ kind: "talk", slug: "b", path: "professional/speaking/b" }, [1]);
     const top = lastOrder();
     expect(top).toBeGreaterThanOrEqual(14);
     writeItemFile(join(c, "lab/projects/odd/page.yaml"), { title: "no order" });
@@ -348,6 +356,14 @@ describe("items' own files", { tags: ["sanity"] }, () => {
 describe("records and tag lists", { tags: ["sanity"] }, () => {
   test("records' text, runs and listing", () => {
     expect(allRecords()).toEqual([]);
+    // A record moved to where it is stays; a site with no content folder has no records.
+    const r1 = emptyRecord("album", false);
+    moveRecord("studio/albums/x", "studio/albums/x", r1);
+    expect(allRecords().map((e) => e.path)).toEqual(["studio/albums/x"]);
+    rmSync(join(site, "src/content/studio/albums/x"), { recursive: true });
+    vi.stubEnv("MEDIA_SITE", join(site, "nowhere"));
+    expect(allRecords()).toEqual([]);
+    vi.stubEnv("MEDIA_SITE", site);
     const r = withRun(
       emptyRecord("album", true),
       "media app: new",

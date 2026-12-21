@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
+import { hasCovers } from "@markurtz/media-contract/records";
 import { answer, api, type Picture, useReread } from "../api.ts";
 import { useShell } from "../shell/context.ts";
 import { nameOf } from "../store/media.ts";
@@ -58,7 +59,7 @@ export const PictureActions = (props: { readonly pictures: readonly Picture[] })
     <div className="picture-actions">
       {!gallery && (
         <>
-          {own.length === 1 && (
+          {own.length === 1 && hasCovers(album) && (
             <button
               type="button"
               className="btn btn--sm"
