@@ -13,6 +13,7 @@
 
 import { compose, type Filters } from "@markurtz/page-format/compose";
 import { useMemo, useState } from "react";
+import { EMPTY } from "../../../app/page/edits.ts";
 import { Empty } from "../../shared/Empty.tsx";
 import { ShownContext, useAlbum, useMedia } from "../../store/media.ts";
 import { useStore } from "../../store/store.ts";
@@ -44,10 +45,18 @@ const AlbumPage = () => {
   const kind = (album.data?.kind ?? "album") as PageKind;
   const gallery = kind === "gallery";
   const page = useMemo(() => pageItems(media.data?.pictures ?? [], gallery), [media.data, gallery]);
-  const composed = useMemo(
-    () => compose(doc.now.layout, page.items, finding),
-    [doc.now.layout, page.items, finding],
+  const view = useMemo(
+    () => (page.parts ? { ...finding, rail: { parts: page.parts } } : finding),
+    [finding, page.parts],
   );
+  // A page written by hand that doesn't read may not lay out: its pictures show alone then.
+  const composed = useMemo(() => {
+    try {
+      return compose(doc.now.layout, page.items, view);
+    } catch {
+      return compose(EMPTY, page.items, view);
+    }
+  }, [doc.now.layout, page.items, view]);
   const shownPictures = useMemo(
     () => composed.items.flatMap((i) => page.pictures.get(i.id) ?? []),
     [composed.items, page.pictures],

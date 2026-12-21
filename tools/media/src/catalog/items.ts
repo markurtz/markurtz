@@ -233,8 +233,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
  */
 const keepItemComments = (was: YAMLSeq, now: YAMLSeq): void => {
   const old = was.items.filter(isNode);
-  for (const item of now.items) {
-    if (!isNode(item)) continue;
+  for (const item of now.items.filter(isNode)) {
     const same = old.findIndex((o) => JSON.stringify(o.toJSON()) === JSON.stringify(item.toJSON()));
     const from = old[same];
     if (!from) continue;

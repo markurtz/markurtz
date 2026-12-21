@@ -38,11 +38,11 @@ const Notice = (props: {
 export const Notices = () => {
   const { doc, page, open } = usePageView();
   const [selected] = useStore((s) => s.selected);
-  const state = doc.state;
+  // The view shows once the page is read.
+  const state = doc.state as NonNullable<typeof doc.state>;
   const { layout } = doc.now;
   const empty = useMemo(() => new Set(unmatched(layout, page.items)), [layout, page.items]);
   const loose = useMemo(() => looseBlocks(layout, page), [layout, page]);
-  if (!state) return null;
   const one = [...page.pictures].filter(([ref, p]) => onSite(ref) && selected.has(p.id));
   const by = one.length === 1 ? (one[0]?.[0] as ItemRef) : undefined;
   return (

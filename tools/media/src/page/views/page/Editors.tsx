@@ -212,7 +212,8 @@ const BlockEditor = (props: {
   const atOf = (): At | undefined | "keep" => {
     switch (where) {
       case "keep":
-        return "keep";
+        // A new block keeps the place it was opened for; one on the page stays where it is.
+        return was ? "keep" : given;
       case "before":
         return { before: one as ItemRef };
       case "after":
@@ -267,7 +268,7 @@ const BlockEditor = (props: {
         type === "place"
           ? { ...base, type: "place", places, look }
           : { ...base, type: type as "text" | "note", text: text.trim() };
-      const placed = at && at !== "keep" ? ` ${atWords(at, names)}` : written ? "" : " at the top";
+      const placed = at && at !== "keep" ? ` ${atWords(at, names)}` : "";
       const ok = doc.edit({ op: "add-block", title: `Add ${name.toLowerCase()}${placed}`, block });
       if (ok) pick(id);
       return ok;
@@ -305,7 +306,6 @@ const BlockEditor = (props: {
         ["time", "At a time"],
         ["start", "At a section's start"],
         ["end", "At a section's end"],
-        ["lead", "At the top, before the pictures"],
       ];
 
   return (

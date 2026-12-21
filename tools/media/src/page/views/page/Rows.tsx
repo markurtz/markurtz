@@ -15,6 +15,7 @@ import { type Cell, type Row } from "@markurtz/page-format/compose";
 import type { At, Block, ItemRef, Width } from "@markurtz/page-format/schema";
 import { type DragEvent, useState } from "react";
 import { blocksOf } from "../../../app/page/edits.ts";
+import type { Picture } from "../../api.ts";
 import { MenuButton } from "../../shared/Menu.tsx";
 import { pickOf, Thumb } from "../../shared/Tile.tsx";
 import { useStore } from "../../store/store.ts";
@@ -124,7 +125,8 @@ const ItemCell = (props: { readonly cell: Extract<Cell, { kind: "item" }> }) => 
   const { page, doc } = usePageView();
   const [selected, store] = useStore((s) => s.selected);
   const move = useMoveBlock();
-  const picture = page.pictures.get(props.cell.item.id);
+  // Every item the page composes is one of its pictures.
+  const picture = page.pictures.get(props.cell.item.id) as Picture;
   const ref = props.cell.item.id;
   const sent = onSite(ref);
   const drop = useDrop(
@@ -132,7 +134,6 @@ const ItemCell = (props: { readonly cell: Extract<Cell, { kind: "item" }> }) => 
       ? (half, id) => move.byItem(id, ref, half)
       : undefined,
   );
-  if (!picture) return null;
   return (
     <div
       className="page-cell page-item"

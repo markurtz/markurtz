@@ -33,6 +33,8 @@ export interface PageItems {
   readonly pictures: ReadonlyMap<ItemRef, Picture>;
   /** Pictures the page names that leave it at the next Sync, by their number or id. */
   readonly leaving: ReadonlySet<ItemRef>;
+  /** A client gallery's parts of the day, in order: its rail's rows. */
+  readonly parts?: readonly string[];
 }
 
 /** Whether an id is a picture's place on the site: its number in the record, or a photo's id. */
@@ -79,7 +81,18 @@ export const pageItems = (pictures: readonly Picture[], gallery: boolean): PageI
     });
     byId.set(id, p);
   }
-  return { items, pictures: byId, leaving };
+  if (!gallery) return { items, pictures: byId, leaving };
+  // A client gallery's rail runs by part of the day: each photo's top-level Scene, in the order
+  // the parts first come; a photo with no Scene stays in the part before it.
+  const parts: string[] = [];
+  let part: string | undefined;
+  const parted: ComposeItem[] = [];
+  for (const item of items.toSorted((a, b) => (a.taken ?? "").localeCompare(b.taken ?? ""))) {
+    part = item.scene?.[0]?.split("|")[0] ?? part;
+    if (part !== undefined && !parts.includes(part)) parts.push(part);
+    parted.push(part === undefined ? item : Object.assign(item, { part }));
+  }
+  return { items: parted, pictures: byId, leaving, parts };
 };
 
 /** Each facet's name in the Filter menu, as the site's toolbar has them. */
