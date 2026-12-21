@@ -66,7 +66,7 @@ describe("a gallery's page on the timeline", { tags: ["sanity"] }, () => {
     const real = getComputedStyle;
     vi.spyOn(window, "getComputedStyle").mockImplementation((el) =>
       el instanceof HTMLUListElement
-        ? ({ gridAutoRows: "100px", rowGap: "8px" } as CSSStyleDeclaration)
+        ? ({ gridTemplateRows: "100px 100px", rowGap: "8px" } as CSSStyleDeclaration)
         : real(el),
     );
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(250);

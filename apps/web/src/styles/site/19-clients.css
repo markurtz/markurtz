@@ -503,13 +503,17 @@
 
 /* Text, notes and places sit in the photo grid at their widths; the script gives each as many of
    the grid's rows as its words need. On a phone each takes the whole row. */
-.pgrid .cg-blk {
+.cg .pgrid .cg-blk {
   overflow: hidden;
   border-radius: var(--radius-md);
+  background: none;
 }
 .cg-blk-in {
   display: grid;
+  align-content: start;
   gap: 0.6em;
+  box-sizing: border-box;
+  height: 100%;
   padding: 16px 18px;
 }
 .cg-blk--note .cg-blk-in {
@@ -534,6 +538,7 @@
   font: 500 0.92rem/1.4 var(--font-mono);
 }
 .cg-blk-map {
+  --map-teal: light-dark(var(--palette-art-mark-light), var(--palette-art-glow));
   display: block;
   width: 100%;
   aspect-ratio: 3 / 2;

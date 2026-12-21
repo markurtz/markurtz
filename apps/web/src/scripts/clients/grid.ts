@@ -286,12 +286,17 @@ export const makeGrid = (p: Portal): Grid => {
     const bar = p.el("[data-dock='pick']").firstElementChild as HTMLElement;
     document.documentElement.style.setProperty("--dock-room", `${bar.offsetHeight}px`);
     for (const ul of $$("ul.pgrid", timeline)) {
+      // The grid's rows as the browser sized them: its first track's height.
       const css = getComputedStyle(ul);
-      const rowH = Number.parseFloat(css.gridAutoRows);
+      const rowH = Number.parseFloat(css.gridTemplateRows);
       const gap = Number.parseFloat(css.rowGap) || 0;
       if (!(rowH > 0)) continue;
       for (const li of $$(":scope > .cg-blk", ul)) {
-        const need = (li.firstElementChild as HTMLElement).scrollHeight;
+        // Its words' own height, not the rows it fills.
+        const inner = li.firstElementChild as HTMLElement;
+        inner.style.height = "auto";
+        const need = inner.scrollHeight;
+        inner.style.height = "";
         li.style.gridRowEnd = `span ${Math.max(1, Math.ceil((need + gap) / (rowH + gap)))}`;
       }
     }

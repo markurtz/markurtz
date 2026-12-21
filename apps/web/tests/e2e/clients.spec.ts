@@ -171,6 +171,37 @@ test.describe("a gallery's page", () => {
   );
 
   test(
+    "a gallery with pinned towns has a map, and a town shows its photos on the timeline",
+    { tag: ["@sanity"] },
+    async ({ page }) => {
+      const csp = await watchCsp(page);
+      const mapped = {
+        ...PAGED,
+        gallery: {
+          ...PAGED.gallery,
+          photos: PHOTOS.map((p, i) => ({ ...p, where: i < 8 ? "Lenox" : "Stockbridge" })),
+          places: {
+            Lenox: { pin: [42.36, -73.28], country: "United States" },
+            Stockbridge: { pin: [42.28, -73.31], country: "United States" },
+          },
+        },
+      };
+      await standIn(page, mapped);
+      await page.goto("./studio/clients/#a-client.token");
+      await page.locator("#map-tab").click();
+      await expect(page.locator("#map .smap-c--on").first()).toBeAttached();
+      await expect(page.locator("#map [data-towns] button")).toHaveText([
+        "8 photos · Lenox",
+        "4 photos · Stockbridge",
+      ]);
+      await page.locator('#map [data-towns] button[data-town="Stockbridge"]').click();
+      await expect(page.locator("#timeline")).toBeVisible();
+      await expect(page.locator("li[data-photo]")).toHaveCount(4);
+      expect(await csp()).toEqual([]);
+    },
+  );
+
+  test(
     "a share link shows the page with every way to share hidden",
     { tag: ["@sanity"] },
     async ({ page }) => {
@@ -179,6 +210,12 @@ test.describe("a gallery's page", () => {
         link: { id: LINK, kind: "share", download: false, whole: false },
       };
       await standIn(page, shared);
+      // The client Worker answers every /s/ address with the /s/ page; the preview has only that.
+      await page.route("**/s/a-share.token", async (route) =>
+        route.fulfill({
+          response: await route.fetch({ url: new URL("/s/", route.request().url()).href }),
+        }),
+      );
       await page.goto("./s/a-share.token");
       await expect(page.locator("[data-title]")).toHaveText("Sample wedding");
       await expect(page.locator("#row-portraits h2")).toContainText("Portraits");

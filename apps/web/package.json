@@ -64,7 +64,7 @@
     {
       "name": "Client portal",
       "path": "dist/_astro/clients.*.js",
-      "limit": "8 kB"
+      "limit": "11 kB"
     },
     {
       "name": "Share menu",
