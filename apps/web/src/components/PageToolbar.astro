@@ -47,9 +47,14 @@ interface Props {
   words: ToolbarWords;
   /** Offer Sort. */
   sort?: boolean;
+  /**
+   * Draw the count and the "Jump to" line under the toolbar. A page that keeps them elsewhere
+   * marks its own with `data-tb-count` and `data-tb-jumps` and gives that to the script.
+   */
+  line?: boolean;
 }
 
-const { id, facets, words, sort = true } = Astro.props;
+const { id, facets, words, sort = true, line = true } = Astro.props;
 ---
 
 <div class="list pg-tools" data-toolbar data-remove={words.remove} hidden>
@@ -107,12 +112,14 @@ const { id, facets, words, sort = true } = Astro.props;
     )}
   </div>
   <p class="cg-active" data-tb-active hidden></p>
-  <div class="tl-row">
-    <p class="count" data-tb-count role="status"></p>
-    <nav class="jump tl-links" aria-label={words.jumpLabel} data-tb-jumps hidden>
-      <span class="tl-links-l">{words.jump}</span>
-    </nav>
-  </div>
+  {line && (
+    <div class="tl-row">
+      <p class="count" data-tb-count role="status"></p>
+      <nav class="jump tl-links" aria-label={words.jumpLabel} data-tb-jumps hidden>
+        <span class="tl-links-l">{words.jump}</span>
+      </nav>
+    </div>
+  )}
   <p class="cg-empty" data-tb-empty hidden>
     {words.noMatch}
     <button class="link-btn" type="button" data-tb-clear>

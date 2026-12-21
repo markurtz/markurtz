@@ -36,6 +36,8 @@ export interface ToolbarValue {
 export interface Jump {
   readonly id: string;
   readonly label: string;
+  /** When the stop starts, after its label, such as the time of its first photo. */
+  readonly at?: string | undefined;
 }
 
 /** A toolbar, wired. */
@@ -58,6 +60,10 @@ export interface Toolbar {
    * still offered stay on.
    */
   setFacets(values: Readonly<Record<string, readonly ToolbarValue[]>>): void;
+  /** Puts a facet's tags on, in place of those that were, and tells the page. */
+  set(facet: string, values: readonly string[]): void;
+  /** Takes everything off and sorts oldest first again, without telling the page. */
+  reset(): void;
 }
 
 /** The fewest stops worth a "Jump to" line. */
@@ -71,10 +77,12 @@ const nameOf = (b: HTMLElement): string => b.firstChild?.textContent?.trim() ?? 
  *
  * @param root The toolbar (`[data-toolbar]`).
  * @param changed Called with what is on after each change, and what the change was.
+ * @param line Where the count and the "Jump to" line are, when not in the toolbar itself.
  */
 export const initToolbar = (
   root: HTMLElement,
   changed: (state: ToolbarState, what: ToolbarChange) => void,
+  line: ParentNode = root,
 ): Toolbar => {
   /** The words on an active tag's button, with `{name}`. */
   const remove = root.dataset["remove"] ?? "{name}";
@@ -152,10 +160,10 @@ export const initToolbar = (
     state,
     on,
     show(count, shown, jumps) {
-      ($("[data-tb-count]", root) as HTMLElement).textContent = count;
+      ($("[data-tb-count]", line) as HTMLElement).textContent = count;
       ($("[data-tb-pop-count]", root) as HTMLElement).textContent = count;
       ($("[data-tb-empty]", root) as HTMLElement).hidden = shown > 0;
-      const nav = $("[data-tb-jumps]", root) as HTMLElement;
+      const nav = $("[data-tb-jumps]", line) as HTMLElement;
       nav.hidden = jumps.length < MIN_JUMPS;
       const label = nav.firstElementChild as HTMLElement;
       nav.replaceChildren(
@@ -165,6 +173,11 @@ export const initToolbar = (
           a.href = `#${j.id}`;
           a.dataset["jump"] = j.id;
           a.textContent = j.label;
+          if (j.at !== undefined) {
+            const at = document.createElement("i");
+            at.textContent = j.at;
+            a.append(" ", at);
+          }
           return a;
         }),
       );
@@ -198,6 +211,18 @@ export const initToolbar = (
       ($("[data-tb-filter]", root) as HTMLElement).hidden = $$("[data-facet]", root).every(
         (b) => b.hidden,
       );
+      draw();
+    },
+    set(facet, values) {
+      state.filters[facet] = new Set(values);
+      change("filter");
+    },
+    reset() {
+      state.filters = empty();
+      state.words = "";
+      state.sort = "oldest";
+      input.value = "";
+      if (select) select.value = "oldest";
       draw();
     },
   };
