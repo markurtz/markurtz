@@ -14,6 +14,9 @@
 // source asks `(dynamic-range: high)`; every other screen, and every card, gets the WebP. `full`
 // lets it use the screen's whole headroom, `soft` keeps it near the page's white; the light theme
 // keeps every photo near its white (01-base.css).
+//
+// A photo kept in src/assets/photos is marked `data-photo`, so the footer names the photos' license
+// on its page (src/lib/licenses.ts); one from the media host says so by its address.
 import { Image } from "astro:assets";
 import { imageByKey } from "../lib/content";
 import { imgAttrs, posterFilm, repoPhoto, unmark } from "../lib/html";
@@ -59,6 +62,7 @@ const hdrClass = hdrSet ? `hdr-${hdr}` : undefined;
     {local ? (
       <Image
         src={local}
+        data-photo
         widths={[Math.round(local.width / 2), local.width]}
         sizes={sizes}
         alt={unmark(alt)}
@@ -78,6 +82,7 @@ const hdrClass = hdrSet ? `hdr-${hdr}` : undefined;
 ) : local ? (
   <Image
     src={local}
+    data-photo
     class={cls || undefined}
     widths={[Math.round(local.width / 2), local.width]}
     sizes={sizes}

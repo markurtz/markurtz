@@ -31,6 +31,11 @@ const chrome = (up: string): string =>
   `<a href="${up}studio/">Studio</a></header><main><a href="${up}blog/">Blog</a></main>` +
   `<footer data-astro-transition-persist="site-foot"><a href="${up}colophon/">Colophon</a></footer>`;
 
+/** A page's kept footer with its license line's words and anything after them. */
+const foot = (up: string, words: string, extra: string): string =>
+  `<footer data-astro-transition-persist="site-foot"><a href="${up}about/">About</a>` +
+  `<p><a href="${up}colophon/#licenses" data-licenses>${words}</a>${extra}</p></footer>`;
+
 /** A fresh copy of the module, so each test wires its own listeners on a clean document. */
 const load = async (): Promise<typeof import("../../../src/scripts/tabs")> => {
   vi.resetModules();
@@ -158,6 +163,22 @@ describe("the tab band's switch", { tags: ["sanity"] }, () => {
     markHeader(next);
     const hrefs = [...document.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(["../../", "../../studio/", "../blog/", "../../colophon/"]);
+  });
+
+  test("the footer's license line becomes the incoming page's, links and all", async () => {
+    const { markHeader } = await load();
+    document.body.innerHTML = foot("../", "Code · Photos · Writing", "");
+    const next = document.implementation.createHTMLDocument("next");
+    const terms = ' · <a href="../../studio/clients/terms/">Gallery</a>';
+    next.body.innerHTML = foot("../../", "Code · Writing", terms);
+    markHeader(next);
+    expect(document.querySelector("footer p")?.textContent).toBe("Code · Writing · Gallery");
+    const hrefs = [...document.querySelectorAll("footer a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual([
+      "../../about/",
+      "../../colophon/#licenses",
+      "../../studio/clients/terms/",
+    ]);
   });
 
   test("search results left in the kept header neither take nor shift the page's links", async () => {

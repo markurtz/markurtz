@@ -5,6 +5,7 @@
 // container API: as HTML, or put in the test's document so a page script can run on it.
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { pageContext } from "../../src/lib/html";
+import { withLicenses } from "../../src/lib/licenses";
 
 type Component = Parameters<AstroContainer["renderToString"]>[0];
 
@@ -57,7 +58,8 @@ export interface PageModule {
 }
 
 /**
- * A page's whole HTML, as the build writes it.
+ * A page's whole HTML, as the build writes it: with the footer's license line the middleware
+ * writes.
  *
  * @param page The page module, imported from src/pages.
  * @param params Its route's params.
@@ -68,7 +70,11 @@ export const renderPage = async (
   params: Record<string, string | undefined> = {},
   props: object = {},
 ): Promise<string> =>
-  (await containerOf()).renderToString(page.default, {
-    params: params as Record<string, string>,
-    props: props as Record<string, unknown>,
-  });
+  withLicenses(
+    await (
+      await containerOf()
+    ).renderToString(page.default, {
+      params: params as Record<string, string>,
+      props: props as Record<string, unknown>,
+    }),
+  );

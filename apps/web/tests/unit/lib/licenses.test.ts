@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The footer's license line, page by page: code and writing always, photos, films and YouTube
+// thumbnails only on a page that shows them, and never from the head or the footer itself.
+import { describe, expect, test } from "vitest";
+import { heldIn, licenseLine, withLicenses } from "../../../src/lib/licenses";
+import { MEDIA_BASE } from "../../../src/lib/config";
+
+const page = (head: string, body: string, line = "Code Apache-2.0"): string =>
+  `<html><head>${head}</head><body><main>${body}</main>` +
+  `<footer class="site-foot"><p><a href="../colophon/#licenses" data-licenses>${line}</a></p></footer></body></html>`;
+
+const photo = `<img src="${MEDIA_BASE}studio/a/1/2400-3fa9c2e1.webp" srcset="${MEDIA_BASE}studio/a/1/480-3fa9c2e1.webp 480w">`;
+const hdr = `<a data-full-hdr="${MEDIA_BASE}studio/a/1/2400-3fa9c2e1-hdr.jpg">`;
+const film = `<video poster="${MEDIA_BASE}studio/a/film/poster-0badc0de.jpg"><source src="${MEDIA_BASE}studio/a/film/video-1080p-0badc0de.mp4"></video>`;
+const thumb = `<img src="https://i.ytimg.com/vi/abc/hqdefault.jpg">`;
+const local = `<img src="/_astro/bench.Bx1.webp" data-photo alt="">`;
+
+describe("heldIn", { tags: ["sanity"] }, () => {
+  test("finds photos by their media-host address, HDR copies included, or by the site's own mark", () => {
+    expect([...heldIn(page("", photo))]).toEqual(["photos"]);
+    expect([...heldIn(page("", hdr))]).toEqual(["photos"]);
+    expect([...heldIn(page("", local))]).toEqual(["photos"]);
+  });
+
+  test("finds films by their MP4s or posters, and YouTube thumbnails by their host", () => {
+    expect([...heldIn(page("", film))]).toEqual(["films"]);
+    expect([
+      ...heldIn(page("", `<img src="${MEDIA_BASE}studio/a/film/poster-0badc0de.jpg">`)),
+    ]).toEqual(["films"]);
+    expect([...heldIn(page("", thumb))]).toEqual(["thumbs"]);
+  });
+
+  test("a page of words holds nothing: drawings, downloads and the head's preview image don't count", () => {
+    const og = `<meta property="og:image" content="${MEDIA_BASE}studio/a/1/2400-3fa9c2e1.webp">`;
+    const body =
+      `<img src="/_astro/placeholder.svg" alt=""><a href="${MEDIA_BASE}workshop/bench/bench-plans.pdf">Plans</a>` +
+      `<p>data-photos are a class of their own</p>`;
+    expect(heldIn(page(og, body)).size).toBe(0);
+  });
+
+  test("the footer below the page doesn't count", () => {
+    const html = page("", "", "Code").replace("</footer>", `${thumb}</footer>`);
+    expect(heldIn(html).size).toBe(0);
+  });
+
+  test("reads another media host when given one", () => {
+    const other = photo.replaceAll(MEDIA_BASE, "https://media.example.com/");
+    expect(heldIn(page("", other), "https://media.example.com/")).toEqual(new Set(["photos"]));
+    expect(heldIn(page("", other)).size).toBe(0);
+  });
+});
+
+describe("licenseLine", { tags: ["sanity"] }, () => {
+  test("names code and writing on every page, and only what else the page holds", () => {
+    expect(licenseLine(new Set())).toBe("Code Apache-2.0 · Writing and brand © Mark Kurtz");
+    expect(licenseLine(new Set(["photos"]))).toBe(
+      "Code Apache-2.0 · Photos CC BY-NC · Writing and brand © Mark Kurtz",
+    );
+    expect(licenseLine(new Set(["films"]))).toBe(
+      "Code Apache-2.0 · Films CC BY-NC · Writing and brand © Mark Kurtz",
+    );
+    expect(licenseLine(new Set(["films", "photos", "thumbs"]))).toBe(
+      "Code Apache-2.0 · Photos and films CC BY-NC · Video thumbnails © their owners · Writing and brand © Mark Kurtz",
+    );
+  });
+});
+
+describe("withLicenses", { tags: ["sanity"] }, () => {
+  test("writes the footer's line for what the page holds, and leaves the rest alone", () => {
+    const html = page("", photo + thumb);
+    const out = withLicenses(html);
+    expect(out).toContain(
+      ">Code Apache-2.0 · Photos CC BY-NC · Video thumbnails © their owners · Writing and brand © Mark Kurtz</a>",
+    );
+    expect(out.replace(/data-licenses>[^<]*</, "")).toBe(html.replace(/data-licenses>[^<]*</, ""));
+  });
+
+  test("a page without the footer's line is unchanged", () => {
+    const html = "<html><body><p>No footer</p></body></html>";
+    expect(withLicenses(html)).toBe(html);
+  });
+});

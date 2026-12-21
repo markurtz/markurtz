@@ -25,6 +25,9 @@ const KEPT = "[data-astro-transition-persist]";
  */
 const KEPT_LINKS = "a[href]:not(.search-hit)";
 
+/** The footer's license line, which names what its page holds. */
+const LINE = "[data-licenses]";
+
 /** The name Astro keeps a part by. */
 const keptName = (el: Element): string | null => el.getAttribute("data-astro-transition-persist");
 
@@ -34,7 +37,8 @@ export type Go = (href: string, options: { sourceElement: Element }) => Promise<
 /**
  * Makes the header and footer, which stay on the page, link and mark as the incoming page's do.
  * Their links are relative to the page, so a tab one folder deeper or shallower needs each link
- * written again, or every one would lead a folder off; the current marks follow too.
+ * written again, or every one would lead a folder off; the current marks follow too, and the
+ * footer's license line becomes the incoming page's.
  *
  * @param next The incoming page.
  */
@@ -42,6 +46,10 @@ export const markHeader = (next: Document): void => {
   const twins = $$(KEPT, next);
   for (const kept of $$(KEPT)) {
     const twin = twins.find((el) => keptName(el) === keptName(kept));
+    const line = $(LINE, kept)?.parentElement;
+    const freshLine = twin && $(LINE, twin)?.parentElement;
+    if (line && freshLine)
+      line.replaceChildren(...[...freshLine.childNodes].map((n) => n.cloneNode(true)));
     const fresh = twin ? $$(KEPT_LINKS, twin) : [];
     $$<HTMLAnchorElement>(KEPT_LINKS, kept).forEach((a, i) => {
       const other = fresh[i];
