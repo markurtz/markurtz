@@ -7,7 +7,9 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { componentOf, SAMPLES } from "../../helpers/components";
 import { renderComponent } from "../../helpers/render";
+import { buildRecord } from "../../helpers/builders";
 import {
+  SAMPLE_FILES,
   SAMPLE_LAYOUT,
   SAMPLE_PATH,
   SAMPLE_RECORD,
@@ -18,7 +20,7 @@ import type { ToolbarState } from "../../../src/scripts/toolbar";
 
 const PLACES = { "Ushuaia, Argentina": [1, 2], "Port Lockroy, Antarctica": [3, 4, 5] };
 
-const mountPanel = async (map = true): Promise<HTMLElement> => {
+const mountPanel = async (map = true, record = SAMPLE_RECORD): Promise<HTMLElement> => {
   withSampleMedia();
   const toolbar = await renderComponent(await componentOf("PageToolbar.astro"), {
     ...SAMPLES["PageToolbar.astro"]?.props,
@@ -35,7 +37,7 @@ const mountPanel = async (map = true): Promise<HTMLElement> => {
   });
   const timeline = await renderComponent(await componentOf("PageTimeline.astro"), {
     path: SAMPLE_PATH,
-    record: SAMPLE_RECORD,
+    record,
     layout: SAMPLE_LAYOUT,
     caption: "Sample trip",
     toolbar: { places: PLACES },
@@ -151,5 +153,11 @@ describe("page timeline", { tags: ["sanity"] }, () => {
     initPageTimelines();
     expect(q("[data-toolbar]").hidden).toBe(false);
     expect(q("[data-tb-sort-box]").hidden).toBe(false);
+  });
+
+  test("one photo is counted as one", async () => {
+    await mountPanel(false, buildRecord({ files: SAMPLE_FILES.slice(0, 1) }));
+    initPageTimelines();
+    expect(q("[data-tb-count]").textContent).toBe("1 photo");
   });
 });

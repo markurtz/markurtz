@@ -38,6 +38,25 @@ export const slidesOf = (
   first: string | undefined,
 ): string[] => (first ? coverKeys(path, covers).filter((k) => k !== first) : []);
 
+/**
+ * Whether a page's media record has photos or films beyond the pictures its top shows: a recipe
+ * then gets its Photos tab.
+ *
+ * @param first The picture the top shows first.
+ */
+export const hasMore = (
+  path: string,
+  covers: readonly ItemRef[] | undefined,
+  first: string | undefined,
+): boolean => {
+  const record = content.records.get(path);
+  if (!record) return false;
+  const top = new Set([...coverKeys(path, covers), ...(first ? [first] : [])]);
+  return shownFiles(record).some(
+    (f) => (f.kind === "image" || f.kind === "video") && !top.has(fileKey(path, f.n)),
+  );
+};
+
 /** The layouts DetailTop draws: a film top is the page's own to draw. */
 export type TopMode = Exclude<Layout, "film">;
 

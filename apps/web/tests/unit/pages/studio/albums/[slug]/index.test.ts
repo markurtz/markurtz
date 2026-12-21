@@ -124,9 +124,8 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     );
     const none = await renderRoute(FILE, { slug: "jetblue-25-for-25" });
     expect(none.doc.querySelector('.dv-chips a[href*="studio/places/"]')).toBeNull();
-    expect(
-      [...none.doc.querySelectorAll(".dv-tabbar a")].map((a) => a.getAttribute("href")),
-    ).toEqual(["#timeline"]);
+    // Its timeline is its only part: no tab bar.
+    expect(none.doc.querySelector(".dv-tabbar")).toBeNull();
     expect(none.doc.querySelector("#map")).toBeNull();
   });
 
