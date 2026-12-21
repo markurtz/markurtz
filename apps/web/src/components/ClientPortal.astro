@@ -25,6 +25,8 @@ const { ctx } = Astro.locals;
 const copy = pageCopy("clients");
 const s = copy.strings ?? {};
 const str = (key: string): string => s[key] ?? key;
+/** The footer note, either side of its link to the terms. */
+const [noteBefore = "", noteAfter = ""] = str(share ? "noteShare" : "noteClient").split("{terms}");
 /** Each facet of the Filter menu, with its label's key (facetWho, ...). */
 const FACET_LABELS = FACETS.map(
   (f) => [f, `facet${f.charAt(0).toUpperCase()}${f.slice(1)}`] as const,
@@ -179,7 +181,11 @@ const FACET_LABELS = FACETS.map(
         </p>
       </div>
     </div>
-    <p class="frame note-line">{share ? str("noteShare") : str("noteClient")}</p>
+    <p class="frame note-line">
+      {noteBefore}
+      <a href={ctx.href("studio/clients/terms/")}>{str("terms")}</a>
+      {noteAfter}
+    </p>
   </article>
 
   {!share && (

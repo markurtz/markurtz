@@ -57,7 +57,7 @@ import {
 import { profileName } from "../../../src/sync/make/color.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
 import { noFacts } from "../../../src/meta/facts.ts";
-import { cleanFilm, type Source } from "../../../src/sync/make/clean.ts";
+import { CLIENT_USAGE, cleanFilm, type Source } from "../../../src/sync/make/clean.ts";
 import { siteCopy } from "../../helpers/site.ts";
 import { previewed, refused, syncNow } from "../../helpers/sync.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -540,6 +540,18 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
           "XMP-photoshop:Country": "United States",
           "XMP-dc:Title": "Vows",
           "XMP-dc:Subject": "Ana",
+        });
+        expect(
+          tagsOf(
+            f,
+            "-XMP-xmpRights:UsageTerms",
+            "-XMP-xmpRights:WebStatement",
+            "-XMP-xmpRights:Marked",
+          ),
+        ).toMatchObject({
+          "XMP-xmpRights:UsageTerms": CLIENT_USAGE,
+          "XMP-xmpRights:WebStatement": "https://markurtz.com/studio/clients/terms/",
+          "XMP-xmpRights:Marked": true,
         });
       }
       // The original and the print file keep their pixels and profile.

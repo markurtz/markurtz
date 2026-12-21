@@ -25,6 +25,7 @@ import { extname } from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
 import { publicPaths } from "@markurtz/media-contract/tags";
+import { ORIGINS } from "../../shared/client.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import type { Upload } from "../record.ts";
 import { hasGainMap, publishedArgs, sizeOf, writeCopies } from "./image.ts";
@@ -60,12 +61,21 @@ const isJpeg = (file: string): boolean => /^\.jpe?g$/i.test(extname(file));
 /** The upload a gallery file is made from: its file, its facts and its camera. */
 export type Source = Pick<Upload, "file" | "kind" | "facts" | "info">;
 
+/** Where a client's photos' terms are set out: always the live site, as the files outlive a run. */
+export const CLIENT_TERMS = `${ORIGINS.production}/studio/clients/terms/`;
+
+/** A client's photos' license, in a line, as each file carries it. */
+export const CLIENT_USAGE =
+  "Personal use only: keep, print and share with credit. No commercial use. Terms: markurtz.com/studio/clients/terms";
+
 /**
  * The exiftool arguments that write a gallery file's facts: a picture's as its site copies have
- * them, a film's in XMP. Only public tags go, as the gallery shows them.
+ * them, a film's in XMP, with the personal-use terms. Only public tags go, as the gallery shows them.
  */
 export const factArgs = (u: Source): string[] => {
   const more = {
+    license: CLIENT_TERMS,
+    usage: CLIENT_USAGE,
     tags: {
       who: publicPaths(u.facts.who),
       what: publicPaths(u.facts.what),
@@ -226,6 +236,8 @@ export const SHOWN = new Set([
   "XMP-photoshop:Credit",
   "XMP-dc:Rights",
   "XMP-xmpRights:WebStatement",
+  "XMP-xmpRights:UsageTerms",
+  "XMP-xmpRights:Marked",
   "XMP-xmp:CreatorTool",
   "XMP-lr:HierarchicalSubject",
   "XMP-dc:Subject",

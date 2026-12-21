@@ -54,8 +54,9 @@ strings:
   and: and
   noMatch: No photos match.
   clearFilters: Clear the filters
-  noteClient: These photos are yours to keep and share for personal use. Photos by Mark Kurtz.
-  noteShare: Shared with you for personal use. Photos by Mark Kurtz.
+  noteClient: These photos are yours to keep and share for personal use ({terms}). Photos by Mark Kurtz.
+  noteShare: Shared with you for personal use ({terms}). Photos by Mark Kurtz.
+  terms: terms
   alt: Photo {n} of {title}
   altFilm: Film {n} of {title}
   pick: Select photo {n}

@@ -206,6 +206,8 @@ export interface Published {
   readonly tags?: Tags | undefined;
   /** The software it was edited in, as the site names it. */
   readonly software?: string | undefined;
+  /** Its license's short terms, in words; written with the file marked as copyrighted. */
+  readonly usage?: string | undefined;
 }
 
 /** Each tag group's top keyword, as Lightroom's tree has it. */
@@ -249,6 +251,8 @@ export const sharedArgs = (facts: Facts, more: Published = {}): string[] => {
   put("XMP-photoshop:Credit", facts.credit);
   put("XMP-dc:Rights", facts.copyright);
   put("XMP-xmpRights:WebStatement", more.license);
+  put("XMP-xmpRights:UsageTerms", more.usage);
+  if (more.usage !== undefined) put("XMP-xmpRights:Marked", "True");
   put("XMP-xmp:CreatorTool", more.software);
   return [...args, ...tagArgs(more.tags)];
 };

@@ -158,6 +158,8 @@ export const routes: readonly PageMeta[] = [
   fromCopy("link-expired/", pageCopy("link-expired"), { noindex: true, description: undefined }),
   // The client portal: a client's own galleries, and the page every share link opens. Private.
   fromCopy("studio/clients/", pageCopy("clients"), { noindex: true }),
+  // The terms a client's photos carry: linked from each gallery and written into its files.
+  fromCopy("studio/clients/terms/", pageCopy("client-terms"), { noindex: true }),
   fromCopy("s/", pageCopy("clients"), {
     noindex: true,
     title: pageCopy("clients").strings?.["upShare"] ?? "",
