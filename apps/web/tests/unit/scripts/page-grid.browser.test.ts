@@ -91,6 +91,13 @@ describe("page grid", { tags: ["sanity"] }, () => {
     box.style.width = "358px";
     await new Promise((done) => setTimeout(done, 100));
     check(ul);
+    // Grown taller, not wider: nothing to do.
+    ul.insertAdjacentHTML("beforeend", photo("pg-3 pg-l"));
+    await new Promise((done) => setTimeout(done, 100));
+    check(ul);
+    // A grid hidden away has no width to size by.
+    box.hidden = true;
+    sizeBlocks();
     stop();
     document.body.innerHTML = "";
     initPageGrids()();

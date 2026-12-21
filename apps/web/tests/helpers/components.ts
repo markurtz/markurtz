@@ -213,6 +213,21 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       count: "3 photos",
     },
   },
+  "AboutPanel.astro": {
+    props: {
+      id: "about",
+      about: {
+        caption: "Kayaks among the ice",
+        tags: [
+          { group: "who", names: ["Ali"] },
+          { group: "what", names: ["Penguin"] },
+        ],
+        place: { name: "Port Lockroy", country: "Antarctica", pin: [-64.8, -63.5] },
+        taken: ["Canon EOS R8", "f/8"],
+        section: "Kayaking",
+      },
+    },
+  },
   "PageToolbar.astro": {
     props: {
       id: "page-q",

@@ -208,6 +208,12 @@ export const ui = {
     "lab.tabs": "Parts of this project",
     "lab.facts": "About this project",
     "item.factsLabel": "About this photo",
+    "about.open": "About",
+    "about.title": "About this photo",
+    "about.titleFilm": "About this film",
+    "about.close": "Close",
+    "about.taken": "Taken with",
+    "about.section": "Part of",
     "recipe.factsLabel": "About this recipe",
     "post.factsLabel": "About this post",
     "lab.finished": "Done",
@@ -437,6 +443,7 @@ export const CLIENT_KEYS = [
   "viewer.film",
   "viewer.photo",
   "viewer.filmOf",
+  "about.open",
 ] as const satisfies readonly UiKey[];
 
 /** One of the strings the browser scripts write. */

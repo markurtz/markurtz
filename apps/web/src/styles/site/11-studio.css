@@ -547,6 +547,14 @@
   top: 14px;
   right: 14px;
 }
+/* The current photo's About, top left, away from its own buttons */
+.pv-i {
+  top: 14px;
+  left: 14px;
+}
+.pv-i[hidden] {
+  display: none;
+}
 .pv-l {
   left: 14px;
   top: 50%;
