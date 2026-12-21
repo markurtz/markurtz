@@ -8,6 +8,7 @@ import type { Gallery } from "@markurtz/media-contract/gallery";
 import { galleryPageSchema } from "@markurtz/page-format/schema";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { resetOutlines } from "../../../../src/scripts/clients/map";
+import { loadSaved } from "../../../../src/scripts/clients/store";
 import { fakeWorker, flush, GALLERY, openPortal, q, visible } from "../../../helpers/portal";
 
 /** The gallery with a page document, as the Worker sends it: checked, its defaults filled in. */
@@ -174,6 +175,8 @@ describe("a gallery's top", { tags: ["sanity"] }, () => {
       expect.stringMatching(/photo\/p3\/web/),
       expect.stringMatching(/photo\/p1\/web/),
     ]);
+    // The first cover is the picture the saved galleries show.
+    expect(loadSaved()[0]?.cover).toBe("p3");
     expect(covers.map((i) => i.classList.contains("is-on"))).toEqual([true, false]);
     timers.at(-1)?.();
     expect(covers.map((i) => i.classList.contains("is-on"))).toEqual([false, true]);

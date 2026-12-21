@@ -20,7 +20,7 @@
 import { $, $$, closest } from "../dom";
 import { initToolbar, type Toolbar } from "../toolbar";
 import { anyOn, shown, type Filters } from "./filter";
-import { makeGrid, type Grid } from "./grid";
+import { makeGrid, pageOf, type Grid } from "./grid";
 import { copyLink, countLinks, deleteLink, showLinks } from "./links";
 import { findPortal, focusLost, type Portal } from "./page";
 import { isToken, openSession, type Session } from "./session";
@@ -42,7 +42,8 @@ const remember = (token: string, s: Session): boolean => {
     ...(g.place ? { place: g.place } : {}),
     date: g.date,
     count: g.photos.length,
-    cover: g.cover,
+    // The first of the top's covers is the gallery's picture wherever it is listed.
+    cover: String(pageOf(g).top?.covers?.[0] ?? g.cover),
     ...(g.deliveries.length > 1 ? { last: g.deliveries.at(-1)?.date as string } : {}),
   });
 };
