@@ -1,0 +1,165 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A page's timeline, laid out by compose() from its page document and media record: one rail row
+// per day and one per section (labelled by the days it spans, its title and words at its top),
+// each a grid of three columns holding its photos and films beside its text, notes and places,
+// each as wide as its width says. A line on top jumps to each row. The whole timeline is one
+// viewer set (a film the page's top plays first, if any). A written page (a post) has no rail:
+// its blocks and sections follow in order. On a phone everything is full width.
+import { compose, type Cell, type Row } from "@markurtz/page-format/compose";
+import type { MediaRecord } from "@markurtz/media-contract/records";
+import type { PageLayout } from "@markurtz/page-format/schema";
+import Held from "./Held.astro";
+import JumpBar from "./JumpBar.astro";
+import PageBlock from "./PageBlock.astro";
+import PageTile from "./PageTile.astro";
+import { fill } from "../lib/cards";
+import { content } from "../lib/content";
+import { filmAttrs } from "../lib/gallery";
+import { unmark } from "../lib/html";
+import { MIN_JUMPS } from "../lib/timeline";
+import { md } from "../lib/md";
+import { pageItems, type PageItem } from "../lib/page-items";
+import { railLabel, railSub, type RailWords } from "../lib/page-rows";
+import { useTranslations } from "../i18n/utils";
+import type { ItemLink } from "../lib/studio";
+
+interface Props {
+  /** The page's path, such as `studio/albums/antarctica`: its media record's. */
+  path: string;
+  layout: PageLayout;
+  /** Its media record: the live one at `path` when left out. */
+  record?: MediaRecord | undefined;
+  /** What the viewer calls the set, such as the album's title. */
+  caption: string;
+  /** File numbers the timeline leaves out, such as a film the page's top plays. */
+  leave?: readonly number[];
+  /** A film the page's top plays, which leads the viewer set, and its own page, if it has one. */
+  film?: { readonly key: string } | null;
+  filmLink?: string | undefined;
+  /** A photo's or film's own pages, by file number, where it has them. */
+  links?: ((n: number) => (ItemLink & { readonly label: string }) | undefined) | undefined;
+  /** A photo's or film's words for screen readers, by file number; its record's alt otherwise. */
+  alt?: ((n: number) => string) | undefined;
+}
+
+const { path, layout, caption, leave = [], film = null, filmLink, links, alt } = Astro.props;
+const record = Astro.props.record ?? content.records.get(path);
+const { ctx } = Astro.locals;
+const t = useTranslations();
+const words: RailWords = {
+  day: t("studio.day"),
+  days: t("page.days"),
+  undated: t("page.undated"),
+  photo: t("studio.dayPhoto"),
+  photos: t("studio.dayPhotos"),
+  film: t("page.dayFilm"),
+  films: t("page.dayFilms"),
+};
+const items = pageItems(path, record, leave);
+const altOf = (item: PageItem): string =>
+  alt?.(item.id) ?? record?.files.find((f) => f.n === item.id)?.alt ?? unmark(caption);
+const { rows } = compose(layout, items);
+const written = layout.flow === "written";
+// Each block's and section's words as HTML, made once.
+const html = new Map<string, string>();
+for (const b of layout.blocks)
+  if (b.type === "text" || b.type === "note") html.set(`b:${b.id}`, await md(b.text));
+for (const s of layout.sections) if (s.text) html.set(`s:${s.id}`, await md(s.text));
+const marks = written
+  ? []
+  : rows.map((r, i) => ({
+      id: r.id,
+      label: railLabel(r, words),
+      at: rows.length > 1 ? i / (rows.length - 1) : 0,
+      n: r.cells.length,
+    }));
+const f = film ? ctx.film(film.key) : null;
+const filmData = filmAttrs(f, filmLink);
+const cellKey = (c: Cell): string => (c.kind === "item" ? `i:${c.item.id}` : `b:${c.block.id}`);
+const headOf = (r: Row): { title?: string; text?: string } =>
+  r.kind === "section"
+    ? {
+        ...(r.section.title && { title: r.section.title }),
+        ...(html.has(`s:${r.id}`) && { text: html.get(`s:${r.id}`) as string }),
+      }
+    : {};
+---
+
+<div
+  class:list={["ptl", { "ptl--written": written }]}
+  data-gallery
+  data-timeline
+  data-caption={unmark(caption)}
+  {...filmData}
+>
+  {marks.length >= MIN_JUMPS && (
+    <div class="tl-row tl-row--solo">
+      <JumpBar marks={marks} label={fill("gallery.jump", { caption })} />
+    </div>
+  )}
+  {rows.map((r) => {
+    const head = headOf(r);
+    const sub = written ? undefined : railSub(r, words);
+    return (
+      <section
+        class:list={["rail ptl-m", { "ptl-sec": r.kind === "section" }]}
+        id={r.id}
+        data-moment
+        aria-label={unmark(written ? (head.title ?? caption) : railLabel(r, words))}
+      >
+        {!written && (
+          <h2 class="rail-y ptl-y">
+            <Held text={railLabel(r, words)} />
+            {sub && <small>{sub}</small>}
+          </h2>
+        )}
+        <div class="pg-box">
+          {(head.title || head.text) && (
+            <div class="pg-head">
+              {head.title &&
+                (written ? (
+                  <h2 class="pg-title">
+                    <Held text={head.title} />
+                  </h2>
+                ) : (
+                  <h3 class="pg-title">
+                    <Held text={head.title} />
+                  </h3>
+                ))}
+              {head.text && <div class="prose pg-words" set:html={head.text} />}
+            </div>
+          )}
+          {r.cells.length > 0 && (
+            <ul class="gallery pgrid" role="list">
+              {r.cells.map((c) =>
+                c.kind === "item" ? (
+                  <PageTile
+                    item={c.item as PageItem}
+                    width={c.width}
+                    caption={caption}
+                    alt={altOf(c.item as PageItem)}
+                    link={links?.((c.item as PageItem).id)}
+                    cell={cellKey(c)}
+                  />
+                ) : (
+                  <PageBlock
+                    block={c.block}
+                    width={c.width}
+                    html={html.get(cellKey(c))}
+                    items={items}
+                    near={r.cells.flatMap((x) => (x.kind === "item" ? [x.item as PageItem] : []))}
+                    layout={layout}
+                    cell={cellKey(c)}
+                  />
+                ),
+              )}
+            </ul>
+          )}
+        </div>
+      </section>
+    );
+  })}
+</div>

@@ -9,6 +9,8 @@
  */
 
 import { getCollection } from "astro:content";
+import { pathOfFolder } from "@markurtz/media-contract/records";
+import type { PageLayout } from "@markurtz/page-format/schema";
 import { CONTENT_DIR } from "./files";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";
@@ -81,6 +83,37 @@ export const content = assemble({
   ],
 } as Collections);
 
+/** Each page document's layout, by its page path (`studio/albums/antarctica`). */
+const LAYOUTS = new Map<string, PageLayout>(
+  (
+    [
+      [PAGE_DIRS.albums, albumDocs],
+      [PAGE_DIRS.projects, projectDocs],
+      [PAGE_DIRS.posts, hostedDocs],
+    ] as const
+  ).flatMap(([dir, docs]) =>
+    (docs as readonly Entry<PageLayout>[]).map(({ id, data }): [string, PageLayout] => [
+      pathOfFolder(`${dir}/${id}`),
+      {
+        top: data.top,
+        intro: data.intro,
+        flow: data.flow,
+        sections: data.sections,
+        blocks: data.blocks,
+      },
+    ]),
+  ),
+);
+
+/**
+ * A page's layout from its page document: its top, intro, flow, sections and blocks. A page with
+ * no document has an empty one.
+ *
+ * @param path Its page path, such as `studio/albums/antarctica`.
+ */
+export const pageLayout = (path: string): PageLayout =>
+  LAYOUTS.get(path) ?? { flow: "time", sections: [], blocks: [] };
+
 /** The labels filters narrow by (src/content/labels.yaml). */
 export const labels = (await document("labels")) as Labels;
 
@@ -117,7 +150,8 @@ const index = <T>(
 ): ((id: string) => T) => {
   const map = new Map(list.map((item) => [key(item), item]));
   return (id) => {
-    const found = map.get(id);
+    // A list a test adds to after the build put it together is read again.
+    const found = map.get(id) ?? list.find((item) => key(item) === id);
     if (!found) throw new Error(`No ${what} "${id}" in content`);
     return found;
   };

@@ -10,7 +10,9 @@ import { pageContext } from "../../src/lib/html";
 import { addPlannedFilm, buildWork, PLANNED_FILM } from "./builders";
 import { mount, renderComponent } from "./render";
 import { postItems, softwareItems } from "../../src/lib/items";
-import { itemLinks, photoAlt, storyDays, workPath } from "../../src/lib/studio";
+import { itemLinks, photoAlt, workPath } from "../../src/lib/studio";
+import { buildRecord } from "./builders";
+import { SAMPLE_FILES, SAMPLE_LAYOUT } from "./page-sample";
 import { WORLD } from "../../src/lib/map";
 import { PLACE_COUNTRIES } from "./places";
 
@@ -210,15 +212,53 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       count: "3 photos",
     },
   },
-  "PhotoTimeline.astro": {
+  "PageTimeline.astro": {
     props: {
+      path: "studio/albums/antarctica",
+      record: buildRecord({ files: [SAMPLE_FILES[0] as (typeof SAMPLE_FILES)[number]] }),
+      layout: {
+        ...SAMPLE_LAYOUT,
+        sections: [],
+        blocks: SAMPLE_LAYOUT.blocks.filter((b) => b.id === "arrival"),
+      },
       caption: filmed.title,
-      moments: storyDays(filmed.photos, 0),
-      film: filmed.film,
-      alt: (n: number) => photoAlt(filmed, n + 1),
-      links,
+      alt: (n: number) => photoAlt(filmed, n),
+      links: (n: number) => ({ ...links(n), label: `photo ${n}` }),
     },
     path: workPath(filmed),
+  },
+  "PageBlock.astro": {
+    props: {
+      block: {
+        id: "where",
+        type: "place",
+        places: [{ name: "Ushuaia", country: "Argentina", pin: [-54.8, -68.3] }],
+        look: "map-card",
+      },
+      width: 3,
+      layout: SAMPLE_LAYOUT,
+      items: [],
+      cell: "b:where",
+    },
+  },
+  "PageTile.astro": {
+    props: {
+      item: { id: 1, kind: "photo", key: PHOTO, w: 3, h: 2 },
+      width: 1,
+      caption: filmed.title,
+      alt: "Penguins",
+      cell: "i:1",
+    },
+  },
+  "PlaceMap.astro": {
+    props: {
+      places: [
+        { name: "Ushuaia", country: "Argentina", pin: [-54.8, -68.3] },
+        { name: "Port Lockroy", country: "Antarctica", pin: [-64.8, -63.5] },
+      ],
+      route: true,
+      label: "Ushuaia → Port Lockroy",
+    },
   },
   "PostEntry.astro": { props: { post: first(content.posts) } },
   "PostStrip.astro": { props: { section: "lab" } },

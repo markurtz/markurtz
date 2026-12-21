@@ -13,7 +13,7 @@ import DetailTop from "../../../../components/DetailTop.astro";
 import FilmTag from "../../../../components/FilmTag.astro";
 import Held from "../../../../components/Held.astro";
 import LinkBtn from "../../../../components/LinkBtn.astro";
-import PhotoTimeline from "../../../../components/PhotoTimeline.astro";
+import PageTimeline from "../../../../components/PageTimeline.astro";
 import Section from "../../../../components/Section.astro";
 import ShareButton from "../../../../components/ShareButton.astro";
 import SmallCard from "../../../../components/SmallCard.astro";
@@ -26,11 +26,12 @@ import Base from "../../../../layouts/Base.astro";
 import { albumArt } from "../../../../lib/card-art";
 import { coverKey, fill, stLine } from "../../../../lib/cards";
 import { albumChips, albumShare } from "../../../../lib/details";
-import { content, type Work } from "../../../../lib/content";
+import { content, pageLayout, type Work } from "../../../../lib/content";
+import { md } from "../../../../lib/md";
 import { pageContext } from "../../../../lib/html";
 import { fit } from "../../../../lib/map";
 import { placeHref, placesOf, type Country } from "../../../../lib/places";
-import { comingSoon, itemLinks, photoAlt, storyDays, workPath } from "../../../../lib/studio";
+import { comingSoon, itemLinks, photoAlt, workPath } from "../../../../lib/studio";
 
 export const getStaticPaths = (() =>
   content.studio.map((s) => ({ params: { slug: s.slug }, props: { s } }))) satisfies GetStaticPaths;
@@ -44,6 +45,14 @@ const links = itemLinks(ctx, s);
 const first = coverKey(s);
 const film = s.film ? ctx.film(s.film.key) : null;
 const filmLink = links("film");
+// The album's page document: its intro, sections and blocks.
+const path = `studio/albums/${s.slug}`;
+const layout = pageLayout(path);
+const intro = await md(s.story);
+/** A photo's place in the album, cover first, by its file number: its page and its words. */
+const position = (n: number): number =>
+  s.photos.indexOf(`${path}/${String(n).padStart(2, "0")}`) + 1;
+const filmNumber = s.film ? Number(s.film.key.slice(path.length + 1)) : undefined;
 // The album's map, when it has a place on it: a pin for each place, and the list of them under
 // their countries.
 const places = placesOf(s);
@@ -123,9 +132,7 @@ const more3 = content.studio
         <p class="lede">
           <Held text={s.moment} />
         </p>
-        <p class="story">
-          <Held text={s.story} />
-        </p>
+        {intro && <div class="story" set:html={intro} />}
       </div>
     </div>
     <DetailTabs tabs={tabs} label={t("studio.tabs")} />
@@ -136,13 +143,19 @@ const more3 = content.studio
             <VideoButton id={s.yt} title={s.title} sizes="(min-width: 1000px) 1100px, 100vw" />
           </div>
         ) : comingSoon(s) ? null : (
-          <PhotoTimeline
+          <PageTimeline
+            path={path}
+            layout={layout}
             caption={s.title}
-            moments={storyDays(s.photos, 0)}
+            leave={filmNumber === undefined ? [] : [filmNumber]}
             film={s.film ?? null}
-            alt={(n) => photoAlt(s, n + 1)}
-            links={links}
-            grid
+            filmLink={filmLink.page}
+            alt={(n) => photoAlt(s, position(n))}
+            links={(n) =>
+              position(n) > 0
+                ? { ...links(position(n)), label: fill("studio.photoN", { n: position(n) }) }
+                : undefined
+            }
           />
         )}
       </section>
