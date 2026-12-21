@@ -77,6 +77,11 @@ export interface View {
   readonly words?: string;
   /** How the rail groups: by day (the default), or by part of the day, in this order. */
   readonly rail?: { readonly parts: readonly string[] } | "day";
+  /**
+   * Only these, by id: what a filter of the caller's own leaves, such as a client gallery's
+   * deliveries. Counted like a filter: an item it leaves out doesn't show.
+   */
+  readonly only?: ReadonlySet<ItemRef>;
 }
 
 /** One cell of a row's grid. */
@@ -258,7 +263,9 @@ export const compose = (
   view: View = {},
 ): Composed => {
   const sort = view.sort ?? "oldest";
-  const kept = items.filter((i) => passes(i, view.filters, view.words));
+  const kept = items.filter(
+    (i) => passes(i, view.filters, view.words) && (view.only?.has(i.id) ?? true),
+  );
   const ordered =
     sort === "az"
       ? kept.toSorted(byName)
@@ -313,7 +320,9 @@ const groupOf = (
  */
 const blocksAlone = (layout: PageLayout, view: View, sort: Sort): Row[] => {
   const on =
-    (view.words ?? "").trim() !== "" || FACETS.some((f) => (view.filters?.[f] ?? []).length > 0);
+    (view.words ?? "").trim() !== "" ||
+    FACETS.some((f) => (view.filters?.[f] ?? []).length > 0) ||
+    view.only !== undefined;
   if (on) return [];
   const timed = layout.blocks
     .flatMap((block) =>

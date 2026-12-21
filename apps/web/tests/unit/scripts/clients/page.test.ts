@@ -5,7 +5,6 @@
 // open photo viewer.
 import { describe, expect, test } from "vitest";
 import { clock, findPortal } from "../../../../src/scripts/clients/page";
-import { noFilters } from "../../../../src/scripts/clients/filter";
 import { fakeWorker, openPortal, q, toast } from "../../../helpers/portal";
 
 describe("clock", { tags: ["sanity"] }, () => {
@@ -18,12 +17,12 @@ describe("clock", { tags: ["sanity"] }, () => {
 
 describe("findPortal", { tags: ["sanity"] }, () => {
   test("is nothing on a page that isn't the portal", () => {
-    expect(findPortal(noFilters())).toBeUndefined();
+    expect(findPortal()).toBeUndefined();
   });
 
   test("a word with no entry shows its key, and a blank with no value is left out", async () => {
     await openPortal(fakeWorker());
-    const p = findPortal(noFilters());
+    const p = findPortal();
     expect(p?.t("nope")).toBe("nope");
     expect(p?.t("photos")).toBe(" photos");
   });
@@ -43,7 +42,7 @@ describe("the toast", { tags: ["sanity"] }, () => {
     viewer.className = "pv";
     viewer.open = true;
     document.body.append(viewer);
-    findPortal(noFilters())?.toast("Link copied.");
+    findPortal()?.toast("Link copied.");
     expect(viewer.querySelector("[data-toast]")?.textContent).toBe("Link copied.");
   });
 });

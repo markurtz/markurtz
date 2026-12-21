@@ -4,14 +4,15 @@
 /**
  * Filtering a gallery: any number of tags can be on. Tags in the same facet widen the result, and
  * different facets narrow it; the search must match too. Who, What and Scene tags are Lightroom
- * keyword paths, and every level is a tag of its own: `Smith family` holds each Smith.
+ * keyword paths, and every level is a tag of its own: `Smith family` holds each Smith. The
+ * toolbar (scripts/toolbar.ts) keeps what is on; this fills its menu and matches photos to it.
  *
  * @module
  */
 
 import type { Gallery, Photo } from "@markurtz/media-contract/gallery";
 import { TAG_GROUPS, allLevels, tagLeaf } from "@markurtz/media-contract/tags";
-import { $, $$ } from "../dom";
+import type { Toolbar } from "../toolbar";
 import { shortDay } from "../../lib/dates";
 import type { Portal } from "./page";
 
@@ -68,8 +69,8 @@ export const labelPhotos = (g: Gallery, deliveryLabel: (date: string) => string)
 
 /**
  * Each facet's values and how many photos have each, in the order they first appear (deliveries in
- * the gallery's order, a keyword's levels from the top). A facet with fewer than two values is left out: there is
- * nothing to choose.
+ * the gallery's order, a keyword's levels from the top). A facet with fewer than two values is left
+ * out: there is nothing to choose. A gallery with a map keeps even one town, which its map can choose.
  */
 export const facetValues = (g: Gallery): Map<Facet, Map<string, number>> => {
   const out = new Map<Facet, Map<string, number>>();
@@ -79,18 +80,21 @@ export const facetValues = (g: Gallery): Map<Facet, Map<string, number>> => {
     for (const p of g.photos)
       for (const t of tagsOf(p, facet)) counts.set(t, (counts.get(t) ?? 0) + 1);
     for (const [k, n] of counts) if (n === 0) counts.delete(k);
-    if (counts.size >= 2) out.set(facet, counts);
+    // A town the map can choose is in the menu too, so its tag shows and can be taken off.
+    if (counts.size >= (facet === "where" && g.places ? 1 : 2)) out.set(facet, counts);
   }
   return out;
 };
 
 /** The photos the filters and the search leave showing. */
 export const shown = ({ state }: Portal): Photo[] =>
-  (state.session?.gallery.photos ?? []).filter((p) => matches(p, state.filters, state.words));
+  (state.session?.gallery.photos ?? []).filter((p) =>
+    matches(p, state.view.filters, state.view.words),
+  );
 
 /** Whether any filter or search is on. */
 export const anyOn = ({ state }: Portal): boolean =>
-  state.words !== "" || FACETS.some((f) => state.filters[f].size > 0);
+  state.view.words !== "" || FACETS.some((f) => state.view.filters[f].size > 0);
 
 /** A tag's name as the page shows it. */
 const labelOf = (p: Portal, g: Gallery, facet: Facet, value: string): string => {
@@ -99,37 +103,25 @@ const labelOf = (p: Portal, g: Gallery, facet: Facet, value: string): string => 
   return tagLeaf(value);
 };
 
-/** A tag's button. */
-const chip = (pressed: boolean, ...inside: (string | Node)[]): HTMLButtonElement => {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "chip";
-  b.setAttribute("aria-pressed", String(pressed));
-  b.append(...inside);
-  return b;
-};
-
-/** Lays out the Filter menu for a gallery: one row of tags per facet with something to choose. */
-export const drawMenu = (p: Portal, g: Gallery): void => {
+/**
+ * Fills the toolbar's Filter menu for a gallery, one row of tags per facet with something to
+ * choose, and the search box's suggestions.
+ */
+export const drawMenu = (p: Portal, g: Gallery, bar: Toolbar): void => {
   labelPhotos(g, (date) => p.t("added", { date: shortDay(date) }));
   const values = facetValues(g);
-  for (const box of $$("[data-facet]", p.root)) {
-    const facet = box.dataset["facet"] as Facet;
-    const counts = values.get(facet);
-    box.hidden = !counts;
-    ($("[data-chips]", box) as HTMLElement).replaceChildren(
-      ...[...(counts ?? [])].map(([value, n]) => {
-        const count = document.createElement("i");
-        count.textContent = String(n);
-        const b = chip(false, labelOf(p, g, facet, value), " ", count);
-        b.dataset["f"] = facet;
-        b.dataset["v"] = value;
-        return b;
-      }),
-    );
-  }
-  // Filter shows only when there is something to choose.
-  p.el("[data-filter]").hidden = values.size === 0;
+  bar.setFacets(
+    Object.fromEntries(
+      FACETS.map((facet) => [
+        facet,
+        [...(values.get(facet) ?? [])].map(([value, n]) => ({
+          value,
+          label: labelOf(p, g, facet, value),
+          n,
+        })),
+      ]),
+    ),
+  );
   p.el("[data-tags]").replaceChildren(
     ...[...values].flatMap(([facet, counts]) =>
       [...counts.keys()].map((v) =>
@@ -137,47 +129,4 @@ export const drawMenu = (p: Portal, g: Gallery): void => {
       ),
     ),
   );
-};
-
-/** Brings the menu's tags, its badge and the row of active tags in step with the filters. */
-export const drawActive = (p: Portal, g: Gallery): void => {
-  const { filters } = p.state;
-  for (const b of $$(".cg-pop .chip", p.root))
-    b.setAttribute(
-      "aria-pressed",
-      String(filters[b.dataset["f"] as Facet].has(b.dataset["v"] as string)),
-    );
-  const active = FACETS.flatMap((f) => [...filters[f]].map((v): [Facet, string] => [f, v]));
-  const badge = p.el("[data-badge]");
-  badge.hidden = active.length === 0;
-  badge.textContent = String(active.length);
-  const row = p.el("[data-active]");
-  row.hidden = active.length === 0;
-  row.replaceChildren(
-    ...active.map(([f, v]) => {
-      const x = document.createElement("b");
-      x.setAttribute("aria-hidden", "true");
-      x.textContent = "×";
-      const name = labelOf(p, g, f, v);
-      const b = chip(true, name, x);
-      b.dataset["off"] = "";
-      b.dataset["f"] = f;
-      b.dataset["v"] = v;
-      b.setAttribute("aria-label", p.t("remove", { name }));
-      return b;
-    }),
-  );
-};
-
-/** Turns one tag on, or off again. */
-export const toggle = (p: Portal, facet: Facet, value: string): void => {
-  const on = p.state.filters[facet];
-  if (!on.delete(value)) on.add(value);
-};
-
-/** Turns every filter and the search off. */
-export const clearAll = (p: Portal): void => {
-  p.state.filters = noFilters();
-  p.state.words = "";
-  p.el<HTMLInputElement>("#cg-q").value = "";
 };

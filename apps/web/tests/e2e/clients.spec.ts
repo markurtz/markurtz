@@ -3,7 +3,8 @@
 
 // The client portal in every browser the site is tested in, with a stand-in for the client Worker
 // answering /clients/api/: a link opens its gallery, filters and selection work, a share is made,
-// and nothing breaks the CSP. The joined tests (tests/e2e/ at the root) open it against the real
+// the gallery's page lays out its sections and notes in every sort, a share link shows the page
+// with every way to share hidden, and nothing breaks the CSP. The joined tests (tests/e2e/ at the root) open it against the real
 // Worker.
 import type { Page, Route } from "@playwright/test";
 import sharp from "sharp";
@@ -41,7 +42,7 @@ const SESSION = {
 };
 
 /** The stand-in Worker: the session, small photos, and shares kept in memory. */
-const standIn = async (page: Page): Promise<{ shares: unknown[] }> => {
+const standIn = async (page: Page, session: unknown = SESSION): Promise<{ shares: unknown[] }> => {
   const picture = await sharp({
     create: { width: 300, height: 200, channels: 3, background: "#2c7a78" },
   })
@@ -58,7 +59,7 @@ const standIn = async (page: Page): Promise<{ shares: unknown[] }> => {
   await page.route("**/clients/api/**", async (route: Route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
-    if (path === "/clients/api/session") return route.fulfill({ json: SESSION });
+    if (path === "/clients/api/session") return route.fulfill({ json: session });
     if (path.startsWith(`${BASE}photo/`))
       return route.fulfill({ status: 200, contentType: "image/webp", body: picture });
     if (path === `${BASE}shares` && req.method() === "POST") {
@@ -94,12 +95,12 @@ test.describe("the client portal", () => {
       await expect(page.locator("li[data-photo]")).toHaveCount(12);
       await expect(page.locator("[data-jump]")).toHaveCount(3);
 
-      await page.locator("[data-filter] summary").click();
+      await page.locator("[data-tb-filter] summary").click();
       await page.locator('.cg-pop .chip[data-v="Candid"]').click();
       await expect(page.locator("li[data-photo]:visible")).toHaveCount(6);
       await expect(page.locator("[data-share-view]")).toHaveText("Share these 6");
       await page.keyboard.press("Escape");
-      await page.locator("[data-count] [data-clear]").click();
+      await page.locator("[data-tb-active] .chip").click();
       await expect(page.locator("li[data-photo]:visible")).toHaveCount(12);
 
       const first = page.locator('li[data-photo="p1"]');
@@ -112,6 +113,119 @@ test.describe("the client portal", () => {
       expect(worker.shares).toHaveLength(1);
       await expect(page.locator("[data-toast]")).toContainText("Link");
       expect(await csp()).toEqual([]);
+    },
+  );
+});
+
+/** The sample gallery with a page: a welcome note, a section of portraits and two notes. */
+const PAGED = {
+  ...SESSION,
+  gallery: {
+    ...SESSION.gallery,
+    page: {
+      flow: "time",
+      intro: "Thank you both! **Enjoy** these.",
+      top: { layout: "side", covers: ["p5", "p2"] },
+      sections: [{ id: "portraits", title: "Portraits", rule: { what: ["Portrait"] } }],
+      blocks: [
+        { id: "hello", type: "note", text: "The first look.", width: 1, at: { before: "p1" } },
+        { id: "toast", type: "text", text: "Then the toasts.", at: { end: "portraits" } },
+      ],
+    },
+  },
+};
+
+test.describe("a gallery's page", () => {
+  test(
+    "lays out its sections and notes, sorts, and thins with the filters",
+    { tag: ["@sanity"] },
+    async ({ page }) => {
+      const csp = await watchCsp(page);
+      await standIn(page, PAGED);
+      await page.goto("./studio/clients/#a-client.token");
+      await expect(page.locator("[data-intro]")).toContainText("Thank you both! Enjoy these.");
+      await expect(page.locator(".media-hero")).toHaveAttribute("data-layout", "side");
+      await expect(page.locator(".media-hero .cg-hero")).toHaveCount(2);
+      const rows = page.locator("[data-row]");
+      await expect(rows).toHaveCount(4);
+      await expect(page.locator("#row-portraits h2")).toContainText("Portraits");
+      await expect(page.locator("#row-portraits li[data-photo]")).toHaveCount(6);
+      await expect(page.locator('[data-block="hello"]')).toHaveClass(/pg-1/);
+      await expect(page.locator("#row-portraits li").last()).toHaveAttribute("data-block", "toast");
+
+      const sort = page.locator("[data-tb-sort]");
+      await sort.selectOption("newest");
+      await expect(page.locator("li[data-photo]").first()).toHaveAttribute("data-photo", "p12");
+      await sort.selectOption("az");
+      await expect(rows).toHaveCount(1);
+      await expect(page.locator("[data-block]")).toHaveCount(0);
+      await expect(page.locator("li[data-photo]").first()).toHaveAttribute("data-photo", "p1");
+      await sort.selectOption("oldest");
+
+      await page.locator("[data-tb-filter] summary").click();
+      await page.locator('.cg-pop .chip[data-v="Candid"]').click();
+      await expect(page.locator("#row-portraits")).toHaveCount(0);
+      await expect(page.locator('[data-block="hello"]')).toBeVisible();
+      expect(await csp()).toEqual([]);
+    },
+  );
+
+  test(
+    "a gallery with pinned towns has a map, and a town shows its photos on the timeline",
+    { tag: ["@sanity"] },
+    async ({ page }) => {
+      const csp = await watchCsp(page);
+      const mapped = {
+        ...PAGED,
+        gallery: {
+          ...PAGED.gallery,
+          photos: PHOTOS.map((p, i) => ({ ...p, where: i < 8 ? "Lenox" : "Stockbridge" })),
+          places: {
+            Lenox: { pin: [42.36, -73.28], country: "United States" },
+            Stockbridge: { pin: [42.28, -73.31], country: "United States" },
+          },
+        },
+      };
+      await standIn(page, mapped);
+      await page.goto("./studio/clients/#a-client.token");
+      await page.locator("#map-tab").click();
+      await expect(page.locator("#map .smap-c--on").first()).toBeAttached();
+      await expect(page.locator("#map [data-towns] button")).toHaveText([
+        "8 photos · Lenox",
+        "4 photos · Stockbridge",
+      ]);
+      await page.locator('#map [data-towns] button[data-town="Stockbridge"]').click();
+      await expect(page.locator("#timeline")).toBeVisible();
+      await expect(page.locator("li[data-photo]")).toHaveCount(4);
+      expect(await csp()).toEqual([]);
+    },
+  );
+
+  test(
+    "a share link shows the page with every way to share hidden",
+    { tag: ["@sanity"] },
+    async ({ page }) => {
+      const shared = {
+        ...PAGED,
+        link: { id: LINK, kind: "share", download: false, whole: false },
+      };
+      await standIn(page, shared);
+      // The client Worker answers every /s/ address with the /s/ page; the preview has only that.
+      await page.route("**/s/a-share.token", async (route) =>
+        route.fulfill({
+          response: await route.fetch({ url: new URL("/s/", route.request().url()).href }),
+        }),
+      );
+      await page.goto("./s/a-share.token");
+      await expect(page.locator("[data-title]")).toHaveText("Sample wedding");
+      await expect(page.locator("#row-portraits h2")).toContainText("Portraits");
+      await expect(page.locator("[data-intro]")).toBeVisible();
+      await expect(
+        page.locator("[data-share-view], [data-open-links], [data-sel-share], [data-sheet]"),
+      ).toHaveCount(0);
+      await expect(page.locator("[data-download-view]")).toBeHidden();
+      await expect(page.locator("[data-photo-share]:visible")).toHaveCount(0);
+      await expect(page.locator("[data-select]")).toBeHidden();
     },
   );
 });

@@ -76,6 +76,15 @@ export interface Print {
   readonly bytes: number;
 }
 
+/** A town's pin, as latitude and longitude: where its centre is, never where a photo was taken. */
+export type Pin = readonly [lat: number, lon: number];
+
+/** A town on a gallery's map: its pin, and its country so the map can tint it. */
+export interface Town {
+  readonly pin: Pin;
+  readonly country?: string;
+}
+
 /** A whole gallery, in capture order. */
 export interface Gallery {
   readonly id: string;
@@ -88,6 +97,13 @@ export interface Gallery {
   readonly parts: readonly Part[];
   readonly deliveries: readonly Delivery[];
   readonly photos: readonly Photo[];
+  /** Each town its photos name as `where`, with its pin, for its map. A town with no pin is left out. */
+  readonly places?: Readonly<Record<string, Town>>;
+  /**
+   * Its page document (@markurtz/page-format's galleryPageSchema): its top, intro, sections and
+   * blocks, its photos named by id. Left out, the page shows its parts of the day.
+   */
+  readonly page?: unknown;
 }
 
 /** What a photo id may look like: also a file name in the bucket. */
@@ -166,10 +182,20 @@ export const entryFiles = (g: string, photo: Photo): string[] => [
   ...downloadsOf(photo).map((d) => downloadKey(g, photo.id, d)),
 ];
 
+/** The pins of the towns some photos were taken in. */
+const placesOf = (
+  places: Readonly<Record<string, Town>>,
+  photos: readonly Photo[],
+): Record<string, Town> => {
+  const towns = new Set(photos.flatMap((p) => (p.where ? [p.where] : [])));
+  return Object.fromEntries(Object.entries(places).filter(([town]) => towns.has(town)));
+};
+
 /**
- * The gallery as a link sees it: every photo, or only a share's fixed set, with the parts and
- * deliveries left that still have photos in it. The cover moves to the first photo in view when
- * the set leaves it out.
+ * The gallery as a link sees it: every photo, or only a share's fixed set, with the parts,
+ * deliveries and town pins left that still have photos in it. The cover moves to the first photo
+ * in view when the set leaves it out. Its page document is left for @markurtz/page-format's
+ * pageForPhotos to narrow.
  */
 export const viewOf = (gallery: Gallery, set?: readonly string[]): Gallery => {
   if (set === undefined) return gallery;
@@ -183,5 +209,6 @@ export const viewOf = (gallery: Gallery, set?: readonly string[]): Gallery => {
     parts: gallery.parts.filter((p) => parts.has(p.id)),
     deliveries: gallery.deliveries.filter((d) => deliveries.has(d.id)),
     photos,
+    ...(gallery.places && { places: placesOf(gallery.places, photos) }),
   };
 };

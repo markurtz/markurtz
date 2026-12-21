@@ -4,7 +4,7 @@
 /**
  * The page's one shared store: the album open, the view, the filter, sort and size, the selection,
  * what is folded, and the changes collected for the one review. Every part of the window reads it
- * with {@link useStore} and changes it through its actions, so the five views, the selection panel
+ * with {@link useStore} and changes it through its actions, so the views, the selection panel
  * and the album column always agree. What should outlast a reload (the album, view, folds, size,
  * grouping and the side columns' widths) is kept in the browser's local storage; the collected
  * changes are kept on this computer by the server, not here.
@@ -21,10 +21,10 @@ import {
 } from "react";
 import type { AlbumId, Change } from "../api.ts";
 
-/** The five views, in the order keys 1 to 5 pick them. */
-export const VIEWS = ["gallery", "single", "table", "map", "timeline"] as const;
+/** The views, in the order keys 1 to 6 pick them; Page lays the album out as its page shows it. */
+export const VIEWS = ["gallery", "single", "table", "map", "timeline", "page"] as const;
 
-/** One of the five views. */
+/** One of the views. */
 export type ViewName = (typeof VIEWS)[number];
 
 /** How pictures are grouped in the gallery. */

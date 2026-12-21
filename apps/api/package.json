@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@markurtz/media-contract": "workspace:*",
+    "@markurtz/page-format": "workspace:*",
     "hono": "catalog:"
   },
   "devDependencies": {

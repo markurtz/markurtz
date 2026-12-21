@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Finding and selecting. The middle's toolbar is one line: the five views, the search box, Filter
+ * Finding and selecting. The middle's toolbar is one line: the six views, the search box, Filter
  * and the View menu (sort, grouping and picture size). Under it the quick filters, each with its
  * count, and how many pictures show. Under that, while anything is selected, the selection bar:
  * how many are selected (and how many of those the filter hides), Tag, Place and Time (each
@@ -159,17 +159,21 @@ export const Toolbar = () => {
           </button>
         ))}
       </nav>
-      <input
-        type="search"
-        data-search
-        placeholder="Search  /"
-        aria-label="Search names, words, tags and places"
-        aria-keyshortcuts="/"
-        value={words}
-        onChange={(e) => store.setFilter({ words: e.target.value })}
-      />
-      <FilterButton />
-      <ViewMenu />
+      {view !== "page" && (
+        <>
+          <input
+            type="search"
+            data-search
+            placeholder="Search  /"
+            aria-label="Search names, words, tags and places"
+            aria-keyshortcuts="/"
+            value={words}
+            onChange={(e) => store.setFilter({ words: e.target.value })}
+          />
+          <FilterButton />
+          <ViewMenu />
+        </>
+      )}
     </div>
   );
 };

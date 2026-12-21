@@ -48,6 +48,18 @@ const waitingLine = (entry: string) => ({
 /** What the page asked the preview for, the last time. */
 const asked = (): unknown => win.calls.findLast((c) => c.path === "/album-sync/preview")?.body;
 
+/** A Sync preview with one picture to send and the page part given. */
+const preview = (page: unknown) => () =>
+  [
+    200,
+    {
+      id: "c1",
+      title: "Sync antarctica",
+      dev: false,
+      sync: { ...SYNC, update: [], remove: [], parts: [SYNC.parts[1]], offline: [], page },
+    },
+  ] as const;
+
 describe("the Sync button", { tags: ["smoke"] }, () => {
   test("carries what the next Sync sends, with each kind under it", async () => {
     await open();
@@ -170,6 +182,104 @@ describe("the Sync button", { tags: ["smoke"] }, () => {
     expect(store.get().filter.values).toEqual({ sync: ["blocked"] });
   });
 
+  test("counts the page edits waiting, and goes for them alone", async () => {
+    win.routes["GET /albums/media"] = () => [
+      200,
+      {
+        album: ANT,
+        pictures: [
+          picture(stack("a.jpg", undefined, { standings: [{ to: ANT, status: "public" }] })),
+        ],
+        absent: [],
+        offline: [],
+        problems: [],
+        unsure: [],
+        duplicates: [],
+      },
+    ];
+    const edits = [
+      { op: "intro", title: "Intro", text: "Hi." },
+      { op: "top", title: "Top: Side", layout: "side" },
+    ];
+    win.routes["GET /page"] = () => [
+      200,
+      {
+        page: { kind: "page", stamp: "s", layout: {}, head: {}, problems: [] },
+        draft: { base: "s", edits },
+      },
+    ];
+    win.routes["POST /album-sync/preview"] = () => [
+      200,
+      {
+        id: "c1",
+        title: "Sync antarctica",
+        dev: false,
+        sync: {
+          ...SYNC,
+          send: [],
+          update: [],
+          remove: [],
+          parts: [],
+          offline: [],
+          page: { file: `src/content/${ANT}/page.yaml`, edits: ["Intro", "Top: Side"] },
+        },
+      },
+    ];
+    await open(ANT, false);
+    const button = (await screen.findByRole("button", {
+      name: "Sync 2 page edits",
+    })) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(screen.getByText("2 page edits. Shows a preview first.")).toBeTruthy();
+    fireEvent.click(button);
+    const dialog = screen.getByRole("dialog", { name: "Sync" });
+    const page = await within(dialog).findByRole("region", { name: "Page" });
+    expect(
+      within(page).getByText(`2 page edits written into src/content/${ANT}/page.yaml`),
+    ).toBeTruthy();
+    expect(
+      within(page)
+        .getAllByRole("listitem")
+        .map((l) => l.textContent),
+    ).toEqual(["Intro", "Top: Side"]);
+    expect(within(dialog).getByRole("button", { name: "Write 2 page edits" })).toBeTruthy();
+  });
+
+  test("a page part that can't be written says so loudly; one naming what leaves stops the Sync", async () => {
+    win.routes["POST /album-sync/preview"] = preview({
+      file: "page.yaml",
+      edits: ["Intro"],
+      refused: 'section "kayak": no picture or film has the scene tag "Kayaking"',
+    });
+    await open();
+    let dialog = await openSync();
+    expect(
+      within(dialog).getByText(
+        '1 page edit can\'t be written: section "kayak": no picture or film has the scene tag "Kayaking". They keep waiting, and the rest of this Sync goes without them. Fix them in the Page view.',
+      ),
+    ).toBeTruthy();
+    expect(
+      ((await within(dialog).findByRole("button", { name: "Sync 1 picture" })) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    win.routes["POST /album-sync/preview"] = preview({
+      file: "page.yaml",
+      edits: [],
+      leaving: ['block "hi" sits by file 2, which this Sync takes away'],
+    });
+    dialog = await openSync();
+    expect(
+      await within(dialog).findByText('block "hi" sits by file 2, which this Sync takes away'),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        (within(dialog).getByRole("button", { name: "Sync 1 picture" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(true),
+    );
+  });
+
   test("counts each kind, and names the two commonest reasons a picture is held back", () => {
     const next = nextSync(
       [
@@ -199,6 +309,9 @@ describe("the Sync button", { tags: ["smoke"] }, () => {
     expect(heldText(one)).toBe("");
     expect(heldText({ ...one, blocked: 1 })).toBe("1 blocked");
     expect(buttonText(nextSync([], ANT))).toBe("Up to date");
+    expect(buttonText(nextSync([], ANT), 1)).toBe("Sync 1 page edit");
+    expect(buttonText(next, 2)).toBe("Sync 3 changes");
+    expect(breakdownOf(next, 2)).toBe("1 new · 1 edited · 1 removing · 2 page edits");
   });
 });
 

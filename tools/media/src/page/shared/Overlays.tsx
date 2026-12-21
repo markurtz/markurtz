@@ -6,7 +6,7 @@ import { Dialog } from "./Dialog.tsx";
 
 /** The keyboard shortcuts, as the help shows them. */
 export const SHORTCUTS: readonly (readonly [string, string])[] = [
-  ["⌥1–5", "Gallery, single, table, map, timeline"],
+  ["⌥1–6", "Gallery, single, table, map, timeline, page"],
   ["← → ↑ ↓", "Move between pictures; Shift selects too"],
   ["Space", "Open the picture on its own, or go back"],
   ["Enter", "Open the picture on its own"],

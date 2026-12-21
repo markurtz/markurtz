@@ -24,6 +24,7 @@ import { InputError } from "../../shared/job.ts";
 import { readWaiting } from "../cloud-edit/waiting.ts";
 import type { ItemResult } from "../../sync/send.ts";
 import { readLocal } from "../albums/local.ts";
+import { keepDraft, readDrafts } from "../page/routes.ts";
 import { type AppContext, checked } from "../server.ts";
 import { deleteAlbum, newAlbum, renameAlbum, setDetails, switchAlbum } from "./albums.ts";
 import { keeperOf } from "./keep.ts";
@@ -76,7 +77,12 @@ export const syncApiOf = (ctx: AppContext) => {
       ),
       async (c) => {
         const { album, ...asked } = c.req.valid("json");
-        const input = { ...asked, waiting: readWaiting(ctx.localFile, album) };
+        const page = readDrafts(ctx.localFile)[album];
+        const input = {
+          ...asked,
+          waiting: readWaiting(ctx.localFile, album),
+          ...(page ? { page } : {}),
+        };
         const local = readLocal(ctx.localFile);
         const side = { records: allRecords(), gallery: ctx.scanner.gallery };
         const {
@@ -89,7 +95,11 @@ export const syncApiOf = (ctx: AppContext) => {
           `Sync ${album.slice(album.lastIndexOf("/") + 1)}`,
           (job) => planAlbum(ctx.scanner, local, album, side, input, job),
           async (job, planned) => {
-            const done = await runAlbum(planned, job);
+            // Written, the page's edits are in it now, so they wait no more.
+            const done = await runAlbum(planned, job, () => {
+              keepDraft(ctx.localFile, album, null);
+              awaiting.add(album);
+            });
             for (const [i, p] of (planned.plan?.items ?? []).entries())
               if (p.kind === "item" && (done.sent[i] as ItemResult).written) awaiting.add(p.path);
             if (done.removed?.written && !album.startsWith("studio/clients/")) awaiting.add(album);

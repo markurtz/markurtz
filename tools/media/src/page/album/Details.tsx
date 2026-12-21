@@ -169,9 +169,11 @@ export const Details = ({ album }: { readonly album: Album }) => {
         <dl className="details">
           <Line name="Title">{now.title}</Line>
           {view?.summary && <Line name="Summary">{now.summary || "None yet"}</Line>}
-          <Line name="Cover">
-            {coverName(pictures, album.id, now.cover) || "The first picture"}
-          </Line>
+          {hasCovers(album.id) && (
+            <Line name="Cover">
+              {coverName(pictures, album.id, now.cover) || "The first picture"}
+            </Line>
+          )}
           <Line name="Order">{ORDER_WORDS[now.order] ?? now.order}</Line>
           <Line name="Include">{includeText(includeOf(now.select || "every file"))}</Line>
         </dl>

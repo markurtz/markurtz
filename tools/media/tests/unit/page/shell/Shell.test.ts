@@ -151,8 +151,10 @@ describe("the window", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("region", { name: "Map" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
     expect(screen.getAllByRole("list", { name: "Unknown camera" }).length).toBeGreaterThan(0);
-    view(1);
     view(6);
+    expect(store.get().view).toBe("page");
+    view(1);
+    view(7);
     press("¡", { altKey: true, metaKey: true, code: "Digit2" });
     expect(store.get().view).toBe("gallery");
   });

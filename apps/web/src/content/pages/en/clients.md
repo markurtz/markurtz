@@ -49,8 +49,19 @@ strings:
   jump: Jump to
   jumpLabel: Jump to a part of the day
   span: "{from} to {to}"
+  railRest: More photos
+  tabsLabel: Ways to see the photos
+  sortLabel: Sort photos
+  sortOldest: Oldest first
+  sortNewest: Newest first
+  sortAz: A to Z
+  mapLabel: Where the photos were taken
+  mapPin: "{place}, {n} photos"
+  mapPinOne: "{place}, 1 photo"
+  playFilm: Play the film · {duration}
   railPhotos: "{n} photos"
   railPlaces: "{n} photos · {places}"
+  railPlacesOne: "1 photo · {places}"
   and: and
   noMatch: No photos match.
   clearFilters: Clear the filters

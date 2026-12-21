@@ -365,6 +365,18 @@ describe("a client gallery's parts", { tags: ["sanity"] }, () => {
     });
   });
 
+  test("only keeps what an outside filter leaves, and counts as a filter", () => {
+    const doc = layout({ sections: [{ id: "vows", rule: { scene: ["Vows"] } }] });
+    const c = compose(doc, photos, { rail, only: new Set(["a2", "b1"]) });
+    expect(shape(c)).toEqual(["part-prep: a2", "vows: b1"]);
+    expect([c.shown, c.total]).toEqual([2, photos.length]);
+    const timed = layout({
+      blocks: [{ id: "hello", type: "note", text: "Hi", at: { time: "2026-06-14T09:00" } }],
+    });
+    expect(compose(timed, [], { only: new Set() }).rows).toEqual([]);
+    expect(compose(timed, []).rows).toHaveLength(1);
+  });
+
   test("a section of untimed photos follows the parts", () => {
     const doc = layout({ sections: [{ id: "misc", rule: { items: ["u1"] } }] });
     expect(

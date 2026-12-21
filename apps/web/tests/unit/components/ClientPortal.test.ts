@@ -42,7 +42,7 @@ describe("ClientPortal.astro", { tags: ["sanity"] }, () => {
     expect(doc.querySelector("[data-sheet]")).toBeNull();
     expect(doc.querySelector("[data-open-links]")).toBeNull();
     expect(doc.querySelector("[data-view='list']")).toBeNull();
-    expect(doc.querySelector("[data-cg-search]")).not.toBeNull();
-    expect(doc.querySelector("[data-filter]")).not.toBeNull();
+    expect(doc.querySelector("[data-tb-search]")).not.toBeNull();
+    expect(doc.querySelector("[data-tb-filter]")).not.toBeNull();
   });
 });

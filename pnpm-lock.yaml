@@ -388,6 +388,9 @@ importers:
       '@markurtz/media-contract':
         specifier: workspace:*
         version: link:../../packages/media-contract
+      '@markurtz/page-format':
+        specifier: workspace:*
+        version: link:../../packages/page-format
       hono:
         specifier: 'catalog:'
         version: 4.13.23

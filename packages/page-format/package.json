@@ -9,6 +9,7 @@
     "./checks": "./src/checks.ts",
     "./compose": "./src/compose.ts",
     "./dates": "./src/dates.ts",
+    "./gallery": "./src/gallery.ts",
     "./schema": "./src/schema.ts"
   },
   "dependencies": {
