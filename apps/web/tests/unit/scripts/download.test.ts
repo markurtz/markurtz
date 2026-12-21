@@ -71,7 +71,7 @@ describe("the Download button", { tags: ["sanity"] }, () => {
   });
 
   test("downloadAll waits between files, and a page with no button wires nothing", async () => {
-    const wait = vi.fn(async () => {});
+    const wait = vi.fn<(ms: number) => Promise<void>>(async () => {});
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     const a = Object.assign(document.createElement("a"), {
       href: "https://m.test/a",

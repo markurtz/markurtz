@@ -25,18 +25,21 @@ const section = (span: (Row & { kind: "section" })["span"], title?: string): Row
   cells: [],
 });
 
+const groupRow = (group: Extract<Row, { kind: "group" }>["group"]): Row => ({
+  kind: "group",
+  id: "x",
+  group,
+  cells: [],
+});
+
+const cellsRow = (cells: Cell[]): Row => ({ kind: "group", id: "x", group: null, cells });
+
 describe("rail rows", { tags: ["sanity"] }, () => {
   test("a day, a part by its name, and a row of no group", () => {
-    const row = (group: Extract<Row, { kind: "group" }>["group"]): Row => ({
-      kind: "group",
-      id: "x",
-      group,
-      cells: [],
-    });
-    expect(railLabel(row({ day: 4 }), WORDS)).toBe("Day 4");
-    expect(railLabel(row({ part: "vows" }), WORDS, { vows: "The vows" })).toBe("The vows");
-    expect(railLabel(row({ part: "toast" }), WORDS)).toBe("toast");
-    expect(railLabel(row(null), WORDS)).toBe("Undated");
+    expect(railLabel(groupRow({ day: 4 }), WORDS)).toBe("Day 4");
+    expect(railLabel(groupRow({ part: "vows" }), WORDS, { vows: "The vows" })).toBe("The vows");
+    expect(railLabel(groupRow({ part: "toast" }), WORDS)).toBe("toast");
+    expect(railLabel(groupRow(null), WORDS)).toBe("Undated");
   });
 
   test("a section by the days or parts it spans, else its title", () => {
@@ -50,12 +53,11 @@ describe("rail rows", { tags: ["sanity"] }, () => {
   });
 
   test("how many photos and films a row shows", () => {
-    const row = (cells: Cell[]): Row => ({ kind: "group", id: "x", group: null, cells });
-    expect(railSub(row([item("photo")]), WORDS)).toBe("1 photo");
-    expect(railSub(row([item("photo"), item("photo"), item("film")]), WORDS)).toBe(
+    expect(railSub(cellsRow([item("photo")]), WORDS)).toBe("1 photo");
+    expect(railSub(cellsRow([item("photo"), item("photo"), item("film")]), WORDS)).toBe(
       "2 photos · 1 film",
     );
-    expect(railSub(row([item("film"), item("film")]), WORDS)).toBe("2 films");
-    expect(railSub(row([]), WORDS)).toBeUndefined();
+    expect(railSub(cellsRow([item("film"), item("film")]), WORDS)).toBe("2 films");
+    expect(railSub(cellsRow([]), WORDS)).toBeUndefined();
   });
 });

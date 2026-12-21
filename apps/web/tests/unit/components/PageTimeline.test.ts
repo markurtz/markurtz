@@ -202,7 +202,7 @@ describe("the album sample the end-to-end tests show", { tags: ["sanity"] }, () 
       { id: "album-q", facets: toolbarFacets(items), words: toolbarWords() },
       at,
     );
-    const timeline = await renderComponent(
+    const story = await renderComponent(
       await componentOf("PageTimeline.astro"),
       {
         path,
@@ -230,7 +230,7 @@ describe("the album sample the end-to-end tests show", { tags: ["sanity"] }, () 
       "<!-- SPDX-FileCopyrightText: Copyright contributors to the markurtz project -->",
       // REUSE-IgnoreEnd
       top,
-      `<div class="frame dv-panels" data-page-panels>${toolbar}<section class="dv-panel" id="timeline">${timeline}</section></div>`,
+      `<div class="frame dv-panels" data-page-panels>${toolbar}<section class="dv-panel" id="timeline">${story}</section></div>`,
       "<!-- about -->",
       about,
       "",

@@ -15,6 +15,17 @@ import { uiText } from "./strings";
 /** The time between two downloads that Download all starts, in ms. */
 export const DOWNLOAD_GAP_MS = 400;
 
+/** Starts one file's download, through a hidden copy of its link. */
+const start = (a: HTMLAnchorElement): void => {
+  const copy = document.createElement("a");
+  copy.href = a.href;
+  copy.download = a.download;
+  copy.hidden = true;
+  document.body.append(copy);
+  copy.click();
+  copy.remove();
+};
+
 /**
  * Starts each file's download in turn.
  *
@@ -25,16 +36,15 @@ export const downloadAll = async (
   links: readonly HTMLAnchorElement[],
   wait: (ms: number) => Promise<void> = (ms) => new Promise((go) => setTimeout(go, ms)),
 ): Promise<void> => {
-  for (const [i, a] of links.entries()) {
+  // One after another: the first at once, each later one after the gap.
+  const from = async (i: number): Promise<void> => {
+    const a = links[i];
+    if (!a) return;
     if (i > 0) await wait(DOWNLOAD_GAP_MS);
-    const copy = document.createElement("a");
-    copy.href = a.href;
-    copy.download = a.download;
-    copy.hidden = true;
-    document.body.append(copy);
-    copy.click();
-    copy.remove();
-  }
+    start(a);
+    await from(i + 1);
+  };
+  await from(0);
 };
 
 /** Wires every Download button on the page. */

@@ -496,25 +496,29 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
   });
 });
 
+const album = (a = "07", b = "02"): void => {
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    `<ul data-gallery data-caption="Album">${linked(a)}${linked(b)}</ul>`,
+  );
+  vi.spyOn(history, "pushState").mockImplementation(() => undefined);
+  vi.spyOn(history, "replaceState").mockImplementation(() => undefined);
+  vi.spyOn(history, "back").mockImplementation(() => undefined);
+};
+
+const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+
 describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
   const ABOUT = `<html><body><dialog class="about" id="about" data-about><button data-about-close>x</button><p class="about-cap">Penguins</p></dialog></body></html>`;
-  const album = (a = "07", b = "02"): void => {
-    document.body.insertAdjacentHTML(
-      "beforeend",
-      `<ul data-gallery data-caption="Album">${linked(a)}${linked(b)}</ul>`,
-    );
-    vi.spyOn(history, "pushState").mockImplementation(() => undefined);
-    vi.spyOn(history, "replaceState").mockImplementation(() => undefined);
-    vi.spyOn(history, "back").mockImplementation(() => undefined);
-  };
-  const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 
   test("a photo with its own page has an About button that opens the page's panel, read once", async () => {
     album();
-    const get = vi.fn(async (url: string) => ({
-      ok: true,
-      text: async () => (url.includes("07") ? ABOUT : "<p>none</p>"),
-    }));
+    const get = vi.fn<(url: string) => Promise<{ ok: boolean; text: () => Promise<string> }>>(
+      async (url) => ({
+        ok: true,
+        text: async () => (url.includes("07") ? ABOUT : "<p>none</p>"),
+      }),
+    );
     vi.stubGlobal("fetch", get);
     try {
       press(document.querySelector('[data-caption="Album"] a'));

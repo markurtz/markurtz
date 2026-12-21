@@ -179,7 +179,9 @@ test.describe("a gallery's page", () => {
         ...PAGED,
         gallery: {
           ...PAGED.gallery,
-          photos: PHOTOS.map((p, i) => ({ ...p, where: i < 8 ? "Lenox" : "Stockbridge" })),
+          photos: PHOTOS.map((p, i) =>
+            Object.assign({}, p, { where: i < 8 ? "Lenox" : "Stockbridge" }),
+          ),
           places: {
             Lenox: { pin: [42.36, -73.28], country: "United States" },
             Stockbridge: { pin: [42.28, -73.31], country: "United States" },

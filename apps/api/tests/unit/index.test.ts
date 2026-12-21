@@ -91,6 +91,20 @@ describe("session", { tags: ["smoke"] }, () => {
   });
 });
 
+const withPage = (page: unknown): Record<string, string> => ({
+  ...sampleFiles(),
+  [keys.gallery("sample")]: JSON.stringify({
+    ...GALLERY,
+    page,
+    places: { Garden: { pin: [42.36, -71.06], country: "United States" } },
+  }),
+});
+
+const pageOf = async (env: Env, token: string): Promise<Record<string, unknown>> => {
+  const res = await call(env, "/clients/api/session", { method: "POST", token });
+  return ((await res.json()) as { gallery: Record<string, unknown> }).gallery;
+};
+
 describe("the gallery's page", { tags: ["sanity"] }, () => {
   const PAGE = {
     top: { layout: "side", covers: ["p4", "p1"] },
@@ -100,18 +114,6 @@ describe("the gallery's page", { tags: ["sanity"] }, () => {
       { id: "hello", type: "note", text: "First look", at: { before: "p1" } },
       { id: "cheers", type: "text", text: "Cheers", at: { start: "toasts" } },
     ],
-  };
-  const withPage = (page: unknown): Record<string, string> => ({
-    ...sampleFiles(),
-    [keys.gallery("sample")]: JSON.stringify({
-      ...GALLERY,
-      page,
-      places: { Garden: { pin: [42.36, -71.06], country: "United States" } },
-    }),
-  });
-  const pageOf = async (env: Env, token: string): Promise<Record<string, unknown>> => {
-    const res = await call(env, "/clients/api/session", { method: "POST", token });
-    return ((await res.json()) as { gallery: Record<string, unknown> }).gallery;
   };
 
   it("comes whole with a client link, with the town pins", async () => {

@@ -28,6 +28,57 @@ const t = useTranslations();
 
 const FILE = "lab/projects/[slug].astro";
 
+/** The page over the repo's projects, with the sample guide (tests/fixtures/guides/) for the couches. */
+const withGuide = async (facts: Record<string, unknown> = {}, photos = 1) => {
+  vi.doMock("../../../../../src/lib/content/guides", async (load) => {
+    const real = await load<typeof import("../../../../../src/lib/content/guides")>();
+    return {
+      ...real,
+      readGuides: (...[, projects, gear, records]: Parameters<typeof real.readGuides>) =>
+        real.readGuides("tests/fixtures/guides", projects, gear, records),
+    };
+  });
+  onTestFinished(() => {
+    vi.doUnmock("../../../../../src/lib/content/guides");
+  });
+  const projects = await couchesWith("Built it.", facts);
+  const media = [
+    ...((await getCollection("media")) as Entry[]),
+    {
+      id: "lab/projects/couches",
+      data: buildRecord({
+        kind: "project",
+        files: Array.from({ length: photos }, (_, i) =>
+          buildRecordFile({ n: i + 1, alt: i ? `Photo ${i + 1}.` : "The frame, cut." }),
+        ),
+      }),
+    },
+  ];
+  return withCollections({ projects, media }, () => import("../../../../helpers/pages"));
+};
+
+/** The page over the repo's projects, with a media record of `n` photos for the couches. */
+const withPhotos = async (n: number, facts: Record<string, unknown> = {}) => {
+  const projects = await couchesWith("Built it.", facts);
+  const media = [
+    ...((await getCollection("media")) as Entry[]),
+    {
+      id: "lab/projects/couches",
+      data: buildRecord({
+        kind: "project",
+        files: Array.from({ length: n }, (_, i) =>
+          buildRecordFile({
+            n: i + 1,
+            alt: `Photo ${i + 1}.`,
+            taken: `2024-05-0${(i % 9) + 1}T10:00:00`,
+          }),
+        ),
+      }),
+    },
+  ];
+  return withCollections({ projects, media }, () => import("../../../../helpers/pages"));
+};
+
 describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
   test("every project has one page", async () => {
     const slugs = (await routesOf(FILE)).map((r) => r.params["slug"]);
@@ -199,35 +250,6 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
   });
 
   describe("with a guide", () => {
-    /** The page over the repo's projects, with the sample guide (tests/fixtures/guides/) for the couches. */
-    const withGuide = async (facts: Record<string, unknown> = {}, photos = 1) => {
-      vi.doMock("../../../../../src/lib/content/guides", async (load) => {
-        const real = await load<typeof import("../../../../../src/lib/content/guides")>();
-        return {
-          ...real,
-          readGuides: (...[, projects, gear, records]: Parameters<typeof real.readGuides>) =>
-            real.readGuides("tests/fixtures/guides", projects, gear, records),
-        };
-      });
-      onTestFinished(() => {
-        vi.doUnmock("../../../../../src/lib/content/guides");
-      });
-      const projects = await couchesWith("Built it.", facts);
-      const media = [
-        ...((await getCollection("media")) as Entry[]),
-        {
-          id: "lab/projects/couches",
-          data: buildRecord({
-            kind: "project",
-            files: Array.from({ length: photos }, (_, i) =>
-              buildRecordFile({ n: i + 1, alt: i ? `Photo ${i + 1}.` : "The frame, cut." }),
-            ),
-          }),
-        },
-      ];
-      return withCollections({ projects, media }, () => import("../../../../helpers/pages"));
-    };
-
     test("its Guide shows materials, tools linked to Toolkit, parts, steps, a step's photo and Build", async () => {
       const pages = await withGuide({ steps: { 2: 1 } });
       const { doc } = await pages.renderRoute(FILE, { slug: "couches" });
@@ -299,28 +321,6 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
     });
   });
   describe("with photos", () => {
-    /** The page over the repo's projects, with a media record of `n` photos for the couches. */
-    const withPhotos = async (n: number, facts: Record<string, unknown> = {}) => {
-      const projects = await couchesWith("Built it.", facts);
-      const media = [
-        ...((await getCollection("media")) as Entry[]),
-        {
-          id: "lab/projects/couches",
-          data: buildRecord({
-            kind: "project",
-            files: Array.from({ length: n }, (_, i) =>
-              buildRecordFile({
-                n: i + 1,
-                alt: `Photo ${i + 1}.`,
-                taken: `2024-05-0${(i % 9) + 1}T10:00:00`,
-              }),
-            ),
-          }),
-        },
-      ];
-      return withCollections({ projects, media }, () => import("../../../../helpers/pages"));
-    };
-
     test("its top opens the way its page document says, its other covers as a slideshow", async () => {
       const pages = await withPhotos(4, { top: { layout: "behind", covers: [2, 3] } });
       const { doc } = await pages.renderRoute(FILE, { slug: "couches" });

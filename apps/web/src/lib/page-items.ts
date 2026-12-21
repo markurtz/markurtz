@@ -56,22 +56,19 @@ export const pageItems = (
         f.place?.country,
         ...TAG_GROUPS.flatMap((g) => allLevels(tags[g]).map(tagLeaf)),
       ];
-      return {
-        id: f.n,
-        kind: f.kind === "video" ? "film" : "photo",
-        key: fileKey(path, f.n),
-        w,
-        h,
-        ...(f.taken && { taken: f.taken }),
-        name: f.title ?? f.headline ?? f.name,
-        ...(f.place && {
+      const item: PageItem = Object.assign(
+        { id: f.n, kind: f.kind === "video" ? "film" : "photo", key: fileKey(path, f.n), w, h },
+        f.taken && { taken: f.taken },
+        { name: f.title ?? f.headline ?? f.name },
+        f.place && {
           place: { town: f.place.town, state: f.place.state, country: f.place.country },
-        }),
-        ...tags,
-        ...(f.place?.pin && { pin: f.place.pin }),
-        ...(f.camera && { camera: f.camera }),
-        ...(f.priority && { priority: f.priority }),
-        ...(h > w && { portrait: true }),
-        text: words.filter(Boolean).join(" ").toLowerCase(),
-      };
+        },
+        tags,
+        f.place?.pin && { pin: f.place.pin },
+        f.camera && { camera: f.camera },
+        f.priority && { priority: f.priority },
+        h > w && { portrait: true },
+        { text: words.filter(Boolean).join(" ").toLowerCase() },
+      );
+      return item;
     });

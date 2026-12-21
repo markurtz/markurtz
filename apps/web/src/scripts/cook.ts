@@ -856,8 +856,8 @@ export const initDock = (): Dock | undefined => {
           }),
         );
       }
-      const list = $<HTMLElement>("[data-dock-check]", panel);
-      if (!list) return;
+      const checklist = $<HTMLElement>("[data-dock-check]", panel);
+      if (!checklist) return;
       const mine = new Set(readTicks()[r.slug] ?? []);
       const flip =
         (id: string) =>
@@ -869,9 +869,11 @@ export const initDock = (): Dock | undefined => {
           store(TICKS_KEY, { ...all, [r.slug]: [...now] });
         };
       // Materials only: the tools line above already names the tools.
-      const rows = s.uses.map((i, k) => [`${s.n}:m${i}`, materials[k] as string] as const);
-      list.hidden = rows.length === 0;
-      list.replaceChildren(...rows.map(([id, text]) => tickRow(id, text, mine.has(id), flip(id))));
+      const items = s.uses.map((i, k) => [`${s.n}:m${i}`, materials[k] as string] as const);
+      checklist.hidden = items.length === 0;
+      checklist.replaceChildren(
+        ...items.map(([id, text]) => tickRow(id, text, mine.has(id), flip(id))),
+      );
     };
     const panel = (tpl?.content.firstElementChild?.cloneNode(true) ??
       document.createElement("article")) as HTMLElement;

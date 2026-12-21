@@ -52,10 +52,11 @@ const mountPanel = async (map = true, record = SAMPLE_RECORD): Promise<HTMLEleme
 const q = <T extends Element = HTMLElement>(sel: string): T =>
   document.querySelector(sel) as unknown as T;
 const rows = (): string[][] =>
-  [...document.querySelectorAll<HTMLElement>(".ptl section[data-moment]")].map((r) => [
-    r.id,
-    ...[...r.querySelectorAll<HTMLElement>("[data-cell]")].map((c) => c.dataset["cell"] as string),
-  ]);
+  [...document.querySelectorAll<HTMLElement>(".ptl section[data-moment]")].map((r) =>
+    [r.id].concat(
+      [...r.querySelectorAll<HTMLElement>("[data-cell]")].map((c) => c.dataset["cell"] as string),
+    ),
+  );
 const state = (s: Partial<ToolbarState> = {}): ToolbarState => ({
   words: "",
   filters: { place: new Set() },
@@ -95,7 +96,7 @@ describe("page timeline", { tags: ["sanity"] }, () => {
     expect(ptl.classList.contains("ptl--flat")).toBe(true);
     const all = [...ptl.querySelectorAll<HTMLElement>("section[data-moment]")];
     expect(all).toHaveLength(1);
-    expect((all[0]?.querySelector("h2") as HTMLElement).hidden).toBe(true);
+    expect(all[0]?.querySelector("h2")?.hidden).toBe(true);
     // Words tied to the story leave; the photos stay.
     expect(
       rows()[0]

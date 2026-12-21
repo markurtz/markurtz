@@ -82,10 +82,11 @@ export const readGuide = (
   const shown = new Set(
     (record?.files ?? []).filter((f) => f.kind === "image" && !f.draft).map((f) => f.n),
   );
-  const wrong = Object.entries(photos ?? {}).flatMap(([n, item]) => [
-    ...(Number(n) > steps ? [`steps.${n}: the guide has no step ${n}`] : []),
-    ...(shown.has(item) ? [] : [`steps.${n}: item ${item} isn't a shown photo in media.yaml`]),
-  ]);
+  const wrong: string[] = [];
+  for (const [n, item] of Object.entries(photos ?? {})) {
+    if (Number(n) > steps) wrong.push(`steps.${n}: the guide has no step ${n}`);
+    if (!shown.has(item)) wrong.push(`steps.${n}: item ${item} isn't a shown photo in media.yaml`);
+  }
   if (wrong.length > 0) throw new ContentError(`${folder}/page.yaml`, wrong);
   return {
     ...guide,

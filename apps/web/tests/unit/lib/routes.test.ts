@@ -86,23 +86,23 @@ describe("place pages", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("links in pages' words", { tags: ["sanity"] }, () => {
-  const layout = (intro: string): [string, PageLayout] => [
-    "studio/albums/x",
-    {
-      flow: "time",
-      intro,
-      sections: [{ id: "s", text: "See [the map](/studio/map/#top)." }],
-      blocks: [
-        {
-          id: "b",
-          type: "text",
-          text: "[Home](https://markurtz.com/) and [Lab](/lab/nope/)",
-        },
-      ],
-    },
-  ];
+const layout = (intro: string): [string, PageLayout] => [
+  "studio/albums/x",
+  {
+    flow: "time",
+    intro,
+    sections: [{ id: "s", text: "See [the map](/studio/map/#top)." }],
+    blocks: [
+      {
+        id: "b",
+        type: "text",
+        text: "[Home](https://markurtz.com/) and [Lab](/lab/nope/)",
+      },
+    ],
+  },
+];
 
+describe("links in pages' words", { tags: ["sanity"] }, () => {
   test("a link to a page the site has passes, one to none is named with its page document", () => {
     expect(
       linkIssues([layout("[Studio](/studio/) and [elsewhere](https://example.com/x)")]),

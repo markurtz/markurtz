@@ -637,32 +637,32 @@ test(
   },
 );
 
-test.describe("downloading", () => {
-  /**
-   * No real project has files yet, so the test puts the Download button's sample on Kitchen table
-   * (tests/fixtures/download-menu.snap, kept equal to the component by its unit test) and answers
-   * the two files it lists.
-   */
-  const withMenu = async (page: Page): Promise<void> => {
-    const menu = await readFile(new URL("../fixtures/download-menu.snap", import.meta.url), "utf8");
-    await page.route("**/lab/projects/kitchen-table/", async (route) => {
-      const response = await route.fetch();
-      const html = (await response.text()).replace(
-        '<div class="dv-acts">',
-        `<div class="dv-acts">${menu}`,
-      );
-      await route.fulfill({ response, body: html });
-    });
-    await page.route(`${siteConfig.media}lab/projects/kitchen-table/**`, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/octet-stream",
-        headers: { "Content-Disposition": "attachment" },
-        body: "file",
-      }),
+/**
+ * No real project has files yet, so the test puts the Download button's sample on Kitchen table
+ * (tests/fixtures/download-menu.snap, kept equal to the component by its unit test) and answers
+ * the two files it lists.
+ */
+const withMenu = async (page: Page): Promise<void> => {
+  const menu = await readFile(new URL("../fixtures/download-menu.snap", import.meta.url), "utf8");
+  await page.route("**/lab/projects/kitchen-table/", async (route) => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace(
+      '<div class="dv-acts">',
+      `<div class="dv-acts">${menu}`,
     );
-  };
+    await route.fulfill({ response, body: html });
+  });
+  await page.route(`${siteConfig.media}lab/projects/kitchen-table/**`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/octet-stream",
+      headers: { "Content-Disposition": "attachment" },
+      body: "file",
+    }),
+  );
+};
 
+test.describe("downloading", () => {
   test(
     "the Download button lists each file, closes on Escape, and Download all fetches every file",
     { tag: "@sanity" },
@@ -691,7 +691,7 @@ test.describe("downloading", () => {
       const names: string[] = [];
       page.on("download", (d) => names.push(d.suggestedFilename()));
       await page.getByRole("button", { name: "Download all" }).click();
-      await expect.poll(() => names.sort()).toEqual(["plans.pdf", "top.step"]);
+      await expect.poll(() => names.toSorted()).toEqual(["plans.pdf", "top.step"]);
       await expect(page.locator("[data-dl-live]")).toHaveText("Downloading 2 files");
       await expect(rows.first()).toBeHidden();
       await expect(page).toHaveURL(/lab\/projects\/kitchen-table\/$/);

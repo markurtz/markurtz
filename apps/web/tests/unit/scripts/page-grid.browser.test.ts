@@ -100,6 +100,7 @@ describe("page grid", { tags: ["sanity"] }, () => {
     const box = ul.parentElement as HTMLElement;
     box.style.width = "358px";
     await new Promise((done) => setTimeout(done, 100));
+    expect(ul.clientWidth).toBeLessThanOrEqual(358);
     check(ul);
     // Grown taller, not wider: nothing to do.
     ul.insertAdjacentHTML("beforeend", photo("pg-3 pg-l"));

@@ -254,7 +254,9 @@ describe("places", { tags: ["sanity"] }, () => {
   beforeEach(resetOutlines);
 
   test("a place block names its towns as a line, a route, or on a small map", async () => {
-    const photos = GALLERY.photos.map((x) => (x.id === "p1" ? { ...x, where: "Porch" } : x));
+    const photos = GALLERY.photos.map((x) =>
+      x.id === "p1" ? Object.assign({}, x, { where: "Porch" }) : x,
+    );
     const page = {
       blocks: [
         { id: "all", type: "place", places: "page", at: { before: "p1" } },

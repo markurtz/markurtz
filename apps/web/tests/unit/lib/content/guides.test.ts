@@ -117,17 +117,17 @@ describe("a project's guide", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("the projects' guides", { tags: ["sanity"] }, () => {
-  /** A folder of projects: each slug's guide text, or none. */
-  const projectsDir = (guides: Record<string, string | undefined>): string => {
-    const dir = tempDir({});
-    for (const [slug, text] of Object.entries(guides)) {
-      mkdirSync(join(dir, slug), { recursive: true });
-      if (text !== undefined) writeFileSync(join(dir, slug, GUIDE_NAME), text);
-    }
-    return dir;
-  };
+/** A folder of projects: each slug's guide text, or none. */
+const projectsDir = (guides: Record<string, string | undefined>): string => {
+  const dir = tempDir({});
+  for (const [slug, text] of Object.entries(guides)) {
+    mkdirSync(join(dir, slug), { recursive: true });
+    if (text !== undefined) writeFileSync(join(dir, slug, GUIDE_NAME), text);
+  }
+  return dir;
+};
 
+describe("the projects' guides", { tags: ["sanity"] }, () => {
   test("are read for the projects that have a guide file, by slug", () => {
     const dir = projectsDir({ couches: SAMPLE, bench: undefined });
     const guides = readGuides(

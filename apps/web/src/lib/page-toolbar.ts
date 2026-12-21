@@ -48,7 +48,6 @@ const FACET_WORDS = {
  * @param items The page's photos and films.
  */
 export const toolbarFacets = (items: readonly ComposeItem[]) =>
-  facetsOf(items, { photo: t("page.kindPhoto"), film: t("page.kindFilm") }).map((f) => ({
-    ...f,
-    label: t(FACET_WORDS[f.id]),
-  }));
+  facetsOf(items, { photo: t("page.kindPhoto"), film: t("page.kindFilm") }).map((f) =>
+    Object.assign({}, f, { label: t(FACET_WORDS[f.id]) }),
+  );

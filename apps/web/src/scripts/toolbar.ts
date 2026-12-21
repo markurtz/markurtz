@@ -191,8 +191,9 @@ export const initToolbar = (
         const f = box.dataset["facet"] as string;
         const list = values[f];
         if (!list) continue;
-        const on = state.filters[f] as Set<string>;
-        for (const v of [...on]) if (!list.some((x) => x.value === v)) on.delete(v);
+        // A Set can drop the value a loop is on: the loop goes on with the next one.
+        const chosen = state.filters[f] as Set<string>;
+        for (const v of chosen) if (!list.some((x) => x.value === v)) chosen.delete(v);
         ($("[data-chips]", box) as HTMLElement).replaceChildren(
           ...list.map((v) => {
             const b = document.createElement("button");
