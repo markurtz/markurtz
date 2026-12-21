@@ -537,6 +537,12 @@
   padding: 0;
   list-style: none;
 }
+/* A card's towns are plain lines, not photo tiles. */
+.cg .gallery .cg-blk-in li {
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+}
 .cg-blk-map {
   --map-teal: light-dark(var(--palette-art-mark-light), var(--palette-art-glow));
   display: block;
