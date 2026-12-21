@@ -34,7 +34,7 @@ export interface SectionSet {
 /** A block's parts an edit can change; null takes one out (the width back to its default). */
 export interface BlockSet {
   readonly width?: Width | null;
-  readonly at?: At;
+  readonly at?: At | null;
   readonly text?: string;
   readonly places?: Extract<Block, { type: "place" }>["places"];
   readonly look?: Extract<Block, { type: "place" }>["look"];

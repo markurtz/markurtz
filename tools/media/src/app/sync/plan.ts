@@ -37,7 +37,8 @@ import { albumMedia, type CloudSide } from "../albums/media.ts";
 import { isIn, type Local, routesOf } from "../albums/local.ts";
 import type { AlbumId, Change, Picture } from "../albums/types.ts";
 import type { PageDraft } from "../page/edits.ts";
-import { planPage, type PageWritten, readPage, writePage } from "../page/file.ts";
+import { replay } from "../page/edits.ts";
+import { leavingIn, planPage, type PageWritten, readPage, writePage } from "../page/file.ts";
 import type { Scanner } from "../scan.ts";
 
 /** Outcomes that send nothing: the file is already there as it is, or isn't in the folder. */
@@ -134,6 +135,11 @@ export interface AlbumSync {
     readonly file: string;
     readonly edits: readonly string[];
     readonly refused?: string;
+    /**
+     * What the page names that this Sync takes away, which would fail the site's build: move or
+     * delete it in Page first, or keep the pictures.
+     */
+    readonly leaving?: readonly string[];
   };
 }
 
@@ -255,19 +261,24 @@ const heldFiles = (pictures: readonly Picture[], line: SyncLine): string[] =>
 /** The cloud entries of leaving lines. */
 const entriesOf = (lines: readonly SyncLine[]): string[] => lines.map((l) => l.entry as string);
 
-/** The page's part of a Sync: what it writes, or why it can't. */
-const pagePart = (
+/** The page's part of a Sync: what it writes, or why it can't, and what it names that leaves. */
+export const pagePart = (
   album: AlbumId,
-  draft: PageDraft,
+  draft: PageDraft | undefined,
   after: MediaRecord | undefined,
-): { ok: boolean; view: NonNullable<AlbumSync["page"]> } => {
-  const edits = draft.edits.map((e) => e.title);
-  const file = readPage(album).file ?? album;
+  gone: ReadonlySet<number>,
+): { ok: boolean; view: NonNullable<AlbumSync["page"]> } | undefined => {
+  const read = readPage(album);
+  const edits = draft?.edits.map((e) => e.title) ?? [];
+  const file = read.file ?? album;
+  const leaving = leavingIn(replay(read.layout, draft?.edits ?? []).layout, gone);
+  const also = leaving.length ? { leaving } : {};
+  if (!draft) return leaving.length ? { ok: false, view: { file, edits, ...also } } : undefined;
   try {
     planPage(album, draft, after);
-    return { ok: true, view: { file, edits } };
+    return { ok: true, view: { file, edits, ...also } };
   } catch (error) {
-    return { ok: false, view: { file, edits, refused: (error as Error).message } };
+    return { ok: false, view: { file, edits, refused: (error as Error).message, ...also } };
   }
 };
 
@@ -342,7 +353,8 @@ export const planAlbum = async (
   const leaving = new Set(remove.map((l) => l.entry));
   const now = readRecord(album);
   const after = now && { ...now, files: now.files.filter((f) => !leaving.has(String(f.n))) };
-  const page = draft && pagePart(album, draft, after);
+  const gone = new Set(now?.files.filter((f) => leaving.has(String(f.n))).map((f) => f.n));
+  const page = pagePart(album, draft, after, gone);
   return {
     ...(draft && page?.ok ? { page: draft, after } : {}),
     view: {
@@ -374,9 +386,15 @@ export interface Synced {
  *
  * @throws InputError when a file, record or gallery changed since the preview.
  */
-export const runAlbum = async (planned: Planned, job: Job = {}): Promise<Synced> => {
-  // The page first: a page changed since the preview stops the Sync before anything goes.
+export const runAlbum = async (
+  planned: Planned,
+  job: Job = {},
+  onPage: (written: PageWritten) => void = () => undefined,
+): Promise<Synced> => {
+  // The page first: a page changed since the preview stops the Sync before anything goes. Once
+  // written, its edits are told at once, so a send that fails after can't leave them waiting.
   const page = planned.page && writePage(planned.view.album, planned.page, planned.after);
+  if (page) onPage(page);
   const sent = planned.plan ? await sendSync(planned.plan, job) : [];
   const gone = planned.removing;
   const removed = gone

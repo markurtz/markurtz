@@ -165,9 +165,58 @@ export const openFacts = (file: string): Document => {
   return doc;
 };
 
-/** Writes a file's facts back. */
-export const saveFacts = (file: string, doc: Document): void =>
-  writeFileSync(file, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
+/** How facts are written: no line folded, one-line lists and maps with no inner spaces. */
+const PRINT = { lineWidth: 0, flowCollectionPadding: false } as const;
+
+/**
+ * A file's new text, with every line the change didn't touch kept as it was written: its own
+ * spacing, an aligned comment, `{ end: sea }`. The old text, written the app's way, is matched
+ * line by line with the new; a line found in both keeps its old form. Where the old text can't be
+ * matched line for line, the new text is taken as it is.
+ */
+export const keepLines = (was: string, now: string): string => {
+  const own = was.split("\n");
+  const canon = parseDocument(was).toString(PRINT).split("\n");
+  if (canon.length !== own.length) return now;
+  const next = now.split("\n");
+  // The longest run of lines in common, from the end, then a walk from the start.
+  const row = (): Uint32Array => new Uint32Array(next.length + 1);
+  const most = Array.from({ length: canon.length + 1 }, row);
+  for (let i = canon.length - 1; i >= 0; i--)
+    for (let j = next.length - 1; j >= 0; j--)
+      (most[i] as Uint32Array)[j] =
+        canon[i] === next[j]
+          ? ((most[i + 1] as Uint32Array)[j + 1] as number) + 1
+          : Math.max(
+              (most[i + 1] as Uint32Array)[j] as number,
+              (most[i] as Uint32Array)[j + 1] as number,
+            );
+  const out: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (j < next.length)
+    if (i < canon.length && canon[i] === next[j]) {
+      out.push(own[i] as string);
+      i++;
+      j++;
+    } else if (
+      i < canon.length &&
+      ((most[i + 1] as Uint32Array)[j] as number) >= ((most[i] as Uint32Array)[j + 1] as number)
+    )
+      i++;
+    else out.push(next[j++] as string);
+  return out.join("\n");
+};
+
+/**
+ * Writes a file's facts back. Given the text it was read from, the lines the change didn't touch
+ * keep their own form, and a change that changed nothing writes nothing.
+ */
+export const saveFacts = (file: string, doc: Document, was?: string): void => {
+  const text = doc.toString(PRINT);
+  const kept = was === undefined ? text : keepLines(was, text);
+  if (kept !== was) writeFileSync(file, kept);
+};
 
 /** An item's facts, as plain values. */
 export const readFacts = (file: string): Record<string, unknown> => {
@@ -238,10 +287,11 @@ export const setFact = (
  * @param changes Each fact's new value, by its dotted path (`top.covers`); null takes it out.
  */
 export const editFacts = (file: string, changes: Readonly<Record<string, unknown>>): void => {
+  const was = readFileSync(file, "utf8");
   const doc = openFacts(file);
   if (!isMap(doc.contents)) throw new Error(`${file}: its facts are not a map`);
   for (const [key, value] of Object.entries(changes)) setFact(doc, doc, key.split("."), value);
-  saveFacts(file, doc);
+  saveFacts(file, doc, was);
 };
 
 /**

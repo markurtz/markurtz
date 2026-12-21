@@ -84,7 +84,7 @@ const editSchema = z.discriminatedUnion("op", [
     id: idSchema,
     set: z.strictObject({
       width: widthSchema.nullable().optional(),
-      at: atSchema.optional(),
+      at: atSchema.nullable().optional(),
       text: text.optional(),
       places: placesSchema.optional(),
       look: z.enum(LOOKS).optional(),

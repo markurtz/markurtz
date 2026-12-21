@@ -95,15 +95,14 @@ export const syncApiOf = (ctx: AppContext) => {
           `Sync ${album.slice(album.lastIndexOf("/") + 1)}`,
           (job) => planAlbum(ctx.scanner, local, album, side, input, job),
           async (job, planned) => {
-            const done = await runAlbum(planned, job);
+            // Written, the page's edits are in it now, so they wait no more.
+            const done = await runAlbum(planned, job, () => {
+              keepDraft(ctx.localFile, album, null);
+              awaiting.add(album);
+            });
             for (const [i, p] of (planned.plan?.items ?? []).entries())
               if (p.kind === "item" && (done.sent[i] as ItemResult).written) awaiting.add(p.path);
             if (done.removed?.written && !album.startsWith("studio/clients/")) awaiting.add(album);
-            if (done.page) {
-              // Written: the edits are in the page now, so they wait no more.
-              keepDraft(ctx.localFile, album, null);
-              awaiting.add(album);
-            }
             told((local.albums[album] ?? []).map((f) => f.path));
             return done;
           },

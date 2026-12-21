@@ -178,6 +178,32 @@ blocks:
 `);
   });
 
+  test("lines the edits don't touch keep their own spacing; an edit that changes nothing writes nothing", () => {
+    const spaced = HAND.replace("layout: behind # over", "layout: behind     # over").replace(
+      "at: {before: 1}",
+      "at: { before: 1 }",
+    );
+    writeFileSync(file, spaced);
+    writePage(
+      ANT,
+      { base: stamp(), edits: [{ op: "intro", title: "Intro", text: "New." }] },
+      RECORD,
+    );
+    expect(readFileSync(file, "utf8")).toBe(
+      spaced.replace("intro: Ending 2024 in Antarctica.", "intro: New."),
+    );
+    writeFileSync(file, spaced);
+    writePage(
+      ANT,
+      {
+        base: stamp(),
+        edits: [{ op: "intro", title: "Intro", text: "Ending 2024 in Antarctica." }],
+      },
+      RECORD,
+    );
+    expect(readFileSync(file, "utf8")).toBe(spaced);
+  });
+
   test("taking things out: the top's keys, the intro, every section and block", () => {
     const edits: PageEdit[] = [
       { op: "top", title: "No top", layout: null, covers: null },
@@ -229,7 +255,13 @@ blocks:
   test("refused: a file changed since, an edit that no longer fits, a page that fails a check", () => {
     const base = stamp();
     const edits: PageEdit[] = [{ op: "intro", title: "Intro", text: "New." }];
-    writeFileSync(file, `${HAND}# changed by hand\n`);
+    // The title, a cover or a comment changed by hand leave the edits fresh; the layout doesn't.
+    writeFileSync(
+      file,
+      `${HAND.replace("title: Silence", "title: Quiet").replace("covers: [3, 1]", "covers: [1]")}# mine\n`,
+    );
+    expect(stamp()).toBe(base);
+    writeFileSync(file, HAND.replace("text: Hello.", "text: Hello there."));
     expect(() => writePage(ANT, { base, edits }, RECORD)).toThrow(
       `src/content/${ANT}/page.yaml changed since these page edits were made`,
     );

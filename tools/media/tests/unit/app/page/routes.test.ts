@@ -13,6 +13,7 @@ import { Jobs } from "../../../../src/app/jobs.ts";
 import type { PageDraft } from "../../../../src/app/page/edits.ts";
 import { draftsFile, readDrafts } from "../../../../src/app/page/routes.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
+import { pagePart, type Planned, runAlbum } from "../../../../src/app/sync/plan.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
@@ -164,7 +165,10 @@ describe("a Sync writes the page's edits", { tags: ["smoke"], timeout: 60_000 },
       edits: [{ op: "intro", title: "Intro", text: "Mine." }],
     };
     await call("/page/draft", { album: ANT, draft }, "PUT");
-    writeFileSync(join(site, "src/content", ANT, "page.yaml"), `${page()}# changed\n`);
+    writeFileSync(
+      join(site, "src/content", ANT, "page.yaml"),
+      page().replace(/^intro: .*$/m, "intro: Changed by hand."),
+    );
     const shown = await call<SyncPreview>("/album-sync/preview", { album: ANT });
     expect(shown.sync.page?.refused).toContain("changed since these page edits were made");
     const before = page();
@@ -177,5 +181,55 @@ describe("a Sync writes the page's edits", { tags: ["smoke"], timeout: 60_000 },
     await expect(call("/album-sync/preview", { album: ANT })).rejects.toThrow(
       "has no folder attached",
     );
+  });
+});
+
+describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
+  test("what the page names that the Sync takes away is said, with edits or without", async () => {
+    const { page: read } = await call<State>(`/page?id=${ANT}`);
+    writeFileSync(
+      join(site, "src/content", ANT, "page.yaml"),
+      `${page()}sections:\n  - id: two\n    rule: {items: [2]}\nblocks:\n  - id: hi\n    type: note\n    text: Hi.\n    at: {after: 2}\n`,
+    );
+    expect(pagePart(ANT, undefined, undefined, new Set())).toBeUndefined();
+    expect(pagePart(ANT, undefined, undefined, new Set([2]))).toEqual({
+      ok: false,
+      view: {
+        file: `src/content/${ANT}/page.yaml`,
+        edits: [],
+        leaving: [
+          'block "hi" sits by file 2, which this Sync takes away',
+          'section "two" picks file 2, which this Sync takes away',
+        ],
+      },
+    });
+    const fresh = (await call<State>(`/page?id=${ANT}`)).page.stamp;
+    expect(fresh).not.toBe(read.stamp);
+    const draft: PageDraft = {
+      base: fresh,
+      edits: [{ op: "remove-block", title: "Delete the note", id: "hi" }],
+    };
+    expect(pagePart(ANT, draft, undefined, new Set([2]))?.view.leaving).toEqual([
+      'section "two" picks file 2, which this Sync takes away',
+    ]);
+  });
+
+  test("a page written before a send that fails is told at once", async () => {
+    const { page: read } = await call<State>(`/page?id=${ANT}`);
+    const draft: PageDraft = {
+      base: read.stamp,
+      edits: [{ op: "intro", title: "Intro", text: "Written first." }],
+    };
+    const told: string[] = [];
+    const broken = {
+      view: { album: ANT },
+      plan: { items: [{ kind: "nonsense" }] },
+      removing: undefined,
+      page: draft,
+      after: undefined,
+    } as unknown as Planned;
+    await expect(runAlbum(broken, {}, (w) => told.push(w.file))).rejects.toThrow(/\w/);
+    expect(told).toEqual([`src/content/${ANT}/page.yaml`]);
+    expect(page()).toContain("intro: Written first.");
   });
 });

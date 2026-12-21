@@ -30,7 +30,7 @@ export interface PageRead {
   readonly kind: "page" | "none";
   /** Its file, from the site's folder. */
   readonly file?: string;
-  /** A stamp of the file as read: edits are made on it, and a Sync refuses a file changed since. */
+  /** A stamp of its layout as read: edits are made on it, and a Sync refuses one changed since. */
   readonly stamp: string;
   /** Its layout; empty when it has none, or can't be read. */
   readonly layout: Editable;
@@ -40,9 +40,25 @@ export interface PageRead {
   readonly problems: readonly string[];
 }
 
-/** A stamp of some text. */
-const stampOf = (text: string): string =>
-  createHash("sha256").update(text).digest("hex").slice(0, 16);
+/**
+ * A stamp of a page's layout: its top's look, intro, flow, sections and blocks, as read. The
+ * app's own writes to the page (its title and summary in Details, a cover set or taken away)
+ * leave it as it was, so they never make waiting edits stale; covers are laid over as they are
+ * then.
+ */
+const stampOf = (layout: Editable): string =>
+  createHash("sha256")
+    .update(
+      JSON.stringify([
+        layout.top?.layout,
+        layout.intro,
+        layout.flow,
+        layout.sections,
+        layout.blocks,
+      ]),
+    )
+    .digest("hex")
+    .slice(0, 16);
 
 /** The page document's file of an album, when its kind has one. */
 export const pageFileOf = (album: string): string | undefined => {
@@ -65,28 +81,27 @@ export const readPage = (album: string): PageRead => {
   const shown = relative(siteDir(), file);
   if (!existsSync(file))
     return { kind: "page", ...none, file: shown, problems: [`${shown} isn't there`] };
-  const stamp = stampOf(readFileSync(file, "utf8"));
   let value: unknown;
   try {
     value = openFacts(file).toJS();
   } catch (error) {
-    return { kind: "page", ...none, file: shown, stamp, problems: [(error as Error).message] };
+    return { kind: "page", ...none, file: shown, problems: [(error as Error).message] };
   }
   const read = anyPageSchema.safeParse(value);
-  if (!read.success)
-    return { kind: "page", ...none, file: shown, stamp, problems: issuesOf(read.error) };
+  if (!read.success) return { kind: "page", ...none, file: shown, problems: issuesOf(read.error) };
   const { top, intro, flow, sections, blocks, title, summary, date } = read.data;
+  const layout: Editable = {
+    ...(top ? { top } : {}),
+    ...(intro === undefined ? {} : { intro }),
+    flow,
+    sections,
+    blocks,
+  };
   return {
     kind: "page",
     file: shown,
-    stamp,
-    layout: {
-      ...(top ? { top } : {}),
-      ...(intro === undefined ? {} : { intro }),
-      flow,
-      sections,
-      blocks,
-    },
+    stamp: stampOf(layout),
+    layout,
     head: { title, ...(summary === undefined ? {} : { summary }), date },
     problems: [],
   };
@@ -262,8 +277,28 @@ export const writePage = (
 ): PageWritten => {
   const { read, layout } = planPage(album, draft, record);
   const file = pageFileOf(album) as string;
+  const was = readFileSync(file, "utf8");
   const doc = openFacts(file);
   mergeLayout(doc, read.layout, layout);
-  saveFacts(file, doc);
+  saveFacts(file, doc, was);
   return { file: read.file as string, edits: draft.edits.map((e) => e.title), written: true };
 };
+
+/**
+ * What a page names that a Sync takes away, each on a line: a block beside a picture that leaves,
+ * a section whose rule picks one. Covers are taken out by the Sync itself.
+ */
+export const leavingIn = (layout: Editable, leaving: ReadonlySet<number>): string[] => [
+  ...layout.blocks.flatMap((b) => {
+    const at = b.at;
+    const ref = at && ("before" in at ? at.before : "after" in at ? at.after : undefined);
+    return typeof ref === "number" && leaving.has(ref)
+      ? [`block "${b.id}" sits by file ${ref}, which this Sync takes away`]
+      : [];
+  }),
+  ...layout.sections.flatMap((s) =>
+    (s.rule?.items ?? [])
+      .filter((r): r is number => typeof r === "number" && leaving.has(r))
+      .map((r) => `section "${s.id}" picks file ${r}, which this Sync takes away`),
+  ),
+];
