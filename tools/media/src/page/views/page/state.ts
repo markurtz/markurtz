@@ -20,7 +20,7 @@ import {
   replay,
   type Replayed,
 } from "../../../app/page/edits.ts";
-import type { PageState } from "../../../app/page/routes.ts";
+import type { DraftBody, PageState } from "../../../app/page/routes.ts";
 import { useShell } from "../../shell/context.ts";
 import { useStore } from "../../store/store.ts";
 
@@ -71,7 +71,9 @@ export const usePageDoc = (): PageDoc => {
   const query = useQuery(pageQuery(album));
   const keep = useMutation({
     mutationFn: (draft: PageDraft | null) =>
-      answer(api.page.draft.$put({ json: { album: album as string, draft } })),
+      answer(
+        api.page.draft.$put({ json: { album: album as string, draft: draft as DraftBody | null } }),
+      ),
     onMutate: (draft) => {
       const was = queries.getQueryData<PageState>(key);
       if (was) {

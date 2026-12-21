@@ -30,8 +30,14 @@ const onSiteAs = (n: number, taken: string, facts: Partial<Picture["facts"]> = {
   return { ...p, facts: { ...p.facts, ...facts } };
 };
 
+/** A picture with no title of its own. */
+const untitled = (p: Picture): Picture => {
+  const { title: _title, ...facts } = p.facts;
+  return { ...p, facts };
+};
+
 const film: Picture = {
-  ...onSiteAs(3, "2024-12-25 10:00:00", { title: undefined }),
+  ...untitled(onSiteAs(3, "2024-12-25 10:00:00")),
   cloud: { ref: { album: ANT, entry: "3" }, name: "IMG_3.mp4", kind: "video" },
   width: 1080,
   height: 1920,
@@ -40,7 +46,8 @@ const film: Picture = {
 /** A client gallery's photo, by its id, with its Scene. */
 const photo = (n: number, taken: string, scene?: string[]): Picture => {
   const p = onSiteAs(n, taken, { scene: scene ?? [] });
-  return { ...p, cloud: { ...(p.cloud as never), ref: { album: ANT, entry: `ph-${n}` } } };
+  const cloud = p.cloud as NonNullable<Picture["cloud"]>;
+  return { ...p, cloud: { ...cloud, ref: { album: ANT, entry: `ph-${n}` } } };
 };
 
 /** A picture's name, as a view would give it. */
@@ -63,7 +70,12 @@ describe("the pictures a page shows", { tags: ["smoke"] }, () => {
       ...pdf,
       stack: {
         ...(pdf.stack as NonNullable<Picture["stack"]>),
-        files: [{ ...(pdf.stack?.files[0] as never), kind: "pdf" }],
+        files: [
+          {
+            ...(pdf.stack?.files[0] as NonNullable<Picture["stack"]>["files"][number]),
+            kind: "pdf",
+          },
+        ],
       },
     } as Picture;
     const draft: Picture = {
@@ -93,7 +105,15 @@ describe("the pictures a page shows", { tags: ["smoke"] }, () => {
   test("a client gallery's photos keep their ids", () => {
     const p = onSiteAs(2, "2024-12-24 09:00:00");
     const page = pageItems(
-      [{ ...p, cloud: { ...(p.cloud as never), ref: { album: ANT, entry: "ph-2" } } }],
+      [
+        {
+          ...p,
+          cloud: {
+            ...(p.cloud as NonNullable<Picture["cloud"]>),
+            ref: { album: ANT, entry: "ph-2" },
+          },
+        },
+      ],
       true,
     );
     expect(page.items.map((i) => i.id)).toEqual(["ph-2"]);

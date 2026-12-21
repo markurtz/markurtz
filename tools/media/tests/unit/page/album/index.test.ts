@@ -661,7 +661,7 @@ describe("the album", { tags: ["smoke"] }, () => {
     ];
     win.routes["GET /item"] = () => [
       200,
-      { item: { path: talk, facts: { title: "A talk" }, cover: 1 } },
+      { item: { path: talk, facts: { title: "A talk", top: { covers: [1] } } } },
     ];
     await open(talk);
     const details = (await within(column()).findByText("By capture time")).closest(
@@ -688,7 +688,7 @@ describe("the album", { tags: ["smoke"] }, () => {
   test("an album ordered by hand keeps By hand; one with no summary field has none", async () => {
     win.routes["GET /item"] = () => [
       200,
-      { item: { path: ANT, facts: {}, cover: 7, order: "list" }, history: [] },
+      { item: { path: ANT, facts: { top: { covers: [7, 2] } }, order: "list" }, history: [] },
     ];
     await open();
     expect(await within(column()).findByText("By hand")).toBeTruthy();

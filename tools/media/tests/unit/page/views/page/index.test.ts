@@ -20,10 +20,10 @@ vi.mock("maplibre-gl", async () => (await import("../../../../helpers/places.ts"
 
 useWindow();
 
-/** A picture on the site, by its number, with facts of its own. */
+/** A picture on the site, by its number, with no title and facts of its own. */
 const shot = (n: number, taken: string, facts: Partial<Picture["facts"]> = {}): Picture => {
-  const p = cloudPicture(n, taken);
-  return { ...p, facts: { ...p.facts, title: undefined, ...facts } };
+  const { title: _title, ...rest } = cloudPicture(n, taken).facts;
+  return { ...cloudPicture(n, taken), facts: { ...rest, ...facts } };
 };
 
 /** The album: five pictures over two days, and one new picture waiting to go. */
@@ -1077,7 +1077,8 @@ describe("the rest of the page's ways", { tags: ["smoke"] }, () => {
     const LEE = "studio/clients/lee";
     const photo = (n: number, taken: string, scene: string[]): Picture => {
       const p = shot(n, taken, { scene });
-      return { ...p, cloud: { ...(p.cloud as never), ref: { album: LEE, entry: `ph-${n}` } } };
+      const cloud = p.cloud as NonNullable<Picture["cloud"]>;
+      return { ...p, cloud: { ...cloud, ref: { album: LEE, entry: `ph-${n}` } } };
     };
     win.routes["GET /albums/media"] = () => [
       200,

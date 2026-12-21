@@ -89,6 +89,10 @@ export const coverPicture = (
     ? pictures.find((p) => p.cloud?.ref.album === album && p.cloud.ref.entry === cover)
     : undefined;
 
+/** The first cover the page document names in its `top`, if it names one. */
+const firstCover = (facts: Readonly<Record<string, unknown>> | undefined): unknown =>
+  (facts?.["top"] as { covers?: readonly unknown[] } | undefined)?.covers?.[0];
+
 /** The cover as Details names it: its file's name, else its number. */
 const coverName = (pictures: readonly Picture[], album: string, cover: string): string =>
   coverPicture(pictures, album, cover)?.cloud?.name ?? (cover ? `File ${cover}` : "");
@@ -117,7 +121,7 @@ export const Details = ({ album }: { readonly album: Album }) => {
   const now: DetailValues = {
     title: album.title,
     summary: view?.summary ? text(view.facts[view.summary]) : "",
-    cover: text(view?.cover ?? album.cover?.entry),
+    cover: text(firstCover(view?.facts) ?? album.cover?.entry),
     order: text(view?.order) || "time",
     select: album.select ?? "",
   };

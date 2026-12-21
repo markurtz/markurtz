@@ -100,6 +100,9 @@ export const draftSchema = z.strictObject({
   edits: z.array(editSchema).min(1),
 });
 
+/** A draft as the route takes it: a PageDraft, whose lists the schema reads as writable. */
+export type DraftBody = z.infer<typeof draftSchema>;
+
 /** Every album's waiting edits, by album. */
 const draftsSchema = z.record(z.string(), draftSchema);
 
