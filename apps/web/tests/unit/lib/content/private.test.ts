@@ -10,7 +10,10 @@ import { join, relative } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir } from "@markurtz/testing/fs";
 
-/** A key that holds a GPS position or a serial number, in YAML, JSON or front matter. */
+/**
+ * A key that holds a GPS position or a serial number, in YAML, JSON or front matter (a post's
+ * prose and code may name one freely).
+ */
 const PRIVATE_KEY =
   /(?:^|[\s{,])["']?(gps\w*|lat(?:itude)?|lon(?:gitude)?|lng|\w*serial\w*)["']?\s*:/im;
 
@@ -20,10 +23,17 @@ const textFiles = (dir: string): string[] =>
     .filter((e) => e.isFile() && /\.(ya?ml|json|mdx?)$/.test(e.name))
     .map((e) => join(e.parentPath, e.name));
 
+/** The data a file holds: all of a YAML or JSON file, and a Markdown file's front matter only. */
+const dataOf = (file: string): string => {
+  const text = readFileSync(file, "utf8");
+  if (!/\.mdx?$/.test(file)) return text;
+  return /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1] ?? "";
+};
+
 /** Each file with a private key, and the key. */
 const privateKeys = (dir: string): string[] =>
   textFiles(dir).flatMap((file) => {
-    const found = PRIVATE_KEY.exec(readFileSync(file, "utf8"));
+    const found = PRIVATE_KEY.exec(dataOf(file));
     return found ? [`${relative(dir, file)}: ${found[1]}`] : [];
   });
 
@@ -40,6 +50,9 @@ describe("content keeps no GPS position or serial number", { tags: ["smoke"] }, 
       "d.yaml": "- LensSerialNumber: 9\n",
       "media/ok.yaml": "place:\n  town: London\n  pin: [51.5, -0.12]\nlens: RF 24-105\n",
       "e.txt": "gps: not content\n",
+      "posts/p/index.mdx":
+        "---\ntitle: P\n---\n\nThe serial: port, at lat: 0.\n```yaml\ngps: 1\n```\n",
+      "posts/q.md": "No front matter.\nserial: 1\n",
     });
     expect(privateKeys(dir).toSorted()).toEqual([
       "a.yaml: GPSLatitude",
