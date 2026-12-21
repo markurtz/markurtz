@@ -126,3 +126,21 @@ describe("the block labels", { tags: ["smoke"] }, () => {
     expect(labeled.filter((label) => !made.has(label))).toEqual([]);
   });
 });
+
+describe("the content filters", { tags: ["smoke"] }, () => {
+  test("every workflow's content pattern names content.mjs's folders, and they exist", async () => {
+    const { CONTENT_PATHS, isContent } = await import("../../scripts/content.mjs");
+    const pattern = `apps/web/src/{${CONTENT_PATHS.map((p: string) => p.slice("apps/web/src/".length)).join(",")}}/**`;
+    for (const file of [".github/workflows/ci.yml", ".github/workflows/pr.yml"]) {
+      const found = [...readFileSync(file, "utf8").matchAll(/"!?(apps\/web\/src\/\{[^"]+)"/g)];
+      expect(found.length).toBeGreaterThan(0);
+      for (const [, p] of found) expect(p).toBe(pattern);
+    }
+    const files = execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n");
+    for (const dir of CONTENT_PATHS)
+      expect(files.some((f) => f.startsWith(`${dir}/`) && isContent(f))).toBe(true);
+    const matched = files.filter((f) => matchesGlob(f, pattern));
+    expect(matched.length).toBeGreaterThan(0);
+    expect(matched.every(isContent)).toBe(true);
+  });
+});

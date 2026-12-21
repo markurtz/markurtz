@@ -9,7 +9,9 @@ import { repoFile } from "@markurtz/testing/fs";
 import { workflows } from "../helpers/workflows";
 
 const CROSS = ["deps", "ci", "docs", "release"];
-const UNLISTED = ["docs", "test", "build", "ci", "chore", "release"];
+// content: content goes live without a release, so release.mjs lists it under its own Content
+// heading and never bumps the version for it.
+const UNLISTED = ["docs", "test", "build", "ci", "chore", "release", "content"];
 
 const semantic = () => {
   const step = workflows()

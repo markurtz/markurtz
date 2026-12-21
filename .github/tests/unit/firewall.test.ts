@@ -138,9 +138,9 @@ describe("the host list", { tags: ["smoke"] }, () => {
 
   test("holds every host a firewall step in a workflow lets through", () => {
     const steps = inlineSteps();
-    // Two (a try and a second try) before each checkout that runs no setup: main,
-    // maintenance, pr-report, periodic, security (3) and release (5).
-    expect(steps.length).toBe(24);
+    // Two (a try and a second try) before each checkout that runs no setup: main (2),
+    // maintenance, pr-report, periodic, security (3), release (5) and workers.
+    expect(steps.length).toBe(28);
     for (const { step, hosts } of steps) {
       const missing = hosts.filter((h) => !listed.has(h));
       expect(missing, `${step.file}:${step.line}`).toEqual([]);
@@ -225,7 +225,7 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
   test("the Workers deploy and the nightly browser tests turn `site` on", () => {
     expect(siteInput(".github/workflows/workers.yml", "deploy")).toBe(true);
     expect(String(siteInput(".github/workflows/ci.yml", "e2e"))).toBe(
-      "${{ inputs.level == 'nightly' || inputs.level == 'weekly' }}",
+      "${{ needs.changes.outputs.level == 'nightly' || needs.changes.outputs.level == 'weekly' }}",
     );
   });
 

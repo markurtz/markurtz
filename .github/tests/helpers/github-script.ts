@@ -34,7 +34,7 @@ export interface FakeScript {
 const LISTS = {
   issues: ["listForRepo", "listComments", "listLabelsOnIssue"],
   pulls: ["list", "listFiles"],
-  actions: ["listWorkflowRunArtifacts", "listWorkflowRunsForRepo"],
+  actions: ["listWorkflowRunArtifacts", "listWorkflowRunsForRepo", "listJobsForWorkflowRun"],
 } as const;
 
 /** Builds the fake. */

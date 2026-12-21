@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # PR report: after each pr.yml run, labels the PR by path and upserts one report
-# comment. It has a write token, so it runs only the default branch's code: the
+# comment, with a line on whether a change to content goes live on merge (the run's jobs, from
+# the API). It has a write token, so it runs only the default branch's code: the
 # PR and its files come from the API.
 name: PR Report
 
@@ -104,7 +105,8 @@ jobs:
           HAS_SITE: ${{ steps.meta.outputs.has-site }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
         with:
           script: |-
             const { upsertReport } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-report.mjs`);
-            await upsertReport({ github, context }, { number: Number(process.env.PR_NUMBER), conclusion: process.env.CONCLUSION, runUrl: process.env.RUN_URL });
+            await upsertReport({ github, context }, { number: Number(process.env.PR_NUMBER), conclusion: process.env.CONCLUSION, runUrl: process.env.RUN_URL, runId: Number(process.env.RUN_ID) });

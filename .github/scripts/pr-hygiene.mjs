@@ -3,7 +3,7 @@
 
 /**
  * The pull request body check pr-hygiene.yml runs through actions/github-script: the template's
- * sections are filled in, and source changes without
+ * sections are filled in, a `content:` title changes content alone, and source changes without
  * test changes get a reminder. Bot pull requests skip the body sections. A dispatched run (the
  * release workflow starts one for each pull request it opens) checks only the release workflow's
  * own pull requests, by title, since no pull_request event checked the title.
@@ -12,6 +12,7 @@
  */
 
 import { appendFileSync } from "node:fs";
+import { CONTENT_PATHS, CONTENT_TYPE, contentOnly } from "./content.mjs";
 
 const VERSION = String.raw`v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?`;
 /** The titles of the pull requests the release workflow opens. */
@@ -75,6 +76,21 @@ export const bodyErrors = ({ body = "" }) => {
   return errors;
 };
 
+/** A title of the content type, with or without a scope. */
+const CONTENT_TITLE = new RegExp(String.raw`^${CONTENT_TYPE}(?:\([^)]*\))?!?: `);
+
+/**
+ * What's wrong with a `content:` title for these files, or "": that type is for a change to
+ * content alone, which goes live without a release, so a code file under it would never release.
+ *
+ * @param {string} title The pull request's title.
+ * @param {{ filename: string }[]} files Its changed files.
+ */
+export const titleError = (title, files) =>
+  CONTENT_TITLE.test(title) && !contentOnly(files.map((file) => file.filename))
+    ? `A \`${CONTENT_TYPE}:\` title is for changes to ${CONTENT_PATHS.join(" and ")} alone; this one changes other files too, so use another type.`
+    : "";
+
 /** Whether source files changed with no test change beside them. */
 export const needsTestReminder = (files) =>
   files.some(
@@ -110,6 +126,8 @@ export const check = async ({ github, context, core }, number) => {
     pull_number: number,
     per_page: 100,
   });
+  const titled = titleError(title, files);
+  if (titled) errors.unshift(titled);
   if (needsTestReminder(files)) {
     const msg =
       "Production source files changed without accompanying test updates; verify coverage on changed lines.";

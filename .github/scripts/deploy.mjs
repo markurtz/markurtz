@@ -2,26 +2,44 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The production site's build, which workers.yml deploys to markurtz.com: the newest release's,
- * built in its own worktree with its own Worker config, or main's while there is no release. A release and main may lay the
- * site out differently: the site's build is in out/ at the root up to v0.2.0, and in
- * apps/web/dist/ once the site lives in apps/web/, so each checkout's build is looked for where
- * its own layout puts it, and the release's lands where main's own layout puts it.
+ * The production site's build, which workers.yml deploys to markurtz.com: the newest release's
+ * code, built in its own worktree with its own Worker config, with main's content (content.mjs)
+ * copied in, or main's own build while there is no release. Content goes live with no release:
+ * a content merge deploys production by itself, and a release deploys new code with the content
+ * already on main. Content that has held facts, or that the released code can't build, waits; the
+ * site keeps what it has, and workers.yml's notice job keeps one issue saying why.
  *
- * `check` opens what workers.yml just deployed: the home page, and with --client the client
- * page (wherever the deployed build puts it) and the Worker's refusal of a made-up link.
+ * A release and main may lay the site out differently: the site's build is in out/ at the root up
+ * to v0.2.0, and in apps/web/dist/ once the site lives in apps/web/, so each checkout's build is
+ * looked for where its own layout puts it, and the release's lands where main's own layout puts
+ * it. Only a release in apps/web/ gets main's content.
  *
- * Usage: node .github/scripts/deploy.mjs root
+ * `check` opens what workers.yml just deployed: the home page, each page whose content changed,
+ * and with --client the client page (wherever the deployed build puts it) and the Worker's
+ * refusal of a made-up link.
+ *
+ * Usage: node .github/scripts/deploy.mjs root | changed | try
  *        node .github/scripts/deploy.mjs check <origin> [--site[=true|false]] [--client[=true|false]]
  *
  * @module
  */
 
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CONTENT_PATHS } from "./content.mjs";
+import { heldIn } from "./release.mjs";
 import { addSummary } from "./summary.mjs";
 
 /** The site's build folder in the old layout and in apps/web/. */
@@ -83,45 +101,330 @@ export const moveFolder = (from, to, rename = renameSync) => {
 };
 
 /**
- * Builds the site's root into the checkout's own build folder. Only the repo's tools and the site
- * are set up and built: the media app's and infra's tools are never needed to deploy.
+ * Runs git in a checkout, giving its output, or undefined when it fails (an unknown commit, a
+ * commit that isn't an ancestor).
  *
- * @param {{ run?: typeof sh, cwd?: string, tmp?: string, move?: typeof moveFolder }} [options] How
+ * @param {typeof sh} run How commands run.
+ * @param {string} cwd The checkout.
+ * @param {string[]} args git's arguments.
+ * @returns {string | undefined}
+ */
+const tryGit = (run, cwd, args) => {
+  try {
+    return run("git", args, { cwd, capture: true });
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Whether commit `a` is `b` or one of its ancestors.
+ *
+ * @param {typeof sh} run How commands run.
+ * @param {string} cwd The checkout.
+ * @param {string} a A commit.
+ * @param {string} b Another.
+ */
+const isAncestor = (run, cwd, a, b) =>
+  tryGit(run, cwd, ["merge-base", "--is-ancestor", a, b]) !== undefined;
+
+/**
+ * The content live on markurtz.com, from the commits of production's successful deploys: the
+ * newest of them on main. Every deploy builds the newest release's code with content no older
+ * than what is live, so the newest is the one live now. Undefined when there is none.
+ *
+ * @param {readonly string[]} shas The successful deploys' commits, newest first.
+ * @param {{ run?: typeof sh, cwd?: string, main?: string }} [options] How commands run, the
+ *   checkout, and main's ref there.
+ * @returns {string | undefined}
+ */
+export const liveContent = (
+  shas,
+  { run = sh, cwd = process.cwd(), main = "refs/remotes/origin/main" } = {},
+) => {
+  const onMain = [...new Set(shas)].filter((sha) => isAncestor(run, cwd, sha, main));
+  const count = (/** @type {string} */ sha) =>
+    Number(tryGit(run, cwd, ["rev-list", "--count", sha]) ?? 0);
+  return onMain.toSorted((a, b) => count(b) - count(a))[0];
+};
+
+/** Production's GitHub environment, whose deploys say what is live. */
+export const PRODUCTION = "cloudflare-production";
+
+/**
+ * The commits of production's successful deploys, newest first, from GitHub's deployment
+ * history: each of the last 30 deploys whose newest status is success.
+ *
+ * @param {{ get?: typeof fetch, token?: string, repo?: string }} [options] The fetch to use, the
+ *   token (deployments read) and the repository.
+ * @returns {Promise<string[] | undefined>} Undefined when the history can't be read.
+ */
+export const deployedShas = async ({
+  get = fetch,
+  token = process.env.GITHUB_TOKEN ?? "",
+  repo = process.env.GITHUB_REPOSITORY ?? "markurtz/markurtz",
+} = {}) => {
+  const api = `https://api.github.com/repos/${repo}/deployments`;
+  const headers = { accept: "application/vnd.github+json", authorization: `Bearer ${token}` };
+  const read = async (/** @type {string} */ url) => {
+    const response = await get(url, { headers });
+    if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+    return response.json();
+  };
+  try {
+    const deploys = await read(`${api}?environment=${PRODUCTION}&per_page=30`);
+    const states = await Promise.all(
+      deploys.map((/** @type {{ id: number }} */ d) =>
+        read(`${api}/${d.id}/statuses?per_page=1`).then((list) => list[0]?.state),
+      ),
+    );
+    return deploys
+      .filter((/** @type {unknown} */ _, /** @type {number} */ i) => states[i] === "success")
+      .map((/** @type {{ sha: string }} */ d) => d.sha);
+  } catch (error) {
+    console.log(`::warning::Can't read production's deploys: ${String(error)}`);
+    return undefined;
+  }
+};
+
+/**
+ * The content files that differ between two commits, or the ones `to` itself changed when `from`
+ * is unknown.
+ *
+ * @param {typeof sh} run How commands run.
+ * @param {string} cwd The checkout.
+ * @param {string | undefined} from The content live now.
+ * @param {string} to The content to deploy.
+ * @returns {string[]}
+ */
+export const changedContent = (run, cwd, from, to) =>
+  (tryGit(run, cwd, ["diff", "--name-only", from ?? `${to}^`, to, "--", ...CONTENT_PATHS]) ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+/**
+ * Replaces a release worktree's content with a commit's: content.mjs's folders, as that commit
+ * has them (a folder it lacks is left empty).
+ *
+ * @param {typeof sh} run How commands run.
+ * @param {string} cwd The checkout, which has the commit.
+ * @param {string} release The release's worktree.
+ * @param {string} commit The content's commit.
+ */
+export const overlayContent = (run, cwd, release, commit) => {
+  for (const dir of CONTENT_PATHS) rmSync(join(release, dir), { recursive: true, force: true });
+  const present = run("git", ["ls-tree", "--name-only", commit, "--", ...CONTENT_PATHS], {
+    cwd,
+    capture: true,
+  })
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!present.length) return;
+  const archive = join(dirname(release), "content.tar");
+  run("git", ["archive", "--format=tar", "-o", archive, commit, "--", ...present], { cwd });
+  run("tar", ["-xf", archive, "-C", release], { cwd });
+  rmSync(archive, { force: true });
+};
+
+/** Every content file in a folder, from the repository's root there. */
+const contentFiles = (/** @type {string} */ root) =>
+  CONTENT_PATHS.flatMap((dir) =>
+    existsSync(join(root, dir))
+      ? readdirSync(join(root, dir), { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => relative(root, join(entry.parentPath, entry.name)))
+      : [],
+  );
+
+/** At most this many changed pages are checked live after a deploy. */
+export const MAX_PAGES = 20;
+
+/**
+ * The built pages a content change shows on: each page whose folder is named after a changed
+ * file (an album's record and its page share a name, and a hosted post's `index.mdx` its folder's),
+ * with its title, so the live check can ask for each. A file that no longer exists shows on none.
+ *
+ * @param {string} dist The build.
+ * @param {readonly string[]} files The changed content files, from the repository's root.
+ * @param {(file: string) => boolean} [exists] Whether a file still exists.
+ * @returns {{ path: string, title: string }[]}
+ */
+export const changedPages = (dist, files, exists = () => true) => {
+  const names = new Set(
+    files.filter(exists).map((file) => {
+      const name = basename(file).replace(/\.[^.]+$/, "");
+      return name === "index" ? basename(dirname(file)) : name;
+    }),
+  );
+  if (!names.size || !existsSync(dist)) return [];
+  return readdirSync(dist, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name === "index.html")
+    .map((entry) => relative(dist, entry.parentPath))
+    .filter((dir) => dir && names.has(basename(dir)))
+    .toSorted()
+    .slice(0, MAX_PAGES)
+    .map((dir) => {
+      const html = readFileSync(join(dist, dir, "index.html"), "utf8");
+      return {
+        path: `/${dir.split(sep).join("/")}/`,
+        title: /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? "",
+      };
+    });
+};
+
+/** What a production build found: why its content waits, when it does. */
+/**
+ * @typedef {{ reason: "held", tag: string, commit: string, marks: string[], files: string[] }
+ *   | { reason: "build", tag: string, commit: string, files: string[] }} Waiting
+ */
+
+/**
+ * What buildRoot built.
+ *
+ * @typedef {object} Root
+ * @property {string} root The code's release tag, or "main".
+ * @property {boolean} site Whether the site is to be deployed.
+ * @property {string} [content] The commit whose content the build has.
+ * @property {Waiting} [waiting] Why the content waits, when it does.
+ * @property {"older"} [skipped] Why nothing was built.
+ * @property {{ path: string, title: string }[]} pages The pages whose content changed.
+ */
+
+/**
+ * Builds the production site into the checkout's own build folder: the newest release's code,
+ * with content from main (content.mjs's folders). Only the repo's tools and the site are set up
+ * and built: the media app's and infra's tools are never needed to deploy.
+ *
+ * The content is the run's own commit's, or what is live when that is newer, so a deploy never
+ * takes content back; with `contentOnly` (a content merge's deploy) a run whose content is
+ * older than what is live builds nothing. A run on a release branch, off main, and a paused one
+ * (CONTENT_DEPLOYS off) keep what is live. The content must have no held facts and build with
+ * the release's code; when it doesn't, nothing is deployed and `waiting` says why.
+ *
+ * @param {{ run?: typeof sh, cwd?: string, tmp?: string, move?: typeof moveFolder,
+ *   live?: string, contentOnly?: boolean, paused?: boolean, place?: boolean }} [options] How
  *   commands run (a test passes a fake), the checkout, a scratch folder for the release's worktree
- *   (the system's temp folder when RUNNER_TEMP is unset), and how the build is moved.
- * @returns {string} What the root holds: a tag, or "main".
+ *   (the system's temp folder when RUNNER_TEMP is unset), how the build is moved, the content live
+ *   now, whether this deploys a content merge, whether content deploys are paused, and whether
+ *   the build goes in the checkout's build folder (a pull request's try only builds).
+ * @returns {Root}
  */
 export const buildRoot = ({
   run = sh,
   cwd = process.cwd(),
   tmp = process.env.RUNNER_TEMP || tmpdir(),
   move = moveFolder,
+  live,
+  contentOnly = false,
+  paused = false,
+  place = true,
 } = {}) => {
   const tag = newestRelease(
     run("git", ["tag", "--list", "v*", "--sort=-v:refname"], { cwd, capture: true }),
   );
-  if (tag) {
-    console.log(`The root holds ${tag}.`);
-    const release = join(tmp, "release");
-    run("git", ["worktree", "add", "--detach", release, tag], { cwd });
-    for (const args of [
-      ["trust", "--yes"],
-      ["run", "setup", "--block", "repo", "--block", "web"],
-      ["run", "build", "--block", "web"],
-    ])
-      run("mise", args, { cwd: release });
-    move(join(release, siteBuild(release)), join(cwd, siteBuild(cwd)));
-    // The site's Worker config is the release's too, so an unreleased change to it on main never
-    // reaches markurtz.com. Its assets folder is relative to it, where the build now is.
-    const config = join(release, SITE_CONFIG);
-    if (existsSync(config)) cpSync(config, join(cwd, SITE_CONFIG));
-  } else {
+  if (!tag) {
     console.log("No release yet: the root holds main's build.");
     run("mise", ["run", "build", "--block", "web"], { cwd });
+    const head = run("git", ["rev-parse", "--short", "HEAD"], { cwd, capture: true }).trim();
+    addSummary([`- root: main (${head})`]);
+    return { root: "main", site: true, pages: [] };
   }
-  const head = run("git", ["rev-parse", "--short", "HEAD"], { cwd, capture: true }).trim();
-  addSummary([`- root: ${tag ?? `main (${head})`}`]);
-  return tag ?? "main";
+  const own = run("git", ["rev-parse", "HEAD"], { cwd, capture: true }).trim();
+  const behind = live !== undefined && live !== own && isAncestor(run, cwd, own, live);
+  if (contentOnly && (paused || live === own || behind)) {
+    const why = paused
+      ? "content deploys are paused (CONTENT_DEPLOYS)"
+      : `${live?.slice(0, 7)} is live, newer than or the same as ${own.slice(0, 7)}`;
+    console.log(`::notice::Nothing to deploy: ${why}`);
+    addSummary([`- root: skipped, ${why}`]);
+    return { root: tag, site: false, skipped: "older", pages: [] };
+  }
+  const offMain = !isAncestor(run, cwd, own, "refs/remotes/origin/main");
+  const content = live !== undefined && (paused || behind || offMain) ? live : own;
+  console.log(`The root holds ${tag}'s code with ${content.slice(0, 7)}'s content.`);
+  const release = join(tmp, "release");
+  run("git", ["worktree", "add", "--detach", release, tag], { cwd });
+  for (const args of [
+    ["trust", "--yes"],
+    ["run", "setup", "--block", "repo", "--block", "web"],
+  ])
+    run("mise", args, { cwd: release });
+  const layout = siteBuild(release) === WEB_DIST;
+  if (layout) overlayContent(run, cwd, release, content);
+  const files = changedContent(run, cwd, live, content);
+  const summary = [`- root: ${tag}'s code, ${content.slice(0, 7)}'s content`];
+  /** @type {Waiting | undefined} */
+  let waiting;
+  const marks = layout ? heldIn(contentFiles(release), release) : [];
+  if (marks.length) waiting = { reason: "held", tag, commit: content, marks, files };
+  else
+    try {
+      run("mise", ["run", "build", "--block", "web"], { cwd: release });
+    } catch (error) {
+      if (!layout) throw error;
+      waiting = { reason: "build", tag, commit: content, files };
+    }
+  if (waiting) {
+    const why =
+      waiting.reason === "held"
+        ? `${marks.length} held facts in content`
+        : `the content doesn't build with ${tag}'s code`;
+    console.log(`::notice::The content waits, and markurtz.com keeps what it has: ${why}`);
+    addSummary([...summary, `- waiting: ${why}`]);
+    return { root: tag, site: false, content, waiting, pages: [] };
+  }
+  if (!place) return { root: tag, site: true, content, pages: [] };
+  move(join(release, siteBuild(release)), join(cwd, siteBuild(cwd)));
+  // The site's Worker config is the release's too, so an unreleased change to it on main never
+  // reaches markurtz.com. Its assets folder is relative to it, where the build now is.
+  const config = join(release, SITE_CONFIG);
+  if (existsSync(config)) cpSync(config, join(cwd, SITE_CONFIG));
+  const pages = changedPages(join(cwd, siteBuild(cwd)), files, (file) =>
+    existsSync(join(release, file)),
+  );
+  addSummary([...summary, ...pages.map((p) => `- changed page: ${p.path}`)]);
+  return { root: tag, site: true, content, pages };
+};
+
+/**
+ * Whether a content merge has anything for production: its content differs from what is live,
+ * and isn't older. With no live content known, whether the commit itself changed content.
+ *
+ * @param {{ run?: typeof sh, cwd?: string, live?: string }} [options] How commands run, the
+ *   checkout (at the merge), and the content live now.
+ * @returns {{ deploy: boolean, files: string[] }}
+ */
+export const contentChange = ({ run = sh, cwd = process.cwd(), live } = {}) => {
+  const own = run("git", ["rev-parse", "HEAD"], { cwd, capture: true }).trim();
+  if (live === own || (live !== undefined && isAncestor(run, cwd, own, live)))
+    return { deploy: false, files: [] };
+  const files = changedContent(run, cwd, live, own);
+  return { deploy: files.length > 0, files };
+};
+
+/**
+ * Builds the newest release's code with this checkout's content, as a merge would deploy it,
+ * for a pull request's report: whether the content goes live on merge, or waits for a release
+ * (held facts, or content the released code can't build). Its build is thrown away.
+ *
+ * @param {{ run?: typeof sh, cwd?: string, tmp?: string }} [options] How commands run, the
+ *   checkout and a scratch folder.
+ * @returns {{ live: boolean, why: string }}
+ */
+export const tryContent = ({
+  run = sh,
+  cwd = process.cwd(),
+  tmp = process.env.RUNNER_TEMP || tmpdir(),
+} = {}) => {
+  const root = buildRoot({ run, cwd, tmp, place: false });
+  const why = !root.waiting
+    ? `goes live on merge with ${root.root}'s code`
+    : root.waiting.reason === "held"
+      ? `waits: ${root.waiting.marks.length} held facts in content`
+      : `waits for a release: it doesn't build with ${root.root}'s code`;
+  return { live: !root.waiting, why };
 };
 
 /** How many times a check tries a page, and how long it waits between tries, in ms. */
@@ -166,22 +469,62 @@ export const clientPage = (cwd) =>
     : "/clients/";
 
 /**
- * Checks what was deployed: the home page answers, and with `client` the client page loads and the
- * Worker refuses a made-up link with 403. Gives one line per problem.
+ * Whether a page answers 200 with its title, trying again while it doesn't.
+ *
+ * @param {string} url The page.
+ * @param {string} title Its title, as its <title> holds it.
+ * @param {{ get?: typeof fetch, wait?: number }} [options] The fetch to use and the wait.
+ * @returns {Promise<string>} What was wrong at the last try, or "".
+ */
+const tryTitled = async (url, title, { get = fetch, wait = WAIT_MS } = {}) => {
+  let wrong = "";
+  for (let i = 0; i < TRIES; i++) {
+    // oxlint-disable-next-line no-await-in-loop -- a wait between tries, one at a time
+    if (i) await new Promise((done) => setTimeout(done, wait));
+    // oxlint-disable-next-line no-await-in-loop -- one try at a time, until one answers
+    wrong = await get(url).then(
+      async (r) =>
+        r.status !== 200
+          ? `answered ${r.status}, not 200`
+          : (await r.text()).includes(`<title>${title}</title>`)
+            ? ""
+            : `doesn't show its title, ${title}`,
+      () => "answered 0, not 200",
+    );
+    if (!wrong) return "";
+  }
+  return wrong;
+};
+
+/**
+ * Checks what was deployed: the home page answers, each changed page answers with its title, and
+ * with `client` the client page loads and the Worker refuses a made-up link with 403. Gives one
+ * line per problem.
  *
  * @param {string} origin Such as https://dev.markurtz.com.
- * @param {{ site?: boolean, client?: boolean }} parts What was deployed.
+ * @param {{ site?: boolean, client?: boolean, pages?: { path: string, title: string }[] }} parts
+ *   What was deployed, and the pages whose content changed.
  * @param {{ get?: typeof fetch, wait?: number, cwd?: string }} [options] The fetch to use (a
  *   test's fake), the wait, and the checkout holding the build that was deployed.
  * @returns {Promise<string[]>}
  */
-export const checkLive = async (origin, { site = false, client = false }, options = {}) => {
+export const checkLive = async (
+  origin,
+  { site = false, client = false, pages = [] },
+  options = {},
+) => {
   const problems = [];
   const page = async (path) => {
     const status = await tryPage(`${origin}${path}`, {}, (s) => s === 200, options);
     if (status !== 200) problems.push(`${origin}${path} answered ${status}, not 200`);
   };
   if (site) await page("/");
+  if (site)
+    for (const { path, title } of pages) {
+      // oxlint-disable-next-line no-await-in-loop -- one page at a time, each with its tries
+      const wrong = await tryTitled(`${origin}${path}`, title, options);
+      if (wrong) problems.push(`${origin}${path} ${wrong}`);
+    }
   if (client) {
     await page(clientPage(options.cwd ?? process.cwd()));
     const init = { method: "POST", headers: { authorization: "Bearer not-a-real-link" } };
@@ -192,31 +535,174 @@ export const checkLive = async (origin, { site = false, client = false }, option
   return problems;
 };
 
+/** The title of the one open issue that says content is waiting. */
+export const WAITING_TITLE = "Content waiting on a release";
+
 /**
- * The command line: `root` builds the site's root.
+ * The waiting issue's text.
+ *
+ * @param {Waiting} waiting Why the content waits.
+ * @param {string} runUrl The deploy's run.
+ */
+export const waitingBody = (waiting, runUrl) => {
+  const commit = waiting.commit.slice(0, 7);
+  const why =
+    waiting.reason === "held"
+      ? [
+          `It still has held facts, which never go live:`,
+          "",
+          ...waiting.marks.map((m) => `- \`${m}\``),
+        ]
+      : [
+          `It doesn't build with ${waiting.tag}'s code, so it most likely needs code that isn't released yet. [The deploy's run](${runUrl}) has the error.`,
+        ];
+  return [
+    `The content on \`main\` at ${commit} isn't live on markurtz.com yet, which keeps the content it has.`,
+    "",
+    ...why,
+    "",
+    "The content that waits:",
+    "",
+    ...(waiting.files.length
+      ? waiting.files.map((f) => `- \`${f}\``)
+      : ["- (no files differ from what is live)"]),
+    "",
+    "The next content merge or release tries again, and this issue closes itself once the content goes live.",
+  ].join("\n");
+};
+
+/**
+ * Keeps the one waiting issue in step with production's deploy, through actions/github-script:
+ * content that waits opens it or rewrites it, and a deploy that put content live closes it.
+ *
+ * @param {{ github: any, context: any }} api What actions/github-script passes in.
+ * @param {{ waiting?: Waiting, deployed: boolean }} outcome Why the content waits, or whether
+ *   the site was deployed.
+ * @returns {Promise<"opened" | "updated" | "closed" | "none">} What it did.
+ */
+export const notice = async ({ github, context }, { waiting, deployed }) => {
+  const { owner, repo } = context.repo;
+  const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+  const open = await github.paginate(github.rest.issues.listForRepo, {
+    owner,
+    repo,
+    state: "open",
+    per_page: 100,
+  });
+  const issue = open.find((item) => item.title === WAITING_TITLE && !item.pull_request);
+  if (waiting) {
+    const body = waitingBody(waiting, runUrl);
+    if (issue) {
+      await github.rest.issues.update({ owner, repo, issue_number: issue.number, body });
+      return "updated";
+    }
+    await github.rest.issues.create({ owner, repo, title: WAITING_TITLE, body });
+    return "opened";
+  }
+  if (!deployed || !issue) return "none";
+  await github.rest.issues.createComment({
+    owner,
+    repo,
+    issue_number: issue.number,
+    body: `The content is live: [this deploy](${runUrl}) put it on markurtz.com.`,
+  });
+  await github.rest.issues.update({
+    owner,
+    repo,
+    issue_number: issue.number,
+    state: "closed",
+    state_reason: "completed",
+  });
+  return "closed";
+};
+
+/**
+ * Writes step outputs, one `<name>=<value>` line each, when the run has an output file.
+ *
+ * @param {Record<string, string>} outputs The outputs.
+ */
+const output = (outputs) => {
+  if (!process.env.GITHUB_OUTPUT) return;
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    Object.entries(outputs)
+      .map(([key, value]) => `${key}=${value}\n`)
+      .join(""),
+  );
+};
+
+/**
+ * The content live now, from production's deploy history, or undefined when it can't be told.
+ *
+ * @param {Parameters<typeof buildRoot>[0] & { deploys?: typeof deployedShas }} options
+ */
+const lookUpLive = async (options) => {
+  const shas = await (options.deploys ?? deployedShas)();
+  return shas && liveContent(shas, { run: options.run, cwd: options.cwd });
+};
+
+/**
+ * The command line:
+ *
+ * - `root` builds the site's root, writing the outputs `site` (true or false), `content`, `pages`
+ *   and `waiting` (JSON) for workers.yml. CONTENT_ONLY=true is a content merge's deploy, and
+ *   CONTENT_DEPLOYS=off pauses content.
+ * - `changed` says whether a content merge has anything for production: the output `deploy`.
+ * - `try` builds the newest release with this checkout's content, for a pull request: the
+ *   outputs `live` (true or false) and `why`. It never fails for the content.
+ * - `check <origin> [--site] [--client]` checks what was deployed there, and with PAGES (the
+ *   `pages` output) each changed page.
  *
  * @param {string[]} argv The arguments after the script.
- * `check <origin> [--site] [--client]` checks what was deployed there.
- *
- * @param {Parameters<typeof buildRoot>[0] & Parameters<typeof checkLive>[2]} [options] Passed to
- *   buildRoot and checkLive (a test's fakes).
+ * @param {Parameters<typeof buildRoot>[0] & Parameters<typeof checkLive>[2] & {
+ *   deploys?: typeof deployedShas }} [options] Passed to buildRoot and checkLive (a test's
+ *   fakes), and where production's deploys are read from.
  * @returns {Promise<number>} The exit code.
  */
-export const main = async (argv, options) => {
+export const main = async (argv, options = {}) => {
   if (argv[0] === "root") {
-    buildRoot(options);
+    const contentOnly = process.env.CONTENT_ONLY === "true";
+    const paused = process.env.CONTENT_DEPLOYS === "off";
+    const live = await lookUpLive(options);
+    const root = buildRoot({ ...options, live, contentOnly, paused });
+    output({
+      site: String(root.site),
+      content: root.content ?? "",
+      pages: JSON.stringify(root.pages),
+      waiting: root.waiting ? JSON.stringify(root.waiting) : "",
+    });
+    return 0;
+  }
+  if (argv[0] === "changed") {
+    const live = await lookUpLive(options);
+    const change = contentChange({ ...options, live });
+    console.log(
+      change.deploy
+        ? `Content changed since what is live:\n${change.files.join("\n")}`
+        : "No content to put live.",
+    );
+    addSummary([`- content deploy: ${change.deploy ? `${change.files.length} files` : "none"}`]);
+    output({ deploy: String(change.deploy) });
+    return 0;
+  }
+  if (argv[0] === "try") {
+    const result = tryContent(options);
+    console.log(`The content ${result.why}.`);
+    addSummary([`- content: ${result.why}`]);
+    output({ live: String(result.live), why: result.why });
     return 0;
   }
   if (argv[0] === "check" && argv[1]?.startsWith("https://")) {
     const on = (/** @type {string} */ flag) => argv.includes(flag) || argv.includes(`${flag}=true`);
-    const parts = { site: on("--site"), client: on("--client") };
+    const pages = JSON.parse(process.env.PAGES || "[]");
+    const parts = { site: on("--site"), client: on("--client"), pages };
     const problems = await checkLive(argv[1].replace(/\/+$/, ""), parts, options);
     for (const problem of problems) console.error(`::error::${problem}`);
     if (!problems.length) console.log(`${argv[1]}: what was deployed answers`);
     return problems.length ? 1 : 0;
   }
   console.error(
-    "usage: node .github/scripts/deploy.mjs root | check <https://origin> [--site] [--client]",
+    "usage: node .github/scripts/deploy.mjs root | changed | try | check <https://origin> [--site] [--client]",
   );
   return 2;
 };
