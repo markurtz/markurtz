@@ -6,8 +6,9 @@
 // view with its cover (or the Blog drawing) behind the title, its date, reading time and where it
 // first ran in one line, its chips and Share, then its words and more posts.
 import type { GetStaticPaths } from "astro";
-import { getCollection, getEntry, render } from "astro:content";
+import { getCollection, getEntry } from "astro:content";
 import DetailTop from "../../components/DetailTop.astro";
+import PostBody from "../../components/PostBody.astro";
 import PostStrip from "../../components/PostStrip.astro";
 import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
@@ -19,6 +20,7 @@ import { hostedPost } from "../../lib/content/pages";
 import type { HostedPage } from "../../lib/content/schema";
 import { pageContext } from "../../lib/html";
 import { coverKeys, slidesOf, topMode } from "../../lib/page-top";
+import { bodyLayout } from "../../lib/post-body";
 
 export const getStaticPaths = (async () =>
   (await getCollection("hosted")).map((entry) => ({
@@ -34,7 +36,8 @@ const page = absolute(path);
 const t = useTranslations();
 const body = await getEntry("bodies", entry.id);
 if (!body) throw new Error(`No words for the post: src/content/blog/posts/${entry.id}/body.md`);
-const { Content } = await render(body);
+// Its words as its page's sections and blocks, in the order written.
+const layout = bodyLayout(body.body ?? "");
 // Its top: its covers from its media record, else its picture of the site's own.
 const top = (entry.data as HostedPage).top;
 const record = `blog/posts/${hostedSlug(entry.id)}`;
@@ -72,7 +75,7 @@ const cover = coverKeys(record, top?.covers)[0] ?? post.img;
     </DetailTop>
     <section class="section section--flush dv-after">
       <div class="frame prose">
-        <Content />
+        <PostBody path={record} folder={entry.id} layout={layout} />
       </div>
     </section>
   </article>
