@@ -249,23 +249,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
     display: block !important;
   }
 }
-.dv-list {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  max-width: 68ch;
-}
-.dv-list div {
-  display: grid;
-  grid-template-columns: 9rem 1fr;
-  gap: 12px;
-}
-.dv-list dt {
-  color: var(--color-ink-muted);
-}
-.dv-list dd {
-  margin: 0;
-}
 
 /* an album's story, right under its chips */
 .trip-intro--dv {
@@ -278,14 +261,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 }
 .dv-line a:hover {
   color: var(--palette-white);
-}
-.dv-downloads {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .dv-side-open {
   display: block;

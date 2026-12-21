@@ -27,9 +27,6 @@
 .downloads a {
   font-weight: 600;
 }
-.dv-downloads + .downloads {
-  margin-top: 20px;
-}
 
 .rc-acts {
   display: flex;

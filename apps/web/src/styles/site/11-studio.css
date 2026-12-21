@@ -446,26 +446,6 @@
 .gallery > :where(li:not(.pg-b, .cg-blk)) a:hover .art.page-art {
   transform: scale(1.02);
 }
-.heart {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--palette-navy-950) 50%, transparent);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  color: var(--palette-white);
-  cursor: pointer;
-}
-.heart[aria-pressed="true"] {
-  color: var(--palette-red-300);
-}
 
 /* Photo viewer: always dark, the photo fills it, a filmstrip at the foot. Films sit in the same set. */
 .pv {
