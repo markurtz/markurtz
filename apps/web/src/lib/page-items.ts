@@ -26,6 +26,49 @@ export interface PageItem extends ComposeItem {
 }
 
 /**
+ * One shown picture or film as a page item.
+ *
+ * @param path Its page path, which its media key starts with.
+ * @param f Its file in the media record.
+ */
+const itemOf = (path: string, f: ReturnType<typeof shownFiles>[number]): PageItem => {
+  // Levels that only organize Lightroom's tree never reach a page.
+  const tags = Object.fromEntries(
+    TAG_GROUPS.map((g) => [g, publicPaths(f.tags?.[g])] as const).filter(([, v]) => v.length),
+  ) as Partial<Record<(typeof TAG_GROUPS)[number], string[]>>;
+  const w = f.width ?? 16;
+  const h = f.height ?? 9;
+  const words = [
+    f.title,
+    f.headline,
+    f.caption,
+    f.alt,
+    f.place?.town,
+    f.place?.state,
+    f.place?.country,
+    ...TAG_GROUPS.flatMap((g) => allLevels(tags[g]).map(tagLeaf)),
+  ];
+  return {
+    id: f.n,
+    kind: f.kind === "video" ? "film" : "photo",
+    key: fileKey(path, f.n),
+    w,
+    h,
+    ...(f.taken && { taken: f.taken }),
+    name: f.title ?? f.headline ?? f.name,
+    ...(f.place && {
+      place: { town: f.place.town, state: f.place.state, country: f.place.country },
+    }),
+    ...tags,
+    ...(f.place?.pin && { pin: f.place.pin }),
+    ...(f.camera && { camera: f.camera }),
+    ...(f.priority && { priority: f.priority }),
+    ...(h > w && { portrait: true }),
+    text: words.filter(Boolean).join(" ").toLowerCase(),
+  };
+};
+
+/**
  * A page's pictures and films, drafts left out, PDFs and downloads too.
  *
  * @param path Its page path, such as `studio/albums/antarctica`.
@@ -39,36 +82,4 @@ export const pageItems = (
 ): PageItem[] =>
   (record ? shownFiles(record) : [])
     .filter((f) => (f.kind === "image" || f.kind === "video") && !leave.includes(f.n))
-    .map((f) => {
-      // Levels that only organize Lightroom's tree never reach a page.
-      const tags = Object.fromEntries(
-        TAG_GROUPS.map((g) => [g, publicPaths(f.tags?.[g])] as const).filter(([, v]) => v.length),
-      ) as Partial<Record<(typeof TAG_GROUPS)[number], string[]>>;
-      const w = f.width ?? 16;
-      const h = f.height ?? 9;
-      const words = [
-        f.title,
-        f.headline,
-        f.caption,
-        f.alt,
-        f.place?.town,
-        f.place?.state,
-        f.place?.country,
-        ...TAG_GROUPS.flatMap((g) => allLevels(tags[g]).map(tagLeaf)),
-      ];
-      const item: PageItem = Object.assign(
-        { id: f.n, kind: f.kind === "video" ? "film" : "photo", key: fileKey(path, f.n), w, h },
-        f.taken && { taken: f.taken },
-        { name: f.title ?? f.headline ?? f.name },
-        f.place && {
-          place: { town: f.place.town, state: f.place.state, country: f.place.country },
-        },
-        tags,
-        f.place?.pin && { pin: f.place.pin },
-        f.camera && { camera: f.camera },
-        f.priority && { priority: f.priority },
-        h > w && { portrait: true },
-        { text: words.filter(Boolean).join(" ").toLowerCase() },
-      );
-      return item;
-    });
+    .map((f) => itemOf(path, f));
