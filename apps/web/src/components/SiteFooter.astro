@@ -15,6 +15,8 @@ import { siteConfig } from "../site.config";
 
 const { ctx } = Astro.locals;
 const t = useTranslations();
+/** The client photos' terms, which the gallery pages' line links to. */
+const TERMS = "studio/clients/terms/";
 const client = cspKindOf(ctx.path) === "private";
 const lineMark = { [LINE_MARK]: true };
 const links = siteConfig.more.filter(({ label }) => label !== "nav.rss");
@@ -68,7 +70,9 @@ const socials = [
         {client && (
           <>
             {" · "}
-            <a href={ctx.href("studio/clients/terms/")}>{t("footer.client")}</a>
+            <a href={ctx.href(TERMS)} aria-current={ctx.path === TERMS ? "page" : undefined}>
+              {t("footer.client")}
+            </a>
           </>
         )}
       </p>

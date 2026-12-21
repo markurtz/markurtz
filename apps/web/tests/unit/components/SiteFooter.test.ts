@@ -47,8 +47,15 @@ describe("SiteFooter", { tags: ["sanity"] }, () => {
       );
       const terms = [...client.querySelectorAll("a")].at(-1);
       expect(terms?.getAttribute("href")).toMatch(/studio\/clients\/terms\/$/);
+      expect(terms?.hasAttribute("aria-current")).toBe(false);
     },
   );
+
+  test("on the terms page itself, the terms link marks it as the current page", async () => {
+    const terms = [...(await licenseLine("studio/clients/terms/")).querySelectorAll("a")].at(-1);
+    expect(terms?.getAttribute("href")).toBe("../../../studio/clients/terms/");
+    expect(terms?.getAttribute("aria-current")).toBe("page");
+  });
 
   test("has no contact line: contact buttons live on the pages where they fit", async () => {
     const f = (await mountSample("SiteFooter.astro", {}, "blog/")).querySelector(
