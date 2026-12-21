@@ -97,6 +97,41 @@ describe("a photo's download menu", { tags: ["sanity"] }, () => {
     expect(shown).toEqual([]);
   });
 
+  test("a press on the menu outside its choices keeps it open", async () => {
+    await openPortal(fakeWorker());
+    q('[data-photo-dl][data-photo="p1"]').click();
+    q("[data-dl-menu]").click();
+    expect(shown).toEqual(["show"]);
+  });
+
+  test("opens inside the photo viewer when the press comes from there, and stays there", async () => {
+    await openPortal(fakeWorker());
+    const button = q('[data-photo-dl][data-photo="p1"]');
+    const viewer = document.createElement("dialog");
+    document.body.append(viewer);
+    viewer.append(button);
+    button.click();
+    button.click();
+    expect(q("[data-dl-menu]").parentElement).toBe(viewer);
+    expect(shown).toEqual(["show", "show"]);
+  });
+
+  test("does nothing for a photo it doesn't know, or on a page with no menu", async () => {
+    await openPortal(fakeWorker());
+    const stray = q('[data-photo-dl][data-photo="p1"]');
+    stray.dataset["photo"] = "gone";
+    stray.click();
+    q("[data-dl-menu]").remove();
+    q('[data-photo-dl][data-photo="p2"]').click();
+    expect(shown).toEqual([]);
+  });
+
+  test("does nothing for a link that can't download", async () => {
+    await openPortal(fakeWorker({ download: false }));
+    q('[data-photo-dl][data-photo="p2"]').click();
+    expect(shown).toEqual([]);
+  });
+
   test("the arrow keys move between its choices, round at either end", async () => {
     const photos = GALLERY.photos.map((p) =>
       p.id === "p1" ? { ...p, print: { file: "p1.tif", bytes: 9 } } : p,

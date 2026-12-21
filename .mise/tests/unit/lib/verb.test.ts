@@ -198,8 +198,13 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
       timeout: 20_000,
       env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, TERM: "dumb" },
     });
-    expect(run.stdout, run.stderr).toContain("tty: set");
-    expect(run.stdout, run.stderr).toMatch(/server: (?:gone|Z)/u);
+    // Both streams go in, so a failure shows what script said on stderr.
+    expect({ stdout: run.stdout, stderr: run.stderr }).toMatchObject({
+      stdout: expect.stringContaining("tty: set"),
+    });
+    expect({ stdout: run.stdout, stderr: run.stderr }).toMatchObject({
+      stdout: expect.stringMatching(/server: (?:gone|Z)/u),
+    });
   });
 
   test("fails when a project's task fails, after running the rest", () => {

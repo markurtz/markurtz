@@ -60,7 +60,10 @@ export default defineConfig({
         test: {
           name: "integration",
           environment: "node",
-          include: [".github/tests/integration/**/*.test.ts", ".mise/tests/integration/**/*.test.ts"],
+          include: [
+            ".github/tests/integration/**/*.test.ts",
+            ".mise/tests/integration/**/*.test.ts",
+          ],
           setupFiles: SETUP,
           testTimeout: 60_000,
           hookTimeout: 600_000,
