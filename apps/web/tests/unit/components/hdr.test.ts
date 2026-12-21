@@ -69,4 +69,9 @@ describe("HDR photos", { tags: ["sanity"] }, () => {
     );
     expect(links).toEqual([true, false]);
   });
+
+  test("a YouTube picture has no HDR copy", async () => {
+    const { hdrSrc } = await import("../../../src/lib/html");
+    expect(hdrSrc("yt-aaaaaaaaaaa")).toBeUndefined();
+  });
 });

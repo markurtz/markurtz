@@ -313,15 +313,110 @@
 .pgrid .pg-2.pg-p {
   grid-row: span 4;
 }
+/* A block (words, a note, a place) takes its width and as many rows as its words need. */
+.pgrid {
+  grid-auto-rows: minmax(calc((100cqi - 2 * var(--pg-gap)) / 3 * 2 / 3), auto);
+}
+.pgrid .pg-b {
+  align-self: start;
+  min-width: 0;
+}
+.pg-head {
+  max-width: 68ch;
+  margin-bottom: var(--space-4);
+}
+.pg-title {
+  margin: 0 0 6px;
+  font-size: 1.25rem;
+}
+.pg-words > :first-child,
+.pg-text .prose > :first-child,
+.pg-note .prose > :first-child {
+  margin-top: 0;
+}
+.pg-text .prose,
+.pg-note .prose {
+  max-width: 68ch;
+}
+.pg-note .prose {
+  padding: 12px 16px;
+  border-left: 2px solid var(--color-mark);
+  background: var(--color-surface-sunken);
+  font-size: 0.95em;
+}
+.pg-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.pg-card {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+.pg-card-h,
+.pg-mapcard figcaption {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.pg-card ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pg-mapcard {
+  padding: 0;
+  overflow: hidden;
+}
+.pg-mapcard figcaption {
+  padding: 10px 16px;
+}
+.pmap {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2;
+}
+.pmap-route {
+  fill: none;
+  stroke: var(--color-mark);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+.pmap-dot {
+  fill: var(--color-mark);
+}
+.pg-play {
+  position: absolute;
+  inset: auto auto 8px 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  color: var(--palette-white);
+  background: color-mix(in srgb, var(--palette-navy-950) 60%, transparent);
+}
+/* On a phone everything is full width: a landscape photo one row, a portrait one two. */
 @container (max-width: 560px) {
   .gallery.pgrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: calc((100cqi - var(--pg-gap)) / 2 * 2 / 3);
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(calc(100cqi * 2 / 3), auto);
   }
-  .pgrid .pg-3 {
-    grid-column: span 2;
+  .pgrid > li {
+    grid-column: 1 / -1;
   }
-  .pgrid .pg-3.pg-l {
+  .pgrid .pg-l {
+    grid-row: span 1;
+  }
+  .pgrid .pg-p {
     grid-row: span 2;
   }
 }
@@ -1148,9 +1243,12 @@
 }
 
 /* ---------- Studio map and place pages ---------- */
-.smap {
-  /* The marker's teal, as the page art draws it in each theme */
+/* The marker's teal, as the page art draws it in each theme */
+.smap,
+.pmap {
   --map-teal: light-dark(var(--palette-art-mark-light), var(--palette-art-glow));
+}
+.smap {
   position: relative;
   margin: 0 0 32px;
   border-radius: var(--radius-md);
@@ -1187,6 +1285,10 @@
 .smap-pin {
   cursor: pointer;
 }
+/* A place the toolbar's filters leave with nothing to show */
+.smap-pin.is-off {
+  display: none;
+}
 .smap-pin circle {
   fill: var(--color-ink);
   stroke: var(--map-teal);
@@ -1194,7 +1296,7 @@
 }
 .smap-pin text {
   fill: var(--color-bg);
-  font: 700 10px/1 var(--font-mono, monospace);
+  font: 700 10px/1 var(--font-mono);
   text-anchor: middle;
   pointer-events: none;
 }

@@ -3,8 +3,9 @@
 
 /**
  * A page's dates: `date`, and `until` for a span, each a year (`2019`), a month (`2017-06`) or a
- * day (`2024-12-23`). No schema is read here, so a browser script can use it without zod; the
- * schema of a date is schema.ts's daySchema.
+ * day (`2024-12-23`). YAML reads an unquoted day as a date and an unquoted year as a number; both
+ * are taken back to the text they were written as (schema.ts's daySchema). No schema lives here,
+ * so compose() stays free of zod in the browser.
  *
  * @module
  */

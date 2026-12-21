@@ -9,8 +9,18 @@
  * @module
  */
 
+import { pageIssues } from "@markurtz/page-format/checks";
+import type { PageLayout } from "@markurtz/page-format/schema";
 import { fill } from "./cards";
-import { content, labProjects, pageCopy, recipes, type PageCopy } from "./content";
+import {
+  content,
+  ContentError,
+  labProjects,
+  pageCopy,
+  pageLayouts,
+  recipes,
+  type PageCopy,
+} from "./content";
 import { countriesOf, placePath } from "./places";
 import { postsIn } from "./items";
 import {
@@ -174,6 +184,44 @@ export const notFoundMeta: PageMeta = {
 };
 
 const BY_PATH = new Map(routes.map((r) => [r.path, r]));
+
+/**
+ * The links in pages' words that go to no page of the site: in each album's, project's, recipe's
+ * and hosted post's intro, sections and blocks. Each line names the page document.
+ *
+ * @param layouts The pages' layouts, by page path.
+ * @param have The site's pages, by path inside the site (`studio/`).
+ */
+export const linkIssues = (
+  layouts: Iterable<readonly [string, Pick<PageLayout, "top" | "intro" | "sections" | "blocks">]>,
+  have: Iterable<string> = routes.map((r) => r.path),
+): string[] => {
+  const pages = new Set([...have].map((p) => p.replace(/^\/+|\/+$/g, "")));
+  return [...layouts].flatMap(([path, layout]) =>
+    pageIssues(
+      { top: undefined, intro: layout.intro, sections: layout.sections, blocks: layout.blocks },
+      // Only links: what the document names in its record was checked as the content loaded.
+      { items: [], pageExists: (to) => pages.has(to) },
+    )
+      .filter((line) => line.includes("goes to no page"))
+      .map((line) => `${path}/page.yaml: ${line}`),
+  );
+};
+
+/**
+ * Stops the build on a link in pages' words to no page of the site, naming each.
+ *
+ * @throws ContentError, one line per link.
+ */
+export const checkLinks = (...args: Parameters<typeof linkIssues>): void => {
+  const broken = linkIssues(...args);
+  if (broken.length) throw new ContentError("src/content/", broken);
+};
+
+checkLinks([
+  ...pageLayouts(),
+  ...recipes.flatMap((r) => (r.layout ? [[`lab/recipes/${r.slug}`, r.layout] as const] : [])),
+]);
 
 /**
  * A page's row.

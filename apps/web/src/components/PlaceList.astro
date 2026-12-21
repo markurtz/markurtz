@@ -14,9 +14,11 @@ interface Props {
   countries: readonly Country[];
   /** List the places inside one country, rather than every place. */
   inside?: boolean;
+  /** Name each place as its map pin does, so a page's filters can hide it. */
+  labelled?: boolean;
 }
 
-const { id, title, countries, inside = false } = Astro.props;
+const { id, title, countries, inside = false, labelled = false } = Astro.props;
 const { ctx } = Astro.locals;
 const rows = countries.flatMap((c) =>
   c.split || inside
@@ -35,7 +37,10 @@ const rows = countries.flatMap((c) =>
 </h2>
 <ul class="places" role="list">
   {rows.map((r) => (
-    <li class="card place">
+    <li
+      class="card place"
+      data-label={labelled ? (r.where ? `${r.name}, ${r.where}` : r.name) : undefined}
+    >
       <Icon name="pin" />
       <span>
         <a class="stretch" href={r.href}>

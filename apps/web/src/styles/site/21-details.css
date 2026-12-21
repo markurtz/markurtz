@@ -292,3 +292,24 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
   height: 100%;
   cursor: zoom-in;
 }
+
+/* A top's cover slideshow: each other cover fades in over the first in turn
+   (src/scripts/slides.ts). */
+.dv-slide {
+  opacity: 0;
+  transition: opacity var(--duration-zoom) var(--ease-out);
+}
+.dv-slide.is-on {
+  opacity: 1;
+}
+.dv-side-open[data-slides] {
+  position: relative;
+}
+.dv-side-open > .dv-slide,
+.dv-side-open > .pic.dv-slide > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

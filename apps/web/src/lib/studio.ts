@@ -8,7 +8,6 @@
  * @module
  */
 
-import { instantOf } from "@markurtz/media-contract/records";
 import { useTranslations } from "../i18n/utils";
 import { fill, stPlace } from "./cards";
 import { absolute } from "./config";
@@ -18,7 +17,6 @@ export { workPath };
 import type { Media } from "./content/schema";
 import { shortDay } from "./dates";
 import { plain, type PageContext } from "./html";
-import type { Moment } from "./gallery";
 
 const t = useTranslations();
 
@@ -129,66 +127,6 @@ export const workDescription = (s: Work): string =>
 /** A photo's alternative text: "Title, photo 3 of 12". */
 export const photoAlt = (s: Work, n: number): string =>
   fill("studio.photoOf", { title: s.title, n, total: s.photos.length });
-
-/** The local calendar day a capture time falls on, by its own offset. */
-const dayOf = (taken: string): string => taken.slice(0, 10);
-
-/** Whole days from one `YYYY-MM-DD` to another. */
-const daysBetween = (from: string, to: string): number =>
-  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-
-/**
- * A trip's photos as days. A photo with a capture time in its record goes under
- * the calendar day it was taken where it was taken (its own offset), numbered from the trip's
- * earliest such day ("Day 1", "Day 3" after a day with none), in time order within the day. A trip
- * across time zones can take a later photo on an earlier local day, so days come from the dates and
- * never from the order. Photos with no time yet (placeholders) follow as stand-in days of two.
- *
- * @param keys The photos to show.
- * @param offset The number of the first one, less one.
- * @param takenOf A photo's capture time, if it has one.
- */
-export const storyDays = (
-  keys: readonly string[],
-  offset: number,
-  takenOf: (key: string) => string | undefined = (key) =>
-    content.media.images.find((i) => i.key === key)?.taken,
-): Moment[] => {
-  if (keys.length === 1 && keys[0] === COMING_SOON)
-    return [
-      {
-        id: "day-1",
-        label: t("studio.photosSoon"),
-        sub: "",
-        at: 0,
-        items: [{ key: COMING_SOON, n: offset }],
-      },
-    ];
-  const items = keys.map((key, i) => ({ key, n: i + offset, taken: takenOf(key) }));
-  const withTime = items.filter(
-    (it): it is typeof it & { taken: string } => it.taken !== undefined,
-  );
-  const first = withTime.map((it) => dayOf(it.taken)).toSorted()[0] ?? "";
-  const timed = withTime
-    .map(({ key, n, taken }) => ({ key, n, taken, day: daysBetween(first, dayOf(taken)) + 1 }))
-    .toSorted((a, b) => a.day - b.day || instantOf(a.taken) - instantOf(b.taken));
-  const days: { day: number; items: { key: string; n: number }[] }[] = [];
-  for (const { key, n, day } of timed) {
-    const last = days.at(-1);
-    if (last?.day === day) last.items.push({ key, n });
-    else days.push({ day, items: [{ key, n }] });
-  }
-  const untimed = items.filter((it) => it.taken === undefined).map(({ key, n }) => ({ key, n }));
-  for (let i = 0; i < untimed.length; i += 2)
-    days.push({ day: (days.at(-1)?.day ?? 0) + 1, items: untimed.slice(i, i + 2) });
-  return days.map((d, i) => ({
-    id: `day-${d.day}`,
-    label: fill("studio.day", { n: d.day }),
-    sub: fill(d.items.length === 1 ? "studio.dayPhoto" : "studio.dayPhotos", { n: d.items.length }),
-    at: days.length > 1 ? i / (days.length - 1) : 0,
-    items: d.items,
-  }));
-};
 
 /** An item's name on its page: "Film", or "Photo 3 of 12". */
 export const itemName = (s: Work, which: Which): string =>
