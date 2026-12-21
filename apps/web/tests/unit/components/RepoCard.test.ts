@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A repository row: the owner and my part on its top line, the mark in a tile; a closed repo says
+// A repository row: the owner (a closed one: its role's organization) and my part on its top line, the mark in a tile; a closed repo says
 // Not public, links its own page with an external mark (or nothing, with no page), and shows a lock.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
@@ -51,7 +51,7 @@ describe("RepoCard", { tags: ["sanity"] }, () => {
     expect(c.hasAttribute("id")).toBe(false);
     expect(c.querySelector("a")?.getAttribute("href")).toBe("https://x.test/");
     expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe(
-      `someone · ${t("repo.closedBadge")}`,
+      `Red Hat · ${t("repo.closedBadge")}`,
     );
     expect(c.querySelector(".ltile--icon .icon-lock")).not.toBeNull();
     expect(c.querySelector(".dot")?.className).toBe("dot dot--go-lang");
@@ -64,8 +64,15 @@ describe("RepoCard", { tags: ["sanity"] }, () => {
     expect(c.querySelector(".ext")).toBeNull();
     expect(c.querySelector(".row-title")?.textContent?.trim()).toBe("a-repo");
     expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe(
-      `someone · ${t("repo.closedBadge")}`,
+      `Red Hat · ${t("repo.closedBadge")}`,
     );
     expect(c.querySelector(".dot")?.className).toBe("dot dot--csharp");
+  });
+
+  test("a closed project made in a role names the role's organization, not its owner id", async () => {
+    const c = await card({ closed: true, owner: "mueller-prost", org: "mueller-prost" });
+    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe(
+      `Mueller Prost · ${t("repo.closedBadge")}`,
+    );
   });
 });

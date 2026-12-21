@@ -9,7 +9,7 @@ import LogoTile from "./LogoTile.astro";
 import RowCard from "./RowCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { fill, repoUrl } from "../lib/cards";
-import type { Repo } from "../lib/content";
+import { content, type Repo } from "../lib/content";
 import { slug } from "../lib/html";
 
 interface Props {
@@ -28,6 +28,8 @@ const LANG: Record<string, string> = {
 };
 const { repo: r, withId = true } = Astro.props;
 const t = useTranslations();
+/** Who it's under: a closed project's role's name (Mueller Prost), not its owner's id. */
+const who = (r.closed && content.roles.find((o) => o.id === r.org)?.org) || r.owner;
 ---
 
 <RowCard
@@ -41,7 +43,7 @@ const t = useTranslations();
   <LogoTile slot="logo" logo={r.closed ? "none" : r.logo} icon={r.closed ? "lock" : "book"} />
   <Fragment slot="top">
     <span class="row-eye">
-      {r.owner} · {r.closed ? t("repo.closedBadge") : r.role}
+      {who} · {r.closed ? t("repo.closedBadge") : r.role}
     </span>
     {r.lang && (
       <span class="lang">
