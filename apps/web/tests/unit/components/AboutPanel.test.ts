@@ -29,6 +29,9 @@ describe("AboutPanel", { tags: ["sanity"] }, () => {
     expect(dlg.querySelector("svg.pmap")?.getAttribute("aria-label")).toBe(
       "Port Lockroy, Antarctica",
     );
+    // Wide enough to show the region around the town, not only the town.
+    const view = dlg.querySelector("svg.pmap")?.getAttribute("viewBox")?.split(" ").map(Number);
+    expect(view?.[2]).toBeGreaterThanOrEqual(16);
   });
 
   test("a film's says so; a bare one has only what it knows and no map", async () => {

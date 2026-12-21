@@ -10,8 +10,8 @@ const photo = (n: number, hidden = false): string =>
   `<li${hidden ? " hidden" : ""}><a href="/media/p${n}.jpg" data-lightbox><img src="/t/p${n}.jpg" alt="Photo ${n}" width="300" height="200"></a></li>`;
 
 /** A photo with a page of its own, by its permanent number. */
-const linked = (n: string): string =>
-  `<li><a href="/studio/albums/a/${n}/" data-full="/media/a${n}.jpg" data-link="https://markurtz.com/studio/albums/a/${n}/" data-lightbox><img src="/t/a${n}.jpg" alt="A ${n}"></a></li>`;
+const linked = (n: string, about = true): string =>
+  `<li><a href="/studio/albums/a/${n}/" data-full="/media/a${n}.jpg" data-link="https://markurtz.com/studio/albums/a/${n}/"${about ? " data-about" : ""} data-lightbox><img src="/t/a${n}.jpg" alt="A ${n}"></a></li>`;
 
 let gallery: HTMLElement;
 let filmed: HTMLElement;
@@ -556,6 +556,17 @@ describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
   test("a photo with no page of its own has no About; a failed read hides it", async () => {
     press(gallery.querySelector("a"));
     expect((dlg.querySelector("[data-pv-about]") as HTMLElement).hidden).toBe(true);
+    dlg.close();
+    // A page the build knows has no About shows no button either; a film's page that has one does.
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Bare" data-film="/media/b.mp4" data-film-poster="/t/b.jpg" data-film-link="https://markurtz.com/studio/albums/b/film/" data-film-about>${linked("21", false)}</ul>`,
+    );
+    press(document.querySelector('[data-caption="Bare"] a'));
+    const shown = (): boolean => !(dlg.querySelector("[data-pv-about]") as HTMLElement).hidden;
+    expect(shown()).toBe(false);
+    key("ArrowLeft");
+    expect(shown()).toBe(true);
     dlg.close();
     album("11", "12");
     vi.stubGlobal(

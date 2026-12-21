@@ -3,8 +3,9 @@
 
 /**
  * The Filter menu of a page's toolbar: for each facet (Who, What, Scene, place, photo or film) its
- * tags in the order the photos first carry them, each with how many photos have it. A facet with
- * fewer than two tags has nothing to choose and shows none. A tag's every level is a tag of its own,
+ * tags in the order the photos first carry them, each with how many photos have it. A facet whose
+ * tags would pick out every photo (none, or one tag that every photo has) has nothing to choose and
+ * shows none. A tag's every level is a tag of its own,
  * named by its last level; a place is its town, else its state or country.
  *
  * @module
@@ -46,5 +47,6 @@ export const facetsOf = (
         id === "kind" ? kinds[value as "photo" | "film"] : id === "place" ? value : tagLeaf(value),
       n,
     }));
-    return { id, values: values.length >= 2 ? values : [] };
+    const picks = values.length > 1 || (values.length === 1 && values[0]!.n < items.length);
+    return { id, values: picks ? values : [] };
   });

@@ -92,7 +92,7 @@
   content: "";
   flex-grow: 1000000;
 }
-.gallery li {
+.gallery > li {
   position: relative;
   flex-grow: calc(var(--r) * 100);
   flex-basis: calc(var(--r) * 200px);
@@ -269,7 +269,7 @@
   --r: 3;
 }
 @media (min-width: 900px) {
-  .gallery li {
+  .gallery > li {
     flex-basis: calc(var(--r) * 300px);
   }
 }

@@ -107,6 +107,7 @@ const about = fileKey?.startsWith(`${page}/`)
                 data-full-hdr={hdrSrc(key)}
                 data-lightbox
                 data-link={link.page}
+                data-about={about ? "" : undefined}
               >
                 <Img
                   key={key}

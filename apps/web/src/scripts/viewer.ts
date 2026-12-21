@@ -38,6 +38,8 @@ interface ViewItem {
   readonly acts: Element | null;
   /** The item's own page, as a path on this site, when it has one. */
   readonly page?: string | undefined;
+  /** Whether that page has an About panel to show over the viewer. */
+  readonly about?: boolean;
 }
 
 /** A page's address as a path on this site, so a dev or preview host keeps its own origin. */
@@ -86,6 +88,7 @@ const itemOf = (a: HTMLAnchorElement): ViewItem => {
     h: im.getAttribute("height"),
     acts: (a.parentElement as HTMLElement).querySelector(":scope > .tile-acts"),
     page: pathOf(a.dataset["link"]),
+    about: a.dataset["about"] !== undefined,
   };
 };
 
@@ -108,6 +111,7 @@ const setOf = (gallery: HTMLElement): ViewItem[] => {
       thumb: gallery.dataset["filmPoster"] as string,
       acts,
       page: pathOf(link),
+      about: gallery.dataset["filmAbout"] !== undefined,
     });
   }
   return set;
@@ -206,7 +210,7 @@ export const initViewer = (): void => {
       box.dataset["src"] = it.src;
     }
     box.hidden = !box.children.length;
-    ($("[data-pv-about]", dlg) as HTMLElement).hidden = !it.page;
+    ($("[data-pv-about]", dlg) as HTMLElement).hidden = !(it.page && it.about);
     if (was >= 0)
       ($$(".tile-link", box)[was] ?? ($("[data-pv-close]", dlg) as HTMLElement)).focus();
     // Stepping swaps the address rather than adding one, so Back leaves the viewer at once.
