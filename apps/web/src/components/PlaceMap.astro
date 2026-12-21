@@ -5,7 +5,7 @@
 // A small still map of a few places, in Studio's map style (src/lib/map.ts): the countries they are
 // in tinted, a dot for each and, for a route, a line through them in order. Nothing to tap: the
 // places' names are written beside it, so the map is a picture of them.
-import { countryPaths, fit, project } from "../lib/map";
+import { BLOCK_SPAN, countryPaths, fit, project } from "../lib/map";
 import type { BlockPlace } from "../lib/page-places";
 import type { Pin } from "../lib/places";
 
@@ -23,7 +23,7 @@ const pinned = places.filter((p): p is BlockPlace & { pin: Pin } => p.pin !== un
 const view = fit(
   pinned.map((p) => p.pin as Pin),
   2,
-  60,
+  BLOCK_SPAN,
 );
 const visited = new Map<string, Pin[]>();
 for (const p of pinned) {
@@ -42,7 +42,7 @@ const line = pts.map(([x, y]) => `${x.toFixed(3)},${y.toFixed(3)}`).join(" ");
     viewBox={view.map((v) => v.toFixed(2)).join(" ")}
     role="img"
     aria-label={label}
-    preserveAspectRatio="xMidYMid slice"
+    preserveAspectRatio="xMidYMid meet"
   >
     <g class="smap-land" aria-hidden="true">
       {paths.map((p) => (

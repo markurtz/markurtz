@@ -281,45 +281,53 @@
 
 /* An album's grid: three columns; a photo's priority sets how many it spans, its shape how tall
    it is (landscape as many rows as columns, portrait twice that), and later photos fill any gap.
-   Rows are two thirds of a column, so a one-column landscape photo is 3:2. On a narrow album the
-   grid has two columns. Classes from gridClass() in src/lib/ratio.ts. */
+   A photo row is two thirds of a column, so a one-column landscape photo is 3:2. The grid's own
+   rows are quarters of a photo row, so a block (words, a note, a place) takes only the height its
+   words need: src/scripts/page-grid.ts gives it that many quarters, and without scripts its row
+   grows to fit. Classes from gridClass() in src/lib/ratio.ts. */
 .pg-box {
   container-type: inline-size;
 }
 .gallery.pgrid {
   --pg-gap: 8px;
+  /* A photo row: two thirds of a column */
+  --pg-row: calc((100cqi - 2 * var(--pg-gap)) / 3 * 2 / 3);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-auto-flow: row dense;
-  grid-auto-rows: calc((100cqi - 2 * var(--pg-gap)) / 3 * 2 / 3);
+  grid-auto-rows: minmax(calc((var(--pg-row) - 3 * var(--pg-gap)) / 4), auto);
   gap: var(--pg-gap);
 }
 .gallery.pgrid::after {
   content: none;
 }
-.pgrid .pg-2 {
-  grid-column: span 2;
-}
-.pgrid .pg-3 {
-  grid-column: span 3;
-}
-.pgrid .pg-1.pg-p,
-.pgrid .pg-2.pg-l {
-  grid-row: span 2;
-}
-.pgrid .pg-3.pg-l {
-  grid-row: span 3;
-}
-.pgrid .pg-2.pg-p {
+/* A photo is as tall as its rows, whatever its picture's own size. */
+.pgrid > .pg-l,
+.pgrid > .pg-p {
+  contain: size;
   grid-row: span 4;
 }
-/* A block (words, a note, a place) takes its width and as many rows as its words need. */
-.pgrid {
-  grid-auto-rows: minmax(calc((100cqi - 2 * var(--pg-gap)) / 3 * 2 / 3), auto);
+.pgrid > .pg-2 {
+  grid-column: span 2;
+}
+.pgrid > .pg-3 {
+  grid-column: span 3;
+}
+.pgrid > .pg-1.pg-p,
+.pgrid > .pg-2.pg-l {
+  grid-row: span 8;
+}
+.pgrid > .pg-3.pg-l {
+  grid-row: span 12;
+}
+.pgrid > .pg-2.pg-p {
+  grid-row: span 16;
 }
 .pgrid .pg-b {
   align-self: start;
   min-width: 0;
+  overflow: visible;
+  background: none;
 }
 .pg-head {
   max-width: 68ch;
@@ -384,6 +392,10 @@
   width: 100%;
   aspect-ratio: 2;
 }
+/* Across the whole row a map is wider still, so it stays shorter than the photos above it. */
+.pg-3 .pmap {
+  aspect-ratio: 3;
+}
 .pmap-route {
   fill: none;
   stroke: var(--color-mark);
@@ -404,20 +416,20 @@
   color: var(--palette-white);
   background: color-mix(in srgb, var(--palette-navy-950) 60%, transparent);
 }
-/* On a phone everything is full width: a landscape photo one row, a portrait one two. */
+/* On a phone everything is full width: a landscape photo one photo row, a portrait one two. */
 @container (max-width: 560px) {
   .gallery.pgrid {
+    --pg-row: calc(100cqi * 2 / 3);
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: minmax(calc(100cqi * 2 / 3), auto);
   }
-  .pgrid > li {
+  .pgrid > li[class] {
     grid-column: 1 / -1;
   }
-  .pgrid .pg-l {
-    grid-row: span 1;
+  .pgrid > li.pg-l[class] {
+    grid-row: span 4;
   }
-  .pgrid .pg-p {
-    grid-row: span 2;
+  .pgrid > li.pg-p[class] {
+    grid-row: span 8;
   }
 }
 .gallery img:not(:where(.pic img)),

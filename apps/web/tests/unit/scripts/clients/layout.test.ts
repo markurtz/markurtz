@@ -67,9 +67,11 @@ describe("a gallery's page on the timeline", { tags: ["sanity"] }, () => {
     const real = getComputedStyle;
     vi.spyOn(window, "getComputedStyle").mockImplementation((el) =>
       el instanceof HTMLUListElement
-        ? ({ gridTemplateRows: "100px 100px", rowGap: "8px" } as CSSStyleDeclaration)
+        ? ({ gridTemplateColumns: "636px 636px 636px", rowGap: "8px" } as CSSStyleDeclaration)
         : real(el),
     );
+    // Three 636px columns make photo rows 424px tall, so quarter rows of 100px.
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1924);
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(250);
     await openPortal(fakeWorker({ gallery: withPage(SECTIONED) }));
     expect(q('[data-block="first-look"]').style.gridRowEnd).toBe("span 3");

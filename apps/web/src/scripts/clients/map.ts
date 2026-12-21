@@ -12,7 +12,14 @@
  */
 
 import type { Gallery, Photo, Pin } from "@markurtz/media-contract/gallery";
-import { countryPaths, fit, project, type Outline, type View } from "../../lib/map-shapes";
+import {
+  BLOCK_SPAN,
+  countryPaths,
+  fit,
+  project,
+  type Outline,
+  type View,
+} from "../../lib/map-shapes";
 import { $, $$ } from "../dom";
 import { initMaps } from "../map";
 import type { Portal } from "./page";
@@ -50,9 +57,6 @@ const svgEl = <K extends keyof SVGElementTagNameMap>(
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   return el;
 };
-
-/** The narrowest a place block's map gets, in map units (about 150 km): near towns stay apart. */
-const BLOCK_SPAN = 4;
 
 /** A view as the viewBox attribute writes it. */
 const box = (view: View): string => view.map((v) => v.toFixed(2)).join(" ");

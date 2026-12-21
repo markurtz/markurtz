@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A top's cover slideshow: each other cover fades in over the first in turn, then the first comes
-// back; nothing moves with reduced motion or while the page is out of sight.
+// back and it stops; it holds while the pointer or focus is on it; nothing moves with reduced
+// motion or while the page is out of sight.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SLIDE_MS, initSlides } from "../../../src/scripts/slides";
 
@@ -29,7 +30,7 @@ const start = (reduce = false): void => {
 };
 
 describe("cover slideshow", { tags: ["sanity"] }, () => {
-  test("each other cover in turn, then back to the first", () => {
+  test("each other cover in turn, then back to the first, where it stops", () => {
     start();
     expect(on()).toEqual(["-", "-"]);
     vi.advanceTimersByTime(SLIDE_MS);
@@ -38,6 +39,26 @@ describe("cover slideshow", { tags: ["sanity"] }, () => {
     expect(on()).toEqual(["-", "on"]);
     vi.advanceTimersByTime(SLIDE_MS);
     expect(on()).toEqual(["-", "-"]);
+    vi.advanceTimersByTime(SLIDE_MS * 3);
+    expect(on()).toEqual(["-", "-"]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test("it holds while the pointer or focus is on the top", () => {
+    start();
+    const top = document.querySelector("[data-slides]") as HTMLElement;
+    top.dispatchEvent(new Event("pointerenter"));
+    vi.advanceTimersByTime(SLIDE_MS * 2);
+    expect(on()).toEqual(["-", "-"]);
+    top.dispatchEvent(new Event("pointerleave"));
+    vi.advanceTimersByTime(SLIDE_MS);
+    expect(on()).toEqual(["on", "-"]);
+    top.dispatchEvent(new Event("focusin"));
+    vi.advanceTimersByTime(SLIDE_MS);
+    expect(on()).toEqual(["on", "-"]);
+    top.dispatchEvent(new Event("focusout"));
+    vi.advanceTimersByTime(SLIDE_MS);
+    expect(on()).toEqual(["-", "on"]);
   });
 
   test("it waits while the page is hidden", () => {

@@ -15,6 +15,7 @@ import { compose, type ComposeItem, type Row } from "@markurtz/page-format/compo
 import type { PageLayout } from "@markurtz/page-format/schema";
 import { railLabel, railSub, type RailWords } from "../lib/page-rows";
 import { $, $$ } from "./dom";
+import { sizeBlocks } from "./page-grid";
 import { initToolbar, type ToolbarState } from "./toolbar";
 
 /** What the build gives the page, as JSON beside its timeline. */
@@ -112,6 +113,7 @@ export const initPageTimeline = (ptl: HTMLElement): ((state: ToolbarState) => vo
     ptl.classList.toggle("ptl--flat", laid.flat);
     const drawn = laid.rows.map((r) => draw(r, laid.flat));
     ptl.replaceChildren($("script[data-page-data]", ptl) as HTMLElement, ...drawn);
+    sizeBlocks(ptl);
     const shown = new Set(laid.items.map((i) => i.id));
     for (const [label, ids] of Object.entries(data.places)) {
       const off = !ids.some((id) => shown.has(id));

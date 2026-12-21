@@ -25,6 +25,7 @@ import { galleryItem } from "@markurtz/page-format/gallery";
 import type { Block, GalleryPage } from "@markurtz/page-format/schema";
 import { gridClass, ratioClass } from "../../lib/ratio";
 import { $, $$, reducedMotion } from "../dom";
+import { sizeBlocks } from "../page-grid";
 import { anyOn, drawMenu, shown } from "./filter";
 import type { Jump, Toolbar } from "../toolbar";
 import { shortDay } from "../../lib/dates";
@@ -291,21 +292,8 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     // The selection's bar wraps on a phone, so the page keeps room for all of it (22-dock.css).
     const bar = p.el("[data-dock='pick']").firstElementChild as HTMLElement;
     document.documentElement.style.setProperty("--dock-room", `${bar.offsetHeight}px`);
-    for (const ul of $$("ul.pgrid", timeline)) {
-      // The grid's rows as the browser sized them: its first track's height.
-      const css = getComputedStyle(ul);
-      const rowH = Number.parseFloat(css.gridTemplateRows);
-      const gap = Number.parseFloat(css.rowGap) || 0;
-      if (!(rowH > 0)) continue;
-      for (const li of $$(":scope > .cg-blk", ul)) {
-        // Its words' own height, not the rows it fills.
-        const inner = li.firstElementChild as HTMLElement;
-        inner.style.height = "auto";
-        const need = inner.scrollHeight;
-        inner.style.height = "";
-        li.style.gridRowEnd = `span ${Math.max(1, Math.ceil((need + gap) / (rowH + gap)))}`;
-      }
-    }
+    // Each block takes the grid rows its words need (scripts/page-grid.ts, shared with albums).
+    sizeBlocks(timeline, ".cg-blk");
   };
 
   const onScroll = (): void => {
