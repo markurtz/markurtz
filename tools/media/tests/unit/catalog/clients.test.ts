@@ -197,10 +197,14 @@ describe("removing items", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     const own = join(site, "src/content/studio/albums/antarctica");
     expect(existsSync(join(own, "page.yaml"))).toBe(true);
+    writeFileSync(join(own, "body.md"), "Words.\n");
+    writeFileSync(join(own, ".DS_Store"), "");
     expect(await removeItem(path, { dryRun: true })).toEqual({
       path,
       // The page folder goes whole, its record in it.
       files: ["src/content/studio/albums/antarctica/"],
+      // What was written by hand in it is named, so it isn't lost unseen.
+      own: ["body.md", "page.yaml"],
       hosted: 1,
       links: [],
       removed: false,
@@ -229,6 +233,7 @@ describe("removing items", { tags: ["smoke"], timeout: 60_000 }, () => {
     writeFileSync(own, "id: a-talk\ntitle: A talk\n");
     expect(await removeItem(path, { dryRun: true })).toMatchObject({
       files: [`src/content/${path}/media.yaml`, "src/content/talks/a-talk.yaml"],
+      own: [],
     });
     expect((await removeItem(path, { confirm: [path] })).removed).toBe(true);
     expect(existsSync(own)).toBe(false);

@@ -16,7 +16,7 @@
 import { existsSync, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { dirname, relative, sep } from "node:path";
 import { keys } from "@markurtz/media-contract/gallery";
-import { PAGE_NAME } from "@markurtz/media-contract/records";
+import { PAGE_NAME, RECORD_NAME } from "@markurtz/media-contract/records";
 import { clientFromEnv, type LedgerEntry, ledgerKey, readJson } from "../shared/client.ts";
 import { confirmed, InputError, type Job } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
@@ -30,6 +30,11 @@ export interface Removed {
   readonly path: string;
   /** The site's files deleted (a public item's), from the site's folder. */
   readonly files: readonly string[];
+  /**
+   * The files written by hand in a page folder that goes (its page.yaml, recipe.cook, body.md,
+   * guide.cook and anything else but its record), by their names in it; none for other items.
+   */
+  readonly own: readonly string[];
   /** How many of its files the host keeps until a clean-up (a public item), or deletes (a gallery). */
   readonly hosted: number;
   /** The client links revoked (a gallery's). */
@@ -48,6 +53,7 @@ const removeGallery = async (word: string, job: Job): Promise<Removed> => {
   const result = (removed: boolean): Removed => ({
     path,
     files: [],
+    own: [],
     hosted: files.length,
     links: links.map((l) => l.id),
     removed,
@@ -87,9 +93,15 @@ export const removeItem = async (path: string, job: Job = {}): Promise<Removed> 
     ...(folder ? [folder] : mine ? [mine] : []),
   ];
   if (!goes.length) throw new InputError(`${item.path} has no record and no file of its own`);
+  const written = folder
+    ? readdirSync(folder)
+        .filter((f) => f !== RECORD_NAME && !f.startsWith("."))
+        .toSorted()
+    : [];
   const result = (removed: boolean): Removed => ({
     path: item.path,
     files: goes.map((f) => relative(siteDir(), f) + (f === folder ? "/" : "")),
+    own: written,
     hosted: record?.files.length ?? 0,
     links: [],
     removed,

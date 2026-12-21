@@ -138,7 +138,8 @@ export const albumColumnRoutes = (routes: Routes): void => {
       kept("c5", "Delete", {
         deleted: {
           path: (body as { id: string }).id,
-          files: ["src/content/media/x.yaml"],
+          files: ["src/content/media/x.yaml", "src/content/studio/albums/antarctica/"],
+          own: ["body.md", "page.yaml"],
           hosted: 2,
           links: [],
           folders: ["/pics/trip"],

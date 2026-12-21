@@ -18,7 +18,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { Document, isCollection, isMap, isNode, parseDocument } from "yaml";
+import { Document, isCollection, isMap, isNode, isSeq, parseDocument, type YAMLSeq } from "yaml";
 import {
   type ItemKind,
   itemPath,
@@ -171,6 +171,23 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
+ * Gives a list's new entries the comments their equals had in the old list (`- 3 # the iceberg`),
+ * each old entry's once.
+ */
+const keepItemComments = (was: YAMLSeq, now: YAMLSeq): void => {
+  const old = was.items.filter(isNode);
+  for (const item of now.items) {
+    if (!isNode(item)) continue;
+    const same = old.findIndex((o) => JSON.stringify(o.toJSON()) === JSON.stringify(item.toJSON()));
+    const from = old[same];
+    if (!from) continue;
+    old.splice(same, 1);
+    item.comment = from.comment ?? null;
+    item.commentBefore = from.commentBefore ?? null;
+  }
+};
+
+/**
  * Changes some of an item's facts in place, keeping its comments and its other facts.
  *
  * @param file The item's file.
@@ -199,6 +216,7 @@ export const editFacts = (file: string, changes: Readonly<Record<string, unknown
       node.commentBefore = was.commentBefore ?? null;
     }
     if (isCollection(was) && isCollection(node)) node.flow = was.flow === true;
+    if (isSeq(was) && isSeq(node)) keepItemComments(was, node);
     doc.setIn(path, node);
   }
   save(file, doc);
