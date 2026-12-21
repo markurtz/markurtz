@@ -4,7 +4,7 @@
 // An album's page document: read for the Page view, and written by a Sync with the edits made
 // there, keeping Mark's own comments, ids and formatting; refused when the file changed since or
 // the page it makes fails the build's checks.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { MediaRecord } from "@markurtz/media-contract/records";
@@ -178,6 +178,28 @@ blocks:
 `);
   });
 
+  test("a rule changed part by part keeps its map, swapping the parts that changed", () => {
+    writePage(
+      ANT,
+      {
+        base: stamp(),
+        edits: [
+          {
+            op: "section",
+            title: "Ice photos",
+            id: "ice",
+            set: { rule: { what: ["Ice"], kind: "photo" } },
+          },
+          { op: "block", title: "By the second", id: "hello", set: { at: { after: 2 } } },
+        ],
+      },
+      RECORD,
+    );
+    const text = readFileSync(file, "utf8");
+    expect(text).toContain("    rule:\n      what: [Ice]\n      kind: photo\n");
+    expect(text).toContain("    at: {after: 2} # by the first\n");
+  });
+
   test("lines the edits don't touch keep their own spacing; an edit that changes nothing writes nothing", () => {
     const spaced = HAND.replace("layout: behind # over", "layout: behind     # over").replace(
       "at: {before: 1}",
@@ -302,5 +324,68 @@ blocks:
     expect(() => planPage("professional/speaking/a", { base: "x", edits }, RECORD)).toThrow(
       "professional/speaking/a changed since",
     );
+  });
+});
+
+describe("a client gallery's page", { tags: ["smoke"] }, () => {
+  const LEE = "studio/clients/lee";
+
+  test("lives in its folder's gallery.yaml, which an edit makes when it has none", () => {
+    const folder = join(site, "Lee party");
+    mkdirSync(folder);
+    expect(readPage(LEE)).toMatchObject({ kind: "none" });
+    const none = readPage(LEE, folder);
+    expect(none).toMatchObject({ kind: "page", head: { title: "Lee party" }, problems: [] });
+    writePage(
+      LEE,
+      { base: none.stamp, edits: [{ op: "intro", title: "Welcome", text: "Welcome!" }] },
+      undefined,
+      folder,
+    );
+    const yaml = join(folder, "gallery.yaml");
+    expect(readFileSync(yaml, "utf8")).toBe("intro: Welcome!\n");
+    writeFileSync(yaml, "title: Lee turns 30 # the party\ndate: 2026-06-14\nintro: Welcome!\n");
+    const read = readPage(LEE, folder);
+    expect(read).toMatchObject({
+      head: { title: "Lee turns 30", date: "2026-06-14" },
+      layout: { intro: "Welcome!", flow: "time", sections: [], blocks: [] },
+    });
+    writePage(
+      LEE,
+      {
+        base: read.stamp,
+        edits: [
+          {
+            op: "add-block",
+            title: "Note",
+            block: { id: "hi", type: "note", text: "Hi.", at: { after: "p1" } },
+          },
+        ],
+      },
+      undefined,
+      folder,
+    );
+    expect(readFileSync(yaml, "utf8")).toBe(
+      "title: Lee turns 30 # the party\ndate: 2026-06-14\nintro: Welcome!\nblocks:\n  - id: hi\n    type: note\n    at: {after: p1}\n    text: Hi.\n",
+    );
+    // Its photos are checked when the gallery's Sync plans them; its own shape here.
+    expect(() =>
+      planPage(
+        LEE,
+        {
+          base: readPage(LEE, folder).stamp,
+          edits: [{ op: "top", title: "Film", layout: "nope" as never }],
+        },
+        undefined,
+        folder,
+      ),
+    ).toThrow(/gallery\.yaml: top\.layout/);
+    writeFileSync(yaml, "title: [unclosed\n");
+    expect(readPage(LEE, folder).problems[0]).toMatch(/./);
+    writeFileSync(yaml, "intro: 3\n");
+    expect(readPage(LEE, folder)).toMatchObject({
+      head: { title: "Lee party" },
+      problems: [expect.stringMatching(/^intro:/)],
+    });
   });
 });

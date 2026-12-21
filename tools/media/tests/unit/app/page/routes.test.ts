@@ -127,6 +127,24 @@ describe("the Page view's routes", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("a client gallery's page", { tags: ["smoke"] }, () => {
+  test("is read from and kept for the gallery's folder", async () => {
+    const folder = join(local, "..", "pics", "Lee wedding");
+    mkdirSync(folder);
+    const LEE = "studio/clients/lee";
+    saveLocal({ ...NO_LOCAL, albums: { [LEE]: [{ path: folder, skip: [] }] } }, local);
+    const read = await call<State & { page: { head: { title?: string } } }>(`/page?id=${LEE}`);
+    expect(read.page).toMatchObject({ kind: "page", file: join(folder, "gallery.yaml") });
+    expect(read.page.head.title).toBe("Lee wedding");
+    const draft: PageDraft = {
+      base: read.page.stamp,
+      edits: [{ op: "intro", title: "Intro", text: "Hello." }],
+    };
+    expect((await call<State>("/page/draft", { album: LEE, draft }, "PUT")).draft).toEqual(draft);
+    expect((await call<State>("/page?id=studio/clients/kim")).page.kind).toBe("none");
+  });
+});
+
 describe("a Sync writes the page's edits", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("with no folder attached: listed, written, forgotten", async () => {
     const { page: read } = await call<State>(`/page?id=${ANT}`);

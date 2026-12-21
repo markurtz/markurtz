@@ -29,6 +29,7 @@ import { InputError } from "../../shared/job.ts";
 import { writeWhole } from "../albums/local.ts";
 import { type AppContext, checked } from "../server.ts";
 import type { PageDraft } from "./edits.ts";
+import { readLocal } from "../albums/local.ts";
 import { type PageRead, readPage } from "./file.ts";
 
 const title = z.string().min(1);
@@ -133,25 +134,31 @@ export interface PageState {
   readonly draft?: PageDraft;
 }
 
+/** The folder a client gallery's gallery.yaml sits in: its one folder, when it has one. */
+export const galleryFolder = (localFile: string, album: string): string | undefined =>
+  readLocal(localFile).albums[album]?.[0]?.path;
+
 /** The routes, by themselves, so the page's client knows their types. */
-export const pageApiOf = (ctx: AppContext) =>
-  new Hono()
+export const pageApiOf = (ctx: AppContext) => {
+  const read = (album: string): PageRead => readPage(album, galleryFolder(ctx.localFile, album));
+  return new Hono()
     .get("/page", checked("query", z.object({ id: z.string().min(1) })), (c) => {
       const album = c.req.valid("query").id;
       const draft = readDrafts(ctx.localFile)[album];
-      return c.json<PageState>({ page: readPage(album), ...(draft ? { draft } : {}) });
+      return c.json<PageState>({ page: read(album), ...(draft ? { draft } : {}) });
     })
     .put(
       "/page/draft",
       checked("json", z.strictObject({ album: z.string().min(1), draft: draftSchema.nullable() })),
       (c) => {
         const { album, draft } = c.req.valid("json");
-        if (draft && readPage(album).kind === "none")
+        if (draft && read(album).kind === "none")
           throw new InputError(`${album} has no page to lay out`);
         keepDraft(ctx.localFile, album, draft as PageDraft | null);
         return c.json<PageState>({
-          page: readPage(album),
+          page: read(album),
           ...(draft ? { draft: draft as PageDraft } : {}),
         });
       },
     );
+};

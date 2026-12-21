@@ -267,15 +267,16 @@ export const pagePart = (
   draft: PageDraft | undefined,
   after: MediaRecord | undefined,
   gone: ReadonlySet<number>,
+  folder?: string,
 ): { ok: boolean; view: NonNullable<AlbumSync["page"]> } | undefined => {
-  const read = readPage(album);
+  const read = readPage(album, folder);
   const edits = draft?.edits.map((e) => e.title) ?? [];
   const file = read.file ?? album;
   const leaving = leavingIn(replay(read.layout, draft?.edits ?? []).layout, gone);
   const also = leaving.length ? { leaving } : {};
   if (!draft) return leaving.length ? { ok: false, view: { file, edits, ...also } } : undefined;
   try {
-    planPage(album, draft, after);
+    planPage(album, draft, after, folder);
     return { ok: true, view: { file, edits, ...also } };
   } catch (error) {
     return { ok: false, view: { file, edits, refused: (error as Error).message, ...also } };
@@ -292,6 +293,8 @@ export interface Planned {
   readonly page?: PageDraft;
   /** The album's record as the Sync leaves it, for the page's checks. */
   readonly after?: MediaRecord | undefined;
+  /** A client gallery's folder, where its gallery.yaml holds its page. */
+  readonly folder?: string | undefined;
 }
 
 /**
@@ -321,6 +324,12 @@ export const planAlbum = async (
     .filter((l) => !going.has(l.entry as string))
     .flatMap((l) => heldFiles(media.pictures, l));
   const { files, offline } = filesFor(local, album, [...(input.leave ?? []), ...held]);
+  // A client gallery's page lives in its folder's gallery.yaml, and goes up in its gallery.json.
+  const folder = itemOf(album).kind === "gallery" ? local.albums[album]?.[0]?.path : undefined;
+  const galleryPage =
+    folder !== undefined && draft
+      ? replay(readPage(album, folder).layout, draft.edits).layout
+      : undefined;
   const plan = files.length
     ? await planSync(
         files,
@@ -331,6 +340,7 @@ export const planAlbum = async (
           ...(input.force === undefined ? {} : { force: input.force }),
           // What can't go is listed apart, unticked, and the rest goes.
           holdBlocked: true,
+          ...(galleryPage && { galleryPage }),
         },
         job,
       )
@@ -354,9 +364,9 @@ export const planAlbum = async (
   const now = readRecord(album);
   const after = now && { ...now, files: now.files.filter((f) => !leaving.has(String(f.n))) };
   const gone = new Set(now?.files.filter((f) => leaving.has(String(f.n))).map((f) => f.n));
-  const page = pagePart(album, draft, after, gone);
+  const page = pagePart(album, draft, after, gone, folder);
   return {
-    ...(draft && page?.ok ? { page: draft, after } : {}),
+    ...(draft && page?.ok ? { page: draft, after, folder } : {}),
     view: {
       ...(page ? { page: page.view } : {}),
       album,
@@ -388,12 +398,13 @@ export interface Synced {
  */
 export const runAlbum = async (
   planned: Planned,
-  job: Job = {},
-  onPage: (written: PageWritten) => void = () => undefined,
+  job: Job,
+  onPage: (written: PageWritten) => void,
 ): Promise<Synced> => {
   // The page first: a page changed since the preview stops the Sync before anything goes. Once
   // written, its edits are told at once, so a send that fails after can't leave them waiting.
-  const page = planned.page && writePage(planned.view.album, planned.page, planned.after);
+  const page =
+    planned.page && writePage(planned.view.album, planned.page, planned.after, planned.folder);
   if (page) onPage(page);
   const sent = planned.plan ? await sendSync(planned.plan, job) : [];
   const gone = planned.removing;

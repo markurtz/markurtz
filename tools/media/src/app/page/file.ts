@@ -13,13 +13,15 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { relative } from "node:path";
-import { isMap, isPair, isScalar, isSeq, type Document, type YAMLMap, type YAMLSeq } from "yaml";
+import { basename, join, relative } from "node:path";
+import { Document, isMap, isPair, isScalar, isSeq, type YAMLMap, type YAMLSeq } from "yaml";
 import { pageIssues } from "@markurtz/page-format/checks";
-import { anyPageSchema } from "@markurtz/page-format/schema";
+import { anyPageSchema, galleryPageSchema } from "@markurtz/page-format/schema";
 import { hasCovers, PAGE_NAME, type MediaRecord } from "@markurtz/media-contract/records";
 import { itemFileOf, openFacts, saveFacts, setFact } from "../../catalog/items.ts";
 import { itemOf, quoteAmbiguous } from "../../catalog/records.ts";
+import { folderTitle } from "../../catalog/new.ts";
+import { GALLERY_YAML, PAGE_KEYS } from "../../sync/gallery.ts";
 import { InputError } from "../../shared/job.ts";
 import { siteDir } from "../../shared/site.ts";
 import { EMPTY, type Editable, type PageDraft, replay } from "./edits.ts";
@@ -61,7 +63,9 @@ const stampOf = (layout: Editable): string =>
     .slice(0, 16);
 
 /** The page document's file of an album, when its kind has one. */
-export const pageFileOf = (album: string): string | undefined => {
+export const pageFileOf = (album: string, folder?: string): string | undefined => {
+  if (itemOf(album).kind === "gallery")
+    return folder === undefined ? undefined : join(folder, GALLERY_YAML);
   if (!hasCovers(album)) return undefined;
   const file = itemFileOf(itemOf(album));
   return file?.endsWith(PAGE_NAME) ? file : undefined;
@@ -73,11 +77,46 @@ const issuesOf = (error: {
 }): string[] =>
   error.issues.map((i) => (i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message));
 
+/**
+ * A client gallery's page, from its folder's gallery.yaml: the keys that lay it out, its title and
+ * date over the top. With no gallery.yaml it is empty, titled after the folder: an edit makes one.
+ */
+const readGalleryYaml = (file: string): PageRead => {
+  const folder = basename(join(file, ".."));
+  const empty = { kind: "page" as const, file, layout: EMPTY, stamp: stampOf(EMPTY) };
+  if (!existsSync(file))
+    return { ...empty, head: { title: folderTitle(folder) || folder }, problems: [] };
+  let value: Record<string, unknown>;
+  try {
+    value = (openFacts(file).toJS() ?? {}) as Record<string, unknown>;
+  } catch (error) {
+    return { ...empty, stamp: "none", head: {}, problems: [(error as Error).message] };
+  }
+  const head = {
+    title: typeof value["title"] === "string" ? value["title"] : folderTitle(folder) || folder,
+    ...(typeof value["date"] === "string" && { date: value["date"] }),
+  };
+  const read = galleryPageSchema.safeParse(
+    Object.fromEntries(PAGE_KEYS.flatMap((k) => (value[k] === undefined ? [] : [[k, value[k]]]))),
+  );
+  if (!read.success) return { ...empty, stamp: "none", head, problems: issuesOf(read.error) };
+  const { top, intro, flow, sections, blocks } = read.data;
+  const layout: Editable = {
+    ...(top ? { top } : {}),
+    ...(intro === undefined ? {} : { intro }),
+    flow,
+    sections,
+    blocks,
+  };
+  return { kind: "page", file, stamp: stampOf(layout), layout, head, problems: [] };
+};
+
 /** Reads an album's page document. */
-export const readPage = (album: string): PageRead => {
-  const file = pageFileOf(album);
+export const readPage = (album: string, folder?: string): PageRead => {
+  const file = pageFileOf(album, folder);
   const none = { stamp: "none", layout: EMPTY, head: {}, problems: [] };
   if (file === undefined) return { kind: "none", ...none };
+  if (itemOf(album).kind === "gallery") return readGalleryYaml(file);
   const shown = relative(siteDir(), file);
   if (!existsSync(file))
     return { kind: "page", ...none, file: shown, problems: [`${shown} isn't there`] };
@@ -236,8 +275,9 @@ export const planPage = (
   album: string,
   draft: PageDraft,
   record: MediaRecord | undefined,
+  folder?: string,
 ): { readonly read: PageRead; readonly layout: Editable } => {
-  const read = readPage(album);
+  const read = readPage(album, folder);
   const file = read.file ?? album;
   if (read.problems.length) throw new InputError(`${file}: ${read.problems.join("; ")}`);
   if (read.stamp !== draft.base)
@@ -247,6 +287,12 @@ export const planPage = (
   const { layout, skipped } = replay(read.layout, draft.edits);
   if (skipped.length)
     throw new InputError(`${file}: ${skipped.map((s) => `${s.edit.title}: ${s.why}`).join("; ")}`);
+  // A gallery's page is checked against its photos as the gallery's Sync plans them.
+  if (itemOf(album).kind === "gallery") {
+    const checked = galleryPageSchema.safeParse(layout);
+    if (!checked.success) throw new InputError(`${file}: ${issuesOf(checked.error).join("; ")}`);
+    return { read, layout };
+  }
   const checked = anyPageSchema.safeParse({ ...read.head, ...layout });
   const issues = [
     ...(checked.success ? [] : issuesOf(checked.error)),
@@ -274,11 +320,13 @@ export const writePage = (
   album: string,
   draft: PageDraft,
   record: MediaRecord | undefined,
+  folder?: string,
 ): PageWritten => {
-  const { read, layout } = planPage(album, draft, record);
-  const file = pageFileOf(album) as string;
-  const was = readFileSync(file, "utf8");
-  const doc = openFacts(file);
+  const { read, layout } = planPage(album, draft, record, folder);
+  const file = pageFileOf(album, folder) as string;
+  // A gallery with no gallery.yaml yet gets one, holding only its page.
+  const was = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  const doc = was === undefined ? new Document({}) : openFacts(file);
   mergeLayout(doc, read.layout, layout);
   saveFacts(file, doc, was);
   return { file: read.file as string, edits: draft.edits.map((e) => e.title), written: true };
