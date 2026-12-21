@@ -33,7 +33,9 @@ import {
   fileNumber,
   ITEM_KINDS,
   ITEMS,
-  RECORDS_DIR,
+  CONTENT_DIR,
+  pathOfFolder,
+  RECORD_NAME,
   type MediaRecord,
   type RecordFile,
 } from "@markurtz/media-contract/records";
@@ -123,6 +125,9 @@ export const keptReleases = (releases: readonly Release[], now: number): Release
   });
 };
 
+/** Where releases older than page folders kept the media records, inside the content folder. */
+const OLD_RECORDS = "media/";
+
 /**
  * The records at a git ref, as host keys.
  *
@@ -131,23 +136,29 @@ export const keptReleases = (releases: readonly Release[], now: number): Release
  */
 export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
   const prefix = (git(["rev-parse", "--show-prefix"]) ?? "").trim();
-  const dir = `${prefix}${RECORDS_DIR}`;
+  const dir = `${prefix}${CONTENT_DIR}`;
   // --full-tree: git runs in the site's folder, and the records' path is from the repository's top.
   const listed = git(["ls-tree", "-r", "--full-tree", "--name-only", ref, "--", dir]);
   if (listed === undefined) throw new Error(`git can't list the media records at ${ref}`);
-  const files = listed.split("\n").filter((f) => f.endsWith(".yaml"));
-  if (!files.length) return undefined;
+  // A record is `<page folder>/media.yaml`; a release older than page folders kept each one at
+  // `media/<page path>.yaml`, and its files stay on the host while that release may be live.
+  const records = listed.split("\n").flatMap((f) => {
+    const at = f.slice(dir.length + 1);
+    if (at.endsWith(`/${RECORD_NAME}`))
+      return [{ f, path: pathOfFolder(at.slice(0, -RECORD_NAME.length - 1)) }];
+    return at.startsWith(OLD_RECORDS) && at.endsWith(".yaml")
+      ? [{ f, path: at.slice(OLD_RECORDS.length, -".yaml".length) }]
+      : [];
+  });
+  if (!records.length) return undefined;
   return keysOf(
-    files.map((f) => {
+    records.map(({ f, path }) => {
       const body = git(["show", `${ref}:${f}`]);
       // A record git lists but can't read would hide the files it names: never guess.
       if (body === undefined) throw new Error(`git can't read ${f} at ${ref}`);
       // Read loosely: an older release's records may lack fields the schema wants today.
       const record = parse(body) as Pick<MediaRecord, "files"> | null;
-      return {
-        path: f.slice(dir.length + 1, -".yaml".length),
-        record: { files: record?.files ?? [] },
-      };
+      return { path, record: { files: record?.files ?? [] } };
     }),
   );
 };

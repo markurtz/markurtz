@@ -16,6 +16,7 @@ import {
   SLUG,
   TAG_GROUPS,
   itemPath,
+  PAGE_NAME,
   recordSchema,
   type MediaRecord,
   type RecordFile,
@@ -26,7 +27,7 @@ import { parseTags } from "../meta/tags.ts";
 import { parseRule, ruleText } from "../sync/select.ts";
 import { byOf, InputError, type Job } from "../shared/job.ts";
 import { andList } from "../shared/words.ts";
-import { editFacts, itemFileOf, renameItemFile, SUMMARY_FIELD } from "./items.ts";
+import { editFacts, itemFileOf, readFacts, renameItemFile, summaryField } from "./items.ts";
 import { learnTags } from "./labels.ts";
 import { moveRecord, readRecord, recordOf, withRun, writeRecord, type Item } from "./records.ts";
 
@@ -134,7 +135,7 @@ export const setItem = (path: string, input: SetInput, job: Job = {}): Changed =
   const itemWords: Record<string, unknown> = {};
   if (input.title !== undefined) itemWords["title"] = input.title;
   if (input.summary !== undefined) {
-    const field = SUMMARY_FIELD[item.kind];
+    const field = summaryField(item.kind, itemFileOf(item));
     if (!field) throw new InputError(`a ${item.kind} has no summary`);
     itemWords[field] = input.summary;
   }
@@ -148,7 +149,11 @@ export const setItem = (path: string, input: SetInput, job: Job = {}): Changed =
     const f = record.files.find((x) => x.n === n);
     if (!f || f.kind !== "image")
       throw new InputError(`the cover is a picture's number, and ${n} isn't one`);
-    next = { ...next, cover: n };
+    // The cover is the page's: the first of its page document's covers.
+    if (!(file?.endsWith(PAGE_NAME) && existsSync(file)))
+      throw new InputError(`${item.path} has no page document to hold its cover`);
+    const top = (readFacts(file)["top"] ?? {}) as { covers?: unknown[] };
+    itemWords["top"] = { ...top, covers: [n, ...(top.covers ?? []).filter((c) => c !== n)] };
     notes.push(`cover ${fileNumber(n)}`);
   }
 

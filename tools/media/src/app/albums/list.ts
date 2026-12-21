@@ -14,6 +14,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { type MediaRecord, shownFiles } from "@markurtz/media-contract/records";
+import { firstDay, yearOf as dateYear } from "@markurtz/page-format/dates";
 import { type ItemFile, itemFileOf, readFacts } from "../../catalog/items.ts";
 import { itemOf } from "../../catalog/records.ts";
 import { InputError } from "../../shared/job.ts";
@@ -83,9 +84,13 @@ const yearOf = (record: MediaRecord): string | undefined =>
 
 /** A record's row. */
 const recordRow = (path: string, record: MediaRecord, local: Local, cloud: Cloud): AlbumRow => {
-  // A download has no picture to show, so the cover is the first file that has one.
+  // The page's first cover the record has; else the first file with a picture to show, as a
+  // download has none.
+  const covers = (factsIn(itemFileOf(itemOf(path)))?.["top"] as { covers?: unknown[] } | undefined)
+    ?.covers;
   const cover =
-    record.cover ?? (shownFiles(record).find(isPicture) ?? record.files.find(isPicture))?.n;
+    covers?.find((c) => record.files.some((f) => f.n === c && isPicture(f))) ??
+    (shownFiles(record).find(isPicture) ?? record.files.find(isPicture))?.n;
   const year = yearOf(record);
   const attention = cloud.attention?.get(path);
   return {
@@ -163,17 +168,23 @@ const numberOf = (value: unknown, fallback: number): number =>
   typeof value === "number" ? value : fallback;
 
 /**
- * Where a row sits in its section as the site lists it by default, lowest first: albums,
- * projects, papers and talks newest year first, then by their files' `order` (projects still
- * being made first); recipes by course, then group, newest first in each; posts newest first
- * (one day's by file name, last first); client
- * galleries newest first. A row whose file can't be read goes last.
+ * Where a row sits in its section as the site lists it by default, lowest first: albums newest
+ * first by the day each began; projects, papers and talks newest year first, then by their files'
+ * `order` (projects still being made first); recipes by course, then group, newest first in each;
+ * posts newest first (one day's by file name, last first); client galleries newest first. A row
+ * whose file can't be read goes last.
  */
 const siteKey = (row: AlbumRow, file: string | undefined, labels: RecipeLabels): number[] => {
   const facts = factsIn(file);
-  const year = numberOf(facts?.["year"], Number(row.year ?? 0));
+  // A page document's date (a year, month or day) gives its year; a talk's or paper's file has one.
+  const date = typeof facts?.["date"] === "string" || typeof facts?.["date"] === "number";
+  const year = date
+    ? dateYear(String(facts?.["date"]))
+    : numberOf(facts?.["year"], Number(row.year ?? 0));
   if (!facts) return [Number.MAX_SAFE_INTEGER, -year];
   switch (row.kind) {
+    case "album":
+      return [-(Date.parse(firstDay(String(facts["date"]))) || 0)];
     case "recipe": {
       // In a course, those with no group first, then by group, as the Recipes page's rail.
       const group = facts["group"] === undefined ? -1 : rankIn(labels.group, facts["group"]);

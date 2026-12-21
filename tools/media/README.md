@@ -43,7 +43,7 @@ Every job is a function that takes what it is asked and a `Job` (`src/shared/job
 
 ### Items and records
 
-The catalog's jobs (`newItem`, `listItems`, `showItem`, `setItem`, `switchItem`, `historyOf`, `listTags`, `renameTag`, `mergeTags`, `retireTags`) never need the original files and upload nothing. An item is named by its page path, such as `studio/albums/antarctica` or `lab/projects/coffee-table`, and its record is `apps/web/src/content/media/<page path>.yaml`: its numbered files, their facts, and a history of every run, newest first. Commit the record, and the site shows the change on its next deploy.
+The catalog's jobs (`newItem`, `listItems`, `showItem`, `setItem`, `switchItem`, `historyOf`, `listTags`, `renameTag`, `mergeTags`, `retireTags`) never need the original files and upload nothing. An item is named by its page path, such as `studio/albums/antarctica` or `lab/projects/coffee-table`, and its record is `apps/web/src/content/<page path>/media.yaml`, beside the page document (`page.yaml`): its numbered files, their facts, and a history of every run, newest first. Commit the record, and the site shows the change on its next deploy.
 
 - **Items.** Albums (`studio/albums/`) and Lab projects (`lab/projects/`) can be made new, filled from a folder of their files; recipes, talks, papers and hosted posts get a record once their own file is there. A file's number is its address on the media host and never changes; an item's order changes only the order pages show them in.
 - **Renames.** An item gets a new short name only before its files go up: its file and record move, and the record keeps its old names.

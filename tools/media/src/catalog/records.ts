@@ -2,21 +2,31 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Reading and writing items' media records: one YAML file per item at
- * `src/content/media/<page path>.yaml` in the site, checked with the same schema the site reads
- * them with. Every change adds a run to the record's history, newest first.
+ * Reading and writing items' media records: one YAML file per item, `media.yaml` in its page
+ * folder in the site (`src/content/<page path>/media.yaml`, a hosted post's folder with its month
+ * in front), checked with the same schema the site reads them with. Every change adds a run to
+ * the record's history, newest first.
  *
  * @module
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { Document, parse, visit, type Node } from "yaml";
 import {
   ITEMS,
   ITEM_KINDS,
   parseItemPath,
-  RECORDS_DIR,
+  pathOfFolder,
+  RECORD_NAME,
   recordFile,
   recordSchema,
   type ItemKind,
@@ -24,7 +34,7 @@ import {
   type Run,
 } from "@markurtz/media-contract/records";
 import { InputError } from "../shared/job.ts";
-import { siteDir } from "../shared/site.ts";
+import { contentDir, siteDir } from "../shared/site.ts";
 
 /** An item: its kind, short name and page path. */
 export interface Item {
@@ -60,8 +70,26 @@ export const recordOf = (word: string): { item: Item; record: MediaRecord } => {
   return { item, record };
 };
 
+/** Where hosted posts' folders are, in the content folder. */
+const POSTS_DIR = "blog/posts";
+
+/**
+ * The folder in the content folder that holds an item's page document and record: its page path,
+ * but a hosted post's folder has its month in front (`blog/posts/<yyyy-mm>-<slug>`).
+ */
+export const pageFolder = (path: string): string => {
+  if (parseItemPath(path)?.kind !== "post") return path;
+  const dir = join(contentDir(), POSTS_DIR);
+  const dated = existsSync(dir)
+    ? readdirSync(dir)
+        .toSorted()
+        .find((f) => !f.startsWith("_") && pathOfFolder(`${POSTS_DIR}/${f}`) === path)
+    : undefined;
+  return dated ? `${POSTS_DIR}/${dated}` : path;
+};
+
 /** A record's file, in the site. */
-export const recordPath = (path: string): string => join(siteDir(), recordFile(path));
+export const recordPath = (path: string): string => join(siteDir(), recordFile(pageFolder(path)));
 
 /** A record file that doesn't hold a valid record: which file, and each thing wrong with it. */
 export class RecordError extends Error {
@@ -103,7 +131,7 @@ export const readRecord = (path: string): MediaRecord | undefined => {
   const checked = recordSchema.safeParse(parse(readFileSync(file, "utf8")));
   if (!checked.success)
     throw new RecordError(
-      recordFile(path),
+      recordFile(pageFolder(path)),
       checked.error.issues.map((i) => ({ at: i.path.join(".") || "the file", message: i.message })),
     );
   return checked.data;
@@ -129,7 +157,6 @@ export const quoteAmbiguous = <T extends Node | Document>(node: T): T => {
 const FIELDS = [
   "kind",
   "draft",
-  "cover",
   "order",
   "list",
   "select",
@@ -158,23 +185,30 @@ export const writeRecord = (path: string, r: MediaRecord): void => {
   writeFileSync(file, recordText(path, checked));
 };
 
-/** Moves one item's record to a new page path. */
+/**
+ * Moves one item's record to a new page path, and takes away the old folder once nothing else is
+ * in it. An item whose page folder moved has its record there already.
+ */
 export const moveRecord = (from: string, to: string, r: MediaRecord): void => {
+  const old = recordPath(from);
   writeRecord(to, r);
-  rmSync(recordPath(from));
+  if (old === recordPath(to)) return;
+  rmSync(old, { force: true });
+  if (existsSync(dirname(old)) && !readdirSync(dirname(old)).length) rmdirSync(dirname(old));
 };
 
 /** Every record, by page path, sorted. */
 export const allRecords = (): { path: string; record: MediaRecord }[] =>
   recordPaths().map((path) => ({ path, record: readRecord(path) as MediaRecord }));
 
-/** Every record's item path, in order. */
+/** Every record's item path, in order: each `media.yaml` in a page folder. */
 const recordPaths = (): string[] => {
-  const dir = join(siteDir(), RECORDS_DIR);
+  const dir = contentDir();
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
-    .filter((f) => f.endsWith(".yaml"))
-    .map((f) => relative(dir, join(dir, f)).replace(/\.yaml$/, ""))
+    .map((f) => f.split(sep).join("/"))
+    .filter((f) => f.endsWith(`/${RECORD_NAME}`))
+    .map((f) => pathOfFolder(f.slice(0, -RECORD_NAME.length - 1)))
     .toSorted();
 };
 

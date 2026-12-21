@@ -16,6 +16,7 @@ import {
   treeOf,
 } from "../../../../src/app/albums/list.ts";
 import { checkLocal, EMPTY } from "../../../../src/app/albums/local.ts";
+import { editFacts } from "../../../../src/catalog/items.ts";
 import { allRecords } from "../../../../src/catalog/records.ts";
 import { scratch } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
@@ -61,9 +62,6 @@ const cloudWith = (
   ...more,
 });
 
-/** The kinds whose files hold their facts in front matter, by their files' ending. */
-const EXT: Partial<Record<ItemKind, string>> = { project: ".md", recipe: ".cook" };
-
 /** An item the site has a file for. */
 const own = (kind: "album" | "project", slug: string, file: string) => ({
   item: { kind, slug, path: `${kind === "album" ? "studio/albums" : "lab/projects"}/${slug}` },
@@ -84,13 +82,16 @@ describe("the albums", { tags: ["smoke"] }, () => {
     putRecord(site, "studio/albums/egypt-2026", {
       kind: "album",
       draft: true,
-      cover: 1,
       next: 2,
       files: [imageEntry(1)],
     });
     putRecord(site, "lab/projects/coffee-table", { kind: "project" });
     putRecord(site, "lab/recipes/garlic-noodles", { kind: "recipe" });
     putRecord(site, "professional/research/a-paper", { kind: "paper" });
+    // The page's first cover its record has: 9 isn't one, so 2.
+    editFacts(join(site, "src/content/studio/albums/antarctica/page.yaml"), {
+      top: { covers: [9, 2] },
+    });
     const pics = scratch();
     const local = checkLocal({
       albums: { [ANT]: [{ path: pics }], "studio/albums/iceland": [{ path: join(pics, "x") }] },
@@ -126,7 +127,7 @@ describe("the albums", { tags: ["smoke"] }, () => {
       count: 3,
       draft: false,
       year: "2025",
-      cover: { album: ANT, entry: "1" },
+      cover: { album: ANT, entry: "2" },
       attention: 2,
       folders: 1,
     });
@@ -161,7 +162,7 @@ describe("the albums", { tags: ["smoke"] }, () => {
         {
           items: [
             own("album", "antarctica", join(site, "src/content/studio/antarctica.yaml")),
-            own("project", "bench", join(site, "nowhere.md")),
+            own("project", "bench", join(site, "nowhere.yaml")),
           ],
         },
       ),
@@ -180,8 +181,8 @@ describe("the albums", { tags: ["smoke"] }, () => {
       folders: 1,
     });
     // An item whose own file says draft lists as one.
-    const held = join(site, "held.md");
-    writeFileSync(held, "---\ntitle: Held\ndraft: true\n---\n");
+    const held = join(site, "held.yaml");
+    writeFileSync(held, "title: Held\ndraft: true\n");
     const drafted = await listAlbums(
       EMPTY,
       cloudWith({}, { items: [own("project", "held", held)] }),
@@ -193,7 +194,7 @@ describe("the albums", { tags: ["smoke"] }, () => {
     });
     const bench = await showAlbum(
       EMPTY,
-      cloudWith({}, { items: [own("project", "bench", join(site, "nowhere.md"))] }),
+      cloudWith({}, { items: [own("project", "bench", join(site, "nowhere.yaml"))] }),
       "lab/projects/bench",
     );
     expect(bench).toMatchObject({ empty: true, draft: false, attached: [] });
@@ -208,28 +209,25 @@ describe("the albums", { tags: ["smoke"] }, () => {
     };
     const item = (kind: ItemKind, slug: string, facts?: string) => ({
       item: { kind, slug, path: itemPath(kind, slug) },
-      file:
-        facts === undefined
-          ? join(d, "nowhere")
-          : file(`${kind}-${slug}${EXT[kind] ?? ".yaml"}`, facts),
+      file: facts === undefined ? join(d, "nowhere") : file(`${kind}-${slug}.yaml`, facts),
     });
     const items = [
-      // Newest year first, then each file's order; one that can't be read last.
-      item("album", "old", "year: 2023\norder: 1\n"),
-      item("album", "second", "year: 2025\norder: 7\n"),
-      item("album", "first", "year: 2025\norder: 3\n"),
+      // Newest first by first day; one that can't be read last.
+      item("album", "old", "date: 2023-05\n"),
+      item("album", "second", "date: 2025-03-01\nuntil: 2025-03-09\n"),
+      item("album", "first", "date: 2025-07-04\n"),
       item("album", "lost"),
-      // Projects still being made come first.
-      item("project", "done", "---\nyear: 2025\norder: 1\n---\n"),
-      item("project", "making", "---\nyear: 2019\norder: 9\nbadge: In progress\n---\n"),
+      // Projects still being made come first, then newest year, then each file's order.
+      item("project", "done", "date: 2025\norder: 1\n"),
+      item("project", "making", "date: 2019\norder: 9\nbadge: In progress\n"),
       // Recipes by course, newest first in each; an unknown course after the known ones.
       // Within a course: no group first, then by group, then newest first.
-      item("recipe", "cake", "---\nyear: 2025\ncourse: dessert\n---\n"),
-      item("recipe", "stew", "---\nyear: 2026\ncourse: main\ngroup: beef\n---\n"),
-      item("recipe", "roast", "---\nyear: 2024\ncourse: main\ngroup: chicken\n---\n"),
-      item("recipe", "plain", "---\nyear: 2019\ncourse: main\n---\n"),
-      item("recipe", "mystery", "---\nyear: 2026\ncourse: main\ngroup: snack\n---\n"),
-      item("recipe", "odd", "---\nyear: 2026\ncourse: snack\n---\n"),
+      item("recipe", "cake", "date: 2025\ncourse: dessert\n"),
+      item("recipe", "stew", "date: 2026\ncourse: main\ngroup: beef\n"),
+      item("recipe", "roast", "date: 2024-02\ncourse: main\ngroup: chicken\n"),
+      item("recipe", "plain", "date: 2019\ncourse: main\n"),
+      item("recipe", "mystery", "date: 2026\ncourse: main\ngroup: snack\n"),
+      item("recipe", "odd", "date: 2026\ncourse: snack\n"),
       // Posts newest first.
       item("post", "older", "date: 2020-01-02\n"),
       item("post", "newer", "date: 2024-05-06\n"),
@@ -285,8 +283,8 @@ describe("the albums", { tags: ["smoke"] }, () => {
   });
 
   test("a site file that can't be read lists by its short name, and says why", async () => {
-    const bad = join(site, "bad.md");
-    writeFileSync(bad, "no front matter");
+    const bad = join(site, "bad.yaml");
+    writeFileSync(bad, "title: [not closed\n");
     const { albums: rows, problems } = await listAlbums(
       EMPTY,
       cloudWith({}, { items: [own("project", "bad", bad)] }),
@@ -295,7 +293,7 @@ describe("the albums", { tags: ["smoke"] }, () => {
       expect.objectContaining({ id: "lab/projects/bad", title: "bad", draft: false }),
     ]);
     expect(problems).toEqual([
-      `lab/projects/bad: its site file can't be read (${bad}: no front matter between --- lines)`,
+      `lab/projects/bad: its site file can't be read (${bad}: Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1)`,
     ]);
   });
 

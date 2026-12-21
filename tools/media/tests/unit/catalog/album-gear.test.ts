@@ -42,9 +42,9 @@ describe("an album's camera and lenses facts", { tags: ["sanity"] }, () => {
       camera: "EOS R6 Mark II and EOS R8",
       lenses: "RF15-35mm and RF24-240mm F4-6.3 IS USM",
     });
-    expect(content(process.env["MEDIA_SITE"] as string, "studio/antarctica.yaml")).toContain(
-      "camera: Canon EOS R8",
-    );
+    expect(
+      content(process.env["MEDIA_SITE"] as string, "studio/albums/antarctica/page.yaml"),
+    ).toContain("camera: Canon EOS R8");
   });
 
   test("a file that names a lens but no camera keeps the camera names; names split as the site splits them", () => {
@@ -72,9 +72,9 @@ describe("an album's camera and lenses facts", { tags: ["sanity"] }, () => {
     expect(facts?.changed).toEqual({ camera: "Pixel", lenses: null });
     expect(factNotes(facts)).toContain("album's lenses: taken away");
     writeFacts(facts);
-    expect(content(process.env["MEDIA_SITE"] as string, "studio/antarctica.yaml")).not.toContain(
-      "lenses:",
-    );
+    expect(
+      content(process.env["MEDIA_SITE"] as string, "studio/albums/antarctica/page.yaml"),
+    ).not.toContain("lenses:");
     // A lens the fact names that no file taken out had stays.
     writeFacts({
       file: (facts as { file: string }).file,

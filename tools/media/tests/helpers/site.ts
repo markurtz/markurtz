@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { Document } from "yaml";
+import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { quoteAmbiguous } from "../../src/catalog/records.ts";
 
 /** The real site. */
@@ -20,12 +21,10 @@ export const SITE = resolve(import.meta.dirname, "../../../../apps/web");
  */
 export const siteCopy = (readable = false): string => {
   const dir = mkdtempSync(join(tmpdir(), "media-site-"));
-  const media = join("src", "content", "media");
+  const professional = join("src", "content", "professional");
   cpSync(join(SITE, "src/content"), join(dir, "src/content"), {
     recursive: true,
-    filter: (from) =>
-      !from.includes(media) ||
-      (readable && (from.endsWith(media) || from.includes(join(media, "professional")))),
+    filter: (from) => !from.endsWith(RECORD_NAME) || (readable && from.includes(professional)),
   });
   return dir;
 };
@@ -46,9 +45,12 @@ export const imageEntry = (n: number, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** Writes a record into a scratch site, its times quoted as the media app writes them. */
+/**
+ * Writes a record into a scratch site, in its item's page folder, its times quoted as the media app
+ * writes them.
+ */
 export const putRecord = (site: string, path: string, record: Record<string, unknown>): string => {
-  const file = join(site, "src/content/media", `${path}.yaml`);
+  const file = join(site, "src/content", path, RECORD_NAME);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, quoteAmbiguous(new Document(record)).toString());
   return file;

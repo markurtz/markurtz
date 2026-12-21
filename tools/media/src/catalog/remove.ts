@@ -4,7 +4,8 @@
 /**
  * Taking a whole item away.
  *
- * - A public item loses its record and its own file in the site. Its web copies stay on the host
+ * - A public item loses its record and its own file in the site; one with a page folder loses the
+ *   whole folder (its page, record, recipe or body and anything else in it). Its web copies stay on the host
  *   while the site still uses them, and a clean-up deletes them once no deploy of markurtz.com in
  *   the last 30 days used them.
  * - A client gallery's links are revoked and its files deleted at once, from the private bucket.
@@ -12,9 +13,10 @@
  * @module
  */
 
-import { existsSync, rmSync } from "node:fs";
-import { relative } from "node:path";
+import { existsSync, readdirSync, rmdirSync, rmSync } from "node:fs";
+import { dirname, relative, sep } from "node:path";
 import { keys } from "@markurtz/media-contract/gallery";
+import { PAGE_NAME } from "@markurtz/media-contract/records";
 import { clientFromEnv, type LedgerEntry, ledgerKey, readJson } from "../shared/client.ts";
 import { confirmed, InputError, type Job } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
@@ -76,20 +78,27 @@ export const removeItem = async (path: string, job: Job = {}): Promise<Removed> 
   if (item.kind === "gallery") return removeGallery(path, job);
   const record = readRecord(item.path);
   const own = itemFileOf(item);
+  const mine = own !== undefined && existsSync(own) ? own : undefined;
+  // A page folder goes whole, its record with it; else the record and the item's own file.
+  const folder = mine?.endsWith(PAGE_NAME) ? dirname(mine) : undefined;
+  const kept = recordPath(item.path);
   const goes = [
-    ...(record ? [recordPath(item.path)] : []),
-    ...(own !== undefined && existsSync(own) ? [own] : []),
+    ...(record && !(folder && kept.startsWith(folder + sep)) ? [kept] : []),
+    ...(folder ? [folder] : mine ? [mine] : []),
   ];
   if (!goes.length) throw new InputError(`${item.path} has no record and no file of its own`);
   const result = (removed: boolean): Removed => ({
     path: item.path,
-    files: goes.map((f) => relative(siteDir(), f)),
+    files: goes.map((f) => relative(siteDir(), f) + (f === folder ? "/" : "")),
     hosted: record?.files.length ?? 0,
     links: [],
     removed,
   });
   if (job.dryRun === true) return result(false);
   confirmed(job, [item.path], true);
-  for (const f of goes) rmSync(f);
+  for (const f of goes) rmSync(f, { recursive: f === folder });
+  // A record's own folder (a talk's or paper's page path) goes once it is empty.
+  if (record && existsSync(dirname(kept)) && !readdirSync(dirname(kept)).length)
+    rmdirSync(dirname(kept));
   return result(true);
 };

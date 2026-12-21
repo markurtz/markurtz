@@ -4,7 +4,7 @@
 // Client links and removing items: making, listing and revoking links, and removing items, on a scratch site and a
 // local private bucket whose KV is a file.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys } from "@markurtz/media-contract/gallery";
 import { importSecret, verifyToken } from "@markurtz/media-contract/token";
@@ -195,11 +195,12 @@ describe("removing items", { tags: ["smoke"], timeout: 60_000 }, () => {
       files: [imageEntry(1)],
       runs: [],
     });
-    const own = join(site, "src/content/studio/antarctica.yaml");
-    expect(existsSync(own)).toBe(true);
+    const own = join(site, "src/content/studio/albums/antarctica");
+    expect(existsSync(join(own, "page.yaml"))).toBe(true);
     expect(await removeItem(path, { dryRun: true })).toEqual({
       path,
-      files: [`src/content/media/${path}.yaml`, "src/content/studio/antarctica.yaml"],
+      // The page folder goes whole, its record in it.
+      files: ["src/content/studio/albums/antarctica/"],
       hosted: 1,
       links: [],
       removed: false,
@@ -219,5 +220,27 @@ describe("removing items", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(
       await removeItem("professional/speaking/what-survives-compression", { dryRun: true }),
     ).toMatchObject({ hosted: 0, removed: false });
+  });
+
+  test("a talk: its record and its own file go, and its record's emptied folder", async () => {
+    const path = "professional/speaking/a-talk";
+    const record = putRecord(site, path, { kind: "talk", next: 1, files: [], runs: [] });
+    const own = join(site, "src/content/talks/a-talk.yaml");
+    writeFileSync(own, "id: a-talk\ntitle: A talk\n");
+    expect(await removeItem(path, { dryRun: true })).toMatchObject({
+      files: [`src/content/${path}/media.yaml`, "src/content/talks/a-talk.yaml"],
+    });
+    expect((await removeItem(path, { confirm: [path] })).removed).toBe(true);
+    expect(existsSync(own)).toBe(false);
+    expect(existsSync(dirname(record))).toBe(false);
+  });
+
+  test("an album with only a record: the record goes, and its emptied folder", async () => {
+    const path = "studio/albums/record-only";
+    const record = putRecord(site, path, { kind: "album", next: 1, files: [], runs: [] });
+    expect((await removeItem(path, { confirm: [path] })).files).toEqual([
+      `src/content/${path}/media.yaml`,
+    ]);
+    expect(existsSync(dirname(record))).toBe(false);
   });
 });

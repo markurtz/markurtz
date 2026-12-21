@@ -25,11 +25,17 @@ import { Jobs } from "../../../../src/app/jobs.ts";
 import { InputError } from "../../../../src/shared/job.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
-import { readRecord } from "../../../../src/catalog/records.ts";
+import { itemFileOf, readFacts } from "../../../../src/catalog/items.ts";
+import { itemOf, readRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { scratch } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+
+/** The covers an item's page names. */
+const coversOf = (path: string): unknown =>
+  (readFacts(itemFileOf(itemOf(path)) as string)["top"] as { covers?: unknown } | undefined)
+    ?.covers;
 
 const KEY = "launch-key";
 const PORT = 5197;
@@ -274,7 +280,7 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
       return look.json;
     };
     expect((await run({ album: ANT, cover: "2" })).notes).toEqual(["cover 02"]);
-    expect(readRecord(ANT)?.cover).toBe(2);
+    expect(coversOf(ANT)).toEqual([2]);
     await run({ album: ANT, order: ["2", "1"] });
     expect(readRecord(ANT)?.list).toEqual([2, 1]);
     // Moving one to an end keeps the rest as the site shows them, drafts in their place.
@@ -362,7 +368,7 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
         expect(refused.json.error).toContain("Dev is on, and ");
         expect(refused.json.error).toContain("has no dev host");
       }
-      expect(readRecord(ANT)?.cover).toBeUndefined();
+      expect(coversOf(ANT)).toBeUndefined();
     } finally {
       ctx.mode.dev = false;
     }

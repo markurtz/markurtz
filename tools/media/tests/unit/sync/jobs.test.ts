@@ -46,7 +46,11 @@ type Rec = Record<string, unknown> & {
   runs: Record<string, unknown>[];
 };
 const record = (path: string): Rec =>
-  parse(readFileSync(join(site, "src/content/media", `${path}.yaml`), "utf8")) as Rec;
+  parse(readFileSync(join(site, "src/content", path, "media.yaml"), "utf8")) as Rec;
+/** The covers Antarctica's page names. */
+const covers = (): unknown =>
+  (parse(content(site, "studio/albums/antarctica/page.yaml")) as { top?: { covers?: unknown } }).top
+    ?.covers;
 
 /** Every file on the local host under an item. */
 const hosted = (path: string): string[] => {
@@ -139,7 +143,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["new", 2, "b.jpg"],
       ["new", 3, "c.jpg"],
     ]);
-    expect(existsSync(join(site, "src/content/media", `${ANT}.yaml`))).toBe(false);
+    expect(existsSync(join(site, "src/content", ANT, "media.yaml"))).toBe(false);
 
     const seen: string[] = [];
     const sent = await sendSync(plan, { progress: (_d, _t, label) => seen.push(label) });
@@ -807,7 +811,10 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
       '              - {name: "RF-S18-45mm F4.5-6.3 IS STM"}\n              - {name: "RF-S10-18mm F4.5-6.3 IS STM"}\n',
     );
     expect(after.split("\n").length).toBe(toolkit.split("\n").length + 2);
-    const album = parse(content(site, "studio/antarctica.yaml")) as Record<string, string>;
+    const album = parse(content(site, "studio/albums/antarctica/page.yaml")) as Record<
+      string,
+      string
+    >;
     expect(album["camera"]).toBe(CAMERAS);
     expect(album["lenses"]).toBe("RF100-500mm F4.5-7.1 L IS USM and RF-S10-18mm F4.5-6.3 IS STM");
     expect(record(ANT).runs[0]).toMatchObject({
@@ -826,10 +833,13 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     // both back.
     const kit = join(site, "src/content/toolkit.yaml");
     writeFileSync(kit, after.replace('              - {name: "EOS R6 Mark II"}\n', ""));
-    const albumFile = join(site, "src/content/studio/antarctica.yaml");
+    const albumFile = join(site, "src/content/studio/albums/antarctica/page.yaml");
     writeFileSync(
       albumFile,
-      content(site, "studio/antarctica.yaml").replace(/^camera: .*$/m, "camera: Typed by hand"),
+      content(site, "studio/albums/antarctica/page.yaml").replace(
+        /^camera: .*$/m,
+        "camera: Typed by hand",
+      ),
     );
     const look = only(await planSync([d], { to: ANT }, { dryRun: true }));
     expect(look.newGear).toEqual(["EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)"]);
@@ -844,7 +854,10 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
         `album's camera: ${CAMERAS}`,
       ],
     });
-    const back = parse(content(site, "studio/antarctica.yaml")) as Record<string, string>;
+    const back = parse(content(site, "studio/albums/antarctica/page.yaml")) as Record<
+      string,
+      string
+    >;
     expect(back["camera"]).toBe(CAMERAS);
 
     // A picture the rule now leaves out stays on the site, so its camera stays in the facts.
@@ -873,6 +886,7 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     putRecord(site, ANT, { kind: "album" });
     await syncNow([d], { to: ANT });
     setItem(ANT, { cover: 2 });
+    expect(covers()).toEqual([2]);
     setItem(ANT, { order: "list", numbers: [3, 2, 1] });
 
     await refused(removeFiles(ANT, []), "nothing goes unnamed");
@@ -901,7 +915,7 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     ).toEqual([2, 3]);
     const r = record(ANT);
     expect(r.files.map((f) => f.n)).toEqual([1]);
-    expect(r.cover).toBeUndefined();
+    expect(covers()).toBeUndefined();
     expect(r.list).toEqual([1]);
     expect(r.next).toBe(4);
     expect(r.runs[0]).toMatchObject({
@@ -925,7 +939,7 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
       (job) => removeFiles(ANT, ["4"], job),
       (preview) => preview.removed,
     );
-    expect(record(ANT)).toMatchObject({ cover: 6 });
+    expect(covers()).toEqual([6]);
     expect(record(ANT).list).toBeUndefined();
   });
 });

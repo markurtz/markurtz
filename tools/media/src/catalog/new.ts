@@ -127,23 +127,6 @@ export const folderFacts = (folder: string, reads: readonly Read[]): FolderFacts
   };
 };
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** A day as `Dec 23, 2024`, and its parts. */
-const day = (taken: string): { y: string; m: string; d: number } => ({
-  y: taken.slice(0, 4),
-  m: MONTHS[Number(taken.slice(5, 7)) - 1] as string,
-  d: Number(taken.slice(8, 10)),
-});
-
-/** A span of days as the site writes them: `Jan 4–5, 2025`, `Aug 31–Sep 7, 2026`. */
-export const datesText = (first: string, last: string): string => {
-  const [a, b] = [day(first), day(last)];
-  if (a.y !== b.y) return `${a.m} ${a.d}, ${a.y}–${b.m} ${b.d}, ${b.y}`;
-  if (a.m !== b.m) return `${a.m} ${a.d}–${b.m} ${b.d}, ${a.y}`;
-  return a.d === b.d ? `${a.m} ${a.d}, ${a.y}` : `${a.m} ${a.d}–${b.d}, ${a.y}`;
-};
-
 /**
  * Which part of the world a country is in, for Studio's region filter: its countries' two-letter
  * codes run together, read two letters at a time.
@@ -163,43 +146,34 @@ export const regionOf = (code: string | undefined): string =>
   "Americas";
 
 /**
- * A new album's facts: what the files say, and a mark on each fact they can't, which a release
- * won't pass until Mark writes it.
+ * A new album's page document: what the files say, and a mark on each key they can't, which a
+ * release won't pass until Mark writes it. Its dates are its first and last pictures' days; the
+ * site lists albums newest first by them.
  */
-export const albumFacts = (
-  slug: string,
-  title: string,
-  f: FolderFacts,
-  order: number,
-): Record<string, unknown> => {
+export const albumFacts = (title: string, f: FolderFacts): Record<string, unknown> => {
   // Only an album whose files have capture times is made, so these are there.
-  const first = f.first as string;
-  const last = f.last as string;
+  const first = (f.first as string).slice(0, 10);
+  const last = (f.last as string).slice(0, 10);
   const countries = distinct(f.towns.map((t) => t.country));
   return {
-    slug,
-    region: regionOf(f.towns.find((t) => t.code !== undefined)?.code),
     title,
+    summary: "[confirm moment]",
+    date: first,
+    ...(last === first ? {} : { until: last }),
+    tags: f.videos ? (f.videos === f.files ? ["video"] : ["photo", "video"]) : ["photo"],
+    region: regionOf(f.towns.find((t) => t.code !== undefined)?.code),
     place: f.towns.length
       ? andList(f.towns.map((t) => t.town)) +
         (countries.length === 1 ? `, ${countries[0] as string}` : "")
       : "[confirm place]",
-    year: Number(first.slice(0, 4)),
-    ...(first.slice(0, 4) !== last.slice(0, 4)
-      ? { shown: `${first.slice(0, 4)}–${last.slice(2, 4)}` }
-      : {}),
-    dates: datesText(first, last),
     camera: f.cameras.length ? andList(f.cameras) : "[confirm camera]",
     ...(f.lenses.length ? { lenses: andList(f.lenses) } : {}),
     editor: "⟦Adobe Lightroom⟧",
-    moment: "[confirm moment]",
-    story: "[confirm story]",
-    kinds: f.videos ? (f.videos === f.files ? ["video"] : ["photo", "video"]) : ["photo"],
-    order: order + 1,
+    intro: "[confirm story]",
   };
 };
 
-/** A new project's facts, with a mark on each the files can't tell. */
+/** A new project's page document, with a mark on each key the files can't tell. */
 export const projectFacts = (
   title: string,
   f: FolderFacts | undefined,
@@ -209,11 +183,12 @@ export const projectFacts = (
 ): Record<string, unknown> => ({
   order: order + 1,
   title,
-  desc: "[confirm desc]",
-  year: f?.first ? Number(f.first.slice(0, 4)) : new Date().getFullYear(),
+  summary: "[confirm desc]",
+  date: f?.first ? Number(f.first.slice(0, 4)) : new Date().getFullYear(),
   type,
   tags: [...tags],
   build: {},
+  intro: "[confirm what I built and how]",
 });
 
 /** What the site's labels file allows a project. */
@@ -310,7 +285,7 @@ export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => 
   const makes = (kind === "album" || kind === "project") && file && !existsSync(file);
   if (!makes && (!file || !existsSync(file)))
     throw new InputError(
-      `${path} has no ${kind} yet: write ${file ?? `its folder in posts/ (<yyyy-mm>-${slug}/index.mdx)`} first`,
+      `${path} has no ${kind} yet: write ${file ?? `its folder in blog/posts/ (<yyyy-mm>-${slug}/page.yaml)`} first`,
     );
   if (kind === "album" && !facts)
     throw new InputError("a new album needs the folder its files are in, to fill its facts");
@@ -338,8 +313,8 @@ export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => 
     !makes || !file
       ? undefined
       : kind === "album"
-        ? albumFacts(slug, title, facts as FolderFacts, lastOrder("album"))
-        : projectFacts(title || slug, facts, tags, lastOrder("project"), input.type as string);
+        ? albumFacts(title, facts as FolderFacts)
+        : projectFacts(title || slug, facts, tags, lastOrder(), input.type as string);
   const made = (done: boolean): Made => ({
     path,
     draft,
@@ -350,12 +325,7 @@ export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => 
     made: done,
   });
   if (job.dryRun === true) return made(false);
-  if (itemFacts && file)
-    writeItemFile(
-      file,
-      itemFacts,
-      kind === "project" ? "[confirm what I built and how]" : undefined,
-    );
+  if (itemFacts && file) writeItemFile(file, itemFacts);
   writeRecord(
     path,
     withRun(emptyRecord(kind, draft), byOf(job, "new"), [`made${draft ? " as a draft" : ""}`]),

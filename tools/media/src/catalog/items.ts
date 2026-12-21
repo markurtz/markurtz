@@ -2,56 +2,81 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Items' own files in the site's content: an album's YAML, a project's or recipe's front matter,
- * a talk's or paper's YAML, a hosted post's front matter. catalog reads their titles and edits
- * them in place, keeping every comment and the rest of the file as it was.
+ * Items' own files in the site's content: an album's, project's, recipe's or hosted post's page
+ * document (`<page folder>/page.yaml`), a talk's, paper's or linked post's YAML. catalog reads
+ * their titles and edits them in place, keeping every comment and the rest of the file as it was.
  *
  * @module
  */
 
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { Document, isMap, parseDocument } from "yaml";
-import { type ItemKind, itemPath, type MediaRecord, SLUG } from "@markurtz/media-contract/records";
+import {
+  type ItemKind,
+  itemPath,
+  type MediaRecord,
+  PAGE_NAME,
+  SLUG,
+} from "@markurtz/media-contract/records";
 import { emptyRecord, itemOf, quoteAmbiguous, type Item } from "./records.ts";
 import { contentDir } from "../shared/site.ts";
 
-/** Where each kind's files live in the content folder, and whether the facts are front matter. */
-const PLACES: Partial<
-  Record<ItemKind, { readonly dir: string; readonly ext: string; readonly front: boolean }>
-> = {
-  album: { dir: "studio", ext: ".yaml", front: false },
-  project: { dir: "projects", ext: ".md", front: true },
-  recipe: { dir: "recipes", ext: ".cook", front: true },
-  talk: { dir: "talks", ext: ".yaml", front: false },
-  paper: { dir: "research", ext: ".yaml", front: false },
+/**
+ * Where each kind's files live in the content folder: a folder per item holding its page document,
+ * or one YAML file per item.
+ */
+const PLACES: Partial<Record<ItemKind, { readonly dir: string; readonly folder: boolean }>> = {
+  album: { dir: "studio/albums", folder: true },
+  project: { dir: "lab/projects", folder: true },
+  recipe: { dir: "lab/recipes", folder: true },
+  talk: { dir: "talks", folder: false },
+  paper: { dir: "research", folder: false },
 };
 
-/** The field each kind keeps its one-line summary in. */
-export const SUMMARY_FIELD: Partial<Record<ItemKind, string>> = {
-  album: "moment",
-  project: "desc",
-  post: "excerpt",
-};
-
-/** The field that repeats an item's short name inside its file, for kinds that have one. */
-const NAME_FIELD: Partial<Record<ItemKind, string>> = { album: "slug", talk: "id", paper: "id" };
+/** Where hosted posts' folders (`<yyyy-mm>-<slug>/page.yaml`) and linked posts' files are. */
+const HOSTED_DIR = "blog/posts";
+const LINKED_DIR = "posts";
 
 /**
- * A post's own file: a hosted post's `<yyyy-mm>-<slug>/index.mdx`, or a linked post's
- * `<yyyy-mm>-<slug>.yaml`.
+ * The field an item's file keeps its one-line summary in: a page document's `summary`, a linked
+ * post's `excerpt`; none for a kind that has none.
  */
-const postFile = (slug: string): string | undefined => {
-  const dir = join(contentDir(), "posts");
-  if (!existsSync(dir)) return undefined;
-  // In name order, as the list takes them: the first of one short name stands.
-  for (const f of readdirSync(dir).toSorted()) {
-    const linked = f.endsWith(".yaml");
-    if (f.replace(/\.yaml$/, "").replace(/^\d{4}-\d{2}-/, "") !== slug) continue;
-    const file = linked ? join(dir, f) : join(dir, f, "index.mdx");
-    if (existsSync(file)) return file;
-  }
-  return undefined;
+export const summaryField = (kind: ItemKind, file: string | undefined): string | undefined =>
+  kind === "album" || kind === "project" || (kind === "post" && file?.endsWith(PAGE_NAME))
+    ? "summary"
+    : kind === "post"
+      ? "excerpt"
+      : undefined;
+
+/** The field that repeats an item's short name inside its file, for kinds that have one. */
+const NAME_FIELD: Partial<Record<ItemKind, string>> = { talk: "id", paper: "id" };
+
+/** A post's short name from its file or folder's name (`<yyyy-mm>-<slug>`). */
+const postSlug = (name: string): string => name.replace(/\.yaml$/, "").replace(/^\d{4}-\d{2}-/, "");
+
+/**
+ * The posts' own files, hosted ones (`blog/posts/<yyyy-mm>-<slug>/page.yaml`) first, then linked
+ * ones (`posts/<yyyy-mm>-<slug>.yaml`), each in name order; a name starting `_` is an example.
+ */
+const postFiles = (): { slug: string; file: string }[] => {
+  const hosted = join(contentDir(), HOSTED_DIR);
+  const linked = join(contentDir(), LINKED_DIR);
+  return [
+    ...(existsSync(hosted) ? readdirSync(hosted).toSorted() : [])
+      .filter((f) => !f.startsWith("_") && existsSync(join(hosted, f, PAGE_NAME)))
+      .map((f) => ({ slug: postSlug(f), file: join(hosted, f, PAGE_NAME) })),
+    ...(existsSync(linked) ? readdirSync(linked).toSorted() : [])
+      .filter((f) => !f.startsWith("_") && f.endsWith(".yaml"))
+      .map((f) => ({ slug: postSlug(f), file: join(linked, f) })),
+  ];
 };
 
 /**
@@ -61,9 +86,11 @@ const postFile = (slug: string): string | undefined => {
  *   and a post that has no file.
  */
 export const itemFileOf = (item: Pick<Item, "kind" | "slug">): string | undefined => {
-  if (item.kind === "post") return postFile(item.slug);
+  if (item.kind === "post") return postFiles().find((f) => f.slug === item.slug)?.file;
   const place = PLACES[item.kind];
-  return place ? join(contentDir(), place.dir, `${item.slug}${place.ext}`) : undefined;
+  if (!place) return undefined;
+  const dir = join(contentDir(), place.dir);
+  return place.folder ? join(dir, item.slug, PAGE_NAME) : join(dir, `${item.slug}.yaml`);
 };
 
 /** An item named by a file in the content folder, and that file. */
@@ -72,32 +99,23 @@ export interface ItemFile {
   readonly file: string;
 }
 
-/** A kind's items, one per file of its folder; a name starting `_` is an example. */
-const itemsIn = (kind: ItemKind, dir: string, ext: string): ItemFile[] => {
+/** A kind's items, one per page folder or file; a name starting `_` is an example. */
+const itemsIn = (kind: ItemKind, dir: string, folder: boolean): ItemFile[] => {
   const at = join(contentDir(), dir);
   if (!existsSync(at)) return [];
   return readdirSync(at)
-    .filter((f) => f.endsWith(ext) && !f.startsWith("_"))
-    .map((f) => ({ slug: f.slice(0, -ext.length), file: join(at, f) }))
+    .filter((f) => !f.startsWith("_"))
+    .flatMap((f) =>
+      folder
+        ? existsSync(join(at, f, PAGE_NAME))
+          ? [{ slug: f, file: join(at, f, PAGE_NAME) }]
+          : []
+        : f.endsWith(".yaml")
+          ? [{ slug: f.slice(0, -".yaml".length), file: join(at, f) }]
+          : [],
+    )
     .filter(({ slug }) => SLUG.test(slug))
     .map(({ slug, file }) => ({ item: { kind, slug, path: itemPath(kind, slug) }, file }));
-};
-
-/** The posts: hosted ones (`<yyyy-mm>-<slug>/index.mdx`) and linked ones (`<yyyy-mm>-<slug>.yaml`). */
-const postsIn = (): ItemFile[] => {
-  const at = join(contentDir(), "posts");
-  if (!existsSync(at)) return [];
-  return readdirSync(at)
-    .toSorted()
-    .filter((f) => !f.startsWith("_"))
-    .flatMap((f) => {
-      const hosted = join(at, f, "index.mdx");
-      const file = f.endsWith(".yaml") ? join(at, f) : existsSync(hosted) ? hosted : undefined;
-      const slug = f.replace(/\.yaml$/, "").replace(/^\d{4}-\d{2}-/, "");
-      return file && SLUG.test(slug)
-        ? [{ item: { kind: "post" as const, slug, path: itemPath("post", slug) }, file }]
-        : [];
-    });
 };
 
 /**
@@ -107,9 +125,14 @@ const postsIn = (): ItemFile[] => {
 export const allItems = (): ItemFile[] => {
   const all = [
     ...Object.entries(PLACES).flatMap(([kind, place]) =>
-      itemsIn(kind as ItemKind, place.dir, place.ext),
+      itemsIn(kind as ItemKind, place.dir, place.folder),
     ),
-    ...postsIn(),
+    ...postFiles()
+      .filter(({ slug }) => SLUG.test(slug))
+      .map(({ slug, file }) => ({
+        item: { kind: "post" as const, slug, path: itemPath("post", slug) },
+        file,
+      })),
   ];
   // Two posts of one short name (months apart) are one item: the first listed stands.
   return all.filter((f, i) => all.findIndex((g) => g.item.path === f.item.path) === i);
@@ -125,27 +148,22 @@ export const startedRecord = (path: string): MediaRecord | undefined => {
   return own ? emptyRecord(itemOf(path).kind, readFacts(own.file)["draft"] === true) : undefined;
 };
 
-/** Whether a file's facts are front matter between `---` lines. */
-const isFront = (file: string): boolean => !file.endsWith(".yaml");
-
-/** A file's facts as a YAML document, and the body after its front matter. */
-const open = (file: string): { doc: Document; body: string | undefined } => {
-  const text = readFileSync(file, "utf8");
-  if (!isFront(file)) return { doc: parseDocument(text), body: undefined };
-  const m = /^---\r?\n([\s\S]*?)\r?\n---(\r?\n[\s\S]*)?$/.exec(text);
-  if (!m) throw new Error(`${file}: no front matter between --- lines`);
-  return { doc: parseDocument(m[1] as string), body: m[2] ?? "\n" };
+/** A file's facts as a YAML document. */
+/** A file's YAML document; one that doesn't parse is refused, so it is never saved over. */
+const open = (file: string): Document => {
+  const doc = parseDocument(readFileSync(file, "utf8"));
+  const [error] = doc.errors;
+  if (error) throw new Error(`${file}: ${error.message.split("\n")[0]?.replace(/:$/, "")}`);
+  return doc;
 };
 
-/** Writes a file's facts back, with its body. */
-const save = (file: string, doc: Document, body: string | undefined): void => {
-  const facts = doc.toString({ lineWidth: 0 });
-  writeFileSync(file, body === undefined ? facts : `---\n${facts}---${body}`);
-};
+/** Writes a file's facts back. */
+const save = (file: string, doc: Document): void =>
+  writeFileSync(file, doc.toString({ lineWidth: 0 }));
 
 /** An item's facts, as plain values. */
 export const readFacts = (file: string): Record<string, unknown> => {
-  const value: unknown = open(file).doc.toJS();
+  const value: unknown = open(file).toJS();
   return isRecord(value) ? value : {};
 };
 
@@ -153,69 +171,78 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * Changes some of an item's facts in place, keeping its comments, its other facts and its body.
+ * Changes some of an item's facts in place, keeping its comments and its other facts.
  *
  * @param file The item's file.
  * @param changes Each fact's new value; null takes it out.
  */
 export const editFacts = (file: string, changes: Readonly<Record<string, unknown>>): void => {
-  const { doc, body } = open(file);
+  const doc = open(file);
   if (!isMap(doc.contents)) throw new Error(`${file}: its facts are not a map`);
   for (const [key, value] of Object.entries(changes))
     if (value === null) doc.delete(key);
     else doc.set(key, quoteAmbiguous(doc.createNode(value)));
-  save(file, doc, body);
+  save(file, doc);
 };
 
 /**
- * Moves an item's file to its new short name, and changes the name inside it where it repeats it.
+ * Takes files out of an item's page covers, once they are out of its record: a page names no
+ * picture its record doesn't have. An item with no page document, or no covers, is left as it is.
+ *
+ * @param item The item.
+ * @param gone The files' numbers.
+ */
+export const dropCovers = (item: Item, gone: readonly number[]): void => {
+  const file = itemFileOf(item);
+  if (!file?.endsWith(PAGE_NAME) || !existsSync(file)) return;
+  const top = readFacts(file)["top"] as { covers?: unknown[] } | undefined;
+  const covers = top?.covers?.filter((c) => !gone.includes(c as number));
+  if (!top?.covers || covers?.length === top.covers.length) return;
+  const { covers: _was, ...rest } = top;
+  const next = covers?.length ? { ...rest, covers } : rest;
+  editFacts(file, { top: Object.keys(next).length ? next : null });
+};
+
+/**
+ * Moves an item's file, or its page folder with everything in it, to its new short name, and
+ * changes the name inside it where it repeats it.
  *
  * @returns The new file.
  */
 export const renameItemFile = (item: Item, slug: string): string => {
   const from = itemFileOf(item) as string;
-  // A post keeps its date in front of the new name: a hosted one is a folder, a linked one a file.
-  const hosted = item.kind === "post" && isFront(from);
-  const [moveFrom, moveTo] =
-    item.kind === "post"
-      ? ((at: string) => {
-          const name = basename(at, hosted ? "" : ".yaml");
-          const dated = `${name.slice(0, -item.slug.length)}${slug}${hosted ? "" : ".yaml"}`;
-          return [at, join(dirname(at), dated)];
-        })(hosted ? dirname(from) : from)
-      : [from, itemFileOf({ kind: item.kind, slug }) as string];
+  const folder = from.endsWith(PAGE_NAME);
+  const at = folder ? dirname(from) : from;
+  // A post keeps its date in front of the new name.
+  const name = basename(at, folder ? "" : ".yaml");
+  const moveTo = join(
+    dirname(at),
+    `${item.kind === "post" ? name.slice(0, -item.slug.length) : ""}${slug}${folder ? "" : ".yaml"}`,
+  );
   if (existsSync(moveTo)) throw new Error(`${moveTo} is there already`);
-  renameSync(moveFrom, moveTo);
-  const to = hosted ? join(moveTo, "index.mdx") : moveTo;
+  renameSync(at, moveTo);
+  const to = folder ? join(moveTo, PAGE_NAME) : moveTo;
   const field = NAME_FIELD[item.kind];
   if (field) editFacts(to, { [field]: slug });
   return to;
 };
 
-/** The highest `order` among a folder's items, so a new one goes last. */
-export const lastOrder = (kind: "album" | "project"): number => {
-  const place = PLACES[kind] as NonNullable<(typeof PLACES)[typeof kind]>;
-  const dir = join(contentDir(), place.dir);
-  return Math.max(
+/** The highest `order` among Lab's projects, so a new one goes last. */
+export const lastOrder = (): number =>
+  Math.max(
     0,
-    ...readdirSync(dir)
-      .filter((f) => f.endsWith(place.ext))
-      .map((f) => Number(readFacts(join(dir, f))["order"]) || 0),
+    ...itemsIn("project", (PLACES.project as { dir: string }).dir, true).map(
+      ({ file }) => Number(readFacts(file)["order"]) || 0,
+    ),
   );
-};
 
 /**
- * Writes a new item's file.
+ * Writes a new item's page document.
  *
  * @param file Where.
- * @param facts Its facts, in order.
- * @param body Its words after the front matter, for a file that has them.
+ * @param facts Its keys, in order.
  */
-export const writeItemFile = (
-  file: string,
-  facts: Readonly<Record<string, unknown>>,
-  body?: string,
-): void => {
-  const doc = quoteAmbiguous(new Document(facts));
-  save(file, doc, isFront(file) ? `\n\n${body ?? ""}\n` : undefined);
+export const writeItemFile = (file: string, facts: Readonly<Record<string, unknown>>): void => {
+  mkdirSync(dirname(file), { recursive: true });
+  save(file, quoteAmbiguous(new Document(facts)));
 };

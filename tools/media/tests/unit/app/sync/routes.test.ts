@@ -13,12 +13,18 @@ import { Jobs, type News } from "../../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { addWaiting } from "../../../../src/app/cloud-edit/waiting.ts";
-import { readRecord, writeRecord } from "../../../../src/catalog/records.ts";
+import { itemFileOf, readFacts } from "../../../../src/catalog/items.ts";
+import { itemOf, readRecord, writeRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { siteDir } from "../../../../src/shared/site.ts";
 import { photo, scratch, type Tags } from "../../../helpers/media.ts";
 import { siteCopy } from "../../../helpers/site.ts";
+
+/** The covers an item's page names. */
+const coversOf = (path: string): unknown =>
+  (readFacts(itemFileOf(itemOf(path)) as string)["top"] as { covers?: unknown } | undefined)
+    ?.covers;
 
 const KEY = "launch-key";
 const PORT = 5199;
@@ -428,7 +434,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("an item whose own file says it is a draft starts as one", async () => {
     const app = appOf(ctx);
     const ice = "studio/albums/iceland-2025";
-    const file = join(siteDir(), "src/content/studio/iceland-2025.yaml");
+    const file = join(siteDir(), "src/content/studio/albums/iceland-2025/page.yaml");
     writeFileSync(file, `draft: true\n${readFileSync(file, "utf8")}`);
     settle({ [ice]: [{ path: await folder("Iceland"), select: "every file", skip: [] }] });
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ice });
@@ -596,7 +602,7 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(details.changed.notes).toEqual(["cover 02", "order by name"]);
     await call(app, `/cloud/${details.id}/run`, {});
-    expect(readRecord("studio/albums/ice-caves")?.cover).toBe(2);
+    expect(coversOf("studio/albums/ice-caves")).toEqual([2]);
 
     const live = await call<Preview>(app, "/albums/switch", {
       id: "studio/albums/ice-caves",

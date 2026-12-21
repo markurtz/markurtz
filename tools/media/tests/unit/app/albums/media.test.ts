@@ -295,7 +295,7 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     // Short: the file and the first thing wrong, not every allowed value.
     expect(ant.unchecked?.reason).toBe(
-      `can't read its record file (src/content/media/${ANT}.yaml: files.0.kind: Invalid option, and 3 more)`,
+      `can't read its record file (src/content/${ANT}/media.yaml: files.0.kind: Invalid option, and 3 more)`,
     );
     // The same problem from two folders is listed once.
     expect(new Set(ant.problems).size).toBe(ant.problems.length);

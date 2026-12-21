@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The catalog's parts: names, dates, look-alike tags, items' own files, records and tag lists.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Document } from "yaml";
@@ -20,7 +20,6 @@ import { readTagLists, writeTagLists } from "../../../src/catalog/labels.ts";
 import { andList } from "../../../src/shared/words.ts";
 import {
   albumFacts,
-  datesText,
   folderFacts,
   folderTitle,
   projectFacts,
@@ -31,7 +30,9 @@ import {
   allRecords,
   emptyRecord,
   itemOf,
+  pageFolder,
   quoteAmbiguous,
+  recordPath,
   recordText,
   withRun,
 } from "../../../src/catalog/records.ts";
@@ -68,13 +69,7 @@ describe("names and dates", { tags: ["smoke"] }, () => {
     expect(slugOf("Ísafjörður & the Westfjords!")).toBe("isafjordur-the-westfjords");
   });
 
-  test("dates, lists and regions as the site writes them", () => {
-    expect(datesText("2024-12-23 10:00:00", "2025-01-03 09:00:00")).toBe(
-      "Dec 23, 2024–Jan 3, 2025",
-    );
-    expect(datesText("2026-08-31 10:00:00", "2026-09-07 09:00:00")).toBe("Aug 31–Sep 7, 2026");
-    expect(datesText("2025-01-04 10:00:00", "2025-01-05 09:00:00")).toBe("Jan 4–5, 2025");
-    expect(datesText("2025-01-04 10:00:00", "2025-01-04 19:00:00")).toBe("Jan 4, 2025");
+  test("lists and regions as the site writes them", () => {
     expect([andList([]), andList(["A"]), andList(["A", "B", "C"])]).toEqual([
       "",
       "A",
@@ -115,25 +110,31 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       cover: "b.jpg",
       tags: [["ice", 1]],
     });
-    expect(albumFacts("iceland", "Iceland", f, 3)).toMatchObject({
+    expect(albumFacts("Iceland", f)).toEqual({
+      title: "Iceland",
+      summary: "[confirm moment]",
+      date: "2024-12-30",
+      until: "2025-01-02",
+      tags: ["photo", "video"],
       region: "Europe",
       place: "Vík and Reykjavík, Iceland",
-      year: 2024,
-      shown: "2024–25",
       camera: "R8",
       lenses: "RF24",
-      kinds: ["photo", "video"],
-      order: 4,
+      editor: "⟦Adobe Lightroom⟧",
+      intro: "[confirm story]",
     });
     const bare = folderFacts("/p/x", [
       read("/p/x/a.mp4", { taken: "2025-01-02 10:00:00" }, { kind: "video" }),
     ]);
-    expect(albumFacts("x", "X", bare, 0)).toMatchObject({
+    expect(albumFacts("X", bare)).toMatchObject({
+      date: "2025-01-02",
       place: "[confirm place]",
       camera: "[confirm camera]",
-      kinds: ["video"],
+      tags: ["video"],
     });
-    expect(albumFacts("x", "X", bare, 0)).not.toHaveProperty("lenses");
+    // One day has no end, and no lens no lenses.
+    expect(albumFacts("X", bare)).not.toHaveProperty("until");
+    expect(albumFacts("X", bare)).not.toHaveProperty("lenses");
     expect(folderFacts("/p/x", [read("/p/x/a.jpg", { town: "Oslo" })])).toMatchObject({
       towns: [{ town: "Oslo" }],
       cover: "a.jpg",
@@ -149,7 +150,7 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       }),
     ]);
     expect(later.towns).toEqual([{ town: "Vik", country: "Iceland", code: "IS" }]);
-    expect(albumFacts("x", "X", later, 0)).toMatchObject({ region: "Europe" });
+    expect(albumFacts("X", later)).toMatchObject({ region: "Europe" });
     // A same-named town in another country lends neither its country nor its code.
     const two = folderFacts("/p/x", [
       read("/p/x/a.jpg", { town: "Cambridge", country: "United Kingdom" }),
@@ -157,14 +158,18 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       read("/p/x/c.jpg", { town: "Cambridge", countryCode: "GB" }),
     ]);
     expect(two.towns).toEqual([{ town: "Cambridge", country: "United Kingdom", code: "GB" }]);
-    expect(projectFacts("Desk", f, ["plans"], 2, "woodworking")).toMatchObject({
-      type: "woodworking",
+    expect(projectFacts("Desk", f, ["plans"], 2, "woodworking")).toEqual({
       order: 3,
-      year: 2024,
+      title: "Desk",
+      summary: "[confirm desc]",
+      date: 2024,
+      type: "woodworking",
       tags: ["plans"],
+      build: {},
+      intro: "[confirm what I built and how]",
     });
     expect(projectFacts("Desk", undefined, [], 0, "electronics")).toMatchObject({
-      year: new Date().getFullYear(),
+      date: new Date().getFullYear(),
     });
   });
 });
@@ -230,30 +235,40 @@ describe("tags", { tags: ["smoke"] }, () => {
 describe("items' own files", { tags: ["sanity"] }, () => {
   test("where each kind's file is", () => {
     const c = join(site, "src/content");
-    expect(itemFileOf({ kind: "album", slug: "x" })).toBe(join(c, "studio/x.yaml"));
-    expect(itemFileOf({ kind: "recipe", slug: "x" })).toBe(join(c, "recipes/x.cook"));
+    expect(itemFileOf({ kind: "album", slug: "x" })).toBe(join(c, "studio/albums/x/page.yaml"));
+    expect(itemFileOf({ kind: "recipe", slug: "x" })).toBe(join(c, "lab/recipes/x/page.yaml"));
+    expect(itemFileOf({ kind: "talk", slug: "x" })).toBe(join(c, "talks/x.yaml"));
     expect(itemFileOf({ kind: "gallery", slug: "x" })).toBeUndefined();
     expect(itemFileOf({ kind: "post", slug: "nope" })).toBeUndefined();
-    mkdirSync(join(c, "posts/2026-12-my-post"));
-    writeFileSync(join(c, "posts/2026-12-my-post/index.mdx"), "---\ntitle: Mine\n---\n\nWords.\n");
+    mkdirSync(join(c, "blog/posts/2026-12-my-post"));
+    writeFileSync(join(c, "blog/posts/2026-12-my-post/page.yaml"), "title: Mine\n");
     expect(itemFileOf({ kind: "post", slug: "my-post" })).toBe(
-      join(c, "posts/2026-12-my-post/index.mdx"),
+      join(c, "blog/posts/2026-12-my-post/page.yaml"),
     );
+    // Its record is in its folder, its month in front.
+    expect(pageFolder("blog/posts/my-post")).toBe("blog/posts/2026-12-my-post");
+    expect(recordPath("blog/posts/my-post")).toBe(join(c, "blog/posts/2026-12-my-post/media.yaml"));
+    expect(pageFolder("blog/posts/linked")).toBe("blog/posts/linked");
     // A linked post is its own .yaml file; a folder with no page in it is no post.
     writeFileSync(join(c, "posts/2026-11-linked.yaml"), "title: Out there\n");
-    mkdirSync(join(c, "posts/2026-10-linked"));
+    mkdirSync(join(c, "blog/posts/2026-10-linked"));
     expect(itemFileOf({ kind: "post", slug: "linked" })).toBe(join(c, "posts/2026-11-linked.yaml"));
     rmSync(join(c, "posts"), { recursive: true });
+    rmSync(join(c, "blog"), { recursive: true });
     expect(itemFileOf({ kind: "post", slug: "my-post" })).toBeUndefined();
+    expect(pageFolder("blog/posts/my-post")).toBe("blog/posts/my-post");
   });
 
   test("every item the site has a file for, posts hosted or linked, examples left out", () => {
     const c = join(site, "src/content");
-    mkdirSync(join(c, "posts/2026-12-my-post"));
-    writeFileSync(join(c, "posts/2026-12-my-post/index.mdx"), "---\ntitle: Mine\n---\n");
+    mkdirSync(join(c, "blog/posts/2026-12-my-post"));
+    writeFileSync(join(c, "blog/posts/2026-12-my-post/page.yaml"), "title: Mine\n");
     // A folder with no page in it, and a name that is no short name, are no items.
-    mkdirSync(join(c, "posts/2026-12-unfinished"));
-    writeFileSync(join(c, "projects/Not A Slug.md"), "---\ntitle: x\n---\n");
+    mkdirSync(join(c, "blog/posts/2026-12-unfinished"));
+    mkdirSync(join(c, "lab/projects/Not A Slug"));
+    writeFileSync(join(c, "lab/projects/Not A Slug/page.yaml"), "title: x\n");
+    mkdirSync(join(c, "lab/projects/empty"));
+    writeFileSync(join(c, "talks/notes.txt"), "not a talk\n");
     // The same short name months apart is one item.
     writeFileSync(join(c, "posts/2027-01-my-post.yaml"), "title: Again\n");
     const items = allItems();
@@ -263,40 +278,38 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     expect(paths).toContain("blog/posts/my-post");
     expect(paths).toContain("blog/posts/how-to-get-faster-mobilenetv2-performance-on-cpus");
     expect(items.find((i) => i.item.path === "blog/posts/my-post")?.file).toBe(
-      join(c, "posts/2026-12-my-post/index.mdx"),
+      join(c, "blog/posts/2026-12-my-post/page.yaml"),
     );
     for (const kind of ["album", "project", "recipe", "talk", "paper", "post"])
       expect(items.some((i) => i.item.kind === kind)).toBe(true);
     expect(paths.some((p) => p.includes("example") || p.includes("unfinished"))).toBe(false);
-    expect(paths.some((p) => p.includes("Not"))).toBe(false);
+    expect(paths.some((p) => p.includes("Not") || p.endsWith("/empty"))).toBe(false);
     rmSync(join(c, "posts"), { recursive: true });
+    rmSync(join(c, "blog"), { recursive: true });
     rmSync(join(c, "talks"), { recursive: true });
     expect(allItems().some((i) => ["post", "talk"].includes(i.item.kind))).toBe(false);
   });
 
-  test("edits facts in place, keeping comments and the body", () => {
+  test("edits facts in place, keeping comments, and moves a page folder whole", () => {
     const c = join(site, "src/content");
-    const post = join(c, "posts/2026-12-my-post/index.mdx");
-    mkdirSync(join(c, "posts/2026-12-my-post"));
-    writeFileSync(post, "---\n# a comment\ntitle: Mine\nexcerpt: Old\n---\n\nWords.\n");
-    editFacts(post, { title: "Yours", excerpt: null });
-    expect(readFileSync(post, "utf8")).toBe("---\n# a comment\ntitle: Yours\n---\n\nWords.\n");
+    const post = join(c, "blog/posts/2026-12-my-post/page.yaml");
+    mkdirSync(join(c, "blog/posts/2026-12-my-post"), { recursive: true });
+    writeFileSync(post, "# a comment\ntitle: Mine\nsummary: Old\n");
+    writeFileSync(join(c, "blog/posts/2026-12-my-post/body.md"), "Words.\n");
+    editFacts(post, { title: "Yours", summary: null });
+    expect(readFileSync(post, "utf8")).toBe("# a comment\ntitle: Yours\n");
     const moved = renameItemFile(
       { kind: "post", slug: "my-post", path: "blog/posts/my-post" },
       "our-post",
     );
-    expect(moved).toBe(join(c, "posts/2026-12-our-post/index.mdx"));
+    expect(moved).toBe(join(c, "blog/posts/2026-12-our-post/page.yaml"));
+    expect(readFileSync(join(c, "blog/posts/2026-12-our-post/body.md"), "utf8")).toBe("Words.\n");
+    expect(existsSync(join(c, "blog/posts/2026-12-my-post"))).toBe(false);
     writeFileSync(join(c, "posts/2026-11-linked.yaml"), "title: Out there\n");
     expect(
       renameItemFile({ kind: "post", slug: "linked", path: "blog/posts/linked" }, "elsewhere"),
     ).toBe(join(c, "posts/2026-11-elsewhere.yaml"));
     expect(readFacts(join(c, "posts/2026-11-elsewhere.yaml"))).toEqual({ title: "Out there" });
-    writeFileSync(join(c, "projects/bare.md"), "---\ntitle: Bare\n---");
-    expect(readFacts(join(c, "projects/bare.md"))).toEqual({ title: "Bare" });
-    writeFileSync(join(c, "projects/none.md"), "title: none");
-    expect(() => readFacts(join(c, "projects/none.md"))).toThrow(
-      "no front matter between --- lines",
-    );
     writeFileSync(join(c, "studio/list.yaml"), "- a\n");
     expect(readFacts(join(c, "studio/list.yaml"))).toEqual({});
     expect(() => editFacts(join(c, "studio/list.yaml"), { a: 1 })).toThrow(
@@ -314,11 +327,21 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     expect(() =>
       renameItemFile({ kind: "talk", slug: "b", path: "professional/speaking/b" }, "old-talk"),
     ).toThrow("is there already");
-    writeItemFile(join(c, "recipes/r.cook"), { title: "R" });
+    writeItemFile(join(c, "lab/recipes/r/page.yaml"), { title: "R", date: "2024-12-23" });
+    writeFileSync(join(c, "lab/recipes/r/recipe.cook"), "---\nservings: 1\n---\n");
     renameItemFile({ kind: "recipe", slug: "r", path: "lab/recipes/r" }, "s");
-    expect(readFileSync(join(c, "recipes/s.cook"), "utf8")).toBe("---\ntitle: R\n---\n\n\n");
-    writeFileSync(join(c, "studio/odd.yaml"), "title: no order\n");
-    expect(lastOrder("album")).toBeGreaterThan(0);
+    // A day is quoted, so the site reads it as text.
+    expect(readFileSync(join(c, "lab/recipes/s/page.yaml"), "utf8")).toBe(
+      'title: R\ndate: "2024-12-23"\n',
+    );
+    expect(existsSync(join(c, "lab/recipes/s/recipe.cook"))).toBe(true);
+    expect(() => renameItemFile({ kind: "recipe", slug: "s", path: "lab/recipes/s" }, "s")).toThrow(
+      "is there already",
+    );
+    const top = lastOrder();
+    expect(top).toBeGreaterThanOrEqual(14);
+    writeItemFile(join(c, "lab/projects/odd/page.yaml"), { title: "no order" });
+    expect(lastOrder()).toBe(top);
   });
 });
 

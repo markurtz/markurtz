@@ -9,6 +9,7 @@
 
 import { fileNumber, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 import { albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
+import { dropCovers } from "../catalog/items.ts";
 import { itemOf, readRecord, withRun, writeRecord } from "../catalog/records.ts";
 import { byOf, confirmed, InputError, type Job } from "../shared/job.ts";
 import { removePhotos, type RemoveBy } from "./gallery.ts";
@@ -34,14 +35,13 @@ export const named = (
   return [...new Set(files)].toSorted((a, b) => a.n - b.n);
 };
 
-/** A record without some files: its cover and list lose them too. */
+/** A record without some files: its list loses them too. */
 export const without = (record: MediaRecord, gone: readonly RecordFile[]): MediaRecord => {
   const out = new Set(gone.map((f) => f.n));
-  const { cover, list, ...rest } = record;
+  const { list, ...rest } = record;
   return {
     ...rest,
     files: record.files.filter((f) => !out.has(f.n)),
-    ...(cover === undefined || out.has(cover) ? {} : { cover }),
     ...(list === undefined ? {} : { list: list.filter((n) => !out.has(n)) }),
   };
 };
@@ -97,6 +97,10 @@ export const removeFiles = async (
     true,
   );
   writeFacts(facts);
+  dropCovers(
+    item,
+    gone.map((f) => f.n),
+  );
   const ran = withRun(kept, byOf(job, "remove"), factNotes(facts));
   const [latest, ...older] = ran.runs;
   writeRecord(item.path, {

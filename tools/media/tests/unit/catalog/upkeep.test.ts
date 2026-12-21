@@ -581,7 +581,7 @@ describe("filling records", { tags: ["smoke"], timeout: 60_000 }, () => {
       (await fillRecords(ANT, { confirm: [`${ANT} 01 IMG_0001.jpg: preview, pin, license`] }))
         .written,
     ).toBe(true);
-    const r = parse(readFileSync(join(site, "src/content/media", `${ANT}.yaml`), "utf8")) as {
+    const r = parse(readFileSync(join(site, "src/content", ANT, "media.yaml"), "utf8")) as {
       files: RecordFile[];
       runs: { command: string }[];
     };
