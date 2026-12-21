@@ -9,7 +9,7 @@
  * @module
  */
 
-import { content, labProjects, recipes, workPath } from "./content";
+import { content, guideOf, labProjects, recipes, workPath } from "./content";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { albumGearNames, gearFor, gearIndex, type Gear } from "./toolkit";
 
@@ -29,10 +29,11 @@ const PHOTOS = new Map(content.media.images.map((m) => [m.key, m]));
 
 /** Every page that uses gear from Toolkit: projects, then recipes, then albums. */
 export const gearUses: readonly GearUse[] = [
+  // A project's gear, and the tools its guide names.
   ...labProjects().map((w) => ({
     path: `lab/projects/${w.slug}/`,
     title: w.title,
-    gear: gearFor(GEAR, w.gear),
+    gear: gearFor(GEAR, [...w.gear, ...(guideOf(w.slug)?.tools ?? [])]),
   })),
   ...recipes.map((r) => ({
     path: `lab/recipes/${r.slug}/`,

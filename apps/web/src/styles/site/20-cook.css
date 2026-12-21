@@ -126,3 +126,46 @@
 .dock-shop .amt {
   color: var(--color-link);
 }
+
+/* Build mode: a guide step's photo, its tools and its checklist */
+.dock-photo {
+  margin: 14px 0 0;
+}
+.dock-photo[hidden],
+.dock-check[hidden],
+.dock-tools[hidden] {
+  display: none;
+}
+.dock-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 40vh;
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+.dock-check {
+  display: grid;
+  gap: 2px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dock-check label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--target);
+  cursor: pointer;
+}
+.dock-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent-fill);
+}
+.dock-check label:has(input:checked) {
+  color: var(--color-ink-muted);
+  text-decoration: line-through;
+}

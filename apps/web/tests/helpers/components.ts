@@ -258,6 +258,28 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       },
     },
   },
+  "DownloadButton.astro": {
+    props: {
+      label: "Kitchen table",
+      files: [
+        {
+          href: "https://media.markurtz.com/lab/projects/kitchen-table/01/0123abcd/plans.pdf",
+          name: "plans.pdf",
+          title: "The plans",
+          kind: "pdf",
+          bytes: 2_400_000,
+          pages: 14,
+        },
+        {
+          href: "https://media.markurtz.com/lab/projects/kitchen-table/02/0123abcd/top.step",
+          name: "top.step",
+          kind: "file",
+          bytes: 84_000,
+        },
+      ],
+      links: [["Get the plans", "https://example.com/plans"]],
+    },
+  },
   "SiteFooter.astro": { props: {} },
   "SiteHeader.astro": { props: { current: "professional/" } },
   "SmallCard.astro": { props: { card: projectSmall(ctx, first(content.projects)) } },

@@ -272,6 +272,11 @@ export const schemasFor = (labels: Labels) => {
     design: designView.optional(),
     /** Its code: `status` and `link`. */
     code: codeView.optional(),
+    /**
+     * A photo for each step of its guide (`guide.cook`) that has one: the step's number, then the
+     * item's number in its media record, such as `3: 7`.
+     */
+    steps: z.record(z.string().regex(/^[1-9]\d*$/), z.number().int().positive()).optional(),
   }).refine((w) => Boolean(w.build ?? w.design ?? w.code), {
     error: "a project needs a build, a design or code",
   });
@@ -569,6 +574,8 @@ export type ProjectRecord = ProjectFacts & {
   readonly body?: string | undefined;
   /** Its covers, by number (`top.covers`). */
   readonly covers?: readonly (number | string)[] | undefined;
+  /** Its guide's step photos: the item's number, by the step's (`steps`). */
+  readonly steps?: Readonly<Record<string, number>> | undefined;
 };
 
 /** A project's parts, in the order its page shows them. */

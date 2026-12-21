@@ -101,6 +101,16 @@ describe("scaling", { tags: ["sanity"] }, () => {
     expect(saved()).toEqual({ scale: 2, system: "us", swaps: {} });
   });
 
+  test("a guide has no servings, so a scale says only the scale", () => {
+    document.body.innerHTML = pages["weeknight-chili"] ?? "";
+    // A project's Guide is a recipe's page without servings (its section has no data-servings).
+    document.querySelector("[data-recipe]")?.removeAttribute("data-servings");
+    initRecipe();
+    el<HTMLButtonElement>('[data-rc-scale="2"]').click();
+    expect(amount(0)).toBe("4 lb");
+    expect(live()).toBe("Scaled to 2×");
+  });
+
   test("the scale box scales as it's typed and tidies up when left", () => {
     open();
     const box = el<HTMLInputElement>("[data-rc-scale-in]");

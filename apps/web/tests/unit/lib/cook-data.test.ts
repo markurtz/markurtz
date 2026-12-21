@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The dock's copy of a recipe: its steps, amounts, swaps and grams in a cup.
+// The dock's copy of a recipe: its steps, amounts, swaps and grams in a cup; and of a project's
+// guide: its materials, and each step's photo and tools.
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { recipes } from "../../../src/lib/content";
-import { cookRecipe } from "../../../src/lib/cook-data";
+import { readGuide } from "../../../src/lib/content/guides";
+import { readCollections } from "../../../src/lib/content/files";
+import { cookRecipe, guideCook } from "../../../src/lib/cook-data";
+import { gearIndex } from "../../../src/lib/toolkit";
 
 describe("cookRecipe", { tags: ["sanity"] }, () => {
   test("carries the steps in order, with timers as amounts alone", () => {
@@ -37,5 +42,44 @@ describe("cookRecipe", { tags: ["sanity"] }, () => {
     const c = cookRecipe(r, { flour: 120, rye: 100 });
     expect(c.weights).toEqual({ flour: 125, rye: 100 });
     expect(c.swaps).toEqual([[{ use: "rye", ratio: 1, unit: "cup", note: "denser" }], []]);
+  });
+});
+
+describe("guideCook", { tags: ["sanity"] }, () => {
+  test("carries a guide's materials, its steps with their photos and tools, and no swaps", () => {
+    const g = readGuide(
+      "x",
+      readFileSync("tests/fixtures/guides/couches/guide.cook", "utf8"),
+      undefined,
+      gearIndex(readCollections().toolkit),
+      undefined,
+    );
+    const photo = { src: "a.webp", width: 2, height: 1, alt: "A." };
+    const c = guideCook(
+      "couches",
+      "Couches",
+      g,
+      (n) => (n === 1 ? photo : undefined),
+      (name) => (name === "Ryobi drills" ? "toolkit/#drills" : undefined),
+    );
+    expect([c.slug, c.title, c.kind]).toEqual(["lab/projects/couches", "Couches", "guide"]);
+    expect(c.weights).toEqual({});
+    expect(c.swaps).toEqual([[], [], [], []]);
+    expect(c.ingredients.map((i) => i.name)).toEqual([
+      "2x4 boards",
+      "wood glue",
+      "screws",
+      "corner brackets",
+    ]);
+    expect(c.steps.map((st) => [st.n, st.photo, st.tools])).toEqual([
+      [1, photo, [{ name: "Ryobi table saw", href: undefined }]],
+      [2, undefined, [{ name: "Ryobi sanders", href: undefined }]],
+      [3, undefined, undefined],
+      [4, undefined, [{ name: "Ryobi drills", href: "toolkit/#drills" }]],
+    ]);
+    expect(c.steps[2]?.parts.find((p) => p.kind === "timer")).toEqual({
+      kind: "timer",
+      amount: { from: 30, unit: "minutes", fixed: true },
+    });
   });
 });
