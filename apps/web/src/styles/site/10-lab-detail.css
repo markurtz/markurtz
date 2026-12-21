@@ -418,12 +418,13 @@ div.rc-ing {
   min-width: 0;
 }
 .guide-photo {
+  /* A step's photo stays a picture beside its words, not a screen of its own. */
+  max-width: 28rem;
   margin: 12px 0 0;
 }
 .guide-photo img {
   display: block;
   width: 100%;
-  max-width: 640px;
   height: auto;
   border-radius: var(--radius-md);
 }

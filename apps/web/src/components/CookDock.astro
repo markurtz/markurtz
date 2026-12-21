@@ -82,13 +82,16 @@ const t = useTranslations();
         </button>
       </div>
       <div data-dock-step></div>
-      <figure class="dock-photo" data-dock-photo hidden>
-        <img alt="" decoding="async" sizes="(min-width: 700px) 40rem, 100vw" />
-      </figure>
+      <figure class="dock-photo" data-dock-photo hidden></figure>
       <p class="dock-uses" data-dock-uses></p>
       <p class="dock-uses dock-tools" data-dock-tools hidden></p>
-      <ul class="dock-check" role="list" aria-label={t("build.checklist")} data-dock-check hidden>
-      </ul>
+      <ul
+        class="dock-check"
+        role="list"
+        aria-label={t("build.checklist")}
+        data-dock-check
+        hidden
+      ></ul>
       <div class="dock-nav">
         <button class="btn" type="button" data-dock-prev>
           <Icon name="arrow-left" />

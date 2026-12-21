@@ -1018,6 +1018,7 @@ describe("Build mode", { tags: ["sanity"] }, () => {
     const fig = $("[data-dock-photo]", card);
     const img = $<HTMLImageElement>("img", fig);
     expect(fig.hidden).toBe(false);
+    expect(img.getAttribute("sizes")).toBe("(min-width: 700px) 40rem, 100vw");
     expect([img.getAttribute("src"), img.alt, img.width]).toEqual([
       "https://media.test/1.webp",
       "The cut boards.",
@@ -1032,15 +1033,16 @@ describe("Build mode", { tags: ["sanity"] }, () => {
     expect(page.uses().hidden).toBe(true);
     const check = $("[data-dock-check]", card);
     expect(check.getAttribute("aria-label")).toBe(t("build.checklist"));
-    expect($$("li", check).map(text)).toEqual(["2x4 boards 6", "Ryobi table saw", "Clamps"]);
+    expect($$("li", check).map(text)).toEqual(["6 2x4 boards"]);
     $<HTMLInputElement>("input", check).click();
     expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({
       "lab/projects/bench": ["1:m0"],
     });
     page.next();
     expect(fig.hidden).toBe(true);
+    expect(fig.children).toHaveLength(0);
     expect(tools.hidden).toBe(true);
-    expect($$("li", check).map(text)).toEqual(["screws 24"]);
+    expect($$("li", check).map(text)).toEqual(["24 screws"]);
     page.prev();
     const ticked = $<HTMLInputElement>("[data-tick='1:m0']", card);
     expect(ticked.checked).toBe(true);

@@ -815,25 +815,32 @@ export const initDock = (): Dock | undefined => {
     const guide = r.kind === "guide";
     /**
      * Build mode's part of a guide's card: the step's photo, its tools (each a link to Toolkit) and
-     * a checklist of its materials and tools, which this browser keeps ticked.
+     * a checklist of its materials, which this browser keeps ticked.
      */
     const showBuild = (
       panel: HTMLElement,
       s: CookRecipe["steps"][number],
       materials: readonly string[],
     ): void => {
+      // The photo is made here: an image with no address isn't valid in the page.
       const fig = $<HTMLElement>("[data-dock-photo]", panel);
-      const img = fig && $<HTMLImageElement>("img", fig);
-      if (fig && img) {
+      if (fig) {
         fig.hidden = !s.photo;
-        if (s.photo) {
-          img.src = s.photo.src;
-          if (s.photo.srcset) img.srcset = s.photo.srcset;
-          else img.removeAttribute("srcset");
-          img.width = s.photo.width;
-          img.height = s.photo.height;
-          img.alt = s.photo.alt;
-        }
+        fig.replaceChildren(
+          ...(s.photo
+            ? [
+                Object.assign(document.createElement("img"), {
+                  src: s.photo.src,
+                  ...(s.photo.srcset && { srcset: s.photo.srcset }),
+                  sizes: "(min-width: 700px) 40rem, 100vw",
+                  width: s.photo.width,
+                  height: s.photo.height,
+                  alt: s.photo.alt,
+                  decoding: "async",
+                }),
+              ]
+            : []),
+        );
       }
       const tools = s.tools ?? [];
       const line = $<HTMLElement>("[data-dock-tools]", panel);
@@ -861,10 +868,8 @@ export const initDock = (): Dock | undefined => {
           else now.delete(id);
           store(TICKS_KEY, { ...all, [r.slug]: [...now] });
         };
-      const rows = [
-        ...s.uses.map((i, k) => [`${s.n}:m${i}`, materials[k] as string] as const),
-        ...tools.map((t) => [`${s.n}:t${t.name}`, t.name] as const),
-      ];
+      // Materials only: the tools line above already names the tools.
+      const rows = s.uses.map((i, k) => [`${s.n}:m${i}`, materials[k] as string] as const);
       list.hidden = rows.length === 0;
       list.replaceChildren(...rows.map(([id, text]) => tickRow(id, text, mine.has(id), flip(id))));
     };
@@ -890,7 +895,16 @@ export const initDock = (): Dock | undefined => {
         uses.textContent = words.length ? uiText("recipe.uses", { list: words.join(", ") }) : "";
         uses.hidden = words.length === 0 || guide;
       }
-      if (guide && s) showBuild(panel, s, words);
+      if (guide && s)
+        showBuild(
+          panel,
+          s,
+          // Amount first, as the guide's materials list reads.
+          s.uses.map((i) => {
+            const ing = ingredientAs(r, i, c);
+            return [amountOf(ing), ing.name].filter(Boolean).join(" ");
+          }),
+        );
       if (prev) prev.disabled = n === 0;
       if (next) next.disabled = n >= r.steps.length - 1;
       paint();
