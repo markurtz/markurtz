@@ -3,7 +3,7 @@
 
 /**
  * The window, around one album: the top bar; on the left the album (folded, a rail); in the
- * middle its pictures in one of five views; on the right the pictures selected, or the album
+ * middle its pictures in one of six views; on the right the pictures selected, or the album
  * overview when none are. Nothing runs along the foot. Every part folds and is remembered, `[`
  * and `]` folding the sides, and the side columns' inner edges drag to resize them. The shell keeps
  * the one review of a write to files, the one of a cloud edit, and the toasts, lent to every
@@ -39,6 +39,7 @@ import { GalleryView } from "../views/gallery/index.tsx";
 import { MapView } from "../views/map/index.tsx";
 import { SingleView } from "../views/single/index.tsx";
 import { TableView } from "../views/table/index.tsx";
+import { PageView } from "../views/page/index.tsx";
 import { TimelineView } from "../views/timeline/index.tsx";
 import { ShellContext } from "./context.ts";
 import { useShellKeys } from "./keys.ts";
@@ -56,6 +57,7 @@ const VIEW_PARTS: Readonly<Record<ViewName, () => React.JSX.Element | null>> = {
   table: TableView,
   map: MapView,
   timeline: TimelineView,
+  page: PageView,
 };
 
 /** The middle: the album's pictures in the view picked, or why there are none. */
@@ -69,9 +71,11 @@ const Middle = () => {
   if (album === undefined) return <NoAlbum />;
   if (media.isPending) return <Skeleton />;
   if (media.error) return <Empty title="This album can't be read.">{media.error.message}</Empty>;
-  if (!media.data.pictures.length) return <EmptyAlbum />;
-  // The map keeps drawing with nothing shown: its places and history still help.
-  if (filtered && !shown.length && view !== "map")
+  // A page lays out its words with no pictures too.
+  if (!media.data.pictures.length && view !== "page") return <EmptyAlbum />;
+  // The map keeps drawing with nothing shown: its places and history still help. The page has
+  // filters of its own.
+  if (filtered && !shown.length && view !== "map" && view !== "page")
     return (
       <Empty
         title="No pictures match."

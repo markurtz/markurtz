@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The window's own keys: Alt (⌥) with 1 to 5 picks a view (plain digits are left for quick tags),
+ * The window's own keys: Alt (⌥) with 1 to 6 picks a view (plain digits are left for quick tags),
  * `[` and `]` fold the side columns, `/` finds the search box, `?` shows the shortcuts, Escape
  * leaves a box or clears the selection. Keys a view takes for itself (arrows, Space) are its own.
  * While any dialog or drawer is open ({@link useHoldKeys}), the window's keys wait.
