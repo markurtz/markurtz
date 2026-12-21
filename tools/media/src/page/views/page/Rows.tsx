@@ -11,7 +11,7 @@
  * @module
  */
 
-import { type Cell, type Row } from "@markurtz/page-format/compose";
+import { type Cell, type ComposeItem, type Row } from "@markurtz/page-format/compose";
 import type { At, Block, ItemRef, Width } from "@markurtz/page-format/schema";
 import { type DragEvent, useState } from "react";
 import { blocksOf } from "../../../app/page/edits.ts";
@@ -21,13 +21,16 @@ import { pickOf, Thumb } from "../../shared/Tile.tsx";
 import { useStore } from "../../store/store.ts";
 import { Segmented } from "./Bar.tsx";
 import { usePageView } from "./context.ts";
+import { Markdown } from "./Markdown.tsx";
 import {
   atWords,
   BLOCK_NAMES,
+  blockPlaces,
   blockWords,
   dayWords,
   LOOK_NAMES,
   onSite,
+  placesLine,
   placeWords,
   refWords,
   ruleWords,
@@ -156,25 +159,33 @@ const ItemCell = (props: { readonly cell: Extract<Cell, { kind: "item" }> }) => 
   );
 };
 
-/** A place block's look, as the page will draw it, in words and a line of places. */
-const PlaceBody = (props: { readonly block: Extract<Block, { type: "place" }> }) => (
-  <div className="page-place" data-look={props.block.look}>
-    <span className="page-place-pin" aria-hidden="true" />
-    <span className="truncate">{placeWords(props.block.places)}</span>
-    <small className="muted">{LOOK_NAMES[props.block.look]}</small>
-  </div>
-);
-
-/** A block's words as the page shows them: its paragraphs. */
-const Words = (props: { readonly text: string }) => (
-  <div className="page-words">
-    {props.text.split(/\n\s*\n/).map((para, i) => (
-      // Paragraphs of one block keep their order; their place is their key.
-      // oxlint-disable-next-line react/no-array-index-key
-      <p key={i}>{para}</p>
-    ))}
-  </div>
-);
+/**
+ * A place block as the page will draw it: its towns, in a line or as a route, with its look. One
+ * whose pictures name no town shows nothing on the site, and says so here.
+ */
+const PlaceBody = (props: {
+  readonly block: Extract<Block, { type: "place" }>;
+  readonly near: readonly ComposeItem[];
+}) => {
+  const { doc, page } = usePageView();
+  const { look } = props.block;
+  const places = blockPlaces(props.block, doc.now.layout, page.items, props.near);
+  return (
+    <div className="page-place" data-look={look}>
+      <span className="page-place-pin" aria-hidden="true" />
+      {places.length ? (
+        <span className="truncate">
+          {placesLine(places, look === "route-line" || look === "route-map")}
+        </span>
+      ) : (
+        <span className="muted truncate">
+          No towns yet ({placeWords(props.block.places).toLowerCase()}): the site leaves it out
+        </span>
+      )}
+      <small className="muted">{LOOK_NAMES[look]}</small>
+    </div>
+  );
+};
 
 /** The widths a block can take, in words. */
 const WIDTHS: readonly (readonly [string, string])[] = [
@@ -184,7 +195,10 @@ const WIDTHS: readonly (readonly [string, string])[] = [
 ];
 
 /** A block in the grid: its words or places; picked, its tools. */
-const BlockCell = (props: { readonly cell: Extract<Cell, { kind: "block" }> }) => {
+const BlockCell = (props: {
+  readonly cell: Extract<Cell, { kind: "block" }>;
+  readonly near: readonly ComposeItem[];
+}) => {
   const { doc, picked, pick, open, page } = usePageView();
   const [selected] = useStore((s) => s.selected);
   const move = useMoveBlock();
@@ -234,11 +248,11 @@ const BlockCell = (props: { readonly cell: Extract<Cell, { kind: "block" }> }) =
         </button>
       </header>
       {block.type === "place" ? (
-        <PlaceBody block={block} />
+        <PlaceBody block={block} near={props.near} />
       ) : block.type === "media" ? (
         <p className="muted">{blockWords(block)}</p>
       ) : (
-        <Words text={block.text} />
+        <Markdown text={block.text} />
       )}
       {on && doc.editable && (
         <footer className="page-tools">
@@ -305,8 +319,16 @@ const BlockCell = (props: { readonly cell: Extract<Cell, { kind: "block" }> }) =
 };
 
 /** One cell of a row's grid. */
-const CellView = (props: { readonly cell: Cell }) =>
-  props.cell.kind === "item" ? <ItemCell cell={props.cell} /> : <BlockCell cell={props.cell} />;
+const CellView = (props: { readonly cell: Cell; readonly near: readonly ComposeItem[] }) =>
+  props.cell.kind === "item" ? (
+    <ItemCell cell={props.cell} />
+  ) : (
+    <BlockCell cell={props.cell} near={props.near} />
+  );
+
+/** The pictures and films of a row, for its place blocks' places nearby. */
+const itemsOf = (cells: readonly Cell[]): ComposeItem[] =>
+  cells.flatMap((c) => (c.kind === "item" ? [c.item] : []));
 
 /** A section's head: its title, span and rule, its words; blocks drop here at its start. */
 const SectionHead = (props: { readonly row: Extract<Row, { kind: "section" }> }) => {
@@ -335,7 +357,7 @@ const SectionHead = (props: { readonly row: Extract<Row, { kind: "section" }> })
         {span && <small className="page-section-span">{span}</small>}
       </button>
       {section.rule && <small className="muted page-rule">{ruleWords(section.rule)}</small>}
-      {section.text && <Words text={section.text} />}
+      {section.text && <Markdown text={section.text} />}
       {on && doc.editable && (
         <div className="page-tools">
           <button
@@ -419,6 +441,9 @@ export const Rows = () => {
     );
   return (
     <div className="page-rows" data-flat={composed.flat || undefined}>
+      <p className="page-narrow muted">
+        Shown as a phone shows it, one column. Widen the middle column to see the page's columns.
+      </p>
       {composed.rows.map((row) =>
         row.kind === "section" ? (
           <section
@@ -428,8 +453,12 @@ export const Rows = () => {
           >
             <SectionHead row={row} />
             <div className="page-grid">
-              {row.cells.map((c) => (
-                <CellView key={c.kind === "item" ? `i${c.item.id}` : c.block.id} cell={c} />
+              {row.cells.map((c, _i, cells) => (
+                <CellView
+                  key={c.kind === "item" ? `i${c.item.id}` : c.block.id}
+                  cell={c}
+                  near={itemsOf(cells)}
+                />
               ))}
             </div>
             <SectionFoot id={row.id} />
@@ -442,8 +471,12 @@ export const Rows = () => {
               </header>
             )}
             <div className="page-grid">
-              {row.cells.map((c) => (
-                <CellView key={c.kind === "item" ? `i${c.item.id}` : c.block.id} cell={c} />
+              {row.cells.map((c, _i, cells) => (
+                <CellView
+                  key={c.kind === "item" ? `i${c.item.id}` : c.block.id}
+                  cell={c}
+                  near={itemsOf(cells)}
+                />
               ))}
             </div>
           </section>

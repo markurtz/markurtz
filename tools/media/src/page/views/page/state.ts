@@ -51,17 +51,24 @@ export interface PageDoc {
   readonly rebase: () => void;
 }
 
+/** How an album's page and its waiting edits are read: one query, wherever it is asked for. */
+const pageQuery = (album: string | undefined) => ({
+  queryKey: ["page", album],
+  queryFn: () => answer(api.page.$get({ query: { id: album as string } })),
+  enabled: album !== undefined,
+});
+
+/** How many page edits wait for an album's next Sync. */
+export const usePageEdits = (album: string | undefined): number =>
+  useQuery(pageQuery(album)).data?.draft?.edits.length ?? 0;
+
 /** The open album's page document and its waiting edits. */
 export const usePageDoc = (): PageDoc => {
   const [album] = useStore((s) => s.album);
   const { tell } = useShell();
   const queries = useQueryClient();
   const key = ["page", album];
-  const query = useQuery({
-    queryKey: key,
-    queryFn: () => answer(api.page.$get({ query: { id: album as string } })),
-    enabled: album !== undefined,
-  });
+  const query = useQuery(pageQuery(album));
   const keep = useMutation({
     mutationFn: (draft: PageDraft | null) =>
       answer(api.page.draft.$put({ json: { album: album as string, draft } })),

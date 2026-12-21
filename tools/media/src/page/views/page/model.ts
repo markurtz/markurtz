@@ -16,6 +16,7 @@ import {
   type Facet,
   type Filters,
   passes,
+  sectionOf,
   valuesOf,
 } from "@markurtz/page-format/compose";
 import type { At, Block, ItemRef, Rule } from "@markurtz/page-format/schema";
@@ -280,6 +281,53 @@ export const placeWords = (places: Extract<Block, { type: "place" }>["places"]):
       : Array.isArray(places)
         ? places.map((p) => p.name).join(" → ")
         : `The places of section "${places.section}"`;
+
+/** One place a place block shows: a town, with its country when that says more. */
+export interface BlockPlace {
+  readonly name: string;
+  readonly country?: string | undefined;
+}
+
+/** Each town the items were taken in, once, in time order, as the site lists them. */
+const townsOf = (items: readonly ComposeItem[]): BlockPlace[] => {
+  const seen = new Map<string, BlockPlace>();
+  const timed = items.toSorted((a, b) => (a.taken ?? "\uffff").localeCompare(b.taken ?? "\uffff"));
+  for (const i of timed) {
+    const name = i.place?.town ?? i.place?.state ?? i.place?.country;
+    if (!name) continue;
+    const key = `${name}\u0000${i.place?.country ?? ""}`;
+    if (!seen.has(key))
+      seen.set(key, { name, ...(i.place?.country !== name && { country: i.place?.country }) });
+  }
+  return [...seen.values()];
+};
+
+/**
+ * The places a place block shows, as the site works them out: the whole page's, one section's,
+ * the pictures' around it, or those named by hand.
+ *
+ * @param near The pictures in the block's row, for the places nearby.
+ */
+export const blockPlaces = (
+  block: Extract<Block, { type: "place" }>,
+  layout: Editable,
+  items: readonly ComposeItem[],
+  near: readonly ComposeItem[],
+): BlockPlace[] => {
+  const { places } = block;
+  if (Array.isArray(places))
+    return places.map((p) => ({ name: p.name, ...(p.country && { country: p.country }) }));
+  if (places === "page") return townsOf(items);
+  if (places === "nearby") return townsOf(near);
+  const owner = sectionOf(layout.sections, items);
+  return townsOf(items.filter((i) => owner.get(i.id) === places.section));
+};
+
+/** A place block's places in a line: "Ushuaia, Argentina · Paradise Harbor", or a route. */
+export const placesLine = (places: readonly BlockPlace[], route: boolean): string =>
+  route
+    ? places.map((p) => p.name).join(" → ")
+    : places.map((p) => (p.country ? `${p.name}, ${p.country}` : p.name)).join(" · ");
 
 /** A place block's looks, in words, in the order offered. */
 export const LOOK_NAMES = {

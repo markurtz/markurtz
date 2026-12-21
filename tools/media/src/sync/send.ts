@@ -762,6 +762,30 @@ const updateGear = (plan: ItemPlan, job: Job): ItemResult => {
   return { ...result, written: true };
 };
 
+/**
+ * An item's record as sending its plan leaves it: each file that goes in its place, with no web
+ * copies yet. Pages are checked against it before anything goes. A plan that sends nothing
+ * leaves the record as it is.
+ */
+export const recordAfter = (plan: ItemPlan): MediaRecord => {
+  if (plan.blocked) return plan.record;
+  let record = plan.record;
+  for (const s of plan.diff.steps)
+    if (changes(s.outcome))
+      record = withFile(
+        record,
+        entryFor(
+          s.candidate as Upload,
+          s.n,
+          s.before ? madeOf(s.before) : { version: "" },
+          s.before,
+          plan.tagsMode,
+          plan.record.kind,
+        ),
+      );
+  return record;
+};
+
 /** Sends one item's plan. */
 const sendItem = async (
   tool: ExifTool,

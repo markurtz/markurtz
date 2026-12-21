@@ -274,7 +274,7 @@ describe("the page view", { tags: ["smoke"] }, () => {
     const bar = document.querySelector(".page-bar") as HTMLElement;
     fireEvent.click(within(bar).getByRole("button", { name: "Map" }));
     expect(await screen.findByRole("region", { name: "Map" })).toBeTruthy();
-    expect(within(bar).getByRole("button", { name: "Sort" })).toBeTruthy();
+    expect(within(bar).queryByRole("button", { name: /Sort|A to Z/ })).toBeNull();
     fireEvent.click(within(bar).getByRole("button", { name: "Timeline" }));
   });
 
@@ -452,6 +452,17 @@ describe("sections", { tags: ["smoke"] }, () => {
 });
 
 describe("blocks", { tags: ["smoke"] }, () => {
+  test("by a picture not on the site yet, a block sits at its time and says why", async () => {
+    const store = await openPage();
+    act(() => store.pick(PICTURES[5]?.id as string, "one"));
+    menu("Add", /^Text/);
+    const dialog = editor("Add text");
+    expect((within(dialog).getByLabelText("Day and time") as HTMLInputElement).value).toBe(
+      "2024-12-26T13:00",
+    );
+    expect(within(dialog).getByText(/isn't on the site yet/)).toBeTruthy();
+  });
+
   test("text after the picture selected, a note at a time, a place by hand", async () => {
     const store = await openPage();
     act(() => store.pick(PICTURES[1]?.id as string, "one"));
@@ -580,6 +591,53 @@ describe("blocks", { tags: ["smoke"] }, () => {
     await waitFor(() =>
       expect(last().at(-1)).toMatchObject({ block: { places: "nearby", at: { start: "harbor" } } }),
     );
+  });
+
+  test("blocks are drawn as the site draws them: Markdown words, towns for places", async () => {
+    withLayout({
+      sections: [{ id: "land", title: "Landing", rule: { scene: ["Landing"] } }],
+      blocks: [
+        text("t1", { after: 1 }, { text: "At **dawn**, see [the map](/studio/map/)." }),
+        { id: "p1", type: "place", places: "page", look: "line", at: { after: 2 } },
+        {
+          id: "p2",
+          type: "place",
+          places: [{ name: "Ushuaia" }, { name: "Paradise Harbor", country: "Antarctica" }],
+          look: "route-line",
+          at: { after: 3 },
+        },
+        {
+          id: "p3",
+          type: "place",
+          places: { section: "land" },
+          look: "map-card",
+          at: { end: "land" },
+        },
+        { id: "p4", type: "place", places: "nearby", look: "text-card", at: { start: "land" } },
+      ],
+    });
+    win.routes["GET /albums/media"] = () => [
+      200,
+      {
+        ...TRIP_MEDIA,
+        pictures: PICTURES.map((p, i) =>
+          i === 4 ? { ...p, facts: { ...p.facts, town: undefined } } : p,
+        ),
+      },
+    ];
+    await openPage();
+    const words = screen.getByRole("article", { name: /^Text/ });
+    expect(within(words).getByText("dawn").tagName).toBe("STRONG");
+    expect(within(words).getByRole("link", { name: "the map" }).getAttribute("href")).toBe(
+      "/studio/map/",
+    );
+    const lines = [...document.querySelectorAll(".page-place")].map((p) => p.textContent);
+    expect(lines).toEqual([
+      "UshuaiaLine",
+      "Ushuaia → Paradise HarborRoute line",
+      "No towns yet (the places nearby): the site leaves it outText card",
+      'No towns yet (the places of section "land"): the site leaves it outMap card',
+    ]);
   });
 
   test("a place block's places can't come from sections the page hasn't", async () => {

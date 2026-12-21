@@ -250,19 +250,21 @@ export const PageBar = () => {
         onChange={(e) => setFinding({ words: e.target.value })}
       />
       <FilterMenu />
-      <MenuButton
-        label="Sort"
-        className="btn btn--sm"
-        width={200}
-        items={SORT_NAMES.map(([sort, words]) => ({
-          label: words,
-          checked: finding.sort === sort,
-          disabled: map,
-          onSelect: () => setFinding({ sort }),
-        }))}
-      >
-        {map ? "Sort" : (SORT_NAMES.find(([s]) => s === finding.sort)?.[1] ?? "Sort")}
-      </MenuButton>
+      {/* The map has no order: Sort leaves the bar while it shows. */}
+      {!map && (
+        <MenuButton
+          label="Sort"
+          className="btn btn--sm"
+          width={200}
+          items={SORT_NAMES.map(([sort, words]) => ({
+            label: words,
+            checked: finding.sort === sort,
+            onSelect: () => setFinding({ sort }),
+          }))}
+        >
+          {SORT_NAMES.find(([s]) => s === finding.sort)?.[1] ?? "Sort"}
+        </MenuButton>
+      )}
       <span className="count" aria-live="polite">
         {composed.shown === composed.total
           ? `${countText(composed.total)} ${composed.total === 1 ? "item" : "items"}`

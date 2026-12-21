@@ -29,6 +29,7 @@ import {
   type ItemPlan,
   type ItemResult,
   planSync,
+  recordAfter,
   sendSync,
   type SyncPlan,
   type TagMode,
@@ -362,7 +363,11 @@ export const planAlbum = async (
     : undefined;
   const leaving = new Set(remove.map((l) => l.entry));
   const now = readRecord(album);
-  const after = now && { ...now, files: now.files.filter((f) => !leaving.has(String(f.n))) };
+  // The page is checked against the record as this Sync leaves it: what it sends in, what it
+  // takes out.
+  const sends = plan?.items.find((p): p is ItemPlan => p.kind === "item" && p.path === album);
+  const sent = sends ? recordAfter(sends) : now;
+  const after = sent && { ...sent, files: sent.files.filter((f) => !leaving.has(String(f.n))) };
   const gone = new Set(now?.files.filter((f) => leaving.has(String(f.n))).map((f) => f.n));
   const page = pagePart(album, draft, after, gone, folder);
   return {

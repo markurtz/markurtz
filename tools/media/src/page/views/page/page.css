@@ -482,9 +482,40 @@
   gap: var(--space-4);
 }
 
-.page-rows[data-flat] .page-row,
-.page-row--section {
+.page-rows[data-flat] .page-row {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* A section is a rail row, as on the site: its head in the rail, its pictures beside it. */
+.page-row--section > .page-section-head {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: start;
+  position: sticky;
+  top: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+}
+
+.page-row--section > .page-grid,
+.page-row--section > .page-section-foot {
+  grid-column: 2;
+}
+
+.page-row--section .page-section-title {
+  font-size: var(--text-md);
+}
+
+.page-rows[data-flat] .page-row--section > * {
+  grid-column: 1;
+  grid-row: auto;
+  position: static;
+}
+
+/* Said only at a phone's width, when the page shows as a phone shows it. */
+.page-narrow {
+  display: none;
+  margin: 0;
+  font-size: var(--text-sm);
 }
 
 .page-rail {
@@ -830,6 +861,16 @@
   .page-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
+  }
+
+  .page-row--section > * {
+    grid-column: 1 !important;
+    grid-row: auto !important;
+    position: static !important;
+  }
+
+  .page-narrow {
+    display: block;
   }
 
   .page-rail {

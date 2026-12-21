@@ -22,7 +22,7 @@ import { readRecord } from "../../../src/catalog/records.ts";
 import { setItem } from "../../../src/catalog/set.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
-import { type ItemPlan, planSync, sendSync } from "../../../src/sync/send.ts";
+import { type ItemPlan, planSync, recordAfter, sendSync } from "../../../src/sync/send.ts";
 import { type Route, type Routes } from "../../../src/sync/settings.ts";
 import {
   fakePdftoppm,
@@ -144,6 +144,10 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["new", 3, "c.jpg"],
     ]);
     expect(existsSync(join(site, "src/content", ANT, "media.yaml"))).toBe(false);
+    // The record as sending leaves it, for checking the page before anything goes.
+    const after = recordAfter(p);
+    expect(after.files.map((f) => f.name)).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+    expect(after.files[1]).toMatchObject({ n: 2, tags: { what: ["seal"] }, alt: "A penguin" });
 
     const seen: string[] = [];
     const sent = await sendSync(plan, { progress: (_d, _t, label) => seen.push(label) });
@@ -208,6 +212,10 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(sent.results[0]).toMatchObject({
       counts: { repaired: 1, "re-edited": 1, renamed: 1, new: 1 },
     });
+    expect(recordAfter(only(sent.plan)).files.find((f) => f.n === 1)).toMatchObject({
+      alt: "Two penguins",
+      version: (before.files[0] as unknown as { version: string }).version,
+    });
     expect(only(sent.plan).steps.find((s) => s.outcome === "renamed")).toEqual({
       outcome: "renamed",
       n: 2,
@@ -255,6 +263,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       unreleased: { "a.jpg": ["Smith family|Ana"] },
     });
     expect(stopped.results).toEqual([{ path: to, counts: { new: 1 }, sent: 0, written: false }]);
+    expect(recordAfter(only(stopped.plan))).toBe(only(stopped.plan).record);
 
     await photo(
       d,

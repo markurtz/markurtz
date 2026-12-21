@@ -324,6 +324,21 @@ blocks:
     expect(() => planPage("professional/speaking/a", { base: "x", edits }, RECORD)).toThrow(
       "professional/speaking/a changed since",
     );
+    // A hosted post is laid out as written, as the site requires.
+    const POST = "blog/posts/2022-state-of-competitive-ml-the-downfall-of-tensorflow";
+    const postFile = join(
+      site,
+      "src/content/blog/posts/2023-03-2022-state-of-competitive-ml-the-downfall-of-tensorflow/page.yaml",
+    );
+    writeFileSync(postFile, readFileSync(postFile, "utf8").replace("flow: written", "flow: time"));
+    const post = readPage(POST);
+    expect(() =>
+      planPage(
+        POST,
+        { base: post.stamp, edits: [{ op: "intro", title: "Intro", text: "Hi." }] },
+        undefined,
+      ),
+    ).toThrow("flow: a post is laid out as written");
   });
 });
 

@@ -28,6 +28,7 @@ import { pictureThumb } from "../shared/Tile.tsx";
 import { IconButton } from "../shared/Tip.tsx";
 import { useAlbum, useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
+import { usePageEdits } from "../views/page/state.ts";
 import { Confirm, Host, Listed } from "./jobs.tsx";
 
 /** The four lists, in order, with their names. */
@@ -82,20 +83,26 @@ export const nextSync = (
 /** How many changes the next Sync sends. */
 export const changesOf = (n: NextSync): number => n.new + n.edited + n.removing;
 
-/** The Sync button's own words: "Sync 14 changes", or Up to date with nothing to send. */
-export const buttonText = (n: NextSync): string => {
+/** Page edits in words: "1 page edit", "6 page edits". */
+const pageEditsText = (n: number): string => `${n} page ${n === 1 ? "edit" : "edits"}`;
+
+/**
+ * The Sync button's own words: "Sync 14 changes", "Sync 6 page edits" when only the page waits,
+ * or Up to date with nothing to send.
+ */
+export const buttonText = (n: NextSync, page = 0): string => {
   const total = changesOf(n);
-  return total
-    ? `Sync ${total.toLocaleString("en-US")} ${total === 1 ? "change" : "changes"}`
-    : "Up to date";
+  if (total) return `Sync ${total.toLocaleString("en-US")} ${total === 1 ? "change" : "changes"}`;
+  return page ? `Sync ${pageEditsText(page)}` : "Up to date";
 };
 
-/** The line under the button: "9 new · 4 edited · 1 removing". */
-export const breakdownOf = (n: NextSync): string =>
+/** The line under the button: "9 new · 4 edited · 1 removing · 6 page edits". */
+export const breakdownOf = (n: NextSync, page = 0): string =>
   [
     n.new ? `${n.new} new` : "",
     n.edited ? `${n.edited} edited` : "",
     n.removing ? `${n.removing} removing` : "",
+    page ? pageEditsText(page) : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -216,6 +223,33 @@ const SyncList = (props: {
 };
 
 /** Each item's and gallery's part: its rule, and what stays here and why. */
+/**
+ * The page's part of a Sync: the edits it writes into the page document, or, loudly, why it can't
+ * and what that leaves; and what the page names that this Sync takes away.
+ */
+const PagePart = ({ page }: { readonly page: NonNullable<AlbumSync["page"]> }) => (
+  <section className="sync-page" aria-label="Page">
+    <h3>Page</h3>
+    {page.refused ? (
+      <p className="callout problem">
+        {pageEditsText(page.edits.length)} can't be written: {page.refused}. They keep waiting, and
+        the rest of this Sync goes without them. Fix them in the Page view.
+      </p>
+    ) : (
+      <Listed
+        title={`${pageEditsText(page.edits.length)} written into ${page.file}`}
+        // A step of a few edits shares one title: it is listed once.
+        items={[...new Set(page.edits)]}
+      />
+    )}
+    <Listed
+      title="The page names pictures this Sync takes away. Untick them under To remove, or move or delete what names them in the Page view."
+      items={page.leaving ?? []}
+      tone="problem"
+    />
+  </section>
+);
+
 const Part = ({ part }: { readonly part: AlbumSync["parts"][number] }) => (
   <section className="sync-part">
     {"makes" in part && part.makes && (
@@ -358,6 +392,9 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
     ? [...sync.send, ...sync.update].filter((l) => !l.held).length + sync.remove.length
     : 0;
   const blocked = sync?.parts.some((p) => p.kind === "item" && p.blocked) === true;
+  // A page that names a picture this Sync takes away would stop the site's build.
+  const pageLeaving = (sync?.page?.leaving?.length ?? 0) > 0;
+  const pageWrites = sync?.page && !sync.page.refused && !pageLeaving ? sync.page.edits.length : 0;
   // Unchecked, nothing can go: no choices, and why in the album's own words.
   const unchecked = media.data?.unchecked;
   if (unchecked)
@@ -435,6 +472,7 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
               are, which undoes its site edit.
             </p>
           )}
+          {plan.data.sync.page && <PagePart page={plan.data.sync.page} />}
           {LISTS.map(([id, title]) =>
             id === "writeBack" ? (
               <SyncList
@@ -472,9 +510,11 @@ export const SyncDialog = (props: { readonly album: string; readonly onClose: ()
               label={
                 total
                   ? `Sync ${total} ${total === 1 ? "picture" : "pictures"}`
-                  : "Bring the record up to date"
+                  : pageWrites
+                    ? `Write ${pageEditsText(pageWrites)}`
+                    : "Bring the record up to date"
               }
-              disabled={blocked || !looked}
+              disabled={blocked || pageLeaving || !looked}
               onCancel={props.onClose}
               onDone={() => {
                 refresh();
@@ -505,6 +545,7 @@ export const SyncButton = (props: { readonly compact?: boolean }) => {
   const [albumId] = useStore((s) => s.album);
   const [, store] = useStore((s) => s.filter);
   const [open, setOpen] = useState(false);
+  const pageEdits = usePageEdits(albumId);
   // An album that couldn't be checked has no counts: its preview, and the note above the
   // pictures, say why.
   const checked = media.data?.unchecked === undefined;
@@ -513,12 +554,14 @@ export const SyncButton = (props: { readonly compact?: boolean }) => {
     [media.data, albumId, checked],
   );
   if (!album.data) return null;
-  const folders = album.data.attached.length > 0;
-  const total = changesOf(next);
+  // Page edits go with a Sync too, with a folder attached or without.
+  const folders = album.data.attached.length > 0 || pageEdits > 0;
+  const total = changesOf(next) + pageEdits;
   // An item nothing was sent for yet has a record to make, whatever its pictures.
   const first = album.data.empty === true;
   const ready = folders && media.data !== undefined;
-  const text = !folders || !media.data || !checked || (first && !total) ? "Sync" : buttonText(next);
+  const text =
+    !folders || !media.data || !checked || (first && !total) ? "Sync" : buttonText(next, pageEdits);
   const line = !folders
     ? "Add a folder to sync its pictures."
     : !media.data
@@ -526,7 +569,7 @@ export const SyncButton = (props: { readonly compact?: boolean }) => {
       : !checked
         ? "Couldn't check this album. See the preview."
         : total
-          ? `${breakdownOf(next)}. Shows a preview first.`
+          ? `${breakdownOf(next, pageEdits)}. Shows a preview first.`
           : first
             ? "The first Sync creates its site record. Shows a preview first."
             : "Nothing to sync.";

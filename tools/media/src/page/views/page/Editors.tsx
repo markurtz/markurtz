@@ -164,6 +164,9 @@ const BlockEditor = (props: {
 }) => {
   const { doc, page, pick } = usePageView();
   const chosen = useChosen();
+  const picked = usePicked();
+  // A picture the next Sync sends has no number yet: a block sits at its time until it has one.
+  const fresh = !chosen.length && picked.length === 1 ? picked[0] : undefined;
   const { layout } = doc.now;
   const written = layout.flow === "written";
   const was = props.editor.kind === "block" ? props.editor.block : undefined;
@@ -205,7 +208,7 @@ const BlockEditor = (props: {
   const [where, setWhere] = useState<Where>(
     given || was ? "keep" : written ? "lead" : one === undefined ? "time" : "after",
   );
-  const [time, setTime] = useState("");
+  const [time, setTime] = useState(fresh?.facts.taken?.slice(0, 16).replace(" ", "T") ?? "");
   const [inSection, setInSection] = useState(sections[0]?.id ?? "");
 
   const names = (ref: ItemRef): string => refWords(ref, page.pictures);
@@ -446,7 +449,9 @@ const BlockEditor = (props: {
         help={
           written
             ? "A written page shows its blocks in the order they are written."
-            : "Next to a picture it follows the picture through every sort and filter."
+            : fresh
+              ? "The picture selected isn't on the site yet, so nothing can sit beside it until a Sync sends it. At its time, the block lands next to it."
+              : "Next to a picture it follows the picture through every sort and filter."
         }
       >
         <select value={where} onChange={(e) => setWhere(e.target.value as Where)}>

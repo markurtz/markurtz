@@ -18,6 +18,7 @@ import { Thumb } from "../../shared/Tile.tsx";
 import { IconButton } from "../../shared/Tip.tsx";
 import { usePicked } from "../../store/media.ts";
 import { Segmented } from "./Bar.tsx";
+import { Markdown } from "./Markdown.tsx";
 import { usePageView } from "./context.ts";
 import { DEFAULT_LAYOUT, onSite, refWords } from "./model.ts";
 
@@ -195,15 +196,7 @@ export const Top = () => {
       </div>
       {covers.length > 0 && <CoverStrip covers={covers} />}
       <div className="page-intro" data-empty={!layout.intro || undefined}>
-        {layout.intro ? (
-          layout.intro.split(/\n\s*\n/).map((para, i) => (
-            // Paragraphs keep their order; their place is their key.
-            // oxlint-disable-next-line react/no-array-index-key
-            <p key={i}>{para}</p>
-          ))
-        ) : (
-          <p className="muted">No intro.</p>
-        )}
+        {layout.intro ? <Markdown text={layout.intro} /> : <p className="muted">No intro.</p>}
         {doc.editable && (
           <button type="button" className="btn btn--sm" onClick={() => open({ kind: "intro" })}>
             {layout.intro ? "Edit intro…" : "Add intro…"}

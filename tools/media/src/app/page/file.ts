@@ -296,6 +296,10 @@ export const planPage = (
   const checked = anyPageSchema.safeParse({ ...read.head, ...layout });
   const issues = [
     ...(checked.success ? [] : issuesOf(checked.error)),
+    // The site's own rule for a hosted post, kept here so the build never meets it first.
+    ...(itemOf(album).kind === "post" && layout.flow !== "written"
+      ? ["flow: a post is laid out as written"]
+      : []),
     ...pageIssues(layout, {
       items: (record?.files ?? []).map((f) => ({
         id: f.n,
