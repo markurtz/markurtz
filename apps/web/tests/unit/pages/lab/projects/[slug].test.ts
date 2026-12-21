@@ -119,10 +119,9 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
       () => import("../../../../helpers/pages"),
     );
     const { doc } = await pages.renderRoute(FILE, { slug: "pyro-board" });
-    // Its only part still shows as the one tab.
-    expect([...doc.querySelectorAll("[data-tab]")].map((a) => a.getAttribute("href"))).toEqual([
-      "#downloads",
-    ]);
+    // Its only part shows with no tab bar.
+    expect(doc.querySelector("[data-tab]")).toBeNull();
+    expect(doc.querySelector("#downloads")).not.toBeNull();
     const rows = [...doc.querySelectorAll(".downloads li")].map((li) => [
       li.querySelector("a")?.getAttribute("href"),
       li.querySelector("a")?.getAttribute("download"),

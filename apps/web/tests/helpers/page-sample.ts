@@ -6,7 +6,9 @@
 // tests of the page's timeline, its blocks and its toolbar.
 import type { MediaRecord, RecordFile } from "@markurtz/media-contract/records";
 import { layoutShape, type PageLayout } from "@markurtz/page-format/schema";
+import { onTestFinished } from "vitest";
 import { z } from "zod";
+import { content } from "../../src/lib/content";
 import { buildFilm, buildImage, buildRecord, buildRecordFile, withMedia } from "./builders";
 
 /** The sample's page path. */
@@ -91,16 +93,32 @@ export const SAMPLE_LAYOUT: PageLayout = z.strictObject(layoutShape).parse({
   ],
 });
 
-/** Puts the sample's photos and film on the media host until the test finishes. */
-export const withSampleMedia = (): void =>
+/**
+ * Puts the sample's photos and film on the media host until the test finishes.
+ *
+ * @param path Whose they are: the sample album's, or another page's.
+ */
+export const withSampleMedia = (path = SAMPLE_PATH): void =>
   withMedia({
     images: SAMPLE_FILES.filter((f) => f.kind === "image").map((f) =>
       buildImage({
-        key: `${SAMPLE_PATH}/0${f.n}`,
+        key: `${path}/0${f.n}`,
         width: f.width as number,
         height: f.height as number,
         alt: f.alt as string,
       }),
     ),
-    films: [buildFilm({ key: `${SAMPLE_PATH}/05` })],
+    films: [buildFilm({ key: `${path}/05` })],
   });
+
+/** Gives a page the sample's record, photos and film until the test finishes. */
+export const withSampleRecord = (path: string): void => {
+  withSampleMedia(path);
+  const records = content.records as Map<string, MediaRecord>;
+  const had = records.get(path);
+  records.set(path, SAMPLE_RECORD);
+  onTestFinished(() => {
+    if (had) records.set(path, had);
+    else records.delete(path);
+  });
+};

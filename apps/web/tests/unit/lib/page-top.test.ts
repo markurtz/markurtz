@@ -3,7 +3,7 @@
 
 // How a page opens: its covers from its record, the slideshow after its first picture, its layout.
 import { describe, expect, test } from "vitest";
-import { coverKeys, slidesOf, topMode } from "../../../src/lib/page-top";
+import { coverKeys, hasMore, slidesOf, topMode } from "../../../src/lib/page-top";
 
 const PATH = "studio/albums/antarctica";
 
@@ -19,6 +19,13 @@ describe("page top", { tags: ["sanity"] }, () => {
     expect(slidesOf(PATH, [1], `${PATH}/01`)).toEqual([]);
     expect(slidesOf(PATH, [1], "site/avatar")).toEqual([`${PATH}/01`]);
     expect(slidesOf(PATH, [1], undefined)).toEqual([]);
+  });
+
+  test("more than the top shows: anything past its covers and first picture", () => {
+    expect(hasMore(PATH, [1], `${PATH}/01`)).toBe(true);
+    expect(hasMore(PATH, [1], `${PATH}/02`)).toBe(false);
+    expect(hasMore(PATH, undefined, undefined)).toBe(true);
+    expect(hasMore("studio/albums/none-such", [], undefined)).toBe(false);
   });
 
   test("the document's layout, else the type's; a film top falls back", () => {

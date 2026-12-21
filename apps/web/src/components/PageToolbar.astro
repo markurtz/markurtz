@@ -31,6 +31,8 @@ export interface ToolbarWords {
   /** An active tag's button, for screen readers: with `{name}`. */
   readonly remove: string;
   readonly sort: string;
+  /** Sort's menu, for screen readers. */
+  readonly sortLabel: string;
   readonly sortOldest: string;
   readonly sortNewest: string;
   readonly sortAz: string;
@@ -100,15 +102,17 @@ const { id, facets, words, sort = true, line = true } = Astro.props;
       </div>
     </details>
     {sort && (
-      <label class="tb-sort" data-tb-sort-box>
-        <span class="vh">{words.sort}</span>
-        <Icon name="timeline" />
-        <select data-tb-sort>
+      <div class="select tb-sort" data-tb-sort-box>
+        <label for={`${id}-sort`}>
+          <span class="tb-sort-l">{words.sort}</span>
+          <span class="vh">{words.sortLabel}</span>
+        </label>
+        <select id={`${id}-sort`} data-tb-sort>
           <option value="oldest">{words.sortOldest}</option>
           <option value="newest">{words.sortNewest}</option>
           <option value="az">{words.sortAz}</option>
         </select>
-      </label>
+      </div>
     )}
   </div>
   <p class="cg-active" data-tb-active hidden></p>

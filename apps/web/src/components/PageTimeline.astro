@@ -97,7 +97,12 @@ const filmData = filmAttrs(f, filmLink);
 const data = toolbar && {
   layout,
   items: items.map(({ key: _k, w: _w, h: _h, pin: _p, ...item }) => item),
-  words: { ...words, countAll: t("page.countAll"), countOf: t("page.countOf") },
+  words: {
+    ...words,
+    countAll: t("page.countAll"),
+    countOne: t("page.countOne"),
+    countOf: t("page.countOf"),
+  },
   places: toolbar.places,
 };
 const cellKey = (c: Cell): string => (c.kind === "item" ? `i:${c.item.id}` : `b:${c.block.id}`);

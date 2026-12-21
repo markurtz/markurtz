@@ -24,6 +24,8 @@ export interface PageData {
   readonly words: RailWords & {
     /** The count with nothing on, with `{total}`. */
     readonly countAll: string;
+    /** The count with nothing on, for one photo. */
+    readonly countOne: string;
     /** The count with something on, with `{shown}` and `{total}`. */
     readonly countOf: string;
   };
@@ -120,7 +122,9 @@ export const initPageTimeline = (ptl: HTMLElement): ((state: ToolbarState) => vo
     toolbar.show(
       toolbar.on()
         ? fill(data.words.countOf, { shown: laid.shown, total: laid.total })
-        : fill(data.words.countAll, { total: laid.total }),
+        : laid.total === 1
+          ? data.words.countOne
+          : fill(data.words.countAll, { total: laid.total }),
       laid.shown,
       laid.flat ? [] : laid.rows.map((r) => ({ id: r.id, label: railLabel(r, data.words) })),
     );
