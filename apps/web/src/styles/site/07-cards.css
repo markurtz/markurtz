@@ -225,6 +225,18 @@
 .dot--java {
   background: var(--palette-lang-java);
 }
+.dot--csharp {
+  background: var(--palette-lang-csharp);
+}
+.dot--php {
+  background: var(--palette-lang-php);
+}
+.dot--typescript {
+  background: var(--palette-lang-typescript);
+}
+.dot--vbnet {
+  background: var(--palette-lang-vbnet);
+}
 
 /* A project's own logo in its colors (Logo.astro): one square, the same in both themes */
 .logo {

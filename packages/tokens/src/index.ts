@@ -46,6 +46,10 @@ export const palette = {
   "lang-python": "#3572A5",
   "lang-java": "#B07219",
   "lang-rust": "#DEA584",
+  "lang-csharp": "#178600",
+  "lang-php": "#4F5D95",
+  "lang-typescript": "#3178C6",
+  "lang-vbnet": "#945DB7",
 } as const;
 
 /** The light theme's color roles, resolved to hex. */

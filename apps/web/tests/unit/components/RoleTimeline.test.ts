@@ -46,13 +46,19 @@ describe("RoleTimeline", { tags: ["sanity"] }, () => {
     expect(links[0]?.getAttribute("href")).toMatch(new RegExp(`\\?role=${id}$`));
   });
 
-  test("schools have no bullets or highlights", async () => {
+  test("schools have no bullets, and show what was made there like roles", async () => {
     const body = await roles(content.education);
     expect(body.querySelector(".tl-bullets")).toBeNull();
-    expect(body.querySelector(".built")).toBeNull();
     expect([...body.querySelectorAll("section.rail")].map((s) => s.id).toSorted()).toEqual([
-      "fontbonne-university",
-      "washington-university-in-st-louis",
+      "fontbonne",
+      "washu",
     ]);
+    const washu = body.querySelector("section#washu");
+    const chips = [...(washu?.querySelectorAll<HTMLAnchorElement>(".built-chips a.chip") ?? [])];
+    expect(chips.map((a) => a.getAttribute("href"))).toEqual(
+      expect.arrayContaining([expect.stringContaining("lab/projects/morphing-wing-glider/")]),
+    );
+    expect(washu?.querySelector(".built-all a")?.getAttribute("href")).toMatch(/\?role=washu$/);
+    expect(body.querySelector("section#fontbonne .built")).toBeNull();
   });
 });

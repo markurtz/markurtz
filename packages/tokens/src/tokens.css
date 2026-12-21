@@ -44,6 +44,10 @@
   --palette-lang-python: #3572a5; /* oklch(53.5% 0.102 246.5) */
   --palette-lang-java: #b07219; /* oklch(60.4% 0.123 69.4) */
   --palette-lang-rust: #dea584; /* oklch(76.8% 0.081 51.2) */
+  --palette-lang-csharp: #178600; /* oklch(54.0% 0.179 141.4) */
+  --palette-lang-php: #4f5d95; /* oklch(49.2% 0.091 272.0) */
+  --palette-lang-typescript: #3178c6; /* oklch(56.7% 0.140 253.3) */
+  --palette-lang-vbnet: #945db7; /* oklch(57.6% 0.144 310.8) */
   --color-bg: var(--palette-slate-50);
   --color-surface: var(--palette-white);
   --color-surface-raised: var(--palette-white);

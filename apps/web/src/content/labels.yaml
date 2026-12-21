@@ -1,9 +1,9 @@
 # The labels filters narrow by. A record that uses a label not listed here fails the build.
-orgs: [red-hat, neural-magic, burst, aisle411, answers, mueller-prost, personal]
+orgs: [red-hat, neural-magic, burst, aisle411, answers, mueller-prost, washu, fontbonne, personal]
 software:
   kind: [library, tool, app, models]
   status: [Active, In progress, Archived, Retired]
-  lang: [Python, Rust, Java]
+  lang: [Python, Rust, Java, C#, PHP, TypeScript, VB.NET]
   role: [Creator, Co-creator, Lead]
 research:
   kind: [Paper, Patent, Report]

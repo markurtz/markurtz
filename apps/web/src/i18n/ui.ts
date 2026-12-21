@@ -197,6 +197,7 @@ export const ui = {
     "role.allTalks": "All talks",
     "role.now": "Now",
     "role.software": "Software",
+    "role.project": "Lab project",
     "lab.about.builds": "How I built it",
     "lab.about.designs": "The plans",
     "lab.about.code": "The code",

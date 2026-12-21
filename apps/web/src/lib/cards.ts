@@ -423,10 +423,10 @@ export const stripPosts = (section: string, sub = ""): string[] => {
     .map(postKey);
 };
 
-/** A role's highlights as compact cards, from its `built` list: six at most. */
+/** A role's or school's highlights as compact cards, from its `built` list: six at most. */
 export const builtCards = (
   ctx: PageContext,
-  list: readonly { kind: "software" | "research" | "talk"; id: string }[] = [],
+  list: readonly { kind: "software" | "research" | "talk" | "project"; id: string }[] = [],
 ): CompactCard[] =>
   list.slice(0, 6).map(({ kind, id }) => {
     if (kind === "software") {
@@ -446,6 +446,15 @@ export const builtCards = (
         eye: venueOf(p) || p.kind,
         title: plain(p.title),
         iconName: "file",
+      };
+    }
+    if (kind === "project") {
+      const w = projectBySlug(id);
+      return {
+        href: ctx.href(`lab/projects/${w.slug}/`),
+        eye: t("role.project"),
+        title: projectField(w, "title"),
+        iconName: "hammer",
       };
     }
     const k = talkById(id);

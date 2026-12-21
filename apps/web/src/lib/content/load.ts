@@ -295,15 +295,16 @@ export const assemble = (c: Collections): Content => {
     software: new Set(content.software.map((r) => r.id)),
     research: new Set(content.research.map((r) => r.id)),
     talk: new Set(content.talks.map((r) => r.id)),
+    project: new Set(content.projects.map((w) => w.slug)),
   };
-  fail(
-    "roles",
-    content.roles.flatMap((r) =>
+  const builtIssues = (list: readonly (Role | School)[]): string[] =>
+    list.flatMap((r) =>
       (r.built ?? [])
         .filter((b) => !ids[b.kind].has(b.id))
-        .map((b) => `${r.id}: no ${b.kind} "${b.id}"`),
-    ),
-  );
+        .map((b) => `${r.id ?? r.org}: no ${b.kind} "${b.id}"`),
+    );
+  fail("roles", builtIssues(content.roles));
+  fail("education", builtIssues(content.education));
   const gear = gearIndex(content.toolkit);
   fail("projects", [
     ...c.projects.flatMap((e) => projectProse(e.data).issues),

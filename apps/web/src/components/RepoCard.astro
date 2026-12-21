@@ -17,7 +17,15 @@ interface Props {
   withId?: boolean;
 }
 
-const LANG: Record<string, string> = { Python: "python", Rust: "rust", Java: "java" };
+const LANG: Record<string, string> = {
+  Python: "python",
+  Rust: "rust",
+  Java: "java",
+  "C#": "csharp",
+  PHP: "php",
+  TypeScript: "typescript",
+  "VB.NET": "vbnet",
+};
 const { repo: r, withId = true } = Astro.props;
 const t = useTranslations();
 ---
@@ -27,7 +35,7 @@ const t = useTranslations();
   id={withId ? r.id : undefined}
   title={r.name}
   titleLead={`${r.owner}/`}
-  href={repoUrl(r)}
+  href={r.closed && !r.url ? undefined : repoUrl(r)}
   external
 >
   <LogoTile slot="logo" logo={r.closed ? "none" : r.logo} icon={r.closed ? "lock" : "book"} />

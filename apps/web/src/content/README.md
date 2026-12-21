@@ -53,10 +53,11 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | Field | Required | Takes | What it is |
 |---|---|---|---|
 | `order` | yes | a whole number | Where the record sits in its list; pages show records in this order. |
-| `id` | no | text | The record's id, which other records and page picks use to point at it. |
+| `id` | no | text | Its org label: the records filed under it fill its "All ..." links. |
 | `org` | yes | text | The organization it was for. |
 | `when` | yes | text | The dates, as shown, such as 2019–2023. |
 | `titles` | yes | a list of fields: `title`, `when` | Each title held there, newest first. |
+| `built` | no | a list of fields: `kind`, `id` | Records made there, by kind and id (a Lab project by its slug), shown as cards under the school. |
 
 ### software
 
@@ -77,7 +78,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `org` | yes | one of the org labels | The organization it was for. |
 | `size` | yes | `f`, `s` | Its card's size, `f` or `s`. Kept for the card grid; the site doesn't read it yet. |
 | `pin` | no | `true` or `false` | Shown first, with a pin, on its page. |
-| `closed` | no | `true` or `false` | Not open source: the card says "Not public" and links to `url` instead of GitHub. |
+| `closed` | no | `true` or `false` | Not open source: the card says "Not public" and links to `url` instead of GitHub, or to nothing when it has no `url`. |
 | `url` | no | an https address | Where it lives. |
 | `logo` | yes | text | Its logo: the name of its files in `src/assets/logos/`, `<logo>-ink.svg` (its shape in currentColor) and, for a logo with more than one color, `<logo>-color.svg`. `none` for a project without one. |
 
@@ -264,10 +265,10 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 
 | List | Labels |
 |---|---|
-| `orgs` | red-hat, neural-magic, burst, aisle411, answers, mueller-prost, personal |
+| `orgs` | red-hat, neural-magic, burst, aisle411, answers, mueller-prost, washu, fontbonne, personal |
 | `software.kind` | library, tool, app, models |
 | `software.status` | Active, In progress, Archived, Retired |
-| `software.lang` | Python, Rust, Java |
+| `software.lang` | Python, Rust, Java, C#, PHP, TypeScript, VB.NET |
 | `software.role` | Creator, Co-creator, Lead |
 | `research.kind` | Paper, Patent, Report |
 | `research.topic` | quantization, speculative decoding, sparsity, pruning |

@@ -112,10 +112,24 @@ describe("content", { tags: ["smoke"] }, () => {
     );
   });
 
-  test("a closed-source project without a url fails", () => {
-    const error = errorOf(readWith("software/shops-by-aisle411.yaml", changed({ url: undefined })));
-    expect(error.message).toContain("software/shops-by-aisle411.yaml");
-    expect(error.message).toMatch(/closed-source project needs a url/);
+  test("a closed-source project may have no url", () => {
+    const read = readWith(
+      "software/shops-by-aisle411.yaml",
+      changed({ url: undefined }),
+    )() as ReturnType<typeof readContent>;
+    const repo = read.software.find((r) => r.id === "shops-by-aisle411");
+    expect(repo?.closed).toBe(true);
+    expect(repo?.url).toBeUndefined();
+  });
+
+  test("a school's highlight that names no record fails", () => {
+    const error = errorOf(
+      readWith(
+        "education/washu.yaml",
+        changed({ built: [{ kind: "project", id: "no-such-project" }] }),
+      ),
+    );
+    expect(error.message).toContain('washu: no project "no-such-project"');
   });
 
   test("an archived post has no url, and a post with neither fails", () => {

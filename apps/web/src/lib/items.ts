@@ -114,12 +114,12 @@ export const TOPIC_SORT: OwnSort = {
 const STAR_BANDS = [10_000, 1000, 100] as const;
 const CITE_BANDS = [100, 50, 10] as const;
 
-/** Each role's organization by id, and mine for work on my own: "Built at" filter options. */
+/** Each role's or school's organization by id, and mine for work on my own: "Built at" filter options. */
 export const roleFilters = (ids: readonly string[]): Filter[] =>
   [...new Set(ids)].map((id): Filter => [
     "role",
     id,
-    content.roles.find((r) => r.id === id)?.org ?? t("filter.ownWork"),
+    [...content.roles, ...content.education].find((r) => r.id === id)?.org ?? t("filter.ownWork"),
   ]);
 
 /** The kind facet value of software that isn't open source. */

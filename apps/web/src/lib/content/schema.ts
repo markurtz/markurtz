@@ -86,6 +86,10 @@ const titleSchema = z.strictObject({ title: text, when: text.optional() });
 /** The schemas that check labels, built from the labels file: one record each. */
 export const schemasFor = (labels: Labels) => {
   const org = oneOf(labels.orgs, "org");
+  /** Records made in a role or at a school, by kind and id (a Lab project by its slug). */
+  const built = z
+    .array(z.strictObject({ kind: z.enum(["software", "research", "talk", "project"]), id: text }))
+    .optional();
   const role = z.strictObject({
     order,
     id: text,
@@ -95,56 +99,56 @@ export const schemasFor = (labels: Labels) => {
     /** What I did there, one line each, under the role on the timeline. */
     bullets: z.array(text).optional(),
     /** Records made there, by kind and id, shown as cards under the role. */
-    built: z
-      .array(z.strictObject({ kind: z.enum(["software", "research", "talk"]), id: text }))
-      .optional(),
+    built,
   });
   const school = z.strictObject({
     order,
+    /** Its org label: the records filed under it fill its "All ..." links. */
     id: text.optional(),
     org: text,
     when: text,
     titles: z.array(titleSchema).min(1),
+    /** Records made there, by kind and id (a Lab project by its slug), shown as cards under the school. */
+    built,
   });
-  const software = z
-    .strictObject({
-      order,
-      id: text,
-      /** The GitHub account it lives under: the card links to `github.com/<owner>/<name>`. */
-      owner: text,
-      /** The repository's name on GitHub. */
-      name: text,
-      desc: text,
-      kind: oneOf(labels.software.kind, "software kind"),
-      /** My part in it, such as Creator or Lead. */
-      role: oneOf(labels.software.role, "software role"),
-      /** Its main language. Left out for a project that isn't code, such as model releases. */
-      lang: oneOf(labels.software.lang, "language").optional(),
-      year,
-      status: oneOf(labels.software.status, "software status"),
-      /**
-       * Its GitHub stars when last counted, for the Most stars sort; a deploy fetches the current
-       * count. Left out for a project not on GitHub.
-       */
-      stars: z.number().int().nonnegative().optional(),
-      tags: z.array(text),
-      org,
-      /** Its card's size, `f` or `s`. Kept for the card grid; the site doesn't read it yet. */
-      size: z.enum(["f", "s"]),
-      pin: z.boolean().optional(),
-      /** Not open source: the card says "Not public" and links to `url` instead of GitHub. */
-      closed: z.boolean().optional(),
-      url: url.optional(),
-      /**
-       * Its logo: the name of its files in `src/assets/logos/`, `<logo>-ink.svg` (its shape in
-       * currentColor) and, for a logo with more than one color, `<logo>-color.svg`. `none` for a
-       * project without one.
-       */
-      logo: text,
-    })
-    .refine((r) => !r.closed || Boolean(r.url), {
-      error: "a closed-source project needs a url to link to",
-    });
+  const software = z.strictObject({
+    order,
+    id: text,
+    /** The GitHub account it lives under: the card links to `github.com/<owner>/<name>`. */
+    owner: text,
+    /** The repository's name on GitHub. */
+    name: text,
+    desc: text,
+    kind: oneOf(labels.software.kind, "software kind"),
+    /** My part in it, such as Creator or Lead. */
+    role: oneOf(labels.software.role, "software role"),
+    /** Its main language. Left out for a project that isn't code, such as model releases. */
+    lang: oneOf(labels.software.lang, "language").optional(),
+    year,
+    status: oneOf(labels.software.status, "software status"),
+    /**
+     * Its GitHub stars when last counted, for the Most stars sort; a deploy fetches the current
+     * count. Left out for a project not on GitHub.
+     */
+    stars: z.number().int().nonnegative().optional(),
+    tags: z.array(text),
+    org,
+    /** Its card's size, `f` or `s`. Kept for the card grid; the site doesn't read it yet. */
+    size: z.enum(["f", "s"]),
+    pin: z.boolean().optional(),
+    /**
+     * Not open source: the card says "Not public" and links to `url` instead of GitHub, or to
+     * nothing when it has no `url`.
+     */
+    closed: z.boolean().optional(),
+    url: url.optional(),
+    /**
+     * Its logo: the name of its files in `src/assets/logos/`, `<logo>-ink.svg` (its shape in
+     * currentColor) and, for a logo with more than one color, `<logo>-color.svg`. `none` for a
+     * project without one.
+     */
+    logo: text,
+  });
   const research = z.strictObject({
     order,
     id: text,

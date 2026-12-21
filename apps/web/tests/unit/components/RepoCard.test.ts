@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A repository row: the owner and my part on its top line, the mark in a tile; a closed repo says
-// Not public, links its own page with an external mark, and shows a lock.
+// Not public, links its own page with an external mark (or nothing, with no page), and shows a lock.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
@@ -56,5 +56,16 @@ describe("RepoCard", { tags: ["sanity"] }, () => {
     expect(c.querySelector(".ltile--icon .icon-lock")).not.toBeNull();
     expect(c.querySelector(".dot")?.className).toBe("dot dot--go-lang");
     expect(c.querySelector(".ext")).not.toBeNull();
+  });
+
+  test("a closed repo with no page of its own is not a link", async () => {
+    const c = await card({ closed: true, url: undefined, lang: "C#" });
+    expect(c.querySelector("a")).toBeNull();
+    expect(c.querySelector(".ext")).toBeNull();
+    expect(c.querySelector(".row-title")?.textContent?.trim()).toBe("a-repo");
+    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe(
+      `someone · ${t("repo.closedBadge")}`,
+    );
+    expect(c.querySelector(".dot")?.className).toBe("dot dot--csharp");
   });
 });
