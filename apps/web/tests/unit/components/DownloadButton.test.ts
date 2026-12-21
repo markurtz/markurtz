@@ -48,8 +48,10 @@ describe("DownloadButton", { tags: ["sanity"] }, () => {
       "lab/projects/kitchen-table/",
     );
     const header = [
+      // REUSE-IgnoreStart
       "<!-- SPDX-License-Identifier: Apache-2.0 -->",
       "<!-- SPDX-FileCopyrightText: Copyright contributors to the markurtz project -->",
+      // REUSE-IgnoreEnd
     ];
     await expect([...header, html, ""].join("\n")).toMatchFileSnapshot(
       "../../fixtures/download-menu.snap",

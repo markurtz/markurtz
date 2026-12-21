@@ -28,3 +28,5 @@ front-matter-title = ""
 "README.md" = ["MD033"]
 # GitHub issue and PR templates start with front matter or a comment, not a heading.
 ".github/**/*.md" = ["MD041"]
+# A post's body starts with its words: its title is in the page.yaml beside it.
+"apps/web/src/content/blog/posts/*/body.md" = ["MD041"]

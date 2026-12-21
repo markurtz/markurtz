@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A page's timeline from its page document: a rail row per day and per section, labelled by the
+// A page's timeline from its page document: a rail row per day and per section, labeled by the
 // days a section spans, blocks beside their photos, widths from compose(), and a written page with
 // no rail.
 import { describe, expect, test } from "vitest";
@@ -37,7 +37,7 @@ const cells = (row: Element | null | undefined): string[] =>
   );
 
 describe("PageTimeline", { tags: ["sanity"] }, () => {
-  test("a day per row and the section as its own row, labelled by its days", async () => {
+  test("a day per row and the section as its own row, labeled by its days", async () => {
     const ptl = await timeline();
     const rows = [...ptl.querySelectorAll("section[data-moment]")] as HTMLElement[];
     expect(rows.map((r) => r.id)).toEqual(["day-1", "kayaking"]);
@@ -225,8 +225,10 @@ describe("the album sample the end-to-end tests show", { tags: ["sanity"] }, () 
       `${path}/03/`,
     );
     const html = [
+      // REUSE-IgnoreStart
       "<!-- SPDX-License-Identifier: Apache-2.0 -->",
       "<!-- SPDX-FileCopyrightText: Copyright contributors to the markurtz project -->",
+      // REUSE-IgnoreEnd
       top,
       `<div class="frame dv-panels" data-page-panels>${toolbar}<section class="dv-panel" id="timeline">${timeline}</section></div>`,
       "<!-- about -->",

@@ -49,7 +49,7 @@ export const WORLD: View = [0, 0, WORLD_W, WORLD_H];
 
 /**
  * The narrowest view a page's small place map (a place block) shows, in map units: about 150 km,
- * so towns a few kilometres apart stay apart. Shared by albums and the client portal.
+ * so towns a few kilometers apart stay apart. Shared by albums and the client portal.
  */
 export const BLOCK_SPAN = 4;
 

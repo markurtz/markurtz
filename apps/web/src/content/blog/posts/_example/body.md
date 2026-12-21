@@ -3,4 +3,4 @@ as the rest of the site, ⟦a guess⟧ and [confirm: a missing fact].
 
 ## A section
 
-Each `## ` heading starts a section of the post.
+Each `##` heading starts a section of the post.

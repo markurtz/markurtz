@@ -33,8 +33,8 @@ describe("PlaceList", { tags: ["sanity"] }, () => {
     expect(rows(root)).toEqual([["Petra", "../../studio/places/jordan/", "1 album"]]);
   });
 
-  test("labelled, each place carries its pin's label for the toolbar's filters", async () => {
-    const root = await mountSample("PlaceList.astro", { labelled: true });
+  test("labeled, each place carries its pin's label for the toolbar's filters", async () => {
+    const root = await mountSample("PlaceList.astro", { labeled: true });
     expect(
       [...root.querySelectorAll<HTMLElement>(".place")].map((li) => li.dataset["label"]),
     ).toEqual(["Naples, Italy", "Rome, Italy", "Jordan"]);

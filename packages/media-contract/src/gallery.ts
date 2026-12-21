@@ -76,7 +76,7 @@ export interface Print {
   readonly bytes: number;
 }
 
-/** A town's pin, as latitude and longitude: where its centre is, never where a photo was taken. */
+/** A town's pin, as latitude and longitude: where its center is, never where a photo was taken. */
 export type Pin = readonly [lat: number, lon: number];
 
 /** A town on a gallery's map: its pin, and its country so the map can tint it. */
