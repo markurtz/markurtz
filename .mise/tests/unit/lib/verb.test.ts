@@ -189,14 +189,17 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
       process.platform === "linux"
         ? ["-qec", `${BASH} drive.sh`, "/dev/null"]
         : ["-q", "/dev/null", BASH, "drive.sh"];
+    // Stdin is /dev/null, not Node's pipe: that pipe is a socket, and the BSD script stops at
+    // once when asked for a socket's terminal settings ("Operation not supported on socket").
     const run = spawnSync("script", args, {
       cwd: dir,
       encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
       timeout: 20_000,
       env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, TERM: "dumb" },
     });
-    expect(run.stdout).toContain("tty: set");
-    expect(run.stdout).toMatch(/server: (?:gone|Z)/u);
+    expect(run.stdout, run.stderr).toContain("tty: set");
+    expect(run.stdout, run.stderr).toMatch(/server: (?:gone|Z)/u);
   });
 
   test("fails when a project's task fails, after running the rest", () => {
