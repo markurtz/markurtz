@@ -156,6 +156,10 @@ describe("the switcher", { tags: ["smoke"] }, () => {
     fireEvent.click(within(await rowMenu("Antarctica")).getByRole("menuitem", { name: "Delete…" }));
     const del = screen.getByRole("dialog", { name: "Delete Antarctica" });
     expect(await within(del).findByText("The site's file src/content/media/x.yaml")).toBeTruthy();
+    expect(
+      within(del).getByText("The site's folder src/content/studio/albums/antarctica/"),
+    ).toBeTruthy();
+    expect(within(del).getByText("Your own files in it: body.md, page.yaml")).toBeTruthy();
     expect(within(del).getByText("2 files on the host, deleted at the next clean-up")).toBeTruthy();
     expect(within(del).getByText("trip, no longer attached (its files stay)")).toBeTruthy();
     const go = within(del).getByRole("button", { name: "Delete" }) as HTMLButtonElement;
@@ -188,6 +192,7 @@ describe("the switcher", { tags: ["smoke"] }, () => {
         deleted: {
           path: (body as { id: string }).id,
           files: [],
+          own: [],
           hosted: 0,
           links: ["l"],
           folders: [],
@@ -646,6 +651,23 @@ describe("the album", { tags: ["smoke"] }, () => {
     fireEvent.click(within(column()).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(ran(win.calls, "c6")).toBe(true));
     expect(await within(column()).findByRole("button", { name: "Edit" })).toBeTruthy();
+  });
+
+  test("a talk's details have no cover: its page holds none", async () => {
+    const talk = "professional/speaking/a-talk";
+    win.routes["GET /albums/one"] = () => [
+      200,
+      { ...TRIP_ALBUM, id: talk, kind: "talk", section: "research" },
+    ];
+    win.routes["GET /item"] = () => [
+      200,
+      { item: { path: talk, facts: { title: "A talk" }, cover: 1 } },
+    ];
+    await open(talk);
+    const details = (await within(column()).findByText("By capture time")).closest(
+      "dl",
+    ) as HTMLElement;
+    expect(within(details).queryByText("Cover")).toBeNull();
   });
 
   test("Cancel puts the form and its preview away", async () => {

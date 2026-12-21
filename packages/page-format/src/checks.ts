@@ -4,17 +4,26 @@
 /**
  * The checks a page document must pass beyond its schema, against its media and the site: each
  * picture or film it names is in its media record, each tag a rule names is one its pictures
- * carry, and each link to the site goes to a page that exists; a client gallery's page links
- * nowhere in the public site. A problem fails the build; each
+ * carry, and each link to the site goes to a page that exists; no page links to the dev site,
+ * and a client gallery's page links nowhere in the public site either. A problem fails the build; each
  * line names the section or block it is in. A section whose rule takes no picture is only
  * flagged, in the media app ({@link unmatched}).
  *
  * @module
  */
 
+import type { Gallery } from "@markurtz/media-contract/gallery";
 import { allLevels, TAG_GROUPS } from "@markurtz/media-contract/tags";
 import { unmatched, type ComposeItem } from "./compose.ts";
-import type { Block, ItemRef, PageLayout, Section } from "./schema.ts";
+import { galleryItem } from "./gallery.ts";
+import {
+  galleryPageSchema,
+  type Block,
+  type GalleryPage,
+  type ItemRef,
+  type PageLayout,
+  type Section,
+} from "./schema.ts";
 
 export { unmatched };
 
@@ -30,7 +39,7 @@ export interface Known {
    * (`studio/albums/antarctica`). Left out, links are not checked.
    */
   readonly pageExists?: (path: string) => boolean;
-  /** A client gallery's page: any link into the public site is refused. */
+  /** A client gallery's page: any link into the public or dev site is refused. */
   readonly gallery?: boolean;
 }
 
@@ -44,6 +53,12 @@ const linksIn = (words: string | undefined): string[] =>
 
 /** The site's own address, written out in full: `https://markurtz.com`, `www.` or none, any scheme. */
 const SITE_ADDRESS = /^(?:https?:)?\/\/(?:www\.)?markurtz\.com(?=[/?#]|$)/i;
+
+/** The dev site's address (`https://dev.markurtz.com`), which no page links to. */
+const DEV_ADDRESS = /^(?:https?:)?\/\/dev\.markurtz\.com(?=[/?#]|$)/i;
+
+/** Whether a link goes to the dev site. */
+export const isDevSite = (href: string): boolean => DEV_ADDRESS.test(href);
 
 /**
  * A link's page on this site, without slashes at either end; undefined for any other link. A
@@ -101,9 +116,15 @@ export const pageIssues = (
   const links = (where: string, words: string | undefined): void => {
     for (const href of linksIn(words)) {
       const path = sitePath(href);
+      if (isDevSite(href))
+        issues.push(
+          known.gallery
+            ? `${where}: a client gallery links nowhere in the public or dev site (${href})`
+            : `${where}: the link ${href} goes to the dev site`,
+        );
       if (path === undefined) continue;
       if (known.gallery)
-        issues.push(`${where}: a client gallery links nowhere in the public site (${href})`);
+        issues.push(`${where}: a client gallery links nowhere in the public or dev site (${href})`);
       else if (known.pageExists && !known.pageExists(path))
         issues.push(`${where}: the link ${href} goes to no page of the site`);
     }
@@ -147,4 +168,22 @@ const sectionIssues = (
       if (!tags[group]?.has(tag))
         out.push(`section "${s.id}": no picture or film has the ${group} tag "${tag}"`);
   return out;
+};
+
+/**
+ * A client gallery's page document, read and checked against its photos: the page when it passes
+ * both, else the problems, each naming where it is.
+ */
+export const readGalleryPage = (
+  gallery: Pick<Gallery, "page" | "photos">,
+):
+  | { readonly page: GalleryPage; readonly issues?: undefined }
+  | { readonly page?: undefined; readonly issues: string[] } => {
+  const read = galleryPageSchema.safeParse(gallery.page ?? {});
+  if (!read.success)
+    return {
+      issues: read.error.issues.map((i) => `${i.path.join(".") || "page"}: ${i.message}`),
+    };
+  const issues = pageIssues(read.data, { items: gallery.photos.map(galleryItem), gallery: true });
+  return issues.length > 0 ? { issues } : { page: read.data };
 };

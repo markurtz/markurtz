@@ -93,6 +93,7 @@ const REREAD = {
     "links",
     "awaiting",
     "local",
+    "page",
   ],
   local: ["albums", "album", "album-media", "tree"],
 } as const satisfies Record<string, readonly string[]>;

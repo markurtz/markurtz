@@ -18,7 +18,16 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { Document, isCollection, isMap, isNode, parseDocument } from "yaml";
+import {
+  Document,
+  isCollection,
+  isMap,
+  isNode,
+  isSeq,
+  parseDocument,
+  type YAMLMap,
+  type YAMLSeq,
+} from "yaml";
 import {
   type ItemKind,
   itemPath,
@@ -148,22 +157,70 @@ export const startedRecord = (path: string): MediaRecord | undefined => {
   return own ? emptyRecord(itemOf(path).kind, readFacts(own.file)["draft"] === true) : undefined;
 };
 
-/** A file's facts as a YAML document. */
 /** A file's YAML document; one that doesn't parse is refused, so it is never saved over. */
-const open = (file: string): Document => {
+export const openFacts = (file: string): Document => {
   const doc = parseDocument(readFileSync(file, "utf8"));
   const [error] = doc.errors;
   if (error) throw new Error(`${file}: ${error.message.split("\n")[0]?.replace(/:$/, "")}`);
   return doc;
 };
 
-/** Writes a file's facts back. */
-const save = (file: string, doc: Document): void =>
-  writeFileSync(file, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
+/** How facts are written: no line folded, one-line lists and maps with no inner spaces. */
+const PRINT = { lineWidth: 0, flowCollectionPadding: false } as const;
+
+/**
+ * A file's new text, with every line the change didn't touch kept as it was written: its own
+ * spacing, an aligned comment, `{ end: sea }`. The old text, written the app's way, is matched
+ * line by line with the new; a line found in both keeps its old form. Where the old text can't be
+ * matched line for line, the new text is taken as it is.
+ */
+export const keepLines = (was: string, now: string): string => {
+  const own = was.split("\n");
+  const canon = parseDocument(was).toString(PRINT).split("\n");
+  if (canon.length !== own.length) return now;
+  const next = now.split("\n");
+  // The longest run of lines in common, from the end, then a walk from the start.
+  const row = (): Uint32Array => new Uint32Array(next.length + 1);
+  const most = Array.from({ length: canon.length + 1 }, row);
+  for (let i = canon.length - 1; i >= 0; i--)
+    for (let j = next.length - 1; j >= 0; j--)
+      (most[i] as Uint32Array)[j] =
+        canon[i] === next[j]
+          ? ((most[i + 1] as Uint32Array)[j + 1] as number) + 1
+          : Math.max(
+              (most[i + 1] as Uint32Array)[j] as number,
+              (most[i] as Uint32Array)[j + 1] as number,
+            );
+  const out: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (j < next.length)
+    if (i < canon.length && canon[i] === next[j]) {
+      out.push(own[i] as string);
+      i++;
+      j++;
+    } else if (
+      i < canon.length &&
+      ((most[i + 1] as Uint32Array)[j] as number) >= ((most[i] as Uint32Array)[j + 1] as number)
+    )
+      i++;
+    else out.push(next[j++] as string);
+  return out.join("\n");
+};
+
+/**
+ * Writes a file's facts back. Given the text it was read from, the lines the change didn't touch
+ * keep their own form, and a change that changed nothing writes nothing.
+ */
+export const saveFacts = (file: string, doc: Document, was?: string): void => {
+  const text = doc.toString(PRINT);
+  const kept = was === undefined ? text : keepLines(was, text);
+  if (kept !== was) writeFileSync(file, kept);
+};
 
 /** An item's facts, as plain values. */
 export const readFacts = (file: string): Record<string, unknown> => {
-  const value: unknown = open(file).toJS();
+  const value: unknown = openFacts(file).toJS();
   return isRecord(value) ? value : {};
 };
 
@@ -171,37 +228,69 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
+ * Gives a list's new entries the comments their equals had in the old list (`- 3 # the iceberg`),
+ * each old entry's once.
+ */
+const keepItemComments = (was: YAMLSeq, now: YAMLSeq): void => {
+  const old = was.items.filter(isNode);
+  for (const item of now.items.filter(isNode)) {
+    const same = old.findIndex((o) => JSON.stringify(o.toJSON()) === JSON.stringify(item.toJSON()));
+    const from = old[same];
+    if (!from) continue;
+    old.splice(same, 1);
+    item.comment = from.comment ?? null;
+    item.commentBefore = from.commentBefore ?? null;
+  }
+};
+
+/**
+ * Sets one value inside a YAML document or map, keeping its comments: the value's own, and a
+ * list's entries'. A list or map written on one line stays on one line. Null takes the value out,
+ * and any map that leaves empty.
+ *
+ * @param doc The document, for making nodes.
+ * @param at The map the path starts in: the document itself, or a map inside it.
+ * @param path The keys down to the value.
+ */
+export const setFact = (
+  doc: Document,
+  at: Document | YAMLMap,
+  path: readonly string[],
+  value: unknown,
+): void => {
+  if (value === null) {
+    at.deleteIn(path);
+    // A map the change left empty goes too.
+    for (let up = path.length - 1; up > 0; up--) {
+      const parent = at.getIn(path.slice(0, up), true);
+      if (!isMap(parent) || parent.items.length) break;
+      at.deleteIn(path.slice(0, up));
+    }
+    return;
+  }
+  const node = quoteAmbiguous(doc.createNode(value));
+  const was = at.getIn(path, true);
+  if (isNode(was) && isNode(node)) {
+    node.comment = was.comment ?? null;
+    node.commentBefore = was.commentBefore ?? null;
+  }
+  if (isCollection(was) && isCollection(node)) node.flow = was.flow === true;
+  if (isSeq(was) && isSeq(node)) keepItemComments(was, node);
+  at.setIn(path, node);
+};
+
+/**
  * Changes some of an item's facts in place, keeping its comments and its other facts.
  *
  * @param file The item's file.
- * @param changes Each fact's new value; null takes it out.
+ * @param changes Each fact's new value, by its dotted path (`top.covers`); null takes it out.
  */
 export const editFacts = (file: string, changes: Readonly<Record<string, unknown>>): void => {
-  const doc = open(file);
+  const was = readFileSync(file, "utf8");
+  const doc = openFacts(file);
   if (!isMap(doc.contents)) throw new Error(`${file}: its facts are not a map`);
-  for (const [key, value] of Object.entries(changes)) {
-    const path = key.split(".");
-    if (value === null) {
-      doc.deleteIn(path);
-      // A map the change left empty goes too.
-      for (let at = path.length - 1; at > 0; at--) {
-        const parent = doc.getIn(path.slice(0, at), true);
-        if (!isMap(parent) || parent.items.length) break;
-        doc.deleteIn(path.slice(0, at));
-      }
-      continue;
-    }
-    const node = quoteAmbiguous(doc.createNode(value));
-    // Its comments stay, and a list or map written on one line stays on one line.
-    const was = doc.getIn(path, true);
-    if (isNode(was) && isNode(node)) {
-      node.comment = was.comment ?? null;
-      node.commentBefore = was.commentBefore ?? null;
-    }
-    if (isCollection(was) && isCollection(node)) node.flow = was.flow === true;
-    doc.setIn(path, node);
-  }
-  save(file, doc);
+  for (const [key, value] of Object.entries(changes)) setFact(doc, doc, key.split("."), value);
+  saveFacts(file, doc, was);
 };
 
 /**
@@ -261,5 +350,5 @@ export const lastOrder = (): number =>
  */
 export const writeItemFile = (file: string, facts: Readonly<Record<string, unknown>>): void => {
   mkdirSync(dirname(file), { recursive: true });
-  save(file, quoteAmbiguous(new Document(facts)));
+  saveFacts(file, quoteAmbiguous(new Document(facts)));
 };

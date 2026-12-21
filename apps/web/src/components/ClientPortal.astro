@@ -5,14 +5,17 @@
 // The client portal: one gallery page, the list of galleries saved on this browser, the page a
 // share link opens and "Links you've made". Everything comes from the client Worker once the
 // link is checked, so the page is a shell that src/scripts/clients/ fills in. It needs
-// JavaScript and says so. The toolbar is the Studio list's: search and one Filter menu on the
-// right, the count and "Jump to" line under it, and the photos on their timeline rail.
+// JavaScript and says so. The toolbar is the one albums have (PageToolbar): search, one Filter
+// menu and Sort; the count and "Jump to" line stick over the timeline rail under it.
 // Only one view shows at a time. The gallery's title is the page's one h1; the other views,
 // which have no gallery open, head themselves with an h2 styled the same.
 // `share` is the page a share link opens: the same gallery with every way to share taken away.
 import Icon from "@markurtz/icons/Icon.astro";
+import DetailTabs from "./DetailTabs.astro";
 import Dock from "./Dock.astro";
 import MessageView from "./MessageView.astro";
+import PageToolbar, { type ToolbarWords } from "./PageToolbar.astro";
+import { useTranslations } from "../i18n/utils";
 import { pageCopy } from "../lib/content";
 import { FACETS } from "../scripts/clients/filter";
 
@@ -22,18 +25,44 @@ interface Props {
 
 const { share = false } = Astro.props;
 const { ctx } = Astro.locals;
+const t = useTranslations();
 const copy = pageCopy("clients");
 const s = copy.strings ?? {};
 const str = (key: string): string => s[key] ?? key;
 /** The footer note, either side of its link to the terms. */
 const [noteBefore = "", noteAfter = ""] = str(share ? "noteShare" : "noteClient").split("{terms}");
-/** Each facet of the Filter menu, with its label's key (facetWho, ...). */
-const FACET_LABELS = FACETS.map(
-  (f) => [f, `facet${f.charAt(0).toUpperCase()}${f.slice(1)}`] as const,
-);
+/** Each facet of the Filter menu, its tags left for the script to fill. */
+const FACETS_SHELL = FACETS.map((f) => ({
+  id: f,
+  label: str(`facet${f.charAt(0).toUpperCase()}${f.slice(1)}`),
+}));
+/** The toolbar's words, the portal's own. */
+const WORDS: ToolbarWords = {
+  search: str("search"),
+  filter: str("filter"),
+  filterLabel: str("filterLabel"),
+  clearAll: str("clearAll"),
+  remove: str("remove"),
+  sort: t("sort.label"),
+  sortLabel: str("sortLabel"),
+  sortOldest: str("sortOldest"),
+  sortNewest: str("sortNewest"),
+  sortAz: str("sortAz"),
+  jump: str("jump"),
+  jumpLabel: str("jumpLabel"),
+  noMatch: str("noMatch"),
+  clearFilters: str("clearFilters"),
+};
 ---
 
-<div class="cg" data-portal={share ? "share" : "client"} data-studio={ctx.href("studio/")}>
+<div
+  class="cg"
+  data-portal={share ? "share" : "client"}
+  data-studio={ctx.href("studio/")}
+  data-countries={ctx.href("studio/clients/countries.json")}
+  data-place={t("page.place")}
+  data-places={t("page.places")}
+>
   <script
     type="application/json"
     id="cg-strings"
@@ -121,50 +150,29 @@ const FACET_LABELS = FACETS.map(
       </div>
     </header>
 
+    <div class="frame cg-intro" data-intro hidden>
+      <div class="prose" data-intro-words></div>
+    </div>
+
+    <div class="cg-tabs" data-cg-tabs hidden>
+      <DetailTabs
+        tabs={[
+          { id: "timeline", label: t("map.timeline"), icon: "timeline" },
+          { id: "map", label: t("map.map"), icon: "pin" },
+        ]}
+        label={str("tabsLabel")}
+      />
+    </div>
+
     <div class="frame cg-top">
       <div class="list">
-        <div class="toolbar cg-toolbar">
-          <form class="search-box tb-search" role="search" data-cg-search>
-            <label class="vh" for="cg-q">
-              {str("search")}
-            </label>
-            <Icon name="search" />
-            <input
-              id="cg-q"
-              type="search"
-              placeholder={str("search")}
-              autocomplete="off"
-              list="cg-tags"
-            />
-            <datalist id="cg-tags" data-tags></datalist>
-          </form>
-          <details class="cg-filter" data-filter>
-            <summary>
-              <Icon name="filter" />
-              <span>{str("filter")}</span>
-              <span class="cg-badge" data-badge hidden></span>
-            </summary>
-            <div class="cg-pop" role="group" aria-label={str("filterLabel")}>
-              {FACET_LABELS.map(([facet, label]) => (
-                <div data-facet={facet} hidden>
-                  <h3>{str(label)}</h3>
-                  <div class="cg-chips" data-chips></div>
-                </div>
-              ))}
-              <p class="cg-pop-foot">
-                <span data-pop-count></span>
-                <button class="link-btn" type="button" data-clear>
-                  {str("clearAll")}
-                </button>
-              </p>
-            </div>
-          </details>
-        </div>
-        <p class="cg-active" data-active hidden></p>
+        <PageToolbar id="cg-q" facets={FACETS_SHELL} words={WORDS} line={false} />
+        <datalist id="cg-tags" data-tags></datalist>
+        <section class="dv-panel" id="timeline" aria-label={t("map.timeline")}>
         <div class="cg-stick" data-stick>
           <div class="tl-row">
-            <p class="count" data-count role="status"></p>
-            <nav class="jump tl-links" aria-label={str("jumpLabel")} data-jumps hidden>
+            <p class="count" data-tb-count role="status"></p>
+            <nav class="jump tl-links" aria-label={str("jumpLabel")} data-tb-jumps hidden>
               <span class="tl-links-l">{str("jump")}</span>
             </nav>
           </div>
@@ -173,12 +181,10 @@ const FACET_LABELS = FACETS.map(
           </div>
         </div>
         <div class="ptl" data-gallery data-timeline data-ptl></div>
-        <p class="cg-empty" data-empty hidden>
-          {str("noMatch")}
-          <button class="link-btn" type="button" data-clear>
-            {str("clearFilters")}
-          </button>
-        </p>
+        </section>
+        <section class="dv-panel cg-map" id="map" aria-label={t("map.map")} data-map-panel hidden>
+          <ul class="cg-towns" role="list" id="cg-towns" data-towns></ul>
+        </section>
       </div>
     </div>
     <p class="frame note-line">
@@ -295,6 +301,17 @@ const FACET_LABELS = FACETS.map(
       <span class="cg-num" aria-hidden="true"></span>
       <span class="cg-time" aria-hidden="true"></span>
     </li>
+  </template>
+  <template data-tpl="map">
+    <figure class="smap" data-map>
+      <a class="skip-map" href="#cg-towns">
+        {t("map.skip")}
+      </a>
+      <svg role="group" preserveAspectRatio="xMidYMid meet"></svg>
+      <button class="btn btn--sm smap-out" type="button" data-map-out hidden>
+        {t("map.out")}
+      </button>
+    </figure>
   </template>
   <template data-tpl="link">
     <li class="way">

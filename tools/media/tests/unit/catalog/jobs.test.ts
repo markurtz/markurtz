@@ -299,6 +299,18 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     writeFileSync(pageAt, shown.replace("covers: [3]", "covers: [2, 3]"));
     setItem(ANT, { cover: 1 });
     expect(content(site, "studio/albums/antarctica/page.yaml")).toContain("covers: [1, 3]");
+    // A list written down the page keeps each cover's own comment.
+    writeFileSync(
+      pageAt,
+      content(site, "studio/albums/antarctica/page.yaml").replace(
+        "covers: [1, 3] # the slideshow",
+        "covers:\n    - 1 # the ship\n    - 3 # the iceberg",
+      ),
+    );
+    setItem(ANT, { cover: 2 });
+    expect(content(site, "studio/albums/antarctica/page.yaml")).toContain(
+      "covers:\n    - 2\n    - 3 # the iceberg\n",
+    );
     expect(parse(content(site, "labels.yaml"))).toMatchObject({
       media: { what: ["seal"], who: ["Ana"], scene: ["Wildlife"] },
     });

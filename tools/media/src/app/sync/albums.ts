@@ -183,6 +183,8 @@ export interface Deleted {
   readonly path: AlbumId;
   /** The site's files deleted (a public item's), from the site's folder. */
   readonly files: readonly string[];
+  /** The files written by hand in its page folder, which go with it, by their names in it. */
+  readonly own: readonly string[];
   /** How many of its files the host keeps until a clean-up (public), or deletes (a gallery). */
   readonly hosted: number;
   /** The client links revoked (a gallery's). */
@@ -214,6 +216,7 @@ export const deleteAlbum = async (
   return {
     path: id,
     files: gone?.files ?? [],
+    own: gone?.own ?? [],
     hosted: gone?.hosted ?? 0,
     links: gone?.links ?? [],
     folders,

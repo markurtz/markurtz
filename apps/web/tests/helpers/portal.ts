@@ -81,6 +81,7 @@ export const fakeWorker = ({
   refuse = false,
   zip = true,
   lag = false,
+  countries,
 }: {
   download?: boolean;
   kind?: "client" | "share";
@@ -90,6 +91,8 @@ export const fakeWorker = ({
   zip?: boolean;
   /** Whether its list of shares lags behind, as KV's listings do, until catchUp(). */
   lag?: boolean;
+  /** The country outlines the site answers the map with; left out, it answers 404. */
+  countries?: unknown;
 } = {}) => {
   const session: Session = {
     link: { id: LINK, kind, download, whole: true },
@@ -105,6 +108,8 @@ export const fakeWorker = ({
       const method = init.method ?? "GET";
       seen.push(`${method} ${url}`);
       if (refuse) return Response.json({ error: "This link no longer works." }, { status: 403 });
+      if (url.endsWith("/countries.json") && countries !== undefined)
+        return Response.json(countries);
       if (url === "/clients/api/session") return Response.json(session);
       if (url === `${BASE}zip` && zip) return new Response(null);
       if (url === `${BASE}shares` && method === "POST") {

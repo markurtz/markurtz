@@ -10,7 +10,8 @@ One page format for albums, client galleries, projects, recipes and posts: what 
 ```ts
 import { pageSchema } from "@markurtz/page-format/schema";
 import { compose } from "@markurtz/page-format/compose";
-import { pageIssues } from "@markurtz/page-format/checks";
+import { pageIssues, readGalleryPage } from "@markurtz/page-format/checks";
+import { galleryItem, pageForPhotos } from "@markurtz/page-format/gallery";
 ```
 
 ## The page document
@@ -33,6 +34,10 @@ In a written page, blocks with no `at` lead the page, so they come before any bl
 
 `compose(layout, items, view)` takes the document's layout, every picture and film of the page, and the view (the tab, the sort, the filters and the search), and returns the rows: one per day (or per part of a client gallery's day), one per section placed by what it holds, each with its cells (pictures, films and blocks, and their widths), plus the pictures the view leaves and the count. It only arranges: the words each row shows are the caller's. Give it the pictures and films a page shows, drafts left out: a block tied to a draft passes the checks (the record has it) and shows once the draft goes live.
 
+## Client galleries
+
+A client gallery keeps its page as the `page` key of its `gallery.json`, its photos named by id. `readGalleryPage(gallery)` reads it with its schema and checks it against the gallery's photos; a gallery's page links nowhere in the public or dev site. The client Worker leaves out a page that fails, so the portal shows the gallery by its parts of the day. `galleryItem(photo)` is a gallery photo as compose() reads it, and `pageForPhotos(page, photos)` is the page as a share link sees it: nothing tied to a photo the share leaves out. `compose()` takes `only`, the ids a filter of the caller's own leaves, for the portal's deliveries.
+
 ## Development
 
 Plain functions that run in a browser, a Worker and Node alike, with zod for the schemas. Its tests run in `mise run test --block packages`.
@@ -44,5 +49,6 @@ Plain functions that run in a browser, a Worker and Node alike, with zod for the
 | `src/schema.ts`  | The page document's schemas: the shared keys, the layout, a client gallery's page             |
 | `src/compose.ts` | `compose()`: rows, sections, blocks, widths, sorts, filters and search                        |
 | `src/checks.ts`  | The checks beyond the schema: items the media record has, tags the pictures carry, site links |
+| `src/gallery.ts` | A client gallery's photos for compose(), and its page as a share sees it                      |
 | `src/dates.ts`   | A page's dates: a year, a month or a day                                                      |
 | `tests/`         | Each file's tests                                                                             |

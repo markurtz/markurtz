@@ -9,7 +9,8 @@
  */
 
 import { $, $$ } from "../dom";
-import type { Filters } from "./filter";
+import type { Sort } from "@markurtz/page-format/compose";
+import { noFilters, type Filters } from "./filter";
 import type { Session } from "./session";
 
 /** How long a toast stays, in ms. */
@@ -21,12 +22,18 @@ export const LONG_TOAST_MS = 60_000;
 export const focusLost = (): boolean =>
   document.activeElement === document.body || Boolean(document.activeElement?.closest("[hidden]"));
 
+/** What the toolbar has on: the search (lower case), the tags by facet, and the order. */
+export interface View {
+  readonly words: string;
+  readonly filters: Filters;
+  readonly sort: Sort;
+}
+
 /** What is open and what is switched on. */
 export interface State {
   session: Session | undefined;
-  filters: Filters;
-  /** The search, lowercase. */
-  words: string;
+  /** The toolbar's, once it is wired. */
+  view: View;
   readonly selected: Set<string>;
 }
 
@@ -53,16 +60,18 @@ export interface Portal {
 
 /**
  * The portal on this page, or nothing when the page isn't it.
- *
- * @param filters The filters to start with.
  */
-export const findPortal = (filters: Filters): Portal | undefined => {
+export const findPortal = (): Portal | undefined => {
   const root = $("[data-portal]");
   if (!root) return undefined;
   const words = JSON.parse($("#cg-strings")?.textContent ?? "{}") as Readonly<
     Record<string, string>
   >;
-  const state: State = { session: undefined, filters, words: "", selected: new Set() };
+  const state: State = {
+    session: undefined,
+    view: { words: "", filters: noFilters(), sort: "oldest" },
+    selected: new Set(),
+  };
   const el = <T extends HTMLElement = HTMLElement>(selector: string): T =>
     $<T>(selector, root) as T;
   const box = el("[data-toast]");

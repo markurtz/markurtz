@@ -427,3 +427,150 @@
     grid-template-areas: "ic main val status act";
   }
 }
+
+/* The gallery's top in its layout: the cover behind the title (behind, film), beside it (side), or
+   none (plain). Several covers cross-fade, one showing at a time. */
+.cg .media-hero > .cg-hero {
+  opacity: 0;
+  transition: opacity var(--duration-zoom);
+}
+.cg .media-hero > .cg-hero.is-on {
+  opacity: 1;
+}
+.cg .media-hero[data-layout="plain"] {
+  min-height: 0;
+}
+.cg .media-hero[data-layout="plain"]::after {
+  content: none;
+}
+@media (min-width: 900px) {
+  .cg .media-hero[data-layout="side"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    min-height: min(60vh, 560px);
+  }
+  .cg .media-hero[data-layout="side"]::after {
+    content: none;
+  }
+  .cg .media-hero[data-layout="side"] > .cg-hero {
+    position: absolute;
+    inset: 0 0 0 50%;
+    width: 50%;
+    z-index: 0;
+  }
+  .cg .media-hero[data-layout="side"] > .media-hero-text {
+    grid-column: 1;
+    width: 100%;
+  }
+}
+.cg-hero-play {
+  order: -1;
+}
+
+/* The welcome note under the top. */
+.cg-intro {
+  padding-block: clamp(28px, 4vw, 44px) 0;
+}
+.cg-intro .prose {
+  max-width: 62ch;
+  font-size: 1.08rem;
+}
+.cg-tabs {
+  margin-top: clamp(24px, 3vw, 36px);
+}
+/* Rows with no heading (sorted A to Z, or a written page's lead), and a section's words. */
+.cg-plain {
+  margin-top: 28px;
+}
+.cg-words {
+  max-width: 62ch;
+  margin-bottom: 16px;
+}
+.cg-words > * + * {
+  margin-top: 0.75em;
+}
+
+/* Text, notes and places sit in the photo grid at their widths; the script gives each as many of
+   the grid's rows as its words need. On a phone each takes the whole row. */
+.cg .pgrid .cg-blk {
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: none;
+}
+.cg-blk-in {
+  display: grid;
+  align-content: start;
+  gap: 0.6em;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 16px 18px;
+}
+.cg-blk--note .cg-blk-in {
+  border-left: 3px solid var(--color-mark);
+  background: color-mix(in srgb, var(--color-mark) 8%, var(--color-surface));
+}
+.cg-blk--text .cg-blk-in {
+  font-size: 1.05rem;
+}
+.cg-blk--place .cg-blk-in {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+}
+.cg-blk[data-look="line"] .cg-blk-in,
+.cg-blk[data-look="route-line"] .cg-blk-in {
+  border: 0;
+  background: none;
+  padding-inline: 0;
+}
+.cg-place {
+  color: var(--color-ink-muted);
+  font: 500 0.92rem/1.4 var(--font-mono);
+}
+/* A text card's heading and its towns, one to a line. */
+.cg-place-h {
+  margin: 0;
+  font: 500 0.92rem/1.4 var(--font-mono);
+}
+.cg-blk-in > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A card's towns are plain lines, not photo tiles. */
+.cg .gallery .cg-blk-in li {
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+}
+.cg-blk-map {
+  --map-teal: light-dark(var(--palette-art-mark-light), var(--palette-art-glow));
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+}
+.cg-route {
+  fill: none;
+  stroke: var(--color-mark);
+  stroke-width: 2;
+}
+.cg-dot {
+  fill: var(--color-mark);
+}
+@container (max-width: 560px) {
+  .pgrid .cg-blk {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The Map tab: the map, then its towns, each showing its photos on the timeline. */
+.cg-map {
+  padding-top: 20px;
+}
+.cg-towns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0 0;
+  padding: 0;
+}

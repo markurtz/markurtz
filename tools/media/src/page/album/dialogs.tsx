@@ -339,11 +339,13 @@ export const SwitchDialog = (props: { readonly album: AlbumRow; readonly onClose
 /** What deleting an album takes, in words. */
 const goneWords = (d: {
   files: readonly string[];
+  own: readonly string[];
   hosted: number;
   links: readonly string[];
   folders: readonly string[];
 }): string[] => [
-  ...d.files.map((f) => `The site's file ${f}`),
+  ...d.files.map((f) => (f.endsWith("/") ? `The site's folder ${f}` : `The site's file ${f}`)),
+  ...(d.own.length ? [`Your own files in it: ${d.own.join(", ")}`] : []),
   ...(d.links.length ? [`Its ${d.links.length} links, revoked`] : []),
   ...(d.hosted
     ? [

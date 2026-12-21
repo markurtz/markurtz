@@ -42,7 +42,10 @@ import {
   type Gallery,
   type Photo,
   type Print,
+  type Town,
 } from "@markurtz/media-contract/gallery";
+import { readGalleryPage } from "@markurtz/page-format/checks";
+import type { PageLayout } from "@markurtz/page-format/schema";
 import { levelsOf, publicPaths, tagTop } from "@markurtz/media-contract/tags";
 import { GALLERY_ID } from "@markurtz/media-contract/token";
 import { TAG_GROUPS, type Outcome } from "@markurtz/media-contract/records";
@@ -124,7 +127,22 @@ export const gallerySchema = z.strictObject({
   date: z.iso.date().optional(),
   /** The photo on the gallery's card, by file name; the first photo when left out. */
   cover: z.string().optional(),
+  // Its page, as a public page's page.yaml lays one out, its photos named by id: checked whole,
+  // against the gallery's photos, before anything goes up.
+  top: z.unknown().optional(),
+  intro: z.unknown().optional(),
+  flow: z.unknown().optional(),
+  sections: z.unknown().optional(),
+  blocks: z.unknown().optional(),
 });
+/** The keys of gallery.yaml that lay out the gallery's page. */
+export const PAGE_KEYS = ["top", "intro", "flow", "sections", "blocks"] as const;
+
+/** A page's layout as gallery.yaml's keys: those it has, each in place of the file's own. */
+export const pageKeysOf = (
+  page: PageLayout,
+): Partial<Record<(typeof PAGE_KEYS)[number], unknown>> =>
+  Object.fromEntries(PAGE_KEYS.map((k) => [k, page[k]]));
 export type GalleryYaml = z.infer<typeof gallerySchema>;
 /** A gallery's details, its title and date filled in where gallery.yaml leaves them out. */
 export type GalleryDetails = Omit<GalleryYaml, "title" | "date"> & { title: string; date: string };
@@ -156,6 +174,8 @@ export interface Shot {
   readonly print?: Print | undefined;
   /** Its tags, from its keywords; a missing photo keeps the gallery's. */
   readonly tags?: ShotTags | undefined;
+  /** Its town's country code, from its file, to find the town's pin. */
+  readonly code?: string | undefined;
   /** Whether its files went up with only the facts the site shows. */
   readonly clean?: true | undefined;
   /** The gallery's photo it was. */
@@ -276,6 +296,7 @@ export const galleryOf = (
   previous: Gallery | undefined,
   today: string,
   retired: ReadonlySet<string> = new Set(),
+  places: Readonly<Record<string, Town>> = {},
 ): Gallery => {
   const ordered = shots.toSorted(
     (a, b) =>
@@ -318,14 +339,70 @@ export const galleryOf = (
   const coverFile = yaml.cover ?? (ordered[0] as Shot).file;
   const cover = photos.find((p) => p.file === coverFile);
   if (!cover) throw new Error(`${GALLERY_YAML}: the cover ${yaml.cover} isn't in the folder`);
-  return Object.assign({ id, title: yaml.title }, yaml.place ? { place: yaml.place } : {}, {
-    date: yaml.date,
-    cover: cover.id,
-    parts,
-    deliveries: deliveries.filter((d) => photos.some((p) => p.delivery === d.id)),
-    photos,
-  });
+  const page = Object.fromEntries(
+    PAGE_KEYS.flatMap((k) => (yaml[k] === undefined ? [] : [[k, yaml[k]]])),
+  );
+  // A page that says nothing past its defaults is no page: the gallery shows its parts of the day.
+  const said =
+    page["top"] !== undefined ||
+    page["intro"] !== undefined ||
+    (page["flow"] !== undefined && page["flow"] !== "time") ||
+    [page["sections"], page["blocks"]].some(
+      (l) => l !== undefined && (!Array.isArray(l) || l.length > 0),
+    );
+  const towns = new Set(photos.flatMap((p) => (p.where ? [p.where] : [])));
+  const pins = Object.fromEntries(Object.entries(places).filter(([town]) => towns.has(town)));
+  return Object.assign(
+    { id, title: yaml.title },
+    yaml.place ? { place: yaml.place } : {},
+    {
+      date: yaml.date,
+      cover: cover.id,
+      parts,
+      deliveries: deliveries.filter((d) => photos.some((p) => p.delivery === d.id)),
+      photos,
+    },
+    said ? { page } : {},
+    Object.keys(pins).length ? { places: pins } : {},
+  );
 };
+
+/**
+ * The pins of the towns a gallery's photos were taken in, for its map: each town's center, never
+ * a photo's own spot, and its country. A town is looked up in the country its photos give, so
+ * two towns of one name don't swap; a town only kept photos name keeps the pin it had. A town the
+ * gazetteer doesn't know gets no pin.
+ *
+ * @param had The gallery's towns as last sent.
+ */
+export const pinsOf = async (
+  places: Gazetteer,
+  shots: readonly Shot[],
+  had: Readonly<Record<string, Town>> = {},
+): Promise<Record<string, Town>> => {
+  const code = new Map<string, string | undefined>();
+  for (const s of shots) {
+    const town = s.tags?.where;
+    if (town && (!code.has(town) || s.code)) code.set(town, code.get(town) ?? s.code);
+  }
+  const found = await Promise.all(
+    [...code].map(async ([town, cc]): Promise<[string, Town] | undefined> => {
+      if (!cc && had[town]) return [town, had[town]];
+      const at = await places.named(cc ? `${town},${cc}` : town);
+      return at?.at
+        ? [
+            town,
+            { pin: [at.at.lat, at.at.lon] as const, ...(at.country && { country: at.country }) },
+          ]
+        : undefined;
+    }),
+  );
+  return Object.fromEntries(found.filter((f) => f !== undefined));
+};
+
+/** A gallery's page document, checked against its photos: why it can't go, when it can't. */
+export const pageProblems = (gallery: Gallery): string[] =>
+  gallery.page === undefined ? [] : (readGalleryPage(gallery).issues ?? []);
 
 /**
  * A gallery after its photos' times or Scenes changed in the cloud: its photos back in capture
@@ -803,6 +880,8 @@ export interface GalleryPlan {
   readonly uploads: readonly Upload[];
   readonly shots: readonly Shot[];
   readonly yaml: GalleryDetails | undefined;
+  /** The pins of its photos' towns. */
+  readonly places: Readonly<Record<string, Town>>;
   readonly previous: Gallery | undefined;
   readonly runs: readonly GalleryRun[];
   readonly hosted: readonly string[];
@@ -832,7 +911,12 @@ export const planGallery = async (
   tool: ExifTool,
   files: readonly string[],
   path: string,
-  input: { readonly select?: string | undefined; readonly force?: boolean | undefined },
+  input: {
+    readonly select?: string | undefined;
+    readonly force?: boolean | undefined;
+    /** The page as edits waiting for this Sync leave it, in place of gallery.yaml's own. */
+    readonly page?: PageLayout | undefined;
+  },
   job: Job = {},
 ): Promise<GalleryPlan> => {
   const id = path.slice(path.lastIndexOf("/") + 1);
@@ -855,8 +939,9 @@ export const planGallery = async (
     throw new InputError((error as Error).message);
   }
   const ruled = Object.keys(rule).length > 0;
+  const gazetteer = new Gazetteer(tool);
   const read = await readFolder(
-    { tool, places: new Gazetteer(tool) },
+    { tool, places: gazetteer },
     files.filter((f) => basename(f) !== GALLERY_YAML),
   );
   const left: string[] = [...read.kept];
@@ -900,6 +985,7 @@ export const planGallery = async (
             scene: publicPaths(s.upload.facts.scene),
             where: s.upload.facts.town,
           },
+          code: s.upload.facts.countryCode,
           before: s.before,
         }
       : {
@@ -919,12 +1005,22 @@ export const planGallery = async (
   const today = new Date().toISOString().slice(0, 10);
   let yaml: GalleryDetails | undefined;
   let details = false;
+  let places: Record<string, Town> = {};
   if (shots.length) {
     const own = readYaml(folder) ?? {};
     const fallback = defaultYaml(folder, shots);
-    yaml = { ...own, title: own.title ?? fallback.title, date: own.date ?? fallback.date };
+    yaml = {
+      ...own,
+      title: own.title ?? fallback.title,
+      date: own.date ?? fallback.date,
+      ...(input.page && pageKeysOf(input.page)),
+    };
+    places = await pinsOf(gazetteer, shots, previous?.places);
     // Checked before anything goes up: a bad gallery.yaml stops the run here.
-    const checked = galleryOf(id, yaml, shots, previous, today, retiredOf(runs));
+    const checked = galleryOf(id, yaml, shots, previous, today, retiredOf(runs), places);
+    const problems = pageProblems(checked);
+    if (problems.length)
+      throw new InputError(`${join(folder, GALLERY_YAML)}: ${problems.join("; ")}`);
     // A gallery.yaml edit (a title, a cover) or a retagged photo changes gallery.json with no photo sent.
     details = previous !== undefined && !isDeepStrictEqual(checked, previous);
   }
@@ -959,6 +1055,7 @@ export const planGallery = async (
     uploads,
     shots,
     yaml,
+    places,
     previous,
     runs,
     hosted: [...hosted],
@@ -992,7 +1089,7 @@ export const sendGallery = async (
 
   // New photos get their ids from the gallery, then their files go up before gallery.json does,
   // so the Worker never lists a photo whose files aren't there yet.
-  const planned = galleryOf(id, yaml, shots, previous, today, retired);
+  const planned = galleryOf(id, yaml, shots, previous, today, retired, plan.places);
   const sized = new Map<string, Sent>();
   const step = stepper(job, up.length);
   await pool(up, POOL, async (s) => {
@@ -1024,6 +1121,7 @@ export const sendGallery = async (
     previous,
     today,
     retired,
+    plan.places,
   );
   // An old zip goes first: until the new one is up, "Download all" goes photo by photo. A repair
   // that also renames changes the zip's file names, so it goes too.

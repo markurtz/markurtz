@@ -300,6 +300,13 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     writeFileSync(join(c, "blog/posts/2026-12-my-post/body.md"), "Words.\n");
     editFacts(post, { title: "Yours", summary: null });
     expect(readFileSync(post, "utf8")).toBe("# a comment\ntitle: Yours\n");
+    // A file that can't be matched line for line with its own form is written the app's way.
+    writeFileSync(post, "place: {town: Ushuaia,\n  country: Argentina}\ntitle: Mine\n");
+    editFacts(post, { title: "Yours" });
+    expect(readFileSync(post, "utf8")).toBe(
+      "place: {town: Ushuaia, country: Argentina}\ntitle: Yours\n",
+    );
+    writeFileSync(post, "# a comment\ntitle: Yours\n");
     const moved = renameItemFile(
       { kind: "post", slug: "my-post", path: "blog/posts/my-post" },
       "our-post",

@@ -68,6 +68,26 @@ describe("viewOf", { tags: ["sanity"] }, () => {
     expect(viewOf(GALLERY, ["p2", "p1"]).cover).toBe("p1");
     expect(viewOf(GALLERY, ["gone"])).toMatchObject({ cover: "p1", photos: [], parts: [] });
   });
+
+  test("a set keeps the pins of its own towns only", () => {
+    const pinned: Gallery = {
+      ...GALLERY,
+      photos: [
+        { ...photo("p1", "ready", "1"), where: "Lakeside" },
+        { ...photo("p2", "ready", "1"), where: "Hilltop" },
+        photo("p3", "party", "2"),
+      ],
+      places: {
+        Lakeside: { pin: [42.1, -71.2], country: "United States" },
+        Hilltop: { pin: [42.3, -71.4] },
+      },
+    };
+    expect(viewOf(pinned, ["p1", "p3"]).places).toEqual({
+      Lakeside: { pin: [42.1, -71.2], country: "United States" },
+    });
+    expect(viewOf(pinned, ["p3"]).places).toEqual({});
+    expect(viewOf(GALLERY, ["p1"])).not.toHaveProperty("places");
+  });
 });
 
 describe("films", { tags: ["sanity"] }, () => {

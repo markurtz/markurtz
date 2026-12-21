@@ -4,13 +4,13 @@
 /**
  * The album's data as every part of the window reads it: the albums, the open album, its media,
  * and from those the pictures the filter and sort leave and the pictures picked. One query each,
- * shared through the query cache, so the five views and both side columns read the same answer.
+ * shared through the query cache, so the views and both side columns read the same answer.
  *
  * @module
  */
 
 import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { createContext, useContext, useMemo } from "react";
 import { type AlbumId, answer, api, type Picture, type PictureRef, type Stack } from "../api.ts";
 import { duplicatesOf, type FilterContext, touchedOf } from "../filters/attention.ts";
 import { passes } from "../filters/facets.ts";
@@ -171,16 +171,24 @@ export const useFilterContext = (): FilterContext => {
   );
 };
 
-/** The open album's pictures as the filter and sort leave them. */
+/**
+ * The pictures a view inside it shows, in place of the filter's: the Page view's map shows what
+ * the page's own filters leave.
+ */
+export const ShownContext = createContext<readonly Picture[] | undefined>(undefined);
+
+/** The open album's pictures as the filter and sort leave them, or as a {@link ShownContext} says. */
 export const useShown = (): readonly Picture[] => {
   const media = useMedia();
   const context = useFilterContext();
   const [filter] = useStore((s) => s.filter);
   const [sort] = useStore((s) => s.sort);
-  return useMemo(
+  const given = useContext(ShownContext);
+  const own = useMemo(
     () => shownOf(media.data?.pictures ?? [], context, filter, sort),
     [media.data, context, filter, sort],
   );
+  return given ?? own;
 };
 
 /** The pictures picked, in the album's order, whether or not the filter shows them now. */

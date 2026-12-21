@@ -63,6 +63,7 @@ import { pool } from "../shared/pool.ts";
 import { existing, withExifTool, withScratch } from "../shared/run.ts";
 import { clientFromEnv, readJson } from "../shared/client.ts";
 import { storageFromEnv, type Storage } from "../storage.ts";
+import type { PageLayout } from "@markurtz/page-format/schema";
 import { type GalleryPlan, planGallery, sendGallery, type GalleryResult } from "./gallery.ts";
 import { MADE_FILE } from "./make/file.ts";
 import {
@@ -310,6 +311,8 @@ export interface SyncInput {
    * when gaps aren't allowed) and send the rest, instead of sending nothing. The app's Sync does.
    */
   readonly holdBlocked?: boolean;
+  /** A client gallery's page as edits waiting for this Sync leave it, over its gallery.yaml's. */
+  readonly galleryPage?: PageLayout;
 }
 
 /** A file held back from a run, and why: as the Sync preview lists it, unticked. */
@@ -716,7 +719,12 @@ export const planSync = async (
               tool,
               t.files,
               t.to as string,
-              { ...input, select: input.select ?? t.folderRule, force: input.force },
+              {
+                ...input,
+                select: input.select ?? t.folderRule,
+                force: input.force,
+                page: input.galleryPage,
+              },
               job,
             )
           : await planItem(tool, places, storage, t, input),
@@ -752,6 +760,30 @@ const updateGear = (plan: ItemPlan, job: Job): ItemResult => {
     ]),
   );
   return { ...result, written: true };
+};
+
+/**
+ * An item's record as sending its plan leaves it: each file that goes in its place, with no web
+ * copies yet. Pages are checked against it before anything goes. A plan that sends nothing
+ * leaves the record as it is.
+ */
+export const recordAfter = (plan: ItemPlan): MediaRecord => {
+  if (plan.blocked) return plan.record;
+  let record = plan.record;
+  for (const s of plan.diff.steps)
+    if (changes(s.outcome))
+      record = withFile(
+        record,
+        entryFor(
+          s.candidate as Upload,
+          s.n,
+          s.before ? madeOf(s.before) : { version: "" },
+          s.before,
+          plan.tagsMode,
+          plan.record.kind,
+        ),
+      );
+  return record;
 };
 
 /** Sends one item's plan. */

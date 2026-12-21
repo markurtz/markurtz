@@ -27,6 +27,7 @@ import {
   idOf,
   partsOf,
   photoId,
+  pinsOf,
   planGallery,
   readYaml,
   type GalleryPlan,
@@ -51,6 +52,7 @@ import {
   photo,
   profiled,
   scratch,
+  tag,
   tagsOf,
   video,
 } from "../../helpers/media.ts";
@@ -147,6 +149,10 @@ const pic = (file: string, fp?: string): Photo => ({
   ...(fp ? { fp } : {}),
   clean: true,
 });
+
+/** A shot taken in a town, with its country code when its file gives one. */
+const inTown = (where: string, code?: string) =>
+  ({ file: "x", taken: "t", w: 1, h: 1, tags: { where }, ...(code && { code }) }) as never;
 
 describe("the gallery's parts", { tags: ["smoke"] }, () => {
   test("ids, ranges and times", () => {
@@ -1057,6 +1063,69 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(await plan(d)).toMatchObject({ zip: true, todo: true });
     await send(d);
     expect(has(keys.zip("lee-party"))).toBe(true);
+  });
+
+  test("gallery.yaml's page goes up in gallery.json, checked against the photos, with its towns' pins", async () => {
+    const d = await party();
+    tag(join(d, "p1.jpg"), {
+      "XMP-photoshop:City": "Ushuaia",
+      "XMP-photoshop:Country": "Argentina",
+    });
+    tag(join(d, "p2.jpg"), { "XMP-photoshop:City": "Nowhere Special Here" });
+    writeFileSync(
+      join(d, "gallery.yaml"),
+      "title: Lee party\nintro: Welcome! # to the client\nblocks:\n  - id: hi\n    type: note\n    text: Cake next.\n    at: {after: p1}\n",
+    );
+    await send(d);
+    const g = galleryJson();
+    expect(g.page).toEqual({
+      intro: "Welcome!",
+      blocks: [{ id: "hi", type: "note", text: "Cake next.", at: { after: "p1" } }],
+    });
+    expect(Object.keys(g.places ?? {})).toEqual(["Ushuaia"]);
+    expect(g.places?.["Ushuaia"]?.pin[0]).toBeCloseTo(-54.8, 0);
+    expect(g.places?.["Ushuaia"]?.country).toBe("Argentina");
+    // A page naming a photo the gallery hasn't stops the run before anything goes up.
+    writeFileSync(
+      join(d, "gallery.yaml"),
+      "blocks:\n  - id: hi\n    type: note\n    text: Gone.\n    at: {after: nope}\n",
+    );
+    await expect(plan(d)).rejects.toThrow(/gallery\.yaml: .*nope/);
+    // Edits waiting for the Sync lay over gallery.yaml's own page; an empty page is none.
+    const over = (
+      await planSync([d], { to: G, galleryPage: { flow: "time", sections: [], blocks: [] } })
+    ).items[0] as GalleryPlan;
+    expect(over).toMatchObject({ details: true, todo: true });
+    expect(
+      galleryOf("lee-party", over.yaml as never, over.shots, undefined, "d").page,
+    ).toBeUndefined();
+  });
+
+  test("a town's pin is looked up in its photos' country; one only kept photos name keeps its pin", async () => {
+    const asked: string[] = [];
+    const places = {
+      named: (name: string) => {
+        asked.push(name);
+        return Promise.resolve(
+          name === "Paris,US"
+            ? { country: "United States", at: { lat: 33.66, lon: -95.56 } }
+            : undefined,
+        );
+      },
+    } as never;
+    expect(
+      await pinsOf(
+        places,
+        [inTown("Paris"), inTown("Paris", "US"), inTown("Lima"), inTown("Nowhere")],
+        {
+          Lima: { pin: [-12, -77], country: "Peru" },
+        },
+      ),
+    ).toEqual({
+      Paris: { pin: [33.66, -95.56], country: "United States" },
+      Lima: { pin: [-12, -77], country: "Peru" },
+    });
+    expect(asked).toEqual(["Paris,US", "Nowhere"]);
   });
 
   test("an empty folder, or photos in subfolders, are refused before anything is read", async () => {
