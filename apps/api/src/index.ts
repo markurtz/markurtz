@@ -192,7 +192,7 @@ const check = async (env: Env, token: string | undefined): Promise<Link | undefi
   // A share's page says nothing about the photos it leaves out.
   const view =
     set.page && set !== gallery
-      ? { ...set, page: pageForPhotos(set.page as GalleryPage, set.photos) }
+      ? { ...set, page: pageForPhotos(set.page as GalleryPage, set.photos, gallery.photos) }
       : set;
   // A share whose every photo has since left the gallery shows nothing: it is dead, not empty.
   if (record?.photos && view.photos.length === 0) return undefined;

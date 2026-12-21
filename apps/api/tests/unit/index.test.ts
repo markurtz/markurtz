@@ -121,13 +121,12 @@ describe("the gallery's page", { tags: ["sanity"] }, () => {
     expect(g["places"]).toEqual({ Garden: { pin: [42.36, -71.06], country: "United States" } });
   });
 
-  it("says nothing about the photos a share leaves out", async () => {
+  it("says nothing about the photos a share leaves out, and has no welcome note", async () => {
     const env = makeEnv(withPage(PAGE));
     const share = await makeShare(env, await clientLink(true), { photos: ["p1", "p4"] });
     const g = await pageOf(env, share.token);
     expect(g["page"]).toEqual({
       top: { layout: "side", covers: ["p4", "p1"] },
-      intro: "Welcome!",
       flow: "time",
       sections: [],
       blocks: [{ id: "hello", type: "note", text: "First look", at: { before: "p1" } }],

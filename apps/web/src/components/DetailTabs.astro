@@ -6,8 +6,8 @@
 // and Downloads. Each tab links its part, so without scripts every part shows and a tab jumps to
 // it. They take the look of a section's tab band (TabBand.astro); src/scripts/detail-tabs.ts turns
 // them into tabs that show one part at a time, and gives them their roles and which one is
-// selected (a plain link can't carry aria-selected). A thing with one part still shows its one tab,
-// so every details page has the same tabbed look.
+// selected (a plain link can't carry aria-selected). A tab shows only when its part has something,
+// and a thing with one part shows no bar: its part simply follows.
 import type { IconName } from "@markurtz/icons";
 import Icon from "@markurtz/icons/Icon.astro";
 
@@ -21,7 +21,7 @@ interface Props {
 const { tabs, label } = Astro.props;
 ---
 
-{tabs.length > 0 && (
+{tabs.length > 1 && (
   <div class="tab-band dv-tabbar" data-detail-tabs>
     <ul class="frame" aria-label={label}>
       {tabs.map((tab, i) => (

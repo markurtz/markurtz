@@ -1,0 +1,83 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One block in a page's grid, as wide as its width says: words (a text block), a note set apart, or
+// a place, in one of its five looks: a line ("Ushuaia, Argentina"), a route line ("Ushuaia →
+// Paradise Harbor"), a card with a small map, a route on a map, or a card listing the places.
+// Places are towns, never a spot, drawn with the site's own map.
+import Icon from "@markurtz/icons/Icon.astro";
+import type { Block, PageLayout, Width } from "@markurtz/page-format/schema";
+import Held from "./Held.astro";
+import PlaceMap from "./PlaceMap.astro";
+import { useTranslations } from "../i18n/utils";
+import type { PageItem } from "../lib/page-items";
+import { blockPlaces, type BlockPlace } from "../lib/page-places";
+
+interface Props {
+  block: Block;
+  width: Width;
+  /** Its words as HTML: a text block's or a note's. */
+  html?: string | undefined;
+  layout: PageLayout;
+  /** Every photo and film of the page, for its places. */
+  items: readonly PageItem[];
+  /** The photos and films in its row, for a place block's nearby places. */
+  near?: readonly PageItem[];
+  /** Its key among the page's cells, for the toolbar. */
+  cell: string;
+}
+
+const { block, width, html = "", layout, items, near = items, cell } = Astro.props;
+const t = useTranslations();
+const places: BlockPlace[] = block.type === "place" ? blockPlaces(block, layout, items, near) : [];
+const look = block.type === "place" ? block.look : undefined;
+const named = (p: BlockPlace): string => (p.country ? `${p.name}, ${p.country}` : p.name);
+const route = look === "route-line" || look === "route-map";
+const words = route ? places.map((p) => p.name).join(" → ") : places.map(named).join(" · ");
+const map = look === "map-card" || look === "route-map";
+---
+
+{block.type === "text" ? (
+  <li class={`pg-b pg-${width} pg-text`} id={block.id} data-cell={cell}>
+    <div class="prose" set:html={html} />
+  </li>
+) : block.type === "note" ? (
+  <li class={`pg-b pg-${width} pg-note`} id={block.id} data-cell={cell}>
+    <aside class="prose" set:html={html} />
+  </li>
+) : (
+  block.type === "place" &&
+  places.length > 0 && (
+    <li class={`pg-b pg-${width} pg-place pg-place--${look}`} id={block.id} data-cell={cell}>
+      {look === "text-card" ? (
+        <div class="pg-card">
+          <p class="pg-card-h">
+            <Icon name="pin" />
+            {t(places.length > 1 ? "page.places" : "page.place")}
+          </p>
+          <ul role="list">
+            {places.map((p) => (
+              <li>
+                <Held text={named(p)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : map ? (
+        <figure class="pg-card pg-mapcard">
+          <PlaceMap places={places} route={route} label={words} />
+          <figcaption>
+            <Icon name="pin" />
+            <Held text={words} />
+          </figcaption>
+        </figure>
+      ) : (
+        <p class="pg-line">
+          <Icon name="pin" />
+          <Held text={words} />
+        </p>
+      )}
+    </li>
+  )
+)}

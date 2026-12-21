@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * What the photo galleries show: one photo, one moment on a timeline, and the words each photo's
+ * What the photo galleries show: one photo, and the words each photo's
  * share buttons copy.
  *
  * @module
@@ -16,15 +16,6 @@ import { OWNER } from "./config";
 export interface GalleryItem {
   readonly key: string;
   readonly n: number;
-}
-
-/** One moment on a photo timeline. */
-export interface Moment {
-  readonly id: string;
-  readonly label: string;
-  readonly sub?: string;
-  readonly at: number;
-  readonly items: readonly GalleryItem[];
 }
 
 /** The width of an embed's frame. */

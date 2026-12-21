@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The parts of one thing as tabs: each a link to its part, the first selected, a count where given,
-// one tab for a thing with one part, and no bar for a thing with none.
+// and no bar for a thing with one part or none.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 
@@ -18,13 +18,11 @@ describe("DetailTabs", { tags: ["sanity"] }, () => {
     expect(tabs[0]?.querySelector(".dv-tab-n")).toBeNull();
   });
 
-  test("one part still shows its tab; no parts show no bar", async () => {
+  test("one part or none shows no bar", async () => {
     const one = await mountSample("DetailTabs.astro", {
       tabs: [{ id: "overview", label: "Overview", icon: "book" }],
     });
-    expect([...one.querySelectorAll("[data-tab]")].map((a) => a.getAttribute("href"))).toEqual([
-      "#overview",
-    ]);
+    expect(one.querySelector("[data-detail-tabs]")).toBeNull();
     const none = await mountSample("DetailTabs.astro", { tabs: [] });
     expect(none.querySelector("[data-detail-tabs]")).toBeNull();
   });

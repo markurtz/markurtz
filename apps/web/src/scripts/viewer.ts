@@ -18,6 +18,7 @@
  * @module
  */
 
+import { wireAbout } from "./about";
 import { $, $$, closest, esc, ownClick } from "./dom";
 import { uiText } from "./strings";
 
@@ -134,6 +135,40 @@ export const initViewer = (): void => {
   let at = 0;
   /** Whether the viewer added an address to the history, which closing takes back. */
   let pushed = false;
+  /** Each item page's About panel, read from the page once. */
+  const abouts = new Map<string, Promise<HTMLDialogElement | undefined>>();
+  const aboutOf = (page: string): Promise<HTMLDialogElement | undefined> => {
+    let found = abouts.get(page);
+    if (!found) {
+      found = fetch(page)
+        .then((r) => (r.ok ? r.text() : ""))
+        .then((html) => {
+          const theirs = new DOMParser()
+            .parseFromString(html, "text/html")
+            .querySelector("dialog[data-about]");
+          if (!theirs) return undefined;
+          const mine = document.importNode(theirs, true) as HTMLDialogElement;
+          mine.removeAttribute("id");
+          wireAbout(mine);
+          return mine;
+        })
+        .catch(() => undefined);
+      abouts.set(page, found);
+    }
+    return found;
+  };
+  /** Opens the current item's About over the viewer; its button hides when it has none. */
+  const openAbout = async (button: HTMLElement): Promise<void> => {
+    const page = items[at]?.page as string;
+    const panel = await aboutOf(page);
+    if (!panel) {
+      button.hidden = true;
+      return;
+    }
+    dlg.append(panel);
+    panel.showModal();
+    panel.addEventListener("close", () => button.focus(), { once: true });
+  };
 
   const show = (i: number): void => {
     at = (i + frames.length) % frames.length;
@@ -171,6 +206,7 @@ export const initViewer = (): void => {
       box.dataset["src"] = it.src;
     }
     box.hidden = !box.children.length;
+    ($("[data-pv-about]", dlg) as HTMLElement).hidden = !it.page;
     if (was >= 0)
       ($$(".tile-link", box)[was] ?? ($("[data-pv-close]", dlg) as HTMLElement)).focus();
     // Stepping swaps the address rather than adding one, so Back leaves the viewer at once.
@@ -200,6 +236,7 @@ export const initViewer = (): void => {
     dlg.setAttribute("aria-label", uiText("viewer.label"));
     dlg.innerHTML = `<div class="pv-photo">${items.map((it) => `<span class="pv-frame">${frame(it)}</span>`).join("")}</div>
 <div class="tile-acts pv-acts" data-pv-acts></div>
+<button class="pv-ic pv-i" type="button" data-pv-about hidden aria-label="${esc(uiText("about.open"))}">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>')}</button>
 <button class="pv-ic pv-x" type="button" data-pv-close aria-label="${esc(uiText("viewer.close"))}">${svg('<path d="M18 6 6 18M6 6l12 12"/>')}</button>
 <button class="pv-ic pv-l" type="button" data-step="-1"${one ? " hidden" : ""} aria-label="${esc(uiText("viewer.prev"))}">${svg('<path d="M19 12H5M12 19l-7-7 7-7"/>')}</button>
 <button class="pv-ic pv-r" type="button" data-step="1"${one ? " hidden" : ""} aria-label="${esc(uiText("viewer.next"))}">${svg('<path d="M5 12h14M12 5l7 7-7 7"/>')}</button>
@@ -254,8 +291,12 @@ export const initViewer = (): void => {
     openPic(pic);
   });
   dlg.addEventListener("click", (e) => {
+    // The About panel over the viewer keeps its clicks.
+    if (closest(e, ".about")) return;
+    const about = closest(e, "[data-pv-about]");
+    if (about) void openAbout(about);
     // The close button, or a click anywhere around the photo, closes the viewer.
-    const around = (e.target as Element).matches("dialog, .pv-photo, .pv-frame");
+    const around = e.target === dlg || (e.target as Element).matches(".pv-photo, .pv-frame");
     if (closest(e, "[data-pv-close]") || around) dlg.close();
     const step = closest(e, "[data-step]");
     const go = closest(e, "[data-go]");
@@ -271,7 +312,8 @@ export const initViewer = (): void => {
     true,
   );
   dlg.addEventListener("keydown", (e) => {
-    if (closest(e, "video")) return; // the film's own controls use the arrow keys
+    // the film's own controls use the arrow keys, and the About panel its own
+    if (closest(e, "video, .about")) return;
     if (e.key === "ArrowRight") {
       show(at + 1);
       e.preventDefault();

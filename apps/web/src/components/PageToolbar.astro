@@ -1,0 +1,133 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The toolbar over a page's photos, shared by albums and the client portal: a search box, one
+// Filter menu (a row of tags per facet with something to choose, each with how many photos have
+// it), Sort (oldest first, newest first, A to Z), the active tags under it, then how many photos
+// show and the "Jump to" line. src/scripts/toolbar.ts wires it; the page lays its photos out again
+// on every change. A facet's tags come from the page here, or a page laid out in the browser
+// fills them with the script's setFacets.
+// Without JavaScript it stays hidden: every photo shows anyway.
+import Icon from "@markurtz/icons/Icon.astro";
+
+/** One facet of the Filter menu: its id, its heading and its tags with their counts. */
+export interface ToolbarFacet {
+  readonly id: string;
+  readonly label: string;
+  readonly values?: readonly {
+    readonly value: string;
+    readonly label: string;
+    readonly n: number;
+  }[];
+}
+
+/** The toolbar's words. */
+export interface ToolbarWords {
+  readonly search: string;
+  readonly filter: string;
+  readonly filterLabel: string;
+  readonly clearAll: string;
+  /** An active tag's button, for screen readers: with `{name}`. */
+  readonly remove: string;
+  readonly sort: string;
+  /** Sort's menu, for screen readers. */
+  readonly sortLabel: string;
+  readonly sortOldest: string;
+  readonly sortNewest: string;
+  readonly sortAz: string;
+  readonly jump: string;
+  readonly jumpLabel: string;
+  readonly noMatch: string;
+  readonly clearFilters: string;
+}
+
+interface Props {
+  /** The search box's id: one toolbar per page has its own. */
+  id: string;
+  facets: readonly ToolbarFacet[];
+  words: ToolbarWords;
+  /** Offer Sort. */
+  sort?: boolean;
+  /**
+   * Draw the count and the "Jump to" line under the toolbar. A page that keeps them elsewhere
+   * marks its own with `data-tb-count` and `data-tb-jumps` and gives that to the script.
+   */
+  line?: boolean;
+}
+
+const { id, facets, words, sort = true, line = true } = Astro.props;
+---
+
+<div class="list pg-tools" data-toolbar data-remove={words.remove} hidden>
+  <div class="toolbar cg-toolbar">
+    <form class="search-box tb-search" role="search" data-tb-search>
+      <label class="vh" for={id}>
+        {words.search}
+      </label>
+      <Icon name="search" />
+      <input id={id} type="search" placeholder={words.search} autocomplete="off" />
+    </form>
+    <details class="cg-filter" data-tb-filter hidden={facets.every((f) => !f.values?.length)}>
+      <summary>
+        <Icon name="filter" />
+        <span>{words.filter}</span>
+        <span class="cg-badge" data-tb-badge hidden></span>
+      </summary>
+      <div class="cg-pop" role="group" aria-label={words.filterLabel}>
+        {facets.map((f) => (
+          <div data-facet={f.id} hidden={!f.values?.length}>
+            <h3>{f.label}</h3>
+            <div class="cg-chips" data-chips>
+              {(f.values ?? []).map((v) => (
+                <button
+                  class="chip"
+                  type="button"
+                  aria-pressed="false"
+                  data-f={f.id}
+                  data-v={v.value}
+                >
+                  {v.label} <i>{v.n}</i>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <p class="cg-pop-foot">
+          <span data-tb-pop-count></span>
+          <button class="link-btn" type="button" data-tb-clear>
+            {words.clearAll}
+          </button>
+        </p>
+      </div>
+    </details>
+    {sort && (
+      <div class="select tb-sort" data-tb-sort-box>
+        <label for={`${id}-sort`}>
+          <span class="tb-sort-l">{words.sort}</span>
+          <span class="vh">{words.sortLabel}</span>
+        </label>
+        <select id={`${id}-sort`} data-tb-sort>
+          <option value="oldest">{words.sortOldest}</option>
+          <option value="newest">{words.sortNewest}</option>
+          <option value="az">{words.sortAz}</option>
+        </select>
+      </div>
+    )}
+  </div>
+  <p class="cg-active" data-tb-active hidden></p>
+  {line && (
+    <div class="tl-row">
+      <p class="count" data-tb-count role="status"></p>
+      <nav class="jump tl-links" aria-label={words.jumpLabel} data-tb-jumps hidden>
+        <span class="tl-links-l">{words.jump}</span>
+      </nav>
+    </div>
+  )}
+  <p class="cg-empty" data-tb-empty hidden>
+    {words.noMatch}
+    <button class="link-btn" type="button" data-tb-clear>
+      {words.clearFilters}
+    </button>
+  </p>
+</div>

@@ -10,7 +10,7 @@
  */
 
 import type { Photo } from "@markurtz/media-contract/gallery";
-import { sectionOf, type ComposeItem } from "./compose.ts";
+import { sectionOf, wallTime, type ComposeItem } from "./compose.ts";
 import type { Block, GalleryPage } from "./schema.ts";
 
 /** A gallery photo as compose() reads it: its part of the day, tags, town and file name. */
@@ -31,13 +31,29 @@ export const galleryItem = (photo: Photo): ComposeItem => ({
  * A gallery's page as a link to some of its photos sees it: covers, sections and blocks tied to
  * a photo it leaves out are gone, so a share never carries words about photos it doesn't show.
  * A section that takes none of the photos left goes too, with the blocks at its start or end.
- * The intro and blocks at a time stay.
+ * The welcome note is for the whole gallery, so a link to some of it has none, and a block at a
+ * time stays only when one of its photos is in the same part of that day as the photo it sits by.
  *
  * @param page The gallery's page document.
  * @param photos The photos the link sees.
+ * @param all The gallery's photos.
  */
-export const pageForPhotos = (page: GalleryPage, photos: readonly Photo[]): GalleryPage => {
+export const pageForPhotos = (
+  page: GalleryPage,
+  photos: readonly Photo[],
+  all: readonly Photo[] = photos,
+): GalleryPage => {
   const ids = new Set<string | number>(photos.map((p) => p.id));
+  const whole = all.every((p) => ids.has(p.id));
+  const byTime = all.toSorted((a, b) => wallTime(a.taken).localeCompare(wallTime(b.taken)));
+  /** The day and part of the day of the photo a block at a time sits by, in the whole gallery. */
+  const partAt = (time: string): string | undefined => {
+    const at = wallTime(time);
+    const sameDay = byTime.filter((p) => wallTime(p.taken).slice(0, 10) === at.slice(0, 10));
+    const by = sameDay.findLast((p) => wallTime(p.taken) <= at) ?? sameDay[0];
+    return by && `${wallTime(by.taken).slice(0, 10)} ${by.part}`;
+  };
+  const shownParts = new Set(photos.map((p) => `${wallTime(p.taken).slice(0, 10)} ${p.part}`));
   const has = (ref: string | number): boolean => ids.has(ref);
   const covers = page.top?.covers?.filter(has) ?? [];
   const narrowed = page.sections.flatMap((s) => {
@@ -55,6 +71,7 @@ export const pageForPhotos = (page: GalleryPage, photos: readonly Photo[]): Gall
     if (at && "after" in at && !has(at.after)) return [];
     if (at && "start" in at && !kept.has(at.start)) return [];
     if (at && "end" in at && !kept.has(at.end)) return [];
+    if (at && "time" in at && !whole && !shownParts.has(partAt(at.time) ?? "")) return [];
     if (b.type === "place" && typeof b.places === "object" && "section" in b.places)
       return kept.has(b.places.section) ? [b] : [];
     if (b.type === "media") {
@@ -64,8 +81,9 @@ export const pageForPhotos = (page: GalleryPage, photos: readonly Photo[]): Gall
     return [b];
   });
   const { covers: _, ...top } = page.top ?? {};
+  const { intro: __, ...rest } = page;
   return {
-    ...page,
+    ...(whole ? page : rest),
     ...(page.top && { top: covers.length > 0 ? { ...top, covers } : top }),
     sections,
     blocks,

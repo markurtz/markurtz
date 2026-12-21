@@ -150,6 +150,10 @@ const pic = (file: string, fp?: string): Photo => ({
   clean: true,
 });
 
+/** A shot taken in a town, with its country code when its file gives one. */
+const inTown = (where: string, code?: string) =>
+  ({ file: "x", taken: "t", w: 1, h: 1, tags: { where }, ...(code && { code }) }) as never;
+
 describe("the gallery's parts", { tags: ["smoke"] }, () => {
   test("ids, ranges and times", () => {
     expect(idOf("  Alex & Sam!  ")).toBe("alex-sam");
@@ -1109,12 +1113,14 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
         );
       },
     } as never;
-    const shot = (where: string, code?: string) =>
-      ({ file: "x", taken: "t", w: 1, h: 1, tags: { where }, ...(code && { code }) }) as never;
     expect(
-      await pinsOf(places, [shot("Paris"), shot("Paris", "US"), shot("Lima"), shot("Nowhere")], {
-        Lima: { pin: [-12, -77], country: "Peru" },
-      }),
+      await pinsOf(
+        places,
+        [inTown("Paris"), inTown("Paris", "US"), inTown("Lima"), inTown("Nowhere")],
+        {
+          Lima: { pin: [-12, -77], country: "Peru" },
+        },
+      ),
     ).toEqual({
       Paris: { pin: [33.66, -95.56], country: "United States" },
       Lima: { pin: [-12, -77], country: "Peru" },
