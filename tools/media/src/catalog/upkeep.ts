@@ -288,16 +288,29 @@ export const siteGh: Gh = (path) => {
 /** Production's GitHub environment, whose deploys put markurtz.com live. */
 export const PRODUCTION = "cloudflare-production";
 
-/** A deploy of markurtz.com: the commit whose content it built, and when it was made, in ms. */
+/** A deploy of markurtz.com: a commit whose content it may have shown, and when it was made, in ms. */
 export interface Deploy {
   readonly sha: string;
   readonly at: number;
 }
 
 /**
+ * The note a deploy that put content live leaves on its GitHub deployment, as a status's
+ * description, naming the content's commit (.github/scripts/deploy.mjs writes it, liveNote).
+ */
+const LIVE_NOTE = /^Live content ([0-9a-f]{40})$/;
+
+/** The content commit a deployment's statuses note as live, or undefined. */
+const notedContent = (statuses: unknown[]): string | undefined =>
+  statuses
+    .map((s) => LIVE_NOTE.exec((s as { description?: unknown }).description as string)?.[1])
+    .find(Boolean);
+
+/**
  * The deploys whose content markurtz.com may have shown in the last 30 days: every production
- * deploy made in that time, and the newest successful one before it, which was live when it
- * began. Undefined when GitHub's history can't be read.
+ * deploy made in that time, with the content it noted as live, and the newest one before that
+ * noted content as live, whose content was live when the 30 days began, however long ago (a
+ * deploy whose content waited notes none). Undefined when GitHub's history can't be read.
  */
 export const keptDeploys = (gh: Gh, now: number): Deploy[] | undefined => {
   const kept: Deploy[] = [];
@@ -307,14 +320,14 @@ export const keptDeploys = (gh: Gh, now: number): Deploy[] | undefined => {
     if (!Array.isArray(list)) return undefined;
     for (const d of list as { id: number; sha: string; created_at: string }[]) {
       const at = Date.parse(d.created_at);
+      const statuses = gh(`${api}/${d.id}/statuses?per_page=100`);
+      if (!Array.isArray(statuses)) return undefined;
+      const noted = notedContent(statuses);
       if (now - at < GRACE_DAYS * DAY_MS) {
         kept.push({ sha: d.sha, at });
-        continue;
-      }
-      const states = gh(`${api}/${d.id}/statuses?per_page=1`);
-      if (!Array.isArray(states)) return undefined;
-      if ((states[0] as { state?: string } | undefined)?.state === "success") {
-        kept.push({ sha: d.sha, at });
+        if (noted) kept.push({ sha: noted, at });
+      } else if (noted) {
+        kept.push({ sha: noted, at });
         return kept;
       }
     }

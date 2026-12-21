@@ -4,7 +4,15 @@
 // Upkeep: checking hosts, cleaning and filling records, on a scratch site whose host is its local media folder.
 // git is a fake the tests give, or a real repository made here.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -23,6 +31,7 @@ import {
   keysAt,
   previewSource,
   releasesOf,
+  siteGh,
   siteGit,
   checkHosts,
   cleanHosts,
@@ -272,40 +281,81 @@ describe("what releases use", { tags: ["smoke"] }, () => {
   });
 });
 
-/** A fake gh answering production's deploys, newest first, each with its newest state. */
+/**
+ * A fake gh answering production's deploys, newest first, each with the content it noted as live
+ * (deploy.mjs's note), if any.
+ */
 const deploysGh =
-  (deploys: { sha: string; days: number; state?: string }[]): Gh =>
+  (deploys: { sha: string; days: number; live?: string }[]): Gh =>
   (path) => {
     const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
-    if (path.includes("/statuses"))
-      return [{ state: deploys[Number(/deployments\/(\d+)/.exec(path)?.[1])]?.state }];
+    if (path.includes("/statuses")) {
+      const live = deploys[Number(/deployments\/(\d+)/.exec(path)?.[1])]?.live;
+      return [
+        { state: "success", description: "" },
+        ...(live ? [{ state: "in_progress", description: `Live content ${live}` }] : []),
+      ];
+    }
     return deploys
       .map((d, id) => ({ id, sha: d.sha, created_at: new Date(NOW - d.days * DAY).toISOString() }))
       .slice((page - 1) * 100, page * 100);
   };
 
+/** A full commit id, all of one character. */
+const full = (c: string): string => c.repeat(40);
+
 describe("what production's deploys use", { tags: ["smoke"] }, () => {
-  test("every deploy in the last 30 days, and the newest successful one before them", () => {
+  test("every deploy in the last 30 days with its live content, and the live one before them", () => {
     const gh = deploysGh([
-      { sha: "c", days: 1, state: "failure" },
-      { sha: "b", days: 20 },
-      { sha: "x", days: 40, state: "failure" },
-      { sha: "a", days: 45, state: "success" },
-      { sha: "old", days: 90, state: "success" },
+      { sha: "c", days: 1 },
+      { sha: "b", days: 20, live: full("b") },
+      // Waited: green, with no note, so it never counts as live.
+      { sha: "x", days: 40 },
+      { sha: "a", days: 45, live: full("a") },
+      { sha: "old", days: 90, live: full("0") },
     ]);
-    expect(keptDeploys(gh, NOW)?.map((d) => d.sha)).toEqual(["c", "b", "a"]);
+    expect(keptDeploys(gh, NOW)?.map((d) => d.sha)).toEqual(["c", "b", full("b"), full("a")]);
     expect(keptDeploys(() => [], NOW)).toEqual([]);
     expect(keptDeploys(() => undefined, NOW)).toBeUndefined();
     const noStates: Gh = (path) => (path.includes("/statuses") ? undefined : gh(path));
     expect(keptDeploys(noStates, NOW)).toBeUndefined();
   });
 
+  test("a long wait keeps the content that went live before it, however old", () => {
+    const waits = Array.from({ length: 150 }, (_, i) => ({ sha: `w${i}`, days: i / 3 }));
+    const gh = deploysGh([
+      ...waits,
+      { sha: "l", days: 70, live: full("1") },
+      { sha: "m", days: 80, live: full("2") },
+    ]);
+    const kept = keptDeploys(gh, NOW)?.map((d) => d.sha);
+    expect(kept).toContain(full("1"));
+    expect(kept).not.toContain(full("2"));
+    expect(kept).not.toContain("w149");
+  });
+
   test("reads the next page while the window goes on", () => {
     const many = Array.from({ length: 100 }, (_, i) => ({ sha: `s${i}`, days: i / 10 }));
-    const gh = deploysGh([...many, { sha: "live", days: 50, state: "success" }]);
+    const gh = deploysGh([...many, { sha: "live", days: 50, live: full("9") }]);
     const kept = keptDeploys(gh, NOW)?.map((d) => d.sha);
     expect(kept).toHaveLength(101);
-    expect(kept?.at(-1)).toBe("live");
+    expect(kept?.at(-1)).toBe(full("9"));
+  });
+
+  test("siteGh runs gh api in the site's folder, and gives undefined when gh fails", () => {
+    const bin = scratch();
+    const gh = join(bin, "gh");
+    writeFileSync(
+      gh,
+      `#!/bin/sh\n[ "$2" = fails ] && exit 1\nprintf '{"path":"%s","in":"%s"}' "$2" "$PWD"\n`,
+    );
+    chmodSync(gh, 0o755);
+    vi.stubEnv("PATH", `${bin}:${process.env["PATH"] ?? ""}`);
+    expect(siteGh("repos/{owner}/{repo}/deployments")).toEqual({
+      path: "repos/{owner}/{repo}/deployments",
+      in: realpathSync(site),
+    });
+    expect(siteGh("fails")).toBeUndefined();
   });
 
   test("keeps what each kept deploy's records use, and fails closed without them", () => {
