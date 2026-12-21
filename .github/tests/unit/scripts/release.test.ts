@@ -201,7 +201,7 @@ describe("held facts", { tags: ["sanity"] }, () => {
 
   test("skips templates, READMEs, ignored lines and files, binary files and files gone from disk", () => {
     repo({
-      "apps/web/src/content/_example/a.mdx": "⟦a⟧\n",
+      "apps/web/src/content/blog/posts/_example/body.md": "⟦a⟧\n",
       "apps/web/src/content/README.md": "| `⟦text⟧` | a guess |\n",
       "apps/web/src/marks.ts": "const wrap = (v) => `⟦${v}⟧`; // held-guard: ignore\n",
       "apps/web/src/held.ts": "// held-guard: ignore-file\nconst re = /⟦([^⟧]*)⟧/;\n",

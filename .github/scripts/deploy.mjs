@@ -333,10 +333,14 @@ const contentFiles = (/** @type {string} */ root) =>
 /** At most this many changed pages are checked live after a deploy. */
 export const MAX_PAGES = 20;
 
+/** The files a page folder holds, by name without their endings: each names the folder's page. */
+const PAGE_FILES = new Set(["index", "page", "media", "body", "recipe"]);
+
 /**
  * The built pages a content change shows on: each page whose folder is named after a changed
- * file (an album's record and its page share a name, and a hosted post's `index.mdx` its folder's),
- * with its title, so the live check can ask for each. A file that no longer exists shows on none.
+ * file, or after the page folder a page's own file is in (its `page.yaml`, `media.yaml`,
+ * `body.md` or `recipe.cook`; a hosted post's folder without its `yyyy-mm-` start), with its
+ * title, so the live check can ask for each. A file that no longer exists shows on none.
  * It is a spot check, by folder name alone: a common name can match unrelated pages too, and a
  * change that names no page (a photo under assets/photos, a shared list) matches none, so the
  * home page is always checked as well.
@@ -350,7 +354,7 @@ export const changedPages = (dist, files, exists = () => true) => {
   const names = new Set(
     files.filter(exists).map((file) => {
       const name = basename(file).replace(/\.[^.]+$/, "");
-      return name === "index" ? basename(dirname(file)) : name;
+      return PAGE_FILES.has(name) ? basename(dirname(file)).replace(/^\d{4}-\d{2}-/, "") : name;
     }),
   );
   if (!names.size || !existsSync(dist)) return [];

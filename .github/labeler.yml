@@ -41,6 +41,7 @@ block:media:
           - "tools/media/**"
           - "packages/icons/**"
           - "packages/media-contract/**"
+          - "packages/page-format/**"
           - "packages/testing/**"
           - "packages/tokens/**"
           - "apps/web/src/lib/content/**"

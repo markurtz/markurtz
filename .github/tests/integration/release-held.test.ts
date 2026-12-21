@@ -81,7 +81,7 @@ describe("the release guard for held facts", { tags: ["sanity"] }, () => {
   test("skips templates, code marked to skip, and files outside src/content/ and src/", () => {
     const { code } = guard(
       repoWith({
-        "apps/web/src/content/posts/_example/index.mdx": "⟦a guess⟧\n",
+        "apps/web/src/content/blog/posts/_example/body.md": "⟦a guess⟧\n",
         "apps/web/src/marks.ts": "const wrap = (v) => `⟦${v}⟧`; // held-guard: ignore\n",
         "apps/web/src/held.ts": "// held-guard: ignore-file\nconst re = /⟦([^⟧]*)⟧/;\n",
         "tests/a.test.ts": "[confirm: fixture]\n",
