@@ -203,6 +203,7 @@ export const ui = {
     "lab.about.code": "The code",
     "lab.getPlans": "Download the plans",
     "lab.tab.guide": "Guide",
+    "lab.tab.story": "Story",
     "lab.download": "Download",
     "lab.downloadLabel": "Download files from {label}",
     "lab.downloadAll": "Download all",

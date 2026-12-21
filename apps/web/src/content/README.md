@@ -354,9 +354,10 @@ A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<sl
 
 An album's, project's, recipe's or hosted post's `page.yaml` also says how its page is laid out: `top`, `intro`, `flow`, `sections` and `blocks` (the fields above). The keys and their checks are in `packages/page-format/README.md`; a mistake stops the build and names the file and key, and so does a link in its words to a page the site doesn't have.
 
-- `top.layout`: `behind` (the cover fills the top, the default for albums, recipes and posts), `side` (the cover beside the title), `plain` (no cover) or `film` (an album's film plays at the top, its default when it has one).
+- `top.layout`: `behind` (the cover fills the top, the default for albums, recipes and posts), `side` (the cover beside the title, the default for projects), `plain` (no cover) or `film` (an album's film plays at the top, its default when it has one).
 - `top.covers`: picture numbers from `media.yaml`. The first is the page's cover, its card's picture and its link preview; more cross-fade over it in turn.
 - On an album, `sections` pull pictures out of their days into a row of their own, labelled by the days they span, and `blocks` add words, notes and places (a line, a route line, a map card, a route map or a text card) to the grid.
+- On a project, once `media.yaml` has pictures or films beyond its top's, they show on a timeline in its Story tab, with search, Filter and Sort when there are 24 or more.
 
 ### Refresh the saved numbers
 

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A Lab project's page: one per project, its details view with chips and one Download button for
-// its files, then its words (its page's intro), then its Guide (made from a guide.cook) when it has
-// one, with Build, which puts it in the dock.
+// A Lab project's page: one per project, its details view (opening the way its page document's top
+// says) with chips and one Download button for its files, then its words (its page's intro), then
+// its Story (its photos on a timeline) and its Guide (made from a guide.cook) when it has them.
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { getCollection } from "../../../../helpers/astro-content";
 import { buildRecord, buildRecordFile } from "../../../../helpers/builders";
@@ -200,7 +200,7 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
 
   describe("with a guide", () => {
     /** The page over the repo's projects, with the sample guide (tests/fixtures/guides/) for the couches. */
-    const withGuide = async (facts: Record<string, unknown> = {}) => {
+    const withGuide = async (facts: Record<string, unknown> = {}, photos = 1) => {
       vi.doMock("../../../../../src/lib/content/guides", async (load) => {
         const real = await load<typeof import("../../../../../src/lib/content/guides")>();
         return {
@@ -219,7 +219,9 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
           id: "lab/projects/couches",
           data: buildRecord({
             kind: "project",
-            files: [buildRecordFile({ n: 1, alt: "The frame, cut." })],
+            files: Array.from({ length: photos }, (_, i) =>
+              buildRecordFile({ n: i + 1, alt: i ? `Photo ${i + 1}.` : "The frame, cut." }),
+            ),
           }),
         },
       ];
@@ -279,11 +281,80 @@ describe("lab/projects/[slug].astro", { tags: ["sanity"] }, () => {
       expect(doc.querySelector("[data-dock='cook']")).not.toBeNull();
     });
 
+    test("with a Story too, both are tabs, Story first", async () => {
+      const pages = await withGuide({}, 3);
+      const { doc } = await pages.renderRoute(FILE, { slug: "couches" });
+      expect([...doc.querySelectorAll("[data-tab]")].map((b) => b.textContent?.trim())).toEqual([
+        t("lab.tab.story"),
+        t("lab.tab.guide"),
+      ]);
+      expect(doc.querySelector(".dv-panels #story + #guide")).not.toBeNull();
+    });
+
     test("its guide's tools join the gear its chips link to Toolkit", async () => {
       const pages = await withGuide({ gear: [] });
       const { doc } = await pages.renderRoute(FILE, { slug: "couches" });
       const linked = [...doc.querySelectorAll(".chip a, a.chip")].map((a) => a.textContent?.trim());
       expect(linked).toEqual(expect.arrayContaining(["Ryobi table saw", "Ryobi drills"]));
+    });
+  });
+  describe("with photos", () => {
+    /** The page over the repo's projects, with a media record of `n` photos for the couches. */
+    const withPhotos = async (n: number, facts: Record<string, unknown> = {}) => {
+      const projects = await couchesWith("Built it.", facts);
+      const media = [
+        ...((await getCollection("media")) as Entry[]),
+        {
+          id: "lab/projects/couches",
+          data: buildRecord({
+            kind: "project",
+            files: Array.from({ length: n }, (_, i) =>
+              buildRecordFile({
+                n: i + 1,
+                alt: `Photo ${i + 1}.`,
+                taken: `2024-05-0${(i % 9) + 1}T10:00:00`,
+              }),
+            ),
+          }),
+        },
+      ];
+      return withCollections({ projects, media }, () => import("../../../../helpers/pages"));
+    };
+
+    test("its top opens the way its page document says, its other covers as a slideshow", async () => {
+      const pages = await withPhotos(4, { top: { layout: "behind", covers: [2, 3] } });
+      const { doc } = await pages.renderRoute(FILE, { slug: "couches" });
+      expect(doc.querySelector("header.dv")?.classList.contains("dv--behind")).toBe(true);
+      expect(doc.querySelector("[data-slides]")).not.toBeNull();
+    });
+
+    test("its Story, once it has photos beyond its top's, puts them all on a timeline, alone with no tab bar", async () => {
+      const pages = await withPhotos(4, { top: { covers: [2] } });
+      const { doc } = await pages.renderRoute(FILE, { slug: "couches" });
+      // Side by default.
+      expect(doc.querySelector("header.dv")?.classList.contains("dv--side")).toBe(true);
+      expect(doc.querySelector("[data-tab]")).toBeNull();
+      const story = doc.querySelector("#story") as HTMLElement;
+      expect(story.getAttribute("aria-label")).toBe(t("lab.tab.story"));
+      expect(story.querySelectorAll("[data-lightbox]")).toHaveLength(4);
+      // A few photos get no toolbar.
+      expect(doc.querySelector("[data-toolbar]")).toBeNull();
+      expect(doc.querySelector("[data-page-panels]")).toBeNull();
+    });
+
+    test("only its top's photo makes no Story", async () => {
+      const pages = await withPhotos(1);
+      const { doc } = await pages.renderRoute(FILE, { slug: "couches" });
+      expect(doc.querySelector("#story")).toBeNull();
+      expect(doc.querySelector(".dv-panels")).toBeNull();
+    });
+
+    test("many photos get the toolbar over the Story", async () => {
+      const pages = await withPhotos(30);
+      const { doc } = await pages.renderRoute(FILE, { slug: "couches" });
+      const panels = doc.querySelector("[data-page-panels]") as HTMLElement;
+      expect(panels.querySelector("[data-toolbar]")).not.toBeNull();
+      expect(panels.querySelector("#story")).not.toBeNull();
     });
   });
 });
