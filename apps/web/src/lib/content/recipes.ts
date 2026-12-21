@@ -205,43 +205,27 @@ const split = (file: string, raw: string): { facts: unknown; body: string } => {
 const issuesOf = (issues: readonly z.core.$ZodIssue[], what: string): string[] =>
   issues.map((i) => `${i.path.join(".") || what}: ${i.message}`);
 
+/** A Cooklang file's steps as read: its marked items, its parts and steps, its tools and notes. */
+export interface CookSteps {
+  /** Each `@` item, in the order the steps first name it. */
+  readonly ingredients: readonly RecipeIngredient[];
+  readonly sections: readonly RecipeSection[];
+  /** Each `#` item's name, once, in the order the steps first name it. */
+  readonly tools: readonly string[];
+  /** The lines between steps that start with `>`. */
+  readonly notes: readonly string[];
+  /** The `@` items that point at another file, with that file's path as written. */
+  readonly links: readonly { readonly name: string; readonly components: readonly string[] }[];
+}
+
 /**
- * One recipe, read and checked.
+ * Reads the steps of a Cooklang file (after its facts) with the official parser: `@` items with
+ * their amounts, `#` tools, `~` timers and `=` parts. Steps number through the whole file, not
+ * per part. A recipe and a project's guide read their steps the same way.
  *
- * @param folder Its folder's path, for messages.
- * @param slug Its folder's name.
- * @param files The text of its page document and of its Cooklang file.
- * @param labels The labels file.
- * @param gear Toolkit's gear, to check the recipe's own list against; left out, it isn't checked.
+ * @param body The steps.
  */
-export const readRecipe = (
-  folder: string,
-  slug: string,
-  files: { readonly page: string; readonly cook: string },
-  labels: Labels,
-  gear?: ReadonlyMap<string, Gear>,
-): Recipe => {
-  const pageFile = `${folder}/page.yaml`;
-  const file = `${folder}/${COOK_NAME}`;
-  const page = recipePage(labels).safeParse(parse(files.page) ?? {});
-  if (!page.success) throw new ContentError(pageFile, issuesOf(page.error.issues, "page"));
-  const { facts, body } = split(file, files.cook);
-  const checked = cookFacts(labels).safeParse(facts);
-  if (!checked.success) throw new ContentError(file, issuesOf(checked.error.issues, "facts"));
-  const doc = page.data;
-  const f = {
-    title: doc.title,
-    year: yearOf(doc.date),
-    course: doc.course,
-    group: doc.group,
-    tags: doc.tags,
-    priority: doc.priority,
-    video: doc.video,
-    gear: doc.gear,
-    covers: doc.top?.covers ?? [],
-    layout: layoutOf(doc),
-    ...checked.data,
-  };
+export const readSteps = (body: string): CookSteps => {
   const parsed = new Parser().parse(body) as unknown as {
     recipe: {
       sections: {
@@ -275,22 +259,6 @@ export const readRecipe = (
     note: i.note ?? undefined,
     recipe: i.reference?.name,
   }));
-  const issues: string[] = [];
-  for (const i of r.ingredients)
-    if (i.reference && i.reference.components.some((c) => c !== "."))
-      issues.push(`${i.name}: link another recipe as @./<slug>{}, from this folder`);
-  const names = new Set(ingredients.map((i) => i.name));
-  for (const from of Object.keys(f.swaps))
-    if (!names.has(from)) issues.push(`swaps: "${from}" isn't an ingredient in the steps`);
-  for (const i of ingredients)
-    if (i.amount && i.amount.unit && !/^[a-z ]+$/i.test(i.amount.unit))
-      issues.push(`${i.name}: the unit "${i.amount.unit}" can't be read`);
-  if (ingredients.length === 0) issues.push("the steps mark no ingredients; mark each with @");
-  if (issues.length > 0) throw new ContentError(file, issues);
-  if (gear) {
-    const wrong = gearIssues(gear, f.gear);
-    if (wrong.length > 0) throw new ContentError(pageFile, wrong);
-  }
   const notes: string[] = [];
   // Steps number through the whole recipe, not per part.
   let n = 0;
@@ -330,6 +298,77 @@ export const readRecipe = (
       ];
     }),
   }));
+  return {
+    ingredients,
+    sections,
+    tools: [...new Set(r.cookware.map((c) => c.name))],
+    notes,
+    links: r.ingredients.flatMap((i) =>
+      i.reference ? [{ name: i.name, components: i.reference.components }] : [],
+    ),
+  };
+};
+
+/** Amounts whose unit the site can't read, one message each. */
+export const unitIssues = (ingredients: readonly RecipeIngredient[]): string[] =>
+  ingredients.flatMap((i) =>
+    i.amount && i.amount.unit && !/^[a-z ]+$/i.test(i.amount.unit)
+      ? [`${i.name}: the unit "${i.amount.unit}" can't be read`]
+      : [],
+  );
+
+/**
+ * One recipe, read and checked.
+ *
+ * @param folder Its folder's path, for messages.
+ * @param slug Its folder's name.
+ * @param files The text of its page document and of its Cooklang file.
+ * @param labels The labels file.
+ * @param gear Toolkit's gear, to check the recipe's own list against; left out, it isn't checked.
+ */
+export const readRecipe = (
+  folder: string,
+  slug: string,
+  files: { readonly page: string; readonly cook: string },
+  labels: Labels,
+  gear?: ReadonlyMap<string, Gear>,
+): Recipe => {
+  const pageFile = `${folder}/page.yaml`;
+  const file = `${folder}/${COOK_NAME}`;
+  const page = recipePage(labels).safeParse(parse(files.page) ?? {});
+  if (!page.success) throw new ContentError(pageFile, issuesOf(page.error.issues, "page"));
+  const { facts, body } = split(file, files.cook);
+  const checked = cookFacts(labels).safeParse(facts);
+  if (!checked.success) throw new ContentError(file, issuesOf(checked.error.issues, "facts"));
+  const doc = page.data;
+  const f = {
+    title: doc.title,
+    year: yearOf(doc.date),
+    course: doc.course,
+    group: doc.group,
+    tags: doc.tags,
+    priority: doc.priority,
+    video: doc.video,
+    gear: doc.gear,
+    covers: doc.top?.covers ?? [],
+    layout: layoutOf(doc),
+    ...checked.data,
+  };
+  const { ingredients, sections, tools, notes, links } = readSteps(body);
+  const issues: string[] = [];
+  for (const i of links)
+    if (i.components.some((c) => c !== "."))
+      issues.push(`${i.name}: link another recipe as @./<slug>{}, from this folder`);
+  const names = new Set(ingredients.map((i) => i.name));
+  for (const from of Object.keys(f.swaps))
+    if (!names.has(from)) issues.push(`swaps: "${from}" isn't an ingredient in the steps`);
+  issues.push(...unitIssues(ingredients));
+  if (ingredients.length === 0) issues.push("the steps mark no ingredients; mark each with @");
+  if (issues.length > 0) throw new ContentError(file, issues);
+  if (gear) {
+    const wrong = gearIssues(gear, f.gear);
+    if (wrong.length > 0) throw new ContentError(pageFile, wrong);
+  }
   const prep = f["prep time"];
   const cook = f["cook time"];
   const total = prep !== undefined || cook !== undefined ? (prep ?? 0) + (cook ?? 0) : undefined;
@@ -342,7 +381,7 @@ export const readRecipe = (
     total,
     ingredients,
     sections,
-    tools: [...new Set(r.cookware.map((c) => c.name))],
+    tools,
     notes,
     line: `${f.title}. ${f.yield ? `Makes ${f.yield.charAt(0).toLowerCase()}${f.yield.slice(1)}` : `Serves ${f.servings}`}${total ? `, ready in ${duration(total)}` : ""}.`,
   };

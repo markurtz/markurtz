@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The cooking aids on a recipe page: scale, US or metric, swaps, crossing off, timers, Cook (the
- * dock), the shopping list and print. Every amount on the page is rewritten from its own
+ * The cooking aids on a recipe page, and on a project's Guide: scale, US or metric, swaps, crossing
+ * off, timers, Cook or Build (the dock), the shopping list and print. A guide has no servings, so
+ * its scale is said on its own. Every amount on the page is rewritten from its own
  * data, so the list, the steps and the shopping list always agree. The choices are remembered in
  * this browser, per recipe.
  *
@@ -144,10 +145,9 @@ const initOne = (root: HTMLElement): void => {
   /** Says the scale and servings now, for a screen reader. */
   const announceScale = (): void =>
     say(
-      uiText("recipe.scaled", {
-        scale: plain(state.scale),
-        n: plain(servings * state.scale),
-      }),
+      servings
+        ? uiText("recipe.scaled", { scale: plain(state.scale), n: plain(servings * state.scale) })
+        : uiText("build.scaled", { scale: plain(state.scale) }),
     );
   for (const b of $$<HTMLButtonElement>("[data-rc-scale]", root))
     b.addEventListener("click", () => {

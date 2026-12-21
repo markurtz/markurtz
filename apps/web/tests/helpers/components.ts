@@ -72,6 +72,31 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     props: { card: { href: "x/", eye: "Talk · 2024", title: "A talk", thumb: PHOTO } },
   },
   "Ext.astro": { props: {} },
+  "CookAmount.astro": { props: { amount: { from: 2, unit: "cup" }, ing: 0 } },
+  "CookItem.astro": {
+    props: {
+      item: { name: "flour", amount: { from: 2, unit: "cup" }, optional: false, note: "sifted" },
+      k: 0,
+    },
+  },
+  "CookScale.astro": { props: {} },
+  "CookStepWords.astro": {
+    props: {
+      step: {
+        n: 1,
+        uses: [0],
+        parts: [
+          { kind: "text", text: "Whisk the " },
+          { kind: "ingredient", index: 0 },
+          { kind: "text", text: " with a " },
+          { kind: "tool", name: "whisk" },
+          { kind: "text", text: " for " },
+          { kind: "timer", amount: { from: 2, unit: "minutes" } },
+        ],
+      },
+      items: [{ name: "flour", amount: { from: 2, unit: "cup" }, optional: false }],
+    },
+  },
   "DetailChips.astro": {
     props: {
       chips: [
@@ -340,6 +365,28 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
         credit: "Photo 1. Photo by Mark Kurtz, CC BY-NC 4.0. https://markurtz.com/x/",
         label: "Photo 1",
       },
+    },
+  },
+  "DownloadButton.astro": {
+    props: {
+      label: "Kitchen table",
+      files: [
+        {
+          href: "https://media.markurtz.com/lab/projects/kitchen-table/01/0123abcd/plans.pdf",
+          name: "plans.pdf",
+          title: "The plans",
+          kind: "pdf",
+          bytes: 2_400_000,
+          pages: 14,
+        },
+        {
+          href: "https://media.markurtz.com/lab/projects/kitchen-table/02/0123abcd/top.step",
+          name: "top.step",
+          kind: "file",
+          bytes: 84_000,
+        },
+      ],
+      links: [["Get the plans", "https://example.com/plans"]],
     },
   },
   "SiteFooter.astro": { props: {} },

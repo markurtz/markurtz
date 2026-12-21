@@ -143,6 +143,7 @@ export const projectRecord = (slug: string, p: ProjectPage): ProjectRecord => ({
   slug,
   ...(p.intro && { body: p.intro }),
   ...(p.top?.covers && { covers: p.top.covers }),
+  ...(p.steps && { steps: p.steps }),
 });
 
 /** A hosted post as the blog reads it. */

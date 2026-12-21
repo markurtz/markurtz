@@ -1,0 +1,57 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A recipe's or a guide's step, in words: what it uses, with its amounts (which scale), each timer
+// as a button that starts it, and each tool, which a guide links to Toolkit.
+import Icon from "@markurtz/icons/Icon.astro";
+import CookAmount from "./CookAmount.astro";
+import type { RecipeIngredient, RecipeStep } from "../lib/content";
+import { amountText } from "../lib/recipe-units";
+
+interface Props {
+  step: RecipeStep;
+  /** The recipe's ingredients, or the guide's materials. */
+  items: readonly RecipeIngredient[];
+  /** Where an ingredient's name links, if anywhere. */
+  itemHref?: ((item: RecipeIngredient) => string | undefined) | undefined;
+  /** Where a tool's name links, if anywhere. */
+  toolHref?: ((name: string) => string | undefined) | undefined;
+}
+
+const { step: st, items, itemHref = () => undefined, toolHref = () => undefined } = Astro.props;
+---
+
+<p>
+  {st.parts.map((p) => {
+    if (p.kind === "text") return <span class="rc-words">{p.text}</span>;
+    if (p.kind === "tool") {
+      const href = toolHref(p.name);
+      return href ? <a href={href}>{p.name}</a> : p.name;
+    }
+    if (p.kind === "timer")
+      return (
+        <button
+          class="rc-timer"
+          type="button"
+          data-from={p.amount.from}
+          data-to={p.amount.to}
+          data-unit={p.amount.unit}
+          data-step={st.n}
+        >
+          <Icon name="clock" />
+          <span>{amountText(p.amount)}</span>
+        </button>
+      );
+    const i = items[p.index];
+    const href = i && itemHref(i);
+    return (
+      <span class="ing">
+        <b class="ing-name" data-name={p.index}>
+          {href ? <a href={href}>{i?.name}</a> : i?.name}
+        </b>
+        {i?.amount && <CookAmount amount={i.amount} ing={p.index} step />}
+      </span>
+    );
+  })}
+</p>

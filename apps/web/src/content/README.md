@@ -142,6 +142,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `build` | no | fields: `status`, `materials`, `time`, `dims`, `cost`, `link` | How I built it, its words in the intro: `status` (a project status label; Done when left out), `materials`, `time`, `dims` and `cost` (text, shown as written) and `link` (`label` and `url`, a button). `{}` for a build with no facts. |
 | `design` | no | fields: `status`, `plans`, `files`, `link` | Its plans or models: `status`, `plans` (`soon` until the files are hosted, then their address), `files` (text such as "PDF · 14 pages") and `link`. |
 | `code` | no | fields: `status`, `link` | Its code: `status` and `link`. |
+| `steps` | no | named values | A photo for each step of its guide (`guide.cook`) that has one: the step's number, then the item's number in its media record, such as `3: 7`. |
 
 ### studio
 
@@ -342,13 +343,21 @@ A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<sl
 3. To use another recipe in the steps, write it as `@./<slug>{}`, with an amount if it needs one, such as `@./pico-de-gallo{1%cup}`. The page names it by that recipe's title and links to it, and a link to a recipe that doesn't exist stops the build. Write each ingredient once with its whole amount; later steps say "the rest of the butter".
 4. Run `mise run serve`, check `/lab/recipes/<slug>/`, then run `mise run check` and commit. The tests cook with their own sample recipes in `tests/fixtures/recipes/`, which never reach the site.
 
+### Add a guide to a project
+
+1. Add `guide.cook` to the project's folder, `src/content/lab/projects/<slug>/`: its steps in Cooklang, with no facts at the top. Mark each material with `@` and its amount (`@screws{24}`, or `@brackets{=4}` for an amount that never scales), each tool with `#` by its name in `toolkit.yaml` (`#Ryobi drills{}`), each wait with `~` (`~{30%minutes}`), and each part with a `= ` line. A blank line ends a step.
+2. To show a photo with a step, add `steps` to its `page.yaml`: the step's number, then the photo's number in its `media.yaml`, such as `3: 7`.
+3. Its page shows a Guide only once the guide has materials and steps, with Build, which walks through it one step at a time in the dock. A tool Toolkit doesn't list, a guide without steps, or a step photo the guide or `media.yaml` doesn't have stops the build and names the file.
+4. Run `mise run serve`, check `/lab/projects/<slug>/`, then run `mise run check` and commit. The tests build with their own sample guide in `tests/fixtures/guides/`, which never reaches the site.
+
 ### Lay out a page
 
 An album's, project's, recipe's or hosted post's `page.yaml` also says how its page is laid out: `top`, `intro`, `flow`, `sections` and `blocks` (the fields above). The keys and their checks are in `packages/page-format/README.md`; a mistake stops the build and names the file and key, and so does a link in its words to a page the site doesn't have.
 
-- `top.layout`: `behind` (the cover fills the top, the default for albums, recipes and posts), `side` (the cover beside the title), `plain` (no cover) or `film` (an album's film plays at the top, its default when it has one).
+- `top.layout`: `behind` (the cover fills the top, the default for albums, recipes and posts), `side` (the cover beside the title, the default for projects), `plain` (no cover) or `film` (an album's film plays at the top, its default when it has one).
 - `top.covers`: picture numbers from `media.yaml`. The first is the page's cover, its card's picture and its link preview; more cross-fade over it in turn.
 - On an album, `sections` pull pictures out of their days into a row of their own, labelled by the days they span, and `blocks` add words, notes and places (a line, a route line, a map card, a route map or a text card) to the grid.
+- On a project, once `media.yaml` has pictures or films beyond its top's, they show on a timeline in its Story tab, with search, Filter and Sort when there are 24 or more.
 
 ### Refresh the saved numbers
 

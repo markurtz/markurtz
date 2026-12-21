@@ -4,7 +4,7 @@
 // Cooking: timer arithmetic, a recipe's saved choices, amounts with those choices applied, the
 // merged shopping list, what the dock keeps in this browser, and the dock itself on a recipe's page
 // (Cook, each recipe's step, timers that ring wherever you are, the shopping list, the screen kept
-// on while it's open).
+// on while it's open), and Build mode for a project's guide (a step's photo, its tools, a checklist).
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi, type Mock } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 import { useTranslations } from "../../../src/i18n/utils";
@@ -13,11 +13,13 @@ import {
   AT_KEY,
   DATA_KEY,
   SET_KEY,
+  TICKS_KEY,
   TIMERS_KEY,
   addToDock,
   choicesOf,
   clearDock,
   dockRecipes,
+  dockTitle,
   readTimers,
   removeFromDock,
   clock,
@@ -942,5 +944,156 @@ describe("pages with less", { tags: ["regression"] }, () => {
       dock?.open();
       dock?.close();
     }).not.toThrow();
+  });
+});
+
+/* ---------- Build mode: a project's guide in the dock ---------- */
+
+/** A guide as a project's Guide carries it: two steps, the first with a photo and two tools. */
+const GUIDE: CookRecipe = {
+  slug: "lab/projects/bench",
+  title: "Bench",
+  kind: "guide",
+  weights: {},
+  swaps: [[], []],
+  ingredients: [
+    { name: "2x4 boards", amount: { from: 6, unit: "" } },
+    { name: "screws", amount: { from: 24, unit: "" } },
+  ],
+  steps: [
+    {
+      n: 1,
+      parts: [
+        { kind: "text", text: "Cut " },
+        { kind: "ingredient", index: 0 },
+        { kind: "text", text: " on the " },
+        { kind: "tool", name: "Ryobi table saw" },
+      ],
+      uses: [0],
+      photo: {
+        src: "https://media.test/1.webp",
+        srcset: "https://media.test/1.webp 480w",
+        width: 480,
+        height: 320,
+        alt: "The cut boards.",
+      },
+      tools: [
+        { name: "Ryobi table saw", href: "../../../toolkit/?for=lab/projects/bench#saw" },
+        { name: "Clamps" },
+      ],
+    },
+    {
+      n: 2,
+      parts: [
+        { kind: "text", text: "Fix with " },
+        { kind: "ingredient", index: 1 },
+      ],
+      uses: [1],
+    },
+  ],
+};
+
+describe("Build mode", { tags: ["sanity"] }, () => {
+  beforeAll(async () => {
+    recipePage = (await renderRoute("lab/recipes/[slug].astro", BEANS_PAGE)).doc.body.innerHTML;
+  });
+
+  test("names what the dock holds: a guide, guides, or recipes and guides together", () => {
+    expect(dockTitle([GUIDE])).toBe(fill("build.dockOne", { title: "Bench" }));
+    expect(dockTitle([GUIDE, { ...GUIDE, slug: "lab/projects/shelf" }])).toBe(
+      fill("build.dockMany", { n: 2 }),
+    );
+    expect(dockTitle([GUIDE, RECIPE])).toBe(fill("build.dockMixed", { n: 2 }));
+    expect(dockTitle([RECIPE, BEANS])).toBe(fill("recipe.dockMany", { n: 2 }));
+  });
+
+  test("shows one step at a time with its photo, its tools and a checklist it keeps", async () => {
+    addToDock(GUIDE);
+    const page = await openRecipe();
+    page.openBtn.click();
+    expect(page.titles()[0]).toBe(fill("build.dockOne", { title: "Bench" }));
+    const card = page.panels()[0] as HTMLElement;
+    expect(page.count()).toBe(`Bench · ${fill("recipe.step", { n: 1, total: 2 })}`);
+    expect(page.step()).toBe("Cut 2x4 boards6 on the Ryobi table saw");
+    const fig = $("[data-dock-photo]", card);
+    const img = $<HTMLImageElement>("img", fig);
+    expect(fig.hidden).toBe(false);
+    expect(img.getAttribute("sizes")).toBe("(min-width: 700px) 40rem, 100vw");
+    expect([img.getAttribute("src"), img.alt, img.width]).toEqual([
+      "https://media.test/1.webp",
+      "The cut boards.",
+      480,
+    ]);
+    const tools = $("[data-dock-tools]", card);
+    expect(text(tools)).toBe(`${t("build.tools")} Ryobi table saw, Clamps`);
+    expect($$("a", tools).map((a) => a.getAttribute("href"))).toEqual([
+      "../../../toolkit/?for=lab/projects/bench#saw",
+    ]);
+    // What it uses is in the checklist, not on its own line.
+    expect(page.uses().hidden).toBe(true);
+    const check = $("[data-dock-check]", card);
+    expect(check.getAttribute("aria-label")).toBe(t("build.checklist"));
+    expect($$("li", check).map(text)).toEqual(["6 2x4 boards"]);
+    $<HTMLInputElement>("input", check).click();
+    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({
+      "lab/projects/bench": ["1:m0"],
+    });
+    page.next();
+    expect(fig.hidden).toBe(true);
+    expect(fig.children).toHaveLength(0);
+    expect(tools.hidden).toBe(true);
+    expect($$("li", check).map(text)).toEqual(["24 screws"]);
+    page.prev();
+    const ticked = $<HTMLInputElement>("[data-tick='1:m0']", card);
+    expect(ticked.checked).toBe(true);
+    // Unticked again, it is forgotten.
+    ticked.click();
+    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({
+      "lab/projects/bench": [],
+    });
+  });
+
+  test("a photo without a srcset drops the last one's, and a step with nothing to tick hides its list", async () => {
+    addToDock({
+      ...GUIDE,
+      steps: [
+        {
+          ...(GUIDE.steps[0] as CookRecipe["steps"][number]),
+          photo: { src: "a.webp", width: 2, height: 1, alt: "" },
+        },
+        { n: 2, parts: [{ kind: "text", text: "Wait." }], uses: [] },
+      ],
+    });
+    const page = await openRecipe();
+    page.openBtn.click();
+    const card = page.panels()[0] as HTMLElement;
+    expect($("[data-dock-photo] img", card).hasAttribute("srcset")).toBe(false);
+    page.next();
+    expect($("[data-dock-check]", card).hidden).toBe(true);
+  });
+
+  test("a dock missing Build mode's parts still steps through a guide", async () => {
+    document.body.innerHTML = `<section data-dock="cook" hidden><div data-dock-sheet hidden><div data-dock-panels></div></div>
+      <template data-dock-panel-tpl><article data-dock-panel><div data-dock-step></div><figure data-dock-photo></figure><button data-dock-next></button></article></template>
+      </section>`;
+    addToDock(GUIDE);
+    const cook = await load();
+    cook.initCookDock();
+    cook.initDock()?.open();
+    expect(text($("[data-dock-step]"))).toBe("Cut 2x4 boards6 on the Ryobi table saw");
+    $<HTMLButtonElement>("[data-dock-next]").click();
+    expect(text($("[data-dock-step]"))).toBe("Fix with screws24");
+  });
+
+  test("taking a guide out, or clearing the dock, forgets its checklist too", () => {
+    addToDock(GUIDE);
+    localStorage.setItem(
+      TICKS_KEY,
+      JSON.stringify({ "lab/projects/bench": ["1:m0"], other: ["x"], bad: 3 }),
+    );
+    removeFromDock(GUIDE.slug);
+    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({ other: ["x"] });
+    clearDock();
+    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({});
   });
 });

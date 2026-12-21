@@ -9,11 +9,13 @@
  */
 
 import { getCollection } from "astro:content";
+import { join } from "node:path";
 import { pathOfFolder } from "@markurtz/media-contract/records";
 import type { PageLayout } from "@markurtz/page-format/schema";
 import { CONTENT_DIR } from "./files";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";
+import { readGuides, type Guide } from "./guides";
 import { readRecipes, readWeights, withPhotos } from "./recipes";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
@@ -39,6 +41,7 @@ export type * from "./schema";
 export type { Content, Site } from "./load";
 export { COMING_SOON, ContentError } from "./load";
 export type { Recipe, RecipeIngredient, RecipeSection, RecipeStep, StepPart } from "./recipes";
+export type { Guide } from "./guides";
 
 /** A record collection's entries. */
 const entries = async (name: RecordCollection | "media") =>
@@ -125,6 +128,21 @@ export const recipes = withPhotos(
   readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit)),
   content,
 );
+
+/** Each project's guide, by slug, for the projects that have one (`guide.cook` in its folder). */
+const GUIDES = readGuides(
+  join(CONTENT_DIR, PAGE_DIRS.projects),
+  projectDocs.map(({ id, data }) => ({ slug: id, steps: data.steps })),
+  gearIndex(content.toolkit),
+  content.records,
+);
+
+/**
+ * A project's guide, if it has one.
+ *
+ * @param slug The project's slug.
+ */
+export const guideOf = (slug: string): Guide | undefined => GUIDES.get(slug);
 
 /** Grams in a cup, by ingredient (src/content/weights.yaml). */
 export const weights = readWeights(CONTENT_DIR);

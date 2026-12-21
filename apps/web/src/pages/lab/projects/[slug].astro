@@ -2,64 +2,140 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// One Lab project's page (src/content/lab/projects/<slug>/page.yaml): the details view with its
-// photo or video on the right, then its parts as tabs: Overview (its words, the page's intro), Guide (what it
-// took) and Downloads (its plans, and the PDFs, 3D, CAD and data files from its media record),
-// each tab only when it has something; then more projects.
+// One Lab project's page (src/content/lab/projects/<slug>/page.yaml): the details view, opening
+// the way its page document's top says (its photo or video on the right by default, its other
+// covers as a slideshow), and one Download button beside Share for its files (each with its
+// size, and Download all when there are several); then its words (the page's intro, under its first
+// part's heading) with its links;
+// then Story and Guide, each only when it has something, as tabs when there are both: Story is its
+// photos and films on a timeline, once it has more than its top shows (with the toolbar when there
+// are many), Guide is made from its guide.cook (materials, tools linked to Toolkit, steps with
+// their photos and timers, and Build, which puts it in the dock one step at a time); then more
+// projects.
 import type { GetStaticPaths } from "astro";
 import { getEntry, render } from "astro:content";
-import Ext from "../../../components/Ext.astro";
+import { fileKey, itemPath } from "@markurtz/media-contract/records";
+import CookDock from "../../../components/CookDock.astro";
 import DetailTabs from "../../../components/DetailTabs.astro";
 import DetailTop from "../../../components/DetailTop.astro";
+import DownloadButton from "../../../components/DownloadButton.astro";
+import Ext from "../../../components/Ext.astro";
 import Held from "../../../components/Held.astro";
+import Img from "../../../components/Img.astro";
+import CookItem from "../../../components/CookItem.astro";
+import CookScale from "../../../components/CookScale.astro";
+import CookStepWords from "../../../components/CookStepWords.astro";
 import Icon from "@markurtz/icons/Icon.astro";
+import PageTimeline from "../../../components/PageTimeline.astro";
+import PageToolbar from "../../../components/PageToolbar.astro";
 import Section from "../../../components/Section.astro";
 import SmallCard from "../../../components/SmallCard.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
-import { downloadLine, projectField, projectSmall } from "../../../lib/cards";
+import { fill, projectField, projectSmall } from "../../../lib/cards";
 import { absolute } from "../../../lib/config";
-import { labProjects, type Project } from "../../../lib/content";
+import { guideCook } from "../../../lib/cook-data";
+import {
+  content,
+  guideOf,
+  imageByKey,
+  labProjects,
+  pageLayout,
+  type Project,
+} from "../../../lib/content";
+import { hasGuide } from "../../../lib/content/guides";
 import { pageCredit, projectChips } from "../../../lib/details";
-import { pageContext } from "../../../lib/html";
+import { gearNamed } from "../../../lib/gear";
+import { imgAttrs, pageContext, unmark } from "../../../lib/html";
 import { ownPicture } from "../../../lib/card-art";
 import { planArt, projectParts } from "../../../lib/items";
+import { pageItems } from "../../../lib/page-items";
+import { hasMore, slidesOf, topMode } from "../../../lib/page-top";
+import { toolbarFacets, toolbarWords } from "../../../lib/page-toolbar";
 import { searchWords } from "../../../lib/search";
+import { toolkitHref } from "../../../lib/toolkit";
+
+/** How many photos and films a project's story has before it gets the toolbar. */
+const MANY_PHOTOS = 24;
 
 export const getStaticPaths = (() =>
   labProjects().map((w) => ({ params: { slug: w.slug }, props: { w } }))) satisfies GetStaticPaths;
 
 const { w } = Astro.props as { w: Project };
-const ctx = pageContext(`lab/projects/${w.slug}/`);
+const path = `lab/projects/${w.slug}/`;
+const ctx = pageContext(path);
 Astro.locals.ctx = ctx;
 const t = useTranslations();
 /** Its plans and code, after the build. */
 const parts = projectParts(w);
 const plans = [w, ...parts].find((p) => p.sub === "designs");
-const page = absolute(`lab/projects/${w.slug}/`);
-/** The build's and each later part's outside link, on the Overview. */
+const page = absolute(path);
+/** The build's and each later part's outside link, after its words. */
 const links = [w, ...parts].flatMap((p) => (p.ext ? [p.ext] : []));
-/** The Guide: what it took, as written. */
-const guide = (
-  [
-    [t("fact.materials"), w.materials],
-    [t("fact.time"), w.time],
-    [t("fact.dimensions"), w.dims],
-    [t("fact.cost"), w.cost],
-    [t("fact.files"), plans?.files && projectField(plans, "files")],
-    [t("fact.plans"), plans?.plans === "soon" && t("lab.plansSoon")],
-  ] as const
-).filter((r): r is readonly [string, string] => Boolean(r[1]));
-/** Its plans, where they live elsewhere, and its own files to download. */
-const downloads: [string, string][] =
-  plans?.plans && plans.plans !== "soon" ? [[t("lab.getPlans"), plans.plans]] : [];
+/**
+ * What it took, as written, beside its other chips: how long, how big, what it cost, and its
+ * plans' files or that they aren't posted yet.
+ */
+const facts = [
+  w.time,
+  w.dims,
+  w.cost,
+  plans?.files,
+  plans?.plans === "soon" ? t("lab.plansSoon") : undefined,
+].flatMap((text) => (text ? [{ text }] : []));
+/** Its chips, with what it took before its status, which stays last. */
+const chips = projectChips(ctx, w);
+chips.splice(-1, 0, ...facts);
+/** Its files to download, and its plans where they live elsewhere. */
 const files = w.downloads ?? [];
-/** Its words: the first part's, then each later part's under its own heading. */
+const away: [string, string][] =
+  plans?.plans && plans.plans !== "soon" ? [[t("lab.getPlans"), plans.plans]] : [];
+/** Its words, the page's intro. */
 const entry = await getEntry("projects", w.slug);
 if (!entry) throw new Error(`No project page: src/content/lab/projects/${w.slug}/page.yaml`);
 const { Content } = await render(entry);
-/** The Overview only when it has words or a link to show. */
-const overview = Boolean(entry.body?.trim()) || links.length > 0;
+const words = Boolean(entry.body?.trim()) || links.length > 0;
+/** Its guide, when it has materials and steps. */
+const found = guideOf(w.slug);
+const guide = hasGuide(found) ? found : undefined;
+const record = itemPath("project", w.slug);
+/** A guide step's photo, by the step's number. */
+const stepKey = (n: number): string | undefined => {
+  const item = guide?.photos[n];
+  return item === undefined ? undefined : fileKey(record, item);
+};
+/** A tool's place on Toolkit's page, when Toolkit shows it. */
+const toolHref = (name: string): string | undefined => {
+  const g = gearNamed(name);
+  return g && toolkitHref(ctx, path, g.id);
+};
+/** The guide as Build carries it into the dock. */
+const cook =
+  guide &&
+  guideCook(
+    w.slug,
+    w.title,
+    guide,
+    (n) => {
+      const key = stepKey(n);
+      if (!key) return undefined;
+      const { src, srcset, width, height } = imgAttrs(ctx, key);
+      return { src, srcset, width, height, alt: unmark(imageByKey(key).alt ?? "") };
+    },
+    toolHref,
+  );
+/** Its page document: how its top opens, and how its story lays out. */
+const layout = pageLayout(record);
+const first = w.img ?? undefined;
+/** Its story, when it has photos or films beyond its top's: all of them, on a timeline. */
+const story = hasMore(record, layout.top?.covers, first);
+const items = story ? pageItems(record, content.records.get(record)) : [];
+/** A story this long gets the toolbar: search, Filter and Sort. */
+const toolbar = items.length >= MANY_PHOTOS;
+const tabs = [
+  ...(story ? [{ id: "story", label: t("lab.tab.story"), icon: "image" as const }] : []),
+  ...(guide ? [{ id: "guide", label: t("lab.tab.guide"), icon: "try-square" as const }] : []),
+];
 const related = labProjects()
   .filter((o) => o.slug !== w.slug)
   .slice(0, 3);
@@ -71,7 +147,7 @@ const related = labProjects()
       up={[t("nav.projects"), "lab/projects/"]}
       title={projectField(w, "title")}
       line={projectField(w, "desc")}
-      mode="side"
+      mode={topMode(layout.top?.layout, "side")}
       hdr
       cover={{
         img: w.img ?? undefined,
@@ -79,34 +155,18 @@ const related = labProjects()
         alt: w.title,
         pic: w.yt || ownPicture(w.img) ? undefined : planArt(w.slug),
       }}
-      chips={projectChips(ctx, w)}
+      slides={slidesOf(record, layout.top?.covers, first)}
+      chips={chips}
       chipsLabel={t("lab.facts")}
       share={{ page, credit: pageCredit(w.title, page), label: w.title }}
-    />
-    <DetailTabs
-      label={t("lab.tabs")}
-      tabs={[
-        ...(overview
-          ? [{ id: "overview", label: t("lab.tab.overview"), icon: "book" as const }]
-          : []),
-        ...(guide.length > 0
-          ? [{ id: "guide", label: t("lab.tab.guide"), icon: "try-square" as const }]
-          : []),
-        ...(downloads.length + files.length > 0
-          ? [
-              {
-                id: "downloads",
-                label: t("lab.tab.downloads"),
-                icon: "download" as const,
-                count: downloads.length + files.length,
-              },
-            ]
-          : []),
-      ]}
-    />
-    <div class="frame dv-panels">
-      {overview && (
-        <section class="dv-panel prose" id="overview">
+    >
+      {files.length + away.length > 0 && (
+        <DownloadButton slot="actions" files={files} links={away} label={w.title} />
+      )}
+    </DetailTop>
+    {words && (
+      <div class="frame">
+        <div class="prose dv-intro">
           {(w.text || w.ext) && <h2>{t(`lab.about.${w.sub}`)}</h2>}
           <Content />
           {links.map((ext) => (
@@ -117,51 +177,131 @@ const related = labProjects()
               </a>
             </p>
           ))}
-        </section>
-      )}
-      {guide.length > 0 && (
-        <section class="dv-panel" id="guide" aria-label={t("lab.tab.guide")}>
-          <dl class="dv-list">
-            {guide.map(([k, v]) => (
-              <div>
-                <dt>{k}</dt>
-                <dd>
-                  <Held text={v} />
-                </dd>
+        </div>
+      </div>
+    )}
+    <DetailTabs label={t("lab.tabs")} tabs={tabs} />
+    {tabs.length > 0 && (
+      <div class="frame dv-panels" data-page-panels={toolbar ? "" : undefined}>
+        {toolbar && (
+          <PageToolbar id="project-q" facets={toolbarFacets(items)} words={toolbarWords()} />
+        )}
+        {story && (
+          <section class="dv-panel" id="story" aria-label={t("lab.tab.story")}>
+            <PageTimeline
+              path={record}
+              layout={layout}
+              caption={w.title}
+              toolbar={toolbar ? { places: {} } : undefined}
+            />
+          </section>
+        )}
+        {guide && cook && (
+          <section
+            class="dv-panel guide"
+            id="guide"
+            aria-labelledby="guide-h"
+            data-recipe={cook.slug}
+          >
+            <div class="guide-top">
+              <h2 class="h3" id="guide-h">
+                {t("lab.tab.guide")}
+              </h2>
+              <div class="rc-acts" data-rc-aids hidden>
+                <button class="btn btn--primary" type="button" data-rc-cook>
+                  <Icon name="play" />
+                  {t("lab.build")}
+                </button>
+                <span class="vh" aria-live="polite" data-rc-live></span>
               </div>
-            ))}
-          </dl>
-        </section>
-      )}
-      {downloads.length + files.length > 0 && (
-        <section class="dv-panel" id="downloads" aria-label={t("lab.tab.downloads")}>
-          {downloads.length > 0 && (
-            <ul class="dv-downloads" role="list">
-              {downloads.map(([label, url]) => (
-                <li>
-                  <a class="btn" href={url} rel="noopener">
-                    <Icon name="download" />
-                    <Held text={label} />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-          {files.length > 0 && (
-            <ul class="downloads" role="list">
-              {files.map((d) => (
-                <li>
-                  <a href={d.href} download={d.name}>
-                    {d.title ?? d.name}
-                  </a>
-                  <span class="muted">{downloadLine(d)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-    </div>
+            </div>
+            <div class="rc-grid">
+              <section class="rc-ings" aria-labelledby="mat-h">
+                <h3 class="h3" id="mat-h">
+                  {t("fact.materials")}
+                </h3>
+                <div class="rc-adjust" data-rc-aids hidden>
+                  <CookScale />
+                </div>
+                <ul class="rc-list" role="list">
+                  {guide.materials.map((i, k) => (
+                    <li data-rc-ing={k}>
+                      <CookItem item={i} k={k} />
+                    </li>
+                  ))}
+                </ul>
+                {guide.tools.length > 0 && (
+                  <>
+                    <h3 class="rc-sub rc-tools-h">{t("lab.tools")}</h3>
+                    <ul class="guide-tools" role="list">
+                      {guide.tools.map((name) => {
+                        const href = toolHref(name);
+                        return <li>{href ? <a href={href}>{name}</a> : name}</li>;
+                      })}
+                    </ul>
+                  </>
+                )}
+              </section>
+              <section class="rc-steps" aria-labelledby="steps-h">
+                <h3 class="h3" id="steps-h">
+                  {t("recipe.steps")}
+                </h3>
+                {guide.sections.map((sec) => (
+                  <>
+                    {sec.name && <h4 class="rc-sub rc-part">{sec.name}</h4>}
+                    <ol class="rc-ol" role="list">
+                      {sec.steps.map((st) => {
+                        const key = stepKey(st.n);
+                        return (
+                          <li class="rc-step" data-rc-step={st.n} data-uses={st.uses.join(" ")}>
+                            <button
+                              class="rc-n"
+                              type="button"
+                              aria-pressed="false"
+                              aria-label={fill("recipe.stepDone", { n: st.n })}
+                            >
+                              {st.n}
+                            </button>
+                            <div class="guide-step">
+                              <CookStepWords
+                                step={st}
+                                items={guide.materials}
+                                toolHref={toolHref}
+                              />
+                              {key && (
+                                <figure class="guide-photo">
+                                  <Img key={key} sizes="(min-width: 500px) 28rem, 100vw" />
+                                  <figcaption class="vh">
+                                    {fill("lab.stepPhoto", { n: st.n })}
+                                  </figcaption>
+                                </figure>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </>
+                ))}
+                {guide.notes.length > 0 && (
+                  <>
+                    <h3 class="h3 rc-notes-h">{t("recipe.notes")}</h3>
+                    {guide.notes.map((n) => (
+                      <p class="rc-note">{n}</p>
+                    ))}
+                  </>
+                )}
+              </section>
+            </div>
+            <script
+              type="application/json"
+              data-cook-recipe
+              set:html={JSON.stringify(cook).replace(/</g, "\\u003c")}
+            />
+          </section>
+        )}
+      </div>
+    )}
   </article>
   <Section
     id="more-h"
@@ -178,4 +318,12 @@ const related = labProjects()
       ))}
     </ul>
   </Section>
+  {guide && <CookDock />}
 </Base>
+
+<script>
+  import { initPageTimelines } from "../../../scripts/page-timeline";
+  import { initRecipe } from "../../../scripts/recipe";
+  initRecipe();
+  initPageTimelines();
+</script>
