@@ -14,6 +14,7 @@ import FilmTag from "../../../../components/FilmTag.astro";
 import Held from "../../../../components/Held.astro";
 import LinkBtn from "../../../../components/LinkBtn.astro";
 import PageTimeline from "../../../../components/PageTimeline.astro";
+import PageToolbar from "../../../../components/PageToolbar.astro";
 import Section from "../../../../components/Section.astro";
 import ShareButton from "../../../../components/ShareButton.astro";
 import SmallCard from "../../../../components/SmallCard.astro";
@@ -28,6 +29,8 @@ import { coverKey, fill, stLine } from "../../../../lib/cards";
 import { albumChips, albumShare } from "../../../../lib/details";
 import { content, pageLayout, type Work } from "../../../../lib/content";
 import { md } from "../../../../lib/md";
+import { toolbarFacets, toolbarWords } from "../../../../lib/page-toolbar";
+import { pageItems } from "../../../../lib/page-items";
 import { slidesOf, topMode } from "../../../../lib/page-top";
 import { pageContext } from "../../../../lib/html";
 import { fit } from "../../../../lib/map";
@@ -76,6 +79,17 @@ const countries: Country[] = [...new Set(places.map((h) => h.country))].map((c) 
   places: c.places.filter((p) => p.albums.includes(s)),
   albums: [s],
 }));
+// The toolbar: search, the Filter menu from the album's photos, and Sort.
+const facets = toolbarFacets(pageItems(path, content.records.get(path)));
+// Each pin's photos, by the pin's label, so filters can hide a place with nothing left.
+const fileOf = (key: string): number => Number(key.slice(key.lastIndexOf("/") + 1));
+const pinPhotos = Object.fromEntries(
+  places.map(({ country, place }) => [
+    country.split ? `${place.name}, ${country.name}` : country.name,
+    (place.photos[s.slug] ?? []).map(fileOf),
+  ]),
+);
+const timeline = !s.yt && !comingSoon(s);
 const tabs = [
   { id: "timeline", label: t("map.timeline"), icon: "timeline" as const, count: s.photos.length },
   ...(places.length > 0 ? [{ id: "map", label: t("map.map"), icon: "pin" as const }] : []),
@@ -141,7 +155,8 @@ const more3 = content.studio
       </div>
     </div>
     <DetailTabs tabs={tabs} label={t("studio.tabs")} />
-    <div class="frame dv-panels">
+    <div class="frame dv-panels" data-page-panels>
+      {timeline && <PageToolbar id="album-q" facets={facets} words={toolbarWords()} />}
       <section class="dv-panel" id="timeline" aria-label={t("map.timeline")}>
         {s.yt ? (
           <div class="detail-video">
@@ -156,6 +171,7 @@ const more3 = content.studio
             film={filmTop ? (s.film ?? null) : null}
             filmLink={filmTop ? filmLink.page : undefined}
             alt={(n) => photoAlt(s, position(n))}
+            toolbar={{ places: pinPhotos }}
             links={(n) =>
               position(n) > 0
                 ? { ...links(position(n)), label: fill("studio.photoN", { n: position(n) }) }
@@ -165,7 +181,7 @@ const more3 = content.studio
         )}
       </section>
       {places.length > 0 && (
-        <section class="dv-panel" id="map" aria-label={t("map.map")}>
+        <section class="dv-panel" id="map" data-panel="map" aria-label={t("map.map")}>
           <StudioMap
             view={fit(pins.map((p) => p.pin))}
             pins={pins}
@@ -173,7 +189,7 @@ const more3 = content.studio
             list="album-places-h"
             label={s.title}
           />
-          <PlaceList id="album-places-h" title={t("map.every")} countries={countries} />
+          <PlaceList id="album-places-h" title={t("map.every")} countries={countries} labelled />
         </section>
       )}
     </div>
@@ -198,5 +214,7 @@ const more3 = content.studio
 
 <script>
   import { initMaps } from "../../../../scripts/map";
+  import { initPageTimelines } from "../../../../scripts/page-timeline";
   initMaps();
+  initPageTimelines();
 </script>

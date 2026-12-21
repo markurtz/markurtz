@@ -15,6 +15,7 @@ import { buildRecord } from "./builders";
 import { SAMPLE_FILES, SAMPLE_LAYOUT } from "./page-sample";
 import { WORLD } from "../../src/lib/map";
 import { PLACE_COUNTRIES } from "./places";
+import { toolbarWords } from "../../src/lib/page-toolbar";
 
 /** A component's file name, such as `Btn.astro`. */
 export type ComponentName = string;
@@ -210,6 +211,24 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       desc: "Desc",
       photos: [PHOTO],
       count: "3 photos",
+    },
+  },
+  "PageToolbar.astro": {
+    props: {
+      id: "page-q",
+      facets: [
+        {
+          id: "who",
+          label: "Who",
+          values: [
+            { value: "Ali", label: "Ali", n: 2 },
+            { value: "Sam", label: "Sam", n: 1 },
+          ],
+        },
+        { id: "what", label: "What", values: [] },
+        { id: "scene", label: "Scene" },
+      ],
+      words: toolbarWords(),
     },
   },
   "PageTimeline.astro": {

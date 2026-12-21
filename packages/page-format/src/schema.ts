@@ -29,7 +29,13 @@
 
 import { z } from "zod";
 import { PHOTO_ID } from "@markurtz/media-contract/gallery";
-import { DAY, daySchema, firstDay, lastDay } from "./dates.ts";
+import { DAY, firstDay, lastDay } from "./dates.ts";
+
+/** A page's date as written: YYYY, YYYY-MM or YYYY-MM-DD. */
+export const daySchema = z.preprocess(
+  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v) : v),
+  z.string().regex(DAY, "a year, month or day, such as 2019, 2017-06 or 2024-12-23"),
+);
 
 const text = z.string().trim().min(1);
 

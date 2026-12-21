@@ -7,11 +7,12 @@ import { z } from "zod";
 import {
   anyPageSchema,
   blockSchema,
+  daySchema,
   galleryPageSchema,
   idSchema,
   pageSchema,
 } from "../../src/schema";
-import { daySchema, firstDay, lastDay, precisionOf, yearOf } from "../../src/dates";
+import { firstDay, lastDay, precisionOf, yearOf } from "../../src/dates";
 
 const album = pageSchema({ region: z.string() });
 /** A type whose own key narrows a layout key. */

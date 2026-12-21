@@ -1243,9 +1243,12 @@
 }
 
 /* ---------- Studio map and place pages ---------- */
-.smap {
-  /* The marker's teal, as the page art draws it in each theme */
+/* The marker's teal, as the page art draws it in each theme */
+.smap,
+.pmap {
   --map-teal: light-dark(var(--palette-art-mark-light), var(--palette-art-glow));
+}
+.smap {
   position: relative;
   margin: 0 0 32px;
   border-radius: var(--radius-md);
@@ -1281,6 +1284,10 @@
 }
 .smap-pin {
   cursor: pointer;
+}
+/* A place the toolbar's filters leave with nothing to show */
+.smap-pin.is-off {
+  display: none;
 }
 .smap-pin circle {
   fill: var(--color-ink);

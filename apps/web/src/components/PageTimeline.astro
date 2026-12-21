@@ -43,9 +43,24 @@ interface Props {
   links?: ((n: number) => (ItemLink & { readonly label: string }) | undefined) | undefined;
   /** A photo's or film's words for screen readers, by file number; its record's alt otherwise. */
   alt?: ((n: number) => string) | undefined;
+  /**
+   * With a toolbar: the page's map's places, by pin label, with the photos taken at each. The page
+   * then carries its layout and photos as data, so the toolbar can lay it out again.
+   */
+  toolbar?: { readonly places: Readonly<Record<string, readonly number[]>> } | undefined;
 }
 
-const { path, layout, caption, leave = [], film = null, filmLink, links, alt } = Astro.props;
+const {
+  path,
+  layout,
+  caption,
+  leave = [],
+  film = null,
+  filmLink,
+  links,
+  alt,
+  toolbar,
+} = Astro.props;
 const record = Astro.props.record ?? content.records.get(path);
 const { ctx } = Astro.locals;
 const t = useTranslations();
@@ -78,6 +93,13 @@ const marks = written
     }));
 const f = film ? ctx.film(film.key) : null;
 const filmData = filmAttrs(f, filmLink);
+/** What the toolbar lays the page out again from: no keys, sizes or pins, which compose() never reads. */
+const data = toolbar && {
+  layout,
+  items: items.map(({ key: _k, w: _w, h: _h, pin: _p, ...item }) => item),
+  words: { ...words, countAll: t("page.countAll"), countOf: t("page.countOf") },
+  places: toolbar.places,
+};
 const cellKey = (c: Cell): string => (c.kind === "item" ? `i:${c.item.id}` : `b:${c.block.id}`);
 const headOf = (r: Row): { title?: string; text?: string } =>
   r.kind === "section"
@@ -93,8 +115,16 @@ const headOf = (r: Row): { title?: string; text?: string } =>
   data-gallery
   data-timeline
   data-caption={unmark(caption)}
+  data-page-timeline={data ? "" : undefined}
   {...filmData}
 >
+  {data && (
+    <script
+      type="application/json"
+      data-page-data
+      set:html={JSON.stringify(data).replace(/</g, "\\u003c")}
+    />
+  )}
   {marks.length >= MIN_JUMPS && (
     <div class="tl-row tl-row--solo">
       <JumpBar marks={marks} label={fill("gallery.jump", { caption })} />

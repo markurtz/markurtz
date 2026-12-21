@@ -7,6 +7,7 @@ import { albumEntry, buildHostedEntry, filmRecord, projectEntry } from "../../he
 import { withRecords } from "../../helpers/content";
 import { withPlaces } from "../../helpers/places";
 import { content } from "../../../src/lib/content";
+import type { PageLayout } from "@markurtz/page-format/schema";
 import { checkLinks, linkIssues, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
 import { itemPath, studioItemsOf } from "../../../src/lib/studio";
 
@@ -86,21 +87,21 @@ describe("place pages", { tags: ["sanity"] }, () => {
 });
 
 describe("links in pages' words", { tags: ["sanity"] }, () => {
-  const layout = (intro: string) =>
-    [
-      "studio/albums/x",
-      {
-        intro,
-        sections: [{ id: "s", text: "See [the map](/studio/map/#top)." }],
-        blocks: [
-          {
-            id: "b",
-            type: "text" as const,
-            text: "[Home](https://markurtz.com/) and [Lab](/lab/nope/)",
-          },
-        ],
-      },
-    ] as const;
+  const layout = (intro: string): [string, PageLayout] => [
+    "studio/albums/x",
+    {
+      flow: "time",
+      intro,
+      sections: [{ id: "s", text: "See [the map](/studio/map/#top)." }],
+      blocks: [
+        {
+          id: "b",
+          type: "text",
+          text: "[Home](https://markurtz.com/) and [Lab](/lab/nope/)",
+        },
+      ],
+    },
+  ];
 
   test("a link to a page the site has passes, one to none is named with its page document", () => {
     expect(
