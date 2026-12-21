@@ -36,6 +36,9 @@ import {
   viewOf,
   type Gallery,
 } from "@markurtz/media-contract/gallery";
+import { readGalleryPage } from "@markurtz/page-format/checks";
+import { pageForPhotos } from "@markurtz/page-format/gallery";
+import type { GalleryPage } from "@markurtz/page-format/schema";
 import {
   importSecret,
   LINK_ID,
@@ -125,6 +128,19 @@ type Ctx = Context<{ Bindings: Env }>;
  */
 const galleries = new WeakMap<R2Bucket, Map<string, { at: number; gallery: Gallery }>>();
 
+/**
+ * A gallery with its page document checked: a page that fails its checks is left out, so the
+ * portal shows the gallery by its parts of the day, and the problems go to the Worker's log.
+ */
+const withPage = (gallery: Gallery): Gallery => {
+  if (gallery.page === undefined) return gallery;
+  const read = readGalleryPage(gallery);
+  if (read.page) return { ...gallery, page: read.page };
+  console.warn(`galleries/${gallery.id}/gallery.json: its page is left out:`, read.issues);
+  const { page: _, ...rest } = gallery;
+  return rest;
+};
+
 const readGallery = async (env: Env, id: string): Promise<Gallery | null> => {
   let kept = galleries.get(env.PHOTOS);
   if (!kept) galleries.set(env.PHOTOS, (kept = new Map()));
@@ -136,7 +152,7 @@ const readGallery = async (env: Env, id: string): Promise<Gallery | null> => {
     kept.delete(id);
     return null;
   }
-  const gallery = (await object.json()) as Gallery;
+  const gallery = withPage((await object.json()) as Gallery);
   kept.set(id, { at: Date.now(), gallery });
   return gallery;
 };
@@ -172,7 +188,12 @@ const check = async (env: Env, token: string | undefined): Promise<Link | undefi
     readGallery(env, claims.gallery),
   ]);
   if (!live || !gallery) return undefined;
-  const view = viewOf(gallery, record?.photos ?? undefined);
+  const set = viewOf(gallery, record?.photos ?? undefined);
+  // A share's page says nothing about the photos it leaves out.
+  const view =
+    set.page && set !== gallery
+      ? { ...set, page: pageForPhotos(set.page as GalleryPage, set.photos) }
+      : set;
   // A share whose every photo has since left the gallery shows nothing: it is dead, not empty.
   if (record?.photos && view.photos.length === 0) return undefined;
   return { claims, record, gallery, view };

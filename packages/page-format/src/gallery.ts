@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * A client gallery and its page document: its photos as compose() reads them, and the page as a
+ * share link sees it, with nothing left in it about photos the share leaves out. No schema is read
+ * here, so the client portal can use it without zod.
+ *
+ * @module
+ */
+
+import type { Photo } from "@markurtz/media-contract/gallery";
+import { sectionOf, type ComposeItem } from "./compose.ts";
+import type { Block, GalleryPage } from "./schema.ts";
+
+/** A gallery photo as compose() reads it: its part of the day, tags, town and file name. */
+export const galleryItem = (photo: Photo): ComposeItem => ({
+  id: photo.id,
+  kind: photo.film ? "film" : "photo",
+  taken: photo.taken,
+  name: photo.file,
+  part: photo.part,
+  portrait: photo.h > photo.w,
+  ...(photo.where !== undefined && { place: { town: photo.where } }),
+  ...(photo.who && { who: photo.who }),
+  ...(photo.what && { what: photo.what }),
+  ...(photo.scene && { scene: photo.scene }),
+});
+
+/**
+ * A gallery's page as a link to some of its photos sees it: covers, sections and blocks tied to
+ * a photo it leaves out are gone, so a share never carries words about photos it doesn't show.
+ * A section that takes none of the photos left goes too, with the blocks at its start or end.
+ * The intro and blocks at a time stay.
+ *
+ * @param page The gallery's page document.
+ * @param photos The photos the link sees.
+ */
+export const pageForPhotos = (page: GalleryPage, photos: readonly Photo[]): GalleryPage => {
+  const ids = new Set<string | number>(photos.map((p) => p.id));
+  const has = (ref: string | number): boolean => ids.has(ref);
+  const covers = page.top?.covers?.filter(has) ?? [];
+  const narrowed = page.sections.flatMap((s) => {
+    const items = s.rule?.items?.filter(has);
+    if (!s.rule || items === undefined) return [s];
+    return items.length > 0 ? [{ ...s, rule: { ...s.rule, items } }] : [];
+  });
+  // A section that owns no photo left shows nothing; dropping it changes no other section's photos.
+  const owned = new Set(sectionOf(narrowed, photos.map(galleryItem)).values());
+  const sections = page.flow === "written" ? narrowed : narrowed.filter((s) => owned.has(s.id));
+  const kept = new Set(sections.map((s) => s.id));
+  const blocks = page.blocks.flatMap((b): Block[] => {
+    const at = b.at;
+    if (at && "before" in at && !has(at.before)) return [];
+    if (at && "after" in at && !has(at.after)) return [];
+    if (at && "start" in at && !kept.has(at.start)) return [];
+    if (at && "end" in at && !kept.has(at.end)) return [];
+    if (b.type === "place" && typeof b.places === "object" && "section" in b.places)
+      return kept.has(b.places.section) ? [b] : [];
+    if (b.type === "media") {
+      const items = b.items.filter(has);
+      return items.length > 0 ? [{ ...b, items }] : [];
+    }
+    return [b];
+  });
+  const { covers: _, ...top } = page.top ?? {};
+  return {
+    ...page,
+    ...(page.top && { top: covers.length > 0 ? { ...top, covers } : top }),
+    sections,
+    blocks,
+  };
+};
