@@ -68,9 +68,11 @@ const drawBlock = async (b: Block) => {
   return {};
 };
 const drawn = await Promise.all(
-  groups.map(async (g) =>
-    Object.assign({}, g, { blocks: await Promise.all(g.blocks.map(drawBlock)) }),
-  ),
+  groups.map(async ({ heading, words, blocks }) => ({
+    heading,
+    words,
+    blocks: await Promise.all(blocks.map(drawBlock)),
+  })),
 );
 ---
 
