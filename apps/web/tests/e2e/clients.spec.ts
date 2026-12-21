@@ -95,12 +95,12 @@ test.describe("the client portal", () => {
       await expect(page.locator("li[data-photo]")).toHaveCount(12);
       await expect(page.locator("[data-jump]")).toHaveCount(3);
 
-      await page.locator("[data-filter] summary").click();
+      await page.locator("[data-tb-filter] summary").click();
       await page.locator('.cg-pop .chip[data-v="Candid"]').click();
       await expect(page.locator("li[data-photo]:visible")).toHaveCount(6);
       await expect(page.locator("[data-share-view]")).toHaveText("Share these 6");
       await page.keyboard.press("Escape");
-      await page.locator("[data-count] [data-clear]").click();
+      await page.locator("[data-tb-active] .chip").click();
       await expect(page.locator("li[data-photo]:visible")).toHaveCount(12);
 
       const first = page.locator('li[data-photo="p1"]');
@@ -153,7 +153,7 @@ test.describe("a gallery's page", () => {
       await expect(page.locator('[data-block="hello"]')).toHaveClass(/pg-1/);
       await expect(page.locator("#row-portraits li").last()).toHaveAttribute("data-block", "toast");
 
-      const sort = page.locator("[data-sort]");
+      const sort = page.locator("[data-tb-sort]");
       await sort.selectOption("newest");
       await expect(page.locator("li[data-photo]").first()).toHaveAttribute("data-photo", "p12");
       await sort.selectOption("az");
@@ -162,7 +162,7 @@ test.describe("a gallery's page", () => {
       await expect(page.locator("li[data-photo]").first()).toHaveAttribute("data-photo", "p1");
       await sort.selectOption("oldest");
 
-      await page.locator("[data-filter] summary").click();
+      await page.locator("[data-tb-filter] summary").click();
       await page.locator('.cg-pop .chip[data-v="Candid"]').click();
       await expect(page.locator("#row-portraits")).toHaveCount(0);
       await expect(page.locator('[data-block="hello"]')).toBeVisible();

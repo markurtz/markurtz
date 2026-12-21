@@ -10,15 +10,16 @@
  *
  * `/studio/clients/` with no link says to open the one I sent; with one gallery saved on this
  * browser, it opens that gallery; with several, it goes to Studio, which lists them under Your
- * galleries. This file opens links and sends each click to the part that answers it: filter.ts,
- * grid.ts, share.ts and links.ts, and map.ts once a map shows.
+ * galleries. This file opens links and sends each click to the part that answers it: the toolbar
+ * (scripts/toolbar.ts, matched by filter.ts), grid.ts, share.ts and links.ts, and map.ts once a
+ * map shows.
  *
  * @module
  */
 
-import type { Sort } from "@markurtz/page-format/compose";
 import { $, $$, closest } from "../dom";
-import { anyOn, clearAll, noFilters, shown, toggle, type Facet } from "./filter";
+import { initToolbar, type Toolbar } from "../toolbar";
+import { anyOn, shown, type Filters } from "./filter";
 import { makeGrid, type Grid } from "./grid";
 import { copyLink, countLinks, deleteLink, showLinks } from "./links";
 import { findPortal, focusLost, type Portal } from "./page";
@@ -50,6 +51,7 @@ const remember = (token: string, s: Session): boolean => {
 const open = async (
   p: Portal,
   grid: Grid,
+  bar: Toolbar,
   token: string,
   { isNew = false }: { isNew?: boolean } = {},
 ): Promise<void> => {
@@ -61,9 +63,13 @@ const open = async (
     s = await openSession(token);
   } catch {
     p.show("retry");
-    p.el("[data-retry]").addEventListener("click", () => void open(p, grid, token, { isNew }), {
-      once: true,
-    });
+    p.el("[data-retry]").addEventListener(
+      "click",
+      () => void open(p, grid, bar, token, { isNew }),
+      {
+        once: true,
+      },
+    );
     return;
   }
   if (!s) {
@@ -76,9 +82,7 @@ const open = async (
   if (location.hash.slice(1) === token) history.replaceState(null, "", location.pathname);
   p.state.session = s;
   p.state.selected.clear();
-  p.state.sort = "oldest";
-  p.el<HTMLSelectElement>("[data-sort]").value = "oldest";
-  clearAll(p);
+  bar.reset();
   const first = !p.isShare && remember(token, s) && isNew;
   p.show("gallery");
   showTabs(p, s);
@@ -116,31 +120,30 @@ const drawMaps = async (p: Portal): Promise<void> => {
 };
 
 /** Shows one town's photos on the timeline, from the map. */
-const showTown = (p: Portal, grid: Grid, town: string): void => {
-  p.state.filters.where = new Set([town]);
-  grid.render();
+const showTown = (p: Portal, grid: Grid, bar: Toolbar, town: string): void => {
+  bar.set("where", [town]);
   p.el("#timeline-tab").click();
   p.el("#timeline-tab").focus({ preventScroll: true });
   grid.jump("timeline");
 };
 
 /** The client page decides what to show from its address and what this browser remembers. */
-const route = async (p: Portal, grid: Grid): Promise<void> => {
+const route = async (p: Portal, grid: Grid, bar: Toolbar): Promise<void> => {
   const token = location.hash.slice(1);
   if (isToken(token)) {
-    await open(p, grid, token, { isNew: true });
+    await open(p, grid, bar, token, { isNew: true });
     return;
   }
   const saved = loadSaved();
   if (saved.length === 0) p.show("none");
-  else if (saved.length === 1) await open(p, grid, (saved[0] as Saved).token);
+  else if (saved.length === 1) await open(p, grid, bar, (saved[0] as Saved).token);
   else location.replace(p.root.dataset["studio"] ?? "/studio/");
 };
 
 /** After a tag or Clear that went away with its own press, the keyboard goes on from the filters. */
 const toFilter = (p: Portal): void => {
   if (!focusLost()) return;
-  ($("[data-active] .chip", p.root) ?? p.el("[data-filter] summary")).focus({
+  ($("[data-tb-active] .chip", p.root) ?? p.el("[data-tb-filter] summary")).focus({
     preventScroll: true,
   });
 };
@@ -149,27 +152,12 @@ const toFilter = (p: Portal): void => {
 const actions = (
   p: Portal,
   grid: Grid,
+  bar: Toolbar,
   sheet: Sheet | undefined,
 ): [string, (b: HTMLElement, s: Session) => void][] => {
   const { state } = p;
   return [
-    ["[data-town]", (b) => showTown(p, grid, b.dataset["town"] as string)],
-    [
-      "[data-clear]",
-      () => {
-        clearAll(p);
-        grid.render();
-        toFilter(p);
-      },
-    ],
-    [
-      ".chip",
-      (b) => {
-        toggle(p, b.dataset["f"] as Facet, b.dataset["v"] as string);
-        grid.render();
-        toFilter(p);
-      },
-    ],
+    ["[data-town]", (b) => showTown(p, grid, bar, b.dataset["town"] as string)],
     [
       ".pick",
       (b) => {
@@ -218,7 +206,7 @@ const actions = (
         const find = () =>
           $<HTMLElement>(`[data-photo="${b.dataset["heroPlay"]}"] a[data-lightbox]`);
         if (!find()) {
-          clearAll(p);
+          bar.reset();
           grid.render();
         }
         find()?.click();
@@ -229,31 +217,37 @@ const actions = (
 
 /** Wires the portal, if this page is it. */
 export const initClients = (): void => {
-  const p = findPortal(noFilters());
+  const p = findPortal();
   if (!p) return;
   const { root, state, isShare } = p;
-  const grid = makeGrid(p);
+  // The grid is made next; the toolbar tells it each change from then on.
+  let grid: Grid | undefined;
+  const bar = initToolbar(
+    p.el("[data-toolbar]"),
+    (_, what) => {
+      grid?.render();
+      if (what === "filter" || what === "clear") toFilter(p);
+    },
+    p.el("[data-stick]"),
+  );
+  state.view = bar.state as typeof bar.state & { filters: Filters };
+  p.el<HTMLInputElement>("#cg-q").setAttribute("list", "cg-tags");
+  const shownGrid = makeGrid(p, bar);
+  grid = shownGrid;
   const sheet = isShare ? undefined : makeSheet(p);
-  const inGallery = actions(p, grid, sheet);
+  const inGallery = actions(p, shownGrid, bar, sheet);
   initDownloads();
 
-  p.el("[data-cg-search]").addEventListener("submit", (e) => e.preventDefault());
-  p.el<HTMLInputElement>("#cg-q").addEventListener("input", (e) => {
-    state.words = (e.target as HTMLInputElement).value.trim().toLowerCase();
-    grid.render();
-  });
-  p.el<HTMLSelectElement>("[data-sort]").addEventListener("change", (e) => {
-    state.sort = (e.target as HTMLSelectElement).value as Sort;
-    grid.render();
-  });
   // Each drawing of the timeline, and the Map tab showing, draws the maps that show.
   root.addEventListener("cg:drawn", () => void drawMaps(p));
-  new MutationObserver(() => void drawMaps(p)).observe(p.el("[data-map-panel]"), {
-    attributeFilter: ["hidden"],
-  });
+  // The map has no order, so Sort goes while it shows.
+  new MutationObserver(() => {
+    bar.sortable(!mapShows(p));
+    void drawMaps(p);
+  }).observe(p.el("[data-map-panel]"), { attributeFilter: ["hidden"] });
   document.addEventListener("click", (e) => {
     // A click outside the open Filter menu closes it.
-    const menu = $<HTMLDetailsElement>("[data-filter]", root);
+    const menu = $<HTMLDetailsElement>("[data-tb-filter]", root);
     if (menu?.open && !menu.contains(e.target as Node)) menu.open = false;
     // A photo's share and download buttons are also copied into the photo viewer, outside the portal.
     const share = closest(e, "[data-photo-share]");
@@ -270,15 +264,15 @@ export const initClients = (): void => {
     act(b, state.session);
   });
   root.addEventListener("keydown", (e) => {
-    const menu = p.el<HTMLDetailsElement>("[data-filter]");
+    const menu = p.el<HTMLDetailsElement>("[data-tb-filter]");
     if (e.key !== "Escape" || !menu.open) return;
     menu.open = false;
     $("summary", menu)?.focus();
   });
   addEventListener("hashchange", () => {
-    if (!isShare && isToken(location.hash.slice(1))) void route(p, grid);
+    if (!isShare && isToken(location.hash.slice(1))) void route(p, shownGrid, bar);
   });
 
-  if (isShare) void open(p, grid, location.pathname.split("/")[2] ?? "");
-  else void route(p, grid);
+  if (isShare) void open(p, shownGrid, bar, location.pathname.split("/")[2] ?? "");
+  else void route(p, shownGrid, bar);
 };

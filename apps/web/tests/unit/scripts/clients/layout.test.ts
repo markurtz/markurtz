@@ -55,11 +55,11 @@ describe("a gallery's page on the timeline", { tags: ["sanity"] }, () => {
     expect(q('[data-block="first-look"]').className).toBe("cg-blk cg-blk--note pg-3");
     expect(q('[data-block="first-look"] strong').textContent).toBe("first");
     expect([...document.querySelectorAll("[data-jump]")].map((a) => a.textContent)).toEqual([
-      "Getting ready2:01 PM",
-      "Ceremony4:03 PM",
-      "Ceremony4:04 PM",
+      "Getting ready 2:01 PM",
+      "Ceremony 4:03 PM",
+      "Ceremony 4:04 PM",
     ]);
-    expect(q("[data-jumps]").hidden).toBe(false);
+    expect(q("[data-tb-jumps]").hidden).toBe(false);
   });
 
   test("a block takes as many of its grid's rows as its words need", async () => {
@@ -91,12 +91,12 @@ describe("a gallery's page on the timeline", { tags: ["sanity"] }, () => {
     expect(q("#row-vows .cg-words").textContent).toBe("Under the oak.");
     q('.cg-pop .chip[data-f="delivery"][data-v="2"]').click();
     expect(rows()).toEqual(["row-part-b: p4"]);
-    expect(q("[data-jumps]").hidden).toBe(true);
+    expect(q("[data-tb-jumps]").hidden).toBe(true);
   });
 
   test("newest first turns the rows and their photos around; A to Z is one grid of photos", async () => {
     await openPortal(fakeWorker({ gallery: withPage(SECTIONED) }));
-    const sort = q<HTMLSelectElement>("[data-sort]");
+    const sort = q<HTMLSelectElement>("[data-tb-sort]");
     sort.value = "newest";
     sort.dispatchEvent(new Event("change"));
     expect(rows()).toEqual([
@@ -109,12 +109,12 @@ describe("a gallery's page on the timeline", { tags: ["sanity"] }, () => {
     expect(rows()).toEqual(["row-rest: p1 p2 p3 p4"]);
     expect(q("#row-rest h2")).toBeNull();
     expect(q("[data-ptl]")).toHaveClass("is-flat");
-    expect(q("[data-jumps]").hidden).toBe(true);
+    expect(q("[data-tb-jumps]").hidden).toBe(true);
   });
 
   test("opening a link starts oldest first", async () => {
     await openPortal(fakeWorker());
-    const sort = q<HTMLSelectElement>("[data-sort]");
+    const sort = q<HTMLSelectElement>("[data-tb-sort]");
     sort.value = "az";
     sort.dispatchEvent(new Event("change"));
     location.hash = "#another.token";
@@ -360,7 +360,7 @@ describe("places", { tags: ["sanity"] }, () => {
     q("button[data-town='Garden']").click();
     expect(chose).toHaveBeenCalled();
     expect(visible()).toEqual(["p3", "p4"]);
-    expect(q("[data-active]").textContent).toContain("Garden");
+    expect(q("[data-tb-active]").textContent).toContain("Garden");
     // The filters thin the map too.
     q('.cg-pop .chip[data-f="delivery"][data-v="2"]').click();
     await flush();

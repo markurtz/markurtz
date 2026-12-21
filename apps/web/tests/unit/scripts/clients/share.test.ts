@@ -37,7 +37,7 @@ describe("the share sheet", { tags: ["sanity"] }, () => {
       "Share these 2 photos",
       "Anyone with the link can view these 2 photos. They can't share them onward.",
     ]);
-    q("[data-count] [data-clear]").click();
+    q("[data-tb-filter] [data-tb-clear]").click();
     q("[data-share-view]").click();
     expect(sheet()).toEqual([
       "Share the whole gallery",

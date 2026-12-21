@@ -117,7 +117,7 @@ describe("the sticky line", { tags: ["regression"] }, () => {
     const calls = (scrollTo as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
     q('.cg-pop .chip[data-f="what"][data-v="Detail"]').click();
     stop.dataset["jump"] = "row-part-b";
-    q("[data-jumps]").append(stop);
+    q("[data-tb-jumps]").append(stop);
     stop.click();
     expect(scrollTo).toHaveBeenCalledTimes(calls);
   });

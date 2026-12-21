@@ -24,9 +24,9 @@ import {
 import { galleryItem } from "@markurtz/page-format/gallery";
 import type { Block, GalleryPage } from "@markurtz/page-format/schema";
 import { gridClass, ratioClass } from "../../lib/ratio";
-import { MIN_JUMPS } from "../../lib/timeline";
 import { $, $$, reducedMotion } from "../dom";
-import { anyOn, drawActive, drawMenu, shown } from "./filter";
+import { anyOn, drawMenu, shown } from "./filter";
+import type { Jump, Toolbar } from "../toolbar";
 import { shortDay } from "../../lib/dates";
 import { clock, image, type Portal } from "./page";
 import { photoUrl, type Session } from "./session";
@@ -247,19 +247,12 @@ const rowSection = (c: Context, row: Row, flat: boolean): HTMLElement => {
   return section;
 };
 
-/** A row's stop on the "Jump to" line. */
-const jumpStop = (section: HTMLElement, title: string, first: Photo | undefined): HTMLElement => {
-  const stop = document.createElement("a");
-  stop.href = `#${section.id}`;
-  stop.dataset["jump"] = section.id;
-  stop.append(title);
-  if (first) {
-    const at = document.createElement("i");
-    at.textContent = clock(first.taken);
-    stop.append(at);
-  }
-  return stop;
-};
+/** A row's stop on the "Jump to" line, with the time of its first photo. */
+const jumpStop = (section: HTMLElement, title: string, first: Photo | undefined): Jump => ({
+  id: section.id,
+  label: title,
+  ...(first && { at: clock(first.taken) }),
+});
 
 /** How far down the sticky line sits, under the site's header. */
 const headHeight = (): number => {
@@ -268,7 +261,7 @@ const headHeight = (): number => {
 };
 
 /** Wires the gallery view. */
-export const makeGrid = (p: Portal): Grid => {
+export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
   const { root, state } = p;
   const stick = p.el("[data-stick]");
   const timeline = p.el("[data-ptl]");
@@ -319,40 +312,27 @@ export const makeGrid = (p: Portal): Grid => {
     }
   };
 
-  /** The line saying how many photos show, with Clear beside it while any filter is on. */
-  const drawCount = (n: number, total: number): void => {
-    const count = p.el("[data-count]");
-    if (!anyOn(p)) {
-      count.replaceChildren(n === 1 ? p.t("onePhoto") : p.t("photos", { n }));
-      return;
-    }
-    const clear = document.createElement("button");
-    clear.type = "button";
-    clear.className = "link-btn";
-    clear.dataset["clear"] = "";
-    clear.textContent = p.t("clear");
-    count.replaceChildren(p.t("countOf", { shown: n, total }), " ", clear);
+  /** The words saying how many photos show. */
+  const countText = (n: number, total: number): string => {
+    if (anyOn(p)) return p.t("countOf", { shown: n, total });
+    return n === 1 ? p.t("onePhoto") : p.t("photos", { n });
   };
 
-  /** The timeline's rows for the sort and filters, and a jump stop for each row with a heading. */
-  const drawRows = (c: Context, visible: ReadonlySet<string>): void => {
+  /** The timeline's rows for the sort and filters; gives a jump stop for each row with a heading. */
+  const drawRows = (c: Context, visible: ReadonlySet<string>): Jump[] => {
     const laid = compose(c.page, c.items, {
-      sort: state.sort,
+      sort: state.view.sort,
       rail: { parts: c.g.parts.map((x) => x.id) },
       ...(anyOn(p) && { only: visible }),
     });
     const rows = laid.rows.map((row) => rowSection(c, row, laid.flat));
     timeline.replaceChildren(...rows);
     timeline.classList.toggle("is-flat", laid.flat);
-    const jumps = p.el("[data-jumps]");
-    for (const a of $$("a", jumps)) a.remove();
-    const stops = laid.rows.flatMap((row, i) => {
+    root.dispatchEvent(new CustomEvent("cg:drawn"));
+    return laid.rows.flatMap((row, i) => {
       const title = rows[i]?.getAttribute("aria-label");
       return title ? [jumpStop(rows[i] as HTMLElement, title, rowPhotos(c, row)[0])] : [];
     });
-    jumps.append(...stops);
-    jumps.hidden = stops.length < MIN_JUMPS;
-    root.dispatchEvent(new CustomEvent("cg:drawn"));
   };
 
   const downloadLabel = (n: number): string =>
@@ -367,15 +347,12 @@ export const makeGrid = (p: Portal): Grid => {
     for (const id of selected) if (!visible.has(id)) selected.delete(id);
     const n = visible.size;
     const on = anyOn(p);
-    drawRows(context, visible);
+    const jumps = drawRows(context, visible);
     for (const [id, li] of context.tiles) {
       li.classList.toggle("is-sel", selected.has(id));
       $(".pick", li)?.setAttribute("aria-pressed", String(selected.has(id)));
     }
-    drawCount(n, g.photos.length);
-    drawActive(p, g);
-    p.el("[data-empty]").hidden = n > 0;
-    p.el("[data-pop-count]").textContent = p.t("countOf", { shown: n, total: g.photos.length });
+    bar.show(countText(n, g.photos.length), n, jumps);
     // Download all is the one ready-made zip only for the whole gallery, unfiltered.
     p.el("[data-download-label]").textContent =
       state.session?.link.whole === true && !on ? p.t("downloadAll") : downloadLabel(n);
@@ -465,7 +442,7 @@ export const makeGrid = (p: Portal): Grid => {
       const g = s.gallery;
       const page = pageOf(g);
       drawTop(s, page);
-      drawMenu(p, g);
+      drawMenu(p, g, bar);
       context = {
         p,
         g,

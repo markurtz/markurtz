@@ -62,17 +62,17 @@ describe("the Filter menu", { tags: ["regression"] }, () => {
     expect(visible()).toEqual(["p3"]);
     // A nested keyword shows by its own name.
     expect(chip("scene", "Ceremony|Vows").textContent).toBe("Vows 1");
-    expect(q("[data-count]").textContent).toContain("1 of 4 photos");
+    expect(q("[data-tb-count]").textContent).toContain("1 of 4 photos");
     expect(q("[data-share-view]").textContent).toBe("Share these 1");
     expect(q("[data-download-label]").textContent).toBe("Download 1 photo");
-    expect(q("[data-badge]").textContent).toBe("2");
+    expect(q("[data-tb-badge]").textContent).toBe("2");
     expect(chip("scene", "Ceremony").getAttribute("aria-pressed")).toBe("true");
     // The last active tag is the scene: removing it widens back to every candid photo.
-    const tags = [...document.querySelectorAll<HTMLElement>("[data-active] .chip")];
+    const tags = [...document.querySelectorAll<HTMLElement>("[data-tb-active] .chip")];
     expect(tags.at(-1)?.getAttribute("aria-label")).toBe("Remove filter Ceremony");
     tags.at(-1)?.click();
     expect(visible()).toEqual(["p1", "p3"]);
-    q("[data-count] [data-clear]").click();
+    q("[data-tb-filter] [data-tb-clear]").click();
     expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
     expect(q("[data-download-label]").textContent).toBe("Download all");
   });
@@ -84,18 +84,18 @@ describe("the Filter menu", { tags: ["regression"] }, () => {
     search.value = " June ";
     search.dispatchEvent(new Event("input"));
     expect(visible()).toEqual([]);
-    expect(q("[data-empty]").hidden).toBe(false);
+    expect(q("[data-tb-empty]").hidden).toBe(false);
     search.value = "Jun 28";
     search.dispatchEvent(new Event("input"));
     expect(visible()).toEqual(["p4"]);
     const submit = new Event("submit", { cancelable: true });
-    q("[data-cg-search]").dispatchEvent(submit);
+    q("[data-tb-search]").dispatchEvent(submit);
     expect(submit.defaultPrevented).toBe(true);
   });
 
   test("closes on a click outside it", async () => {
     await openPortal(fakeWorker());
-    const menu = q<HTMLDetailsElement>("[data-filter]");
+    const menu = q<HTMLDetailsElement>("[data-tb-filter]");
     menu.open = true;
     chip("what", "Candid").click();
     expect(menu.open).toBe(true);
@@ -109,8 +109,8 @@ describe("the Filter menu", { tags: ["regression"] }, () => {
   ] as const)("with nothing to choose, it is left out of %s", async (_, kind, hidden) => {
     const gallery = { ...GALLERY, photos: GALLERY.photos.slice(0, 1) };
     await openPortal(fakeWorker({ gallery, kind }), { share: kind === "share" });
-    expect(q("[data-filter]").hidden).toBe(hidden);
-    expect(q("[data-count]").textContent).toBe("1 photo");
+    expect(q("[data-tb-filter]").hidden).toBe(hidden);
+    expect(q("[data-tb-count]").textContent).toBe("1 photo");
   });
 });
 
@@ -122,8 +122,8 @@ describe("the keyboard and the filters", { tags: ["sanity"] }, () => {
     alex.focus();
     alex.click();
     expect(document.activeElement).toBe(alex);
-    for (const next of ["[data-active] .chip", "[data-filter] summary"]) {
-      const tag = q("[data-active] .chip");
+    for (const next of ["[data-tb-active] .chip", "[data-tb-filter] summary"]) {
+      const tag = q("[data-tb-active] .chip");
       tag.focus();
       tag.click();
       expect(document.activeElement).toBe(q(next));
@@ -132,7 +132,7 @@ describe("the keyboard and the filters", { tags: ["sanity"] }, () => {
 
   test("Escape closes the menu and goes back to its button; another key doesn't", async () => {
     await openPortal(fakeWorker());
-    const menu = q<HTMLDetailsElement>("[data-filter]");
+    const menu = q<HTMLDetailsElement>("[data-tb-filter]");
     const press = (key: string) =>
       menu.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     press("Escape");
@@ -141,7 +141,7 @@ describe("the keyboard and the filters", { tags: ["sanity"] }, () => {
     expect(menu.open).toBe(true);
     press("Escape");
     expect(menu.open).toBe(false);
-    expect(document.activeElement).toBe(q("[data-filter] summary"));
+    expect(document.activeElement).toBe(q("[data-tb-filter] summary"));
   });
 
   test("a search with no match offers nothing to share or download", async () => {
@@ -151,7 +151,7 @@ describe("the keyboard and the filters", { tags: ["sanity"] }, () => {
     search.dispatchEvent(new Event("input"));
     expect(q("[data-share-view]").hidden).toBe(true);
     expect(q("[data-download-view]").hidden).toBe(true);
-    q("[data-empty] [data-clear]").click();
+    q("[data-tb-empty] [data-tb-clear]").click();
     expect(q("[data-share-view]").hidden).toBe(false);
     expect(q("[data-download-view]").hidden).toBe(false);
   });
