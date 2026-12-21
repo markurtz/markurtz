@@ -26,6 +26,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- **Breaking:** every album, project, recipe and hosted post is a folder of its own, holding its `page.yaml` (its facts and how its page is laid out) and its media record as `media.yaml`; recipes keep their steps in `recipe.cook` and hosted posts their words in `body.md`. Records left `src/content/media/`, a page's covers moved from its record to its `page.yaml`, dates are `date` and `until`, and the page checks stop the build when a page names a picture, tag, place or camera its record doesn't have
+- **Breaking:** hosted posts are Markdown (`body.md`), no longer MDX
 - **Breaking:** the `media` command's subcommands are gone; the media app does that work (`media` starts it) (#122)
 - **Breaking:** a folder's settings moved from `.media.yaml` to the app's own settings, and "Local only" folders are gone: the app writes any old ones to `.local/moved.txt` and shows them in the album overview
 - **Breaking:** the media app's earlier change history is not carried over, and the folder-wide fixes of tags, words and formats are gone

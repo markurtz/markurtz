@@ -11,7 +11,7 @@
 import { getCollection } from "astro:content";
 import { CONTENT_DIR } from "./files";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
-import { albumRecords, hostedPost, projectRecord } from "./pages";
+import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";
 import { readRecipes, readWeights, withPhotos } from "./recipes";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
@@ -45,6 +45,16 @@ const entries = async (name: RecordCollection | "media") =>
 /** A single-document collection's document. */
 const document = async (name: DocumentCollection) => (await getCollection(name))[0]?.data;
 
+const albumDocs = (await entries("studio")) as Entry<AlbumPage>[];
+const projectDocs = (await getCollection("projects")).map(({ id, data }) => ({
+  id,
+  data: data as ProjectPage,
+}));
+const hostedDocs = (await getCollection("hosted")).map(({ id, data }) => ({
+  id,
+  data: data as HostedPage,
+}));
+
 /** Every collection, put together and checked. */
 export const content = assemble({
   roles: await entries("roles"),
@@ -53,23 +63,22 @@ export const content = assemble({
   research: await entries("research"),
   talks: await entries("talks"),
   // A project's slug is its folder's name, and its intro holds its words.
-  projects: (await getCollection("projects")).map(({ id, data }) => ({
-    id,
-    data: projectRecord(id, data as ProjectPage),
-  })),
-  studio: albumRecords((await entries("studio")) as Entry<AlbumPage>[]),
+  projects: projectDocs.map(({ id, data }) => ({ id, data: projectRecord(id, data) })),
+  studio: albumRecords(albumDocs),
   posts: mergePosts(
     (await entries("posts")) as Entry<ExternalPost>[],
-    (await getCollection("hosted")).map(({ id, data }) => ({
-      id,
-      data: hostedPost(data as HostedPage),
-    })),
+    hostedDocs.map(({ id, data }) => ({ id, data: hostedPost(data) })),
   ),
   labels: await document("labels"),
   toolkit: await document("toolkit"),
   accessibility: await document("accessibility"),
   photos: await document("photos"),
   media: await entries("media"),
+  pages: [
+    ...pagesOf(PAGE_DIRS.albums, albumDocs),
+    ...pagesOf(PAGE_DIRS.projects, projectDocs),
+    ...pagesOf(PAGE_DIRS.posts, hostedDocs),
+  ],
 } as Collections);
 
 /** The labels filters narrow by (src/content/labels.yaml). */

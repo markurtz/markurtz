@@ -405,6 +405,16 @@ describe("withPhotos", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("a recipe page's covers must be pictures its record has, unless it is a draft", () => {
+    const [a] = list();
+    const path = `lab/recipes/${a?.slug}`;
+    const r = { ...(a as Recipe), layout: { sections: [], blocks: [], top: { covers: [9] } } };
+    expect(() =>
+      withPhotos([r], { records: new Map([[path, record(1)]]), drafts: new Set() }),
+    ).toThrow(`${path}/page.yaml: top.covers: media.yaml has no item 9`);
+    expect(withPhotos([r], { records: new Map(), drafts: new Set([path]) })).toEqual([]);
+  });
+
   test("a recipe takes its photo from its record; one with none has no photo", () => {
     const [a, b] = list();
     const path = `lab/recipes/${a?.slug}`;

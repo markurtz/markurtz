@@ -39,7 +39,7 @@ import {
   RECORD_NAME,
   recordSchema,
 } from "@markurtz/media-contract/records";
-import { albumRecords, BODY_NAME, hostedPost, PAGE_DIRS, projectRecord } from "./pages.ts";
+import { albumRecords, BODY_NAME, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
 import {
   assemble,
   ContentError,
@@ -185,24 +185,32 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
       check(`${root}/${name}.yaml`, yamlOf(join(root, `${name}.yaml`)), DOCUMENT_SCHEMAS[name]),
     ]),
   );
+  const albums = readPageDocs<AlbumPage>(root, PAGE_DIRS.albums, schemas.studio);
+  const projects = readProjects(root, schemas);
+  const hosted = readHosted(root, schemas.hosted);
   const collections = Object.fromEntries(
     RECORDS.map((name) => [
       name,
       name === "projects"
-        ? readProjects(root, schemas).map(({ id, data }) => ({ id, data: projectRecord(id, data) }))
+        ? projects.map(({ id, data }) => ({ id, data: projectRecord(id, data) }))
         : name === "studio"
-          ? readAlbums(root, schemas)
+          ? albumRecords(albums)
           : records(name),
     ]),
   );
   collections["posts"] = mergePosts(
     collections["posts"] as Entry<ExternalPost>[],
-    readHosted(root, schemas.hosted).map(({ id, data }) => ({ id, data: hostedPost(data) })),
+    hosted.map(({ id, data }) => ({ id, data: hostedPost(data) })),
   );
   return {
     ...(collections as unknown as Pick<Collections, RecordCollection>),
     ...(documents as Pick<Collections, DocumentCollection>),
     media: readRecords(root),
+    pages: [
+      ...pagesOf(PAGE_DIRS.albums, albums),
+      ...pagesOf(PAGE_DIRS.projects, projects),
+      ...pagesOf(PAGE_DIRS.posts, hosted),
+    ],
   };
 };
 

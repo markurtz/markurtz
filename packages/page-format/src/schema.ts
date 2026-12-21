@@ -378,13 +378,16 @@ const layoutIssues = (
 /**
  * One page type's strict schema: the shared keys, its own keys, and the layout.
  *
- * @param own The page type's own keys.
+ * @param own The page type's own keys; one named as a shared or layout key narrows it (a post's
+ *   date is a day, its flow written).
  */
 export const pageSchema = <T extends z.ZodRawShape>(own: T) =>
   z
-    .strictObject({ ...sharedShape, ...own, ...layoutShape } as Omit<typeof sharedShape, keyof T> &
-      T &
-      typeof layoutShape)
+    .strictObject({ ...sharedShape, ...layoutShape, ...own } as Omit<
+      typeof sharedShape & typeof layoutShape,
+      keyof T
+    > &
+      T)
     .superRefine((doc, ctx) => {
       layoutIssues(doc as Parameters<typeof layoutIssues>[0], ctx);
     });

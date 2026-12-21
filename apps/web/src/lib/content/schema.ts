@@ -333,6 +333,10 @@ export const schemasFor = (labels: Labels) => {
    * date, pin), these keys, and its layout, written in order.
    */
   const hosted = pageDoc({
+    /** One day: the feeds and the blog's order go by it (a year alone reads as a number). */
+    date: z.preprocess((v) => (typeof v === "number" ? String(v) : v), isoDate),
+    until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
+    flow: z.literal("written", { error: "a post is laid out as written" }).default("written"),
     lang: z.literal("en"),
     section: oneOf(labels.posts.section, "post section"),
     sub: oneOf(labels.posts.sub, "post sub-section"),
@@ -379,6 +383,7 @@ const toolkitItem = z.strictObject({
  */
 export const toolkitSchema = z.strictObject({
   updated: text,
+  /** Toolkit's groups, in order: each an `id`, a `name` and its run of cards. */
   sections: z
     .array(
       z.strictObject({

@@ -14,6 +14,8 @@ import {
 import { daySchema, firstDay, lastDay, precisionOf, yearOf } from "../../src/dates";
 
 const album = pageSchema({ region: z.string() });
+/** A type whose own key narrows a layout key. */
+const post = pageSchema({ flow: z.literal("written").default("written") });
 
 /** The problems a document has, as `path: message`. */
 const problems = (schema: z.ZodType, doc: unknown): string[] => {
@@ -48,6 +50,11 @@ describe("dates", { tags: ["smoke"] }, () => {
 });
 
 describe("a page document", { tags: ["smoke"] }, () => {
+  test("a type's own key narrows a layout key of the same name", () => {
+    expect(post.parse({ title: "A post", date: "2024" }).flow).toBe("written");
+    expect(problems(post, { title: "A post", date: "2024", flow: "time" })).toHaveLength(1);
+  });
+
   test("the shared keys, the type's own and the layout, with their defaults", () => {
     const doc = album.parse({
       title: "Antarctica",

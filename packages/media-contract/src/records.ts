@@ -107,6 +107,15 @@ export const recordFile = (folder: string): string => `${CONTENT_DIR}/${folder}/
 /** A page document's file, from the site's folder: `src/content/<folder>/page.yaml`. */
 export const pageFile = (folder: string): string => `${CONTENT_DIR}/${folder}/${PAGE_NAME}`;
 
+/** The kinds whose page folder holds a page document, and so its covers; talks and papers have none. */
+export const PAGE_KINDS: readonly ItemKind[] = ["album", "project", "recipe", "post"];
+
+/** Whether an item's page has covers to set: its page path names a kind with a page document. */
+export const hasCovers = (path: string): boolean => {
+  const kind = parseItemPath(path)?.kind;
+  return kind !== undefined && PAGE_KINDS.includes(kind);
+};
+
 /** A file's number as it shows in addresses: two digits at least (`01`, `112`). */
 export const fileNumber = (n: number): string => String(n).padStart(2, "0");
 

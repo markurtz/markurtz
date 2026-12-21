@@ -130,6 +130,11 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `pin` | no | `true` | Shown first, with a pin, on its page. |
 | `draft` | no | `true` | Left out of every page while set. |
 | `tags` | yes | a list of one of the project tag labels | What it's about: its filters on the site. |
+| `top` | no | fields: `layout`, `covers` | Its page's top: `layout` (behind, film, side or plain) and `covers`, the pictures shown first, by number or id. |
+| `intro` | no | text | Words under its page's top, in Markdown. |
+| `flow` | no | `time`, `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
+| `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
+| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 | `order` | yes | a whole number | Where it sits in Lab's list. |
 | `yt` | no | text | Its YouTube video's id. |
 | `type` | yes | one of the project type labels | What kind of making it is, for the By type sort: woodworking, 3D printing, electronics. |
@@ -137,11 +142,6 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `build` | no | fields: `status`, `materials`, `time`, `dims`, `cost`, `link` | How I built it, its words in the intro: `status` (a project status label; Done when left out), `materials`, `time`, `dims` and `cost` (text, shown as written) and `link` (`label` and `url`, a button). `{}` for a build with no facts. |
 | `design` | no | fields: `status`, `plans`, `files`, `link` | Its plans or models: `status`, `plans` (`soon` until the files are hosted, then their address), `files` (text such as "PDF · 14 pages") and `link`. |
 | `code` | no | fields: `status`, `link` | Its code: `status` and `link`. |
-| `top` | no | fields: `layout`, `covers` | Its page's top: `layout` (behind, film, side or plain) and `covers`, the pictures shown first, by number or id. |
-| `intro` | no | text | Words under its page's top, in Markdown. |
-| `flow` | no | `time`, `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
-| `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
-| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 
 ### studio
 
@@ -155,6 +155,11 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `pin` | no | `true` | Shown first, with a pin, on its page. |
 | `draft` | no | `true` | Left out of every page while set. |
 | `tags` | yes | a list of one of the studio kind labels | What kind of photos it holds. Kept for a filter; the site doesn't read it yet. |
+| `top` | no | fields: `layout`, `covers` | Its page's top: `layout` (behind, film, side or plain) and `covers`, the pictures shown first, by number or id. |
+| `intro` | no | text | Words under its page's top, in Markdown. |
+| `flow` | no | `time`, `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
+| `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
+| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 | `region` | yes | one of the studio region labels | The part of the world, for the region filter. |
 | `place` | yes | text | Where it was, in full. |
 | `area` | no | text | A shorter place for cards, such as a country. |
@@ -164,11 +169,6 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `editor` | yes | text | What the photos were edited in. |
 | `manyTrips` | no | `true` | An album of many trips: its description says "moments from {place}", not "my trip to". |
 | `yt` | no | text | Its YouTube video's id. |
-| `top` | no | fields: `layout`, `covers` | Its page's top: `layout` (behind, film, side or plain) and `covers`, the pictures shown first, by number or id. |
-| `intro` | no | text | Words under its page's top, in Markdown. |
-| `flow` | no | `time`, `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
-| `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
-| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 
 ### posts
 
@@ -196,12 +196,17 @@ The page document of `src/content/blog/posts/<folder>/page.yaml`.
 |---|---|---|---|
 | `title` | yes | text | Its title, as shown. |
 | `summary` | no | text | One line on it, under its title and in its card. |
-| `date` | yes | text matching `^\d{4}(?:-(?:0[1-9]\|1[0-2])(?:-(?:0[1-9]\|[12]\d\|3[01]))?)?$` | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD; a post's is the day it was published. |
-| `until` | no | text matching `^\d{4}(?:-(?:0[1-9]\|1[0-2])(?:-(?:0[1-9]\|[12]\d\|3[01]))?)?$` | When it ended, for a span, written like date. |
+| `date` | yes | text matching `^\d{4}-\d{2}-\d{2}$` | One day: the feeds and the blog's order go by it (a year alone reads as a number). |
+| `until` | no | any value | When it ended, for a span, written like date. |
 | `priority` | no | `1` or `2` or `3` | How large its card is in its list: 1 (the default), 2 or 3. |
 | `pin` | no | `true` | Shown first, with a pin, on its page. |
 | `draft` | no | `true` | Left out of every page while set. |
 | `tags` | no | a list of text | What it's about: its filters on the site. |
+| `top` | no | fields: `layout`, `covers` | Its page's top: `layout` (behind, film, side or plain) and `covers`, the pictures shown first, by number or id. |
+| `intro` | no | text | Words under its page's top, in Markdown. |
+| `flow` | no | `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
+| `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
+| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 | `lang` | yes | `en` | Its language. |
 | `section` | yes | one of the post section labels | The blog section it's listed under. |
 | `sub` | yes | one of the post sub-section labels | The sub-section it's listed under. |
@@ -209,11 +214,6 @@ The page document of `src/content/blog/posts/<folder>/page.yaml`.
 | `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
 | `list` | no | `explainers`, `notes` | Blog's other lists: a visual guide (explainers) or a short thing learned (notes). |
 | `firstRan` | no | fields: `source`, `date`, `url` | Where a post brought over from elsewhere first ran: the post says so and links there. While `url` is set, search engines are pointed at the original; remove it if the original goes. |
-| `top` | no | fields: `layout`, `covers` | Its page's top: `layout` (behind, film, side or plain) and `covers`, the pictures shown first, by number or id. |
-| `intro` | no | text | Words under its page's top, in Markdown. |
-| `flow` | no | `time`, `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
-| `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
-| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 
 ## Single files
 
@@ -222,7 +222,7 @@ The page document of `src/content/blog/posts/<folder>/page.yaml`.
 | Field | Required | Takes | What it is |
 |---|---|---|---|
 | `updated` | yes | text | When it was last checked, as shown. |
-| `sections` | yes | a list of fields: `id`, `name`, `cards` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
+| `sections` | yes | a list of fields: `id`, `name`, `cards` | Toolkit's groups, in order: each an `id`, a `name` and its run of cards. |
 
 Each of `sections`:
 

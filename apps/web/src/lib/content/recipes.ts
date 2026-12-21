@@ -19,6 +19,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 
 import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
+import { layoutIssues, layoutOf, type PageOf } from "./pages.ts";
 import { yearOf } from "@markurtz/page-format/dates";
 import { pageSchema } from "@markurtz/page-format/schema";
 import { coverFile, fileKey, itemPath, parseItemPath } from "@markurtz/media-contract/records";
@@ -149,6 +150,8 @@ export interface Recipe extends Omit<
   readonly gear: readonly string[];
   /** The pictures its page and card show first, by number or id, from its page's top. */
   readonly covers: readonly (number | string)[];
+  /** Its page's layout, for the page checks. */
+  readonly layout?: PageOf["layout"] | undefined;
   readonly prep?: number | undefined;
   readonly cook?: number | undefined;
   readonly total?: number | undefined;
@@ -236,6 +239,7 @@ export const readRecipe = (
     video: doc.video,
     gear: doc.gear,
     covers: doc.top?.covers ?? [],
+    layout: layoutOf(doc),
     ...checked.data,
   };
   const parsed = new Parser().parse(body) as unknown as {
@@ -453,6 +457,13 @@ export const withPhotos = (
         (path) => `${path}/media.yaml: no recipe "${path.slice(path.lastIndexOf("/") + 1)}"`,
       ),
     );
+  // A draft's record isn't among those given, and its page doesn't show.
+  const pages = list.flatMap((r) => {
+    const path = itemPath("recipe", r.slug);
+    return r.layout && !content.drafts.has(path) ? [{ path, layout: r.layout }] : [];
+  });
+  const issues = layoutIssues(pages, new Map(content.records));
+  if (issues.length) throw new ContentError(MEDIA_RECORDS, issues);
   const out: Recipe[] = [];
   for (const r of list) {
     const path = itemPath("recipe", r.slug);

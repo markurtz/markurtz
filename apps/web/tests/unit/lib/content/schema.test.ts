@@ -254,6 +254,25 @@ describe("hosted posts", { tags: ["sanity"] }, () => {
     expect(error.message).toContain("blog/posts/2026-12-bad/page.yaml");
     expect(error.message).toMatch(/lang/);
   });
+
+  test.each([
+    [
+      "a year alone",
+      (t: string) => t.replace(/^date: .*$/m, "date: 2023"),
+      /date: a date as YYYY-MM-DD/,
+    ],
+    ["a span", (t: string) => `${t}until: 2026-12-09\n`, /until: a post is dated one day/],
+    [
+      "laid out by time",
+      (t: string) => t.replace(/^flow: .*$/m, "flow: time"),
+      /flow: a post is laid out as written/,
+    ],
+  ])("a post's date is one day and its layout written, not %s", (_, edit, message) => {
+    const root = copyOf();
+    mkdirSync(join(root, "blog/posts/2026-12-odd"), { recursive: true });
+    writeFileSync(join(root, "blog/posts/2026-12-odd/page.yaml"), edit(examplePost("2026-12-01")));
+    expect(errorOf(() => readContent(root)).message).toMatch(message);
+  });
 });
 
 describe("images and public/", { tags: ["sanity"] }, () => {

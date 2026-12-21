@@ -11,6 +11,7 @@ import {
   itemPath,
   parseItemPath,
   preview,
+  hasCovers,
   pageFile,
   pathOfFolder,
   recordFile,
@@ -82,6 +83,9 @@ describe("page paths and addresses", { tags: ["smoke"] }, () => {
     expect(itemPath("talk", "x")).toBe("professional/speaking/x");
     expect(recordFile("lab/recipes/chili")).toBe("src/content/lab/recipes/chili/media.yaml");
     expect(pageFile("lab/recipes/chili")).toBe("src/content/lab/recipes/chili/page.yaml");
+    expect(
+      ["studio/albums/a", "lab/recipes/b", "professional/speaking/c", "nowhere"].map(hasCovers),
+    ).toEqual([true, true, false, false]);
     expect(pathOfFolder("blog/posts/2023-03-a-post")).toBe("blog/posts/a-post");
     expect(pathOfFolder("studio/albums/2023-03-trip")).toBe("studio/albums/2023-03-trip");
     expect([fileKey("studio/albums/a", 1), fileKey("studio/albums/a", 112)]).toEqual([

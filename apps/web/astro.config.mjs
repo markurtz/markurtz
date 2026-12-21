@@ -25,7 +25,7 @@ export default defineConfig({
   devToolbar: { enabled: false },
   // English only, at today's addresses; a second language adds a locale and pages under /<lang>/.
   i18n: { defaultLocale: "en", locales: ["en"], routing: { prefixDefaultLocale: false } },
-  // MDX for hosted posts; it uses the Markdown processor and plugins below.
+  // The icon sprite and gallery, and the search index built after the pages.
   integrations: [iconSprite(), iconGallery(), searchIndex()],
   // Page prose and posts keep their words exactly as written: straight quotes stay straight.
   // Code blocks stay plain, styled by the site's CSS: the highlighter's colors are inline

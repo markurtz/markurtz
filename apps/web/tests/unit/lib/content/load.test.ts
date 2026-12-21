@@ -18,6 +18,7 @@ import {
   type Entry,
 } from "../../../../src/lib/content/load";
 import type { ExternalPost, HostedPost, Post } from "../../../../src/lib/content/schema";
+import type { PageOf } from "../../../../src/lib/content/pages";
 import {
   buildRecord,
   buildRecordFile,
@@ -83,6 +84,10 @@ describe("collectionPath", { tags: ["sanity"] }, () => {
     expect(collectionPath(name)).toBe(path);
   });
 });
+
+/** A page's layout, its keys as the schema leaves them. */
+const page = (layout: Record<string, unknown>): PageOf["layout"] =>
+  ({ sections: [], blocks: [], ...layout }) as PageOf["layout"];
 
 describe("assemble's checks", { tags: ["sanity"] }, () => {
   const record = (id: string, data: Parameters<typeof buildRecord>[0] = {}) => ({
@@ -216,6 +221,38 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       },
       "src/content/posts/",
       /^2026-01-one and 2026-02-two have the same title$/,
+    ],
+    [
+      "a page cover its record doesn't have",
+      { pages: [{ path: "studio/albums/antarctica", layout: page({ top: { covers: [999] } }) }] },
+      "src/content/",
+      /^studio\/albums\/antarctica\/page\.yaml: top\.covers: media\.yaml has no item 999$/,
+    ],
+    [
+      "a page block next to a picture its record doesn't have",
+      {
+        pages: [
+          {
+            path: "lab/projects/coffee-table",
+            layout: page({ blocks: [{ id: "b", type: "text", text: "x", at: { before: 999 } }] }),
+          },
+        ],
+      },
+      "src/content/",
+      /^lab\/projects\/coffee-table\/page\.yaml: block "b": media\.yaml has no item 999$/,
+    ],
+    [
+      "a page section ruling on a tag no picture has",
+      {
+        pages: [
+          {
+            path: "blog/posts/no-record",
+            layout: page({ sections: [{ id: "s", rule: { what: ["Unicorn"] } }] }),
+          },
+        ],
+      },
+      "src/content/",
+      /^blog\/posts\/no-record\/page\.yaml: section "s": no picture or film has the what tag "Unicorn"$/,
     ],
   ])("%s fails and names it", (_name, overrides, file, issue) => {
     const found = issuesOf(collections(overrides));

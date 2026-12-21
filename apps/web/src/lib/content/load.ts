@@ -42,6 +42,7 @@ import { unreleased } from "@markurtz/media-contract/tags";
 import { TAG_GROUPS, PROJECT_VIEWS, type ProjectView } from "./schema.ts";
 import { gearIndex, gearIssues } from "../toolkit.ts";
 import { ytThumb } from "../youtube.ts";
+import { layoutIssues, type PageOf } from "./pages.ts";
 import {
   fileKey,
   coverFile,
@@ -75,6 +76,8 @@ export interface Collections {
   readonly photos: Photos;
   /** Each item's media record, by its page path. */
   readonly media: readonly Entry<MediaRecord>[];
+  /** Albums', projects' and hosted posts' layouts, for the page checks; none when left out. */
+  readonly pages?: readonly PageOf[];
 }
 
 /** The site's identity with its English words, as the pages read it. */
@@ -226,6 +229,7 @@ export const assemble = (c: Collections): Content => {
   const drafts = new Set(c.media.filter((e) => e.data.draft).map((e) => e.id));
   const records = new Map(c.media.filter((e) => !e.data.draft).map((e) => [e.id, e.data]));
   failMedia(recordIssues(c));
+  failMedia(layoutIssues(c.pages ?? [], new Map(c.media.map((e) => [e.id, e.data]))));
   const studio = ordered("studio", c.studio, (r) => r.slug).filter(
     (w) => !drafts.has(itemPath("album", w.slug)),
   );

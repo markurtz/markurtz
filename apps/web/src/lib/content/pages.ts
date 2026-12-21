@@ -9,7 +9,10 @@
  * @module
  */
 
+import { type MediaRecord, pathOfFolder } from "@markurtz/media-contract/records";
+import { pageIssues } from "@markurtz/page-format/checks";
 import { firstDay, yearOf } from "@markurtz/page-format/dates";
+import type { PageLayout } from "@markurtz/page-format/schema";
 import { spanText } from "../dates.ts";
 import type { Entry } from "./load.ts";
 import type {
@@ -31,6 +34,49 @@ export const PAGE_DIRS = {
   recipes: "lab/recipes",
   posts: "blog/posts",
 } as const;
+
+/** A page document's layout, by its page path: what the page checks read. */
+export interface PageOf {
+  /** Its page path, such as `studio/albums/antarctica`. */
+  readonly path: string;
+  readonly layout: Pick<PageLayout, "top" | "intro" | "sections" | "blocks">;
+}
+
+/** A page document's layout keys, as the page checks take them. */
+export const layoutOf = (doc: PageOf["layout"]): PageOf["layout"] => ({
+  top: doc.top,
+  intro: doc.intro,
+  sections: doc.sections,
+  blocks: doc.blocks,
+});
+
+/** Page documents read from their folders in `dir`, by page path. */
+export const pagesOf = (dir: string, docs: readonly Entry<PageOf["layout"]>[]): PageOf[] =>
+  docs.map(({ id, data }) => ({ path: pathOfFolder(`${dir}/${id}`), layout: layoutOf(data) }));
+
+/**
+ * What is wrong in pages' layouts against their media records: covers, blocks and rules that name
+ * pictures, tags, places or cameras the record doesn't have. A page with no record has nothing to
+ * name. Its own folder's `page.yaml` is named in each line.
+ *
+ * @param pages The pages, by page path.
+ * @param records Every media record, drafts included, by page path.
+ */
+export const layoutIssues = (
+  pages: readonly PageOf[],
+  records: ReadonlyMap<string, MediaRecord>,
+): string[] =>
+  pages.flatMap(({ path, layout }) => {
+    const items = (records.get(path)?.files ?? []).map((f) => ({
+      id: f.n,
+      who: f.tags?.who,
+      what: f.tags?.what,
+      scene: f.tags?.scene,
+      place: f.place,
+      camera: f.camera,
+    }));
+    return pageIssues(layout, { items }).map((m) => `${path}/page.yaml: ${m}`);
+  });
 
 /** The card's year when a span crosses into another, such as 2024–25. */
 const shownOf = (date: string, until: string | undefined): string | undefined =>
