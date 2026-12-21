@@ -101,11 +101,25 @@ describe("a page's checks", { tags: ["smoke"] }, () => {
       "intro: a client gallery links nowhere in the public site (/studio/)",
       'section "s": a client gallery links nowhere in the public site (/studio/albums/iceland/)',
     ]);
+    const full = { ...doc, intro: "[it](https://markurtz.com/studio/)", sections: [] };
+    expect(pageIssues(full, { items: known.items, gallery: true })).toEqual([
+      "intro: a client gallery links nowhere in the public site (https://markurtz.com/studio/)",
+    ]);
   });
 
-  test("only links that start with one slash are the site's", () => {
+  test("links that start with one slash, or with the site's full address, are the site's", () => {
     expect(
       ["/", "/a/b/", "//cdn.example.com/x", "https://x.com/", "#top", "a/b"].map(sitePath),
     ).toEqual(["", "a/b", undefined, undefined, undefined, undefined]);
+    expect(
+      [
+        "https://markurtz.com/studio/albums/iceland/",
+        "http://www.markurtz.com",
+        "//markurtz.com?x=1",
+        "HTTPS://MarKurtz.com#top",
+        "https://markurtz.com.example.com/a",
+        "https://notmarkurtz.com/a",
+      ].map(sitePath),
+    ).toEqual(["studio/albums/iceland", "", "", "", undefined, undefined]);
   });
 });

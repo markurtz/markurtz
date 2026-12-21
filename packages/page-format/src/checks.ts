@@ -42,10 +42,18 @@ const linksIn = (words: string | undefined): string[] =>
     ...(words ?? "").matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi),
   ].map((m) => m[1] as string);
 
-/** A link's page on this site, without slashes at either end; undefined for any other link. */
+/** The site's own address, written out in full: `https://markurtz.com`, `www.` or none, any scheme. */
+const SITE_ADDRESS = /^(?:https?:)?\/\/(?:www\.)?markurtz\.com(?=[/?#]|$)/i;
+
+/**
+ * A link's page on this site, without slashes at either end; undefined for any other link. A
+ * link from the root (`/studio/…`) and one with the site's full address both count.
+ */
 export const sitePath = (href: string): string | undefined => {
-  if (!href.startsWith("/") || href.startsWith("//")) return undefined;
-  return href.replace(/[?#].*$/, "").replace(/^\/+|\/+$/g, "");
+  const rest = href.replace(SITE_ADDRESS, "");
+  const local = rest !== href && !rest.startsWith("/") ? `/${rest}` : rest;
+  if (!local.startsWith("/") || local.startsWith("//")) return undefined;
+  return local.replace(/[?#].*$/, "").replace(/^\/+|\/+$/g, "");
 };
 
 /** The words a block holds, if any. */

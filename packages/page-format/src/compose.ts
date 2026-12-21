@@ -512,19 +512,23 @@ const written = (
     }));
   };
   const lead: Cell[] = [];
-  const inSection = new Map<string, Cell[]>();
+  // Each section's start blocks, then its end blocks, each in the order written.
+  const starts = new Map<string, Cell[]>();
+  const ends = new Map<string, Cell[]>();
+  const add = (to: Map<string, Cell[]>, id: string, cells: Cell[]): void => {
+    to.set(id, [...(to.get(id) ?? []), ...cells]);
+  };
   for (const block of layout.blocks) {
     const at = block.at;
-    const id = at && ("start" in at ? at.start : "end" in at ? at.end : undefined);
     const cells = cellsOf(block);
-    if (id === undefined) lead.push(...cells);
-    else if (at && "start" in at) inSection.set(id, [...cells, ...(inSection.get(id) ?? [])]);
-    else inSection.set(id, [...(inSection.get(id) ?? []), ...cells]);
+    if (at && "start" in at) add(starts, at.start, cells);
+    else if (at && "end" in at) add(ends, at.end, cells);
+    else lead.push(...cells);
   }
   const rows: Row[] = [];
   if (lead.length) rows.push({ kind: "group", id: "lead", group: null, cells: lead });
   for (const section of layout.sections) {
-    const cells = inSection.get(section.id) ?? [];
+    const cells = [...(starts.get(section.id) ?? []), ...(ends.get(section.id) ?? [])];
     // A section keeps its heading and words when nothing shows inside it, but not when it has none.
     if (cells.length || section.title || section.text)
       rows.push({ kind: "section", id: section.id, section, span: null, cells });

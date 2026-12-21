@@ -388,15 +388,16 @@ describe("a written page", { tags: ["sanity"] }, () => {
       { id: "chart", type: "media", items: [1, 2] },
       { id: "why-words", type: "text", text: "Because", at: { end: "why" } },
       { id: "why-first", type: "note", text: "First", at: { start: "why" } },
+      { id: "why-second", type: "text", text: "Second", at: { start: "why" } },
       { id: "why-pics", type: "media", items: [3, 9], width: 2, at: { end: "why" } },
     ],
   });
 
-  test("blocks before the first section, then each section's, as written; the rest at the end", () => {
+  test("blocks before the first section, then each section's starts and ends, each as written; the rest at the end", () => {
     const c = compose(doc, ITEMS);
     expect(shape(c)).toEqual([
       "lead: [opening] 1 2",
-      "why: [why-first] [why-words] 3",
+      "why: [why-first] [why-second] [why-words] 3",
       "words-only: ",
       "rest: 4 5 6 7",
     ]);
@@ -413,7 +414,12 @@ describe("a written page", { tags: ["sanity"] }, () => {
   test("filters thin its runs of media; newest first turns the rest around", () => {
     expect(
       shape(compose(doc, ITEMS, { sort: "newest", filters: { what: ["Ice", "Ship"] } })),
-    ).toEqual(["lead: [opening] 1", "why: [why-first] [why-words]", "words-only: ", "rest: 6 4"]);
+    ).toEqual([
+      "lead: [opening] 1",
+      "why: [why-first] [why-second] [why-words]",
+      "words-only: ",
+      "rest: 6 4",
+    ]);
     expect(shape(compose(layout({ flow: "written" }), []))).toEqual([]);
   });
 });

@@ -304,13 +304,9 @@ const layoutIssues = (
   const covers = doc.top?.covers ?? [];
   if (new Set(covers).size !== covers.length)
     ctx.addIssue({ code: "custom", path: ["top", "covers"], message: "a cover is named twice" });
-  if (doc.top?.layout === "plain" && covers.length)
-    ctx.addIssue({
-      code: "custom",
-      path: ["top", "covers"],
-      message: "a plain top shows no cover: leave covers out, or pick another layout",
-    });
   const inRuns = new Set<ItemRef>();
+  // In a written page, blocks with no place lead the page, so they come before any in a section.
+  let inSection: string | undefined;
   doc.blocks.forEach((b, i) => {
     if (b.type === "media")
       for (const ref of b.items) {
@@ -327,6 +323,14 @@ const layoutIssues = (
         code: "custom",
         path: ["blocks", i, "at"],
         message: `block "${b.id}": a written page's blocks sit in order, or at the start or end of a section`,
+      });
+    if (doc.flow !== "written") return;
+    if (b.at && ("start" in b.at || "end" in b.at)) inSection ??= b.id;
+    else if (!b.at && inSection !== undefined)
+      ctx.addIssue({
+        code: "custom",
+        path: ["blocks", i],
+        message: `block "${b.id}": it has no place but follows block "${inSection}" in a section, and blocks with no place lead the page: move it up, or put it at the start or end of a section`,
       });
   });
   doc.blocks.forEach((b, i) => {
@@ -377,9 +381,13 @@ const layoutIssues = (
  * @param own The page type's own keys.
  */
 export const pageSchema = <T extends z.ZodRawShape>(own: T) =>
-  z.strictObject({ ...sharedShape, ...own, ...layoutShape }).superRefine((doc, ctx) => {
-    layoutIssues(doc as Parameters<typeof layoutIssues>[0], ctx);
-  });
+  z
+    .strictObject({ ...sharedShape, ...own, ...layoutShape } as Omit<typeof sharedShape, keyof T> &
+      T &
+      typeof layoutShape)
+    .superRefine((doc, ctx) => {
+      layoutIssues(doc as Parameters<typeof layoutIssues>[0], ctx);
+    });
 
 /**
  * Any page document, its own keys left as they are: for tools that edit only the shared keys

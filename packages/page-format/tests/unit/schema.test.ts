@@ -196,10 +196,28 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("covers once each, and none on a plain top", () => {
+  test("covers once each; a plain top keeps them for the card and the link preview", () => {
     expect(problems(album, { ...base, top: { layout: "plain", covers: [1, 1] } })).toEqual([
       "top.covers: a cover is named twice",
-      "top.covers: a plain top shows no cover: leave covers out, or pick another layout",
+    ]);
+    expect(problems(album, { ...base, top: { layout: "plain", covers: [1] } })).toEqual([]);
+  });
+
+  test("a written page's blocks with no place come before any in a section", () => {
+    expect(
+      problems(album, {
+        ...base,
+        flow: "written",
+        sections: [{ id: "why" }],
+        blocks: [
+          { id: "a", type: "text", text: "x" },
+          { id: "b", type: "text", text: "x", at: { end: "why" } },
+          { id: "c", type: "text", text: "x", at: { start: "why" } },
+          { id: "d", type: "text", text: "x" },
+        ],
+      }),
+    ).toEqual([
+      'blocks.3: block "d": it has no place but follows block "b" in a section, and blocks with no place lead the page: move it up, or put it at the start or end of a section',
     ]);
   });
 
