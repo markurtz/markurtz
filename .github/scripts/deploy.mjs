@@ -7,7 +7,9 @@
  * copied in, or main's own build while there is no release. Content goes live with no release:
  * a content merge deploys production by itself, and a release deploys new code with the content
  * already on main. Content that has held facts, or that the released code can't build, waits; the
- * site keeps what it has, and workers.yml's notice job keeps one issue saying why.
+ * site keeps the content it has (a release still puts its code live with it), and workers.yml's
+ * notice job keeps one issue saying why. Each deploy that puts content live notes the content's
+ * commit on its GitHub deployment (`note`), and what is live is read from those notes alone.
  *
  * A release and main may lay the site out differently: the site's build is in out/ at the root up
  * to v0.2.0, and in apps/web/dist/ once the site lives in apps/web/, so each checkout's build is
@@ -18,7 +20,7 @@
  * and with --client the client page (wherever the deployed build puts it) and the Worker's
  * refusal of a made-up link.
  *
- * Usage: node .github/scripts/deploy.mjs root | changed | try
+ * Usage: node .github/scripts/deploy.mjs root | changed | try | note <content commit>
  *        node .github/scripts/deploy.mjs check <origin> [--site[=true|false]] [--client[=true|false]]
  *
  * @module
@@ -129,11 +131,11 @@ const isAncestor = (run, cwd, a, b) =>
   tryGit(run, cwd, ["merge-base", "--is-ancestor", a, b]) !== undefined;
 
 /**
- * The content live on markurtz.com, from the commits of production's successful deploys: the
+ * The content live on markurtz.com, from the content commits production's deploys put live: the
  * newest of them on main. Every deploy builds the newest release's code with content no older
  * than what is live, so the newest is the one live now. Undefined when there is none.
  *
- * @param {readonly string[]} shas The successful deploys' commits, newest first.
+ * @param {readonly string[]} shas The content commits deploys put live, newest first.
  * @param {{ run?: typeof sh, cwd?: string, main?: string }} [options] How commands run, the
  *   checkout, and main's ref there.
  * @returns {string | undefined}
@@ -148,12 +150,55 @@ export const liveContent = (
   return onMain.toSorted((a, b) => count(b) - count(a))[0];
 };
 
+/** How many times a check or a note tries GitHub or a page, and how long it waits between tries, in ms. */
+const TRIES = 5;
+const WAIT_MS = 5_000;
+
 /** Production's GitHub environment, whose deploys say what is live. */
 export const PRODUCTION = "cloudflare-production";
 
 /**
- * The commits of production's successful deploys, newest first, from GitHub's deployment
- * history: each of the last 30 deploys whose newest status is success.
+ * The note a deploy that put content live leaves on its GitHub deployment, as a status's
+ * description: the content commit the site was built with. A deploy whose content waits, or that
+ * built nothing, leaves none, so its own commit never counts as live. The media app's clean-up
+ * (tools/media/src/catalog/upkeep.ts) reads the same note.
+ *
+ * @param {string} content The content commit, in full.
+ */
+export const liveNote = (content) => `Live content ${content}`;
+
+/**
+ * The content commit a status's description says went live, or undefined.
+ *
+ * @param {unknown} description A deployment status's description.
+ * @returns {string | undefined}
+ */
+export const notedContent = (description) =>
+  /^Live content ([0-9a-f]{40})$/.exec(typeof description === "string" ? description : "")?.[1];
+
+/** How many of production's deploys are read, newest first, to find the one live now. */
+export const MAX_DEPLOYS = 100;
+
+/**
+ * Reads GitHub's REST API with the run's token.
+ *
+ * @param {typeof fetch} get The fetch to use.
+ * @param {string} token The token.
+ * @returns {(url: string, init?: RequestInit) => Promise<any>}
+ */
+const githubApi =
+  (get, token) =>
+  async (url, init = {}) => {
+    const headers = { accept: "application/vnd.github+json", authorization: `Bearer ${token}` };
+    const response = await get(url, { ...init, headers });
+    if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+    return response.json();
+  };
+
+/**
+ * The content commits production's deploys put live, newest first, from the notes on GitHub's
+ * deployment history (liveNote): production's deploys are read newest first until one has the
+ * note, at most MAX_DEPLOYS of them. Empty when none has.
  *
  * @param {{ get?: typeof fetch, token?: string, repo?: string }} [options] The fetch to use, the
  *   token (deployments read) and the repository.
@@ -165,26 +210,73 @@ export const deployedShas = async ({
   repo = process.env.GITHUB_REPOSITORY ?? "markurtz/markurtz",
 } = {}) => {
   const api = `https://api.github.com/repos/${repo}/deployments`;
-  const headers = { accept: "application/vnd.github+json", authorization: `Bearer ${token}` };
-  const read = async (/** @type {string} */ url) => {
-    const response = await get(url, { headers });
-    if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-    return response.json();
-  };
+  const read = githubApi(get, token);
   try {
-    const deploys = await read(`${api}?environment=${PRODUCTION}&per_page=30`);
-    const states = await Promise.all(
-      deploys.map((/** @type {{ id: number }} */ d) =>
-        read(`${api}/${d.id}/statuses?per_page=1`).then((list) => list[0]?.state),
-      ),
-    );
-    return deploys
-      .filter((/** @type {unknown} */ _, /** @type {number} */ i) => states[i] === "success")
-      .map((/** @type {{ sha: string }} */ d) => d.sha);
+    for (let page = 1; page <= MAX_DEPLOYS / 100; page++) {
+      // oxlint-disable-next-line no-await-in-loop -- a page at a time, until a deploy has the note
+      const deploys = await read(`${api}?environment=${PRODUCTION}&per_page=100&page=${page}`);
+      for (const { id } of deploys) {
+        // oxlint-disable-next-line no-await-in-loop -- newest first, stopping at the first note
+        const statuses = await read(`${api}/${id}/statuses?per_page=100`);
+        const content = statuses
+          .map((/** @type {{ description?: string }} */ s) => notedContent(s.description))
+          .find(Boolean);
+        if (content) return [content];
+      }
+      if (deploys.length < 100) break;
+    }
+    return [];
   } catch (error) {
     console.log(`::warning::Can't read production's deploys: ${String(error)}`);
     return undefined;
   }
+};
+
+/**
+ * Notes on this run's production deployment the content commit it put live (liveNote), as a
+ * status, trying again while GitHub doesn't answer.
+ *
+ * @param {string} content The content commit the site was built with.
+ * @param {{ get?: typeof fetch, token?: string, repo?: string, sha?: string, runUrl?: string,
+ *   wait?: number }} [options] The fetch to use, the token (deployments write), the repository,
+ *   the run's commit (its deployment's), the run's page, and the wait between tries.
+ * @returns {Promise<string>} What went wrong at the last try, or "".
+ */
+export const noteLive = async (
+  content,
+  {
+    get = fetch,
+    token = process.env.GITHUB_TOKEN ?? "",
+    repo = process.env.GITHUB_REPOSITORY ?? "markurtz/markurtz",
+    sha = process.env.GITHUB_SHA ?? "",
+    runUrl = `${process.env.GITHUB_SERVER_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`,
+    wait = WAIT_MS,
+  } = {},
+) => {
+  const api = `https://api.github.com/repos/${repo}/deployments`;
+  const read = githubApi(get, token);
+  let wrong = "";
+  for (let i = 0; i < TRIES; i++) {
+    // oxlint-disable-next-line no-await-in-loop -- a wait between tries, one at a time
+    if (i) await new Promise((done) => setTimeout(done, wait));
+    try {
+      // The job's own deployment: GitHub makes one for each job that names the environment.
+      // oxlint-disable-next-line no-await-in-loop -- one try at a time
+      const [deploy] = await read(`${api}?environment=${PRODUCTION}&sha=${sha}&per_page=1`);
+      if (!deploy) throw new Error(`production has no deployment for ${sha}`);
+      const body = JSON.stringify({
+        state: "in_progress",
+        description: liveNote(content),
+        log_url: runUrl,
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one try at a time
+      await read(`${api}/${deploy.id}/statuses`, { method: "POST", body });
+      return "";
+    } catch (error) {
+      wrong = String(error);
+    }
+  }
+  return wrong;
 };
 
 /**
@@ -245,6 +337,9 @@ export const MAX_PAGES = 20;
  * The built pages a content change shows on: each page whose folder is named after a changed
  * file (an album's record and its page share a name, and a hosted post's `index.mdx` its folder's),
  * with its title, so the live check can ask for each. A file that no longer exists shows on none.
+ * It is a spot check, by folder name alone: a common name can match unrelated pages too, and a
+ * change that names no page (a photo under assets/photos, a shared list) matches none, so the
+ * home page is always checked as well.
  *
  * @param {string} dist The build.
  * @param {readonly string[]} files The changed content files, from the repository's root.
@@ -286,8 +381,10 @@ export const changedPages = (dist, files, exists = () => true) => {
  * @typedef {object} Root
  * @property {string} root The code's release tag, or "main".
  * @property {boolean} site Whether the site is to be deployed.
- * @property {string} [content] The commit whose content the build has.
- * @property {Waiting} [waiting] Why the content waits, when it does.
+ * @property {string} [content] The commit whose content the build has, or, when nothing is
+ *   deployed, the one that waits.
+ * @property {Waiting} [waiting] Why the run's content waits, when it does; the site may still
+ *   deploy, with the live content.
  * @property {"older"} [skipped] Why nothing was built.
  * @property {{ path: string, title: string }[]} pages The pages whose content changed.
  */
@@ -301,7 +398,11 @@ export const changedPages = (dist, files, exists = () => true) => {
  * takes content back; with `contentOnly` (a content merge's deploy) a run whose content is
  * older than what is live builds nothing. A run on a release branch, off main, and a paused one
  * (CONTENT_DEPLOYS off) keep what is live. The content must have no held facts and build with
- * the release's code; when it doesn't, nothing is deployed and `waiting` says why.
+ * the release's code; when it doesn't, it waits, and `waiting` says why. Then the content live
+ * now is built with the same code: outside a content merge's deploy, that build goes live, so a
+ * release's code and its client Worker still go out together; and a build that fails with the
+ * live content too fails for the code or the tools, not the content, so it throws (a rerun
+ * tries again), as does a failed build with no other live content to try.
  *
  * @param {{ run?: typeof sh, cwd?: string, tmp?: string, move?: typeof moveFolder,
  *   live?: string, contentOnly?: boolean, paused?: boolean, place?: boolean }} [options] How
@@ -327,9 +428,9 @@ export const buildRoot = ({
   if (!tag) {
     console.log("No release yet: the root holds main's build.");
     run("mise", ["run", "build", "--block", "web"], { cwd });
-    const head = run("git", ["rev-parse", "--short", "HEAD"], { cwd, capture: true }).trim();
-    addSummary([`- root: main (${head})`]);
-    return { root: "main", site: true, pages: [] };
+    const head = run("git", ["rev-parse", "HEAD"], { cwd, capture: true }).trim();
+    addSummary([`- root: main (${head.slice(0, 7)})`]);
+    return { root: "main", site: true, content: head, pages: [] };
   }
   const own = run("git", ["rev-parse", "HEAD"], { cwd, capture: true }).trim();
   const behind = live !== undefined && live !== own && isAncestor(run, cwd, own, live);
@@ -352,27 +453,62 @@ export const buildRoot = ({
   ])
     run("mise", args, { cwd: release });
   const layout = siteBuild(release) === WEB_DIST;
-  if (layout) overlayContent(run, cwd, release, content);
-  const files = changedContent(run, cwd, live, content);
-  const summary = [`- root: ${tag}'s code, ${content.slice(0, 7)}'s content`];
-  /** @type {Waiting | undefined} */
-  let waiting;
-  const marks = layout ? heldIn(contentFiles(release), release) : [];
-  if (marks.length) waiting = { reason: "held", tag, commit: content, marks, files };
-  else
+  /**
+   * Builds the release's code with a commit's content: why it waits, or undefined once built.
+   *
+   * @param {string} commit The content's commit.
+   * @returns {{ reason: "held", marks: string[] } | { reason: "build", error: unknown } | undefined}
+   */
+  const attempt = (commit) => {
+    if (layout) overlayContent(run, cwd, release, commit);
+    const marks = layout ? heldIn(contentFiles(release), release) : [];
+    if (marks.length) return { reason: "held", marks };
     try {
       run("mise", ["run", "build", "--block", "web"], { cwd: release });
+      return undefined;
     } catch (error) {
       if (!layout) throw error;
-      waiting = { reason: "build", tag, commit: content, files };
+      return { reason: "build", error };
     }
+  };
+  const files = changedContent(run, cwd, live, content);
+  const summary = [`- root: ${tag}'s code, ${content.slice(0, 7)}'s content`];
+  const failed = attempt(content);
+  /** @type {Waiting | undefined} */
+  const waiting =
+    failed?.reason === "held"
+      ? { reason: "held", tag, commit: content, marks: failed.marks, files }
+      : failed && { reason: "build", tag, commit: content, files };
+  // The content live now, built again with this code: it tells a build that fails for the
+  // content from one that fails for the code or the tools, and, outside a content merge's deploy,
+  // it puts the new code live while the newer content waits.
+  const fallback = live !== undefined && live !== content && place ? live : undefined;
+  let built = waiting ? undefined : content;
   if (waiting) {
     const why =
       waiting.reason === "held"
-        ? `${marks.length} held facts in content`
+        ? `${waiting.marks.length} held facts in content`
         : `the content doesn't build with ${tag}'s code`;
-    console.log(`::notice::The content waits, and markurtz.com keeps what it has: ${why}`);
-    addSummary([...summary, `- waiting: ${why}`]);
+    const tryLive = fallback && (waiting.reason === "build" || !contentOnly);
+    const again = tryLive ? attempt(fallback) : undefined;
+    if (failed?.reason === "build" && place && (!tryLive || again)) {
+      const cause = tryLive
+        ? `neither ${content.slice(0, 7)}'s content nor the live ${fallback?.slice(0, 7)}'s builds with ${tag}'s code`
+        : `${content.slice(0, 7)}'s content doesn't build with ${tag}'s code, and there is no other live content to tell why`;
+      throw new Error(`The build fails, most likely in the code or the tools: ${cause}`, {
+        cause: failed.error,
+      });
+    }
+    console.log(`::notice::The content waits, and markurtz.com keeps its content: ${why}`);
+    summary.push(`- waiting: ${why}`);
+    if (tryLive && !again && !contentOnly) {
+      console.log(`The live ${fallback?.slice(0, 7)}'s content goes live with ${tag}'s code.`);
+      summary.push(`- root: ${tag}'s code, the live ${fallback?.slice(0, 7)}'s content`);
+      built = fallback;
+    }
+  }
+  if (!built) {
+    addSummary(summary);
     return { root: tag, site: false, content, waiting, pages: [] };
   }
   if (!place) return { root: tag, site: true, content, pages: [] };
@@ -381,11 +517,12 @@ export const buildRoot = ({
   // reaches markurtz.com. Its assets folder is relative to it, where the build now is.
   const config = join(release, SITE_CONFIG);
   if (existsSync(config)) cpSync(config, join(cwd, SITE_CONFIG));
-  const pages = changedPages(join(cwd, siteBuild(cwd)), files, (file) =>
-    existsSync(join(release, file)),
-  );
+  const pages =
+    built === content
+      ? changedPages(join(cwd, siteBuild(cwd)), files, (file) => existsSync(join(release, file)))
+      : [];
   addSummary([...summary, ...pages.map((p) => `- changed page: ${p.path}`)]);
-  return { root: tag, site: true, content, pages };
+  return { root: tag, site: true, content: built, ...(waiting && { waiting }), pages };
 };
 
 /**
@@ -426,10 +563,6 @@ export const tryContent = ({
       : `waits for a release: it doesn't build with ${root.root}'s code`;
   return { live: !root.waiting, why };
 };
-
-/** How many times a check tries a page, and how long it waits between tries, in ms. */
-const TRIES = 5;
-const WAIT_MS = 5_000;
 
 /**
  * Fetches a page, trying again while it fails, as a deploy takes a moment to reach every edge.
@@ -554,7 +687,7 @@ export const waitingBody = (waiting, runUrl) => {
           ...waiting.marks.map((m) => `- \`${m}\``),
         ]
       : [
-          `It doesn't build with ${waiting.tag}'s code, so it most likely needs code that isn't released yet. [The deploy's run](${runUrl}) has the error.`,
+          `It doesn't build with ${waiting.tag}'s code, though the content live now does, so it most likely needs code that isn't released yet. [The deploy's run](${runUrl}) has the error.`,
         ];
   return [
     `The content on \`main\` at ${commit} isn't live on markurtz.com yet, which keeps the content it has.`,
@@ -567,7 +700,7 @@ export const waitingBody = (waiting, runUrl) => {
       ? waiting.files.map((f) => `- \`${f}\``)
       : ["- (no files differ from what is live)"]),
     "",
-    "The next content merge or release tries again, and this issue closes itself once the content goes live.",
+    `The next content merge, release or Sunday deploy tries again, as does a rerun of [the deploy's run](${runUrl}); this issue closes itself once the content goes live.`,
   ].join("\n");
 };
 
@@ -632,13 +765,24 @@ const output = (outputs) => {
 };
 
 /**
- * The content live now, from production's deploy history, or undefined when it can't be told.
+ * The content live now, from the notes on production's deploys, or undefined when it can't be
+ * told. Before any deploy has noted its content, production served the newest release with its
+ * own content, so that release's commit is what is live.
  *
  * @param {Parameters<typeof buildRoot>[0] & { deploys?: typeof deployedShas }} options
  */
 const lookUpLive = async (options) => {
   const shas = await (options.deploys ?? deployedShas)();
-  return shas && liveContent(shas, { run: options.run, cwd: options.cwd });
+  const run = options.run ?? sh;
+  const cwd = options.cwd ?? process.cwd();
+  if (shas && !shas.length) {
+    const tag = newestRelease(
+      run("git", ["tag", "--list", "v*", "--sort=-v:refname"], { cwd, capture: true }),
+    );
+    const commit = tag && tryGit(run, cwd, ["rev-list", "-n", "1", tag])?.trim();
+    if (commit) shas.push(commit);
+  }
+  return shas && liveContent(shas, { run, cwd });
 };
 
 /**
@@ -648,15 +792,18 @@ const lookUpLive = async (options) => {
  *   and `waiting` (JSON) for workers.yml. CONTENT_ONLY=true is a content merge's deploy, and
  *   CONTENT_DEPLOYS=off pauses content.
  * - `changed` says whether a content merge has anything for production: the output `deploy`.
+ * - `note <commit>` notes on this run's production deployment that the commit's content went
+ *   live (noteLive), which the next deploys and the media app's clean-up read.
  * - `try` builds the newest release with this checkout's content, for a pull request: the
  *   outputs `live` (true or false) and `why`. It never fails for the content.
  * - `check <origin> [--site] [--client]` checks what was deployed there, and with PAGES (the
  *   `pages` output) each changed page.
  *
  * @param {string[]} argv The arguments after the script.
- * @param {Parameters<typeof buildRoot>[0] & Parameters<typeof checkLive>[2] & {
- *   deploys?: typeof deployedShas }} [options] Passed to buildRoot and checkLive (a test's
- *   fakes), and where production's deploys are read from.
+ * @param {Parameters<typeof buildRoot>[0] & Parameters<typeof checkLive>[2] &
+ *   Parameters<typeof noteLive>[1] & { deploys?: typeof deployedShas }} [options] Passed to
+ *   buildRoot, checkLive and noteLive (a test's fakes), and where production's deploys are read
+ *   from.
  * @returns {Promise<number>} The exit code.
  */
 export const main = async (argv, options = {}) => {
@@ -672,6 +819,12 @@ export const main = async (argv, options = {}) => {
       waiting: root.waiting ? JSON.stringify(root.waiting) : "",
     });
     return 0;
+  }
+  if (argv[0] === "note" && /^[0-9a-f]{40}$/.test(argv[1] ?? "")) {
+    const wrong = await noteLive(argv[1] ?? "", options);
+    if (wrong) console.error(`::error::Can't note the live content on the deployment: ${wrong}`);
+    else console.log(`Noted ${argv[1]?.slice(0, 7)}'s content as live on this run's deployment.`);
+    return wrong ? 1 : 0;
   }
   if (argv[0] === "changed") {
     const live = await lookUpLive(options);
@@ -702,7 +855,7 @@ export const main = async (argv, options = {}) => {
     return problems.length ? 1 : 0;
   }
   console.error(
-    "usage: node .github/scripts/deploy.mjs root | changed | try | check <https://origin> [--site] [--client]",
+    "usage: node .github/scripts/deploy.mjs root | changed | try | note <content commit> | check <https://origin> [--site] [--client]",
   );
   return 2;
 };

@@ -25,7 +25,7 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 | `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity (smoke for content alone), dependency review, then the required `CI result`; a change to content built with the released code, which never blocks |
 | `release.yml` | Push to `main`, `release/*`; called by other workflows; dispatch | Keeps the `release: vX.Y.Z` PR current; on its merge tags, releases and deploys; `cut` creates `release/vX.Y` |
 | `security.yml` | Push to `main`; pull request; schedule `31 5 * * 1`, `41 5 * * *` (UTC); dispatch | CodeQL (PRs, `main`, Mondays) and the daily full-history `mise run scan` |
-| `workers.yml` | Called by other workflows | Deploys one environment to Cloudflare Workers, then checks its live pages; keeps production's "Content waiting on a release" issue |
+| `workers.yml` | Called by other workflows | Deploys one environment to Cloudflare Workers (the client Worker only with the site), notes on production's deployment the content it put live, then checks its live pages; keeps production's "Content waiting on a release" issue |
 
 <!-- /table -->
 
@@ -44,7 +44,7 @@ Test level per run: pull requests sanity (smoke when they change content alone),
 | `scripts/blocks.mjs` | Lists each stage's blocks from `filters.yml` and `mise tasks ls` |
 | `scripts/ci-failure.mjs` | The failure notice the ci-failure action runs through actions/github-script |
 | `scripts/content.mjs` | What counts as content, which goes live without a release, and its `content:` commit type |
-| `scripts/deploy.mjs` | Builds the production site: the newest release's code with `main`'s content, or `main` before the first release, from either site layout; says whether content is new or waits; checks what a Workers deploy put live |
+| `scripts/deploy.mjs` | Builds the production site: the newest release's code with `main`'s content, or `main` before the first release, from either site layout; says whether content is new or waits, reading what is live from the notes deploys leave on production's deployments; checks what a Workers deploy put live |
 | `scripts/egress.mjs` | Reads .github/egress-hosts.txt, the one list of hosts CI jobs may reach, and matches hosts against it |
 | `scripts/maintenance.mjs` | Opens the yearly policy review issue for maintenance.yml |
 | `scripts/network.mjs` | The Network check |

@@ -9,8 +9,11 @@
 # deploys before its Cloudflare setup is done (DEVELOPING.md, Infrastructure). The deploy
 # token and the account id come from the cloudflare-<environment> GitHub environment. After
 # a deploy it checks the live pages answer (deploy.mjs check). Production content that waits
-# (held facts, or content the released code can't build) leaves the site as it is and keeps
-# one "Content waiting on a release" issue, which closes once content goes live.
+# (held facts, or content the released code can't build) keeps the live content (a release's
+# code still goes out with it, the client Worker always with the site) and keeps one "Content
+# waiting on a release" issue, which closes once content goes live. A production deploy notes
+# the content commit it put live on its GitHub deployment, which is how later deploys and the
+# media app's clean-up tell what is live.
 name: Workers
 
 on:
@@ -52,8 +55,9 @@ jobs:
       name: cloudflare-${{ inputs.environment }}
     permissions:
       contents: read
-      # Production's deploy history says which content is live (deploy.mjs).
-      deployments: read
+      # Production's deploy history says which content is live, and a deploy that put content
+      # live notes its content commit on its own deployment (deploy.mjs).
+      deployments: write
     outputs:
       site: ${{ steps.root.outputs.site }}
       waiting: ${{ steps.root.outputs.waiting }}
@@ -101,9 +105,19 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEPLOY_TOKEN }}
         run: pnpm --dir apps/api exec wrangler deploy --config ../web/wrangler.jsonc --env "$WRANGLER_ENV"
-      # A content merge's deploy changes the site alone.
+      # What is live is read from these notes alone, so a deploy whose content waits, or that
+      # deployed nothing, never counts its own commit as live. The work is in
+      # .github/scripts/deploy.mjs (note), with its tests.
+      - name: Note the content that went live
+        if: ${{ inputs.environment == 'production' && contains(vars.SITE_WORKERS, 'production') && !inputs.dry_run && steps.root.outputs.site != 'false' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CONTENT: ${{ steps.root.outputs.content }}
+        run: node .github/scripts/deploy.mjs note "$CONTENT"
+      # A content merge's deploy changes the site alone, and the client Worker goes out only with
+      # the site, so the two always run the same release.
       - name: Deploy the client Worker
-        if: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && !inputs.dry_run && !inputs.content }}
+        if: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && !inputs.dry_run && !inputs.content && steps.root.outputs.site != 'false' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEPLOY_TOKEN }}
         # Production's code is the release's own, in the worktree deploy.mjs built it in.
@@ -124,7 +138,7 @@ jobs:
         env:
           ORIGIN: ${{ inputs.environment == 'dev' && 'https://dev.markurtz.com' || vars.SITE_URL || 'https://markurtz.com' }}
           SITE: ${{ contains(vars.SITE_WORKERS, inputs.environment) && steps.root.outputs.site != 'false' }}
-          CLIENT: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && !inputs.content }}
+          CLIENT: ${{ contains(vars.CLIENT_WORKERS, inputs.environment) && !inputs.content && steps.root.outputs.site != 'false' }}
           PAGES: ${{ steps.root.outputs.pages }}
         run: node .github/scripts/deploy.mjs check "$ORIGIN" "--site=$SITE" "--client=$CLIENT"
       # The hosts the job reached outside its list, and whether a failure was the network's.

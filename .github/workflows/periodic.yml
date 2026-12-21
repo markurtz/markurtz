@@ -159,7 +159,7 @@ jobs:
     secrets: inherit # zizmor: ignore[secrets-inherit]
     permissions:
       contents: read
-      deployments: read
+      deployments: write
       issues: write
     with:
       # A real boolean: on push or schedule, inputs.dry_run is empty, which GitHub refuses
@@ -177,7 +177,7 @@ jobs:
     secrets: inherit # zizmor: ignore[secrets-inherit]
     permissions:
       contents: read
-      deployments: read
+      deployments: write
       issues: write
     with:
       environment: dev

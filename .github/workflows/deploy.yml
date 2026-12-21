@@ -68,10 +68,11 @@ jobs:
     # environment, empty while no caller passed secrets on. The repository has no
     # secrets of its own, so this passes on nothing else.
     secrets: inherit # zizmor: ignore[secrets-inherit]
-    # deployments read: which content is live; issues write: production's waiting notice.
+    # deployments write: which content is live, and the note of what went live; issues write:
+    # production's waiting notice.
     permissions:
       contents: read
-      deployments: read
+      deployments: write
       issues: write
     with:
       environment: ${{ matrix.environment }}

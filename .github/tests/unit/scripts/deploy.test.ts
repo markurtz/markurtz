@@ -19,10 +19,14 @@ import {
   contentChange,
   deployedShas,
   liveContent,
+  liveNote,
   main,
+  MAX_DEPLOYS,
   MAX_PAGES,
   moveFolder,
   newestRelease,
+  notedContent,
+  noteLive,
   notice,
   overlayContent,
   sh,
@@ -134,7 +138,12 @@ describe("buildRoot", { tags: ["sanity"] }, () => {
     const printed = captureConsole();
     const { cwd, tmp } = workspace();
     const { run, calls } = runner("");
-    expect(buildRoot({ run, cwd, tmp })).toEqual({ root: "main", site: true, pages: [] });
+    expect(buildRoot({ run, cwd, tmp })).toEqual({
+      root: "main",
+      site: true,
+      content: "abc1234",
+      pages: [],
+    });
     expect(calls.filter((c) => c.includes("mise"))).toEqual([
       `${cwd.split("/").pop()}: mise run build --block web`,
     ]);
@@ -266,6 +275,12 @@ const site = () => {
   return { cwd, tmp: tempDir(), run, built, release, head };
 };
 
+/** Runs commands, but every site build fails, as when the tools break. */
+const brokenTools: typeof sh = (cmd, args, opts) => {
+  if (cmd === "mise" && args[1] === "build") throw new Error("the tools broke");
+  return cmd === "mise" ? "" : sh(cmd, args, { ...opts, capture: opts.capture ?? false });
+};
+
 describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
   test("builds the release's code with the run's content, and lists the pages it changed", () => {
     captureConsole();
@@ -327,7 +342,7 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     writeIn(cwd, TALK, "title: ⟦Second⟧\n");
     const head = commitAll(cwd, "content: a guess");
     git(cwd, "update-ref", "refs/remotes/origin/main", head);
-    const root = buildRoot({ run, cwd, tmp, live: release });
+    const root = buildRoot({ run, cwd, tmp, live: release, contentOnly: true });
     expect(root).toEqual({
       root: "v1.0.0",
       site: false,
@@ -345,17 +360,80 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     expect(existsSync(join(cwd, "apps/web/dist"))).toBe(false);
   });
 
-  test("content the released code can't build waits", () => {
+  test("a release whose content waits puts its code live with the live content", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, tmp, run, built, release } = site();
+    writeIn(cwd, TALK, "title: ⟦Second⟧\n");
+    const head = commitAll(cwd, "content: a guess");
+    git(cwd, "update-ref", "refs/remotes/origin/main", head);
+    const root = buildRoot({ run, cwd, tmp, live: release });
+    expect(root).toMatchObject({
+      root: "v1.0.0",
+      site: true,
+      content: release,
+      waiting: { reason: "held", commit: head },
+      pages: [],
+    });
+    expect(built).toEqual(["export const code = 1; First"]);
+    expect(readIn(cwd, "apps/web/dist/speaking/genai/index.html")).toBe("<title>First</title>");
+  });
+
+  test("a release whose code can't build the live content either waits, held", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, tmp, run, built } = site();
+    // The live content needs new code too, so the release's code can't build it.
+    git(cwd, "checkout", "-q", "-b", "live", "v1.0.0");
+    writeIn(cwd, TALK, "title: Live\nneeds: new code\n");
+    const live = commitAll(cwd, "content: live");
+    git(cwd, "checkout", "-q", "-");
+    git(cwd, "merge", "-q", "-s", "ours", "--no-edit", live);
+    writeIn(cwd, TALK, "title: [confirm it]\n");
+    const head = commitAll(cwd, "content: held");
+    git(cwd, "update-ref", "refs/remotes/origin/main", head);
+    expect(buildRoot({ run, cwd, tmp, live })).toMatchObject({
+      site: false,
+      content: head,
+      waiting: { reason: "held" },
+    });
+    expect(built).toEqual([]);
+  });
+
+  test("content the released code can't build waits, when the live content builds", () => {
     const printed = captureConsole();
     withEnv({ GITHUB_STEP_SUMMARY: undefined });
-    const { cwd, tmp, run, release } = site();
+    const { cwd, tmp, run, built, release } = site();
     writeIn(cwd, TALK, "title: Second\nneeds: new code\n");
-    git(cwd, "update-ref", "refs/remotes/origin/main", commitAll(cwd, "content: a new field"));
-    expect(buildRoot({ run, cwd, tmp, live: release }).waiting).toMatchObject({
-      reason: "build",
-      files: [TALK],
+    const head = commitAll(cwd, "content: a new field");
+    git(cwd, "update-ref", "refs/remotes/origin/main", head);
+    expect(buildRoot({ run, cwd, tmp, live: release, contentOnly: true })).toMatchObject({
+      site: false,
+      content: head,
+      waiting: { reason: "build", files: [TALK] },
     });
     expect(printed.log.join("\n")).toContain("doesn't build with v1.0.0's code");
+    expect(built).toEqual(["export const code = 1; First"]);
+    expect(buildRoot({ run, cwd, tmp: tempDir(), live: release })).toMatchObject({
+      site: true,
+      content: release,
+      waiting: { reason: "build", commit: head },
+    });
+  });
+
+  test("a build that fails with the live content too, or with none to try, throws", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, tmp, release } = site();
+    expect(() =>
+      buildRoot({ run: brokenTools, cwd, tmp, live: release, contentOnly: true }),
+    ).toThrow(/neither .* nor the live .* builds with v1\.0\.0's code/);
+    expect(() => buildRoot({ run: brokenTools, cwd, tmp: tempDir() })).toThrow(
+      /no other live content to tell why/,
+    );
+    expect(() =>
+      buildRoot({ run: brokenTools, cwd, tmp: tempDir(), live: release, paused: true }),
+    ).toThrow(/no other live content/);
   });
 
   test("tryContent says whether a pull request's content goes live on merge", () => {
@@ -461,26 +539,59 @@ describe("what is live, and what changed", { tags: ["sanity"] }, () => {
   });
 });
 
+const API = "https://api.github.com/repos/o/r/deployments";
+const sha = (c: string) => c.repeat(40);
+
+/** A fake GitHub answering each URL (and method) given, and what it was asked. */
+const fakeGithub = (answers: Record<string, unknown>) => {
+  const asked: string[] = [];
+  const get = (async (url: string, init: RequestInit = {}) => {
+    const key = `${init.method ?? "GET"} ${url}`;
+    asked.push(`${key} ${(init.headers as Record<string, string>)["authorization"]}`);
+    if (!(key in answers)) return new Response(null, { status: 404 });
+    return Response.json(answers[key]);
+  }) as typeof fetch;
+  return { get, asked };
+};
+
 describe("deployedShas", { tags: ["sanity"] }, () => {
-  const API = "https://api.github.com/repos/o/r/deployments";
-  test("lists the commits of production's deploys whose newest status is success", async () => {
-    const asked: string[] = [];
-    const get = (async (url: string, init: RequestInit) => {
-      asked.push(`${url} ${(init.headers as Record<string, string>)["authorization"]}`);
-      const answers: Record<string, unknown> = {
-        [`${API}?environment=cloudflare-production&per_page=30`]: [
-          { id: 3, sha: "c" },
-          { id: 2, sha: "b" },
-          { id: 1, sha: "a" },
-        ],
-        [`${API}/3/statuses?per_page=1`]: [{ state: "in_progress" }],
-        [`${API}/2/statuses?per_page=1`]: [{ state: "success" }],
-        [`${API}/1/statuses?per_page=1`]: [],
-      };
-      return Response.json(answers[url]);
-    }) as typeof fetch;
-    expect(await deployedShas({ get, token: "t", repo: "o/r" })).toEqual(["b"]);
-    expect(asked[0]).toBe(`${API}?environment=cloudflare-production&per_page=30 Bearer t`);
+  test("gives the content the newest deploy with a live note put live, skipping the rest", async () => {
+    const { get, asked } = fakeGithub({
+      [`GET ${API}?environment=cloudflare-production&per_page=100&page=1`]: [
+        { id: 4, sha: sha("d") },
+        { id: 3, sha: sha("c") },
+        { id: 2, sha: sha("b") },
+        { id: 1, sha: sha("a") },
+      ],
+      // A deploy whose content waited: green, with no note.
+      [`GET ${API}/4/statuses?per_page=100`]: [{ state: "success" }, { state: "in_progress" }],
+      [`GET ${API}/3/statuses?per_page=100`]: [
+        { state: "success", description: "" },
+        { state: "in_progress", description: liveNote(sha("1")) },
+      ],
+      [`GET ${API}/2/statuses?per_page=100`]: [{ description: liveNote(sha("2")) }],
+    });
+    expect(await deployedShas({ get, token: "t", repo: "o/r" })).toEqual([sha("1")]);
+    expect(asked).toHaveLength(3);
+    expect(asked[0]).toBe(
+      `GET ${API}?environment=cloudflare-production&per_page=100&page=1 Bearer t`,
+    );
+  });
+
+  test("gives none when no deploy has a note, reading at most MAX_DEPLOYS", async () => {
+    const page = Array.from({ length: 100 }, (_, i) => ({ id: i, sha: sha("e") }));
+    const answers: Record<string, unknown> = {};
+    for (let p = 1; p <= MAX_DEPLOYS / 100 + 1; p++)
+      answers[`GET ${API}?environment=cloudflare-production&per_page=100&page=${p}`] = page;
+    for (let i = 0; i < 100; i++)
+      answers[`GET ${API}/${i}/statuses?per_page=100`] = [{ description: "Deployed" }];
+    const { get, asked } = fakeGithub(answers);
+    expect(await deployedShas({ get, token: "t", repo: "o/r" })).toEqual([]);
+    expect(asked.filter((a) => a.includes("&page="))).toHaveLength(MAX_DEPLOYS / 100);
+    const short = fakeGithub({
+      [`GET ${API}?environment=cloudflare-production&per_page=100&page=1`]: [],
+    });
+    expect(await deployedShas({ get: short.get, token: "t", repo: "o/r" })).toEqual([]);
   });
 
   test("gives undefined when the history can't be read", async () => {
@@ -488,6 +599,115 @@ describe("deployedShas", { tags: ["sanity"] }, () => {
     const get = (async () => new Response(null, { status: 403 })) as typeof fetch;
     expect(await deployedShas({ get, token: "", repo: "o/r" })).toBeUndefined();
     expect(printed.log[0]).toContain("::warning::Can't read production's deploys");
+  });
+
+  test("a note is read back only in its own form", () => {
+    expect(notedContent(liveNote(sha("a")))).toBe(sha("a"));
+    expect(notedContent(`${liveNote(sha("a"))} more`)).toBeUndefined();
+    expect(notedContent("Live content abc")).toBeUndefined();
+    expect(notedContent(undefined)).toBeUndefined();
+  });
+});
+
+describe("noteLive", { tags: ["sanity"] }, () => {
+  const find = `GET ${API}?environment=cloudflare-production&sha=${sha("f")}&per_page=1`;
+  const options = { token: "t", repo: "o/r", sha: sha("f"), runUrl: "https://run", wait: 0 };
+
+  test("notes the content on the run's own deployment", async () => {
+    const posted: unknown[] = [];
+    const { get, asked } = fakeGithub({ [find]: [{ id: 9 }], [`POST ${API}/9/statuses`]: {} });
+    const spy = (async (url: string, init: RequestInit = {}) => {
+      if (init.method === "POST") posted.push(JSON.parse(String(init.body)));
+      return get(url, init);
+    }) as typeof fetch;
+    expect(await noteLive(sha("1"), { ...options, get: spy })).toBe("");
+    expect(posted).toEqual([
+      { state: "in_progress", description: liveNote(sha("1")), log_url: "https://run" },
+    ]);
+    expect(asked).toEqual([`${find} Bearer t`, `POST ${API}/9/statuses Bearer t`]);
+  });
+
+  test("tries again, and says what went wrong at the last try", async () => {
+    const none = fakeGithub({ [find]: [] });
+    expect(await noteLive(sha("1"), { ...options, get: none.get })).toContain(
+      `production has no deployment for ${sha("f")}`,
+    );
+    expect(none.asked).toHaveLength(5);
+    const refused = fakeGithub({ [find]: [{ id: 9 }] });
+    expect(await noteLive(sha("1"), { ...options, get: refused.get })).toContain("answered 404");
+  });
+});
+
+/**
+ * Production's deploys in a row, as workers.yml runs them: each reads what is live from the notes,
+ * builds, and notes its content when the site deployed.
+ */
+const inARow =
+  (cwd: string, run: typeof sh, notes: string[]) =>
+  (options: Parameters<typeof buildRoot>[0] = {}) => {
+    const live = liveContent(notes, { cwd });
+    const root = buildRoot({ run, cwd, tmp: tempDir(), ...(live && { live }), ...options });
+    if (root.site && root.content) notes.unshift(root.content);
+    return root;
+  };
+
+describe("what is live, deploy after deploy", { tags: ["sanity"] }, () => {
+  test("paused deploys in a row keep the live content", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, run, built, release } = site();
+    const deploy = inARow(cwd, run, [release]);
+    expect(deploy({ paused: true }).content).toBe(release);
+    expect(deploy({ paused: true }).content).toBe(release);
+    expect(deploy({ paused: true, contentOnly: true }).site).toBe(false);
+    expect(built).toEqual(["export const code = 1; First", "export const code = 1; First"]);
+    expect(deploy().content).not.toBe(release);
+    expect(built.at(-1)).toBe("export const code = 1; Second");
+  });
+
+  test("content that waited is tried again by a rerun", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, run, built, release, head } = site();
+    let flaky = true;
+    const once: typeof sh = (cmd, args, opts) => {
+      if (
+        flaky &&
+        cmd === "mise" &&
+        args[1] === "build" &&
+        readIn(opts.cwd, TALK).includes("Second")
+      ) {
+        flaky = false;
+        throw new Error("the network dropped");
+      }
+      return run(cmd, args, opts);
+    };
+    const notes = [release];
+    const deploy = inARow(cwd, once, notes);
+    expect(deploy({ contentOnly: true })).toMatchObject({
+      site: false,
+      waiting: { reason: "build" },
+    });
+    expect(notes).toEqual([release]);
+    expect(deploy({ contentOnly: true })).toMatchObject({ site: true, content: head });
+    expect(notes).toEqual([head, release]);
+    expect(built.at(-1)).toBe("export const code = 1; Second");
+  });
+
+  test("a release-branch deploy keeps the live content, and the Sunday after puts main's live", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, run, built, release, head } = site();
+    const notes = [release];
+    const deploy = inARow(cwd, run, notes);
+    git(cwd, "checkout", "-q", "-b", "release/v1.0", release);
+    writeIn(cwd, "apps/web/src/lib/code.ts", "export const code = 3;\n");
+    commitAll(cwd, "fix: on the branch");
+    expect(deploy().content).toBe(release);
+    git(cwd, "checkout", "-q", head);
+    expect(deploy().content).toBe(head);
+    expect(notes).toEqual([head, release, release]);
+    expect(built).toEqual(["export const code = 1; First", "export const code = 1; Second"]);
   });
 });
 
@@ -757,7 +977,7 @@ describe("main", { tags: ["sanity"] }, () => {
     withEnv({ GITHUB_OUTPUT: join(tmp, "out.txt") });
     expect(await main(["root"], { run: runner("").run, cwd, tmp, deploys: noDeploys })).toBe(0);
     expect(existsSync(join(cwd, "out", "index.html"))).toBe(true);
-    expect(readIn(tmp, "out.txt")).toBe("site=true\ncontent=\npages=[]\nwaiting=\n");
+    expect(readIn(tmp, "out.txt")).toBe("site=true\ncontent=abc1234\npages=[]\nwaiting=\n");
   });
 
   test("root, changed and try read what is live and pass on what they found", async () => {
@@ -784,6 +1004,42 @@ describe("main", { tags: ["sanity"] }, () => {
     expect(readIn(tmp, "out.txt")).toContain("site=false\ncontent=\n");
     expect(await main(["changed"], { cwd, deploys: async () => [head] })).toBe(0);
     expect(readIn(tmp, "out.txt")).toMatch(/deploy=false\n$/);
+  });
+
+  test("before any deploy noted its content, the newest release's commit is live", async () => {
+    captureConsole();
+    const { cwd, tmp, release } = site();
+    withEnv({ GITHUB_OUTPUT: join(tmp, "out.txt"), GITHUB_STEP_SUMMARY: undefined });
+    git(cwd, "checkout", "-q", release);
+    expect(await main(["changed"], { cwd, deploys: async () => [] })).toBe(0);
+    expect(readIn(tmp, "out.txt")).toBe("deploy=false\n");
+    git(cwd, "checkout", "-q", "-");
+    expect(await main(["changed"], { cwd, deploys: async () => [] })).toBe(0);
+    expect(readIn(tmp, "out.txt")).toBe("deploy=false\ndeploy=true\n");
+    const untagged = tempRepo({ [TALK]: "title: A\n" });
+    commitAll(untagged, "content: a");
+    expect(await main(["changed"], { cwd: untagged, deploys: async () => [] })).toBe(0);
+    expect(readIn(tmp, "out.txt")).toBe("deploy=false\ndeploy=true\ndeploy=false\n");
+  });
+
+  test("changed writes no outputs outside a run", async () => {
+    captureConsole();
+    const { cwd, release } = site();
+    withEnv({ GITHUB_OUTPUT: undefined, GITHUB_STEP_SUMMARY: undefined });
+    expect(await main(["changed"], { cwd, deploys: async () => [release] })).toBe(0);
+  });
+
+  test("note notes the content on the run's deployment, and fails when it can't", async () => {
+    const printed = captureConsole();
+    const find = `GET ${API}?environment=cloudflare-production&sha=${sha("f")}&per_page=1`;
+    const { get } = fakeGithub({ [find]: [{ id: 9 }], [`POST ${API}/9/statuses`]: {} });
+    const options = { get, token: "t", repo: "o/r", sha: sha("f"), wait: 0 };
+    expect(await main(["note", sha("1")], options)).toBe(0);
+    expect(printed.log.join("\n")).toContain("Noted 1111111's content as live");
+    const none = fakeGithub({});
+    expect(await main(["note", sha("1")], { ...options, get: none.get })).toBe(1);
+    expect(printed.error[0]).toMatch(/^::error::Can't note the live content/);
+    expect(await main(["note", "abc"], options)).toBe(2);
   });
 
   test("check asks for each changed page from PAGES", async () => {

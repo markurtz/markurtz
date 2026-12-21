@@ -312,7 +312,7 @@ jobs:
       environment: production
     permissions:
       contents: read
-      deployments: read
+      deployments: write
       issues: write
 
   ci-failure:
