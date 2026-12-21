@@ -3,7 +3,7 @@
 
 // Each album's history: writes kept by album beside the local settings, read newest first, and
 // marked undone.
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
@@ -47,6 +47,16 @@ const setUp = () => {
 };
 
 describe("the albums' history", { tags: ["sanity"] }, () => {
+  test("files a write under its album when the folder was added through a link", () => {
+    // A write names its file where it really is; macOS's temporary folder is such a link.
+    const { d, trip } = setUp();
+    const link = join(d, "linked");
+    symlinkSync(trip, link);
+    const local = { ...EMPTY, albums: { [ANT]: [{ path: link, skip: [] }] } };
+    expect(albumsOf(local, join(trip, "a.jpg"))).toEqual([ANT]);
+    expect(albumsOf(local, join(link, "a.jpg"))).toEqual([ANT]);
+  });
+
   test("files a write under each album its files go to, by the nearest folder attached", () => {
     const { d, trip, inner, file } = setUp();
     const local = {

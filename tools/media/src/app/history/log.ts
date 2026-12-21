@@ -12,10 +12,10 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import type { FileEdit } from "../../meta/edit.ts";
 import { InputError } from "../../shared/job.ts";
-import { isIn, type Local, readLocal, routesOf, writeWhole } from "../albums/local.ts";
+import { isIn, type Local, readLocal, realOf, routesOf, writeWhole } from "../albums/local.ts";
 import type { AlbumId, FactValue } from "../albums/types.ts";
 
 /** One field a write set: the file, the field, and the value it wrote as text. */
@@ -78,14 +78,15 @@ export const historyFile = (localFile: string, album: AlbumId): string =>
 
 /**
  * The albums a file's writes belong to: every album its nearest folder of the settings is attached
- * to. None for a file in no folder of the settings.
+ * to. None for a file in no folder of the settings. Both are compared where they really are, as a
+ * write names its file with links followed and a folder may be added through a link.
  */
 export const albumsOf = (local: Local, file: string): AlbumId[] => {
-  const at = resolve(file);
+  const at = realOf(file);
   const nearest = Object.values(local.albums)
     .flat()
     .map((f) => f.path)
-    .filter((m) => isIn(at, m))
+    .filter((m) => isIn(at, realOf(m)))
     .reduce<string | undefined>(
       (a, m) => (a === undefined || m.length > a.length ? m : a),
       undefined,
