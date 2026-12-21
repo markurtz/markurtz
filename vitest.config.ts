@@ -50,6 +50,9 @@ export default defineConfig({
           environment: "node",
           include: [".mise/tests/unit/**/*.test.ts"],
           setupFiles: SETUP,
+          // Many of these run a task as a command (bash, git, mise), which takes seconds when the
+          // full run loads the machine.
+          testTimeout: 30_000,
         },
       },
       {
