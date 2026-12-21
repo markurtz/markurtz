@@ -66,20 +66,37 @@ describe("pageForPhotos", { tags: ["sanity"] }, () => {
 
   test("the whole gallery keeps the whole page", () => {
     expect(pageForPhotos(page, PHOTOS)).toEqual(page);
+    expect(pageForPhotos(page, PHOTOS, PHOTOS)).toEqual(page);
   });
 
-  test("a share keeps nothing tied to the photos it leaves out", () => {
-    const shared = pageForPhotos(page, [PHOTOS[0] as Photo]);
+  test("a share keeps nothing tied to the photos it leaves out, and no welcome note", () => {
+    const shared = pageForPhotos(page, [PHOTOS[0] as Photo], PHOTOS);
     expect(shared.top).toEqual({ layout: "side", covers: ["p1"] });
-    expect(shared.intro).toBe("Welcome!");
+    expect(shared).not.toHaveProperty("intro");
     expect(shared.sections).toEqual([{ id: "picked", rule: { items: ["p1"] } }]);
     expect(shared.blocks.map((b) => b.id)).toEqual(["after-p1", "picked-start", "town"]);
   });
 
   test("a section whose picked photos all left goes, with the blocks at its edges", () => {
-    const shared = pageForPhotos(page, [PHOTOS[1] as Photo]);
+    const shared = pageForPhotos(page, [PHOTOS[1] as Photo], PHOTOS);
     expect(shared.sections.map((s) => s.id)).toEqual(["rings"]);
     expect(shared.blocks.map((b) => b.id)).toEqual(["before-p2", "rings-end", "town"]);
+  });
+
+  test("a block at a time stays only with a photo in the part of the day it sits in", () => {
+    // 15:00 sits by p2, the last photo before it that day, in the first part.
+    expect(pageForPhotos(page, [PHOTOS[3] as Photo], PHOTOS).blocks.map((b) => b.id)).toEqual([]);
+    const early = galleryPageSchema.parse({
+      blocks: [
+        { id: "dawn", type: "note", text: "Early", at: { time: "2026-06-14T09:00" } },
+        { id: "other-day", type: "note", text: "Later", at: { time: "2026-06-15T09:00" } },
+      ],
+    });
+    // Before the day's first photo it sits by that photo; a day with no photos has none to sit by.
+    expect(pageForPhotos(early, [PHOTOS[0] as Photo], PHOTOS).blocks.map((b) => b.id)).toEqual([
+      "dawn",
+    ]);
+    expect(pageForPhotos(early, [PHOTOS[2] as Photo], PHOTOS).blocks).toEqual([]);
   });
 
   test("a share with none of the covers keeps the layout only, and one with no top has none", () => {
