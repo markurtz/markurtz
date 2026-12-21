@@ -527,6 +527,16 @@
   color: var(--color-ink-muted);
   font: 500 0.92rem/1.4 var(--font-mono);
 }
+/* A text card's heading and its towns, one to a line. */
+.cg-place-h {
+  margin: 0;
+  font: 500 0.92rem/1.4 var(--font-mono);
+}
+.cg-blk-in > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .cg-blk-map {
   --map-teal: light-dark(var(--palette-art-mark-light), var(--palette-art-glow));
   display: block;

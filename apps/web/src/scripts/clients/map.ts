@@ -51,6 +51,9 @@ const svgEl = <K extends keyof SVGElementTagNameMap>(
   return el;
 };
 
+/** The narrowest a place block's map gets, in map units (about 150 km): near towns stay apart. */
+const BLOCK_SPAN = 4;
+
 /** A view as the viewBox attribute writes it. */
 const box = (view: View): string => view.map((v) => v.toFixed(2)).join(" ");
 
@@ -191,7 +194,7 @@ export const drawBlockMaps = async (p: Portal, g: Gallery, root: ParentNode): Pr
     const view = fit(
       towns.map((t) => t.pin),
       3 / 2,
-      20,
+      BLOCK_SPAN,
     );
     const k = view[2] / PX;
     const svg = svgEl("svg", {

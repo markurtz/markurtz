@@ -151,10 +151,23 @@ const blockCell = (c: Context, block: Block, width: number, row: Row): HTMLEleme
     li.dataset["look"] = block.look;
     li.hidden = towns.length === 0;
     const route = block.look === "route-line" || block.look === "route-map";
-    const line = document.createElement("p");
-    line.className = "cg-place";
-    line.textContent = route ? names.join(" → ") : townList(c.p, names);
-    inner.append(line);
+    if (block.look === "text-card") {
+      // A card lists its towns under a heading, as an album's does.
+      const head = document.createElement("p");
+      head.className = "cg-place-h";
+      head.textContent = c.p.root.dataset[names.length > 1 ? "places" : "place"] ?? "";
+      const list = document.createElement("ul");
+      list.setAttribute("role", "list");
+      list.append(
+        ...names.map((name) => Object.assign(document.createElement("li"), { textContent: name })),
+      );
+      inner.append(head, list);
+    } else {
+      const line = document.createElement("p");
+      line.className = "cg-place";
+      line.textContent = route ? names.join(" → ") : townList(c.p, names);
+      inner.append(line);
+    }
     // A map look draws its towns on a small map once the map's outlines are here.
     if (block.look === "map-card" || block.look === "route-map") {
       inner.dataset["mapTowns"] = JSON.stringify(towns);

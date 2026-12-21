@@ -265,6 +265,8 @@ describe("places", { tags: ["sanity"] }, () => {
           at: { after: "p1" },
         },
         { id: "none", type: "place", places: "nearby", at: { after: "p2" } },
+        { id: "card", type: "place", places: "page", look: "text-card", at: { after: "p2" } },
+        { id: "one", type: "place", places: "nearby", look: "text-card", at: { before: "p1" } },
       ],
     };
     await openPortal(
@@ -276,6 +278,12 @@ describe("places", { tags: ["sanity"] }, () => {
     expect(q('[data-block="all"] .cg-place').textContent).toBe("Porch and Garden");
     expect(q('[data-block="near"] .cg-place').textContent).toBe("Porch");
     expect(q('[data-block="none"]').hidden).toBe(false);
+    // A card lists its towns under a heading.
+    expect(q('[data-block="card"] .cg-place-h').textContent).toBe("Places");
+    expect(
+      [...document.querySelectorAll('[data-block="card"] li')].map((x) => x.textContent),
+    ).toEqual(["Porch", "Garden"]);
+    expect(q('[data-block="one"] .cg-place-h').textContent).toBe("Place");
     const map = q('[data-block="drive"] svg.cg-blk-map');
     expect(map.querySelector(".cg-route")?.getAttribute("points")).toMatch(
       /^[\d.]+,[\d.]+ [\d.]+,[\d.]+$/,
