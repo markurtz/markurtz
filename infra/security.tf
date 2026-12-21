@@ -46,6 +46,7 @@ resource "cloudflare_zone_setting" "zones" {
   value      = each.value.value
 }
 
+# The provider can't import a bucket's r2.dev switch; making it sets the switch, whatever it was.
 resource "cloudflare_r2_managed_domain" "off" {
   for_each = local.private_buckets
 
