@@ -213,5 +213,11 @@ describe("the facets past state", { tags: ["smoke"] }, () => {
     expect(counts["quick"]?.["next"]).toBe(4);
     expect(pickedOf(filter).map((p) => p.name)).toEqual(["Change: New"]);
     expect(cloudPicture(1).where).toBe("cloud");
+    // Counted alone, as the quick filters' bar counts them, the other facets still filter.
+    const alone = countsOf(ALL, filter, context, [QUICK_FACET]);
+    expect(alone["quick"]).toEqual(counts["quick"]);
+    expect(alone["quick"]?.[""]).toBeLessThan(
+      countsOf(ALL, NO_FILTER, context)["quick"]?.[""] ?? 0,
+    );
   });
 });

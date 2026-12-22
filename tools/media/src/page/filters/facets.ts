@@ -444,8 +444,10 @@ export const passes = (
 export type Counts = Readonly<Record<string, Readonly<Record<string, number>>>>;
 
 /**
- * How many pictures each value would leave: those passing everything else picked (the other
- * facets, the words, tags and pick) that have the value. A facet's `""` counts them all.
+ * How many pictures each value would leave: those passing everything else picked (every other
+ * facet, the words, tags and pick) that have the value. A facet's `""` counts them all.
+ *
+ * @param facets The facets to count, of {@link FACETS}: every facet still filters what is counted.
  */
 export const countsOf = (
   pictures: readonly Picture[],
@@ -456,7 +458,7 @@ export const countsOf = (
   const base = pictures.filter((p) => passesBase(p, filter));
   return Object.fromEntries(
     facets.map((f) => {
-      const rest = base.filter((p) => passesFacets(p, filter, context, facets, f.id));
+      const rest = base.filter((p) => passesFacets(p, filter, context, FACETS, f.id));
       return [
         f.id,
         Object.fromEntries([
