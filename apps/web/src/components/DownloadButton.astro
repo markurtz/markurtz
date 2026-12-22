@@ -29,7 +29,10 @@ const count = files.length + links.length;
 
 {count > 0 && (
   <details class="share dl" data-download>
-    <summary class="btn share-btn dl-btn" aria-label={fill("lab.downloadLabel", { label: unmark(label) })}>
+    <summary
+      class="btn share-btn dl-btn"
+      aria-label={fill("lab.downloadLabel", { label: unmark(label) })}
+    >
       <Icon name="download" />
       <span>{t("lab.download")}</span>
       <Icon name="chevron-down" />

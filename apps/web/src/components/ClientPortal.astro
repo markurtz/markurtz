@@ -169,18 +169,18 @@ const WORDS: ToolbarWords = {
         <PageToolbar id="cg-q" facets={FACETS_SHELL} words={WORDS} line={false} />
         <datalist id="cg-tags" data-tags></datalist>
         <section class="dv-panel" id="timeline" aria-label={t("map.timeline")}>
-        <div class="cg-stick" data-stick>
-          <div class="tl-row">
-            <p class="count" data-tb-count role="status"></p>
-            <nav class="jump tl-links" aria-label={str("jumpLabel")} data-tb-jumps hidden>
-              <span class="tl-links-l">{str("jump")}</span>
-            </nav>
+          <div class="cg-stick" data-stick>
+            <div class="tl-row">
+              <p class="count" data-tb-count role="status"></p>
+              <nav class="jump tl-links" aria-label={str("jumpLabel")} data-tb-jumps hidden>
+                <span class="tl-links-l">{str("jump")}</span>
+              </nav>
+            </div>
+            <div class="cg-prog" aria-hidden="true">
+              <span data-prog></span>
+            </div>
           </div>
-          <div class="cg-prog" aria-hidden="true">
-            <span data-prog></span>
-          </div>
-        </div>
-        <div class="ptl" data-gallery data-timeline data-ptl></div>
+          <div class="ptl" data-gallery data-timeline data-ptl></div>
         </section>
         <section class="dv-panel cg-map" id="map" aria-label={t("map.map")} data-map-panel hidden>
           <ul class="cg-towns" role="list" id="cg-towns" data-towns></ul>
