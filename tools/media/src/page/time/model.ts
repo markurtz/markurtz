@@ -51,7 +51,6 @@ export type TimeOp =
   | { readonly kind: "exact"; readonly taken: string }
   | { readonly kind: "shift"; readonly ms: number }
   | { readonly kind: "zone"; readonly zone: string; readonly keep: Keep }
-  /** Each picture's zone from its place, by picture id; a picture with none is left. */
   /** Each picture's place's zone, by its name (or its offset where no name is known). */
   | { readonly kind: "place"; readonly zones: ReadonlyMap<string, string>; readonly keep: Keep }
   /** The shift that lines a camera up with the phone, for every picture by that camera. */

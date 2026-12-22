@@ -275,7 +275,12 @@ export const AlbumSwitcher = () => {
         onClick={() => setOpen((o) => !o)}
       >
         {album.data?.cover && (
-          <img key={cloudThumbUrl(album.data.cover)} src={cloudThumbUrl(album.data.cover)} alt="" onError={hide} />
+          <img
+            key={cloudThumbUrl(album.data.cover)}
+            src={cloudThumbUrl(album.data.cover)}
+            alt=""
+            onError={hide}
+          />
         )}
         <Truncate text={title} />
         <span className="album-switch-caret" aria-hidden="true" />
