@@ -94,6 +94,16 @@ describe("kindOf", { tags: ["sanity"] }, () => {
     [{ type: "null" }, "nothing (`null`)"],
     [{ anyOf: [{ type: "string" }, { type: "null" }] }, "text or nothing (`null`)"],
     [{}, "any value"],
+    [{ oneOf: [{ type: "string" }, { type: "number" }] }, "text or a number"],
+    [
+      {
+        oneOf: [
+          { type: "object", properties: { type: { const: "text" } } },
+          { type: "object", properties: { type: { const: "place" } } },
+        ],
+      },
+      "fields by `type`: `text`, `place`",
+    ],
   ])("%j is %j", (node, want) => {
     expect(kindOf(node)).toBe(want);
   });
@@ -112,6 +122,12 @@ describe("fieldRows", { tags: ["sanity"] }, () => {
       "| `name` | yes | text | Its name. |",
       `| \`order\` | no | a whole number | ${SHARED["order"]} |`,
       "| `odd` | no | any value |  |",
+    ]);
+  });
+
+  test("a field that must be left out has no row", () => {
+    expect(fieldRows({ properties: { a: { type: "string" }, b: { not: {} } } }, docs, [])).toEqual([
+      "| `a` | no | text |  |",
     ]);
   });
 
@@ -211,5 +227,12 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
     expect(guide).toContain("`recipes.group`");
     expect(guide).toContain("/lab/recipes/<slug>/");
     expect(guide).toContain("src/site.config.ts");
+  });
+
+  test("names no field a record refuses, and no field as taking any value", () => {
+    expect(guide).not.toContain("`tools`, `dims`");
+    expect(guide).not.toContain("any value");
+    const hosted = guide.slice(guide.indexOf("### Hosted posts"), guide.indexOf("## Single files"));
+    expect(hosted).not.toContain("| `until` |");
   });
 });

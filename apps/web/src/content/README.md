@@ -134,7 +134,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `intro` | no | text | Words under its page's top, in Markdown. |
 | `flow` | no | `time`, `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
 | `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
-| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
+| `blocks` | no | a list of fields by `type`: `text`, `note`, `place`, `media` | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 | `order` | yes | a whole number | Where it sits in Lab's list. |
 | `yt` | no | text | Its YouTube video's id. |
 | `type` | yes | one of the project type labels | What kind of making it is, for the By type sort: woodworking, 3D printing, electronics. |
@@ -160,7 +160,7 @@ A fact that isn't settled yet is marked, never guessed silently. Preview builds 
 | `intro` | no | text | Words under its page's top, in Markdown. |
 | `flow` | no | `time`, `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
 | `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
-| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
+| `blocks` | no | a list of fields by `type`: `text`, `note`, `place`, `media` | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 | `region` | yes | one of the studio region labels | The part of the world, for the region filter. |
 | `place` | yes | text | Where it was, in full. |
 | `area` | no | text | A shorter place for cards, such as a country. |
@@ -198,7 +198,6 @@ The page document of `src/content/blog/posts/<folder>/page.yaml`.
 | `title` | yes | text | Its title, as shown. |
 | `summary` | no | text | One line on it, under its title and in its card. |
 | `date` | yes | text matching `^\d{4}-\d{2}-\d{2}$` | One day: the feeds and the blog's order go by it (a year alone reads as a number). |
-| `until` | no | any value | When it ended, for a span, written like date. |
 | `priority` | no | `1` or `2` or `3` | How large its card is in its list: 1 (the default), 2 or 3. |
 | `pin` | no | `true` | Shown first, with a pin, on its page. |
 | `draft` | no | `true` | Left out of every page while set. |
@@ -207,7 +206,7 @@ The page document of `src/content/blog/posts/<folder>/page.yaml`.
 | `intro` | no | text | Words under its page's top, in Markdown. |
 | `flow` | no | `written` | How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written). |
 | `sections` | no | a list of fields: `id`, `title`, `text`, `rule` | Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`. |
-| `blocks` | no | a list of any value | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
+| `blocks` | no | a list of fields by `type`: `text`, `note`, `place`, `media` | Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md). |
 | `lang` | yes | `en` | Its language. |
 | `section` | yes | one of the post section labels | The blog section it's listed under. |
 | `sub` | yes | one of the post sub-section labels | The sub-section it's listed under. |
@@ -331,7 +330,7 @@ A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<sl
 ### Add a Lab project
 
 1. Add `src/content/lab/projects/<slug>/page.yaml`, with the fields under projects above. `tags` take labels from `labels.yaml`'s `projects.tag` list.
-2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `tools`, `dims` and `cost`, and a design `plans` and `files`.
+2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `dims` and `cost`, and a design `plans` and `files`. The tools a build uses come from its guide (`guide.cook`), where each is marked with `#`.
 3. Write the write-up in `intro`, in Markdown: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.
 4. Its photos are in its media record, `media.yaml` beside its page document, which the media app keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.
 5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>/`, then run `mise run check` and commit.

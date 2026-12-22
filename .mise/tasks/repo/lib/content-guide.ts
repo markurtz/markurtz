@@ -36,6 +36,9 @@ interface Node {
   readonly properties?: Readonly<Record<string, Node>>;
   readonly required?: readonly string[];
   readonly anyOf?: readonly Node[];
+  readonly oneOf?: readonly Node[];
+  /** A field the schema refuses whatever its value (z.undefined): the guide leaves it out. */
+  readonly not?: Node;
   readonly const?: unknown;
   readonly enum?: readonly unknown[];
   readonly format?: string;
@@ -227,7 +230,7 @@ export const WALKTHROUGHS: readonly string[] = [
   "### Add a Lab project",
   "",
   "1. Add `src/content/lab/projects/<slug>/page.yaml`, with the fields under projects above. `tags` take labels from `labels.yaml`'s `projects.tag` list.",
-  "2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `tools`, `dims` and `cost`, and a design `plans` and `files`.",
+  "2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `dims` and `cost`, and a design `plans` and `files`. The tools a build uses come from its guide (`guide.cook`), where each is marked with `#`.",
   "3. Write the write-up in `intro`, in Markdown: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.",
   "4. Its photos are in its media record, `media.yaml` beside its page document, which the media app keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.",
   "5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>/`, then run `mise run check` and commit.",
@@ -271,7 +274,12 @@ const cell = (text: string): string => text.replace(/\|/g, "\\|").replace(/\n/g,
 /** What kind of value a field takes, in words. */
 export const kindOf = (node: Node): string => {
   if (node["x-labels"]) return `one of the ${node["x-labels"]} labels`;
-  if (node.anyOf) return [...new Set(node.anyOf.map(kindOf))].join(" or ");
+  const options = node.anyOf ?? node.oneOf;
+  // Objects told apart by their `type`, such as a page's blocks, are named by it.
+  const types = options?.map((o) => o.properties?.["type"]?.const);
+  if (types?.length && types.every((t) => typeof t === "string"))
+    return `fields by \`type\`: ${types.map((t) => `\`${String(t)}\``).join(", ")}`;
+  if (options) return [...new Set(options.map(kindOf))].join(" or ");
   if (node.const !== undefined) return `\`${String(node.const)}\``;
   if (node.enum) return node.enum.map((v) => `\`${String(v)}\``).join(", ");
   if (node.type === "array") return `a list of ${node.items ? kindOf(node.items) : "values"}`;
@@ -291,17 +299,27 @@ export const kindOf = (node: Node): string => {
 
 /** A schema's JSON Schema: the shape a YAML file is written in. */
 const jsonOf = (schema: z.ZodType): Node =>
-  z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Node;
+  z.toJSONSchema(schema, {
+    io: "input",
+    unrepresentable: "any",
+    // A field that must be left out, such as a hosted post's `until`, is marked so the guide skips it.
+    override: (ctx) => {
+      if (ctx.zodSchema._zod.def.type === "undefined") ctx.jsonSchema.not = {};
+    },
+  }) as Node;
 
 /** The fields of an object node, as table rows. */
 export const fieldRows = (node: Node, docs: FieldDocs, variables: readonly string[]): string[] => {
   const required = new Set(node.required ?? []);
-  return Object.entries(node.properties ?? {}).map(([field, value]) => {
+  return Object.entries(node.properties ?? {}).flatMap(([field, value]) => {
+    if (value.not) return [];
     const doc =
       variables.map((v) => docs.byVariable.get(`${v}.${field}`)).find(Boolean) ??
       SHARED[field] ??
       "";
-    return `| \`${field}\` | ${required.has(field) ? "yes" : "no"} | ${cell(kindOf(value))} | ${cell(doc)} |`;
+    return [
+      `| \`${field}\` | ${required.has(field) ? "yes" : "no"} | ${cell(kindOf(value))} | ${cell(doc)} |`,
+    ];
   });
 };
 
