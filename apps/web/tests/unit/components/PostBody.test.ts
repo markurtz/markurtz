@@ -29,6 +29,20 @@ describe("PostBody", { tags: ["sanity"] }, () => {
     expect(fig.querySelector("figcaption")?.textContent).toBe("Kayaks");
   });
 
+  test("a film in a media block plays in the figure, beside the photos", async () => {
+    withSampleRecord("blog/posts/sample-post");
+    const body = await mountSample("PostBody.astro", {
+      layout: {
+        flow: "written",
+        sections: [],
+        blocks: [{ id: "m", type: "media", items: [4, 5], caption: "The water" }],
+      },
+    });
+    const fig = body.querySelector("figure.post-fig") as HTMLElement;
+    expect(fig.querySelectorAll("img:not(.pic-blur)")).toHaveLength(1);
+    expect(fig.querySelector("video")?.getAttribute("aria-label")).toBe("A film of the kayaks");
+  });
+
   test("a media block with none of its photos shown draws nothing; a note stands aside", async () => {
     const body = await mountSample("PostBody.astro", {
       layout: {

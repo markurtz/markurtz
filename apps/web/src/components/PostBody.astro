@@ -14,6 +14,7 @@ import { content } from "../lib/content";
 import { md } from "../lib/md";
 import { pageItems } from "../lib/page-items";
 import { localPicture, splitPictures } from "../lib/post-body";
+import FilmTag from "./FilmTag.astro";
 import Img from "./Img.astro";
 
 interface Props {
@@ -50,7 +51,8 @@ const drawBlock = async (b: Block) => {
     return {
       media: b.items.flatMap((ref) => {
         const item = typeof ref === "number" ? shown.get(ref) : undefined;
-        return item ? [item.key] : [];
+        const alt = content.records.get(path)?.files.find((f) => f.n === ref)?.alt ?? item?.name;
+        return item ? [{ key: item.key, film: item.kind === "film", alt }] : [];
       }),
       caption: await md(b.caption),
     };
@@ -84,9 +86,13 @@ const drawn = await Promise.all(
       "media" in b ? (
         b.media.length > 0 && (
           <figure class="post-fig">
-            {b.media.map((key) => (
-              <Img key={key} sizes="(min-width: 800px) 760px, 100vw" />
-            ))}
+            {b.media.map((m) =>
+              m.film ? (
+                <FilmTag film={Astro.locals.ctx.film(m.key)} label={m.alt ?? ""} />
+              ) : (
+                <Img key={m.key} sizes="(min-width: 800px) 760px, 100vw" />
+              ),
+            )}
             {b.caption && <figcaption set:html={b.caption} />}
           </figure>
         )
