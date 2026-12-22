@@ -29,12 +29,22 @@
 
 import { z } from "zod";
 import { PHOTO_ID } from "@markurtz/media-contract/gallery";
-import { DAY, firstDay, lastDay } from "./dates.ts";
+import { DAY, firstDay, lastDay, realDay } from "./dates.ts";
+
+/** A Date as UTC ISO text, or undefined for one that holds no time (an invalid Date). */
+const isoOf = (v: Date): string | undefined =>
+  Number.isNaN(v.getTime()) ? undefined : v.toISOString();
+
+/** What a date that has the shape of a day but no such day on the calendar is told. */
+const NO_SUCH_DAY = { error: "a day the calendar has, such as 2024-02-29" };
 
 /** A page's date as written: YYYY, YYYY-MM or YYYY-MM-DD. */
 export const daySchema = z.preprocess(
-  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v) : v),
-  z.string().regex(DAY, "a year, month or day, such as 2019, 2017-06 or 2024-12-23"),
+  (v) => (v instanceof Date ? isoOf(v)?.slice(0, 10) : typeof v === "number" ? String(v) : v),
+  z
+    .string()
+    .regex(DAY, "a year, month or day, such as 2019, 2017-06 or 2024-12-23")
+    .refine(realDay, NO_SUCH_DAY),
 );
 
 const text = z.string().trim().min(1);
@@ -68,8 +78,11 @@ export const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/;
 
 /** A time as YAML may give it: a Date for an unquoted value, read back as written (UTC). */
 const localTime = z.preprocess(
-  (v) => (v instanceof Date ? v.toISOString().slice(0, 19) : v),
-  z.string().regex(LOCAL_TIME, "a local time, such as 2024-12-28T09:25"),
+  (v) => (v instanceof Date ? isoOf(v)?.slice(0, 19) : v),
+  z
+    .string()
+    .regex(LOCAL_TIME, "a local time, such as 2024-12-28T09:25")
+    .refine(realDay, NO_SUCH_DAY),
 );
 
 /**
@@ -80,12 +93,14 @@ const localTime = z.preprocess(
 const dayOrTime = z.preprocess(
   (v) => {
     if (!(v instanceof Date)) return typeof v === "number" ? String(v) : v;
-    const iso = v.toISOString();
-    return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : iso.slice(0, 19);
+    const iso = isoOf(v);
+    return iso?.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : iso?.slice(0, 19);
   },
-  z.union([z.string().regex(LOCAL_TIME), z.string().regex(DAY)], {
-    error: "a day or a local time, such as 2024-12-28 or 2024-12-28T09:25",
-  }),
+  z
+    .union([z.string().regex(LOCAL_TIME), z.string().regex(DAY)], {
+      error: "a day or a local time, such as 2024-12-28 or 2024-12-28T09:25",
+    })
+    .refine(realDay, NO_SUCH_DAY),
 );
 
 /** How a page opens. */

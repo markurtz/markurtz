@@ -13,6 +13,16 @@
 /** A year, a month or a day: `2019`, `2017-06`, `2024-12-23`. */
 export const DAY = /^\d{4}(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/;
 
+/**
+ * Whether a written date or time names a day the calendar has: `2023-02-30` does not, though it
+ * has the shape of one. A year or a month alone always does.
+ */
+export const realDay = (value: string): boolean => {
+  if (value.length < 10) return true;
+  const [y, m, d] = value.slice(0, 10).split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDate() === d;
+};
+
 /** How exact a date is. */
 export type Precision = "year" | "month" | "day";
 

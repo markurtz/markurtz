@@ -33,6 +33,19 @@ describe("dates", { tags: ["smoke"] }, () => {
     expect(daySchema.safeParse("Dec 2024").success).toBe(false);
   });
 
+  test("a day the calendar doesn't have, or a Date that holds no time, is refused", () => {
+    expect(daySchema.safeParse("2024-02-29").success).toBe(true);
+    expect(daySchema.safeParse("2023-02-29").success).toBe(false);
+    expect(daySchema.safeParse("2024-04-31").success).toBe(false);
+    expect(daySchema.safeParse(new Date("nope")).success).toBe(false);
+    const rule = (r: Record<string, unknown>) =>
+      galleryPageSchema.safeParse({ sections: [{ id: "s", rule: r }] }).success;
+    expect(rule({ from: "2024-02-30" })).toBe(false);
+    expect(rule({ to: "2024-06-31T10:00" })).toBe(false);
+    expect(rule({ from: new Date("nope") })).toBe(false);
+    expect(rule({ from: "2024-02-29T10:00" })).toBe(true);
+  });
+
   test("how exact, its year, and the days it covers", () => {
     expect(["2019", "2017-06", "2024-12-23"].map(precisionOf)).toEqual(["year", "month", "day"]);
     expect(yearOf("2017-06")).toBe(2017);
