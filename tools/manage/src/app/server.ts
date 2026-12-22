@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The app's server: the page (from Vite) and the API it calls, on 127.0.0.1 only.
+ *
+ * Safety, as nothing but this machine's browser should reach it:
+ *
+ * - It answers only to a Host of 127.0.0.1 or localhost on its port, so a web page can't reach it
+ *   through a name that points here (DNS rebinding).
+ * - Each launch makes a key, which the address `manage` prints carries once; the server trades it
+ *   for a SameSite=Strict cookie, so another site's page can't call the API, and sends no CORS
+ *   headers.
+ * - It reads and serves files inside the folders the local settings name only, and upload keys
+ *   stay in .env: the page never sees them.
+ *
+ * @module
+ */
+
+import { execFile } from "node:child_process";
+import { createReadStream, statSync } from "node:fs";
+import { promisify } from "node:util";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { extname, sep } from "node:path";
+import { Readable } from "node:stream";
+import { timingSafeEqual } from "node:crypto";
+import type { HttpBindings } from "@hono/node-server";
+import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
+import { Hono, type MiddlewareHandler } from "hono";
+import { getCookie, setCookie } from "hono/cookie";
+import { streamSSE } from "hono/streaming";
+import { validator } from "hono/validator";
+import { z } from "zod";
+import { kindOf } from "../meta/files.ts";
+import { InputError } from "../shared/job.ts";
+import { editApiOf } from "./edits.ts";
+import type { Jobs, News } from "./jobs.ts";
+import { cloudApiOf } from "./cloud.ts";
+import { placesApiOf } from "./places/routes.ts";
+import { changesApiOf } from "./changes/routes.ts";
+import { pageApiOf } from "./page/routes.ts";
+import { timelineApiOf } from "./timeline.ts";
+import { albumApiOf } from "./albums/routes.ts";
+import { syncApiOf } from "./sync/routes.ts";
+import { cloudEditApiOf } from "./cloud-edit/routes.ts";
+import { known, type Local, readLocal } from "./albums/local.ts";
+import type { ThumbSources } from "./albums/thumbs.ts";
+import type { Scanner } from "./scan.ts";
+import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
+
+/** The cookie the launch key lives in. */
+export const KEY_COOKIE = "media_key";
+
+/** What the server works with. */
+export interface AppContext {
+  /** This launch's key. */
+  readonly key: string;
+  readonly port: number;
+  /** Whether jobs use the dev bucket and client Worker: the page's dev switch. */
+  readonly mode: { dev: boolean };
+  /** The local settings file: which folders feed which album. */
+  readonly localFile: string;
+  readonly jobs: Jobs;
+  readonly scanner: Scanner;
+  /** Asks for folders with the system's picker; macOS's by default. */
+  readonly pickFolders?: () => Promise<string[]>;
+  /** Asks for one file with the system's picker; macOS's by default. */
+  readonly pickFile?: () => Promise<string | undefined>;
+  /** The system the app runs on, in place of the real one (for tests). */
+  readonly platform?: string;
+  /** Drops the client galleries read so far, after a send changes one. */
+  readonly forgetGalleries?: () => void;
+  /**
+   * The .env the old folder settings move from, while they may still wait to (a drive unplugged
+   * at the first launch); none when MEDIA_LOCAL names the settings.
+   */
+  readonly envFile?: string;
+  /** Hears the local settings change, to watch their folders. */
+  readonly onLocal?: (local: Local) => void;
+  /** Where cloud thumbnails come from, in place of the buckets .env names (for tests). */
+  readonly thumbs?: Partial<Omit<ThumbSources, "records">>;
+  /** Serves the page: Vite's middleware. */
+  readonly page?: (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
+}
+
+/** Whether two secrets match, in constant time. */
+const sameSecret = (a: string, b: string): boolean =>
+  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+/**
+ * A path the page asked for, if it is in a folder the local settings name.
+ *
+ * @throws InputError for one outside them all.
+ */
+export const inFolders = (path: string, localFile: string): string =>
+  known(readLocal(localFile), path);
+
+/** A film's type, by its extension. */
+const FILM_TYPES: Readonly<Record<string, string>> = {
+  mp4: "video/mp4",
+  m4v: "video/x-m4v",
+  mov: "video/quicktime",
+};
+
+/**
+ * The bytes a Range header asks for, of a file this long: the whole file without one, undefined
+ * for a range that can't be met. One range only, as a video element asks.
+ */
+export const rangeOf = (
+  header: string | undefined,
+  size: number,
+): { start: number; end: number; partial: boolean } | undefined => {
+  if (!header) return { start: 0, end: Math.max(0, size - 1), partial: false };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (!m[1] && !m[2])) return undefined;
+  const [start, end] = m[1]
+    ? [Number(m[1]), m[2] ? Math.min(Number(m[2]), size - 1) : size - 1]
+    : [Math.max(0, size - Number(m[2])), size - 1];
+  return start <= end && start < size ? { start, end, partial: true } : undefined;
+};
+
+/** Checks a request's body or query against a schema; a mismatch is an InputError. */
+export const checked = <K extends "json" | "query", T extends z.ZodType>(target: K, schema: T) =>
+  validator(target, (value) => {
+    const got = schema.safeParse(value);
+    if (!got.success)
+      throw new InputError(
+        got.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+      );
+    return got.data as z.infer<T>;
+  });
+
+/** The picker's script: any number of folders, one POSIX path to a line. */
+export const PICK_SCRIPT = [
+  'set picked to (choose folder with prompt "Add folders" with multiple selections allowed)',
+  'set out to ""',
+  "repeat with f in picked",
+  "set out to out & (POSIX path of f) & linefeed",
+  "end repeat",
+  "return out",
+].join("\n");
+
+/**
+ * Asks for folders with macOS's own picker, where Command or Shift picks several at once.
+ *
+ * @returns The folders, none when the picker was cancelled.
+ * @throws InputError on another system, where a path is pasted instead.
+ */
+export const pickFolders = async (
+  platform: string = process.platform,
+  ask: (script: string) => Promise<string> = osascript,
+): Promise<string[]> => {
+  if (platform !== "darwin") throw new InputError("choosing a folder needs macOS: paste its path");
+  try {
+    return (await ask(PICK_SCRIPT))
+      .split("\n")
+      .filter((line) => line.trim())
+      .map((line) => line.replace(/(.)\/$/, "$1"));
+  } catch {
+    return [];
+  }
+};
+
+/* v8 ignore start -- macOS only */
+const osascript = async (script: string): Promise<string> =>
+  (await promisify(execFile)("osascript", ["-e", script])).stdout;
+/* v8 ignore stop */
+
+/** Whether a request comes from the app's own page, by what the browser says of where it came from. */
+export const ownPage = (headers: Readonly<Record<string, string>>, port: number): boolean => {
+  const site = headers["sec-fetch-site"];
+  if (site !== undefined) return site === "same-origin" || site === "none";
+  const origin = headers["origin"];
+  return (
+    origin === undefined ||
+    origin === `http://127.0.0.1:${port}` ||
+    origin === `http://localhost:${port}`
+  );
+};
+
+/** Headers every answer carries, the page's too. */
+export const SAFE_HEADERS: Readonly<Record<string, string>> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+};
+
+/** Lets in only this machine's browser, holding this launch's key. */
+const guard =
+  (ctx: AppContext): MiddlewareHandler =>
+  async (c, next) => {
+    for (const [name, value] of Object.entries(SAFE_HEADERS)) c.header(name, value);
+    const host = c.req.header("host");
+    if (host !== `127.0.0.1:${ctx.port}` && host !== `localhost:${ctx.port}`)
+      return c.text("The media app answers only at 127.0.0.1.", 403);
+    const given = c.req.query("key");
+    if (given !== undefined) {
+      if (!sameSecret(given, ctx.key))
+        return c.text("That key is from another launch of the media app.", 403);
+      setCookie(c, KEY_COOKIE, ctx.key, { httpOnly: true, sameSite: "Strict", path: "/" });
+      const url = new URL(c.req.url);
+      url.searchParams.delete("key");
+      // One slash: `//name` would be read as another host.
+      return c.redirect(`${url.pathname.replace(/^\/+/, "/")}${url.search}`, 303);
+    }
+    if (!sameSecret(getCookie(c, KEY_COOKIE) ?? "", ctx.key))
+      return c.text("Open the address the media app printed when it started.", 403);
+    // SameSite ignores ports, so another page on this machine would send the cookie too: the app
+    // (its API and the page's own files alike) answers only its own page, or an address typed in.
+    if (!ownPage(c.req.header(), ctx.port))
+      return c.text("Only the media app's own page can call it.", 403);
+    await next();
+    return undefined;
+  };
+
+/** The API, by itself, so the page's client knows its types. */
+const apiOf = (ctx: AppContext) =>
+  new Hono()
+    .get("/mode", (c) => c.json({ dev: ctx.mode.dev }))
+    .put("/dev", checked("json", z.strictObject({ dev: z.boolean() })), (c) => {
+      ctx.mode.dev = c.req.valid("json").dev;
+      return c.json({ dev: ctx.mode.dev });
+    })
+    .post("/pick-folders", async (c) => c.json({ paths: await (ctx.pickFolders ?? pickFolders)() }))
+    .get(
+      "/thumb",
+      checked(
+        "query",
+        z.object({ file: z.string(), size: z.enum(Object.keys(SIZES) as [Size, ...Size[]]) }),
+      ),
+      async (c) => {
+        const { file, size } = c.req.valid("query");
+        const thumb = await thumbOf(ctx.scanner.tool, inFolders(file, ctx.localFile), size);
+        const tag = `"${thumb.slice(thumb.lastIndexOf(sep) + 1)}"`;
+        if (c.req.header("if-none-match") === tag) return c.body(null, 304);
+        return c.body(Readable.toWeb(createReadStream(thumb)) as ReadableStream, 200, {
+          "Content-Type": thumbType(size),
+          "Cache-Control": "private, no-cache",
+          ETag: tag,
+          "Content-Length": String(statSync(thumb).size),
+        });
+      },
+    )
+    .get("/film", checked("query", z.object({ file: z.string() })), (c) => {
+      const file = inFolders(c.req.valid("query").file, ctx.localFile);
+      if (kindOf(file) !== "video") throw new InputError(`${file} isn't a film`);
+      const size = statSync(file, { throwIfNoEntry: false })?.size;
+      if (size === undefined) throw new InputError(`${file} isn't there any more`);
+      const range = rangeOf(c.req.header("range"), size);
+      if (!range) return c.body(null, 416, { "Content-Range": `bytes */${size}` });
+      const { start, end, partial } = range;
+      const type = FILM_TYPES[extname(file).slice(1).toLowerCase()] as string;
+      if (size === 0) return c.body(null, 200, { "Content-Type": type, "Content-Length": "0" });
+      return c.body(
+        Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream,
+        partial ? 206 : 200,
+        {
+          "Content-Type": type,
+          "Accept-Ranges": "bytes",
+          "Content-Length": String(end - start + 1),
+          "Cache-Control": "private, no-cache",
+          ...(partial ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
+        },
+      );
+    })
+    .get("/jobs", (c) => c.json(ctx.jobs.list()))
+    .post("/jobs/:id/stop", (c) => {
+      ctx.jobs.stop(Number(c.req.param("id")));
+      return c.json({ stopped: true });
+    })
+    .route("/", albumApiOf(ctx))
+    .route("/", placesApiOf(ctx))
+    .route("/", editApiOf(ctx))
+    .route("/", cloudApiOf(ctx))
+    .route("/", syncApiOf(ctx))
+    .route("/", cloudEditApiOf(ctx))
+    .route("/", changesApiOf(ctx))
+    .route("/", pageApiOf(ctx))
+    .route("/", timelineApiOf(ctx))
+    .get("/events", (c) =>
+      streamSSE(c, async (stream) => {
+        const send = (news: News): void => {
+          void stream.writeSSE({ event: news.type, data: JSON.stringify(news) });
+        };
+        const stop = ctx.jobs.listen(send);
+        await new Promise<void>((done) => {
+          stream.onAbort(() => done());
+        });
+        stop();
+      }),
+    );
+
+/** The API's type, for the page's client. */
+export type Api = ReturnType<typeof apiOf>;
+
+/** The app: the guard, the API under /api, and the page. */
+export const appOf = (ctx: AppContext) =>
+  new Hono<{ Bindings: HttpBindings }>()
+    .use(guard(ctx))
+    .route("/api", apiOf(ctx))
+    .onError((error, c) =>
+      c.json({ error: error.message }, error instanceof InputError ? 400 : 500),
+    )
+    .all("*", (c) => {
+      const { page } = ctx;
+      if (!page || !c.env?.incoming) return c.text("Not found", 404);
+      for (const [name, value] of Object.entries(SAFE_HEADERS))
+        c.env.outgoing.setHeader(name, value);
+      page(c.env.incoming, c.env.outgoing, () => {
+        c.env.outgoing.writeHead(404).end("Not found");
+      });
+      return RESPONSE_ALREADY_SENT;
+    });

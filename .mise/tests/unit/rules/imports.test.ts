@@ -67,11 +67,11 @@ const badImports = (file: string, text: string): string[] =>
 
 describe("imports between folders", { tags: ["sanity"] }, () => {
   test("the rule catches a tool in shipped code, and a tool that reaches into the site", () => {
-    expect(badImports("apps/web/src/lib/a.ts", 'import x from "@markurtz/media";')).toEqual([
-      "@markurtz/media",
+    expect(badImports("apps/web/src/lib/a.ts", 'import x from "@markurtz/manage";')).toEqual([
+      "@markurtz/manage",
     ]);
     expect(
-      badImports("tools/media/src/page/a.tsx", 'import x from "../../../../apps/web/src/b.svg";'),
+      badImports("tools/manage/src/page/a.tsx", 'import x from "../../../../apps/web/src/b.svg";'),
     ).toEqual(["../../../../apps/web/src/b.svg"]);
     expect(
       badImports("apps/api/src/a.ts", 'import x from "@markurtz/media-contract/token";'),

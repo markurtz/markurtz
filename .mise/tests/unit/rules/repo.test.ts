@@ -45,7 +45,7 @@ describe("the repo's files", { tags: ["smoke"] }, () => {
   });
 
   test("no React package is a dependency of the site, the API or a shared package", () => {
-    // Only the local media app (tools/media) is a React app; what ships to the public stays
+    // Only the local media app (tools/manage) is a React app; what ships to the public stays
     // React-free, and so does every package the site builds on.
     const manifests = TRACKED.filter((f) =>
       /^(package\.json|apps\/[^/]+\/package\.json|packages\/[^/]+\/package\.json)$/.test(f),

@@ -1,0 +1,44 @@
+{
+  "name": "@markurtz/manage",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Site manager and the media tools, run on one machine or in CI and never deployed: the media app, Studio's photos and films, client galleries and their links.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist-mono": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
+    "@hono/node-server": "catalog:",
+    "@markurtz/icons": "workspace:*",
+    "@markurtz/media-contract": "workspace:*",
+    "@markurtz/page-format": "workspace:*",
+    "@markurtz/tokens": "workspace:*",
+    "@tanstack/react-query": "catalog:",
+    "@tanstack/react-table": "catalog:",
+    "@tanstack/react-virtual": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "hono": "catalog:",
+    "maplibre-gl": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "sharp": "catalog:",
+    "vite": "catalog:",
+    "yaml": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@markurtz/testing": "workspace:*",
+    "@playwright/test": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "jsdom": "catalog:",
+    "vitest": "catalog:"
+  }
+}

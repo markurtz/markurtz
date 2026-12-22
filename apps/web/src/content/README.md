@@ -312,7 +312,7 @@ Fields that take a label must use one from `labels.yaml`. Add a label there firs
 
 ## Media and tags
 
-Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/<page path>/media.yaml`, such as `studio/albums/antarctica/media.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The media app keeps the records (tools/media/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.
+Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/<page path>/media.yaml`, such as `studio/albums/antarctica/media.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The media app keeps the records (tools/manage/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.
 
 ## Walkthroughs
 

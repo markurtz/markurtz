@@ -43,7 +43,7 @@ describe("node:clean", { tags: ["sanity"] }, () => {
           "node_modules/a/index.js": "x",
           "apps/web/node_modules/b/index.js": "x",
           "packages/icons/node_modules/c/index.js": "x",
-          "tools/media/node_modules/d/index.js": "x",
+          "tools/manage/node_modules/d/index.js": "x",
           "infra/node_modules/e/index.js": "x",
           "apps/web/src/main.ts": "x",
         },
@@ -54,7 +54,7 @@ describe("node:clean", { tags: ["sanity"] }, () => {
       "node_modules",
       "apps/web/node_modules",
       "packages/icons/node_modules",
-      "tools/media/node_modules",
+      "tools/manage/node_modules",
       "infra/node_modules",
     ]) {
       expect(existsSync(join(run.dir, dir))).toBe(false);

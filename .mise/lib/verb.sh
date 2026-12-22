@@ -78,7 +78,7 @@ for name in ${blocks[@]+"${blocks[@]}"}; do
 		*" $name "*) ;;
 		*)
 			hint=""
-			if [ "$name" = media ] && [ "$verb" = serve ]; then hint=": the media app starts with \`media\`"; fi
+			if [ "$name" = manage ] && [ "$verb" = serve ]; then hint=": the Site manager starts with \`manage\`"; fi
 			echo "error: --block $name has no $verb task$hint" >&2
 			exit 2
 			;;
