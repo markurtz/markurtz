@@ -103,6 +103,13 @@ const BARE: CookRecipe = {
 /** Listeners the script put on the document and the window, taken off after each test. */
 const added: [EventTarget, string, EventListenerOrEventListenerObject | null][] = [];
 const addListener = EventTarget.prototype.addEventListener;
+/**
+ * The window's own addEventListener. The test environment copies it onto the global object, so a
+ * spy on EventTarget.prototype never sees the window's listeners: an old copy's "storage"
+ * listener then stayed, started its countdown when a later test's storage event reached it, and
+ * ticked on after the file's document was gone.
+ */
+const addWindowListener = window.addEventListener.bind(window);
 
 /** Each fresh copy a test loaded, whose countdown must stop with the test. */
 const loaded: Cook[] = [];
@@ -175,6 +182,10 @@ beforeEach(() => {
   ) {
     if (this === document || this === window) added.push([this, type, fn]);
     addListener.call(this, type, fn, opts);
+  });
+  vi.spyOn(window, "addEventListener").mockImplementation((type, fn, opts) => {
+    added.push([window, type, fn]);
+    addWindowListener(type, fn, opts);
   });
 });
 
