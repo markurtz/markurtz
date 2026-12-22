@@ -89,7 +89,9 @@ const trimSlashes = (path: string): string => {
 export const sitePath = (href: string): string | undefined => {
   const host = hostOf(href);
   if (host !== undefined)
-    return SITE_HOSTS.has(host) ? trimSlashes(new URL(href, "https://base.invalid").pathname) : undefined;
+    return SITE_HOSTS.has(host)
+      ? trimSlashes(new URL(href, "https://base.invalid").pathname)
+      : undefined;
   if (!href.startsWith("/") || href.startsWith("//")) return undefined;
   return trimSlashes(href.split(/[?#]/, 1)[0] as string);
 };

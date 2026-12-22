@@ -16,7 +16,7 @@ import { fakeWorker, flush, GALLERY, openPortal, q, visible } from "../../../hel
 // The page's grid sizing, watched: the portal sizes its blocks again once their small maps draw.
 vi.mock("../../../../src/scripts/page-grid", async (real) => {
   const mod = await real<typeof import("../../../../src/scripts/page-grid")>();
-  return { ...mod, sizeBlocks: vi.fn(mod.sizeBlocks) };
+  return { ...mod, sizeBlocks: vi.fn<typeof mod.sizeBlocks>(mod.sizeBlocks) };
 });
 
 /** The gallery with a page document, as the Worker sends it: checked, its defaults filled in. */

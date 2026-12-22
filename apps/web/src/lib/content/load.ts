@@ -155,7 +155,6 @@ export const POSTS_DIR = "posts";
 /** A hosted post's slug: its folder's name without the `yyyy-mm-` in front. */
 export const hostedSlug = (folder: string): string => folder.replace(/^\d{4}-\d{2}-/, "");
 
-
 /**
  * The external and hosted posts as one list, newest first (by file name within a date), each with
  * its place as its order.

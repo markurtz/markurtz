@@ -24,6 +24,10 @@ const problems = (schema: z.ZodType, doc: unknown): string[] => {
   return r.success ? [] : r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
 };
 
+/** Whether a gallery page with one section of this rule is accepted. */
+const ruleTakes = (r: Record<string, unknown>) =>
+  galleryPageSchema.safeParse({ sections: [{ id: "s", rule: r }] }).success;
+
 describe("dates", { tags: ["smoke"] }, () => {
   test("a year, month or day, as written or as YAML reads it", () => {
     expect(daySchema.parse(2019)).toBe("2019");
@@ -38,12 +42,10 @@ describe("dates", { tags: ["smoke"] }, () => {
     expect(daySchema.safeParse("2023-02-29").success).toBe(false);
     expect(daySchema.safeParse("2024-04-31").success).toBe(false);
     expect(daySchema.safeParse(new Date("nope")).success).toBe(false);
-    const rule = (r: Record<string, unknown>) =>
-      galleryPageSchema.safeParse({ sections: [{ id: "s", rule: r }] }).success;
-    expect(rule({ from: "2024-02-30" })).toBe(false);
-    expect(rule({ to: "2024-06-31T10:00" })).toBe(false);
-    expect(rule({ from: new Date("nope") })).toBe(false);
-    expect(rule({ from: "2024-02-29T10:00" })).toBe(true);
+    expect(ruleTakes({ from: "2024-02-30" })).toBe(false);
+    expect(ruleTakes({ to: "2024-06-31T10:00" })).toBe(false);
+    expect(ruleTakes({ from: new Date("nope") })).toBe(false);
+    expect(ruleTakes({ from: "2024-02-29T10:00" })).toBe(true);
   });
 
   test("how exact, its year, and the days it covers", () => {
@@ -110,6 +112,14 @@ describe("a page document", { tags: ["smoke"] }, () => {
 
 describe("sections and blocks", { tags: ["sanity"] }, () => {
   const base = { title: "A", date: "2024", region: "x" };
+  /** The problems of a page with one hand-added place, with no pin, drawn in this look. */
+  const placed = (look: string) =>
+    problems(album, {
+      ...base,
+      blocks: [
+        { id: "p", type: "place", places: [{ name: "Port Lockroy" }], look, at: { after: 1 } },
+      ],
+    });
 
   test("a rule needs a part; times and days both read", () => {
     expect(
@@ -181,13 +191,6 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
   });
 
   test("a place added by hand needs its pin on a map, and not in a line or a card", () => {
-    const placed = (look: string) =>
-      problems(album, {
-        ...base,
-        blocks: [
-          { id: "p", type: "place", places: [{ name: "Port Lockroy" }], look, at: { after: 1 } },
-        ],
-      });
     for (const look of ["line", "route-line", "text-card"]) expect(placed(look)).toEqual([]);
     for (const look of ["map-card", "route-map"])
       expect(placed(look)).toEqual([

@@ -58,6 +58,10 @@ beforeEach(() => {
   document.body.replaceChildren(gallery, filmed, dlg);
 });
 
+/** An item page's About panel, as its fetch answers, with this heading. */
+const panelOf = (cap: string): string =>
+  `<html><body><dialog class="about" id="about" aria-labelledby="about-h" data-about><h2 id="about-h">${cap}</h2><button data-about-close>x</button></dialog></body></html>`;
+
 describe("stripStart", { tags: ["sanity"] }, () => {
   test.each([
     [0, 3, 0],
@@ -559,18 +563,18 @@ describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
 
   test("a late, repeated or failed read opens no stray panel, and each panel names itself", async () => {
     album("31", "32");
-    const panelOf = (cap: string): string =>
-      `<html><body><dialog class="about" id="about" aria-labelledby="about-h" data-about><h2 id="about-h">${cap}</h2><button data-about-close>x</button></dialog></body></html>`;
-    let release: () => void = () => undefined;
+    let release: (() => void) | undefined;
     let fail = true;
-    const get = vi.fn(async (url: string) => {
-      if (url.includes("31")) await new Promise<void>((done) => (release = done));
-      if (url.includes("32") && fail) {
-        fail = false;
-        throw new Error("offline");
-      }
-      return { ok: true, text: async () => panelOf(url.includes("31") ? "One" : "Two") };
-    });
+    const get = vi.fn<(url: string) => Promise<{ ok: boolean; text: () => Promise<string> }>>(
+      async (url) => {
+        if (url.includes("31")) await new Promise<void>((done) => (release = done));
+        if (url.includes("32") && fail) {
+          fail = false;
+          throw new Error("offline");
+        }
+        return { ok: true, text: async () => panelOf(url.includes("31") ? "One" : "Two") };
+      },
+    );
     vi.stubGlobal("fetch", get);
     const opened = vi.spyOn(HTMLDialogElement.prototype, "showModal");
     try {
@@ -581,7 +585,7 @@ describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
       press(button);
       press(button);
       key("ArrowRight");
-      release();
+      release?.();
       await tick();
       await tick();
       expect(panels()).toEqual([]);
@@ -650,7 +654,11 @@ describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
         vi.fn(async () => ({ ok: false, text: async () => "" })),
       );
       press(document.querySelectorAll('[data-caption="Album"] a')[1] as Element);
-      press(button);
+      const again = dlg.querySelector("[data-pv-about]") as HTMLButtonElement;
+      press(again);
+      await tick();
+      await tick();
+      expect(again.hidden).toBe(true);
     } finally {
       vi.unstubAllGlobals();
       vi.restoreAllMocks();

@@ -304,7 +304,7 @@ const jsonOf = (schema: z.ZodType): Node =>
     unrepresentable: "any",
     // A field that must be left out, such as a hosted post's `until`, is marked so the guide skips it.
     override: (ctx) => {
-      if (ctx.zodSchema._zod.def.type === "undefined") ctx.jsonSchema.not = {};
+      if (ctx.zodSchema instanceof z.ZodUndefined) ctx.jsonSchema.not = {};
     },
   }) as Node;
 
