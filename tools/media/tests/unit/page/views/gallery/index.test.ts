@@ -253,10 +253,16 @@ describe("picking with a box", { tags: ["sanity"] }, () => {
     fireEvent.pointerUp(rows());
     expect(pressed()).toEqual(["a.jpg", "b.jpg", "c.jpg", "IMG_9.jpg"]);
     // A Shift click on empty space keeps them; a plain one clears.
-    fireEvent.pointerDown(rows(), { button: 0, clientX: 790, clientY: 250, shiftKey: true });
+    fireEvent.pointerDown(rows(), {
+      button: 0,
+      clientX: 790,
+      clientY: 250,
+      shiftKey: true,
+      pointerId: 1,
+    });
     fireEvent.pointerUp(rows());
     expect(pressed()).toHaveLength(4);
-    fireEvent.pointerDown(rows(), { button: 0, clientX: 790, clientY: 250 });
+    fireEvent.pointerDown(rows(), { button: 0, clientX: 790, clientY: 250, pointerId: 1 });
     fireEvent.pointerCancel(rows());
     expect(pressed()).toEqual([]);
   });
