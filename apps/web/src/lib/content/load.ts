@@ -476,8 +476,12 @@ const mediaOf = (
   projects: readonly ProjectRecord[],
 ): Media => {
   const files = [...records].flatMap(([path, r]) => shownFiles(r).map((f) => ({ path, f })));
+  // A project with no picture of its own: no record, or one of only downloads or films.
   const placeholders = projects
-    .filter((w) => !records.has(itemPath("project", w.slug)) && !w.yt)
+    .filter((w) => {
+      const record = records.get(itemPath("project", w.slug));
+      return !w.yt && !(record && coverFile(record, w.covers));
+    })
     .map((w) => placeholder(projectImage(w, records)));
   return {
     images: [

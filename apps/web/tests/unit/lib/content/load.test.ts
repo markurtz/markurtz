@@ -446,6 +446,26 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     expect(c.posts.some((p) => p.slug === hosted?.data.slug)).toBe(false);
   });
 
+  test("a project whose record holds only downloads or a film shows its drawing", () => {
+    for (const kind of ["pdf", "video"] as const) {
+      const c = assemble(
+        collections({
+          media: [
+            ...REAL.media.filter((e) => e.id !== "lab/projects/pet-shelf"),
+            {
+              id: "lab/projects/pet-shelf",
+              data: buildRecord({ kind: "project", files: [buildRecordFile({ n: 1, kind })] }),
+            },
+          ],
+        }),
+      );
+      expect(c.projects.find((w) => w.slug === "pet-shelf")?.img).toBe("lab/projects/pet-shelf/01");
+      expect(c.media.images.find((m) => m.key === "lab/projects/pet-shelf/01")).toMatchObject({
+        placeholder: true,
+      });
+    }
+  });
+
   test("a project's picture is its record's cover, its video's thumbnail, or its drawing", () => {
     const yt = entry(
       buildProjectRecord({ slug: "p", yt: "aaaaaaaaaaa", build: {}, body: "Built.", order: 9001 }),
