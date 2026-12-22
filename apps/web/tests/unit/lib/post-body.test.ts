@@ -88,6 +88,8 @@ describe("pictures kept beside a post", { tags: ["sanity"] }, () => {
       "Two.",
     ]);
     expect(splitPictures("Inline ![x](./a.png) stays.")).toEqual(["Inline ![x](./a.png) stays."]);
+    const code = "```md\n![A chart](./chart.png)\n```";
+    expect(splitPictures(code)).toEqual([code]);
   });
 
   test("found in the post's folder, or the build stops", () => {

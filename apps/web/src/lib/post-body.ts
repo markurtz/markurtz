@@ -101,18 +101,20 @@ const LOCAL_LINE = /^!\[([^\]]*)\]\(\s*(\.\/[^)\s]+)\s*\)\s*$/;
 
 /**
  * A text block's words, split around the lines that are only a picture kept beside the post, so
- * the site's own picture pipeline can draw those.
+ * the site's own picture pipeline can draw those. A line inside a code block stays code.
  */
 export const splitPictures = (text: string): (string | LocalPicture)[] => {
   const out: (string | LocalPicture)[] = [];
   let words: string[] = [];
+  let fenced = false;
   const flush = (): void => {
     const joined = words.join("\n").trim();
     if (joined) out.push(joined);
     words = [];
   };
   for (const line of text.split("\n")) {
-    const pic = LOCAL_LINE.exec(line);
+    if (FENCE.test(line)) fenced = !fenced;
+    const pic = fenced ? null : LOCAL_LINE.exec(line);
     if (!pic) {
       words.push(line);
       continue;
