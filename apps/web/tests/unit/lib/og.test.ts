@@ -24,6 +24,7 @@ import { http, HttpResponse } from "msw";
 import {
   albumEntry,
   buildFilm,
+  buildImage,
   buildRecord,
   buildRecordFile,
   withMedia,
@@ -97,6 +98,18 @@ describe("a missing media file", { tags: ["sanity"] }, () => {
     await expect(checkMedia({ strict: true }, files, "")).rejects.toThrow(
       /PUBLIC_MEDIA_BASE is not set/,
     );
+  });
+
+  test("an HDR photo's HDR copies are checked beside its WebPs", () => {
+    withMedia({
+      images: [buildImage({ key: "studio/hdr-album/01", widths: [480, 960], hdr: true })],
+    });
+    expect(remoteMediaFiles().filter((f) => f.startsWith("studio/hdr-album/01/"))).toEqual([
+      "studio/hdr-album/01/480-0123abcd.webp",
+      "studio/hdr-album/01/480-0123abcd-hdr.jpg",
+      "studio/hdr-album/01/960-0123abcd.webp",
+      "studio/hdr-album/01/960-0123abcd-hdr.jpg",
+    ]);
   });
 
   test("placeholders and photos kept in the repo are never checked", () => {
