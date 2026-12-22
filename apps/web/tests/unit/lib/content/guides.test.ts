@@ -147,4 +147,12 @@ describe("the projects' guides", { tags: ["sanity"] }, () => {
     );
     expect(readGuides(dir, [{ slug: "bench", steps: {} }], gear, new Map()).size).toBe(0);
   });
+
+  test("a draft project's guide isn't read, though its step photos name a draft record", () => {
+    const dir = projectsDir({ couches: SAMPLE });
+    const projects = [{ slug: "couches", steps: { 3: 1 } }];
+    expect(() => readGuides(dir, projects, gear, new Map())).toThrow(ContentError);
+    const drafts = new Set(["lab/projects/couches"]);
+    expect(readGuides(dir, projects, gear, new Map(), drafts).size).toBe(0);
+  });
 });

@@ -96,12 +96,14 @@ export const readGuide = (
 
 /**
  * The guides of the projects that have one, by slug. A project whose page picks step photos but
- * has no guide file stops the build.
+ * has no guide file stops the build. A draft project shows no page, so its guide isn't read: its
+ * step photos may name a draft record's files.
  *
  * @param dir The projects' folder.
  * @param projects Each project's slug and its page's `steps`.
  * @param gear Toolkit's gear.
- * @param records Every media record, by page path.
+ * @param records Every live media record, by page path.
+ * @param drafts The page paths of drafts, which no page shows.
  */
 export const readGuides = (
   dir: string,
@@ -111,9 +113,11 @@ export const readGuides = (
   }[],
   gear: ReadonlyMap<string, Gear>,
   records: ReadonlyMap<string, MediaRecord>,
+  drafts: ReadonlySet<string> = new Set(),
 ): ReadonlyMap<string, Guide> =>
   new Map(
     projects.flatMap((p) => {
+      if (drafts.has(itemPath("project", p.slug))) return [];
       const folder = join(dir, p.slug);
       const file = join(folder, GUIDE_NAME);
       if (!existsSync(file)) {

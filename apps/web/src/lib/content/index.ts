@@ -135,6 +135,7 @@ const GUIDES = readGuides(
   projectDocs.map(({ id, data }) => ({ slug: id, steps: data.steps })),
   gearIndex(content.toolkit),
   content.records,
+  content.drafts,
 );
 
 /**
