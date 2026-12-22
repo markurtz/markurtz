@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Rewrites the profile blocks in README.md from the site's content: the introduction,
- * pinned software, the newest posts, the featured talks and the profiles. Only the text between
- * `<!-- >>> site:NAME -->` and `<!-- <<< site:NAME -->` changes; everything else is written by
- * hand. With `--check` it writes nothing and fails when a block is stale. `repo:format` runs it:
+ * Rewrites the profile blocks in README.md from the site's content: the introduction and the
+ * pinned software's names. Only the text between `<!-- >>> site:NAME -->` and
+ * `<!-- <<< site:NAME -->` changes; everything else is written by hand. A block may sit on lines of
+ * its own or inside a sentence. With `--check` it writes nothing and fails when a block is stale. `repo:format` runs it:
  * `node .mise/tasks/repo/lib/readme.ts [--check]`.
  *
  * @module
@@ -24,8 +24,6 @@ const CONTENT = "apps/web/src/content";
 
 /** The README, relative to the repo. */
 export const README = "README.md";
-/** How many posts the README lists. */
-export const POSTS = 5;
 
 /** A file's text, or nothing when it doesn't exist yet. */
 export const readOr = (file: string): string => {
@@ -39,52 +37,40 @@ export const readOr = (file: string): string => {
 /** Markdown with the held marks and bold markers removed, and pipes escaped. */
 export const md = (text: string): string => unmark(text).replace(/\*\*/g, "").replace(/\|/g, "\\|");
 
-/** The body of each block, by name. */
+/** Names joined as a sentence lists them: "a", "a and b", "a, b and c". */
+export const and = (names: readonly string[]): string =>
+  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/**
+ * The body of each block, by name.
+ *
+ * @throws When no software is pinned, since the README's sentence names it.
+ */
 export const blocks = (content: Content): Record<string, string> => {
-  const software = content.software.filter((r) => r.pin);
-  const posts = [...content.posts].toSorted((a, b) => b.date.localeCompare(a.date)).slice(0, POSTS);
-  const talks = content.talks.filter((t) => t.priority === 3).slice(0, 4);
-  const site = content.site.url;
-  const address = `${new URL(site).host}${new URL(site).pathname.replace(/\/$/, "")}`;
+  const pinned = content.software.filter((r) => r.pin);
+  if (pinned.length === 0)
+    throw new Error("README.md names the pinned software, and none is pinned");
   return {
-    intro: `${md(content.site.description)}\n\n**[${address}](${site})**`,
-    software: [
-      "| Project | What it does | Role |",
-      "| :-- | :-- | :-- |",
-      ...software.map(
-        (r) =>
-          `| [${md(r.name)}](https://github.com/${r.owner}/${r.name}) | ${md(r.desc)} | ${md(r.role)} |`,
-      ),
-    ].join("\n"),
-    posts: posts
-      .map(
-        (p) =>
-          `- ${p.date}: [${md(p.title)}](${p.hosted && p.slug ? new URL(`blog/${p.slug}/`, site).href : (p.url ?? site)})${p.source ? ` (${md(p.source)})` : ""}`,
-      )
-      .join("\n"),
-    talks: talks
-      .map(
-        (t) =>
-          `- [${md(t.title)}](${t.yt ? `https://www.youtube.com/watch?v=${t.yt}` : (t.event ?? new URL(t.slides ?? "", site).href)}), ${md(t.venue)}, ${t.year}`,
-      )
-      .join("\n"),
-    profiles: [
-      `[${address}](${site})`,
-      ...content.site.profiles.map((p) => `[${md(p.name)}](${p.url})`),
-    ].join(" · "),
+    intro: md(content.site.description),
+    featured: and(pinned.map((r) => `[${md(r.name)}](https://github.com/${r.owner}/${r.name})`)),
   };
 };
 
 /**
- * Replaces each block's body in a README's text.
+ * Replaces each block's body in a README's text, keeping whether it sits on lines of its own.
  *
  * @throws When a block's markers are missing.
  */
 export const fill = (readme: string, bodies: Record<string, string>): string =>
   Object.entries(bodies).reduce((text, [name, body]) => {
-    const re = new RegExp(`(<!-- >>> site:${name} -->\\n)[\\s\\S]*?(<!-- <<< site:${name} -->)`);
+    const re = new RegExp(
+      `(<!-- >>> site:${name} -->)(\\n?)[\\s\\S]*?(\\n?)(<!-- <<< site:${name} -->)`,
+    );
     if (!re.test(text)) throw new Error(`README.md has no site:${name} block`);
-    return text.replace(re, (_m, open: string, close: string) => `${open}${body}\n${close}`);
+    return text.replace(re, (_m, open: string, a: string, b: string, close: string) => {
+      const nl = a || b ? "\n" : "";
+      return `${open}${nl}${body}${nl}${close}`;
+    });
   }, readme);
 
 /**
