@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-# Settings that keep every visit on HTTPS and every private bucket private. They were set in the
-# dashboard before OpenTofu, so each is imported (imports.tf), and the weekly drift check now
-# reports any of them changed by hand.
+# Settings that keep every visit on HTTPS and every private bucket private. OpenTofu owns them:
+# the zone settings are imported (imports.tf) and set here, the r2.dev switches are made here,
+# and the weekly drift check reports any of them changed by hand.
 
 locals {
   # Each zone's TLS settings: full checks of the origin's certificate, HTTP sent on to HTTPS, no
