@@ -2,11 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // Read by Mend's hosted Renovate app (github.com/apps/renovate). It cannot run
 // commands after an upgrade, so it updates pnpm-lock.yaml and mise.lock itself; if a
-// PR then fails `format --check`, run `mise run format` on its branch.
+// PR then fails `format --check`, run `mise run format` on its branch. It does run
+// `pnpm dedupe` after each lockfile update (postUpdateOptions).
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
   enabledManagers: ["mise", "github-actions", "npm", "pre-commit"],
+  // An update leaves a package that already sat on an older version where it was, so two copies
+  // of one package can stay (Astro kept Vite 8.4.2 beside the catalog's 8.4.4, and its config's
+  // types no longer matched Vitest's). Deduping after each update keeps one copy.
+  postUpdateOptions: ["pnpmDedupe"],
   // The mise manager reads mise.toml and .mise/config.toml on its own, but not the tool pins in
   // .mise/conf.d/, so without this no tool update, a security one included, would ever come.
   mise: {
