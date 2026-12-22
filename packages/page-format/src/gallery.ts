@@ -33,15 +33,18 @@ export const galleryItem = (photo: Photo): ComposeItem => ({
  * A section that takes none of the photos left goes too, with the blocks at its start or end.
  * The welcome note is for the whole gallery, so a link to some of it has none, and a block at a
  * time stays only when one of its photos is in the same part of that day as the photo it sits by.
+ * A written page's words before its first section are for the whole gallery too, and its section
+ * stays only while a run of media in it keeps a photo, so its title and words go with its photos.
  *
  * @param page The gallery's page document.
  * @param photos The photos the link sees.
- * @param all The gallery's photos.
+ * @param all The gallery's photos: always given, as the link's photos alone can't tell a share
+ *   of some photos from the whole gallery.
  */
 export const pageForPhotos = (
   page: GalleryPage,
   photos: readonly Photo[],
-  all: readonly Photo[] = photos,
+  all: readonly Photo[],
 ): GalleryPage => {
   const ids = new Set<string | number>(photos.map((p) => p.id));
   const whole = all.every((p) => ids.has(p.id));
@@ -63,7 +66,18 @@ export const pageForPhotos = (
   });
   // A section that owns no photo left shows nothing; dropping it changes no other section's photos.
   const owned = new Set(sectionOf(narrowed, photos.map(galleryItem)).values());
-  const sections = page.flow === "written" ? narrowed : narrowed.filter((s) => owned.has(s.id));
+  // A written section owns the photos of the runs of media at its start or end.
+  const runIn = new Set(
+    page.blocks.flatMap((b) => {
+      const at = b.at;
+      const section = at && ("start" in at ? at.start : "end" in at ? at.end : undefined);
+      return b.type === "media" && section !== undefined && b.items.some(has) ? [section] : [];
+    }),
+  );
+  const sections =
+    page.flow === "written"
+      ? narrowed.filter((s) => whole || runIn.has(s.id))
+      : narrowed.filter((s) => owned.has(s.id));
   const kept = new Set(sections.map((s) => s.id));
   const blocks = page.blocks.flatMap((b): Block[] => {
     const at = b.at;
@@ -72,6 +86,7 @@ export const pageForPhotos = (
     if (at && "start" in at && !kept.has(at.start)) return [];
     if (at && "end" in at && !kept.has(at.end)) return [];
     if (at && "time" in at && !whole && !shownParts.has(partAt(at.time) ?? "")) return [];
+    if (!at && !whole && b.type !== "media") return [];
     if (b.type === "place" && typeof b.places === "object" && "section" in b.places)
       return kept.has(b.places.section) ? [b] : [];
     if (b.type === "media") {

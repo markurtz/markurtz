@@ -36,7 +36,7 @@ In a written page, blocks with no `at` lead the page, so they come before any bl
 
 ## Client galleries
 
-A client gallery keeps its page as the `page` key of its `gallery.json`, its photos named by id. `readGalleryPage(gallery)` reads it with its schema and checks it against the gallery's photos; a gallery's page links nowhere in the public or dev site. The client Worker leaves out a page that fails, so the portal shows the gallery by its parts of the day. `galleryItem(photo)` is a gallery photo as compose() reads it, and `pageForPhotos(page, photos)` is the page as a share link sees it: nothing tied to a photo the share leaves out. `compose()` takes `only`, the ids a filter of the caller's own leaves, for the portal's deliveries.
+A client gallery keeps its page as the `page` key of its `gallery.json`, its photos named by id. `readGalleryPage(gallery)` reads it with its schema and checks it against the gallery's photos; a gallery's page links nowhere in the public or dev site. The client Worker leaves out a page that fails, so the portal shows the gallery by its parts of the day. `galleryItem(photo)` is a gallery photo as compose() reads it, and `pageForPhotos(page, photos, all)` is the page as a share link sees it (`all` is every photo of the gallery, so it can tell a share of some photos from the whole): nothing tied to a photo the share leaves out. `compose()` takes `only`, the ids a filter of the caller's own leaves, for the portal's deliveries.
 
 ## Development
 

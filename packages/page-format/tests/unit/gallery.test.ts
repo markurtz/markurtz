@@ -65,7 +65,6 @@ describe("pageForPhotos", { tags: ["sanity"] }, () => {
   });
 
   test("the whole gallery keeps the whole page", () => {
-    expect(pageForPhotos(page, PHOTOS)).toEqual(page);
     expect(pageForPhotos(page, PHOTOS, PHOTOS)).toEqual(page);
   });
 
@@ -100,23 +99,37 @@ describe("pageForPhotos", { tags: ["sanity"] }, () => {
   });
 
   test("a share with none of the covers keeps the layout only, and one with no top has none", () => {
-    expect(pageForPhotos(page, [PHOTOS[2] as Photo]).top).toEqual({ layout: "side" });
+    expect(pageForPhotos(page, [PHOTOS[2] as Photo], PHOTOS).top).toEqual({ layout: "side" });
     const bare = galleryPageSchema.parse({});
-    expect(pageForPhotos(bare, [PHOTOS[2] as Photo])).not.toHaveProperty("top");
+    expect(pageForPhotos(bare, [PHOTOS[2] as Photo], PHOTOS)).not.toHaveProperty("top");
   });
 
-  test("a written page keeps its sections, and its runs of media narrow or go", () => {
-    const written = galleryPageSchema.parse({
-      flow: "written",
-      sections: [{ id: "day", title: "The day" }],
-      blocks: [
-        { id: "run", type: "media", items: ["p1", "p2"] },
-        { id: "gone", type: "media", items: ["p3"], at: { end: "day" } },
-      ],
-    });
-    const shared = pageForPhotos(written, [PHOTOS[1] as Photo]);
-    expect(shared.sections.map((s) => s.id)).toEqual(["day"]);
-    expect(shared.blocks).toEqual([{ id: "run", type: "media", items: ["p2"] }]);
+  const written = galleryPageSchema.parse({
+    flow: "written",
+    sections: [
+      { id: "day", title: "The day", text: "All about the vows" },
+      { id: "night", title: "The night" },
+    ],
+    blocks: [
+      { id: "hello", type: "text", text: "The whole day, start to end" },
+      { id: "run", type: "media", items: ["p1", "p4"] },
+      { id: "gone", type: "media", items: ["p3"], at: { end: "day" } },
+      { id: "day-words", type: "note", text: "Vows at four", at: { start: "day" } },
+      { id: "late", type: "media", items: ["p2"], at: { start: "night" } },
+    ],
+  });
+
+  test("a written page shared whole keeps every section and block", () => {
+    expect(pageForPhotos(written, PHOTOS, PHOTOS)).toEqual(written);
+  });
+
+  test("a written page's runs of media narrow or go, and a section goes with its last photo", () => {
+    const shared = pageForPhotos(written, [PHOTOS[1] as Photo, PHOTOS[3] as Photo], PHOTOS);
+    expect(shared.sections.map((s) => s.id)).toEqual(["night"]);
+    expect(shared.blocks).toEqual([
+      { id: "run", type: "media", items: ["p4"] },
+      { id: "late", type: "media", items: ["p2"], at: { start: "night" } },
+    ]);
   });
 });
 
