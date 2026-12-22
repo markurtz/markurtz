@@ -214,7 +214,7 @@ jobs:
         env:
           CLIENT_SIGNING_SECRET_DEV: ${{ secrets.CLIENT_SIGNING_SECRET_DEV }}
         run: |
-          CLIENT_LINK=$(node tools/media/src/nightly-link.ts)
+          CLIENT_LINK=$(node tools/manage/src/nightly-link.ts)
           echo "::add-mask::${CLIENT_LINK#*#}"
           export CLIENT_LINK
           pnpm --dir tests exec playwright install --with-deps chromium firefox webkit

@@ -36,10 +36,10 @@ block:tests:
           - "apps/api/**"
           - "packages/**"
           - "tsconfig.json"
-block:media:
+block:manage:
   - changed-files:
       - any-glob-to-any-file:
-          - "tools/media/**"
+          - "tools/manage/**"
           - "packages/icons/**"
           - "packages/media-contract/**"
           - "packages/page-format/**"

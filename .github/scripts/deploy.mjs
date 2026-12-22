@@ -164,7 +164,7 @@ export const PRODUCTION = "cloudflare-production";
  * The note a deploy that put content live leaves on its GitHub deployment, as a status's
  * description: the content commit the site was built with. A deploy whose content waits, or that
  * built nothing, leaves none, so its own commit never counts as live. The media app's clean-up
- * (tools/media/src/catalog/upkeep.ts) reads the same note.
+ * (tools/manage/src/catalog/upkeep.ts) reads the same note.
  *
  * @param {string} content The content commit, in full.
  */
