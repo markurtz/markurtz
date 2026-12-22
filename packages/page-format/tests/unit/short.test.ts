@@ -1,0 +1,464 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The short form: page.yaml as written, read into the model, and the model written back.
+import { describe, expect, test } from "vitest";
+import { z } from "zod";
+import { anyPageSchema, pageSchema, type Block, type Section } from "../../src/schema";
+import { headingId, readPage, writePage, type ModelPage, type PageShape } from "../../src/short";
+
+const time: PageShape = { flow: "time", intro: true };
+const written: PageShape = { flow: "written", intro: false };
+const story: PageShape = { flow: "written", intro: true };
+
+/** The album of the format's own example, as page.yaml writes it. */
+const ALBUM = {
+  title: "Silence at the Bottom of the World",
+  summary: "Kayaking with penguins…",
+  date: "2024-12-23",
+  until: "2025-01-03",
+  priority: 3,
+  tags: ["photo", "travel"],
+  facts: { region: "Polar", place: "The Antarctic Peninsula", camera: "Canon EOS R8" },
+  covers: [1, 14],
+  body: [
+    { text: "Ending 2024 in Antarctica was…" },
+    { section: "The Drake Passage", from: "2024-12-24", to: "2024-12-25" },
+    { text: "Forty-foot swells the first night.", after: 6 },
+    { section: "Neko Harbour", places: ["Neko Harbour"] },
+  ],
+};
+
+/** A page read, and its problems as `path: message`. */
+const issues = (raw: unknown, shape: PageShape = written): string[] =>
+  readPage(raw, shape).issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+
+describe("readPage", { tags: ["smoke"] }, () => {
+  test("the format's album reads as the model: own keys beside the shared ones, then its layout", () => {
+    const { page, issues: found } = readPage(ALBUM, time);
+    expect(found).toEqual([]);
+    expect(page).toEqual({
+      title: ALBUM.title,
+      summary: ALBUM.summary,
+      date: "2024-12-23",
+      until: "2025-01-03",
+      priority: 3,
+      tags: ["photo", "travel"],
+      region: "Polar",
+      place: "The Antarctic Peninsula",
+      camera: "Canon EOS R8",
+      top: { covers: [1, 14] },
+      flow: "time",
+      intro: "Ending 2024 in Antarctica was…",
+      sections: [
+        {
+          id: "the-drake-passage",
+          title: "The Drake Passage",
+          rule: { from: "2024-12-24", to: "2024-12-25" },
+        },
+        { id: "neko-harbour", title: "Neko Harbour", rule: { places: ["Neko Harbour"] } },
+      ],
+      blocks: [
+        {
+          id: "the-drake-passage-b1",
+          type: "text",
+          text: "Forty-foot swells the first night.",
+          at: { after: 6 },
+        },
+      ],
+    });
+    const schema = pageSchema({ region: z.string(), place: z.string(), camera: z.string() });
+    expect(schema.safeParse(page).success).toBe(true);
+  });
+
+  test("a written page's rows sit in order: before any section they lead it, after one they end it", () => {
+    const { page } = readPage(
+      {
+        title: "A post",
+        body: [
+          { text: "First." },
+          { section: "Part one" },
+          { text: "Inside." },
+          { note: "A tip.", width: 2 },
+          { media: [1, 2], caption: "Two." },
+          { section: "Part one" },
+          { section: "Lead" },
+        ],
+      },
+      written,
+    );
+    const { sections, blocks } = page as { sections: Section[]; blocks: Block[] };
+    // A part's and the lead's names are the layout's own, so those headings take a word more.
+    expect(sections.map((s) => s.id)).toEqual([
+      "part-one-section",
+      "part-one-section-1",
+      "lead-section",
+    ]);
+    expect(blocks).toEqual([
+      { id: "words-b1", type: "text", text: "First." },
+      { id: "part-one-section-b1", type: "text", text: "Inside.", at: { end: "part-one-section" } },
+      {
+        id: "part-one-section-b2",
+        type: "note",
+        text: "A tip.",
+        width: 2,
+        at: { end: "part-one-section" },
+      },
+      {
+        id: "part-one-section-b3",
+        type: "media",
+        items: [1, 2],
+        caption: "Two.",
+        at: { end: "part-one-section" },
+      },
+    ]);
+    expect(anyPageSchema.safeParse(page).success).toBe(false);
+  });
+
+  test("a page laid out by time puts a row under a section at its start, or its end when asked", () => {
+    const { page } = readPage(
+      {
+        body: [
+          { section: "Day one", from: "2024-12-24" },
+          { text: "Top." },
+          { place: "nearby", look: "map-card", end: true },
+          { note: "At nine.", time: "2024-12-24T09:00" },
+        ],
+      },
+      time,
+    );
+    expect((page as { blocks: Block[] }).blocks).toEqual([
+      { id: "day-one-b1", type: "text", text: "Top.", at: { start: "day-one" } },
+      {
+        id: "day-one-b2",
+        type: "place",
+        places: "nearby",
+        look: "map-card",
+        at: { end: "day-one" },
+      },
+      { id: "day-one-b3", type: "note", text: "At nine.", at: { time: "2024-12-24T09:00" } },
+    ]);
+  });
+
+  test("a leading text row is the intro only where the kind has one, and only when plain", () => {
+    expect(readPage({ body: [{ text: "Hi." }] }, story).page).toMatchObject({
+      intro: "Hi.",
+      blocks: [],
+    });
+    expect(readPage({ body: [{ text: "Hi." }] }, written).page).not.toHaveProperty("intro");
+    expect(readPage({ body: [{ text: "Hi.", width: 2 }] }, story).page).not.toHaveProperty("intro");
+    expect(readPage({ body: [{ text: "Hi.", id: "hi" }] }, story).page).toMatchObject({
+      blocks: [{ id: "hi", type: "text", text: "Hi." }],
+    });
+  });
+
+  test("cards, gear and cook rows read as their blocks", () => {
+    const { page, issues: found } = readPage(
+      {
+        title: "Home",
+        top: "plain",
+        body: [
+          { cards: ["/professional", { "/studio": "Photos and films." }], more: "[More](/studio)" },
+          {
+            cards: "software",
+            filters: ["lang", "status"],
+            where: { status: "Active" },
+            limit: 12,
+          },
+          {
+            gear: "Cameras",
+            summary: "Canon bodies.",
+            groups: {
+              "Canon bodies": ["EOS R8 Mark II"],
+              "Carry and store": [
+                { Memory: "SanDisk SD." },
+                { "Adobe Lightroom": { exif: ["Adobe Photoshop Lightroom"] } },
+                { Bare: null },
+              ],
+            },
+            past: ["EOS R8", { GoPro: "My first." }],
+            hidden: true,
+          },
+          { cook: "recipe" },
+        ],
+      },
+      written,
+    );
+    expect(found).toEqual([]);
+    expect(page["top"]).toEqual({ layout: "plain" });
+    expect((page as { blocks: Block[] }).blocks).toEqual([
+      {
+        id: "words-b1",
+        type: "cards",
+        pick: [{ path: "/professional" }, { path: "/studio", text: "Photos and films." }],
+        more: "[More](/studio)",
+      },
+      {
+        id: "words-b2",
+        type: "cards",
+        from: "software",
+        filters: ["lang", "status"],
+        where: { status: "Active" },
+        limit: 12,
+      },
+      {
+        id: "words-b3",
+        type: "gear",
+        name: "Cameras",
+        summary: "Canon bodies.",
+        hidden: true,
+        groups: [
+          { name: "Canon bodies", items: [{ name: "EOS R8 Mark II" }] },
+          {
+            name: "Carry and store",
+            items: [
+              { name: "Memory", why: "SanDisk SD." },
+              { name: "Adobe Lightroom", exif: ["Adobe Photoshop Lightroom"] },
+              { name: "Bare" },
+            ],
+          },
+        ],
+        past: [{ name: "EOS R8" }, { name: "GoPro", why: "My first." }],
+      },
+      { id: "words-b4", type: "cook", file: "recipe" },
+    ]);
+    expect(anyPageSchema.safeParse({ ...page, date: "2024" }).success).toBe(true);
+  });
+
+  test("a section with no title keeps its own id, or takes one", () => {
+    const { page } = readPage({ body: [{ section: null, id: "quiet" }, { section: "" }] }, written);
+    expect((page as { sections: Section[] }).sections).toEqual([
+      { id: "quiet" },
+      { id: "section" },
+    ]);
+  });
+
+  test("keys and rows the format doesn't know are named where they are", () => {
+    expect(issues("just words")).toEqual([": a page is a list of keys, such as title"]);
+    expect(
+      issues({
+        title: "T",
+        course: "main",
+        facts: { title: "again", body: [] },
+        body: [
+          "words",
+          {},
+          { text: "a", note: "b" },
+          { text: "a", caption: "c" },
+          { section: "S", width: 2 },
+        ],
+      }),
+    ).toEqual([
+      `course: "course" is not a page key: a kind's own keys go under facts`,
+      `facts.title: "title" is a page key, not a fact: write it beside title`,
+      `facts.body: "body" is a page key, not a fact: write it beside title`,
+      "body.0: a row is a word and its content, such as - text: …",
+      "body.1: a row starts with one of: section, text, note, media, place, cards, gear, cook",
+      "body.2: a row has one word, not text and note",
+      "body.3.caption: a text row takes id, width, after, before, time, end, not caption",
+      "body.4.width: a section row takes id, from, to, places, who, what, scene, camera, kind, items, not width",
+    ]);
+    expect(issues({ facts: [1], body: { text: "x" } })).toEqual([
+      "facts: facts is a list of the kind's own keys",
+      "body: body is a list of rows, such as - text: …",
+    ]);
+  });
+
+  test("a gear row's odd shapes are left for the schema to name", () => {
+    const { page } = readPage(
+      {
+        body: [
+          { gear: "G", summary: "S", groups: ["x"], past: "y" },
+          { gear: "H", groups: { A: "z" }, past: [3, { a: 1, b: 2 }, { c: 4 }] },
+        ],
+      },
+      written,
+    );
+    const [g, h] = (page as { blocks: Record<string, unknown>[] }).blocks;
+    expect(g).toMatchObject({ groups: ["x"], past: "y" });
+    expect(h).toMatchObject({
+      groups: [{ name: "A", items: "z" }],
+      past: [3, { a: 1, b: 2 }, { c: 4 }],
+    });
+    const { page: odd } = readPage({ body: [{ cards: [3, { a: 1, b: 2 }] }] }, written);
+    expect((odd as { blocks: Record<string, unknown>[] }).blocks[0]).toMatchObject({
+      pick: [3, { a: 1, b: 2 }],
+    });
+  });
+
+  test("the schema's paths point into page.yaml", () => {
+    const schema = pageSchema({ region: z.string() });
+    const raw = {
+      title: "T",
+      date: "2024",
+      covers: [1, 1],
+      top: "sideways",
+      body: [
+        { text: "Intro." },
+        { section: "S", from: "2024-13-01" },
+        { text: "", after: "x" },
+        { place: [{ name: "Nowhere" }], look: "map-card" },
+        { gear: "G", summary: "S", groups: { Bodies: [{ name: "" }] } },
+        { note: 3 },
+        { cards: "x", limit: 0 },
+        { media: "x" },
+      ],
+    };
+    const read = readPage(raw, time);
+    const result = schema.safeParse(read.page);
+    expect(result.success).toBe(false);
+    const where = result.success
+      ? []
+      : result.error.issues.map((i) => read.where(i.path).join("."));
+    expect(where).toEqual(
+      expect.arrayContaining([
+        "facts.region",
+        "top",
+        "body.1.from",
+        "body.2.text",
+        "body.4.groups.Bodies.0.name",
+        "body.6.limit",
+        "body.5.note",
+        "body.7.media",
+      ]),
+    );
+    expect(read.where(["intro"])).toEqual(["body", 0, "text"]);
+    expect(read.where(["blocks", 0])).toEqual(["body", 2]);
+    expect(read.where(["sections", 0])).toEqual(["body", 1]);
+    expect(read.where(["sections", 0, "title"])).toEqual(["body", 1, "section"]);
+    expect(read.where(["sections", 0, "id"])).toEqual(["body", 1, "id"]);
+    expect(read.where(["blocks", 0, "type"])).toEqual(["body", 2, "text"]);
+    expect(read.where(["blocks", 0, "at"])).toEqual(["body", 2, "after"]);
+    expect(read.where(["blocks", 4, "pick"])).toEqual(["body", 6, "cards"]);
+    expect(read.where(["blocks", 9, "x"])).toEqual(["body", 9, "x"]);
+    expect(read.where(["sections", 9])).toEqual(["body", 9]);
+    expect(read.where(["top", "covers", 1])).toEqual(["covers", 1]);
+    expect(read.where(["date"])).toEqual(["date"]);
+    expect(read.where([])).toEqual([]);
+  });
+
+  test("a block's at under a section is named as the section it sits in", () => {
+    const read = readPage({ body: [{ section: "S" }, { text: "x" }] }, written);
+    expect(read.where(["blocks", 0, "at"])).toEqual(["body", 1, "section"]);
+    expect(read.where(["blocks", 0, "type"])).toEqual(["body", 1, "text"]);
+    const odd = readPage({ body: [{ note: "x" }, { cook: "guide" }] }, written);
+    expect(odd.where(["blocks", 0, "text"])).toEqual(["body", 0, "note"]);
+    expect(odd.where(["blocks", 1, "file"])).toEqual(["body", 1, "cook"]);
+    expect(odd.where(["blocks", 1, "at"])).toEqual(["body", 1, "section"]);
+  });
+});
+
+describe("headingId", { tags: ["smoke"] }, () => {
+  test("a heading's id is its words in lower case joined by hyphens", () => {
+    expect(headingId("The Drake Passage!")).toBe("the-drake-passage");
+    expect(headingId("  Día 3 -- Ushuaia ")).toBe("día-3-ushuaia");
+    expect(headingId("???")).toBe("section");
+  });
+});
+
+describe("writePage", { tags: ["smoke"] }, () => {
+  const own = ["region", "place", "camera"];
+
+  test("the album reads and writes back as written", () => {
+    const { page } = readPage(ALBUM, time);
+    expect(writePage(page as ModelPage, time, own)).toEqual(ALBUM);
+  });
+
+  test("ids the reader wouldn't make are written, and only those", () => {
+    const page: ModelPage = {
+      title: "T",
+      flow: "written",
+      sections: [{ id: "s", title: "Same" }, { id: "plain-words" }],
+      blocks: [
+        { id: "lead", type: "text", text: "First." },
+        { id: "words-b2", type: "note", text: "Second." },
+        { id: "s-b1", type: "media", items: [1], at: { start: "s" } },
+        { id: "mine", type: "text", text: "End.", at: { end: "s" } },
+        { id: "plain-words-b1", type: "cook", file: "guide", width: 2, at: { end: "plain-words" } },
+      ],
+    };
+    const out = writePage(page, written, []);
+    expect(out).toEqual({
+      title: "T",
+      body: [
+        { text: "First.", id: "lead" },
+        { note: "Second." },
+        { section: "Same", id: "s" },
+        { media: [1] },
+        { text: "End.", id: "mine" },
+        { section: null, id: "plain-words" },
+        { cook: "guide", width: 2 },
+      ],
+    });
+    const back = readPage(out, written).page as ModelPage;
+    expect(back.blocks.map((b) => b.id)).toEqual(page.blocks.map((b) => b.id));
+  });
+
+  test("a time page writes picture-tied rows first and a section's end rows with end", () => {
+    const page: ModelPage = {
+      flow: "time",
+      top: { layout: "side" },
+      sections: [{ id: "day-one", title: "Day one", text: "Words.", rule: { from: "2024-12-24" } }],
+      blocks: [
+        { id: "x", type: "note", text: "Before.", at: { before: 2 } },
+        { id: "y", type: "text", text: "Timed.", at: { time: "2024-12-24T09:00" } },
+        { id: "day-one-b1", type: "place", places: "nearby", look: "line", at: { end: "day-one" } },
+      ],
+    };
+    expect(writePage(page, time, [])).toEqual({
+      top: "side",
+      body: [
+        { note: "Before.", before: 2, id: "x" },
+        { text: "Timed.", time: "2024-12-24T09:00", id: "y" },
+        { section: "Day one", from: "2024-12-24" },
+        { text: "Words." },
+        { place: "nearby", end: true, id: "day-one-b1" },
+      ],
+    });
+  });
+
+  test("a plain text row leading a page with an intro but none keeps its id, so it stays a block", () => {
+    const page: ModelPage = {
+      flow: "written",
+      sections: [],
+      blocks: [{ id: "words-b1", type: "text", text: "Hi." }],
+    };
+    const out = writePage(page, story, []);
+    expect(out).toEqual({ body: [{ text: "Hi.", id: "words-b1" }] });
+    expect(readPage(out, story).page).not.toHaveProperty("intro");
+  });
+
+  test("cards and gear write their shortest forms back", () => {
+    const raw = {
+      title: "Toolkit",
+      facts: { updated: "December 2026" },
+      body: [
+        { cards: ["/a", { "/b": "Bee." }], more: "[More](/a)" },
+        { cards: "software", filters: ["lang"], where: { status: "Active" }, limit: 3, width: 2 },
+        {
+          gear: "Cameras",
+          summary: "Bodies.",
+          hidden: true,
+          groups: {
+            Bodies: [
+              "R8",
+              { Memory: "SD." },
+              { Lightroom: { why: "Edits.", exif: ["LR"] } },
+              { LR: { exif: ["x"] } },
+            ],
+          },
+          past: ["R6"],
+        },
+        { media: [1], caption: "One." },
+        { place: "page", look: "route-map" },
+      ],
+    };
+    const { page } = readPage(raw, written);
+    expect(writePage(page as ModelPage, written, ["updated"])).toEqual(raw);
+  });
+
+  test("an intro on a kind with none can't be written", () => {
+    const page: ModelPage = { intro: "Hi.", flow: "written", sections: [], blocks: [] };
+    expect(() => writePage(page, written, [])).toThrow(/no intro/);
+  });
+});

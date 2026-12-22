@@ -240,10 +240,97 @@ export const blockSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
+/** A page's address inside the site, such as `/professional/software/guidellm`, or `/` for Home. */
+export const ADDRESS = /^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*)?$/;
+
+/** A page's address. */
+export const addressSchema = z
+  .string()
+  .regex(ADDRESS, "a page's address, such as /professional/software/guidellm or /");
+
+/** A label's value, or several, that a cards block narrows by. */
+const whereValue = z.union([text, z.array(text).min(1)]);
+
+/**
+ * A run of other pages as the site's cards: picked by hand (`pick`, in order, each with its own
+ * line when it is worded differently from that page's summary), or every entry of a kind (`from`),
+ * narrowed by labels (`where`) and cut to a count (`limit`). `filters` names the labels a list
+ * page filters by, and `more` is a link under the cards, in Markdown.
+ */
+export const cardsBlockSchema = z
+  .strictObject({
+    ...blockBase,
+    type: z.literal("cards"),
+    pick: z
+      .array(z.strictObject({ path: addressSchema, text: text.optional() }))
+      .min(1)
+      .optional(),
+    from: text.optional(),
+    filters: z.array(text).min(1).optional(),
+    where: z.record(text, whereValue).optional(),
+    limit: z.number().int().positive().optional(),
+    more: text.optional(),
+  })
+  .refine((b) => Boolean(b.pick) !== Boolean(b.from), {
+    error: "a cards block picks pages by hand or takes every entry of a kind, not both",
+  })
+  .refine((b) => !b.pick || (!b.filters && !b.where && b.limit === undefined), {
+    error: "filters, where and limit narrow a kind's entries: a hand-picked run takes none",
+  });
+
+/** One thing in a run of gear: its name, why I use it, and other names its photos give it. */
+export const gearItemSchema = z.strictObject({
+  name: text,
+  why: text.optional(),
+  /** Other names a camera or program writes into its photos, so they find it here. */
+  exif: z.array(text).min(1).optional(),
+});
+
+/** One thing in a run of gear. */
+export type GearItem = z.output<typeof gearItemSchema>;
+
+/**
+ * A run of gear, as Toolkit shows it: a kind of gear (`name`, such as Cameras) with one line on
+ * it, its groups of gear in use, and the gear I no longer use.
+ */
+export const gearBlockSchema = z.strictObject({
+  ...blockBase,
+  type: z.literal("gear"),
+  name: text,
+  summary: text,
+  /** Kept in the file, not shown on the page. */
+  hidden: z.literal(true).optional(),
+  groups: z.array(z.strictObject({ name: text, items: z.array(gearItemSchema).min(1) })).min(1),
+  past: z.array(gearItemSchema).min(1).optional(),
+});
+
+/** The companion files a page may show in its body, by the name before `.cook`. */
+export const COOK_FILES = ["recipe", "guide"] as const;
+
+/** Where a page's Cooklang file (`recipe.cook` or `guide.cook`) shows; left out, it shows first. */
+export const cookBlockSchema = z.strictObject({
+  ...blockBase,
+  type: z.literal("cook"),
+  file: z.enum(COOK_FILES),
+});
+
+/**
+ * A block of a site page: the blocks every page takes, and the site's own: other pages as cards,
+ * a run of gear, and where a Cooklang file shows. A client gallery takes only {@link blockSchema}'s.
+ */
+export const pageBlockSchema = z.discriminatedUnion("type", [
+  ...blockSchema.options,
+  cardsBlockSchema,
+  gearBlockSchema,
+  cookBlockSchema,
+]);
+
 /** A block. */
-export type Block = z.output<typeof blockSchema>;
+export type Block = z.output<typeof pageBlockSchema>;
 /** A block as written. */
-export type BlockInput = z.input<typeof blockSchema>;
+export type BlockInput = z.input<typeof pageBlockSchema>;
+/** A block a client gallery takes. */
+export type GalleryBlock = z.output<typeof blockSchema>;
 
 /** The ways a page lays its media out. */
 export const FLOWS = ["time", "written"] as const;
@@ -251,15 +338,21 @@ export const FLOWS = ["time", "written"] as const;
 /** By time taken, or as written. */
 export type Flow = (typeof FLOWS)[number];
 
-/** The layout keys every page document has. */
-export const layoutShape = {
+/** The layout keys every page document has, with the blocks it takes. */
+const layoutWith = <B extends z.ZodType>(block: B) => ({
   top: topSchema.optional(),
   /** Words under the top, in Markdown. */
   intro: text.optional(),
   flow: z.enum(FLOWS).default("time"),
   sections: z.array(sectionSchema).default([]),
-  blocks: z.array(blockSchema).default([]),
-};
+  blocks: z.array(block).default([]),
+});
+
+/** The layout keys every site page document has. */
+export const layoutShape = layoutWith(pageBlockSchema);
+
+/** The layout keys of a client gallery's page: the blocks every page takes, and no site blocks. */
+const galleryLayoutShape = layoutWith(blockSchema);
 
 /** A page's priority: how large its card is in its list, 1 (the default), 2 or 3. */
 const priority = z.union([z.literal(1), z.literal(2), z.literal(3)]);
@@ -279,6 +372,8 @@ export const sharedShape = {
   /** Left out of every page while set. */
   draft: z.literal(true).optional(),
   tags: z.array(text).optional(),
+  /** Where it sits in its list, when the list isn't sorted by date. */
+  order: z.number().int().positive().optional(),
 };
 
 /** The problems with a layout that the document alone shows: ids, `at`s and dates. */
@@ -436,11 +531,13 @@ export type AnyPage = z.output<typeof anyPageSchema>;
  * by id. The gallery's title, date and place stay the gallery's own.
  */
 export const galleryPageSchema = z
-  .strictObject(layoutShape)
+  .strictObject(galleryLayoutShape)
   .superRefine((doc, ctx) => layoutIssues(doc, ctx));
 
 /** A client gallery's page document. */
 export type GalleryPage = z.output<typeof galleryPageSchema>;
 
-/** The layout part of any page document, as compose() reads it. */
-export type PageLayout = Pick<GalleryPage, "top" | "intro" | "flow" | "sections" | "blocks">;
+/** The layout part of any page document, as compose() reads it: a client gallery's, or a site page's. */
+export type PageLayout = Pick<GalleryPage, "top" | "intro" | "flow" | "sections"> & {
+  readonly blocks: readonly Block[];
+};

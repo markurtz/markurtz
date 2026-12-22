@@ -10,7 +10,10 @@
     "./compose": "./src/compose.ts",
     "./dates": "./src/dates.ts",
     "./gallery": "./src/gallery.ts",
-    "./schema": "./src/schema.ts"
+    "./kinds": "./src/kinds.ts",
+    "./schema": "./src/schema.ts",
+    "./short": "./src/short.ts",
+    "./site": "./src/site.ts"
   },
   "dependencies": {
     "@markurtz/media-contract": "workspace:*",

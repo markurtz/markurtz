@@ -11,7 +11,7 @@
 
 import type { Photo } from "@markurtz/media-contract/gallery";
 import { sectionOf, wallTime, type ComposeItem } from "./compose.ts";
-import type { Block, GalleryPage } from "./schema.ts";
+import type { GalleryBlock, GalleryPage } from "./schema.ts";
 
 /** A gallery photo as compose() reads it: its part of the day, tags, town and file name. */
 export const galleryItem = (photo: Photo): ComposeItem => ({
@@ -79,7 +79,7 @@ export const pageForPhotos = (
       ? narrowed.filter((s) => whole || runIn.has(s.id))
       : narrowed.filter((s) => owned.has(s.id));
   const kept = new Set(sections.map((s) => s.id));
-  const blocks = page.blocks.flatMap((b): Block[] => {
+  const blocks = page.blocks.flatMap((b): GalleryBlock[] => {
     const at = b.at;
     if (at && "before" in at && !has(at.before)) return [];
     if (at && "after" in at && !has(at.after)) return [];
