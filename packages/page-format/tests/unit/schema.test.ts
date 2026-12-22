@@ -162,6 +162,7 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
             id: "d",
             type: "place",
             places: [{ name: "Ushuaia", pin: [-54.8, -68.3] }, { name: "Port Lockroy" }],
+            look: "map-card",
             at: { before: 1 },
           },
           { id: "e", type: "text", text: "x" },
@@ -177,6 +178,21 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
       'blocks.4.at: block "e": a page laid out by time needs each block\'s at',
       'blocks.5.type: block "f": runs of media are for written pages; a page laid out by time shows every picture already',
     ]);
+  });
+
+  test("a place added by hand needs its pin on a map, and not in a line or a card", () => {
+    const placed = (look: string) =>
+      problems(album, {
+        ...base,
+        blocks: [
+          { id: "p", type: "place", places: [{ name: "Port Lockroy" }], look, at: { after: 1 } },
+        ],
+      });
+    for (const look of ["line", "route-line", "text-card"]) expect(placed(look)).toEqual([]);
+    for (const look of ["map-card", "route-map"])
+      expect(placed(look)).toEqual([
+        'blocks.0.places.0.pin: block "p": the place "Port Lockroy" needs its pin',
+      ]);
   });
 
   test("a written page refuses rules, ties to pictures and times, and a picture in two runs", () => {

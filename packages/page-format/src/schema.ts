@@ -190,7 +190,13 @@ export const LOOKS = ["line", "route-line", "map-card", "route-map", "text-card"
 /** How a place block looks. */
 export type Look = (typeof LOOKS)[number];
 
-/** A place added by hand: a town-level name and its pin, as latitude and longitude. */
+/** The looks that draw a map, so each place added by hand needs its pin. */
+export const MAP_LOOKS: ReadonlySet<Look> = new Set(["map-card", "route-map"]);
+
+/**
+ * A place added by hand: a town-level name and its pin, as latitude and longitude. The pin may be
+ * left out unless the block draws a map (MAP_LOOKS): then the place shows by its name alone.
+ */
 export const handPlaceSchema = z.strictObject({
   name: text,
   country: text.optional(),
@@ -370,7 +376,8 @@ const layoutIssues = (
           path: ["blocks", i, "places"],
           message: `block "${b.id}": there is no section "${b.places.section}"`,
         });
-    if (b.type === "place" && Array.isArray(b.places))
+    // A map needs each place's pin; a line or a card names a place with none.
+    if (b.type === "place" && Array.isArray(b.places) && MAP_LOOKS.has(b.look))
       b.places.forEach((p, j) => {
         if (!p.pin)
           ctx.addIssue({
