@@ -423,8 +423,8 @@ describe("items take their pictures from their media records", { tags: ["sanity"
       "lab/projects/coffee-table",
       `blog/posts/${hosted?.data.slug}`,
     ]);
-    const pages = (REAL.pages ?? []).map(
-      (p): PageOf => (drafted.has(p.path) ? Object.assign({}, p, { draft: true as const }) : p),
+    const pages = (REAL.pages ?? []).map((p): PageOf =>
+      drafted.has(p.path) ? Object.assign({}, p, { draft: true as const }) : p,
     );
     expect(pages.filter((p) => p.draft)).toHaveLength(3);
     const c = assemble(collections({ pages }));
