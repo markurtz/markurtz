@@ -86,6 +86,13 @@ describe("the Time tool's sums", { tags: ["smoke"] }, () => {
       31_000,
     );
     expect(pairShift({}, { taken: "2024-12-24 10:00:00" })).toBeUndefined();
+    // A camera with no zone reads what the phone read: not the phone's time in UTC.
+    expect(
+      pairShift({ taken: "2024-12-24 10:00:00" }, { taken: "2024-12-24 10:05:00", zone: "-03:00" }),
+    ).toBe(300_000);
+    expect(
+      pairShift({ taken: "2024-12-24 10:00:00", zone: "+01:00" }, { taken: "2024-12-24 10:05:00" }),
+    ).toBe(300_000);
   });
 
   test("a zone keeps the moment or the clock; a name gives that day's offset", () => {
@@ -138,6 +145,17 @@ describe("the Time tool's sums", { tags: ["smoke"] }, () => {
     ]);
     const moved = moveTimes(layOver([a, b, c], []), { kind: "place", zones, keep: "clock" });
     expect(moved.map((m) => [m.picture.id, m.after.zone])).toEqual([[c.id, "+01:00"]]);
+  });
+
+  test("a place's zone by name is read at the clock or the moment, as Keep says", () => {
+    // 03:30 in New York on 10 March 2024 is past the spring change (UTC−04:00), but the moment
+    // the wrong +01:00 says (02:30 UTC) is the evening before, still UTC−05:00.
+    const off = zoned("d.jpg", "2024-03-10 03:30:00", "+01:00", "Canon EOS R8 #9012");
+    const zones = new Map([[off.id, "America/New_York"]]);
+    const clock = moveTimes(layOver([off], []), { kind: "place", zones, keep: "clock" });
+    expect(clock[0]?.after).toEqual({ taken: "2024-03-10 03:30:00", zone: "-04:00" });
+    const moment = moveTimes(layOver([off], []), { kind: "place", zones, keep: "moment" });
+    expect(moment[0]?.after).toEqual({ taken: "2024-03-09 21:30:00", zone: "-05:00" });
   });
 
   test("words for each kind, and one change a picture", () => {

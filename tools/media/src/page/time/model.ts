@@ -52,6 +52,7 @@ export type TimeOp =
   | { readonly kind: "shift"; readonly ms: number }
   | { readonly kind: "zone"; readonly zone: string; readonly keep: Keep }
   /** Each picture's zone from its place, by picture id; a picture with none is left. */
+  /** Each picture's place's zone, by its name (or its offset where no name is known). */
   | { readonly kind: "place"; readonly zones: ReadonlyMap<string, string>; readonly keep: Keep }
   /** The shift that lines a camera up with the phone, for every picture by that camera. */
   | { readonly kind: "pair"; readonly ms: number };
@@ -109,25 +110,25 @@ export const moveTimes = (pictures: readonly Laid[], op: TimeOp): Moved[] => {
       keep === "moment" && p.zone
         ? { taken: localAt(instant(taken, p.zone), zone, taken.includes(".")), zone }
         : { taken, zone };
+    // A zone's name gives the offset it kept at the picture's moment: keeping the moment, that
+    // moment is known, so the offset is read at it (in the hour a fall-back repeats, the wall time
+    // alone has two); keeping the clock, at the clock reading.
+    const zoneThen = (value: string, keep: Keep): When | undefined => {
+      const guess = zoneFor(value, taken.slice(0, 19));
+      if (!guess) return undefined;
+      const zone =
+        keep === "moment" && p.zone ? (zoneAt(value, instant(taken, p.zone)) ?? guess) : guess;
+      return keepMoment(zone, keep);
+    };
     let after: When;
     if (op.kind === "exact") after = { taken: shiftLocal(taken, delta), zone: p.zone };
     else if (op.kind === "shift" || op.kind === "pair")
       after = { taken: shiftLocal(taken, op.ms), zone: p.zone };
-    else if (op.kind === "zone") {
-      // A zone's name gives the offset it kept at the picture's moment: keeping the moment, that
-      // moment is known, so the offset is read at it (in the hour a fall-back repeats, the wall
-      // time alone has two); keeping the clock, at the clock reading.
-      const guess = zoneFor(op.zone, taken.slice(0, 19));
-      if (!guess) return [];
-      const zone =
-        op.keep === "moment" && p.zone
-          ? (zoneAt(op.zone, instant(taken, p.zone)) as string)
-          : guess;
-      after = keepMoment(zone, op.keep);
-    } else {
-      const zone = op.zones.get(p.picture.id);
-      if (!zone) return [];
-      after = keepMoment(zone, op.keep);
+    else {
+      const value = op.kind === "zone" ? op.zone : op.zones.get(p.picture.id);
+      const then = value === undefined ? undefined : zoneThen(value, op.keep);
+      if (!then) return [];
+      after = then;
     }
     // A picture the move leaves as it was makes no change.
     if (after.taken === before.taken && after.zone === before.zone) return [];
@@ -135,10 +136,15 @@ export const moveTimes = (pictures: readonly Laid[], op: TimeOp): Moved[] => {
   });
 };
 
-/** The shift that puts a camera's picture at the phone's picture's moment. */
+/**
+ * The shift that puts a camera's picture at the phone's picture's moment. With a zone on each, by
+ * their moments; with one missing, by their clock readings: a camera with no zone keeps the time
+ * where it is, so it must read what the phone read, not the phone's time in UTC.
+ */
 export const pairShift = (camera: When, phone: When): number | undefined => {
-  const a = momentOf(camera);
-  const b = momentOf(phone);
+  const zoned = camera.zone !== undefined && phone.zone !== undefined;
+  const a = zoned ? momentOf(camera) : momentOf({ taken: camera.taken });
+  const b = zoned ? momentOf(phone) : momentOf({ taken: phone.taken });
   return a === undefined || b === undefined ? undefined : Math.round((b - a) / 1000) * 1000;
 };
 

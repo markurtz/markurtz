@@ -109,16 +109,21 @@ export const placesApiOf = (ctx: AppContext) => {
         }),
       ),
       async (c) => {
-        const zones = await Promise.all(
+        const found = await Promise.all(
           c.req.valid("json").points.map(async (p) => {
             const name = (await places.nearest(p))?.timeZone;
-            if (!name) return null;
+            if (!name) return { zone: null, name: null };
             const wall = p.taken.replace("T", " ");
             const zone = p.zone !== undefined && ZONE.test(p.zone) ? p.zone : undefined;
-            return (zone ? offsetAt(name, instant(wall, zone)) : offsetIn(name, wall)) ?? null;
+            return {
+              zone: (zone ? offsetAt(name, instant(wall, zone)) : offsetIn(name, wall)) ?? null,
+              name,
+            };
           }),
         );
-        return c.json({ zones });
+        // Each zone's name too: keeping the clock reading, its offset is read at the reading, and
+        // keeping the moment, at the moment; across a change of daylight saving the two differ.
+        return c.json({ zones: found.map((f) => f.zone), names: found.map((f) => f.name) });
       },
     )
     .post(

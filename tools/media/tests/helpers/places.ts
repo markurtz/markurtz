@@ -148,7 +148,12 @@ export const placesRoutes = (routes: Routes, media: AlbumMedia = PLACED): void =
   ];
   routes["POST /places/zones"] = ({ body }) => [
     200,
-    { zones: (body as { points: unknown[] }).points.map((_, i) => (i === 0 ? "-05:00" : null)) },
+    {
+      zones: (body as { points: unknown[] }).points.map((_, i) => (i === 0 ? "-05:00" : null)),
+      names: (body as { points: unknown[] }).points.map((_, i) =>
+        i === 0 ? "America/Lima" : null,
+      ),
+    },
   ];
 };
 

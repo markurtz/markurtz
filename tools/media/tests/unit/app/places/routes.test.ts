@@ -102,6 +102,13 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
       ],
     });
     expect(json["zones"]).toEqual(["-03:00", "+02:00", null, "+02:00", "+02:00"]);
+    expect(json["names"]).toEqual([
+      "America/Argentina/Ushuaia",
+      "Europe/Paris",
+      null,
+      "Europe/Paris",
+      "Europe/Paris",
+    ]);
     expect((await ask("/places/zones", { points: [] })).status).toBe(400);
   });
 

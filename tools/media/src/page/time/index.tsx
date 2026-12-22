@@ -187,7 +187,8 @@ export const TimeTool = (props: { readonly pictures: readonly Picture[] }) => {
       setZones(
         new Map(
           placed.flatMap((p, i) => {
-            const z = got.zones[i];
+            // By name where known, so each picture's offset is read as Keep says.
+            const z = got.names[i] ?? got.zones[i];
             return z ? [[p.picture.id, z] as const] : [];
           }),
         ),
