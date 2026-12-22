@@ -461,7 +461,10 @@ const byTimeRows = (
       .toSorted((a, b) => (rank.get(a.row.id) as number) - (rank.get(b.row.id) as number));
     const byKey = rows.filter((r) => r.row.kind === "section").toSorted(byRowTime);
     const groups = newest ? byPart.toReversed() : byPart;
-    const sections = newest ? byKey.toReversed() : byKey;
+    // Newest first turns the timed sections around; a section of no time still comes last.
+    const sections = newest
+      ? [...byKey.filter((r) => r.key !== "").toReversed(), ...byKey.filter((r) => r.key === "")]
+      : byKey;
     const before = (s: { key: string }, g: { key: string }): boolean =>
       s.key !== "" && g.key !== "" && (newest ? s.key > g.key : s.key < g.key);
     const out: { row: Row; key: string }[] = [];

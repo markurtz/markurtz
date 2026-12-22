@@ -365,6 +365,24 @@ describe("a client gallery's parts", { tags: ["sanity"] }, () => {
     });
   });
 
+  test("newest first, a section of no time still comes after the parts and the timed sections", () => {
+    const doc = layout({
+      sections: [
+        { id: "vows", rule: { scene: ["Vows"] } },
+        { id: "loose", rule: { scene: ["Loose"] } },
+      ],
+    });
+    const untimed: ComposeItem = { id: "u1", kind: "photo", scene: ["Loose"] };
+    expect(shape(compose(doc, [...photos, untimed], { rail, sort: "newest" }))).toEqual([
+      "part-reception: c2 c1",
+      "part-ceremony: b2",
+      "vows: b1",
+      "part-prep: a2 a1",
+      "loose: u1",
+      "rest: z1",
+    ]);
+  });
+
   test("only keeps what an outside filter leaves, and counts as a filter", () => {
     const doc = layout({ sections: [{ id: "vows", rule: { scene: ["Vows"] } }] });
     const c = compose(doc, photos, { rail, only: new Set(["a2", "b1"]) });
