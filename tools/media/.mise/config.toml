@@ -4,7 +4,7 @@
 # the shared TypeScript ones (the root's .mise/config.toml); test is a script in tasks/.
 
 [tools]
-"conda:exiftool" = "13.67"
+"conda:exiftool" = "13.68"
 "conda:ffmpeg" = "9.1.0"
 
 [tasks.setup]

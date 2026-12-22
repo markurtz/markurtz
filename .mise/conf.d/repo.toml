@@ -7,16 +7,16 @@
 # setup: the commit hook.
 prek = "0.6.1"
 # format.
-rumdl = "v0.3.11"
+rumdl = "v0.4.2"
 yamlfmt = "0.21.0"
-tombi = "1.11.4"
+tombi = "1.12.0"
 # oxfmt (JSON) is the npm build in pnpm-workspace.yaml's catalog: node:format.
 shfmt = "3.15.0"
 # lint and test.
 "pypi:yamllint" = "1.38.0"
 shellcheck = "0.12.0"
 typos = "1.53.0"
-jactionlint = "v2.7.1"
+jactionlint = "v2.7.2"
 # charset-normalizer avoids requiring system libmagic on macOS.
 "pypi:reuse" = { version = "6.3.0", with = ["charset-normalizer"] }
 lychee = "0.24.2"
@@ -28,5 +28,5 @@ gitleaks = "8.30.1"
 osv-scanner = "2.7.1"
 zizmor = "1.33.1"
 # Install yamllint and reuse.
-uv = "0.13.13"
-python = "3.15.2"
+uv = "0.13.15"
+python = "3.15.3"

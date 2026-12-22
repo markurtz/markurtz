@@ -7,5 +7,5 @@
 # devDependencies in pnpm-workspace.yaml's catalog.
 [tools]
 node = "26.15.0"
-pnpm = "12.27.0"
+pnpm = "12.29.0"
 "aqua:oxc-project/oxc/oxlint" = "1.95.0"
