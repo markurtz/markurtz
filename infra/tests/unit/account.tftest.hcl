@@ -200,7 +200,7 @@ run "project_downloads_save_as_files" {
       cloudflare_ruleset.media_downloads.phase == "http_response_headers_transform" &&
       cloudflare_ruleset.media_downloads.rules[0].action_parameters.headers["Content-Disposition"].operation == "set" &&
       cloudflare_ruleset.media_downloads.rules[0].action_parameters.headers["Content-Disposition"].value == "attachment" &&
-      startswith(cloudflare_ruleset.media_downloads.rules[0].expression, "(http.host eq \"media.markurtz.com\" and ")
+      cloudflare_ruleset.media_downloads.rules[0].expression == "(http.host eq \"media.markurtz.com\" and http.request.uri.path wildcard \"/lab/projects/*/*/*/*\")"
     )
     error_message = "The media host answers a project's download with Content-Disposition: attachment."
   }
@@ -208,7 +208,7 @@ run "project_downloads_save_as_files" {
     condition = alltrue([for path in [
       "/lab/projects/bench/03/3fa9c2e1/bench-plans.pdf",
       "/lab/projects/coffee-table/112/0123abcd/cut-list.csv",
-    ] : can(regex(local.project_download, path))])
+    ] : can(regex("(?i)^${replace(local.project_download, "*", ".*")}$", path))])
     error_message = "Every project download's address is one the rule names."
   }
   assert {
@@ -219,7 +219,7 @@ run "project_downloads_save_as_files" {
       "/lab/projects/bench/02/poster-3fa9c2e1.jpg",
       "/professional/research/sparsity/01/3fa9c2e1/paper.pdf",
       "/professional/speaking/genai/01/3fa9c2e1/slides.pdf",
-    ] : can(regex(local.project_download, path))])
+    ] : can(regex("(?i)^${replace(local.project_download, "*", ".*")}$", path))])
     error_message = "Pictures, films, and papers' and talks' PDFs open in the browser as before."
   }
 }

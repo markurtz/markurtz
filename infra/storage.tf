@@ -29,7 +29,9 @@ locals {
   # A Lab project's download on the media host: its file's folder, the version, then its name
   # (packages/media-contract, downloadFile), such as /lab/projects/bench/03/3fa9c2e1/plans.pdf.
   # Pictures and films sit one folder higher, and papers' and talks' PDFs open in the browser.
-  project_download = "^/lab/projects/[a-z0-9-]+/[0-9]+/[0-9a-f]{8}/[^/]+$"
+  # A wildcard, not a regular expression: `matches` needs a Business plan, and a `*` here matches
+  # anything, slashes too, so the four slashes after /lab/projects are what tell a download.
+  project_download = "/lab/projects/*/*/*/*"
 }
 
 # A project's downloads save as files. The site links them with the `download` attribute, but
@@ -44,7 +46,7 @@ resource "cloudflare_ruleset" "media_downloads" {
     action      = "rewrite"
     description = "Project downloads save as files"
     enabled     = true
-    expression  = "(http.host eq \"media.markurtz.com\" and http.request.uri.path matches \"${local.project_download}\")"
+    expression  = "(http.host eq \"media.markurtz.com\" and http.request.uri.path wildcard \"${local.project_download}\")"
     action_parameters = {
       headers = {
         "Content-Disposition" = {
