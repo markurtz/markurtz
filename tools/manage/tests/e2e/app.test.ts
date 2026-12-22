@@ -20,7 +20,7 @@ import { saveLocal } from "../../src/app/albums/local.ts";
 import { CAMERA, photo, scratch, tagsOf } from "../helpers/media.ts";
 import { siteCopy } from "../helpers/site.ts";
 
-const MEDIA = join(import.meta.dirname, "../../bin/media");
+const MANAGE = join(import.meta.dirname, "../../bin/manage");
 const START_MS = 60_000;
 const ALT = "XMP-iptcCore:AltTextAccessibility";
 /** An album with a folder but no record yet: its Sync can only say so. */
@@ -66,7 +66,7 @@ const freePort = (): Promise<number> =>
 /** Starts `manage` and gives the address it prints, key and all. */
 const start = (env: NodeJS.ProcessEnv, port: number): Promise<[ChildProcess, string]> =>
   new Promise((done, fail) => {
-    const app = spawn(MEDIA, ["--no-open", "--port", String(port)], {
+    const app = spawn(MANAGE, ["--no-open", "--port", String(port)], {
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
