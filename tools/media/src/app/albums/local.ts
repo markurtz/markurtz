@@ -30,8 +30,10 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   statSync,
@@ -322,23 +324,31 @@ export const routesOf = (local: Local): Routes => {
   };
 };
 
-/** Where a path really is, links followed: through its nearest part that is there now. */
-export const realOf = (path: string): string => {
+/**
+ * Where a path really is, links followed: through its nearest part that is there now. A link
+ * whose target isn't there yet is followed too, so a write through it can't leave the folders.
+ */
+export const realOf = (path: string, hops = 0): string => {
   const at = resolve(path);
   if (existsSync(at)) return realpathSync(at);
   // The root is always there, so this ends.
-  return join(realOf(dirname(at)), basename(at));
+  const here = join(realOf(dirname(at), hops), basename(at));
+  // A loop of links stops after as many as the system follows; a write through it then fails.
+  if (hops < 40 && lstatSync(here, { throwIfNoEntry: false })?.isSymbolicLink())
+    return realOf(resolve(dirname(here), readlinkSync(here)), hops + 1);
+  return here;
 };
 
 /**
- * A path the page asked for, if it is in a folder the app reads, where it really is: a link in a
- * folder can't lead out of them.
+ * A path the page asked for, if it is in a folder the app reads, as asked: where it really is
+ * must be in one too, so a link in a folder can't lead out of them.
  *
  * @throws InputError for one outside them all.
  */
 export const known = (local: Local, path: string): string => {
-  const at = realOf(path);
-  if (!foldersOf(local).some((f) => isIn(at, realOf(f))))
-    throw new InputError(`${resolve(path)} is in no folder the media app reads`);
+  const at = resolve(path);
+  if (!foldersOf(local).some((f) => isIn(realOf(at), realOf(f))))
+    throw new InputError(`${at} is in no folder the media app reads`);
+  // As asked, not as resolved: the library names its files by the folders as written.
   return at;
 };

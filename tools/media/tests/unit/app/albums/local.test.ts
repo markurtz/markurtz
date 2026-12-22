@@ -244,10 +244,29 @@ describe("asking it", { tags: ["smoke"] }, () => {
     expect(() => known(linked, join(dir, "linked", "out", "key.pem"))).toThrow(
       "in no folder the media app reads",
     );
-    // A folder reached through a link is still its folder.
-    expect(known(linked, join(dir, "linked", "new.jpg"))).toBe(
-      join(realOf(dir), "pics", "new.jpg"),
-    );
+    // A folder reached through a link is still its folder, and its files keep the names the
+    // library gives them.
+    expect(known(linked, join(dir, "linked", "new.jpg"))).toBe(join(dir, "linked", "new.jpg"));
+    expect(realOf(join(dir, "linked", "new.jpg"))).toBe(join(realOf(dir), "pics", "new.jpg"));
     expect(realOf("/")).toBe("/");
+  });
+
+  test("follows a link to nothing yet, so a write through it can't lead out", () => {
+    const dir = scratch();
+    mkdirSync(join(dir, "pics"));
+    mkdirSync(join(dir, "secret"));
+    symlinkSync(join(dir, "secret", "new.pem"), join(dir, "pics", "dangling.jpg"));
+    symlinkSync("../secret/later", join(dir, "pics", "relative"));
+    symlinkSync(join(dir, "pics", "loop"), join(dir, "pics", "loop"));
+    const pics = checkLocal({ albums: { [ANT]: [{ path: join(dir, "pics") }] } });
+    expect(realOf(join(dir, "pics", "dangling.jpg"))).toBe(join(realOf(dir), "secret", "new.pem"));
+    expect(() => known(pics, join(dir, "pics", "dangling.jpg"))).toThrow(
+      "in no folder the media app reads",
+    );
+    expect(() => known(pics, join(dir, "pics", "relative", "a.jpg"))).toThrow(
+      "in no folder the media app reads",
+    );
+    // A loop ends, read as where it stands.
+    expect(realOf(join(dir, "pics", "loop"))).toBe(join(realOf(dir), "pics", "loop"));
   });
 });
