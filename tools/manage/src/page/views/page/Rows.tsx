@@ -249,10 +249,10 @@ const BlockCell = (props: {
       </header>
       {block.type === "place" ? (
         <PlaceBody block={block} near={props.near} />
-      ) : block.type === "media" ? (
-        <p className="muted">{blockWords(block)}</p>
-      ) : (
+      ) : block.type === "text" || block.type === "note" ? (
         <Markdown text={block.text} />
+      ) : (
+        <p className="muted">{blockWords(block)}</p>
       )}
       {on && doc.editable && (
         <footer className="page-tools">

@@ -49,8 +49,7 @@ const record = (path: string): Rec =>
   parse(readFileSync(join(site, "src/content", path, "media.yaml"), "utf8")) as Rec;
 /** The covers Antarctica's page names. */
 const covers = (): unknown =>
-  (parse(content(site, "studio/albums/antarctica/page.yaml")) as { top?: { covers?: unknown } }).top
-    ?.covers;
+  (parse(content(site, "studio/albums/antarctica/page.yaml")) as { covers?: unknown }).covers;
 
 /** Every file on the local host under an item. */
 const hosted = (path: string): string[] => {
@@ -174,7 +173,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(r.runs[1]).toMatchObject({ notes: ["made"] });
     expect(hosted(ANT)).toHaveLength(3);
-    expect(content(site, "labels.yaml")).toMatch(/- seal/);
+    expect(content(site, "site.yaml")).toMatch(/- seal/);
 
     // A second run finds the album by its pictures, and nothing to do.
     const again = await syncNow([d]);
@@ -820,10 +819,11 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
       '              - {name: "RF-S18-45mm F4.5-6.3 IS STM"}\n              - {name: "RF-S10-18mm F4.5-6.3 IS STM"}\n',
     );
     expect(after.split("\n").length).toBe(toolkit.split("\n").length + 2);
-    const album = parse(content(site, "studio/albums/antarctica/page.yaml")) as Record<
-      string,
-      string
-    >;
+    const album = (
+      parse(content(site, "studio/albums/antarctica/page.yaml")) as {
+        facts: Record<string, string>;
+      }
+    ).facts;
     expect(album["camera"]).toBe(CAMERAS);
     expect(album["lenses"]).toBe("RF100-500mm F4.5-7.1 L IS USM and RF-S10-18mm F4.5-6.3 IS STM");
     expect(record(ANT).runs[0]).toMatchObject({
@@ -846,8 +846,8 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     writeFileSync(
       albumFile,
       content(site, "studio/albums/antarctica/page.yaml").replace(
-        /^camera: .*$/m,
-        "camera: Typed by hand",
+        /^ {2}camera: .*$/m,
+        "  camera: Typed by hand",
       ),
     );
     const look = only(await planSync([d], { to: ANT }, { dryRun: true }));
@@ -863,11 +863,10 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
         `album's camera: ${CAMERAS}`,
       ],
     });
-    const back = parse(content(site, "studio/albums/antarctica/page.yaml")) as Record<
-      string,
-      string
-    >;
-    expect(back["camera"]).toBe(CAMERAS);
+    const back = parse(content(site, "studio/albums/antarctica/page.yaml")) as {
+      facts: Record<string, string>;
+    };
+    expect(back.facts["camera"]).toBe(CAMERAS);
 
     // A picture the rule now leaves out stays on the site, so its camera stays in the facts.
     const strict = only(await planSync([d], { to: ANT, select: "keyword none-has-this" }));

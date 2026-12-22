@@ -226,14 +226,14 @@ describe("removing items", { tags: ["smoke"], timeout: 60_000 }, () => {
     ).toMatchObject({ hosted: 0, removed: false });
   });
 
-  test("a talk: its record and its own file go, and its record's emptied folder", async () => {
+  test("a talk: its page folder goes whole, its record with it", async () => {
     const path = "professional/speaking/a-talk";
     const record = putRecord(site, path, { kind: "talk", next: 1, files: [], runs: [] });
-    const own = join(site, "src/content/talks/a-talk.yaml");
-    writeFileSync(own, "id: a-talk\ntitle: A talk\n");
+    const own = join(site, "src/content", path, "page.yaml");
+    writeFileSync(own, "title: A talk\n");
     expect(await removeItem(path, { dryRun: true })).toMatchObject({
-      files: [`src/content/${path}/media.yaml`, "src/content/talks/a-talk.yaml"],
-      own: [],
+      files: [`src/content/${path}/`],
+      own: ["page.yaml"],
     });
     expect((await removeItem(path, { confirm: [path] })).removed).toBe(true);
     expect(existsSync(own)).toBe(false);

@@ -19,31 +19,46 @@ let file = "";
 /** A page document as Mark writes one: comments, one-line lists, keys of his own. */
 const HAND = `# The Antarctica trip.
 title: Silence at the Bottom of the World
+summary: Kayaking with penguins.
 date: 2024-12-23
 until: 2025-01-03
-region: Polar # the album's own key
-top:
-  layout: behind # over the photo
-  covers: [3, 1]
-intro: Ending 2024 in Antarctica.
-sections:
+tags: [photo]
+top: behind # over the photo
+covers: [3, 1]
+facts:
+  region: Polar # the album's own key
+  place: The Antarctic Peninsula
+  camera: Canon EOS R8
+  editor: Adobe Lightroom
+body:
+  - text: Ending 2024 in Antarctica.
+  - note: Hello.
+    id: hello
+    before: 1 # by the first
   # The days on the water.
-  - id: at-sea
-    title: At sea # two days
-    rule: {from: 2024-12-24, to: 2024-12-25}
-  - id: ice
-    rule:
-      what: [Ice]
-blocks:
-  - id: hello
-    type: note
-    at: {before: 1} # by the first
-    text: Hello.
-  - id: map
-    type: place
-    places: {section: at-sea}
+  - section: At sea # two days
+    id: at-sea
+    from: 2024-12-24
+    to: 2024-12-25
+  - place: {section: at-sea}
+    id: map
     look: map-card
-    at: {end: at-sea}
+    end: true
+  - section:
+    id: ice
+    what: [Ice]
+`;
+
+/** The facts an album's page needs, and nothing else. */
+const BARE = `title: A
+summary: B.
+date: 2024-12-23
+tags: [photo]
+facts:
+  region: Polar
+  place: Here
+  camera: Canon EOS R8
+  editor: Adobe Lightroom
 `;
 
 /** The album's record: four pictures, one of them of ice. */
@@ -81,7 +96,11 @@ describe("reading a page", { tags: ["smoke"] }, () => {
       intro: "Ending 2024 in Antarctica.",
     });
     expect(read.layout.sections.map((s) => s.id)).toEqual(["at-sea", "ice"]);
-    expect(read.head).not.toHaveProperty("summary");
+    expect(read.layout.blocks.map((b) => [b.id, b.at])).toEqual([
+      ["hello", { before: 1 }],
+      ["map", { end: "at-sea" }],
+    ]);
+    expect(read.head).toMatchObject({ summary: "Kayaking with penguins." });
   });
 
   test("a talk has no page; a page missing, unreadable or wrong says why", () => {
@@ -91,13 +110,13 @@ describe("reading a page", { tags: ["smoke"] }, () => {
     });
     writeFileSync(file, "title: [unclosed\n");
     expect(readPage(ANT).problems[0]).toContain("page.yaml");
-    writeFileSync(
-      file,
-      "title: A\ndate: 2024\nsummary: Short.\nblocks:\n  - id: x\n    type: note\n",
-    );
-    const wrong = readPage(ANT);
-    expect(wrong.problems.length).toBeGreaterThan(0);
-    expect(wrong.problems.join("\n")).toContain("blocks.0.text");
+    // A problem is named where it is in page.yaml: a row, or a fact.
+    writeFileSync(file, `${BARE}body:\n  - note: 3\n`);
+    expect(readPage(ANT).problems.join("\n")).toContain("body.0.note");
+    writeFileSync(file, BARE.replace("  region: Polar\n", ""));
+    expect(readPage(ANT).problems.join("\n")).toContain("facts.region");
+    writeFileSync(file, `${BARE}sections: []\n`);
+    expect(readPage(ANT).problems.join("\n")).toContain("sections");
     rmSync(file);
     expect(readPage(ANT)).toMatchObject({
       kind: "page",
@@ -106,9 +125,11 @@ describe("reading a page", { tags: ["smoke"] }, () => {
     });
   });
 
-  test("a written page's head has its summary", () => {
-    writeFileSync(file, "title: A\nsummary: Short.\ndate: 2024\nflow: written\n");
-    expect(readPage(ANT).head).toEqual({ title: "A", summary: "Short.", date: "2024" });
+  test("a page's head has its title, summary and date", () => {
+    writeFileSync(file, BARE);
+    expect(readPage(ANT).head).toEqual({ title: "A", summary: "B.", date: "2024-12-23" });
+    const talk = readPage("professional/speaking/what-survives-compression");
+    expect(talk.kind).toBe("none");
   });
 });
 
@@ -140,41 +161,41 @@ describe("writing a page's edits", { tags: ["smoke"] }, () => {
     });
     expect(readFileSync(file, "utf8")).toBe(`# The Antarctica trip.
 title: Silence at the Bottom of the World
+summary: Kayaking with penguins.
 date: 2024-12-23
 until: 2025-01-03
-region: Polar # the album's own key
-top:
-  layout: behind # over the photo
-  covers: [2, 3]
-intro: Ending 2024 at the bottom of the world.
-sections:
-  - id: ice
-    rule:
-      what: [Ice]
+tags: [photo]
+top: behind # over the photo
+covers: [2, 3]
+facts:
+  region: Polar # the album's own key
+  place: The Antarctic Peninsula
+  camera: Canon EOS R8
+  editor: Adobe Lightroom
+body:
+  - text: Ending 2024 at the bottom of the world.
+  - note: Hello.
+    id: hello
+    before: 1 # by the first
+  - note: Windy.
+    id: note-1
+    width: 2
+    after: 2
+  - section:
+    id: ice
+    what: [Ice]
   # The days on the water.
-  - id: at-sea
-    title: On the water # two days
-    rule: {from: 2024-12-24, to: 2024-12-25}
-  - id: land
-    title: Land
-    rule:
-      items: [4]
-blocks:
-  - id: map
-    type: place
-    places: {section: at-sea}
+  - section: On the water # two days
+    id: at-sea
+    from: 2024-12-24
+    to: 2024-12-25
+  - place: {section: at-sea}
+    id: map
     look: map-card
-    at: {end: at-sea}
+    end: true
     width: 2
-  - id: hello
-    type: note
-    at: {before: 1} # by the first
-    text: Hello.
-  - id: note-1
-    type: note
-    at: {after: 2}
-    width: 2
-    text: Windy.
+  - section: Land
+    items: [4]
 `);
   });
 
@@ -196,14 +217,14 @@ blocks:
       RECORD,
     );
     const text = readFileSync(file, "utf8");
-    expect(text).toContain("    rule:\n      what: [Ice]\n      kind: photo\n");
-    expect(text).toContain("    at: {after: 2} # by the first\n");
+    expect(text).toContain("    id: ice\n    what: [Ice]\n    kind: photo\n");
+    expect(text).toContain("  - note: Hello.\n    id: hello\n    after: 2\n");
   });
 
   test("lines the edits don't touch keep their own spacing; an edit that changes nothing writes nothing", () => {
-    const spaced = HAND.replace("layout: behind # over", "layout: behind     # over").replace(
-      "at: {before: 1}",
-      "at: { before: 1 }",
+    const spaced = HAND.replace("top: behind # over", "top: behind     # over").replace(
+      "place: {section: at-sea}",
+      "place: { section: at-sea }",
     );
     writeFileSync(file, spaced);
     writePage(
@@ -212,7 +233,7 @@ blocks:
       RECORD,
     );
     expect(readFileSync(file, "utf8")).toBe(
-      spaced.replace("intro: Ending 2024 in Antarctica.", "intro: New."),
+      spaced.replace("text: Ending 2024 in Antarctica.", "text: New."),
     );
     writeFileSync(file, spaced);
     writePage(
@@ -237,14 +258,20 @@ blocks:
     writePage(ANT, { base: stamp(), edits }, RECORD);
     expect(readFileSync(file, "utf8")).toBe(`# The Antarctica trip.
 title: Silence at the Bottom of the World
+summary: Kayaking with penguins.
 date: 2024-12-23
 until: 2025-01-03
-region: Polar # the album's own key
+tags: [photo]
+facts:
+  region: Polar # the album's own key
+  place: The Antarctic Peninsula
+  camera: Canon EOS R8
+  editor: Adobe Lightroom
 `);
   });
 
   test("a page with no sections or blocks gets its first ones", () => {
-    writeFileSync(file, "title: A\ndate: 2024-12-23\n");
+    writeFileSync(file, BARE);
     writePage(
       ANT,
       {
@@ -260,17 +287,12 @@ region: Polar # the album's own key
       },
       RECORD,
     );
-    expect(readFileSync(file, "utf8")).toBe(`title: A
-date: 2024-12-23
-sections:
-  - id: ice
-    rule:
-      what: [Ice]
-blocks:
-  - id: hi
-    type: text
-    at: {start: ice}
-    text: Hi.
+    expect(readFileSync(file, "utf8")).toBe(`${BARE}body:
+  - section:
+    id: ice
+    what: [Ice]
+  - text: Hi.
+    id: hi
 `);
   });
 
@@ -283,7 +305,7 @@ blocks:
       `${HAND.replace("title: Silence", "title: Quiet").replace("covers: [3, 1]", "covers: [1]")}# mine\n`,
     );
     expect(stamp()).toBe(base);
-    writeFileSync(file, HAND.replace("text: Hello.", "text: Hello there."));
+    writeFileSync(file, HAND.replace("note: Hello.", "note: Hello there."));
     expect(() => writePage(ANT, { base, edits }, RECORD)).toThrow(
       `src/content/${ANT}/page.yaml changed since these page edits were made`,
     );
@@ -324,26 +346,51 @@ blocks:
     expect(() => planPage("professional/speaking/a", { base: "x", edits }, RECORD)).toThrow(
       "professional/speaking/a changed since",
     );
-    // A hosted post is laid out as written, as the site requires.
+    // A kind whose page has no intro writes its words as text rows.
     const POST = "blog/posts/2022-state-of-competitive-ml-the-downfall-of-tensorflow";
-    const postFile = join(
-      site,
-      "src/content/blog/posts/2023-03-2022-state-of-competitive-ml-the-downfall-of-tensorflow/page.yaml",
-    );
-    writeFileSync(postFile, readFileSync(postFile, "utf8").replace("flow: written", "flow: time"));
     const post = readPage(POST);
+    expect(post.problems).toEqual([]);
     expect(() =>
       planPage(
         POST,
         { base: post.stamp, edits: [{ op: "intro", title: "Intro", text: "Hi." }] },
         undefined,
       ),
-    ).toThrow("flow: a post is laid out as written");
+    ).toThrow("intro: a post page has no intro; its words are text rows");
   });
 });
 
 describe("a client gallery's page", { tags: ["smoke"] }, () => {
   const LEE = "studio/clients/lee";
+
+  test("its sections and blocks change in place, comments and all", () => {
+    const folder = join(site, "Lee party");
+    mkdirSync(folder);
+    const yaml = join(folder, "gallery.yaml");
+    writeFileSync(
+      yaml,
+      "sections:\n  # The cake.\n  - id: cake\n    rule: {scene: [Cake]}\nblocks:\n  - id: hi\n    type: note\n    text: Hi.\n    at: {after: p1} # first\n",
+    );
+    const edit = (edits: PageEdit[]) =>
+      writePage(LEE, { base: readPage(LEE, folder).stamp, edits }, undefined, folder);
+    edit([
+      { op: "top", title: "Top", layout: "behind", covers: ["p1"] },
+      { op: "block", title: "Later", id: "hi", set: { at: { after: "p2" } } },
+      {
+        op: "add-section",
+        title: "Dance",
+        section: { id: "dance", rule: { scene: ["Dance"] } },
+      },
+    ]);
+    expect(readFileSync(yaml, "utf8")).toBe(
+      "sections:\n  # The cake.\n  - id: cake\n    rule: {scene: [Cake]}\n  - id: dance\n    rule:\n      scene: [Dance]\nblocks:\n  - id: hi\n    type: note\n    text: Hi.\n    at: {after: p2} # first\ntop:\n  layout: behind\n  covers: [p1]\n",
+    );
+    edit([
+      { op: "remove-section", title: "Cake", id: "cake" },
+      { op: "remove-section", title: "Dance", id: "dance" },
+    ]);
+    expect(readFileSync(yaml, "utf8")).not.toContain("sections");
+  });
 
   test("lives in its folder's gallery.yaml, which an edit makes when it has none", () => {
     const folder = join(site, "Lee party");

@@ -17,7 +17,7 @@ import {
   renameItemFile,
   writeItemFile,
 } from "../../../src/catalog/items.ts";
-import { readTagLists, writeTagLists } from "../../../src/catalog/labels.ts";
+import { labelValues, readTagLists, writeTagLists } from "../../../src/catalog/labels.ts";
 import { andList } from "../../../src/shared/words.ts";
 import {
   albumFacts,
@@ -239,7 +239,12 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     const c = join(site, "src/content");
     expect(itemFileOf({ kind: "album", slug: "x" })).toBe(join(c, "studio/albums/x/page.yaml"));
     expect(itemFileOf({ kind: "recipe", slug: "x" })).toBe(join(c, "lab/recipes/x/page.yaml"));
-    expect(itemFileOf({ kind: "talk", slug: "x" })).toBe(join(c, "talks/x.yaml"));
+    expect(itemFileOf({ kind: "talk", slug: "x" })).toBe(
+      join(c, "professional/speaking/x/page.yaml"),
+    );
+    expect(itemFileOf({ kind: "paper", slug: "x" })).toBe(
+      join(c, "professional/research/x/page.yaml"),
+    );
     expect(itemFileOf({ kind: "gallery", slug: "x" })).toBeUndefined();
     expect(itemFileOf({ kind: "post", slug: "nope" })).toBeUndefined();
     mkdirSync(join(c, "blog/posts/2026-12-my-post"));
@@ -250,18 +255,15 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     // Its record is in its folder, its month in front.
     expect(pageFolder("blog/posts/my-post")).toBe("blog/posts/2026-12-my-post");
     expect(recordPath("blog/posts/my-post")).toBe(join(c, "blog/posts/2026-12-my-post/media.yaml"));
-    expect(pageFolder("blog/posts/linked")).toBe("blog/posts/linked");
-    // A linked post is its own .yaml file; a folder with no page in it is no post.
-    writeFileSync(join(c, "posts/2026-11-linked.yaml"), "title: Out there\n");
+    // A folder with no page in it is no post.
     mkdirSync(join(c, "blog/posts/2026-10-linked"));
-    expect(itemFileOf({ kind: "post", slug: "linked" })).toBe(join(c, "posts/2026-11-linked.yaml"));
-    rmSync(join(c, "posts"), { recursive: true });
+    expect(itemFileOf({ kind: "post", slug: "linked" })).toBeUndefined();
     rmSync(join(c, "blog"), { recursive: true });
     expect(itemFileOf({ kind: "post", slug: "my-post" })).toBeUndefined();
     expect(pageFolder("blog/posts/my-post")).toBe("blog/posts/my-post");
   });
 
-  test("every item the site has a file for, posts hosted or linked, examples left out", () => {
+  test("every item the site has a file for, posts hosted or published elsewhere, examples left out", () => {
     const c = join(site, "src/content");
     mkdirSync(join(c, "blog/posts/2026-12-my-post"));
     writeFileSync(join(c, "blog/posts/2026-12-my-post/page.yaml"), "title: Mine\n");
@@ -270,14 +272,14 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     mkdirSync(join(c, "lab/projects/Not A Slug"));
     writeFileSync(join(c, "lab/projects/Not A Slug/page.yaml"), "title: x\n");
     mkdirSync(join(c, "lab/projects/empty"));
-    writeFileSync(join(c, "talks/notes.txt"), "not a talk\n");
+    writeFileSync(join(c, "professional/speaking/notes.txt"), "not a talk\n");
     // The same short name months apart is one item.
-    writeFileSync(join(c, "posts/2027-01-my-post.yaml"), "title: Again\n");
+    mkdirSync(join(c, "blog/posts/2027-01-my-post"));
+    writeFileSync(join(c, "blog/posts/2027-01-my-post/page.yaml"), "title: Again\n");
     const items = allItems();
     const paths = items.map((i) => i.item.path);
     expect(paths.filter((p) => p === "blog/posts/my-post")).toHaveLength(1);
     expect(paths).toContain("studio/albums/antarctica");
-    expect(paths).toContain("blog/posts/my-post");
     expect(paths).toContain("blog/posts/how-to-get-faster-mobilenetv2-performance-on-cpus");
     expect(items.find((i) => i.item.path === "blog/posts/my-post")?.file).toBe(
       join(c, "blog/posts/2026-12-my-post/page.yaml"),
@@ -286,56 +288,96 @@ describe("items' own files", { tags: ["sanity"] }, () => {
       expect(items.some((i) => i.item.kind === kind)).toBe(true);
     expect(paths.some((p) => p.includes("example") || p.includes("unfinished"))).toBe(false);
     expect(paths.some((p) => p.includes("Not") || p.endsWith("/empty"))).toBe(false);
-    rmSync(join(c, "posts"), { recursive: true });
     rmSync(join(c, "blog"), { recursive: true });
-    rmSync(join(c, "talks"), { recursive: true });
+    rmSync(join(c, "professional/speaking"), { recursive: true });
     expect(allItems().some((i) => ["post", "talk"].includes(i.item.kind))).toBe(false);
   });
 
-  test("edits facts in place, keeping comments, and moves a page folder whole", () => {
+  test("edits facts in place where page.yaml keeps them, keeping comments, and moves a page folder whole", () => {
     const c = join(site, "src/content");
     const post = join(c, "blog/posts/2026-12-my-post/page.yaml");
     mkdirSync(join(c, "blog/posts/2026-12-my-post"), { recursive: true });
     writeFileSync(post, "# a comment\ntitle: Mine\nsummary: Old\n");
-    writeFileSync(join(c, "blog/posts/2026-12-my-post/body.md"), "Words.\n");
     editFacts(post, { title: "Yours", summary: null });
     expect(readFileSync(post, "utf8")).toBe("# a comment\ntitle: Yours\n");
-    // A file that can't be matched line for line with its own form is written the app's way.
-    writeFileSync(post, "place: {town: Ushuaia,\n  country: Argentina}\ntitle: Mine\n");
-    editFacts(post, { title: "Yours" });
+    // A kind's own key goes under facts, and the facts go when the last one does.
+    editFacts(post, { section: "lab", sub: "projects" });
     expect(readFileSync(post, "utf8")).toBe(
-      "place: {town: Ushuaia, country: Argentina}\ntitle: Yours\n",
+      "# a comment\ntitle: Yours\nfacts:\n  section: lab\n  sub: projects\n",
     );
+    expect(readFacts(post)).toMatchObject({ title: "Yours", section: "lab", sub: "projects" });
+    editFacts(post, { section: null, sub: null });
+    expect(readFileSync(post, "utf8")).toBe("# a comment\ntitle: Yours\n");
+    // The intro is the first text row: a new one goes in first, and leaves the rows after it.
+    const album = join(c, "studio/albums/antarctica/page.yaml");
+    const rows = (readFacts(album)["sections"] as unknown[]).length;
+    editFacts(album, { intro: "Cold." });
+    expect(readFacts(album)).toMatchObject({ intro: "Cold." });
+    editFacts(album, { intro: "Colder." });
+    expect(readFacts(album)["intro"]).toBe("Colder.");
+    editFacts(album, { intro: null });
+    expect(readFacts(album)["intro"]).toBeUndefined();
+    editFacts(album, { intro: null });
+    editFacts(album, { intro: "Back." });
+    expect(readFacts(album)["intro"]).toBe("Back.");
+    expect((readFacts(album)["sections"] as unknown[]).length).toBe(rows);
+    expect(() => editFacts(post, { intro: "First." })).toThrow("has no intro");
+    const project = join(c, "lab/projects/desk/page.yaml");
+    writeItemFile(project, { title: "Desk", summary: "A desk." });
+    editFacts(project, { intro: "First." });
+    expect(readFileSync(project, "utf8")).toBe(
+      "title: Desk\nsummary: A desk.\nbody:\n  - text: First.\n",
+    );
+    editFacts(project, { intro: null });
+    expect(readFileSync(project, "utf8")).toBe("title: Desk\nsummary: A desk.\n");
+    // A key new to the page goes where page.yaml keeps it, not at the end.
+    editFacts(project, { draft: true, "top.covers": [2] });
+    expect(readFileSync(project, "utf8")).toBe(
+      "title: Desk\nsummary: A desk.\ndraft: true\ncovers:\n  - 2\n",
+    );
+    // A page whose rows start with a section gets its intro in front of them.
+    writeFileSync(project, "title: Desk\nbody:\n  - section: Build\n");
+    editFacts(project, { intro: "First." });
+    expect(readFileSync(project, "utf8")).toBe(
+      "title: Desk\nbody:\n  - text: First.\n  - section: Build\n",
+    );
+    rmSync(join(c, "lab/projects/desk"), { recursive: true });
+    // A file that can't be matched line for line with its own form is written the app's way.
+    writeFileSync(post, "facts: {section: lab,\n  sub: projects}\ntitle: Mine\n");
+    editFacts(post, { title: "Yours" });
+    expect(readFileSync(post, "utf8")).toBe("facts: {section: lab, sub: projects}\ntitle: Yours\n");
     writeFileSync(post, "# a comment\ntitle: Yours\n");
+    writeFileSync(join(c, "blog/posts/2026-12-my-post/chart.png"), "png");
     const moved = renameItemFile(
       { kind: "post", slug: "my-post", path: "blog/posts/my-post" },
       "our-post",
     );
     expect(moved).toBe(join(c, "blog/posts/2026-12-our-post/page.yaml"));
-    expect(readFileSync(join(c, "blog/posts/2026-12-our-post/body.md"), "utf8")).toBe("Words.\n");
+    expect(readFileSync(join(c, "blog/posts/2026-12-our-post/chart.png"), "utf8")).toBe("png");
     expect(existsSync(join(c, "blog/posts/2026-12-my-post"))).toBe(false);
-    writeFileSync(join(c, "posts/2026-11-linked.yaml"), "title: Out there\n");
-    expect(
-      renameItemFile({ kind: "post", slug: "linked", path: "blog/posts/linked" }, "elsewhere"),
-    ).toBe(join(c, "posts/2026-11-elsewhere.yaml"));
-    expect(readFacts(join(c, "posts/2026-11-elsewhere.yaml"))).toEqual({ title: "Out there" });
     writeFileSync(join(c, "studio/list.yaml"), "- a\n");
-    expect(readFacts(join(c, "studio/list.yaml"))).toEqual({});
+    expect(readFacts(join(c, "studio/list.yaml"))).toMatchObject({ sections: [], blocks: [] });
     expect(() => editFacts(join(c, "studio/list.yaml"), { a: 1 })).toThrow(
       "its facts are not a map",
     );
     rmSync(join(c, "studio/list.yaml"));
-    writeItemFile(join(c, "talks/new-talk.yaml"), { id: "new-talk" });
-    expect(readFileSync(join(c, "talks/new-talk.yaml"), "utf8")).toBe("id: new-talk\n");
+    const talkFile = join(c, "professional/speaking/new-talk/page.yaml");
+    writeItemFile(talkFile, { title: "New", date: "2024", venue: "A hall" });
+    expect(readFileSync(talkFile, "utf8")).toBe(
+      'title: New\ndate: "2024"\nfacts:\n  venue: A hall\n',
+    );
     const talk = renameItemFile(
       { kind: "talk", slug: "new-talk", path: "professional/speaking/new-talk" },
       "old-talk",
     );
-    expect(readFileSync(talk, "utf8")).toBe("id: old-talk\n");
-    writeItemFile(join(c, "talks/b.yaml"), { id: "b" });
+    expect(talk).toBe(join(c, "professional/speaking/old-talk/page.yaml"));
+    writeItemFile(join(c, "professional/speaking/b/page.yaml"), { title: "B" });
     expect(() =>
       renameItemFile({ kind: "talk", slug: "b", path: "professional/speaking/b" }, "old-talk"),
     ).toThrow("is there already");
+    expect(() => writeItemFile(join(c, "nowhere/x/y/page.yaml"), { title: "X" })).toThrow(
+      "in no kind's folder",
+    );
     writeItemFile(join(c, "lab/recipes/r/page.yaml"), { title: "R", date: "2024-12-23" });
     writeFileSync(join(c, "lab/recipes/r/recipe.cook"), "---\nservings: 1\n---\n");
     renameItemFile({ kind: "recipe", slug: "r", path: "lab/recipes/r" }, "s");
@@ -353,6 +395,7 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     dropCovers({ kind: "album", slug: "antarctica", path: "studio/albums/antarctica" }, [1, 2]);
     expect(readFacts(page)["top"]).toEqual({ layout: "side" });
     dropCovers({ kind: "talk", slug: "b", path: "professional/speaking/b" }, [1]);
+    dropCovers({ kind: "gallery", slug: "lee", path: "studio/clients/lee" }, [1]);
     const top = lastOrder();
     expect(top).toBeGreaterThanOrEqual(14);
     writeItemFile(join(c, "lab/projects/odd/page.yaml"), { title: "no order" });
@@ -394,12 +437,16 @@ describe("records and tag lists", { tags: ["sanity"] }, () => {
     expect(siteDir()).toMatch(/apps\/web$/);
   });
 
-  test("tag lists in a labels file with none", () => {
-    writeFileSync(join(site, "src/content/labels.yaml"), "# labels\nother: 1\n");
+  test("tag lists in a settings file with none", () => {
+    writeFileSync(join(site, "src/content/site.yaml"), "# settings\nlabels:\n  orgs: [a]\n");
     expect(readTagLists()).toEqual({ what: [], who: [], scene: [] });
     writeTagLists({ what: ["seal"], who: [], scene: [] });
-    expect(readFileSync(join(site, "src/content/labels.yaml"), "utf8")).toBe(
-      "# labels\nother: 1\nmedia:\n  who: []\n  what:\n    - seal\n  scene: []\n",
+    expect(readFileSync(join(site, "src/content/site.yaml"), "utf8")).toBe(
+      "# settings\nlabels:\n  orgs: [a]\n  media:\n    who: []\n    what:\n      - seal\n    scene: []\n",
     );
+    expect(labelValues("orgs")).toEqual(["a"]);
+    expect(labelValues("recipes.course")).toEqual([]);
+    rmSync(join(site, "src/content/site.yaml"));
+    expect(labelValues("orgs")).toEqual([]);
   });
 });

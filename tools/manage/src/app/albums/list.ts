@@ -9,17 +9,16 @@
  * @module
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
-import { parse } from "yaml";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { type MediaRecord, shownFiles } from "@markurtz/media-contract/records";
 import { firstDay, yearOf as dateYear } from "@markurtz/page-format/dates";
 import { type ItemFile, itemFileOf, readFacts } from "../../catalog/items.ts";
+import { labelValues } from "../../catalog/labels.ts";
 import { itemOf } from "../../catalog/records.ts";
 import { InputError } from "../../shared/job.ts";
 import { defaultRule, ruleText } from "../../sync/select.ts";
-import { contentDir } from "../../shared/site.ts";
 import { gather, kindOf } from "../../meta/files.ts";
 import { type Attached, isIn, type Local } from "./local.ts";
 import {
@@ -140,29 +139,24 @@ const galleryRow = async (
   };
 };
 
-/** The badges of a project still being made, which the site lists first, as In the works. */
+/** The statuses of a project's part still being made, which the site lists first, as In the works. */
 const IN_THE_WORKS = new Set(["In progress", "Coming soon"]);
 
-/** The recipe courses and groups in the site's order (src/content/labels.yaml). */
+/** The recipe courses and groups in the site's order (its labels, in src/content/site.yaml). */
 interface RecipeLabels {
   readonly course: readonly string[];
   readonly group: readonly string[];
 }
-
-/** A list of words from a labels file's value; none when it isn't one. */
-const wordsIn = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 
 /** A value's place in a list of labels; past the end when it isn't there. */
 const rankIn = (list: readonly string[], value: unknown): number =>
   list.includes(String(value)) ? list.indexOf(String(value)) : list.length;
 
 /** The recipe courses and groups in the site's order. */
-const recipeLabelsOf = (): RecipeLabels => {
-  const file = join(contentDir(), "labels.yaml");
-  const labels: unknown = existsSync(file) ? parse(readFileSync(file, "utf8")) : undefined;
-  const own = (labels as { recipes?: Record<string, unknown> } | undefined)?.recipes;
-  return { course: wordsIn(own?.["course"]), group: wordsIn(own?.["group"]) };
-};
+const recipeLabelsOf = (): RecipeLabels => ({
+  course: labelValues("recipes.course"),
+  group: labelValues("recipes.group"),
+});
 
 /** A number from a fact, or the fallback when it has none. */
 const numberOf = (value: unknown, fallback: number): number =>
@@ -177,11 +171,9 @@ const numberOf = (value: unknown, fallback: number): number =>
  */
 const siteKey = (row: AlbumRow, file: string | undefined, labels: RecipeLabels): number[] => {
   const facts = factsIn(file);
-  // A page document's date (a year, month or day) gives its year; a talk's or paper's file has one.
+  // A page's date (a year, month or day) gives its year.
   const date = typeof facts?.["date"] === "string" || typeof facts?.["date"] === "number";
-  const year = date
-    ? dateYear(String(facts?.["date"]))
-    : numberOf(facts?.["year"], Number(row.year ?? 0));
+  const year = date ? dateYear(String(facts?.["date"])) : Number(row.year ?? 0);
   if (!facts) return [Number.MAX_SAFE_INTEGER, -year];
   switch (row.kind) {
     case "album":
@@ -194,7 +186,12 @@ const siteKey = (row: AlbumRow, file: string | undefined, labels: RecipeLabels):
     case "post":
       return [-(Date.parse(String(facts["date"])) || 0)];
     default: {
-      const works = row.kind === "project" && IN_THE_WORKS.has(String(facts["badge"]));
+      // A project is in the works while any of its parts is.
+      const works =
+        row.kind === "project" &&
+        ["build", "design", "code"].some((part) =>
+          IN_THE_WORKS.has(String((facts[part] as { status?: unknown } | undefined)?.status)),
+        );
       return [works ? -Infinity : -year, numberOf(facts["order"], Number.MAX_SAFE_INTEGER)];
     }
   }

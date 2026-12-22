@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Items' own files in the site's content: an album's, project's, recipe's or hosted post's page
- * document (`<page folder>/page.yaml`), a talk's, paper's or linked post's YAML. catalog reads
- * their titles and edits them in place, keeping every comment and the rest of the file as it was.
+ * Items' own files in the site's content: each item's page document, `<page folder>/page.yaml`,
+ * in its short form. catalog reads an item's facts as the site's model holds them, and edits them
+ * in place, keeping every comment and the rest of the file as it was.
  *
  * @module
  */
@@ -17,12 +17,13 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import {
   Document,
   isCollection,
   isMap,
   isNode,
+  isScalar,
   isSeq,
   parseDocument,
   type YAMLMap,
@@ -35,57 +36,40 @@ import {
   PAGE_NAME,
   SLUG,
 } from "@markurtz/media-contract/records";
+import { factKeys, type Kind, kindAt } from "@markurtz/page-format/kinds";
+import { type ModelPage, readPage, SHARED_KEYS, writePage } from "@markurtz/page-format/short";
+import { labelChecks } from "./labels.ts";
 import { emptyRecord, itemOf, quoteAmbiguous, type Item } from "./records.ts";
 import { contentDir } from "../shared/site.ts";
 
-/**
- * Where each kind's files live in the content folder: a folder per item holding its page document,
- * or one YAML file per item.
- */
-const PLACES: Partial<Record<ItemKind, { readonly dir: string; readonly folder: boolean }>> = {
-  album: { dir: "studio/albums", folder: true },
-  project: { dir: "lab/projects", folder: true },
-  recipe: { dir: "lab/recipes", folder: true },
-  talk: { dir: "talks", folder: false },
-  paper: { dir: "research", folder: false },
+/** Where each kind's page folders live in the content folder, one folder per item. */
+const PLACES: Partial<Record<ItemKind, string>> = {
+  album: "studio/albums",
+  project: "lab/projects",
+  recipe: "lab/recipes",
+  talk: "professional/speaking",
+  paper: "professional/research",
 };
 
-/** Where hosted posts' folders (`<yyyy-mm>-<slug>/page.yaml`) and linked posts' files are. */
-const HOSTED_DIR = "blog/posts";
-const LINKED_DIR = "posts";
+/** Where posts' folders are, hosted or published elsewhere: `<yyyy-mm>-<slug>/page.yaml`. */
+const POSTS_DIR = "blog/posts";
 
 /**
- * The field an item's file keeps its one-line summary in: a page document's `summary`, a linked
- * post's `excerpt`; none for a kind that has none.
+ * The key an item's page keeps its one-line summary in, for kinds whose pages show one: albums,
+ * projects and posts.
  */
-export const summaryField = (kind: ItemKind, file: string | undefined): string | undefined =>
-  kind === "album" || kind === "project" || (kind === "post" && file?.endsWith(PAGE_NAME))
-    ? "summary"
-    : kind === "post"
-      ? "excerpt"
-      : undefined;
+export const summaryField = (kind: ItemKind, _file?: string): string | undefined =>
+  kind === "album" || kind === "project" || kind === "post" ? "summary" : undefined;
 
-/** The field that repeats an item's short name inside its file, for kinds that have one. */
-const NAME_FIELD: Partial<Record<ItemKind, string>> = { talk: "id", paper: "id" };
+/** A post's short name from its folder's name (`<yyyy-mm>-<slug>`). */
+const postSlug = (name: string): string => name.replace(/^\d{4}-\d{2}-/, "");
 
-/** A post's short name from its file or folder's name (`<yyyy-mm>-<slug>`). */
-const postSlug = (name: string): string => name.replace(/\.yaml$/, "").replace(/^\d{4}-\d{2}-/, "");
-
-/**
- * The posts' own files, hosted ones (`blog/posts/<yyyy-mm>-<slug>/page.yaml`) first, then linked
- * ones (`posts/<yyyy-mm>-<slug>.yaml`), each in name order; a name starting `_` is an example.
- */
+/** The posts' page documents, `blog/posts/<yyyy-mm>-<slug>/page.yaml`, in name order; a name starting `_` is an example. */
 const postFiles = (): { slug: string; file: string }[] => {
-  const hosted = join(contentDir(), HOSTED_DIR);
-  const linked = join(contentDir(), LINKED_DIR);
-  return [
-    ...(existsSync(hosted) ? readdirSync(hosted).toSorted() : [])
-      .filter((f) => !f.startsWith("_") && existsSync(join(hosted, f, PAGE_NAME)))
-      .map((f) => ({ slug: postSlug(f), file: join(hosted, f, PAGE_NAME) })),
-    ...(existsSync(linked) ? readdirSync(linked).toSorted() : [])
-      .filter((f) => !f.startsWith("_") && f.endsWith(".yaml"))
-      .map((f) => ({ slug: postSlug(f), file: join(linked, f) })),
-  ];
+  const dir = join(contentDir(), POSTS_DIR);
+  return (existsSync(dir) ? readdirSync(dir).toSorted() : [])
+    .filter((f) => !f.startsWith("_") && existsSync(join(dir, f, PAGE_NAME)))
+    .map((f) => ({ slug: postSlug(f), file: join(dir, f, PAGE_NAME) }));
 };
 
 /**
@@ -96,10 +80,8 @@ const postFiles = (): { slug: string; file: string }[] => {
  */
 export const itemFileOf = (item: Pick<Item, "kind" | "slug">): string | undefined => {
   if (item.kind === "post") return postFiles().find((f) => f.slug === item.slug)?.file;
-  const place = PLACES[item.kind];
-  if (!place) return undefined;
-  const dir = join(contentDir(), place.dir);
-  return place.folder ? join(dir, item.slug, PAGE_NAME) : join(dir, `${item.slug}.yaml`);
+  const dir = PLACES[item.kind];
+  return dir === undefined ? undefined : join(contentDir(), dir, item.slug, PAGE_NAME);
 };
 
 /** An item named by a file in the content folder, and that file. */
@@ -108,21 +90,13 @@ export interface ItemFile {
   readonly file: string;
 }
 
-/** A kind's items, one per page folder or file; a name starting `_` is an example. */
-const itemsIn = (kind: ItemKind, dir: string, folder: boolean): ItemFile[] => {
+/** A kind's items, one per page folder; a name starting `_` is an example. */
+const itemsIn = (kind: ItemKind, dir: string): ItemFile[] => {
   const at = join(contentDir(), dir);
   if (!existsSync(at)) return [];
   return readdirSync(at)
-    .filter((f) => !f.startsWith("_"))
-    .flatMap((f) =>
-      folder
-        ? existsSync(join(at, f, PAGE_NAME))
-          ? [{ slug: f, file: join(at, f, PAGE_NAME) }]
-          : []
-        : f.endsWith(".yaml")
-          ? [{ slug: f.slice(0, -".yaml".length), file: join(at, f) }]
-          : [],
-    )
+    .filter((f) => !f.startsWith("_") && existsSync(join(at, f, PAGE_NAME)))
+    .map((f) => ({ slug: f, file: join(at, f, PAGE_NAME) }))
     .filter(({ slug }) => SLUG.test(slug))
     .map(({ slug, file }) => ({ item: { kind, slug, path: itemPath(kind, slug) }, file }));
 };
@@ -133,9 +107,7 @@ const itemsIn = (kind: ItemKind, dir: string, folder: boolean): ItemFile[] => {
  */
 export const allItems = (): ItemFile[] => {
   const all = [
-    ...Object.entries(PLACES).flatMap(([kind, place]) =>
-      itemsIn(kind as ItemKind, place.dir, place.folder),
-    ),
+    ...Object.entries(PLACES).flatMap(([kind, dir]) => itemsIn(kind as ItemKind, dir)),
     ...postFiles()
       .filter(({ slug }) => SLUG.test(slug))
       .map(({ slug, file }) => ({
@@ -165,8 +137,11 @@ export const openFacts = (file: string): Document => {
   return doc;
 };
 
-/** How facts are written: no line folded, one-line lists and maps with no inner spaces. */
-const PRINT = { lineWidth: 0, flowCollectionPadding: false } as const;
+/**
+ * How facts are written: no line folded, one-line lists and maps with no inner spaces, and an
+ * empty value left empty (`- section:`).
+ */
+const PRINT = { lineWidth: 0, flowCollectionPadding: false, nullStr: "" } as const;
 
 /**
  * A file's new text, with every line the change didn't touch kept as it was written: its own
@@ -218,11 +193,23 @@ export const saveFacts = (file: string, doc: Document, was?: string): void => {
   if (kept !== was) writeFileSync(file, kept);
 };
 
-/** An item's facts, as plain values. */
-export const readFacts = (file: string): Record<string, unknown> => {
-  const value: unknown = openFacts(file).toJS();
-  return isRecord(value) ? value : {};
+/** The kind of page a page document is, by its folder and its facts. */
+export const pageKindOf = (file: string, facts: unknown): Kind | undefined =>
+  kindAt(relative(contentDir(), dirname(file)).split(sep).join("/"), isRecord(facts) ? facts : {});
+
+/** A page document's short form, its kind, and the model's view of it. */
+const modelOf = (raw: unknown, file: string) => {
+  const short = isRecord(raw) ? raw : {};
+  const kind = pageKindOf(file, short["facts"]);
+  return { kind, ...readPage(short, kind?.shape ?? { flow: "written", intro: false }) };
 };
+
+/**
+ * An item's facts, as the site's model holds them: the page's shared keys, its kind's own keys
+ * beside them, `top` with its layout and covers, and its intro.
+ */
+export const readFacts = (file: string): Record<string, unknown> =>
+  modelOf(openFacts(file).toJS(), file).page;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -279,17 +266,63 @@ export const setFact = (
   at.setIn(path, node);
 };
 
+/** The order page.yaml's keys are written in; a key not named here goes after them. */
+const KEY_ORDER: readonly string[] = [...SHARED_KEYS, "top", "covers", "facts", "body"];
+
+/** Moves a key added at the end of a page document to its place among the others. */
+const inOrder = (doc: Document): void => {
+  const map = doc.contents as YAMLMap;
+  const rank = ({ key }: { key: unknown }): number => {
+    const at = KEY_ORDER.indexOf(String(isScalar(key) ? key.value : key));
+    return at < 0 ? KEY_ORDER.length : at;
+  };
+  const last = map.items.at(-1) as (typeof map.items)[number];
+  const to = map.items.findIndex((p) => rank(p) > rank(last));
+  if (to < 0 || to === map.items.length - 1) return;
+  map.items.pop();
+  map.items.splice(to, 0, last);
+};
+
+/** Sets a page's intro, its first text row: a new one goes in first, null takes it out. */
+const setIntro = (doc: Document, had: boolean, value: unknown): void => {
+  const body = doc.get("body", true);
+  if (had && isSeq(body)) {
+    const row = body.get(0, true);
+    if (value === null) body.delete(0);
+    else if (isMap(row)) setFact(doc, row, ["text"], value);
+    if (!body.items.length) doc.delete("body");
+    return;
+  }
+  if (value === null) return;
+  const row = doc.createNode({ text: value });
+  if (isSeq(body)) body.items.unshift(row);
+  else doc.set("body", doc.createNode([row]));
+};
+
 /**
- * Changes some of an item's facts in place, keeping its comments and its other facts.
+ * Changes some of an item's facts in place, keeping its comments and its other facts. Each fact
+ * is named as the model names it, and is written where page.yaml keeps it: a kind's own key
+ * under `facts`, `top.covers` as `covers`, the intro as the first text row.
  *
- * @param file The item's file.
+ * @param file The item's page document.
  * @param changes Each fact's new value, by its dotted path (`top.covers`); null takes it out.
  */
 export const editFacts = (file: string, changes: Readonly<Record<string, unknown>>): void => {
   const was = readFileSync(file, "utf8");
   const doc = openFacts(file);
   if (!isMap(doc.contents)) throw new Error(`${file}: its facts are not a map`);
-  for (const [key, value] of Object.entries(changes)) setFact(doc, doc, key.split("."), value);
+  const { kind, page, where } = modelOf(doc.toJS(), file);
+  for (const [key, value] of Object.entries(changes)) {
+    const path = key.split(".");
+    if (path[0] === "intro" && !kind?.shape.intro)
+      throw new Error(`${file}: this kind of page has no intro: its words are text rows`);
+    if (path[0] === "intro") setIntro(doc, typeof page["intro"] === "string", value);
+    else {
+      const had = doc.has(where(path)[0]);
+      setFact(doc, doc, where(path).map(String), value);
+      if (!had && value !== null) inOrder(doc);
+    }
+  }
   saveFacts(file, doc, was);
 };
 
@@ -302,7 +335,7 @@ export const editFacts = (file: string, changes: Readonly<Record<string, unknown
  */
 export const dropCovers = (item: Item, gone: readonly number[]): void => {
   const file = itemFileOf(item);
-  if (!file?.endsWith(PAGE_NAME) || !existsSync(file)) return;
+  if (!file || !existsSync(file)) return;
   const was = (readFacts(file)["top"] as { covers?: unknown[] } | undefined)?.covers ?? [];
   const covers = was.filter((c) => !gone.includes(c as number));
   if (covers.length !== was.length)
@@ -310,45 +343,45 @@ export const dropCovers = (item: Item, gone: readonly number[]): void => {
 };
 
 /**
- * Moves an item's file, or its page folder with everything in it, to its new short name, and
- * changes the name inside it where it repeats it.
+ * Moves an item's page folder, with everything in it, to its new short name.
  *
- * @returns The new file.
+ * @returns The new page document.
  */
 export const renameItemFile = (item: Item, slug: string): string => {
-  const from = itemFileOf(item) as string;
-  const folder = from.endsWith(PAGE_NAME);
-  const at = folder ? dirname(from) : from;
-  // A post keeps its date in front of the new name.
-  const name = basename(at, folder ? "" : ".yaml");
+  const at = dirname(itemFileOf(item) as string);
+  // A post keeps its month in front of the new name.
+  const name = basename(at);
   const moveTo = join(
     dirname(at),
-    `${item.kind === "post" ? name.slice(0, -item.slug.length) : ""}${slug}${folder ? "" : ".yaml"}`,
+    `${item.kind === "post" ? name.slice(0, -item.slug.length) : ""}${slug}`,
   );
   if (existsSync(moveTo)) throw new Error(`${moveTo} is there already`);
   renameSync(at, moveTo);
-  const to = folder ? join(moveTo, PAGE_NAME) : moveTo;
-  const field = NAME_FIELD[item.kind];
-  if (field) editFacts(to, { [field]: slug });
-  return to;
+  return join(moveTo, PAGE_NAME);
 };
 
 /** The highest `order` among Lab's projects, so a new one goes last. */
 export const lastOrder = (): number =>
   Math.max(
     0,
-    ...itemsIn("project", (PLACES.project as { dir: string }).dir, true).map(
+    ...itemsIn("project", PLACES.project as string).map(
       ({ file }) => Number(readFacts(file)["order"]) || 0,
     ),
   );
 
 /**
- * Writes a new item's page document.
+ * Writes a new item's page document, in its short form.
  *
  * @param file Where.
- * @param facts Its keys, in order.
+ * @param facts Its keys as the model holds them, in order.
  */
 export const writeItemFile = (file: string, facts: Readonly<Record<string, unknown>>): void => {
+  const kind = pageKindOf(file, {});
+  if (!kind) throw new Error(`${file} is in no kind's folder`);
+  const page: ModelPage = { flow: kind.shape.flow, sections: [], blocks: [], ...facts };
   mkdirSync(dirname(file), { recursive: true });
-  saveFacts(file, quoteAmbiguous(new Document(facts)));
+  saveFacts(
+    file,
+    quoteAmbiguous(new Document(writePage(page, kind.shape, factKeys(kind, labelChecks())))),
+  );
 };

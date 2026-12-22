@@ -7,9 +7,8 @@
  * @module
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
-import { parse } from "yaml";
+import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import {
   ITEM_KINDS,
   itemPath,
@@ -23,10 +22,10 @@ import type { Read } from "../meta/facts.ts";
 import { byOf, InputError, type Job } from "../shared/job.ts";
 import { andList } from "../shared/words.ts";
 import { existing, withExifTool } from "../shared/run.ts";
-import { contentDir } from "../shared/site.ts";
 import { cameraOf } from "../sync/record.ts";
 import { recordName } from "./gear.ts";
 import { itemFileOf, lastOrder, writeItemFile } from "./items.ts";
+import { labelValues } from "./labels.ts";
 import { emptyRecord, readRecord, recordPath, withRun, writeRecord } from "./records.ts";
 
 /** What a folder's files say about the item they make. */
@@ -191,19 +190,11 @@ export const projectFacts = (
   intro: "[confirm what I built and how]",
 });
 
-/** What the site's labels file allows a project. */
-const projectLabels = (): { tag?: string[]; type?: string[] } =>
-  (
-    parse(readFileSync(join(contentDir(), "labels.yaml"), "utf8")) as {
-      projects?: { tag?: string[]; type?: string[] };
-    }
-  ).projects ?? {};
+/** The tags the site allows a project, from its labels. */
+const projectTags = (): string[] => labelValues("projects.tag");
 
-/** The tags the site allows a project, from its labels file. */
-const projectTags = (): string[] => projectLabels().tag ?? [];
-
-/** The kinds of making a project can be (its type), from the site's labels file. */
-export const projectTypes = (): string[] => projectLabels().type ?? [];
+/** The kinds of making a project can be (its type), from the site's labels. */
+export const projectTypes = (): string[] => labelValues("projects.type");
 
 /** The short name an item gets: the one given (or a page path's), or its title's. */
 const slugFor = (kind: ItemKind, word: string | undefined, title: string): string => {

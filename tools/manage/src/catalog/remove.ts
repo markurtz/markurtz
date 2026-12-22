@@ -31,8 +31,8 @@ export interface Removed {
   /** The site's files deleted (a public item's), from the site's folder. */
   readonly files: readonly string[];
   /**
-   * The files written by hand in a page folder that goes (its page.yaml, recipe.cook, body.md,
-   * guide.cook and anything else but its record), by their names in it; none for other items.
+   * The files written by hand in a page folder that goes (its page.yaml, recipe.cook, guide.cook
+   * and anything else but its record), by their names in it; none for other items.
    */
   readonly own: readonly string[];
   /** How many of its files the host keeps until a clean-up (a public item), or deletes (a gallery). */

@@ -90,7 +90,7 @@ describe("the albums", { tags: ["smoke"] }, () => {
     putRecord(site, "professional/research/a-paper", { kind: "paper" });
     // The page's first cover its record has: 9 isn't one, so 2.
     editFacts(join(site, "src/content/studio/albums/antarctica/page.yaml"), {
-      top: { covers: [9, 2] },
+      "top.covers": [9, 2],
     });
     const pics = scratch();
     const local = checkLocal({
@@ -217,17 +217,21 @@ describe("the albums", { tags: ["smoke"] }, () => {
       item("album", "second", "date: 2025-03-01\nuntil: 2025-03-09\n"),
       item("album", "first", "date: 2025-07-04\n"),
       item("album", "lost"),
-      // Projects still being made come first, then newest year, then each file's order.
+      // Projects with a part still being made come first, then newest year, then each file's order.
       item("project", "done", "date: 2025\norder: 1\n"),
-      item("project", "making", "date: 2019\norder: 9\nbadge: In progress\n"),
+      item(
+        "project",
+        "making",
+        "date: 2019\norder: 9\nfacts:\n  code: {}\n  build:\n    status: In progress\n",
+      ),
       // Recipes by course, newest first in each; an unknown course after the known ones.
       // Within a course: no group first, then by group, then newest first.
-      item("recipe", "cake", "date: 2025\ncourse: dessert\n"),
-      item("recipe", "stew", "date: 2026\ncourse: main\ngroup: beef\n"),
-      item("recipe", "roast", "date: 2024-02\ncourse: main\ngroup: chicken\n"),
-      item("recipe", "plain", "date: 2019\ncourse: main\n"),
-      item("recipe", "mystery", "date: 2026\ncourse: main\ngroup: snack\n"),
-      item("recipe", "odd", "date: 2026\ncourse: snack\n"),
+      item("recipe", "cake", "date: 2025\nfacts:\n  course: dessert\n"),
+      item("recipe", "stew", "date: 2026\nfacts:\n  course: main\n  group: beef\n"),
+      item("recipe", "roast", "date: 2024-02\nfacts:\n  course: main\n  group: chicken\n"),
+      item("recipe", "plain", "date: 2019\nfacts:\n  course: main\n"),
+      item("recipe", "mystery", "date: 2026\nfacts:\n  course: main\n  group: snack\n"),
+      item("recipe", "odd", "date: 2026\nfacts:\n  course: snack\n"),
       // Posts newest first.
       item("post", "older", "date: 2020-01-02\n"),
       item("post", "newer", "date: 2024-05-06\n"),
@@ -235,8 +239,8 @@ describe("the albums", { tags: ["smoke"] }, () => {
       item("post", "same-a", "date: 2022-01-01\n"),
       item("post", "same-b", "date: 2022-01-01\n"),
       // Papers before talks, each newest first.
-      item("talk", "talk", "year: 2026\norder: 1\n"),
-      item("paper", "paper", "year: 2020\norder: 1\n"),
+      item("talk", "talk", "date: 2026\norder: 1\n"),
+      item("paper", "paper", "date: 2020\norder: 1\n"),
     ];
     const galleries = {
       a: { ...gallery("a", 1), date: "2024-01-01" },

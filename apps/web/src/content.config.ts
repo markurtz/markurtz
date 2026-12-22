@@ -59,7 +59,9 @@ const folders = (name: string, load: (context: LoaderContext) => Promise<void>):
   load: async (context) => {
     await load(context);
     context.watcher?.on("all", (_event, path) => {
-      if (resolve(path).startsWith(resolve(CONTENT_DIR))) void load(context);
+      if (!resolve(path).startsWith(resolve(CONTENT_DIR))) return;
+      // A file mid-edit can fail to read: say so and keep the dev server running.
+      load(context).catch((error: unknown) => context.logger.error(String(error)));
     });
   },
 });

@@ -170,8 +170,8 @@ describe("catalog new", { tags: ["sanity"] }, () => {
       summary: "[confirm moment]",
       date: "2025-08-31",
       until: "2025-09-07",
-      region: "Americas",
-      intro: "[confirm story]",
+      facts: { region: "Americas" },
+      body: [{ text: "[confirm story]" }],
     });
     // Quoted, so the site reads a day as text.
     expect(page).toContain('date: "2025-08-31"');
@@ -201,11 +201,11 @@ describe("catalog new", { tags: ["sanity"] }, () => {
     });
     expect(made).toMatchObject({ path: "lab/projects/desk", draft: true, made: true });
     const desk = content(site, "lab/projects/desk/page.yaml");
-    expect(desk).toMatch(/^order: \d+\ntitle: Desk\nsummary: "\[confirm desc\]"\ndate: \d{4}\n/);
-    expect(desk).toContain('intro: "[confirm what I built and how]"');
-    expect(Number(/^order: (\d+)/.exec(desk)?.[1])).toBeGreaterThan(14);
-    // The site sorts projects by type: a new one has one the labels file allows.
-    expect(desk).toMatch(/^type: woodworking$/m);
+    expect(desk).toMatch(/^title: Desk\nsummary: "\[confirm desc\]"\ndate: \d{4}\n/);
+    expect(desk).toContain('body:\n  - text: "[confirm what I built and how]"');
+    expect(Number(/^order: (\d+)/m.exec(desk)?.[1])).toBeGreaterThan(14);
+    // The site sorts projects by type: a new one has one the site's labels allow.
+    expect(desk).toMatch(/^facts:\n(?: .*\n)*  type: woodworking$/m);
     expect(record("lab/projects/desk")).toMatchObject({
       draft: true,
       runs: [{ command: "media app: new", notes: ["made as a draft"] }],
@@ -278,24 +278,23 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     const album = content(site, "studio/albums/antarctica/page.yaml");
     expect(album).toContain("title: Ice");
     expect(album).toContain("summary: Penguins.");
-    expect(parse(album)).toMatchObject({ top: { covers: [2] } });
+    expect(parse(album)).toMatchObject({ covers: [2] });
     // A new cover takes the first one's place; a slideshow's others stay, and so do comments
     // and a list written on one line.
     setItem(ANT, { cover: 1 });
     expect(parse(content(site, "studio/albums/antarctica/page.yaml"))).toMatchObject({
-      top: { covers: [1] },
+      covers: [1],
     });
     const pageAt = join(site, "src/content/studio/albums/antarctica/page.yaml");
     writeFileSync(
       pageAt,
-      content(site, "studio/albums/antarctica/page.yaml").replace(
-        /^top:\n(?: .*\n)+/m,
-        "top:\n  layout: side # keep me\n  covers: [2, 3] # the slideshow\n",
-      ),
+      content(site, "studio/albums/antarctica/page.yaml")
+        .replace(/^(?:top|covers):.*\n(?: .*\n)*/gm, "")
+        .replace(/^facts:/m, "top: side # keep me\ncovers: [2, 3] # the slideshow\nfacts:"),
     );
     setItem(ANT, { cover: 3 });
     const shown = content(site, "studio/albums/antarctica/page.yaml");
-    expect(shown).toContain("  layout: side # keep me\n  covers: [3] # the slideshow\n");
+    expect(shown).toContain("top: side # keep me\ncovers: [3] # the slideshow\n");
     writeFileSync(pageAt, shown.replace("covers: [3]", "covers: [2, 3]"));
     setItem(ANT, { cover: 1 });
     expect(content(site, "studio/albums/antarctica/page.yaml")).toContain("covers: [1, 3]");
@@ -304,15 +303,15 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       pageAt,
       content(site, "studio/albums/antarctica/page.yaml").replace(
         "covers: [1, 3] # the slideshow",
-        "covers:\n    - 1 # the ship\n    - 3 # the iceberg",
+        "covers:\n  - 1 # the ship\n  - 3 # the iceberg",
       ),
     );
     setItem(ANT, { cover: 2 });
     expect(content(site, "studio/albums/antarctica/page.yaml")).toContain(
-      "covers:\n    - 2\n    - 3 # the iceberg\n",
+      "covers:\n  - 2\n  - 3 # the iceberg\n",
     );
-    expect(parse(content(site, "labels.yaml"))).toMatchObject({
-      media: { what: ["seal"], who: ["Ana"], scene: ["Wildlife"] },
+    expect(parse(content(site, "site.yaml"))).toMatchObject({
+      labels: { media: { what: ["seal"], who: ["Ana"], scene: ["Wildlife"] } },
     });
 
     setItem(ANT, { numbers: [3], tags: "who|Bo", tagsMode: "keep", order: "time" });
@@ -339,7 +338,7 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       written: false,
     });
     expect(record(ANT)).toEqual(before);
-    expect(content(site, "labels.yaml")).not.toContain("seal");
+    expect(content(site, "site.yaml")).not.toContain("seal");
   });
 
   test("renames an item with no files, and refuses one with files", () => {
@@ -480,8 +479,11 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
   test("lists tags with counts and near-identical ones", () => {
     antarctica();
     writeFileSync(
-      join(site, "src/content/labels.yaml"),
-      content(site, "labels.yaml").replace("  what: []", "  what:\n    - penguin\n    - kayak"),
+      join(site, "src/content/site.yaml"),
+      content(site, "site.yaml").replace(
+        "    what: []",
+        "    what:\n      - penguin\n      - kayak",
+      ),
     );
     expect(listTags()).toEqual({
       what: [
@@ -499,8 +501,11 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
   test("renames, merges and retires tags in records and lists", () => {
     antarctica();
     writeFileSync(
-      join(site, "src/content/labels.yaml"),
-      content(site, "labels.yaml").replace("  what: []", "  what:\n    - penguin\n    - penguins"),
+      join(site, "src/content/site.yaml"),
+      content(site, "site.yaml").replace(
+        "    what: []",
+        "    what:\n      - penguin\n      - penguins",
+      ),
     );
     setItem(ANT, { numbers: [1], tags: "penguins" });
     expect(mergeTags(["penguins"], "what|penguin", { dryRun: true })).toEqual({
@@ -514,7 +519,9 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
     expect(mergeTags(["penguins"], "what|penguin").written).toBe(true);
     expect(record(ANT).files[0]).toMatchObject({ tags: { what: ["penguin"] } });
     expect(record(ANT).files[1]).toMatchObject({ tags: { what: ["penguin"] } });
-    expect(parse(content(site, "labels.yaml"))).toMatchObject({ media: { what: ["penguin"] } });
+    expect(parse(content(site, "site.yaml"))).toMatchObject({
+      labels: { media: { what: ["penguin"] } },
+    });
 
     expect(renameTag("what|penguin", "Penguin").files).toBe(2);
     expect(record(ANT).files[0]).toMatchObject({ tags: { what: ["Penguin"] } });
@@ -551,7 +558,7 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
     const page = join(site, "src/content", ANT, "page.yaml");
     writeFileSync(
       page,
-      `${readFileSync(page, "utf8")}sections:\n  - id: birds\n    rule: {what: [penguin], scene: [Ice]}\n  - id: all\n    rule: {kind: photo}\n`,
+      `${readFileSync(page, "utf8")}  - section: Birds\n    id: birds\n    what: [penguin]\n    scene: [Ice]\n  - section: All\n    id: all\n    kind: photo\n`,
     );
     const says = `what|penguin picks the pictures of section "birds" on ${ANT}'s page: change the section's rule first`;
     expect(refusal(() => renameTag("what|penguin", "Penguin"))).toBe(says);

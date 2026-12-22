@@ -258,6 +258,9 @@ export const BLOCK_NAMES: Readonly<Record<Block["type"], string>> = {
   note: "Note",
   place: "Place",
   media: "Pictures",
+  cards: "Cards",
+  gear: "Gear",
+  cook: "Recipe card",
 };
 
 /** A block's words, cut short, for lists and titles. */
@@ -267,7 +270,13 @@ export const blockWords = (block: Block): string => {
       ? block.text
       : block.type === "media"
         ? `${block.items.length} pictures`
-        : placeWords(block.places);
+        : block.type === "place"
+          ? placeWords(block.places)
+          : block.type === "cards"
+            ? (block.from ?? `${block.pick?.length ?? 0} picked`)
+            : block.type === "gear"
+              ? block.name
+              : block.file;
   const line = words.replaceAll(/\s+/g, " ").trim();
   return line.length > 48 ? `${line.slice(0, 47)}…` : line;
 };

@@ -3,9 +3,9 @@
 
 /**
  * An album's page document in the site: reading it for the Page view, and writing the edits made
- * there into it. The document is Mark's own file, so a write changes only what the edits changed:
- * a section or block keeps its comments, its id and how it was written, and one moved keeps them
- * too. A write is refused when the file changed since the edits were made, or when the page it
+ * there into it. The document is Mark's own file, in its short form (page.yaml's `body` rows), so
+ * a write changes only what the edits changed: a row the edits left as it was keeps its comments
+ * and how it was written. A write is refused when the file changed since the edits were made, or when the page it
  * would make fails the build's checks.
  *
  * @module
@@ -16,9 +16,17 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { Document, isMap, isPair, isScalar, isSeq, type YAMLMap, type YAMLSeq } from "yaml";
 import { pageIssues } from "@markurtz/page-format/checks";
-import { anyPageSchema, galleryPageSchema } from "@markurtz/page-format/schema";
+import { galleryPageSchema } from "@markurtz/page-format/schema";
+import { factKeys, kindSchema, type Kind } from "@markurtz/page-format/kinds";
+import {
+  readPage as readShort,
+  ROW_WORDS,
+  writePage as writeShort,
+  type ModelPage,
+} from "@markurtz/page-format/short";
 import { hasCovers, PAGE_NAME, type MediaRecord } from "@markurtz/media-contract/records";
-import { itemFileOf, openFacts, saveFacts, setFact } from "../../catalog/items.ts";
+import { itemFileOf, openFacts, pageKindOf, saveFacts, setFact } from "../../catalog/items.ts";
+import { labelChecks } from "../../catalog/labels.ts";
 import { itemOf, quoteAmbiguous } from "../../catalog/records.ts";
 import { folderTitle } from "../../catalog/new.ts";
 import { GALLERY_YAML, PAGE_KEYS } from "../../sync/gallery.ts";
@@ -137,9 +145,9 @@ export const readPage = (album: string, folder?: string): PageRead => {
   } catch (error) {
     return { kind: "page", ...none, file: shown, problems: [(error as Error).message] };
   }
-  const read = anyPageSchema.safeParse(value);
-  if (!read.success) return { kind: "page", ...none, file: shown, problems: issuesOf(read.error) };
-  const { top, intro, flow, sections, blocks, title, summary, date } = read.data;
+  const model = modelIn(file, value);
+  if (!model.ok) return { kind: "page", ...none, file: shown, problems: model.problems };
+  const { top, intro, flow, sections, blocks, title, summary, date } = model.page;
   const layout: Editable = {
     ...(top ? { top } : {}),
     ...(intro === undefined ? {} : { intro }),
@@ -152,9 +160,49 @@ export const readPage = (album: string, folder?: string): PageRead => {
     file: shown,
     stamp: stampOf(layout),
     layout,
-    head: { title, ...(summary === undefined ? {} : { summary }), date },
+    head: { title, ...(summary === undefined ? {} : { summary }), ...(date && { date }) },
     problems: [],
   };
+};
+
+/** A page document's kind: every item's page is in its kind's folder. */
+const kindIn = (file: string, value: unknown): Kind =>
+  pageKindOf(file, (value as { facts?: unknown } | null)?.facts) as Kind;
+
+/** A page in the model, as the site checks it. */
+type Checked = Editable & {
+  readonly title: string;
+  readonly summary?: string;
+  readonly date?: string;
+};
+
+/**
+ * A page document's short form read into the site's model and checked as the build checks it;
+ * its problems, each by where it is in page.yaml, when it fails.
+ */
+const modelIn = (
+  file: string,
+  value: unknown,
+): { ok: true; page: Checked } | { ok: false; problems: string[] } => {
+  const kind = kindIn(file, value);
+  const read = readShort(value ?? {}, kind.shape);
+  const at = (path: readonly PropertyKey[]) => read.where(path).join(".");
+  if (read.issues.length)
+    return {
+      ok: false,
+      problems: read.issues.map((i) =>
+        i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message,
+      ),
+    };
+  const checked = kindSchema(kind, labelChecks()).safeParse(read.page);
+  if (!checked.success)
+    return {
+      ok: false,
+      problems: checked.error.issues.map((i) =>
+        i.path.length ? `${at(i.path)}: ${i.message}` : i.message,
+      ),
+    };
+  return { ok: true, page: checked.data as unknown as Checked };
 };
 
 /** Whether two values are the same, as JSON. */
@@ -256,7 +304,86 @@ const updateList = (
   });
 };
 
-/** Writes a layout's changes into a page document, keeping everything it didn't change. */
+/** A layout as the model's keys, `top` and `intro` left undefined where it has none, so they go. */
+const layoutKeys = (layout: Editable): Record<string, unknown> => ({
+  top: layout.top,
+  intro: layout.intro,
+  flow: layout.flow,
+  sections: layout.sections,
+  blocks: layout.blocks,
+});
+
+/** Each body row's id in the model, by the row's place; none for a row that is the intro or a section's words. */
+const rowIds = (short: unknown, kind: Kind): (string | undefined)[] => {
+  const { page, where } = readShort(short ?? {}, kind.shape);
+  const ids: (string | undefined)[] = [];
+  for (const key of ["sections", "blocks"] as const)
+    (page[key] as { id: string }[]).forEach((entry, i) => {
+      ids[where([key, i])[1] as number] = entry.id;
+    });
+  return ids;
+};
+
+/** A body row's word: the key it starts with, such as `note`. */
+const wordOf = (row: Record<string, unknown>): string | undefined =>
+  ROW_WORDS.find((w) => w in row);
+
+/**
+ * Writes a page's new short form into its document, keeping everything it didn't change: a key
+ * left as it was keeps its node, and a body row keeps its own, with its comments, changed only
+ * where it differs: a row is the same row while it is the same section or block, by its id.
+ */
+const mergeShort = (doc: Document, kind: Kind, next: Record<string, unknown>): void => {
+  const was = (doc.toJS() ?? {}) as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(was), ...Object.keys(next)])) {
+    if (same(was[key], next[key])) continue;
+    const body = doc.get(key, true);
+    const rows = next[key];
+    if (key === "body" && Array.isArray(rows) && !isSeq(body)) {
+      doc.set(key, doc.createNode(rows.map((row: Record<string, unknown>) => newRow(doc, row))));
+      continue;
+    }
+    if (key !== "body" || !isSeq(body) || !Array.isArray(rows)) {
+      setNew(doc, doc, [key], next[key] ?? null);
+      continue;
+    }
+    const oldRows = was[key] as Record<string, unknown>[];
+    const oldIds = rowIds(was, kind);
+    const newIds = rowIds(next, kind);
+    const nodes = [...body.items];
+    const used = new Set<number>();
+    body.items = (next[key] as Record<string, unknown>[]).map((row, i) => {
+      const id = newIds[i];
+      // The same section or block by its id; else a row of words as it was.
+      let at = id === undefined ? -1 : oldIds.findIndex((o, j) => o === id && !used.has(j));
+      if (at < 0)
+        at = oldRows.findIndex((o, j) => !used.has(j) && oldIds[j] === undefined && same(o, row));
+      const node = nodes[at];
+      if (at < 0 || !isMap(node)) return newRow(doc, row);
+      used.add(at);
+      const old = oldRows[at] as Record<string, unknown>;
+      // An id written by hand stays while it is the one the row has.
+      const kept = old["id"] !== undefined && old["id"] === id ? { ...row, id } : row;
+      updateMap(doc, node, old, kept);
+      return node;
+    });
+  }
+};
+
+/** A new body row as a node: its word first, then its id, its lists of plain values on one line. */
+const newRow = (doc: Document, row: Record<string, unknown>): YAMLMap => {
+  const word = wordOf(row);
+  const keys = Object.keys(row).toSorted(
+    (a, b) => Number(b === word) - Number(a === word) || Number(b === "id") - Number(a === "id"),
+  );
+  const node = quoteAmbiguous(
+    doc.createNode(Object.fromEntries(keys.map((k) => [k, row[k]]))),
+  ) as YAMLMap;
+  compact(node);
+  return node;
+};
+
+/** Writes a layout's changes into a gallery's page, keeping everything it didn't change. */
 export const mergeLayout = (doc: Document, was: Editable, next: Editable): void => {
   if (!same(was.top?.layout, next.top?.layout))
     setNew(doc, doc, ["top", "layout"], next.top?.layout ?? null);
@@ -315,12 +442,16 @@ export const planPage = (
     if (!checked.success) throw new InputError(`${file}: ${issuesOf(checked.error).join("; ")}`);
     return { read, layout };
   }
-  const checked = anyPageSchema.safeParse({ ...read.head, ...layout });
+  const file0 = pageFileOf(album, folder) as string;
+  const value = openFacts(file0).toJS();
+  const kind = kindIn(file0, value);
+  const model = { ...readShort(value ?? {}, kind.shape).page, ...layoutKeys(layout) };
+  const checked = kindSchema(kind, labelChecks()).safeParse(model);
   const issues = [
     ...(checked.success ? [] : issuesOf(checked.error)),
-    // The site's own rule for a hosted post, kept here so the build never meets it first.
-    ...(itemOf(album).kind === "post" && layout.flow !== "written"
-      ? ["flow: a post is laid out as written"]
+    // A kind whose page has no intro writes its words as text rows.
+    ...(layout.intro !== undefined && !kind.shape.intro
+      ? [`intro: a ${kind.name} page has no intro; its words are text rows`]
       : []),
     ...pageIssues(layout, {
       items: (record?.files ?? []).map((f) => ({
@@ -354,7 +485,12 @@ export const writePage = (
   // A gallery with no gallery.yaml yet gets one, holding only its page.
   const was = existsSync(file) ? readFileSync(file, "utf8") : undefined;
   const doc = was === undefined ? new Document({}) : openFacts(file);
-  mergeLayout(doc, read.layout, layout);
+  if (itemOf(album).kind === "gallery") mergeLayout(doc, read.layout, layout);
+  else {
+    const kind = kindIn(file, doc.toJS());
+    const page = { ...readShort(doc.toJS() ?? {}, kind.shape).page, ...layoutKeys(layout) };
+    mergeShort(doc, kind, writeShort(page as ModelPage, kind.shape, factKeys(kind, labelChecks())));
+  }
   saveFacts(file, doc, was);
   return { file: read.file as string, edits: draft.edits.map((e) => e.title), written: true };
 };

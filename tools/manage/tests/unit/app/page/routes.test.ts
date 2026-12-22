@@ -196,9 +196,7 @@ describe("a Sync writes the page's edits", { tags: ["smoke"], timeout: 60_000 },
     const done = await call<{ done: { page: { written: boolean } } }>(`/cloud/${shown.id}/run`, {});
     expect(done.done.page.written).toBe(true);
     expect(page()).toContain("covers: [2, 1]");
-    expect(page()).toContain(
-      "  - id: note-1\n    type: note\n    at: {before: 3}\n    text: Hi.\n",
-    );
+    expect(page()).toContain("  - note: Hi.\n    id: note-1\n    before: 3\n");
     expect(readDrafts(local)).toEqual({});
     expect(await call("/awaiting")).toEqual([ANT]);
   });
@@ -212,7 +210,7 @@ describe("a Sync writes the page's edits", { tags: ["smoke"], timeout: 60_000 },
     await call("/page/draft", { album: ANT, draft }, "PUT");
     writeFileSync(
       join(site, "src/content", ANT, "page.yaml"),
-      page().replace(/^intro: .*$/m, "intro: Changed by hand."),
+      page().replace(/^ {2}- text: .*$/m, "  - text: Changed by hand."),
     );
     const shown = await call<SyncPreview>("/album-sync/preview", { album: ANT });
     expect(shown.sync.page?.refused).toContain("changed since these page edits were made");
@@ -234,7 +232,7 @@ describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
     const { page: read } = await call<State>(`/page?id=${ANT}`);
     writeFileSync(
       join(site, "src/content", ANT, "page.yaml"),
-      `${page()}sections:\n  - id: two\n    rule: {items: [2]}\nblocks:\n  - id: hi\n    type: note\n    text: Hi.\n    at: {after: 2}\n`,
+      `${page()}  - section:\n    id: two\n    items: [2]\n  - note: Hi.\n    id: hi\n    after: 2\n`,
     );
     expect(pagePart(ANT, undefined, undefined, new Set())).toBeUndefined();
     expect(pagePart(ANT, undefined, undefined, new Set(["2"]))).toEqual({
@@ -261,17 +259,17 @@ describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
   });
 
   test("a run of media that shows a leaving picture is said too", () => {
-    writeFileSync(
-      join(site, "src/content", ANT, "page.yaml"),
-      `${page()}flow: written\nblocks:\n  - id: run\n    type: media\n    items: [1, 3]\n`,
-    );
-    expect(pagePart(ANT, undefined, undefined, new Set(["3"]))?.view.leaving).toEqual([
+    // Runs of media are for pages laid out as written, such as a project's.
+    const desk = "lab/projects/coffee-table";
+    const file = join(site, "src/content", desk, "page.yaml");
+    writeFileSync(file, `${readFileSync(file, "utf8")}  - media: [1, 3]\n    id: run\n`);
+    expect(pagePart(desk, undefined, undefined, new Set(["3"]))?.view.leaving).toEqual([
       'block "run" shows file 3, which this Sync takes away',
     ]);
   });
 
   test("a cover the Sync takes away goes from the page with it, and its edits still go", async () => {
-    writeFileSync(join(site, "src/content", ANT, "page.yaml"), `${page()}top:\n  covers: [3, 1]\n`);
+    writeFileSync(join(site, "src/content", ANT, "page.yaml"), `${page()}covers: [3, 1]\n`);
     const { page: read } = await call<State>(`/page?id=${ANT}`);
     const draft: PageDraft = {
       base: read.stamp,
@@ -294,7 +292,7 @@ describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
       leaving: gone,
     } as unknown as Planned;
     await runAlbum(planned, {}, () => {});
-    expect(page()).toContain("intro: Covers change.");
+    expect(page()).toContain("  - text: Covers change.\n");
     expect(page()).toMatch(/covers:\s*\[\s*1\s*\]|covers:\n\s*- 1\n/);
   });
 
@@ -318,7 +316,7 @@ describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
     expect(page()).toBe(before);
     await runAlbum({ ...planned, plan: undefined }, {}, (w) => told.push(w.file));
     expect(told).toEqual([`src/content/${ANT}/page.yaml`]);
-    expect(page()).toContain("intro: Written last.");
+    expect(page()).toContain("  - text: Written last.\n");
   });
 
   test("a Sync says when it begins to change things, after its own checks", async () => {
