@@ -43,6 +43,7 @@ const film = which === "film" ? s.film : undefined;
 const key = typeof which === "number" ? (s.photos[which - 1] as string) : undefined;
 const href = itemLinks(ctx, s)(which).page;
 const record = itemRecord(s, which);
+const title = `${unmark(plain(itemTitle(s, which)))} · ${siteConfig.name}`;
 ---
 
 <html lang="en">
@@ -51,7 +52,7 @@ const record = itemRecord(s, which);
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content={embedCsp()} />
     <meta name="robots" content="noindex" />
-    <title>{unmark(plain(itemTitle(s, which)))} · {siteConfig.name}</title>
+    <title>{title}</title>
     <link rel="stylesheet" href={ctx.href("embed/style.css")} />
   </head>
   <body>

@@ -19,7 +19,11 @@ interface Rule {
  * The config, read whole: JSON5 without its comment lines is YAML (unquoted keys and trailing
  * commas included), so no layout or indentation is assumed.
  */
-const config = (): { mise: { managerFilePatterns: string[] }; packageRules: Rule[] } =>
+const config = (): {
+  mise: { managerFilePatterns: string[] };
+  packageRules: Rule[];
+  postUpdateOptions?: string[];
+} =>
   parse(
     readFileSync(".github/renovate.json5", "utf8")
       .split("\n")
@@ -47,6 +51,12 @@ describe("the Renovate mise manager", { tags: ["sanity"] }, () => {
     expect(pins.filter((file) => !patterns.some((p) => p.test(file)))).toEqual([]);
     expect(patterns.some((p) => p.test("tools/media/.mise/conf.d/media.toml"))).toBe(true);
     expect(patterns.some((p) => p.test(".mise/config.toml"))).toBe(false);
+  });
+});
+
+describe("the lockfile after an update", { tags: ["sanity"] }, () => {
+  test("is deduped, so no package keeps an older copy beside the catalog's", () => {
+    expect(config().postUpdateOptions).toContain("pnpmDedupe");
   });
 });
 
