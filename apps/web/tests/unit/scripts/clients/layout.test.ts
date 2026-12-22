@@ -213,6 +213,36 @@ describe("a gallery's top", { tags: ["sanity"] }, () => {
     expect(q(".media-hero .cg-hero")).toBeNull();
   });
 
+  test("opening another gallery leaves one Play button, and Play works from the Map tab", async () => {
+    const photos = GALLERY.photos.map((x) =>
+      x.id === "p3"
+        ? { ...x, where: "Garden", film: { copies: [1080] as const, duration: "0:42" } }
+        : x,
+    );
+    await openPortal(
+      fakeWorker({
+        gallery: withPage({ top: { layout: "film", covers: ["p3"] } }, { photos, places: PLACES }),
+        countries: COUNTRIES,
+      }),
+    );
+    location.hash = "#other.token";
+    dispatchEvent(new Event("hashchange"));
+    await flush();
+    expect(document.querySelectorAll("[data-hero-play]")).toHaveLength(1);
+    const opened: string[] = [];
+    document.addEventListener("click", (e) => {
+      const a = (e.target as HTMLElement).closest<HTMLElement>("a[data-lightbox]");
+      if (a) {
+        e.preventDefault();
+        opened.push(a.closest<HTMLElement>("[data-photo]")?.dataset["photo"] ?? "");
+      }
+    });
+    q("#map-tab").click();
+    await flush();
+    q("[data-hero-play]").click();
+    expect(opened).toEqual(["p3"]);
+  });
+
   test("a film's top plays its film in the viewer, bringing it back when a filter hid it", async () => {
     const photos = GALLERY.photos.map((x) =>
       x.id === "p3" ? { ...x, film: { copies: [1080] as const, duration: "0:42" } } : x,

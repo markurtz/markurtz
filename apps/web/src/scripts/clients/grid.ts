@@ -393,7 +393,8 @@ export const makeGrid = (p: Portal, bar: Toolbar): Grid => {
     const layout = page.top?.layout ?? "behind";
     box.dataset["layout"] = layout;
     // The page's images are made here: an image with no address yet isn't valid HTML.
-    for (const old of $$(":scope > .cg-hero, :scope > .cg-hero-play", box)) old.remove();
+    // The Play button sits among the top's buttons, so it is found anywhere in the top.
+    for (const old of [...$$(":scope > .cg-hero", box), ...$$(".cg-hero-play", box)]) old.remove();
     clearInterval(slides);
     const covers = layout === "plain" ? [] : (page.top?.covers ?? [g.cover]).map(String);
     const heroes = covers.map((id, i) => {
