@@ -116,6 +116,23 @@ describe("a photo's download menu", { tags: ["sanity"] }, () => {
     expect(shown).toEqual(["show", "show"]);
   });
 
+  test("goes back to the page as the viewer closes, so the next photo's menu still opens", async () => {
+    await openPortal(fakeWorker());
+    const menu = q("[data-dl-menu]");
+    const viewer = document.createElement("dialog");
+    document.body.append(viewer);
+    viewer.append(q('[data-photo-dl][data-photo="p1"]'));
+    q('[data-photo-dl][data-photo="p1"]').click();
+    expect(menu.parentElement).toBe(viewer);
+    viewer.dispatchEvent(new Event("close"));
+    // Opening the viewer again replaces what it holds.
+    viewer.innerHTML = "";
+    expect(menu.isConnected).toBe(true);
+    q('[data-photo-dl][data-photo="p2"]').click();
+    expect(shown).toEqual(["show", "show"]);
+    expect(choices().map((c) => c[0])).toEqual(["Share", "Screen"]);
+  });
+
   test("does nothing for a photo it doesn't know, or on a page with no menu", async () => {
     await openPortal(fakeWorker());
     const stray = q('[data-photo-dl][data-photo="p1"]');

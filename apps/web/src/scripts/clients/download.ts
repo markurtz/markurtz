@@ -63,9 +63,14 @@ export const openDownloads = (p: Portal, s: Session, button: HTMLElement): void 
   const menu = $<HTMLElement>("[data-dl-menu]");
   if (!menu) return;
   fill(s, menu, photo, has);
-  // The open photo viewer makes the rest of the page inert, so the menu goes inside it.
-  const home = button.closest("dialog") ?? p.root;
-  if (menu.parentElement !== home) home.append(menu);
+  // The open photo viewer makes the rest of the page inert, so the menu goes inside it, and back
+  // to the page as the viewer closes: the viewer's next photo replaces everything inside it.
+  const viewer = button.closest("dialog");
+  const home = viewer ?? p.root;
+  if (menu.parentElement !== home) {
+    home.append(menu);
+    viewer?.addEventListener("close", () => p.root.append(menu), { once: true });
+  }
   menu.showPopover();
   const at = menuAt(button.getBoundingClientRect(), menu.getBoundingClientRect(), {
     width: innerWidth,
