@@ -20,11 +20,16 @@ const REPORTED = /^- \[(.+)\]\([^)]*\): (?:failure|cancelled|timed_out)$/gm;
 /** Adds lines to the job's summary, under the notice's heading. */
 const summary = (lines) => {
   if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${["### CI Failure Notice", "", ...lines].join("\n")}\n`, "utf8");
+    appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      `${["### CI Failure Notice", "", ...lines].join("\n")}\n`,
+      "utf8",
+    );
 };
 
 /** The job names an issue's body and comments reported failing. */
-export const reportedJobs = (texts) => new Set(texts.flatMap((text) => [...(text ?? "").matchAll(REPORTED)].map((m) => m[1])));
+export const reportedJobs = (texts) =>
+  new Set(texts.flatMap((text) => [...(text ?? "").matchAll(REPORTED)].map((m) => m[1])));
 
 /**
  * Why the issue stays open after a run that didn't fail, or "" when it may close: every reported
@@ -46,17 +51,33 @@ export const keepOpenReason = (reported, jobs) => {
  * @param {{ status: string, key?: string, allowClose?: boolean }} options The run's outcome
  *   (failure, success or skipped), the issue's scope key, and whether a passing run may close it.
  */
-export const report = async ({ github, context, core }, { status, key = "", allowClose = true }) => {
+export const report = async (
+  { github, context, core },
+  { status, key = "", allowClose = true },
+) => {
   if (status === "skipped") {
     summary(["Run skipped updating any `ci-failure` issue."]);
     return;
   }
   const { owner, repo } = context.repo;
-  const title = key.trim() ? `ci-failure: ${context.workflow} (${key.trim()})` : `ci-failure: ${context.workflow}`;
+  const title = key.trim()
+    ? `ci-failure: ${context.workflow} (${key.trim()})`
+    : `ci-failure: ${context.workflow}`;
   const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
-  const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "open", labels: "ci-failure", per_page: 100 });
+  const open = await github.paginate(github.rest.issues.listForRepo, {
+    owner,
+    repo,
+    state: "open",
+    labels: "ci-failure",
+    per_page: 100,
+  });
   const issue = open.find((item) => item.title === title && !item.pull_request);
-  const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { owner, repo, run_id: context.runId, per_page: 100 });
+  const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+    owner,
+    repo,
+    run_id: context.runId,
+    per_page: 100,
+  });
   if (status !== "failure") {
     if (!issue) {
       summary(["No open `ci-failure` issue for this workflow."]);
@@ -64,11 +85,21 @@ export const report = async ({ github, context, core }, { status, key = "", allo
     }
     const keep = async () => {
       if (!allowClose) return "one or more jobs in this run were skipped";
-      const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: issue.number, per_page: 100 });
-      const reason = keepOpenReason(reportedJobs([issue.body, ...comments.map((c) => c.body)]), jobs);
+      const comments = await github.paginate(github.rest.issues.listComments, {
+        owner,
+        repo,
+        issue_number: issue.number,
+        per_page: 100,
+      });
+      const reason = keepOpenReason(
+        reportedJobs([issue.body, ...comments.map((c) => c.body)]),
+        jobs,
+      );
       if (reason || context.eventName !== "push") return reason;
       // The pushed branch's tip (a release/* push is checked against release/*, not main).
-      const pushed = context.ref?.startsWith("refs/heads/") ? context.ref.slice("refs/heads/".length) : "";
+      const pushed = context.ref?.startsWith("refs/heads/")
+        ? context.ref.slice("refs/heads/".length)
+        : "";
       const name = pushed || (await github.rest.repos.get({ owner, repo })).data.default_branch;
       const { data: branch } = await github.rest.repos.getBranch({ owner, repo, branch: name });
       return context.sha === branch.commit.sha
@@ -81,16 +112,40 @@ export const report = async ({ github, context, core }, { status, key = "", allo
       summary([`Kept [#${issue.number}](${issue.html_url}) open: ${reason}.`]);
       return;
     }
-    await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: `Fixed: [this run](${runUrl}) passed.` });
-    await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: "closed", state_reason: "completed" });
-    summary([`Closed [#${issue.number}](${issue.html_url}) after passing [run ${context.runNumber}](${runUrl}).`]);
+    await github.rest.issues.createComment({
+      owner,
+      repo,
+      issue_number: issue.number,
+      body: `Fixed: [this run](${runUrl}) passed.`,
+    });
+    await github.rest.issues.update({
+      owner,
+      repo,
+      issue_number: issue.number,
+      state: "closed",
+      state_reason: "completed",
+    });
+    summary([
+      `Closed [#${issue.number}](${issue.html_url}) after passing [run ${context.runNumber}](${runUrl}).`,
+    ]);
     return;
   }
   const failed = jobs.filter((job) => FAILED.has(job.conclusion));
-  const lines = failed.length ? failed.map((job) => `- [${job.name}](${job.html_url}): ${job.conclusion}`) : ["- See the run for details."];
-  const body = [`[${context.workflow} run ${context.runNumber}](${runUrl}) failed on \`${context.ref}\` at ${context.sha.slice(0, 7)}.`, "", ...lines].join("\n");
+  const lines = failed.length
+    ? failed.map((job) => `- [${job.name}](${job.html_url}): ${job.conclusion}`)
+    : ["- See the run for details."];
+  const body = [
+    `[${context.workflow} run ${context.runNumber}](${runUrl}) failed on \`${context.ref}\` at ${context.sha.slice(0, 7)}.`,
+    "",
+    ...lines,
+  ].join("\n");
   const tracked = issue
-    ? (await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body }), issue)
+    ? (await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body }),
+      issue)
     : (await github.rest.issues.create({ owner, repo, title, body, labels: ["ci-failure"] })).data;
-  summary([`${issue ? "Updated" : "Opened"} [#${tracked.number}](${tracked.html_url}) for \`${title}\`.`, "", ...lines]);
+  summary([
+    `${issue ? "Updated" : "Opened"} [#${tracked.number}](${tracked.html_url}) for \`${title}\`.`,
+    "",
+    ...lines,
+  ]);
 };

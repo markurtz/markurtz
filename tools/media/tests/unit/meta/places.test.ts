@@ -13,6 +13,7 @@ import {
   parseGpx,
   fromNumbers,
   trackAt,
+  type TrackPoint,
 } from "../../../src/meta/places.ts";
 import { ExifTool } from "../../../src/shared/exiftool.ts";
 import { FIXTURES } from "../../helpers/media.ts";
@@ -43,6 +44,21 @@ describe("places", { tags: ["sanity"] }, () => {
     const b = { lat: -54.808, lon: -68.304, at: T0 + 90 * MIN };
     expect(trackAt([a, b], T0 + 45 * MIN)).toBeUndefined();
     expect(trackAt([a, { ...a }, { ...b, at: T0 + MIN }], T0)).toEqual(a);
+    // A Timeline visit, its start and end at one place hours apart, holds every time between.
+    const visit = [
+      { ...a, stay: T0 },
+      { ...a, at: T0 + 180 * MIN, stay: T0 },
+    ];
+    expect(trackAt(visit, T0 + 90 * MIN)).toEqual({ lat: a.lat, lon: a.lon });
+    // A logger's gap does not, however near its ends: it may have gone and come back.
+    expect(trackAt([a, { ...a, at: T0 + 180 * MIN }], T0 + 90 * MIN)).toBeUndefined();
+    // Nor do two visits' ends at one place.
+    expect(
+      trackAt(
+        [visit[0] as TrackPoint, { ...a, at: T0 + 180 * MIN, stay: T0 + MIN }],
+        T0 + 90 * MIN,
+      ),
+    ).toBeUndefined();
   });
 
   test("distances", () => {

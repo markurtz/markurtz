@@ -61,7 +61,6 @@ registry.opentofu.org           OpenTofu's registry: the Cloudflare provider inf
 media.markurtz.com              The live media the build checks and nightly browser tests load
 markurtz.com                    The deployed site: the deploys' checks and nightly tests
 www.markurtz.com                The deployed site's www name
-markurtz.github.io              The site's old GitHub Pages address, which links may still name
 scholar.google.com              Citation counts the build fetches
 markjkurtz.com                  A domain that redirects to the site: the nightly infra tests check it
 www.markjkurtz.com              Its www name, checked the same way

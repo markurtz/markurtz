@@ -4,7 +4,7 @@
 #MISE description="The media tools' tests (tests/README.md)"
 #USAGE flag "--unit" help="Unit tests, in memory"
 #USAGE flag "--int" help="Integration tests: the tools run as commands on a copy of the repo"
-#USAGE flag "--e2e" help="Against the dev bucket and dev.markurtz.com, by hand only: needs MEDIA_E2E=1 and the dev keys in .env"
+#USAGE flag "--e2e" help="The app end to end in Chromium (CI too); with MEDIA_E2E=1 and the dev keys in .env, by hand, the client galleries on the dev bucket as well"
 #USAGE flag "--smoke" help="Only smoke tests"
 #USAGE flag "--sanity" help="Smoke, sanity and on_pr tests (the default; pull requests)"
 #USAGE flag "--regression" help="Every intent but on_nightly and on_weekly (main)"
@@ -29,15 +29,18 @@ fi
 if [ "$INT" = "true" ]; then
 	step "integration ($LEVEL)" vitest_run "$TAGS" --project integration
 fi
-# End to end makes, opens, revokes and removes a sample gallery on the dev bucket. Only by hand:
-# the dev keys stay on this machine, so CI never runs it, and a plain --e2e run passes it by.
+# End to end: the app itself, in Chromium, at every level and in CI. The client galleries' test
+# makes, opens, revokes and removes a sample gallery on the dev bucket: by hand only, since the
+# dev keys stay on this machine, so CI never runs it.
 if [ "$E2E" = "true" ]; then
+	step "chromium" playwright_install chromium
+	step "e2e app ($LEVEL)" vitest_run "$TAGS" --project e2e tests/e2e/app.test.ts
 	if [ -n "${CI:-}" ]; then
-		echo "-- media: end to end skipped: it runs by hand only, never in CI"
+		echo "-- media: the client galleries' end to end runs by hand only, never in CI"
 	elif [ "${MEDIA_E2E:-}" = "1" ]; then
-		step "e2e (dev bucket)" vitest_run "" --project e2e
+		step "e2e (dev bucket)" vitest_run "" --project e2e tests/e2e/gallery.test.ts
 	else
-		echo "-- media: end to end skipped: set MEDIA_E2E=1 to run it against the dev bucket"
+		echo "-- media: the client galleries' end to end skipped: set MEDIA_E2E=1 to run it against the dev bucket"
 	fi
 fi
 exit "$STATUS"

@@ -9,9 +9,9 @@
  * and 4K copies and poster, a PDF's cover) and uploads them with the PDFs and other downloads as
  * they are, four at a time, writing the record after each, so a run that stops can be run again.
  *
- * Where a folder's files go: the item a run names; else the items its `.media.yaml` lists, each
- * with its own rule; else the one whose record shares its files, the album named after the
- * folder, or a new album. A client gallery, by its page path `studio/clients/<name>`, gets its
+ * Where a folder's files go: the item a run names; else the items the folder is attached to (its
+ * routes), each with its own rule; else the one whose record shares its files, the album named
+ * after the folder, or a new album. A client gallery, by its page path `studio/clients/<name>`, gets its
  * photos the gallery's way (gallery.ts).
  *
  * @module
@@ -21,7 +21,13 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { keys } from "@markurtz/media-contract/gallery";
-import { downloadFile, filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
+import {
+  downloadFile,
+  filmFile,
+  hdrFile,
+  imageFile,
+  posterFile,
+} from "@markurtz/media-contract/files";
 import {
   fileKey,
   fileNumber,
@@ -38,6 +44,7 @@ import type { Facts } from "../meta/facts.ts";
 import { type AlbumFacts, albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { learnTags } from "../catalog/labels.ts";
+import { startedRecord } from "../catalog/items.ts";
 import {
   allRecords,
   emptyRecord,
@@ -51,16 +58,21 @@ import { TAG_MODES } from "../catalog/set.ts";
 import { gather } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
-import { byOf, checkStop, InputError, type Job, stepper } from "../shared/job.ts";
+import { byOf, checkStop, InputError, type Job, noDevHost, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { existing, withExifTool, withScratch } from "../shared/run.ts";
 import { clientFromEnv, readJson } from "../shared/client.ts";
 import { storageFromEnv, type Storage } from "../storage.ts";
+import type { PageLayout } from "@markurtz/page-format/schema";
 import { type GalleryPlan, planGallery, sendGallery, type GalleryResult } from "./gallery.ts";
 import { MADE_FILE } from "./make/file.ts";
 import {
   MADE,
+  MADE_HDR,
+  MADE_P3,
   makeCopies,
+  againOf,
+  forcedFrom,
   versionFor,
   writeCopies,
   type Copies,
@@ -83,7 +95,7 @@ import {
   type Upload,
 } from "./record.ts";
 import { passes, ruleFor, ruleText } from "./select.ts";
-import { SETTINGS_FILE, settingsFor } from "./settings.ts";
+import { NO_ROUTES, type Routes, skips } from "./settings.ts";
 
 /** How many uploads run at once. */
 export const UPLOADS = 4;
@@ -94,6 +106,13 @@ export const MADE_BY: Readonly<Record<FileKind, string>> = {
   video: MADE_VIDEO,
   pdf: MADE_PDF,
   file: MADE_FILE,
+};
+
+/** How a file's web copies are made: an HDR picture's its own way, as it gets HDR copies too. */
+export const madeFor = (u: Pick<Upload, "kind" | "hdr" | "wide">): string => {
+  if (u.kind !== "image") return MADE_BY[u.kind];
+  const made = u.hdr === true ? MADE_HDR : MADE;
+  return u.wide === true ? `${made}${MADE_P3}` : made;
 };
 
 /** Each kind of file in words, for the run's lines. */
@@ -124,14 +143,18 @@ const madeFromCopies = (version: string, c: Copies): Made => ({
   width: c.width,
   height: c.height,
   widths: c.files.map((f) => f.width),
+  ...(c.hdr?.length ? { hdr: true as const } : {}),
   preview: c.preview,
 });
 
-/** Puts a picture's or PDF cover's WebP copies on the host. */
+/** Puts a picture's or PDF cover's WebP copies on the host, and an HDR picture's HDR copies. */
 const putWidths = async (storage: Storage, key: string, version: string, c: Copies) => {
   for (const f of c.files)
     // oxlint-disable-next-line no-await-in-loop -- one file's copies go up in turn
     await storage.put(imageFile(key, version, f.width), { path: f.file }, "image/webp");
+  for (const f of c.hdr ?? [])
+    // oxlint-disable-next-line no-await-in-loop -- one file's copies go up in turn
+    await storage.put(hdrFile(key, version, f.width), { path: f.file }, "image/jpeg");
 };
 
 /** The fields of a file's record entry its web copies carry, beside its camera's own tags. */
@@ -161,11 +184,11 @@ export const publishedOf = (entry: RecordFile): string => {
  *
  * @param entry Its record entry, as the run will write it.
  */
-export const versionOf = (u: Pick<Upload, "fingerprint" | "kind">, entry: RecordFile): string =>
-  versionFor(
-    u.fingerprint,
-    isShot(u.kind) ? `${MADE_BY[u.kind]}\n${publishedOf(entry)}` : MADE_BY[u.kind],
-  );
+export const versionOf = (
+  u: Pick<Upload, "fingerprint" | "kind" | "hdr" | "wide">,
+  entry: RecordFile,
+): string =>
+  versionFor(u.fingerprint, isShot(u.kind) ? `${madeFor(u)}\n${publishedOf(entry)}` : madeFor(u));
 
 /** The words and rights fields a record entry gives the copies' facts. */
 const RECORDED = ["title", "headline", "caption", "alt", "creator", "credit", "copyright"] as const;
@@ -181,8 +204,8 @@ const recordedFacts = (u: Upload, entry: RecordFile): Facts => {
   return facts;
 };
 
-/** What the copies say beyond the facts, from the record entry. */
-const publishedMore = (entry: RecordFile): Published => ({
+/** What the copies say beyond the facts, from the record entry: the license as its address. */
+export const publishedMore = (entry: RecordFile): Published => ({
   license: entry.license && LICENSE_URLS[entry.license],
   tags: entry.tags,
   software: entry.software,
@@ -193,6 +216,7 @@ const publishedMore = (entry: RecordFile): Published => ({
  *
  * @param entry Its record entry as the run will write it (its copies aside), which the copies
  *   say.
+ * @param over The version it has now, on a run forced over the same copies.
  * @returns Its web copies as the record keeps them.
  */
 export const sendFile = async (
@@ -201,8 +225,11 @@ export const sendFile = async (
   key: string,
   u: Upload,
   entry: RecordFile,
+  /** The version its copies have now, when sent again by force: they get another. */
+  over?: string,
 ): Promise<Made> => {
-  const version = versionOf(u, entry);
+  const made = versionOf(u, entry);
+  const version = over !== undefined && forcedFrom(over, made) ? againOf(over) : made;
   if (u.kind === "file") {
     await storage.put(downloadFile(key, version, u.name), { path: u.file }, u.type as string);
     return { version, bytes: u.bytes, type: u.type as string };
@@ -248,6 +275,7 @@ const sendMade = async (
       recordedFacts(u, entry),
       dir,
       publishedMore(entry),
+      { hdr: u.hdr === true, wide: u.wide === true },
     );
     await putWidths(storage, key, version, copies);
     return madeFromCopies(version, copies);
@@ -271,6 +299,29 @@ export interface SyncInput {
   readonly tagsMode?: TagMode;
   /** Send pictures and films that lack a time, place or alt text (each stays a draft without alt text). */
   readonly allowGaps?: boolean;
+  /** Where each folder goes when no item is named: the folders' routes. */
+  readonly routes?: Routes;
+  /**
+   * Send every matched file again: one that would be the same, renamed or have only its details
+   * changed is repaired instead, so its web copies go up anew.
+   */
+  readonly force?: boolean;
+  /**
+   * Hold back each file that can't go (a person named with no release, or facts the site needs
+   * when gaps aren't allowed) and send the rest, instead of sending nothing. The app's Sync does.
+   */
+  readonly holdBlocked?: boolean;
+  /** A client gallery's page as edits waiting for this Sync leave it, over its gallery.yaml's. */
+  readonly galleryPage?: PageLayout;
+}
+
+/** A file held back from a run, and why: as the Sync preview lists it, unticked. */
+export interface Held {
+  readonly name: string;
+  readonly file: string;
+  readonly outcome: Outcome;
+  /** Why, such as "no alt text" or "no release for Alex". */
+  readonly why: readonly string[];
 }
 
 /** One step of a run as the app shows it: a file's outcome and number. */
@@ -290,9 +341,16 @@ export interface ItemPlan {
   readonly folder: string;
   /** The album this run makes first, when no item has these files. */
   readonly makes?: MadeItem;
+  /**
+   * Set at an item's first Sync (the site has its file, but nothing has been sent to it): whether
+   * its pictures go live or start as drafts, as its own file says.
+   */
+  readonly starts?: "live" | "draft";
   /** The rule for pictures, and where it came from. */
   readonly rule: string;
   readonly steps: readonly StepView[];
+  /** Files held back for what they lack, when the run holds those back and sends the rest. */
+  readonly held: readonly Held[];
   readonly counts: Partial<Record<Outcome, number>>;
   /** How many of the folder's pictures the rule left out. */
   readonly leftOut: number;
@@ -309,6 +367,8 @@ export interface ItemPlan {
   readonly newGear: readonly string[];
   /** The album's camera and lenses facts the run writes. */
   readonly albumFacts: Readonly<Record<string, string | null>>;
+  /** Whether the run sends every file again (Force). */
+  readonly forced: boolean;
   /** Why nothing can go: a person with no release, or gaps the run doesn't allow. */
   readonly blocked?: "release" | "gaps";
   /** What sending needs. */
@@ -370,31 +430,44 @@ interface Target {
   readonly files: readonly string[];
   readonly to?: string;
   readonly folderRule?: string;
+  /** Each folder's own rule, when the folders that go to one item give different ones. */
+  readonly rules?: Readonly<Record<string, string | undefined>>;
 }
 
 /**
- * Where a run's files go: everything to the item named, else each folder by its settings (or the
- * nearest folder above's). A folder's `skip` holds either way. Folders that go to one item go
- * together, so an item is planned once.
- *
- * @throws InputError for folders that send one item different rules.
+ * Where a run's files go: everything to the item named, else each folder by its routes (an
+ * attached folder's routes cover the folders beneath it). Each route's skip list holds, also for
+ * the item named. Folders that go to one item go together, so an item is planned once; when
+ * they give it different rules, each folder's files keep their folder's rule.
  */
-export const targetsOf = (files: readonly string[], to: string | undefined): Target[] => {
+export const targetsOf = (
+  files: readonly string[],
+  to: string | undefined,
+  routes: Routes = NO_ROUTES,
+): Target[] => {
   const byFolder = new Map<string, string[]>();
   for (const f of files) byFolder.set(dirname(f), [...(byFolder.get(dirname(f)) ?? []), f]);
   const each = [...byFolder].flatMap(([folder, own]): Target[] => {
-    const settings = settingsFor(folder);
-    const skip = new Set(settings?.skip.map((n) => n.toLowerCase()));
-    const left = own.filter((f) => !skip.has(basename(f).toLowerCase()));
-    if (!left.length) return [];
-    if (to !== undefined) return [{ files: left, to: itemOf(to).path }];
-    if (!settings?.to.length) return [{ files: left }];
-    return settings.to.map((t) =>
-      Object.assign(
-        { files: left, to: itemOf(t.item).path },
-        t.select === undefined ? {} : { folderRule: t.select },
-      ),
-    );
+    const going = routes(folder);
+    const kept = (skip: { skip: readonly string[] } | undefined): string[] =>
+      own.filter((f) => !skip || !skips(skip, basename(f)));
+    if (to !== undefined) {
+      const path = itemOf(to).path;
+      const left = kept(going.find((r) => itemOf(r.item).path === path));
+      return left.length ? [{ files: left, to: path }] : [];
+    }
+    if (!going.length) return [{ files: own }];
+    return going.flatMap((r) => {
+      const left = kept(r);
+      return left.length
+        ? [
+            Object.assign(
+              { files: left, to: itemOf(r.item).path },
+              r.select === undefined ? {} : { folderRule: r.select },
+            ),
+          ]
+        : [];
+    });
   });
   const out: Target[] = [];
   for (const t of each) {
@@ -404,13 +477,23 @@ export const targetsOf = (files: readonly string[], to: string | undefined): Tar
       continue;
     }
     const was = out[same] as Target;
-    if (was.folderRule !== t.folderRule)
-      throw new InputError(
-        `${dirname(was.files[0] as string)} and ${dirname(t.files[0] as string)} both go to ${t.to} by different rules: give them one rule, or send them one at a time`,
-      );
-    out[same] = { ...was, files: [...was.files, ...t.files] };
+    // Every folder keeps its own rule as it joins; the map goes when they all agree.
+    out[same] = {
+      files: [...was.files, ...t.files],
+      to: t.to as string,
+      rules: {
+        ...(was.rules ?? { [dirname(was.files[0] as string)]: was.folderRule }),
+        [dirname(t.files[0] as string)]: t.folderRule,
+      },
+    };
   }
-  return out;
+  return out.map((t): Target => {
+    const all = Object.values(t.rules ?? {});
+    if (!t.rules || !all.every((r) => r === all[0])) return t;
+    // One rule after all: the target takes it whole.
+    const one: Target = { files: t.files, to: t.to as string };
+    return all[0] === undefined ? one : Object.assign(one, { folderRule: all[0] });
+  });
 };
 
 /** Whether a target is a client gallery. */
@@ -429,7 +512,10 @@ const planItem = async (
   const read = await readFolder({ tool, places }, target.files);
   // Which item: the one named, else the one sharing these files, else the folder's album.
   let path = target.to ?? matchItem(allRecords(), read.uploads);
-  let record = path === undefined ? undefined : readRecord(path);
+  // An item the site has a file for starts from an empty record at its first Sync.
+  const sent = path === undefined ? undefined : readRecord(path);
+  const started = path === undefined || sent ? undefined : startedRecord(path);
+  let record = sent ?? started;
   let makes: MadeItem | undefined;
   if (target.to !== undefined && !record)
     throw new InputError(`${target.to} has no record: make the item first`);
@@ -443,13 +529,23 @@ const planItem = async (
   }
   const item = record as MediaRecord;
   const takes = ITEMS[item.kind].takes;
-  let picked;
-  try {
-    picked = ruleFor({ run: input.select, folder: target.folderRule, item: item.select });
-  } catch (error) {
-    throw new InputError((error as Error).message);
-  }
-  const { rule, from } = picked;
+  const pick = (folderRule: string | undefined) => {
+    try {
+      return ruleFor({ run: input.select, folder: folderRule, item: item.select });
+    } catch (error) {
+      throw new InputError((error as Error).message);
+    }
+  };
+  // One rule for the item, or one for each folder when its folders give different ones.
+  const byFolder = Object.entries(target.rules ?? { [folder]: target.folderRule })
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([at, r]) => [at, pick(r)] as const);
+  const [first] = byFolder as [(typeof byFolder)[number]];
+  // Every folder has its entry when there are several: a file never borrows another's rule.
+  const ruleOf = (file: string) =>
+    byFolder.length === 1
+      ? first[1].rule
+      : (byFolder.find(([at]) => at === dirname(file)) as typeof first)[1].rule;
   const kept = [
     ...read.kept,
     ...read.uploads
@@ -462,27 +558,51 @@ const planItem = async (
   // The rule picks pictures, as Lightroom rates them; films, PDFs and downloads all go.
   const candidates = read.uploads
     .filter((u) => takes.includes(u.kind))
-    .map((u) => Object.assign(u, { passes: u.kind !== "image" || passes(rule, u.facts) }));
+    .map((u) =>
+      Object.assign(u, {
+        passes: u.kind !== "image" || passes(ruleOf(u.file), u.facts),
+      }),
+    );
   const hosted = new Set(await storage.list(`${path}/`));
-  const diff: Diff<Upload> = diffItem(path, item, candidates, {
+  const whole: Diff<Upload> = diffItem(path, item, candidates, {
     version: versionOf,
     entry: (c, before) => entryFor(c, before.n, madeOf(before), before, mode, item.kind),
     hosted: (k) => hosted.has(k),
+    force: input.force === true,
   });
-  const todo = diff.steps.filter((s) => changes(s.outcome));
-  const gaps: Record<string, string[]> = {};
-  for (const s of todo) {
+  const allGaps: Record<string, string[]> = {};
+  for (const s of whole.steps.filter((x) => changes(x.outcome))) {
     const g = gapsOf(s.candidate as Upload, s.before);
-    if (g.length) gaps[(s.candidate as Upload).name] = g;
+    if (g.length) allGaps[(s.candidate as Upload).name] = g;
   }
   // Every file that goes, changed or not, as its record will have it: tags set with catalog set
   // count too.
-  const unsigned: Record<string, string[]> = {};
-  for (const s of diff.steps) {
+  const allUnsigned: Record<string, string[]> = {};
+  for (const s of whole.steps) {
     const u = s.candidate as Upload | undefined;
     const who = u ? unreleasedIn(u, s.n, s.before, s.outcome === "same" ? "keep" : mode) : [];
-    if (who.length) unsigned[(u as Upload).name] = who;
+    if (who.length) allUnsigned[(u as Upload).name] = who;
   }
+  // Held back, when asked: a changed file that can't go stays out, and the rest go.
+  const held: Held[] = [];
+  if (input.holdBlocked === true)
+    for (const s of whole.steps) {
+      const u = s.candidate as Upload | undefined;
+      if (!u || !changes(s.outcome)) continue;
+      const why = [
+        ...(input.allowGaps === true ? [] : (allGaps[u.name] ?? []).map((g) => `no ${g}`)),
+        ...(allUnsigned[u.name] ?? []).map((w) => `no release for ${w}`),
+      ];
+      if (why.length) held.push({ name: u.name, file: u.file, outcome: s.outcome, why });
+    }
+  const out = new Set(held.map((h) => h.file));
+  const diff: Diff<Upload> = out.size
+    ? { ...whole, steps: whole.steps.filter((s) => !out.has((s.candidate as Upload)?.file)) }
+    : whole;
+  const going = (k: string) => !held.some((h) => h.name === k);
+  const gaps = Object.fromEntries(Object.entries(allGaps).filter(([k]) => going(k)));
+  const unsigned = Object.fromEntries(Object.entries(allUnsigned).filter(([k]) => going(k)));
+  const todo = diff.steps.filter((s) => changes(s.outcome));
   const newTags = learnTags(
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
     true,
@@ -528,7 +648,12 @@ const planItem = async (
     path,
     folder,
     ...(makes ? { makes } : {}),
-    rule: `${ruleText(rule)} (${from})`,
+    ...(started ? { starts: started.draft ? ("draft" as const) : ("live" as const) } : {}),
+    rule:
+      byFolder.length === 1
+        ? `${ruleText(first[1].rule)} (${first[1].from})`
+        : byFolder.map(([at, r]) => `${ruleText(r.rule)} for ${at} (${r.from})`).join("; "),
+    held,
     steps: diff.steps.map((s) => ({
       outcome: s.outcome,
       n: s.n,
@@ -544,6 +669,7 @@ const planItem = async (
     newTags,
     newGear,
     albumFacts: facts?.changed ?? {},
+    forced: input.force === true,
     ...(blocked ? { blocked } : {}),
     diff,
     record: item,
@@ -568,7 +694,7 @@ export const planSync = async (
     throw new InputError(`tags join as add, keep or replace, not "${mode}"`);
   const files = gather(existing(paths));
   if (!files.length) throw new InputError(`no files in ${paths.join(", ")}`);
-  const targets = targetsOf(files, input.to);
+  const targets = targetsOf(files, input.to, input.routes);
   // A gallery's photos are named by the folder that holds them, not a folder above it.
   for (const t of targets.filter(isGallery)) {
     const holder = dirname(t.files[0] as string);
@@ -578,10 +704,8 @@ export const planSync = async (
         `a client gallery is sent from the folder that holds its photos: ${above} has them in ${holder}, so name that folder`,
       );
   }
-  if (job.dev === true && targets.some((t) => !isGallery(t)))
-    throw new InputError(
-      "public pictures have one bucket, so only client galleries go to dev: leave MEDIA_DRIVER unset to try a run, which writes to apps/web/public/media",
-    );
+  const pub = targets.find((t) => !isGallery(t));
+  if (pub) noDevHost(job, `sending ${pub.to ?? "public pictures"}`);
   const storage = storageFromEnv();
   const step = stepper(job, targets.length);
   const items = await withExifTool(async (tool) => {
@@ -595,7 +719,12 @@ export const planSync = async (
               tool,
               t.files,
               t.to as string,
-              { ...input, select: input.select ?? t.folderRule },
+              {
+                ...input,
+                select: input.select ?? t.folderRule,
+                force: input.force,
+                page: input.galleryPage,
+              },
               job,
             )
           : await planItem(tool, places, storage, t, input),
@@ -610,7 +739,7 @@ export const planSync = async (
     const was = seen.get(p.path);
     if (was !== undefined)
       throw new InputError(
-        `${was} and ${p.folder} both go to ${p.path}: send them one at a time, or name the item in each folder's ${SETTINGS_FILE}`,
+        `${was} and ${p.folder} both go to ${p.path}: send them one at a time, or attach each folder to its item`,
       );
     seen.set(p.path, p.folder);
   }
@@ -631,6 +760,30 @@ const updateGear = (plan: ItemPlan, job: Job): ItemResult => {
     ]),
   );
   return { ...result, written: true };
+};
+
+/**
+ * An item's record as sending its plan leaves it: each file that goes in its place, with no web
+ * copies yet. Pages are checked against it before anything goes. A plan that sends nothing
+ * leaves the record as it is.
+ */
+export const recordAfter = (plan: ItemPlan): MediaRecord => {
+  if (plan.blocked) return plan.record;
+  let record = plan.record;
+  for (const s of plan.diff.steps)
+    if (changes(s.outcome))
+      record = withFile(
+        record,
+        entryFor(
+          s.candidate as Upload,
+          s.n,
+          s.before ? madeOf(s.before) : { version: "" },
+          s.before,
+          plan.tagsMode,
+          plan.record.kind,
+        ),
+      );
+  return record;
 };
 
 /** Sends one item's plan. */
@@ -675,7 +828,9 @@ const sendItem = async (
     const u = s.candidate as Upload;
     checkStop(job);
     const entry = (made: Made): RecordFile => entryFor(u, s.n, made, s.before, mode, item.kind);
-    save(entry(await sendFile(tool, storage, fileKey(path, s.n), u, entry({ version: "" }))));
+    // Forced over the same pixels, its copies take another version, so caches fetch them anew.
+    const over = plan.forced && s.outcome === "repaired" ? s.before?.version : undefined;
+    save(entry(await sendFile(tool, storage, fileKey(path, s.n), u, entry({ version: "" }), over)));
     step(u.name);
   });
   // Toolkit and the album's facts change once every file is sent, with the run that says so.
@@ -722,13 +877,14 @@ export const sendSync = async (
     throw new InputError(
       `changed since the preview, so nothing was sent: ${moved.join(", ")}; look again`,
     );
+  job.begin?.();
   return withExifTool(async (tool) => {
     const storage = storageFromEnv();
     const out: (ItemResult | GalleryResult)[] = [];
     for (const p of plan.items) {
       /* oxlint-disable no-await-in-loop -- one item at a time */
       const sent =
-        p.kind === "item" ? await sendItem(tool, storage, p, job) : await sendGallery(p, job);
+        p.kind === "item" ? await sendItem(tool, storage, p, job) : await sendGallery(tool, p, job);
       /* oxlint-enable no-await-in-loop */
       out.push(sent);
     }

@@ -1,0 +1,407 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * The window's frame: the top bar across, the album on the left (a narrow rail when folded), the
+ * pictures in the middle, the details on the right; nothing along the foot. The parts drawn
+ * inside it keep their own rules beside their code; these are the frame and the shared pieces
+ * every part uses (tiles' marks, folds, the album's drop-down).
+ */
+
+.shell {
+  --left-width: 17rem;
+  --right-width: 21rem;
+
+  display: grid;
+  grid-template:
+    "top top top" auto
+    "left middle right" minmax(0, 1fr)
+    / var(--left-width) minmax(0, 1fr) var(--right-width);
+  height: 100%;
+  overflow: hidden;
+}
+
+.shell[data-left="rail"] {
+  --left-width: 3.5rem;
+}
+
+.shell[data-right="closed"] {
+  --right-width: 2rem;
+}
+
+.shell > .top {
+  grid-area: top;
+}
+
+.top-end {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+/* The side columns, each with a thin edge button that folds it. */
+/* A side column holds its fold tab and edge still; only its body scrolls, and never sideways. */
+.left,
+.right {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.side-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.left {
+  grid-area: left;
+  border-right: 1px solid var(--color-line);
+}
+
+.left > .side-body {
+  padding: 0 var(--space-3) var(--space-4);
+}
+
+.right {
+  grid-area: right;
+  background: var(--color-surface-sunken);
+  border-left: 1px solid var(--color-line);
+}
+
+.right .side-body > .inspector,
+.right .side-body > .in-view {
+  padding: var(--space-4);
+}
+
+/* Each side column folds with a small tab beside the middle of its inner edge, and resizes by the
+   edge itself; the tab sits clear of the edge so a drag can start anywhere along it. */
+.fold-side {
+  position: absolute;
+  inset-block-start: 50%;
+  z-index: 2;
+  width: 14px;
+  height: 36px;
+  padding: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.fold-side::before {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: auto;
+  border: solid currentcolor;
+  border-width: 0 0 1.5px 1.5px;
+  transform: translateX(1px) rotate(45deg);
+}
+
+.left > .fold-side {
+  inset-inline-end: -18px;
+  border-radius: var(--radius-sm);
+}
+
+.right > .fold-side {
+  inset-inline-start: -18px;
+  border-radius: var(--radius-sm);
+}
+
+.shell[data-left="rail"] .left > .fold-side::before,
+.right > .fold-side[aria-expanded="true"]::before {
+  transform: translateX(-1px) rotate(-135deg);
+}
+
+.fold-side:hover,
+.fold-side:focus-visible {
+  border-color: var(--color-line-strong);
+  color: var(--color-ink);
+}
+
+.resizer {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  width: 6px;
+  height: auto;
+  margin: 0;
+  border: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.left > .resizer {
+  inset-inline-end: -3px;
+}
+
+.right > .resizer {
+  inset-inline-start: -3px;
+}
+
+.resizer:hover,
+.resizer:focus-visible {
+  background: color-mix(in srgb, var(--color-mark) 35%, transparent);
+  outline: none;
+}
+
+/* The middle: its bar of views, search and side, the selection bar, then the view. */
+.shell > .middle {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Old folder settings waiting on an unplugged drive: above the middle, until they move. */
+.middle > .unplugged,
+.middle > .unchecked {
+  margin: var(--space-2) var(--space-3) 0;
+}
+
+/* The album couldn't be checked: why, with Retry at the end of the line. */
+.unchecked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.unchecked p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.unplugged ul {
+  margin: var(--space-1) 0;
+  padding-inline-start: var(--space-4);
+  font-family: var(--font-mono);
+}
+
+.unplugged .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.middle-bar {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.selection-bar {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-4);
+  background: color-mix(in srgb, var(--color-mark) 12%, var(--color-surface));
+  border-bottom: 1px solid var(--color-line);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
+}
+
+.view {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.tile img {
+  background-position: center;
+  background-size: cover;
+}
+
+.tile-none {
+  flex: 1;
+  background: var(--color-surface-sunken);
+}
+
+.where-mark {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--color-line-strong);
+}
+
+.where-mark.both {
+  background: var(--color-mark);
+}
+
+.where-mark.cloud {
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1.5px var(--color-mark);
+}
+
+.where-mark.local {
+  background: var(--color-ink-muted);
+}
+
+.sync-mark,
+.tile-film {
+  padding: 2px 6px;
+  border-radius: var(--radius-full);
+  font: 600 var(--text-sm)/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sync-mark.new {
+  background: var(--color-mark);
+  color: var(--color-on-accent);
+}
+
+.sync-mark.changed {
+  background: var(--color-warning);
+  color: var(--palette-navy-950);
+}
+
+.sync-mark.leaving {
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+  text-decoration: line-through;
+}
+
+.tile-film {
+  background: var(--color-band);
+  color: var(--color-on-band);
+}
+
+.source-mark {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  margin-inline-start: var(--space-1);
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-line-strong);
+  vertical-align: middle;
+}
+
+button.source-mark {
+  cursor: pointer;
+}
+
+.source-mark.suggested {
+  background: none;
+  outline: 1.5px dashed var(--color-mark);
+}
+
+.source-mark.changed {
+  background: var(--color-warning);
+}
+
+.source-mark.saved {
+  background: var(--color-mark);
+}
+
+/* The table. */
+.table-view {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+}
+
+.table-view th {
+  position: sticky;
+  top: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-align: start;
+  text-transform: uppercase;
+}
+
+.table-view td {
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+  white-space: nowrap;
+}
+
+.table-view tr[aria-selected="true"] td {
+  background: var(--color-selected);
+  color: var(--color-on-selected);
+}
+
+/* In view's lines: each a button that filters to its pictures. */
+.in-view-lines li > button {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.in-view-lines li > button:hover {
+  background: var(--color-surface-hover);
+}
+
+.in-view small {
+  font: 500 var(--text-sm)/1 var(--font-mono);
+}
+
+/* A part that folds: its heading opens and closes it. */
+.fold > header {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.fold-toggle {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.fold-toggle h2 {
+  margin-block: var(--space-3);
+}
+
+.fold-chevron {
+  width: 6px;
+  height: 6px;
+  border-block-end: 1.5px solid var(--color-ink-muted);
+  border-inline-end: 1.5px solid var(--color-ink-muted);
+  rotate: -45deg;
+  transition: rotate var(--duration-fast);
+}
+
+.fold[data-open] .fold-chevron {
+  rotate: 45deg;
+}
+
+.fold-summary {
+  margin-inline-start: auto;
+  color: var(--color-ink-muted);
+  font: 500 var(--text-sm)/1 var(--font-mono);
+}
+
+/* In view: what the middle shows, with nothing picked. */
+.in-view h2 {
+  margin-block-start: 0;
+}

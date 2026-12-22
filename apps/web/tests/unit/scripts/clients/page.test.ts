@@ -4,27 +4,25 @@
 // How a time and a day read, and the toast: it goes with the view it was about, and shows over an
 // open photo viewer.
 import { describe, expect, test } from "vitest";
-import { clock, day, findPortal } from "../../../../src/scripts/clients/page";
-import { noFilters } from "../../../../src/scripts/clients/filter";
+import { clock, findPortal } from "../../../../src/scripts/clients/page";
 import { fakeWorker, openPortal, q, toast } from "../../../helpers/portal";
 
-describe("clock and day", { tags: ["sanity"] }, () => {
+describe("clock", { tags: ["sanity"] }, () => {
   test("read as a person would say them", () => {
     expect(clock("2026-06-14T00:05:00")).toBe("12:05 AM");
     expect(clock("2026-06-14T15:30:00")).toBe("3:30 PM");
     expect(clock("2026-06-14")).toBe("12:00 AM");
-    expect(day("2026-06-14T23:59:00Z")).toBe("Jun 14, 2026");
   });
 });
 
 describe("findPortal", { tags: ["sanity"] }, () => {
   test("is nothing on a page that isn't the portal", () => {
-    expect(findPortal(noFilters())).toBeUndefined();
+    expect(findPortal()).toBeUndefined();
   });
 
   test("a word with no entry shows its key, and a blank with no value is left out", async () => {
     await openPortal(fakeWorker());
-    const p = findPortal(noFilters());
+    const p = findPortal();
     expect(p?.t("nope")).toBe("nope");
     expect(p?.t("photos")).toBe(" photos");
   });
@@ -44,7 +42,7 @@ describe("the toast", { tags: ["sanity"] }, () => {
     viewer.className = "pv";
     viewer.open = true;
     document.body.append(viewer);
-    findPortal(noFilters())?.toast("Link copied.");
+    findPortal()?.toast("Link copied.");
     expect(viewer.querySelector("[data-toast]")?.textContent).toBe("Link copied.");
   });
 });

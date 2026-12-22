@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Each album's history: writes kept by album beside the local settings, read newest first, and
+// marked undone.
+import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
+import {
+  albumsOf,
+  historyFile,
+  logEvent,
+  logTo,
+  logWrite,
+  markUndone,
+  readAll,
+  readHistory,
+  undoable,
+} from "../../../../src/app/history/log.ts";
+import { InputError } from "../../../../src/shared/job.ts";
+import { scratch } from "../../../helpers/media.ts";
+
+const ANT = "studio/albums/antarctica";
+const LEE = "studio/clients/lee";
+const BENCH = "lab/projects/bench";
+
+/** Settings with a trip folder sent to two albums, and a folder in it sent to a project. */
+const setUp = () => {
+  const d = scratch();
+  const trip = join(d, "trip");
+  const inner = join(trip, "private");
+  mkdirSync(inner, { recursive: true });
+  const file = join(d, "settings.yaml");
+  saveLocal(
+    {
+      ...EMPTY,
+      albums: {
+        [ANT]: [{ path: trip, skip: [] }],
+        [LEE]: [{ path: trip, skip: [] }],
+        [BENCH]: [{ path: inner, skip: [] }],
+      },
+    },
+    file,
+  );
+  return { d, trip, inner, file };
+};
+
+describe("the albums' history", { tags: ["sanity"] }, () => {
+  test("files a write under its album when the folder was added through a link", () => {
+    // A write names its file where it really is; macOS's temporary folder is such a link.
+    const { d, trip } = setUp();
+    const link = join(d, "linked");
+    symlinkSync(trip, link);
+    const local = { ...EMPTY, albums: { [ANT]: [{ path: link, skip: [] }] } };
+    expect(albumsOf(local, join(trip, "a.jpg"))).toEqual([ANT]);
+    expect(albumsOf(local, join(link, "a.jpg"))).toEqual([ANT]);
+  });
+
+  test("files a write under each album its files go to, by the nearest folder attached", () => {
+    const { d, trip, inner, file } = setUp();
+    const local = {
+      ...EMPTY,
+      albums: {
+        [ANT]: [{ path: trip, skip: [] }],
+        [LEE]: [{ path: trip, skip: [] }],
+        [BENCH]: [{ path: inner, skip: [] }],
+      },
+    };
+    expect(albumsOf(local, join(trip, "a.jpg"))).toEqual([ANT, LEE]);
+    expect(albumsOf(local, join(inner, "b.jpg"))).toEqual([BENCH]);
+    expect(albumsOf(local, join(d, "away", "c.jpg"))).toEqual([]);
+
+    expect(logWrite(file, { title: "None", files: 0, undo: [], wrote: [] })).toBeUndefined();
+    const at = new Date("2026-12-17T10:00:00Z");
+    const one = logWrite(
+      file,
+      { title: "One", files: 1, undo: [{ files: [join(trip, "a.jpg")] }], wrote: [] },
+      at,
+    );
+    const two = logWrite(
+      file,
+      { title: "Two", files: 1, undo: [{ files: [join(inner, "b.jpg")] }], wrote: [] },
+      at,
+    );
+    const sent = logEvent(file, ANT, { title: "Sync", files: 3 });
+    expect(sent?.kind).toBe("sync");
+    expect(readHistory(file, ANT).map((e) => e.title)).toEqual(["Sync", "One"]);
+    expect(readHistory(file, LEE).map((e) => e.title)).toEqual(["One"]);
+    expect(readHistory(file, BENCH).map((e) => e.title)).toEqual(["Two"]);
+    expect(readHistory(file, "studio/albums/none")).toEqual([]);
+    // Each entry once, newest first; a line cut short is skipped.
+    appendFileSync(historyFile(file, ANT), '{"id": "cut sho');
+    writeFileSync(join(d, "history", "notes.txt"), "not a history");
+    expect(readAll(file).map((e) => e.title)).toEqual(["Sync", "Two", "One"]);
+
+    markUndone(file, one?.id as string, two?.id as string);
+    expect(readHistory(file, LEE)[0]?.undoneBy).toBe(two?.id);
+    expect(() => undoable(file, one?.id as string)).toThrow("One was undone already");
+    expect(() => undoable(file, sent?.id as string)).toThrow(
+      "Sync was a sync: sync again to change it",
+    );
+    expect(() => undoable(file, "nope")).toThrow(InputError);
+    expect(undoable(file, two?.id as string).title).toBe("Two");
+    const records = logTo(file, [ANT], {
+      title: "Rename",
+      files: 1,
+      undo: [],
+      wrote: [],
+      records: true,
+    });
+    expect(() => undoable(file, records?.id as string)).toThrow(
+      "Rename changed the media records too, so it can't be undone here: change the tags back",
+    );
+    expect(logTo(file, [], { title: "Nowhere", files: 0, undo: [], wrote: [] })).toBeUndefined();
+  });
+
+  test("reads no history before there is any", () => {
+    const { file } = setUp();
+    expect(readAll(file)).toEqual([]);
+  });
+});

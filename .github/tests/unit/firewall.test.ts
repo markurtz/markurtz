@@ -94,6 +94,40 @@ const siteInput = (file: string, job: string): unknown =>
     ?.jobs.find((j) => j.id === job)
     ?.steps.find((s) => s.uses === SETUP_USES)?.with["site"];
 
+describe("every job's firewall", { tags: ["smoke"] }, () => {
+  /** ubuntu-latest jobs that start none, each with why: they run no code from the change. */
+  const EXEMPT = ["ci.yml network"];
+
+  test("starts in every ubuntu-latest job, through the setup action or a step of its own", () => {
+    const bare = workflows()
+      .flatMap((w) => w.jobs)
+      .filter((j) => j.data["runs-on"] === "ubuntu-latest")
+      .filter((j) => !j.steps.some((s) => s.uses === SETUP_USES || s.uses?.startsWith(BULLFROG)))
+      .map((j) => `${j.file.split("/").pop()} ${j.id}`);
+    expect(bare).toEqual(EXEMPT);
+  });
+
+  test("leaves no sudo, except where a browser install adds system packages", () => {
+    const steps = workflows().flatMap((w) => w.jobs.flatMap((j) => j.steps));
+    const inline = steps.filter((s) => s.uses?.startsWith(BULLFROG));
+    expect(inline.filter((s) => s.with["enable-sudo"] !== false).map(where)).toEqual([]);
+    const action = readFileSync(SETUP, "utf8");
+    expect(action).toMatch(
+      /enable-sudo:\n\s+description: [^\n]+\n\s+required: false\n\s+default: "false"/,
+    );
+    expect(action.match(/enable-sudo: \$\{\{ inputs\.enable-sudo \}\}/g)).toHaveLength(2);
+    const granted = steps
+      .filter((s) => s.uses === SETUP_USES && s.with["enable-sudo"] !== undefined)
+      .map((s) => `${s.file.split("/").pop()} ${s.job}`);
+    expect(granted.toSorted()).toEqual(["ci.yml e2e", "ci.yml test", "periodic.yml dev-check"]);
+    const e2e = steps.find((s) => s.uses === SETUP_USES && s.job === "e2e");
+    // Named blocks only: a new block with browser tests asks for sudo here on purpose.
+    expect(e2e?.with["enable-sudo"]).toBe(
+      "${{ matrix.block == 'web' || matrix.block == 'tests' || matrix.block == 'media' }}",
+    );
+  });
+});
+
 describe("the host list", { tags: ["smoke"] }, () => {
   test("gives every host a reason, and the setup action's groups all exist", () => {
     expect(entries.length).toBeGreaterThan(20);
@@ -104,9 +138,9 @@ describe("the host list", { tags: ["smoke"] }, () => {
 
   test("holds every host a firewall step in a workflow lets through", () => {
     const steps = inlineSteps();
-    // Two (a try and a second try) before each checkout that runs no setup: main,
-    // maintenance, pr-report, periodic, security (3) and release (3).
-    expect(steps.length).toBe(20);
+    // Two (a try and a second try) before each checkout that runs no setup: main (2),
+    // maintenance, pr-report, periodic, security (3), release (5) and workers.
+    expect(steps.length).toBe(28);
     for (const { step, hosts } of steps) {
       const missing = hosts.filter((h) => !listed.has(h));
       expect(missing, `${step.file}:${step.line}`).toEqual([]);
@@ -191,7 +225,7 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
   test("the Workers deploy and the nightly browser tests turn `site` on", () => {
     expect(siteInput(".github/workflows/workers.yml", "deploy")).toBe(true);
     expect(String(siteInput(".github/workflows/ci.yml", "e2e"))).toBe(
-      "${{ inputs.level == 'nightly' || inputs.level == 'weekly' }}",
+      "${{ needs.changes.outputs.level == 'nightly' || needs.changes.outputs.level == 'weekly' }}",
     );
   });
 

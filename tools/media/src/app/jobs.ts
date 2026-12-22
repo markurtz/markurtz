@@ -19,6 +19,10 @@ export interface JobView {
   readonly total: number;
   /** What it last worked on, or why it failed. */
   readonly label: string;
+  /** When it started, in ms. */
+  readonly started: number;
+  /** When it ended, in ms; none while it runs. */
+  readonly ended?: number;
 }
 
 /** News for the page. */
@@ -42,10 +46,15 @@ export class Jobs {
   private readonly listeners = new Set<Listener>();
 
   private readonly base: () => Job;
+  private readonly now: () => number;
 
-  /** @param base What every job starts from, asked as each starts: the dev switch can change. */
-  constructor(base: () => Job = () => ({})) {
+  /**
+   * @param base What every job starts from, asked as each starts: the dev switch can change.
+   * @param now The clock jobs are timed by.
+   */
+  constructor(base: () => Job = () => ({}), now: () => number = Date.now) {
     this.base = base;
+    this.now = now;
   }
 
   /** Starts hearing news; the returned function stops. */
@@ -83,7 +92,15 @@ export class Jobs {
     const stop = new AbortController();
     if (signal) signal.addEventListener("abort", () => stop.abort(signal.reason), { once: true });
     this.stops.set(id, stop);
-    let view: JobView = { id, title, state: "running", done: 0, total: 0, label: "" };
+    let view: JobView = {
+      id,
+      title,
+      state: "running",
+      done: 0,
+      total: 0,
+      label: "",
+      started: this.now(),
+    };
     this.set(view);
     try {
       const result = await work({
@@ -94,13 +111,14 @@ export class Jobs {
           this.set(view);
         },
       });
-      this.set({ ...view, state: "done", label: "" });
+      this.set({ ...view, state: "done", label: "", ended: this.now() });
       return result;
     } catch (error) {
       this.set({
         ...view,
         state: stop.signal.aborted ? "stopped" : "failed",
         label: (error as Error).message,
+        ended: this.now(),
       });
       throw error;
     } finally {

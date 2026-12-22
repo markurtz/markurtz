@@ -1,0 +1,146 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * A picture's tile: its thumbnail over its name on one line (a cloud first for a picture only on
+ * the site; Skipped or Excluded after it, dimmed), its Sync badge top left and its waiting marks
+ * top right, and, picked, an outline with a check mark.
+ */
+
+.tile .name {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  container: tile-name / inline-size;
+}
+
+.tile .name > .truncate {
+  flex: 1;
+}
+
+/* Skipped or Excluded: the album doesn't take it, so its picture is dimmed and the word says why. */
+.tile[data-selection="skipped"] img,
+.tile[data-selection="excluded"] img,
+.tile[data-selection="skipped"] .no-preview,
+.tile[data-selection="excluded"] .no-preview {
+  opacity: 0.4;
+}
+
+.tile[data-selection="skipped"] .name,
+.tile[data-selection="excluded"] .name {
+  color: var(--color-ink-muted);
+}
+
+.tile-selection {
+  flex: none;
+  color: var(--color-ink-muted);
+  font: 600 var(--text-sm)/1 var(--font-display);
+}
+
+/* A small tile keeps its name: the dimming and the tip still say Skipped or Excluded. */
+@container tile-name (max-width: 8rem) {
+  .tile-selection {
+    display: none;
+  }
+}
+
+.tile-film {
+  flex: none;
+  padding: 2px 5px;
+  font-size: 10px;
+}
+
+/* An HDR photo's mark, at the end of its name line: small, and quiet beside the name. */
+.tile-hdr,
+.tile-print {
+  flex: none;
+  order: 1;
+  padding: 1px 4px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
+  font: 600 9px/1.2 var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.tile-marks {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline: var(--space-1);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  pointer-events: none;
+  container: tile-marks / inline-size;
+}
+
+.tile-marks > .waiting-marks {
+  margin-inline-start: auto;
+  padding: 2px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+}
+
+/* Whole, never cut: on a narrow tile the waiting marks drop under it. */
+.tile-marks > .sync-badge {
+  flex: none;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--palette-navy-950) 25%, transparent);
+}
+
+/* A small tile keeps its picture: the badge draws as a dot in its color, its word still read out. */
+@container tile-marks (max-width: 120px) {
+  .tile-marks > .sync-badge {
+    width: 12px;
+    height: 12px;
+    min-height: 0;
+    padding: 0;
+    border-width: 2px;
+    border-color: var(--color-surface);
+  }
+
+  .tile-marks > .sync-badge.pending {
+    background: var(--color-link);
+  }
+
+  .tile-marks > .sync-badge > .sync-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Picked: an outline, and a check mark in the corner. */
+.tile[aria-pressed="true"] {
+  border-color: var(--color-mark);
+  box-shadow: 0 0 0 2px var(--color-mark);
+}
+
+.tile-check {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--color-mark);
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.tile-check::after {
+  width: 8px;
+  height: 4px;
+  margin-block-start: -2px;
+  border-block-end: 2px solid var(--color-on-accent);
+  border-inline-start: 2px solid var(--color-on-accent);
+  rotate: -45deg;
+  content: "";
+}
+
+.tile > .no-preview {
+  width: 100%;
+}

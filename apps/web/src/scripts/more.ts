@@ -9,7 +9,7 @@
  * @module
  */
 
-import { $, $$, closest, copyText, esc } from "./dom";
+import { $, $$, closest, copyText, esc, moveFor } from "./dom";
 import { uiText } from "./strings";
 
 /** The gap between the menu and its button, and between the menu and the window's edge, in px. */
@@ -19,10 +19,6 @@ const EDGE = 8;
 /** One menu entry. */
 const item = (act: string, label: string): string =>
   `<button type="button" role="menuitem" data-act="${esc(act)}">${esc(label)}</button>`;
-
-/** Where focus goes from the entry at `at` of `n` for a key, or undefined for another key. */
-const moveFor = (key: string, at: number, n: number): number | undefined =>
-  ({ ArrowDown: (at + 1) % n, ArrowUp: (at - 1 + n) % n, Home: 0, End: n - 1 })[key];
 
 /** Wires the More menu. */
 export const initMore = (): void => {

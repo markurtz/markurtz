@@ -8,12 +8,14 @@
  * @module
  */
 
+import type { IconName } from "@markurtz/icons";
 import { useTranslations } from "../i18n/utils";
 import type { Profile } from "../site.config";
 import type { UiKey } from "../i18n/ui";
 import {
   COMING_SOON,
   content,
+  labProjects,
   paperById,
   postByKey,
   projectBySlug,
@@ -59,9 +61,6 @@ export const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice
 
 /** A site section's name: Professional, Lab or Studio. */
 export const sectionName = (section: string): string => t(`nav.${section}` as UiKey);
-
-/** A project part's name: Builds, Designs or Code. */
-export const subName = (sub: string): string => t(`sub.${sub}` as UiKey);
 
 /** A talk's date line: "Oct 2025" when its month is known, else its year. */
 export const talkWhen = (k: {
@@ -188,8 +187,8 @@ export const newest = (list: readonly Post[]): Post[] =>
 /** A label with an icon before or after its words. */
 export interface Tag {
   readonly text: string;
-  readonly lead?: string;
-  readonly trail?: string;
+  readonly lead?: IconName;
+  readonly trail?: IconName;
 }
 
 /** What a compact card shows: a thumbnail or an icon tile, then eyebrow and title. */
@@ -198,7 +197,7 @@ export interface CompactCard {
   readonly eye: string;
   readonly title: string;
   readonly thumb?: string;
-  readonly iconName?: string;
+  readonly iconName?: IconName;
   /** A project's own logo, shown in place of the icon. */
   readonly logo?: string | undefined;
   readonly external?: boolean;
@@ -272,7 +271,7 @@ const homeCandidates = (
       return content.research.map((r) => ({ r, key: r.id }));
     case "project":
       // A project has an entry per part; its first part stands for it.
-      return content.projects.filter((p) => p.sub === p.views[0]).map((r) => ({ r, key: r.slug }));
+      return labProjects().map((r) => ({ r, key: r.slug }));
     case "studio":
       return content.studio.map((r) => ({ r, key: r.slug }));
     case "post":
@@ -424,10 +423,10 @@ export const stripPosts = (section: string, sub = ""): string[] => {
     .map(postKey);
 };
 
-/** A role's highlights as compact cards, from its `built` list: six at most. */
+/** A role's or school's highlights as compact cards, from its `built` list: six at most. */
 export const builtCards = (
   ctx: PageContext,
-  list: readonly { kind: "software" | "research" | "talk"; id: string }[] = [],
+  list: readonly { kind: "software" | "research" | "talk" | "project"; id: string }[] = [],
 ): CompactCard[] =>
   list.slice(0, 6).map(({ kind, id }) => {
     if (kind === "software") {
@@ -447,6 +446,15 @@ export const builtCards = (
         eye: venueOf(p) || p.kind,
         title: plain(p.title),
         iconName: "file",
+      };
+    }
+    if (kind === "project") {
+      const w = projectBySlug(id);
+      return {
+        href: ctx.href(`lab/projects/${w.slug}/`),
+        eye: t("role.project"),
+        title: projectField(w, "title"),
+        iconName: "hammer",
       };
     }
     const k = talkById(id);

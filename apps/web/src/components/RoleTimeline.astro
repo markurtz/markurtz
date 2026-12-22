@@ -21,9 +21,12 @@ const { list } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const anchor = (r: Role | School): string => r.id ?? slug(r.org);
-/** The lists that hold work done in a role, each opened filtered to it: All software, research, talks. */
+/**
+ * The lists that hold work done in a role or at a school, each opened filtered to it: All software,
+ * research, talks.
+ */
 const lists = (r: Role | School): (readonly [href: string, words: string])[] =>
-  "built" in r
+  r.id
     ? (
         [
           [content.software, "professional/software/", "role.allSoftware"],
@@ -38,7 +41,7 @@ const lists = (r: Role | School): (readonly [href: string, words: string])[] =>
 
 <div class="roles">
   {list.map((r) => {
-    const built = "built" in r ? builtCards(ctx, r.built) : [];
+    const built = builtCards(ctx, r.built);
     return (
       <section class="rail" id={anchor(r)} aria-label={unmark(r.org)}>
         <p class="rail-y" aria-hidden="true">

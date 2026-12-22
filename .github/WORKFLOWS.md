@@ -15,21 +15,21 @@ The CI, release and repository settings. [SECRETS.md](SECRETS.md) lists every se
 
 | Workflow | Trigger | What it runs |
 | :--- | :--- | :--- |
-| `ci.yml` | Called by other workflows | Stage jobs quality, security, test, build and e2e, each fanned out over the changed blocks with the verb, behind the `stage \| *` gates |
-| `deploy.yml` | Called by other workflows; dispatch | Both environments through `workers.yml`: the newest `v*` tag to `markurtz.com`, `main` to `dev.markurtz.com`, each checked live after it deploys |
-| `main.yml` | Push to `main`; called by other workflows | `ci.yml` at regression, every block, then `deploy.yml` of the tested commit, and an infra plan applied when it has anything to apply |
+| `ci.yml` | Called by other workflows | Stage jobs quality, security, test, build and e2e, each fanned out over the changed blocks with the verb, behind the `Quality gate`, `Functional gate`, `Build gate` and `E2E gate` jobs |
+| `deploy.yml` | Called by other workflows; dispatch | Both environments through `workers.yml`: the newest `v*` tag's code with `main`'s content to `markurtz.com`, `main` to `dev.markurtz.com`, each checked live after it deploys |
+| `main.yml` | Push to `main`; called by other workflows | `ci.yml` at regression, every block, then `deploy.yml` of the tested commit to dev, and to production too when its content changed; an infra plan applied when it has anything to apply |
 | `maintenance.yml` | Schedule `19 9 2 1 *` (UTC); PR closed; dispatch | Evicts a closed PR's caches; opens the yearly policy review |
 | `periodic.yml` | Schedule `23 6 * * 1-6`, `23 6 * * 0` (UTC); called by other workflows; dispatch | `ci.yml` at nightly Monday to Saturday (skipped when `main` is unchanged), weekly on Sunday with `scan --settings` and a redeploy |
-| `pr-hygiene.yml` | Pull request; merge queue; dispatch | The Conventional Commit title and body rules: the required `pr \| hygiene` |
-| `pr-report.yml` | After `PR` | Labels the PR by path and keeps one report comment current |
-| `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity, dependency review, then the required `CI result` |
+| `pr-hygiene.yml` | Pull request; merge queue; dispatch | The Conventional Commit title and body rules: the required `Title and template` |
+| `pr-report.yml` | After `PR` | Labels the PR by path and keeps one report comment current, saying whether a change to content goes live on merge |
+| `pr.yml` | Pull request; merge queue; dispatch | `ci.yml` at sanity (smoke for content alone), dependency review, then the required `CI result`; a change to content built with the released code, which never blocks |
 | `release.yml` | Push to `main`, `release/*`; called by other workflows; dispatch | Keeps the `release: vX.Y.Z` PR current; on its merge tags, releases and deploys; `cut` creates `release/vX.Y` |
 | `security.yml` | Push to `main`; pull request; schedule `31 5 * * 1`, `41 5 * * *` (UTC); dispatch | CodeQL (PRs, `main`, Mondays) and the daily full-history `mise run scan` |
-| `workers.yml` | Called by other workflows | Deploys one environment to Cloudflare Workers, then checks its live pages |
+| `workers.yml` | Called by other workflows | Deploys one environment to Cloudflare Workers (the client Worker only with the site), notes on production's deployment the content it put live, then checks its live pages; keeps production's "Content waiting on a release" issue |
 
 <!-- /table -->
 
-Test level per run: pull requests sanity, `main` regression, periodic nightly or weekly, and a PR labeled `ci:full` weekly with every block.
+Test level per run: pull requests sanity (smoke when they change content alone), `main` regression, periodic nightly or weekly, and a PR labeled `ci:full` weekly with every block.
 
 ## Actions and scripts
 
@@ -43,7 +43,8 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 | `actions/setup` | Egress firewall with the job's hosts, mise from its lock, pnpm and Playwright caches, then `mise run setup` |
 | `scripts/blocks.mjs` | Lists each stage's blocks from `filters.yml` and `mise tasks ls` |
 | `scripts/ci-failure.mjs` | The failure notice the ci-failure action runs through actions/github-script |
-| `scripts/deploy.mjs` | Builds the production site: the newest release, or `main` before the first one, from either site layout; checks what a Workers deploy put live |
+| `scripts/content.mjs` | What counts as content, which goes live without a release, and its `content:` commit type |
+| `scripts/deploy.mjs` | Builds the production site: the newest release's code with `main`'s content, or `main` before the first release, from either site layout; says whether content is new or waits, reading what is live from the notes deploys leave on production's deployments; checks what a Workers deploy put live |
 | `scripts/egress.mjs` | Reads .github/egress-hosts.txt, the one list of hosts CI jobs may reach, and matches hosts against it |
 | `scripts/maintenance.mjs` | Opens the yearly policy review issue for maintenance.yml |
 | `scripts/network.mjs` | The Network check |
@@ -52,7 +53,7 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 | `scripts/pr-info.mjs` | The pr-info action's trusted facts about the PR behind a pr.yml run |
 | `scripts/pr-labels.mjs` | pr.yml's gate: the `ci:full` label |
 | `scripts/pr-report.mjs` | The one report comment pr-report.yml keeps on each PR |
-| `scripts/release.mjs` | Works out the next version and writes the CHANGELOG section and `package.json` version |
+| `scripts/release.mjs` | Works out the next version from the commits that aren't content, and writes the CHANGELOG section, with its Content list, and `package.json` version |
 | `scripts/summary.mjs` | The job summary lines the other scripts write |
 
 <!-- /table -->
@@ -61,7 +62,7 @@ Test level per run: pull requests sanity, `main` regression, periodic nightly or
 
 `main.yml`, `release.yml`, `deploy.yml` and `periodic.yml` take a `dry_run` input. A dry run goes through every job but stops before anything leaves the run: each step that pushes, tags, publishes, deploys, comments, labels, dispatches or opens an issue is skipped, or hands `DRY_RUN` to a script that prints what it would do instead. A call to another workflow passes the input on.
 
-Dry runs happen locally, in act: `mise run test` runs the release dry run from the quick tier, and the full set at the regression level ([tests/README.md](../tests/README.md#testing-workflows)). Pull requests don't run them on GitHub. To run one there by hand, dispatch it with `dry_run` set. `.github/tests/unit/dry-run.test.ts` fails any step that could leave a dry run unguarded, and [tests/README.md](../tests/README.md#testing-workflows) covers the other workflow tests.
+Dry runs happen locally, in act: `mise run test --int` plans every workflow and runs `ci.yml`'s changes job at the sanity level, and runs every `ci.yml` stage at regression and above ([tests/README.md](../tests/README.md#testing-workflows)); it never runs act at smoke or in CI. Pull requests don't run them on GitHub. To run one there by hand, dispatch it with `dry_run` set. `.github/tests/unit/dry-run.test.ts` fails any step that could leave a dry run unguarded, and [tests/README.md](../tests/README.md#testing-workflows) covers the other workflow tests.
 
 ## Network access
 

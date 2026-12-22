@@ -144,8 +144,12 @@ describe("stageLines", { tags: ["sanity"] }, () => {
     expect(lines(['["tests", "web"]'])).toMatchObject({ build: ["web"], e2e: ["tests", "web"] });
     // ci.yml's e2e job downloads that build for the block: the two must agree.
     const ci = readFileSync(".github/workflows/ci.yml", "utf8");
-    for (const [block, build] of Object.entries(E2E_BUILDS))
-      expect(ci).toContain(`matrix.block == '${block}' && '${build}'`);
+    const download =
+      /download-artifact@[^\n]+\n\s+if: \$\{\{ ([^\n]+) \}\}\n\s+with:\n\s+name: (\S+)/.exec(ci);
+    for (const [block, build] of Object.entries(E2E_BUILDS)) {
+      expect(download?.[1]).toContain(`matrix.block == '${block}'`);
+      expect(download?.[2]).toBe(`${build}-out`);
+    }
   });
 
   test("all, or --all, marks every app block changed, sorted", () => {

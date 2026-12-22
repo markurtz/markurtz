@@ -1,0 +1,224 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * The middle's toolbar on one line (views, search, Filter, View), the quick filters with the
+ * count at their end, the View menu, and the selection bar.
+ */
+
+.toolbar {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.toolbar .views {
+  flex: none;
+  margin-inline-start: 0;
+}
+
+.toolbar .views button {
+  padding: 4px 10px;
+  font-size: var(--text-sm);
+}
+
+.toolbar input[type="search"] {
+  flex: 1 1 12rem;
+  min-width: 4rem;
+  max-width: 26rem;
+  margin-inline-start: auto;
+}
+
+.toolbar > .btn {
+  flex: none;
+}
+
+/* A narrow middle: tighter views and spacing, so the toolbar and quick filters keep one line each. */
+@container middle-bar (max-width: 560px) {
+  .toolbar {
+    gap: var(--space-1);
+  }
+
+  .toolbar .views button {
+    padding-inline: 7px;
+  }
+
+  /* The search folds to its magnifier, and opens to type in when reached or holding words. */
+  .toolbar input[type="search"] {
+    flex: 0 0 2.25rem;
+    min-width: 0;
+    padding-inline: 0;
+    background: var(--color-surface)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23778' stroke-width='1.6'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='m10.5 10.5 3 3'/%3E%3C/svg%3E")
+      no-repeat center / 16px;
+    color: transparent;
+    cursor: pointer;
+  }
+
+  .toolbar input[type="search"]::placeholder {
+    color: transparent;
+  }
+
+  .toolbar input[type="search"]:focus::placeholder {
+    color: var(--color-ink-muted);
+  }
+
+  .toolbar input[type="search"]:focus,
+  .toolbar input[type="search"]:not(:placeholder-shown) {
+    flex: 1 1 6rem;
+    padding-inline: var(--space-2);
+    background-image: none;
+    color: inherit;
+    cursor: text;
+  }
+
+  /* Quick filters with nothing to show, and not on, fold away; the rest draw smaller to fit one
+   * line, and the count says only what a filter narrows, as the right column has the total. */
+  .quick[data-empty] {
+    display: none;
+  }
+
+  .quick .chip {
+    min-height: 26px;
+    padding-inline: 8px;
+    font-size: var(--text-sm);
+  }
+
+  .quick-filters > .count[data-all] {
+    display: none;
+  }
+}
+
+/* A middle of medium width or less: the short names show, so a filter's count still fits on the
+ * line; the full one is still read out. */
+@container middle-bar (max-width: 880px) {
+  .quick .quick-short {
+    display: inline;
+  }
+
+  .quick .quick-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* They wrap rather than scroll sideways; in a narrow middle the empty ones fold away. */
+.quick-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+
+.quick {
+  display: inline-flex;
+  flex: none;
+}
+
+.quick .chip {
+  white-space: nowrap;
+}
+
+.quick-short {
+  display: none;
+}
+
+.quick-filters > .count {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: var(--space-2);
+}
+
+/* The View menu: sort, group, size, each a short list of choices. */
+.view-pop {
+  gap: var(--space-3);
+}
+
+.view-group {
+  display: grid;
+  gap: calc(var(--space-1) / 2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.view-group legend {
+  margin-block-end: var(--space-1);
+  padding: 0;
+  color: var(--color-ink-muted);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.view-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: center;
+  padding: calc(var(--space-1) / 2) var(--space-1);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.view-choice:hover {
+  background: var(--color-surface-hover);
+}
+
+.view-group input[type="range"] {
+  width: 100%;
+  accent-color: var(--color-mark);
+}
+
+/* It wraps rather than crowd: the later actions drop to a second line in a narrow middle. */
+.selection-bar {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+  min-width: 0;
+}
+
+.selection-count {
+  flex: none;
+  white-space: nowrap;
+}
+
+.selection-bar small {
+  color: var(--color-ink-muted);
+}
+
+.selection-actions,
+.selection-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.selection-actions .btn,
+.selection-end .btn {
+  white-space: nowrap;
+}
+
+.selection-end {
+  margin-inline-start: auto;
+}
+
+.view-button {
+  display: inline-flex;
+  flex: none;
+}
+
+fieldset.quick-filters {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.middle-bar {
+  container: middle-bar / inline-size;
+}

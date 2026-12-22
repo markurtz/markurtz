@@ -3,9 +3,10 @@
 
 // The stylesheets: no refinements layer, and index.css imports only files that
 // exist; every fluid size has its smallest bound below its largest; and page transitions run only
-// for visitors who have not asked for less motion.
+// for visitors who have not asked for less motion, and every other motion takes its time from a
+// token that drops to nothing for them.
 // @vitest-environment node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
 import { repoFile } from "@markurtz/testing/fs";
@@ -45,5 +46,20 @@ describe("fluid sizes and motion", { tags: ["sanity"] }, () => {
     expect(open).toBeGreaterThan(-1);
     const between = before.slice(open);
     expect(between.split("{").length - between.split("}").length).toBe(1);
+  });
+  test("every transition and animation times itself with a duration token, never a number", () => {
+    const dir = "src/styles/site";
+    const literal = readdirSync(dir)
+      .filter((f) => f.endsWith(".css"))
+      .flatMap((f) =>
+        [
+          ...readFileSync(`${dir}/${f}`, "utf8").matchAll(
+            /(?:transition|animation)(?:-duration|-delay)?\s*:([^;]+);/g,
+          ),
+        ]
+          .filter((m) => /(?<![\w-])(?!0m?s\b)\d*\.?\d+m?s\b/.test(m[1] as string))
+          .map((m) => `${f}: ${(m[1] as string).trim()}`),
+      );
+    expect(literal).toEqual([]);
   });
 });

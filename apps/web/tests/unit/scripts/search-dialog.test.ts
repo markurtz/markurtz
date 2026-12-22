@@ -382,25 +382,6 @@ describe("initSearch", { tags: ["sanity"] }, () => {
     expect(input().value).toBe("");
   });
 
-  test("a tag chip opens it with the tag; a click for a new tab follows the link", async () => {
-    document.body.insertAdjacentHTML(
-      "beforeend",
-      `<a href="/blog/?q=penguin" data-search-tag="Penguin">Penguin</a>`,
-    );
-    const { load } = fakeIndex({ penguin: [], "": [] });
-    start(load);
-    const chip = $<HTMLAnchorElement>("[data-search-tag]");
-    const newTab = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
-    chip.dispatchEvent(newTab);
-    expect(newTab.defaultPrevented).toBe(false);
-    const e = new MouseEvent("click", { bubbles: true, cancelable: true });
-    chip.dispatchEvent(e);
-    expect(e.defaultPrevented).toBe(true);
-    await settle();
-    expect(dialog().open).toBe(true);
-    expect(input().value).toBe("Penguin");
-  });
-
   test("a result with no title shows its address, and a dialog with no name names no list", async () => {
     dialog().removeAttribute("aria-label");
     const { load } = fakeIndex({ notes: [{ url: "/blog/notes/", excerpt: "notes", meta: {} }] });

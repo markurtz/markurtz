@@ -6,8 +6,9 @@
  * swipe; a work's film is in the set. Any picture opens it on the page it is on: a gallery's photo
  * with the rest of its gallery, a lone `data-lightbox` link or a picture in an article's words on
  * its own, with no arrows or filmstrip. Without JavaScript each photo links to its own page; the
- * viewer shows the full-size file its link names in `data-full`. A click the browser handles itself
- * (a new tab) is left alone.
+ * viewer shows the full-size file its link names in `data-full`, or on an HDR screen the HDR copy in
+ * `data-full-hdr`, where the photo has one. A click the browser handles itself (a new tab) is left
+ * alone.
  *
  * A photo with a page of its own (`data-link`) gives the viewer its address: opening adds it to the
  * history, stepping swaps it, and Back or closing returns to the album where the visitor was. A
@@ -17,11 +18,15 @@
  * @module
  */
 
+import { wireAbout } from "./about";
 import { $, $$, closest, esc, ownClick } from "./dom";
 import { uiText } from "./strings";
 
 /** The screens a film's 4K copy is for: wider than its 1080p copy (BIG_SCREEN in lib/html.ts). */
 const BIG_SCREEN = "(min-width: 1921px)";
+
+/** The screens an HDR photo's HDR copy is for, as the large views' picture sources ask. */
+const HDR_SCREEN = "(dynamic-range: high)";
 
 interface ViewItem {
   readonly kind: "photo" | "film";
@@ -33,6 +38,8 @@ interface ViewItem {
   readonly acts: Element | null;
   /** The item's own page, as a path on this site, when it has one. */
   readonly page?: string | undefined;
+  /** Whether that page has an About panel to show over the viewer. */
+  readonly about?: boolean;
 }
 
 /** A page's address as a path on this site, so a dev or preview host keeps its own origin. */
@@ -72,13 +79,16 @@ const itemOf = (a: HTMLAnchorElement): ViewItem => {
       ? big && matchMedia(BIG_SCREEN).matches
         ? big
         : film
-      : (a.dataset["full"] ?? a.href),
+      : a.dataset["fullHdr"] && matchMedia(HDR_SCREEN).matches
+        ? a.dataset["fullHdr"]
+        : (a.dataset["full"] ?? a.href),
     thumb: im.currentSrc || im.src,
     alt: im.alt,
     w: im.getAttribute("width"),
     h: im.getAttribute("height"),
     acts: (a.parentElement as HTMLElement).querySelector(":scope > .tile-acts"),
     page: pathOf(a.dataset["link"]),
+    about: a.dataset["about"] !== undefined,
   };
 };
 
@@ -101,6 +111,7 @@ const setOf = (gallery: HTMLElement): ViewItem[] => {
       thumb: gallery.dataset["filmPoster"] as string,
       acts,
       page: pathOf(link),
+      about: gallery.dataset["filmAbout"] !== undefined,
     });
   }
   return set;
@@ -128,6 +139,62 @@ export const initViewer = (): void => {
   let at = 0;
   /** Whether the viewer added an address to the history, which closing takes back. */
   let pushed = false;
+  /**
+   * Each item page's About panel, read from the page once. A page that has none is remembered; a
+   * read that fails is not, so the next press tries again.
+   */
+  const abouts = new Map<string, Promise<HTMLDialogElement | undefined>>();
+  let panels = 0;
+  const aboutOf = (page: string): Promise<HTMLDialogElement | undefined> => {
+    let found = abouts.get(page);
+    if (!found) {
+      found = fetch(page)
+        .then((r) => {
+          if (!r.ok) throw new Error(`${page} answered ${r.status}`);
+          return r.text();
+        })
+        .then((html) => {
+          const theirs = new DOMParser()
+            .parseFromString(html, "text/html")
+            .querySelector("dialog[data-about]");
+          if (!theirs) return undefined;
+          const mine = document.importNode(theirs, true) as HTMLDialogElement;
+          mine.removeAttribute("id");
+          // Each panel's heading names it by an id of its own, as several can be in the viewer.
+          const heading = mine.getAttribute("aria-labelledby");
+          const named = $$("[id]", mine).find((el) => el.id === heading);
+          if (named) {
+            named.id = `pv-about-${(panels += 1)}-h`;
+            mine.setAttribute("aria-labelledby", named.id);
+          }
+          wireAbout(mine);
+          return mine;
+        })
+        .catch(() => {
+          abouts.delete(page);
+          return undefined;
+        });
+      abouts.set(page, found);
+    }
+    return found;
+  };
+  /**
+   * Opens the current item's About over the viewer; its button hides when it has none. A panel
+   * that comes once the viewer has closed, moved to another item or opened it already stays shut.
+   */
+  const openAbout = async (button: HTMLElement): Promise<void> => {
+    const page = items[at]?.page as string;
+    const panel = await aboutOf(page);
+    if (!dlg.open || items[at]?.page !== page) return;
+    if (!panel) {
+      button.hidden = true;
+      return;
+    }
+    if (panel.open) return;
+    dlg.append(panel);
+    panel.showModal();
+    panel.addEventListener("close", () => button.focus(), { once: true });
+  };
 
   const show = (i: number): void => {
     at = (i + frames.length) % frames.length;
@@ -165,6 +232,7 @@ export const initViewer = (): void => {
       box.dataset["src"] = it.src;
     }
     box.hidden = !box.children.length;
+    ($("[data-pv-about]", dlg) as HTMLElement).hidden = !(it.page && it.about);
     if (was >= 0)
       ($$(".tile-link", box)[was] ?? ($("[data-pv-close]", dlg) as HTMLElement)).focus();
     // Stepping swaps the address rather than adding one, so Back leaves the viewer at once.
@@ -194,6 +262,7 @@ export const initViewer = (): void => {
     dlg.setAttribute("aria-label", uiText("viewer.label"));
     dlg.innerHTML = `<div class="pv-photo">${items.map((it) => `<span class="pv-frame">${frame(it)}</span>`).join("")}</div>
 <div class="tile-acts pv-acts" data-pv-acts></div>
+<button class="pv-ic pv-i" type="button" data-pv-about hidden aria-label="${esc(uiText("about.open"))}">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>')}</button>
 <button class="pv-ic pv-x" type="button" data-pv-close aria-label="${esc(uiText("viewer.close"))}">${svg('<path d="M18 6 6 18M6 6l12 12"/>')}</button>
 <button class="pv-ic pv-l" type="button" data-step="-1"${one ? " hidden" : ""} aria-label="${esc(uiText("viewer.prev"))}">${svg('<path d="M19 12H5M12 19l-7-7 7-7"/>')}</button>
 <button class="pv-ic pv-r" type="button" data-step="1"${one ? " hidden" : ""} aria-label="${esc(uiText("viewer.next"))}">${svg('<path d="M5 12h14M12 5l7 7-7 7"/>')}</button>
@@ -248,8 +317,12 @@ export const initViewer = (): void => {
     openPic(pic);
   });
   dlg.addEventListener("click", (e) => {
+    // The About panel over the viewer keeps its clicks.
+    if (closest(e, ".about")) return;
+    const about = closest(e, "[data-pv-about]");
+    if (about) void openAbout(about);
     // The close button, or a click anywhere around the photo, closes the viewer.
-    const around = (e.target as Element).matches("dialog, .pv-photo, .pv-frame");
+    const around = e.target === dlg || (e.target as Element).matches(".pv-photo, .pv-frame");
     if (closest(e, "[data-pv-close]") || around) dlg.close();
     const step = closest(e, "[data-step]");
     const go = closest(e, "[data-go]");
@@ -265,7 +338,8 @@ export const initViewer = (): void => {
     true,
   );
   dlg.addEventListener("keydown", (e) => {
-    if (closest(e, "video")) return; // the film's own controls use the arrow keys
+    // the film's own controls use the arrow keys, and the About panel its own
+    if (closest(e, "video, .about")) return;
     if (e.key === "ArrowRight") {
       show(at + 1);
       e.preventDefault();

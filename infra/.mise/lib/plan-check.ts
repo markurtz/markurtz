@@ -21,7 +21,11 @@ import { fileURLToPath } from "node:url";
 /** The addresses a plan may change or destroy. */
 export const EXPECTED_FILE = "tests/fixtures/expected-changes.json";
 
-/** Addresses that may change, and those that may go. A replacement is both. */
+/**
+ * Addresses that may change, and those that may go. A replacement goes (OpenTofu plans it as a
+ * delete and a create), and so does a `removed {}` block's forget, which drops a resource from the
+ * state without destroying it.
+ */
 export interface Expected {
   readonly change: readonly string[];
   readonly destroy: readonly string[];
@@ -52,7 +56,7 @@ export const changesMain = (text: string = readFileSync(0, "utf8")): number => {
   return 0;
 };
 
-/** One line for each change or destroy in the plan that isn't expected. */
+/** One line for each change, destroy or forget in the plan that isn't expected. */
 export const surprises = (plan: Plan, expected: Expected): string[] => {
   const found: string[] = [];
   for (const { address, change } of plan.resource_changes ?? []) {
@@ -60,8 +64,29 @@ export const surprises = (plan: Plan, expected: Expected): string[] => {
       found.push(`would change ${address}`);
     if (change.actions.includes("delete") && !expected.destroy.includes(address))
       found.push(`would destroy ${address}`);
+    if (change.actions.includes("forget") && !expected.destroy.includes(address))
+      found.push(`would forget ${address}`);
   }
   return found;
+};
+
+/**
+ * The expected addresses the plan no longer changes or destroys: left over from a change that has
+ * been applied, each one a hole a later surprise could slip through.
+ */
+export const leftovers = (plan: Plan, expected: Expected): string[] => {
+  const planned = (actions: readonly string[]): Set<string> =>
+    new Set(
+      (plan.resource_changes ?? [])
+        .filter(({ change }) => change.actions.some((a) => actions.includes(a)))
+        .map(({ address }) => address),
+    );
+  const changed = planned(["update"]);
+  const gone = planned(["delete", "forget"]);
+  return [
+    ...expected.change.filter((a) => !changed.has(a)).map((a) => `names ${a} to change`),
+    ...expected.destroy.filter((a) => !gone.has(a)).map((a) => `names ${a} to destroy`),
+  ];
 };
 
 /** Prints each surprise. Returns the exit code. */
@@ -69,10 +94,15 @@ export const main = (
   text: string = readFileSync(0, "utf8"),
   expected: string = readFileSync(EXPECTED_FILE, "utf8"),
 ): number => {
-  const found = surprises(JSON.parse(text) as Plan, JSON.parse(expected) as Expected);
+  const planned = JSON.parse(text) as Plan;
+  const named = JSON.parse(expected) as Expected;
+  const found = surprises(planned, named);
   for (const line of found) console.error(`infra: the plan ${line}`);
   if (found.length) console.error(`infra: if it is meant, name it in ${EXPECTED_FILE}`);
   else console.log("infra: the plan changes and destroys nothing unexpected");
+  // Only a warning: the plan after an apply no longer has the change, until the file is cleared.
+  for (const line of leftovers(planned, named))
+    console.warn(`infra: ${EXPECTED_FILE} ${line}, but the plan doesn't: take it out`);
   return found.length ? 1 : 0;
 };
 

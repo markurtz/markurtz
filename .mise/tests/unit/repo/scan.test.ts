@@ -87,6 +87,13 @@ describe("the security scan", { tags: ["sanity"] }, () => {
     expect(run.stderr).toContain("error: : no-place: somewhere");
   });
 
+  test("a scanner that fails with no SARIF says so in a line, not a traceback", () => {
+    const run = scan({ zizmor: { out: "crashed", code: 2 } });
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain("sarif/zizmor.sarif: the scanner wrote no SARIF to show");
+    expect(run.stderr).not.toContain("Traceback");
+  });
+
   test("a tool audit that can't run fails the scan; one that finds nothing passes", () => {
     const broken = scan({ mise: { code: 1 } });
     expect(broken.code).toBe(1);

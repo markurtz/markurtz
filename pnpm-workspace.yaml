@@ -28,8 +28,6 @@ catalog:
   "@vitest/coverage-v8": 5.1.2
   # The site (apps/web).
   astro: 7.4.14
-  # Hosted posts are MDX (apps/web/src/content/posts/<yyyy-mm>-<slug>/index.mdx).
-  "@astrojs/mdx": 8.1.6
   "@astrojs/check": 0.9.12
   # Astro's Markdown processor, named so the config can add the held-mark and link plugins.
   "@astrojs/markdown-satteri": 0.4.10
@@ -73,7 +71,7 @@ catalog:
   yaml: 2.9.1
   zod: 4.6.7
   # Recipes: the official Cooklang parser, read at build only. Version 0, so pinned; Renovate holds it.
-  '@cooklang/cooklang': 0.23.0
+  "@cooklang/cooklang": 0.23.0
   pagefind: 1.6.0
   # The media app (tools/media): its page in React, served by Vite inside the app's own
   # process, and its server on Hono's Node adapter.
@@ -85,6 +83,7 @@ catalog:
   "@vitejs/plugin-react": 6.3.1
   "@tanstack/react-query": 5.108.7
   "@tanstack/react-virtual": 3.14.33
+  "@tanstack/react-table": 9.3.1
   "@hono/node-server": 2.1.11
   # Its map: MapLibre, drawing OpenFreeMap's tiles.
   maplibre-gl: 6.21.0

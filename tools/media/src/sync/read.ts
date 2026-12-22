@@ -16,11 +16,21 @@
 import { basename } from "node:path";
 import { merged, readFiles } from "../meta/engine.ts";
 import { noFacts, type Read, type Row } from "../meta/facts.ts";
-import { kindOf } from "../meta/files.ts";
+import {
+  exportOf,
+  isTiff,
+  kindOf,
+  NEEDS_EXPORT,
+  printOf,
+  TIFF_NEEDS_EXPORT,
+} from "../meta/files.ts";
 import { pairUp, type Unit } from "../meta/pairs.ts";
 import type { Gazetteer } from "../meta/places.ts";
-import type { ExifTool } from "../shared/exiftool.ts";
+import { askAll, type ExifTool } from "../shared/exiftool.ts";
+import type { Job } from "../shared/job.ts";
 import { bytesOf, fileHash, isJunk, typeOf } from "./make/file.ts";
+import { colorOf } from "./make/color.ts";
+import { hasGainMap } from "./make/image.ts";
 import { probe as probeFilm, type Probe } from "./make/video.ts";
 import type { Upload } from "./record.ts";
 
@@ -54,7 +64,18 @@ export interface Readers {
   readonly tool: ExifTool;
   readonly places: Gazetteer;
   readonly probe?: (file: string) => Promise<Probe>;
+  /** A whole file's fingerprint, for PDFs and downloads; the app's answers from its cache. */
+  readonly hash?: (file: string) => Promise<string>;
 }
+
+/** Whether a picture's profile is turned into Display P3 for the site; a file sharp can't read isn't. */
+export const isWide = async (file: string): Promise<boolean> => {
+  try {
+    return (await colorOf(file)).space === "wide";
+  } catch {
+    return false;
+  }
+};
 
 /** A unit's leader: the file that goes up. */
 const leaderOf = (u: Unit): Read => u.members[0] as Read;
@@ -64,16 +85,27 @@ const leaderOf = (u: Unit): Read => u.members[0] as Read;
  *
  * @param readers The run's exiftool and gazetteer.
  * @param files The files, sidecars and all.
+ * @param job Hears its progress in files, as its facts and then its fingerprints are read, and
+ *   stops it between batches.
  */
 export const readFolder = async (
-  { tool, places, probe = probeFilm }: Readers,
+  { tool, places, probe = probeFilm, hash = fileHash }: Readers,
   files: readonly string[],
+  job: Job = {},
 ): Promise<Folder> => {
-  const { reads, skipped } = await readFiles(tool, files);
+  const half = (part: 0 | 1): Job => ({
+    ...job,
+    progress: (done, total, label) => job.progress?.(part * total + done, 2 * total, label),
+  });
+  const { reads, skipped } = await readFiles(tool, files, half(0));
   const kept: string[] = [];
   const downloads: string[] = [];
+  const exports = reads.map((r) => r.info.file);
   for (const f of skipped)
-    if (kindOf(f) !== "other") kept.push(`${f}: exiftool could not read it, so it stays`);
+    if (kindOf(f) === "source") {
+      // Beside its export it goes with it, as the app shows: the export is what is sent.
+      if (exportOf(f, exports) === undefined) kept.push(`${f}: ${NEEDS_EXPORT}, so it stays`);
+    } else if (kindOf(f) !== "other") kept.push(`${f}: exiftool could not read it, so it stays`);
     else if (!isJunk(basename(f)))
       if (bytesOf(f)) downloads.push(f);
       else kept.push(`${f}: it is empty, so it stays`);
@@ -82,18 +114,23 @@ export const readFolder = async (
     ...pairUp(reads.filter((r) => r.info.kind !== "pdf")).units,
     ...reads.filter((r) => r.info.kind === "pdf").map((r) => ({ members: [r], why: [] })),
   ];
-  const leaders = units.filter((u) => leaderOf(u).info.kind !== "raw");
+  const leaders = units.filter(
+    (u) => leaderOf(u).info.kind !== "raw" && !isTiff(leaderOf(u).info.file),
+  );
   for (const u of units)
     if (leaderOf(u).info.kind === "raw")
       kept.push(`${leaderOf(u).info.file}: a RAW file never goes up; export it from Lightroom`);
-  const rows = new Map<string, Row>();
+    else if (isTiff(leaderOf(u).info.file))
+      kept.push(`${leaderOf(u).info.file}: a print file ${TIFF_NEEDS_EXPORT}, so it stays`);
   const leaderFiles = leaders.map((u) => leaderOf(u).info.file);
-  for (let i = 0; i < leaderFiles.length; i += 200) {
-    const batch = leaderFiles.slice(i, i + 200);
-    // oxlint-disable-next-line no-await-in-loop -- one exiftool takes its commands in turn
-    const got = await tool.json<Row>(["-n", "-G1", ...SYNC_TAGS, ...batch]);
-    for (const row of got) rows.set(String(row["SourceFile"]), row);
-  }
+  const got = await askAll<Row>(
+    tool,
+    ["-n", "-G1", ...SYNC_TAGS],
+    leaderFiles,
+    half(1),
+    "Fingerprinting pictures",
+  );
+  const rows = new Map(got.map((row) => [String(row["SourceFile"]), row]));
 
   const uploads: Upload[] = [];
   for (const u of leaders) {
@@ -111,7 +148,7 @@ export const readFolder = async (
         ...base,
         kind: "pdf",
         // oxlint-disable-next-line no-await-in-loop -- PDFs are few, and read in turn
-        fingerprint: await fileHash(lead.file),
+        fingerprint: await hash(lead.file),
         exposure: {},
         pages,
         bytes: bytesOf(lead.file),
@@ -152,6 +189,7 @@ export const readFolder = async (
           : // oxlint-disable-next-line no-await-in-loop -- the same exiftool
             await places.nearest({ lat: facts.lat, lon: facts.lon })))
       : undefined;
+    const print = printOf(u.members.map((m) => m.info.file));
     uploads.push({
       ...base,
       kind: film ? "video" : "image",
@@ -166,6 +204,11 @@ export const readFolder = async (
         }).filter(([, v]) => v !== undefined),
       ),
       ...(film ? { probe: film } : {}),
+      // oxlint-disable-next-line no-await-in-loop -- a header read, one picture at a time
+      ...(!film && (await hasGainMap(lead.file)) ? { hdr: true } : {}),
+      // oxlint-disable-next-line no-await-in-loop -- a header read, one picture at a time
+      ...(!film && (await isWide(lead.file)) ? { wide: true } : {}),
+      ...(!film && print ? { print } : {}),
       ...(town?.at ? { pin: [town.at.lat, town.at.lon] as const } : {}),
     });
   }
@@ -175,7 +218,7 @@ export const readFolder = async (
       file,
       name: basename(file),
       // oxlint-disable-next-line no-await-in-loop -- downloads are few, and read in turn
-      fingerprint: await fileHash(file),
+      fingerprint: await hash(file),
       passes: true,
       facts: noFacts(),
       exposure: {},

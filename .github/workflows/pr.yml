@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-# Pull requests: the stage pipeline in ci.yml at the sanity level, dependency
-# review, then `CI result`, which with `Title and template` (pr-hygiene.yml) is a required
-# check. Read-only token; fork PRs run the same jobs with no secrets. A PR
+# Pull requests: the stage pipeline in ci.yml at the sanity level (smoke for a change to content
+# alone), dependency review, then `CI result`, which with `Title and template` (pr-hygiene.yml)
+# is a required check. A change to content is also built with the newest release's code, as its
+# merge would deploy it; pr-report.yml says whether it goes live on merge. That never blocks. Read-only token; fork PRs run the same jobs with no secrets. A PR
 # labeled ci:full runs every block at the weekly level: add the label and rerun
 # (the labels job reads labels live). release.yml dispatches this workflow on a
 # release PR's branch, since a PR opened with the built-in token starts no run.
@@ -82,7 +83,9 @@ jobs:
     name: Dependency review
     # Free on public repos; private repos need GHAS (vars.DEPENDENCY_REVIEW_ENABLED = 'true').
     if: github.event_name == 'pull_request' && (github.event.repository.visibility == 'public' || vars.DEPENDENCY_REVIEW_ENABLED == 'true')
-    runs-on: ubuntu-latest
+    # It runs no code from the change, only GitHub's action over the dependency graph, and holds no
+    # secrets, so like the gate jobs it runs on ubuntu-slim without the egress firewall.
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
@@ -135,6 +138,9 @@ jobs:
   # What a change to infra/ would do to the Cloudflare account, read only, for the
   # reviewer: merging it applies exactly this (main.yml). Off until the INFRA variable
   # is "on" (DEVELOPING.md, Infrastructure); the plan token is in the infra-plan environment.
+  # The plan runs the change's own code with the plan token and the state's keys, so it runs
+  # only for the owner's own pull requests: a bot's (Renovate's) or a fork's skips it, with a
+  # notice, and the owner plans one by hand (`mise run test --int --block infra`).
   infra-plan:
     name: Infra plan
     runs-on: ubuntu-latest
@@ -144,8 +150,11 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    # It holds the plan token and the state's keys: no cache is restored or saved.
+    cache-mode: none
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type != 'Bot') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,18 +166,21 @@ jobs:
           filters: |
             infra:
               - "infra/**"
+      - name: Skip the plan for a bot's or a fork's change
+        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && env.TRUSTED != 'true' }}
+        run: echo "::notice::infra/ changed in a bot's or a fork's pull request; plan it by hand with mise run test --int --block infra"
       - uses: ./.github/actions/setup
-        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
+        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && env.TRUSTED == 'true' }}
         with:
           block: infra
-          cache: read
+          cache: none
           allow: |-
             api.cloudflare.com
             *.r2.cloudflarestorage.com
       # Saves and prints the plan, and fails on a change or destroy that
       # infra/tests/fixtures/expected-changes.json doesn't name.
       - name: Plan
-        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
+        if: ${{ steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && env.TRUSTED == 'true' }}
         env:
           INFRA_REQUIRED: "1"
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PLAN_TOKEN }}
@@ -177,9 +189,59 @@ jobs:
         run: mise run test --int --block infra
       # The hosts the job reached outside its list, and whether a failure was the network's.
       - uses: ./.github/actions/network
-        if: ${{ always() && steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' }}
+        if: ${{ always() && steps.filter.outputs.infra == 'true' && vars.INFRA == 'on' && env.TRUSTED == 'true' }}
         with:
           job: infra-plan
+          status: ${{ job.status }}
+
+  # A change to content, built with the newest release's code as its merge would deploy it to
+  # markurtz.com: one of its last two steps runs, which pr-report.yml reads to say whether the
+  # content goes live on merge or waits for a release. It never fails for the content, and
+  # `CI result` doesn't need it, so it never blocks a merge. The work is in
+  # .github/scripts/deploy.mjs (try), with its tests.
+  released:
+    name: Released code
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The tags, to find the newest release.
+          fetch-depth: 0
+      - name: Detect a change to content
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            content:
+              - "apps/web/src/{content,assets/photos}/**"
+      - uses: ./.github/actions/setup
+        if: ${{ steps.filter.outputs.content == 'true' }}
+        with:
+          cache: read
+          egress: audit
+      - name: Build the content with the released code
+        id: try
+        if: ${{ steps.filter.outputs.content == 'true' }}
+        run: node .github/scripts/deploy.mjs try
+      - name: Content goes live on merge
+        if: ${{ steps.try.outputs.live == 'true' }}
+        run: echo "The content goes live on markurtz.com when this merges."
+      - name: Content waits for a release
+        if: ${{ steps.try.outputs.live == 'false' }}
+        env:
+          WHY: ${{ steps.try.outputs.why }}
+        run: echo "::notice::The content $WHY"
+      # The hosts the job reached outside its list, and whether a failure was the network's.
+      - uses: ./.github/actions/network
+        if: ${{ always() && steps.filter.outputs.content == 'true' }}
+        with:
+          job: released
           status: ${{ job.status }}
 
   # Required check alongside `Title and template`. alls-green fails on any failed or

@@ -81,6 +81,7 @@ export const fakeWorker = ({
   refuse = false,
   zip = true,
   lag = false,
+  countries,
 }: {
   download?: boolean;
   kind?: "client" | "share";
@@ -90,6 +91,8 @@ export const fakeWorker = ({
   zip?: boolean;
   /** Whether its list of shares lags behind, as KV's listings do, until catchUp(). */
   lag?: boolean;
+  /** The country outlines the site answers the map with; left out, it answers 404. */
+  countries?: unknown;
 } = {}) => {
   const session: Session = {
     link: { id: LINK, kind, download, whole: true },
@@ -105,6 +108,8 @@ export const fakeWorker = ({
       const method = init.method ?? "GET";
       seen.push(`${method} ${url}`);
       if (refuse) return Response.json({ error: "This link no longer works." }, { status: 403 });
+      if (url.endsWith("/countries.json") && countries !== undefined)
+        return Response.json(countries);
       if (url === "/clients/api/session") return Response.json(session);
       if (url === `${BASE}zip` && zip) return new Response(null);
       if (url === `${BASE}shares` && method === "POST") {
@@ -134,9 +139,19 @@ export const fakeWorker = ({
       return new Response("not found", { status: 404 });
     },
   );
-  /** Answers every request from now on with this status. */
-  const fail = (status: number): void => {
-    fetch.mockImplementation(async () => new Response("nope", { status }));
+  /** Answers every request from now on with this status, and Retry-After when given. */
+  const fail = (status: number, retryAfter?: number): void => {
+    fetch.mockImplementation(
+      async () =>
+        new Response("nope", {
+          status,
+          headers: retryAfter === undefined ? {} : { "retry-after": String(retryAfter) },
+        }),
+    );
+  };
+  /** Answers the list of shares with a body that isn't JSON from now on. */
+  const garble = (): void => {
+    fetch.mockImplementation(async () => new Response("<html>", { status: 200 }));
   };
   /** Gives no answer to any request from now on, as when offline. */
   const drop = (): void => {
@@ -146,7 +161,7 @@ export const fakeWorker = ({
   const catchUp = (): void => {
     listed = [...shares];
   };
-  return { fetch, seen, shares, fail, drop, catchUp };
+  return { fetch, seen, shares, fail, garble, drop, catchUp };
 };
 
 /** Lets the page's fetches and their follow-ups settle: each step waits on the one before. */

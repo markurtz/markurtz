@@ -13,7 +13,7 @@ import { pageCopy } from "../lib/content";
 import { pageContext, type PageContext } from "../lib/html";
 import { notFoundMeta } from "../lib/routes";
 
-/** The site's root, such as `/` or `/dev/`. */
+/** The site's root: `/`, as every build is served from its host's root. */
 const root = import.meta.env.BASE_URL;
 const here = pageContext("");
 const fromRoot = (to: string): string =>

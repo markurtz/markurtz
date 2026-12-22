@@ -17,7 +17,10 @@ export const sourcesOf = (path: string): string[] => {
     .filter(Boolean);
   if (parts.length === 0) return ["src/pages/index.astro"];
   if (parts[0] === "studio" && parts[1] === "albums" && parts.length === 3)
-    return ["src/pages/studio/albums/[slug]/index.astro", `src/content/studio/${parts[2]}.yaml`];
+    return [
+      "src/pages/studio/albums/[slug]/index.astro",
+      `src/content/studio/albums/${parts[2]}/page.yaml`,
+    ];
   const base = `src/pages/${parts.join("/")}`;
   return [existsSync(`${base}/index.astro`) ? `${base}/index.astro` : `${base}.astro`];
 };
@@ -43,7 +46,7 @@ describe("sourcesOf", { tags: ["sanity"] }, () => {
     expect(sourcesOf("/about/")).toEqual(["src/pages/about.astro"]);
     expect(sourcesOf("/studio/albums/x/")).toEqual([
       "src/pages/studio/albums/[slug]/index.astro",
-      "src/content/studio/x.yaml",
+      "src/content/studio/albums/x/page.yaml",
     ]);
   });
 });

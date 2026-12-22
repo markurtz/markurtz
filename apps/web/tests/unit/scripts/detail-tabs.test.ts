@@ -63,6 +63,14 @@ describe("initDetailTabs", { tags: ["sanity"] }, () => {
     expect(shown()).toEqual(["overview"]);
   });
 
+  test("an address with broken escapes opens the first part, and the tabs still work", () => {
+    history.replaceState(null, "", "#%E0%A4%A");
+    expect(() => initDetailTabs()).not.toThrow();
+    expect(shown()).toEqual(["overview"]);
+    tab("guide").click();
+    expect(shown()).toEqual(["guide"]);
+  });
+
   test("a click shows its part and names it in the address", () => {
     initDetailTabs();
     tab("guide").click();

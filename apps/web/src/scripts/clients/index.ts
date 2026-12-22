@@ -10,18 +10,22 @@
  *
  * `/studio/clients/` with no link says to open the one I sent; with one gallery saved on this
  * browser, it opens that gallery; with several, it goes to Studio, which lists them under Your
- * galleries. This file opens links and sends each click to the part that answers it: filter.ts,
- * grid.ts, share.ts and links.ts.
+ * galleries. This file opens links and sends each click to the part that answers it: the toolbar
+ * (scripts/toolbar.ts, matched by filter.ts), grid.ts, share.ts and links.ts, and map.ts once a
+ * map shows.
  *
  * @module
  */
 
 import { $, $$, closest } from "../dom";
-import { anyOn, clearAll, noFilters, shown, toggle, type Facet } from "./filter";
-import { makeGrid, type Grid } from "./grid";
+import { initToolbar, type Toolbar } from "../toolbar";
+import { sizeBlocks } from "../page-grid";
+import { anyOn, shown, type Filters } from "./filter";
+import { makeGrid, pageOf, type Grid } from "./grid";
 import { copyLink, countLinks, deleteLink, showLinks } from "./links";
 import { findPortal, focusLost, type Portal } from "./page";
 import { isToken, openSession, type Session } from "./session";
+import { initDownloads, openDownloads } from "./download";
 import { downloadEach, downloadShown, makeSheet, type Sheet } from "./share";
 import { forget, loadSaved, save, type Saved } from "./store";
 
@@ -39,7 +43,8 @@ const remember = (token: string, s: Session): boolean => {
     ...(g.place ? { place: g.place } : {}),
     date: g.date,
     count: g.photos.length,
-    cover: g.cover,
+    // The first of the top's covers is the gallery's picture wherever it is listed.
+    cover: String(pageOf(g).top?.covers?.[0] ?? g.cover),
     ...(g.deliveries.length > 1 ? { last: g.deliveries.at(-1)?.date as string } : {}),
   });
 };
@@ -48,6 +53,7 @@ const remember = (token: string, s: Session): boolean => {
 const open = async (
   p: Portal,
   grid: Grid,
+  bar: Toolbar,
   token: string,
   { isNew = false }: { isNew?: boolean } = {},
 ): Promise<void> => {
@@ -59,9 +65,13 @@ const open = async (
     s = await openSession(token);
   } catch {
     p.show("retry");
-    p.el("[data-retry]").addEventListener("click", () => void open(p, grid, token, { isNew }), {
-      once: true,
-    });
+    p.el("[data-retry]").addEventListener(
+      "click",
+      () => void open(p, grid, bar, token, { isNew }),
+      {
+        once: true,
+      },
+    );
     return;
   }
   if (!s) {
@@ -74,31 +84,70 @@ const open = async (
   if (location.hash.slice(1) === token) history.replaceState(null, "", location.pathname);
   p.state.session = s;
   p.state.selected.clear();
-  clearAll(p);
+  bar.reset();
   const first = !p.isShare && remember(token, s) && isNew;
   p.show("gallery");
+  showTabs(p, s);
   grid.layOut(s);
   if (first) p.toast(p.t("stored"));
   void countLinks(p, s);
 };
 
+/** Whether a gallery has a town on its map: Timeline and Map show as tabs only then. */
+const hasMap = ({ gallery: g }: Session): boolean =>
+  g.photos.some((x) => x.where !== undefined && g.places?.[x.where] !== undefined);
+
+/** Shows the Timeline and Map tabs for a gallery with a map; one without shows its timeline. */
+const showTabs = (p: Portal, s: Session): void => {
+  const on = hasMap(s);
+  p.el("[data-cg-tabs]").hidden = !on;
+  if (!on) {
+    p.el("#timeline").hidden = false;
+    p.el("[data-map-panel]").hidden = true;
+  }
+};
+
+/** Whether the Map tab is the one showing. */
+const mapShows = (p: Portal): boolean =>
+  !p.el("[data-cg-tabs]").hidden && !p.el("[data-map-panel]").hidden;
+
+/** Draws the map, and the small maps of the place blocks, for what shows now. */
+const drawMaps = async (p: Portal): Promise<void> => {
+  const g = p.state.session?.gallery;
+  const needed = mapShows(p) || $("[data-map-towns]", p.el("[data-ptl]")) !== null;
+  if (!g || !needed) return;
+  const { drawBlockMaps, drawMap } = await import("./map");
+  if (mapShows(p)) await drawMap(p, g, shown(p));
+  await drawBlockMaps(p, g, p.el("[data-ptl]"));
+  // A small map makes its block taller: the blocks take their grid rows again.
+  sizeBlocks(p.el("[data-ptl]"), ".cg-blk");
+};
+
+/** Shows one town's photos on the timeline, from the map. */
+const showTown = (p: Portal, grid: Grid, bar: Toolbar, town: string): void => {
+  bar.set("where", [town]);
+  p.el("#timeline-tab").click();
+  p.el("#timeline-tab").focus({ preventScroll: true });
+  grid.jump("timeline");
+};
+
 /** The client page decides what to show from its address and what this browser remembers. */
-const route = async (p: Portal, grid: Grid): Promise<void> => {
+const route = async (p: Portal, grid: Grid, bar: Toolbar): Promise<void> => {
   const token = location.hash.slice(1);
   if (isToken(token)) {
-    await open(p, grid, token, { isNew: true });
+    await open(p, grid, bar, token, { isNew: true });
     return;
   }
   const saved = loadSaved();
   if (saved.length === 0) p.show("none");
-  else if (saved.length === 1) await open(p, grid, (saved[0] as Saved).token);
+  else if (saved.length === 1) await open(p, grid, bar, (saved[0] as Saved).token);
   else location.replace(p.root.dataset["studio"] ?? "/studio/");
 };
 
 /** After a tag or Clear that went away with its own press, the keyboard goes on from the filters. */
 const toFilter = (p: Portal): void => {
   if (!focusLost()) return;
-  ($("[data-active] .chip", p.root) ?? p.el("[data-filter] summary")).focus({
+  ($("[data-tb-active] .chip", p.root) ?? p.el("[data-tb-filter] summary")).focus({
     preventScroll: true,
   });
 };
@@ -107,26 +156,12 @@ const toFilter = (p: Portal): void => {
 const actions = (
   p: Portal,
   grid: Grid,
+  bar: Toolbar,
   sheet: Sheet | undefined,
 ): [string, (b: HTMLElement, s: Session) => void][] => {
   const { state } = p;
   return [
-    [
-      "[data-clear]",
-      () => {
-        clearAll(p);
-        grid.render();
-        toFilter(p);
-      },
-    ],
-    [
-      ".chip",
-      (b) => {
-        toggle(p, b.dataset["f"] as Facet, b.dataset["v"] as string);
-        grid.render();
-        toFilter(p);
-      },
-    ],
+    ["[data-town]", (b) => showTown(p, grid, bar, b.dataset["town"] as string)],
     [
       ".pick",
       (b) => {
@@ -168,30 +203,58 @@ const actions = (
     ["[data-copy-link]", (b) => void copyLink(p, b)],
     ["[data-delete-link]", (b, s) => void deleteLink(p, s, b)],
     ["[data-jump]", (b) => grid.jump(b.dataset["jump"] as string)],
+    [
+      "[data-hero-play]",
+      (b) => {
+        // A film filtered off the timeline comes back, so the viewer has it to play.
+        const find = () =>
+          $<HTMLElement>(`[data-photo="${b.dataset["heroPlay"]}"] a[data-lightbox]`);
+        if (!find()) {
+          bar.reset();
+          grid.render();
+        }
+        find()?.click();
+      },
+    ],
   ];
 };
 
 /** Wires the portal, if this page is it. */
 export const initClients = (): void => {
-  const p = findPortal(noFilters());
+  const p = findPortal();
   if (!p) return;
   const { root, state, isShare } = p;
-  const grid = makeGrid(p);
+  // The grid is made next; the toolbar tells it each change from then on.
+  let grid: Grid | undefined;
+  const bar = initToolbar(
+    p.el("[data-toolbar]"),
+    (_, what) => {
+      grid?.render();
+      if (what === "filter" || what === "clear") toFilter(p);
+    },
+    p.el("[data-stick]"),
+  );
+  state.view = bar.state as typeof bar.state & { filters: Filters };
+  p.el<HTMLInputElement>("#cg-q").setAttribute("list", "cg-tags");
+  const shownGrid = makeGrid(p, bar);
+  grid = shownGrid;
   const sheet = isShare ? undefined : makeSheet(p);
-  const inGallery = actions(p, grid, sheet);
+  const inGallery = actions(p, shownGrid, bar, sheet);
+  initDownloads();
 
-  p.el("[data-cg-search]").addEventListener("submit", (e) => e.preventDefault());
-  p.el<HTMLInputElement>("#cg-q").addEventListener("input", (e) => {
-    state.words = (e.target as HTMLInputElement).value.trim().toLowerCase();
-    grid.render();
-  });
+  // Each drawing of the timeline, and the Map tab showing, draws the maps that show.
+  root.addEventListener("cg:drawn", () => void drawMaps(p));
+  // The map has no order, so Sort goes while it shows.
+  new MutationObserver(() => {
+    bar.sortable(!mapShows(p));
+    void drawMaps(p);
+  }).observe(p.el("[data-map-panel]"), { attributeFilter: ["hidden"] });
   document.addEventListener("click", (e) => {
-    // A click outside the open Filter menu closes it.
-    const menu = $<HTMLDetailsElement>("[data-filter]", root);
-    if (menu?.open && !menu.contains(e.target as Node)) menu.open = false;
-    // A photo's share button is also copied into the photo viewer, outside the portal.
+    // A photo's share and download buttons are also copied into the photo viewer, outside the portal.
     const share = closest(e, "[data-photo-share]");
     if (share && state.session) sheet?.open([share.dataset["photo"] as string]);
+    const download = closest(e, "[data-photo-dl]");
+    if (download && state.session) openDownloads(p, state.session, download);
   });
   root.addEventListener("click", (e) => {
     const b = closest(e, "button, a");
@@ -201,16 +264,10 @@ export const initClients = (): void => {
     if (b.matches("a")) e.preventDefault();
     act(b, state.session);
   });
-  root.addEventListener("keydown", (e) => {
-    const menu = p.el<HTMLDetailsElement>("[data-filter]");
-    if (e.key !== "Escape" || !menu.open) return;
-    menu.open = false;
-    $("summary", menu)?.focus();
-  });
   addEventListener("hashchange", () => {
-    if (!isShare && isToken(location.hash.slice(1))) void route(p, grid);
+    if (!isShare && isToken(location.hash.slice(1))) void route(p, shownGrid, bar);
   });
 
-  if (isShare) void open(p, grid, location.pathname.split("/")[2] ?? "");
-  else void route(p, grid);
+  if (isShare) void open(p, shownGrid, bar, location.pathname.split("/")[2] ?? "");
+  else void route(p, shownGrid, bar);
 };

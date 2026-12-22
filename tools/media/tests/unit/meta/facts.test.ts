@@ -4,12 +4,15 @@
 // Reading facts from exiftool's answer, and comparing them.
 import { describe, expect, test } from "vitest";
 import {
+  shownSize,
   factText,
   fromUtc,
   has,
   list,
   noFacts,
   opt,
+  bitsOf,
+  rangeOf,
   readRow,
   same,
 } from "../../../src/meta/facts.ts";
@@ -158,5 +161,54 @@ describe("facts", { tags: ["sanity"] }, () => {
     expect(factText({ ...f, rating: 3 }, "rating")).toBe("3");
     expect(fromUtc("2024-12-24 13:00:00", "-03:00")).toBe("2024-12-24 10:00:00");
     expect(fromUtc("2024-12-24 13:00:00.50", "+01:00")).toBe("2024-12-24 14:00:00.50");
+  });
+});
+
+describe("a picture's shown size", { tags: ["smoke"] }, () => {
+  test("turned a quarter by an orientation of 5 to 8; none without a size", () => {
+    expect(shownSize("6000 4000", 1)).toEqual({ width: 6000, height: 4000 });
+    expect(shownSize("6000x4000", undefined)).toEqual({ width: 6000, height: 4000 });
+    expect(shownSize("6000 4000", 6)).toEqual({ width: 4000, height: 6000 });
+    // A film shot upright keeps its turn in its track.
+    expect(shownSize("1920 1080", undefined, 90)).toEqual({ width: 1080, height: 1920 });
+    expect(shownSize("1920 1080", undefined, 270)).toEqual({ width: 1080, height: 1920 });
+    expect(shownSize("1920 1080", undefined, 180)).toEqual({ width: 1920, height: 1080 });
+    expect(shownSize(undefined, 6)).toEqual({});
+    expect(shownSize("0 0", 1)).toEqual({});
+  });
+});
+
+describe("a picture's dynamic range", { tags: ["sanity"] }, () => {
+  const ISO = { "APP2:UniformResourceName": "urn:iso:std:iso:ts:21496:-1" };
+  test("a JPEG with a gain map keeps its HDR; other HDR pictures lose it; the rest are SDR", () => {
+    expect(rangeOf({ ...ISO, "MPF0:NumberOfImages": 2 }, "JPEG")).toBe("hdr");
+    expect(rangeOf({ "XMP-hdrgm:Version": "1.0", "MPF0:NumberOfImages": 2 }, "JPEG")).toBe("hdr");
+    // A gain map's tags without its picture, or a JPEG with none: SDR.
+    expect(rangeOf(ISO, "JPEG")).toBeUndefined();
+    expect(rangeOf({ "MPF0:NumberOfImages": 2 }, "JPEG")).toBeUndefined();
+    expect(rangeOf({ "XMP-HDRGainMap:HDRGainMapVersion": 65_536 }, "HEIC")).toBe("lost");
+    expect(rangeOf({ "QuickTime:TransferCharacteristics": 16 }, "AVIF")).toBe("lost");
+    expect(rangeOf({ "QuickTime:TransferCharacteristics": 18 }, "HEIC")).toBe("lost");
+    expect(rangeOf({ ...ISO }, "JXL")).toBe("lost");
+    expect(rangeOf({ "QuickTime:TransferCharacteristics": 1 }, "AVIF")).toBeUndefined();
+  });
+
+  test("read with a picture's facts, and only for a picture", () => {
+    const row = { ...ISO, "MPF0:NumberOfImages": 2, "File:FileType": "JPEG" };
+    expect(readRow({ SourceFile: "/p/a.jpg", ...row }).info.range).toBe("hdr");
+    expect(readRow({ SourceFile: "/p/a.jpg", "File:FileType": "JPEG" }).info.range).toBeUndefined();
+    expect(readRow({ SourceFile: "/p/a.mov", ...row }).info.range).toBeUndefined();
+  });
+});
+
+describe("a picture's bits", { tags: ["sanity"] }, () => {
+  test("a TIFF's from its first channel, a JPEG's from the file, none when unsaid", () => {
+    expect(bitsOf({ "IFD0:BitsPerSample": "16 16 16", "File:BitsPerSample": 8 })).toBe(16);
+    expect(bitsOf({ "File:BitsPerSample": 8 })).toBe(8);
+    expect(bitsOf({})).toBeUndefined();
+    expect(readRow({ SourceFile: "/p/a.tif", "IFD0:BitsPerSample": "16 16 16" }).info.bits).toBe(
+      16,
+    );
+    expect(readRow({ SourceFile: "/p/a.mov", "File:BitsPerSample": 8 }).info.bits).toBeUndefined();
   });
 });

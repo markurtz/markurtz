@@ -29,10 +29,12 @@ const DAY_MS = 86_400_000;
  *
  * @param {{ input?: string, schedule?: string }} run The dispatch input and the schedule that fired.
  */
-export const levelOf = ({ input = "", schedule = "" }) => input || (schedule === WEEKLY_CRON ? "weekly" : "nightly");
+export const levelOf = ({ input = "", schedule = "" }) =>
+  input || (schedule === WEEKLY_CRON ? "weekly" : "nightly");
 
 /**
- * Picks the level, skips a scheduled nightly when main hasn't changed since the last green run,
+ * Picks the level, skips a scheduled nightly when main hasn't changed since the last green
+ * scheduled run (a weekly one tests and checks dev too),
  * and sets the `level` and `run` outputs.
  *
  * @param {{ github: any, context: any, core: any }} api What actions/github-script passes in.
@@ -47,6 +49,8 @@ export const plan = async ({ github, context, core }, { input = "", schedule = "
       ...context.repo,
       workflow_id: WORKFLOW,
       branch: "main",
+      // A scheduled run only: a dispatched one (a dry run, say) may have skipped the tests.
+      event: "schedule",
       status: "success",
       per_page: 1,
     });
@@ -83,17 +87,30 @@ export const runLine = (run) =>
 export const reportStartupFailures = async ({ github, context }, { now = Date.now() } = {}) => {
   const { owner, repo } = context.repo;
   const since = dayOf(now - LOOKBACK_DAYS * DAY_MS);
-  const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, { owner, repo, created: `>=${since}`, per_page: 100 });
+  const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
+    owner,
+    repo,
+    created: `>=${since}`,
+    per_page: 100,
+  });
   const failed = runs.filter((run) => run.conclusion === STARTUP_FAILURE);
   if (!failed.length) {
     addSummary([`- No run failed to start since ${since}.`]);
     return 0;
   }
   const title = `startup-failure: week from ${since}`;
-  const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "open", labels: LABEL, per_page: 100 });
+  const open = await github.paginate(github.rest.issues.listForRepo, {
+    owner,
+    repo,
+    state: "open",
+    labels: LABEL,
+    per_page: 100,
+  });
   const issue = open.find((item) => item.title === title && !item.pull_request);
   if (issue) {
-    addSummary([`- [#${issue.number}](${issue.html_url}) already lists this week's runs that failed to start.`]);
+    addSummary([
+      `- [#${issue.number}](${issue.html_url}) already lists this week's runs that failed to start.`,
+    ]);
     return failed.length;
   }
   const lines = failed.map(runLine);
@@ -104,6 +121,9 @@ export const reportStartupFailures = async ({ github, context }, { now = Date.no
     ...lines,
   ].join("\n");
   const { data } = await github.rest.issues.create({ owner, repo, title, body, labels: [LABEL] });
-  addSummary([`- Opened [#${data.number}](${data.html_url}) for ${failed.length} run(s) that failed to start.`, ...lines]);
+  addSummary([
+    `- Opened [#${data.number}](${data.html_url}) for ${failed.length} run(s) that failed to start.`,
+    ...lines,
+  ]);
   return failed.length;
 };

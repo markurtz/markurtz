@@ -1,0 +1,441 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * The map view: the map fills the middle, with the place search at its top left, the location
+ * history at its top right (bottom right on a narrow map), the legend at its foot, and the pictures with no place in a tray
+ * under it. The cards over the map (a pin, a spot to place pictures, a point of the path) sit
+ * above where they point.
+ */
+.map-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.map-box {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  container-type: inline-size;
+}
+
+.map-box .map {
+  position: absolute;
+  inset: 0;
+  background: var(--color-bg);
+}
+
+/* What floats over the map: a raised surface, so it reads over land, streets and the path. */
+.map-find input,
+.map-history,
+.map-legend,
+.map-note,
+.map-card {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised, var(--color-bg));
+  box-shadow: var(--shadow-overlay);
+}
+
+.map-find {
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-start: var(--space-3);
+  z-index: 2;
+  display: grid;
+  gap: var(--space-1);
+  width: min(300px, calc(100% - 2 * var(--space-3)));
+}
+
+.map-find input {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-md);
+}
+
+.map-find-busy {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: var(--space-3);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.map-history {
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-end: var(--space-3);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-2);
+  max-width: calc(100% - 300px - 3 * var(--space-3));
+  padding: var(--space-1) var(--space-2);
+}
+
+.map-history .switch-label {
+  white-space: nowrap;
+}
+
+.map-history .map-note {
+  flex-basis: 100%;
+  border: 0;
+  box-shadow: none;
+  color: var(--color-danger);
+}
+
+.map-dates {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-dates-pick {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.map-dates-pick legend {
+  margin-block-end: var(--space-1);
+  font-weight: 600;
+}
+
+.map-dates-pick > label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.map-dates-pick > label > span {
+  display: grid;
+}
+
+.map-dates-pick small,
+.map-dates-status {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.map-dates-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-5);
+}
+
+.map-dates-range label {
+  display: grid;
+  gap: 2px;
+  font-size: var(--text-sm);
+}
+
+.map-dates-range input {
+  min-width: 0;
+}
+
+.map-dates-status {
+  display: block;
+  margin: var(--space-2) 0 0;
+}
+
+.map-legend {
+  position: absolute;
+  inset-block-end: var(--space-3);
+  inset-inline-start: var(--space-3);
+  z-index: 2;
+  max-width: calc(100% - 2 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.map-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-legend li {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  white-space: nowrap;
+}
+
+.map-legend p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-ink-muted);
+}
+
+/* The legend's keys, drawn like the pins on the map. */
+.map-key {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-mark);
+  border-radius: 50%;
+  background: var(--color-ink);
+}
+
+.map-key.estimated {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--color-mark) 22%, transparent);
+}
+
+.map-key.moved {
+  border: 3px solid var(--palette-blue-500);
+}
+
+.map-key.path {
+  width: 16px;
+  height: 0;
+  border: 0;
+  border-block-start: 2px solid var(--palette-amber-700);
+  border-radius: 0;
+  background: none;
+}
+
+.map-key.on-path {
+  width: 9px;
+  height: 9px;
+  border: 0;
+  background: var(--palette-amber-700);
+}
+
+.map-note {
+  display: block;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  font: 400 var(--text-sm)/1.4 var(--font-display);
+}
+
+.map-streets {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.map-streets > span {
+  flex: 1;
+}
+
+/* The spot a card offers: a ring where the click or the search landed. */
+.map-spot {
+  position: absolute;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--color-mark);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-bg);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Placed by the page from its point (left and top); a dialog's own centering is undone. */
+.map-card {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 3;
+  display: grid;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: 280px;
+  margin: 0;
+  padding: var(--space-2);
+  font-size: var(--text-md);
+}
+
+.map-card-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.map-card-thumb {
+  display: flex;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.map-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.map-card-title {
+  display: grid;
+  min-width: 0;
+}
+
+.map-card-kind {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.map-card-kind.moved {
+  color: var(--palette-blue-500);
+}
+
+.map-card-line {
+  margin: 0;
+  font-weight: 600;
+}
+
+.map-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.map-card-help {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.map-drawn {
+  position: absolute;
+  z-index: 2;
+  border: 1px dashed var(--color-mark);
+  background: color-mix(in srgb, var(--color-mark) 12%, transparent);
+  pointer-events: none;
+}
+
+/* The tray: the pictures with no place, wrapping onto at most two rows, scrolling down after. */
+.map-tray {
+  padding: var(--space-2) var(--space-3);
+  border-block-start: 1px solid var(--color-line);
+}
+
+.map-tray h3 {
+  margin: 0 0 var(--space-2);
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-tray ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  max-height: calc(2 * 56px + var(--space-1));
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  list-style: none;
+}
+
+.map-tray button {
+  display: flex;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  cursor: grab;
+}
+
+.map-tray button[aria-pressed="true"] {
+  border-color: var(--color-selected);
+}
+
+.map-tray img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A narrow map: the location history takes the top row, the search the one under it. */
+/* The legend's fold button shows only on a narrow map. */
+.map-legend .map-legend-toggle {
+  display: none;
+}
+
+.map-hide {
+  padding-inline: var(--space-2);
+}
+
+/*
+ * A narrow map keeps its middle clear: the search alone at the top with a one-line street note,
+ * the legend folded to a Key button at the bottom left, and the location history at the bottom
+ * right.
+ */
+@container (width < 680px) {
+  .map-find {
+    width: calc(100% - 2 * var(--space-3));
+  }
+
+  .map-streets-more {
+    display: none;
+  }
+
+  .map-history {
+    inset-block: auto var(--space-3);
+    flex-direction: column;
+    align-items: flex-end;
+    max-width: calc(100% - 80px - 3 * var(--space-3));
+  }
+
+  .map-legend {
+    max-width: calc(100% - 2 * var(--space-3));
+    padding: var(--space-1);
+  }
+
+  .map-legend .map-legend-toggle {
+    display: inline-flex;
+  }
+
+  .map-legend:not([data-open="true"]) ul,
+  .map-legend:not([data-open="true"]) p {
+    display: none;
+  }
+
+  .map-legend[data-open="true"] {
+    z-index: 3;
+    padding: var(--space-1) var(--space-3) var(--space-2);
+  }
+
+  .map-legend[data-open="true"] ul {
+    margin-block-start: var(--space-1);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .map-key.moved {
+    border-color: var(--palette-blue-300);
+  }
+
+  .map-card-kind.moved {
+    color: var(--palette-blue-300);
+  }
+
+  .map-key.path {
+    border-block-start-color: var(--palette-amber-300);
+  }
+
+  .map-key.on-path {
+    background: var(--palette-amber-300);
+  }
+}

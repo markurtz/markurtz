@@ -22,13 +22,8 @@ import { readRecord } from "../../../src/catalog/records.ts";
 import { setItem } from "../../../src/catalog/set.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
-import { type ItemPlan, planSync, sendSync } from "../../../src/sync/send.ts";
-import {
-  readSettings,
-  SETTINGS_FILE,
-  settingsFor,
-  writeSettings,
-} from "../../../src/sync/settings.ts";
+import { type ItemPlan, planSync, recordAfter, sendSync } from "../../../src/sync/send.ts";
+import { type Route, type Routes } from "../../../src/sync/settings.ts";
 import {
   fakePdftoppm,
   other,
@@ -51,7 +46,11 @@ type Rec = Record<string, unknown> & {
   runs: Record<string, unknown>[];
 };
 const record = (path: string): Rec =>
-  parse(readFileSync(join(site, "src/content/media", `${path}.yaml`), "utf8")) as Rec;
+  parse(readFileSync(join(site, "src/content", path, "media.yaml"), "utf8")) as Rec;
+/** The covers Antarctica's page names. */
+const covers = (): unknown =>
+  (parse(content(site, "studio/albums/antarctica/page.yaml")) as { top?: { covers?: unknown } }).top
+    ?.covers;
 
 /** Every file on the local host under an item. */
 const hosted = (path: string): string[] => {
@@ -120,6 +119,12 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+/** Routes that send a folder, and every folder beneath it, where the list says. */
+const under =
+  (root: string, ...to: Route[]): Routes =>
+  (dir) =>
+    dir === root || dir.startsWith(`${root}/`) ? to : [];
+
 describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("a folder no item has becomes a new album, then goes up in time order", async () => {
     const d = await folder();
@@ -138,7 +143,11 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["new", 2, "b.jpg"],
       ["new", 3, "c.jpg"],
     ]);
-    expect(existsSync(join(site, "src/content/media", `${ANT}.yaml`))).toBe(false);
+    expect(existsSync(join(site, "src/content", ANT, "media.yaml"))).toBe(false);
+    // The record as sending leaves it, for checking the page before anything goes.
+    const after = recordAfter(p);
+    expect(after.files.map((f) => f.name)).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+    expect(after.files[1]).toMatchObject({ n: 2, tags: { what: ["seal"] }, alt: "A penguin" });
 
     const seen: string[] = [];
     const sent = await sendSync(plan, { progress: (_d, _t, label) => seen.push(label) });
@@ -203,6 +212,10 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(sent.results[0]).toMatchObject({
       counts: { repaired: 1, "re-edited": 1, renamed: 1, new: 1 },
     });
+    expect(recordAfter(only(sent.plan)).files.find((f) => f.n === 1)).toMatchObject({
+      alt: "Two penguins",
+      version: (before.files[0] as unknown as { version: string }).version,
+    });
     expect(only(sent.plan).steps.find((s) => s.outcome === "renamed")).toEqual({
       outcome: "renamed",
       n: 2,
@@ -250,6 +263,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       unreleased: { "a.jpg": ["Smith family|Ana"] },
     });
     expect(stopped.results).toEqual([{ path: to, counts: { new: 1 }, sent: 0, written: false }]);
+    expect(recordAfter(only(stopped.plan))).toBe(only(stopped.plan).record);
 
     await photo(
       d,
@@ -296,6 +310,39 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(only(await planSync([zone], { to }))).toMatchObject({
       gaps: { "z.jpg": ["time zone"] },
     });
+  });
+
+  test("holds back what can't go and sends the rest, when asked", async () => {
+    const d = join(scratch(), "Held");
+    mkdirSync(d);
+    await photo(d, "ok.jpg", good("2024:12:28 08:00:00"), { color: "#112233" });
+    await photo(
+      d,
+      "b.jpg",
+      good("2024:12:28 09:00:00", { "XMP-iptcCore:AltTextAccessibility": "" }),
+      { color: "#654321" },
+    );
+    await photo(
+      d,
+      "c.jpg",
+      good("2024:12:28 10:00:00", { "XMP-lr:HierarchicalSubject": "who|Sam" }),
+      { color: "#abcdef" },
+    );
+    const to = "studio/albums/held";
+    putRecord(site, to, { kind: "album" });
+    const ran = await syncNow([d], { to, holdBlocked: true });
+    const plan = only(ran.plan);
+    expect(plan.held).toEqual([
+      { name: "b.jpg", file: join(d, "b.jpg"), outcome: "new", why: ["no alt text"] },
+      { name: "c.jpg", file: join(d, "c.jpg"), outcome: "new", why: ["no release for Sam"] },
+    ]);
+    expect(plan).not.toHaveProperty("blocked");
+    expect(plan).toMatchObject({ gaps: {}, unreleased: {}, counts: { new: 1 } });
+    expect(ran.results[0]).toMatchObject({ sent: 1 });
+    expect(record(to).files.map((f) => f.name)).toEqual(["ok.jpg"]);
+    // Gaps allowed, only the person with no release is held back.
+    const gapsToo = only(await planSync([d], { to, holdBlocked: true, allowGaps: true }));
+    expect(gapsToo.held.map((h) => h.name)).toEqual(["c.jpg"]);
   });
 
   test(
@@ -409,52 +456,39 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(p).not.toHaveProperty("makes");
   });
 
-  test("a folder's settings choose its items, its rule and the files it skips", async () => {
+  test("a folder's routes choose its items, its rule and the files it skips", async () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
     putRecord(site, "lab/projects/bench", { kind: "project" });
-    expect(readSettings(d)).toBeUndefined();
-    writeSettings(d, {
-      to: [{ item: ANT, select: "every file" }, { item: "lab/projects/bench/" }],
-      skip: ["C.JPG"],
-    });
-    expect(readFileSync(join(d, SETTINGS_FILE), "utf8")).toBe(
-      "to:\n  - item: studio/albums/antarctica\n    select: every file\n  - item: lab/projects/bench/\nskip:\n  - C.JPG\n",
+    const routes = under(
+      d,
+      { item: ANT, select: "every file", skip: ["C.JPG"] },
+      {
+        item: "lab/projects/bench/",
+        skip: [],
+      },
     );
-    const plan = await planSync([d]);
+    const plan = await planSync([d], { routes });
     expect(plan.items.map((p) => [p.path, (p as ItemPlan).counts, p.rule])).toEqual([
+      // C.JPG is skipped for the album only.
       [ANT, { new: 3 }, "every file (the folder's settings)"],
       [
         "lab/projects/bench",
-        { new: 2 },
+        { new: 3 },
         "3+ stars, not private (the default rule in tools/media/select.yaml)",
       ],
     ]);
     // This run's rule wins over the folder's.
-    expect(only(await planSync([d], { select: "4+ stars" })).rule).toBe(
+    expect(only(await planSync([d], { select: "4+ stars", routes })).rule).toBe(
       "4+ stars (this run's rule)",
     );
-    writeSettings(d, { to: [], skip: ["a.jpg"] });
-    expect(readSettings(d)).toEqual({ to: [], skip: ["a.jpg"] });
-    expect(only(await planSync([d])).counts).toEqual({ new: 2 });
-    writeSettings(d, { to: [], skip: [] });
-    expect(existsSync(join(d, SETTINGS_FILE))).toBe(false);
-    writeSettings(d, { to: [], skip: [] });
-
-    writeFileSync(join(d, SETTINGS_FILE), "to:\n  - item: nowhere\nextra: 1\n");
-    expect(() => readSettings(d)).toThrow(
-      /to\.0\.item: not an item's page path; the file: Unrecognized key/,
-    );
-    writeFileSync(join(d, SETTINGS_FILE), "");
-    expect(readSettings(d)).toEqual({ to: [], skip: [] });
-    expect(() => writeSettings(d, { to: [{ item: ANT, select: "lots" }], skip: [] })).toThrow(
-      InputError,
-    );
+    // A folder attached to nothing goes to the item that has its files, skipping nothing.
+    expect(only(await planSync([d])).counts).toEqual({ new: 3 });
   });
 
   test("refuses what it can't send", async () => {
     const d = await folder();
-    await refused(planSync([d], {}, { dev: true }), "only client galleries go to dev");
+    await refused(planSync([d], {}, { dev: true }), "has no dev host");
     await refused(
       planSync([d], { tagsMode: "merge" as never }),
       "tags join as add, keep or replace",
@@ -464,6 +498,10 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       planSync([d], { to: "studio/albums/nowhere" }),
       "studio/albums/nowhere has no record: make the item first",
     );
+    // An item the site has a file for, with nothing sent yet, starts from an empty record.
+    const first = only(await planSync([d], { to: "studio/albums/iceland-2025" }));
+    expect(first).toMatchObject({ path: "studio/albums/iceland-2025", counts: { new: 3 } });
+    expect(first).not.toHaveProperty("makes");
     await refused(planSync([join(d, "nope")]), "no such file or folder");
     const empty = join(scratch(), "Empty");
     mkdirSync(empty);
@@ -483,31 +521,71 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(sendSync(plan, { signal: stop.signal })).rejects.toThrow("stopped");
   });
 
-  test("folders that go to one item go together, by one rule", async () => {
+  test("folders that go to one item go together, each by its own rule", async () => {
     const d = await folder();
     const day2 = join(d, "Day 2");
     mkdirSync(day2);
     await photo(day2, "e.jpg", good("2024:12:29 09:00:00"), { color: "#555555" });
     putRecord(site, ANT, { kind: "album" });
-    // Day 2 has no file of its own, so it takes the folder above's, skip included.
-    writeSettings(d, { to: [{ item: ANT }], skip: ["e.jpg"] });
-    expect(settingsFor(day2)).toEqual(readSettings(d));
-    expect((await planSync([day2])).items).toEqual([]);
-    writeSettings(d, { to: [{ item: ANT }], skip: [] });
-    const { plan, results } = await syncNow([d]);
+    // A route's skip list holds for the folders beneath it too: with every file skipped, nothing goes.
+    expect(
+      (await planSync([day2], { routes: under(d, { item: ANT, skip: ["e.jpg"] }) })).items,
+    ).toEqual([]);
+    // A route that takes none of a folder's files (a subfolder left out) sends nothing from it.
+    expect(
+      (await planSync([day2], { routes: under(d, { item: ANT, skip: [], off: true }) })).items,
+    ).toEqual([]);
+    const { plan, results } = await syncNow([d], { routes: under(d, { item: ANT, skip: [] }) });
     expect(plan.items).toHaveLength(1);
     expect(only(plan).counts).toEqual({ new: 4 });
     expect(results).toMatchObject([{ path: ANT, sent: 4 }]);
     expect(new Set(readRecord(ANT)?.files.map((f) => f.n)).size).toBe(4);
-    writeSettings(day2, { to: [{ item: ANT, select: "every file" }], skip: [] });
-    await refused(planSync([d]), "both go to studio/albums/antarctica by different rules");
+    // Day 2 takes every file, the trip only 5+ stars: each folder's files keep their own rule.
+    putRecord(site, ANT, { kind: "album" });
+    const split: Routes = (dir) => [
+      { item: ANT, select: dir === day2 ? "every file" : "5+ stars", skip: [] },
+    ];
+    const both = only(await planSync([d], { routes: split }));
+    expect(both.rule).toBe(
+      `5+ stars for ${d} (the folder's settings); every file for ${day2} (the folder's settings)`,
+    );
+    expect(both.steps.map((x) => x.name)).toEqual(["e.jpg"]);
+    // Folders join in code order (capitals first), and two with one rule join before a third with
+    // another: each still keeps its own.
+    const zed = join(d, "Zed");
+    const alpha = join(d, "alpha");
+    const beta = join(d, "beta");
+    for (const [at, name] of [
+      [zed, "z.jpg"],
+      [alpha, "y.jpg"],
+      [beta, "x.jpg"],
+    ] as const) {
+      mkdirSync(at);
+      // oxlint-disable-next-line no-await-in-loop -- three pictures, one exiftool
+      await photo(at, name, good("2024:12:30 09:00:00"), { color: "#666666" });
+    }
+    const three: Routes = (dir) => [
+      { item: ANT, select: dir === beta ? "every file" : "5+ stars", skip: [] },
+    ];
+    const joinedPlan = only(await planSync([zed, alpha, beta], { routes: three }));
+    expect(joinedPlan.steps.map((x) => x.name)).toEqual(["x.jpg"]);
+    expect(joinedPlan.rule).toContain(`5+ stars for ${alpha}`);
+    expect(joinedPlan.rule).toContain(`5+ stars for ${zed}`);
   });
 
-  test("a folder's skip holds when the run names the item", async () => {
+  test("a route's skip holds when the run names its item, and only then", async () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
-    writeSettings(d, { to: [], skip: ["a.jpg"] });
-    expect(only(await planSync([d], { to: ANT })).steps.map((x) => x.name)).not.toContain("a.jpg");
+    const routes = under(d, { item: ANT, skip: ["a.jpg"] });
+    expect(only(await planSync([d], { to: ANT, routes })).steps.map((x) => x.name)).not.toContain(
+      "a.jpg",
+    );
+    putRecord(site, "lab/projects/bench", { kind: "project" });
+    expect(
+      only(
+        await planSync([d], { to: "lab/projects/bench", routes, select: "every file" }),
+      ).steps.map((x) => x.name),
+    ).toContain("a.jpg");
   });
 
   test("two folders an item already holds, planned apart, are refused", async () => {
@@ -742,7 +820,10 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
       '              - {name: "RF-S18-45mm F4.5-6.3 IS STM"}\n              - {name: "RF-S10-18mm F4.5-6.3 IS STM"}\n',
     );
     expect(after.split("\n").length).toBe(toolkit.split("\n").length + 2);
-    const album = parse(content(site, "studio/antarctica.yaml")) as Record<string, string>;
+    const album = parse(content(site, "studio/albums/antarctica/page.yaml")) as Record<
+      string,
+      string
+    >;
     expect(album["camera"]).toBe(CAMERAS);
     expect(album["lenses"]).toBe("RF100-500mm F4.5-7.1 L IS USM and RF-S10-18mm F4.5-6.3 IS STM");
     expect(record(ANT).runs[0]).toMatchObject({
@@ -761,10 +842,13 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     // both back.
     const kit = join(site, "src/content/toolkit.yaml");
     writeFileSync(kit, after.replace('              - {name: "EOS R6 Mark II"}\n', ""));
-    const albumFile = join(site, "src/content/studio/antarctica.yaml");
+    const albumFile = join(site, "src/content/studio/albums/antarctica/page.yaml");
     writeFileSync(
       albumFile,
-      content(site, "studio/antarctica.yaml").replace(/^camera: .*$/m, "camera: Typed by hand"),
+      content(site, "studio/albums/antarctica/page.yaml").replace(
+        /^camera: .*$/m,
+        "camera: Typed by hand",
+      ),
     );
     const look = only(await planSync([d], { to: ANT }, { dryRun: true }));
     expect(look.newGear).toEqual(["EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)"]);
@@ -779,7 +863,10 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
         `album's camera: ${CAMERAS}`,
       ],
     });
-    const back = parse(content(site, "studio/antarctica.yaml")) as Record<string, string>;
+    const back = parse(content(site, "studio/albums/antarctica/page.yaml")) as Record<
+      string,
+      string
+    >;
     expect(back["camera"]).toBe(CAMERAS);
 
     // A picture the rule now leaves out stays on the site, so its camera stays in the facts.
@@ -808,10 +895,16 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     putRecord(site, ANT, { kind: "album" });
     await syncNow([d], { to: ANT });
     setItem(ANT, { cover: 2 });
+    expect(covers()).toEqual([2]);
     setItem(ANT, { order: "list", numbers: [3, 2, 1] });
 
     await refused(removeFiles(ANT, []), "nothing goes unnamed");
     await refused(removeFiles(ANT, ["9"]), "has no file 9: its files are 01 02 03");
+    // By entry, only file numbers name files.
+    await refused(removeFiles(ANT, ["c.jpg"], {}, "entry"), "c.jpg isn't a file number");
+    expect(await removeFiles(ANT, ["2"], { dryRun: true }, "entry")).toMatchObject({
+      removed: [2],
+    });
     await refused(removeFiles("studio/albums/nowhere", ["1"]), "has no record");
     expect(await removeFiles(ANT, ["2"], { dryRun: true })).toEqual({
       path: ANT,
@@ -831,7 +924,7 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     ).toEqual([2, 3]);
     const r = record(ANT);
     expect(r.files.map((f) => f.n)).toEqual([1]);
-    expect(r.cover).toBeUndefined();
+    expect(covers()).toBeUndefined();
     expect(r.list).toEqual([1]);
     expect(r.next).toBe(4);
     expect(r.runs[0]).toMatchObject({
@@ -855,7 +948,7 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
       (job) => removeFiles(ANT, ["4"], job),
       (preview) => preview.removed,
     );
-    expect(record(ANT)).toMatchObject({ cover: 6 });
+    expect(covers()).toEqual([6]);
     expect(record(ANT).list).toBeUndefined();
   });
 });

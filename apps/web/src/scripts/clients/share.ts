@@ -8,8 +8,10 @@
  * @module
  */
 
+import { downloadName } from "@markurtz/media-contract/gallery";
+import { startDownload } from "./download";
 import { anyOn, shown } from "./filter";
-import { countLinks, failure, noteMade, type MadeLink } from "./links";
+import { failure, noteMade, recountLinks, type MadeLink } from "./links";
 import { LONG_TOAST_MS, type Portal } from "./page";
 import { ask, photoUrl, type Session } from "./session";
 
@@ -71,7 +73,7 @@ const makeShare = async (
   }
   if (await copying) p.toast(made.download ? p.t("copiedDownload") : p.t("copiedView"));
   else p.toast(p.t("copyFailed", { url: made.url }), LONG_TOAST_MS);
-  void countLinks(p, s);
+  recountLinks(p, s);
 };
 
 /** Wires the share sheet, on a page that has one. */
@@ -106,12 +108,11 @@ export const downloadEach = (p: Portal, s: Session, ids: readonly string[]): voi
   p.toast(ids.length === 1 ? p.t("startDownload") : p.t("startDownloads", { n: ids.length }));
   for (const [i, id] of ids.entries())
     setTimeout(() => {
-      const a = document.createElement("a");
-      a.href = photoUrl(s, id, "original");
-      a.download = s.gallery.photos.find((x) => x.id === id)?.file ?? id;
-      document.body.append(a);
-      a.click();
-      a.remove();
+      const photo = s.gallery.photos.find((x) => x.id === id);
+      if (!photo) return;
+      // A photo downloads full size, as the zip has it; a film as it is.
+      if (photo.film) startDownload(photoUrl(s, id, "original"), photo.file);
+      else startDownload(photoUrl(s, id, "screen"), downloadName(photo, "screen"));
     }, i * DOWNLOAD_GAP_MS);
 };
 

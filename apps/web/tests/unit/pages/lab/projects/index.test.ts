@@ -4,7 +4,7 @@
 // Lab's Projects: the tab band above the list, one card per project, and what's coming.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../../helpers/pages";
-import { labProjects } from "../../../../../src/lib/items";
+import { labProjects } from "../../../../../src/lib/content";
 
 const FILE = "lab/projects/index.astro";
 

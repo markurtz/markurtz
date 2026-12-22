@@ -66,7 +66,7 @@ describe("studio/index.astro's tag filter", { tags: ["sanity"] }, () => {
     // Each album group carries the album's list attributes, so the list's filters narrow it too.
     const south = set?.querySelector("[data-album=tag-south]");
     expect(south?.getAttribute("data-f-region")).toBe("polar");
-    expect(south?.getAttribute("data-year")).toBe(String(TAG_ALBUMS.south.year));
+    expect(south?.getAttribute("data-year")).toBe(TAG_ALBUMS.south.date.slice(0, 4));
     expect(south?.hasAttribute("data-item")).toBe(false);
   });
 

@@ -30,7 +30,7 @@
        if(t>.01){n.el.style.fill=`color-mix(in srgb, var(--palette-art-glow-soft) ${Math.round(t*100)}%, currentColor)`;n.el.style.opacity="";n.tinted=true;}
        else if(t<-.01){n.el.style.fill="";n.el.style.opacity=String(Math.max(0,1+t*.85));n.tinted=true;}
        else if(n.tinted){n.el.style.fill="";n.el.style.opacity="";n.tinted=false;}}});}
- /* The monogram's teal marker tip (mark/mark.svg), placed on the stroke by matching the stroke's two ends. */
+ /* The monogram's teal marker tip (@markurtz/icons/mark.svg), placed on the stroke by matching the stroke's two ends. */
  const ENDS=[[2.5,21.6],[23.4,19.7]],TIP=[[23.78,19.58],[26.18,17.97],[27.04,16.51],[24.89,15.24],[24.02,16.7]];
  function addTip(r){const P=r.parts[0],s0=P.samples[0],s1=P.samples[P.samples.length-1];
    const [m0,m1]=ENDS,dx=m1[0]-m0[0],dy=m1[1]-m0[1],ex=s1[0]-s0[0],ey=s1[1]-s0[1],d2=dx*dx+dy*dy;

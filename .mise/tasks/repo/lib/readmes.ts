@@ -23,6 +23,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 
 export const TODO = "TODO: describe it";
 
@@ -40,9 +41,13 @@ export interface Table {
 }
 
 export const files = (): string[] =>
-  execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
-    encoding: "utf8",
-  })
+  execFileSync(
+    "git",
+    ["-c", "core.quotepath=off", "ls-files", "--cached", "--others", "--exclude-standard"],
+    {
+      encoding: "utf8",
+    },
+  )
     .split("\n")
     .filter(Boolean);
 
@@ -83,7 +88,7 @@ const PACKAGE_CONFIG = "packages/testing/src/package-config.ts";
 const taskOf = (file: string): string | undefined => {
   const root = /^\.mise\/tasks\/([^/]+)\/([^/.]+)(\.[cm]?[jt]s)?$/.exec(file);
   if (root) return `${root[1]}:${root[2]}`;
-  const nested = /^(.+)\/\.mise\/tasks\/([^/.]+)$/.exec(file);
+  const nested = /^(.+)\/\.mise\/tasks\/([^/.]+)(\.[cm]?[jt]s)?$/.exec(file);
   return nested ? `${basename(nested[1] as string)}:${nested[2]}` : undefined;
 };
 
@@ -100,7 +105,7 @@ const configTasks = (file: string, needle: string): string[] => {
 
 /**
  * The tasks a mise file belongs to: a task file is its own task, a project's config gives the
- * tasks it defines, and a helper (in a lib/ folder) belongs to the tasks that run it. A helper in a
+ * tasks it defines, and a helper (anywhere under a lib/ folder) belongs to the tasks that run it. A helper in a
  * project's .mise/lib/ is looked for in that project's .mise/ only; the root's, everywhere. The
  * shared Vitest config belongs to every project's test task, `*:test`.
  */
@@ -108,7 +113,7 @@ export const owners = (all: string[], file: string, seen = new Set<string>()): s
   const task = taskOf(file);
   if (task) return [task];
   if (file === PACKAGE_CONFIG) return ["*:test"];
-  const helper = /\/lib\/[^/]+$/.exec(file)?.[0];
+  const helper = /\/lib\/.+$/.exec(file)?.[0];
   if (!helper || seen.has(file)) return [];
   seen.add(file);
   const scope = PROJECT_MISE.exec(file)?.[0] ?? "";
@@ -159,39 +164,47 @@ export const readers = (all: string[], file: string): string | undefined => {
   return found.length > 0 ? found.join(", ") : undefined;
 };
 
-/** A workflow's triggers, from its `on:` block. */
+/** Items in backticks, comma-separated. */
+const quoted = (items: string[]): string => items.map((i) => `\`${i}\``).join(", ");
+
+/** A workflow's triggers, from its `on:` key: one event, a list of them, or a map of each to its settings. */
 export const triggers = (file: string): string => {
-  const text = read(file);
-  const block = /^on:\s*\n((?: {2}.*\n|\s*\n)*)/m.exec(text)?.[1] ?? "";
-  const events = [...block.matchAll(/^ {2}([a-z_]+):(.*)$/gm)].map((m) => m[1] ?? "");
+  let on: unknown;
+  try {
+    on = (parse(read(file)) as Record<string, unknown> | null)?.["on"];
+  } catch {
+    on = undefined;
+  }
+  const events: Record<string, unknown> =
+    typeof on === "string"
+      ? { [on]: null }
+      : Array.isArray(on)
+        ? Object.fromEntries(on.map((e) => [String(e), null]))
+        : on && typeof on === "object"
+          ? (on as Record<string, unknown>)
+          : {};
+  /** A setting of one event as a list: `branches: [main]` and `branches:\n  - main` alike. */
   const list = (event: string, key: string): string[] => {
-    const at = block.indexOf(`  ${event}:`);
-    const body = block.slice(at).split(/\n {2}[a-z_]+:/)[0] ?? "";
-    return [...body.matchAll(new RegExp(`${key}:\\s*\\[([^\\]]*)\\]`, "g"))].flatMap((m) =>
-      (m[1] ?? "").split(",").map((s) => s.trim().replace(/^"|"$/g, "")),
-    );
+    const value = (events[event] as Record<string, unknown> | null)?.[key];
+    return value === undefined || value === null ? [] : [value].flat().map(String);
   };
-  const crons = [...block.matchAll(/cron:\s*"([^"]+)"/g)].map((m) => `\`${m[1]}\``);
+  const crons = [(events["schedule"] as { cron?: string }[] | null) ?? []]
+    .flat()
+    .flatMap((s) => (s?.cron ? [s.cron] : []));
   const words: Record<string, () => string> = {
-    push: () =>
-      `push to ${
-        list("push", "branches")
-          .map((b) => `\`${b}\``)
-          .join(", ") || "any branch"
-      }`,
+    push: () => `push to ${quoted(list("push", "branches")) || "any branch"}`,
     pull_request: () =>
       list("pull_request", "types").includes("closed") ? "PR closed" : "pull request",
     merge_group: () => "merge queue",
-    schedule: () => `schedule ${crons.join(", ")} (UTC)`,
+    schedule: () => `schedule ${quoted(crons)} (UTC)`,
     workflow_call: () => "called by other workflows",
     workflow_dispatch: () => "dispatch",
-    workflow_run: () =>
-      `after ${list("workflow_run", "workflows")
-        .map((w) => `\`${w}\``)
-        .join(", ")}`,
+    workflow_run: () => `after ${quoted(list("workflow_run", "workflows"))}`,
   };
-  const text2 = events.map((e) => (words[e] ?? (() => e))()).join("; ");
-  return text2.charAt(0).toUpperCase() + text2.slice(1) || "TODO: no trigger found";
+  const text = Object.keys(events)
+    .map((e) => (words[e] ?? (() => e))())
+    .join("; ");
+  return text.charAt(0).toUpperCase() + text.slice(1) || "TODO: no trigger found";
 };
 
 const TABLES: Table[] = [

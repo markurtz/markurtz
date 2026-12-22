@@ -1,0 +1,130 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* One picture at a time: its file tabs, the picture as large as fits, its line, then its neighbors. */
+
+.view > .single {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  height: 100%;
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+/* The tabs and the HDR / SDR switch keep their own height; the picture takes the rest. */
+.single-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.single-tabs,
+.single-range {
+  flex: none;
+}
+
+.single-tabs {
+  display: flex;
+  gap: var(--space-1);
+  justify-content: center;
+}
+
+.single-tabs > button,
+.single-range > button {
+  padding: 3px 10px;
+  background: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-full);
+  color: var(--color-ink-muted);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
+  cursor: pointer;
+}
+
+.single-tabs > button[aria-selected="true"],
+.single-range > button[aria-pressed="true"] {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-surface);
+}
+
+.single-range {
+  display: flex;
+  gap: var(--space-1);
+  justify-content: center;
+}
+
+/* The HDR preview may shine past white; everything else in the app stays in standard range. */
+.single-picture img {
+  dynamic-range-limit: standard;
+}
+
+.single-picture img.single-hdr {
+  dynamic-range-limit: no-limit;
+}
+
+.single-picture {
+  position: relative;
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+
+.single-picture > img,
+.single-picture > video {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+.single-picture > .tile-film {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+}
+
+.single-none {
+  color: var(--color-ink-muted);
+  font: 500 var(--text-md)/1.4 var(--font-mono);
+}
+
+.single figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: center;
+  align-items: center;
+  padding-block: var(--space-2);
+  font: 500 var(--text-sm)/1 var(--font-mono);
+}
+
+.single-at {
+  color: var(--color-ink-muted);
+}
+
+.single-strip {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  padding: 4px 2px;
+  scrollbar-width: thin;
+}
+
+.single-strip > .tile {
+  flex: none;
+}
+
+.single-strip > .tile .name,
+.single-strip > .tile .tile-marks {
+  display: none;
+}
+
+/* The neighbors are small: their waiting marks only. */
+.single-strip .tile-marks > .sync-badge {
+  display: none;
+}

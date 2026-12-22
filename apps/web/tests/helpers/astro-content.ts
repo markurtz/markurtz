@@ -8,13 +8,23 @@ import { createSatteriMarkdownProcessor } from "@astrojs/markdown-satteri";
 import { createComponent, render as html, unescapeHTML } from "astro/runtime/server/index.js";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readCollections, readHosted, readPages, readRecords } from "../../src/lib/content/files";
+import {
+  readCollections,
+  readHosted,
+  readLabels,
+  readPageDocs,
+  readPages,
+  readProjects,
+  readRecords,
+} from "../../src/lib/content/files";
+import { PAGE_DIRS } from "../../src/lib/content/pages";
+import { schemasFor } from "../../src/lib/content/schema";
 import { MARKDOWN } from "../../src/lib/markdown";
 
 /** The site's content, wherever the tests run from (the repo's README tests run from the root). */
 const CONTENT = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/content");
 
-/** The sample media records the tests read with the real ones (tests/fixtures/media/). */
+/** The sample media records the tests read with the real ones (tests/fixtures/<page path>/media.yaml). */
 const SAMPLES = resolve(dirname(fileURLToPath(import.meta.url)), "../fixtures");
 
 /** The repo's collections, with the sample media records joined to its own. */
@@ -42,7 +52,7 @@ interface Shared {
 }
 const { collections, pages, overrides } = shared;
 
-type Name = keyof typeof collections | "pages" | "hosted";
+type Name = keyof typeof collections | "pages" | "hosted" | "bodies";
 
 /** Collections a test put in place of the repo's own. */
 export { overrides };
@@ -56,7 +66,12 @@ export const getCollection = async (name: Name) => {
 
 const realCollection = (name: Name) => {
   if (name === "pages") return pages;
+  // Albums, projects and hosted posts are their page documents, as Astro's collections hold them.
   if (name === "hosted") return readHosted(CONTENT);
+  if (name === "bodies") return readHosted(CONTENT).map(({ id, body }) => ({ id, data: {}, body }));
+  if (name === "projects") return readProjects(CONTENT);
+  if (name === "studio")
+    return readPageDocs(CONTENT, PAGE_DIRS.albums, schemasFor(readLabels(CONTENT)).studio);
   // The site's posts collection is the external posts; the content module adds the hosted ones.
   if (name === "posts") return collections.posts.filter((p) => !p.data.hosted);
   const value = collections[name];

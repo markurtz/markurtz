@@ -27,9 +27,6 @@
 .downloads a {
   font-weight: 600;
 }
-.dv-downloads + .downloads {
-  margin-top: 20px;
-}
 
 .rc-acts {
   display: flex;
@@ -139,6 +136,7 @@
 /* Ingredients beside the steps; on a wide screen the ingredients stay in view as the steps scroll */
 .rc-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 48px;
   margin-top: 16px;
   margin-bottom: 72px;
@@ -165,6 +163,7 @@
 .rc-list,
 .rc-ol {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -175,13 +174,16 @@
 .rc-list li + li {
   border-top: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
 }
-.rc-list label {
+.rc-ing {
   display: flex;
   align-items: baseline;
   gap: 12px;
   padding: 9px 0;
   line-height: 1.45;
   cursor: pointer;
+}
+div.rc-ing {
+  cursor: auto;
 }
 .rc-tick {
   flex-shrink: 0;
@@ -193,10 +195,10 @@
   opacity: 0.75;
 }
 .rc-tick:checked,
-.rc-list label:hover .rc-tick {
+.rc-ing:hover .rc-tick {
   opacity: 1;
 }
-.rc-list label:has(.rc-tick:checked) > span {
+.rc-ing:has(.rc-tick:checked) > span {
   color: var(--color-ink-muted);
   text-decoration: line-through;
 }
@@ -229,7 +231,7 @@
   font-size: 0.85rem;
 }
 @media (max-width: 600px) {
-  .rc-list label {
+  .rc-ing {
     min-height: var(--target);
     padding: 11px 0;
   }
@@ -282,7 +284,10 @@
   width: 30px;
   height: 30px;
   margin-top: 0.2em;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
+  cursor: pointer;
   background: color-mix(in srgb, var(--color-mark) 14%, transparent);
   color: var(--color-link);
   font: 600 0.85rem/1 var(--font-mono);
@@ -376,4 +381,49 @@
 }
 .list-groups[data-words] .rail--subs {
   --rail-h: 2.4rem;
+}
+
+/* A project's words, under its top */
+.dv-intro {
+  padding-block: clamp(20px, 2.5vw, 32px) 0;
+}
+/* Last on the page, it keeps the room the parts below it would have. */
+.frame:last-child > .dv-intro {
+  padding-bottom: clamp(56px, 7vw, 104px);
+}
+
+/* A project's Guide: the recipe's layout, with Build beside its heading, tools linked to Toolkit,
+   and a step's photo under its words. */
+.guide-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.guide-top .h3 {
+  margin: 0;
+}
+.guide-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-ink-muted);
+}
+.guide-step {
+  min-width: 0;
+}
+.guide-photo {
+  /* A step's photo stays a picture beside its words, not a screen of its own. */
+  max-width: 28rem;
+  margin: 12px 0 0;
+}
+.guide-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
 }

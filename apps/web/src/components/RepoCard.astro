@@ -9,7 +9,7 @@ import LogoTile from "./LogoTile.astro";
 import RowCard from "./RowCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { fill, repoUrl } from "../lib/cards";
-import type { Repo } from "../lib/content";
+import { content, type Repo } from "../lib/content";
 import { slug } from "../lib/html";
 
 interface Props {
@@ -17,9 +17,19 @@ interface Props {
   withId?: boolean;
 }
 
-const LANG: Record<string, string> = { Python: "python", Rust: "rust", Java: "java" };
+const LANG: Record<string, string> = {
+  Python: "python",
+  Rust: "rust",
+  Java: "java",
+  "C#": "csharp",
+  PHP: "php",
+  TypeScript: "typescript",
+  "VB.NET": "vbnet",
+};
 const { repo: r, withId = true } = Astro.props;
 const t = useTranslations();
+/** Who it's under: a closed project's role's name (Mueller Prost), not its owner's id. */
+const who = (r.closed && content.roles.find((o) => o.id === r.org)?.org) || r.owner;
 ---
 
 <RowCard
@@ -27,13 +37,13 @@ const t = useTranslations();
   id={withId ? r.id : undefined}
   title={r.name}
   titleLead={`${r.owner}/`}
-  href={repoUrl(r)}
+  href={r.closed && !r.url ? undefined : repoUrl(r)}
   external
 >
   <LogoTile slot="logo" logo={r.closed ? "none" : r.logo} icon={r.closed ? "lock" : "book"} />
   <Fragment slot="top">
     <span class="row-eye">
-      {r.owner} · {r.closed ? t("repo.closedBadge") : r.role}
+      {who} · {r.closed ? t("repo.closedBadge") : r.role}
     </span>
     {r.lang && (
       <span class="lang">

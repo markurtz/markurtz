@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# This package's commands, each the shared TypeScript one (the root's .mise/config.toml).
+
+[tasks.setup]
+extends = "ts:setup"
+
+[tasks.format]
+extends = "ts:format"
+
+[tasks.lint]
+extends = "ts:lint"
+
+[tasks.test]
+extends = "ts:test"
+
+[tasks.scan]
+extends = "ts:scan"
+
+[tasks.clean]
+extends = "ts:clean"

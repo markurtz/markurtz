@@ -4,7 +4,7 @@
 // Cooking: timer arithmetic, a recipe's saved choices, amounts with those choices applied, the
 // merged shopping list, what the dock keeps in this browser, and the dock itself on a recipe's page
 // (Cook, each recipe's step, timers that ring wherever you are, the shopping list, the screen kept
-// on while it's open).
+// on while it's open), and Build mode for a project's guide (a step's photo, its tools, a checklist).
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi, type Mock } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 import { useTranslations } from "../../../src/i18n/utils";
@@ -13,11 +13,13 @@ import {
   AT_KEY,
   DATA_KEY,
   SET_KEY,
+  TICKS_KEY,
   TIMERS_KEY,
   addToDock,
   choicesOf,
   clearDock,
   dockRecipes,
+  dockTitle,
   readTimers,
   removeFromDock,
   clock,
@@ -192,6 +194,9 @@ afterEach(() => {
 
 /* ---------- the parts that are only arithmetic ---------- */
 
+/** A sound player that wakes when asked. */
+const asleepWakes = async (): Promise<void> => undefined;
+
 describe("timers", { tags: ["sanity"] }, () => {
   test("a timer's length comes from the end of its range, in its unit", () => {
     expect(timerMs({ from: 10, unit: "minutes" })).toBe(600_000);
@@ -218,6 +223,12 @@ describe("a recipe's saved choices", { tags: ["sanity"] }, () => {
     expect(choicesOf("cake").scale).toBe(1);
     localStorage.setItem("recipe.cake", JSON.stringify({ scale: -1, swaps: "none" }));
     expect(choicesOf("cake")).toEqual({ scale: 1, system: "us", swaps: {} });
+    localStorage.setItem("recipe.cake", JSON.stringify([2, "metric"]));
+    expect(choicesOf("cake")).toEqual({ scale: 1, system: "us", swaps: {} });
+    localStorage.setItem("recipe.cake", JSON.stringify({ swaps: [0] }));
+    expect(choicesOf("cake").swaps).toEqual({});
+    localStorage.setItem("recipe.cake", JSON.stringify({ swaps: { 0: "x", 1: 1.5, 2: 0 } }));
+    expect(choicesOf("cake").swaps).toEqual({ 2: 0 });
   });
 
   test("scale, convert and swap an ingredient", () => {
@@ -276,6 +287,19 @@ describe("what the dock keeps", { tags: ["sanity"] }, () => {
     expect(readSet()).toEqual(["cake", "beans"]);
     localStorage.setItem(SET_KEY, JSON.stringify(["cake", "gone", "beans"]));
     expect(dockRecipes().map((r) => r.slug)).toEqual(["cake", "beans"]);
+  });
+
+  test("a kept copy that is broken or from an older shape is left out, and the rest stay", () => {
+    addToDock(RECIPE);
+    addToDock(BEANS);
+    const kept = JSON.parse(localStorage.getItem(DATA_KEY) ?? "{}") as Record<string, unknown>;
+    localStorage.setItem(
+      DATA_KEY,
+      JSON.stringify({ ...kept, cake: { slug: "cake", title: "Cake" }, old: null }),
+    );
+    expect(dockRecipes().map((r) => r.slug)).toEqual(["beans"]);
+    localStorage.setItem(DATA_KEY, JSON.stringify([BEANS]));
+    expect(dockRecipes()).toEqual([]);
   });
 
   test("taking one out takes its step and timers too; Clear empties it all", () => {
@@ -638,6 +662,73 @@ describe("the dock", { tags: ["sanity"] }, () => {
     expect(page.say).not.toHaveBeenCalled();
   });
 
+  test("the press that starts a timer wakes the sound, and a sleeping player wakes before it beeps", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const start = vi.fn<() => void>();
+    let wake: () => Promise<void> = asleepWakes;
+    const players: { state: string; resume: () => Promise<void> }[] = [];
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        currentTime = 0;
+        destination = {};
+        state = "suspended";
+        resume = vi.fn<() => Promise<void>>(() => wake());
+        constructor() {
+          players.push(this);
+        }
+        createGain = () => ({
+          gain: { setValueAtTime() {}, linearRampToValueAtTime() {} },
+          connect: (to: object) => to,
+        });
+        createOscillator = () => ({
+          frequency: {},
+          connect: (to: object) => to,
+          start,
+          stop() {},
+          addEventListener() {},
+        });
+      },
+    );
+    const page = await openRecipe();
+    page.press();
+    const t0 = $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t0"]');
+    const t1 = $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t1"]');
+    t1.click();
+    // Woken during the press itself, not minutes later when the timer ends.
+    expect(players).toHaveLength(1);
+    expect(players[0]?.resume).toHaveBeenCalledOnce();
+    // Still asleep when the timer ends: it beeps once the player wakes, not before.
+    vi.advanceTimersByTime(120_000);
+    expect(start).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    // A player that won't wake stays quiet, and the timer is still announced.
+    wake = () => Promise.reject(new Error("not allowed"));
+    t0.click();
+    vi.advanceTimersByTime(240_000);
+    await Promise.resolve();
+    expect(start).toHaveBeenCalledOnce();
+    expect(page.live()).toBe(fill("recipe.timeUp", { step: `${TITLE}, step 2` }));
+  });
+
+  test("where there is no sound at all, a timer still ends and says so", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.stubGlobal(
+      "AudioContext",
+      // oxlint-disable-next-line no-extraneous-class -- a browser with no sound: making one throws
+      class {
+        constructor() {
+          throw new Error("no sound");
+        }
+      },
+    );
+    const page = await openRecipe();
+    page.press();
+    $<HTMLButtonElement>('.rc-step .rc-timer[data-timer="garlic-green-beans-t1"]').click();
+    vi.advanceTimersByTime(120_000);
+    expect(page.live()).toBe(fill("recipe.timeUp", { step: `${TITLE}, step 3` }));
+  });
+
   test("a timer keeps going on the next page, and one that ended while away doesn't ring", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const start = vi.fn<() => void>();
@@ -853,5 +944,156 @@ describe("pages with less", { tags: ["regression"] }, () => {
       dock?.open();
       dock?.close();
     }).not.toThrow();
+  });
+});
+
+/* ---------- Build mode: a project's guide in the dock ---------- */
+
+/** A guide as a project's Guide carries it: two steps, the first with a photo and two tools. */
+const GUIDE: CookRecipe = {
+  slug: "lab/projects/bench",
+  title: "Bench",
+  kind: "guide",
+  weights: {},
+  swaps: [[], []],
+  ingredients: [
+    { name: "2x4 boards", amount: { from: 6, unit: "" } },
+    { name: "screws", amount: { from: 24, unit: "" } },
+  ],
+  steps: [
+    {
+      n: 1,
+      parts: [
+        { kind: "text", text: "Cut " },
+        { kind: "ingredient", index: 0 },
+        { kind: "text", text: " on the " },
+        { kind: "tool", name: "Ryobi table saw" },
+      ],
+      uses: [0],
+      photo: {
+        src: "https://media.test/1.webp",
+        srcset: "https://media.test/1.webp 480w",
+        width: 480,
+        height: 320,
+        alt: "The cut boards.",
+      },
+      tools: [
+        { name: "Ryobi table saw", href: "../../../toolkit/?for=lab/projects/bench#saw" },
+        { name: "Clamps" },
+      ],
+    },
+    {
+      n: 2,
+      parts: [
+        { kind: "text", text: "Fix with " },
+        { kind: "ingredient", index: 1 },
+      ],
+      uses: [1],
+    },
+  ],
+};
+
+describe("Build mode", { tags: ["sanity"] }, () => {
+  beforeAll(async () => {
+    recipePage = (await renderRoute("lab/recipes/[slug].astro", BEANS_PAGE)).doc.body.innerHTML;
+  });
+
+  test("names what the dock holds: a guide, guides, or recipes and guides together", () => {
+    expect(dockTitle([GUIDE])).toBe(fill("build.dockOne", { title: "Bench" }));
+    expect(dockTitle([GUIDE, { ...GUIDE, slug: "lab/projects/shelf" }])).toBe(
+      fill("build.dockMany", { n: 2 }),
+    );
+    expect(dockTitle([GUIDE, RECIPE])).toBe(fill("build.dockMixed", { n: 2 }));
+    expect(dockTitle([RECIPE, BEANS])).toBe(fill("recipe.dockMany", { n: 2 }));
+  });
+
+  test("shows one step at a time with its photo, its tools and a checklist it keeps", async () => {
+    addToDock(GUIDE);
+    const page = await openRecipe();
+    page.openBtn.click();
+    expect(page.titles()[0]).toBe(fill("build.dockOne", { title: "Bench" }));
+    const card = page.panels()[0] as HTMLElement;
+    expect(page.count()).toBe(`Bench · ${fill("recipe.step", { n: 1, total: 2 })}`);
+    expect(page.step()).toBe("Cut 2x4 boards6 on the Ryobi table saw");
+    const fig = $("[data-dock-photo]", card);
+    const img = $<HTMLImageElement>("img", fig);
+    expect(fig.hidden).toBe(false);
+    expect(img.getAttribute("sizes")).toBe("(min-width: 700px) 40rem, 100vw");
+    expect([img.getAttribute("src"), img.alt, img.width]).toEqual([
+      "https://media.test/1.webp",
+      "The cut boards.",
+      480,
+    ]);
+    const tools = $("[data-dock-tools]", card);
+    expect(text(tools)).toBe(`${t("build.tools")} Ryobi table saw, Clamps`);
+    expect($$("a", tools).map((a) => a.getAttribute("href"))).toEqual([
+      "../../../toolkit/?for=lab/projects/bench#saw",
+    ]);
+    // What it uses is in the checklist, not on its own line.
+    expect(page.uses().hidden).toBe(true);
+    const check = $("[data-dock-check]", card);
+    expect(check.getAttribute("aria-label")).toBe(t("build.checklist"));
+    expect($$("li", check).map(text)).toEqual(["6 2x4 boards"]);
+    $<HTMLInputElement>("input", check).click();
+    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({
+      "lab/projects/bench": ["1:m0"],
+    });
+    page.next();
+    expect(fig.hidden).toBe(true);
+    expect(fig.children).toHaveLength(0);
+    expect(tools.hidden).toBe(true);
+    expect($$("li", check).map(text)).toEqual(["24 screws"]);
+    page.prev();
+    const ticked = $<HTMLInputElement>("[data-tick='1:m0']", card);
+    expect(ticked.checked).toBe(true);
+    // Unticked again, it is forgotten.
+    ticked.click();
+    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({
+      "lab/projects/bench": [],
+    });
+  });
+
+  test("a photo without a srcset drops the last one's, and a step with nothing to tick hides its list", async () => {
+    addToDock({
+      ...GUIDE,
+      steps: [
+        {
+          ...(GUIDE.steps[0] as CookRecipe["steps"][number]),
+          photo: { src: "a.webp", width: 2, height: 1, alt: "" },
+        },
+        { n: 2, parts: [{ kind: "text", text: "Wait." }], uses: [] },
+      ],
+    });
+    const page = await openRecipe();
+    page.openBtn.click();
+    const card = page.panels()[0] as HTMLElement;
+    expect($("[data-dock-photo] img", card).hasAttribute("srcset")).toBe(false);
+    page.next();
+    expect($("[data-dock-check]", card).hidden).toBe(true);
+  });
+
+  test("a dock missing Build mode's parts still steps through a guide", async () => {
+    document.body.innerHTML = `<section data-dock="cook" hidden><div data-dock-sheet hidden><div data-dock-panels></div></div>
+      <template data-dock-panel-tpl><article data-dock-panel><div data-dock-step></div><figure data-dock-photo></figure><button data-dock-next></button></article></template>
+      </section>`;
+    addToDock(GUIDE);
+    const cook = await load();
+    cook.initCookDock();
+    cook.initDock()?.open();
+    expect(text($("[data-dock-step]"))).toBe("Cut 2x4 boards6 on the Ryobi table saw");
+    $<HTMLButtonElement>("[data-dock-next]").click();
+    expect(text($("[data-dock-step]"))).toBe("Fix with screws24");
+  });
+
+  test("taking a guide out, or clearing the dock, forgets its checklist too", () => {
+    addToDock(GUIDE);
+    localStorage.setItem(
+      TICKS_KEY,
+      JSON.stringify({ "lab/projects/bench": ["1:m0"], other: ["x"], bad: 3 }),
+    );
+    removeFromDock(GUIDE.slug);
+    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({ other: ["x"] });
+    clearDock();
+    expect(JSON.parse(localStorage.getItem(TICKS_KEY) ?? "{}")).toEqual({});
   });
 });

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The pull request body check against a fake GitHub API: the template's sections, the test
-// reminder, bot pull requests, and dispatched runs, which
+// The pull request body check against a fake GitHub API: the template's sections, the content
+// type's paths, the test reminder, bot pull requests, and dispatched runs, which
 // check only the release workflow's own pull requests.
 import { describe, expect, test } from "vitest";
 import {
@@ -11,6 +11,7 @@ import {
   needsTestReminder,
   RELEASE_TITLES,
   section,
+  titleError,
 } from "../../../scripts/pr-hygiene.mjs";
 import { withEnv } from "@markurtz/testing/env";
 import { readIn, tempDir } from "@markurtz/testing/fs";
@@ -58,7 +59,8 @@ const fake = (
 describe("the release titles", { tags: ["sanity"] }, () => {
   test.each([
     ["release: v1.2.3", true],
-    ["release(web): v1.2.3-rc.1", true],
+    ["release: v1.2.3-rc.1", true],
+    ["release(web): v1.2.3", false],
     ["docs(release): add v0.1.1 to the CHANGELOG", true],
     ["docs: add v0.1.1 to the CHANGELOG", false],
     ["feat: a list", false],
@@ -156,5 +158,33 @@ describe("check", { tags: ["sanity"] }, () => {
     const quiet = fake({ title: "feat: a", body: GOOD }, [{ filename: "apps/web/src/a.ts" }]);
     await check(quiet.api, 1);
     expect(quiet.seen).toEqual({ failed: [], notices: [expect.any(String)], info: [] });
+  });
+
+  test("a content title fails when the change reaches past content", async () => {
+    const mixed = fake({ title: "content: a new talk", body: GOOD }, [
+      { filename: "apps/web/src/content/talks/a.yaml" },
+      { filename: "apps/web/src/lib/a.ts" },
+    ]);
+    await check(mixed.api, 1);
+    expect(mixed.seen.failed[0]).toContain("A `content:` title is for changes to");
+    const only = fake({ title: "content: a new talk", body: GOOD }, [
+      { filename: "apps/web/src/content/talks/a.yaml" },
+      { filename: "apps/web/src/assets/photos/a.jpg" },
+    ]);
+    await check(only.api, 1);
+    expect(only.seen.failed).toEqual([]);
+  });
+});
+
+describe("titleError", { tags: ["sanity"] }, () => {
+  const code = [{ filename: "apps/web/src/lib/a.ts" }];
+  const words = [{ filename: "apps/web/src/content/a.yaml" }];
+  test("only a content title is held to content's paths, with or without a scope or !", () => {
+    expect(titleError("content: a", words)).toBe("");
+    expect(titleError("content(web): a", code)).toContain("apps/web/src/content and");
+    expect(titleError("content!: a", code)).not.toBe("");
+    expect(titleError("content: a", [])).not.toBe("");
+    expect(titleError("feat: a", words)).toBe("");
+    expect(titleError("contents: a", code)).toBe("");
   });
 });

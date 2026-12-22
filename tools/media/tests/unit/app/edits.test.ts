@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The app's writes: previewed, written by the preview's id, logged and undone; the fixer's
-// guesses; tag changes across the library; the library's tags and people.
-import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+// The app's writes: previewed, written by the preview's id, logged and undone; tag changes across
+// the library; the library's tags and people.
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { CACHE_DIR, CachedExifTool, Caches } from "../../../src/app/cache.ts";
-import { editsOf, KEEP_PREVIEWS, keyOf, undoNow } from "../../../src/app/edits.ts";
+import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
+import { undoNow } from "../../../src/app/edits.ts";
+import { KEEP_PREVIEWS } from "../../../src/app/previews.ts";
+import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
-import { LOG_FILE, logWrite, markUndone, readLog, undoable } from "../../../src/app/log.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { changeOf, changeTitle, tagEdits, tagsOf } from "../../../src/app/tags.ts";
 import { noFacts } from "../../../src/meta/facts.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
-import { InputError } from "../../../src/shared/job.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { CAMERA, pdf, photo, scratch, tagsOf as fileTags } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
+
+/** An album the whole test library is attached to, so the app reads it. */
+const WHOLE = "studio/albums/library";
 
 const KEY = "launch-key";
 const PORT = 5198;
@@ -26,7 +29,7 @@ const caches = new Caches();
 const tool = new CachedExifTool(caches);
 
 let lib = "";
-let env = "";
+let local = "";
 let site = "";
 let ctx: AppContext;
 let app: ReturnType<typeof appOf>;
@@ -40,13 +43,13 @@ beforeEach(() => {
   const d = scratch();
   lib = join(d, "pics");
   mkdirSync(join(lib, "trip"), { recursive: true });
-  env = join(d, ".env");
-  writeFileSync(env, `MEDIA_LIBRARY="${lib}"\n`);
+  local = join(d, "settings.yaml");
+  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }] } }, local);
   ctx = {
     key: KEY,
     port: PORT,
     mode: { dev: false },
-    envFile: env,
+    localFile: local,
     jobs: new Jobs(),
     scanner: { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) },
   };
@@ -133,7 +136,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       "that preview is gone: preview it again",
     );
 
-    const log = await ask("/api/log");
+    const log = await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`);
     expect(log.json).toEqual([
       expect.objectContaining({ id: done.json.log, title: "Words", files: 1 }),
     ]);
@@ -151,10 +154,11 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
     const undone = await ask(`/api/previews/${back.json.id}/write`, {});
     expect(undone.json.written).toBe(1);
     expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("Old");
-    expect((await ask("/api/log")).json.map((e: { title: string }) => e.title)).toEqual([
-      "Undo: Words",
-      "Words",
-    ]);
+    expect(
+      (await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`)).json.map(
+        (e: { title: string }) => e.title,
+      ),
+    ).toEqual(["Undo: Words", "Words"]);
     expect((await ask(`/api/log/${done.json.log}/undo`, {})).json.error).toBe(
       "Words was undone already",
     );
@@ -195,7 +199,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
       ask(`/api/previews/${preview.json.id}/write`, {}),
     ]);
     expect(both.map((r) => r.status).toSorted()).toEqual([200, 400]);
-    expect((await ask("/api/log")).json).toHaveLength(1);
+    expect((await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`)).json).toHaveLength(1);
   });
 
   test("names the place a picture moves to, or takes the old names away", async () => {
@@ -253,7 +257,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
     const [a] = await pictures();
     expect(
       (await ask("/api/edits", { title: "X", edits: [{ files: ["/etc/hosts"] }] })).json.error,
-    ).toContain("is not in the library");
+    ).toContain("is in no folder the media app reads");
     expect(
       (await ask("/api/edits", { title: "X", edits: [{ files: [a], set: { rating: "9" } }] })).json
         .error,
@@ -278,60 +282,7 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 });
 
-describe("the fixer", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("previews guesses, writes only those accepted, and refuses files changed since", async () => {
-    const [a, b] = await pictures();
-    const fix = { files: [a, b], only: ["times"], shift: "+1h" };
-    const preview = await ask("/api/fixes", { title: "Times", fix });
-    expect(preview.json.choose).toBe(true);
-    const changes = preview.json.changes as { file: string; field: string; key: string }[];
-    expect(changes.map((c) => [c.file, c.field])).toEqual([
-      [a, "taken"],
-      [b, "taken"],
-    ]);
-    expect((await ask(`/api/previews/${preview.json.id}/write`, { accept: [] })).json.error).toBe(
-      "accept a change to write",
-    );
-    const again = await ask("/api/fixes", { title: "Times", fix });
-    const done = await ask(`/api/previews/${again.json.id}/write`, {
-      accept: [again.json.changes[0].key],
-    });
-    expect(done.json.written).toBe(1);
-    expect(fileTags(a, "-ExifIFD:DateTimeOriginal")["ExifIFD:DateTimeOriginal"]).toBe(
-      "2024:12:24 11:00:00",
-    );
-    expect(fileTags(b, "-ExifIFD:DateTimeOriginal")["ExifIFD:DateTimeOriginal"]).toBe(
-      "2024:12:24 11:00:00",
-    );
-
-    const stale = await ask("/api/fixes", { title: "Times", fix });
-    utimesSync(b, new Date(), new Date(Date.now() + 60_000));
-    // Refused before anything was written, the preview stays to be written once it's right.
-    const refused = `changed since the preview, so nothing was written: ${b}`;
-    expect((await ask(`/api/previews/${stale.json.id}/write`, {})).json.error).toBe(refused);
-    expect((await ask(`/api/previews/${stale.json.id}/write`, {})).json.error).toBe(refused);
-  });
-
-  test("the edits accepted changes make: a place or a time together, blanks clear", () => {
-    const changes = [
-      { file: "a.jpg", field: "zone", from: "", to: "-03:00" },
-      { file: "a.jpg", field: "taken", from: "2024-12-24 10:00:00", to: "2024-12-24 11:00:00" },
-      { file: "a.jpg", field: "lat", from: "", to: "-54.8" },
-      { file: "a.jpg", field: "lon", from: "", to: "-68.3" },
-      { file: "a.jpg", field: "town", from: "Paris", to: "" },
-      { file: "b.jpg", field: "Orientation", from: "", to: "1" },
-      { file: "c.jpg", field: "alt", from: "", to: "C" },
-    ];
-    expect(new Set(changes.slice(0, 2).map(keyOf)).size).toBe(1);
-    expect(new Set(changes.slice(2, 5).map(keyOf)).size).toBe(1);
-    expect(editsOf(changes, [keyOf(changes[2]!), keyOf(changes[5]!)])).toEqual([
-      { files: ["a.jpg"], set: { lat: "-54.8", lon: "-68.3" }, clear: ["town"] },
-    ]);
-    expect(editsOf(changes, [keyOf(changes[0]!)])).toEqual([
-      { files: ["a.jpg"], set: { zone: "-03:00", taken: "2024-12-24 11:00:00" } },
-    ]);
-  });
-
+describe("undoing", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("an undo's edits leave out the fields changed since", () => {
     const undo = [
       { files: ["a.jpg"], set: { title: "Old" }, clear: ["alt" as const] },
@@ -374,12 +325,6 @@ describe("the fixer", { tags: ["smoke"], timeout: 60_000 }, () => {
         { file: "a.jpg", field: "zone" },
       ],
     });
-  });
-
-  test("finds towns", async () => {
-    expect((await ask("/api/towns?q=Ushuaia")).json.town).toMatchObject({ town: "Ushuaia" });
-    expect((await ask("/api/towns?q=Nowhereville,ZZ")).json).toEqual({ town: null });
-    expect((await ask("/api/towns?q=")).status).toBe(400);
   });
 });
 
@@ -487,7 +432,9 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
       "What|Animals|Seal|Harbor",
     );
     // The records changed too, which an undo here can't put back.
-    expect((await ask("/api/log")).json[0]).toMatchObject({ records: true });
+    expect((await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`)).json[0]).toMatchObject({
+      records: true,
+    });
     expect((await ask(`/api/log/${renamed.json.log}/undo`, {})).json.error).toBe(
       "Rename what|Animals|Seals into what|Animals|Seal changed the media records too, so it can't be undone here: change the tags back",
     );
@@ -573,88 +520,5 @@ describe("tags", { tags: ["smoke"], timeout: 60_000 }, () => {
       tagsOf([{ files: ["k.jpg"], facts: { ...noFacts(), keywords: ["Snow", "snow"] }, faces: [] }])
         .keywords,
     ).toEqual([{ tag: "Snow", pictures: 1 }]);
-  });
-});
-
-describe("sheets", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("makes a folder's sheet, and previews one applied back", async () => {
-    const [a] = await pictures();
-    const trip = join(lib, "trip");
-    const made = await ask("/api/sheets", { folder: trip, format: "csv" });
-    expect(made.json.rows).toBe(2);
-    expect(made.json.text).toContain("IMG_0001.jpg");
-    expect((await ask("/api/sheets", { folder: trip, format: "yaml" })).json.text).toContain(
-      "- file: IMG_0001.jpg",
-    );
-    const edited = (made.json.text as string).replace(",Old,", ",From a sheet,");
-    const preview = await ask("/api/sheets/apply", {
-      folder: trip,
-      name: "trip.csv",
-      text: edited,
-    });
-    expect(preview.json.title).toBe("Sheet trip.csv");
-    expect(preview.json.changes).toContainEqual(
-      expect.objectContaining({ file: a, field: "title", to: "From a sheet" }),
-    );
-    await ask(`/api/previews/${preview.json.id}/write`, {});
-    expect(fileTags(a, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("From a sheet");
-    // A row outside the library, a sheet of another kind, and a folder outside it are refused.
-    const away = scratch();
-    await photo(away, "x.jpg", {});
-    expect(
-      (
-        await ask("/api/sheets/apply", {
-          folder: trip,
-          name: "trip.csv",
-          text: `file\n${join(away, "x.jpg")}\n`,
-        })
-      ).json.error,
-    ).toContain("is not in the library");
-    // Refused before it's read, even when it isn't there at all.
-    expect(
-      (
-        await ask("/api/sheets/apply", {
-          folder: trip,
-          name: "trip.csv",
-          text: "file\n../../nowhere/x.jpg\n",
-        })
-      ).json.error,
-    ).toContain("is not in the library");
-    expect(
-      (await ask("/api/sheets/apply", { folder: trip, name: "trip.txt", text: "" })).json.error,
-    ).toBe('a sheet is .csv, .yaml or .yml, not "trip.txt"');
-    expect((await ask("/api/sheets", { folder: away, format: "csv" })).status).toBe(400);
-  });
-});
-
-describe("the job log", { tags: ["sanity"] }, () => {
-  test("keeps writes in their library folder, skips a line cut short, and marks undos", () => {
-    const d = scratch();
-    const folders = [join(d, "a"), join(d, "b"), join(d, "none")];
-    expect(logWrite(folders, { title: "None", files: 0, undo: [], wrote: [] })).toBeUndefined();
-    expect(
-      logWrite(folders, {
-        title: "Away",
-        files: 1,
-        undo: [{ files: [join(d, "c", "x.jpg")] }],
-        wrote: [],
-      }),
-    ).toBeUndefined();
-    const at = new Date("2026-12-17T10:00:00Z");
-    const one = logWrite(
-      folders,
-      { title: "One", files: 1, undo: [{ files: [join(d, "a", "x.jpg")] }], wrote: [] },
-      at,
-    );
-    const two = logWrite(
-      folders,
-      { title: "Two", files: 1, undo: [{ files: [join(d, "b", "y.jpg")] }], wrote: [] },
-      at,
-    );
-    appendFileSync(join(d, "b", CACHE_DIR, LOG_FILE), '{"id": "cut sho');
-    expect(readLog(folders).map((e) => e.title)).toEqual(["Two", "One"]);
-    markUndone(folders, one?.id as string, two?.id as string);
-    expect(() => undoable(folders, one?.id as string)).toThrow(InputError);
-    expect(undoable(folders, two?.id as string).title).toBe("Two");
   });
 });

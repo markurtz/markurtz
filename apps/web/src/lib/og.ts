@@ -20,6 +20,7 @@ import { ALBUM_PLACEHOLDER_FILE, placeholderFile } from "./placeholders";
 import {
   downloadFile,
   filmFile,
+  hdrFile,
   imageFile,
   posterFile,
   versionOf,
@@ -79,7 +80,7 @@ export const ogSource = (key: string): { readonly file: string } | { readonly ur
 /**
  * How a build treats the media host. Only the deploy build
  * reads real files from it to crop their previews, and it fails on any that's missing. Every other
- * build (pull requests, /dev/, local and test builds) never calls the host: its previews of real
+ * build (pull requests, local and test builds) never calls the host: its previews of real
  * photos show the placeholder, so it stays fast and offline. Pages point at the real photos either
  * way.
  */
@@ -131,14 +132,19 @@ export const loadSource = async (
 };
 
 /**
- * Every real file a page points at on the media host: each photo size, each film copy and poster,
- * and each live item's PDFs (with their covers' sizes) and other downloads.
+ * Every real file a page points at on the media host: each photo size (and an HDR photo's HDR
+ * copies), each film copy and poster, and each live item's PDFs (with their covers' sizes) and
+ * other downloads.
  */
 export const remoteMediaFiles = (): string[] => [
   ...content.media.images.flatMap((i) =>
     i.placeholder || localPhotoFile(i.key)
       ? []
-      : i.widths.map((w) => imageFile(i.key, versionOf(i), w)),
+      : i.widths.flatMap((w) => [
+          imageFile(i.key, versionOf(i), w),
+          // An HDR photo's HDR copy of each width, which HDR screens load in its large views.
+          ...(i.hdr ? [hdrFile(i.key, versionOf(i), w)] : []),
+        ]),
   ),
   ...content.media.films.flatMap((f) =>
     f.placeholder
@@ -202,6 +208,8 @@ export const checkMedia = async (
 const encode = async (source: Buffer): Promise<Buffer> =>
   sharp(source)
     .resize(OG.width, OG.height, { fit: "cover", position: "center" })
+    // Link previews are always sRGB, tagged so: chat apps and social sites show nothing wider.
+    .withIccProfile("srgb")
     .jpeg({ quality: 82, progressive: true, mozjpeg: true })
     .toBuffer();
 

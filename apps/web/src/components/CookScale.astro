@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The scale control of a recipe or a guide: ½×, 1× and 2×, or any number typed in
+// (src/scripts/recipe.ts).
+import { useTranslations } from "../i18n/utils";
+
+const t = useTranslations();
+---
+
+<div class="seg rc-scale" role="group" aria-label={t("recipe.scale")}>
+  {[
+    [0.5, "½×"],
+    [1, "1×"],
+    [2, "2×"],
+  ].map(([k, label]) => (
+    <button type="button" data-rc-scale={k} aria-pressed={k === 1 ? "true" : "false"}>
+      {label}
+    </button>
+  ))}
+  <label class="rc-num">
+    <span class="vh">{t("recipe.customScale")}</span>
+    <input
+      type="text"
+      inputmode="decimal"
+      autocomplete="off"
+      spellcheck="false"
+      size="3"
+      value="1"
+      data-rc-scale-in
+    />
+    <span aria-hidden="true">{"×"}</span>
+  </label>
+</div>

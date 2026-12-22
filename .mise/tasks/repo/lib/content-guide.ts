@@ -36,6 +36,9 @@ interface Node {
   readonly properties?: Readonly<Record<string, Node>>;
   readonly required?: readonly string[];
   readonly anyOf?: readonly Node[];
+  readonly oneOf?: readonly Node[];
+  /** A field the schema refuses whatever its value (z.undefined): the guide leaves it out. */
+  readonly not?: Node;
   readonly const?: unknown;
   readonly enum?: readonly unknown[];
   readonly format?: string;
@@ -44,10 +47,9 @@ interface Node {
   readonly "x-labels"?: string;
 }
 
-/** What each schema variable's fields mean: `variable.field` and `field` alone → its comment. */
+/** What each schema variable's fields mean: `variable.field` → its comment. */
 export interface FieldDocs {
   readonly byVariable: ReadonlyMap<string, string>;
-  readonly byField: ReadonlyMap<string, string>;
   /** The doc comment above each schema variable itself. */
   readonly variables: ReadonlyMap<string, string>;
 }
@@ -72,13 +74,11 @@ const commentOf = (node: ts.Node): string =>
 
 /**
  * The doc comment above each field in the schema's source, keyed by the variable it sits in.
- * A field name with one meaning across the file is also keyed by itself.
  */
 export const fieldDocs = (source: string): FieldDocs => {
   const file = ts.createSourceFile(SCHEMA_FILE, source, ts.ScriptTarget.Latest, true);
   const byVariable = new Map<string, string>();
   const variables = new Map<string, string>();
-  const seen = new Map<string, Set<string>>();
   const visit = (node: ts.Node, variable: string): void => {
     const inside =
       ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) ? node.name.text : variable;
@@ -92,18 +92,12 @@ export const fieldDocs = (source: string): FieldDocs => {
         const field = node.name.text;
         const doc = flat(comment);
         byVariable.set(`${inside}.${field}`, doc);
-        seen.set(field, (seen.get(field) ?? new Set()).add(doc));
       }
     }
     ts.forEachChild(node, (child) => visit(child, inside));
   };
   visit(file, "");
-  const byField = new Map(
-    [...seen]
-      .filter(([, docs]) => docs.size === 1)
-      .map(([field, docs]) => [field, [...docs][0] ?? ""]),
-  );
-  return { byVariable, byField, variables };
+  return { byVariable, variables };
 };
 
 /**
@@ -163,7 +157,18 @@ export const SHARED: Readonly<Record<string, string>> = {
   url: "Where it lives.",
   excerpt: "A short summary shown in lists.",
   read: "Minutes to read; 4 when it isn't given.",
-  date: "When it was published, as YYYY-MM-DD.",
+  date: "When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD; a post's is the day it was published.",
+  until: "When it ended, for a span, written like date.",
+  summary: "One line on it, under its title and in its card.",
+  priority: "How large its card is in its list: 1 (the default), 2 or 3.",
+  draft: "Left out of every page while set.",
+  top: "Its page's top: `layout` (behind, film, side or plain) and `covers`, the pictures shown first, by number or id.",
+  intro: "Words under its page's top, in Markdown.",
+  flow: "How its page runs: `time` (the default; sections gather pictures by their rules) or `written` (in the order written).",
+  sections:
+    "Its page's sections: each an `id`, optional `title` and `text`, and on a time page a `rule`.",
+  blocks:
+    "Text, notes, places and pictures placed on its page, each with `at` and `width` (packages/page-format/README.md).",
   section: "The blog section it's listed under.",
   sub: "The sub-section it's listed under.",
   lang: "Its language.",
@@ -194,9 +199,16 @@ export const FOLDERS: Readonly<Record<(typeof RECORDS)[number], string>> = {
   posts: "A post published elsewhere, listed on the Blog page with a link to the original.",
 };
 
+/** Where a record folder is, where it isn't `src/content/<name>/`. */
+export const PATHS: Readonly<Partial<Record<(typeof RECORDS)[number], string>>> = {
+  projects: "src/content/lab/projects/<slug>/page.yaml",
+  studio: "src/content/studio/albums/<slug>/page.yaml",
+};
+
 /** How a record folder's files are written, where it isn't one YAML file per record. */
 export const FORMS: Readonly<Partial<Record<(typeof RECORDS)[number], string>>> = {
-  projects: "One Markdown file per project: its facts on top, its write-up below.",
+  projects: "One folder per project: its page document, its write-up in `intro`.",
+  studio: "One folder per album: its page document.",
 };
 
 /** Step-by-step guides for the common changes, at the end of the guide. */
@@ -204,31 +216,47 @@ export const WALKTHROUGHS: readonly string[] = [
   "",
   "## Walkthroughs",
   "",
-  "Each change goes live with the next release: a merge to `main` shows it at `/dev/` first (DEVELOPING.md, How publishing works).",
+  "Each change goes live when it merges to `main`, with no release, as long as the released code builds it; `dev.markurtz.com` shows it too (DEVELOPING.md, How publishing works).",
   "",
   "### Write a hosted post",
   "",
-  "1. Copy `src/content/posts/_example/` to `src/content/posts/<yyyy-mm>-<slug>/`. A folder whose name starts with `_` is never built, and the post's address is `/blog/<slug>/`.",
-  "2. Fill in the front matter: the fields are under Hosted posts above, and `section` and `sub` take labels from `labels.yaml`'s `posts` lists.",
-  "3. Write the post below the front matter in MDX. The example shows the site's components, such as `<Video>`.",
+  "1. Copy `src/content/blog/posts/_example/` to `src/content/blog/posts/<yyyy-mm>-<slug>/`. A folder whose name starts with `_` is never built, and the post's address is `/blog/<slug>/`.",
+  "2. Fill in `page.yaml`: the fields are under Hosted posts above, and `section` and `sub` take labels from `labels.yaml`'s `posts` lists.",
+  "3. Write the post in `body.md`, in Markdown. Each `##` heading starts a section. A line that is only a picture of the post's own photos or films, by their numbers in its `media.yaml` (`![A line under them](3, 4)`), shows them as a figure; until the media app has them, a picture can sit beside the post in its folder (`![Its words](./chart.png)`).",
   "4. Run `mise run serve`, read it on the Blog page, then run `mise run check` and commit.",
   "",
   "A post published elsewhere is one file instead, `src/content/posts/<yyyy-mm>-<slug>.yaml`, with the fields under posts above.",
   "",
   "### Add a Lab project",
   "",
-  "1. Add `src/content/projects/<slug>.md`: the facts between `---` lines at the top, with the fields under projects above, then the write-up in Markdown. `tags` take labels from `labels.yaml`'s `projects.tag` list.",
-  "2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `tools`, `dims` and `cost`, and a design `plans` and `files`.",
-  "3. Write the body: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.",
-  "4. Its photos are in its media record, `src/content/media/lab/projects/<slug>.yaml`, which the media app keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.",
+  "1. Add `src/content/lab/projects/<slug>/page.yaml`, with the fields under projects above. `tags` take labels from `labels.yaml`'s `projects.tag` list.",
+  "2. Give it a `build:`, `design:` or `code:` block, or more than one: each is a part of the project, even as `{}`. A block's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `dims` and `cost`, and a design `plans` and `files`. The tools a build uses come from its guide (`guide.cook`), where each is marked with `#`.",
+  "3. Write the write-up in `intro`, in Markdown: the text before any `## ` heading is the first part's words. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.",
+  "4. Its photos are in its media record, `media.yaml` beside its page document, which the media app keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.",
   "5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>/`, then run `mise run check` and commit.",
   "",
   "### Add a recipe",
   "",
-  "1. Add `src/content/recipes/<slug>.cook`: the facts between `---` lines at the top, then the steps in Cooklang. The facts are checked in `src/lib/content/recipes.ts`: `title`, `year`, `course` and `servings` are needed, and `tags` and `diet` take labels from `labels.yaml`'s `recipes.tag` and `recipes.diet` lists.",
+  "1. Add a folder `src/content/lab/recipes/<slug>/` with two files. `page.yaml` holds `title`, `date` (its year), `course`, and optionally `group`, `tags`, `priority`, `video`, `gear` and its page's layout. `recipe.cook` holds the cooking facts between `---` lines at the top (`servings` is needed; `yield`, `prep time`, `cook time`, `cuisine`, `diet`, `source`, `swaps` and `weights` may follow), then the steps in Cooklang. Both are checked in `src/lib/content/recipes.ts`; `tags` and `diet` take labels from `labels.yaml`'s `recipes.tag` and `recipes.diet` lists.",
   "2. `course` takes a `recipes.course` label and sets the group it's listed under on the Recipes page. The optional `group` takes a `recipes.group` label, such as `chicken` or `beef`, and lists it under that smaller heading within its course; the page's words for each label are in `src/content/pages/en/recipes.md`.",
   "3. To use another recipe in the steps, write it as `@./<slug>{}`, with an amount if it needs one, such as `@./pico-de-gallo{1%cup}`. The page names it by that recipe's title and links to it, and a link to a recipe that doesn't exist stops the build. Write each ingredient once with its whole amount; later steps say \"the rest of the butter\".",
   "4. Run `mise run serve`, check `/lab/recipes/<slug>/`, then run `mise run check` and commit. The tests cook with their own sample recipes in `tests/fixtures/recipes/`, which never reach the site.",
+  "",
+  "### Add a guide to a project",
+  "",
+  "1. Add `guide.cook` to the project's folder, `src/content/lab/projects/<slug>/`: its steps in Cooklang, with no facts at the top. Mark each material with `@` and its amount (`@screws{24}`, or `@brackets{=4}` for an amount that never scales), each tool with `#` by its name in `toolkit.yaml` (`#Ryobi drills{}`), each wait with `~` (`~{30%minutes}`), and each part with a line that starts with `=`. A blank line ends a step.",
+  "2. To show a photo with a step, add `steps` to its `page.yaml`: the step's number, then the photo's number in its `media.yaml`, such as `3: 7`.",
+  "3. Its page shows a Guide only once the guide has materials and steps, with Build, which walks through it one step at a time in the dock. A tool Toolkit doesn't list, a guide without steps, or a step photo the guide or `media.yaml` doesn't have stops the build and names the file.",
+  "4. Run `mise run serve`, check `/lab/projects/<slug>/`, then run `mise run check` and commit. The tests build with their own sample guide in `tests/fixtures/guides/`, which never reaches the site.",
+  "",
+  "### Lay out a page",
+  "",
+  "An album's, project's, recipe's or hosted post's `page.yaml` also says how its page is laid out: `top`, `intro`, `flow`, `sections` and `blocks` (the fields above). The keys and their checks are in `packages/page-format/README.md`; a mistake stops the build and names the file and key, and so does a link in its words to a page the site doesn't have.",
+  "",
+  "- `top.layout`: `behind` (the cover fills the top, the default for albums, recipes and posts), `side` (the cover beside the title, the default for projects), `plain` (no cover) or `film` (an album's film plays at the top, its default when it has one).",
+  "- `top.covers`: picture numbers from `media.yaml`. The first is the page's cover, its card's picture and its link preview; more cross-fade over it in turn.",
+  "- On an album, `sections` pull pictures out of their days into a row of their own, labeled by the days they span, and `blocks` add words, notes and places (a line, a route line, a map card, a route map or a text card) to the grid.",
+  "- On a project, once `media.yaml` has pictures or films beyond its top's, they show on a timeline in its Story tab, with search, Filter and Sort when there are 24 or more.",
   "",
   "### Refresh the saved numbers",
   "",
@@ -246,7 +274,12 @@ const cell = (text: string): string => text.replace(/\|/g, "\\|").replace(/\n/g,
 /** What kind of value a field takes, in words. */
 export const kindOf = (node: Node): string => {
   if (node["x-labels"]) return `one of the ${node["x-labels"]} labels`;
-  if (node.anyOf) return [...new Set(node.anyOf.map(kindOf))].join(" or ");
+  const options = node.anyOf ?? node.oneOf;
+  // Objects told apart by their `type`, such as a page's blocks, are named by it.
+  const types = options?.map((o) => o.properties?.["type"]?.const);
+  if (types?.length && types.every((t) => typeof t === "string"))
+    return `fields by \`type\`: ${types.map((t) => `\`${String(t)}\``).join(", ")}`;
+  if (options) return [...new Set(options.map(kindOf))].join(" or ");
   if (node.const !== undefined) return `\`${String(node.const)}\``;
   if (node.enum) return node.enum.map((v) => `\`${String(v)}\``).join(", ");
   if (node.type === "array") return `a list of ${node.items ? kindOf(node.items) : "values"}`;
@@ -266,17 +299,27 @@ export const kindOf = (node: Node): string => {
 
 /** A schema's JSON Schema: the shape a YAML file is written in. */
 const jsonOf = (schema: z.ZodType): Node =>
-  z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Node;
+  z.toJSONSchema(schema, {
+    io: "input",
+    unrepresentable: "any",
+    // A field that must be left out, such as a hosted post's `until`, is marked so the guide skips it.
+    override: (ctx) => {
+      if (ctx.zodSchema instanceof z.ZodUndefined) ctx.jsonSchema.not = {};
+    },
+  }) as Node;
 
 /** The fields of an object node, as table rows. */
 export const fieldRows = (node: Node, docs: FieldDocs, variables: readonly string[]): string[] => {
   const required = new Set(node.required ?? []);
-  return Object.entries(node.properties ?? {}).map(([field, value]) => {
+  return Object.entries(node.properties ?? {}).flatMap(([field, value]) => {
+    if (value.not) return [];
     const doc =
       variables.map((v) => docs.byVariable.get(`${v}.${field}`)).find(Boolean) ??
       SHARED[field] ??
       "";
-    return `| \`${field}\` | ${required.has(field) ? "yes" : "no"} | ${cell(kindOf(value))} | ${cell(doc)} |`;
+    return [
+      `| \`${field}\` | ${required.has(field) ? "yes" : "no"} | ${cell(kindOf(value))} | ${cell(doc)} |`,
+    ];
   });
 };
 
@@ -310,11 +353,11 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "|---|---|",
     ...RECORDS.map(
       (name) =>
-        `| \`src/content/${name}/\` | ${FORMS[name] ?? "One YAML file per record."} ${cell(docs.variables.get(variables.get(name) ?? name) ?? FOLDERS[name])} |`,
+        `| \`${PATHS[name] ?? `src/content/${name}/`}\` | ${FORMS[name] ?? "One YAML file per record."} ${cell(docs.variables.get(variables.get(name) ?? name) ?? FOLDERS[name])} |`,
     ),
-    "| `src/content/posts/<folder>/index.mdx` | A post the site hosts: front matter, then the post in MDX. |",
-    "| `src/content/recipes/<slug>.cook` | A recipe: its facts between `---` lines, then its steps in Cooklang (Add a recipe, below). |",
-    "| `src/content/media/<page path>.yaml` | An item's media record: its numbered photos, films and files, and its history (Media and tags, below). |",
+    "| `src/content/blog/posts/<folder>/` | A post the site hosts: its page document (`page.yaml`) and its words in Markdown (`body.md`). |",
+    "| `src/content/lab/recipes/<slug>/` | A recipe: its page document (`page.yaml`) and its Cooklang file (`recipe.cook`: its cooking facts between `---` lines, then its steps; Add a recipe, below). |",
+    "| `src/content/<page path>/media.yaml` | An item's media record, beside its page document: its numbered photos, films and files, and its history (Media and tags, below). |",
     ...DOCUMENTS.map(
       (name) =>
         `| \`src/content/${name}.yaml\` | ${cell(docs.variables.get(`${name}Schema`) ?? "")} |`,
@@ -323,7 +366,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "",
     "## Held facts",
     "",
-    "A fact that isn't settled yet is marked, never guessed silently. Preview builds show the marks, and a release stops while any is left (`node .github/scripts/release.mjs held` lists them).",
+    "A fact that isn't settled yet is marked, never guessed silently. Preview builds show the marks, and markurtz.com never does: content with one waits instead of going live (`node .github/scripts/release.mjs held --content` lists them), and a release stops while any is left in code (`node .github/scripts/release.mjs held`).",
     "",
     "| Mark | Means | Shown as |",
     "|---|---|---|",
@@ -345,7 +388,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "",
     "### Hosted posts",
     "",
-    "The front matter of `src/content/posts/<folder>/index.mdx`.",
+    "The page document of `src/content/blog/posts/<folder>/page.yaml`.",
     "",
     table(fieldRows(jsonOf(schemas.hosted), docs, [variables.get("hosted") ?? "hosted"])),
   );
@@ -357,12 +400,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     for (const [field, value] of Object.entries(node.properties ?? {})) {
       const item = recordOf(value);
       if (value.type === "array" && item.type === "object")
-        out.push(
-          "",
-          `Each of \`${field}\`:`,
-          "",
-          table(fieldRows(item, docs, [`${name}Schema`, "mediaFacts"])),
-        );
+        out.push("", `Each of \`${field}\`:`, "", table(fieldRows(item, docs, [`${name}Schema`])));
     }
   }
   out.push("", "### Page files", "", table(fieldRows(jsonOf(pageSchema), docs, ["pageSchema"])));
@@ -386,7 +424,7 @@ export const contentGuide = (source: string, labels: Labels): string => {
     "",
     "## Media and tags",
     "",
-    "Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/media/<page path>.yaml`, such as `media/studio/albums/antarctica.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The media app keeps the records (tools/media/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.",
+    "Each album, project, recipe, talk, paper or hosted post with photos, films or files has a media record at `src/content/<page path>/media.yaml`, such as `studio/albums/antarctica/media.yaml`. It lists the item's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. The media app keeps the records (tools/media/README.md); edit one by hand only to fix a typo. A file's tags come from `labels.yaml`'s `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.",
     ...WALKTHROUGHS,
     "",
   );

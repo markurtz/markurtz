@@ -18,15 +18,19 @@
 #       with `exit "$STATUS"`.
 #   select_files <regex>
 #       Sets FILES to the files the task works on: git's tracked and new (not
-#       ignored) files under PATHS, or only the tracked files that differ from
-#       HEAD when CHANGED (what the commit hook checks); then the names the
+#       ignored) files under PATHS, or only the files that differ from HEAD and
+#       the new ones when CHANGED (what the commit hook checks); then the names the
 #       extended regex matches, that exist, and that .gitattributes does not
 #       mark skip-checks. Names are relative to the folder the task runs in,
 #       and --changed lists only the changes inside it. In a project, paths
 #       outside it are left out, and with none left it selects nothing.
+#   any_changed
+#       Succeeds when anything in the paths (or this folder) changed since the
+#       last commit, deleted and new files included.
 #   select_shell
 #       Sets FILES to the shell scripts among them: *.sh, *.bash and the
-#       extensionless tasks in any .mise/tasks/ with a sh or bash shebang.
+#       extensionless tasks in any .mise/tasks/ or commands in a bin/ folder
+#       with a sh or bash shebang.
 #   test_level
 #       Reads the level flags of the test verb into LEVEL, and what it selects:
 #       TAGS (a Vitest tag expression), GREP and INVERT (Playwright tag regexes).
@@ -80,8 +84,11 @@ if [ -n "${PATHS[*]:-}" ] && [ -n "${MISE_MONOREPO_ROOT:-}" ] && [ "$PWD" != "$M
 	inside=()
 	for path in "${PATHS[@]}"; do
 		full=$(cd "$path" 2>/dev/null && pwd) || full="$(cd "$(dirname "$path")" && pwd)/$(basename "$path")"
-		case "$full/" in "$PWD"/*) inside+=("$path") ;; esac
-		case "$PWD/" in "$full"/*) inside+=(.) ;; esac
+		# A folder that holds the project (the project's own folder too) is all of it.
+		case "$PWD/" in
+			"$full"/*) inside+=(.) ;;
+			*) case "$full/" in "$PWD"/*) inside+=("$path") ;; esac ;;
+		esac
 	done
 	PATHS=(${inside[@]+"${inside[@]}"})
 	if [ -z "${PATHS[*]:-}" ]; then OUTSIDE=true; fi
@@ -101,7 +108,9 @@ select_files() {
 	if [ "$OUTSIDE" = "true" ]; then return; fi
 	while IFS= read -r file; do FILES+=("$file"); done < <(
 		if [ "$CHANGED" = "true" ]; then
+			# Changed since the last commit, and new files not yet added.
 			git -c core.quotepath=off diff --relative --name-only --diff-filter=d HEAD -- ${PATHS[@]+"${PATHS[@]}"}
+			git -c core.quotepath=off ls-files --others --exclude-standard -- ${PATHS[@]+"${PATHS[@]}"}
 		else
 			git -c core.quotepath=off ls-files --cached --others --exclude-standard -- ${PATHS[@]+"${PATHS[@]}"}
 		fi | { grep -E "$pattern" || true; } | sort -u | while IFS= read -r file; do
@@ -111,9 +120,17 @@ select_files() {
 	)
 }
 
+# Whether anything here changed since the last commit, a deleted or new file included, whatever
+# its kind: a check that reads the whole project (types, say) runs when any of it changed.
+any_changed() {
+	local where=(.)
+	if [ -n "${PATHS[*]:-}" ]; then where=("${PATHS[@]}"); fi
+	[ -n "$(git -c core.quotepath=off status --porcelain --untracked-files=all -- "${where[@]}")" ]
+}
+
 select_shell() {
 	local file shell=()
-	select_files '(\.(sh|bash)$|(^|/)\.mise/tasks/[^.]+$)'
+	select_files '(\.(sh|bash)$|(^|/)\.mise/tasks/[^.]+$|(^|/)bin/[^./]+$)'
 	for file in ${FILES[@]+"${FILES[@]}"}; do
 		case "$file" in
 			*.sh | *.bash) shell+=("$file") ;;
@@ -143,6 +160,33 @@ test_level() {
 test_types() {
 	UNIT=${usage_unit:-false} INT=${usage_int:-false} E2E=${usage_e2e:-false}
 	if [ "$UNIT$INT$E2E" = "falsefalsefalse" ]; then UNIT=true INT=true E2E=true; fi
+}
+
+# The browsers a level's browser tests run in, as BROWSERS: Chromium up to regression, and
+# Firefox and WebKit as well from nightly.
+playwright_browsers() {
+	case "$LEVEL" in
+		nightly | weekly) BROWSERS=(chromium firefox webkit) ;;
+		*) BROWSERS=(chromium) ;;
+	esac
+}
+
+# Installs the Playwright browsers named, with their system libraries in CI.
+playwright_install() {
+	local cmd=(playwright install "$@")
+	if [ "${CI:-}" = "true" ]; then cmd+=(--with-deps); fi
+	pnpm exec "${cmd[@]}"
+}
+
+# The level's Playwright tests in the projects named, as one step; with --changed, only the specs
+# that changed or import a file that did.
+playwright_run() {
+	local cmd=(playwright test --pass-with-no-tests) project
+	if [ -n "$GREP" ]; then cmd+=(--grep "$GREP"); fi
+	if [ -n "$INVERT" ]; then cmd+=(--grep-invert "$INVERT"); fi
+	for project in "$@"; do cmd+=("--project=$project"); done
+	if [ "$CHANGED" = "true" ]; then cmd+=(--only-changed); fi
+	step "e2e ($LEVEL: ${BROWSERS[*]})" pnpm exec "${cmd[@]}"
 }
 
 vitest_run() {

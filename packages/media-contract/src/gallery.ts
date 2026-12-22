@@ -62,6 +62,27 @@ export interface Photo {
   readonly scene?: readonly string[];
   /** The town it was taken in. */
   readonly where?: string;
+  /** Exported with HDR: its viewer size has an HDR copy too, and its downloads keep the gain map. */
+  readonly hdr?: true;
+  /** Its print file, a TIFF of its export: its name, for its download, and its size. */
+  readonly print?: Print;
+  /** Its files went up saying only what the site shows: no GPS or camera serial. */
+  readonly clean?: true;
+}
+
+/** A photo's print file: the TIFF exported beside it, which downloads with its pixels as they are. */
+export interface Print {
+  readonly file: string;
+  readonly bytes: number;
+}
+
+/** A town's pin, as latitude and longitude: where its center is, never where a photo was taken. */
+export type Pin = readonly [lat: number, lon: number];
+
+/** A town on a gallery's map: its pin, and its country so the map can tint it. */
+export interface Town {
+  readonly pin: Pin;
+  readonly country?: string;
 }
 
 /** A whole gallery, in capture order. */
@@ -76,6 +97,13 @@ export interface Gallery {
   readonly parts: readonly Part[];
   readonly deliveries: readonly Delivery[];
   readonly photos: readonly Photo[];
+  /** Each town its photos name as `where`, with its pin, for its map. A town with no pin is left out. */
+  readonly places?: Readonly<Record<string, Town>>;
+  /**
+   * Its page document (@markurtz/page-format's galleryPageSchema): its top, intro, sections and
+   * blocks, its photos named by id. Left out, the page shows its parts of the day.
+   */
+  readonly page?: unknown;
 }
 
 /** What a photo id may look like: also a file name in the bucket. */
@@ -99,6 +127,14 @@ export const keys = {
     `galleries/${g}/${size}/${photo}.${SIZES[size].ext}`,
   original: (g: string, photo: string): string => `galleries/${g}/original/${photo}`,
   zip: (g: string): string => `galleries/${g}/all.zip`,
+  /** A photo's small download: a 2048-pixel sRGB JPEG, for sharing. */
+  share: (g: string, photo: string): string => `galleries/${g}/share/${photo}.jpg`,
+  /** A photo's full-size download: an sRGB JPEG, with its gain map when it is HDR. */
+  screen: (g: string, photo: string): string => `galleries/${g}/screen/${photo}.jpg`,
+  /** A photo's print file, the TIFF as it was exported, its pixels untouched. */
+  print: (g: string, photo: string): string => `galleries/${g}/print/${photo}.tif`,
+  /** An HDR photo's viewer size as a gain-map JPEG, which HDR screens get in the viewer. */
+  hdr: (g: string, photo: string): string => `galleries/${g}/web-hdr/${photo}.jpg`,
   film: (g: string, photo: string, copy: FilmCopy): string =>
     `galleries/${g}/film/${photo}-${copy}p.mp4`,
 };
@@ -110,17 +146,56 @@ export const filmSize = (copy: FilmCopy): string => `film-${copy}`;
 export const filmCopyOf = (photo: Photo, size: string): FilmCopy | undefined =>
   photo.film?.copies.find((c) => filmSize(c) === size);
 
-/** Every file of one entry in the bucket: its sizes, its original and a film's copies. */
+/** The size a link asks for an HDR photo's HDR viewer copy by. */
+export const HDR_SIZE = "web-hdr";
+
+/**
+ * A photo's downloads, by the size a link asks for each: the small sRGB JPEG, the full-size one,
+ * and the print file when it has one. A film downloads as its original.
+ */
+export const DOWNLOADS = ["share", "screen", "print"] as const;
+export type Download = (typeof DOWNLOADS)[number];
+
+/** The downloads a photo has: none for a film, the print file only when it has one. */
+export const downloadsOf = (photo: Photo): Download[] =>
+  photo.film ? [] : DOWNLOADS.filter((d) => d !== "print" || photo.print !== undefined);
+
+/** A download's bucket key. */
+export const downloadKey = (g: string, photo: string, d: Download): string => keys[d](g, photo);
+
+/** A download's file name: the full-size one by the export's name, the small one marked so. */
+export const downloadName = (photo: Photo, d: Download): string => {
+  if (d === "print") return (photo.print as Print).file;
+  const stem = photo.file.replace(/\.[^.]*$/, "");
+  return d === "share" ? `${stem}-2048.jpg` : `${stem}.jpg`;
+};
+
+/**
+ * Every file of one entry in the bucket: its sizes, its original, a film's copies, an HDR
+ * photo's HDR viewer copy and a photo's downloads.
+ */
 export const entryFiles = (g: string, photo: Photo): string[] => [
   keys.original(g, photo.id),
   ...(Object.keys(SIZES) as Size[]).map((s) => keys.size(g, s, photo.id)),
   ...(photo.film?.copies ?? []).map((c) => keys.film(g, photo.id, c)),
+  ...(photo.hdr ? [keys.hdr(g, photo.id)] : []),
+  ...downloadsOf(photo).map((d) => downloadKey(g, photo.id, d)),
 ];
 
+/** The pins of the towns some photos were taken in. */
+const placesOf = (
+  places: Readonly<Record<string, Town>>,
+  photos: readonly Photo[],
+): Record<string, Town> => {
+  const towns = new Set(photos.flatMap((p) => (p.where ? [p.where] : [])));
+  return Object.fromEntries(Object.entries(places).filter(([town]) => towns.has(town)));
+};
+
 /**
- * The gallery as a link sees it: every photo, or only a share's fixed set, with the parts and
- * deliveries left that still have photos in it. The cover moves to the first photo in view when
- * the set leaves it out.
+ * The gallery as a link sees it: every photo, or only a share's fixed set, with the parts,
+ * deliveries and town pins left that still have photos in it. The cover moves to the first photo
+ * in view when the set leaves it out. Its page document is left for @markurtz/page-format's
+ * pageForPhotos to narrow.
  */
 export const viewOf = (gallery: Gallery, set?: readonly string[]): Gallery => {
   if (set === undefined) return gallery;
@@ -134,5 +209,6 @@ export const viewOf = (gallery: Gallery, set?: readonly string[]): Gallery => {
     parts: gallery.parts.filter((p) => parts.has(p.id)),
     deliveries: gallery.deliveries.filter((d) => deliveries.has(d.id)),
     photos,
+    ...(gallery.places && { places: placesOf(gallery.places, photos) }),
   };
 };

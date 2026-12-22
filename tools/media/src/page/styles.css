@@ -8,6 +8,17 @@
  */
 @import "@markurtz/tokens/tokens.css";
 @import "./fonts.css";
+@import "./shared/parts.css";
+
+/*
+ * One spacing scale (the brand's --space-1 to --space-9) and three text sizes: small for labels,
+ * counts and help lines, middle for what the window says, large for titles.
+ */
+:root {
+  --text-sm: 0.75rem;
+  --text-md: 0.85rem;
+  --text-lg: 1rem;
+}
 
 * {
   box-sizing: border-box;
@@ -23,7 +34,7 @@ body,
 body {
   background: var(--color-bg);
   color: var(--color-ink);
-  font: 400 0.9rem/1.5 var(--font-display);
+  font: 400 var(--text-md)/1.5 var(--font-display);
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -45,7 +56,7 @@ select {
 h2 {
   margin: var(--space-5) 0 var(--space-2);
   color: var(--color-ink-muted);
-  font: 500 0.72rem/1.2 var(--font-mono);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -86,7 +97,7 @@ small,
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-ink);
-  font: 600 0.85rem/1 var(--font-display);
+  font: 600 var(--text-md)/1 var(--font-display);
   cursor: pointer;
   transition: border-color var(--duration-fast);
 }
@@ -98,7 +109,7 @@ small,
 .btn--sm {
   min-height: 28px;
   padding: 0 10px;
-  font-size: 0.8rem;
+  font-size: var(--text-md);
 }
 
 /* The one action a view leads to: filled in the accent. */
@@ -111,6 +122,12 @@ small,
 .btn--primary:hover {
   border-color: var(--color-accent-fill);
   filter: brightness(1.08);
+}
+
+/* An action that can't be taken back: outlined in red. */
+.btn--danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
 }
 
 /* A quiet action: no box until hovered. */
@@ -139,7 +156,7 @@ small,
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-full);
-  font-size: 0.8rem;
+  font-size: var(--text-md);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -159,7 +176,7 @@ small,
   border-inline-start: 3px solid var(--color-link);
   border-radius: var(--radius-sm);
   background: var(--color-surface-sunken);
-  font-size: 0.82rem;
+  font-size: var(--text-md);
 }
 
 .callout.warn {
@@ -189,6 +206,15 @@ small,
 
 .empty-title {
   font-weight: 600;
+}
+
+.none-going {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  max-width: 32rem;
+  list-style: none;
 }
 
 /* Grey tiles while a folder is read. */
@@ -230,6 +256,8 @@ input:not([type]),
 select {
   min-height: 34px;
   padding: 0 var(--space-3);
+  /* Its own ink: a field inside a selected row would take the row's light text otherwise. */
+  color: var(--color-ink);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
@@ -242,28 +270,17 @@ select:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-mark) 35%, transparent);
 }
 
-.app {
-  display: grid;
-  grid-template: "top top top" auto "side middle inspector" 1fr "tray tray tray" auto / 16rem 1fr 21rem;
-  height: 100%;
-}
-
 /* Top bar: the lockup, search, filter, views and the dev switch. Amber while on dev. */
 .top {
   grid-area: top;
   display: flex;
   gap: var(--space-3);
   align-items: center;
+  min-width: 0;
   height: 56px;
   padding: 0 var(--space-4);
   background: color-mix(in srgb, var(--color-bg) 82%, transparent);
   border-bottom: 1px solid var(--color-line);
-}
-
-.dev .top {
-  background: var(--palette-amber-300);
-  border-bottom-color: var(--palette-amber-700);
-  color: var(--palette-navy-950);
 }
 
 .lockup {
@@ -272,7 +289,7 @@ select:focus-visible {
   gap: 10px;
   margin-inline-end: var(--space-3);
   font-weight: 700;
-  font-size: 1rem;
+  font-size: var(--text-lg);
   letter-spacing: -0.015em;
   white-space: nowrap;
 }
@@ -287,14 +304,9 @@ select:focus-visible {
 
 .lockup-app {
   color: var(--color-ink-muted);
-  font: 500 0.75rem/1 var(--font-mono);
+  font: 500 var(--text-sm)/1 var(--font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-
-.dev .lockup-k,
-.dev .lockup-app {
-  color: inherit;
 }
 
 .top input[type="search"] {
@@ -303,7 +315,8 @@ select:focus-visible {
 }
 
 .count {
-  font: 500 0.78rem/1 var(--font-mono);
+  font: 500 var(--text-sm)/1 var(--font-mono);
+  white-space: nowrap;
   opacity: 0.75;
 }
 
@@ -330,76 +343,22 @@ select:focus-visible {
   color: var(--color-on-accent);
 }
 
-.dev-switch {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  font: 500 0.78rem/1 var(--font-mono);
-  text-transform: uppercase;
+/* While the app writes to the dev site: a badge after the lockup. */
+.dev-badge {
+  padding: calc(var(--space-1) / 2) var(--space-2);
+  background: var(--palette-amber-300);
+  border-radius: var(--radius-full);
+  color: var(--palette-navy-950);
+  font: 600 var(--text-sm)/1.2 var(--font-mono);
   letter-spacing: 0.06em;
-  accent-color: var(--color-mark);
+  text-transform: uppercase;
 }
 
-/* Left pane. */
-.side {
-  grid-area: side;
-  overflow: auto;
-  padding: 0 var(--space-3) var(--space-4);
-  border-right: 1px solid var(--color-line);
-}
-
-.side li > button,
-.paths li {
+/* The album switcher's place in the top bar. */
+.top-switcher {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-  min-height: 30px;
-  padding: 0 var(--space-2);
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background: none;
-  border: 0;
-  border-radius: var(--radius-sm);
-}
-
-.side li > button {
-  cursor: pointer;
-}
-
-.side li > button:hover {
-  background: var(--color-surface-hover);
-}
-
-.side li > button[aria-current="true"] {
-  background: var(--color-selected);
-  color: var(--color-on-selected);
-}
-
-.side li small {
-  font: 500 0.72rem/1 var(--font-mono);
-}
-
-.side summary {
-  margin-block: var(--space-3) var(--space-2);
-  color: var(--color-link);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.paths button {
-  padding: 0 var(--space-1);
-  background: none;
-  border: 0;
-  color: var(--color-ink-muted);
-  cursor: pointer;
-}
-
-.side form input {
-  width: 100%;
-  margin-block: var(--space-1);
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .problems li {
@@ -415,12 +374,6 @@ select:focus-visible {
   min-height: 0;
 }
 
-.scroller {
-  height: 100%;
-  overflow: auto;
-  padding: 0 var(--space-4);
-}
-
 .row {
   position: absolute;
   inset-inline: 0;
@@ -432,14 +385,14 @@ select:focus-visible {
   align-self: end;
   margin: 0;
   padding-block-end: var(--space-2);
-  font-size: 0.95rem;
+  font-size: var(--text-lg);
   font-weight: 650;
   letter-spacing: -0.01em;
 }
 
 .day small {
   margin-inline-start: var(--space-1);
-  font: 500 0.72rem/1 var(--font-mono);
+  font: 500 var(--text-sm)/1 var(--font-mono);
 }
 
 .tile {
@@ -479,7 +432,7 @@ select:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: start;
-  font: 500 0.72rem/1.2 var(--font-mono);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
 }
 
 .tile[aria-pressed="true"] {
@@ -492,91 +445,29 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-.list .tile {
-  flex-direction: row;
-  gap: var(--space-3);
-  align-items: center;
-  width: 100%;
-  height: 52px;
-}
-
-.list .tile img {
-  flex: 0 0 64px;
-  height: 100%;
-}
-
-.list .tile {
-  border-radius: var(--radius-sm);
-}
-
-.stacked,
-.alone {
-  position: absolute;
-  top: var(--space-2);
-  padding: 2px 6px;
-  border-radius: var(--radius-full);
-  font: 600 0.7rem/1 var(--font-mono);
-}
-
-.stacked {
-  left: var(--space-2);
-  background: var(--color-band);
-  color: var(--color-on-band);
-}
-
-.alone {
-  left: calc(var(--space-2) + 2rem);
-  background: var(--color-warning);
-  color: var(--palette-navy-950);
-}
-
-/* A status: a round chip, in its group's color. */
+/* What the next Sync does: a round chip; a change in the mark's color, Blocked in amber. */
 .badge {
   display: inline-flex;
   align-items: center;
   min-height: 20px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-full);
   background: var(--color-surface);
-  font: 500 0.72rem/1 var(--font-display);
+  font: 500 var(--text-sm)/1 var(--font-display);
   white-space: nowrap;
 }
 
-.tile .badge {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-}
-
-.list .tile .badge {
-  position: static;
-  margin-inline-start: auto;
-}
-
-.badge.out {
-  border-color: transparent;
-  background: var(--color-warning);
-  color: var(--palette-navy-950);
-}
-
-.badge.local {
-  color: var(--color-ink);
-}
-
-.badge.online {
+.badge.pending {
   border-color: transparent;
   background: color-mix(in srgb, var(--color-mark) 18%, var(--color-surface));
   color: var(--color-link);
 }
 
-/* Right pane: the picture's card, then a panel per kind of fact, each with Edit. */
-.inspector {
-  grid-area: inspector;
-  overflow: auto;
-  padding: var(--space-4);
-  background: var(--color-surface-sunken);
-  border-left: 1px solid var(--color-line);
+.badge.blocked {
+  border-color: transparent;
+  background: var(--color-warning);
+  color: var(--palette-navy-950);
 }
 
 .card {
@@ -604,7 +495,7 @@ select:focus-visible {
 }
 
 .card .muted {
-  font-size: 0.8rem;
+  font-size: var(--text-md);
 }
 
 .thumbs {
@@ -652,36 +543,11 @@ select:focus-visible {
   align-items: baseline;
 }
 
-.inspector dl {
-  margin: 0;
-}
-
-.inspector dl div {
-  display: grid;
-  grid-template-columns: 5.5rem 1fr;
-  gap: var(--space-2);
-  padding-block: 5px;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-line) 50%, transparent);
-}
-
-.inspector dl div:last-child {
-  border-bottom: 0;
-}
-
-.inspector dt {
-  color: var(--color-ink-muted);
-}
-
-.inspector dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .inspector dd small,
 .standings small,
 .files small {
   display: block;
-  font: 400 0.7rem/1.3 var(--font-mono);
+  font: 400 var(--text-sm)/1.3 var(--font-mono);
 }
 
 .standings li,
@@ -717,7 +583,7 @@ dialog::backdrop {
 
 .preview p {
   margin: var(--space-2) 0 0;
-  font: 500 0.78rem/1 var(--font-mono);
+  font: 500 var(--text-sm)/1 var(--font-mono);
 }
 
 .help h2 {
@@ -739,7 +605,7 @@ kbd {
   border: 1px solid var(--color-line-strong);
   border-bottom-width: 2px;
   border-radius: var(--radius-sm);
-  font: 500 0.78rem/1.2 var(--font-mono);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
 }
 
 /* Editors: labeled fields, chips for tags, Cancel and Review changes. */
@@ -779,7 +645,7 @@ fieldset {
 legend {
   padding: 0;
   color: var(--color-ink-muted);
-  font: 500 0.72rem/1.2 var(--font-mono);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -798,7 +664,7 @@ legend {
   padding: 1px 4px 1px 10px;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-full);
-  font-size: 0.8rem;
+  font-size: var(--text-md);
 }
 
 .chips li[data-new] {
@@ -818,102 +684,11 @@ legend {
   cursor: pointer;
 }
 
-/* The map: pins in the mark's teal; a guess dashed. */
-.map-view {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  height: 100%;
-}
-
 .map {
   min-height: 0;
 }
 
-.map-note {
-  margin: 0;
-  padding: var(--space-1) var(--space-4);
-  border-top: 1px solid var(--color-line);
-  font: 500 0.78rem/1.4 var(--font-mono);
-}
-
-.pin {
-  width: 16px;
-  height: 16px;
-  background: var(--color-mark);
-  border: 2px solid var(--color-surface);
-  border-radius: var(--radius-full);
-  cursor: grab;
-}
-
-.pin.guess {
-  background: none;
-  border: 2px dashed var(--color-mark);
-  cursor: help;
-}
-
-/* The timeline: a lane per camera, a dot per picture along the folder's time. */
-.lanes {
-  height: 100%;
-  padding: var(--space-4);
-  overflow: auto;
-}
-
-.lane {
-  display: grid;
-  grid-template-columns: 12rem 1fr;
-  align-items: center;
-  min-height: 48px;
-  border-bottom: 1px solid var(--color-line);
-}
-
-.lane h3 {
-  margin: 0;
-  font: 500 0.78rem/1.2 var(--font-mono);
-}
-
-.grip {
-  padding: var(--space-1) var(--space-2);
-  background: none;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  cursor: ew-resize;
-  touch-action: none;
-}
-
-.grip:hover {
-  border-color: var(--color-line-strong);
-}
-
-.lane ol {
-  position: relative;
-  height: 24px;
-  margin: 0 var(--space-3);
-  padding: 0;
-  list-style: none;
-}
-
-.lane li {
-  position: absolute;
-  top: 4px;
-  translate: -50% 0;
-}
-
-.dot {
-  display: block;
-  width: 12px;
-  height: 12px;
-  padding: 0;
-  background: var(--color-surface);
-  border: 2px solid var(--color-mark);
-  border-radius: var(--radius-full);
-  cursor: pointer;
-}
-
-.dot[aria-pressed="true"] {
-  background: var(--color-mark);
-}
-
-/* Tags and people in the left pane. */
+/* Tags and people. */
 .tags fieldset ul li,
 .people li {
   display: flex;
@@ -939,85 +714,46 @@ legend {
   align-items: center;
 }
 
-.side .tags input[type="checkbox"] {
-  width: auto;
-  margin: 0;
-  accent-color: var(--color-mark);
-}
-
 .tags fieldset ul {
   margin-block: var(--space-1) var(--space-2);
 }
 
 .tags fieldset small {
-  font: 500 0.72rem/1 var(--font-mono);
+  font: 500 var(--text-sm)/1 var(--font-mono);
 }
 
-/* Bottom: the activity bar, running jobs with their bars, the last done, and History. */
-.tray {
-  grid-area: tray;
-  display: flex;
-  gap: var(--space-4);
-  align-items: center;
-  min-height: 44px;
-  padding: var(--space-1) var(--space-4);
-  background: var(--color-surface);
-  border-top: 1px solid var(--color-line);
-  font-size: 0.8rem;
-}
-
+/* Running jobs with their bars, the last done, and History. */
 .jobs {
-  display: flex;
-  flex: 1;
-  gap: var(--space-5);
-  align-items: center;
-  min-width: 0;
   margin: 0;
   padding: 0;
-  overflow: hidden;
   list-style: none;
 }
 
-.job {
-  display: flex;
+/* A running job: its name and Stop, what it is on, its bar. A finished one: one line. */
+.job.running {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.job:not(.running) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
-  white-space: nowrap;
-}
-
-.job small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font: 500 0.72rem/1.2 var(--font-mono);
+  padding-inline: var(--space-2);
 }
 
 .job-title {
   font-weight: 500;
 }
 
-.job progress {
-  width: 10rem;
-  height: 6px;
-  appearance: none;
-  border: 0;
-  border-radius: var(--radius-full);
-  background: var(--color-surface-sunken);
-  accent-color: var(--color-mark);
-  overflow: hidden;
-}
-
-.job progress::-webkit-progress-bar {
-  background: var(--color-surface-sunken);
-}
-
-.job progress::-webkit-progress-value {
-  background: var(--color-mark);
-  transition: width var(--duration-base) var(--ease-out);
-}
-
-.job progress::-moz-progress-bar {
-  background: var(--color-mark);
+.job-on,
+.job-result {
+  font: 500 var(--text-sm)/1.3 var(--font-mono);
 }
 
 .job .dot {
@@ -1035,11 +771,11 @@ legend {
   background: var(--color-ink-muted);
 }
 
-.job.failed small {
+.job.failed .job-result {
   color: var(--color-danger);
 }
 
-/* The review of a write: a summary, each field's old and new value, then Write. */
+/* The confirmation of a write: a summary, a table of each value now and after, then Write. */
 .review {
   display: flex;
   flex-direction: column;
@@ -1056,14 +792,14 @@ legend {
 .review > header h2 {
   margin: 0 0 var(--space-1);
   color: var(--color-ink);
-  font: 650 1.05rem/1.3 var(--font-display);
+  font: 650 var(--text-lg)/1.3 var(--font-display);
   letter-spacing: -0.01em;
   text-transform: none;
 }
 
 .review > header p {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: var(--text-md);
 }
 
 .select-all {
@@ -1071,7 +807,7 @@ legend {
   gap: var(--space-2);
   align-items: center;
   margin-top: var(--space-2);
-  font-size: 0.82rem;
+  font-size: var(--text-md);
 }
 
 .review-body {
@@ -1080,56 +816,6 @@ legend {
   padding: var(--space-2) var(--space-5) var(--space-4);
 }
 
-.review h3 {
-  margin: var(--space-4) 0 var(--space-1);
-  font: 600 0.8rem/1.2 var(--font-mono);
-}
-
-.review section small {
-  display: block;
-  margin-top: var(--space-1);
-  font: 400 0.72rem/1.4 var(--font-mono);
-}
-
-.changes label {
-  display: grid;
-  grid-template-columns: auto 6.5rem minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: var(--space-2);
-  align-items: baseline;
-  padding: 6px var(--space-2);
-  border-radius: var(--radius-sm);
-}
-
-.changes label:not(:has(input)) {
-  grid-template-columns: 6.5rem minmax(0, 1fr) auto minmax(0, 1fr);
-}
-
-.changes li:nth-child(odd) label {
-  background: var(--color-surface-sunken);
-}
-
-.changes .field {
-  color: var(--color-ink-muted);
-  font-size: 0.82rem;
-}
-
-.changes del {
-  color: var(--color-ink-muted);
-  overflow-wrap: anywhere;
-}
-
-.changes ins {
-  color: var(--color-ink);
-  font-weight: 500;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.changes .arrow {
-  color: var(--color-mark);
-}
-
-.changes input,
 .select-all input {
   accent-color: var(--color-mark);
 }
@@ -1154,40 +840,6 @@ legend {
 
 .form-actions {
   margin-top: var(--space-1);
-}
-
-/* A drawer: a tall panel from the right, for the history. */
-.drawer {
-  inset-inline-end: 0;
-  inset-inline-start: auto;
-  width: min(26rem, 92vw);
-  height: 100vh;
-  max-height: 100vh;
-  margin: 0;
-  padding: 0 var(--space-4) var(--space-4);
-  overflow: auto;
-  border-radius: 0;
-  border-width: 0 0 0 1px;
-}
-
-.drawer > header {
-  position: sticky;
-  top: 0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-block: var(--space-3);
-  background: var(--color-surface-raised);
-}
-
-.drawer > header h2 {
-  margin: 0;
-}
-
-.drawer h3 {
-  margin: var(--space-4) 0 var(--space-2);
-  font-size: 0.85rem;
-  font-weight: 600;
 }
 
 ol.history {
@@ -1217,7 +869,7 @@ ol.history {
 }
 
 .history small {
-  font: 500 0.72rem/1.2 var(--font-mono);
+  font: 500 var(--text-sm)/1.2 var(--font-mono);
 }
 
 .history li[data-undone] strong {
@@ -1253,13 +905,18 @@ ol.history {
   animation: rise var(--duration-base) var(--ease-out);
 }
 
+/* On the band the link color is too dark for a focus ring: the band's own ring. */
+.toast :focus-visible {
+  outline: var(--focus-ring-band, var(--focus-ring));
+}
+
 .toast.problem {
   border-inline-start-color: var(--color-danger);
 }
 
 .toast > span {
   flex: 1;
-  font-size: 0.85rem;
+  font-size: var(--text-md);
 }
 
 .toast small {
@@ -1291,23 +948,6 @@ ol.history {
   }
 }
 
-/* Sheets: download the folder as a sheet, or apply one back. */
-.sheets {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.sheet-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.sheets label.btn {
-  justify-self: start;
-  cursor: pointer;
-}
-
 /* A button that reads as a line of text, such as a duplicate's. */
 button.link {
   padding: 0;
@@ -1321,15 +961,6 @@ button.link {
 
 button.link:hover {
   text-decoration: underline;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 /* The inspector's gear, each linked to the site's Toolkit. */
@@ -1353,13 +984,6 @@ button.link:hover {
   gap: var(--space-2);
 }
 
-.side .problems li > button.link {
-  display: block;
-  padding: var(--space-1) 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .faces-panel {
   display: grid;
   gap: var(--space-2);
@@ -1373,16 +997,6 @@ button.link:hover {
   list-style: none;
 }
 
-.side .face-list li > button {
-  display: flex;
-  justify-content: space-between;
-}
-
-.side .face-list button[aria-pressed="true"] {
-  color: var(--color-link);
-  font-weight: 600;
-}
-
 .face-tag {
   display: grid;
   gap: var(--space-2);
@@ -1391,17 +1005,9 @@ button.link:hover {
 .face-tag label {
   display: grid;
   gap: var(--space-1);
-  font-size: 0.85rem;
+  font-size: var(--text-md);
 }
 
 .face-tag button[type="submit"] {
   justify-self: start;
-}
-
-.review-thumb {
-  float: inline-end;
-  width: 96px;
-  height: 64px;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
 }

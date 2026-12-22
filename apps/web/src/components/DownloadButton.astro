@@ -1,0 +1,70 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One Download button beside Share on a page that has files: it opens a list of every file, each
+// with what it is and its size (PDF · 14 pages · 2.1 MB), and Download all when there are several.
+// The list is a disclosure, so it opens without scripts too; src/scripts/download.ts closes it on
+// Escape or a click elsewhere, and shows Download all, which starts each file's download in turn.
+import Icon from "@markurtz/icons/Icon.astro";
+import Held from "./Held.astro";
+import Ext from "./Ext.astro";
+import { useTranslations } from "../i18n/utils";
+import { downloadLine, fill } from "../lib/cards";
+import type { Download } from "../lib/content";
+import { unmark } from "../lib/html";
+
+interface Props {
+  files: readonly Download[];
+  /** Links to files kept elsewhere, such as plans on another site: each label and address. */
+  links?: readonly (readonly [string, string])[] | undefined;
+  /** What the files are from, for screen readers. */
+  label: string;
+}
+
+const { files, links = [], label } = Astro.props;
+const t = useTranslations();
+const count = files.length + links.length;
+---
+
+{count > 0 && (
+  <details class="share dl" data-download>
+    <summary
+      class="btn share-btn dl-btn"
+      aria-label={fill("lab.downloadLabel", { label: unmark(label) })}
+    >
+      <Icon name="download" />
+      <span>{t("lab.download")}</span>
+      <Icon name="chevron-down" />
+    </summary>
+    <div class="share-menu dl-menu">
+      <ul class="dl-list" role="list">
+        {files.map((d) => (
+          <li>
+            <a href={d.href} download={d.name} data-dl-file>
+              <b>{d.title ?? d.name}</b>
+              <small class="muted">{downloadLine(d)}</small>
+            </a>
+          </li>
+        ))}
+        {links.map(([text, url]) => (
+          <li>
+            <a href={url} rel="noopener">
+              <b>
+                <Held text={text} />
+                <Ext />
+              </b>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {files.length > 1 && (
+        <button class="btn btn--sm dl-all" type="button" data-dl-all hidden>
+          <Icon name="download" />
+          {t("lab.downloadAll")}
+        </button>
+      )}
+      <span class="vh" aria-live="polite" data-dl-live></span>
+    </div>
+  </details>
+)}

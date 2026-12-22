@@ -256,12 +256,14 @@ export const planEdits = async (
   const all = [...new Set(wanted.flatMap((w) => w.files))];
   const { reads, skipped } = await readFiles(tool, all);
   const byFile = new Map(reads.map((r) => [r.info.file, r]));
-  const scope = new Set<Fact>();
   const gazetteer = new Gazetteer(tool);
+  // Each edit is about its own facts: one picture's edit never writes another's facts into it,
+  // even where its paired files disagree on them.
   const edited = wanted.flatMap((w) => {
     const members = ordered(w.files.flatMap((f) => (byFile.has(f) ? [byFile.get(f)!] : [])));
     if (!members.length) return [];
     const unit = { members, why: [] };
+    const scope = new Set<Fact>();
     let facts = merged(unit);
     for (const fact of w.clear) {
       delete (facts as Partial<Facts>)[fact];
@@ -278,20 +280,24 @@ export const planEdits = async (
     }
     facts = addTags(withoutTags(facts, w.remove), w.add);
     for (const t of [...w.add, ...w.remove]) scope.add(t.group);
-    return [{ w, unit, facts }];
+    return [{ w, unit, facts, scope }];
   });
   const named = await Promise.all(
     edited.map(({ w, facts }) => (naming && movedOnly(w) ? namesAt(gazetteer, facts) : [])),
   );
-  const planned: Planned[] = edited.map(({ w, unit, facts }, n) => {
+  const planned: Planned[] = edited.map(({ w, unit, facts, scope }, n) => {
     const cleared = new Set(w.clear);
     for (const f of named[n] ?? []) {
       scope.add(f);
       if (!has(facts, f)) cleared.add(f);
     }
-    return { unit, facts, guesses: [], cleared };
+    // Taking out a group's last tag clears the group in the files, not leaves them as they were.
+    for (const t of w.remove) if (!has(facts, t.group)) cleared.add(t.group);
+    return { unit, facts, guesses: [], cleared, scope };
   });
-  const plan = finish(planned, [], scope, false);
+  const scope = new Set<Fact>();
+  for (const p of planned) for (const f of p.scope ?? []) scope.add(f);
+  const plan = finish(planned, [], scope);
   const stamps = new Map<string, Stamp>();
   for (const r of reads)
     for (const f of [r.info.file, ...(r.info.sidecar ? [r.info.sidecar] : [])]) {
@@ -349,7 +355,7 @@ export const writeEdits = async (
   const dryRun = job.dryRun === true;
   const { written, failed } = dryRun
     ? { written: 0, failed: [] }
-    : await writePlan(tool, plan, false, job);
+    : await writePlan(tool, plan, job);
   const broke = new Set(failed.map((f) => f.file));
   const done = plan.writes.filter((w) => !broke.has(w.file));
   return {

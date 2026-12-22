@@ -1,0 +1,15 @@
+id: tax-return-file-combiner
+owner: mueller-prost
+name: Tax return file combiner
+desc: Windows app that views and combines Office and PDF files to finish tax returns without printing and rescanning.
+kind: app
+role: Creator
+lang: VB.NET
+year: 2012
+status: Retired
+tags: []
+org: mueller-prost
+size: s
+closed: true
+order: 16
+logo: none

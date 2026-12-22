@@ -18,7 +18,6 @@ import {
   sectionName,
   stLine,
   stPlace,
-  subName,
   talkWhen,
   venueOf,
   projectSmall,
@@ -37,12 +36,13 @@ import { ownPicture } from "../../../src/lib/card-art";
 import { content as data, type Project } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
 import {
-  filmRecord,
+  albumEntry,
+  buildHostedEntry,
   buildPost,
   buildTalk,
   buildWork,
-  buildHostedEntry,
-  buildProjectRecord,
+  filmRecord,
+  projectEntry,
 } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
 import { siteConfig } from "../../../src/site.config";
@@ -70,8 +70,8 @@ describe("cap, talkKind and startYear", { tags: ["sanity"] }, () => {
 });
 
 describe("names and dates", { tags: ["sanity"] }, () => {
-  test("sections, project parts and event links have their words", () => {
-    expect([sectionName("studio"), subName("builds")]).toEqual(["Studio", "Builds"]);
+  test("sections and event links have their words", () => {
+    expect(sectionName("studio")).toBe("Studio");
     expect([eventLabel({}), eventLabel({ eventKind: "episode" })]).toEqual([
       "Event page",
       "Episode page",
@@ -260,24 +260,18 @@ describe("homeCard", { tags: ["sanity"] }, () => {
           },
         ],
         projects: [
-          buildProjectRecord({
-            slug: "no-photo",
+          projectEntry("no-photo", {
             title: "No photo",
             type: "electronics",
             build: { status: "Soon" },
-            body: "Built.",
             order: 9001,
           }),
         ],
         media: [filmRecord("filmed")],
         studio: [
-          buildWork({
-            slug: "filmed",
-            photos: [],
-            order: 9001,
-          }),
-          buildWork({ slug: "on-youtube", photos: [], yt: "aaaaaaaaaaa", order: 9002 }),
-          buildWork({ slug: "empty", photos: [], order: 9003 }),
+          albumEntry("filmed"),
+          albumEntry("on-youtube", { yt: "aaaaaaaaaaa" }),
+          albumEntry("empty"),
         ],
         hosted: [
           buildHostedEntry("2026-01-hosted", {

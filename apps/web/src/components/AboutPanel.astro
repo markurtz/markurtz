@@ -1,0 +1,85 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A photo's or film's About, behind its info button: a side panel on a wide screen, a sheet from
+// the foot on a phone. It holds the caption, the Who, What and Scene tags, the place with a small
+// map, how it was taken and the section of its page. src/scripts/about.ts opens it; the photo
+// viewer reads its body from the photo's own page. Without scripts the button stays hidden: the
+// page's chips carry the same facts.
+import Icon from "@markurtz/icons/Icon.astro";
+import { useTranslations } from "../i18n/utils";
+import type { About } from "../lib/about";
+import PlaceMap from "./PlaceMap.astro";
+
+interface Props {
+  about: About;
+  /** The panel's id, which its button names. */
+  id: string;
+  /** It is a film's. */
+  film?: boolean;
+}
+
+/** The About map's narrowest view, in map units: wide enough to show the region around a town. */
+const ABOUT_SPAN = 16;
+
+const { about, id, film = false } = Astro.props;
+const t = useTranslations();
+const groups = {
+  who: t("page.facetWho"),
+  what: t("page.facetWhat"),
+  scene: t("page.facetScene"),
+} as const;
+const place = about.place;
+---
+
+<button class="btn about-open" type="button" data-about-open={id} aria-haspopup="dialog" hidden>
+  <Icon name="note" />
+  {t("about.open")}
+</button>
+<dialog class="about" id={id} aria-labelledby={`${id}-h`} data-about>
+  <div class="about-head">
+    <h2 class="h3" id={`${id}-h`}>
+      {t(film ? "about.titleFilm" : "about.title")}
+    </h2>
+    <button class="icon-btn" type="button" data-about-close aria-label={t("about.close")}>
+      <Icon name="x" />
+    </button>
+  </div>
+  <div class="about-body" data-about-body>
+    {about.caption && <p class="about-cap">{about.caption}</p>}
+    <dl class="about-facts">
+      {about.tags.map((g) => (
+        <>
+          <dt>{groups[g.group]}</dt>
+          <dd>{g.names.join(", ")}</dd>
+        </>
+      ))}
+      {place && (
+        <>
+          <dt>{t("page.facetPlace")}</dt>
+          <dd>{place.country ? `${place.name}, ${place.country}` : place.name}</dd>
+        </>
+      )}
+      {about.taken.length > 0 && (
+        <>
+          <dt>{t("about.taken")}</dt>
+          <dd>{about.taken.join(" · ")}</dd>
+        </>
+      )}
+      {about.section && (
+        <>
+          <dt>{t("about.section")}</dt>
+          <dd>{about.section}</dd>
+        </>
+      )}
+    </dl>
+    {place?.pin && (
+      <PlaceMap
+        places={[place]}
+        span={ABOUT_SPAN}
+        label={place.country ? `${place.name}, ${place.country}` : place.name}
+      />
+    )}
+  </div>
+</dialog>

@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* The Time tool: a mode, its one or two fields, and the before and after. */
+.time-tool {
+  display: grid;
+  gap: 10px;
+}
+.time-tool .segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm, 6px);
+}
+.time-tool .segmented label {
+  flex: 1;
+  text-align: center;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-ink-muted);
+  font: inherit;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.time-tool .segmented label:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.time-tool .segmented label:has(input:checked) {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+}
+.time-field {
+  display: grid;
+  gap: 4px;
+  font-size: var(--text-md);
+}
+.time-keep,
+.time-pair {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--text-md);
+}
+.time-pair legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.time-moves {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.time-moves th,
+.time-moves td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: start;
+  white-space: nowrap;
+}
+.time-moves th[scope="row"] {
+  overflow: hidden;
+  max-width: 10em;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.time-moves td:last-child {
+  color: var(--color-link);
+}

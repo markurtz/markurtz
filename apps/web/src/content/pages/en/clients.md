@@ -23,7 +23,15 @@ strings:
   downloadOne: Download 1 photo
   downloadPhoto: Download this photo
   downloadFilm: Download this film
+  downloadAs: Download as
+  dl.share: Share
+  dl.share.help: A smaller JPEG for messages and social media.
+  dl.screen: Screen
+  dl.screen.help: The full-size JPEG, for screens and print shops.
+  dl.print: Print
+  dl.print.help: A 16-bit TIFF for high-end printing.
   sharePhoto: Share this photo
+  shareFilm: Share this film
   linksMade: Links you've made · {n}
   search: Search photos
   filter: Filter
@@ -41,16 +49,29 @@ strings:
   jump: Jump to
   jumpLabel: Jump to a part of the day
   span: "{from} to {to}"
+  railRest: More photos
+  tabsLabel: Ways to see the photos
+  sortLabel: Sort photos
+  sortOldest: Oldest first
+  sortNewest: Newest first
+  sortAz: A to Z
+  mapLabel: Where the photos were taken
+  mapPin: "{place}, {n} photos"
+  mapPinOne: "{place}, 1 photo"
+  playFilm: Play the film · {duration}
   railPhotos: "{n} photos"
   railPlaces: "{n} photos · {places}"
+  railPlacesOne: "1 photo · {places}"
   and: and
   noMatch: No photos match.
   clearFilters: Clear the filters
-  noteClient: These photos are yours to keep and share for personal use. Photos by Mark Kurtz.
-  noteShare: Shared with you for personal use. Photos by Mark Kurtz.
+  noteClient: These photos are yours to keep and share for personal use ({terms}). Photos by Mark Kurtz.
+  noteShare: Shared with you for personal use ({terms}). Photos by Mark Kurtz.
+  terms: terms
   alt: Photo {n} of {title}
   altFilm: Film {n} of {title}
   pick: Select photo {n}
+  pickFilm: Select film {n}
   selected: "{n} selected"
   shareSelected: Share
   select: Select
@@ -76,6 +97,8 @@ strings:
   ledeRetry: Check your connection, then try again. Your link is still good.
   retry: Try again
   tooMany: That's a lot of links at once. Try again in an hour.
+  tooFast: That's a lot at once. Try again in a minute.
+  tooManyToday: That's a lot of links for one day. Try again tomorrow.
   stored: Saved on this browser. Forget it from Studio.
   headingLinks: Links you've made
   ledeLinks: Anyone with one of these links can see what it covers. Delete one and it stops working within a minute. The others keep working.
@@ -90,5 +113,4 @@ strings:
   deleteSure: Delete for good?
   deleted: Deleted. Anyone opening that link now sees the link-expired page.
   forget: Forget on this browser
-  forgotten: Forgotten on this browser. The link itself still works.
 ---

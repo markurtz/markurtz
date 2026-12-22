@@ -10,8 +10,8 @@
  */
 
 import { z } from "zod";
-import { PREVIEW_MAX_BYTES } from "@markurtz/media-contract/files";
-import type { MediaRecord, RecordFile } from "@markurtz/media-contract/records";
+import { preview, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
+import { pageSchema as pageDoc } from "@markurtz/page-format/schema";
 
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
@@ -87,6 +87,10 @@ const titleSchema = z.strictObject({ title: text, when: text.optional() });
 /** The schemas that check labels, built from the labels file: one record each. */
 export const schemasFor = (labels: Labels) => {
   const org = oneOf(labels.orgs, "org");
+  /** Records made in a role or at a school, by kind and id (a Lab project by its slug). */
+  const built = z
+    .array(z.strictObject({ kind: z.enum(["software", "research", "talk", "project"]), id: text }))
+    .optional();
   const role = z.strictObject({
     order,
     id: text,
@@ -96,56 +100,56 @@ export const schemasFor = (labels: Labels) => {
     /** What I did there, one line each, under the role on the timeline. */
     bullets: z.array(text).optional(),
     /** Records made there, by kind and id, shown as cards under the role. */
-    built: z
-      .array(z.strictObject({ kind: z.enum(["software", "research", "talk"]), id: text }))
-      .optional(),
+    built,
   });
   const school = z.strictObject({
     order,
+    /** Its org label: the records filed under it fill its "All ..." links. */
     id: text.optional(),
     org: text,
     when: text,
     titles: z.array(titleSchema).min(1),
+    /** Records made there, by kind and id (a Lab project by its slug), shown as cards under the school. */
+    built,
   });
-  const software = z
-    .strictObject({
-      order,
-      id: text,
-      /** The GitHub account it lives under: the card links to `github.com/<owner>/<name>`. */
-      owner: text,
-      /** The repository's name on GitHub. */
-      name: text,
-      desc: text,
-      kind: oneOf(labels.software.kind, "software kind"),
-      /** My part in it, such as Creator or Lead. */
-      role: oneOf(labels.software.role, "software role"),
-      /** Its main language. Left out for a project that isn't code, such as model releases. */
-      lang: oneOf(labels.software.lang, "language").optional(),
-      year,
-      status: oneOf(labels.software.status, "software status"),
-      /**
-       * Its GitHub stars when last counted, for the Most stars sort; a deploy fetches the current
-       * count. Left out for a project not on GitHub.
-       */
-      stars: z.number().int().nonnegative().optional(),
-      tags: z.array(text),
-      org,
-      /** Its card's size, `f` or `s`. Kept for the card grid; the site doesn't read it yet. */
-      size: z.enum(["f", "s"]),
-      pin: z.boolean().optional(),
-      /** Not open source: the card says "Not public" and links to `url` instead of GitHub. */
-      closed: z.boolean().optional(),
-      url: url.optional(),
-      /**
-       * Its logo: the name of its files in `src/assets/logos/`, `<logo>-ink.svg` (its shape in
-       * currentColor) and, for a logo with more than one color, `<logo>-color.svg`. `none` for a
-       * project without one.
-       */
-      logo: text,
-    })
-    .refine((r) => !r.closed || Boolean(r.url), {
-      error: "a closed-source project needs a url to link to",
-    });
+  const software = z.strictObject({
+    order,
+    id: text,
+    /** The GitHub account it lives under: the card links to `github.com/<owner>/<name>`. */
+    owner: text,
+    /** The repository's name on GitHub. */
+    name: text,
+    desc: text,
+    kind: oneOf(labels.software.kind, "software kind"),
+    /** My part in it, such as Creator or Lead. */
+    role: oneOf(labels.software.role, "software role"),
+    /** Its main language. Left out for a project that isn't code, such as model releases. */
+    lang: oneOf(labels.software.lang, "language").optional(),
+    year,
+    status: oneOf(labels.software.status, "software status"),
+    /**
+     * Its GitHub stars when last counted, for the Most stars sort; a deploy fetches the current
+     * count. Left out for a project not on GitHub.
+     */
+    stars: z.number().int().nonnegative().optional(),
+    tags: z.array(text),
+    org,
+    /** Its card's size, `f` or `s`. Kept for the card grid; the site doesn't read it yet. */
+    size: z.enum(["f", "s"]),
+    pin: z.boolean().optional(),
+    /**
+     * Not open source: the card says "Not public" and links to `url` instead of GitHub, or to
+     * nothing when it has no `url`.
+     */
+    closed: z.boolean().optional(),
+    url: url.optional(),
+    /**
+     * Its logo: the name of its files in `src/assets/logos/`, `<logo>-ink.svg` (its shape in
+     * currentColor) and, for a logo with more than one color, `<logo>-color.svg`. `none` for a
+     * project without one.
+     */
+    logo: text,
+  });
   const research = z.strictObject({
     order,
     id: text,
@@ -183,7 +187,7 @@ export const schemasFor = (labels: Labels) => {
     /** The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". */
     month: z.number().int().min(1).max(12).optional(),
     yt: text.optional(),
-    /** Its picture when there's no recording yet, by key: a photo in src/assets/photos (`site/…`). */
+    /** Its picture when there's no recording yet, by key: a site picture in photos.yaml, such as site/avatar. */
     img: text.optional(),
     /** Its event page. */
     event: url.optional(),
@@ -232,66 +236,68 @@ export const schemasFor = (labels: Labels) => {
     link,
   });
   /**
-   * One Lab project, written as `<slug>.md` for the page lab/projects/<slug>/: these facts as front
-   * matter between `---` lines, then its words in Markdown, with a further part's words under `##
-   * The plans` or `## The code`.
+   * One Lab project's page document, `lab/projects/<slug>/page.yaml` for the page
+   * lab/projects/<slug>/: the shared page keys (title, summary, date as its year), these keys, and
+   * its layout, with its words in `intro`.
    *
    * Its build, design and code are its parts, each there when its block is, even as `{}`: its page
-   * leads with the first it has, in that order, and shows the others below. The body before any
+   * leads with the first it has, in that order, and shows the others below. The intro before any
    * `## ` heading is the first part's words, which the page heads with "How I built it", "The plans"
    * or "The code"; each later part with words starts at its own heading, in part order, and no other
    * `## ` heading may appear. The page puts each part's link and the plans after the words.
    */
-  const project = z
-    .strictObject({
-      order,
-      title: text,
-      desc: text,
-      year,
-      yt: text.optional(),
-      /** What kind of making it is, for the By type sort: woodworking, 3D printing, electronics. */
-      type: oneOf(labels.projects.type, "project type"),
-      tags: z.array(oneOf(labels.projects.tag, "project tag")),
-      /** How large its card is in the timeline, as for Studio's albums; Home shows level 3 first. */
-      priority: priority.optional(),
-      /**
-       * What I made it with, by the gear's names in toolkit.yaml: its page links each to it there.
-       */
-      gear: z.array(text).default([]),
-      /**
-       * How I built it, its words in the body: `status` (a project status label; Done when left
-       * out), `materials`, `time`, `dims` and `cost` (text, shown as written) and `link`
-       * (`label` and `url`, a button). `{}` for a build with no facts.
-       */
-      build: buildView.optional(),
-      /**
-       * Its plans or models: `status`, `plans` (`soon` until the files are hosted, then their
-       * address), `files` (text such as "PDF · 14 pages") and `link`.
-       */
-      design: designView.optional(),
-      /** Its code: `status` and `link`. */
-      code: codeView.optional(),
-    })
-    .refine((w) => Boolean(w.build ?? w.design ?? w.code), {
-      error: "a project needs a build, a design or code",
-    });
-  const work = z.strictObject({
+  const project = pageDoc({
+    /** Where it sits in Lab's list. */
     order,
-    slug: text,
-    /** How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. */
-    priority: priority.optional(),
+    /** One line on it, under the title and in its card. */
+    summary: text,
+    yt: text.optional(),
+    /** What kind of making it is, for the By type sort: woodworking, 3D printing, electronics. */
+    type: oneOf(labels.projects.type, "project type"),
+    tags: z.array(oneOf(labels.projects.tag, "project tag")),
+    /**
+     * What I made it with, by the gear's names in toolkit.yaml: its page links each to it there.
+     */
+    gear: z.array(text).default([]),
+    /**
+     * How I built it, its words in the intro: `status` (a project status label; Done when left
+     * out), `materials`, `time`, `dims` and `cost` (text, shown as written) and `link`
+     * (`label` and `url`, a button). `{}` for a build with no facts.
+     */
+    build: buildView.optional(),
+    /**
+     * Its plans or models: `status`, `plans` (`soon` until the files are hosted, then their
+     * address), `files` (text such as "PDF · 14 pages") and `link`.
+     */
+    design: designView.optional(),
+    /** Its code: `status` and `link`. */
+    code: codeView.optional(),
+    /**
+     * A photo for each step of its guide (`guide.cook`) that has one: the step's number, then the
+     * item's number in its media record, such as `3: 7`.
+     */
+    steps: z.record(z.string().regex(/^[1-9]\d*$/), z.number().int().positive()).optional(),
+  }).refine((w) => Boolean(w.build ?? w.design ?? w.code), {
+    error: "a project needs a build, a design or code",
+  });
+  /**
+   * One Studio album's page document, `studio/albums/<slug>/page.yaml`: the shared page keys
+   * (title, summary, date and until, priority, tags as the kinds of photos it holds), these keys,
+   * and its layout, with the trip in my words in `intro`. Its list sorts newest first by date.
+   */
+  const work = pageDoc({
+    /** One line on the trip, under the title. */
+    summary: text,
+    /** What kind of photos it holds. Kept for a filter; the site doesn't read it yet. */
+    tags: z.array(oneOf(labels.studio.kind, "studio kind")).min(1),
     /** The part of the world, for the region filter. */
     region: oneOf(labels.studio.region, "studio region"),
-    title: text,
     /** Where it was, in full. */
     place: text,
     /** A shorter place for cards, such as a country. */
     area: text.optional(),
-    year,
-    /** The card's year when the trip spans two, such as 2024–25. */
-    shown: text.optional(),
-    /** The trip's dates, such as "Aug 31–Sep 7, 2026". */
-    dates: text,
+    /** Its dates as shown, when date and until can't say them, such as "…, mostly weekends". */
+    when: text.optional(),
     /** The camera, shown in the trip's facts. */
     camera: text,
     /** The lenses, shown in the trip's facts. */
@@ -299,13 +305,7 @@ export const schemasFor = (labels: Labels) => {
     /** What the photos were edited in. */
     editor: text,
     /** An album of many trips: its description says "moments from {place}", not "my trip to". */
-    manyTrips: z.boolean().optional(),
-    /** One line on the trip, under the title. */
-    moment: text,
-    /** The trip in my words. */
-    story: text,
-    /** What kind of photos it holds. Kept for a filter; the site doesn't read it yet. */
-    kinds: z.array(oneOf(labels.studio.kind, "studio kind")).min(1),
+    manyTrips: z.literal(true).optional(),
     yt: text.optional(),
   });
   /** An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. */
@@ -332,17 +332,22 @@ export const schemasFor = (labels: Labels) => {
     .refine((p) => Boolean(p.url) !== Boolean(p.archived), {
       error: "an external post needs a url, or archived: true (and no url) when no copy is online",
     });
-  /** A hosted post's front matter (`src/content/posts/<yyyy-mm>-<slug>/index.mdx`). */
-  const hosted = z.strictObject({
-    title: text,
-    date: isoDate,
+  /**
+   * A hosted post's page document (`blog/posts/<yyyy-mm>-<slug>/page.yaml`, its words in
+   * `body.md` beside it): the shared page keys (title, summary for the blog list and the feeds,
+   * date, pin), these keys, and its layout, written in order.
+   */
+  const hosted = pageDoc({
+    /** One day: the feeds and the blog's order go by it (a year alone reads as a number). */
+    date: z.preprocess((v) => (typeof v === "number" ? String(v) : v), isoDate),
+    until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
+    flow: z.literal("written", { error: "a post is laid out as written" }).default("written"),
     lang: z.literal("en"),
     section: oneOf(labels.posts.section, "post section"),
     sub: oneOf(labels.posts.sub, "post sub-section"),
-    excerpt: text.optional(),
+    /** A picture of the site's own (`site/<name>`) for its card and link previews. */
     img: text.optional(),
     read: z.number().int().positive().optional(),
-    pin: z.boolean().optional(),
     /** Blog's other lists: a visual guide (explainers) or a short thing learned (notes). */
     list: z.enum(["explainers", "notes"]).optional(),
     /**
@@ -383,6 +388,7 @@ const toolkitItem = z.strictObject({
  */
 export const toolkitSchema = z.strictObject({
   updated: text,
+  /** Toolkit's groups, in order: each an `id`, a `name` and its run of cards. */
   sections: z
     .array(
       z.strictObject({
@@ -436,34 +442,16 @@ export const accessibilitySchema = z.strictObject({
   issue: text,
 });
 
-/** A capture time: ISO 8601 local time, with its offset when the photo records one. */
-export const TAKEN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?$/;
-
 /** A photo kept in the repo, by key: `site/<name>` is src/assets/photos/<name>.webp. */
 const photoKey = z
   .string()
   .regex(/^site\/[a-z0-9]+(?:-[a-z0-9]+)*$/, "site/<name>, such as site/avatar");
 
-/** The bytes a base64 string decodes to. */
-const base64Bytes = (b64: string): number =>
-  Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
-
-/**
- * A photo's blurred preview: a tiny WebP as a data URI, which pages show behind the
- * photo while it loads.
- */
-const preview = z
-  .string()
-  .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/, "a WebP data URI")
-  .refine((uri) => base64Bytes(uri.slice(uri.indexOf(",") + 1)) <= PREVIEW_MAX_BYTES, {
-    message: `at most ${PREVIEW_MAX_BYTES} bytes`,
-  });
-
 /**
  * `photos.yaml`: the site's own pictures kept in the repo (src/assets/photos/), such as the avatar,
  * with each one's size, alt text and license. A placeholder has no file: it shows its drawing from
- * `src/assets/placeholders/`. Every other picture and film is an item's, in its record under
- * `src/content/media/`.
+ * `src/assets/placeholders/`. Every other picture and film is an item's, in its record, the
+ * `media.yaml` in its page's folder under `src/content/`.
  */
 export const photosSchema = z.strictObject({
   images: z.array(
@@ -563,12 +551,31 @@ export type Talk = z.infer<Schemas["talks"]> & {
   readonly slides?: string | undefined;
 };
 /** A Lab project file's front matter, checked. */
-export type ProjectFacts = z.infer<Schemas["projects"]>;
-/** One Lab project as its file gives it: its front matter, its slug (the file's name) and its body. */
+export type ProjectPage = z.infer<Schemas["projects"]>;
+/** A Lab project's facts as its pages read them, from its page document. */
+export interface ProjectFacts {
+  readonly order: number;
+  readonly title: string;
+  readonly desc: string;
+  readonly year: number;
+  readonly yt?: string | undefined;
+  readonly type: string;
+  readonly tags: readonly string[];
+  readonly priority?: 1 | 2 | 3 | undefined;
+  readonly gear: readonly string[];
+  readonly build?: ProjectPage["build"];
+  readonly design?: ProjectPage["design"];
+  readonly code?: ProjectPage["code"];
+}
+/** One Lab project as its folder gives it: its facts, its slug (the folder's name) and its words. */
 export type ProjectRecord = ProjectFacts & {
   readonly slug: string;
-  /** Its words in Markdown; left out, it has none. */
+  /** Its words in Markdown, its page's intro; left out, it has none. */
   readonly body?: string | undefined;
+  /** Its covers, by number (`top.covers`). */
+  readonly covers?: readonly (number | string)[] | undefined;
+  /** Its guide's step photos: the item's number, by the step's (`steps`). */
+  readonly steps?: Readonly<Record<string, number>> | undefined;
 };
 
 /** A project's parts, in the order its page shows them. */
@@ -622,7 +629,35 @@ export interface Download {
   readonly pages?: number | undefined;
 }
 /** One Studio album's file. */
-export type WorkRecord = z.infer<Schemas["studio"]>;
+export type AlbumPage = z.infer<Schemas["studio"]>;
+/** One Studio album's facts as its pages read them, from its page document. */
+export interface WorkRecord {
+  /** Its place in Studio's list: newest first by date. */
+  readonly order: number;
+  readonly slug: string;
+  readonly priority?: 1 | 2 | 3 | undefined;
+  readonly region: string;
+  readonly title: string;
+  readonly place: string;
+  readonly area?: string | undefined;
+  readonly year: number;
+  /** The card's year when the trip spans two, such as 2024–25. */
+  readonly shown?: string | undefined;
+  /** The trip's dates, such as "Aug 31–Sep 7, 2026". */
+  readonly dates: string;
+  readonly camera: string;
+  readonly lenses?: string | undefined;
+  readonly editor: string;
+  readonly manyTrips?: boolean | undefined;
+  /** One line on the trip, under the title: its summary. */
+  readonly moment: string;
+  /** The trip in my words: its intro. */
+  readonly story?: string | undefined;
+  readonly kinds: readonly string[];
+  readonly yt?: string | undefined;
+  /** Its covers, by number (`top.covers`). */
+  readonly covers?: readonly (number | string)[] | undefined;
+}
 /** One place an album's photos were taken: a town, its country and its pin, with those photos. */
 export interface WorkPlace {
   readonly name: string;
@@ -632,7 +667,7 @@ export interface WorkPlace {
 }
 /**
  * One Studio album as its pages show it: its file, with its photos, places and film from its
- * media record (`src/content/media/studio/albums/<slug>.yaml`).
+ * media record (`src/content/studio/albums/<slug>/media.yaml`).
  */
 export type Work = WorkRecord & {
   /** Its photos' keys, in page order. */
@@ -659,7 +694,21 @@ export type Post = Omit<ExternalPost, "source" | "url"> & {
 };
 
 /** A hosted post's front matter. */
-export type HostedPost = z.infer<Schemas["hosted"]>;
+export type HostedPage = z.infer<Schemas["hosted"]>;
+/** A hosted post's facts as the blog reads them, from its page document. */
+export interface HostedPost {
+  readonly title: string;
+  readonly date: string;
+  readonly lang: "en";
+  readonly section: string;
+  readonly sub: string;
+  readonly excerpt?: string | undefined;
+  readonly img?: string | undefined;
+  readonly read?: number | undefined;
+  readonly pin?: boolean | undefined;
+  readonly list?: "explainers" | "notes" | undefined;
+  readonly firstRan?: HostedPage["firstRan"];
+}
 /** The kit page. */
 export type Toolkit = z.infer<typeof toolkitSchema>;
 /** The accessibility statement. */
@@ -701,10 +750,12 @@ export interface Image {
   readonly exposure?: RecordFile["exposure"];
   /** How large it shows in its album's grid: 1 (the default), 2 or 3 columns. */
   readonly priority?: RecordFile["priority"];
+  /** Exported with HDR: each width has an HDR copy, which HDR screens get in the large views. */
+  readonly hdr?: true | undefined;
 }
 
 /** One film as pages show it. */
-export interface Film extends Omit<Image, "widths"> {
+export interface Film extends Omit<Image, "widths" | "hdr"> {
   /** Its copies, by their short side: 1080, and 2160 for a 4K film. */
   readonly copies: readonly number[];
   /** Its length, as m:ss. */
@@ -717,7 +768,7 @@ export interface Media {
   readonly films: readonly Film[];
 }
 
-/** The record collections: a folder of one YAML file per record, except posts (one list). */
+/** The record collections: a folder of one YAML file per record (a hosted post is a folder of its own). */
 export const RECORDS = [
   "roles",
   "education",

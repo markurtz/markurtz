@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { readContent } from "../../../../apps/web/src/lib/content/files.ts";
 import {
   fakePdftoppm,
+  hdrPhoto,
   other,
   pdf,
   photo,
@@ -86,6 +87,54 @@ describe("syncing", { tags: ["sanity"], timeout: 60_000 }, () => {
       { path: ANT, counts: { same: 1 }, sent: 0, written: false },
     ]);
     expect(existsSync(join(site, "public/media", ANT, "02"))).toBe(false);
+  });
+
+  test("an HDR export gets gain-map JPEGs beside its WebP; an SDR export keeps its version", async () => {
+    const site = siteCopy(true);
+    const d = join(scratch(), "Antarctica");
+    mkdirSync(d);
+    const facts = {
+      "ExifIFD:DateTimeOriginal": "2024:12:28 09:25:01",
+      "ExifIFD:OffsetTimeOriginal": "-03:00",
+      "XMP-photoshop:Country": "Antarctica",
+      "XMP-iptcCore:AltTextAccessibility": "A test pattern",
+      "ExifIFD:SerialNumber": "123456789012",
+      "GPS:GPSLatitude": 65.1,
+      "GPS:GPSLatitudeRef": "S",
+    };
+    await hdrPhoto(d, "IMG_0001.jpg", facts, 1000);
+    await photo(d, "IMG_0002.jpg", { ...facts, "ExifIFD:DateTimeOriginal": "2024:12:28 09:26:01" });
+    putRecord(site, ANT, { kind: "album" });
+    vi.stubEnv("MEDIA_SITE", site);
+    await syncNow([d], { to: ANT, select: "every file" });
+
+    const host = join(site, "public/media", ANT);
+    const hdr = readdirSync(join(host, "01")).toSorted();
+    expect(hdr.map((f) => f.replace(/-[0-9a-f]{8}/, ""))).toEqual([
+      "480-hdr.jpg",
+      "480.webp",
+      "960-hdr.jpg",
+      "960.webp",
+    ]);
+    const tags = tagsOf(join(host, "01", hdr[0] as string), "-a");
+    expect(tags).toMatchObject({
+      "XMP-photoshop:Country": "Antarctica",
+      "APP2:UniformResourceName": "urn:iso:std:iso:ts:21496:-1",
+    });
+    expect(Object.keys(tags).join(" ")).not.toMatch(/GPS|Serial/);
+    expect(readdirSync(join(host, "02")).every((f) => f.endsWith(".webp"))).toBe(true);
+
+    const c = readContent(join(site, "src/content"));
+    const files = c.records.get(ANT)?.files ?? [];
+    expect(files.map((f) => [f.n, f.hdr])).toEqual([
+      [1, true],
+      [2, undefined],
+    ]);
+    // Every copy is on the host, and a second run sends nothing.
+    expect(await checkHosts(ANT)).toMatchObject({ missing: [], strays: [] });
+    expect((await syncNow([d], { to: ANT, select: "every file" })).results).toEqual([
+      { path: ANT, counts: { same: 2 }, sent: 0, written: false },
+    ]);
   });
 
   test("a project's film, PDF and 3MF go up, and the site lists them", async () => {

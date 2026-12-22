@@ -12,6 +12,7 @@
  */
 
 import { useTranslations } from "../i18n/utils.ts";
+import { esc } from "./escape.ts";
 
 const t = useTranslations();
 
@@ -23,12 +24,6 @@ export const heldPattern = (): RegExp => /⟦([^⟧]*)⟧|\s?\[confirm[^\]]*\]/g
 
 /** Whether text holds either mark. */
 export const hasHeld = (text: string): boolean => heldPattern().test(text);
-
-/**
- * Text for a double-quoted attribute. html.ts has the site's escaper, but it imports this module and
- * Astro's assets, which the Markdown plugin and the release scripts must not load.
- */
-const attr = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Text with the marks removed: a guess keeps its words, a missing fact disappears. */
 export const unmark = (text: string): string =>
@@ -53,7 +48,7 @@ export const markHeld = (html: string): string =>
         : part.replace(heldPattern(), (match, inner: string | undefined) =>
             inner === undefined
               ? ` <span class="tbd tbd--ask">${match.trim()}</span>`
-              : `<span class="tbd" title="${attr(t("held.title"))}">${inner}</span>`,
+              : `<span class="tbd" title="${esc(t("held.title"))}">${inner}</span>`,
           ),
     )
     .join("");

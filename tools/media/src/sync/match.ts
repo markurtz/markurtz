@@ -21,13 +21,20 @@
  * @module
  */
 
-import { downloadFile, filmFile, imageFile, posterFile } from "@markurtz/media-contract/files";
+import {
+  downloadFile,
+  filmFile,
+  hdrFile,
+  imageFile,
+  posterFile,
+} from "@markurtz/media-contract/files";
 import {
   fileKey,
   type MediaRecord,
   type Outcome,
   type RecordFile,
 } from "@markurtz/media-contract/records";
+import { forcedFrom } from "./make/image.ts";
 
 /** A file in the folder, read and fingerprinted. */
 export interface Candidate {
@@ -73,7 +80,7 @@ export const stable = (value: unknown): string =>
   );
 
 /**
- * The host keys of a file's web copies: a picture's widths; a film's copies and poster; a PDF
+ * The host keys of a file's web copies: a picture's widths, and an HDR picture's HDR widths; a film's copies and poster; a PDF
  * itself and its cover's widths; a download itself.
  */
 export const copiesOf = (path: string, f: RecordFile): string[] => {
@@ -84,7 +91,8 @@ export const copiesOf = (path: string, f: RecordFile): string[] => {
       ...(f.copies ?? []).map((c) => filmFile(key, f.version, c)),
       posterFile(key, f.version),
     ];
-  if (f.kind === "image") return widths;
+  if (f.kind === "image")
+    return f.hdr ? [...widths, ...(f.widths ?? []).map((w) => hdrFile(key, f.version, w))] : widths;
   return [downloadFile(key, f.version, f.name), ...widths];
 };
 
@@ -107,6 +115,8 @@ export const diffItem = <C extends Candidate>(
     readonly version: (c: C, entry: RecordFile) => string;
     readonly entry: (c: C, before: RecordFile) => RecordFile;
     readonly hosted: (key: string) => boolean;
+    /** Repair every file whose pixels are the same, so its copies go up again. */
+    readonly force?: boolean;
   },
 ): Diff<C> => {
   const byPrint = new Map(record.files.map((f) => [f.fingerprint, f]));
@@ -140,7 +150,8 @@ export const diffItem = <C extends Candidate>(
     const outcome: Outcome =
       before.fingerprint !== c.fingerprint
         ? "re-edited"
-        : before.version !== on.version(c, on.entry(c, before)) ||
+        : on.force === true ||
+            !forcedFrom(before.version, on.version(c, on.entry(c, before))) ||
             // A download's address carries its name, so a new name must go up too.
             copiesOf(path, on.entry(c, before)).some((k) => !on.hosted(k))
           ? "repaired"

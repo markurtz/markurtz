@@ -6,6 +6,7 @@
 // quieter style; the current section in ink with a teal line on the bar's bottom edge. A section with
 // pages under it has a small arrow that lists them. Then the theme switch, and the menu that
 // replaces the links on small screens, with both groups and every page listed.
+import { iconName } from "@markurtz/icons";
 import Icon from "@markurtz/icons/Icon.astro";
 import Lockup from "./Lockup.astro";
 import { useTranslations } from "../i18n/utils";
@@ -191,7 +192,7 @@ const browse = links.filter((l) => !l.around || l.id === "blog");
         {browse.map(({ label, href, id }) => (
           <li>
             <a class="tag-chip" href={href}>
-              <Icon name={id.split("-")[0] ?? id} />
+              <Icon name={iconName(id.split("-")[0] ?? id)} />
               {label}
             </a>
           </li>

@@ -107,18 +107,35 @@ export const shiftText = (ms: number): string => {
   return `${ms < 0 ? "-" : "+"}${parts || "0s"}`;
 };
 
-/** The offset of an IANA zone at a local time, as `±HH:MM`; nothing for an unknown name. */
-export const offsetIn = (name: string, local: string): string | undefined => {
+/** An IANA zone's offset reader, or nothing for an unknown name. */
+const offsetReader = (name: string): ((ms: number) => number) | undefined => {
   let format: Intl.DateTimeFormat;
   try {
     format = new Intl.DateTimeFormat("en-US", { timeZone: name, timeZoneName: "longOffset" });
   } catch {
     return undefined;
   }
-  const at = (ms: number): number => {
+  return (ms) => {
     const part = format.formatToParts(ms).find((p) => p.type === "timeZoneName")?.value ?? "GMT";
     return zoneMinutes(normalZone(part.replace("GMT", "") || "Z") ?? "+00:00");
   };
+};
+
+/**
+ * The offset of an IANA zone at an instant, as `±HH:MM`; nothing for an unknown name. Where the
+ * instant is known (a time with its zone, or a film's UTC time), this is the one to ask: a wall
+ * time in the hour a fall-back repeats has two offsets.
+ */
+export const offsetAt = (name: string, ms: number): string | undefined => {
+  const at = offsetReader(name);
+  // No instant (a time that can't be read) has no offset: asking for one would throw.
+  return at && Number.isFinite(ms) ? zoneOf(at(ms)) : undefined;
+};
+
+/** The offset of an IANA zone at a local time, as `±HH:MM`; nothing for an unknown name. */
+export const offsetIn = (name: string, local: string): string | undefined => {
+  const at = offsetReader(name);
+  if (!at || !Number.isFinite(wallMs(local))) return undefined;
   // The offset at the wall time read as UTC, then once more at the instant that gives.
   const first = at(wallMs(local));
   return zoneOf(at(wallMs(local) - first * 60_000));
@@ -127,6 +144,10 @@ export const offsetIn = (name: string, local: string): string | undefined => {
 /** A zone flag's value, `±HH:MM` or an IANA name, as `±HH:MM` at a local time. */
 export const zoneFor = (value: string, local: string): string | undefined =>
   normalZone(value) ?? offsetIn(value, local);
+
+/** A zone flag's value, `±HH:MM` or an IANA name, as `±HH:MM` at an instant. */
+export const zoneAt = (value: string, ms: number): string | undefined =>
+  normalZone(value) ?? offsetAt(value, ms);
 
 /** A local time as exiftool writes it: `YYYY:MM:DD HH:MM:SS`. */
 export const exifDate = (local: string): string => local.slice(0, 19).replaceAll("-", ":");

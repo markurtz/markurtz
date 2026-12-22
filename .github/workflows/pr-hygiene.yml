@@ -41,6 +41,7 @@ jobs:
     steps:
       # ubuntu-slim runs in a container; bullfrog egress firewall targets Linux VMs only.
       # The squash commit takes the PR title: a Conventional Commit (optional known scope).
+      # `content` is for changes to content alone (pr-hygiene.mjs checks the paths).
       - if: ${{ !env.ACT && (github.event_name == 'pull_request') }}
         uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
         env:
@@ -57,12 +58,18 @@ jobs:
             ci
             chore
             revert
-            deprecate
             release
+            content
+          # Each block (.github/filters.yml), and deps, ci, docs and release; a test keeps them in step.
           scopes: |
             repo
             node
             web
+            api
+            media
+            tests
+            packages
+            infra
             deps
             ci
             docs

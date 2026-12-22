@@ -5,7 +5,7 @@
 // Repository settings as code: `check` reads the file's shape offline,
 // `drift` names each difference from GitHub, and `apply` writes the file, safe to rerun. GitHub
 // is a fake on MSW.
-import { chmodSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { describe, expect, test } from "vitest";
@@ -40,8 +40,10 @@ describe("check", { tags: ["smoke"] }, () => {
     s["extra"] = {};
     s.repo = "nope";
     s.security = { vulnerability_alerts: "yes" as unknown as boolean };
-    s.pages = { build_type: "branch" as "workflow", cname: "Not A Domain" };
-    s.environments = { prod: { wait: 1 } as never };
+    s.environments = {
+      prod: { wait: 1 } as never,
+      dev: { branches: "main", reviewers: [1], prevent_self_review: "yes" } as never,
+    };
     s.rulesets = {
       bad: {
         target: "commit" as "tag",
@@ -60,9 +62,10 @@ describe("check", { tags: ["smoke"] }, () => {
       "unknown section [extra]",
       'repo must be "owner/name"',
       "security.vulnerability_alerts must be true or false",
-      "pages.build_type must be workflow or legacy",
-      'pages.cname must be a domain name, such as "example.com"',
       "environments.prod.wait is unknown",
+      "environments.dev.branches must be a list of branch names",
+      "environments.dev.reviewers must be a list of logins",
+      "environments.dev.prevent_self_review must be true or false",
       "rulesets.bad.target must be branch or tag",
       "rulesets.bad.include must list refs",
       'rulesets.bad: unknown rule "merge"',
@@ -74,11 +77,8 @@ describe("check", { tags: ["smoke"] }, () => {
     ]);
   });
 
-  test("an empty file has only the missing repo and pages to name", () => {
-    expect(check({} as Settings)).toEqual([
-      'repo must be "owner/name"',
-      "pages.build_type must be workflow or legacy",
-    ]);
+  test("an empty file has only the missing repo to name", () => {
+    expect(check({} as Settings)).toEqual(['repo must be "owner/name"']);
   });
 });
 
@@ -135,6 +135,8 @@ describe("hidden", { tags: ["sanity"] }, () => {
     [{ a: 1 }, null, []],
     [[1], [], []],
     [{ a: { b: 1 } }, { a: [1] }, []],
+    [{ r: [{ a: 1, b: 2 }] }, { r: [{ a: 1 }] }, ["r[0].b"]],
+    [{ r: [{ a: 1 }, { a: 2 }] }, { r: [{ a: 1 }] }, []],
   ])("want %j, live %j", (want, live, found) => {
     expect(hidden(want, live as never)).toEqual(found);
   });
@@ -153,8 +155,8 @@ describe("token", { tags: ["sanity"] }, () => {
     expect(() => token()).toThrow("No GitHub token: set GH_TOKEN, or install gh");
   });
 
-  test("with neither, uses gh's token", () => {
-    const bin = tempDir({ gh: "#!/bin/sh\necho from-gh\n" });
+  test("with neither, uses gh's token, asking gh once", () => {
+    const bin = tempDir({ gh: '#!/bin/sh\necho asked >> "$(dirname "$0")/asked"\necho from-gh\n' });
     // A script needs its execute bit.
     chmodSync(join(bin, "gh"), 0o755);
     withEnv({
@@ -163,6 +165,8 @@ describe("token", { tags: ["sanity"] }, () => {
       PATH: `${bin}:${process.env["PATH"] ?? ""}`,
     });
     expect(token()).toBe("from-gh");
+    expect(token()).toBe("from-gh");
+    expect(readFileSync(join(bin, "asked"), "utf8")).toBe("asked\n");
   });
 });
 
@@ -199,10 +203,7 @@ describe("main", { tags: ["regression"] }, () => {
   test("check passes the real file, and fails naming the file for a broken one", async () => {
     const printed = captureConsole();
     expect(await main("check")).toBe(0);
-    const bad = join(
-      tempDir({ "s.toml": 'repo = "x"\n[pages]\nbuild_type = "workflow"\n' }),
-      "s.toml",
-    );
+    const bad = join(tempDir({ "s.toml": 'repo = "x"\n' }), "s.toml");
     expect(await main("check", bad)).toBe(1);
     expect(printed.error[0]).toBe(`${bad}: repo must be "owner/name"`);
     expect(await main("drift", bad)).toBe(1);
@@ -236,11 +237,11 @@ describe("main", { tags: ["regression"] }, () => {
     withEnv({ GH_TOKEN: "t" });
     const gh = fakeGitHub();
     gh.issues.push("Configure Renovate");
-    gh.forbidden.add("/repos/markurtz/markurtz/pages");
+    gh.forbidden.add("/repos/markurtz/markurtz/actions/permissions/workflow");
     await main("apply");
-    expect(printed.log).toContain("skipped pages: the token may not write it");
+    expect(printed.log).toContain("skipped actions.workflow: the token may not write it");
     await main("drift");
-    expect(printed.log).toContain("skipped pages: the token may not read it");
+    expect(printed.log).toContain("skipped actions.workflow: the token may not read it");
   });
 
   test("any other failure on one setting stops the run", async () => {
@@ -251,11 +252,11 @@ describe("main", { tags: ["regression"] }, () => {
     const { http, HttpResponse } = await import("msw");
     server.use(
       http.get(
-        "https://api.github.com/repos/markurtz/markurtz/pages",
+        "https://api.github.com/repos/markurtz/markurtz/actions/permissions/workflow",
         () => new HttpResponse("down", { status: 500 }),
       ),
     );
-    await expect(main("drift")).rejects.toThrow(/pages.*500 down/);
+    await expect(main("drift")).rejects.toThrow(/permissions\/workflow.*500 down/);
   });
 
   test("a failure reading the Renovate issues, other than a refusal, stops the run", async () => {
@@ -287,6 +288,28 @@ describe("main", { tags: ["regression"] }, () => {
     expect(await main("apply", file)).toBe(0);
     expect(await main("drift", file)).toBe(0);
     expect(gh.calls).toContainEqual({ method: "GET", path: "/users/markurtz" });
+  });
+
+  test("a reviewer GitHub doesn't know stops the run, naming them", async () => {
+    captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    fakeGitHub().issues.push("Dependency Dashboard");
+    const file = fileWith("reviewers = []", 'reviewers = ["no such/one"]');
+    await expect(main("apply", file)).rejects.toThrow(
+      "environments.release: reviewer no such/one is no GitHub user",
+    );
+  });
+
+  test("an environment's prevent_self_review is compared too", async () => {
+    const printed = captureConsole();
+    withEnv({ GH_TOKEN: "t" });
+    fakeGitHub().issues.push("Dependency Dashboard");
+    expect(await main("apply")).toBe(0);
+    const stricter = fileWith("prevent_self_review = false", "prevent_self_review = true");
+    expect(await main("drift", stricter)).toBe(1);
+    expect(printed.error.join("\n")).toMatch(
+      /drift: environments\.release: [^\n]*prevent_self_review/,
+    );
   });
 });
 
@@ -356,29 +379,16 @@ describe("drift fixes", { tags: ["regression"] }, () => {
         .filter((c) => c.method === "DELETE" && c.path.includes("/environments/"))
         .map((c) => c.path),
     ).toEqual([
-      expect.stringMatching(/\/environments\/github-pages\/deployment-branch-policies\/\d+$/),
+      expect.stringMatching(
+        /\/environments\/cloudflare-production\/deployment-branch-policies\/\d+$/,
+      ),
     ]);
     expect(await main("drift", narrower)).toBe(0);
   });
 
-  test("a new Pages site gets its domain and HTTPS setting", async () => {
-    captureConsole();
-    withEnv({ GH_TOKEN: "t" });
-    const gh = fakeGitHub();
-    gh.issues.push("Dependency Dashboard");
-    expect(await main("apply")).toBe(0);
-    expect(gh.store.get("/repos/markurtz/markurtz/pages")).toEqual({
-      build_type: "workflow",
-      cname: "markurtz.com",
-      https_enforced: true,
-    });
-    expect(await main("drift")).toBe(0);
-  });
-
-  test("the file asks for no code-owner review, commit messages in squashes, and HTTPS", () => {
+  test("the file asks for no code-owner review, and commit messages in squashes", () => {
     const s = settings();
     expect(s.repository["squash_merge_commit_message"]).toBe("PR_BODY");
-    expect(s.pages.https_enforced).toBe(true);
     for (const r of Object.values(s.rulesets).filter((x) => x.pull_request))
       expect(r.pull_request?.["require_code_owner_review"]).toBe(false);
   });

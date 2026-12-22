@@ -12,6 +12,49 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ## [Unreleased]
 
+### Added
+
+- the media app: a local app around albums, with gallery, single picture, table, map and timeline views, in place of the media command (#122, #123)
+- editing in the media app: Who, What and Scene tags, words, places and times, with a preview before anything is written and undo (#119, #124, #126)
+- the media app's cloud: send albums and galleries, edit pictures that are only on the cloud, client gallery links and storage checks (#125)
+- media app duplicates, sheets, gear and faces (#127)
+- client galleries built from Lightroom Who, What and Scene keywords (#120)
+- every album, gallery, project, recipe, post, paper and talk can be picked in the media app, even with no media yet, in the site's own order
+- the media app in one window: an album switcher in the top bar; folders with subfolders and an Include menu; three picture states (Location, Selection, Sync) to filter on, with quick filters; edits, what needs attention and tags in the right column; a map that always draws, with location history for the pictures' dates; a Timeline file picker; and Activity, History and Settings in the top bar
+- markurtz.com sends no mail and says so (null SPF, DMARC reject)
+- `content:` pull requests, for changes to content alone: they run CI at smoke, report whether they go live on merge, never bump the version, and each release's notes list them under Content; `CONTENT_DEPLOYS=off` pauses content
+- HDR photos: Lightroom's gain-map JPEG exports get HDR copies, shown in HDR on HDR screens in the photo viewer, on a photo's own page, at the top of posts and Lab projects, and in client galleries; cards, grids and link previews stay SDR. The media app marks HDR photos, filters on them and previews them in HDR
+- export formats for each use: site copies in sRGB or Display P3 (wider profiles become Display P3), sRGB link previews, and a 16-bit TIFF beside an export as its print file. Client gallery photos download as Share, Screen or Print, and the media app shows each photo's color and print file
+- personal-use terms for client photos, on a page beside the client portal that each gallery links to; every file a client gets carries the terms and its copyright mark
+- the footer's license line names what each page holds: code and writing everywhere, and photos, films or YouTube thumbnails only where a page shows them
+- schools list what was made there, and a closed project with no link shows Not public
+- one page format for albums, projects, recipes, hosted posts and client galleries: a page's top, intro, sections and blocks (text, notes, places and runs of photos) in its `page.yaml`, or a client gallery's `gallery.yaml`, laid out by time or as written, with a toolbar to search, filter and sort. The media app's Page view edits it with a live preview
+- Lab projects can carry a build guide (`guide.cook`): its materials, tools and steps, with a photo for each step
+- a recipe's page switches between the recipe and its photos
+- a photo's or film's About panel: its caption, tags, place, gear and how it was taken, from its own page or the photo viewer
+- `draft: true` in a page document keeps its album, project, recipe or hosted post off the site; a recipe that uses a draft recipe names it without a link
+
+### Changed
+
+- **Breaking:** every album, project, recipe and hosted post is a folder of its own, holding its `page.yaml` (its facts and how its page is laid out) and its media record as `media.yaml`; recipes keep their steps in `recipe.cook` and hosted posts their words in `body.md`. Records left `src/content/media/`, a page's covers moved from its record to its `page.yaml`, dates are `date` and `until`, and the page checks stop the build when a page names a picture, tag, place or camera its record doesn't have
+- **Breaking:** hosted posts are Markdown (`body.md`), no longer MDX
+- **Breaking:** the `media` command's subcommands are gone; the media app does that work (`media` starts it) (#122)
+- **Breaking:** a folder's settings moved from `.media.yaml` to the app's own settings, and "Local only" folders are gone: the app writes any old ones to `.local/moved.txt` and shows them in the album overview
+- **Breaking:** the media app's earlier change history is not carried over, and the folder-wide fixes of tags, words and formats are gone
+- markurtz.com runs the newest release's code, from that release's own config, with the content on main: a merge that changes content alone goes live by itself, with no release, and code waits for a release. Content that the released code can't build, or that still has a held fact, waits with one "Content waiting on a release" issue
+- the old /dev/ build is gone; dev.markurtz.com is the preview
+- client photos are private and revalidated (no-cache with an ETag); originals, zips and share previews are never stored
+- the client API limits each link to 100 new shares a day on top of 30 an hour, and says when to try again
+- every CI job runs behind the firewall without sudo, except the ones that install browsers
+
+### Fixed
+
+- repo-wide review fixes before 0.5.0: client API caching, film ranges and limits; Cloudflare zone security settings in code; contrast of the design tokens; workflow scripts linted; setup runs pnpm once; stopping `mise run serve` stops every server
+- saving a folder's settings refuses when its file changed since the preview (#128)
+- a project's downloads from the media host save as files instead of opening in the tab
+- Professional: job lines for every role, five projects that aren't public, Tango in C#, the WashU reports under WashU, four talks that weren't mine removed, the Edge AI panel credit, and the LinkedIn and GitHub buttons open in the same tab
+- client gallery downloads, originals, print files and films go out without GPS, camera serials or a TIFF's text fields; place stays at town level, and photos sent before are sent again clean. Content checks refuse a GPS position or serial number in any content file
+
 ## [0.4.0] - 2026-12-17
 
 ### Added

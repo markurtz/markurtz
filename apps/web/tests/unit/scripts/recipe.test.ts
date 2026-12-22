@@ -101,6 +101,16 @@ describe("scaling", { tags: ["sanity"] }, () => {
     expect(saved()).toEqual({ scale: 2, system: "us", swaps: {} });
   });
 
+  test("a guide has no servings, so a scale says only the scale", () => {
+    document.body.innerHTML = pages["weeknight-chili"] ?? "";
+    // A project's Guide is a recipe's page without servings (its section has no data-servings).
+    document.querySelector("[data-recipe]")?.removeAttribute("data-servings");
+    initRecipe();
+    el<HTMLButtonElement>('[data-rc-scale="2"]').click();
+    expect(amount(0)).toBe("4 lb");
+    expect(live()).toBe("Scaled to 2×");
+  });
+
   test("the scale box scales as it's typed and tidies up when left", () => {
     open();
     const box = el<HTMLInputElement>("[data-rc-scale-in]");
@@ -163,16 +173,21 @@ describe("units", { tags: ["sanity"] }, () => {
 });
 
 describe("weights", { tags: ["sanity"] }, () => {
-  test("the page's grams in a cup are Cook's, so a swap's ingredient converts too", () => {
+  test("the page holds its grams in a cup and swaps once, in Cook's data", () => {
     for (const slug of Object.keys(pages)) {
       const root = open(slug);
-      const cook = JSON.parse(root.querySelector("[data-cook-recipe]")?.textContent ?? "{}") as {
-        weights: Record<string, number>;
-        swaps: unknown;
-      };
-      expect(JSON.parse(root.dataset["weights"] ?? "")).toEqual(cook.weights);
-      expect(JSON.parse(root.dataset["swaps"] ?? "")).toEqual(cook.swaps);
+      expect([root.dataset["weights"], root.dataset["swaps"]]).toEqual([undefined, undefined]);
+      expect(root.querySelector("[data-cook-recipe]")?.textContent).toContain('"weights"');
     }
+  });
+
+  test("unreadable Cook data leaves the page in its own units, without weights or swaps", () => {
+    document.body.innerHTML = pages["weeknight-chili"] ?? "";
+    el("[data-cook-recipe]").textContent = "{not json";
+    expect(() => initRecipe()).not.toThrow();
+    expect(amount(0)).toBe("2 lb");
+    el<HTMLButtonElement>('[data-rc-units="metric"]').click();
+    expect(amount(0)).not.toBe("");
   });
 });
 
@@ -229,6 +244,34 @@ describe("crossing off steps", { tags: ["sanity"] }, () => {
     expect(step).toHaveClass("rc-done");
     step.click();
     expect(step).not.toHaveClass("rc-done");
+  });
+
+  test("a step's number is a button that crosses it off and says so", () => {
+    open();
+    const step = el('[data-rc-step="2"]');
+    const n = el<HTMLButtonElement>(".rc-n", step);
+    expect(n).toHaveAccessibleName("Mark step 2 done");
+    expect(n).toHaveAttribute("aria-pressed", "false");
+    n.click();
+    expect(step).toHaveClass("rc-done");
+    expect(n).toHaveAttribute("aria-pressed", "true");
+    n.click();
+    expect(n).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("ticking off ingredients", { tags: ["sanity"] }, () => {
+  test("an ingredient that links to a recipe keeps its link out of any label, and its box is still named", () => {
+    open("sheet-pan-chicken");
+    const link = el<HTMLAnchorElement>(".rc-list .ing-name a");
+    expect(link.closest("label")).toBeNull();
+    const li = link.closest<HTMLElement>("[data-rc-ing]");
+    if (!li) throw new Error("no ingredient");
+    expect(el<HTMLInputElement>(".rc-tick", li)).toHaveAccessibleName(/Chimichurri/);
+    const plain = [...document.querySelectorAll<HTMLElement>("[data-rc-ing]")].find(
+      (x) => !x.querySelector("a"),
+    );
+    expect(plain?.querySelector(".rc-tick")?.closest("label")).not.toBeNull();
   });
 });
 
@@ -289,12 +332,18 @@ describe("saved choices", { tags: ["sanity"] }, () => {
     expect(el('[data-rc-ing="0"] .ing-name').textContent).toBe("ground beef");
   });
 
-  test("a bad saved value starts over at 1×", () => {
-    localStorage.setItem("recipe.weeknight-chili", "{not json");
-    open();
-    expect(amount(0)).toBe("2 lb");
-    expect(el('[data-rc-units="us"]').getAttribute("aria-pressed")).toBe("true");
-  });
+  test.each(["{not json", '"foo"', '{"swaps":null}', '{"swaps":"x"}', "[3]"])(
+    "a bad saved value, %s, starts over at 1×",
+    (value) => {
+      localStorage.setItem("recipe.weeknight-chili", value);
+      open();
+      expect(amount(0)).toBe("2 lb");
+      expect(el('[data-rc-units="us"]').getAttribute("aria-pressed")).toBe("true");
+      expect(
+        el<HTMLButtonElement>("[data-rc-copy]").closest<HTMLElement>("[data-rc-aids]")?.hidden,
+      ).toBe(false);
+    },
+  );
 
   test.each([
     [{ scale: "lots" }, "1"],

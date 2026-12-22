@@ -16,6 +16,8 @@ import {
   SLUG,
   TAG_GROUPS,
   itemPath,
+  PAGE_NAME,
+  recordSchema,
   type MediaRecord,
   type RecordFile,
   type TagGroup,
@@ -25,7 +27,7 @@ import { parseTags } from "../meta/tags.ts";
 import { parseRule, ruleText } from "../sync/select.ts";
 import { byOf, InputError, type Job } from "../shared/job.ts";
 import { andList } from "../shared/words.ts";
-import { editFacts, itemFileOf, renameItemFile, SUMMARY_FIELD } from "./items.ts";
+import { editFacts, itemFileOf, readFacts, renameItemFile, summaryField } from "./items.ts";
 import { learnTags } from "./labels.ts";
 import { moveRecord, readRecord, recordOf, withRun, writeRecord, type Item } from "./records.ts";
 
@@ -133,7 +135,7 @@ export const setItem = (path: string, input: SetInput, job: Job = {}): Changed =
   const itemWords: Record<string, unknown> = {};
   if (input.title !== undefined) itemWords["title"] = input.title;
   if (input.summary !== undefined) {
-    const field = SUMMARY_FIELD[item.kind];
+    const field = summaryField(item.kind, itemFileOf(item));
     if (!field) throw new InputError(`a ${item.kind} has no summary`);
     itemWords[field] = input.summary;
   }
@@ -147,7 +149,12 @@ export const setItem = (path: string, input: SetInput, job: Job = {}): Changed =
     const f = record.files.find((x) => x.n === n);
     if (!f || f.kind !== "image")
       throw new InputError(`the cover is a picture's number, and ${n} isn't one`);
-    next = { ...next, cover: n };
+    // The cover is the page's: the first of its page document's covers.
+    if (!(file?.endsWith(PAGE_NAME) && existsSync(file)))
+      throw new InputError(`${item.path} has no page document to hold its cover`);
+    // It takes the first cover's place; the others (a slideshow's) stay as they are.
+    const was = (readFacts(file)["top"] as { covers?: unknown[] } | undefined)?.covers ?? [];
+    itemWords["top.covers"] = [n, ...was.slice(1).filter((c) => c !== n)];
     notes.push(`cover ${fileNumber(n)}`);
   }
 
@@ -260,6 +267,29 @@ export const switchItem = (
     ? { ...record, files: eachFile(record, numbers, flip) }
     : flip(record);
   const note = `${numbers.length ? which(numbers) : "the item"} ${state}`;
+  if (!draft) {
+    // Going live is checked as a sync checks it: no named person with no release, and every
+    // picture a page shows has its alt text (the record's own check says which).
+    const wasLive = new Set(
+      record.draft ? [] : record.files.filter((f) => !f.draft).map((f) => f.n),
+    );
+    const going = next.draft ? [] : next.files.filter((f) => !f.draft && !wasLive.has(f.n));
+    const unsigned = going.filter((f) => unreleased(f).length);
+    if (unsigned.length)
+      throw new InputError(
+        `${unsigned.map((f) => `file ${fileNumber(f.n)} names ${andList(unreleased(f).map(tagLeaf))}`).join("; ")} with no model release: set the release, or keep it a draft`,
+      );
+    const checked = recordSchema.safeParse(next);
+    if (!checked.success)
+      throw new InputError(
+        `${item.path} can't go live: ${checked.error.issues
+          .map((i) => {
+            const at = i.path[0] === "files" ? next.files[i.path[1] as number] : undefined;
+            return at ? `${at.name}: ${i.message}` : i.message;
+          })
+          .join("; ")}`,
+      );
+  }
   if (job.dryRun === true) return { path: item.path, notes: [note], written: false };
   writeRecord(item.path, withRun(next, byOf(job, state), [note]));
   return { path: item.path, notes: [note], written: true };

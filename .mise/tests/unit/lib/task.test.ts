@@ -4,9 +4,10 @@
 // @vitest-environment node
 // The shared task helpers under macOS's Bash 3.2: a path that is a mistyped flag or doesn't exist
 // stops the task before it checks nothing, and --changed run from a project's folder lists that
-// project's own changes, by their path from there, and nothing outside it.
+// project's own changes, by their path from there, and nothing outside it; the Playwright helpers
+// pick a level's browsers, tags and projects.
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir, writeIn } from "@markurtz/testing/fs";
@@ -16,6 +17,9 @@ const BASH = existsSync("/bin/bash") ? "/bin/bash" : "bash";
 const PROBE = [
   "set -euo pipefail",
   'source "$HELPERS"',
+  'if [ -n "${PROBE_ANY:-}" ]; then if any_changed; then echo yes; else echo no; fi; exit 0; fi',
+  'if [ -n "${PROBE_PATHS:-}" ]; then echo "$OUTSIDE" ${PATHS[@]+"${PATHS[@]}"}; exit 0; fi',
+  'if [ -n "${PROBE_PW:-}" ]; then test_level; playwright_browsers; playwright_install "${BROWSERS[@]}"; playwright_run "${BROWSERS[@]}" phone; exit "$STATUS"; fi',
   "select_files '\\.md$'",
   'printf "%s\\n" ${FILES[@]+"${FILES[@]}"}',
 ].join("\n");
@@ -26,6 +30,10 @@ const projectRepo = () => {
     "README.md": "root\n",
     "packages/tokens/README.md": "tokens\n",
     "packages/tokens/notes.md": "notes\n",
+    "packages/tokens/two words.md": "spaced\n",
+    "packages/tokens/skipped.md": "skipped\n",
+    "packages/icons/README.md": "icons\n",
+    ".gitattributes": "packages/tokens/skipped.md skip-checks\n",
     "probe.sh": PROBE,
   });
   copyFileSync(".mise/lib/task.sh", join(dir, "task.sh"));
@@ -70,7 +78,30 @@ describe("task.sh paths", { tags: ["sanity"] }, () => {
     const { probe } = projectRepo();
     const run = probe(".", { usage_paths: "'packages/tokens'" });
     expect(run.code).toBe(0);
-    expect(run.out).toBe("packages/tokens/README.md\npackages/tokens/notes.md\n");
+    expect(run.out).toBe(
+      "packages/tokens/README.md\npackages/tokens/notes.md\npackages/tokens/two words.md\n",
+    );
+  });
+
+  test("a project keeps only the paths inside it: its own folder, or one that holds it, is all of it", () => {
+    const { dir, probe } = projectRepo();
+    const paths = (...typed: string[]) =>
+      probe("packages/tokens", {
+        MISE_MONOREPO_ROOT: dir,
+        PROBE_PATHS: "1",
+        usage_paths: typed.map((p) => `'${join(dir, p)}'`).join(" "),
+      }).out.trim();
+    expect(paths("packages/tokens")).toBe("false .");
+    expect(paths("packages")).toBe("false .");
+    expect(paths("packages/tokens/notes.md", "packages/icons")).toBe(
+      `false ${join(dir, "packages/tokens/notes.md")}`,
+    );
+    expect(paths("packages/icons", "README.md")).toBe("true");
+  });
+
+  test("a path with a space is one file, and a file marked skip-checks is left out", () => {
+    const { probe } = projectRepo();
+    expect(probe("packages/tokens").out).toBe("README.md\nnotes.md\ntwo words.md\n");
   });
 });
 
@@ -84,6 +115,29 @@ describe("task.sh --changed", { tags: ["sanity"] }, () => {
     expect(run.out).toBe("notes.md\n");
   });
 
+  test("lists a new file not yet added, as the tests' own --changed does", () => {
+    const { dir, probe } = projectRepo();
+    writeIn(dir, "packages/tokens/new.md", "new\n");
+    const run = probe("packages/tokens", { usage_changed: "true" });
+    expect(run.out).toBe("new.md\n");
+  });
+
+  test("any_changed sees a deleted or new file of any kind, and only in its own folder", () => {
+    const { dir, probe } = projectRepo();
+    const changed = (cwd: string) =>
+      probe(cwd, { usage_changed: "true", PROBE_ANY: "1" }).out.trim();
+    expect(changed("packages/tokens")).toBe("no");
+    writeIn(dir, "packages/tokens/tsconfig.json", "{}\n");
+    expect(changed("packages/tokens")).toBe("yes");
+    rmSync(join(dir, "packages/tokens/tsconfig.json"));
+    rmSync(join(dir, "packages/tokens/notes.md"));
+    expect(changed("packages/tokens")).toBe("yes");
+    expect(probe("packages/tokens", { usage_changed: "true" }).out.trim()).toBe("");
+    writeIn(dir, "packages/tokens/notes.md", "notes\n");
+    writeIn(dir, "README.md", "root, changed\n");
+    expect(changed("packages/tokens")).toBe("no");
+  });
+
   test("from the root, lists every change by its path from the root", () => {
     const { dir, probe } = projectRepo();
     writeIn(dir, "README.md", "root, changed\n");
@@ -91,5 +145,36 @@ describe("task.sh --changed", { tags: ["sanity"] }, () => {
     const run = probe(".", { usage_changed: "true" });
     expect(run.code).toBe(0);
     expect(run.out).toBe("README.md\npackages/tokens/notes.md\n");
+  });
+});
+
+/** Runs the probe's Playwright part with a pnpm that prints what it was asked. */
+const playwright = (env: Record<string, string>) => {
+  const { dir, probe } = projectRepo();
+  writeIn(dir, "bin/pnpm", '#!/usr/bin/env bash\necho "pnpm $*"\n');
+  chmodSync(join(dir, "bin/pnpm"), 0o755);
+  const run = probe(".", {
+    PROBE_PW: "1",
+    PATH: `${join(dir, "bin")}:${process.env["PATH"] ?? ""}`,
+    ...env,
+  });
+  return run.out.trim().split("\n");
+};
+
+describe("task.sh Playwright helpers", { tags: ["sanity"] }, () => {
+  test("a pull request's level runs Chromium, its tags, and the extra project named", () => {
+    expect(playwright({ CI: "" })).toEqual([
+      "pnpm exec playwright install chromium",
+      "-- tokens: e2e (sanity: chromium)",
+      "pnpm exec playwright test --pass-with-no-tests --grep @(smoke|sanity|on_pr) --grep-invert @on_(main|nightly|weekly) --project=chromium --project=phone",
+    ]);
+  });
+
+  test("nightly adds Firefox and WebKit; CI installs their libraries; --changed only what changed", () => {
+    expect(playwright({ CI: "true", usage_nightly: "true", usage_changed: "true" })).toEqual([
+      "pnpm exec playwright install chromium firefox webkit --with-deps",
+      "-- tokens: e2e (nightly: chromium firefox webkit)",
+      "pnpm exec playwright test --pass-with-no-tests --grep-invert @on_weekly --project=chromium --project=firefox --project=webkit --project=phone --only-changed",
+    ]);
   });
 });

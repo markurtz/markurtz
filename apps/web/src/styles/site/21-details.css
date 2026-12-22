@@ -130,8 +130,7 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 }
 .dv-side img,
 .dv-side .pic,
-.dv-side .art.page-art,
-.dv-side .grid-art {
+.dv-side .art.page-art {
   display: block;
   width: 100%;
   height: 100%;
@@ -250,23 +249,6 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
     display: block !important;
   }
 }
-.dv-list {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  max-width: 68ch;
-}
-.dv-list div {
-  display: grid;
-  grid-template-columns: 9rem 1fr;
-  gap: 12px;
-}
-.dv-list dt {
-  color: var(--color-ink-muted);
-}
-.dv-list dd {
-  margin: 0;
-}
 
 /* an album's story, right under its chips */
 .trip-intro--dv {
@@ -280,16 +262,152 @@ html[data-art="live"] .dv-art.page-art:not([data-page-art-ready]) > img {
 .dv-line a:hover {
   color: var(--palette-white);
 }
-.dv-downloads {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 .dv-side-open {
   display: block;
   height: 100%;
   cursor: zoom-in;
+}
+
+/* ---------- Download: a disclosure in the look of Share's menu ---------- */
+.dl > summary {
+  list-style: none;
+}
+.dl > summary::-webkit-details-marker {
+  display: none;
+}
+.dl[open] > .dl-btn {
+  border-color: var(--color-mark);
+}
+.dl-btn .icon:last-child {
+  width: 14px;
+  height: 14px;
+  transition: rotate var(--duration-fast);
+}
+.dl[open] > .dl-btn .icon:last-child {
+  rotate: 180deg;
+}
+.dl-menu {
+  min-width: min(320px, calc(100vw - 32px));
+  gap: 6px;
+}
+.dl-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dl-list a {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.dl-list b {
+  font: 500 0.92rem/1.3 var(--font-body);
+}
+.dl-list small {
+  font-size: 0.8rem;
+}
+.dl-list a:hover,
+.dl-list a:focus-visible {
+  background: var(--color-surface-hover);
+}
+.dl-list a:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.dl-all {
+  justify-self: start;
+  margin: 2px 6px 4px;
+}
+.dl-all[hidden] {
+  display: none;
+}
+
+/* A top's cover slideshow: each other cover fades in over the first in turn
+   (src/scripts/slides.ts). */
+.dv-slide {
+  opacity: 0;
+  transition: opacity var(--duration-zoom) var(--ease-out);
+}
+.dv-slide.is-on {
+  opacity: 1;
+}
+.dv-side-open[data-slides] {
+  position: relative;
+}
+.dv-side-open > .dv-slide,
+.dv-side-open > .pic.dv-slide > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A photo's or film's About: a panel down the right side, a sheet from the foot on a phone. */
+.about {
+  inset: 0 0 0 auto;
+  width: min(380px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--color-line);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  overflow-y: auto;
+}
+.about::backdrop {
+  background: color-mix(in srgb, var(--palette-navy-950) 40%, transparent);
+}
+.about-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 8px 24px;
+}
+.about-head h2 {
+  margin: 0;
+}
+.about-body {
+  display: grid;
+  gap: 16px;
+  padding: 0 24px 24px;
+}
+.about-cap {
+  margin: 0;
+}
+.about-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+.about-facts dt {
+  color: var(--color-ink-muted);
+  font: 500 0.85rem/1.5 var(--font-mono);
+}
+.about-facts dd {
+  margin: 0;
+}
+.about .pmap {
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+@media (width <= 600px) {
+  .about {
+    inset: auto 0 0;
+    width: 100vw;
+    height: auto;
+    max-height: 80dvh;
+    border-top: 1px solid var(--color-line);
+    border-left: 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
 }

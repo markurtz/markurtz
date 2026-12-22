@@ -18,25 +18,60 @@ import { fileURLToPath } from "node:url";
 const UNRELEASED = "## [Unreleased]";
 const RELEASE = /^## \[(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?\] - (\d{4}-\d{2}-\d{2})$/;
 
-/** A version's place in order: its numbers, then a release above any of its pre-releases. */
-const order = (m: RegExpExecArray): string =>
-  [m[1], m[2], m[3]].map((n) => String(n).padStart(9, "0")).join(".") + (m[4] ? `-0${m[4]}` : "-1");
+/** A heading's version, as SemVer orders it. */
+interface Version {
+  readonly core: readonly number[];
+  readonly pre: readonly string[];
+}
+
+/** Compares two pre-release identifiers: numbers as numbers, below any word, words by text. */
+const comparePart = (a: string, b: string): number => {
+  const [x, y] = [/^\d+$/.test(a), /^\d+$/.test(b)];
+  if (x && y) return Number(a) - Number(b);
+  if (x !== y) return x ? -1 : 1;
+  return a < b ? -1 : a > b ? 1 : 0;
+};
+
+/**
+ * Compares two versions as SemVer 2.0.0 does: by their numbers, then a release above any of its
+ * pre-releases, which compare part by part (0.5.0-rc.9 < 0.5.0-rc.10 < 0.5.0).
+ */
+export const compareVersions = (a: Version, b: Version): number => {
+  for (let i = 0; i < 3; i++) {
+    const d = (a.core[i] ?? 0) - (b.core[i] ?? 0);
+    if (d) return d;
+  }
+  if (!a.pre.length || !b.pre.length) return b.pre.length - a.pre.length;
+  for (let i = 0; i < Math.min(a.pre.length, b.pre.length); i++) {
+    const d = comparePart(a.pre[i] as string, b.pre[i] as string);
+    if (d) return d;
+  }
+  return a.pre.length - b.pre.length;
+};
+
+/** The version a release heading names. */
+const versionOf = (m: RegExpExecArray): Version => ({
+  core: [m[1], m[2], m[3]].map(Number),
+  pre: m[4] ? m[4].split(".") : [],
+});
 
 /** Everything wrong with a CHANGELOG's section headings, one line each. */
 export const changelogProblems = (text: string): string[] => {
   const headings = text.split("\n").filter((line) => line.startsWith("## "));
   if (headings[0] !== UNRELEASED) return [`the first section must be "${UNRELEASED}"`];
   const problems: string[] = [];
-  let above: { line: string; order: string; date: string } | undefined;
+  let above: { line: string; version: Version; date: string } | undefined;
   for (const line of headings.slice(1)) {
     const m = RELEASE.exec(line);
     if (!m) {
       problems.push(`"${line}" is not "## [X.Y.Z] - YYYY-MM-DD"`);
       continue;
     }
-    const here = { line, order: order(m), date: m[5] as string };
-    if (above && (here.order >= above.order || here.date > above.date))
-      problems.push(`"${line}" must come after "${above.line}"`);
+    const here = { line, version: versionOf(m), date: m[5] as string };
+    if (above && compareVersions(here.version, above.version) >= 0)
+      problems.push(`"${line}" must come before "${above.line}": newest first`);
+    else if (above && here.date > above.date)
+      problems.push(`"${line}" is dated after "${above.line}", the newer release above it`);
     above = here;
   }
   return problems;

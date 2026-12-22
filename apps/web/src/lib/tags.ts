@@ -81,8 +81,9 @@ export const filterTags = (tags: readonly PhotoTag[] = photoTags()): PhotoTag[] 
   tags.filter((t) => t.photos.length >= TAG_MIN);
 
 /**
- * One photo's own tags (not the levels above them), each with whether the filter offers it, for
- * the photo's own page.
+ * One photo's own tags (not the levels above them), for the photo's own page, each with the tag
+ * its chip opens in Studio's filter: itself when the filter offers it, else the nearest level above
+ * it that the filter offers (Penguin on two photos opens Birds), else none.
  *
  * @param key The photo's key.
  * @param tags Every tag, from {@link photoTags}.
@@ -90,11 +91,19 @@ export const filterTags = (tags: readonly PhotoTag[] = photoTags()): PhotoTag[] 
 export const tagsOfPhoto = (
   key: string,
   tags: readonly PhotoTag[] = photoTags(),
-): { tag: PhotoTag; linked: boolean }[] => {
+): { tag: PhotoTag; to: PhotoTag | undefined }[] => {
   const its = tags.filter((t) => t.photos.some((p) => p.key === key));
+  const offered = (t: PhotoTag): boolean => t.photos.length >= TAG_MIN;
   return its
     .filter((t) => !its.some((o) => o.group === t.group && o.path.startsWith(`${t.path}|`)))
-    .map((tag) => ({ tag, linked: tag.photos.length >= TAG_MIN }));
+    .map((tag) => ({
+      tag,
+      to: offered(tag)
+        ? tag
+        : its
+            .filter((o) => o.group === tag.group && tag.path.startsWith(`${o.path}|`) && offered(o))
+            .toSorted((a, b) => b.path.length - a.path.length)[0],
+    }));
 };
 
 /**

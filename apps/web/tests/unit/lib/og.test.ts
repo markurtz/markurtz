@@ -22,10 +22,11 @@ import {
 } from "../../../src/lib/og";
 import { http, HttpResponse } from "msw";
 import {
+  albumEntry,
   buildFilm,
+  buildImage,
   buildRecord,
   buildRecordFile,
-  buildWork,
   withMedia,
 } from "../../helpers/builders";
 import { captureConsole } from "@markurtz/testing/console";
@@ -99,6 +100,18 @@ describe("a missing media file", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("an HDR photo's HDR copies are checked beside its WebPs", () => {
+    withMedia({
+      images: [buildImage({ key: "studio/hdr-album/01", widths: [480, 960], hdr: true })],
+    });
+    expect(remoteMediaFiles().filter((f) => f.startsWith("studio/hdr-album/01/"))).toEqual([
+      "studio/hdr-album/01/480-0123abcd.webp",
+      "studio/hdr-album/01/480-0123abcd-hdr.jpg",
+      "studio/hdr-album/01/960-0123abcd.webp",
+      "studio/hdr-album/01/960-0123abcd-hdr.jpg",
+    ]);
+  });
+
   test("placeholders and photos kept in the repo are never checked", () => {
     expect(
       remoteMediaFiles().filter((f) => /^(site\/avatar|studio\/antarctica\/02)\//.test(f)),
@@ -141,7 +154,7 @@ describe("preview sources", { tags: ["sanity"] }, () => {
   test("a photo with no size as wide as the preview is cropped from its largest", async () => {
     const og = await withRecords(
       {
-        studio: [buildWork({ slug: "small", order: 9001 })],
+        studio: [albumEntry("small")],
         media: [
           {
             id: "studio/albums/small",
@@ -198,10 +211,12 @@ describe("preview sources", { tags: ["sanity"] }, () => {
     expect((await sharp(jpeg).metadata()).width).toBe(OG.width);
   });
 
-  test("a preview is a 1200×630 JPEG", async () => {
+  test("a preview is a 1200×630 sRGB JPEG", async () => {
     const jpeg = await ogImage("site/avatar", { strict: false });
     const meta = await sharp(jpeg).metadata();
     expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", OG.width, OG.height]);
+    // Tagged sRGB: the profile's own name, in its description tag.
+    expect(meta.icc?.toString("latin1").replaceAll("\0", "")).toMatch(/sRGB/);
   });
 });
 

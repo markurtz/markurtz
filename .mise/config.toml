@@ -45,7 +45,7 @@ usage = '''
 flag "--lock" help="Only rewrite the lockfiles: mise.lock and pnpm-lock.yaml (needs the network)"
 flag "--hooks" help="Also install the commit hook; run once after cloning"
 flag "--settings" help="Only apply .github/settings.toml to GitHub (needs an admin gh login)"
-flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages, tools); repeatable" var=#true
 '''
 run = "bash .mise/lib/verb.sh setup"
 
@@ -54,7 +54,7 @@ description = "Rewrite files into their format (--check only reports)"
 usage = '''
 flag "--check" help="Only report files that would change"
 flag "--changed" help="Only files that differ from HEAD"
-flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages, tools); repeatable" var=#true
 arg "[paths]..." help="Limit to these files or folders" var=#true
 '''
 run = "bash .mise/lib/verb.sh format"
@@ -63,7 +63,7 @@ run = "bash .mise/lib/verb.sh format"
 description = "Remove build output and tool caches (--all also removes node_modules). Never a tracked file or .env"
 usage = '''
 flag "--all" help="Also remove node_modules"
-flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages, tools); repeatable" var=#true
 '''
 run = "bash .mise/lib/verb.sh clean"
 
@@ -73,7 +73,7 @@ run = "bash .mise/lib/verb.sh clean"
 description = "Static checks, the site's type check and the settings file included"
 usage = '''
 flag "--changed" help="Only files that differ from HEAD (the type check still covers the whole site)"
-flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages, tools); repeatable" var=#true
 arg "[paths]..." help="Limit the per-file linters to these files or folders" var=#true
 '''
 run = "bash .mise/lib/verb.sh lint"
@@ -91,7 +91,7 @@ flag "--nightly" help="All but on_weekly tests, browser tests in Chromium, Firef
 flag "--weekly" help="Every test, external links included"
 flag "--changed" help="Only the tests related to files that differ from HEAD"
 flag "--cov" help="Unit coverage, failing below the thresholds"
-flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages, tools); repeatable" var=#true
 '''
 run = "bash .mise/lib/verb.sh test"
 
@@ -100,17 +100,17 @@ description = "Secret, tool, dependency, workflow and license scans (--settings:
 usage = '''
 flag "--sarif-dir <dir>" help="Also write SARIF reports for GitHub code scanning into <dir>"
 flag "--settings" help="Only compare GitHub's live settings with .github/settings.toml (needs a GitHub token)"
-flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages, tools); repeatable" var=#true
 '''
 run = "bash .mise/lib/verb.sh scan"
 
 # ------------------------------------------------------------------ build
 
 [tasks.build]
-description = "Build the site into apps/web/dist/: for / by default, or --target dev or pr-<n>"
+description = "Build the site into apps/web/dist/ and bundle the client Worker, as a deploy would (--target dev: the dev site and the Worker's dev environment)"
 usage = '''
-flag "--target <target>" help="dev builds for /dev/, pr-<n> for /pr-<n>/; none builds for /"
-flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
+flag "--target <target>" help="dev builds the dev site (a preview) and bundles the client Worker's dev environment; none builds production"
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages, tools); repeatable" var=#true
 '''
 run = "bash .mise/lib/verb.sh build"
 
@@ -123,7 +123,7 @@ run = "bash .mise/lib/verb.sh serve"
 description = "The quick check: format --check, lint and unit smoke tests. The commit hook runs check --changed"
 usage = '''
 flag "--changed" help="Only files that differ from HEAD, and the tests related to them"
-flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages); repeatable" var=#true
+flag "--block <name>" help="Only this project, by folder name (web, api, tests, media, infra, tokens), the repo checks (repo) or a group (apps, packages, tools); repeatable" var=#true
 arg "[paths]..." help="Limit format and lint to these files or folders" var=#true
 '''
 run = """
@@ -197,8 +197,8 @@ flag "--settings" help="Only compare GitHub's live settings with .github/setting
 run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/scan.sh"'
 
 [task_templates."ts:clean"]
-description = "Remove this project's build and reports (--all: the repo's clean also removes node_modules)"
+description = "Remove this project's build and reports (--all: also its node_modules)"
 usage = '''
 flag "--all" help="Also remove node_modules"
 '''
-run = "rm -rf dist coverage"
+run = 'bash "$MISE_MONOREPO_ROOT/.mise/lib/ts/clean.sh"'

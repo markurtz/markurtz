@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // @vitest-environment node
-// Lab's projects as Markdown files: the front matter checked strictly, the slug from the file's
-// name, and the body split into each part's words by its `## ` headings.
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+// Lab's projects as page documents: each folder's page.yaml checked strictly, the slug from the
+// folder's name, and the intro split into each part's words by its `## ` headings.
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
@@ -20,27 +20,30 @@ afterEach(() => {
   for (const dir of copies.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A copy of src/content/ with one project file written as given. */
+/** A copy of src/content/ with one project's page document written as given. */
 const withProject = (slug: string, text: string): string => {
   const root = mkdtempSync(join(tmpdir(), "projects-"));
   copies.push(root);
   cpSync("src/content", root, { recursive: true });
-  writeFileSync(join(root, "projects", `${slug}.md`), text);
+  mkdirSync(join(root, "lab", "projects", slug));
+  writeFileSync(join(root, "lab", "projects", slug, "page.yaml"), text);
   return root;
 };
 
-/** A project file: its front matter lines, then its body. */
-const file = (facts: string, body = ""): string =>
-  `---\norder: 9001\ntitle: A stool\ndesc: A stool.\nyear: 2024\ntype: woodworking\ntags: []\n${facts}\n---\n${body}`;
+/** A project's page document: its keys, then its intro. */
+const file = (facts: string, intro = ""): string =>
+  `order: 9001\ntitle: A stool\nsummary: A stool.\ndate: 2024\ntype: woodworking\ntags: []\n${facts}\n${
+    intro ? `intro: |\n${intro.trim().replace(/^/gm, "  ").replace(/^ +$/gm, "")}\n` : ""
+  }`;
 
 describe("project files", { tags: ["sanity"] }, () => {
-  test("every project is a Markdown file named after its slug, its body kept", () => {
+  test("every project is a folder named after its slug, its intro its body", () => {
     const projects = readProjects();
     expect(projects.length).toBeGreaterThan(0);
-    for (const p of projects) {
-      expect(p.data.slug).toBe(p.id);
-      expect(p.data.body).toBe(p.body);
-    }
+    for (const p of projects) expect(p.data.intro ?? "").toBe(p.body);
+    expect(readContent().projects.map((p) => p.slug)).toEqual(
+      expect.arrayContaining(projects.map((p) => p.id)),
+    );
     const couches = projects.find((p) => p.id === "couches");
     expect(couches?.body.trim()).toMatch(/^I started from IKEA couches/);
   });
@@ -75,25 +78,27 @@ describe("project files", { tags: ["sanity"] }, () => {
 
   test.each([
     ["a part's words as a field", "build:\n  text: Built.", /build: Unrecognized key: "text"/],
-    ["a slug in the front matter", "slug: stool\nbuild: {}", /the file: Unrecognized key: "slug"/],
+    ["a slug among its keys", "slug: stool\nbuild: {}", /the file: Unrecognized key: "slug"/],
     ["an unknown field", "build: {}\nlicense: MIT", /Unrecognized key: "license"/],
     ["a priority that isn't 1, 2 or 3", "priority: 4\nbuild: {}", /priority/],
     ["no part", "priority: 1", /needs a build, a design or code/],
   ])("%s fails the build, naming the file", (_what, facts, message) => {
     const root = withProject("stool", file(facts));
-    expect(() => readContent(root)).toThrow(/projects\/stool\.md is not valid/);
+    expect(() => readContent(root)).toThrow(/projects\/stool\/page\.yaml is not valid/);
     expect(() => readContent(root)).toThrow(message);
   });
 
-  test("a file with no front matter fails the build, naming it", () => {
+  test("a page document that isn't keys fails the build, naming it", () => {
     const root = withProject("stool", "Just words.\n");
-    expect(() => readContent(root)).toThrow(/stool\.md is not valid:\n {2}- the file: no front/);
+    expect(() => readContent(root)).toThrow(/stool\/page\.yaml is not valid/);
   });
 
   test("a heading that isn't a later part's fails the build, naming the file", () => {
     const root = withProject("stool", file("build: {}", "Built.\n\n## Extras\n\nMore.\n"));
-    expect(() => readContent(root)).toThrow(/src\/content\/projects\/ is not valid/);
-    expect(() => readContent(root)).toThrow(/stool\.md: "## Extras" isn't a heading/);
+    expect(() => readContent(root)).toThrow(/src\/content\/lab\/projects\/ is not valid/);
+    expect(() => readContent(root)).toThrow(
+      /stool\/page\.yaml: intro: "## Extras" isn't a heading/,
+    );
   });
 });
 
@@ -139,7 +144,7 @@ describe("projectProse", { tags: ["sanity"] }, () => {
   test("a heading in a project with one part asks for its words without one", () => {
     const { issues } = projectProse(record(`${plans}\n\nDrawn.`, { build: {} }));
     expect(issues).toEqual([
-      `s.md: "${plans}" isn't a heading for a later part of it, in order; with one part, write its words without a ## heading`,
+      `s/page.yaml: intro: "${plans}" isn't a heading for a later part of it, in order; with one part, write its words without a ## heading`,
     ]);
   });
 });

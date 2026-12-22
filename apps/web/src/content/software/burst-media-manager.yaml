@@ -1,0 +1,15 @@
+id: burst-media-manager
+owner: burst
+name: Burst media manager
+desc: Web app that surfaces uploaded media in real time for live news broadcasts and content curation.
+kind: app
+role: Lead
+lang: TypeScript
+year: 2017
+status: Retired
+tags: []
+org: burst
+size: s
+closed: true
+order: 14
+logo: none

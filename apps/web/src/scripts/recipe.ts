@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The cooking aids on a recipe page: scale, US or metric, swaps, crossing off, timers, Cook (the
- * dock), the shopping list and print. Every amount on the page is rewritten from its own
+ * The cooking aids on a recipe page, and on a project's Guide: scale, US or metric, swaps, crossing
+ * off, timers, Cook or Build (the dock), the shopping list and print. A guide has no servings, so
+ * its scale is said on its own. Every amount on the page is rewritten from its own
  * data, so the list, the steps and the shopping list always agree. The choices are remembered in
  * this browser, per recipe.
  *
@@ -11,17 +12,11 @@
  */
 
 import { $, $$ } from "./dom";
-import { initRecipeCook, store, storedText } from "./cook";
+import { amountFrom, choicesOf, initRecipeCook, store } from "./cook";
 import { uiText } from "./strings";
+import type { Swap } from "../lib/cook-data";
 import { amountText, celsius, convert, type Amount, type System } from "../lib/recipe-units";
 import { clampScale, parseScale, plain, scaleCount, scaleForServings } from "../lib/recipe-scale";
-
-interface Swap {
-  readonly use: string;
-  readonly ratio: number;
-  readonly unit?: string;
-  readonly note?: string;
-}
 
 interface State {
   scale: number;
@@ -30,20 +25,24 @@ interface State {
   swaps: Record<string, number>;
 }
 
-/** An amount from an element's data. */
-const amountOf = (el: HTMLElement): Amount => ({
-  from: Number(el.dataset["from"]),
-  to: el.dataset["to"] ? Number(el.dataset["to"]) : undefined,
-  unit: el.dataset["unit"] ?? "",
-  fixed: "fixed" in el.dataset,
-});
+/** The grams in a cup and the swaps from the page's Cook data, or none when it can't be read. */
+const cookData = (root: HTMLElement): { weights?: Record<string, number>; swaps?: Swap[][] } => {
+  try {
+    return JSON.parse($("[data-cook-recipe]", root)?.textContent ?? "{}") as {
+      weights?: Record<string, number>;
+      swaps?: Swap[][];
+    };
+  } catch {
+    return {};
+  }
+};
 
 /** Wires one recipe page. */
 const initOne = (root: HTMLElement): void => {
   const slug = root.dataset["recipe"] ?? "";
   const key = `recipe.${slug}`;
-  const weights = JSON.parse(root.dataset["weights"] ?? "{}") as Record<string, number>;
-  const swaps = JSON.parse(root.dataset["swaps"] ?? "[]") as Swap[][];
+  // Cook's copy of the recipe carries the grams in a cup and the swaps: the page holds them once.
+  const { weights = {}, swaps = [] } = cookData(root);
   const live = $<HTMLElement>("[data-rc-live]", root);
   const names = new Map(
     $$<HTMLElement>(".rc-list .ing-name", root).map((el) => [
@@ -63,13 +62,9 @@ const initOne = (root: HTMLElement): void => {
   // The servings fact in the header's line; it scales when it starts with a number.
   const servingsFact = $<HTMLElement>("[data-rc-serves]", root);
   const servingsText = servingsFact?.textContent?.trim() ?? "";
-  let state: State = { scale: 1, system: "us", swaps: {} };
-  try {
-    state = { ...state, ...(JSON.parse(storedText(key) ?? "{}") as Partial<State>) };
-  } catch {
-    // A bad saved value starts over.
-  }
-  state.scale = clampScale(Number(state.scale) || 1);
+  // What the page saved last time, with anything unreadable back at 1×, US units and no swaps.
+  const saved = choicesOf(slug);
+  const state: State = { ...saved, scale: clampScale(saved.scale), swaps: { ...saved.swaps } };
   // Where the browser won't store them (a private window), the choices stay for this visit, and
   // the dock still reads them.
   const save = (): void => store(key, state);
@@ -87,7 +82,7 @@ const initOne = (root: HTMLElement): void => {
   const shown = (el: HTMLElement): string => {
     const i = el.dataset["ing"] ?? "";
     const sw = swapOf(i);
-    const base = amountOf(el);
+    const base = amountFrom(el);
     const a: Amount = sw
       ? {
           ...base,
@@ -150,10 +145,9 @@ const initOne = (root: HTMLElement): void => {
   /** Says the scale and servings now, for a screen reader. */
   const announceScale = (): void =>
     say(
-      uiText("recipe.scaled", {
-        scale: plain(state.scale),
-        n: plain(servings * state.scale),
-      }),
+      servings
+        ? uiText("recipe.scaled", { scale: plain(state.scale), n: plain(servings * state.scale) })
+        : uiText("build.scaled", { scale: plain(state.scale) }),
     );
   for (const b of $$<HTMLButtonElement>("[data-rc-scale]", root))
     b.addEventListener("click", () => {
@@ -202,12 +196,16 @@ const initOne = (root: HTMLElement): void => {
     });
   }
 
-  // Crossing off a step: a tap on it.
-  for (const li of $$<HTMLElement>(".rc-step", root))
+  // Crossing off a step: a tap on it, or its number, which is the button a keyboard reaches.
+  for (const li of $$<HTMLElement>(".rc-step", root)) {
+    const n = $<HTMLButtonElement>(".rc-n", li);
     li.addEventListener("click", (e) => {
-      if ((e.target as HTMLElement).closest("button, a")) return;
-      li.classList.toggle("rc-done");
+      const hit = (e.target as HTMLElement).closest("button, a");
+      if (hit && hit !== n) return;
+      const done = li.classList.toggle("rc-done");
+      n?.setAttribute("aria-pressed", String(done));
     });
+  }
 
   // The shopping list: every ingredient as shown now, one a line.
   $<HTMLButtonElement>("[data-rc-copy]", root)?.addEventListener("click", () => {

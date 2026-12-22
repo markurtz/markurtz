@@ -10,6 +10,7 @@
 // filters live in the address. Without JavaScript every item shows in the opening sort, and Sort
 // and Filters stay out of sight. A list with nothing in it yet says so in one line, with no
 // toolbar; a list whose filters match nothing says so in the same way, with a way to clear them.
+import type { IconName } from "@markurtz/icons";
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import ItemCard from "./ItemCard.astro";
@@ -28,12 +29,12 @@ import {
   sortNames,
   timelineGroups,
   viewCls,
-  MIN_JUMPS,
   type Filter,
   type ListItem,
   type ListSort,
   type OwnSort,
 } from "../lib/list";
+import { MIN_JUMPS } from "../lib/timeline";
 
 interface Props {
   /** What the items are, in the plural: "repositories". */
@@ -51,7 +52,7 @@ interface Props {
   view?: string | undefined;
   noCount?: boolean | undefined;
   /** The icon an empty list shows. */
-  icon?: string | undefined;
+  icon?: IconName | undefined;
   /** Whether every item has its own page, which search finds instead of the list. */
   ownPages?: boolean | undefined;
   /** In a priority timeline, every item a third of a row (Recipes). */

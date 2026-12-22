@@ -99,6 +99,23 @@ export const gearIssues = (index: ReadonlyMap<string, Gear>, names: readonly str
     .filter((n) => !index.has(gearKey(n)))
     .map((n) => `gear: "${n}" isn't in Toolkit; use its name there (src/content/toolkit.yaml)`);
 
+/** Splits a list written as text ("a, b and c") into its entries, trimmed, with no empty ones. */
+export const splitList = (text: string): string[] =>
+  text
+    .split(/,\s*|\s+and\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/**
+ * The Toolkit link for a piece of gear a page used: Toolkit opens at it, with every piece that
+ * page used marked.
+ */
+export const toolkitHref = (
+  ctx: { href(path: string): string },
+  path: string,
+  id: string,
+): string => ctx.href(`toolkit/?for=${path.replace(/\/$/, "")}#${id}`);
+
 /**
  * An album's gear: the cameras and lenses its facts and its photos name. Facts such as "Canon EOS R8
  * and EOS 5D Mark II" are split at commas and "and"; anything Toolkit doesn't list, such as a
@@ -112,7 +129,8 @@ export const albumGearNames = (
   album: { readonly camera: string; readonly lenses?: string | undefined },
   photos: readonly { readonly camera?: string | undefined; readonly lens?: string | undefined }[],
 ): string[] =>
-  [album.camera, album.lenses ?? "", ...photos.flatMap((p) => [p.camera ?? "", p.lens ?? ""])]
-    .flatMap((s) => s.split(/,\s*|\s+and\s+/))
-    .map((s) => s.trim())
-    .filter(Boolean);
+  [
+    album.camera,
+    album.lenses ?? "",
+    ...photos.flatMap((p) => [p.camera ?? "", p.lens ?? ""]),
+  ].flatMap(splitList);

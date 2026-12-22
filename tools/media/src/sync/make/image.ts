@@ -3,12 +3,18 @@
 
 /**
  * A picture's web copies: WebP at the site's widths (never wider than the picture) and a blurred
- * preview. Every copy starts with no metadata at all; what the site shows is written back: the
+ * preview; and for a picture exported with HDR (a JPEG with a gain map), an HDR copy of each width
+ * too, a JPEG that keeps the gain map, which HDR screens get in the site's large views. Every copy starts with no metadata at all; what the site shows is written back: the
  * camera, lens and exposure, the time and its zone, the town, state and country, the words, the
  * tags, who made it and its rights, and the software it was edited in. So GPS, serial numbers,
  * the owner's name, the edit history, face regions and street lines never leave the Mac.
  *
- * HEIC is turned into a JPEG with macOS's `sips` first; sharp can't read it.
+ * Copies keep the picture's color profile when it is sRGB or Display P3 (none counts as sRGB);
+ * a wider or other one, such as Adobe RGB or ProPhoto, is turned into Display P3, under a way of
+ * making of its own so only those pictures take a new version.
+ *
+ * HEIC is turned into a JPEG with macOS's `sips` first; sharp can't read it. That JPEG has no gain
+ * map, so a HEIC's copies are SDR: only a JPEG keeps its HDR.
  *
  * @module
  */
@@ -22,6 +28,21 @@ import { isPet, tagLeaf, TAG_GROUPS, type Tags } from "@markurtz/media-contract/
 import type { Facts } from "../../meta/facts.ts";
 import { exifDate, hundredthsOf } from "../../meta/times.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
+import { siteColor, type Space } from "./color.ts";
+
+// sharp 0.35 has gain-map JPEG output, still marked experimental, but its types don't name it
+// yet: these are the two methods as its docs give them.
+declare module "sharp" {
+  interface Sharp {
+    /**
+     * Resizes the picture and its gain map apart and joins them again: JPEG in and out only, and
+     * of the JPEG options only `quality` counts.
+     */
+    keepGainMap(): Sharp;
+    /** Makes a new gain map from the picture as it is after the other steps: JPEG out only. */
+    withGainMap(): Sharp;
+  }
+}
 
 /** The widths the site asks for. */
 export const WIDTHS = [480, 960, 1600, 2400] as const;
@@ -35,12 +56,60 @@ export const QUALITY = 82;
  */
 export const MADE = `webp-q${QUALITY}-published-facts-only`;
 
+/** The JPEG quality of an HDR copy. */
+export const HDR_QUALITY = 85;
+
+/**
+ * How an HDR picture's copies are made: the WebP set and a gain-map JPEG of each width. Its own
+ * way, so only HDR pictures take a new version and SDR pictures keep theirs.
+ */
+export const MADE_HDR = `${MADE}+hdr-jpeg-q${HDR_QUALITY}-gain-map`;
+
+/**
+ * What a picture's way of making copies adds when its profile is wider than Display P3, or another
+ * one: its copies are turned into Display P3. Its own way, so only those pictures take a new
+ * version; sRGB and Display P3 pictures keep theirs, their copies being made as before.
+ */
+export const MADE_P3 = "+display-p3";
+
+/** How a picture's copies are made: as HDR, and turned into Display P3. */
+export interface How {
+  /** Make HDR copies too: the picture is a JPEG with a gain map. */
+  readonly hdr?: boolean | undefined;
+  /** Its profile is wider than Display P3, or another one: turn the copies into Display P3. */
+  readonly wide?: boolean | undefined;
+}
+
 /** How many hex characters a version takes. */
 const VERSION_LENGTH = 8;
 
 /** A picture's version: from its fingerprint and the way its copies are made. */
 export const versionFor = (fingerprint: string, made = MADE): string =>
   createHash("sha256").update(`${fingerprint}\n${made}`).digest("hex").slice(0, VERSION_LENGTH);
+
+/**
+ * The version a file's copies get when sent again by force over the version they have: another
+ * one, so browsers and the CDN, which keep each address for good, fetch the new copies. Each force
+ * goes one further along the chain from the made version, never back to an address used before.
+ */
+export const againOf = (version: string): string => versionFor(version, "sent again");
+
+/**
+ * How many forces over one file's copies are still known as its version. Past it the chain is
+ * forgotten: the file shows as changed and its next send starts again from the made version, an
+ * address used 257 forces before, which no cache keeps that long in practice.
+ */
+export const MOST_FORCES = 256;
+
+/** Whether a kept version is the made one, or that sent again by force up to {@link MOST_FORCES} times. */
+export const forcedFrom = (kept: string, made: string): boolean => {
+  let version = made;
+  for (let n = 0; n <= MOST_FORCES; n += 1) {
+    if (kept === version) return true;
+    version = againOf(version);
+  }
+  return false;
+};
 
 /** The widths a picture gets: the site's, never wider than the picture itself. */
 export const widthsFor = (width: number): number[] => {
@@ -81,6 +150,19 @@ export const makePreview = async (
 export const sizeOf = async (file: string): Promise<{ width: number; height: number }> => {
   const m = await sharp(file).metadata();
   return { width: m.autoOrient.width, height: m.autoOrient.height };
+};
+
+/**
+ * Whether a picture was exported with HDR: a JPEG with a gain map (ISO 21496-1, as Lightroom and
+ * Ultra HDR write it). Any other picture, an HDR HEIC or AVIF among them, is SDR here.
+ */
+export const hasGainMap = async (file: string): Promise<boolean> => {
+  if (!/^\.jpe?g$/i.test(extname(file))) return false;
+  try {
+    return (await sharp(file).metadata()).gainMap !== undefined;
+  } catch {
+    return false;
+  }
 };
 
 /** Whether a picture needs turning into a JPEG before sharp reads it. */
@@ -124,6 +206,8 @@ export interface Published {
   readonly tags?: Tags | undefined;
   /** The software it was edited in, as the site names it. */
   readonly software?: string | undefined;
+  /** Its license's short terms, in words; written with the file marked as copyrighted. */
+  readonly usage?: string | undefined;
 }
 
 /** Each tag group's top keyword, as Lightroom's tree has it. */
@@ -167,6 +251,8 @@ export const sharedArgs = (facts: Facts, more: Published = {}): string[] => {
   put("XMP-photoshop:Credit", facts.credit);
   put("XMP-dc:Rights", facts.copyright);
   put("XMP-xmpRights:WebStatement", more.license);
+  put("XMP-xmpRights:UsageTerms", more.usage);
+  if (more.usage !== undefined) put("XMP-xmpRights:Marked", "True");
   put("XMP-xmp:CreatorTool", more.software);
   return [...args, ...tagArgs(more.tags)];
 };
@@ -210,38 +296,74 @@ export const writeCopies = async (
     throw new Error(`exiftool could not write ${what}'s copies: ${err.trim()}`);
 };
 
+/** One width's copy, in the scratch folder. */
+export interface Copy {
+  readonly width: number;
+  readonly file: string;
+}
+
 /** A picture's web copies, made in a scratch folder. */
 export interface Copies {
   readonly width: number;
   readonly height: number;
-  /** Each width's file. */
-  readonly files: readonly { readonly width: number; readonly file: string }[];
+  /** Each width's WebP. */
+  readonly files: readonly Copy[];
+  /** Each width's HDR JPEG, for a picture exported with HDR. */
+  readonly hdr?: readonly Copy[] | undefined;
   readonly preview: string;
 }
 
 /**
- * Makes a picture's WebP copies at the site's widths and its preview, with no metadata in them.
+ * Makes a picture's WebP copies at the site's widths and its preview, with no metadata in them;
+ * and, when asked, an HDR JPEG of each width that keeps the picture's gain map.
  *
  * @param input A picture sharp can read.
  * @param dir The scratch folder the copies go in.
+ * @param how Make the HDR copies too, and turn the copies into Display P3.
  */
-export const webCopies = async (input: string, dir: string): Promise<Copies> => {
+export const webCopies = async (input: string, dir: string, how: How = {}): Promise<Copies> => {
   const { width, height } = await sizeOf(input);
+  const widths = widthsFor(width);
+  const space: Space = how.wide ? "wide" : "srgb";
   const files = await Promise.all(
-    widthsFor(width).map(async (w) => {
+    widths.map(async (w) => {
       const out = join(dir, `${w}.webp`);
-      // sharp writes no metadata unless asked; the color profile is kept so colors stay true.
-      await sharp(input)
-        .autoOrient()
-        .resize({ width: w })
-        .keepIccProfile()
+      // sharp writes no metadata unless asked; the color profile is kept so colors stay true, or
+      // turned into Display P3 when it is wider.
+      await siteColor(sharp(input).autoOrient().resize({ width: w }), space)
         .webp({ quality: QUALITY })
         .toFile(out);
       return { width: w, file: out };
     }),
   );
-  return { width, height, files, preview: await makePreview(input) };
+  const made: Copies = { width, height, files, preview: await makePreview(input) };
+  return how.hdr ? { ...made, hdr: await hdrCopies(input, dir, widths, space) } : made;
 };
+
+/**
+ * Makes an HDR picture's gain-map JPEGs at the given widths. Like the WebP, each starts with no
+ * metadata beyond the color profile and the gain map.
+ *
+ * @throws When the picture has no gain map to keep.
+ */
+export const hdrCopies = async (
+  input: string,
+  dir: string,
+  widths: readonly number[],
+  space: Space = "srgb",
+): Promise<Copy[]> =>
+  Promise.all(
+    widths.map(async (w) => {
+      const out = join(dir, `${w}-hdr.jpg`);
+      await siteColor(sharp(input).autoOrient().resize({ width: w }), space)
+        .keepGainMap()
+        .jpeg({ quality: HDR_QUALITY })
+        .toFile(out);
+      if ((await sharp(out).metadata()).gainMap === undefined)
+        throw new Error(`the HDR copy of ${input} at ${w} lost its gain map`);
+      return { width: w, file: out };
+    }),
+  );
 
 /**
  * Makes a picture's web copies and its preview, with only the published facts in them.
@@ -251,6 +373,7 @@ export const webCopies = async (input: string, dir: string): Promise<Copies> => 
  * @param facts Its facts, as the record will have them.
  * @param dir A scratch folder the copies go in, which the caller deletes once they are sent.
  * @param more What else the record says of it: its license, tags and software.
+ * @param how Make HDR copies too, and turn the copies into Display P3.
  */
 export const makeCopies = async (
   tool: ExifTool,
@@ -258,14 +381,19 @@ export const makeCopies = async (
   facts: Facts,
   dir: string,
   more: Published = {},
+  how: How = {},
 ): Promise<Copies> => {
   const input = readable(file, dir);
-  const copies = await webCopies(input, dir);
+  const copies = await webCopies(input, dir, how);
   await writeCopies(
     tool,
     file,
     publishedArgs(input, facts, more),
-    copies.files.map((f) => f.file),
+    [...copies.files, ...(copies.hdr ?? [])].map((f) => f.file),
   );
+  for (const c of copies.hdr ?? [])
+    // oxlint-disable-next-line no-await-in-loop -- a few small reads, in turn
+    if ((await sharp(c.file).metadata()).gainMap === undefined)
+      throw new Error(`exiftool dropped the gain map from ${file}'s HDR copy at ${c.width}`);
   return copies;
 };

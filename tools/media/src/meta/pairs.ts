@@ -18,7 +18,7 @@
 
 import { dirname } from "node:path";
 import type { Read } from "./facts.ts";
-import { stemOf } from "./files.ts";
+import { isTiff, stemOf } from "./files.ts";
 
 /** Files that are one picture, the leader first. */
 export interface Unit {
@@ -39,7 +39,10 @@ const RANK: Readonly<Record<string, number>> = { image: 0, pdf: 0, video: 1, raw
 const key = (r: Read): string =>
   `${dirname(r.info.file)}\u0000${stemOf(r.info.file).toLowerCase()}`;
 export const ordered = (rs: readonly Read[]): Read[] =>
-  rs.toSorted((a, b) => (RANK[a.info.kind] ?? 3) - (RANK[b.info.kind] ?? 3));
+  rs.toSorted((a, b) => rankOf(a) - rankOf(b));
+
+/** Where a file goes in its unit: a TIFF after the export it is the print file of. */
+const rankOf = (r: Read): number => (RANK[r.info.kind] ?? 3) + (isTiff(r.info.file) ? 0.5 : 0);
 
 /** A capture time to the second, for pairing renamed exports with their originals. */
 const timeKey = (r: Read): string | undefined => r.facts.taken?.slice(0, 19);
@@ -140,7 +143,9 @@ export const pairUp = (reads: readonly Read[]): { units: Unit[]; unsure: string[
         return g.how === "content"
           ? "Live Photo video of the same content id"
           : "Live Photo video of the same name";
-      return "another copy of the same name";
+      return isTiff(m.info.file) && !isTiff(members[0]?.info.file ?? "")
+        ? "print file of the same name"
+        : "another copy of the same name";
     });
     return { members, why };
   });

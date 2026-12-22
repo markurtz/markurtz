@@ -83,9 +83,12 @@ const segmentPoints = (segment: unknown): TrackPoint[] => {
       (start !== undefined && !Number.isNaN(offset) ? start + offset * 60_000 : undefined);
     return at(parseLatLng(field(p, "point")), time);
   });
+  // A visit's two ends span its whole time; nothing else does across a gap.
+  const stay = (points: TrackPoint[]): TrackPoint[] =>
+    start === undefined ? points : points.map((p) => ({ ...p, stay: start }));
   return [
-    ...at(visited, start),
-    ...at(visited, end),
+    ...stay(at(visited, start)),
+    ...stay(at(visited, end)),
     ...at(ends("start"), start),
     ...at(ends("end"), end),
     ...path,

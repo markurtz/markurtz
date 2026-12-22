@@ -8,7 +8,17 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CACHE_DIR, CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import { pruneThumbs, SIZES, thumbOf } from "../../../src/app/thumbs.ts";
-import { exif, fakePdftoppm, pdf, photo, raw, scratch, video } from "../../helpers/media.ts";
+import { hasGainMap } from "../../../src/sync/make/image.ts";
+import {
+  exif,
+  fakePdftoppm,
+  hdrPhoto,
+  pdf,
+  photo,
+  raw,
+  scratch,
+  video,
+} from "../../helpers/media.ts";
 
 const caches = new Caches();
 const tool = new CachedExifTool(caches);
@@ -32,6 +42,19 @@ const size = async (file: string): Promise<[number, number]> => {
 };
 
 describe("thumbnails", { tags: ["smoke"], timeout: 30_000 }, () => {
+  test("of an HDR photo: an HDR preview, a JPEG that keeps the gain map, beside the SDR one", async () => {
+    const d = scratch();
+    const h = await hdrPhoto(d, "h.jpg", {}, 2600);
+    const hdr = await thumbOf(tool, h, "hdr");
+    expect(hdr.endsWith("-hdr.jpg")).toBe(true);
+    expect((await sharp(hdr).metadata()).format).toBe("jpeg");
+    expect((await size(hdr))[0]).toBe(SIZES.hdr);
+    expect(await hasGainMap(hdr)).toBe(true);
+    expect((await thumbOf(tool, h, "preview")).endsWith("-preview.webp")).toBe(true);
+    const s = await photo(d, "s.jpg");
+    await expect(thumbOf(tool, s, "hdr")).rejects.toThrow("s.jpg has no HDR to show");
+  });
+
   test("of a picture: made once, by its own pixels", async () => {
     const d = scratch();
     const a = await photo(d, "a.jpg", {}, { width: 960, height: 640 });

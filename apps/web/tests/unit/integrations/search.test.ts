@@ -16,7 +16,7 @@ const pf = vi.hoisted(() => ({
 }));
 vi.mock("pagefind", () => pf);
 
-const { searchIndex } = await import("../../../src/integrations/search");
+const { searchIndex, unescapeAttr } = await import("../../../src/integrations/search");
 
 /** What the stand-in index was asked to do. */
 const fakeIndex = (errors: string[] = []) => {
@@ -79,6 +79,30 @@ describe("searchIndex", { tags: ["sanity"] }, () => {
     expect(pf.close).toHaveBeenCalledOnce();
     expect(await readdir(join(out, "pagefind"))).toEqual(["pagefind.js"]);
     expect(logger.info).toHaveBeenCalledWith("search index: 42 pages");
+  });
+
+  test("a tag's name reads as written, not as Studio's escaped HTML", async () => {
+    const index = fakeIndex();
+    // As Studio's page writes them: a section per tag, its attributes escaped.
+    await studio(
+      `<div data-tag-heading="Photos tagged {tag}"><section class="tag-set" id="tag-alexs-parents" data-tag="alexs-parents" data-name="Alex&#39;s parents &amp; Rock &quot;n&quot; R&#x6f;ll"></section>`,
+    );
+    await build();
+    expect(index.addCustomRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "/studio/?tag=alexs-parents",
+        meta: { title: `Photos tagged Alex's parents & Rock "n" Roll`, section: "studio" },
+      }),
+    );
+  });
+
+  test.each([
+    ["&lt;b&gt; &apos;", "<b> '"],
+    ["&#65;&#x42;", "AB"],
+    ["&nbsp; &#0; &#x110000;", "&nbsp; &#0; &#x110000;"],
+    ["plain", "plain"],
+  ])("unescapeAttr(%j) is %j", (text, want) => {
+    expect(unescapeAttr(text)).toBe(want);
   });
 
   test("with no tags on Studio, it adds no tag results", async () => {

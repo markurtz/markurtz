@@ -27,6 +27,11 @@ export interface Job {
    * when what it would do now differs, so it does only what was previewed.
    */
   readonly confirm?: readonly string[];
+  /**
+   * Told as the job starts to change things, once its own checks pass: a refusal after this
+   * can't be met by running its preview again, which would do part of it twice.
+   */
+  readonly begin?: () => void;
 }
 
 /** What a job is recorded as when it doesn't say. */
@@ -70,4 +75,28 @@ export const stepper = (job: Job, total: number): ((label: string) => void) => {
     job.progress?.(done, total, label);
     checkStop(job);
   };
+};
+
+/**
+ * A part of a job, filling `size` of the job's `total` units from `from`: the part reports its own
+ * done and total, and the job hears where the whole stands. A part that reports no total is done.
+ */
+export const partOf = (job: Job, from: number, size: number, total: number): Job => ({
+  ...job,
+  progress: (done, of, label) =>
+    job.progress?.(Math.round(from + (of ? (size * Math.min(done, of)) / of : size)), total, label),
+});
+
+/**
+ * Refuses a job on public pictures, their host or the site's records while Dev is on: they have
+ * one host, so nothing there would go to dev as the Dev switch says.
+ *
+ * @param what What would be done, such as `syncing ant`.
+ * @throws InputError with Dev on.
+ */
+export const noDevHost = (job: Job, what: string): void => {
+  if (job.dev === true)
+    throw new InputError(
+      `Dev is on, and ${what} has no dev host: public pictures and the site's records have one. Switch Dev off to do it.`,
+    );
 };

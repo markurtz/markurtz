@@ -11,6 +11,7 @@
  * @module
  */
 
+import type { IconName } from "@markurtz/icons";
 import type { UiKey } from "./i18n/ui.ts";
 
 /** A menu entry: its label's key and the site path it links to. */
@@ -28,7 +29,7 @@ export interface Profile {
   readonly name: string;
   readonly handle: string;
   readonly url: string;
-  readonly icon: string;
+  readonly icon: IconName;
 }
 
 /** The last fetched numbers, used when a build doesn't fetch them (src/lib/metrics.ts). */

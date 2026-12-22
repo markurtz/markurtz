@@ -6,7 +6,7 @@
       "security": ["api", "infra", "media", "packages", "repo", "tests", "web"],
       "test": ["api", "infra", "media", "packages", "repo", "tests", "web"],
       "build": ["api", "web"],
-      "e2e": ["tests", "web"]
+      "e2e": ["media", "tests", "web"]
     }
   },
   "action": "synchronize",

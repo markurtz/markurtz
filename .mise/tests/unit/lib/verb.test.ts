@@ -4,9 +4,11 @@
 // @vitest-environment node
 // The root verb runner under macOS's Bash 3.2: with no block to run it does nothing and passes,
 // and it runs each project's task, or the named ones', with the verb's flags.
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { readIn } from "@markurtz/testing/fs";
+import { REPO, readIn, tempDir } from "@markurtz/testing/fs";
 import { runTask } from "@markurtz/testing/shell";
 
 const TASK = ".mise/lib/verb.sh";
@@ -82,6 +84,43 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
     expect(readIn(run.dir, "mise.log")).toBe("tasks ls --all --no-header\n");
   });
 
+  test("a project named twice, or with its group, runs once", () => {
+    const run = runTask(
+      TASK,
+      { mise: { out: LISTING } },
+      { env: { usage_block: "icons packages icons" }, args: ["task"], shell: BASH },
+    );
+    expect(run.code).toBe(0);
+    expect(readIn(run.dir, "mise.log").split("\n").slice(1)).toEqual([
+      "run --quiet //packages/icons:task",
+      "run --quiet //packages/tokens:task",
+      "",
+    ]);
+  });
+
+  test("a --block with no task for the verb fails, rather than running nothing", () => {
+    const run = runTask(
+      TASK,
+      { mise: { out: LISTING } },
+      { env: { usage_block: "web icons" }, args: ["other"], shell: BASH },
+    );
+    expect(run.code).toBe(2);
+    expect(run.stderr).toBe("error: --block icons has no other task\n");
+    expect(readIn(run.dir, "mise.log")).toBe("tasks ls --all --no-header\n");
+  });
+
+  test("serve --block media says how the media app starts", () => {
+    const run = runTask(
+      TASK,
+      { mise: { out: "//apps/web:serve  The site\n//tools/media:test  Its tests" } },
+      { env: { usage_block: "media" }, args: ["serve"], shell: BASH },
+    );
+    expect(run.code).toBe(2);
+    expect(run.stderr).toBe(
+      "error: --block media has no serve task: the media app starts with `media`\n",
+    );
+  });
+
   test("a SARIF folder is passed on in full, since each project runs in its own folder", () => {
     const run = runTask(
       TASK,
@@ -116,6 +155,56 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
       "run --quiet //apps/api:serve",
       "run --quiet //apps/web:serve",
     ]);
+  });
+
+  test("a server that sets the terminal up is not stopped, and stopping serve stops it", () => {
+    // Under a terminal, as `mise run serve` is: the fake server ignores hangups and sets the
+    // terminal up (as wrangler dev does), then runs until stopped. It must get to run, and must
+    // be gone (or only waiting to be reaped) once serve is stopped.
+    const server = [
+      "#!/bin/bash",
+      'if [ "$1" = tasks ]; then echo "//apps/web:serve  The site"; exit 0; fi',
+      "trap '' HUP",
+      'echo $$ > "$PWD/server.pid"',
+      "stty -echo </dev/tty 2>/dev/null",
+      'echo set > "$PWD/server.tty"',
+      "while :; do sleep 0.1; done",
+    ].join("\n");
+    const drive = [
+      `${BASH} ${TASK} serve & v=$!`,
+      "for i in $(seq 50); do [ -s server.tty ] && break; sleep 0.1; done",
+      'echo "tty: $(cat server.tty 2>/dev/null || echo never)"',
+      "kill -TERM $v 2>/dev/null; wait $v",
+      "sleep 0.3",
+      'pid=$(cat server.pid 2>/dev/null); state=$(ps -o stat= -p "${pid:-0}" | tr -d " ")',
+      'echo "server: ${state:-gone}"',
+      'kill -KILL "${pid:-0}" 2>/dev/null; true',
+    ].join("\n");
+    const dir = tempDir({ "bin/mise": server, "drive.sh": drive });
+    chmodSync(join(dir, "bin/mise"), 0o755);
+    mkdirSync(join(dir, ".mise/lib"), { recursive: true });
+    for (const file of [TASK, ".mise/lib/task.sh"]) copyFileSync(join(REPO, file), join(dir, file));
+    // A pseudo-terminal: util-linux's script and the BSD one (macOS) take their command apart.
+    const args =
+      process.platform === "linux"
+        ? ["-qec", `${BASH} drive.sh`, "/dev/null"]
+        : ["-q", "/dev/null", BASH, "drive.sh"];
+    // Stdin is /dev/null, not Node's pipe: that pipe is a socket, and the BSD script stops at
+    // once when asked for a socket's terminal settings ("Operation not supported on socket").
+    const run = spawnSync("script", args, {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 20_000,
+      env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, TERM: "dumb" },
+    });
+    // Both streams go in, so a failure shows what script said on stderr.
+    expect({ stdout: run.stdout, stderr: run.stderr }).toMatchObject({
+      stdout: expect.stringContaining("tty: set"),
+    });
+    expect({ stdout: run.stdout, stderr: run.stderr }).toMatchObject({
+      stdout: expect.stringMatching(/server: (?:gone|Z)/u),
+    });
   });
 
   test("fails when a project's task fails, after running the rest", () => {

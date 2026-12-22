@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 # Security: CodeQL (pull requests, main and Mondays), and the daily full-history
 # scans (`mise run scan`: gitleaks, mise audit, osv-scanner, zizmor), which run
-# even when main has not changed, since new advisories arrive every day. A daily
+# even when main has not changed, since new advisories arrive every day; a merge
+# to main scans every block in its own CI run, so it doesn't run them here too. A daily
 # finding fails the run and opens an issue; the code scanning alerts come from
 # ci.yml's scan jobs, which also run on pull requests, so a pull request's check
 # compares with main's the same configuration.
@@ -53,12 +54,14 @@ jobs:
         continue-on-error: true
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: audit
       - name: Start the egress firewall (second try)
         if: ${{ !env.ACT && (runner.os == 'Linux') && steps.firewall.outcome == 'failure' }}
         timeout-minutes: 2
         uses: bullfrogsec/bullfrog@7dee337d4575320b6d8cbe9a56d48d2fb765963a # v0.11.1
         with:
+          enable-sudo: false
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,7 +80,8 @@ jobs:
 
   scans:
     name: Scans (full history)
-    if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.event.schedule == '41 5 * * *')
+    # Daily and by hand only: each merge to main already scans every block (main.yml, ci.yml).
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '41 5 * * *')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -134,16 +138,6 @@ jobs:
             github.com
             api.github.com
             codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
       - name: Start the egress firewall (second try)
         if: ${{ !env.ACT && (runner.os == 'Linux') && steps.firewall.outcome == 'failure' }}
         timeout-minutes: 2
@@ -156,16 +150,6 @@ jobs:
             github.com
             api.github.com
             codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -178,7 +162,7 @@ jobs:
 
   ci-failure-scans:
     name: CI failure (scans)
-    if: always() && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.event.schedule == '41 5 * * *')
+    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '41 5 * * *'))
     needs: ["scans"]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -206,16 +190,6 @@ jobs:
             github.com
             api.github.com
             codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
       - name: Start the egress firewall (second try)
         if: ${{ !env.ACT && (runner.os == 'Linux') && steps.firewall.outcome == 'failure' }}
         timeout-minutes: 2
@@ -228,16 +202,6 @@ jobs:
             github.com
             api.github.com
             codeload.github.com
-            uploads.github.com
-            objects.githubusercontent.com
-            release-assets.githubusercontent.com
-            raw.githubusercontent.com
-            *.actions.githubusercontent.com
-            *.blob.core.windows.net
-            ghcr.io
-            pkg-containers.githubusercontent.com
-            mise.jdx.dev
-            mise-versions.jdx.dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

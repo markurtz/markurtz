@@ -7,9 +7,11 @@
  * - `next [--version X.Y.Z] [--patch-only]`: prints the next version. A forced version wins;
  *   otherwise the Conventional Commits since the last v* tag decide: a breaking change bumps
  *   major (minor before 1.0), feat bumps minor, anything else patch. `--patch-only` (release/*
- *   branches) never goes past a patch. Prints nothing when there is nothing to release.
+ *   branches) never goes past a patch. Prints nothing when there is nothing to release. A
+ *   `content:` commit never counts: content goes live without a release (deploy.mjs).
  * - `prepare <version>`: moves CHANGELOG.md's [Unreleased] section to `## [<version>] - <date>`
- *   (written from the commits when [Unreleased] is empty) and sets package.json's version.
+ *   (written from the commits when [Unreleased] is empty), adds a `### Content` list of the
+ *   `content:` commits since the last release, and sets package.json's version.
  * - `notes <version>`: prints that version's CHANGELOG section, for the GitHub release.
  * - `backport <version> <ref>`: copies that version's section from `<ref>`'s CHANGELOG.md (a
  *   release/* branch) into this one, below [Unreleased], with its link.
@@ -20,9 +22,11 @@
  * - `sync-back <version> <ref>`: opens (or updates) the pull request that carries a release
  *   branch's CHANGELOG section back to main, and starts its required checks.
  * - `may-release <actor>`: fails unless the actor owns CHANGELOG.md in CODEOWNERS.
- * - `held`: lists every held fact still in apps/web/src/, each with its file and
- *   line, and fails when there is one. `prepare` runs it first, so a release never tags while a
- *   guess (`⟦…⟧`) or a missing fact (`[confirm …]`) remains. PR and dev builds still show them.
+ * - `held [--content]`: lists every held fact still in apps/web/src/'s code, each with its file
+ *   and line, and fails when there is one. `prepare` runs it first, so a release never tags while
+ *   a guess (`⟦…⟧`) or a missing fact (`[confirm …]`) remains in code. With `--content` it lists
+ *   the content's instead, which the production deploy refuses (deploy.mjs). PR and dev builds
+ *   still show them.
  *
  * With DRY_RUN=true, every step that would push, tag, release, open or edit a pull request or
  * start a workflow prints what it would do instead, along with the notes and tag.
@@ -37,12 +41,19 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CONTENT_TYPE, isContent } from "./content.mjs";
 
 const CHANGELOG = "CHANGELOG.md";
 const PACKAGE = "package.json";
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 /** Commit types that make a release on their own, and the CHANGELOG heading for each. */
-const SECTIONS = { feat: "Added", fix: "Fixed", perf: "Changed", refactor: "Changed", revert: "Changed" };
+const SECTIONS = {
+  feat: "Added",
+  fix: "Fixed",
+  perf: "Changed",
+  refactor: "Changed",
+  revert: "Changed",
+};
 
 /** Where held facts can be: the words and the code that writes words. */
 const HELD_ROOTS = ["apps/web/src"];
@@ -61,9 +72,15 @@ const BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com";
  * Git's identity for every command, not just commits: with none set, git guesses one from the
  * host name for each ref it moves, and that lookup stalls behind the runner's firewall.
  */
-const IDENT = { GIT_AUTHOR_NAME: BOT_NAME, GIT_AUTHOR_EMAIL: BOT_EMAIL, GIT_COMMITTER_NAME: BOT_NAME, GIT_COMMITTER_EMAIL: BOT_EMAIL };
+const IDENT = {
+  GIT_AUTHOR_NAME: BOT_NAME,
+  GIT_AUTHOR_EMAIL: BOT_EMAIL,
+  GIT_COMMITTER_NAME: BOT_NAME,
+  GIT_COMMITTER_EMAIL: BOT_EMAIL,
+};
 
-const git = (...args) => execFileSync("git", args, { encoding: "utf8", env: { ...process.env, ...IDENT } }).trim();
+const git = (...args) =>
+  execFileSync("git", args, { encoding: "utf8", env: { ...process.env, ...IDENT } }).trim();
 const repoUrl = () => `https://github.com/${process.env.GITHUB_REPOSITORY || "markurtz/markurtz"}`;
 
 /** The newest v* tag reachable from HEAD, or "" before the first release. */
@@ -95,6 +112,9 @@ export const commits = (tag) =>
     })
     .filter((c) => c.type !== "release");
 
+/** The commits that count toward a version: every one but content's. */
+const releasable = (found) => found.filter((c) => c.type !== CONTENT_TYPE);
+
 export const next = (args) => {
   const forced = args[args.indexOf("--version") + 1];
   if (args.includes("--version") && forced) {
@@ -102,12 +122,12 @@ export const next = (args) => {
     return forced;
   }
   const tag = lastTag();
-  const found = commits(tag);
+  const found = releasable(commits(tag));
   const [major, minor, patch] = (tag ? tag.slice(1) : "0.0.0").split(/[.-]/).map(Number);
   let bump = "";
   if (found.some((c) => c.breaking)) bump = major === 0 ? "minor" : "major";
   else if (found.some((c) => c.type === "feat")) bump = "minor";
-  else if (found.some((c) => c.type in SECTIONS)) bump = "patch";
+  else if (found.some((c) => Object.hasOwn(SECTIONS, c.type))) bump = "patch";
   if (bump && args.includes("--patch-only")) bump = "patch";
   if (!bump) return "";
   // After a pre-release, the next release is the version it previewed.
@@ -124,39 +144,82 @@ export const splitChangelog = (text) => {
   const bodyStart = text.indexOf("\n", start) + 1;
   const rest = text.slice(bodyStart);
   const end = rest.search(/^(## \[|\[[^\]]+\]: )/m);
-  return { head: text.slice(0, start), body: rest.slice(0, end < 0 ? rest.length : end), tail: end < 0 ? "" : rest.slice(end) };
+  return {
+    head: text.slice(0, start),
+    body: rest.slice(0, end < 0 ? rest.length : end),
+    tail: end < 0 ? "" : rest.slice(end),
+  };
 };
 
 /**
- * Every held fact in the tracked files under src/, skipping templates (a path part
- * starting with `_`), the READMEs that explain the marks, and code marked `held-guard: ignore`.
+ * Every held fact in the tracked files under src/: its code, or with `content` its content (the
+ * folders content.mjs names), as {@link heldIn} finds them.
+ *
+ * @param {{ content?: boolean, root?: string }} [options] Content rather than code, and the
+ *   repository's root.
  */
-export const heldFacts = () =>
-  git("ls-files", "-z", "--", ...HELD_ROOTS)
-    .split("\0")
-    .filter((file) => file && !file.split("/").some((part) => part.startsWith("_") || part === "README.md"))
+export const heldFacts = ({ content = false, root = "." } = {}) =>
+  heldIn(
+    git("-C", root, "ls-files", "-z", "--", ...HELD_ROOTS)
+      .split("\0")
+      .filter((file) => file && isContent(file) === content),
+    root,
+  );
+
+/**
+ * The held facts in these files, from the repository's root at `root`: one `<file>:<line>: <mark>`
+ * each. Skips templates (a path part starting with `_`), READMEs, files it can't read or that
+ * aren't text, and code marked `held-guard: ignore`.
+ *
+ * @param {readonly string[]} files The files, from the repository's root.
+ * @param {string} [root] Where the repository's root is.
+ * @returns {string[]}
+ */
+export const heldIn = (files, root = ".") =>
+  files
+    .filter((file) => !file.split("/").some((part) => part.startsWith("_") || part === "README.md"))
     .flatMap((file) => {
       let text;
       try {
-        text = readFileSync(file, "utf8");
+        text = readFileSync(join(root, file), "utf8");
       } catch {
         return [];
       }
       if (text.includes("\0") || text.includes(`${HELD_IGNORE}-file`)) return [];
-      return text.split("\n").flatMap((line, i) =>
-        line.includes(HELD_IGNORE)
-          ? []
-          : [...line.matchAll(HELD)].map((m) => `${file}:${i + 1}: ${m[0].trim()}`),
-      );
+      return text
+        .split("\n")
+        .flatMap((line, i) =>
+          line.includes(HELD_IGNORE)
+            ? []
+            : [...line.matchAll(HELD)].map((m) => `${file}:${i + 1}: ${m[0].trim()}`),
+        );
     });
 
-/** Fails with every held fact's file and line while any remains. */
-export const held = () => {
-  const found = heldFacts();
+/**
+ * Fails with every held fact's file and line while any remains in code, or with `content` in
+ * content.
+ */
+export const held = ({ content = false } = {}) => {
+  const found = heldFacts({ content });
   if (found.length === 0) return;
+  const before = content ? "content goes live" : "a release";
   throw new Error(
-    `${found.length} held facts remain; fill or remove each before a release:\n${found.join("\n")}`,
+    `${found.length} held facts remain; fill or remove each before ${before}:\n${found.join("\n")}`,
   );
+};
+
+/**
+ * The `### Content` list: the subject of each `content:` commit, oldest first, or "" with none.
+ *
+ * @param {{ type: string, subject: string }[]} found The commits since the last release, newest
+ *   first, as `commits` gives them.
+ */
+export const contentNotes = (found) => {
+  const lines = found
+    .filter((c) => c.type === CONTENT_TYPE)
+    .toReversed()
+    .map((c) => `- ${c.subject}`);
+  return lines.length ? `### Content\n\n${lines.join("\n")}` : "";
 };
 
 export const prepare = (version) => {
@@ -164,16 +227,23 @@ export const prepare = (version) => {
   held();
   const tag = lastTag();
   const { head, body, tail } = splitChangelog(readFileSync(CHANGELOG, "utf8"));
+  const found = commits(tag);
   let notes = body.trim();
   if (!notes) {
     const groups = {};
-    for (const c of commits(tag).filter((x) => x.type in SECTIONS || x.breaking))
-      (groups[SECTIONS[c.type] ?? "Changed"] ??= []).push(`- ${c.breaking ? "**Breaking:** " : ""}${c.subject}`);
+    for (const c of releasable(found).filter((x) => Object.hasOwn(SECTIONS, x.type) || x.breaking))
+      (groups[SECTIONS[c.type] ?? "Changed"] ??= []).push(
+        `- ${c.breaking ? "**Breaking:** " : ""}${c.subject}`,
+      );
     notes = ["Added", "Changed", "Fixed"]
       .filter((h) => groups[h])
       .map((h) => `### ${h}\n\n${groups[h].join("\n")}`)
       .join("\n\n");
   }
+  // The content that went live since the last release, below the release's own notes; a
+  // hand-written [Unreleased] that already has the section keeps its own.
+  const content = /^### Content$/m.test(notes) ? "" : contentNotes(found);
+  if (content) notes = notes ? `${notes}\n\n${content}` : content;
   const date = new Date().toISOString().slice(0, 10);
   const links = tail
     .replace(/^\[Unreleased\]: .*$/m, `[Unreleased]: ${repoUrl()}/compare/v${version}...HEAD`)
@@ -181,7 +251,10 @@ export const prepare = (version) => {
       /^(\[Unreleased\]: .*)$/m,
       `$1\n[${version}]: ${tag ? `${repoUrl()}/compare/${tag}...v${version}` : `${repoUrl()}/releases/tag/v${version}`}`,
     );
-  writeFileSync(CHANGELOG, `${head}## [Unreleased]\n\n## [${version}] - ${date}\n\n${notes}\n\n${links}`);
+  writeFileSync(
+    CHANGELOG,
+    `${head}## [Unreleased]\n\n## [${version}] - ${date}\n\n${notes}\n\n${links}`,
+  );
   const pkg = JSON.parse(readFileSync(PACKAGE, "utf8"));
   pkg.version = version;
   writeFileSync(PACKAGE, `${JSON.stringify(pkg, null, 2)}\n`);
@@ -192,7 +265,10 @@ export const section = (text, version) => {
   if (start < 0) throw new Error(`${CHANGELOG} has no ## [${version}] section`);
   const rest = text.slice(text.indexOf("\n", start) + 1);
   const end = rest.search(/^(## \[|\[[^\]]+\]: )/m);
-  return { header: text.slice(start, text.indexOf("\n", start)), body: rest.slice(0, end < 0 ? rest.length : end).trim() };
+  return {
+    header: text.slice(start, text.indexOf("\n", start)),
+    body: rest.slice(0, end < 0 ? rest.length : end).trim(),
+  };
 };
 
 export const notes = (version) => section(readFileSync(CHANGELOG, "utf8"), version).body;
@@ -251,7 +327,10 @@ const auth = () => ({
 
 /** Force-pushes HEAD to a branch on origin. */
 const pushBranch = (branch) =>
-  shell("git", ["push", "--force", "origin", `HEAD:refs/heads/${branch}`], { writes: true, env: auth() });
+  shell("git", ["push", "--force", "origin", `HEAD:refs/heads/${branch}`], {
+    writes: true,
+    env: auth(),
+  });
 
 /** Adds a line to the job's summary, when there is one. */
 const summary = (line) => {
@@ -261,8 +340,20 @@ const summary = (line) => {
 /** The open pull request from `head` into `base`: { number, body }, or {} when there is none. */
 const openPull = (head, base) =>
   JSON.parse(
-    shell("gh", ["pr", "list", "--head", head, "--base", base, "--state", "open", "--json", "number,body", "--jq", "first // {}"]) ||
-      "{}",
+    shell("gh", [
+      "pr",
+      "list",
+      "--head",
+      head,
+      "--base",
+      base,
+      "--state",
+      "open",
+      "--json",
+      "number,body",
+      "--jq",
+      "first // {}",
+    ]) || "{}",
   );
 
 /**
@@ -274,16 +365,31 @@ const upsertPull = ({ number, head, base, title, body }) => {
     shell("gh", ["pr", "edit", String(number), "--title", title, "--body", body], { writes: true });
     return String(number);
   }
-  shell("gh", ["pr", "create", "--head", head, "--base", base, "--title", title, "--body", body], { writes: true });
-  return dryRun() ? "new" : shell("gh", ["pr", "view", head, "--json", "number", "--jq", ".number"]);
+  shell("gh", ["pr", "create", "--head", head, "--base", base, "--title", title, "--body", body], {
+    writes: true,
+  });
+  return dryRun()
+    ? "new"
+    : shell("gh", ["pr", "view", head, "--json", "number", "--jq", ".number"]);
 };
 
 /** Starts every required check on a branch, for the pull request given. */
 const startChecks = (branch, number) => {
   for (const workflow of REQUIRED)
-    shell("gh", ["workflow", "run", workflow, "--ref", branch, ...(workflow === "pr-hygiene.yml" ? ["-f", `pr=${number}`] : [])], {
-      writes: true,
-    });
+    shell(
+      "gh",
+      [
+        "workflow",
+        "run",
+        workflow,
+        "--ref",
+        branch,
+        ...(workflow === "pr-hygiene.yml" ? ["-f", `pr=${number}`] : []),
+      ],
+      {
+        writes: true,
+      },
+    );
 };
 
 /**
@@ -297,7 +403,9 @@ export const mayRelease = (actor, codeowners = readFileSync(".github/CODEOWNERS"
       .map((line) => line.replace(/#.*/, "").trim().split(/\s+/))
       .findLast(([path]) => path === "/CHANGELOG.md" || path === "CHANGELOG.md")
       ?.slice(1) ?? [];
-  return Boolean(actor) && owners.some((owner) => owner.toLowerCase() === `@${actor}`.toLowerCase());
+  return (
+    Boolean(actor) && owners.some((owner) => owner.toLowerCase() === `@${actor}`.toLowerCase())
+  );
 };
 
 /** The forced version kept in a release PR's body, or "". */
@@ -314,10 +422,18 @@ export const openRelease = (base, forced = "") => {
   const head = `release-pr/${base}`;
   const open = openPull(head, base);
   const keep = forced || forcedVersion(open.body);
-  const version = next([...(keep ? ["--version", keep] : []), ...(base.startsWith("release/") ? ["--patch-only"] : [])]);
+  const version = next([
+    ...(keep ? ["--version", keep] : []),
+    ...(base.startsWith("release/") ? ["--patch-only"] : []),
+  ]);
   if (!version) {
     console.log("Nothing to release since the last tag.");
-    if (open.number) shell("gh", ["pr", "close", String(open.number), "--delete-branch", "--comment", "Nothing to release."], { writes: true });
+    if (open.number)
+      shell(
+        "gh",
+        ["pr", "close", String(open.number), "--delete-branch", "--comment", "Nothing to release."],
+        { writes: true },
+      );
     return "";
   }
   git("switch", "-qC", head);
@@ -346,7 +462,9 @@ export const openRelease = (base, forced = "") => {
 export const publish = (version, sha) => {
   if (!SEMVER.test(version ?? "") || !sha) throw new Error("publish needs a version and a commit");
   const tag = `v${version}`;
-  const at = shell("git", ["ls-remote", "origin", `refs/tags/${tag}`], { env: auth() }).split(/\s/)[0];
+  const at = shell("git", ["ls-remote", "origin", `refs/tags/${tag}`], { env: auth() }).split(
+    /\s/,
+  )[0];
   if (at && at !== sha) throw new Error(`${tag} already tags ${at}, not ${sha}`);
   if (at) console.log(`${tag} already tags ${sha}.`);
   else shell("git", ["push", "origin", `${sha}:refs/tags/${tag}`], { writes: true, env: auth() });
@@ -363,9 +481,23 @@ export const publish = (version, sha) => {
   else {
     const file = join(process.env.RUNNER_TEMP || tmpdir(), `notes-${tag}.md`);
     writeFileSync(file, `${text}\n`);
-    shell("gh", ["release", "create", tag, "--verify-tag", "--title", tag, "--notes-file", file, ...(version.includes("-") ? ["--prerelease"] : [])], {
-      writes: true,
-    });
+    shell(
+      "gh",
+      [
+        "release",
+        "create",
+        tag,
+        "--verify-tag",
+        "--title",
+        tag,
+        "--notes-file",
+        file,
+        ...(version.includes("-") ? ["--prerelease"] : []),
+      ],
+      {
+        writes: true,
+      },
+    );
   }
   summary(`- released ${tag}`);
 };
@@ -407,20 +539,23 @@ export const main = ([command, ...args]) => {
   else if (command === "sync-back") syncBack(args[0], args[1]);
   else if (command === "may-release") {
     if (!mayRelease(args[0])) {
-      console.error(`${args[0]} does not own CHANGELOG.md in .github/CODEOWNERS, so may not cut or force a release`);
+      console.error(
+        `${args[0]} does not own CHANGELOG.md in .github/CODEOWNERS, so may not cut or force a release`,
+      );
       process.exitCode = 1;
     }
-  }
-  else if (command === "held") {
+  } else if (command === "held") {
     try {
-      held();
+      held({ content: args.includes("--content") });
       console.log("No held facts remain.");
     } catch (error) {
       console.error(error.message);
       process.exitCode = 1;
     }
   } else {
-    console.error("usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held | open-release <base> [version] | publish <version> <sha> | sync-back <version> <ref> | may-release <actor>");
+    console.error(
+      "usage: node .github/scripts/release.mjs next [--version X.Y.Z] [--patch-only] | prepare <version> | notes <version> | backport <version> <ref> | held [--content] | open-release <base> [version] | publish <version> <sha> | sync-back <version> <ref> | may-release <actor>",
+    );
     process.exitCode = 2;
   }
 };

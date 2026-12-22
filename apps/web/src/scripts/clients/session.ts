@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { FilmCopy, Gallery } from "@markurtz/media-contract/gallery";
+import type { Download, FilmCopy, Gallery, HDR_SIZE } from "@markurtz/media-contract/gallery";
 
 /** The Worker's answer to a link. */
 export interface Session {
@@ -37,14 +37,17 @@ export const ask = async (url: string, init: RequestInit = {}): Promise<Response
   }
 };
 
-/** Asks the Worker about a token. Undefined when the link no longer works. */
+/**
+ * Asks the Worker about a token. Undefined when the link no longer works (403); too many tries
+ * (429) throws like any other failure, so the page offers to try again and keeps the saved link.
+ */
 export const openSession = async (token: string): Promise<Session | undefined> => {
   const res = await fetch(`${API}session`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
     credentials: "same-origin",
   });
-  if (res.status === 403 || res.status === 429) return undefined;
+  if (res.status === 403) return undefined;
   if (!res.ok) throw new Error(`session: ${res.status}`);
   return (await res.json()) as Session;
 };
@@ -67,7 +70,7 @@ const fpOf = (s: Session, id: string): string | undefined => {
 export const photoUrl = (
   s: Session,
   id: string,
-  size: "thumb" | "web" | "original" | `film-${FilmCopy}`,
+  size: "thumb" | "web" | typeof HDR_SIZE | "original" | Download | `film-${FilmCopy}`,
 ): string => {
   const fp = fpOf(s, id);
   return `${s.base}photo/${id}/${size}${fp ? `?v=${fp.slice(0, 12)}` : ""}`;

@@ -9,12 +9,14 @@ import {
   instant,
   localAt,
   normalZone,
+  offsetAt,
   offsetIn,
   parseShift,
   parseStamp,
   shiftLocal,
   shiftText,
   wallMs,
+  zoneAt,
   zoneFor,
   zoneMinutes,
   zoneOf,
@@ -78,7 +80,15 @@ describe("times", { tags: ["sanity"] }, () => {
     expect(offsetIn("America/New_York", "2024-01-01 12:00:00")).toBe("-05:00");
     expect(offsetIn("UTC", "2024-01-01 12:00:00")).toBe("+00:00");
     expect(offsetIn("Nowhere/Town", "2024-01-01 12:00:00")).toBeUndefined();
+    expect(offsetIn("America/New_York", "not a time")).toBeUndefined();
+    expect(offsetAt("America/New_York", Number.NaN)).toBeUndefined();
     expect(zoneFor("-03:00", "2024-01-01 12:00:00")).toBe("-03:00");
     expect(zoneFor("Asia/Kolkata", "2024-01-01 12:00:00")).toBe("+05:30");
+    // At an instant: 01:30 happens twice in New York on 3 November 2024.
+    expect(offsetAt("America/New_York", Date.UTC(2024, 10, 3, 5, 30))).toBe("-04:00");
+    expect(offsetAt("America/New_York", Date.UTC(2024, 10, 3, 6, 30))).toBe("-05:00");
+    expect(offsetAt("Nowhere/Town", 0)).toBeUndefined();
+    expect(zoneAt("-03:00", 0)).toBe("-03:00");
+    expect(zoneAt("Asia/Kolkata", 0)).toBe("+05:30");
   });
 });

@@ -20,7 +20,7 @@ strings:
 
 ## Who else sees a visit
 
-- **Cloudflare Workers** hosts the site, so it sees each page request: your IP address and browser. It also checks private gallery and share links. A share link's address is in its request logs, like any page's address. A gallery link from me keeps its key out of them.
+- **Cloudflare Workers** hosts the site, so it sees each page request: your IP address and browser. It also checks private gallery and share links. A share link's address is in Cloudflare's edge logs, like any page's address; the Worker keeps no logs of its own. A gallery link from me keeps its key out of them.
 - **Cloudflare Web Analytics** counts page views without cookies and without tracking you across sites. It never runs on a private gallery or share page.
 - **Cloudflare R2** serves the photos and films, and sees the same when one loads.
 - **YouTube** serves the thumbnail on every video card, so it sees the same when a page with a video loads. The player loads from YouTube's privacy-enhanced domain, and only after you press play.

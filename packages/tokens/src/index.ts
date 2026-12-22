@@ -19,16 +19,14 @@ export const palette = {
   "slate-600": "#475569",
   "slate-800": "#24314A",
   white: "#FFFFFF",
-  "green-600": "#2E7D4F",
+  "green-600": "#297347",
   "green-300": "#7BCB9A",
   "amber-700": "#86590A",
   "amber-300": "#E3B45A",
   "red-600": "#B53A24",
   "red-300": "#F08A73",
-  "data-2": "#C7782A",
-  "data-2d": "#E3A45A",
-  "data-3": "#4F6FA6",
-  "data-3d": "#8FB0E0",
+  "blue-500": "#4F6FA6",
+  "blue-300": "#8FB0E0",
   black: "#000000",
   "art-ramp-1": "#496474",
   "art-ramp-2": "#4A737F",
@@ -48,7 +46,10 @@ export const palette = {
   "lang-python": "#3572A5",
   "lang-java": "#B07219",
   "lang-rust": "#DEA584",
-  "art-glow-bright": "#9CE9E1",
+  "lang-csharp": "#178600",
+  "lang-php": "#4F5D95",
+  "lang-typescript": "#3178C6",
+  "lang-vbnet": "#945DB7",
 } as const;
 
 /** The light theme's color roles, resolved to hex. */
@@ -70,13 +71,9 @@ export const light = {
   "on-band": "#EDEEF1",
   "on-accent": "#FFFFFF",
   "accent-fill": "#33716E",
-  success: "#2E7D4F",
+  success: "#297347",
   warning: "#86590A",
   danger: "#B53A24",
-  "data-1": "#489D99",
-  "data-2": "#C7782A",
-  "data-3": "#4F6FA6",
-  "data-4": "#64748B",
 } as const;
 
 /** The dark theme's color roles, resolved to hex. */
@@ -101,8 +98,4 @@ export const dark = {
   success: "#7BCB9A",
   warning: "#E3B45A",
   danger: "#F08A73",
-  "data-1": "#50AFAA",
-  "data-2": "#E3A45A",
-  "data-3": "#8FB0E0",
-  "data-4": "#94A3B8",
 } as const;

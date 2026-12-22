@@ -7,7 +7,7 @@ import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
 
 const t = useTranslations();
-import { MIN_JUMPS } from "../../../src/lib/list";
+import { MIN_JUMPS } from "../../../src/lib/timeline";
 
 describe("JumpBar", { tags: ["sanity"] }, () => {
   test("links each stop by its id", async () => {

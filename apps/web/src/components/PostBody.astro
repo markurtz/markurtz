@@ -1,0 +1,118 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A hosted post's words, laid out as written (src/lib/post-body.ts): the blocks before its first
+// section, then each section under its heading with its own blocks, in the order compose() gives
+// a written page. Text blocks read as prose, notes stand aside, and a media block is a figure of
+// the post's own photos and films with its line under them. No toolbar, rail or sort: a post reads
+// top to bottom. A picture kept beside the post (`./chart.png`) shows as the site's Markdown
+// shows it.
+import { Image } from "astro:assets";
+import type { Block, PageLayout } from "@markurtz/page-format/schema";
+import { content } from "../lib/content";
+import { md } from "../lib/md";
+import { pageItems } from "../lib/page-items";
+import { localPicture, splitPictures } from "../lib/post-body";
+import FilmTag from "./FilmTag.astro";
+import Img from "./Img.astro";
+
+interface Props {
+  /** The post's page path, such as `blog/posts/a-post`. */
+  path: string;
+  /** Its folder under src/content/blog/posts, where pictures kept beside it are. */
+  folder: string;
+  layout: PageLayout;
+}
+
+const { path, folder, layout } = Astro.props;
+const shown = new Map(pageItems(path, content.records.get(path)).map((i) => [i.id, i]));
+const inSection = (id: string, edge: "start" | "end") =>
+  layout.blocks.filter(
+    (b) => b.at && edge in b.at && (b.at as Record<string, string>)[edge] === id,
+  );
+const groups = [
+  {
+    heading: "",
+    words: "",
+    blocks: layout.blocks.filter((b) => !b.at || !("start" in b.at || "end" in b.at)),
+  },
+  ...(await Promise.all(
+    layout.sections.map(async (s) => ({
+      heading: s.title ? await md(`## ${s.title}`) : "",
+      words: await md(s.text),
+      blocks: [...inSection(s.id, "start"), ...inSection(s.id, "end")],
+    })),
+  )),
+];
+/** A block, ready to draw. */
+const drawBlock = async (b: Block) => {
+  if (b.type === "media")
+    return {
+      media: b.items.flatMap((ref) => {
+        const item = typeof ref === "number" ? shown.get(ref) : undefined;
+        const alt = content.records.get(path)?.files.find((f) => f.n === ref)?.alt ?? item?.name;
+        return item ? [{ key: item.key, film: item.kind === "film", alt }] : [];
+      }),
+      caption: await md(b.caption),
+    };
+  if (b.type === "text" || b.type === "note")
+    return {
+      note: b.type === "note",
+      parts: await Promise.all(
+        splitPictures(b.text).map(async (part) =>
+          typeof part === "string"
+            ? { html: await md(part) }
+            : { picture: localPicture(folder, part.src), alt: part.alt },
+        ),
+      ),
+    };
+  return {};
+};
+const drawn = await Promise.all(
+  groups.map(async ({ heading, words, blocks }) => ({
+    heading,
+    words,
+    blocks: await Promise.all(blocks.map(drawBlock)),
+  })),
+);
+---
+
+{drawn.map((g) => (
+  <>
+    {g.heading && <Fragment set:html={g.heading} />}
+    {g.words && <Fragment set:html={g.words} />}
+    {g.blocks.map((b) =>
+      "media" in b ? (
+        b.media.length > 0 && (
+          <figure class="post-fig">
+            {b.media.map((m) =>
+              m.film ? (
+                <FilmTag film={Astro.locals.ctx.film(m.key)} label={m.alt ?? ""} />
+              ) : (
+                <Img key={m.key} sizes="(min-width: 800px) 760px, 100vw" />
+              ),
+            )}
+            {b.caption && <figcaption set:html={b.caption} />}
+          </figure>
+        )
+      ) : "parts" in b ? (
+        b.note ? (
+          <aside class="post-note">
+            {b.parts.map((p) => ("html" in p ? <Fragment set:html={p.html} /> : null))}
+          </aside>
+        ) : (
+          b.parts.map((p) =>
+            "html" in p ? (
+              <Fragment set:html={p.html} />
+            ) : p.picture ? (
+              <p>
+                <Image src={p.picture} alt={p.alt} />
+              </p>
+            ) : null,
+          )
+        )
+      ) : null,
+    )}
+  </>
+))}

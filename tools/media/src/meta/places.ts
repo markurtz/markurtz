@@ -22,6 +22,8 @@ export interface Point {
 /** A point of a GPS track and when it was there, in ms. */
 export interface TrackPoint extends Point {
   readonly at: number;
+  /** For a Timeline visit's start and end: the visit, by its start, so they span it. */
+  readonly stay?: number;
 }
 
 /** The longest gap a track may have around a time and still place it: exiftool's default. */
@@ -62,17 +64,40 @@ export const parseGpx = (xml: string): TrackPoint[] => {
   return points.toSorted((a, b) => a.at - b.at);
 };
 
-/** Where a track was at a time, between two points no more than TRACK_GAP_MS apart. */
+/**
+ * The index of the first of a time-ordered list at or after a time (its length when none is),
+ * found by halves: a Timeline of years has millions of points.
+ */
+export const firstFrom = (list: readonly { readonly at: number }[], at: number): number => {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((list[mid] as { at: number }).at < at) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+};
+
+/** How near a Timeline visit's start and end are to be one place. */
+export const SAME_PLACE_METERS = 100;
+
+/**
+ * Where a track was at a time: between two points no more than TRACK_GAP_MS apart, or any time
+ * of a Timeline visit (its start and end, at one place). A gap in a logger's track, however
+ * near its ends are, places nothing.
+ */
 export const trackAt = (track: readonly TrackPoint[], at: number): Point | undefined => {
   const firstPoint = track[0];
   const lastPoint = track.at(-1);
   if (!firstPoint || !lastPoint) return undefined;
   if (at <= firstPoint.at) return firstPoint.at - at <= TRACK_GAP_MS ? firstPoint : undefined;
   if (at >= lastPoint.at) return at - lastPoint.at <= TRACK_GAP_MS ? lastPoint : undefined;
-  const i = track.findIndex((p) => p.at >= at);
+  const i = firstFrom(track, at);
   const b = track[i] as TrackPoint;
   const a = track[i - 1] as TrackPoint;
-  if (b.at - a.at > TRACK_GAP_MS) return undefined;
+  const stay = a.stay !== undefined && a.stay === b.stay && meters(a, b) <= SAME_PLACE_METERS;
+  if (b.at - a.at > TRACK_GAP_MS && !stay) return undefined;
   const f = b.at === a.at ? 0 : (at - a.at) / (b.at - a.at);
   return { lat: round6(a.lat + (b.lat - a.lat) * f), lon: round6(a.lon + (b.lon - a.lon) * f) };
 };

@@ -9,8 +9,10 @@
 // - `side` (Lab projects): the page-top shape, with the cover as a smaller picture on the right. On
 //   a phone the cover comes first.
 // - `plain` (a photo's own page): no cover, the photo itself follows.
+// With `slides`, more covers cross-fade over the first in turn (src/scripts/slides.ts).
+// With `hdr` (a project's or a post's page), an HDR cover is the page's main image: HDR screens get
+// its HDR copy, kept near the page's white, and the viewer it opens its largest.
 import DetailChips from "./DetailChips.astro";
-import GridArt from "./GridArt.astro";
 import ArtPic from "./ArtPic.astro";
 import Held from "./Held.astro";
 import Img from "./Img.astro";
@@ -20,7 +22,7 @@ import { heroArt } from "../lib/art";
 import { artImage } from "../lib/assets";
 import type { DetailChip, ShareTarget } from "../lib/details";
 import { content } from "../lib/content";
-import { unmark } from "../lib/html";
+import { hdrSrc, unmark } from "../lib/html";
 
 interface Props {
   /** The one way up: the list or album this belongs to, as words and a site path. */
@@ -38,8 +40,6 @@ interface Props {
         readonly art?: string | undefined;
         /** A card drawing that stands in for a photo not posted yet (side only). */
         readonly pic?: string | undefined;
-        /** Words for the stand-in pattern of a project with no picture yet (side only). */
-        readonly grid?: string | undefined;
       }
     | undefined;
   chips: readonly DetailChip[];
@@ -47,9 +47,25 @@ interface Props {
   chipsLabel?: string | undefined;
   share?: ShareTarget | undefined;
   cls?: string;
+  /** The cover is the page's main image, in HDR where it is HDR. */
+  hdr?: boolean;
+  /** More covers, by key, that cross-fade over the first in turn (behind and side). */
+  slides?: readonly string[];
 }
 
-const { up, title, line, mode, cover = {}, chips, chipsLabel, share, cls = "" } = Astro.props;
+const {
+  up,
+  title,
+  line,
+  mode,
+  cover = {},
+  chips,
+  chipsLabel,
+  share,
+  cls = "",
+  hdr = false,
+  slides = [],
+} = Astro.props;
 const { ctx } = Astro.locals;
 /** A real photo opens the viewer; a placeholder drawing stays put. */
 const photo = Boolean(
@@ -63,9 +79,24 @@ const still = artImage("heroes", artKey);
 ---
 
 {mode === "behind" ? (
-  <header class={`dv dv--behind${cover.img ? "" : " dv--art"}${cls ? ` ${cls}` : ""}`}>
+  <header
+    class={`dv dv--behind${cover.img ? "" : " dv--art"}${cls ? ` ${cls}` : ""}`}
+    data-slides={cover.img && slides.length ? "" : undefined}
+  >
     {cover.img ? (
-      <Img key={cover.img} alt={cover.alt ?? ""} sizes="100vw" priority cls="dv-cover" />
+      <>
+        <Img
+          key={cover.img}
+          alt={cover.alt ?? ""}
+          sizes="100vw"
+          priority
+          cls="dv-cover"
+          hdr={hdr ? "soft" : undefined}
+        />
+        {slides.map((key) => (
+          <Img key={key} alt="" sizes="100vw" cls="dv-cover dv-slide" />
+        ))}
+      </>
     ) : (
       <div class="dv-art page-art" data-page-art={artKey} data-page-art-once>
         <img src={still.src} width={1920} height={660} alt="" />
@@ -130,8 +161,10 @@ const still = artImage("heroes", artKey);
           ) : cover.img && photo ? (
             <a
               class="dv-side-open"
+              data-slides={slides.length ? "" : undefined}
               href={ctx.src(cover.img)}
               data-full={ctx.src(cover.img)}
+              data-full-hdr={hdrSrc(cover.img)}
               data-lightbox
               data-caption={unmark(title)}
             >
@@ -140,17 +173,21 @@ const still = artImage("heroes", artKey);
                 alt={cover.alt ?? title}
                 sizes="(min-width: 960px) 520px, 100vw"
                 priority
+                hdr={hdr ? "soft" : undefined}
               />
+              {slides.map((key) => (
+                <Img key={key} alt="" sizes="(min-width: 960px) 520px, 100vw" cls="dv-slide" />
+              ))}
             </a>
-          ) : cover.img ? (
-            <Img
-              key={cover.img}
-              alt={cover.alt ?? title}
-              sizes="(min-width: 960px) 520px, 100vw"
-              priority
-            />
           ) : (
-            <GridArt label={cover.grid ?? ""} cells={20} large />
+            cover.img && (
+              <Img
+                key={cover.img}
+                alt={cover.alt ?? title}
+                sizes="(min-width: 960px) 520px, 100vw"
+                priority
+              />
+            )
           )}
         </figure>
       )}

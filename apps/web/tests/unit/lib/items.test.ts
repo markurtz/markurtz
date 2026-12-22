@@ -4,7 +4,7 @@
 // Each kind of record as a list item: its card, the words search matches and its filter values.
 import { existsSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { content, labels, recipes, type Recipe } from "../../../src/lib/content";
+import { content, labProjects, labels, recipes, type Recipe } from "../../../src/lib/content";
 import {
   NOT_PUBLIC,
   RECIPE_ART,
@@ -22,7 +22,6 @@ import {
   studioItems,
   talkItems,
   projectItems,
-  labProjects,
   planArt,
   projectArt,
   talkArt,

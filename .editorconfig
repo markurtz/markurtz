@@ -15,9 +15,9 @@ trim_trailing_whitespace = true
 [*.md]
 trim_trailing_whitespace = false
 
-# Shell: tabs, as shfmt writes them by default. File tasks, in any project's .mise/tasks/, have no
-# extension. A pattern with a slash is read from this folder, so each part says where it may sit.
-[{**.sh,**.bash,.mise/tasks/**,**/.mise/tasks/**}]
+# Shell: tabs, as shfmt writes them by default. File tasks, in any project's .mise/tasks/, and
+# commands in a bin/ folder have no extension. A pattern with a slash is read from this folder, so each part says where it may sit.
+[{**.sh,**.bash,.mise/tasks/**,**/.mise/tasks/**,**/bin/*}]
 indent_style = tab
 indent_size = 4
 shell_variant = bash

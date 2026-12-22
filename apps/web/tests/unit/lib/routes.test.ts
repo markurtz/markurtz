@@ -3,21 +3,17 @@
 
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import {
-  buildHostedEntry,
-  buildProjectRecord,
-  buildWork,
-  filmRecord,
-} from "../../helpers/builders";
+import { albumEntry, buildHostedEntry, filmRecord, projectEntry } from "../../helpers/builders";
 import { withRecords } from "../../helpers/content";
 import { withPlaces } from "../../helpers/places";
 import { content } from "../../../src/lib/content";
-import { embedPaths, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
+import type { PageLayout } from "@markurtz/page-format/schema";
+import { checkLinks, linkIssues, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
 import { itemPath, studioItemsOf } from "../../../src/lib/studio";
 
 describe("routes", { tags: ["smoke"] }, () => {
   test("every path is unique and is a folder", () => {
-    const paths = [...routes.map((r) => r.path), ...embedPaths];
+    const paths = routes.map((r) => r.path);
     expect(new Set(paths).size).toBe(paths.length);
     for (const p of paths) expect(p === "" || p.endsWith("/")).toBe(true);
   });
@@ -33,12 +29,10 @@ describe("routes", { tags: ["smoke"] }, () => {
     expect(publicPaths()).not.toContain("lab/experiments/");
   });
 
-  test("every Studio item has a page and an embed page", () => {
+  test("every Studio item has a page", () => {
     for (const s of content.studio)
-      for (const which of studioItemsOf(s)) {
+      for (const which of studioItemsOf(s))
         expect(routeMeta(itemPath(s, which)).current).toBe("studio/");
-        expect(embedPaths).toContain(`embed/${itemPath(s, which)}`);
-      }
   });
 
   test("an unknown path fails loudly", () => {
@@ -50,22 +44,15 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
   test("a project with no photo, a video-only work, a real film, and hosted posts get their rows", async () => {
     const { routeMeta: metaOf } = await withRecords(
       {
-        projects: [buildProjectRecord({ slug: "bare", title: "Bare", order: 9001 })],
+        projects: [projectEntry("bare", { title: "Bare", order: 9001 })],
         media: [filmRecord("filmed")],
-        studio: [
-          buildWork({ slug: "video-only", yt: "aaaaaaaaaaa", photos: [], order: 9001 }),
-          buildWork({
-            slug: "filmed",
-            photos: [],
-            order: 9002,
-          }),
-        ],
+        studio: [albumEntry("video-only", { yt: "aaaaaaaaaaa" }), albumEntry("filmed")],
         hosted: [
           buildHostedEntry("2026-02-plain", { title: "Plain" }),
           buildHostedEntry("2026-03-pictured", {
             title: "Pictured",
             date: "2026-03-01",
-            excerpt: "Has a photo.",
+            summary: "Has a photo.",
             img: "site/avatar",
           }),
         ],
@@ -96,5 +83,42 @@ describe("place pages", { tags: ["sanity"] }, () => {
     expect(() => routeMeta("studio/places/italy/naples/")).toThrow(/No route/);
     withPlaces();
     expect(routeMeta("studio/places/italy/naples/").title).toBe("Naples");
+  });
+});
+
+const layout = (intro: string): [string, PageLayout] => [
+  "studio/albums/x",
+  {
+    flow: "time",
+    intro,
+    sections: [{ id: "s", text: "See [the map](/studio/map/#top)." }],
+    blocks: [
+      {
+        id: "b",
+        type: "text",
+        text: "[Home](https://markurtz.com/) and [Lab](/lab/nope/)",
+      },
+    ],
+  },
+];
+
+describe("links in pages' words", { tags: ["sanity"] }, () => {
+  test("a link to a page the site has passes, one to none is named with its page document", () => {
+    expect(
+      linkIssues([layout("[Studio](/studio/) and [elsewhere](https://example.com/x)")]),
+    ).toEqual([
+      'studio/albums/x/page.yaml: block "b": the link /lab/nope/ goes to no page of the site',
+    ]);
+    expect(linkIssues([layout("[gone](/studio/gone/)")], ["studio/"])).toEqual([
+      "studio/albums/x/page.yaml: intro: the link /studio/gone/ goes to no page of the site",
+      'studio/albums/x/page.yaml: section "s": the link /studio/map/#top goes to no page of the site',
+      'studio/albums/x/page.yaml: block "b": the link https://markurtz.com/ goes to no page of the site',
+      'studio/albums/x/page.yaml: block "b": the link /lab/nope/ goes to no page of the site',
+    ]);
+  });
+
+  test("a broken link stops the build; the site's own pages have none", () => {
+    expect(() => checkLinks([layout("")])).toThrow(/lab\/nope\/ goes to no page/);
+    expect(() => checkLinks([])).not.toThrow();
   });
 });

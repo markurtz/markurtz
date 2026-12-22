@@ -4,15 +4,16 @@
 
 // Photos in justified rows: each photo grows by its aspect ratio, so rows end flush; or, with
 // `grid`, in an album's three-column grid sized by each photo's priority and shape. Each opens the
-// photo viewer, which shows the file in data-full; without JavaScript a photo links to its own page
-// (or to its file, where it has no page). A work's film joins the viewer's set first. `nested`
-// leaves the viewer set to the timeline around it.
+// photo viewer, which shows the file in data-full (on an HDR screen, an HDR photo's HDR copy in
+// data-full-hdr); without JavaScript a photo links to its own page (or to its file, where it has
+// no page). A work's film joins the viewer's set first. `nested` leaves the viewer set to the
+// timeline around it.
 import Img from "./Img.astro";
 import LinkBtn from "./LinkBtn.astro";
 import { fill } from "../lib/cards";
-import { gridClass, gridSizes, ratioClass, type GalleryItem } from "../lib/gallery";
+import { filmAttrs, gridClass, gridSizes, ratioClass, type GalleryItem } from "../lib/gallery";
 import { content } from "../lib/content";
-import { dims, unmark } from "../lib/html";
+import { dims, hdrSrc, unmark } from "../lib/html";
 import type { ItemLink, Which } from "../lib/studio";
 
 interface Props {
@@ -40,15 +41,7 @@ const priorityOf = (key: string): number =>
   content.media.images.find((i) => i.key === key)?.priority ?? 1;
 const { ctx } = Astro.locals;
 const f = film ? ctx.film(film.key) : null;
-const filmAttrs =
-  !nested && film && f?.src
-    ? {
-        "data-film": f.src,
-        ...(f.big ? { "data-film-big": f.big } : {}),
-        "data-film-poster": f.poster,
-        ...(links ? { "data-film-link": links("film").page } : {}),
-      }
-    : {};
+const filmData = nested ? {} : filmAttrs(f, links?.("film").page);
 ---
 
 <ul
@@ -56,7 +49,7 @@ const filmAttrs =
   role="list"
   data-gallery={nested ? undefined : ""}
   data-caption={nested ? undefined : unmark(caption)}
-  {...filmAttrs}
+  {...filmData}
 >
   {items.map(({ key, n }) => {
     const [w, h] = dims(key);
@@ -71,6 +64,7 @@ const filmAttrs =
         <a
           href={link?.local ?? full}
           data-full={full}
+          data-full-hdr={hdrSrc(key)}
           data-lightbox
           data-caption={unmark(caption)}
           data-link={link?.page}

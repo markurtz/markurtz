@@ -3,23 +3,22 @@
 
 // Studio's addresses and lines, its trip days, and an album's tags from its photos.
 import { describe, expect, test } from "vitest";
-import { content, type Media, type Work } from "../../../src/lib/content";
+import type { Media } from "../../../src/lib/content";
 import { absolute } from "../../../src/lib/config";
 import { COMING_SOON } from "../../../src/lib/content";
 import { pageContext } from "../../../src/lib/html";
 import {
-  albumTags,
   comingSoon,
   itemAlt,
   itemDescription,
   itemLinks,
   itemName,
   itemPath,
+  itemRecord,
   itemSlug,
   itemTitle,
   photoAlt,
   photoCount,
-  storyDays,
   photosFirst,
   studioItemsOf,
   workDescription,
@@ -29,56 +28,6 @@ import {
   photoDetails,
 } from "../../../src/lib/studio";
 import { buildWork } from "../../helpers/builders";
-import { withEnv } from "@markurtz/testing/env";
-
-const photo = (key: string, tags?: Media["images"][number]["tags"]): Media["images"][number] => ({
-  key,
-  width: 10,
-  height: 10,
-  widths: [10],
-  version: "00000000",
-  alt: key,
-  license: "CC BY-NC 4.0",
-  ...(tags ? { tags } : {}),
-});
-
-describe("album tags", { tags: ["sanity"] }, () => {
-  test("an album's tag set is exactly the tags its photos and film use", () => {
-    const media: Media = {
-      images: [
-        photo("studio/a/01", { what: ["penguin", "glacier"], who: ["Mark Kurtz"] }),
-        photo("studio/a/02", { what: ["penguin"], scene: ["wildlife"] }),
-        photo("studio/a/03"),
-        // Not in the album, so its tags are not either.
-        photo("studio/b/01", { what: ["aurora"] }),
-      ],
-      films: [
-        {
-          key: "studio/a/film",
-          width: 10,
-          height: 10,
-          copies: [1080],
-          tags: { scene: ["expedition"] },
-        },
-      ],
-    };
-    const album = {
-      ...(content.studio[0] as Work),
-      photos: ["studio/a/01", "studio/a/02", "studio/a/03"],
-      film: { key: "studio/a/film", dur: "0:12" },
-    };
-    expect(albumTags(album, media)).toEqual({
-      what: ["glacier", "penguin"],
-      who: ["Mark Kurtz"],
-      scene: ["expedition", "wildlife"],
-    });
-  });
-
-  test("an album with no tagged photos has empty groups", () => {
-    const album = { ...(content.studio[0] as Work), photos: [], film: undefined };
-    expect(albumTags(album, content.media)).toEqual({ what: [], who: [], scene: [] });
-  });
-});
 
 describe("photosFirst", { tags: ["sanity"] }, () => {
   test("puts albums with something to show first, keeping each group's order", () => {
@@ -178,79 +127,18 @@ describe("a work's lines", { tags: ["sanity"] }, () => {
     ]);
     expect([itemAlt(s, "film"), itemAlt(s, 3)]).toEqual(["**Ice** film", "**Ice**, photo 3 of 3"]);
   });
-});
 
-describe("a trip's days", { tags: ["sanity"] }, () => {
-  const taken: Record<string, string> = {
-    a: "2024-12-28T09:00:00-03:00",
-    b: "2024-12-28T08:00:00-03:00",
-    c: "2024-12-30T23:30:00-03:00",
-  };
-  const takenOf = (key: string): string | undefined => taken[key];
-
-  test("photos go under their capture day, in time order, numbered from the first day", () => {
-    const days = storyDays(["a", "b", "c", "d", "e", "f"], 1, takenOf);
-    expect(days.map((d) => [d.id, d.label, d.sub, d.at])).toEqual([
-      ["day-1", "Day 1", "2 photos", 0],
-      ["day-3", "Day 3", "1 photo", 1 / 3],
-      ["day-4", "Day 4", "2 photos", 2 / 3],
-      ["day-5", "Day 5", "1 photo", 1],
-    ]);
-    expect(days[0]?.items).toEqual([
-      { key: "b", n: 2 },
-      { key: "a", n: 1 },
-    ]);
-    expect(days.at(-1)?.items).toEqual([{ key: "f", n: 6 }]);
-  });
-
-  test("a trip across time zones numbers days by each photo's own date, never Day 0", () => {
-    const times: Record<string, string> = {
-      // Earliest instant, but already the 2nd where it was taken.
-      tokyo: "2025-03-02T08:00:00+09:00",
-      // Later instant, still the 1st in Hawaii.
-      hawaii: "2025-03-01T20:00:00-10:00",
-      home: "2025-03-03T12:00:00",
+  test("a photo's or film's headline is its title, and its record is its photo's or film's", () => {
+    const s = buildWork({ photos: ["a", "b"], film: { key: "f", dur: "1:00" } });
+    const media = {
+      images: [{ key: "b", headline: "The leap" }] as unknown as Media["images"],
+      films: [{ key: "f", headline: "Ice in motion" }] as unknown as Media["films"],
     };
-    const days = storyDays(["tokyo", "hawaii", "home"], 1, (k) => times[k]);
-    expect(days.map((d) => [d.label, d.items.map((i) => i.key)])).toEqual([
-      ["Day 1", ["hawaii"]],
-      ["Day 2", ["tokyo"]],
-      ["Day 3", ["home"]],
-    ]);
-  });
-
-  test("a time with no offset sorts as UTC, whatever the build machine's zone", () => {
-    withEnv({ TZ: "America/New_York" });
-    const times: Record<string, string> = { a: "2025-03-01T10:00:00", b: "2025-03-01T11:00:00Z" };
-    expect(storyDays(["b", "a"], 1, (k) => times[k])[0]?.items.map((i) => i.key)).toEqual([
-      "a",
-      "b",
-    ]);
-  });
-
-  test("with no capture times, photos go two to a day, and one day sits at the start", () => {
-    expect(storyDays(["x", "y", "z"], 0, () => undefined).map((d) => d.items.length)).toEqual([
-      2, 1,
-    ]);
-    expect(storyDays(["x"], 0, () => undefined)[0]?.at).toBe(0);
-  });
-
-  test("coming soon is one day with the placeholder", () => {
-    expect(storyDays([COMING_SOON], 4)).toEqual([
-      {
-        id: "day-1",
-        label: "No photos posted yet",
-        sub: "",
-        at: 0,
-        items: [{ key: COMING_SOON, n: 4 }],
-      },
-    ]);
-  });
-
-  test("by default the times come from the media records", () => {
-    const timed = content.media.images.find((i) => i.taken);
-    expect(timed).toBeDefined();
-    expect(storyDays([timed?.key ?? ""], 1)[0]?.label).toBe("Day 1");
+    expect(itemTitle(s, 2, media)).toBe("The leap");
+    expect(itemTitle(s, "film", media)).toBe("Ice in motion");
+    expect(itemTitle(s, 1, media)).toMatch(/, photo 1$/);
+    expect(itemRecord(s, 2, media)?.key).toBe("b");
+    expect(itemRecord(buildWork({ photos: ["a"] }), "film", media)).toBeUndefined();
   });
 });
 

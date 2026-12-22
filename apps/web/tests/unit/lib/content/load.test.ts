@@ -18,6 +18,7 @@ import {
   type Entry,
 } from "../../../../src/lib/content/load";
 import type { ExternalPost, HostedPost, Post } from "../../../../src/lib/content/schema";
+import type { PageOf } from "../../../../src/lib/content/pages";
 import {
   buildRecord,
   buildRecordFile,
@@ -77,10 +78,16 @@ describe("collectionPath", { tags: ["sanity"] }, () => {
   test.each([
     ["software", "src/content/software/"],
     ["photos", "src/content/photos.yaml"],
+    ["studio", "src/content/studio/albums/"],
+    ["projects", "src/content/lab/projects/"],
   ] as const)("%s is at %s", (name, path) => {
     expect(collectionPath(name)).toBe(path);
   });
 });
+
+/** A page's layout, its keys as the schema leaves them. */
+const page = (layout: Record<string, unknown>): PageOf["layout"] =>
+  ({ sections: [], blocks: [], ...layout }) as PageOf["layout"];
 
 describe("assemble's checks", { tags: ["sanity"] }, () => {
   const record = (id: string, data: Parameters<typeof buildRecord>[0] = {}) => ({
@@ -92,46 +99,46 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       record("studio/albums/antarctica", {
         files: [buildRecordFile({ tags: { what: ["unicorn"] } })],
       }),
-      "src/content/media/",
-      /^studio\/albums\/antarctica\.yaml: file 1 has an unknown what tag "unicorn"; add it to src\/content\/labels\.yaml$/,
+      "src/content/",
+      /^studio\/albums\/antarctica\/media\.yaml: file 1 has an unknown what tag "unicorn"; add it to src\/content\/labels\.yaml$/,
     ],
     [
       "a person named with no model release",
       record("studio/albums/antarctica", {
         files: [buildRecordFile({ tags: { who: ["Mark Kurtz"] }, release: "limited" })],
       }),
-      "src/content/media/",
-      /^studio\/albums\/antarctica\.yaml: file 1 names Mark Kurtz with no model release; set it in the file and sync it$/,
+      "src/content/",
+      /^studio\/albums\/antarctica\/media\.yaml: file 1 names Mark Kurtz with no model release; set it in the file and sync it$/,
     ],
     [
       "a record at no item's page path",
       record("studio/antarctica"),
-      "src/content/media/",
-      /^studio\/antarctica\.yaml: not at an item's page path, such as studio\/albums\/<name>$/,
+      "src/content/",
+      /^studio\/antarctica\/media\.yaml: not at an item's page path, such as studio\/albums\/<name>$/,
     ],
     [
       "a record of another kind than its path's",
       record("lab/projects/coffee-table"),
-      "src/content/media/",
-      /^lab\/projects\/coffee-table\.yaml: is a album record at a project's path$/,
+      "src/content/",
+      /^lab\/projects\/coffee-table\/media\.yaml: is a album record at a project's path$/,
     ],
     [
       "a client gallery's record",
       record("studio/clients/a-wedding", { kind: "gallery" }),
-      "src/content/media/",
-      /^studio\/clients\/a-wedding\.yaml: client galleries' records live in the private bucket$/,
+      "src/content/",
+      /^studio\/clients\/a-wedding\/media\.yaml: client galleries' records live in the private bucket$/,
     ],
     [
       "a Lab experiment's record",
       record("lab/experiments/a-test", { kind: "experiment" }),
-      "src/content/media/",
-      /^lab\/experiments\/a-test\.yaml: Lab experiments have no pages yet$/,
+      "src/content/",
+      /^lab\/experiments\/a-test\/media\.yaml: Lab experiments have no pages yet$/,
     ],
     [
       "a record for an album the site doesn't have",
       record("studio/albums/nowhere"),
-      "src/content/media/",
-      /^studio\/albums\/nowhere\.yaml: no album "nowhere"$/,
+      "src/content/",
+      /^studio\/albums\/nowhere\/media\.yaml: no album "nowhere"$/,
     ],
     [
       "a role's highlight that doesn't exist",
@@ -150,7 +157,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           i === 0 ? { ...w, data: { ...w.data, gear: ["EOS R8", "A spoon"] } } : w,
         ),
       },
-      "src/content/projects/",
+      "src/content/lab/projects/",
       /: gear: "A spoon" isn't in Toolkit; use its name there \(src\/content\/toolkit\.yaml\)$/,
     ],
     [
@@ -169,7 +176,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           entry(buildWork({ slug: "w", photos: ["yt-aaaaaaaaaaa"], yt: "short", order: 9001 })),
         ],
       },
-      "src/content/studio/",
+      "src/content/studio/albums/",
       /^w: "short" is not a YouTube video id$/,
     ],
     [
@@ -182,7 +189,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
           ),
         ],
       },
-      "src/content/projects/",
+      "src/content/lab/projects/",
       /^p: "short" is not a YouTube video id$/,
     ],
     [
@@ -215,6 +222,38 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       "src/content/posts/",
       /^2026-01-one and 2026-02-two have the same title$/,
     ],
+    [
+      "a page cover its record doesn't have",
+      { pages: [{ path: "studio/albums/antarctica", layout: page({ top: { covers: [999] } }) }] },
+      "src/content/",
+      /^studio\/albums\/antarctica\/page\.yaml: top\.covers: media\.yaml has no item 999$/,
+    ],
+    [
+      "a page block next to a picture its record doesn't have",
+      {
+        pages: [
+          {
+            path: "lab/projects/coffee-table",
+            layout: page({ blocks: [{ id: "b", type: "text", text: "x", at: { before: 999 } }] }),
+          },
+        ],
+      },
+      "src/content/",
+      /^lab\/projects\/coffee-table\/page\.yaml: block "b": media\.yaml has no item 999$/,
+    ],
+    [
+      "a page section ruling on a tag no picture has",
+      {
+        pages: [
+          {
+            path: "blog/posts/no-record",
+            layout: page({ sections: [{ id: "s", rule: { what: ["Unicorn"] } }] }),
+          },
+        ],
+      },
+      "src/content/",
+      /^blog\/posts\/no-record\/page\.yaml: section "s": no picture or film has the what tag "Unicorn"$/,
+    ],
   ])("%s fails and names it", (_name, overrides, file, issue) => {
     const found = issuesOf(collections(overrides));
     expect(found.file).toBe(file);
@@ -246,7 +285,7 @@ const place = (town: string) => ({
 });
 
 /** A draft record for an item. */
-const draft = (id: string, kind: "album" | "project") => ({
+const draft = (id: string, kind: "album" | "project" | "post") => ({
   id,
   data: buildRecord({ kind, draft: true }),
 });
@@ -288,9 +327,8 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     ],
     [
       "photos follow the record's order, the cover first, drafts left out",
-      {},
+      { covers: [3] },
       {
-        cover: 3,
         files: [
           buildRecordFile({ n: 1, taken: "2024-01-02T10:00:00-03:00" }),
           buildRecordFile({ n: 2, taken: "2024-01-01T10:00:00-03:00" }),
@@ -376,6 +414,56 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     expect(c.projects.some((w) => w.slug === "coffee-table")).toBe(false);
     expect([...c.drafts]).toEqual(["studio/albums/antarctica", "lab/projects/coffee-table"]);
     expect(c.records.has("studio/albums/antarctica")).toBe(false);
+  });
+
+  test("a draft page document leaves its album, project or hosted post out", () => {
+    const hosted = REAL.posts.find((p) => p.data.hosted && p.data.slug);
+    const drafted = new Set([
+      "studio/albums/antarctica",
+      "lab/projects/coffee-table",
+      `blog/posts/${hosted?.data.slug}`,
+    ]);
+    const pages = (REAL.pages ?? []).map((p): PageOf =>
+      drafted.has(p.path) ? Object.assign({}, p, { draft: true as const }) : p,
+    );
+    expect(pages.filter((p) => p.draft)).toHaveLength(3);
+    const c = assemble(collections({ pages }));
+    expect(c.studio.some((s) => s.slug === "antarctica")).toBe(false);
+    expect(c.projects.some((w) => w.slug === "coffee-table")).toBe(false);
+    expect(c.posts.some((p) => p.slug === hosted?.data.slug)).toBe(false);
+    expect(c.posts.length).toBe(REAL.posts.length - 1);
+    for (const path of drafted) expect(c.drafts.has(path)).toBe(true);
+  });
+
+  test("a hosted post's draft media record leaves the post out too", () => {
+    const hosted = REAL.posts.find((p) => p.data.hosted && p.data.slug);
+    const id = `blog/posts/${hosted?.data.slug}`;
+    const c = assemble(
+      collections({
+        media: [...REAL.media.filter((e) => e.id !== id), draft(id, "post")],
+      }),
+    );
+    expect(c.posts.some((p) => p.slug === hosted?.data.slug)).toBe(false);
+  });
+
+  test("a project whose record holds only downloads or a film shows its drawing", () => {
+    for (const kind of ["pdf", "video"] as const) {
+      const c = assemble(
+        collections({
+          media: [
+            ...REAL.media.filter((e) => e.id !== "lab/projects/pet-shelf"),
+            {
+              id: "lab/projects/pet-shelf",
+              data: buildRecord({ kind: "project", files: [buildRecordFile({ n: 1, kind })] }),
+            },
+          ],
+        }),
+      );
+      expect(c.projects.find((w) => w.slug === "pet-shelf")?.img).toBe("lab/projects/pet-shelf/01");
+      expect(c.media.images.find((m) => m.key === "lab/projects/pet-shelf/01")).toMatchObject({
+        placeholder: true,
+      });
+    }
   });
 
   test("a project's picture is its record's cover, its video's thumbnail, or its drawing", () => {

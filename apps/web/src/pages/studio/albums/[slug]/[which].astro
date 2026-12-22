@@ -4,6 +4,7 @@
 
 // One photo's or film's own page: what a copied link opens, with its own preview.
 import type { GetStaticPaths } from "astro";
+import AboutPanel from "../../../../components/AboutPanel.astro";
 import DetailTop from "../../../../components/DetailTop.astro";
 import FilmTag from "../../../../components/FilmTag.astro";
 import Held from "../../../../components/Held.astro";
@@ -11,15 +12,17 @@ import Img from "../../../../components/Img.astro";
 import Pager from "../../../../components/Pager.astro";
 import { useTranslations } from "../../../../i18n/utils";
 import Base from "../../../../layouts/Base.astro";
+import { aboutOf } from "../../../../lib/about";
 import { fill } from "../../../../lib/cards";
 import { itemShare, photoChips } from "../../../../lib/details";
-import { content, type Work } from "../../../../lib/content";
-import { dims, pageContext, unmark } from "../../../../lib/html";
+import { content, pageLayout, type Work } from "../../../../lib/content";
+import { dims, hdrSrc, pageContext, unmark } from "../../../../lib/html";
 import {
   itemAlt,
   itemLinks,
   itemName,
   itemPath,
+  itemRecord,
   itemSlug,
   studioItemsOf,
   workPath,
@@ -42,10 +45,12 @@ const list = studioItemsOf(s);
 const at = list.indexOf(which);
 const film = which === "film" ? s.film : undefined;
 const key = typeof which === "number" ? (s.photos[which - 1] as string) : undefined;
-const record = content.media.images.find((i) => i.key === key);
-// A photo's headline, when it has one, is its title here and in its link previews.
+const record = itemRecord(s, which);
+// A photo's or film's headline, when it has one, is its title here, in its link previews and in
+// what its Share menu copies.
 const name = record?.headline ?? itemName(s, which);
 const alt = itemAlt(s, which);
+const shareTitle = record?.headline ?? (film ? fill("studio.film", { title: s.title }) : alt);
 const link = itemLinks(ctx, s)(which);
 const near = (d: number): [string, string] | null => {
   const other = list[at + d];
@@ -58,6 +63,12 @@ const near = (d: number): [string, string] | null => {
 };
 const [w, h] = key ? dims(key) : [16, 9];
 const workHref = ctx.href(workPath(s));
+// Its About, from its album's record: the file its media key names.
+const fileKey = film?.key ?? key;
+const page = workPath(s).replace(/\/$/, "");
+const about = fileKey?.startsWith(`${page}/`)
+  ? aboutOf(page, Number(fileKey.slice(page.length + 1)), pageLayout(page))
+  : undefined;
 ---
 
 <Base>
@@ -68,11 +79,19 @@ const workHref = ctx.href(workPath(s));
       mode="plain"
       chips={photoChips(ctx, s, key, record)}
       chipsLabel={t("item.factsLabel")}
-      share={itemShare(link, film ? fill("studio.film", { title: s.title }) : alt, name, {
+      share={itemShare(link, shareTitle, name, {
         film: Boolean(film),
         ratio: w / h,
+        creator: record?.creator,
+        license: record?.license,
       })}
-    />
+    >
+      {about && (
+        <div slot="actions">
+          <AboutPanel about={about} id="about" film={Boolean(film)} />
+        </div>
+      )}
+    </DetailTop>
     <div class="frame">
       <figure class="item-fig">
         {film ? (
@@ -82,8 +101,21 @@ const workHref = ctx.href(workPath(s));
         ) : (
           key && (
             <div class="item-media" data-gallery data-caption={unmark(s.title)}>
-              <a href={ctx.src(key)} data-full={ctx.src(key)} data-lightbox data-link={link.page}>
-                <Img key={key} alt={alt} sizes="(min-width: 1100px) 1100px, 100vw" priority />
+              <a
+                href={ctx.src(key)}
+                data-full={ctx.src(key)}
+                data-full-hdr={hdrSrc(key)}
+                data-lightbox
+                data-link={link.page}
+                data-about={about ? "" : undefined}
+              >
+                <Img
+                  key={key}
+                  alt={alt}
+                  sizes="(min-width: 1100px) 1100px, 100vw"
+                  priority
+                  hdr="full"
+                />
               </a>
             </div>
           )
@@ -93,7 +125,7 @@ const workHref = ctx.href(workPath(s));
           <a href={workHref}>
             <Held text={fill("item.seeAll", { title: s.title })} />
           </a>{" "}
-          · {t("item.license")}
+          · {record?.license ?? t("item.license")}
         </figcaption>
       </figure>
     </div>

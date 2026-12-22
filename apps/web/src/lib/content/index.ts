@@ -9,12 +9,20 @@
  */
 
 import { getCollection } from "astro:content";
+import { join } from "node:path";
+import { pathOfFolder } from "@markurtz/media-contract/records";
+import type { PageLayout } from "@markurtz/page-format/schema";
 import { CONTENT_DIR } from "./files";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
+import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";
+import { readGuides, type Guide } from "./guides";
 import { readRecipes, readWeights, withPhotos } from "./recipes";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
 import type {
+  AlbumPage,
+  HostedPage,
+  ProjectPage,
   Labels,
   PageCopy,
   DocumentCollection,
@@ -33,6 +41,7 @@ export type * from "./schema";
 export type { Content, Site } from "./load";
 export { COMING_SOON, ContentError } from "./load";
 export type { Recipe, RecipeIngredient, RecipeSection, RecipeStep, StepPart } from "./recipes";
+export type { Guide } from "./guides";
 
 /** A record collection's entries. */
 const entries = async (name: RecordCollection | "media") =>
@@ -41,6 +50,16 @@ const entries = async (name: RecordCollection | "media") =>
 /** A single-document collection's document. */
 const document = async (name: DocumentCollection) => (await getCollection(name))[0]?.data;
 
+const albumDocs = (await entries("studio")) as Entry<AlbumPage>[];
+const projectDocs = (await getCollection("projects")).map(({ id, data }) => ({
+  id,
+  data: data as ProjectPage,
+}));
+const hostedDocs = (await getCollection("hosted")).map(({ id, data }) => ({
+  id,
+  data: data as HostedPage,
+}));
+
 /** Every collection, put together and checked. */
 export const content = assemble({
   roles: await entries("roles"),
@@ -48,31 +67,83 @@ export const content = assemble({
   software: await entries("software"),
   research: await entries("research"),
   talks: await entries("talks"),
-  // A project's slug is its file's name, and its body holds its words.
-  projects: (await getCollection("projects")).map(({ id, data, body }) => ({
-    id,
-    data: { ...data, slug: id, body },
-  })),
-  studio: await entries("studio"),
+  // A project's slug is its folder's name, and its intro holds its words.
+  projects: projectDocs.map(({ id, data }) => ({ id, data: projectRecord(id, data) })),
+  studio: albumRecords(albumDocs),
   posts: mergePosts(
     (await entries("posts")) as Entry<ExternalPost>[],
-    (await getCollection("hosted")).map(({ id, data }) => ({ id, data })),
+    hostedDocs.map(({ id, data }) => ({ id, data: hostedPost(data) })),
   ),
   labels: await document("labels"),
   toolkit: await document("toolkit"),
   accessibility: await document("accessibility"),
   photos: await document("photos"),
   media: await entries("media"),
+  pages: [
+    ...pagesOf(PAGE_DIRS.albums, albumDocs),
+    ...pagesOf(PAGE_DIRS.projects, projectDocs),
+    ...pagesOf(PAGE_DIRS.posts, hostedDocs),
+  ],
 } as Collections);
+
+/** Each page document's layout, by its page path (`studio/albums/antarctica`). */
+const LAYOUTS = new Map<string, PageLayout>(
+  (
+    [
+      [PAGE_DIRS.albums, albumDocs],
+      [PAGE_DIRS.projects, projectDocs],
+      [PAGE_DIRS.posts, hostedDocs],
+    ] as const
+  ).flatMap(([dir, docs]) =>
+    (docs as readonly Entry<PageLayout>[]).map(({ id, data }): [string, PageLayout] => [
+      pathOfFolder(`${dir}/${id}`),
+      {
+        top: data.top,
+        intro: data.intro,
+        flow: data.flow,
+        sections: data.sections,
+        blocks: data.blocks,
+      },
+    ]),
+  ),
+);
+
+/**
+ * A page's layout from its page document: its top, intro, flow, sections and blocks. A page with
+ * no document has an empty one.
+ *
+ * @param path Its page path, such as `studio/albums/antarctica`.
+ */
+export const pageLayout = (path: string): PageLayout =>
+  LAYOUTS.get(path) ?? { flow: "time", sections: [], blocks: [] };
+
+/** Every album's, project's and hosted post's layout, by page path. */
+export const pageLayouts = (): ReadonlyMap<string, PageLayout> => LAYOUTS;
 
 /** The labels filters narrow by (src/content/labels.yaml). */
 export const labels = (await document("labels")) as Labels;
 
-/** Every recipe, in course order, newest first in each (src/content/recipes/). */
+/** Every recipe, in course order, newest first in each (src/content/lab/recipes/). */
 export const recipes = withPhotos(
   readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit)),
   content,
 );
+
+/** Each project's guide, by slug, for the projects that have one (`guide.cook` in its folder). */
+const GUIDES = readGuides(
+  join(CONTENT_DIR, PAGE_DIRS.projects),
+  projectDocs.map(({ id, data }) => ({ slug: id, steps: data.steps })),
+  gearIndex(content.toolkit),
+  content.records,
+  content.drafts,
+);
+
+/**
+ * A project's guide, if it has one.
+ *
+ * @param slug The project's slug.
+ */
+export const guideOf = (slug: string): Guide | undefined => GUIDES.get(slug);
 
 /** Grams in a cup, by ingredient (src/content/weights.yaml). */
 export const weights = readWeights(CONTENT_DIR);
@@ -101,7 +172,8 @@ const index = <T>(
 ): ((id: string) => T) => {
   const map = new Map(list.map((item) => [key(item), item]));
   return (id) => {
-    const found = map.get(id);
+    // A list a test adds to after the build put it together is read again.
+    const found = map.get(id) ?? list.find((item) => key(item) === id);
     if (!found) throw new Error(`No ${what} "${id}" in content`);
     return found;
   };
@@ -113,9 +185,11 @@ export const repoById: (id: string) => Repo = index(content.software, (r) => r.i
 export const paperById: (id: string) => Paper = index(content.research, (r) => r.id, "paper");
 /** A talk by id. */
 export const talkById: (id: string) => Talk = index(content.talks, (r) => r.id, "talk");
+/** Lab's projects: one per project, its first part (build, then design, then code) standing for it. */
+export const labProjects = (): Project[] => content.projects.filter((w) => w.sub === w.views[0]);
 /** A Lab project by slug, as its first part shows it (its build, then its design, then its code). */
 export const projectBySlug: (slug: string) => Project = index(
-  content.projects.filter((w) => w.sub === w.views[0]),
+  labProjects(),
   (r) => r.slug,
   "project",
 );

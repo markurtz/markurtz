@@ -19,19 +19,20 @@ mise run test --block infra   # a fake provider, a read-only plan, then the live
 
 ## Files
 
-| File | What it holds |
-| :--- | :------------ |
-| `versions.tf` | The OpenTofu and provider versions, and the state backend |
-| `providers.tf` | The Cloudflare provider |
-| `variables.tf` | The account id, and what is switched on |
-| `settings.auto.tfvars` | Which environments have their site domain and client routes |
-| `storage.tf` | The state bucket and the media bucket |
-| `zones.tf` | The three zones, their DNS records and the redirect domains' rules |
-| `site.tf` | The site Workers' domains, markurtz.com and dev.markurtz.com |
-| `clients.tf` | The client Worker's buckets, KV namespaces and routes, for production and dev |
-| `imports.tf` | What was in the account before these files, taken over as it was |
-| `tests/unit/` | What the files declare, checked with a fake provider; `ts/` holds the plan check's own tests |
-| `tests/e2e/` | What the live domains answer |
-| `tests/fixtures/` | The changes a plan is expected to show |
-| `.mise/` | OpenTofu's tools and tasks; `lib/` holds the scripts they share and the plan check |
-| `package.json` | Vitest and Playwright, for the plan check's tests and the live domains' |
+| File                   | What it holds                                                                                                                                  |
+| :--------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- |
+| `versions.tf`          | The OpenTofu and provider versions, and the state backend                                                                                      |
+| `providers.tf`         | The Cloudflare provider                                                                                                                        |
+| `variables.tf`         | The account id, and what is switched on                                                                                                        |
+| `settings.auto.tfvars` | Which environments have their site domain and client routes                                                                                    |
+| `storage.tf`           | The state bucket, the media bucket, and the rule that makes a project's downloads save as files                                                |
+| `zones.tf`             | The three zones, their DNS records (mail refused on all three) and the redirect rules: the two other domains, `www` and the old `/dev/` folder |
+| `security.tf`          | Each zone's TLS and HSTS settings, and every bucket's `r2.dev` address switched off                                                            |
+| `site.tf`              | The site Workers' domains, markurtz.com and dev.markurtz.com                                                                                   |
+| `clients.tf`           | The client Worker's buckets, KV namespaces and routes, for production and dev                                                                  |
+| `imports.tf`           | What was in the account before these files, taken over as it was                                                                               |
+| `tests/unit/`          | What the files declare, checked with a fake provider; `ts/` holds the plan check's own tests                                                   |
+| `tests/e2e/`           | What the live domains answer                                                                                                                   |
+| `tests/fixtures/`      | The changes a plan is expected to show                                                                                                         |
+| `.mise/`               | OpenTofu's tools and tasks; `lib/` holds the scripts they share and the plan check                                                             |
+| `package.json`         | Vitest and Playwright, for the plan check's tests and the live domains'                                                                        |

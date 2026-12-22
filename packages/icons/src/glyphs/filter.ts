@@ -8,7 +8,4 @@ export default {
   category: "controls",
   tags: ["filter"],
   p: ["3,6 21,6", "6,12 18,12", "9.5,18 14.5,18"],
-  n: "3,6 21,6 6,12 18,12",
-  m: "9.5,18",
-  k: "14.5,18",
 } satisfies Source;

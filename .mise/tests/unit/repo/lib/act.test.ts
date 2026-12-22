@@ -63,6 +63,10 @@ const repo = (): string => {
 };
 
 /** Stands in for the egress proxy where a test isn't about it. */
+/** git as it runs, but a tag fails: a git step that stops the staging. */
+const refuse: Run = (cmd, args, opts) =>
+  args[0] === "tag" ? { status: 128, stdout: "fatal: nope" } : shell(cmd, args, opts);
+
 const start: StartProxy = async () => ({ port: 1, stop: () => {} });
 
 /** A Run that stands in for docker and act and runs git for real; records every call. */
@@ -216,6 +220,18 @@ describe("stage and prepare", { tags: ["sanity"] }, () => {
     const emails = execFileSync("git", ["reflog", "--format=%ge"], { cwd: dir, encoding: "utf8" });
     expect(new Set(emails.trim().split("\n"))).toEqual(new Set(["act@localhost"]));
     vi.unstubAllEnvs();
+  });
+
+  test("a fixture that touches a missing file, or a git step that fails, stops with its name", () => {
+    const dir = join(tempDir(), "repo");
+    stage(repo(), dir, shell);
+    expect(() =>
+      prepare(dir, readFixture("pull_request.src.json", event({ touch: ["src/gone.ts"] })), shell),
+    ).toThrow("pull_request.src: touches src/gone.ts, which the repo no longer has");
+    const other = join(tempDir(), "repo");
+    expect(() => stage(repo(), other, refuse)).toThrow(
+      `git tag act-base failed in ${other} (exit 128) fatal: nope`,
+    );
   });
 
   test("a tree with no workflows still stages, and keeps the work tree's origin", () => {

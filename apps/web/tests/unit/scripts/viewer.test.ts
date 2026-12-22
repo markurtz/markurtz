@@ -10,8 +10,8 @@ const photo = (n: number, hidden = false): string =>
   `<li${hidden ? " hidden" : ""}><a href="/media/p${n}.jpg" data-lightbox><img src="/t/p${n}.jpg" alt="Photo ${n}" width="300" height="200"></a></li>`;
 
 /** A photo with a page of its own, by its permanent number. */
-const linked = (n: string): string =>
-  `<li><a href="/studio/albums/a/${n}/" data-full="/media/a${n}.jpg" data-link="https://markurtz.com/studio/albums/a/${n}/" data-lightbox><img src="/t/a${n}.jpg" alt="A ${n}"></a></li>`;
+const linked = (n: string, about = true): string =>
+  `<li><a href="/studio/albums/a/${n}/" data-full="/media/a${n}.jpg" data-link="https://markurtz.com/studio/albums/a/${n}/"${about ? " data-about" : ""} data-lightbox><img src="/t/a${n}.jpg" alt="A ${n}"></a></li>`;
 
 let gallery: HTMLElement;
 let filmed: HTMLElement;
@@ -57,6 +57,10 @@ beforeEach(() => {
   dlg.close();
   document.body.replaceChildren(gallery, filmed, dlg);
 });
+
+/** An item page's About panel, as its fetch answers, with this heading. */
+const panelOf = (cap: string): string =>
+  `<html><body><dialog class="about" id="about" aria-labelledby="about-h" data-about><h2 id="about-h">${cap}</h2><button data-about-close>x</button></dialog></body></html>`;
 
 describe("stripStart", { tags: ["sanity"] }, () => {
   test.each([
@@ -274,6 +278,26 @@ describe("the viewer and the browser's own ways to open a link", { tags: ["sanit
     expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("src")).toBe("/media/a1.jpg");
   });
 
+  test.each([
+    [true, "/media/a1-hdr.jpg"],
+    [false, "/media/a1.webp"],
+  ])("an HDR photo shows its HDR copy only on an HDR screen (HDR screen: %s)", (hdr, src) => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: hdr && q === "(dynamic-range: high)" }));
+    try {
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        `<ul data-gallery data-caption="HDR"><li><a href="/p/" data-full="/media/a1.webp" data-full-hdr="/media/a1-hdr.jpg" data-lightbox><img src="/t/a1.jpg" alt="A"></a></li><li><a href="/q/" data-full="/media/a2.webp" data-lightbox><img src="/t/a2.jpg" alt="B"></a></li></ul>`,
+      );
+      press(document.querySelector('[data-caption="HDR"] a'));
+      expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("src")).toBe(src);
+      // An SDR photo shows its WebP whatever the screen.
+      key("ArrowRight");
+      expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("src")).toBe("/media/a2.webp");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   test("a photo with its own page gives the viewer its address; stepping swaps it and closing takes it back", () => {
     document.body.insertAdjacentHTML(
       "beforeend",
@@ -473,5 +497,171 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
     expect(document.querySelectorAll("dialog.pv")).toHaveLength(0);
     document.body.replaceChildren(...saved);
     expect(document.querySelectorAll("dialog.pv")).toHaveLength(before);
+  });
+});
+
+const album = (a = "07", b = "02"): void => {
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    `<ul data-gallery data-caption="Album">${linked(a)}${linked(b)}</ul>`,
+  );
+  vi.spyOn(history, "pushState").mockImplementation(() => undefined);
+  vi.spyOn(history, "replaceState").mockImplementation(() => undefined);
+  vi.spyOn(history, "back").mockImplementation(() => undefined);
+};
+
+const tick = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+
+describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
+  const ABOUT = `<html><body><dialog class="about" id="about" data-about><button data-about-close>x</button><p class="about-cap">Penguins</p></dialog></body></html>`;
+
+  test("a photo with its own page has an About button that opens the page's panel, read once", async () => {
+    album();
+    const get = vi.fn<(url: string) => Promise<{ ok: boolean; text: () => Promise<string> }>>(
+      async (url) => ({
+        ok: true,
+        text: async () => (url.includes("07") ? ABOUT : "<p>none</p>"),
+      }),
+    );
+    vi.stubGlobal("fetch", get);
+    try {
+      press(document.querySelector('[data-caption="Album"] a'));
+      const button = dlg.querySelector("[data-pv-about]") as HTMLButtonElement;
+      expect(button.hidden).toBe(false);
+      expect(button.getAttribute("aria-label")).toBeTruthy();
+      press(button);
+      await tick();
+      await tick();
+      const panel = dlg.querySelector("dialog.about") as HTMLDialogElement;
+      expect(panel.open).toBe(true);
+      expect(panel.id).toBe("");
+      expect(panel.querySelector(".about-cap")?.textContent).toBe("Penguins");
+      // Clicks and keys inside the panel stay in it: the viewer neither closes nor steps.
+      press(panel.querySelector(".about-cap"));
+      keyOn(panel.querySelector(".about-cap"), "ArrowRight");
+      expect(dlg.open).toBe(true);
+      expect(pos()).toBe("1 / 2");
+      press(panel.querySelector("[data-about-close]"));
+      expect(panel.open).toBe(false);
+      expect(document.activeElement).toBe(button);
+      press(button);
+      await tick();
+      await tick();
+      expect(get).toHaveBeenCalledTimes(1);
+      // A page with no About, or one that fails, hides the button.
+      key("ArrowRight");
+      press(button);
+      await tick();
+      await tick();
+      expect(button.hidden).toBe(true);
+      dlg.close();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
+  test("a late, repeated or failed read opens no stray panel, and each panel names itself", async () => {
+    album("31", "32");
+    let release: (() => void) | undefined;
+    let fail = true;
+    const get = vi.fn<(url: string) => Promise<{ ok: boolean; text: () => Promise<string> }>>(
+      async (url) => {
+        if (url.includes("31")) await new Promise<void>((done) => (release = done));
+        if (url.includes("32") && fail) {
+          fail = false;
+          throw new Error("offline");
+        }
+        return { ok: true, text: async () => panelOf(url.includes("31") ? "One" : "Two") };
+      },
+    );
+    vi.stubGlobal("fetch", get);
+    const opened = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    try {
+      press(document.querySelector('[data-caption="Album"] a'));
+      const button = dlg.querySelector("[data-pv-about]") as HTMLButtonElement;
+      const panels = () => [...dlg.querySelectorAll<HTMLDialogElement>("dialog.about")];
+      // Pressed twice, then the viewer moves on before the page is read: nothing opens.
+      press(button);
+      press(button);
+      key("ArrowRight");
+      release?.();
+      await tick();
+      await tick();
+      expect(panels()).toEqual([]);
+      // A read that fails hides the button for now, and the next press reads again.
+      press(button);
+      await tick();
+      await tick();
+      expect(button.hidden).toBe(true);
+      button.hidden = false;
+      press(button);
+      await tick();
+      await tick();
+      expect(panels().map((p) => p.open)).toEqual([true]);
+      press(panels()[0]?.querySelector("[data-about-close]"));
+      // Back on the first photo, its panel opens once, though pressed twice.
+      key("ArrowLeft");
+      const before = opened.mock.calls.length;
+      press(button);
+      press(button);
+      await tick();
+      await tick();
+      expect(opened.mock.calls.length - before).toBe(1);
+      const ids = panels().map((p) => p.getAttribute("aria-labelledby"));
+      expect(new Set(ids).size).toBe(2);
+      for (const p of panels())
+        expect(p.querySelector(`[id="${p.getAttribute("aria-labelledby")}"]`)).not.toBeNull();
+      dlg.close();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
+  test("a photo with no page of its own has no About; a failed read hides it", async () => {
+    press(gallery.querySelector("a"));
+    expect((dlg.querySelector("[data-pv-about]") as HTMLElement).hidden).toBe(true);
+    dlg.close();
+    // A page the build knows has no About shows no button either; a film's page that has one does.
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<ul data-gallery data-caption="Bare" data-film="/media/b.mp4" data-film-poster="/t/b.jpg" data-film-link="https://markurtz.com/studio/albums/b/film/" data-film-about>${linked("21", false)}</ul>`,
+    );
+    press(document.querySelector('[data-caption="Bare"] a'));
+    const shown = (): boolean => !(dlg.querySelector("[data-pv-about]") as HTMLElement).hidden;
+    expect(shown()).toBe(false);
+    key("ArrowLeft");
+    expect(shown()).toBe(true);
+    dlg.close();
+    album("11", "12");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("offline");
+      }),
+    );
+    try {
+      press(document.querySelector('[data-caption="Album"] a'));
+      const button = dlg.querySelector("[data-pv-about]") as HTMLButtonElement;
+      press(button);
+      await tick();
+      await tick();
+      expect(button.hidden).toBe(true);
+      dlg.close();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => ({ ok: false, text: async () => "" })),
+      );
+      press(document.querySelectorAll('[data-caption="Album"] a')[1] as Element);
+      const again = dlg.querySelector("[data-pv-about]") as HTMLButtonElement;
+      press(again);
+      await tick();
+      await tick();
+      expect(again.hidden).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 });

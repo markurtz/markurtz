@@ -13,5 +13,7 @@ describe("studio/clients/index.astro", { tags: ["sanity"] }, () => {
     expect(head).toContain('<meta name="robots" content="noindex">');
     expect(head).not.toContain('rel="canonical"');
     expect(body).toContain('data-portal="client"');
+    // Its note links to the terms the photos carry.
+    expect(body).toMatch(/personal use \(<a href="[^"]*studio\/clients\/terms\/">terms<\/a>\)/);
   });
 });

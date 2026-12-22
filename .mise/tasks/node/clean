@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
-#MISE description="Remove node_modules, so the next setup reinstalls"
+#MISE description="Remove every node_modules in the workspace, so the next setup reinstalls"
 #MISE hide=true
 #USAGE flag "--all" help="The same: node_modules is all it has"
+#
+# The root's and each project's (apps/*, packages/*, tools/*, infra, tests): //:repo:clean --all
+# runs this.
 set -euo pipefail
-rm -rf node_modules
+find . -maxdepth 3 -name node_modules -type d -prune -exec rm -rf {} +

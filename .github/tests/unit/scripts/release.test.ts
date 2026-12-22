@@ -13,8 +13,10 @@ import {
   backport,
   commits,
   forcedVersion,
+  contentNotes,
   held,
   heldFacts,
+  heldIn,
   lastTag,
   main,
   mayRelease,
@@ -107,6 +109,8 @@ describe("next", { tags: ["sanity"] }, () => {
     [["feat!: a"], ["--patch-only"], "0.1.1"],
     [["perf: a"], [], "0.1.1"],
     [["docs: a", "chore: b"], [], ""],
+    [["content: a", "content!: b", "content(web): c\n\nBREAKING CHANGE: d"], [], ""],
+    [["content!: a", "fix: b"], [], "0.1.1"],
   ])("after v0.1.0, %j with %j gives %j", (messages, args, version) => {
     repo();
     git("tag", "v0.1.0");
@@ -154,24 +158,50 @@ describe("splitChangelog and section", { tags: ["sanity"] }, () => {
 });
 
 describe("held facts", { tags: ["sanity"] }, () => {
-  test("finds guesses, missing facts and held flags under src/, with lines", () => {
+  test("finds guesses, missing facts and held flags in src/'s code, with lines", () => {
     repo({
       "apps/web/src/content/a.yaml": "title: A\nyear: ⟦2019⟧\ntbd:\n  - year\nguessed: true\n",
       "apps/web/src/b.ts": 'const s = "[confirm: when]";\n',
+      "apps/web/src/lib/c.ts": "// ⟦a guess⟧\n",
       "docs/c.md": "⟦not scanned⟧\n",
     });
     expect(heldFacts()).toEqual([
       "apps/web/src/b.ts:1: [confirm: when]",
+      "apps/web/src/lib/c.ts:1: ⟦a guess⟧",
+    ]);
+    expect(() => held()).toThrow("2 held facts remain; fill or remove each before a release:\n");
+  });
+
+  test("with content, finds the content's instead: the deploy refuses those, not a release", () => {
+    repo({
+      "apps/web/src/content/a.yaml": "title: A\nyear: ⟦2019⟧\ntbd:\n  - year\nguessed: true\n",
+      "apps/web/src/assets/photos/notes.txt": "[confirm: who]\n",
+      "apps/web/src/b.ts": 'const s = "[confirm: when]";\n',
+    });
+    expect(heldFacts({ content: true })).toEqual([
+      "apps/web/src/assets/photos/notes.txt:1: [confirm: who]",
       "apps/web/src/content/a.yaml:2: ⟦2019⟧",
       "apps/web/src/content/a.yaml:3: tbd:",
       "apps/web/src/content/a.yaml:5: guessed: true",
     ]);
-    expect(() => held()).toThrow("4 held facts remain; fill or remove each before a release:\n");
+    expect(() => held({ content: true })).toThrow(
+      "4 held facts remain; fill or remove each before content goes live:\n",
+    );
+  });
+
+  test("heldIn reads the files it is given from another root", () => {
+    const dir = tempDir({
+      "apps/web/src/content/a.md": "x\n⟦y⟧\n",
+      "apps/web/src/content/_t.md": "⟦t⟧\n",
+    });
+    expect(
+      heldIn(["apps/web/src/content/a.md", "apps/web/src/content/_t.md", "missing.md"], dir),
+    ).toEqual(["apps/web/src/content/a.md:2: ⟦y⟧"]);
   });
 
   test("skips templates, READMEs, ignored lines and files, binary files and files gone from disk", () => {
     repo({
-      "apps/web/src/content/_example/a.mdx": "⟦a⟧\n",
+      "apps/web/src/content/blog/posts/_example/body.md": "⟦a⟧\n",
       "apps/web/src/content/README.md": "| `⟦text⟧` | a guess |\n",
       "apps/web/src/marks.ts": "const wrap = (v) => `⟦${v}⟧`; // held-guard: ignore\n",
       "apps/web/src/held.ts": "// held-guard: ignore-file\nconst re = /⟦([^⟧]*)⟧/;\n",
@@ -226,10 +256,47 @@ describe("prepare", { tags: ["sanity"] }, () => {
     expect(readIn(dir, "CHANGELOG.md")).toContain("### Changed\n\n- **Breaking:** drop x\n");
   });
 
-  test("needs a version, and stops while a held fact remains", () => {
-    repo({ "apps/web/src/content/a.yaml": "year: ⟦2019⟧\n" });
+  test("needs a version, and stops while a held fact remains in code, not in content", () => {
+    repo({ "apps/web/src/lib/a.ts": "// ⟦2019⟧\n" });
     expect(() => prepare(undefined)).toThrow("prepare needs a version, such as 1.2.3");
-    expect(() => prepare("1.0.0")).toThrow("apps/web/src/content/a.yaml:1: ⟦2019⟧");
+    expect(() => prepare("1.0.0")).toThrow("apps/web/src/lib/a.ts:1: ⟦2019⟧");
+    git("rm", "-q", "apps/web/src/lib/a.ts");
+    writeIn(".", "apps/web/src/content/a.yaml", "year: ⟦2019⟧\n");
+    commit("content: a guess");
+    expect(() => prepare("1.0.0")).not.toThrow();
+  });
+
+  test("content commits are listed under Content, oldest first, and never under the others", () => {
+    const dir = repo();
+    commit("content: add the Antarctica album");
+    commit("feat: a list");
+    commit("content!: fix a typo");
+    prepare("0.1.0");
+    const text = readIn(dir, "CHANGELOG.md");
+    expect(text).toContain(
+      "### Added\n\n- a list\n\n### Content\n\n- add the Antarctica album\n- fix a typo\n\n",
+    );
+    expect(text).not.toContain("Breaking");
+  });
+
+  test("a hand-written [Unreleased] gets the Content list below it, unless it has its own", () => {
+    const dir = repo({ "CHANGELOG.md": CHANGELOG("\n### Added\n\n- by hand\n") });
+    commit("content: a new talk");
+    commit("feat: x");
+    prepare("0.2.0");
+    expect(readIn(dir, "CHANGELOG.md")).toContain(
+      "### Added\n\n- by hand\n\n### Content\n\n- a new talk\n\n",
+    );
+    const own = repo({
+      "CHANGELOG.md": CHANGELOG("\n### Added\n\n- by hand\n\n### Content\n\n- mine\n"),
+    });
+    commit("content: a new talk");
+    prepare("0.2.0");
+    expect(readIn(own, "CHANGELOG.md")).not.toContain("- a new talk");
+  });
+
+  test("contentNotes is empty with no content commits", () => {
+    expect(contentNotes([{ type: "feat", subject: "x" }])).toBe("");
   });
 });
 

@@ -10,7 +10,7 @@
 import { existsSync } from "node:fs";
 import { ITEM_KINDS, type ItemKind, type MediaRecord } from "@markurtz/media-contract/records";
 import { InputError } from "../shared/job.ts";
-import { itemFileOf, readFacts, SUMMARY_FIELD } from "./items.ts";
+import { itemFileOf, readFacts, summaryField } from "./items.ts";
 import { allRecords, recordOf } from "./records.ts";
 
 /** One item in a list. */
@@ -62,7 +62,7 @@ export type ItemView = MediaRecord & {
 export const showItem = (path: string): ItemView => {
   const { item, record } = recordOf(path);
   const file = itemFileOf(item);
-  const summary = SUMMARY_FIELD[item.kind];
+  const summary = summaryField(item.kind, file);
   return {
     path: item.path,
     facts: file && existsSync(file) ? readFacts(file) : {},

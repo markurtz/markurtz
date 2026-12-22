@@ -32,6 +32,13 @@ export const PREVIEW_MAX_BYTES = 600;
 export const imageFile = (key: string, version: string, width: number): string =>
   `${key}/${width}-${version}.webp`;
 
+/**
+ * One width of an HDR photo's HDR copy: a JPEG with an ISO 21496-1 gain map, beside the WebP of
+ * the same width and version, which screens that can't show HDR get.
+ */
+export const hdrFile = (key: string, version: string, width: number): string =>
+  `${key}/${width}-${version}-hdr.jpg`;
+
 /** The film copies there can be, by their short side in pixels: 1080p, and 4K for a film that big. */
 export const FILM_COPIES = [1080, 2160] as const;
 

@@ -8,7 +8,4 @@ export default {
   category: "sections",
   tags: ["play"],
   p: ["7,4.5 19.5,12 7,19.5z"],
-  n: "7,4.5 7,19.5",
-  m: "",
-  k: "19.5,12",
 } satisfies Source;

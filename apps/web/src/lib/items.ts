@@ -11,7 +11,7 @@
 import { useTranslations } from "../i18n/utils";
 import { ownPicture, placeholder, placeholderTurns, projectSet } from "./card-art";
 import { fillIn } from "./cards";
-import { content, type Post, type Project, type Recipe, type Work } from "./content";
+import { content, labProjects, type Post, type Project, type Recipe, type Work } from "./content";
 import { plain } from "./html";
 import type { Filter, ListItem, OwnSort, SortKey } from "./list";
 import { citesOf, compact, starsOf } from "./metrics";
@@ -114,12 +114,12 @@ export const TOPIC_SORT: OwnSort = {
 const STAR_BANDS = [10_000, 1000, 100] as const;
 const CITE_BANDS = [100, 50, 10] as const;
 
-/** Each role's organization by id, and mine for work on my own: "Built at" filter options. */
+/** Each role's or school's organization by id, and mine for work on my own: "Built at" filter options. */
 export const roleFilters = (ids: readonly string[]): Filter[] =>
   [...new Set(ids)].map((id): Filter => [
     "role",
     id,
-    content.roles.find((r) => r.id === id)?.org ?? t("filter.ownWork"),
+    [...content.roles, ...content.education].find((r) => r.id === id)?.org ?? t("filter.ownWork"),
   ]);
 
 /** The kind facet value of software that isn't open source. */
@@ -184,9 +184,6 @@ export const talkItems = (kinds: Words = {}): ListItem[] =>
     own: byList(Object.keys(kinds), k.tags[0] as string, kinds, i),
     priority: k.priority,
   }));
-
-/** Lab's projects, one each: a project shows as its first part (its build, else its plans, else its code). */
-export const labProjects = (): Project[] => content.projects.filter((w) => w.sub === w.views[0]);
 
 /** A project's parts beyond its first: its plans and its code, shown on its one page. */
 export const projectParts = (w: Project): Project[] =>

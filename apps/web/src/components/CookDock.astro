@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The dock as it holds recipes to cook. Closed: what is in it, where each recipe is or its next
-// timer, and Open. Open: each recipe's current step in large type with Back and Next, every timer,
-// and one shopping list for all of them, with Add another, Clear and Close at the top.
+// The dock as it holds recipes to cook, and projects' guides to build. Closed: what is in it, where
+// each one is or its next timer, and Open. Open: each one's current step in large type with Back
+// and Next (a guide's with its photo, its tools and a checklist: Build mode), every timer, and one
+// shopping list for all of them, with Add another, Clear and Close at the top.
 // src/scripts/cook.ts fills it from what Cook kept in this browser.
 import Icon from "@markurtz/icons/Icon.astro";
 import Dock from "./Dock.astro";
@@ -81,7 +82,16 @@ const t = useTranslations();
         </button>
       </div>
       <div data-dock-step></div>
+      <figure class="dock-photo" data-dock-photo hidden></figure>
       <p class="dock-uses" data-dock-uses></p>
+      <p class="dock-uses dock-tools" data-dock-tools hidden></p>
+      <ul
+        class="dock-check"
+        role="list"
+        aria-label={t("build.checklist")}
+        data-dock-check
+        hidden
+      ></ul>
       <div class="dock-nav">
         <button class="btn" type="button" data-dock-prev>
           <Icon name="arrow-left" />

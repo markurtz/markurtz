@@ -57,20 +57,18 @@ describe("readLabels and readCollections", { tags: ["sanity"] }, () => {
 });
 
 describe("hostedFolders", { tags: ["sanity"] }, () => {
-  test("a hosted post's folder is read, and a template's or one with no index.mdx is not", () => {
+  test("a hosted post's folder is read, and a template's or one with no page.yaml is not", () => {
     const root = copy();
-    const post = join(root, "posts", "2026-02-a-post");
-    for (const dir of [
-      post,
-      join(root, "posts", "_template"),
-      join(root, "posts", "2026-03-empty"),
-    ])
+    const posts = join(root, "blog", "posts");
+    const post = join(posts, "2026-02-a-post");
+    for (const dir of [post, join(posts, "_template"), join(posts, "2026-03-empty")])
       mkdirSync(dir, { recursive: true });
     writeFileSync(
-      join(post, "index.mdx"),
-      "---\ntitle: A post\ndate: 2026-02-01\nlang: en\nsection: professional\nsub: software\n---\nHello.\n",
+      join(post, "page.yaml"),
+      "title: A post\ndate: 2026-02-01\nlang: en\nsection: professional\nsub: software\nflow: written\n",
     );
-    writeFileSync(join(root, "posts", "_template", "index.mdx"), "---\n---\n");
+    writeFileSync(join(post, "body.md"), "Hello.\n");
+    writeFileSync(join(posts, "_template", "page.yaml"), "{}\n");
     const folders = hostedFolders(root);
     expect(folders).toContain("2026-02-a-post");
     expect(folders.filter((f) => f.startsWith("_") || f === "2026-03-empty")).toEqual([]);
@@ -84,9 +82,16 @@ describe("hostedFolders", { tags: ["sanity"] }, () => {
     });
   });
 
-  test("a content folder with no posts/ has no hosted posts", () => {
+  test("a post with no body.md has no words; a content folder with no blog/posts/ has no hosted posts", () => {
     const root = copy();
-    rmSync(join(root, "posts"), { recursive: true });
+    const post = join(root, "blog", "posts", "2026-02-a-post");
+    mkdirSync(post, { recursive: true });
+    writeFileSync(
+      join(post, "page.yaml"),
+      "title: A post\ndate: 2026-02-01\nlang: en\nsection: professional\nsub: software\n",
+    );
+    expect(readHosted(root).find((p) => p.id === "2026-02-a-post")?.body).toBe("");
+    rmSync(join(root, "blog"), { recursive: true });
     expect(hostedFolders(root)).toEqual([]);
   });
 });

@@ -4,15 +4,19 @@
 // Runs a bash task the way mise does, in a temp folder holding the task and its helpers, with
 // fake commands first on the PATH. Each fake logs its arguments to <name>.log in the folder.
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { chmodSync, copyFileSync, mkdirSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
 import { REPO, tempDir, writeIn } from "./fs";
 
-/** A fake command: what it prints, its exit code, and any file it writes (path, then text). */
+/**
+ * A fake command: what it prints, its exit code, any file it writes (path, then text), and a
+ * signal it kills its caller with. What it prints and writes is exactly the text given.
+ */
 export interface Fake {
   readonly out?: string;
   readonly code?: number;
   readonly write?: readonly [string, string];
+  readonly kill?: "TERM" | "KILL";
 }
 
 /** What a run of the task printed, and how it exited. */
@@ -23,15 +27,31 @@ export interface ShellRun {
   readonly stderr: string;
 }
 
-/** The text of a fake command: it logs its arguments, writes, prints and exits as told. */
-const fakeScript = (dir: string, name: string, fake: Fake): string =>
-  [
-    "#!/bin/bash",
-    `printf '%s\\n' "$*" >> ${JSON.stringify(join(dir, `${name}.log`))}`,
-    ...(fake.write ? [`cat > "${fake.write[0]}" <<'FAKE'\n${fake.write[1]}\nFAKE`] : []),
-    ...(fake.out === undefined ? [] : [`cat <<'FAKE'\n${fake.out}\nFAKE`]),
-    `exit ${fake.code ?? 0}`,
-  ].join("\n");
+/** A word bash reads back exactly: single-quoted, with each quote in it closed and reopened. */
+const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
+
+/**
+ * Writes a fake command to bin/: it logs its arguments, writes, prints and exits as told. What it
+ * prints and writes sits in files beside it, so no text given can be read as a command.
+ */
+const writeFake = (dir: string, name: string, fake: Fake): void => {
+  const bin = (file: string): string => join(dir, "bin", file);
+  if (fake.out !== undefined) writeIn(dir, `bin/${name}.out`, fake.out);
+  if (fake.write) writeIn(dir, `bin/${name}.write`, fake.write[1]);
+  writeIn(
+    dir,
+    `bin/${name}`,
+    [
+      "#!/bin/bash",
+      `printf '%s\\n' "$*" >> ${quoted(join(dir, `${name}.log`))}`,
+      ...(fake.write ? [`cat ${quoted(bin(`${name}.write`))} > ${quoted(fake.write[0])}`] : []),
+      ...(fake.out === undefined ? [] : [`cat ${quoted(bin(`${name}.out`))}`]),
+      ...(fake.kill ? [`kill -${fake.kill} "$PPID"`] : []),
+      `exit ${fake.code ?? 0}`,
+    ].join("\n"),
+  );
+  chmodSync(bin(name), 0o755);
+};
 
 /**
  * Runs `bash <task>` from a temp folder holding copies of the task and the files it sources.
@@ -58,13 +78,10 @@ export const runTask = (
 ): ShellRun => {
   const dir = tempDir(files);
   for (const file of [task, ".mise/lib/task.sh"]) {
-    writeIn(dir, file, "");
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
     copyFileSync(join(REPO, file), join(dir, file));
   }
-  for (const [name, fake] of Object.entries(fakes)) {
-    writeIn(dir, `bin/${name}`, fakeScript(dir, name, fake));
-    chmodSync(join(dir, "bin", name), 0o755);
-  }
+  for (const [name, fake] of Object.entries(fakes)) writeFake(dir, name, fake);
   const result = spawnSync(shell, [task, ...args], {
     cwd: dir,
     encoding: "utf8",
@@ -76,5 +93,11 @@ export const runTask = (
       ...env,
     },
   });
-  return { dir, code: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
+  // A shell that couldn't start has no output: its error says why.
+  return {
+    dir,
+    code: result.status ?? 1,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? result.error?.message ?? "",
+  };
 };

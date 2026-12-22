@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One ingredient of a recipe, or one material of a project's guide, in its list: a tick box, its
+// amount (or words such as "a pinch"), its name, which may link to the recipe it is, and its note.
+import CookAmount from "./CookAmount.astro";
+import RecipeTick from "./RecipeTick.astro";
+import { useTranslations } from "../i18n/utils";
+import type { RecipeIngredient } from "../lib/content";
+
+interface Props {
+  item: RecipeIngredient;
+  /** Its place in the list. */
+  k: number;
+  /** Where its name links: the recipe it is, for an ingredient that is another recipe. */
+  href?: string | undefined;
+}
+
+const { item: i, k, href } = Astro.props;
+const t = useTranslations();
+---
+
+<RecipeTick linked={Boolean(href)}>
+  <input type="checkbox" class="rc-tick" aria-labelledby={href ? `rc-ing-${k}` : undefined} />
+  <span id={`rc-ing-${k}`}>
+    {i.amount && <CookAmount amount={i.amount} ing={k} />}
+    {i.words && <span class="amt-words">{i.words}</span>}{" "}
+    <b class="ing-name" data-name={k}>
+      {href ? <a href={href}>{i.name}</a> : i.name}
+    </b>
+    {i.note && <span class="muted">, {i.note}</span>}
+    {i.optional && <span class="muted"> ({t("recipe.optional")})</span>}
+  </span>
+</RecipeTick>

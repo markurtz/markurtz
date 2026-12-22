@@ -1,0 +1,61 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A small still map of a few places, in Studio's map style (src/lib/map.ts): the countries they are
+// in tinted, a dot for each and, for a route, a line through them in order. Nothing to tap: the
+// places' names are written beside it, so the map is a picture of them.
+import { BLOCK_SPAN, countryPaths, fit, project } from "../lib/map";
+import type { BlockPlace } from "../lib/page-places";
+import type { Pin } from "../lib/places";
+
+interface Props {
+  places: readonly BlockPlace[];
+  /** Join the places with a line, in order. */
+  route?: boolean;
+  /** What the map shows, for screen readers. */
+  label: string;
+  /** The narrowest view, in map units: a page's blocks show towns, an About its region. */
+  span?: number;
+}
+
+const PX = 640;
+const { places, route = false, label, span = BLOCK_SPAN } = Astro.props;
+const pinned = places.filter((p): p is BlockPlace & { pin: Pin } => p.pin !== undefined);
+const view = fit(
+  pinned.map((p) => p.pin as Pin),
+  2,
+  span,
+);
+const visited = new Map<string, Pin[]>();
+for (const p of pinned) {
+  const country = p.country ?? p.name;
+  visited.set(country, [...(visited.get(country) ?? []), p.pin as Pin]);
+}
+const paths = countryPaths(view, PX, visited);
+const pts = pinned.map((p) => project(p.pin as Pin));
+const k = view[2] / PX;
+const line = pts.map(([x, y]) => `${x.toFixed(3)},${y.toFixed(3)}`).join(" ");
+---
+
+{pinned.length > 0 && (
+  <svg
+    class="pmap"
+    viewBox={view.map((v) => v.toFixed(2)).join(" ")}
+    role="img"
+    aria-label={label}
+    preserveAspectRatio="xMidYMid meet"
+  >
+    <g class="smap-land" aria-hidden="true">
+      {paths.map((p) => (
+        <path class={p.visited ? "smap-c smap-c--on" : "smap-c"} d={p.d} />
+      ))}
+    </g>
+    {route && pts.length > 1 && (
+      <polyline class="pmap-route" points={line} vector-effect="non-scaling-stroke" />
+    )}
+    {pts.map(([x, y]) => (
+      <circle class="pmap-dot" cx={x.toFixed(3)} cy={y.toFixed(3)} r={(6 * k).toFixed(3)} />
+    ))}
+  </svg>
+)}

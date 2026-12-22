@@ -1,46 +1,66 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Watching the library: a folder whose files change is news once it settles.
+// Watching the library: a folder whose files change is news once it settles. The watcher is a
+// stand-in the test drives, so what the system reports, and when, can't make a run differ.
 import { EventEmitter } from "node:events";
-import { type FSWatcher, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SETTLE_MS, watchFolders } from "../../../src/app/watch.ts";
 import { scratch } from "../../helpers/media.ts";
 
-/** A watcher a test stands in for the next watch(), to fail it. */
-const standIn = vi.hoisted(() => ({ next: undefined as unknown }));
+type Heard = (event: string, name: string | null) => void;
+
+/** The watchers the app made, by root, each with what it hears. */
+const made = vi.hoisted(() => new Map<string, { hear: Heard; watcher: unknown }>());
 vi.mock("node:fs", async (real) => {
   const fs = await real<typeof import("node:fs")>();
+  const { EventEmitter: Emitter } = await import("node:events");
   return {
     ...fs,
-    watch: (...args: Parameters<typeof fs.watch>) => {
-      const w = standIn.next;
-      standIn.next = undefined;
-      return w ?? fs.watch(...args);
+    watch: (root: string, _options: unknown, hear: Heard) => {
+      const watcher = Object.assign(new Emitter(), { close: vi.fn<() => void>() });
+      made.set(root, { hear, watcher });
+      return watcher;
     },
   };
 });
 
-const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+/** The stand-in watching a root. */
+const watcherOf = (root: string) => {
+  const w = made.get(root);
+  if (!w) throw new Error(`nothing watches ${root}`);
+  return w as { hear: Heard; watcher: EventEmitter & { close: () => void } };
+};
+
+beforeEach(() => {
+  made.clear();
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("watching", { tags: ["smoke"] }, () => {
-  test("tells which folder changed, once, and not for hidden files", async () => {
+  test("tells which folder changed, once it settles, and not for hidden files", () => {
     const root = scratch();
-    mkdirSync(join(root, "trip"));
-    await wait(50);
     const changed = vi.fn<(folder: string) => void>();
     const lost = vi.fn<(folder: string) => void>();
     const stop = watchFolders([root], changed, lost);
     try {
-      writeFileSync(join(root, ".media-cache"), "x");
-      writeFileSync(join(root, "trip", "a.jpg"), "1");
-      writeFileSync(join(root, "trip", "b.jpg"), "2");
-      await vi.waitFor(() => expect(changed).toHaveBeenCalledWith(join(root, "trip")), {
-        timeout: 5000,
-      });
-      await wait(SETTLE_MS * 2);
+      const { hear } = watcherOf(root);
+      hear("change", ".media-cache");
+      hear("change", join("trip", ".hidden", "x.jpg"));
+      hear("rename", null);
+      hear("change", join("trip", "a.jpg"));
+      vi.advanceTimersByTime(SETTLE_MS - 1);
+      hear("change", join("trip", "b.jpg"));
+      vi.advanceTimersByTime(SETTLE_MS - 1);
+      expect(changed).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(changed).toHaveBeenCalledExactlyOnceWith(join(root, "trip"));
+      vi.advanceTimersByTime(SETTLE_MS * 2);
       expect(changed).toHaveBeenCalledTimes(1);
       expect(lost).not.toHaveBeenCalled();
     } finally {
@@ -48,32 +68,33 @@ describe("watching", { tags: ["smoke"] }, () => {
     }
   });
 
-  test("tells nothing once stopped, even of a change still settling", async () => {
+  test("tells nothing once stopped, even of a change still settling", () => {
     const root = scratch();
     const changed = vi.fn<(folder: string) => void>();
     const stop = watchFolders([root], changed, () => {});
-    writeFileSync(join(root, "a.jpg"), "1");
-    await wait(100);
+    watcherOf(root).hear("change", "a.jpg");
     stop();
-    await wait(SETTLE_MS * 2);
+    expect(watcherOf(root).watcher.close).toHaveBeenCalled();
+    vi.advanceTimersByTime(SETTLE_MS * 2);
     expect(changed).not.toHaveBeenCalled();
   });
 
-  test("lets go of folders that are gone, or go", async () => {
+  test("lets go of folders that are gone, or go", () => {
     const root = scratch();
     const gone = join(root, "unplugged");
     const lost = vi.fn<(folder: string) => void>();
-    const errors = Object.assign(new EventEmitter(), { close: vi.fn<() => void>() });
-    standIn.next = errors as unknown as FSWatcher;
     const stop = watchFolders([root, gone], vi.fn<(folder: string) => void>(), lost);
+    const { watcher } = watcherOf(root);
     try {
       expect(lost).toHaveBeenCalledWith(gone);
-      errors.emit("error", new Error("EPERM"));
+      expect(made.has(gone)).toBe(false);
+      watcher.emit("error", new Error("EPERM"));
       expect(lost).toHaveBeenCalledWith(root);
-      expect(errors.close).toHaveBeenCalledTimes(1);
+      expect(watcher.close).toHaveBeenCalledTimes(1);
     } finally {
       stop();
     }
-    expect(errors.close).toHaveBeenCalledTimes(1);
+    // Stopping doesn't close it twice: it was let go already.
+    expect(watcher.close).toHaveBeenCalledTimes(1);
   });
 });

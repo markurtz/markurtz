@@ -8,13 +8,14 @@
  * @module
  */
 
+import { iconName, type IconName } from "@markurtz/icons";
 import { useTranslations } from "../i18n/utils";
 import { gearNamed, gearUse, type GearUse } from "./gear";
-import { albumGearNames, gearKey } from "./toolkit";
+import { albumGearNames, gearKey, splitList, toolkitHref } from "./toolkit";
 import { cap, fill, sectionName, stPlace } from "./cards";
 import { absolute, OWNER } from "./config";
 import type { Image, Post, Project, Recipe, Work } from "./content";
-import { creditLine, embedFrame } from "./gallery";
+import { creditLine, embedFrame, type Attribution } from "./gallery";
 import { longDate, unmark, type PageContext } from "./html";
 import { placeHref, placesOf } from "./places";
 import { duration } from "./recipe-units";
@@ -28,13 +29,11 @@ export interface DetailChip {
   /** Where it goes, as a link relative to the page; a chip without one is a plain fact. */
   readonly href?: string | undefined;
   /** The glyph before the words. */
-  readonly icon?: string | undefined;
+  readonly icon?: IconName | undefined;
   /** Words before the value, such as "Serves" before "6". */
   readonly label?: string | undefined;
   /** Attributes for the value, for a script that changes it (the recipe's servings). */
   readonly attrs?: Readonly<Record<string, string>> | undefined;
-  /** Words the site search opens with when the chip is clicked; its link is where it goes without script. */
-  readonly search?: string | undefined;
 }
 
 /** What a Share menu copies. */
@@ -70,12 +69,12 @@ export const pageCredit = (title: string, page: string): string =>
 export const gearChips = (
   ctx: PageContext,
   path: string,
-  icon: string,
+  icon: IconName,
   use: GearUse | undefined = gearUse(path),
 ): DetailChip[] =>
   (use?.gear ?? []).map((g) => ({
     text: g.name,
-    href: ctx.href(`toolkit/?for=${path.replace(/\/$/, "")}#${g.id}`),
+    href: toolkitHref(ctx, path, g.id),
     icon,
   }));
 
@@ -101,16 +100,16 @@ export const albumChips = (
       ? places.map(({ country, place }) => ({
           text: country.split ? `${place.name}, ${country.name}` : country.name,
           href: ctx.href(placeHref(country, place)),
-          icon: "pin",
+          icon: "pin" as const,
         }))
-      : [{ text: stPlace(s, false), icon: "pin" }]),
+      : [{ text: stPlace(s, false), icon: "pin" as const }]),
     { text: s.dates },
     ...gear,
     // What the album names that Toolkit doesn't hold, such as a phone, as plain chips.
     ...albumGearNames(s, [])
       .filter((name) => !linked.has(gearKey(gearNamed(name)?.name ?? name)))
-      .map((name) => ({ text: name, icon: "camera" })),
-    edit ? { ...edit, icon: "monitor" } : { text: s.editor, icon: "monitor" },
+      .map((name) => ({ text: name, icon: "camera" as const })),
+    edit ? { ...edit, icon: "monitor" as const } : { text: s.editor, icon: "monitor" as const },
   ]);
 };
 
@@ -122,25 +121,34 @@ const gearChip = (
   ctx: PageContext,
   s: Work,
   name: string | undefined,
-  icon = "camera",
+  icon: IconName = "camera",
 ): DetailChip => {
   const gear = name ? gearNamed(name) : undefined;
   return {
     text: gear?.name ?? name ?? "",
-    href: gear && ctx.href(`toolkit/?for=${workPath(s).replace(/\/$/, "")}#${gear.id}`),
+    href: gear && toolkitHref(ctx, workPath(s), gear.id),
     icon,
   };
 };
 
+/** A photo's or film's media record: a film's has no widths. */
+type MediaFile = Omit<Image, "widths">;
+
 /** The exposure settings of a photo in one chip's words, such as "1/1000 s · f/8 · ISO 200". */
-const settingsOf = (record: Image | undefined): string =>
+const settingsOf = (record: MediaFile | undefined): string =>
   record?.exposure ? photoDetails({ exposure: record.exposure }).join(" · ") : "";
 
 /**
- * A photo's chips: where and when it was taken, its camera, lens, settings and editing software
+ * Whom a credit names: a credit recorded whole ("Photo by Jane Doe") loses its own "Photo by", since
+ * the chip adds it.
+ */
+const creditName = (credit: string): string => credit.replace(/^photo by\s+/i, "");
+
+/**
+ * A photo's or film's chips: where and when it was taken, its camera, lens, settings and editing software
  * (each Toolkit lists linked there), who took it (About, when it is Mark), its credit, its license (linked
- * to the Colophon's licenses), and its tags. A tag on enough photos for Studio's filter opens the
- * site search for it, or without script that filter; any other tag is plain text.
+ * to the Colophon's licenses), and its tags. A tag opens Studio's filter for it, or for the nearest
+ * level above it the filter offers; a tag with neither is plain text.
  *
  * @param record The photo's media record, when it has one.
  * @param tags Every photo tag (for tests).
@@ -149,31 +157,32 @@ export const photoChips = (
   ctx: PageContext,
   s: Work,
   key: string | undefined,
-  record: Image | undefined,
+  record: MediaFile | undefined,
   tags?: readonly PhotoTag[],
 ): DetailChip[] => {
   const [taken] = photoDetails(record?.taken ? { taken: record.taken } : undefined);
   return shown([
-    { text: stPlace(s, false), icon: "pin" },
+    { text: stPlace(s, false), icon: "pin" as const },
     { text: taken ?? s.dates },
     gearChip(ctx, s, record?.camera),
     gearChip(ctx, s, record?.lens),
     { text: settingsOf(record) },
     gearChip(ctx, s, record?.software, "monitor"),
+    // An HDR photo says so, with a link to what HDR means here and which browsers show it.
+    { text: record?.hdr ? t("item.hdr") : "", href: ctx.href("colophon/#hdr-photos") },
     {
       text: record?.creator ?? "",
       href: record?.creator === OWNER ? ctx.href("about/") : undefined,
-      icon: "user",
+      icon: "user" as const,
     },
-    { text: record?.credit ? fill("item.credit", { name: record.credit }) : "" },
+    { text: record?.credit ? fill("item.credit", { name: creditName(record.credit) }) : "" },
     { text: record?.license ?? "", href: ctx.href("colophon/#licenses") },
-    ...(key ? tagsOfPhoto(key, tags) : []).map(({ tag, linked }) =>
-      linked
+    ...(key ? tagsOfPhoto(key, tags) : []).map(({ tag, to }) =>
+      to
         ? {
             text: tag.name,
-            href: ctx.href(`studio/?tag=${tag.value}#tag-${tag.value}`),
-            icon: "search",
-            search: tag.name,
+            href: ctx.href(`studio/?tag=${to.value}#tag-${to.value}`),
+            icon: "search" as const,
           }
         : { text: tag.name },
     ),
@@ -182,7 +191,7 @@ export const photoChips = (
 
 /** A post's chips: its section and its topic. */
 export const postChips = (p: Pick<Post, "section" | "sub">): DetailChip[] =>
-  shown([{ text: sectionName(p.section), icon: p.section }, { text: cap(p.sub) }]);
+  shown([{ text: sectionName(p.section), icon: iconName(p.section) }, { text: cap(p.sub) }]);
 
 /** A post's one line under its title: its date and reading time (the page adds where it first ran). */
 export const postLine = (p: Pick<Post, "date" | "read">): string =>
@@ -190,11 +199,7 @@ export const postLine = (p: Pick<Post, "date" | "read">): string =>
 
 /** Splits a list written as text ("a, b and c") into its entries. */
 export const listOf = (text: string | undefined): string[] =>
-  (text ?? "")
-    .split(/,\s*|\s+and\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((s) => s.charAt(0).toUpperCase() + s.slice(1));
+  splitList(text ?? "").map((s) => s.charAt(0).toUpperCase() + s.slice(1));
 
 /**
  * A Lab project's chips: its year, what kind of build it is, the gear it was made with (each linked
@@ -234,11 +239,16 @@ export const itemShare = (
   link: Pick<ItemLink, "page" | "embed">,
   title: string,
   label: string,
-  { film, ratio }: { readonly film: boolean; readonly ratio: number },
+  {
+    film,
+    ratio,
+    creator,
+    license,
+  }: { readonly film: boolean; readonly ratio: number } & Attribution,
 ): ShareTarget => ({
   page: link.page,
-  embed: unmark(embedFrame(link.embed, title, ratio)),
-  credit: unmark(creditLine(title, film, link.page)),
+  embed: unmark(embedFrame(link.embed, title, ratio, { creator })),
+  credit: unmark(creditLine(title, film, link.page, { creator, license })),
   label,
 });
 

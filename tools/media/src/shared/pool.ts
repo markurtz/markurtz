@@ -30,6 +30,8 @@ export const pool = async <T>(
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
+  // A size that isn't a count (none, or NaN) still runs the jobs, one at a time.
+  const width = Number.isFinite(size) ? Math.max(1, Math.floor(size)) : 1;
+  await Promise.all(Array.from({ length: Math.min(width, items.length) }, worker));
   if (failed) throw failed.error;
 };

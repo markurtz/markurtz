@@ -118,12 +118,24 @@ export interface FileInfo {
   readonly serial?: string;
   /** The people Lightroom named in the picture's face regions. */
   readonly faces?: readonly string[];
+  /**
+   * A picture's dynamic range, when it is HDR: `hdr` for a JPEG with a gain map, which keeps its
+   * HDR on the site; `lost` for any other HDR picture (a HEIC, AVIF or JPEG XL with a gain map or
+   * a PQ or HLG curve), which goes up as SDR. None for an SDR picture.
+   */
+  readonly range?: DynamicRange;
+  /** How many bits a picture's channel has: 8, or 16 for a 16-bit TIFF. */
+  readonly bits?: number;
   /** The capture time in UTC, for a video that keeps only that. */
   readonly utc?: string;
   /** Apple's id tying a Live Photo's still to its video. */
   readonly contentId?: string;
   readonly orientation?: number;
+  /** Its size in pixels as it is shown: turned the way its orientation says. */
+  readonly width?: number;
+  readonly height?: number;
   readonly colorSpace?: number;
+  /** A picture's color profile, by its own name; none for a picture with no profile. */
   readonly profile?: string;
   readonly author?: string;
   /** The software it was last edited with, as the file names it. */
@@ -153,6 +165,8 @@ export const READ_TAGS = [
   "-IFD0:Make",
   "-IFD0:Model",
   "-IFD0:Orientation",
+  "-Composite:ImageSize",
+  "-Composite:Rotation",
   "-IFD0:ImageDescription",
   "-ExifIFD:DateTimeOriginal",
   "-ExifIFD:SubSecTimeOriginal",
@@ -209,7 +223,45 @@ export const READ_TAGS = [
   "-PDF:Subject",
   "-PDF:Keywords",
   "-PDF:Author",
+  // Whether a picture is HDR: an ISO 21496-1 or Adobe gain map (a JPEG's second picture), Apple's
+  // gain map, or a PQ or HLG curve.
+  "-APP2:UniformResourceName",
+  "-MPF0:NumberOfImages",
+  "-XMP-hdrgm:Version",
+  "-XMP-HDRGainMap:HDRGainMapVersion",
+  "-QuickTime:TransferCharacteristics",
+  // A picture's bits a channel.
+  "-File:BitsPerSample",
+  "-IFD0:BitsPerSample",
 ];
+
+/** An HDR picture's dynamic range: kept on the site, or lost in its copies (see {@link FileInfo}). */
+export type DynamicRange = "hdr" | "lost";
+
+/** The transfer curves of HDR pictures, as exiftool numbers them (-n): PQ and HLG. */
+const HDR_CURVES = new Set([16, 18]);
+
+/**
+ * A picture's dynamic range from what exiftool read of it: a JPEG with a gain map keeps its HDR;
+ * any other picture with a gain map or an HDR curve loses it; anything else is SDR (none).
+ */
+export const rangeOf = (row: Row, type: string | undefined): DynamicRange | undefined => {
+  const iso = /21496/.test(String(row["APP2:UniformResourceName"] ?? ""));
+  const adobe = row["XMP-hdrgm:Version"] !== undefined;
+  const map = iso || adobe || row["XMP-HDRGainMap:HDRGainMapVersion"] !== undefined;
+  const curve = HDR_CURVES.has(Number(row["QuickTime:TransferCharacteristics"]));
+  if (type === "JPEG")
+    return (iso || adobe) && Number(row["MPF0:NumberOfImages"]) >= 2 ? "hdr" : undefined;
+  return map || curve ? "lost" : undefined;
+};
+
+/** A picture's bits a channel: its first channel's, as a TIFF lists one per channel. */
+export const bitsOf = (row: Row): number | undefined => {
+  const n = Number(
+    String(row["IFD0:BitsPerSample"] ?? row["File:BitsPerSample"] ?? "").split(" ")[0],
+  );
+  return n > 0 ? n : undefined;
+};
 
 /** A text value, or nothing when it is empty. */
 const text = (v: unknown): string | undefined => {
@@ -376,13 +428,39 @@ export const readRow = (row: Row): Read => {
     ...opt("utc", utc),
     ...opt("contentId", first(row, ["Apple:ContentIdentifier", "Keys:ContentIdentifier"])?.[0]),
     ...opt("orientation", num("IFD0:Orientation")),
+    ...shownSize(
+      text(row["Composite:ImageSize"]),
+      num("IFD0:Orientation"),
+      num("Composite:Rotation"),
+    ),
     ...opt("colorSpace", num("ExifIFD:ColorSpace")),
     ...opt("profile", text(row["ICC_Profile:ProfileDescription"])),
     ...opt("author", text(row["PDF:Author"])),
     ...opt("software", first(row, ["XMP-xmp:CreatorTool"])?.[0]),
     ...opt("faces", facesOf(row)),
+    ...opt(
+      "range",
+      kindOf(file) === "image" ? rangeOf(row, text(row["File:FileType"])) : undefined,
+    ),
+    ...opt("bits", kindOf(file) === "image" ? bitsOf(row) : undefined),
   };
   return { info, facts, sources };
+};
+
+/**
+ * A picture's or film's size as it is shown, from exiftool's "width height": a picture's
+ * orientation of 5 to 8, or a film's track turned 90 or 270 degrees, turns it a quarter, so its
+ * sides swap. None for a file with no size.
+ */
+export const shownSize = (
+  size: string | undefined,
+  orientation: number | undefined,
+  rotation?: number | undefined,
+): { width?: number; height?: number } => {
+  const [w, h] = (size ?? "").split(/[ x]/).map(Number);
+  if (!w || !h) return {};
+  const turned = (orientation ?? 1) >= 5 || rotation === 90 || rotation === 270;
+  return turned ? { width: h, height: w } : { width: w, height: h };
 };
 
 /** A region as exiftool reads Lightroom's region list, read whole so each name keeps its type. */

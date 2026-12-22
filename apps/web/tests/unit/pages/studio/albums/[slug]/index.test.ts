@@ -7,7 +7,8 @@
 import { describe, expect, test } from "vitest";
 import { render, renderRoute, routesOf, type Route } from "../../../../../helpers/pages";
 import { withPlaces } from "../../../../../helpers/places";
-import type { Work } from "../../../../../../src/lib/content";
+import { pageLayouts, type Work } from "../../../../../../src/lib/content";
+import type { PageLayout } from "@markurtz/page-format/schema";
 
 const FILE = "studio/albums/[slug]/index.astro";
 
@@ -55,16 +56,31 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     expect(await timeline(route)).toEqual({ links: ["01/"], film: true });
   });
 
-  test("an album lists every photo on its timeline, the cover first, with a film or without", async () => {
-    const photos = ["studio/albums/antarctica/01", "site/avatar", "lab/projects/coffee-table/01"];
-    expect(await timeline(await antarctica({ photos, film: undefined }))).toEqual({
-      links: ["01/", "2/", "3/"],
-      film: false,
-    });
-    const filmed = await timeline(
-      await antarctica({ photos, film: { key: "studio/albums/antarctica/02" } as Work["film"] }),
-    );
-    expect(filmed.links).toEqual(["01/", "2/", "3/"]);
+  test("an album's timeline is its record: a film its top doesn't play joins the grid, with no page of its own", async () => {
+    const shown = await timeline(await antarctica({ film: undefined }));
+    expect(shown).toEqual({ links: ["01/", ""], film: false });
+  });
+
+  test("a film its top plays isn't among the Filter menu's kinds", async () => {
+    const { doc } = await render(await antarctica());
+    expect(doc.querySelector('[data-f="kind"][data-v="film"]')).toBeNull();
+  });
+
+  test("a film among the photos is named as the album's film, with its own page's links", async () => {
+    const layouts = pageLayouts() as Map<string, PageLayout>;
+    const path = "studio/albums/antarctica";
+    const had = layouts.get(path);
+    layouts.set(path, { ...(had as PageLayout), top: { layout: "behind" } });
+    try {
+      const { doc } = await render(await antarctica());
+      const tile = doc.querySelector(".ptl a[data-film]") as HTMLElement;
+      expect(tile.querySelector("img")?.getAttribute("alt")).not.toMatch(/photo 0 of/i);
+      expect(tile.getAttribute("data-link")).toMatch(/\/antarctica\/film\/$/);
+      expect(doc.querySelector('[data-f="kind"][data-v="film"]')).not.toBeNull();
+    } finally {
+      if (had) layouts.set(path, had);
+      else layouts.delete(path);
+    }
   });
 
   test.each([
@@ -131,9 +147,8 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
     );
     const none = await renderRoute(FILE, { slug: "jetblue-25-for-25" });
     expect(none.doc.querySelector('.dv-chips a[href*="studio/places/"]')).toBeNull();
-    expect(
-      [...none.doc.querySelectorAll(".dv-tabbar a")].map((a) => a.getAttribute("href")),
-    ).toEqual(["#timeline"]);
+    // Its timeline is its only part: no tab bar.
+    expect(none.doc.querySelector(".dv-tabbar")).toBeNull();
     expect(none.doc.querySelector("#map")).toBeNull();
   });
 

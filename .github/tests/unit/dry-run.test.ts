@@ -23,6 +23,7 @@ const DRY_RUN_WORKFLOWS = [
   ".github/workflows/release.yml",
   ".github/workflows/deploy.yml",
   ".github/workflows/periodic.yml",
+  ".github/workflows/workers.yml",
 ];
 
 /** Shell that leaves the run: writes to git or GitHub. */
@@ -33,13 +34,12 @@ const OUTBOUND_SHELL = [
   /\bgh workflow run\b/,
   /\bgh label (create|edit|delete)\b/,
   /\bgh api\b[^\n]*\s(-X\s*(POST|PATCH|PUT|DELETE)|--method\s+(POST|PATCH|PUT|DELETE)|-[fF]\s)/,
+  /\bwrangler\s+deploy\b/,
+  /(\/\/infra:apply|\btofu\s+apply)\b/,
+  /\brelease\.mjs\s+(open-release|publish|sync-back)\b/,
 ];
 /** Actions that leave the run. */
-const OUTBOUND_ACTIONS = [
-  /^actions\/deploy-pages@/,
-  /^actions\/labeler@/,
-  /^(\.|\$)\/\.github\/actions\/ci-failure$/,
-];
+const OUTBOUND_ACTIONS = [/^actions\/labeler@/, /^(\.|\$)\/\.github\/actions\/ci-failure$/];
 /** github-script calls that write. */
 const OUTBOUND_SCRIPT = /\bgithub\.rest\.\w+\.(create|update|delete|add|remove|set)\w*\(/;
 
@@ -112,6 +112,9 @@ describe("dryRunProblems", { tags: ["sanity"] }, () => {
     ['gh pr create --title "x"'],
     ['gh release create "v1"'],
     ["gh workflow run pr.yml"],
+    ["pnpm exec wrangler deploy --env dev"],
+    ["mise run //infra:apply"],
+    ["node .github/scripts/release.mjs sync-back v1 main"],
     ['gh api "repos/o/r/git/refs" -f "ref=x"'],
     ['gh issue create --title "x"'],
   ])("%s without the guard fails", (cmd) => {
@@ -121,9 +124,9 @@ describe("dryRunProblems", { tags: ["sanity"] }, () => {
   test("a guarded step, a guarded job and a step told by DRY_RUN pass; reads are not outbound", () => {
     const jobs =
       `  a:\n    steps:\n      - if: \${{ !inputs.dry_run }}\n        run: git push\n` +
-      `      - run: node x.mjs\n        env:\n          DRY_RUN: \${{ inputs.dry_run }}\n          X: "gh pr create"\n` +
+      `      - run: node .github/scripts/release.mjs publish v1\n        env:\n          DRY_RUN: \${{ inputs.dry_run }}\n` +
       `      - run: gh api "repos/o/r/pulls" --jq .\n` +
-      `  b:\n    if: \${{ !inputs.dry_run }}\n    steps:\n      - uses: actions/deploy-pages@x\n`;
+      `  b:\n    if: \${{ !inputs.dry_run }}\n    steps:\n      - uses: actions/labeler@x\n`;
     expect(dryRunProblems(sample(jobs), none)).toEqual([]);
   });
 

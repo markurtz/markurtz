@@ -8,7 +8,7 @@ import { content, recipes, workPath } from "../../../src/lib/content";
 import { gearUse, gearUses } from "../../../src/lib/gear";
 
 describe("gearUses", { tags: ["sanity"] }, () => {
-  test("an album uses the cameras, lenses and editor its facts name", () => {
+  test("an album uses the cameras, lenses and editor its facts name, and its photos' software", () => {
     expect(gearUse("studio/albums/antarctica/")).toEqual({
       path: "studio/albums/antarctica/",
       title: content.studio.find((s) => s.slug === "antarctica")?.title,
@@ -24,6 +24,12 @@ describe("gearUses", { tags: ["sanity"] }, () => {
           name: "Adobe Lightroom",
           card: "editing-and-prints",
           id: "editing-and-prints-adobe-lightroom",
+          past: false,
+        },
+        {
+          name: "Adobe Photoshop",
+          card: "editing-and-prints",
+          id: "editing-and-prints-adobe-photoshop",
           past: false,
         },
       ],

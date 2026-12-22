@@ -61,7 +61,7 @@ h2 {
 p {
   text-wrap: pretty;
 }
-img:not(:where(.pic > img)),
+img:not(:where(.pic img)),
 span:where(.pic),
 svg,
 video,
@@ -69,7 +69,7 @@ video,
   display: block;
   max-width: 100%;
 }
-img:not(:where(.pic > img)),
+img:not(:where(.pic img)),
 span:where(.pic),
 .art.page-art {
   height: auto;
@@ -85,7 +85,18 @@ span:where(.pic) {
   position: relative;
   overflow: hidden;
 }
-.pic > img {
+/*
+ * An HDR photo's picture element (Img.astro) lays out as if its img stood in its place: it makes
+ * no box, and passes the wrapper's fit and corners down to the img.
+ */
+picture {
+  display: contents;
+  max-height: inherit;
+  border-radius: inherit;
+  object-fit: inherit;
+  object-position: inherit;
+}
+.pic img {
   display: block;
   width: 100%;
   height: 100%;
@@ -94,7 +105,7 @@ span:where(.pic) {
   object-fit: inherit;
   object-position: inherit;
 }
-.pic > img:not(.pic-blur) {
+.pic img:not(.pic-blur) {
   position: relative;
   transition: opacity var(--duration-base);
 }
@@ -104,8 +115,25 @@ span:where(.pic) {
   filter: blur(12px);
   transform: scale(1.1);
 }
-.pic > .pic-wait {
+.pic .pic-wait {
   opacity: 0;
+}
+
+/*
+ * How bright an HDR photo's highlights may go on an HDR screen: near the page's white, except in
+ * the photo viewer and on a photo's own page in the dark theme, which use the screen's whole
+ * headroom. Only the large views load HDR copies at all (Img.astro's `hdr`).
+ */
+img {
+  dynamic-range-limit: constrained;
+}
+:root[data-theme="dark"] :is(.pv-frame img, img.hdr-full) {
+  dynamic-range-limit: no-limit;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.pv-frame img, img.hdr-full) {
+    dynamic-range-limit: no-limit;
+  }
 }
 button,
 input,

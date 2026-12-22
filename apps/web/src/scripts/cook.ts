@@ -29,6 +29,8 @@ export const DATA_KEY = "cook.recipes";
 export const AT_KEY = "cook.at";
 /** Every timer started, by id: what it times and when it ends. */
 export const TIMERS_KEY = "cook.timers";
+/** What each guide's checklists have ticked, by slug: `<step>:m<material>` or `<step>:t<tool>`. */
+export const TICKS_KEY = "cook.ticks";
 
 /**
  * What this visit wrote, for when the browser won't store it (a private window, a full store): the
@@ -54,7 +56,12 @@ export const storedText = (key: string): string | null => {
 const read = <T>(key: string, fallback: T): T => {
   try {
     const v = JSON.parse(storedText(key) ?? "null") as unknown;
-    return v === null || typeof v !== typeof fallback ? fallback : (v as T);
+    // A list where a table belongs, or a table where a list does, is as unreadable as no value.
+    return v === null ||
+      typeof v !== typeof fallback ||
+      Array.isArray(v) !== Array.isArray(fallback)
+      ? fallback
+      : (v as T);
   } catch {
     return fallback;
   }
@@ -77,8 +84,33 @@ export const readSet = (): string[] => {
   return Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 };
 
-const readData = (): Record<string, CookRecipe> => read<Record<string, CookRecipe>>(DATA_KEY, {});
+/** A kept recipe the dock can show: one an older or broken copy left half-made is dropped. */
+const isCookRecipe = (r: unknown): r is CookRecipe => {
+  const v = r as Partial<Record<keyof CookRecipe, unknown>> | null;
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    typeof v.slug === "string" &&
+    typeof v.title === "string" &&
+    Array.isArray(v.steps) &&
+    Array.isArray(v.ingredients) &&
+    Array.isArray(v.swaps) &&
+    typeof v.weights === "object" &&
+    v.weights !== null
+  );
+};
+
+const readData = (): Record<string, CookRecipe> =>
+  Object.fromEntries(
+    Object.entries(read<Record<string, unknown>>(DATA_KEY, {})).filter(([, r]) => isCookRecipe(r)),
+  ) as Record<string, CookRecipe>;
 const readAt = (): Record<string, number> => read<Record<string, number>>(AT_KEY, {});
+const readTicks = (): Record<string, string[]> =>
+  Object.fromEntries(
+    Object.entries(read<Record<string, unknown>>(TICKS_KEY, {})).flatMap(([k, v]) =>
+      Array.isArray(v) ? [[k, v.filter((x): x is string => typeof x === "string")]] : [],
+    ),
+  );
 
 /** The recipes in the dock, in the order they were added. */
 export const dockRecipes = (): CookRecipe[] => {
@@ -108,15 +140,19 @@ export const removeFromDock = (slug: string): void => {
   const at = readAt();
   delete at[slug];
   store(AT_KEY, at);
+  const ticks = readTicks();
+  delete ticks[slug];
+  store(TICKS_KEY, ticks);
   store(
     TIMERS_KEY,
     Object.fromEntries(Object.entries(readTimers()).filter(([id]) => !timerOf(slug, id))),
   );
 };
 
-/** Empties the dock: every recipe, step and timer. */
+/** Empties the dock: every recipe, step, timer and checklist. */
 export const clearDock = (): void => {
-  for (const key of [SET_KEY, DATA_KEY, AT_KEY, TIMERS_KEY]) store(key, key === SET_KEY ? [] : {});
+  for (const key of [SET_KEY, DATA_KEY, AT_KEY, TIMERS_KEY, TICKS_KEY])
+    store(key, key === SET_KEY ? [] : {});
 };
 
 /** A recipe's choices as its page saved them: scale, units and swaps. */
@@ -136,14 +172,19 @@ export const choicesOf = (slug: string): Choices => {
   return {
     scale: Number.isFinite(scale) && scale > 0 ? scale : 1,
     system: v.system === "metric" ? "metric" : "us",
-    swaps: v.swaps && typeof v.swaps === "object" ? (v.swaps as Record<string, number>) : {},
+    swaps:
+      v.swaps && typeof v.swaps === "object" && !Array.isArray(v.swaps)
+        ? Object.fromEntries(
+            Object.entries(v.swaps).filter(([, n]) => typeof n === "number" && Number.isInteger(n)),
+          )
+        : {},
   };
 };
 
 /* ---------- timers ---------- */
 
 /** An amount from an element's data. */
-const amountFrom = (el: HTMLElement): Amount => ({
+export const amountFrom = (el: HTMLElement): Amount => ({
   from: Number(el.dataset["from"]),
   to: el.dataset["to"] ? Number(el.dataset["to"]) : undefined,
   unit: el.dataset["unit"] ?? "",
@@ -168,15 +209,26 @@ export const clock = (ms: number): string => {
   return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 };
 
-/** The one sound player the page keeps, made at the first beep; browsers allow only a few. */
+/** The one sound player the page keeps; browsers allow only a few. */
 let audio: AudioContext | undefined;
 
-/** A short beep for a timer that's done, where the browser allows sound. */
-const beep = (): void => {
+/**
+ * Makes the sound player ready during a press. Browsers let a page play sound only once a press
+ * has woken its player, and a timer ends minutes after the press that started it.
+ */
+const wakeSound = (): AudioContext | undefined => {
   try {
     audio ??= new AudioContext();
-    const ac = audio;
-    void ac.resume();
+    if (audio.state === "suspended") void audio.resume();
+  } catch {
+    // No sound here; the announcement and the dock still say it.
+  }
+  return audio;
+};
+
+/** Plays the beep now; the player must be awake, or its clock stands still. */
+const play = (ac: AudioContext): void => {
+  try {
     const o = ac.createOscillator();
     const gain = ac.createGain();
     const end = ac.currentTime + 0.6;
@@ -194,6 +246,22 @@ const beep = (): void => {
   } catch {
     // No sound; the announcement and the dock still say it.
   }
+};
+
+/** A short beep for a timer that's done, where the browser allows sound. */
+const beep = (): void => {
+  try {
+    audio ??= new AudioContext();
+  } catch {
+    return;
+  }
+  const ac = audio;
+  if (ac.state === "suspended")
+    void ac.resume().then(
+      () => play(ac),
+      () => undefined,
+    );
+  else play(ac);
 };
 
 /** One timer: what it times, such as "Chili, step 3", and when it ends. */
@@ -312,7 +380,10 @@ const wire = (): void => {
     if (b) {
       const id = b.dataset["timer"] as string;
       if ((readTimers()[id]?.end ?? 0) > Date.now()) stopTimer(id);
-      else startTimer(id, b.dataset["what"] ?? "", timerMs(amountFrom(b)));
+      else {
+        wakeSound();
+        startTimer(id, b.dataset["what"] ?? "", timerMs(amountFrom(b)));
+      }
     } else if (run) stopTimer(run.dataset["dockRun"] as string);
   });
   window.addEventListener("storage", (e) => {
@@ -601,11 +672,36 @@ const rowFor = (id: string, t: Timer): HTMLLIElement => {
   return li;
 };
 
-/** The dock's own words: "Cooking Chili", or "Cooking 2 recipes". */
-const dockTitle = (list: readonly CookRecipe[]): string =>
-  list.length === 1
-    ? uiText("recipe.dockOne", { title: (list[0] as CookRecipe).title })
-    : uiText("recipe.dockMany", { n: list.length });
+/**
+ * The dock's own words: "Cooking Chili", or "Cooking 2 recipes"; "Building Bench" for a guide, and
+ * a count of both when it holds recipes and guides.
+ */
+export const dockTitle = (list: readonly CookRecipe[]): string => {
+  const guides = list.filter((r) => r.kind === "guide").length;
+  const one = list.length === 1 ? (list[0] as CookRecipe) : undefined;
+  if (one) return uiText(guides ? "build.dockOne" : "recipe.dockOne", { title: one.title });
+  if (guides === 0) return uiText("recipe.dockMany", { n: list.length });
+  return uiText(guides === list.length ? "build.dockMany" : "build.dockMixed", { n: list.length });
+};
+
+/** One line of a guide step's checklist: a box and what it ticks off. */
+const tickRow = (
+  id: string,
+  text: string,
+  on: boolean,
+  flip: (on: boolean) => void,
+): HTMLLIElement => {
+  const li = document.createElement("li");
+  const label = document.createElement("label");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = on;
+  box.dataset["tick"] = id;
+  box.addEventListener("change", () => flip(box.checked));
+  label.append(box, " ", text);
+  li.append(label);
+  return li;
+};
 
 /**
  * Readies the dock on this page, if it has one: once for each dock, so a page a tab band brings in
@@ -716,6 +812,69 @@ export const initDock = (): Dock | undefined => {
   /** One recipe's card: where it is, the step in large type, what it uses, Back and Next. */
   const panelFor = (r: CookRecipe): HTMLElement => {
     const c = choicesOf(r.slug);
+    const guide = r.kind === "guide";
+    /**
+     * Build mode's part of a guide's card: the step's photo, its tools (each a link to Toolkit) and
+     * a checklist of its materials, which this browser keeps ticked.
+     */
+    const showBuild = (
+      panel: HTMLElement,
+      s: CookRecipe["steps"][number],
+      materials: readonly string[],
+    ): void => {
+      // The photo is made here: an image with no address isn't valid in the page.
+      const fig = $<HTMLElement>("[data-dock-photo]", panel);
+      if (fig) {
+        fig.hidden = !s.photo;
+        fig.replaceChildren(
+          ...(s.photo
+            ? [
+                Object.assign(document.createElement("img"), {
+                  src: s.photo.src,
+                  ...(s.photo.srcset && { srcset: s.photo.srcset }),
+                  sizes: "(min-width: 700px) 40rem, 100vw",
+                  width: s.photo.width,
+                  height: s.photo.height,
+                  alt: s.photo.alt,
+                  decoding: "async",
+                }),
+              ]
+            : []),
+        );
+      }
+      const tools = s.tools ?? [];
+      const line = $<HTMLElement>("[data-dock-tools]", panel);
+      if (line) {
+        line.hidden = tools.length === 0;
+        line.replaceChildren(
+          `${uiText("build.tools")} `,
+          ...tools.flatMap((t, i) => {
+            const name: Node = t.href
+              ? Object.assign(document.createElement("a"), { href: t.href, textContent: t.name })
+              : document.createTextNode(t.name);
+            return i === 0 ? [name] : [", ", name];
+          }),
+        );
+      }
+      const checklist = $<HTMLElement>("[data-dock-check]", panel);
+      if (!checklist) return;
+      const mine = new Set(readTicks()[r.slug] ?? []);
+      const flip =
+        (id: string) =>
+        (on: boolean): void => {
+          const all = readTicks();
+          const now = new Set(all[r.slug] ?? []);
+          if (on) now.add(id);
+          else now.delete(id);
+          store(TICKS_KEY, { ...all, [r.slug]: [...now] });
+        };
+      // Materials only: the tools line above already names the tools.
+      const items = s.uses.map((i, k) => [`${s.n}:m${i}`, materials[k] as string] as const);
+      checklist.hidden = items.length === 0;
+      checklist.replaceChildren(
+        ...items.map(([id, text]) => tickRow(id, text, mine.has(id), flip(id))),
+      );
+    };
     const panel = (tpl?.content.firstElementChild?.cloneNode(true) ??
       document.createElement("article")) as HTMLElement;
     const prev = $<HTMLButtonElement>("[data-dock-prev]", panel);
@@ -729,14 +888,25 @@ export const initDock = (): Dock | undefined => {
         ...(s ? [stepNode(r, c, s, timersBefore(r, n), clockTpl)] : []),
       );
       const uses = $<HTMLElement>("[data-dock-uses]", panel);
+      const words = (s?.uses ?? []).map((i) => {
+        const ing = ingredientAs(r, i, c);
+        return [ing.name, amountOf(ing)].filter(Boolean).join(" ");
+      });
       if (uses) {
-        const words = (s?.uses ?? []).map((i) => {
-          const ing = ingredientAs(r, i, c);
-          return [ing.name, amountOf(ing)].filter(Boolean).join(" ");
-        });
+        // A guide's step lists what it uses in its checklist instead.
         uses.textContent = words.length ? uiText("recipe.uses", { list: words.join(", ") }) : "";
-        uses.hidden = words.length === 0;
+        uses.hidden = words.length === 0 || guide;
       }
+      if (guide && s)
+        showBuild(
+          panel,
+          s,
+          // Amount first, as the guide's materials list reads.
+          s.uses.map((i) => {
+            const ing = ingredientAs(r, i, c);
+            return [amountOf(ing), ing.name].filter(Boolean).join(" ");
+          }),
+        );
       if (prev) prev.disabled = n === 0;
       if (next) next.disabled = n >= r.steps.length - 1;
       paint();
@@ -892,7 +1062,7 @@ export const initRecipeCook = (root: HTMLElement, say: (text: string) => void): 
       d?.open();
     });
     // A timer started on the page means you're cooking it: the dock shows it, so the timer can be
-    // found again from any page.
+    // found again from any recipe page (the dock is on Recipes and each recipe's page).
     root.addEventListener("click", (e) => {
       if (!closest(e, ".rc-timer") || readSet().includes(r.slug)) return;
       addToDock(r);

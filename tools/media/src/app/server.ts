@@ -11,17 +11,17 @@
  * - Each launch makes a key, which the address `media` prints carries once; the server trades it
  *   for a SameSite=Strict cookie, so another site's page can't call the API, and sends no CORS
  *   headers.
- * - It reads and serves files inside the library's folders only, and upload keys stay in .env:
- *   the page never sees them.
+ * - It reads and serves files inside the folders the local settings name only, and upload keys
+ *   stay in .env: the page never sees them.
  *
  * @module
  */
 
 import { execFile } from "node:child_process";
-import { createReadStream, existsSync, readdirSync, statSync } from "node:fs";
+import { createReadStream, statSync } from "node:fs";
 import { promisify } from "node:util";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { join, relative, resolve, sep } from "node:path";
+import { extname, sep } from "node:path";
 import { Readable } from "node:stream";
 import { timingSafeEqual } from "node:crypto";
 import type { HttpBindings } from "@hono/node-server";
@@ -31,17 +31,22 @@ import { getCookie, setCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import { validator } from "hono/validator";
 import { z } from "zod";
-import { galleriesIn } from "../catalog/links.ts";
-import { listItems } from "../catalog/list.ts";
-import { clientFromEnv } from "../shared/client.ts";
 import { kindOf } from "../meta/files.ts";
 import { InputError } from "../shared/job.ts";
 import { editApiOf } from "./edits.ts";
 import type { Jobs, News } from "./jobs.ts";
 import { cloudApiOf } from "./cloud.ts";
-import { readLibrary, writeLibrary, type Library } from "./library.ts";
-import { type FolderView, scanFolder, type Scanner } from "./scan.ts";
-import { SIZES, type Size, thumbOf } from "./thumbs.ts";
+import { placesApiOf } from "./places/routes.ts";
+import { changesApiOf } from "./changes/routes.ts";
+import { pageApiOf } from "./page/routes.ts";
+import { timelineApiOf } from "./timeline.ts";
+import { albumApiOf } from "./albums/routes.ts";
+import { syncApiOf } from "./sync/routes.ts";
+import { cloudEditApiOf } from "./cloud-edit/routes.ts";
+import { known, type Local, readLocal } from "./albums/local.ts";
+import type { ThumbSources } from "./albums/thumbs.ts";
+import type { Scanner } from "./scan.ts";
+import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
 
 /** The cookie the launch key lives in. */
 export const KEY_COOKIE = "media_key";
@@ -53,61 +58,65 @@ export interface AppContext {
   readonly port: number;
   /** Whether jobs use the dev bucket and client Worker: the page's dev switch. */
   readonly mode: { dev: boolean };
-  /** The .env the library lives in. */
-  readonly envFile: string;
+  /** The local settings file: which folders feed which album. */
+  readonly localFile: string;
   readonly jobs: Jobs;
   readonly scanner: Scanner;
-  /** Asks for a folder with the system's picker; macOS's by default. */
-  readonly pickFolder?: () => Promise<string | undefined>;
+  /** Asks for folders with the system's picker; macOS's by default. */
+  readonly pickFolders?: () => Promise<string[]>;
+  /** Asks for one file with the system's picker; macOS's by default. */
+  readonly pickFile?: () => Promise<string | undefined>;
+  /** The system the app runs on, in place of the real one (for tests). */
+  readonly platform?: string;
   /** Drops the client galleries read so far, after a send changes one. */
   readonly forgetGalleries?: () => void;
-  /** Hears the library change, to watch its folders. */
-  readonly onLibrary?: (library: Library) => void;
+  /**
+   * The .env the old folder settings move from, while they may still wait to (a drive unplugged
+   * at the first launch); none when MEDIA_LOCAL names the settings.
+   */
+  readonly envFile?: string;
+  /** Hears the local settings change, to watch their folders. */
+  readonly onLocal?: (local: Local) => void;
+  /** Where cloud thumbnails come from, in place of the buckets .env names (for tests). */
+  readonly thumbs?: Partial<Omit<ThumbSources, "records">>;
   /** Serves the page: Vite's middleware. */
   readonly page?: (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
-}
-
-/** One folder of the library's tree. */
-export interface TreeFolder {
-  readonly path: string;
-  /** Its path from its library folder; empty for the library folder itself. */
-  readonly name: string;
-  /** How many pictures, films and PDFs are directly in it. */
-  readonly files: number;
 }
 
 /** Whether two secrets match, in constant time. */
 const sameSecret = (a: string, b: string): boolean =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-/** A library folder and every folder beneath it holding pictures, films or PDFs. */
-export const treeOf = (root: string): TreeFolder[] => {
-  const out: TreeFolder[] = [];
-  const walk = (dir: string): void => {
-    const entries = readdirSync(dir, { withFileTypes: true }).filter(
-      (e) => !e.name.startsWith("."),
-    );
-    const files = entries.filter(
-      (e) => e.isFile() && /^(?:raw|image|video|pdf)$/.test(kindOf(e.name)),
-    );
-    out.push({ path: dir, name: relative(root, dir), files: files.length });
-    for (const e of entries.toSorted((a, b) => a.name.localeCompare(b.name)))
-      if (e.isDirectory()) walk(join(dir, e.name));
-  };
-  walk(root);
-  return out;
+/**
+ * A path the page asked for, if it is in a folder the local settings name.
+ *
+ * @throws InputError for one outside them all.
+ */
+export const inFolders = (path: string, localFile: string): string =>
+  known(readLocal(localFile), path);
+
+/** A film's type, by its extension. */
+const FILM_TYPES: Readonly<Record<string, string>> = {
+  mp4: "video/mp4",
+  m4v: "video/x-m4v",
+  mov: "video/quicktime",
 };
 
 /**
- * A path the page asked for, if it is inside the library.
- *
- * @throws InputError for one outside it.
+ * The bytes a Range header asks for, of a file this long: the whole file without one, undefined
+ * for a range that can't be met. One range only, as a video element asks.
  */
-export const inLibrary = (path: string, envFile: string): string => {
-  const at = resolve(path);
-  if (!readLibrary(envFile).folders.some((f) => at === f || at.startsWith(f + sep)))
-    throw new InputError(`${at} is not in the library`);
-  return at;
+export const rangeOf = (
+  header: string | undefined,
+  size: number,
+): { start: number; end: number; partial: boolean } | undefined => {
+  if (!header) return { start: 0, end: Math.max(0, size - 1), partial: false };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (!m[1] && !m[2])) return undefined;
+  const [start, end] = m[1]
+    ? [Number(m[1]), m[2] ? Math.min(Number(m[2]), size - 1) : size - 1]
+    : [Math.max(0, size - Number(m[2])), size - 1];
+  return start <= end && start < size ? { start, end, partial: true } : undefined;
 };
 
 /** Checks a request's body or query against a schema; a mismatch is an InputError. */
@@ -121,30 +130,34 @@ export const checked = <K extends "json" | "query", T extends z.ZodType>(target:
     return got.data as z.infer<T>;
   });
 
-/** The library as the page shows it: with the folders that are gone, and the dev switch. */
-const libraryView = (library: Library, ctx: AppContext) => ({
-  ...library,
-  gone: library.folders.filter((f) => !existsSync(f)),
-  dev: ctx.mode.dev,
-});
+/** The picker's script: any number of folders, one POSIX path to a line. */
+export const PICK_SCRIPT = [
+  'set picked to (choose folder with prompt "Add folders" with multiple selections allowed)',
+  'set out to ""',
+  "repeat with f in picked",
+  "set out to out & (POSIX path of f) & linefeed",
+  "end repeat",
+  "return out",
+].join("\n");
 
 /**
- * Asks for a folder with macOS's own picker.
+ * Asks for folders with macOS's own picker, where Command or Shift picks several at once.
  *
- * @returns The folder, or undefined when the picker was cancelled.
+ * @returns The folders, none when the picker was cancelled.
  * @throws InputError on another system, where a path is pasted instead.
  */
-export const pickFolder = async (
+export const pickFolders = async (
   platform: string = process.platform,
   ask: (script: string) => Promise<string> = osascript,
-): Promise<string | undefined> => {
+): Promise<string[]> => {
   if (platform !== "darwin") throw new InputError("choosing a folder needs macOS: paste its path");
   try {
-    return (await ask('POSIX path of (choose folder with prompt "Add a folder to the library")'))
-      .trim()
-      .replace(/(.)\/$/, "$1");
+    return (await ask(PICK_SCRIPT))
+      .split("\n")
+      .filter((line) => line.trim())
+      .map((line) => line.replace(/(.)\/$/, "$1"));
   } catch {
-    return undefined;
+    return [];
   }
 };
 
@@ -165,10 +178,18 @@ export const ownPage = (headers: Readonly<Record<string, string>>, port: number)
   );
 };
 
+/** Headers every answer carries, the page's too. */
+export const SAFE_HEADERS: Readonly<Record<string, string>> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+};
+
 /** Lets in only this machine's browser, holding this launch's key. */
 const guard =
   (ctx: AppContext): MiddlewareHandler =>
   async (c, next) => {
+    for (const [name, value] of Object.entries(SAFE_HEADERS)) c.header(name, value);
     const host = c.req.header("host");
     if (host !== `127.0.0.1:${ctx.port}` && host !== `localhost:${ctx.port}`)
       return c.text("The media app answers only at 127.0.0.1.", 403);
@@ -184,65 +205,23 @@ const guard =
     }
     if (!sameSecret(getCookie(c, KEY_COOKIE) ?? "", ctx.key))
       return c.text("Open the address the media app printed when it started.", 403);
-    // SameSite ignores ports, so another page on this machine would send the cookie too: the API
-    // answers only the app's own page (or an address typed in).
-    if (c.req.path.startsWith("/api/") && !ownPage(c.req.header(), ctx.port))
+    // SameSite ignores ports, so another page on this machine would send the cookie too: the app
+    // (its API and the page's own files alike) answers only its own page, or an address typed in.
+    if (!ownPage(c.req.header(), ctx.port))
       return c.text("Only the media app's own page can call it.", 403);
     await next();
-    c.header("X-Content-Type-Options", "nosniff");
-    c.header("X-Frame-Options", "DENY");
-    c.header("Referrer-Policy", "no-referrer");
     return undefined;
   };
 
 /** The API, by itself, so the page's client knows its types. */
 const apiOf = (ctx: AppContext) =>
   new Hono()
-    .get("/library", (c) => c.json(libraryView(readLibrary(ctx.envFile), ctx)))
-    .put(
-      "/library",
-      checked(
-        "json",
-        z.strictObject({ folders: z.array(z.string()), timeline: z.array(z.string()) }),
-      ),
-      (c) => {
-        const library = writeLibrary(c.req.valid("json"), ctx.envFile);
-        ctx.onLibrary?.(library);
-        return c.json(libraryView(library, ctx));
-      },
-    )
+    .get("/mode", (c) => c.json({ dev: ctx.mode.dev }))
     .put("/dev", checked("json", z.strictObject({ dev: z.boolean() })), (c) => {
       ctx.mode.dev = c.req.valid("json").dev;
-      return c.json(libraryView(readLibrary(ctx.envFile), ctx));
+      return c.json({ dev: ctx.mode.dev });
     })
-    .post("/pick-folder", async (c) =>
-      c.json({ path: (await (ctx.pickFolder ?? pickFolder)()) ?? null }),
-    )
-    .get("/tree", (c) =>
-      c.json(
-        readLibrary(ctx.envFile)
-          .folders.filter((root) => existsSync(root))
-          .map((root) => ({ root, folders: treeOf(root) })),
-      ),
-    )
-    .get("/items", async (c) => {
-      let galleries: string[] = [];
-      try {
-        galleries = await galleriesIn(clientFromEnv(ctx.mode.dev));
-      } catch {
-        // No client bucket here (such as in CI): the items have no galleries.
-      }
-      return c.json({ items: listItems(), galleries });
-    })
-    .get("/folder", checked("query", z.object({ path: z.string() })), async (c) => {
-      const folder = inLibrary(c.req.valid("query").path, ctx.envFile);
-      const view: FolderView = await ctx.jobs.run(
-        `Reading ${relative(dirnameOfLibrary(folder, ctx.envFile), folder) || folder}`,
-        (job) => scanFolder(ctx.scanner, folder, readLibrary(ctx.envFile).folders, job),
-        c.req.raw.signal,
-      );
-      return c.json(view);
-    })
+    .post("/pick-folders", async (c) => c.json({ paths: await (ctx.pickFolders ?? pickFolders)() }))
     .get(
       "/thumb",
       checked(
@@ -251,24 +230,53 @@ const apiOf = (ctx: AppContext) =>
       ),
       async (c) => {
         const { file, size } = c.req.valid("query");
-        const thumb = await thumbOf(ctx.scanner.tool, inLibrary(file, ctx.envFile), size);
+        const thumb = await thumbOf(ctx.scanner.tool, inFolders(file, ctx.localFile), size);
         const tag = `"${thumb.slice(thumb.lastIndexOf(sep) + 1)}"`;
         if (c.req.header("if-none-match") === tag) return c.body(null, 304);
         return c.body(Readable.toWeb(createReadStream(thumb)) as ReadableStream, 200, {
-          "Content-Type": "image/webp",
+          "Content-Type": thumbType(size),
           "Cache-Control": "private, no-cache",
           ETag: tag,
           "Content-Length": String(statSync(thumb).size),
         });
       },
     )
+    .get("/film", checked("query", z.object({ file: z.string() })), (c) => {
+      const file = inFolders(c.req.valid("query").file, ctx.localFile);
+      if (kindOf(file) !== "video") throw new InputError(`${file} isn't a film`);
+      const size = statSync(file, { throwIfNoEntry: false })?.size;
+      if (size === undefined) throw new InputError(`${file} isn't there any more`);
+      const range = rangeOf(c.req.header("range"), size);
+      if (!range) return c.body(null, 416, { "Content-Range": `bytes */${size}` });
+      const { start, end, partial } = range;
+      const type = FILM_TYPES[extname(file).slice(1).toLowerCase()] as string;
+      if (size === 0) return c.body(null, 200, { "Content-Type": type, "Content-Length": "0" });
+      return c.body(
+        Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream,
+        partial ? 206 : 200,
+        {
+          "Content-Type": type,
+          "Accept-Ranges": "bytes",
+          "Content-Length": String(end - start + 1),
+          "Cache-Control": "private, no-cache",
+          ...(partial ? { "Content-Range": `bytes ${start}-${end}/${size}` } : {}),
+        },
+      );
+    })
     .get("/jobs", (c) => c.json(ctx.jobs.list()))
     .post("/jobs/:id/stop", (c) => {
       ctx.jobs.stop(Number(c.req.param("id")));
       return c.json({ stopped: true });
     })
+    .route("/", albumApiOf(ctx))
+    .route("/", placesApiOf(ctx))
     .route("/", editApiOf(ctx))
     .route("/", cloudApiOf(ctx))
+    .route("/", syncApiOf(ctx))
+    .route("/", cloudEditApiOf(ctx))
+    .route("/", changesApiOf(ctx))
+    .route("/", pageApiOf(ctx))
+    .route("/", timelineApiOf(ctx))
     .get("/events", (c) =>
       streamSSE(c, async (stream) => {
         const send = (news: News): void => {
@@ -281,13 +289,6 @@ const apiOf = (ctx: AppContext) =>
         stop();
       }),
     );
-
-/** The library folder a path is in, for naming it shortly. */
-const dirnameOfLibrary = (path: string, envFile: string): string =>
-  resolve(
-    readLibrary(envFile).folders.find((f) => path === f || path.startsWith(f + sep)) ?? path,
-    "..",
-  );
 
 /** The API's type, for the page's client. */
 export type Api = ReturnType<typeof apiOf>;
@@ -303,6 +304,8 @@ export const appOf = (ctx: AppContext) =>
     .all("*", (c) => {
       const { page } = ctx;
       if (!page || !c.env?.incoming) return c.text("Not found", 404);
+      for (const [name, value] of Object.entries(SAFE_HEADERS))
+        c.env.outgoing.setHeader(name, value);
       page(c.env.incoming, c.env.outgoing, () => {
         c.env.outgoing.writeHead(404).end("Not found");
       });

@@ -10,9 +10,13 @@ import { pageContext } from "../../src/lib/html";
 import { addPlannedFilm, buildWork, PLANNED_FILM } from "./builders";
 import { mount, renderComponent } from "./render";
 import { postItems, softwareItems } from "../../src/lib/items";
-import { itemLinks, photoAlt, storyDays, workPath } from "../../src/lib/studio";
+import { itemLinks, photoAlt, workPath } from "../../src/lib/studio";
+import { buildRecord } from "./builders";
+import { SAMPLE_FILES, SAMPLE_LAYOUT } from "./page-sample";
 import { WORLD } from "../../src/lib/map";
 import { PLACE_COUNTRIES } from "./places";
+import { toolbarWords } from "../../src/lib/page-toolbar";
+import { bodyLayout } from "../../src/lib/post-body";
 
 /** A component's file name, such as `Btn.astro`. */
 export type ComponentName = string;
@@ -68,6 +72,31 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     props: { card: { href: "x/", eye: "Talk · 2024", title: "A talk", thumb: PHOTO } },
   },
   "Ext.astro": { props: {} },
+  "CookAmount.astro": { props: { amount: { from: 2, unit: "cup" }, ing: 0 } },
+  "CookItem.astro": {
+    props: {
+      item: { name: "flour", amount: { from: 2, unit: "cup" }, optional: false, note: "sifted" },
+      k: 0,
+    },
+  },
+  "CookScale.astro": { props: {} },
+  "CookStepWords.astro": {
+    props: {
+      step: {
+        n: 1,
+        uses: [0],
+        parts: [
+          { kind: "text", text: "Whisk the " },
+          { kind: "ingredient", index: 0 },
+          { kind: "text", text: " with a " },
+          { kind: "tool", name: "whisk" },
+          { kind: "text", text: " for " },
+          { kind: "timer", amount: { from: 2, unit: "minutes" } },
+        ],
+      },
+      items: [{ name: "flour", amount: { from: 2, unit: "cup" }, optional: false }],
+    },
+  },
   "DetailChips.astro": {
     props: {
       chips: [
@@ -110,7 +139,6 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     },
     path: workPath(filmed),
   },
-  "GridArt.astro": { props: { label: "Diagram", cells: 12 } },
   "Held.astro": { props: { text: "Plain ⟦held⟧" } },
   "HomeCard.astro": { props: { card: homeCard(ctx, "talk", first(content.talks).id, 0) } },
   "HomeRow.astro": {
@@ -211,18 +239,102 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
       count: "3 photos",
     },
   },
-  "PhotoTimeline.astro": {
+  "AboutPanel.astro": {
     props: {
+      id: "about",
+      about: {
+        caption: "Kayaks among the ice",
+        tags: [
+          { group: "who", names: ["Ali"] },
+          { group: "what", names: ["Penguin"] },
+        ],
+        place: { name: "Port Lockroy", country: "Antarctica", pin: [-64.8, -63.5] },
+        taken: ["Canon EOS R8", "f/8"],
+        section: "Kayaking",
+      },
+    },
+  },
+  "PostBody.astro": {
+    props: {
+      path: "blog/posts/sample-post",
+      folder: "2023-03-2022-state-of-competitive-ml-the-downfall-of-tensorflow",
+      layout: bodyLayout(
+        "The *opening* words.\n\n![A chart](./pytorch-vs-tensorflow.png)\n\n## A part\n\n![Kayaks](3, 4)\n\nMore.",
+      ),
+    },
+  },
+  "PageToolbar.astro": {
+    props: {
+      id: "page-q",
+      facets: [
+        {
+          id: "who",
+          label: "Who",
+          values: [
+            { value: "Ali", label: "Ali", n: 2 },
+            { value: "Sam", label: "Sam", n: 1 },
+          ],
+        },
+        { id: "what", label: "What", values: [] },
+        { id: "scene", label: "Scene" },
+      ],
+      words: toolbarWords(),
+    },
+  },
+  "PageTimeline.astro": {
+    props: {
+      path: "studio/albums/antarctica",
+      record: buildRecord({ files: [SAMPLE_FILES[0] as (typeof SAMPLE_FILES)[number]] }),
+      layout: {
+        ...SAMPLE_LAYOUT,
+        sections: [],
+        blocks: SAMPLE_LAYOUT.blocks.filter((b) => b.id === "arrival"),
+      },
       caption: filmed.title,
-      moments: storyDays(filmed.photos, 0),
-      film: filmed.film,
-      alt: (n: number) => photoAlt(filmed, n + 1),
-      links,
+      alt: (n: number) => photoAlt(filmed, n),
+      links: (n: number) => ({ ...links(n), label: `photo ${n}` }),
     },
     path: workPath(filmed),
   },
+  "PageBlock.astro": {
+    props: {
+      block: {
+        id: "where",
+        type: "place",
+        places: [{ name: "Ushuaia", country: "Argentina", pin: [-54.8, -68.3] }],
+        look: "map-card",
+      },
+      width: 3,
+      layout: SAMPLE_LAYOUT,
+      items: [],
+      cell: "b:where",
+    },
+  },
+  "PageTile.astro": {
+    props: {
+      item: { id: 1, kind: "photo", key: PHOTO, w: 3, h: 2 },
+      width: 1,
+      caption: filmed.title,
+      alt: "Penguins",
+      cell: "i:1",
+    },
+  },
+  "PlaceMap.astro": {
+    props: {
+      places: [
+        { name: "Ushuaia", country: "Argentina", pin: [-54.8, -68.3] },
+        { name: "Port Lockroy", country: "Antarctica", pin: [-64.8, -63.5] },
+      ],
+      route: true,
+      label: "Ushuaia → Port Lockroy",
+    },
+  },
   "PostEntry.astro": { props: { post: first(content.posts) } },
   "PostStrip.astro": { props: { section: "lab" } },
+  "RecipeTick.astro": {
+    props: {},
+    slots: { default: '<input type="checkbox" class="rc-tick" /><span>2 cups flour</span>' },
+  },
   "ProjectCard.astro": { props: { project: first(content.projects), withId: true } },
   "Prose.astro": { props: { page: "about" } },
   "RecipeCard.astro": { props: { recipe: first(recipes), withId: true } },
@@ -253,6 +365,28 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
         credit: "Photo 1. Photo by Mark Kurtz, CC BY-NC 4.0. https://markurtz.com/x/",
         label: "Photo 1",
       },
+    },
+  },
+  "DownloadButton.astro": {
+    props: {
+      label: "Kitchen table",
+      files: [
+        {
+          href: "https://media.markurtz.com/lab/projects/kitchen-table/01/0123abcd/plans.pdf",
+          name: "plans.pdf",
+          title: "The plans",
+          kind: "pdf",
+          bytes: 2_400_000,
+          pages: 14,
+        },
+        {
+          href: "https://media.markurtz.com/lab/projects/kitchen-table/02/0123abcd/top.step",
+          name: "top.step",
+          kind: "file",
+          bytes: 84_000,
+        },
+      ],
+      links: [["Get the plans", "https://example.com/plans"]],
     },
   },
   "SiteFooter.astro": { props: {} },

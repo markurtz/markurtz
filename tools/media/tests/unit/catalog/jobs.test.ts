@@ -19,7 +19,7 @@ import { refused } from "../../helpers/sync.ts";
 let site = "";
 
 const record = (path: string) =>
-  parse(readFileSync(join(site, "src/content/media", `${path}.yaml`), "utf8")) as Record<
+  parse(readFileSync(join(site, "src/content", path, "media.yaml"), "utf8")) as Record<
     string,
     unknown
   > & { files: Record<string, unknown>[]; runs: Record<string, unknown>[] };
@@ -90,7 +90,7 @@ describe("catalog records", { tags: ["smoke"] }, () => {
   test("a broken record is named", () => {
     putRecord(site, ANT, { kind: "album", files: [{ n: 1 }] });
     expect(() => listItems()).toThrow(
-      `src/content/media/${ANT}.yaml is not a valid record: files.0`,
+      `src/content/${ANT}/media.yaml is not a valid record: files.0`,
     );
     putRecord(site, ANT, ["not", "a", "record"] as never);
     expect(() => showItem(ANT)).toThrow("the file:");
@@ -112,12 +112,11 @@ describe("catalog list and show", { tags: ["sanity"] }, () => {
   });
 
   test("shows an item's facts and files", () => {
-    antarctica({ cover: 3, order: "list", list: [3, 1, 2], select: "4+ stars" });
+    antarctica({ order: "list", list: [3, 1, 2], select: "4+ stars" });
     const view = showItem(ANT);
     expect(view).toMatchObject({
       path: ANT,
-      summary: "moment",
-      cover: 3,
+      summary: "summary",
       list: [3, 1, 2],
       select: "4+ stars",
       facts: { title: "Silence at the Bottom of the World" },
@@ -156,20 +155,26 @@ describe("catalog new", { tags: ["sanity"] }, () => {
       facts: {
         title: "Burning Man",
         place: "Gerlach and Reno, United States",
-        dates: "Aug 31–Sep 7, 2025",
-        kinds: ["photo", "video"],
+        date: "2025-08-31",
+        until: "2025-09-07",
+        tags: ["photo", "video"],
       },
       folder: { cover: expect.stringContaining("b.jpg") },
     });
     expect(existsSync(preview.record)).toBe(false);
     const made = await newItem({ kind: "album", from: d }, { by: "test" });
     expect(made.made).toBe(true);
-    expect(parse(content(site, "studio/burning-man.yaml"))).toMatchObject({
-      slug: "burning-man",
+    const page = content(site, "studio/albums/burning-man/page.yaml");
+    expect(parse(page)).toMatchObject({
+      title: "Burning Man",
+      summary: "[confirm moment]",
+      date: "2025-08-31",
+      until: "2025-09-07",
       region: "Americas",
-      year: 2025,
-      moment: "[confirm moment]",
+      intro: "[confirm story]",
     });
+    // Quoted, so the site reads a day as text.
+    expect(page).toContain('date: "2025-08-31"');
     expect(record("studio/albums/burning-man")).toMatchObject({
       kind: "album",
       files: [],
@@ -180,21 +185,27 @@ describe("catalog new", { tags: ["sanity"] }, () => {
 
   test("makes a draft project, and records for items written by hand", async () => {
     const dry = await newItem(
-      { kind: "project", name: "desk", title: "Desk", tags: ["furniture"] },
+      { kind: "project", name: "desk", title: "Desk", tags: ["furniture"], type: "woodworking" },
       { dryRun: true },
     );
-    expect(dry).toMatchObject({ made: false, facts: { title: "Desk", tags: ["furniture"] } });
+    expect(dry).toMatchObject({
+      made: false,
+      facts: { title: "Desk", tags: ["furniture"], type: "woodworking" },
+    });
     const made = await newItem({
       kind: "project",
       name: "lab/projects/desk",
       title: "Desk",
+      type: "woodworking",
       draft: true,
     });
     expect(made).toMatchObject({ path: "lab/projects/desk", draft: true, made: true });
-    expect(content(site, "projects/desk.md")).toMatch(
-      /^---\norder: \d+\ntitle: Desk\ndesc: "\[confirm desc\]"/,
-    );
-    expect(content(site, "projects/desk.md")).toContain("---\n\n[confirm what I built and how]\n");
+    const desk = content(site, "lab/projects/desk/page.yaml");
+    expect(desk).toMatch(/^order: \d+\ntitle: Desk\nsummary: "\[confirm desc\]"\ndate: \d{4}\n/);
+    expect(desk).toContain('intro: "[confirm what I built and how]"');
+    expect(Number(/^order: (\d+)/.exec(desk)?.[1])).toBeGreaterThan(14);
+    // The site sorts projects by type: a new one has one the labels file allows.
+    expect(desk).toMatch(/^type: woodworking$/m);
     expect(record("lab/projects/desk")).toMatchObject({
       draft: true,
       runs: [{ command: "media app: new", notes: ["made as a draft"] }],
@@ -205,7 +216,7 @@ describe("catalog new", { tags: ["sanity"] }, () => {
       "lab/recipes/nope has no recipe yet: write",
     );
     await expect(newItem({ kind: "post", name: "nope" })).rejects.toThrow(
-      "its folder in posts/ (<yyyy-mm>-nope/index.mdx)",
+      "its folder in blog/posts/ (<yyyy-mm>-nope/page.yaml)",
     );
   });
 
@@ -219,6 +230,9 @@ describe("catalog new", { tags: ["sanity"] }, () => {
       [{ kind: "album", name: "x" }, "a new album needs the folder its files are in"],
       [{ kind: "talk", name: "ai-reality-check", tags: ["x"] }, "tags are given for projects"],
       [{ kind: "project", name: "x", tags: ["nope"] }, 'unknown project tag "nope"'],
+      [{ kind: "project", name: "x" }, "a new project needs its type: woodworking, "],
+      [{ kind: "project", name: "x", type: "knitting" }, '"knitting" isn\'t a project type'],
+      [{ kind: "recipe", name: "chili", type: "woodworking" }, "a type is given for projects"],
       [{ kind: "album", from: "/no/such/folder" }, "no such"],
     ];
     await Promise.all(cases.map(([input, message]) => refused(newItem(input), message)));
@@ -248,8 +262,8 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     expect(r.notes).toContain("title: Ice");
     expect(r.notes).toContain("new tags for the site: what|seal, scene|Wildlife, who|Ana");
     const rec = record(ANT);
+    expect(rec).not.toHaveProperty("cover");
     expect(rec).toMatchObject({
-      cover: 2,
       order: "list",
       list: [1, 2],
       select: "4+ stars, not private",
@@ -261,9 +275,42 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     });
     expect(rec.files[2]).toMatchObject({ alt: "A penguin on a rock" });
     expect(rec.runs[0]).toMatchObject({ command: "media app: set" });
-    const album = content(site, "studio/antarctica.yaml");
+    const album = content(site, "studio/albums/antarctica/page.yaml");
     expect(album).toContain("title: Ice");
-    expect(album).toContain("moment: Penguins.");
+    expect(album).toContain("summary: Penguins.");
+    expect(parse(album)).toMatchObject({ top: { covers: [2] } });
+    // A new cover takes the first one's place; a slideshow's others stay, and so do comments
+    // and a list written on one line.
+    setItem(ANT, { cover: 1 });
+    expect(parse(content(site, "studio/albums/antarctica/page.yaml"))).toMatchObject({
+      top: { covers: [1] },
+    });
+    const pageAt = join(site, "src/content/studio/albums/antarctica/page.yaml");
+    writeFileSync(
+      pageAt,
+      content(site, "studio/albums/antarctica/page.yaml").replace(
+        /^top:\n(?: .*\n)+/m,
+        "top:\n  layout: side # keep me\n  covers: [2, 3] # the slideshow\n",
+      ),
+    );
+    setItem(ANT, { cover: 3 });
+    const shown = content(site, "studio/albums/antarctica/page.yaml");
+    expect(shown).toContain("  layout: side # keep me\n  covers: [3] # the slideshow\n");
+    writeFileSync(pageAt, shown.replace("covers: [3]", "covers: [2, 3]"));
+    setItem(ANT, { cover: 1 });
+    expect(content(site, "studio/albums/antarctica/page.yaml")).toContain("covers: [1, 3]");
+    // A list written down the page keeps each cover's own comment.
+    writeFileSync(
+      pageAt,
+      content(site, "studio/albums/antarctica/page.yaml").replace(
+        "covers: [1, 3] # the slideshow",
+        "covers:\n    - 1 # the ship\n    - 3 # the iceberg",
+      ),
+    );
+    setItem(ANT, { cover: 2 });
+    expect(content(site, "studio/albums/antarctica/page.yaml")).toContain(
+      "covers:\n    - 2\n    - 3 # the iceberg\n",
+    );
     expect(parse(content(site, "labels.yaml"))).toMatchObject({
       media: { what: ["seal"], who: ["Ana"], scene: ["Wildlife"] },
     });
@@ -301,12 +348,15 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       path: "studio/albums/south-pole",
       notes: [`renamed from ${ANT}`],
     });
-    expect(existsSync(join(site, "src/content/media", `${ANT}.yaml`))).toBe(false);
+    expect(existsSync(join(site, "src/content", ANT))).toBe(false);
     expect(record("studio/albums/south-pole")).toMatchObject({ names: [ANT] });
-    expect(content(site, "studio/south-pole.yaml")).toContain("slug: south-pole");
+    // The page folder moves whole, its page document with it.
+    expect(content(site, "studio/albums/south-pole/page.yaml")).toContain("title: ");
     putRecord(site, "lab/experiments/a", { kind: "experiment" });
     setItem("lab/experiments/a", { name: "b" });
     expect(record("lab/experiments/b")).toMatchObject({ names: ["lab/experiments/a"] });
+    // An item with no page folder of its own leaves no empty folder behind.
+    expect(existsSync(join(site, "src/content/lab/experiments/a"))).toBe(false);
     putRecord(site, "lab/experiments/c", { kind: "experiment" });
     expect(refusal(() => setItem("lab/experiments/c", { name: "b" }))).toContain(
       "lab/experiments/b has a record already",
@@ -321,8 +371,10 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     antarctica();
     putRecord(site, "lab/recipes/chili", { kind: "recipe" });
     putRecord(site, "lab/experiments/a", { kind: "experiment" });
+    putRecord(site, "lab/experiments/d", { kind: "experiment", next: 2, files: [imageEntry(1)] });
     const cases: [string, Parameters<typeof setItem>[1], string][] = [
       [ANT, {}, "say what to change"],
+      ["lab/experiments/d", { cover: 1 }, "has no page document to hold its cover"],
       ["lab/projects/none", { title: "x" }, "lab/projects/none has no record"],
       [ANT, { numbers: [9], alt: "x" }, "has no file 9: its files are 01 02 03 04"],
       ["lab/experiments/a", { numbers: [1] }, "its files are none yet"],
@@ -365,6 +417,39 @@ describe("catalog live and draft", { tags: ["sanity"] }, () => {
     switchItem(ANT, false);
     expect(record(ANT)).not.toHaveProperty("draft");
     expect(record(ANT).runs).toHaveLength(5);
+  });
+
+  test("puts nothing live that names someone with no release, or has no alt text", () => {
+    antarctica();
+    switchItem(ANT, true, [3]);
+    const named = record(ANT);
+    Object.assign(named.files.find((f) => f["n"] === 3) as Record<string, unknown>, {
+      tags: { who: ["Ana Diaz"] },
+      release: "none",
+    });
+    const unsigned = putRecord(site, ANT, named);
+    expect(refusal(() => switchItem(ANT, false, [3], { dryRun: true }))).toBe(
+      "file 03 names Ana Diaz with no model release: set the release, or keep it a draft",
+    );
+    // A whole item going live checks the files that go with it, not those kept drafts.
+    switchItem(ANT, true);
+    switchItem(ANT, false);
+    switchItem(ANT, true);
+    const live = record(ANT);
+    for (const f of live.files) delete f["draft"];
+    putRecord(site, ANT, live);
+    expect(refusal(() => switchItem(ANT, false))).toContain("file 03 names Ana Diaz");
+    expect(readFileSync(unsigned, "utf8")).toMatch(/^draft: true$/m);
+    const altless = record(ANT);
+    const third = altless.files.find((f) => f["n"] === 3) as Record<string, unknown>;
+    delete third["alt"];
+    Object.assign(third, { tags: {}, draft: true });
+    putRecord(site, ANT, altless);
+    expect(refusal(() => switchItem(ANT, false, [3]))).toBe(
+      `${ANT} can't go live: IMG_0003.jpg: every picture that is not a draft needs its alt`,
+    );
+    // A file already live is no reason to refuse another.
+    switchItem(ANT, false, [1]);
   });
 });
 
@@ -451,6 +536,31 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
       "file 04 names Ana with no model release",
     );
     expect(record(ANT).files[3]).not.toHaveProperty("tags");
+    // A pet renamed or merged into a person is refused too, on a page that is live.
+    setItem(ANT, { numbers: [4], tags: "who|Pets|Bo" });
+    const named = `${ANT} file 04 would name Bo with no model release`;
+    expect(refusal(() => renameTag("who|Pets|Bo", "who|Family|Bo"))).toContain(named);
+    expect(refusal(() => renameTag("who|Pets", "who|Family", { dryRun: true }))).toContain(named);
+    setItem(ANT, { numbers: [3], tags: "who|Family|Bo" });
+    expect(refusal(() => mergeTags(["who|Pets|Bo"], "who|Family|Bo"))).toContain(named);
+    expect(record(ANT).files[3]).toMatchObject({ tags: { who: ["Pets|Bo"] } });
+  });
+
+  test("leaves a tag a page's section picks by, naming the page", () => {
+    antarctica();
+    const page = join(site, "src/content", ANT, "page.yaml");
+    writeFileSync(
+      page,
+      `${readFileSync(page, "utf8")}sections:\n  - id: birds\n    rule: {what: [penguin], scene: [Ice]}\n  - id: all\n    rule: {kind: photo}\n`,
+    );
+    const says = `what|penguin picks the pictures of section "birds" on ${ANT}'s page: change the section's rule first`;
+    expect(refusal(() => renameTag("what|penguin", "Penguin"))).toBe(says);
+    expect(refusal(() => mergeTags(["penguin"], "what|penguins"))).toBe(says);
+    expect(refusal(() => retireTags(["penguin"]))).toBe(says);
+    expect(record(ANT).files[0]).toMatchObject({ tags: { what: ["penguin"] } });
+    // A tag no rule names, or one in another group, changes as before.
+    expect(renameTag("what|penguins", "Flock").written).toBe(true);
+    expect(retireTags(["scene|Wildlife"]).written).toBe(true);
   });
 
   test("renames a level of a path, and every path under it", () => {

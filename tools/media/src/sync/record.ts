@@ -16,6 +16,7 @@ import {
   type FileKind,
   type ItemKind,
   type RecordFile,
+  type MediaRecord,
   type TagGroup,
 } from "@markurtz/media-contract/records";
 import { publicPaths, unreleased } from "@markurtz/media-contract/tags";
@@ -83,6 +84,15 @@ export interface Upload extends Candidate {
   readonly bytes?: number | undefined;
   /** A download's media type. */
   readonly type?: string | undefined;
+  /** A picture exported with HDR: a JPEG with a gain map, which gets HDR copies too. */
+  readonly hdr?: boolean | undefined;
+  /**
+   * A picture whose profile is wider than Display P3, or another one (Adobe RGB, ProPhoto): its
+   * site copies are turned into Display P3.
+   */
+  readonly wide?: boolean | undefined;
+  /** Its print file: a TIFF of the same name beside it, which only a client gallery sends. */
+  readonly print?: string | undefined;
 }
 
 /** Whether a kind of file is shot with a camera: a picture or a film. */
@@ -174,6 +184,8 @@ export interface Made {
   readonly pages?: number | undefined;
   readonly bytes?: number | undefined;
   readonly type?: string | undefined;
+  /** Set when its widths have HDR copies too. */
+  readonly hdr?: true | undefined;
 }
 
 /** The fields of Made, in the record's order. */
@@ -181,6 +193,7 @@ const MADE_FIELDS = [
   "width",
   "height",
   "widths",
+  "hdr",
   "copies",
   "duration",
   "pages",
@@ -199,6 +212,7 @@ const SET_BY_SYNC = new Set([
   "width",
   "height",
   "widths",
+  "hdr",
   "copies",
   "duration",
   "pages",
@@ -230,6 +244,21 @@ const kept = (before: RecordFile | undefined): Partial<RecordFile> =>
 /** A field only when it has a value. */
 const some = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } =>
   value === undefined ? {} : ({ [key]: value } as { [P in K]: V });
+
+/**
+ * Whether a file held back from the site before goes live in this run: it now has alt text, and
+ * the item itself isn't a draft.
+ */
+export const goesLive = (
+  u: Upload | undefined,
+  before: RecordFile | undefined,
+  record: Pick<MediaRecord, "draft">,
+): boolean =>
+  before?.draft === true &&
+  record.draft !== true &&
+  u !== undefined &&
+  isShot(u.kind) &&
+  Boolean(u.facts.alt ?? before.alt);
 
 /**
  * A file's entry in the record.
@@ -264,8 +293,9 @@ export const entryFor = (
     name: p.name,
     fingerprint: p.fingerprint,
     version: made.version,
-    // A picture or film with no alt text stays off the site until it has some.
-    ...(before?.draft || (shot && !alt) ? { draft: true as const } : {}),
+    // A picture or film with no alt text stays off the site until it has some: worked out anew
+    // each run, so one held back goes live once it has alt text.
+    ...(shot && !alt ? { draft: true as const } : {}),
     ...Object.fromEntries(
       MADE_FIELDS.flatMap((k) =>
         made[k] === undefined ? [] : [[k, Array.isArray(made[k]) ? [...made[k]] : made[k]]],

@@ -5,14 +5,11 @@
 // The icon gallery (development only): every icon at three sizes, with its name, category,
 // aliases and tags. Its words are for whoever works on the icons, not the site's readers.
 import "@markurtz/tokens/tokens.css";
-import { ICONS, icon, type IconSize } from "../index.ts";
+import { CATEGORIES, ICONS, icon, type IconSize } from "../index.ts";
 
-const SIZES: readonly [IconSize, number][] = [
-  ["sm", 20],
-  ["md", 28],
-  ["lg", 48],
-];
-const categories = [...new Set(ICONS.map((i) => i.category))];
+/** Each detail level, drawn at a size it is meant for (the CSS below sets it). */
+const SIZES: readonly IconSize[] = ["sm", "md", "lg"];
+const categories = CATEGORIES.filter((c) => ICONS.some((i) => i.category === c));
 ---
 
 <!doctype html>
@@ -51,6 +48,18 @@ const categories = [...new Set(ICONS.map((i) => i.category))];
       .sizes :global(svg) {
         display: block;
       }
+      .sm :global(svg) {
+        width: 20px;
+        height: 20px;
+      }
+      .md :global(svg) {
+        width: 28px;
+        height: 28px;
+      }
+      .lg :global(svg) {
+        width: 48px;
+        height: 48px;
+      }
       code {
         font-weight: 600;
       }
@@ -70,13 +79,8 @@ const categories = [...new Set(ICONS.map((i) => i.category))];
           {ICONS.filter((i) => i.category === category).map((i) => (
             <li>
               <div class="sizes">
-                {SIZES.map(([size, px]) => (
-                  <Fragment
-                    set:html={icon(i.name, "", size).replace(
-                      'width="20" height="20"',
-                      `width="${px}" height="${px}"`,
-                    )}
-                  />
+                {SIZES.map((size) => (
+                  <span class={size} set:html={icon(i.name, "", size)} />
                 ))}
               </div>
               <code>{i.name}</code>

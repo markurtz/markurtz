@@ -1,0 +1,190 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* Cloud jobs' previews and forms, on the app's shared parts (.panel, .callout, .chip, .btn). */
+
+.cloud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+
+.cloud-body {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.cloud-part > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.cloud-part h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.cloud-rows {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-md);
+}
+
+.cloud-rows > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cloud-rows > li > span:nth-child(2) {
+  flex: 1;
+}
+
+.cloud-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+}
+
+.cloud-form label {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.cloud-form input[type="number"] {
+  inline-size: 6rem;
+}
+
+.confirm-typed {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-md);
+}
+
+.btn--danger {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-on-accent);
+}
+
+.chip.revoked,
+.chip.expired {
+  opacity: 0.6;
+}
+
+.cloud-form label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.cloud-edit {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.cloud-edit fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--text-md);
+}
+
+.cloud-edit legend {
+  margin-block-end: var(--space-1);
+  font-weight: 600;
+}
+
+.cloud-edit label {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.chip.dev {
+  border-color: var(--color-mark);
+  color: var(--color-mark);
+}
+
+/* The album's Sync: the button, its line, and the preview's four lists. */
+.sync-button {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* No padding under the footer, so nothing scrolls into sight beneath it. */
+.sync-dialog {
+  padding-block-end: 0;
+}
+
+.sync-dialog > header {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.sync-body {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sync-list ul {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sync-list li > label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-md);
+}
+
+.sync-list img,
+.sync-list .no-thumb {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
+/* What can't go, folded under its count. */
+.sync-held-list > summary {
+  margin-block-start: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+
+.sync-held {
+  color: var(--color-ink-muted);
+}
+
+/* Looking again and the button stay in sight, however long the lists. */
+.sync-foot {
+  position: sticky;
+  inset-block-end: 0;
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--color-line);
+  background: var(--color-surface-raised);
+}
+
+.sync-name {
+  flex: 1;
+}

@@ -4,8 +4,8 @@
 /**
  * Progressive enhancement for every page. Each page reads and works without it; this adds the theme
  * button, search and filters from the query string, video on click, film previews on hover, the
- * photo viewer, copy buttons, the More menu, the Share menu, the parts of one thing as tabs, the header's page lists, Toolkit's cards and photos fading in over
- * their previews; on a tabbed section's page, the tab band's switch in place.
+ * photo viewer, copy buttons, the More menu, the Share menu, the Download list, the parts of one thing as tabs, the header's page lists, Toolkit's cards and photos fading in over
+ * their previews, a top's cover slideshow; on a tabbed section's page, the tab band's switch in place.
  *
  * @module
  */
@@ -19,6 +19,9 @@ import { initMenu } from "./menu";
 import { initMore } from "./more";
 import { initPics } from "./pic";
 import { initSearch } from "./search";
+import { initAbout } from "./about";
+import { initPageGrids } from "./page-grid";
+import { initSlides } from "./slides";
 import { initHeader, initTheme } from "./theme";
 import { initToolkit } from "./toolkit";
 import { initViewer } from "./viewer";
@@ -32,6 +35,9 @@ export const initPage = (): void => {
   initJumps();
   initPics();
   initHoverplay();
+  initSlides();
+  initPageGrids();
+  initAbout();
 };
 
 /** Runs every enhancement once the page has loaded its HTML. */
@@ -46,6 +52,9 @@ export const initSite = (): void => {
   // The Share menu is only on single-thing pages, so it loads there; until then it stays hidden.
   if ($("[data-share]"))
     void import("./share").then(({ initShare }) => initShare()).catch(() => undefined);
+  // The Download button is only on pages with files; without the script its list still opens.
+  if ($("[data-download]"))
+    void import("./download").then(({ initDownloads }) => initDownloads()).catch(() => undefined);
   initDetailTabs();
   initToolkit();
   initSearch();

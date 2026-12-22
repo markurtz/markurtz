@@ -14,7 +14,7 @@
   background: var(--palette-navy-950);
   color: var(--palette-white);
 }
-.media-hero > img:not(:where(.pic > img)),
+.media-hero > img:not(:where(.pic img)),
 .media-hero > span:where(.pic),
 .media-hero > .art.page-art {
   position: absolute;
@@ -92,7 +92,7 @@
   content: "";
   flex-grow: 1000000;
 }
-.gallery li {
+.gallery > li {
   position: relative;
   flex-grow: calc(var(--r) * 100);
   flex-basis: calc(var(--r) * 200px);
@@ -269,11 +269,12 @@
   --r: 3;
 }
 @media (min-width: 900px) {
-  .gallery li {
+  .gallery > li {
     flex-basis: calc(var(--r) * 300px);
   }
 }
-.gallery a {
+/* A photo's or film's tile; a link in a block's words stays in its line. */
+.gallery > :where(li:not(.pg-b, .cg-blk)) a {
   display: block;
   height: 100%;
   cursor: zoom-in;
@@ -281,82 +282,169 @@
 
 /* An album's grid: three columns; a photo's priority sets how many it spans, its shape how tall
    it is (landscape as many rows as columns, portrait twice that), and later photos fill any gap.
-   Rows are two thirds of a column, so a one-column landscape photo is 3:2. On a narrow album the
-   grid has two columns. Classes from gridClass() in src/lib/ratio.ts. */
+   A photo row is two thirds of a column, so a one-column landscape photo is 3:2. The grid's own
+   rows are quarters of a photo row, so a block (words, a note, a place) takes only the height its
+   words need: src/scripts/page-grid.ts gives it that many quarters, and without scripts its row
+   grows to fit. Classes from gridClass() in src/lib/ratio.ts. */
 .pg-box {
   container-type: inline-size;
 }
 .gallery.pgrid {
   --pg-gap: 8px;
+  /* A photo row: two thirds of a column */
+  --pg-row: calc((100cqi - 2 * var(--pg-gap)) / 3 * 2 / 3);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-auto-flow: row dense;
-  grid-auto-rows: calc((100cqi - 2 * var(--pg-gap)) / 3 * 2 / 3);
+  grid-auto-rows: minmax(calc((var(--pg-row) - 3 * var(--pg-gap)) / 4), auto);
   gap: var(--pg-gap);
 }
 .gallery.pgrid::after {
   content: none;
 }
-.pgrid .pg-2 {
-  grid-column: span 2;
-}
-.pgrid .pg-3 {
-  grid-column: span 3;
-}
-.pgrid .pg-1.pg-p,
-.pgrid .pg-2.pg-l {
-  grid-row: span 2;
-}
-.pgrid .pg-3.pg-l {
-  grid-row: span 3;
-}
-.pgrid .pg-2.pg-p {
+/* A photo is as tall as its rows, whatever its picture's own size. */
+.pgrid > .pg-l,
+.pgrid > .pg-p {
+  contain: size;
   grid-row: span 4;
 }
+.pgrid > .pg-2 {
+  grid-column: span 2;
+}
+.pgrid > .pg-3 {
+  grid-column: span 3;
+}
+.pgrid > .pg-1.pg-p,
+.pgrid > .pg-2.pg-l {
+  grid-row: span 8;
+}
+.pgrid > .pg-3.pg-l {
+  grid-row: span 12;
+}
+.pgrid > .pg-2.pg-p {
+  grid-row: span 16;
+}
+.pgrid .pg-b {
+  align-self: start;
+  min-width: 0;
+  overflow: visible;
+  background: none;
+}
+.pg-head {
+  max-width: 68ch;
+  margin-bottom: var(--space-4);
+}
+.pg-title {
+  margin: 0 0 6px;
+  font-size: 1.25rem;
+}
+.pg-words > :first-child,
+.pg-text .prose > :first-child,
+.pg-note .prose > :first-child {
+  margin-top: 0;
+}
+.pg-text .prose,
+.pg-note .prose {
+  max-width: 68ch;
+}
+.pg-note .prose {
+  padding: 12px 16px;
+  border-left: 2px solid var(--color-mark);
+  background: var(--color-surface-sunken);
+  font-size: 0.95em;
+}
+.pg-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.pg-card {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+.pg-card-h,
+.pg-mapcard figcaption {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.pg-card ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pg-mapcard {
+  padding: 0;
+  overflow: hidden;
+}
+.pg-mapcard figcaption {
+  padding: 10px 16px;
+}
+.pmap {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2;
+}
+/* Across the whole row a map is wider still, so it stays shorter than the photos above it. */
+.pg-3 .pmap {
+  aspect-ratio: 3;
+}
+.pmap-route {
+  fill: none;
+  stroke: var(--color-mark);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+.pmap-dot {
+  fill: var(--color-mark);
+}
+.pg-play {
+  position: absolute;
+  inset: auto auto 8px 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  color: var(--palette-white);
+  background: color-mix(in srgb, var(--palette-navy-950) 60%, transparent);
+}
+/* On a phone everything is full width: a landscape photo one photo row, a portrait one two. */
 @container (max-width: 560px) {
   .gallery.pgrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: calc((100cqi - var(--pg-gap)) / 2 * 2 / 3);
+    --pg-row: calc(100cqi * 2 / 3);
+    grid-template-columns: minmax(0, 1fr);
   }
-  .pgrid .pg-3 {
-    grid-column: span 2;
+  .pgrid > li[class] {
+    grid-column: 1 / -1;
   }
-  .pgrid .pg-3.pg-l {
-    grid-row: span 2;
+  .pgrid > li.pg-l[class] {
+    grid-row: span 4;
+  }
+  .pgrid > li.pg-p[class] {
+    grid-row: span 8;
   }
 }
-.gallery img:not(:where(.pic > img)),
+.gallery img:not(:where(.pic img)),
 .gallery span:where(.pic),
 .gallery .art.page-art {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 700ms var(--ease-out);
+  transition: transform var(--duration-zoom) var(--ease-out);
 }
-.gallery a:hover img:not(:where(.pic > img)),
-.gallery a:hover span:where(.pic),
-.gallery a:hover .art.page-art {
+.gallery > :where(li:not(.pg-b, .cg-blk)) a:hover img:not(:where(.pic img)),
+.gallery > :where(li:not(.pg-b, .cg-blk)) a:hover span:where(.pic),
+.gallery > :where(li:not(.pg-b, .cg-blk)) a:hover .art.page-art {
   transform: scale(1.02);
-}
-.heart {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--palette-navy-950) 50%, transparent);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  color: var(--palette-white);
-  cursor: pointer;
-}
-.heart[aria-pressed="true"] {
-  color: var(--palette-red-300);
 }
 
 /* Photo viewer: always dark, the photo fills it, a filmstrip at the foot. Films sit in the same set. */
@@ -391,15 +479,15 @@
   opacity: 0;
   visibility: hidden;
   transition:
-    opacity 200ms,
-    visibility 0s 200ms;
+    opacity var(--duration-base),
+    visibility 0s var(--duration-base);
 }
 .pv-frame.on {
   opacity: 1;
   visibility: visible;
-  transition: opacity 200ms;
+  transition: opacity var(--duration-base);
 }
-.pv-frame img:not(:where(.pic > img)),
+.pv-frame img:not(:where(.pic img)),
 .pv-frame span:where(.pic),
 .pv-frame .art.page-art {
   width: 100%;
@@ -439,6 +527,14 @@
 .pv-x {
   top: 14px;
   right: 14px;
+}
+/* The current photo's About, top left, away from its own buttons */
+.pv-i {
+  top: 14px;
+  left: 14px;
+}
+.pv-i[hidden] {
+  display: none;
 }
 .pv-l {
   left: 14px;
@@ -515,7 +611,7 @@
   background: none;
   cursor: pointer;
 }
-.pv-strip img:not(:where(.pic > img)),
+.pv-strip img:not(:where(.pic img)),
 .pv-strip span:where(.pic),
 .pv-strip .art.page-art {
   width: 100%;
@@ -831,9 +927,9 @@
   overflow: hidden;
   opacity: 0;
   transition:
-    max-width 180ms,
-    opacity 150ms,
-    margin 180ms;
+    max-width var(--duration-base),
+    opacity var(--duration-fast),
+    margin var(--duration-base);
 }
 .tile-link:hover .tl-say,
 .tile-link:focus-visible .tl-say,
@@ -850,8 +946,8 @@
   .tile-acts .tile-link {
     opacity: 0;
     transition:
-      opacity 150ms,
-      background 150ms;
+      opacity var(--duration-fast),
+      background var(--duration-fast);
   }
   .gallery li:hover .tile-link,
   .item-media:hover .tile-link,
@@ -968,7 +1064,7 @@
   overflow: hidden;
   background: var(--palette-navy-950);
 }
-.item-media img:not(:where(.pic > img)),
+.item-media img:not(:where(.pic img)),
 .item-media span:where(.pic),
 .item-media video,
 .item-media .art.page-art {
@@ -1148,9 +1244,12 @@
 }
 
 /* ---------- Studio map and place pages ---------- */
-.smap {
-  /* The marker's teal, as the page art draws it in each theme */
+/* The marker's teal, as the page art draws it in each theme */
+.smap,
+.pmap {
   --map-teal: light-dark(var(--palette-art-mark-light), var(--palette-art-glow));
+}
+.smap {
   position: relative;
   margin: 0 0 32px;
   border-radius: var(--radius-md);
@@ -1187,6 +1286,10 @@
 .smap-pin {
   cursor: pointer;
 }
+/* A place the toolbar's filters leave with nothing to show */
+.smap-pin.is-off {
+  display: none;
+}
 .smap-pin circle {
   fill: var(--color-ink);
   stroke: var(--map-teal);
@@ -1194,7 +1297,7 @@
 }
 .smap-pin text {
   fill: var(--color-bg);
-  font: 700 10px/1 var(--font-mono, monospace);
+  font: 700 10px/1 var(--font-mono);
   text-anchor: middle;
   pointer-events: none;
 }

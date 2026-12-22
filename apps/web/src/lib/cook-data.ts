@@ -2,15 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * A recipe as the dock carries it: what src/scripts/cook.ts needs to show its steps, scale its
- * amounts and add up its shopping list on any page. A recipe's page writes it into the page; Cook
- * keeps it in the browser, so the dock still has it on the recipes list or another recipe.
+ * A recipe, or a project's guide, as the dock carries it: what src/scripts/cook.ts needs to show its
+ * steps, scale its amounts and add up its shopping list on any page. A recipe's page (or a
+ * project's Guide) writes it into the page; Cook (or Build) keeps it in the browser, so the dock
+ * still has it on the recipes list or another recipe.
  *
  * @module
  */
 
 import type { Amount } from "./recipe-units";
-import type { Recipe } from "./content";
+import type { Guide, Recipe } from "./content";
 
 /** A swap a recipe offers for one ingredient. */
 export interface Swap {
@@ -34,20 +35,48 @@ export type CookPart =
   | { readonly kind: "tool"; readonly name: string }
   | { readonly kind: "timer"; readonly amount: Amount };
 
-/** One recipe, as the dock carries it. */
+/** A tool a guide's step names, with its place on Toolkit's page. */
+export interface CookTool {
+  readonly name: string;
+  readonly href?: string | undefined;
+}
+
+/** A guide step's photo, as the dock shows it. */
+export interface CookPhoto {
+  readonly src: string;
+  readonly srcset?: string | undefined;
+  readonly width: number;
+  readonly height: number;
+  readonly alt: string;
+}
+
+/** One step as the dock carries it. */
+export interface CookStep {
+  readonly n: number;
+  readonly parts: readonly CookPart[];
+  readonly uses: readonly number[];
+  /** A guide step's photo. */
+  readonly photo?: CookPhoto | undefined;
+  /** The tools a guide step names, each once. */
+  readonly tools?: readonly CookTool[] | undefined;
+}
+
+/**
+ * One recipe, or one project's guide, as the dock carries it. A guide is built rather than cooked:
+ * its materials are its ingredients, and each step can show a photo, its tools and a checklist.
+ */
 export interface CookRecipe {
+  /** A recipe's slug; a guide's is its project's page path, such as `lab/projects/bench`. */
   readonly slug: string;
   readonly title: string;
+  /** `guide` for a project's guide; left out, a recipe. */
+  readonly kind?: "guide" | undefined;
   /** Grams in a cup, by ingredient (and by each swap's ingredient). */
   readonly weights: Readonly<Record<string, number>>;
   /** Each ingredient's swaps, by its number. */
   readonly swaps: readonly (readonly Swap[])[];
   readonly ingredients: readonly CookIngredient[];
-  readonly steps: readonly {
-    readonly n: number;
-    readonly parts: readonly CookPart[];
-    readonly uses: readonly number[];
-  }[];
+  readonly steps: readonly CookStep[];
 }
 
 /**
@@ -80,3 +109,41 @@ export const cookRecipe = (r: Recipe, shared: Readonly<Record<string, number>>):
     ),
   };
 };
+
+/**
+ * The dock's copy of a project's guide: its materials as ingredients (no swaps, no cup weights),
+ * and each step with its photo and its tools.
+ *
+ * @param slug The project's slug.
+ * @param title The project's title.
+ * @param g Its guide.
+ * @param photo A step's photo, by the step's number, if it has one.
+ * @param tool A tool's link on Toolkit's page, by its name, if Toolkit shows it.
+ */
+export const guideCook = (
+  slug: string,
+  title: string,
+  g: Guide,
+  photo: (n: number) => CookPhoto | undefined,
+  tool: (name: string) => string | undefined,
+): CookRecipe => ({
+  slug: `lab/projects/${slug}`,
+  title,
+  kind: "guide",
+  weights: {},
+  swaps: g.materials.map(() => []),
+  ingredients: g.materials.map((i) => ({ name: i.name, amount: i.amount, words: i.words })),
+  steps: g.sections.flatMap((sec) =>
+    sec.steps.map((st) => {
+      const names = [...new Set(st.parts.flatMap((p) => (p.kind === "tool" ? [p.name] : [])))];
+      const shot = photo(st.n);
+      return {
+        n: st.n,
+        uses: st.uses,
+        parts: st.parts.map((p) => (p.kind === "timer" ? { kind: p.kind, amount: p.amount } : p)),
+        ...(shot && { photo: shot }),
+        ...(names.length > 0 && { tools: names.map((name) => ({ name, href: tool(name) })) }),
+      };
+    }),
+  ),
+});

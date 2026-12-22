@@ -6,6 +6,7 @@
 // slot. The header's `meta` and `actions` slots pass through. The page's filters are its
 // `filters` rows plus any it adds (Built at, from the items' roles); each filter group's heading
 // is its `filter-<param>` string, and how a chosen option reads as a chip its `chip-<param>`.
+import type { IconName } from "@markurtz/icons";
 import ListTemplate from "./ListTemplate.astro";
 import PageHeader from "./PageHeader.astro";
 import { useTranslations } from "../i18n/utils";
@@ -28,7 +29,7 @@ interface Props {
   /** Every item a third of a row (Recipes). */
   even?: boolean;
   /** The icon the list's empty view shows. */
-  icon?: string | undefined;
+  icon?: IconName | undefined;
 }
 
 const {

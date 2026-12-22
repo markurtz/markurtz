@@ -1,9 +1,9 @@
 {
   "name": "markurtz",
-  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-26.04",
+  "image": "mcr.microsoft.com/devcontainers/base:3.0.14-ubuntu26.04@sha256:e15941f70f26542ef9b0ef4bb64f88b8ecdfe8c3372e730ab6e405792805e742",
   "features": {
-    "ghcr.io/devcontainers-extra/features/mise:1": {},
-    "ghcr.io/devcontainers/features/github-cli:1": {}
+    "ghcr.io/devcontainers-extra/features/mise:1.0.0": {},
+    "ghcr.io/devcontainers/features/github-cli:1.1.3": {}
   },
   "containerEnv": {
     "MISE_YES": "1",
@@ -23,7 +23,8 @@
         "mkhl.shfmt",
         "tekumara.typos-vscode",
         "github.vscode-github-actions",
-        "astro-build.astro-vscode"
+        "astro-build.astro-vscode",
+        "opentofu.vscode-opentofu"
       ],
       "settings": {
         "editor.formatOnSave": true,
@@ -80,6 +81,15 @@
           "editor.codeActionsOnSave": {
             "source.fixAll.oxc": "explicit"
           }
+        },
+        "[astro]": {
+          "editor.defaultFormatter": "oxc.oxc-vscode"
+        },
+        "[css]": {
+          "editor.defaultFormatter": "oxc.oxc-vscode"
+        },
+        "[html]": {
+          "editor.defaultFormatter": "oxc.oxc-vscode"
         }
       }
     }

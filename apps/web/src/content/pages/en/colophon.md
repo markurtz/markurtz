@@ -41,3 +41,7 @@ My writing, art and brand, including my name and logo, are all rights reserved (
 Video thumbnails load from YouTube and belong to each video's owner.
 
 To use something another way, ask through the [site report form](https://github.com/markurtz/markurtz/issues/new?template=bug_report.yml) and choose "Request permission".
+
+## HDR photos
+
+Some of my photos are HDR: exported with a gain map, their highlights can shine brighter than the page's white. On an HDR screen, Safari, Chrome and Edge show them in HDR in the photo viewer, on a photo's own page and at the top of a post or project. Firefox, other screens and every card show the same photo in standard range.

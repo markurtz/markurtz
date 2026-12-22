@@ -9,8 +9,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The site's builds: the launch build at `/`, and the dev build at `/dev/`. */
-export const TARGETS = { launch: "/", dev: "/dev/" } as const;
+/** The site's builds, by the variables that make them: the release, and the dev site's preview. */
+export const TARGETS = { launch: {}, dev: { WEB_PREVIEW: "1" } } as const;
 export type Target = keyof typeof TARGETS;
 
 /** The site's folder, apps/web/, wherever a test runs from (the Worker's run from the root). */
@@ -83,7 +83,7 @@ export const builtSite = (target: Target = "launch"): BuiltSite => {
   const set = new Set(files);
   const site: BuiltSite = {
     dir,
-    base: TARGETS[target],
+    base: "/",
     pages,
     files,
     text: (path) => readFileSync(join(dir, path), "utf8"),

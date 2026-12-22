@@ -9,6 +9,14 @@
 // media host. A photo with a blurred preview in
 // its record sits in a `.pic` wrapper over that preview, which shows while it loads;
 // the wrapper takes the photo's place in every layout, and the photo fills it.
+//
+// A large view (`hdr`) offers an HDR photo's HDR copies to HDR screens, in a `picture` whose first
+// source asks `(dynamic-range: high)`; every other screen, and every card, gets the WebP. `full`
+// lets it use the screen's whole headroom, `soft` keeps it near the page's white; the light theme
+// keeps every photo near its white (01-base.css).
+//
+// A photo kept in src/assets/photos is marked `data-photo`, so the footer names the photos' license
+// on its page (src/lib/licenses.ts); one from the media host says so by its address.
 import { Image } from "astro:assets";
 import { imageByKey } from "../lib/content";
 import { imgAttrs, posterFilm, repoPhoto, unmark } from "../lib/html";
@@ -20,9 +28,11 @@ interface Props {
   sizes?: string;
   priority?: boolean;
   cls?: string;
+  /** A large view: HDR screens get an HDR photo's HDR copies, with this much headroom. */
+  hdr?: "full" | "soft" | undefined;
 }
 
-const { key, sizes = "100vw", priority = false, cls } = Astro.props;
+const { key, sizes = "100vw", priority = false, cls, hdr } = Astro.props;
 // A YouTube thumbnail or a film's poster has no entry of its own.
 const record = ytThumb(key) || posterFilm(key) ? undefined : imageByKey(key);
 const alt = Astro.props.alt ?? record?.alt ?? "";
@@ -30,6 +40,20 @@ const local = repoPhoto(key);
 const a = local ? undefined : imgAttrs(Astro.locals.ctx, key);
 const preview = record?.preview;
 const size = local ?? a;
+const hdrSet = hdr ? a?.hdrSrcset : undefined;
+/** The photo from the media host, as an img's attributes. */
+const remote = a && {
+  src: a.src,
+  srcset: a.srcset,
+  sizes: a.srcset ? sizes : undefined,
+  width: a.width,
+  height: a.height,
+  alt: unmark(alt),
+  decoding: "async" as const,
+  fetchpriority: priority ? ("high" as const) : undefined,
+  loading: priority ? undefined : ("lazy" as const),
+};
+const hdrClass = hdrSet ? `hdr-${hdr}` : undefined;
 ---
 
 {preview && size ? (
@@ -38,6 +62,7 @@ const size = local ?? a;
     {local ? (
       <Image
         src={local}
+        data-photo
         widths={[Math.round(local.width / 2), local.width]}
         sizes={sizes}
         alt={unmark(alt)}
@@ -45,25 +70,19 @@ const size = local ?? a;
         fetchpriority={priority ? "high" : undefined}
         loading={priority ? "eager" : "lazy"}
       />
+    ) : hdrSet ? (
+      <picture>
+        <source media="(dynamic-range: high)" type="image/jpeg" srcset={hdrSet} sizes={sizes} />
+        <img {...remote} class={hdrClass} />
+      </picture>
     ) : (
-      a && (
-        <img
-          src={a.src}
-          srcset={a.srcset}
-          sizes={a.srcset ? sizes : undefined}
-          width={a.width}
-          height={a.height}
-          alt={unmark(alt)}
-          decoding="async"
-          fetchpriority={priority ? "high" : undefined}
-          loading={priority ? undefined : "lazy"}
-        />
-      )
+      remote && <img {...remote} />
     )}
   </span>
 ) : local ? (
   <Image
     src={local}
+    data-photo
     class={cls || undefined}
     widths={[Math.round(local.width / 2), local.width]}
     sizes={sizes}
@@ -72,19 +91,11 @@ const size = local ?? a;
     fetchpriority={priority ? "high" : undefined}
     loading={priority ? "eager" : "lazy"}
   />
+) : hdrSet ? (
+  <picture>
+    <source media="(dynamic-range: high)" type="image/jpeg" srcset={hdrSet} sizes={sizes} />
+    <img {...remote} class={[cls, hdrClass].filter(Boolean).join(" ")} />
+  </picture>
 ) : (
-  a && (
-    <img
-      class={cls || undefined}
-      src={a.src}
-      srcset={a.srcset}
-      sizes={a.srcset ? sizes : undefined}
-      width={a.width}
-      height={a.height}
-      alt={unmark(alt)}
-      decoding="async"
-      fetchpriority={priority ? "high" : undefined}
-      loading={priority ? undefined : "lazy"}
-    />
-  )
+  remote && <img class={cls || undefined} {...remote} />
 )}

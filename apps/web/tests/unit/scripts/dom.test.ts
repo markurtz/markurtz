@@ -4,7 +4,17 @@
 // The scripts' small DOM helpers, and copying: the Clipboard API, a
 // failed copy said as such, and a button's label put back.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { $, $$, closest, copyText, esc, everyPage, reducedMotion } from "../../../src/scripts/dom";
+import {
+  $,
+  $$,
+  closest,
+  copyText,
+  esc,
+  everyPage,
+  hashTarget,
+  reducedMotion,
+  moveFor,
+} from "../../../src/scripts/dom";
 
 const clipboard = (writeText: (text: string) => Promise<void>): void => {
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -38,6 +48,20 @@ describe("everyPage", { tags: ["sanity"] }, () => {
     expect(init).toHaveBeenCalledOnce();
     document.dispatchEvent(new Event("astro:after-swap"));
     expect(init).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("hashTarget", { tags: ["sanity"] }, () => {
+  test.each([
+    ["", null],
+    ["#caf%C3%A9", "café"],
+    ["#nothing-here", null],
+    ["#%", null],
+    ["#%E0%A4%A", null],
+  ])("the address's %j names %j", (hash, id) => {
+    document.body.innerHTML = `<p id="café"></p>`;
+    history.replaceState(null, "", `/${hash}`);
+    expect(hashTarget()?.id ?? null).toBe(id);
   });
 });
 
@@ -99,5 +123,15 @@ describe("copyText", { tags: ["sanity"] }, () => {
   test("with no button, only the result comes back", async () => {
     clipboard(async () => undefined);
     expect(await copyText(null, "x")).toBe(true);
+  });
+});
+
+describe("moveFor", { tags: ["sanity"] }, () => {
+  test("the arrow keys wrap, Home and End go to the ends, other keys do nothing", () => {
+    expect(moveFor("ArrowDown", 2, 3)).toBe(0);
+    expect(moveFor("ArrowUp", 0, 3)).toBe(2);
+    expect(moveFor("Home", 2, 3)).toBe(0);
+    expect(moveFor("End", 0, 3)).toBe(2);
+    expect(moveFor("x", 0, 3)).toBeUndefined();
   });
 });

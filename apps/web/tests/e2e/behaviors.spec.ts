@@ -3,10 +3,12 @@
 
 // The site's behaviors in a browser: search and filters, the photo
 // viewer, the theme button, reading without JavaScript, embeds, the 404 page, the icons and photos
-// fading in over their blurred previews, Cook and the dock with one recipe or several; and the
-// shared fixture that fails a test on an uncaught page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
+// fading in over their blurred previews, Cook and the dock with one recipe or several, Build mode
+// for a project's guide, the Download button; and the shared fixture that fails a test on an uncaught page error. Every run is offline (tests/helpers/e2e.ts answers the media host).
+import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
 import { axeViolations, expect, test, watchCsp } from "../helpers/e2e";
+import { siteConfig } from "../../src/site.config";
 
 /**
  * The recipe courses' rails and the groups of Mains, from the real recipes. Breakfast and Desserts
@@ -512,6 +514,94 @@ test.describe("cooking", { tag: "@sanity" }, () => {
   });
 });
 
+/**
+ * A project's guide as its Guide page puts it in the dock (Build), with a step photo on the media
+ * host and a tool linked to Toolkit. No real project has a guide yet, so the test puts this one in
+ * the browser's dock before the page loads, as Build would have.
+ */
+const GUIDE = {
+  slug: "lab/projects/bench",
+  title: "Bench",
+  kind: "guide",
+  weights: {},
+  swaps: [[], []],
+  ingredients: [
+    { name: "2x4 boards", amount: { from: 6, unit: "" } },
+    { name: "screws", amount: { from: 24, unit: "" } },
+  ],
+  steps: [
+    {
+      n: 1,
+      parts: [
+        { kind: "text", text: "Cut " },
+        { kind: "ingredient", index: 0 },
+        { kind: "text", text: " on the " },
+        { kind: "tool", name: "Ryobi table saw" },
+        { kind: "text", text: "." },
+      ],
+      uses: [0],
+      photo: {
+        src: new URL("lab/projects/bench/01/0123abcd/480.webp", siteConfig.media).href,
+        width: 480,
+        height: 320,
+        alt: "The cut boards.",
+      },
+      tools: [{ name: "Ryobi table saw", href: "../../toolkit/?for=lab/projects/bench" }],
+    },
+    {
+      n: 2,
+      parts: [
+        { kind: "text", text: "Fix the frame with " },
+        { kind: "ingredient", index: 1 },
+        { kind: "text", text: "." },
+      ],
+      uses: [1],
+    },
+  ],
+};
+
+test.describe("building", { tag: "@sanity" }, () => {
+  test("Build mode shows one step at a time with its photo, tools and a checklist it keeps", async ({
+    page,
+  }) => {
+    await page.addInitScript((guide) => {
+      // Only on the first load: the dock's own writes carry on from there.
+      if (localStorage.getItem("cook.set") !== null) return;
+      localStorage.setItem("cook.set", JSON.stringify([guide.slug]));
+      localStorage.setItem("cook.recipes", JSON.stringify({ [guide.slug]: guide }));
+    }, GUIDE);
+    await page.goto("./lab/recipes/");
+    const dock = cookDock(page);
+    await expect(dock.locator("[data-dock-status] li")).toHaveText("Bench · step 1 of 2");
+    await dock.getByRole("button", { name: "Open" }).click();
+    await expect(dock.getByRole("heading", { name: "Building Bench" })).toBeVisible();
+    const card = dock.locator("[data-dock-panel]");
+    await expect(card).toContainText("Bench · Step 1 of 2");
+    await expect(card.locator("[data-dock-step]")).toContainText("Cut");
+    const photo = card.getByRole("img", { name: "The cut boards." });
+    await expect(photo).toBeVisible();
+    await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(480);
+    await expect(card.getByRole("link", { name: "Ryobi table saw" })).toBeVisible();
+    const list = card.getByRole("list", { name: "This step's checklist" });
+    const boards = list.getByRole("checkbox", { name: /boards/ });
+    await boards.check();
+    expect(await axeViolations(page)).toEqual([]);
+
+    await card.getByRole("button", { name: "Next" }).click();
+    await expect(card).toContainText("Step 2 of 2");
+    await expect(photo).toBeHidden();
+    await expect(list.getByRole("checkbox")).toHaveCount(1);
+    // The step and the tick are kept: after a reload, Back finds the box still ticked.
+    await page.reload();
+    await dock.getByRole("button", { name: "Open" }).click();
+    await expect(card).toContainText("Step 2 of 2");
+    await card.getByRole("button", { name: "Back" }).click();
+    await expect(list.getByRole("checkbox", { name: /boards/ })).toBeChecked();
+    // The shopping list holds the guide's materials.
+    await expect(dock.locator("[data-dock-shop] li")).toHaveText(["6 2x4 boards", "24 screws"]);
+  });
+});
+
 test(
   "an album's camera chip opens Toolkit with only its gear marked, focus on the line at the top, and Back returns",
   { tag: "@sanity" },
@@ -546,3 +636,65 @@ test(
     await expect(page).toHaveURL(/\/studio\/albums\/antarctica\/$/);
   },
 );
+
+/**
+ * No real project has files yet, so the test puts the Download button's sample on Kitchen table
+ * (tests/fixtures/download-menu.snap, kept equal to the component by its unit test) and answers
+ * the two files it lists.
+ */
+const withMenu = async (page: Page): Promise<void> => {
+  const menu = await readFile(new URL("../fixtures/download-menu.snap", import.meta.url), "utf8");
+  await page.route("**/lab/projects/kitchen-table/", async (route) => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace(
+      '<div class="dv-acts">',
+      `<div class="dv-acts">${menu}`,
+    );
+    await route.fulfill({ response, body: html });
+  });
+  await page.route(`${siteConfig.media}lab/projects/kitchen-table/**`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/octet-stream",
+      headers: { "Content-Disposition": "attachment" },
+      body: "file",
+    }),
+  );
+};
+
+test.describe("downloading", () => {
+  test(
+    "the Download button lists each file, closes on Escape, and Download all fetches every file",
+    { tag: "@sanity" },
+    async ({ page }) => {
+      await withMenu(page);
+      await page.goto("./lab/projects/kitchen-table/");
+      const summary = page.locator("[data-download] > summary");
+      await expect(summary).toHaveAccessibleName("Download files from Kitchen table");
+      await summary.click();
+      const rows = page.locator("[data-download] .dl-list a");
+      await expect(rows).toHaveCount(3);
+      await expect(rows.first()).toContainText("The plans");
+      await expect(rows.first()).toContainText("PDF · 14 pages · 2.4 MB");
+      expect(await axeViolations(page)).toEqual([]);
+      // Escape closes it and puts focus back on the button.
+      await rows.first().focus();
+      await page.keyboard.press("Escape");
+      await expect(rows.first()).toBeHidden();
+      await expect(summary).toBeFocused();
+      // A click elsewhere closes it too.
+      await summary.click();
+      await page.locator("h1").click();
+      await expect(rows.first()).toBeHidden();
+      // Download all starts both files, one after the other, and the page stays.
+      await summary.click();
+      const names: string[] = [];
+      page.on("download", (d) => names.push(d.suggestedFilename()));
+      await page.getByRole("button", { name: "Download all" }).click();
+      await expect.poll(() => names.toSorted()).toEqual(["plans.pdf", "top.step"]);
+      await expect(page.locator("[data-dl-live]")).toHaveText("Downloading 2 files");
+      await expect(rows.first()).toBeHidden();
+      await expect(page).toHaveURL(/lab\/projects\/kitchen-table\/$/);
+    },
+  );
+});

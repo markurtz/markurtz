@@ -5,13 +5,16 @@
 // penguin (and one aurora), and labels.yaml listing those tags. The fixtures live only here; the
 // site's own photos carry no tags yet, so a built site shows nothing about tags.
 import { getCollection } from "./astro-content";
-import { buildRecord, buildRecordFile, buildWork } from "./builders";
-import { entriesOf, withCollections } from "./content";
+import { albumEntry, buildRecord, buildRecordFile } from "./builders";
+import { withCollections } from "./content";
 
-/** The fixture albums: South comes first in Studio's order, though it is named second. */
+/**
+ * The fixture albums, older than every album of the repo's: South comes first in Studio's order
+ * (it is newer), though it is named second.
+ */
 export const TAG_ALBUMS = {
-  north: buildWork({ slug: "tag-north", title: "Tag North", region: "Europe", order: 901 }),
-  south: buildWork({ slug: "tag-south", title: "Tag South", region: "Polar", order: 900 }),
+  north: { slug: "tag-north", title: "Tag North", region: "Europe", date: "1990-01-02" },
+  south: { slug: "tag-south", title: "Tag South", region: "Polar", date: "1990-01-03" },
 } as const;
 
 /** Every photo the fixtures may tag, by album and number, with its tags. */
@@ -53,7 +56,10 @@ export const withTaggedPhotos = async <T>(penguins: number, load: () => Promise<
   const own = labels?.data as { media: Record<string, string[]> };
   return withCollections(
     {
-      studio: [...studio, ...entriesOf(Object.values(TAG_ALBUMS), (w) => w.slug)],
+      studio: [
+        ...studio,
+        ...Object.values(TAG_ALBUMS).map(({ slug, ...page }) => albumEntry(slug, page)),
+      ],
       media: [...media, ...records],
       labels: { ...own, media: { ...own.media, what: ["penguin", "aurora"] } },
     },

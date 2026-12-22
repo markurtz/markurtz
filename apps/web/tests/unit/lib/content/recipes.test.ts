@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Recipes from their Cooklang files: the facts on top checked, the steps read into ingredients,
-// sections, steps and timers, swaps tied to an ingredient, and the cup weights file.
+// Recipes from their folders: the page document's keys and the Cooklang file's facts checked, the
+// steps read into ingredients, sections, steps and timers, swaps tied to an ingredient, and the cup
+// weights file.
 // @vitest-environment node
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,13 +24,48 @@ import {
 
 const labels = readLabels();
 
-/** A recipe file: facts as YAML lines, then the steps. */
-const file = (facts: string, body: string): string => `---\n${facts}\n---\n\n${body}\n`;
+/** The keys that go in a recipe's page document; the rest go on top of its Cooklang file. */
+const PAGE_KEYS = new Set([
+  "title",
+  "date",
+  "course",
+  "group",
+  "tags",
+  "priority",
+  "video",
+  "gear",
+  "top",
+  "draft",
+  "intro",
+]);
 
-const FACTS = "title: Toast\nyear: 2024\ncourse: breakfast\nservings: 2";
+/**
+ * A recipe's two files from YAML lines: its page keys in page.yaml, the other facts on top of its
+ * Cooklang file, then the steps.
+ */
+const files = (facts: string, body: string): { page: string; cook: string } => {
+  const page: string[] = [];
+  const cook: string[] = [];
+  let into = cook;
+  for (const line of facts.split("\n")) {
+    if (!line.startsWith(" ")) into = PAGE_KEYS.has(line.split(":")[0] ?? "") ? page : cook;
+    into.push(line);
+  }
+  return { page: page.join("\n"), cook: `---\n${cook.join("\n")}\n---\n\n${body}\n` };
+};
+
+/** Writes a recipe's folder into a folder of recipes. */
+const put = (dir: string, slug: string, facts: string, body: string): void => {
+  const { page, cook } = files(facts, body);
+  mkdirSync(join(dir, slug), { recursive: true });
+  writeFileSync(join(dir, slug, "page.yaml"), page);
+  writeFileSync(join(dir, slug, "recipe.cook"), cook);
+};
+
+const FACTS = "title: Toast\ndate: 2024\ncourse: breakfast\nservings: 2";
 
 const read = (body: string, facts = FACTS): Recipe =>
-  readRecipe("recipes/toast.cook", "toast", file(facts, body), labels);
+  readRecipe("lab/recipes/toast", "toast", files(facts, body), labels);
 
 /** The parts of a recipe's first step. */
 const firstParts = (body: string) => read(body).sections[0]?.steps[0]?.parts;
@@ -163,7 +199,9 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
   });
 
   test("facts that aren't a list of facts fail as a whole", () => {
-    expect(issuesOf("@bread{2}", "just words")[0]).toMatch(/^facts: /);
+    const page = "title: Toast\ndate: 2024\ncourse: breakfast";
+    expect(issuesOf("@bread{2}", `${page}\njust words`)[0]).toMatch(/^facts: /);
+    expect(issuesOf("@bread{2}", "just words")[0]).toMatch(/^title: /);
   });
 
   test("a time with no unit, an unknown course and a file with no facts fail with their file", () => {
@@ -173,8 +211,16 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
     expect(issuesOf("@bread{2}", FACTS.replace("breakfast", "brunch")).join(" ")).toMatch(
       /unknown recipe course label "brunch"/,
     );
-    expect(() => readRecipe("recipes/x.cook", "x", "@bread{2}", labels)).toThrow(
-      /recipes\/x\.cook[\s\S]*--- above and below/,
+    expect(() =>
+      readRecipe(
+        "lab/recipes/x",
+        "x",
+        { page: "title: X\ndate: 2024\ncourse: breakfast", cook: "@bread{2}" },
+        labels,
+      ),
+    ).toThrow(/lab\/recipes\/x\/recipe\.cook[\s\S]*--- above and below/);
+    expect(() => read("@bread{2}", FACTS.replace("date: 2024", "date: soon"))).toThrow(
+      /lab\/recipes\/toast\/page\.yaml is not valid/,
     );
   });
 
@@ -200,18 +246,25 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
   test("its gear defaults to none, and a name Toolkit doesn't list fails when Toolkit is given", () => {
     expect(read("Toast @bread{2}.").gear).toEqual([]);
     const gear = gearIndex(readCollections().toolkit);
-    const raw = file(`${FACTS}\ngear: [EOS R8, A spoon]`, "Toast @bread{2}.");
-    expect(readRecipe("recipes/toast.cook", "toast", raw, labels).gear).toEqual([
+    const facts = `${FACTS}\ngear: [EOS R8, A spoon]`;
+    const raw = files(facts, "Toast @bread{2}.");
+    expect(readRecipe("lab/recipes/toast", "toast", raw, labels).gear).toEqual([
       "EOS R8",
       "A spoon",
     ]);
-    expect(() => readRecipe("recipes/toast.cook", "toast", raw, labels, gear)).toThrow(
-      /gear: "A spoon" isn't in Toolkit/,
+    expect(() => readRecipe("lab/recipes/toast", "toast", raw, labels, gear)).toThrow(
+      /toast\/page\.yaml[\s\S]*gear: "A spoon" isn't in Toolkit/,
     );
     const root = tempDir();
-    mkdirSync(join(root, "recipes"));
-    writeFileSync(join(root, "recipes", "toast.cook"), raw);
+    put(join(root, "lab", "recipes"), "toast", facts, "Toast @bread{2}.");
     expect(() => readRecipes(root, labels, gear)).toThrow(/A spoon/);
+  });
+
+  test("its year is its page's date's, and its covers its page top's", () => {
+    const r = read("Toast @bread{2}.", FACTS.replace("date: 2024", "date: 2019-06-02"));
+    expect([r.year, r.covers]).toEqual([2019, []]);
+    const top = read("Toast @bread{2}.", `${FACTS}\ntop:\n  layout: side\n  covers: [2]`);
+    expect(top.covers).toEqual([2]);
   });
 
   test("a recipe's photo and retired numbers are its media record's, not its facts'", () => {
@@ -237,9 +290,9 @@ const toast = (): Recipe =>
 
 describe("links between recipes", { tags: ["sanity"] }, () => {
   const sauce = readRecipe(
-    "recipes/sauce.cook",
+    "lab/recipes/sauce",
     "sauce",
-    file("title: Green sauce\nyear: 2024\ncourse: sauce\nservings: 4", "Blend @parsley{1%cup}."),
+    files("title: Green sauce\ndate: 2024\ncourse: sauce\nservings: 4", "Blend @parsley{1%cup}."),
     labels,
   );
   test("an ingredient written @./slug is that recipe, named by its title, swaps and all", () => {
@@ -267,11 +320,12 @@ describe("links between recipes", { tags: ["sanity"] }, () => {
   test("readRecipes reads other folders with the content folder and links across them", () => {
     const root = tempDir();
     const more = tempDir();
-    mkdirSync(join(root, "recipes"));
-    writeFileSync(join(root, "recipes", "toast.cook"), file(FACTS, "Spread @./sauce{2%tbsp}."));
-    writeFileSync(
-      join(more, "sauce.cook"),
-      file("title: Green sauce\nyear: 2024\ncourse: sauce\nservings: 4", "Blend @parsley{1%cup}."),
+    put(join(root, "lab", "recipes"), "toast", FACTS, "Spread @./sauce{2%tbsp}.");
+    put(
+      more,
+      "sauce",
+      "title: Green sauce\ndate: 2024\ncourse: sauce\nservings: 4",
+      "Blend @parsley{1%cup}.",
     );
     const read2 = readRecipes(root, labels, undefined, [more]);
     // Sauces come before breakfast in the courses' order.
@@ -284,17 +338,20 @@ describe("links between recipes", { tags: ["sanity"] }, () => {
 describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
   test("recipes come in the courses' order, newest first in each, then by title", () => {
     const root = tempDir();
-    mkdirSync(join(root, "recipes"));
-    const put = (slug: string, title: string, year: number, course: string): void =>
-      writeFileSync(
-        join(root, "recipes", `${slug}.cook`),
-        file(`title: ${title}\nyear: ${year}\ncourse: ${course}\nservings: 1`, "Use @salt{1%tsp}."),
+    const dir = join(root, "lab", "recipes");
+    const add = (slug: string, title: string, year: number, course: string): void =>
+      put(
+        dir,
+        slug,
+        `title: ${title}\ndate: ${year}\ncourse: ${course}\nservings: 1`,
+        "Use @salt{1%tsp}.",
       );
-    put("b", "Beta", 2020, "side");
-    put("a", "Alpha", 2020, "side");
-    put("c", "Gamma", 2024, "side");
-    put("d", "Delta", 2010, "main");
-    writeFileSync(join(root, "recipes", "notes.txt"), "not a recipe");
+    add("b", "Beta", 2020, "side");
+    add("a", "Alpha", 2020, "side");
+    add("c", "Gamma", 2024, "side");
+    add("d", "Delta", 2010, "main");
+    add("_template", "Template", 2010, "main");
+    writeFileSync(join(dir, "notes.txt"), "not a recipe");
     expect(readRecipes(root, labels).map((r) => r.slug)).toEqual(["d", "c", "a", "b"]);
     expect(readRecipes(tempDir(), labels)).toEqual([]);
   });
@@ -319,9 +376,8 @@ describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
 
 /** Two of the real recipes. */
 const list = () => readRecipes("src/content", readLabels()).slice(0, 2);
-/** A recipe record whose cover is picture n. */
-const record = (n: number) =>
-  buildRecord({ kind: "recipe", files: [buildRecordFile({ n })], cover: n });
+/** A recipe record whose only picture is picture n. */
+const record = (n: number) => buildRecord({ kind: "recipe", files: [buildRecordFile({ n })] });
 /** withPhotos with a stray recipe record, live or draft. */
 const stray = (live: boolean) => () =>
   withPhotos(list(), {
@@ -330,7 +386,37 @@ const stray = (live: boolean) => () =>
   });
 
 describe("withPhotos", { tags: ["sanity"] }, () => {
-  test("a recipe takes its photo from its record's cover; one with none has no photo", () => {
+  test("a recipe's photo is its first cover the record shows, else the record's first", () => {
+    const [a] = list();
+    const path = `lab/recipes/${a?.slug}`;
+    const two = buildRecord({
+      kind: "recipe",
+      files: [buildRecordFile({ n: 1 }), buildRecordFile({ n: 2 })],
+    });
+    const at = (covers: Recipe["covers"]) =>
+      withPhotos([{ ...(a as Recipe), covers }], {
+        records: new Map([[path, two]]),
+        drafts: new Set(),
+      })[0]?.image;
+    expect([at([2]), at([9, 2]), at([9]), at([])]).toEqual([
+      `${path}/02`,
+      `${path}/02`,
+      `${path}/01`,
+      `${path}/01`,
+    ]);
+  });
+
+  test("a recipe page's covers must be pictures its record has, unless it is a draft", () => {
+    const [a] = list();
+    const path = `lab/recipes/${a?.slug}`;
+    const r = { ...(a as Recipe), layout: { sections: [], blocks: [], top: { covers: [9] } } };
+    expect(() =>
+      withPhotos([r], { records: new Map([[path, record(1)]]), drafts: new Set() }),
+    ).toThrow(`${path}/page.yaml: top.covers: media.yaml has no item 9`);
+    expect(withPhotos([r], { records: new Map(), drafts: new Set([path]) })).toEqual([]);
+  });
+
+  test("a recipe takes its photo from its record; one with none has no photo", () => {
     const [a, b] = list();
     const path = `lab/recipes/${a?.slug}`;
     const out = withPhotos(list(), { records: new Map([[path, record(3)]]), drafts: new Set() });
@@ -348,10 +434,47 @@ describe("withPhotos", { tags: ["sanity"] }, () => {
     expect(out.map((r) => r.slug)).not.toContain(a?.slug);
   });
 
+  test("a recipe that uses a draft names it but doesn't link to it", () => {
+    const [a, b] = list() as [Recipe, Recipe];
+    const user: Recipe = {
+      ...b,
+      ingredients: [
+        { name: a.title, optional: false, recipe: a.slug },
+        { name: "bread", optional: false },
+      ],
+    };
+    const ingredients = (drafts: string[]) =>
+      withPhotos([a, user], { records: new Map(), drafts: new Set(drafts) }).find(
+        (r) => r.slug === b.slug,
+      )?.ingredients;
+    expect(ingredients([])?.[0]?.recipe).toBe(a.slug);
+    expect(ingredients([`lab/recipes/${a.slug}`])).toEqual([
+      { name: a.title, optional: false, recipe: undefined },
+      { name: "bread", optional: false },
+    ]);
+  });
+
+  test("a draft page document leaves its recipe out, its covers unchecked", () => {
+    const [a] = list();
+    const drafted = {
+      ...(a as Recipe),
+      draft: true as const,
+      layout: { sections: [], blocks: [], top: { covers: [9] } },
+    };
+    const out = withPhotos([drafted, ...list().slice(1)], {
+      records: new Map(),
+      drafts: new Set(),
+    });
+    expect(out.map((r) => r.slug)).not.toContain(a?.slug);
+    expect(out).toHaveLength(list().length - 1);
+    expect(read("Toast the @bread{1%slice}.", `${FACTS}\ndraft: true`).draft).toBe(true);
+    expect(read("Toast the @bread{1%slice}.")).not.toHaveProperty("draft");
+  });
+
   test("a recipe record for no recipe fails and names it, live or draft", () => {
     for (const live of [true, false]) {
       expect(stray(live)).toThrow(ContentError);
-      expect(stray(live)).toThrow(/lab\/recipes\/nowhere\.yaml: no recipe "nowhere"/);
+      expect(stray(live)).toThrow(/lab\/recipes\/nowhere\/media\.yaml: no recipe "nowhere"/);
     }
   });
 });

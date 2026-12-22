@@ -34,6 +34,20 @@ export const closest = <T extends Element = HTMLElement>(
 export const ownClick = (event: MouseEvent): boolean =>
   event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
+/**
+ * The element the address's `#` names, if any. A mistyped link can carry broken escapes, such as a
+ * lone `%`, which name nothing rather than stopping the page's scripts.
+ */
+export const hashTarget = (): HTMLElement | null => {
+  try {
+    return location.hash
+      ? document.getElementById(decodeURIComponent(location.hash.slice(1)))
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 /** Escapes text for HTML. */
 export const esc = (text: string): string =>
   text.replace(
@@ -94,3 +108,7 @@ export const copyText = async (button: HTMLElement | null, text: string): Promis
   said.set(target, { before, timer });
   return ok;
 };
+
+/** Where focus goes from the entry at `at` of `n` for a key, or undefined for another key. */
+export const moveFor = (key: string, at: number, n: number): number | undefined =>
+  ({ ArrowDown: (at + 1) % n, ArrowUp: (at - 1 + n) % n, Home: 0, End: n - 1 })[key];
