@@ -61,7 +61,7 @@ export const useAddTags = (): ((made: Change | undefined) => void) => {
       for (const c of out.smaller)
         if (c.targets.length) store.replaceChange(c);
         else store.dropChange(c.id);
-      if (out.made) store.addChange(out.made);
+      if (out.made) store.collectChange(out.made);
     },
     [store],
   );

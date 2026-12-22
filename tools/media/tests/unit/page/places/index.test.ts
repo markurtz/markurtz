@@ -107,6 +107,7 @@ describe("the place tools", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Find" }));
     fireEvent.click(await screen.findByRole("button", { name: "Place b.jpg here" }));
     expect(store.get().changes[0]?.set).toMatchObject({ lat: "-54.810000", town: "Ushuaia" });
+    expect(store.get().changes[0]?.album).toBe(ANT);
     expect(calls.find((c) => c.path === "/places/near")?.query).toEqual({
       lat: "-54.81",
       lon: "-68.32",

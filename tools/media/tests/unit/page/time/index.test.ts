@@ -115,6 +115,7 @@ describe("the Time tool", { tags: ["smoke"] }, () => {
     fireEvent.change(box, { target: { value: "2024-12-24 09:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Add 1 to Unsaved edits" }));
     expect(store.get().changes[0]?.set).toEqual({ taken: "2024-12-24 09:00:00" });
+    expect(store.get().changes[0]?.album).toBe(ANT);
     expect(told).toEqual([{ text: "1 time in Unsaved edits." }]);
     tidyPage();
     fakeBrowser(routes);

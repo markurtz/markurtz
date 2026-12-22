@@ -282,6 +282,15 @@ export const createStore = (kept: Storage | null = globalThis.localStorage) => {
     addChange: (change: Change): void =>
       set({ changes: [...state.changes.filter((c) => c.id !== change.id), change] }),
     /**
+     * Adds a change a tool made in the open album, named with it: Save all edits fetches each
+     * album its changes name, and one naming none would be left out of it.
+     */
+    collectChange: (change: Change): void => {
+      const album = change.album ?? state.album;
+      const named = album === undefined ? change : { ...change, album };
+      set({ changes: [...state.changes.filter((c) => c.id !== change.id), named] });
+    },
+    /**
      * Puts a change where the one with its id is, or last when there is none: for a change made
      * smaller (a picture taken out), which must stay before the changes made after it.
      */

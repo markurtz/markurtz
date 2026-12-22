@@ -7,6 +7,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { createSession, resetSession, SESSION_KEY } from "../../../../src/page/tags/session.ts";
 import { open, press, tile, useWindow, win } from "../../../helpers/window.ts";
+import { ANT } from "../../../helpers/page.ts";
 
 useWindow();
 
@@ -54,6 +55,8 @@ describe("the tag box", { tags: ["smoke"] }, () => {
     fireEvent.click(within(tags).getByRole("button", { name: /^penguin.*1 of 2/ }));
     expect(store.get().changes.at(-1)).toMatchObject({
       title: "What: add penguin (1 picture)",
+      // Named with its album, so Save all edits fetches it from another album too.
+      album: ANT,
       add: ["what|penguin"],
       targets: [{ ref: { files: [], cloud: { entry: "9" } }, was: { what: ["Ice"] } }],
     });

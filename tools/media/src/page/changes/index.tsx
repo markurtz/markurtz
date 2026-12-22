@@ -189,7 +189,6 @@ export const ChangesKeeper = () => {
  */
 export const useCollect = () => {
   const [, store] = useStore((s) => s.changes);
-  const [album] = useStore((s) => s.album);
   const media = useMedia();
   const { tell } = useShell();
   return (change: Change | undefined): void => {
@@ -223,7 +222,7 @@ export const useCollect = () => {
             targets: left,
           });
       }
-    } else store.addChange(change.album === undefined && album ? { ...change, album } : change);
+    } else store.collectChange(change);
   };
 };
 

@@ -105,7 +105,7 @@ export const usePutPlace = () => {
   const { tell } = useShell();
   return (pictures: readonly Picture[], place: Place): void => {
     const changes = placeChanges(pictures, place);
-    for (const c of changes) store.addChange(c);
+    for (const c of changes) store.collectChange(c);
     const cloud = pictures.filter((p) => p.where === "cloud").length;
     tell({
       text: `${placeText(place)} for ${namedPictures(pictures)}, added to unsaved edits.`,
@@ -158,7 +158,7 @@ export const useFill = (): [
       const fresh = changes.filter(
         (c) => JSON.stringify(before.get(c.id)?.set) !== JSON.stringify(c.set),
       );
-      for (const c of changes) store.addChange(c);
+      for (const c of changes) store.collectChange(c);
       forget(fresh.map((c) => c.id));
       const n = changes.length;
       const left = filled.gaps.length;
