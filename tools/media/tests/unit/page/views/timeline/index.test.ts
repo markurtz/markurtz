@@ -84,9 +84,9 @@ describe("the timeline view", { tags: ["smoke"] }, () => {
     // Shifted, they show as changed.
     await waitFor(() => expect(document.querySelectorAll(".tl-dot.changed")).toHaveLength(2));
     // A drag back to where it started shifts nothing; a cancelled one neither.
-    fireEvent.pointerDown(grip, { clientY: 100 });
+    fireEvent.pointerDown(grip, { clientY: 100, pointerId: 1 });
     fireEvent.pointerUp(grip);
-    fireEvent.pointerDown(grip, { clientY: 100 });
+    fireEvent.pointerDown(grip, { clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(grip, { clientY: 400 });
     fireEvent.pointerCancel(grip);
     expect(store.get().changes).toHaveLength(2);
