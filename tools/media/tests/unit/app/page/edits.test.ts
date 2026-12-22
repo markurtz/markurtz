@@ -36,6 +36,9 @@ const PAGE: Editable = {
   ],
 };
 
+/** A layout's blocks, by id in order. */
+const ids = (l: Editable): string[] => l.blocks.map((b) => b.id);
+
 describe("page edits", { tags: ["smoke"] }, () => {
   test("change the top, its layout and covers, and take them away", () => {
     const set = applyEdit(PAGE, { op: "top", title: "Covers", covers: [3, 1] });
@@ -160,7 +163,6 @@ describe("page edits", { tags: ["smoke"] }, () => {
         { id: "waves", type: "text", text: "Waves.", at: { start: "sea" } },
       ],
     };
-    const ids = (l: Editable) => l.blocks.map((b) => b.id);
     const added = applyEdit(written, {
       op: "add-block",
       title: "Add",

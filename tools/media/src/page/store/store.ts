@@ -224,6 +224,13 @@ export const createStore = (kept: Storage | null = globalThis.localStorage) => {
       state = rest;
       set({ album, selected: new Set(), filter: NO_FILTER });
     },
+    /** Closes the album, when it is the one open: one deleted, say. */
+    closeAlbum: (album: AlbumId): void => {
+      if (album !== state.album) return;
+      const { album: _a, focus: _f, anchor: _n, ...rest } = state;
+      state = rest;
+      set({ selected: new Set(), filter: NO_FILTER });
+    },
     setView: (view: ViewName): void => set({ view }),
     /** Changes some of the filter, keeping the rest. */
     setFilter: (patch: Partial<Filter>): void => set({ filter: { ...state.filter, ...patch } }),

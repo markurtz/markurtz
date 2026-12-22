@@ -11,7 +11,7 @@
  * @module
  */
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { type Album, cloudThumbUrl, type Picture } from "../api.ts";
 import { Empty } from "../shared/Empty.tsx";
 import { Truncate } from "../shared/Tip.tsx";
@@ -67,7 +67,14 @@ const Head = ({ album }: { readonly album: Album }) => {
   return (
     <header className="album-head">
       {album.cover ? (
-        <img className="album-cover" src={cloudThumbUrl(album.cover)} alt="" onError={hide} />
+        <img
+          // A new cover is a new picture: one that failed before stays hidden only for itself.
+          key={cloudThumbUrl(album.cover)}
+          className="album-cover"
+          src={cloudThumbUrl(album.cover)}
+          alt=""
+          onError={hide}
+        />
       ) : (
         <span className="album-cover no-cover" aria-hidden="true" />
       )}
@@ -95,7 +102,8 @@ export const AlbumColumn = () => {
       {albumId === undefined && <Empty title="No album open.">Choose one at the top.</Empty>}
       {album.error && <p className="callout problem">{album.error.message}</p>}
       {a && (
-        <>
+        // Each album's parts start afresh: a form half filled for one never shows for another.
+        <Fragment key={a.id}>
           <Head album={a} />
           <SyncButton />
           <Folders album={a} />
@@ -103,7 +111,7 @@ export const AlbumColumn = () => {
           {a.kind === "gallery" && <Links album={a} />}
           <Maintenance album={a} />
           {(!a.empty || a.attached.length > 0) && <DeleteAlbum album={a} />}
-        </>
+        </Fragment>
       )}
     </nav>
   );
@@ -115,7 +123,12 @@ export const AlbumRail = () => {
   return (
     <div className="album-rail">
       {album.data?.cover && (
-        <img src={cloudThumbUrl(album.data.cover)} alt={album.data.title} onError={hide} />
+        <img
+          key={cloudThumbUrl(album.data.cover)}
+          src={cloudThumbUrl(album.data.cover)}
+          alt={album.data.title}
+          onError={hide}
+        />
       )}
       <SyncButton compact />
       {album.data?.attention ? (

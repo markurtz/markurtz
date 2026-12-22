@@ -167,6 +167,8 @@ describe("the switcher", { tags: ["smoke"] }, () => {
     fireEvent.change(within(del).getByRole("textbox"), { target: { value: ANT } });
     fireEvent.click(go);
     await waitFor(() => expect(sent("/cloud/c5/run")).toEqual({ typed: ANT }));
+    // The album open is gone, so it closes.
+    expect(await within(column()).findByText("No album open.")).toBeTruthy();
 
     // A client gallery is never renamed or published here: Delete only.
     const lee = await rowMenu("Lee");
@@ -811,6 +813,33 @@ describe("the album", { tags: ["smoke"] }, () => {
     win.routes["POST /hosts/fill"] = () => [400, { error: "no host" }];
     fireEvent.click(within(column()).getByRole("button", { name: "Repair site data" }));
     expect(await within(column()).findByText("no host")).toBeTruthy();
+  });
+
+  test("another album opens with its own parts: no half-made edit, its own cover", async () => {
+    const ICE = "studio/albums/iceland";
+    const one = win.routes["GET /albums/one"];
+    win.routes["GET /albums/one"] = (req) =>
+      req.query["id"] === ICE
+        ? [200, { ...TRIP_ALBUM, id: ICE, title: "Iceland", cover: { album: ICE, entry: "2" } }]
+        : (one as NonNullable<typeof one>)(req);
+    win.routes["GET /albums/media"] = () => [200, TRIP_MEDIA];
+    const store = await open();
+    const cover = (): HTMLImageElement =>
+      column().querySelector(".album-cover") as HTMLImageElement;
+    expect(await within(column()).findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    act(() => store.openAlbum(ICE));
+    expect(await within(column()).findByRole("heading", { name: "Iceland" })).toBeTruthy();
+    fireEvent.error(cover());
+    expect(cover().hidden).toBe(true);
+    fireEvent.click(await within(column()).findByRole("button", { name: "Edit" }));
+    fireEvent.change(within(column()).getByRole("textbox", { name: "Title" }), {
+      target: { value: "Ice" },
+    });
+    // Back to one read already, its parts show at once, as they are.
+    act(() => store.openAlbum(ANT));
+    expect(within(column()).getByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    expect(within(column()).queryByRole("form", { name: "Details" })).toBeNull();
+    expect(cover().hidden).toBe(false);
   });
 
   test("is deleted from its foot", async () => {

@@ -131,6 +131,14 @@ describe("the store", { tags: ["smoke"] }, () => {
     expect(store.get().selected.size).toBe(0);
     expect(store.get().focus).toBeUndefined();
     expect(store.get().anchor).toBeUndefined();
+    // Closing another album leaves this one open; closing this one closes it.
+    store.closeAlbum("x");
+    expect(store.get().album).toBe("y");
+    store.closeAlbum("y");
+    expect(store.get()).not.toHaveProperty("album");
+    // A change collected with no album open is kept as it is.
+    store.collectChange(change("c1"));
+    expect(store.get().changes.at(-1)).not.toHaveProperty("album");
   });
 
   test("picks one, toggles, ranges from the anchor, and adds", () => {

@@ -356,25 +356,30 @@ const goneWords = (d: {
 ];
 
 /** Deletes an album, once its address is typed: listing its record, web copies and links. */
-export const DeleteDialog = (props: { readonly album: AlbumRow; readonly onClose: () => void }) => (
-  <JobDialog
-    label={`Delete ${props.album.title}`}
-    onClose={props.onClose}
-    ask={async () => {
-      const kept = await answer(api.albums.delete.$post({ json: { id: props.album.id } }));
-      const lines = goneWords(kept.deleted);
-      return {
-        kept,
-        body: lines.length ? (
-          <Listed title="What goes" items={lines} tone="warn" />
-        ) : (
-          <p>The app forgets it. Nothing on the site or the disk changes.</p>
-        ),
-        label: "Delete",
-        danger: true,
-        typed: props.album.id,
-        done: `Deleted ${props.album.title}`,
-      };
-    }}
-  />
-);
+export const DeleteDialog = (props: { readonly album: AlbumRow; readonly onClose: () => void }) => {
+  const [, store] = useStore((s) => s.album);
+  return (
+    <JobDialog
+      label={`Delete ${props.album.title}`}
+      onClose={props.onClose}
+      ask={async () => {
+        const kept = await answer(api.albums.delete.$post({ json: { id: props.album.id } }));
+        const lines = goneWords(kept.deleted);
+        return {
+          kept,
+          body: lines.length ? (
+            <Listed title="What goes" items={lines} tone="warn" />
+          ) : (
+            <p>The app forgets it. Nothing on the site or the disk changes.</p>
+          ),
+          label: "Delete",
+          danger: true,
+          typed: props.album.id,
+          done: `Deleted ${props.album.title}`,
+          // Open, it closes: nothing is left to show.
+          after: () => store.closeAlbum(props.album.id),
+        };
+      }}
+    />
+  );
+};
