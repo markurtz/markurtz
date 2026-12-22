@@ -108,6 +108,8 @@
   border: 1px solid var(--color-line);
   border-radius: var(--radius-full);
   background: var(--color-surface-sunken);
+  /* Its own ink: a selected row's light-on-dark text would vanish on the chip's sunken fill. */
+  color: var(--color-ink);
   font-size: var(--text-sm);
   white-space: nowrap;
 }
