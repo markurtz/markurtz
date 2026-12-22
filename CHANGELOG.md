@@ -32,6 +32,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Lab projects can carry a build guide (`guide.cook`): its materials, tools and steps, with a photo for each step
 - a recipe's page switches between the recipe and its photos
 - a photo's or film's About panel: its caption, tags, place, gear and how it was taken, from its own page or the photo viewer
+- `draft: true` in a page document keeps its album, project, recipe or hosted post off the site; a recipe that uses a draft recipe names it without a link
 
 ### Changed
 
@@ -50,6 +51,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 - repo-wide review fixes before 0.5.0: client API caching, film ranges and limits; Cloudflare zone security settings in code; contrast of the design tokens; workflow scripts linted; setup runs pnpm once; stopping `mise run serve` stops every server
 - saving a folder's settings refuses when its file changed since the preview (#128)
+- a project's downloads from the media host save as files instead of opening in the tab
 - Professional: job lines for every role, five projects that aren't public, Tango in C#, the WashU reports under WashU, four talks that weren't mine removed, the Edge AI panel credit, and the LinkedIn and GitHub buttons open in the same tab
 - client gallery downloads, originals, print files and films go out without GPS, camera serials or a TIFF's text fields; place stays at town level, and photos sent before are sent again clean. Content checks refuse a GPS position or serial number in any content file
 
