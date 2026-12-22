@@ -235,9 +235,11 @@ export const editApiOf = (ctx: AppContext) => {
     title: string,
     plan: EditPlan,
     job: Job,
-    more: { undoes?: string; after?: () => void } = {},
+    more: { undoes?: string; after?: () => void; begin?: () => void } = {},
   ) => {
     const done = await writeEdits(tool, plan, job);
+    // The files are written: a refusal from here on can't put the preview back.
+    more.begin?.();
     // Logged before the records change, so the files' writes are kept even if it fails; an
     // entry that may have changed records isn't undone here.
     const records = more.after !== undefined && !done.failed.length;
@@ -307,7 +309,7 @@ export const editApiOf = (ctx: AppContext) => {
       async (c) => {
         const { accept } = c.req.valid("json");
         // Refused before anything was written, it stays kept: it can be written once it's fixed.
-        const out = await kept.run(c.req.param("id"), (preview) =>
+        const out = await kept.run(c.req.param("id"), (preview, begin) =>
           ctx.jobs.run(preview.title, async (job) => {
             if (preview.kind === "edit" && preview.pictures && accept) {
               const { edits, leads } = preview.pictures;
@@ -317,11 +319,12 @@ export const editApiOf = (ctx: AppContext) => {
               );
               if (!chosen.length) throw new InputError("accept a change to write");
               unchangedSince(preview.plan.stamps);
-              return write(preview.title, await planEdits(tool, chosen), job);
+              return write(preview.title, await planEdits(tool, chosen), job, { begin });
             }
             if (preview.kind === "undo") {
               const done = await write(preview.title, preview.plan, job, {
                 undoes: preview.undoes,
+                begin,
               });
               if (done.entry) markUndone(ctx.localFile, preview.undoes, done.entry.id);
               return done;
@@ -335,9 +338,10 @@ export const editApiOf = (ctx: AppContext) => {
                 );
               return write(preview.title, preview.plan, job, {
                 after: () => recordChange(input, job),
+                begin,
               });
             }
-            return write(preview.title, preview.plan, job);
+            return write(preview.title, preview.plan, job, { begin });
           }),
         );
         return c.json(writtenOf(out.done, out.entry));

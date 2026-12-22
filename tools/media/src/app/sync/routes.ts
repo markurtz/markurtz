@@ -94,9 +94,9 @@ export const syncApiOf = (ctx: AppContext) => {
           c.req.raw.signal,
           `Sync ${album.slice(album.lastIndexOf("/") + 1)}`,
           (job) => planAlbum(ctx.scanner, local, album, side, input, job),
-          async (job, planned) => {
+          async (job, planned, begin) => {
             // Written, the page's edits are in it now, so they wait no more.
-            const done = await runAlbum(planned, job, () => {
+            const done = await runAlbum(planned, { ...job, begin }, () => {
               keepDraft(ctx.localFile, album, null);
               // A client gallery's page is in its folder, not this repo: no deploy waits on it.
               if (!album.startsWith("studio/clients/")) awaiting.add(album);

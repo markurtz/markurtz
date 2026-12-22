@@ -16,6 +16,7 @@ import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.t
 import { pagePart, type Planned, runAlbum } from "../../../../src/app/sync/plan.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
+import { InputError } from "../../../../src/shared/job.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { scratch } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
@@ -290,6 +291,23 @@ describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
     await runAlbum({ ...planned, plan: undefined }, {}, (w) => told.push(w.file));
     expect(told).toEqual([`src/content/${ANT}/page.yaml`]);
     expect(page()).toContain("intro: Written last.");
+  });
+
+  test("a Sync says when it begins to change things, after its own checks", async () => {
+    const begun: string[] = [];
+    const planned = {
+      view: { album: ANT, remove: [{ name: "IMG_0001.jpg", outcome: "leaving", entry: "1" }] },
+      plan: { items: [], stamps: {} },
+      // Its preview listed another file going, so the removal refuses.
+      removing: { removed: [3] },
+    } as unknown as Planned;
+    const job = { begin: () => begun.push("begun") };
+    await expect(runAlbum({ ...planned, plan: undefined }, job, () => {})).rejects.toThrow(
+      InputError,
+    );
+    expect(begun).toEqual([]);
+    await expect(runAlbum(planned, job, () => {})).rejects.toThrow(InputError);
+    expect(begun).toEqual(["begun"]);
   });
 
   test("a page that names a leaving picture stops the Sync before anything goes", async () => {

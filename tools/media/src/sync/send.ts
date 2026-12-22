@@ -877,6 +877,7 @@ export const sendSync = async (
     throw new InputError(
       `changed since the preview, so nothing was sent: ${moved.join(", ")}; look again`,
     );
+  job.begin?.();
   return withExifTool(async (tool) => {
     const storage = storageFromEnv();
     const out: (ItemResult | GalleryResult)[] = [];

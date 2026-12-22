@@ -22,6 +22,15 @@ describe("previews", { tags: ["smoke"] }, () => {
     const again = kept.keep("b");
     expect(await kept.run(again, async (v) => `${v}!`)).toBe("b!");
     await expect(kept.run(again, async (v) => v)).rejects.toBeInstanceOf(InputError);
+    // Refused once it had begun to change things, it is gone: run again, it would do part twice.
+    const begun = kept.keep("c");
+    await expect(
+      kept.run(begun, async (_, begin) => {
+        begin();
+        throw new InputError("changed part way");
+      }),
+    ).rejects.toThrow("changed part way");
+    expect(() => kept.peek(begun)).toThrow("that preview is gone");
   });
 
   test("the oldest go past the limit, and any kept too long", () => {

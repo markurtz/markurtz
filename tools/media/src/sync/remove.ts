@@ -96,6 +96,7 @@ export const removeFiles = async (
     gone.map((f) => String(f.n)),
     true,
   );
+  job.begin?.();
   writeFacts(facts);
   dropCovers(
     item,

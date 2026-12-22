@@ -27,6 +27,11 @@ export interface Job {
    * when what it would do now differs, so it does only what was previewed.
    */
   readonly confirm?: readonly string[];
+  /**
+   * Told as the job starts to change things, once its own checks pass: a refusal after this
+   * can't be met by running its preview again, which would do part of it twice.
+   */
+  readonly begin?: () => void;
 }
 
 /** What a job is recorded as when it doesn't say. */

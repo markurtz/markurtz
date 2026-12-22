@@ -61,18 +61,22 @@ export class Previews<T> {
 
   /**
    * Runs a kept preview once: taken out first, so a second click can't run it twice, and put back
-   * only when the run refused it before doing anything.
+   * only when the run refused it before doing anything. A run calls `begin` as it starts to
+   * change things: refused after that, it is gone, since running it again would do part twice.
    *
    * @throws InputError when it is gone, and whatever the run throws.
    */
-  async run<R>(id: string, run: (value: T) => Promise<R>): Promise<R> {
+  async run<R>(id: string, run: (value: T, begin: () => void) => Promise<R>): Promise<R> {
     const value = this.peek(id);
     const had = this.kept.get(id) as { readonly value: T; readonly at: number };
     this.kept.delete(id);
+    let begun = false;
     try {
-      return await run(value);
+      return await run(value, () => {
+        begun = true;
+      });
     } catch (error) {
-      if (error instanceof InputError) this.kept.set(id, had);
+      if (error instanceof InputError && !begun) this.kept.set(id, had);
       throw error;
     }
   }

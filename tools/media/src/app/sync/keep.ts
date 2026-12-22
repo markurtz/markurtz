@@ -26,7 +26,8 @@ interface Kept {
   readonly dev: boolean;
   /** The address a person must type to run it, for deleting a whole album. */
   readonly typed?: string;
-  readonly run: (job: Job) => Promise<unknown>;
+  /** The job, told to `begin` as it starts to change things. */
+  readonly run: (job: Job, begin: () => void) => Promise<unknown>;
 }
 
 /** A preview as the page gets it: its id, title and host, and what the look found. */
@@ -49,14 +50,15 @@ const makeKeeper = (ctx: AppContext) => {
    * Previews a job as its dry run, and keeps the job that runs it.
    *
    * @param look The job, run with `dryRun`.
-   * @param run The job for real, given what its preview found.
+   * @param run The job for real, given what its preview found; it calls `begin` as it starts to
+   *   change things, when a refusal can come after.
    * @param typed What a person must type to run it: a whole album's address, to delete it.
    */
   const preview = async <P>(
     signal: AbortSignal,
     title: string,
     look: (job: Job) => Promise<P>,
-    run: (job: Job, found: P) => Promise<unknown>,
+    run: (job: Job, found: P, begin: () => void) => Promise<unknown>,
     typed?: string,
   ): Promise<Looked<P>> => {
     let dev = false;
@@ -71,7 +73,7 @@ const makeKeeper = (ctx: AppContext) => {
     const id = keep({
       title,
       dev,
-      run: (job) => run({ ...job, dev }, found),
+      run: (job, begin) => run({ ...job, dev }, found, begin),
       ...(typed === undefined ? {} : { typed }),
     });
     return { id, title, dev, found };
@@ -88,7 +90,9 @@ const makeKeeper = (ctx: AppContext) => {
         throw new InputError(`type ${job.typed} to delete it`);
       // Run once: back only when it was refused before it did anything; a run that failed part
       // way is previewed again, never replayed.
-      const done = await kept.run(id, () => ctx.jobs.run(job.title, job.run));
+      const done = await kept.run(id, (_, begin) =>
+        ctx.jobs.run(job.title, (j) => job.run(j, begin)),
+      );
       return c.json({ title: job.title, done });
     },
   );

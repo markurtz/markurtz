@@ -1226,6 +1226,7 @@ export const removePhotos = async (
     gone.map((p) => (by === "entry" ? p.id : p.file)),
     true,
   );
+  job.begin?.();
   const out = new Set(gone.map((p) => p.id));
   const photos = gallery.photos.filter((p) => !out.has(p.id));
   const parts = new Set(photos.map((p) => p.part));
