@@ -434,6 +434,26 @@ describe("withPhotos", { tags: ["sanity"] }, () => {
     expect(out.map((r) => r.slug)).not.toContain(a?.slug);
   });
 
+  test("a recipe that uses a draft names it but doesn't link to it", () => {
+    const [a, b] = list() as [Recipe, Recipe];
+    const user: Recipe = {
+      ...b,
+      ingredients: [
+        { name: a.title, optional: false, recipe: a.slug },
+        { name: "bread", optional: false },
+      ],
+    };
+    const ingredients = (drafts: string[]) =>
+      withPhotos([a, user], { records: new Map(), drafts: new Set(drafts) }).find(
+        (r) => r.slug === b.slug,
+      )?.ingredients;
+    expect(ingredients([])?.[0]?.recipe).toBe(a.slug);
+    expect(ingredients([`lab/recipes/${a.slug}`])).toEqual([
+      { name: a.title, optional: false, recipe: undefined },
+      { name: "bread", optional: false },
+    ]);
+  });
+
   test("a draft page document leaves its recipe out, its covers unchecked", () => {
     const [a] = list();
     const drafted = {

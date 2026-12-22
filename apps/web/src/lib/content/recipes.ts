@@ -514,5 +514,15 @@ export const withPhotos = (
     const cover = record && coverFile(record, r.covers);
     out.push(cover ? { ...r, image: fileKey(path, cover.n) } : r);
   }
-  return out;
+  // A recipe that uses one left out still names it, but no longer links to its page.
+  const shown = new Set(out.map((r) => r.slug));
+  return out.map((r) =>
+    r.ingredients.every((i) => !i.recipe || shown.has(i.recipe))
+      ? r
+      : Object.assign({}, r, {
+          ingredients: r.ingredients.map((i) =>
+            i.recipe && !shown.has(i.recipe) ? Object.assign({}, i, { recipe: undefined }) : i,
+          ),
+        }),
+  );
 };
