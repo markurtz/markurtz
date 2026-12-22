@@ -23,6 +23,11 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the media app in one window: an album switcher in the top bar; folders with subfolders and an Include menu; three picture states (Location, Selection, Sync) to filter on, with quick filters; edits, what needs attention and tags in the right column; a map that always draws, with location history for the pictures' dates; a Timeline file picker; and Activity, History and Settings in the top bar
 - markurtz.com sends no mail and says so (null SPF, DMARC reject)
 - `content:` pull requests, for changes to content alone: they run CI at smoke, report whether they go live on merge, never bump the version, and each release's notes list them under Content; `CONTENT_DEPLOYS=off` pauses content
+- HDR photos: Lightroom's gain-map JPEG exports get HDR copies, shown in HDR on HDR screens in the photo viewer, on a photo's own page, at the top of posts and Lab projects, and in client galleries; cards, grids and link previews stay SDR. The media app marks HDR photos, filters on them and previews them in HDR
+- export formats for each use: site copies in sRGB or Display P3 (wider profiles become Display P3), sRGB link previews, and a 16-bit TIFF beside an export as its print file. Client gallery photos download as Share, Screen or Print, and the media app shows each photo's color and print file
+- personal-use terms for client photos, on a page beside the client portal that each gallery links to; every file a client gets carries the terms and its copyright mark
+- the footer's license line names what each page holds: code and writing everywhere, and photos, films or YouTube thumbnails only where a page shows them
+- schools list what was made there, and a closed project with no link shows Not public
 
 ### Changed
 
@@ -41,6 +46,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 - repo-wide review fixes before 0.5.0: client API caching, film ranges and limits; Cloudflare zone security settings in code; contrast of the design tokens; workflow scripts linted; setup runs pnpm once; stopping `mise run serve` stops every server
 - saving a folder's settings refuses when its file changed since the preview (#128)
+- Professional: job lines for every role, five projects that aren't public, Tango in C#, the WashU reports under WashU, four talks that weren't mine removed, the Edge AI panel credit, and the LinkedIn and GitHub buttons open in the same tab
+- client gallery downloads, originals, print files and films go out without GPS, camera serials or a TIFF's text fields; place stays at town level, and photos sent before are sent again clean. Content checks refuse a GPS position or serial number in any content file
 
 ## [0.4.0] - 2026-12-17
 
