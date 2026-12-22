@@ -20,32 +20,32 @@ packages:
 catalog:
   # The client Worker (apps/api/): its router, the Workers runtime types, and wrangler,
   # which runs it locally and deploys it.
-  hono: 4.13.23
-  "@cloudflare/workers-types": 5.20261203.1
-  wrangler: 4.171.1
+  hono: 4.13.27
+  "@cloudflare/workers-types": 5.20261214.1
+  wrangler: 4.173.1
   # Tests: Vitest.
   vitest: 5.1.2
   "@vitest/coverage-v8": 5.1.2
   # The site (apps/web).
-  astro: 7.4.14
+  astro: 7.5.1
   "@astrojs/check": 0.9.12
   # Astro's Markdown processor, named so the config can add the held-mark and link plugins.
-  "@astrojs/markdown-satteri": 0.4.10
+  "@astrojs/markdown-satteri": 0.5.0
   # oxfmt's npm build formats .astro files with the Astro compiler; node:format
   # runs it for every file type it formats.
-  oxfmt: 0.82.0
-  "@astrojs/compiler-rs": 0.5.3
-  "@types/node": 26.6.11
-  jsdom: 31.0.1
+  oxfmt: 0.83.0
+  "@astrojs/compiler-rs": 0.6.0
+  "@types/node": 26.6.12
+  jsdom: 31.3.0
   "@testing-library/dom": 10.4.2
   "@testing-library/jest-dom": 8.0.0
   "@testing-library/react": 16.3.3
-  "@testing-library/user-event": 14.6.14
-  "@playwright/test": 1.65.2
+  "@testing-library/user-event": 14.6.15
+  "@playwright/test": 1.66.0
   "@axe-core/playwright": 4.14.1
   size-limit: 14.3.0
   "@size-limit/file": 14.3.0
-  "@lhci/cli": 0.16.1
+  "@lhci/cli": 0.17.0
   # Reads .github/settings.toml for the settings helper (repo lint, scan, setup).
   smol-toml: 1.9.1
   # The SPDX license and exception ids, for the workflow contract test on allow-licenses.
@@ -54,16 +54,16 @@ catalog:
   # TypeScript 6, the last JavaScript-API line, which TypeDoc and astro check need.
   typescript: 6.0.3
   # Mocks every request in unit tests.
-  msw: 3.0.9
+  msw: 3.0.11
   # Runs the art scripts' tests in a real browser.
   "@vitest/browser-playwright": 5.1.2
   # Property tests.
   fast-check: 4.11.0
   # Checks every built page is valid HTML.
-  html-validate: 11.27.0
+  html-validate: 11.29.0
   # The site's fonts, self-hosted.
   "@fontsource-variable/geist-mono": 5.3.1
-  "@fontsource-variable/inter": 5.3.1
+  "@fontsource-variable/inter": 5.3.2
   "@fontsource-variable/source-serif-4": 5.3.2
   # Images: link-preview crops at build time.
   sharp: 0.35.6
@@ -77,16 +77,16 @@ catalog:
   # process, and its server on Hono's Node adapter.
   react: 19.3.1
   react-dom: 19.3.1
-  "@types/react": 19.3.3
+  "@types/react": 19.3.4
   "@types/react-dom": 19.3.0
-  vite: 8.4.2
+  vite: 8.4.4
   "@vitejs/plugin-react": 6.3.1
   "@tanstack/react-query": 5.108.7
-  "@tanstack/react-virtual": 3.14.33
+  "@tanstack/react-virtual": 3.15.0
   "@tanstack/react-table": 9.3.1
-  "@hono/node-server": 2.1.11
+  "@hono/node-server": 2.1.13
   # Its map: MapLibre, drawing OpenFreeMap's tiles.
-  maplibre-gl: 6.21.0
+  maplibre-gl: 6.22.0
 
 # Supply chain and catalog hygiene: reject dependencies from non-catalog adds,
 # auto-prune unused catalog/exclude entries, wait 7 days before installing new
