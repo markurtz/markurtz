@@ -158,4 +158,24 @@ describe("a page's checks", { tags: ["smoke"] }, () => {
       ].map(sitePath),
     ).toEqual(["studio/albums/iceland", "", "", "", undefined, undefined]);
   });
+
+  test("the site's address with a port, a login or a trailing dot is still the site's", () => {
+    expect(
+      [
+        "https://markurtz.com:443/studio/",
+        "https://guest@markurtz.com/lab/",
+        "https://markurtz.com./studio/albums/iceland/",
+        "https://www.markurtz.com.:8443",
+        "https://markurtz.com@example.com/a",
+        "https://[markurtz.com/",
+      ].map(sitePath),
+    ).toEqual(["studio", "lab", "studio/albums/iceland", "", undefined, undefined]);
+    const doc = galleryPageSchema.parse({
+      intro: "[a](https://markurtz.com:443/studio/) [b](https://x@dev.markurtz.com./lab/)",
+    });
+    expect(pageIssues(doc, { items: known.items, gallery: true })).toEqual([
+      "intro: a client gallery links nowhere in the public or dev site (https://markurtz.com:443/studio/)",
+      "intro: a client gallery links nowhere in the public or dev site (https://x@dev.markurtz.com./lab/)",
+    ]);
+  });
 });

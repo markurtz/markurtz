@@ -53,14 +53,25 @@ const linksIn = (words: string | undefined): string[] =>
     ...(words ?? "").matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi),
   ].map((m) => m[1] as string);
 
-/** The site's own address, written out in full: `https://markurtz.com`, `www.` or none, any scheme. */
-const SITE_ADDRESS = /^(?:https?:)?\/\/(?:www\.)?markurtz\.com(?=[/?#]|$)/i;
+/** The site's own hosts, and the dev site's, which no page links to. */
+const SITE_HOSTS = new Set(["markurtz.com", "www.markurtz.com"]);
+const DEV_HOST = "dev.markurtz.com";
 
-/** The dev site's address (`https://dev.markurtz.com`), which no page links to. */
-const DEV_ADDRESS = /^(?:https?:)?\/\/dev\.markurtz\.com(?=[/?#]|$)/i;
+/**
+ * An http(s) or `//` address's host as a browser reads it: lower case, with no login, port or trailing dot,
+ * so `https://x@MARKURTZ.com.:443/` is markurtz.com. Undefined for a link with no host.
+ */
+const hostOf = (href: string): string | undefined => {
+  if (!/^(?:https?:)?\/\//i.test(href)) return undefined;
+  try {
+    return new URL(href, "https://base.invalid").hostname.replace(/\.$/, "");
+  } catch {
+    return undefined;
+  }
+};
 
 /** Whether a link goes to the dev site. */
-export const isDevSite = (href: string): boolean => DEV_ADDRESS.test(href);
+export const isDevSite = (href: string): boolean => hostOf(href) === DEV_HOST;
 
 /** A path without slashes at either end, trimmed without a regular expression. */
 const trimSlashes = (path: string): string => {
@@ -76,10 +87,11 @@ const trimSlashes = (path: string): string => {
  * link from the root (`/studio/…`) and one with the site's full address both count.
  */
 export const sitePath = (href: string): string | undefined => {
-  const rest = href.replace(SITE_ADDRESS, "");
-  const local = rest !== href && !rest.startsWith("/") ? `/${rest}` : rest;
-  if (!local.startsWith("/") || local.startsWith("//")) return undefined;
-  return trimSlashes(local.split(/[?#]/, 1)[0] as string);
+  const host = hostOf(href);
+  if (host !== undefined)
+    return SITE_HOSTS.has(host) ? trimSlashes(new URL(href, "https://base.invalid").pathname) : undefined;
+  if (!href.startsWith("/") || href.startsWith("//")) return undefined;
+  return trimSlashes(href.split(/[?#]/, 1)[0] as string);
 };
 
 /** The words a block holds, if any. */
