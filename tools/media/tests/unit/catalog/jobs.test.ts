@@ -546,6 +546,23 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
     expect(record(ANT).files[3]).toMatchObject({ tags: { who: ["Pets|Bo"] } });
   });
 
+  test("leaves a tag a page's section picks by, naming the page", () => {
+    antarctica();
+    const page = join(site, "src/content", ANT, "page.yaml");
+    writeFileSync(
+      page,
+      `${readFileSync(page, "utf8")}sections:\n  - id: birds\n    rule: {what: [penguin], scene: [Ice]}\n  - id: all\n    rule: {kind: photo}\n`,
+    );
+    const says = `what|penguin picks the pictures of section "birds" on ${ANT}'s page: change the section's rule first`;
+    expect(refusal(() => renameTag("what|penguin", "Penguin"))).toBe(says);
+    expect(refusal(() => mergeTags(["penguin"], "what|penguins"))).toBe(says);
+    expect(refusal(() => retireTags(["penguin"]))).toBe(says);
+    expect(record(ANT).files[0]).toMatchObject({ tags: { what: ["penguin"] } });
+    // A tag no rule names, or one in another group, changes as before.
+    expect(renameTag("what|penguins", "Flock").written).toBe(true);
+    expect(retireTags(["scene|Wildlife"]).written).toBe(true);
+  });
+
   test("renames a level of a path, and every path under it", () => {
     const whats = (i: number): readonly string[] =>
       (record(ANT).files[i]?.["tags"] as { what?: string[] } | undefined)?.what ?? [];

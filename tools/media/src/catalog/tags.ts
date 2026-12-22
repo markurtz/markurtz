@@ -10,8 +10,11 @@
  * @module
  */
 
+import { existsSync } from "node:fs";
+import type { Section } from "@markurtz/page-format/schema";
 import {
   fileNumber,
+  PAGE_NAME,
   TAG_GROUPS,
   type MediaRecord,
   type RecordFile,
@@ -21,7 +24,8 @@ import { isUnder, levelsOf, tagLeaf, unreleased } from "@markurtz/media-contract
 import { byOf, InputError, type Job } from "../shared/job.ts";
 import { andList } from "../shared/words.ts";
 import { readTagLists, writeTagLists, type TagLists } from "./labels.ts";
-import { allRecords, withRun, writeRecord } from "./records.ts";
+import { itemFileOf, readFacts } from "./items.ts";
+import { allRecords, itemOf, withRun, writeRecord } from "./records.ts";
 
 /** A tag: its group and name. */
 export interface Tag {
@@ -174,6 +178,18 @@ const change = (from: readonly Tag[], into: Tag | undefined, verb: string, job: 
   const known = [...tagCounts(allRecords(), lists)[group].keys()];
   for (const t of from)
     if (!known.some((k) => isUnder(k, t.name))) throw new InputError(`no tag ${tagText(t)}`);
+  // A section's rule names its tags as written: one renamed or taken away leaves it empty.
+  const ruled = allRecords().flatMap(({ path }) => {
+    const file = itemFileOf(itemOf(path));
+    const page = file?.endsWith(PAGE_NAME) && existsSync(file) ? readFacts(file) : {};
+    const sections = page["sections"];
+    return (Array.isArray(sections) ? (sections as Section[]) : []).flatMap((s) =>
+      from
+        .filter((t) => (s.rule?.[group] ?? []).some((v) => isUnder(String(v), t.name)))
+        .map((t) => `${tagText(t)} picks the pictures of section "${s.id}" on ${path}'s page`),
+    );
+  });
+  if (ruled.length) throw new InputError(`${ruled.join("; ")}: change the section's rule first`);
   const changed = allRecords().flatMap(({ path, record }) => {
     const numbers = record.files.filter((f) => swap(f, from, into) !== f).map((f) => f.n);
     return numbers.length ? [{ path, record, numbers }] : [];
