@@ -59,7 +59,6 @@ jobs:
       # live notes its content commit on its own deployment (deploy.mjs).
       deployments: write
     outputs:
-      site: ${{ steps.root.outputs.site }}
       fresh: ${{ steps.root.outputs.fresh }}
       waiting: ${{ steps.root.outputs.waiting }}
     env:
