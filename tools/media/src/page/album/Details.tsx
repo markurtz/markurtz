@@ -21,7 +21,7 @@ import { Section } from "../shared/Section.tsx";
 import { useMedia } from "../store/media.ts";
 import { useStore } from "../store/store.ts";
 import { Listed, usePreview } from "../sync/jobs.tsx";
-import { IncludeField, includeOf, includeText } from "./Include.tsx";
+import { INCLUDE_WORDS, IncludeField, includeOf, includeText } from "./Include.tsx";
 
 /** How a page can order an album's files, in words; by hand only with a list already set. */
 export const ORDER_WORDS: Readonly<Record<string, string>> = {
@@ -42,7 +42,7 @@ export const noteWords = (note: string): string => {
   const order = /^order by (\w+)$/.exec(note);
   if (order) return `Order: ${ORDER_WORDS[order[1] as string] ?? order[1]}`;
   if (note.startsWith("order ")) return `Order: ${ORDER_WORDS["list"]}`;
-  if (note === "select: the default rule") return "Include: Every file";
+  if (note === "select: the default rule") return "Include: Site default";
   if (note.startsWith("select: "))
     return `Include: ${includeText(includeOf(note.slice("select: ".length)))}`;
   return note;
@@ -74,6 +74,8 @@ export const changedOf = (was: DetailValues, now: DetailValues): DetailChanges =
     const v = now[k].trim();
     if (v === was[k].trim()) continue;
     if (k === "cover") set.cover = Number(v);
+    // No rule of its own: back to the site's default.
+    else if (k === "select" && !v) set.select = "default";
     else set[k] = v;
   }
   return set;
@@ -129,6 +131,9 @@ export const Details = ({ album }: { readonly album: Album }) => {
   const editing = form !== undefined;
   const set = (k: Key, v: string): void => setForm((was) => ({ ...(was ?? now), [k]: v }));
   const changed = form ? changedOf(now, form) : {};
+  // A title is needed, and a summary once it has one: Save waits until they're written.
+  const blank =
+    form !== undefined && (!form.title.trim() || (!!now.summary.trim() && !form.summary.trim()));
   // Set as cover takes the one picture selected, when the site has it in this album.
   const [one] = selected.size === 1 ? [...selected] : [];
   const pick = pictures.find((p) => p.id === one);
@@ -179,7 +184,13 @@ export const Details = ({ album }: { readonly album: Album }) => {
             </Line>
           )}
           <Line name="Order">{ORDER_WORDS[now.order] ?? now.order}</Line>
-          <Line name="Include">{includeText(includeOf(now.select || "every file"))}</Line>
+          <Line name="Include">
+            {now.select
+              ? includeText(includeOf(now.select))
+              : album.siteRule
+                ? INCLUDE_WORDS.default[0]
+                : INCLUDE_WORDS.every[0]}
+          </Line>
         </dl>
       )}
       {form && (
@@ -256,8 +267,9 @@ export const Details = ({ album }: { readonly album: Album }) => {
             </small>
           </div>
           <IncludeField
-            rule={form.select || "every file"}
+            rule={form.select || undefined}
             album={false}
+            siteRule={album.siteRule}
             help="Which files of the album's folders are part of it, unless a folder sets its own."
             onChange={(rule) => set("select", rule ?? "")}
           />
@@ -275,7 +287,7 @@ export const Details = ({ album }: { readonly album: Album }) => {
             <button
               type="submit"
               className="btn btn--primary btn--sm"
-              disabled={job.busy || !Object.keys(changed).length}
+              disabled={job.busy || !Object.keys(changed).length || blank}
             >
               Save…
             </button>

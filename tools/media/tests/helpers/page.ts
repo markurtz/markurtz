@@ -249,6 +249,7 @@ export const TRIP_ALBUM: Album = {
     { path: "/pics/trip", skip: [], subfolders: true, skipFolders: [], state: "connected" },
     { path: "/drive/trip", skip: [], subfolders: true, skipFolders: [], state: "offline" },
   ],
+  siteRule: "3+ stars, not private",
 };
 
 /** The routes for the albums, with the trip album's media. */

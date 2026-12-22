@@ -337,6 +337,8 @@ describe("one album", { tags: ["smoke"] }, () => {
       },
     });
     const album = await showAlbum(local, cloudWith({}), ANT);
+    // With no rule of its own, it takes the site's default, which Details names.
+    expect(album.siteRule).toBe("3+ stars, not private");
     expect(album.attached).toEqual([
       {
         path: join(pics, "Day 2"),

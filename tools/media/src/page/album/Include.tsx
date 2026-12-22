@@ -16,7 +16,15 @@ import { type MenuItem, MenuButton } from "../shared/Menu.tsx";
 export const LABELS = ["Red", "Yellow", "Green", "Blue", "Purple"] as const;
 
 /** A choice of the Include menu. */
-export type IncludeKind = "album" | "every" | "3" | "4" | "label" | "keyword" | "custom";
+export type IncludeKind =
+  | "album"
+  | "default"
+  | "every"
+  | "3"
+  | "4"
+  | "label"
+  | "keyword"
+  | "custom";
 
 /** A rule as the menu shows it: its choice, and the label, keyword or typed rule it takes. */
 export interface Include {
@@ -32,6 +40,7 @@ export const INCLUDE_KINDS: readonly IncludeKind[] = [
   "label",
   "keyword",
   "album",
+  "default",
   "custom",
 ];
 
@@ -43,6 +52,7 @@ export const INCLUDE_WORDS: Readonly<Record<IncludeKind, readonly [string, strin
   label: ["With a color label", "Files with the color label you choose next."],
   keyword: ["With a keyword", "Files with the keyword you type next."],
   album: ["The album's rule", "Uses the setting in the album's Details."],
+  default: ["Site default", "The rule an album takes when it sets none of its own."],
   custom: ["Custom", "A typed rule, for combinations such as 4+ stars, not private."],
 };
 
@@ -65,11 +75,15 @@ export const includeOf = (rule: string | undefined): Include => {
   return { kind: "custom", value: text };
 };
 
-/** The rule a choice writes: none for the album's rule, and none while its value is still blank. */
+/**
+ * The rule a choice writes: none for the album's rule or the site's default, and none while its
+ * value is still blank.
+ */
 export const ruleOf = (include: Include): string | undefined | null => {
   const value = include.value.trim();
   switch (include.kind) {
     case "album":
+    case "default":
       return undefined;
     case "every":
       return "every file";
@@ -101,23 +115,32 @@ export const includeText = (include: Include): string => {
  * @param albumRule The album's own rule in words, shown under The album's rule.
  * @param onChange Called with the rule to write (none for the album's) once the choice is whole.
  * @param album Whether the album's rule is a choice: the album's own Details have none to defer to.
+ * @param siteRule The site's default rule in words, offered as Site default where the album's rule
+ *   isn't: an album that sets no rule of its own takes it.
  */
 export const IncludeField = (props: {
   readonly rule: string | undefined;
   readonly albumRule?: string | undefined;
   readonly onChange: (rule: string | undefined) => void;
   readonly album?: boolean;
+  readonly siteRule?: string | undefined;
   readonly disabled?: boolean;
   /** The line under the menu; a folder's unless set. */
   readonly help?: string;
 }) => {
   const id = useId();
-  const now = includeOf(props.rule);
+  const offerAlbum = props.album !== false;
+  const offerDefault = !offerAlbum && props.siteRule !== undefined;
+  const read = includeOf(props.rule);
+  // No rule set is the album's rule for a folder, and the site's default for an album.
+  const now: Include =
+    read.kind === "album" && offerDefault ? { kind: "default", value: "" } : read;
   // A choice that needs one more part waits here until it has it.
   const [picked, setPicked] = useState<Include>(now);
   const [typed, setTyped] = useState(now.value);
-  const offerAlbum = props.album !== false;
-  const kinds = INCLUDE_KINDS.filter((k) => offerAlbum || k !== "album");
+  const kinds = INCLUDE_KINDS.filter(
+    (k) => (k !== "album" || offerAlbum) && (k !== "default" || offerDefault),
+  );
   const pick = (kind: IncludeKind): void => {
     const next = { kind, value: kind === picked.kind ? picked.value : "" };
     setPicked(next);
@@ -130,11 +153,14 @@ export const IncludeField = (props: {
     help:
       k === "album" && props.albumRule
         ? `${INCLUDE_WORDS.album[1]} Now: ${props.albumRule}.`
-        : INCLUDE_WORDS[k][1],
+        : k === "default" && props.siteRule
+          ? `${INCLUDE_WORDS.default[1]} Now: ${props.siteRule}.`
+          : INCLUDE_WORDS[k][1],
     checked: picked.kind === k,
     onSelect: () => pick(k),
   }));
   const apply = (): void => {
+    setPicked({ kind: picked.kind, value: typed.trim() });
     const rule = ruleOf({ kind: picked.kind, value: typed });
     if (rule !== null && rule !== props.rule) props.onChange(rule);
   };
@@ -177,15 +203,10 @@ export const IncludeField = (props: {
         </fieldset>
       )}
       {(picked.kind === "keyword" || picked.kind === "custom") && (
-        <form
-          className="include-more"
-          aria-label={picked.kind === "keyword" ? "Keyword" : "Custom rule"}
-          onSubmit={(e) => {
-            e.preventDefault();
-            setPicked({ kind: picked.kind, value: typed.trim() });
-            apply();
-          }}
-        >
+        // A fieldset, not a form: Include sits inside the Details and New album forms, and a form
+        // in a form would send theirs too.
+        <fieldset className="include-more">
+          <legend className="vh">{picked.kind === "keyword" ? "Keyword" : "Custom rule"}</legend>
           <input
             aria-label={picked.kind === "keyword" ? "Keyword" : "Rule"}
             aria-describedby={picked.kind === "custom" ? `${id}-custom` : undefined}
@@ -193,11 +214,18 @@ export const IncludeField = (props: {
             placeholder={picked.kind === "keyword" ? "birds" : "4+ stars, not private"}
             disabled={props.disabled}
             onChange={(e) => setTyped(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter applies, as Apply does; not while a word is still being composed.
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              if (typed.trim() && typed.trim() !== now.value) apply();
+            }}
           />
           <button
-            type="submit"
+            type="button"
             className="btn btn--sm"
             disabled={props.disabled || !typed.trim() || typed.trim() === now.value}
+            onClick={apply}
           >
             Apply
           </button>
@@ -206,7 +234,7 @@ export const IncludeField = (props: {
               {CUSTOM_HELP}
             </small>
           )}
-        </form>
+        </fieldset>
       )}
     </div>
   );

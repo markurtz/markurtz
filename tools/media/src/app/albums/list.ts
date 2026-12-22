@@ -18,6 +18,7 @@ import { firstDay, yearOf as dateYear } from "@markurtz/page-format/dates";
 import { type ItemFile, itemFileOf, readFacts } from "../../catalog/items.ts";
 import { itemOf } from "../../catalog/records.ts";
 import { InputError } from "../../shared/job.ts";
+import { defaultRule, ruleText } from "../../sync/select.ts";
 import { contentDir } from "../../shared/site.ts";
 import { gather, kindOf } from "../../meta/files.ts";
 import { type Attached, isIn, type Local } from "./local.ts";
@@ -371,5 +372,7 @@ export const showAlbum = async (local: Local, cloud: Cloud, id: AlbumId): Promis
     ...row,
     attached: own.map(folderOf),
     ...(select === undefined ? {} : { select }),
+    // A client gallery with no rule takes every photo; an item takes select.yaml's.
+    ...(itemOf(id).kind === "gallery" ? {} : { siteRule: ruleText(defaultRule()) }),
   };
 };

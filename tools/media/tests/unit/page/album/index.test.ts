@@ -454,7 +454,9 @@ describe("the album", { tags: ["smoke"] }, () => {
     ).toEqual(["false", "true", "false", "false", "false", "false", "false"]);
     // The album's rule says what it is now.
     expect(
-      within(menu).getByText("Uses the setting in the album's Details. Now: every file."),
+      within(menu).getByText(
+        "Uses the setting in the album's Details. Now: 3+ stars, not private.",
+      ),
     ).toBeTruthy();
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: "With a color label" }));
     // Nothing is written until the label is picked.
@@ -468,7 +470,7 @@ describe("the album", { tags: ["smoke"] }, () => {
     expect(win.calls.filter((c) => c.path === "/local").length).toBe(before + 1);
     fireEvent.click(within(column()).getByRole("button", { name: /^Include:/ }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "With a keyword" }));
-    const keyword = within(column()).getByRole("form", { name: "Keyword" });
+    const keyword = within(column()).getByRole("group", { name: "Keyword" });
     const apply = within(keyword).getByRole("button", { name: "Apply" }) as HTMLButtonElement;
     expect(apply.disabled).toBe(true);
     fireEvent.change(within(keyword).getByRole("textbox", { name: "Keyword" }), {
@@ -482,12 +484,13 @@ describe("the album", { tags: ["smoke"] }, () => {
     );
     fireEvent.click(within(column()).getByRole("button", { name: /^Include:/ }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Custom" }));
-    const custom = within(column()).getByRole("form", { name: "Custom rule" });
+    const custom = within(column()).getByRole("group", { name: "Custom rule" });
     expect(within(custom).getByText(/Parts joined by commas/)).toBeTruthy();
-    fireEvent.change(within(custom).getByRole("textbox", { name: "Rule" }), {
-      target: { value: "4+ stars, not private" },
-    });
-    fireEvent.submit(custom);
+    const rule = within(custom).getByRole("textbox", { name: "Rule" });
+    fireEvent.change(rule, { target: { value: "4+ stars, not private" } });
+    // Enter applies, but not while a word is being composed.
+    fireEvent.keyDown(rule, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(rule, { key: "Enter" });
     await waitFor(() =>
       expect(sent("/local")).toMatchObject({
         local: { albums: { [ANT]: [{}, { select: "4+ stars, not private" }] } },
@@ -612,7 +615,7 @@ describe("the album", { tags: ["smoke"] }, () => {
     // The cover by its file's name; the order and Include in words.
     expect(within(details).getByText("a.jpg")).toBeTruthy();
     expect(within(details).getByText("By capture time")).toBeTruthy();
-    expect(within(details).getByText("Every file")).toBeTruthy();
+    expect(within(details).getByText("Site default")).toBeTruthy();
     fireEvent.click(within(column()).getByRole("button", { name: "Edit" }));
     const form = within(column()).getByRole("form", { name: "Details" });
     expect((within(form).getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe(
@@ -640,8 +643,22 @@ describe("the album", { tags: ["smoke"] }, () => {
     fireEvent.change(within(form).getByRole("combobox", { name: "Order" }), {
       target: { value: "name" },
     });
-    fireEvent.click(within(form).getByRole("button", { name: "Include: Every file" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Include: Site default" }));
+    expect(
+      screen.getByText(
+        "The rule an album takes when it sets none of its own. Now: 3+ stars, not private.",
+      ),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Rated 3 stars or more" }));
+    // A blank title can't be saved; nor a summary taken away.
+    const title = within(form).getByRole("textbox", { name: "Title" });
+    fireEvent.change(title, { target: { value: " " } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(title, { target: { value: "Ice" } });
+    const summary = within(form).getByRole("textbox", { name: "Summary" });
+    fireEvent.change(summary, { target: { value: "" } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(summary, { target: { value: "Ice and light" } });
     fireEvent.click(save);
     expect(await within(column()).findByText("Title: Ice")).toBeTruthy();
     expect(sent("/albums/details")).toEqual({
@@ -651,6 +668,28 @@ describe("the album", { tags: ["smoke"] }, () => {
     fireEvent.click(within(column()).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(ran(win.calls, "c6")).toBe(true));
     expect(await within(column()).findByRole("button", { name: "Edit" })).toBeTruthy();
+  });
+
+  test("Include in Details: Enter in a typed rule stays in it, and Site default resets", async () => {
+    win.routes["GET /albums/one"] = () => [200, { ...TRIP_ALBUM, select: "4+ stars" }];
+    await open();
+    await within(column()).findByText("Ice and light");
+    fireEvent.click(within(column()).getByRole("button", { name: "Edit" }));
+    const form = within(column()).getByRole("form", { name: "Details" });
+    fireEvent.click(within(form).getByRole("button", { name: "Include: Rated 4 stars or more" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Custom" }));
+    const rule = within(form).getByRole("textbox", { name: "Rule" });
+    fireEvent.change(rule, { target: { value: "label Red" } });
+    fireEvent.keyDown(rule, { key: "Enter" });
+    // The rule is picked, and Details is not saved with the one before it.
+    expect(within(form).getByRole("button", { name: "Include: label Red" })).toBeTruthy();
+    expect(win.calls.some((c) => c.path === "/albums/details")).toBe(false);
+    fireEvent.click(within(form).getByRole("button", { name: "Include: label Red" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Site default" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save…" }));
+    await waitFor(() =>
+      expect(sent("/albums/details")).toEqual({ id: ANT, set: { select: "default" } }),
+    );
   });
 
   test("a talk's details have no cover: its page holds none", async () => {

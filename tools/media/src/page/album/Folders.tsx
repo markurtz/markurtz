@@ -220,7 +220,7 @@ const FolderSettings = (props: {
       <IncludeField
         key={folder.select ?? ""}
         rule={folder.select}
-        albumRule={album.select ?? "every file"}
+        albumRule={album.select ?? album.siteRule ?? "every file"}
         disabled={save.isPending}
         onChange={(select) => set({ select })}
       />

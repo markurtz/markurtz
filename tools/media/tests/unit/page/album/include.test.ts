@@ -26,6 +26,7 @@ describe("Include", { tags: ["smoke"] }, () => {
 
   test("writes each choice's rule, none while one more part is missing", () => {
     expect(ruleOf({ kind: "album", value: "" })).toBeUndefined();
+    expect(ruleOf({ kind: "default", value: "" })).toBeUndefined();
     expect(ruleOf({ kind: "every", value: "" })).toBe("every file");
     expect(ruleOf({ kind: "4", value: "" })).toBe("4+ stars");
     expect(ruleOf({ kind: "label", value: "" })).toBeNull();
@@ -71,7 +72,7 @@ describe("what Save changes, in Details' words", { tags: ["sanity"] }, () => {
       "Order: By capture time",
       "Order: moon",
       "Order: By hand",
-      "Include: Every file",
+      "Include: Site default",
       "Include: Rated 4 stars or more",
       "new tags for the site: ice",
     ]);
