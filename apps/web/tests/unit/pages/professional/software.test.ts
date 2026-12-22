@@ -5,6 +5,7 @@
 // public, and shows no GitHub mark.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../helpers/pages";
+import { content, pageCopy } from "../../../../src/lib/content";
 import { siteConfig } from "../../../../src/site.config";
 
 const FILE = "professional/software.astro";
@@ -40,5 +41,13 @@ describe("professional/software.astro", { tags: ["sanity"] }, () => {
     );
     expect(buttons.some((a) => a.hasAttribute("target"))).toBe(false);
     expect(doc.querySelector("[data-print]")).toBeNull();
+  });
+
+  test("the Language filter offers every language a project is in, and no other", () => {
+    const offered = (pageCopy("software").rows?.["filters"] ?? []).flatMap((row) =>
+      row[0] === "lang" ? [row[1]] : [],
+    );
+    const used = new Set(content.software.flatMap((r) => (r.lang ? [r.lang] : [])));
+    expect(offered.toSorted()).toEqual([...used].toSorted());
   });
 });

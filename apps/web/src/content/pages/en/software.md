@@ -13,8 +13,11 @@ strings:
 rows:
   filters:
     - [lang, Python, Python]
-    - [lang, Rust, Rust]
+    - [lang, TypeScript, TypeScript]
     - [lang, Java, Java]
+    - [lang, C#, C#]
+    - [lang, PHP, PHP]
+    - [lang, VB.NET, VB.NET]
     - [status, Active, Active]
     - [status, Archived, Archived]
     - [status, Retired, Retired]
