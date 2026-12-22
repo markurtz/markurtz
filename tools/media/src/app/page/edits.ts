@@ -95,12 +95,22 @@ const find = <T extends { readonly id: string }>(list: readonly T[], id: string)
   return at;
 };
 
+/** Has a place in a section: at its start or end. */
+const inSection = (b: Block): boolean => Boolean(b.at && ("start" in b.at || "end" in b.at));
+
 /**
- * Makes one edit.
- *
- * @throws When what it changes isn't in the layout, or an id it adds is taken.
+ * A written page's blocks with those that have no place first, as the page format reads them:
+ * blocks with no place lead the page. Each group keeps its order.
  */
-export const applyEdit = (layout: Editable, edit: PageEdit): Editable => {
+const leadFirst = (layout: Editable): Editable => {
+  if (layout.flow !== "written") return layout;
+  const lead = layout.blocks.filter((b) => !inSection(b));
+  if (layout.blocks.slice(0, lead.length).every((b) => !inSection(b))) return layout;
+  return { ...layout, blocks: [...lead, ...layout.blocks.filter(inSection)] };
+};
+
+/** One edit, as it is asked. */
+const made = (layout: Editable, edit: PageEdit): Editable => {
   const taken = (id: string): void => {
     if ([...layout.sections, ...layout.blocks].some((x) => x.id === id))
       throw new Error(`the page has a "${id}" already`);
@@ -160,6 +170,20 @@ export const applyEdit = (layout: Editable, edit: PageEdit): Editable => {
     case "remove-block":
       return { ...layout, blocks: layout.blocks.toSpliced(find(layout.blocks, edit.id), 1) };
   }
+};
+
+/**
+ * Makes one edit. In a written page, a block added with no place, or that leaves a section, goes
+ * up with the blocks that lead the page.
+ *
+ * @throws When what it changes isn't in the layout, or an id it adds is taken.
+ */
+export const applyEdit = (layout: Editable, edit: PageEdit): Editable => {
+  const next = made(layout, edit);
+  // A move is asked with the place it lands in, so the order waits for that edit.
+  return edit.op === "add-block" || (edit.op === "block" && "at" in edit.set)
+    ? leadFirst(next)
+    : next;
 };
 
 /** Edits laid over a page: the layout they make, and those that no longer fit it, with why. */

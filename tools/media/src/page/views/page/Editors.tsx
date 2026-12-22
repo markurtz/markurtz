@@ -137,10 +137,14 @@ const coordOf = (text: string, max: number): number | undefined => {
   return text.trim() && Number.isFinite(n) && Math.abs(n) <= max ? n : undefined;
 };
 
-/** A hand-named place's problem, if it has one. */
-const rowProblem = (row: HandRow): string | undefined => {
+/** The looks that draw a map, so each place needs its pin. */
+const MAP_LOOKS: ReadonlySet<string> = new Set(["map-card", "route-map"]);
+
+/** A hand-named place's problem, if it has one: a map look needs its pin. */
+const rowProblem = (row: HandRow, look: string): string | undefined => {
   if (!row.name.trim()) return "Give each place a name.";
-  if (!row.lat.trim() && !row.lon.trim()) return undefined;
+  if (!row.lat.trim() && !row.lon.trim())
+    return MAP_LOOKS.has(look) ? "A map needs each place's pin." : undefined;
   if (coordOf(row.lat, 90) === undefined) return "Latitude is a number from -90 to 90.";
   if (coordOf(row.lon, 180) === undefined) return "Longitude is a number from -180 to 180.";
   return undefined;
@@ -238,7 +242,7 @@ const BlockEditor = (props: {
     type !== "place"
       ? undefined
       : source === "hand"
-        ? rows.map(rowProblem).find(Boolean)
+        ? rows.map((r) => rowProblem(r, look)).find(Boolean)
         : source === "section" && !placeSection
           ? "The page has no section to take places from."
           : undefined;
@@ -409,7 +413,7 @@ const BlockEditor = (props: {
               </button>
               {placeProblem && <small className="field-error">{placeProblem}</small>}
               <small className="field-help">
-                Town level only. A place with no pin shows by name, off the map.
+                Town level only. A map look needs each place's pin; the others show a place by name.
               </small>
             </fieldset>
           )}

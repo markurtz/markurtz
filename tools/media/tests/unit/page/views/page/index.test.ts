@@ -543,9 +543,16 @@ describe("blocks", { tags: ["smoke"] }, () => {
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Place 2: name" }), {
       target: { value: "Paradise Harbor" },
     });
+    // A map look draws each place, so a place with no pin can't go on one.
     fireEvent.change(within(dialog).getByRole("combobox", { name: "Look" }), {
       target: { value: "route-map" },
     });
+    expect(within(dialog).getByText("A map needs each place's pin.")).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Add" })).toHaveProperty("disabled", true);
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Look" }), {
+      target: { value: "route-line" },
+    });
+    expect(within(dialog).queryByText("A map needs each place's pin.")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await waitFor(() =>
       expect(last().at(-1)).toEqual({
@@ -556,7 +563,7 @@ describe("blocks", { tags: ["smoke"] }, () => {
           at: { time: "2024-12-24T08:00" },
           type: "place",
           places: [{ name: "Ushuaia", pin: [-54.8, -68.3] }, { name: "Paradise Harbor" }],
-          look: "route-map",
+          look: "route-line",
         },
       }),
     );
@@ -864,8 +871,9 @@ describe("blocks", { tags: ["smoke"] }, () => {
     const bb = next.find((b) => b.textContent?.includes("Words of b.")) as HTMLElement;
     fireEvent.dragStart(c, { dataTransfer: { ...data, getData: () => "c" } });
     dragAt("drop", bb, { ...data, getData: () => "c" }, 10);
+    // The run with no place went up ahead of the section when a joined it.
     await waitFor(() =>
-      expect(last().at(-1)).toMatchObject({ op: "move-block", id: "c", index: 0 }),
+      expect(last().at(-1)).toMatchObject({ op: "move-block", id: "c", index: 1 }),
     );
     // Dropped on itself, nothing moves.
     const count = puts.length;
@@ -896,6 +904,11 @@ describe("blocks", { tags: ["smoke"] }, () => {
     fireEvent.click(within(add).getByRole("button", { name: "Add" }));
     await waitFor(() =>
       expect(last().at(-1)).toMatchObject({ title: "Add text", block: { id: "end" } }),
+    );
+    // With no place, it leads the page: ahead of the blocks in a section.
+    const order = blocks().map((b) => b.textContent ?? "");
+    expect(order.findIndex((t) => t.includes("End."))).toBeLessThan(
+      order.findIndex((t) => t.includes("Words of b.")),
     );
     // The block added is picked: its tools show.
     fireEvent.click(screen.getByRole("button", { name: "Edit…" }));

@@ -150,4 +150,44 @@ describe("page edits", { tags: ["smoke"] }, () => {
     expect(freeId(PAGE, "section", "Day")).toBe("day");
     expect(freeId({ ...EMPTY, sections: [{ id: "day" }] }, "section", "Day")).toBe("section-1");
   });
+
+  test("a written page keeps the blocks with no place ahead of those in a section", () => {
+    const written: Editable = {
+      flow: "written",
+      sections: [{ id: "sea", title: "At sea" }],
+      blocks: [
+        { id: "hello", type: "text", text: "Hello." },
+        { id: "waves", type: "text", text: "Waves.", at: { start: "sea" } },
+      ],
+    };
+    const ids = (l: Editable) => l.blocks.map((b) => b.id);
+    const added = applyEdit(written, {
+      op: "add-block",
+      title: "Add",
+      block: { id: "more", type: "note", text: "More." },
+    });
+    expect(ids(added)).toEqual(["hello", "more", "waves"]);
+    const out = applyEdit(added, { op: "block", title: "Lead", id: "waves", set: { at: null } });
+    expect(ids(out)).toEqual(["hello", "more", "waves"]);
+    const into = applyEdit(added, {
+      op: "block",
+      title: "Into",
+      id: "hello",
+      set: { at: { end: "sea" } },
+    });
+    expect(ids(into)).toEqual(["more", "hello", "waves"]);
+    // A block dragged into a section moves, then takes the section as its place.
+    const dragged = applyEdit(
+      applyEdit(added, { op: "move-block", title: "Down", id: "hello", index: 2 }),
+      { op: "block", title: "Down", id: "hello", set: { at: { end: "sea" } } },
+    );
+    expect(ids(dragged)).toEqual(["more", "waves", "hello"]);
+    // A page laid out by time keeps the order it is given.
+    const timed = applyEdit(PAGE, {
+      op: "add-block",
+      title: "Add",
+      block: { id: "end", type: "note", text: "End." },
+    });
+    expect(ids(timed).at(-1)).toBe("end");
+  });
 });
