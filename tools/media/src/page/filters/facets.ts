@@ -117,10 +117,12 @@ const MISSING_HELP: Readonly<Record<string, string>> = {
 };
 
 /** What a picture can be missing: what the site needs, then the tags. */
-const MISSING: readonly (readonly [string, string, (p: Picture) => boolean])[] = [
-  ...MISSING_ISSUES.map(
-    (i) => [i.id, i.name, (p: Picture) => i.test(p, { album: undefined })] as const,
-  ),
+const MISSING: readonly (readonly [
+  string,
+  string,
+  (p: Picture, context: FilterContext) => boolean,
+])[] = [
+  ...MISSING_ISSUES.map((i) => [i.id, i.name, i.test] as const),
   ...TAG_FACTS.map((t) => [t, label(t), (p: Picture) => p.facts[t].length === 0] as const),
 ];
 
@@ -132,7 +134,8 @@ export const MISSING_FACET: Facet = {
     const help = MISSING_HELP[value];
     return { value, name, ...(help ? { help } : {}) };
   }),
-  test: (p, value) => (MISSING.find(([v]) => v === value) as (typeof MISSING)[number])[2](p),
+  test: (p, value, context) =>
+    (MISSING.find(([v]) => v === value) as (typeof MISSING)[number])[2](p, context),
 };
 
 /** What waits for a look, by value. */

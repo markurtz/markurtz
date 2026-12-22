@@ -49,6 +49,10 @@ const stackOf = (p: Picture | undefined) => p?.stack as NonNullable<Picture["sta
 
 const context = { album: ANT, duplicates: duplicatesOf(TRIP_MEDIA) };
 
+/** Whether a picture is missing a value, as the Missing facet reads it with an album open. */
+const missing = (p: Picture, album: string | undefined, value: string): boolean =>
+  passes(p, { ...NO_FILTER, values: { missing: [value] } }, { album });
+
 /** The names of the pictures a filter's values leave. */
 const left = (values: Record<string, string[]>, ctx = context): string[] =>
   ALL.filter((p) => passes(p, { ...NO_FILTER, values }, ctx)).map(
@@ -95,6 +99,30 @@ describe("what a picture is", { tags: ["smoke"] }, () => {
     expect(issuesOf(withFacts(named, { release: "unlimited" }), context)).toEqual([]);
     expect(needsAttention(withFacts(named, { release: "unlimited" }), context)).toBe(false);
     expect(needsAttention(a as Picture, context)).toBe(true);
+  });
+
+  test("a client gallery's photo needs no alt text or release, open or not", () => {
+    const LEE = "studio/clients/lee-party";
+    const bare = withFacts(c as Picture, {
+      who: ["Family|Ana"],
+      lat: 1,
+      lon: 1,
+      zone: "+01:00",
+    });
+    expect(issuesOf(bare, context).map((i) => i.id)).toEqual(["alt", "release", "duplicate"]);
+    expect(issuesOf(bare, { ...context, album: LEE }).map((i) => i.id)).toEqual(["duplicate"]);
+    expect(missing(bare, LEE, "alt")).toBe(false);
+    expect(missing(bare, LEE, "release")).toBe(false);
+    expect(missing(bare, ANT, "alt")).toBe(true);
+    // With no album open, by its cloud copy's.
+    const { alt: _alt, ...facts } = cloudPicture(1).facts;
+    const own = cloudPicture(1);
+    const theirs = {
+      ...own,
+      facts,
+      cloud: { ...own.cloud, ref: { album: LEE, entry: "p1" } },
+    } as Picture;
+    expect(missing(theirs, undefined, "alt")).toBe(false);
   });
 });
 

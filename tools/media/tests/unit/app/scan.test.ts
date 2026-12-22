@@ -458,6 +458,28 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(view.problems).toContain("VID_1.insv: needs an export (360 camera file)");
   });
 
+  test("a file its folder's settings leave out needs no export: it isn't blocked or a problem", async () => {
+    const root = scratch();
+    mkdirSync(join(root, "RAW"));
+    raw(join(root, "RAW"), "IMG_1.CR3", { "ExifIFD:DateTimeOriginal": "2024:12:28 07:00:00" });
+    raw(root, "IMG_2.CR3", { "ExifIFD:DateTimeOriginal": "2024:12:28 08:00:00" });
+    writeFileSync(join(root, "VID_1.insv"), "360 film");
+    const routes: Routes = (dir) =>
+      dir === root
+        ? [{ item: ANT, skip: ["img_2.cr3", "VID_1.insv"] }]
+        : [{ item: ANT, skip: [], off: true }];
+    const view = await scanFolder(scanner(), root, [root], {}, routes);
+    expect(statuses(view)).toEqual({ "IMG_2.CR3": [], "RAW/IMG_1.CR3": [], "VID_1.insv": [] });
+    expect(view.problems).toEqual([]);
+    // Taken by its folder, it is blocked there until it has an export.
+    const taken = await scanFolder(scanner(), root, [root], {}, toAnt);
+    expect(statuses(taken)).toEqual({
+      "IMG_2.CR3": ["blocked"],
+      "RAW/IMG_1.CR3": ["blocked"],
+      "VID_1.insv": ["blocked"],
+    });
+  });
+
   test("puts a 360 camera's own file with its export of the same name", async () => {
     const root = scratch();
     await photo(root, "PIC_2.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });

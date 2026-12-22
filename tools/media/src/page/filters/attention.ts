@@ -132,9 +132,21 @@ export interface Issue {
   readonly test: (p: Picture, context: FilterContext) => boolean;
 }
 
+/**
+ * Whether a picture is a client gallery's: the open album's, or its cloud copy's when none is open.
+ * A gallery is for the client alone, so it needs no alt text or model release.
+ */
+export const ofGallery = (p: Picture, album: AlbumId | undefined): boolean =>
+  (album ?? p.cloud?.ref.album ?? "").startsWith("studio/clients/");
+
 /** What a picture can be missing that the site needs, in the order they are named. */
 export const MISSING_ISSUES: readonly Issue[] = [
-  { id: "alt", name: "Alt text", kind: "missing", test: (p) => seen(p) && !p.facts.alt },
+  {
+    id: "alt",
+    name: "Alt text",
+    kind: "missing",
+    test: (p, { album }) => seen(p) && !ofGallery(p, album) && !p.facts.alt,
+  },
   {
     id: "place",
     name: "Place",
@@ -147,7 +159,7 @@ export const MISSING_ISSUES: readonly Issue[] = [
     id: "release",
     name: "Release",
     kind: "missing",
-    test: (p) => seen(p) && unreleased(p).length > 0,
+    test: (p, { album }) => seen(p) && !ofGallery(p, album) && unreleased(p).length > 0,
   },
 ];
 

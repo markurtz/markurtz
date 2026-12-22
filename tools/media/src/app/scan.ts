@@ -43,7 +43,7 @@ import type { ExifTool } from "../shared/exiftool.ts";
 import { checkStop, type Job, partOf } from "../shared/job.ts";
 import type { Probe } from "../sync/make/video.ts";
 import { readFolder } from "../sync/read.ts";
-import { NO_ROUTES, type Route, type Routes } from "../sync/settings.ts";
+import { NO_ROUTES, type Route, type Routes, skips } from "../sync/settings.ts";
 import { cameraOf as cameraName } from "../sync/record.ts";
 import { type Absent, type Sources, type Standing, standingsOf, type Unchecked } from "./status.ts";
 import { pruneThumbs } from "./thumbs.ts";
@@ -267,6 +267,17 @@ const printFile = (unit: Unit): PrintFile | undefined => {
 };
 
 /**
+ * The places a file's folder sends it: its folder's routes, but one that leaves the folder out
+ * (a skipped subfolder) or skips the file by name.
+ */
+const goingFrom = (routes: (dir: string) => readonly Route[], file: string): readonly Route[] =>
+  routes(dirname(file)).filter((r) => !skips(r, basename(file)));
+
+/** Whether a file goes nowhere because every place its folder goes leaves it out. */
+const leftOut = (routes: (dir: string) => readonly Route[], file: string): boolean =>
+  routes(dirname(file)).length > 0 && !goingFrom(routes, file).length;
+
+/**
  * A camera's own file (a 360 film) as a stack of its own: shown, blocked everywhere it would go
  * until it has an export, and never sent as it is.
  */
@@ -293,7 +304,7 @@ const standingOf = (
   const alone = aloneOf(unit);
   if (standings.length || lead === undefined || (alone !== RAW_ALONE && alone !== TIFF_ALONE))
     return standings;
-  return routes(dirname(lead)).map((r) => ({
+  return goingFrom(routes, lead).map((r) => ({
     to: r.item,
     status: "blocked",
     why: [alone === RAW_ALONE ? RAW_NEEDS_EXPORT : TIFF_NEEDS_EXPORT],
@@ -476,14 +487,16 @@ export const scanFolder = async (
         nameOf,
       ),
     ),
-    ...alone.map((f) => sourceStack(nameOf(f), f, routes(dirname(f)))),
+    ...alone.map((f) => sourceStack(nameOf(f), f, goingFrom(routes, f))),
   ].toSorted(
     (a, b) =>
       Number(!a.facts.taken) - Number(!b.facts.taken) ||
       (a.facts.taken ?? "").localeCompare(b.facts.taken ?? "") ||
       a.id.localeCompare(b.id),
   );
-  for (const st of stacks) if (st.alone) problems.push(`${st.files[0]?.name}: ${st.alone}`);
+  // One left out wherever its folder goes needs nothing: it isn't meant to go.
+  for (const st of stacks)
+    if (st.alone && !leftOut(routes, st.id)) problems.push(`${st.files[0]?.name}: ${st.alone}`);
   const kept = skipped
     .filter((f) => kindOf(f) !== "other" && kindOf(f) !== "source" && inside(f))
     .map((f) => `${nameOf(f)}: exiftool could not read it`);

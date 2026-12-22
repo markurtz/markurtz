@@ -14,6 +14,7 @@ import { isPet, RELEASED } from "@markurtz/media-contract/tags";
 import type { AlbumId, Change, FactValue, Picture } from "../api.ts";
 import { applied } from "../changes/model.ts";
 import { label } from "../model.ts";
+import { ofGallery } from "../filters/attention.ts";
 import { selectionOf, syncOf } from "../filters/states.ts";
 
 /** The editor a kind's fix opens: a fact's box, or the place or time editor. */
@@ -56,7 +57,7 @@ export const KINDS: readonly Kind[] = [
     name: "Missing alt text",
     help: "What a screen reader says. Required for the site.",
     fix: { to: "alt", name: "Write" },
-    test: (p) => isShown(p) && !p.facts.alt,
+    test: (p, album) => isShown(p) && !ofGallery(p, album) && !p.facts.alt,
   },
   {
     id: "place",
@@ -84,7 +85,7 @@ export const KINDS: readonly Kind[] = [
     name: "Missing release",
     help: "Shows a person with no model release.",
     fix: { to: "release", name: "Set release" },
-    test: (p) => isShown(p) && unreleased(p).length > 0,
+    test: (p, album) => isShown(p) && !ofGallery(p, album) && unreleased(p).length > 0,
   },
   {
     id: "disagree",

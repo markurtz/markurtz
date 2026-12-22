@@ -26,6 +26,10 @@ const named = (list: readonly Picture[]) =>
 
 const missingAlt = (p: Picture): boolean => named([p]).some(([n]) => n === "Missing alt text");
 
+/** The kinds a client gallery's pictures need attention for. */
+const gallery = (list: readonly Picture[]) =>
+  rowsOf(list, "studio/clients/lee-party").map((r) => r.kind.id);
+
 describe("needs attention", { tags: ["sanity"] }, () => {
   test("a row a kind, in order, with each kind's fix; kinds none have are left out", () => {
     expect(rowsOf([], ANT)).toEqual([]);
@@ -65,6 +69,10 @@ describe("needs attention", { tags: ["sanity"] }, () => {
     expect(missingAlt(kinded("video"))).toBe(true);
     expect(missingAlt(kinded("pdf"))).toBe(false);
     expect(missingAlt(kinded("image", { mark: "leaving" }))).toBe(false);
+    // A client gallery's photos are the client's alone: no alt text, and no release.
+    expect(gallery([kinded("image"), b])).not.toContain("alt");
+    expect(gallery([b])).not.toContain("release");
+    expect(rowsOf([b], ANT).map((r) => r.kind.id)).toContain("release");
   });
 
   test("counts pictures as their unsaved edits leave them", () => {
