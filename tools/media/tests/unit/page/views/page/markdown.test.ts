@@ -21,4 +21,17 @@ describe("a block's words", { tags: ["smoke"] }, () => {
       '<strong>Bold <a href="https://x.test" target="_blank" rel="noreferrer">a <em>link</em></a></strong> # not a heading',
     ]);
   });
+
+  test("links go to the web, mail or the site; underscores inside a word stay", () => {
+    const { container } = render(
+      createElement(Markdown, {
+        text: "[home](/studio/) [mail](mailto:a@b.test) [bad](javascript:alert(1)) [far](//x.test) a file_name_here _yes_",
+      }),
+    );
+    expect(container.querySelector("p")?.innerHTML).toBe(
+      '<a href="https://markurtz.com/studio/" target="_blank" rel="noreferrer">home</a> ' +
+        '<a href="mailto:a@b.test" target="_blank" rel="noreferrer">mail</a> ' +
+        "<span>bad</span>) <span>far</span> a file_name_here <em>yes</em>",
+    );
+  });
 });

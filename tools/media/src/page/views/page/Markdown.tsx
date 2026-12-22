@@ -11,8 +11,26 @@
 
 import type { ReactNode } from "react";
 
-/** Bold, italic (either mark) and a link, the first that starts earliest. */
-const INLINE = /\*\*(.+?)\*\*|\*(.+?)\*|_(.+?)_|\[([^\]]+)\]\(([^)\s]+)\)/;
+/**
+ * Bold, italic (either mark) and a link, the first that starts earliest. Underscores inside a word
+ * (`file_name_here`) are part of it, as the site reads them.
+ */
+const INLINE =
+  /\*\*(.+?)\*\*|\*(.+?)\*|(?<![\p{L}\p{N}_])_(.+?)_(?![\p{L}\p{N}_])|\[([^\]]+)\]\(([^)\s]+)\)/u;
+
+/** Where the site lives, for its own links written from its root (`/studio/`). */
+const SITE = "https://markurtz.com";
+
+/**
+ * Where a link goes from the app: a web or mail address as written, one on the site from the
+ * site's root. Anything else (`javascript:`, a bare word) is no link here.
+ */
+const hrefOf = (href: string): string | undefined =>
+  /^(?:https?|mailto):/i.test(href)
+    ? href
+    : href.startsWith("/") && !href.startsWith("//")
+      ? `${SITE}${href}`
+      : undefined;
 
 /** A paragraph's text as React nodes, its marks drawn. */
 export const inline = (text: string): ReactNode[] => {
@@ -23,13 +41,18 @@ export const inline = (text: string): ReactNode[] => {
     if (m.index) out.push(rest.slice(0, m.index));
     const [, bold, star, under, label, href] = m;
     key += 1;
+    const to = hrefOf(href ?? "");
     if (bold !== undefined) out.push(<strong key={key}>{inline(bold)}</strong>);
     else if (label !== undefined)
       out.push(
-        // A link opens in the browser, never over the app.
-        <a key={key} href={href} target="_blank" rel="noreferrer">
-          {inline(label)}
-        </a>,
+        to ? (
+          // A link opens in the browser, never over the app.
+          <a key={key} href={to} target="_blank" rel="noreferrer">
+            {inline(label)}
+          </a>
+        ) : (
+          <span key={key}>{inline(label)}</span>
+        ),
       );
     else out.push(<em key={key}>{inline(star ?? (under as string))}</em>);
     rest = rest.slice(m.index + m[0].length);

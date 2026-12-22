@@ -636,7 +636,7 @@ describe("blocks", { tags: ["smoke"] }, () => {
     const words = screen.getByRole("article", { name: /^Text/ });
     expect(within(words).getByText("dawn").tagName).toBe("STRONG");
     expect(within(words).getByRole("link", { name: "the map" }).getAttribute("href")).toBe(
-      "/studio/map/",
+      "https://markurtz.com/studio/map/",
     );
     const lines = [...document.querySelectorAll(".page-place")].map((p) => p.textContent);
     expect(lines).toEqual([
