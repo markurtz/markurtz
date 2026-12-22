@@ -46,7 +46,7 @@ export interface Known {
 /** The links in some Markdown: inline links, reference definitions and HTML links. */
 const linksIn = (words: string | undefined): string[] =>
   [
-    ...(words ?? "").matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g),
+    ...(words ?? "").matchAll(/\]\(\s*<?([^()\s>]+)>?(?:\s+"[^"]*")?\s*\)/g),
     ...(words ?? "").matchAll(/^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?/gm),
     ...(words ?? "").matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi),
   ].map((m) => m[1] as string);
@@ -60,6 +60,15 @@ const DEV_ADDRESS = /^(?:https?:)?\/\/dev\.markurtz\.com(?=[/?#]|$)/i;
 /** Whether a link goes to the dev site. */
 export const isDevSite = (href: string): boolean => DEV_ADDRESS.test(href);
 
+/** A path without slashes at either end, trimmed without a regular expression. */
+const trimSlashes = (path: string): string => {
+  let start = 0;
+  let end = path.length;
+  while (start < end && path[start] === "/") start += 1;
+  while (end > start && path[end - 1] === "/") end -= 1;
+  return path.slice(start, end);
+};
+
 /**
  * A link's page on this site, without slashes at either end; undefined for any other link. A
  * link from the root (`/studio/…`) and one with the site's full address both count.
@@ -68,7 +77,7 @@ export const sitePath = (href: string): string | undefined => {
   const rest = href.replace(SITE_ADDRESS, "");
   const local = rest !== href && !rest.startsWith("/") ? `/${rest}` : rest;
   if (!local.startsWith("/") || local.startsWith("//")) return undefined;
-  return local.replace(/[?#].*$/, "").replace(/^\/+|\/+$/g, "");
+  return trimSlashes(local.split(/[?#]/, 1)[0] as string);
 };
 
 /** The words a block holds, if any. */

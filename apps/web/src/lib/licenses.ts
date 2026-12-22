@@ -51,7 +51,7 @@ export const heldIn = (html: string, media: string = MEDIA_BASE): Set<Held> => {
     new RegExp(`\\s${PHOTO_MARK}[\\s=>]`).test(body)
   )
     held.add("photos");
-  if (body.includes("https://i.ytimg.com/")) held.add("thumbs");
+  if (/(?:^|["'\s,(])https:\/\/i\.ytimg\.com\//.test(body)) held.add("thumbs");
   return held;
 };
 
