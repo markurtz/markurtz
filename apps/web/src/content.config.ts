@@ -17,41 +17,73 @@
 /* v8 ignore file -- Astro's loader wiring, run by every build; the parsers it uses are tested through files.ts */
 
 import { defineCollection } from "astro:content";
+import type { Loader, LoaderContext } from "astro/loaders";
 import { z } from "zod";
-import {
-  PAGE_NAME,
-  pathOfFolder,
-  RECORD_NAME,
-  recordSchema,
-} from "@markurtz/media-contract/records";
+import { pathOfFolder, RECORD_NAME, recordSchema } from "@markurtz/media-contract/records";
 import { file, glob } from "astro/loaders";
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parse } from "yaml";
 
 import {
   CONTENT_DIR,
   documentEntry,
   DOCUMENT_SCHEMAS,
   PAGES_DIR,
-  pageFolders,
   readLabels,
 } from "./lib/content/files";
 import { BODY_NAME, PAGE_DIRS } from "./lib/content/pages";
 import {
+  pageDocOf,
+  readFolders,
+  readSiteFile,
+  RECORD_FOLDERS,
+  RECORD_OF,
+  type FolderCollection,
+  type ReadFolder,
+} from "./lib/content/short";
+import {
+  labelsSchema,
   pageSchema,
   schemasFor,
   type DocumentCollection,
-  type RecordCollection,
 } from "./lib/content/schema";
 
 const schemas = schemasFor(readLabels());
 
-/** A collection of one YAML file per record. */
-const records = (name: RecordCollection) =>
+/**
+ * Loads a collection from page folders, and loads it again when a file of the content folder
+ * changes, so the dev site follows every edit.
+ */
+const folders = (name: string, load: (context: LoaderContext) => Promise<void>): Loader => ({
+  name,
+  load: async (context) => {
+    await load(context);
+    context.watcher?.on("all", (_event, path) => {
+      if (resolve(path).startsWith(resolve(CONTENT_DIR))) void load(context);
+    });
+  },
+});
+
+/** A record collection, one page folder per record, in the shape its records have. */
+const records = (name: FolderCollection) =>
   defineCollection({
-    loader: glob({ pattern: "*.yaml", base: `./${CONTENT_DIR}/${name}` }),
+    loader: folders(`${name}-pages`, async ({ store, parseData, generateDigest }) => {
+      const { dir, kinds, only } = RECORD_FOLDERS[name];
+      const read = readFolders(CONTENT_DIR, dir, kinds, readSiteFile(CONTENT_DIR)).filter(only);
+      const entries = await Promise.all(
+        read.map(async (folder: ReadFolder) => {
+          const data = RECORD_OF[name](folder);
+          return {
+            id: folder.id,
+            data: await parseData({ id: folder.id, data, filePath: folder.file }),
+            filePath: folder.file,
+            digest: generateDigest(data),
+          };
+        }),
+      );
+      store.clear();
+      for (const entry of entries) store.set(entry);
+    }),
     schema: schemas[name],
   });
 
@@ -59,24 +91,23 @@ const records = (name: RecordCollection) =>
  * A kind's page documents, `<dir>/<folder>/page.yaml`, by folder; `_` folders are templates. A page's
  * `intro` is Markdown: it is the entry's body, rendered by the site's processor, so `render()` shows it.
  */
-const pages = (dir: string, schema: z.ZodType) =>
+const pages = (dir: string, kind: string, schema: z.ZodType) =>
   defineCollection({
-    loader: {
-      name: "page-documents",
-      load: async ({ store, parseData, renderMarkdown, generateDigest }) => {
-        store.clear();
+    loader: folders(
+      `${kind}-pages`,
+      async ({ store, parseData, renderMarkdown, generateDigest }) => {
+        const read = readFolders(CONTENT_DIR, dir, [kind], readSiteFile(CONTENT_DIR));
         const entries = await Promise.all(
-          pageFolders(CONTENT_DIR, dir).map(async (folder) => {
-            const filePath = join(CONTENT_DIR, dir, folder, PAGE_NAME);
-            const raw = readFileSync(filePath, "utf8");
-            const data = await parseData({ id: folder, data: parse(raw) ?? {}, filePath });
+          read.map(async (folder) => {
+            const doc = pageDocOf(folder);
+            const data = await parseData({ id: folder.id, data: doc, filePath: folder.file });
             const intro = typeof data.intro === "string" ? data.intro : undefined;
-            const fileURL = pathToFileURL(resolve(filePath));
+            const fileURL = pathToFileURL(resolve(folder.file));
             const entry: Parameters<typeof store.set>[0] = {
-              id: folder,
+              id: folder.id,
               data,
-              filePath,
-              digest: generateDigest(raw),
+              filePath: folder.file,
+              digest: generateDigest(doc),
             };
             if (intro) {
               entry.body = intro;
@@ -85,14 +116,15 @@ const pages = (dir: string, schema: z.ZodType) =>
             return entry;
           }),
         );
+        store.clear();
         for (const entry of entries) store.set(entry);
       },
-    },
+    ),
     schema,
   });
 
 /** A collection holding one document, named after its file. */
-const document = (name: DocumentCollection) =>
+const document = (name: Exclude<DocumentCollection, "labels">) =>
   defineCollection({
     loader: file(`${CONTENT_DIR}/${name}.yaml`, { parser: documentEntry(name) }),
     schema: DOCUMENT_SCHEMAS[name],
@@ -105,11 +137,19 @@ export const collections = {
   research: records("research"),
   talks: records("talks"),
   /** Lab's projects' page documents, by slug. */
-  projects: pages(PAGE_DIRS.projects, schemas.projects),
+  projects: pages(PAGE_DIRS.projects, "project", schemas.projects),
   /** Studio's albums' page documents, by slug. */
-  studio: pages(PAGE_DIRS.albums, schemas.studio),
+  studio: pages(PAGE_DIRS.albums, "album", schemas.studio),
   posts: records("posts"),
-  labels: document("labels"),
+  /** The labels, from site.yaml. */
+  labels: defineCollection({
+    loader: folders("site-labels", async ({ store, parseData }) => {
+      const data = await parseData({ id: "labels", data: readLabels() });
+      store.clear();
+      store.set({ id: "labels", data });
+    }),
+    schema: labelsSchema,
+  }),
   toolkit: document("toolkit"),
   accessibility: document("accessibility"),
   photos: document("photos"),
@@ -123,7 +163,7 @@ export const collections = {
     schema: recordSchema,
   }),
   /** Hosted posts' page documents, by folder. */
-  hosted: pages(PAGE_DIRS.posts, schemas.hosted),
+  hosted: pages(PAGE_DIRS.posts, "post", schemas.hosted),
   /** Hosted posts' words (`body.md`, Markdown with no front matter), by folder. */
   bodies: defineCollection({
     loader: glob({

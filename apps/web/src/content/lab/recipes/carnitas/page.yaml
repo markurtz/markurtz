@@ -1,7 +1,8 @@
 title: Carnitas
 date: 2022
-priority: 1
 tags:
   - make-ahead
-course: main
-group: pork
+priority: 1
+facts:
+  course: main
+  group: pork

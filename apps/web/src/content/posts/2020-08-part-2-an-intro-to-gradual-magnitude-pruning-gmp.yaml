@@ -1,7 +1,0 @@
-title: "Part 2: An Intro to Gradual Magnitude Pruning (GMP)"
-date: 2020-08-10
-section: professional
-sub: research
-source: Neural Magic
-url: "https://web.archive.org/web/20231209023423/https://neuralmagic.com/blog/pruning-gmp/"
-excerpt: "How gradual magnitude pruning removes weights while a model trains."

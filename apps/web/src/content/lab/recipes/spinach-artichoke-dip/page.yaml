@@ -1,4 +1,5 @@
 title: Spinach artichoke dip
 date: 2022
 priority: 1
-course: starter
+facts:
+  course: starter

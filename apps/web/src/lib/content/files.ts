@@ -40,6 +40,16 @@ import {
   recordSchema,
 } from "@markurtz/media-contract/records";
 import { albumRecords, BODY_NAME, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
+import { SITE_NAME } from "@markurtz/page-format/site";
+import {
+  pageDocOf,
+  readFolders,
+  readSiteFile,
+  RECORD_FOLDERS,
+  RECORD_OF,
+  siteRaw,
+  type FolderCollection,
+} from "./short.ts";
 import {
   assemble,
   ContentError,
@@ -68,13 +78,9 @@ export const DOCUMENT_SCHEMAS = {
   photos: photosSchema,
 } as const satisfies Record<DocumentCollection, z.ZodType>;
 
-/** The labels file, which the record schemas are built from. */
+/** The labels (site.yaml's `labels`), which the record schemas are built from. */
 export const readLabels = (root = CONTENT_DIR): Labels =>
-  check(
-    `${root}/labels.yaml`,
-    parse(readFileSync(join(root, "labels.yaml"), "utf8")),
-    labelsSchema,
-  );
+  check(`${root}/${SITE_NAME}`, siteRaw(root)["labels"], labelsSchema);
 
 /** Checks one value against a schema, or throws a ContentError naming the file and each key. */
 const check = <S extends z.ZodType>(file: string, data: unknown, schema: S): z.infer<S> => {
@@ -111,15 +117,20 @@ export const pageFolders = (root: string, dir: string): string[] => {
     : [];
 };
 
+/** The kind each page folder holds, by its folder. */
+const KIND_OF_DIR: Readonly<Record<string, string>> = {
+  [PAGE_DIRS.albums]: "album",
+  [PAGE_DIRS.projects]: "project",
+  [PAGE_DIRS.recipes]: "recipe",
+  [PAGE_DIRS.posts]: "post",
+};
+
 /** Every page document of a kind, checked, by its folder's name, as its content collection holds them. */
 export const readPageDocs = <T>(root: string, dir: string, schema: z.ZodType): Entry<T>[] =>
-  pageFolders(root, dir).map((folder) => {
-    const file = `${root}/${dir}/${folder}/${PAGE_NAME}`;
-    return {
-      id: folder,
-      data: check(file, yamlOf(join(root, dir, folder, PAGE_NAME), true), schema) as T,
-    };
-  });
+  readFolders(root, dir, [KIND_OF_DIR[dir] ?? dir], readSiteFile(root)).map((folder) => ({
+    id: folder.id,
+    data: check(folder.file, pageDocOf(folder), schema) as T,
+  }));
 
 /** The hosted posts' folders: every `blog/posts/<folder>/` with a page.yaml but the `_` templates. */
 export const hostedFolders = (root = CONTENT_DIR): string[] => pageFolders(root, PAGE_DIRS.posts);
@@ -170,19 +181,22 @@ export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
  */
 export const readCollections = (root = CONTENT_DIR): Collections => {
   const schemas = schemasFor(readLabels(root));
+  const site = readSiteFile(root);
   const records = (name: RecordCollection): Entry<unknown>[] => {
-    return readdirSync(join(root, name))
-      .filter((f) => f.endsWith(".yaml"))
-      .toSorted()
-      .map((f) => ({
-        id: f.replace(/\.yaml$/, ""),
-        data: check(`${root}/${name}/${f}`, yamlOf(join(root, name, f)), schemas[name]),
+    const { dir, kinds, only } = RECORD_FOLDERS[name as FolderCollection];
+    return readFolders(root, dir, kinds, site)
+      .filter(only)
+      .map((folder) => ({
+        id: folder.id,
+        data: check(folder.file, RECORD_OF[name as FolderCollection](folder), schemas[name]),
       }));
   };
   const documents = Object.fromEntries(
     DOCUMENTS.map((name) => [
       name,
-      check(`${root}/${name}.yaml`, yamlOf(join(root, `${name}.yaml`)), DOCUMENT_SCHEMAS[name]),
+      name === "labels"
+        ? readLabels(root)
+        : check(`${root}/${name}.yaml`, yamlOf(join(root, `${name}.yaml`)), DOCUMENT_SCHEMAS[name]),
     ]),
   );
   const albums = readPageDocs<AlbumPage>(root, PAGE_DIRS.albums, schemas.studio);

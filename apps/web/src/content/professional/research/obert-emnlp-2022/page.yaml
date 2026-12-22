@@ -1,0 +1,14 @@
+title: "The Optimal BERT Surgeon: Scalable and Accurate Second-Order Pruning for Large Language Models"
+date: 2022
+tags:
+  - pruning
+  - sparsity
+order: 9
+facts:
+  kind: Paper
+  authors: E. Kurtic, D. Campos, T. Nguyen, E. Frantar, **M. Kurtz**, B. Fineran, M. Goin, D. Alistarh
+  venue: EMNLP 2022
+  cites: 233
+  org: neural-magic
+  links:
+    arXiv: https://arxiv.org/abs/2203.07259

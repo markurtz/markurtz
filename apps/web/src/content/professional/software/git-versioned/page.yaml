@@ -1,0 +1,14 @@
+title: git-versioned
+summary: Package versions taken straight from Git tags.
+date: 2026
+tags:
+  - packaging
+order: 5
+facts:
+  owner: markurtz
+  kind: tool
+  role: Creator
+  lang: Python
+  status: Active
+  stars: 1
+  org: personal

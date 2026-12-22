@@ -1,8 +1,9 @@
 title: Burgers
 date: 2022
-priority: 1
 tags:
   - grill
   - weeknight
-course: main
-group: beef
+priority: 1
+facts:
+  course: main
+  group: beef

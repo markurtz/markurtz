@@ -35,9 +35,24 @@ const PAGE_KEYS = new Set([
   "video",
   "gear",
   "top",
+  "covers",
   "draft",
-  "intro",
 ]);
+
+/** Shared keys stay on top; a recipe's own keys go under facts. */
+const SHARED = new Set(["title", "date", "tags", "priority", "draft", "top", "covers"]);
+
+/** A recipe's page.yaml in the short form, from its keys as YAML lines (a key and any indented lines under it). */
+const shortPage = (lines: string): string => {
+  const top: string[] = [];
+  const facts: string[] = [];
+  let into = top;
+  for (const line of lines.split("\n").filter(Boolean)) {
+    if (!line.startsWith(" ")) into = SHARED.has(line.split(":")[0] ?? "") ? top : facts;
+    into.push(line);
+  }
+  return [...top, ...(facts.length ? ["facts:", ...facts.map((l) => `  ${l}`)] : [])].join("\n");
+};
 
 /**
  * A recipe's two files from YAML lines: its page keys in page.yaml, the other facts on top of its
@@ -51,7 +66,7 @@ const files = (facts: string, body: string): { page: string; cook: string } => {
     if (!line.startsWith(" ")) into = PAGE_KEYS.has(line.split(":")[0] ?? "") ? page : cook;
     into.push(line);
   }
-  return { page: page.join("\n"), cook: `---\n${cook.join("\n")}\n---\n\n${body}\n` };
+  return { page: shortPage(page.join("\n")), cook: `---\n${cook.join("\n")}\n---\n\n${body}\n` };
 };
 
 /** Writes a recipe's folder into a folder of recipes. */
@@ -215,7 +230,7 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
       readRecipe(
         "lab/recipes/x",
         "x",
-        { page: "title: X\ndate: 2024\ncourse: breakfast", cook: "@bread{2}" },
+        { page: shortPage("title: X\ndate: 2024\ncourse: breakfast"), cook: "@bread{2}" },
         labels,
       ),
     ).toThrow(/lab\/recipes\/x\/recipe\.cook[\s\S]*--- above and below/);
@@ -263,7 +278,7 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
   test("its year is its page's date's, and its covers its page top's", () => {
     const r = read("Toast @bread{2}.", FACTS.replace("date: 2024", "date: 2019-06-02"));
     expect([r.year, r.covers]).toEqual([2019, []]);
-    const top = read("Toast @bread{2}.", `${FACTS}\ntop:\n  layout: side\n  covers: [2]`);
+    const top = read("Toast @bread{2}.", `${FACTS}\ntop: side\ncovers: [2]`);
     expect(top.covers).toEqual([2]);
   });
 
@@ -366,10 +381,10 @@ describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
     expect(readWeights("src/content")["all-purpose flour"]).toBe(120);
     expect(readWeights(tempDir())).toEqual({});
     const root = tempDir();
-    writeFileSync(join(root, "weights.yaml"), "flour: lots\n");
-    expect(() => readWeights(root)).toThrow(/weights\.yaml[\s\S]*flour/);
+    writeFileSync(join(root, "site.yaml"), "weights:\n  flour: lots\n");
+    expect(() => readWeights(root)).toThrow(/site\.yaml[\s\S]*weights\.flour/);
     const empty = tempDir();
-    writeFileSync(join(empty, "weights.yaml"), "");
+    writeFileSync(join(empty, "site.yaml"), "");
     expect(readWeights(empty)).toEqual({});
   });
 });

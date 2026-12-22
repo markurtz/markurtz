@@ -40,9 +40,15 @@ describe("documentEntry", { tags: ["sanity"] }, () => {
 describe("readLabels and readCollections", { tags: ["sanity"] }, () => {
   test("a YAML syntax error names the file", () => {
     const root = copy();
-    writeFileSync(join(root, "software", "broken.yaml"), "id: [unclosed\n");
+    mkdirSync(join(root, "professional", "software", "broken"));
+    writeFileSync(
+      join(root, "professional", "software", "broken", "page.yaml"),
+      "title: [unclosed\n",
+    );
     expect(() => readCollections(root)).toThrow(ContentError);
-    expect(() => readCollections(root)).toThrow(`${root}/software/broken.yaml is not valid`);
+    expect(() => readCollections(root)).toThrow(
+      `${root}/professional/software/broken/page.yaml is not valid`,
+    );
   });
 
   test("a document that is wrong as a whole names the file itself", () => {
@@ -65,7 +71,7 @@ describe("hostedFolders", { tags: ["sanity"] }, () => {
       mkdirSync(dir, { recursive: true });
     writeFileSync(
       join(post, "page.yaml"),
-      "title: A post\ndate: 2026-02-01\nlang: en\nsection: professional\nsub: software\nflow: written\n",
+      "title: A post\ndate: 2026-02-01\nfacts:\n  section: professional\n  sub: software\n",
     );
     writeFileSync(join(post, "body.md"), "Hello.\n");
     writeFileSync(join(posts, "_template", "page.yaml"), "{}\n");
@@ -88,7 +94,7 @@ describe("hostedFolders", { tags: ["sanity"] }, () => {
     mkdirSync(post, { recursive: true });
     writeFileSync(
       join(post, "page.yaml"),
-      "title: A post\ndate: 2026-02-01\nlang: en\nsection: professional\nsub: software\n",
+      "title: A post\ndate: 2026-02-01\nfacts:\n  section: professional\n  sub: software\n",
     );
     expect(readHosted(root).find((p) => p.id === "2026-02-a-post")?.body).toBe("");
     rmSync(join(root, "blog"), { recursive: true });

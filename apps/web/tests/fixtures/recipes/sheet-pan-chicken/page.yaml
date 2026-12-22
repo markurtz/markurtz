@@ -2,9 +2,10 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 title: Sheet-pan chicken thighs
 date: 2025
-priority: 2
 tags:
   - weeknight
   - one-pan
-course: main
-group: chicken
+priority: 2
+facts:
+  course: main
+  group: chicken

@@ -2,13 +2,15 @@ title: The Man Must Burn
 summary: My first Burn, and a week of art, engineering and every kind of weather.
 date: 2026-08-31
 until: 2026-09-07
-priority: 2
 tags:
   - photo
   - travel
-region: Americas
-place: Black Rock City, Nevada
-camera: Canon EOS R8
-lenses: RF24-240mm F4-6.3 IS USM
-editor: Adobe Lightroom
-intro: My first Burn was a week of jaw-dropping artistic engineering, from the art and art cars to the camps that built a city out of dust. The Man burn and the Temple burn felt like opposite ends of the same week, one loud and electric and the other quiet, a chance to remember the people we've lost. The playa threw everything at us too, from rain and nonstop mud to dust storms and whiteouts, and I'd go back in a heartbeat.
+priority: 2
+facts:
+  region: Americas
+  place: Black Rock City, Nevada
+  camera: Canon EOS R8
+  lenses: RF24-240mm F4-6.3 IS USM
+  editor: Adobe Lightroom
+body:
+  - text: My first Burn was a week of jaw-dropping artistic engineering, from the art and art cars to the camps that built a city out of dust. The Man burn and the Temple burn felt like opposite ends of the same week, one loud and electric and the other quiet, a chance to remember the people we've lost. The playa threw everything at us too, from rain and nonstop mud to dust storms and whiteouts, and I'd go back in a heartbeat.

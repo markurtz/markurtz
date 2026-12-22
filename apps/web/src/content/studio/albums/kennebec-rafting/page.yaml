@@ -3,9 +3,11 @@ summary: A day of white water on the Kennebec.
 date: 2017-06
 tags:
   - video
-region: Americas
-place: The Kennebec River, Maine
-camera: GoPro
-editor: GoPro Studio
-yt: ypxaR4I75qI
-intro: A day of white water on the Kennebec River in Maine, with a GoPro along for every wave.
+facts:
+  region: Americas
+  place: The Kennebec River, Maine
+  camera: GoPro
+  editor: GoPro Studio
+  yt: ypxaR4I75qI
+body:
+  - text: A day of white water on the Kennebec River in Maine, with a GoPro along for every wave.

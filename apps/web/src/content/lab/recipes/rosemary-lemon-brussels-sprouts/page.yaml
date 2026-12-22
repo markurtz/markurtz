@@ -1,5 +1,6 @@
 title: Rosemary lemon Brussels sprouts
 date: 2024
 priority: 1
-course: side
-group: vegetables
+facts:
+  course: side
+  group: vegetables

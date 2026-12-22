@@ -30,10 +30,12 @@ const withProject = (slug: string, text: string): string => {
   return root;
 };
 
-/** A project's page document: its keys, then its intro. */
+/** A project's page document: its keys, its facts, then its words as the first text row. */
 const file = (facts: string, intro = ""): string =>
-  `order: 9001\ntitle: A stool\nsummary: A stool.\ndate: 2024\ntype: woodworking\ntags: []\n${facts}\n${
-    intro ? `intro: |\n${intro.trim().replace(/^/gm, "  ").replace(/^ +$/gm, "")}\n` : ""
+  `title: A stool\nsummary: A stool.\ndate: 2024\ntags: []\norder: 9001\nfacts:\n  type: woodworking\n${facts.replace(/^/gm, "  ")}\n${
+    intro
+      ? `body:\n  - text: |\n${intro.trim().replace(/^/gm, "      ").replace(/^ +$/gm, "")}\n`
+      : ""
   }`;
 
 describe("project files", { tags: ["sanity"] }, () => {

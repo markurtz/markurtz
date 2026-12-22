@@ -1,0 +1,11 @@
+title: Answers.com
+date: 2013
+until: 2015
+order: 5
+facts:
+  titles:
+    - Software Engineer
+  bullets:
+    - Built modular, full-stack web features for what was then a top-20 website, then led projects that cut complexity and raised conversions.
+  built:
+    - /professional/software/answers-web-components

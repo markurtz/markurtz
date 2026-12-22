@@ -1,10 +1,12 @@
-order: 9
 title: Coffee table
 summary: A two-tone coffee table with offset tiers.
 date: 2019
-priority: 1
 tags:
   - furniture
-type: woodworking
-build: {}
-intro: I built it the same summer as the entertainment center, in the same weathered grey and dark ebony. A lighter top sits offset over a dark base.
+priority: 1
+order: 9
+facts:
+  type: woodworking
+  build: {}
+body:
+  - text: I built it the same summer as the entertainment center, in the same weathered grey and dark ebony. A lighter top sits offset over a dark base.

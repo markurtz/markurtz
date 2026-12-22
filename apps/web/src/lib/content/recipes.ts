@@ -6,7 +6,7 @@
  * its title, date, course and list keys, and its layout) and its Cooklang file (`recipe.cook`: the
  * cooking facts on top, then the steps). Both are checked by strict schemas like every other
  * record; the steps are read by the official Cooklang parser, pinned to one version. Weights for a
- * cup of common ingredients come from `src/content/weights.yaml`. A mistake in any of it stops the
+ * cup of common ingredients come from `src/content/site.yaml`'s `weights`. A mistake in any of it stops the
  * build and names the file.
  *
  * @module
@@ -21,7 +21,9 @@ import { z } from "zod";
 import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
 import { layoutIssues, layoutOf, type PageOf } from "./pages.ts";
 import { yearOf } from "@markurtz/page-format/dates";
+import { kindNamed } from "@markurtz/page-format/kinds";
 import { pageSchema } from "@markurtz/page-format/schema";
+import { readPage } from "@markurtz/page-format/short";
 import { coverFile, fileKey, itemPath, parseItemPath } from "@markurtz/media-contract/records";
 import type { Labels } from "./schema.ts";
 import { duration, unitOf, type Amount } from "../recipe-units.ts";
@@ -337,8 +339,21 @@ export const readRecipe = (
 ): Recipe => {
   const pageFile = `${folder}/page.yaml`;
   const file = `${folder}/${COOK_NAME}`;
-  const page = recipePage(labels).safeParse(parse(files.page) ?? {});
-  if (!page.success) throw new ContentError(pageFile, issuesOf(page.error.issues, "page"));
+  const short = readPage(parse(files.page) ?? {}, kindNamed("recipe").shape);
+  const page = recipePage(labels).safeParse(short.page);
+  if (short.issues.length > 0)
+    throw new ContentError(
+      pageFile,
+      short.issues.map((i) => `${i.path.join(".") || "the file"}: ${i.message}`),
+    );
+  if (!page.success)
+    throw new ContentError(
+      pageFile,
+      issuesOf(
+        page.error.issues.map((i) => ({ ...i, path: short.where(i.path) })),
+        "page",
+      ),
+    );
   const { facts, body } = split(file, files.cook);
   const checked = cookFacts(labels).safeParse(facts);
   if (!checked.success) throw new ContentError(file, issuesOf(checked.error.issues, "facts"));
@@ -463,13 +478,14 @@ export const readRecipes = (
  * @param root The content folder.
  */
 export const readWeights = (root: string): Record<string, number> => {
-  const file = join(root, "weights.yaml");
+  const file = join(root, "site.yaml");
   if (!existsSync(file)) return {};
-  const checked = weightsSchema.safeParse(parse(readFileSync(file, "utf8")) ?? {});
+  const site = (parse(readFileSync(file, "utf8")) ?? {}) as { weights?: unknown };
+  const checked = weightsSchema.safeParse(site.weights ?? {});
   if (!checked.success)
     throw new ContentError(
-      `${root}/weights.yaml`,
-      checked.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+      `${root}/site.yaml`,
+      checked.error.issues.map((i) => `weights.${i.path.join(".")}: ${i.message}`),
     );
   return checked.data;
 };

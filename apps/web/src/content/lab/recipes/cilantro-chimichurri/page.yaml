@@ -1,6 +1,7 @@
 title: Cilantro chimichurri
 date: 2026
-priority: 1
 tags:
   - make-ahead
-course: sauce
+priority: 1
+facts:
+  course: sauce

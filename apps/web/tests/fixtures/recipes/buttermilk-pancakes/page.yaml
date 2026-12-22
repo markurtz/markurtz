@@ -2,4 +2,5 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 title: Buttermilk pancakes
 date: 2021
-course: breakfast
+facts:
+  course: breakfast

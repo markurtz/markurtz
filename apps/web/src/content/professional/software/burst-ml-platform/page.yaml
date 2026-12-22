@@ -1,0 +1,13 @@
+title: Burst ML platform
+summary: Automated deployment, serving and monitoring for vision and language models.
+date: 2018
+tags: []
+order: 12
+facts:
+  owner: burst
+  kind: tool
+  role: Lead
+  lang: Python
+  status: Retired
+  org: burst
+  closed: true

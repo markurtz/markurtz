@@ -5,8 +5,7 @@
 title: A post's title, in sentence case
 summary: One line on what the post is about, for the blog list and the feeds.
 date: 2026-12-01
-lang: en
-section: lab
-sub: projects
-read: 4
-flow: written
+facts:
+  section: lab
+  sub: projects
+  read: 4

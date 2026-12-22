@@ -50,11 +50,19 @@ const errorOf = (read: () => unknown): ContentError => {
   throw new Error("expected a ContentError");
 };
 
-/** A record with some fields changed. */
+/** A page with some keys changed. */
 const changed =
   (fields: Record<string, unknown>) =>
   (data: unknown): unknown =>
     Object.assign({}, data, fields);
+
+/** A page with some of its facts changed. */
+const changedFacts =
+  (fields: Record<string, unknown>) =>
+  (data: unknown): unknown => {
+    const page = data as { facts?: Record<string, unknown> };
+    return { ...page, facts: Object.assign({}, page.facts, fields) };
+  };
 
 describe("content", { tags: ["smoke"] }, () => {
   test("the content as committed loads", () => {
@@ -68,14 +76,22 @@ describe("content", { tags: ["smoke"] }, () => {
   });
 
   test("a record missing a required field fails and names the file and key", () => {
-    const error = errorOf(readWith("software/llm-compressor.yaml", changed({ desc: undefined })));
-    expect(error.file).toMatch(/software\/llm-compressor\.yaml$/);
-    expect(error.message).toMatch(/desc/);
+    const error = errorOf(
+      readWith(
+        "professional/software/llm-compressor/page.yaml",
+        changedFacts({ owner: undefined }),
+      ),
+    );
+    expect(error.file).toMatch(/professional\/software\/llm-compressor\/page\.yaml$/);
+    expect(error.message).toMatch(/facts\.owner/);
   });
 
-  test("a label that labels.yaml does not list fails", () => {
+  test("a label that site.yaml does not list fails", () => {
     const error = errorOf(
-      readWith("talks/genai-at-scale.yaml", changed({ tags: ["keynote-ish"] })),
+      readWith(
+        "professional/speaking/genai-at-scale/page.yaml",
+        changed({ tags: ["keynote-ish"] }),
+      ),
     );
     expect(error.message).toMatch(/tags/);
   });
@@ -84,31 +100,38 @@ describe("content", { tags: ["smoke"] }, () => {
     const error = errorOf(
       readWith(
         "studio/albums/antarctica/page.yaml",
-        changed({ photos: ["studio/albums/antarctica/01"] }),
+        changedFacts({ photos: ["studio/albums/antarctica/01"] }),
       ),
     );
     expect(error.message).toMatch(/photos/);
   });
 
-  test("a file named differently from its record's id fails", () => {
-    const error = errorOf(readWith("research/fp4-iclr-2026.yaml", changed({ id: "other-id" })));
-    expect(error.message).toMatch(/name the file after it/);
+  test("an id among a page's keys fails: its folder names it", () => {
+    const error = errorOf(
+      readWith("professional/research/fp4-iclr-2026/page.yaml", changed({ id: "other-id" })),
+    );
+    expect(error.message).toMatch(/"id" is not a page key/);
   });
 
   test("two records with one order fail", () => {
-    const error = errorOf(readWith("roles/neural-magic.yaml", changed({ order: 1 })));
+    const error = errorOf(
+      readWith("professional/experience/neural-magic/page.yaml", changed({ order: 1 })),
+    );
     expect(error.message).toMatch(/both have order 1/);
   });
 
   test("a talk needs a recording, an event page or slides, and any one is enough", () => {
     const error = errorOf(
-      readWith("talks/genai-at-scale.yaml", changed({ yt: undefined, event: undefined })),
+      readWith(
+        "professional/speaking/genai-at-scale/page.yaml",
+        changedFacts({ yt: undefined, event: undefined }),
+      ),
     );
     expect(error.message).toContain("genai-at-scale: a talk needs a video (yt), an event page");
     expect(error.message).toContain("slides (a PDF synced to its media record)");
     const read = readWith(
-      "talks/genai-at-scale.yaml",
-      changed({ yt: undefined, event: "https://example.com/event" }),
+      "professional/speaking/genai-at-scale/page.yaml",
+      changedFacts({ yt: undefined, event: "https://example.com/event" }),
     )() as ReturnType<typeof readContent>;
     expect(read.talks.find((k) => k.id === "genai-at-scale")?.event).toBe(
       "https://example.com/event",
@@ -117,8 +140,8 @@ describe("content", { tags: ["smoke"] }, () => {
 
   test("a closed-source project may have no url", () => {
     const read = readWith(
-      "software/shops-by-aisle411.yaml",
-      changed({ url: undefined }),
+      "professional/software/shops-by-aisle411/page.yaml",
+      changedFacts({ url: undefined }),
     )() as ReturnType<typeof readContent>;
     const repo = read.software.find((r) => r.id === "shops-by-aisle411");
     expect(repo?.closed).toBe(true);
@@ -128,8 +151,8 @@ describe("content", { tags: ["smoke"] }, () => {
   test("a school's highlight that names no record fails", () => {
     const error = errorOf(
       readWith(
-        "education/washu.yaml",
-        changed({ built: [{ kind: "project", id: "no-such-project" }] }),
+        "professional/experience/washu/page.yaml",
+        changedFacts({ built: ["/lab/projects/no-such-project"] }),
       ),
     );
     expect(error.message).toContain('washu: no project "no-such-project"');
@@ -137,9 +160,11 @@ describe("content", { tags: ["smoke"] }, () => {
 
   test("an archived post has no url, and a post with neither fails", () => {
     const file =
-      "posts/2025-11-speculators-standardized-production-ready-speculative-decoding.yaml";
-    expect(errorOf(readWith(file, changed({ archived: true }))).message).toMatch(/archived: true/);
-    const read = readWith(file, changed({ url: undefined, archived: true }))() as ReturnType<
+      "blog/posts/2025-11-speculators-standardized-production-ready-speculative-decoding/page.yaml";
+    expect(errorOf(readWith(file, changedFacts({ archived: true }))).message).toMatch(
+      /archived: true/,
+    );
+    const read = readWith(file, changedFacts({ url: undefined, archived: true }))() as ReturnType<
       typeof readContent
     >;
     expect(read.posts.find((p) => p.title.startsWith("Speculators"))?.archived).toBe(true);
@@ -148,12 +173,12 @@ describe("content", { tags: ["smoke"] }, () => {
   test("an external post without a url fails and names its file", () => {
     const error = errorOf(
       readWith(
-        "posts/2025-11-speculators-standardized-production-ready-speculative-decoding.yaml",
-        changed({ url: undefined }),
+        "blog/posts/2025-11-speculators-standardized-production-ready-speculative-decoding/page.yaml",
+        changedFacts({ url: undefined }),
       ),
     );
     expect(error.message).toContain(
-      "posts/2025-11-speculators-standardized-production-ready-speculative-decoding.yaml",
+      "blog/posts/2025-11-speculators-standardized-production-ready-speculative-decoding/page.yaml",
     );
     expect(error.message).toMatch(/url/);
   });
@@ -186,13 +211,14 @@ describe("adding content needs no code", { tags: ["sanity"] }, () => {
       readFileSync(
         join(
           root,
-          "posts/2025-11-speculators-standardized-production-ready-speculative-decoding.yaml",
+          "blog/posts/2025-11-speculators-standardized-production-ready-speculative-decoding/page.yaml",
         ),
         "utf8",
       ),
     ) as Record<string, unknown>;
+    mkdirSync(join(root, "blog/posts/2099-01-a-test-post"));
     writeFileSync(
-      join(root, "posts/2099-01-a-test-post.yaml"),
+      join(root, "blog/posts/2099-01-a-test-post/page.yaml"),
       stringify({ ...post, title: "A test post", date: "2099-01-01" }),
     );
     expect(readContent(root).posts[0]).toMatchObject({ title: "A test post", order: 1 });
@@ -248,26 +274,25 @@ describe("hosted posts", { tags: ["sanity"] }, () => {
     mkdirSync(join(root, "blog/posts/2026-12-bad"), { recursive: true });
     writeFileSync(
       join(root, "blog/posts/2026-12-bad/page.yaml"),
-      examplePost("2026-12-01").replace("lang: en", "lang: fr"),
+      examplePost("2026-12-01").replace("  read: 4", "  read: four"),
     );
     const error = errorOf(() => readContent(root));
     expect(error.message).toContain("blog/posts/2026-12-bad/page.yaml");
-    expect(error.message).toMatch(/lang/);
+    expect(error.message).toMatch(/facts\.read/);
   });
 
   test.each([
     [
       "a year alone",
       (t: string) => t.replace(/^date: .*$/m, "date: 2023"),
-      /date: a date as YYYY-MM-DD/,
+      /date: one day, such as 2025-06-20/,
     ],
-    ["a span", (t: string) => `${t}until: 2026-12-09\n`, /until: a post is dated one day/],
     [
-      "laid out by time",
-      (t: string) => t.replace(/^flow: .*$/m, "flow: time"),
-      /flow: a post is laid out as written/,
+      "a span",
+      (t: string) => t.replace(/^date: (.*)$/m, "date: $1\nuntil: 2026-12-09"),
+      /until: a post is dated one day/,
     ],
-  ])("a post's date is one day and its layout written, not %s", (_, edit, message) => {
+  ])("a post's date is one day, not %s", (_, edit, message) => {
     const root = copyOf();
     mkdirSync(join(root, "blog/posts/2026-12-odd"), { recursive: true });
     writeFileSync(join(root, "blog/posts/2026-12-odd/page.yaml"), edit(examplePost("2026-12-01")));
@@ -352,7 +377,7 @@ describe("images and public/", { tags: ["sanity"] }, () => {
   test("a Lab project needs a build, a design or code", () => {
     const root = copyOf();
     const file = join(root, "lab/projects/pet-shelf/page.yaml");
-    writeFileSync(file, readFileSync(file, "utf8").replace(/^build:.*\n(?: .*\n)*/m, ""));
+    writeFileSync(file, readFileSync(file, "utf8").replace(/^  build:.*\n(?:   .*\n)*/m, ""));
     expect(() => readContent(root)).toThrow(
       /pet-shelf\/page\.yaml[\s\S]*needs a build, a design or code/,
     );

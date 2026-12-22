@@ -1,8 +1,9 @@
 title: Maple bourbon smoked turkey
 date: 2026
-priority: 1
 tags:
   - smoker
   - thanksgiving
-course: main
-group: turkey
+priority: 1
+facts:
+  course: main
+  group: turkey

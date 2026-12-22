@@ -1,4 +1,5 @@
 title: Salmon quinoa salad with honey soy dressing
 date: 2026
 priority: 1
-course: salad
+facts:
+  course: salad

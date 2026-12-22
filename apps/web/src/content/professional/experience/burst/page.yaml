@@ -1,0 +1,17 @@
+title: Burst, Inc.
+date: 2016
+until: 2019
+order: 3
+facts:
+  titles:
+    - Lead Software / ML Engineer
+  bullets:
+    - Architected the ML system that deploys, serves and monitors vision and language models, and led the company's first AI work into production.
+    - Led teams shipping web apps, PWAs and Python apps used by 10,000+ people an hour.
+    - Co-architected auto-scaling microservices that handled 100,000+ requests an hour.
+  built:
+    - /professional/software/burst-ml-platform
+    - /professional/software/burstontv
+    - /professional/software/burst-media-manager
+    - /professional/research/us-10743042
+    - /professional/research/us-10362340

@@ -1,8 +1,9 @@
 title: Brown butter and sage mashed potatoes with roasted garlic
 date: 2024
-priority: 1
 tags:
   - thanksgiving
   - make-ahead
-course: side
-group: potatoes
+priority: 1
+facts:
+  course: side
+  group: potatoes

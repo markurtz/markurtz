@@ -1,5 +1,6 @@
 title: Garlic mashed potatoes
 date: 2022
 priority: 1
-course: side
-group: potatoes
+facts:
+  course: side
+  group: potatoes

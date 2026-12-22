@@ -1,4 +1,5 @@
 title: Refried black beans
 date: 2025
 priority: 1
-course: side
+facts:
+  course: side

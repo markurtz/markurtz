@@ -1,0 +1,8 @@
+title: "2:4 Sparse Llama FP8: SOTA performance for NVIDIA Hopper GPUs"
+summary: 2:4 sparsity plus FP8 for Llama on Hopper GPUs.
+date: 2024-12-18
+facts:
+  section: professional
+  sub: research
+  source: Red Hat Developer
+  url: https://developers.redhat.com/articles/2024/12/18/24-sparse-llama-fp8-sota-performance-nvidia-hopper-gpus

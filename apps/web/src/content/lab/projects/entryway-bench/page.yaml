@@ -1,18 +1,20 @@
-order: 5
 title: Entryway bench
 summary: A Japandi bench with a storage rack below and hooks for hats.
 date: 2024
-priority: 1
 tags:
   - furniture
-type: woodworking
-gear:
-  - Ryobi table saw
-  - Ryobi miter saw
-  - Ryobi drills
-  - Ryobi sanders
-build:
-  materials: SPF lumber
-design:
-  plans: soon
-intro: I modeled it in 3D first, then built it to match the kitchen table. It has a dark frame, a light-stained seat and handles that rise out of the top for contrast. There's a storage rack underneath, and hooks on the side hold hats.
+priority: 1
+order: 5
+facts:
+  type: woodworking
+  gear:
+    - Ryobi table saw
+    - Ryobi miter saw
+    - Ryobi drills
+    - Ryobi sanders
+  build:
+    materials: SPF lumber
+  design:
+    plans: soon
+body:
+  - text: I modeled it in 3D first, then built it to match the kitchen table. It has a dark frame, a light-stained seat and handles that rise out of the top for contrast. There's a storage rack underneath, and hooks on the side hold hats.

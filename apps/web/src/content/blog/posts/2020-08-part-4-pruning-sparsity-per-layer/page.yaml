@@ -1,0 +1,8 @@
+title: "Part 4: Pruning Sparsity per Layer"
+summary: How much to prune each layer, and why it differs.
+date: 2020-08-27
+facts:
+  section: professional
+  sub: research
+  source: Neural Magic
+  url: https://web.archive.org/web/20240305144705/https://neuralmagic.com/blog/pruning-sparsity-per-layer-hyperparameter/

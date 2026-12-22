@@ -1,8 +1,9 @@
 title: Coconut curry lentils with spinach
 date: 2024
-priority: 1
 tags:
   - weeknight
   - one-pan
-course: main
-group: vegetarian
+priority: 1
+facts:
+  course: main
+  group: vegetarian

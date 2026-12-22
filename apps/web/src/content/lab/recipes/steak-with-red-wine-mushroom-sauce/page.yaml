@@ -1,5 +1,6 @@
 title: Steak with red wine mushroom sauce
 date: 2022
 priority: 1
-course: main
-group: beef
+facts:
+  course: main
+  group: beef

@@ -1,5 +1,6 @@
 title: Honey dijon Brussels sprouts
 date: 2022
 priority: 1
-course: side
-group: vegetables
+facts:
+  course: side
+  group: vegetables

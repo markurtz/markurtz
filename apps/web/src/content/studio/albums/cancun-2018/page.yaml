@@ -5,8 +5,10 @@ until: 2018-05-08
 tags:
   - photo
   - travel
-region: Americas
-place: Cancun and Chichén Itzá, Mexico
-camera: Canon EOS 5D Mark II
-editor: Adobe Lightroom
-intro: One of my first trips outside the country was a vacation to Cancun, where we spent a few days on the coast and made the trip inland to Chichén Itzá to stand in front of one of the great cities of the Maya world.
+facts:
+  region: Americas
+  place: Cancun and Chichén Itzá, Mexico
+  camera: Canon EOS 5D Mark II
+  editor: Adobe Lightroom
+body:
+  - text: One of my first trips outside the country was a vacation to Cancun, where we spent a few days on the coast and made the trip inland to Chichén Itzá to stand in front of one of the great cities of the Maya world.

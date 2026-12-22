@@ -1,5 +1,6 @@
 title: Yuzu larb chicken lettuce wraps
 date: 2026
 priority: 1
-course: main
-group: chicken
+facts:
+  course: main
+  group: chicken

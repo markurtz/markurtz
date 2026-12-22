@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 title: Brown butter cookies
 date: 2022
-priority: 2
 tags:
   - make-ahead
-course: dessert
+priority: 2
+facts:
+  course: dessert

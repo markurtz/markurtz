@@ -1,7 +1,8 @@
 title: Chili
 date: 2024
-priority: 1
 tags:
   - make-ahead
-course: main
-group: beef
+priority: 1
+facts:
+  course: main
+  group: beef

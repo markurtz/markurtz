@@ -1,7 +1,8 @@
 title: Mediterranean grilled chicken melt
 date: 2026
-priority: 1
 tags:
   - grill
-course: main
-group: chicken
+priority: 1
+facts:
+  course: main
+  group: chicken
