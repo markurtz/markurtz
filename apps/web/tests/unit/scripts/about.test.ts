@@ -38,11 +38,17 @@ describe("About panel", { tags: ["sanity"] }, () => {
     expect(document.activeElement).toBe(open);
   });
 
-  test("a click beside the panel closes it; one inside does not", () => {
+  test("a click beside the panel closes it; one inside does not, even on its empty space", () => {
+    // The panel down the right side of a 1280 by 800 window.
+    dlg.getBoundingClientRect = () => new DOMRect(900, 0, 380, 800);
+    const at = (clientX: number, clientY: number) =>
+      dlg.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX, clientY }));
     open.click();
     (dlg.querySelector(".about-cap") as HTMLElement).click();
     expect(dlg.open).toBe(true);
-    dlg.click();
+    at(1000, 700);
+    expect(dlg.open).toBe(true);
+    at(400, 300);
     expect(dlg.open).toBe(false);
   });
 
