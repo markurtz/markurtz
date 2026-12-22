@@ -141,7 +141,7 @@ Every merge to `main` plans the account against `main`'s `infra/` and applies th
 2. **Make two tokens for the state bucket.** In R2, Manage API tokens, create two API tokens, each on **`markurtz-tofu-state` only**: _State write_ with **Object Read & Write**, for the apply, and _State read_ with **Object Read only**, for every plan. A plan never takes the state's lock, so it needs no write once the state exists; on a new, empty bucket, make the first plan and apply with State write. Copy each one's Access Key ID and Secret Access Key.
 
 3. **Make three Cloudflare API tokens**, each under My Profile, API Tokens, Create Custom Token, and none of them account-wide:
-   - _Plan_ (read-only): Account, Workers R2 Storage, Read; Account, Workers KV Storage, Read; Account, Workers Scripts, Read; Account, Account Analytics, Read; Zone, Zone, Read; Zone, Zone Settings, Read; Zone, DNS, Read; Zone, Single Redirect, Read; Zone, Workers Routes, Read. Zone resources: the three zones.
+   - _Plan_ (read-only): Account, Workers R2 Storage, Read; Account, Workers KV Storage, Read; Account, Workers Scripts, Read; Account, Account Analytics, Read; Zone, Zone, Read; Zone, Zone Settings, Read; Zone, DNS, Read; Zone, Single Redirect, Read; Zone, Transform Rules, Read; Zone, Workers Routes, Read. Zone resources: the three zones.
    - _Apply_: the same permissions with Edit in place of Read (the API names some of them Write, such as DNS Write).
    - _Deploy_: Account, Workers Scripts, Edit, and nothing else. Only wrangler uses it.
 
@@ -217,7 +217,7 @@ Tags are public: the pages show them, and a tag on enough photos to be one of St
 3. **Sync**, looking at the plan first: what each file's outcome is, what stays and why, new tags and gear. A picture with no time, zone, place or alt text holds its album back, and only pictures that pass the select rule go (3 stars or more and never keyworded `private`, unless the album or folder says otherwise).
 4. **Commit the record**, with `labels.yaml` and `toolkit.yaml` when the run adds tags or gear, in a content pull request ([Content goes live without a release](#content-goes-live-without-a-release)). markurtz.com shows the pictures once it merges.
 
-A picture's web copies carry what the site shows, and nothing else: no GPS, serial numbers, owner's name, edit history, face regions or street lines (the README lists exactly what goes). PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it.
+A picture's web copies carry what the site shows, and nothing else: no GPS, serial numbers, owner's name, edit history, face regions or street lines (the README lists exactly what goes). PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it. A Lab project's downloads save as files rather than open in the browser: a response header rule on `media.markurtz.com` (`infra/storage.tf`) sends them with `Content-Disposition: attachment`, as browsers ignore the site's `download` attribute for a file on another address. Papers' and talks' PDFs still open in the browser.
 
 ### Keep the host tidy
 

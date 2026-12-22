@@ -191,6 +191,39 @@ run "www_and_dev_folder_redirect" {
   }
 }
 
+run "project_downloads_save_as_files" {
+  command = plan
+
+  assert {
+    condition = (
+      cloudflare_ruleset.media_downloads.zone_id == cloudflare_zone.zones["markurtz.com"].id &&
+      cloudflare_ruleset.media_downloads.phase == "http_response_headers_transform" &&
+      cloudflare_ruleset.media_downloads.rules[0].action_parameters.headers["Content-Disposition"].operation == "set" &&
+      cloudflare_ruleset.media_downloads.rules[0].action_parameters.headers["Content-Disposition"].value == "attachment" &&
+      startswith(cloudflare_ruleset.media_downloads.rules[0].expression, "(http.host eq \"media.markurtz.com\" and ")
+    )
+    error_message = "The media host answers a project's download with Content-Disposition: attachment."
+  }
+  assert {
+    condition = alltrue([for path in [
+      "/lab/projects/bench/03/3fa9c2e1/bench-plans.pdf",
+      "/lab/projects/coffee-table/112/0123abcd/cut-list.csv",
+    ] : can(regex(local.project_download, path))])
+    error_message = "Every project download's address is one the rule names."
+  }
+  assert {
+    condition = !anytrue([for path in [
+      "/lab/projects/bench/01/1200-3fa9c2e1.webp",
+      "/lab/projects/bench/01/1200-3fa9c2e1-hdr.jpg",
+      "/lab/projects/bench/02/video-1080p-3fa9c2e1.mp4",
+      "/lab/projects/bench/02/poster-3fa9c2e1.jpg",
+      "/professional/research/sparsity/01/3fa9c2e1/paper.pdf",
+      "/professional/speaking/genai/01/3fa9c2e1/slides.pdf",
+    ] : can(regex(local.project_download, path))])
+    error_message = "Pictures, films, and papers' and talks' PDFs open in the browser as before."
+  }
+}
+
 run "dev_and_production_share_nothing" {
   command = plan
 

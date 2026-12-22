@@ -25,7 +25,7 @@ mise run test --block infra   # a fake provider, a read-only plan, then the live
 | `providers.tf`         | The Cloudflare provider                                                                                                                        |
 | `variables.tf`         | The account id, and what is switched on                                                                                                        |
 | `settings.auto.tfvars` | Which environments have their site domain and client routes                                                                                    |
-| `storage.tf`           | The state bucket and the media bucket                                                                                                          |
+| `storage.tf`           | The state bucket, the media bucket, and the rule that makes a project's downloads save as files                                                |
 | `zones.tf`             | The three zones, their DNS records (mail refused on all three) and the redirect rules: the two other domains, `www` and the old `/dev/` folder |
 | `security.tf`          | Each zone's TLS and HSTS settings, and every bucket's `r2.dev` address switched off                                                            |
 | `site.tf`              | The site Workers' domains, markurtz.com and dev.markurtz.com                                                                                   |

@@ -24,3 +24,38 @@ resource "cloudflare_r2_bucket" "media" {
     prevent_destroy = true
   }
 }
+
+locals {
+  # A Lab project's download on the media host: its file's folder, the version, then its name
+  # (packages/media-contract, downloadFile), such as /lab/projects/bench/03/3fa9c2e1/plans.pdf.
+  # Pictures and films sit one folder higher, and papers' and talks' PDFs open in the browser.
+  project_download = "^/lab/projects/[a-z0-9-]+/[0-9]+/[0-9a-f]{8}/[^/]+$"
+}
+
+# A project's downloads save as files. The site links them with the `download` attribute, but
+# browsers ignore it for a file on another address, such as media.markurtz.com: without this
+# header a PDF opens in the tab and "Download all" leaves the page.
+resource "cloudflare_ruleset" "media_downloads" {
+  zone_id = local.site_zone_id
+  kind    = "zone"
+  name    = "default"
+  phase   = "http_response_headers_transform"
+  rules = [{
+    action      = "rewrite"
+    description = "Project downloads save as files"
+    enabled     = true
+    expression  = "(http.host eq \"media.markurtz.com\" and http.request.uri.path matches \"${local.project_download}\")"
+    action_parameters = {
+      headers = {
+        "Content-Disposition" = {
+          operation = "set"
+          value     = "attachment"
+        }
+      }
+    }
+  }]
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
