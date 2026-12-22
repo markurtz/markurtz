@@ -7,9 +7,17 @@
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { galleryPageSchema } from "@markurtz/page-format/schema";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { resetOutlines } from "../../../../src/scripts/clients/map";
+import { drawBlockMaps, resetOutlines } from "../../../../src/scripts/clients/map";
+import { sizeBlocks } from "../../../../src/scripts/page-grid";
+import type { Portal } from "../../../../src/scripts/clients/page";
 import { loadSaved } from "../../../../src/scripts/clients/store";
 import { fakeWorker, flush, GALLERY, openPortal, q, visible } from "../../../helpers/portal";
+
+// The page's grid sizing, watched: the portal sizes its blocks again once their small maps draw.
+vi.mock("../../../../src/scripts/page-grid", async (real) => {
+  const mod = await real<typeof import("../../../../src/scripts/page-grid")>();
+  return { ...mod, sizeBlocks: vi.fn(mod.sizeBlocks) };
+});
 
 /** The gallery with a page document, as the Worker sends it: checked, its defaults filled in. */
 const withPage = (page: unknown, extra: Partial<Gallery> = {}): Gallery => ({
@@ -327,6 +335,54 @@ describe("places", { tags: ["sanity"] }, () => {
     expect(q('[data-block="hand"] .cg-dot')).not.toBeNull();
     expect(q('[data-block="card"] .cg-place').textContent).toBe("Garden");
     expect(q('[data-block="card"] svg')).toBeNull();
+  });
+
+  test("a town added by hand brings its country to the small map, and the blocks size again", async () => {
+    const page = {
+      blocks: [
+        {
+          id: "hand",
+          type: "place",
+          places: [{ name: "Cape", country: "United States", pin: [41.7, -70.2] }],
+          look: "map-card",
+          at: { after: "p1" },
+        },
+      ],
+    };
+    // Whether each sizing of the portal's blocks came with the small map drawn.
+    const withMap: boolean[] = [];
+    vi.mocked(sizeBlocks).mockImplementation((_, blocks) => {
+      if (blocks === ".cg-blk")
+        withMap.push(document.querySelector('[data-block="hand"] svg.cg-blk-map') !== null);
+    });
+    try {
+      await openPortal(fakeWorker({ gallery: withPage(page), countries: COUNTRIES }));
+      await flush();
+      expect(q('[data-block="hand"] .smap-c--on')).not.toBeNull();
+      expect(withMap).toContain(true);
+    } finally {
+      vi.mocked(sizeBlocks).mockReset();
+    }
+  });
+
+  test("two draws at once give each small map one picture", async () => {
+    const root = document.createElement("div");
+    root.innerHTML = `<div data-map-towns='[{"name":"Cape","pin":[41.7,-70.2]}]'></div>`;
+    document.body.append(root);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => COUNTRIES })),
+    );
+    try {
+      const p = { root: document.createElement("div") } as unknown as Portal;
+      p.root.dataset["countries"] = "/countries.json";
+      const g = { ...GALLERY, places: {} } as Gallery;
+      await Promise.all([drawBlockMaps(p, g, root), drawBlockMaps(p, g, root)]);
+      expect(root.querySelectorAll("svg")).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+      root.remove();
+    }
   });
 
   test("a place block for a section names that section's towns, and one with none hides", async () => {

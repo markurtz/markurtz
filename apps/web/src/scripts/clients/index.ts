@@ -19,6 +19,7 @@
 
 import { $, $$, closest } from "../dom";
 import { initToolbar, type Toolbar } from "../toolbar";
+import { sizeBlocks } from "../page-grid";
 import { anyOn, shown, type Filters } from "./filter";
 import { makeGrid, pageOf, type Grid } from "./grid";
 import { copyLink, countLinks, deleteLink, showLinks } from "./links";
@@ -118,6 +119,8 @@ const drawMaps = async (p: Portal): Promise<void> => {
   const { drawBlockMaps, drawMap } = await import("./map");
   if (mapShows(p)) await drawMap(p, g, shown(p));
   await drawBlockMaps(p, g, p.el("[data-ptl]"));
+  // A small map makes its block taller: the blocks take their grid rows again.
+  sizeBlocks(p.el("[data-ptl]"), ".cg-blk");
 };
 
 /** Shows one town's photos on the timeline, from the map. */

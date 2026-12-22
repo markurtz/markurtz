@@ -178,21 +178,28 @@ export const drawMap = async (p: Portal, g: Gallery, photos: readonly Photo[]): 
  * them for a route.
  */
 export const drawBlockMaps = async (p: Portal, g: Gallery, root: ParentNode): Promise<void> => {
-  const boxes = $$("[data-map-towns]", root).filter((el) => !$("svg", el));
+  // Taken at once, so a second call while the outlines load draws none of them twice.
+  const boxes = $$("[data-map-towns]", root).filter((el) => el.dataset["mapDrawn"] === undefined);
+  for (const el of boxes) el.dataset["mapDrawn"] = "";
   if (boxes.length === 0) return;
   let all: readonly Outline[];
   try {
     all = await loadOutlines(p.root.dataset["countries"] ?? "");
   } catch {
+    for (const el of boxes) delete el.dataset["mapDrawn"];
     return;
   }
   for (const el of boxes) {
-    // A town added by hand brings its own pin; the others are the gallery's.
-    const named = JSON.parse(el.dataset["mapTowns"] ?? "[]") as { name: string; pin?: Pin }[];
-    const towns = named.flatMap(({ name, pin }) => {
+    // A town added by hand brings its own pin and country; the others are the gallery's.
+    const named = JSON.parse(el.dataset["mapTowns"] ?? "[]") as {
+      name: string;
+      country?: string;
+      pin?: Pin;
+    }[];
+    const towns = named.flatMap(({ name, country, pin }) => {
       const town = g.places?.[name];
       const at = pin ?? town?.pin;
-      return at ? [{ pin: at, country: town?.country }] : [];
+      return at ? [{ pin: at, country: country ?? town?.country }] : [];
     });
     if (towns.length === 0) continue;
     const view = fit(

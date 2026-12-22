@@ -117,12 +117,19 @@ interface Context {
 /** A place block. */
 type PlaceBlock = Extract<Block, { type: "place" }>;
 
-/** The towns a place block names: the page's, the row's, a section's, or its own with their pins. */
+/**
+ * The towns a place block names: the page's, the row's, a section's, or its own with their
+ * countries and pins.
+ */
 const blockTowns = (
   c: Context,
   block: PlaceBlock,
   row: Row,
-): { readonly name: string; readonly pin?: readonly [number, number] | undefined }[] => {
+): {
+  readonly name: string;
+  readonly country?: string | undefined;
+  readonly pin?: readonly [number, number] | undefined;
+}[] => {
   const { places } = block;
   const townsOf = (ids: readonly (string | number)[]): { name: string }[] =>
     [...new Set(ids.flatMap((id) => c.photos.get(String(id))?.where ?? []))].map((name) => ({
@@ -135,7 +142,7 @@ const blockTowns = (
     const owner = sectionOf(c.page.sections, c.items);
     return townsOf([...owner].flatMap(([id, s]) => (s === places.section ? [id] : [])));
   }
-  return places.map((x) => ({ name: x.name, pin: x.pin }));
+  return places.map((x) => ({ name: x.name, country: x.country, pin: x.pin }));
 };
 
 /** A text, note or place block's cell. */
