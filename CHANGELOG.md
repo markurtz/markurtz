@@ -28,6 +28,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 - personal-use terms for client photos, on a page beside the client portal that each gallery links to; every file a client gets carries the terms and its copyright mark
 - the footer's license line names what each page holds: code and writing everywhere, and photos, films or YouTube thumbnails only where a page shows them
 - schools list what was made there, and a closed project with no link shows Not public
+- one page format for albums, projects, recipes, hosted posts and client galleries: a page's top, intro, sections and blocks (text, notes, places and runs of photos) in its `page.yaml`, or a client gallery's `gallery.yaml`, laid out by time or as written, with a toolbar to search, filter and sort. The media app's Page view edits it with a live preview
+- Lab projects can carry a build guide (`guide.cook`): its materials, tools and steps, with a photo for each step
+- a recipe's page switches between the recipe and its photos
+- a photo's or film's About panel: its caption, tags, place, gear and how it was taken, from its own page or the photo viewer
 
 ### Changed
 
