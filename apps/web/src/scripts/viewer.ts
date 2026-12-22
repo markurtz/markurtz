@@ -139,13 +139,20 @@ export const initViewer = (): void => {
   let at = 0;
   /** Whether the viewer added an address to the history, which closing takes back. */
   let pushed = false;
-  /** Each item page's About panel, read from the page once. */
+  /**
+   * Each item page's About panel, read from the page once. A page that has none is remembered; a
+   * read that fails is not, so the next press tries again.
+   */
   const abouts = new Map<string, Promise<HTMLDialogElement | undefined>>();
+  let panels = 0;
   const aboutOf = (page: string): Promise<HTMLDialogElement | undefined> => {
     let found = abouts.get(page);
     if (!found) {
       found = fetch(page)
-        .then((r) => (r.ok ? r.text() : ""))
+        .then((r) => {
+          if (!r.ok) throw new Error(`${page} answered ${r.status}`);
+          return r.text();
+        })
         .then((html) => {
           const theirs = new DOMParser()
             .parseFromString(html, "text/html")
@@ -153,22 +160,37 @@ export const initViewer = (): void => {
           if (!theirs) return undefined;
           const mine = document.importNode(theirs, true) as HTMLDialogElement;
           mine.removeAttribute("id");
+          // Each panel's heading names it by an id of its own, as several can be in the viewer.
+          const heading = mine.getAttribute("aria-labelledby");
+          const named = $$("[id]", mine).find((el) => el.id === heading);
+          if (named) {
+            named.id = `pv-about-${(panels += 1)}-h`;
+            mine.setAttribute("aria-labelledby", named.id);
+          }
           wireAbout(mine);
           return mine;
         })
-        .catch(() => undefined);
+        .catch(() => {
+          abouts.delete(page);
+          return undefined;
+        });
       abouts.set(page, found);
     }
     return found;
   };
-  /** Opens the current item's About over the viewer; its button hides when it has none. */
+  /**
+   * Opens the current item's About over the viewer; its button hides when it has none. A panel
+   * that comes once the viewer has closed, moved to another item or opened it already stays shut.
+   */
   const openAbout = async (button: HTMLElement): Promise<void> => {
     const page = items[at]?.page as string;
     const panel = await aboutOf(page);
+    if (!dlg.open || items[at]?.page !== page) return;
     if (!panel) {
       button.hidden = true;
       return;
     }
+    if (panel.open) return;
     dlg.append(panel);
     panel.showModal();
     panel.addEventListener("close", () => button.focus(), { once: true });

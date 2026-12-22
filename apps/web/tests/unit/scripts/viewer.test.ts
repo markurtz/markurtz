@@ -557,6 +557,64 @@ describe("a photo's About in the viewer", { tags: ["sanity"] }, () => {
     }
   });
 
+  test("a late, repeated or failed read opens no stray panel, and each panel names itself", async () => {
+    album("31", "32");
+    const panelOf = (cap: string): string =>
+      `<html><body><dialog class="about" id="about" aria-labelledby="about-h" data-about><h2 id="about-h">${cap}</h2><button data-about-close>x</button></dialog></body></html>`;
+    let release: () => void = () => undefined;
+    let fail = true;
+    const get = vi.fn(async (url: string) => {
+      if (url.includes("31")) await new Promise<void>((done) => (release = done));
+      if (url.includes("32") && fail) {
+        fail = false;
+        throw new Error("offline");
+      }
+      return { ok: true, text: async () => panelOf(url.includes("31") ? "One" : "Two") };
+    });
+    vi.stubGlobal("fetch", get);
+    const opened = vi.spyOn(HTMLDialogElement.prototype, "showModal");
+    try {
+      press(document.querySelector('[data-caption="Album"] a'));
+      const button = dlg.querySelector("[data-pv-about]") as HTMLButtonElement;
+      const panels = () => [...dlg.querySelectorAll<HTMLDialogElement>("dialog.about")];
+      // Pressed twice, then the viewer moves on before the page is read: nothing opens.
+      press(button);
+      press(button);
+      key("ArrowRight");
+      release();
+      await tick();
+      await tick();
+      expect(panels()).toEqual([]);
+      // A read that fails hides the button for now, and the next press reads again.
+      press(button);
+      await tick();
+      await tick();
+      expect(button.hidden).toBe(true);
+      button.hidden = false;
+      press(button);
+      await tick();
+      await tick();
+      expect(panels().map((p) => p.open)).toEqual([true]);
+      press(panels()[0]?.querySelector("[data-about-close]"));
+      // Back on the first photo, its panel opens once, though pressed twice.
+      key("ArrowLeft");
+      const before = opened.mock.calls.length;
+      press(button);
+      press(button);
+      await tick();
+      await tick();
+      expect(opened.mock.calls.length - before).toBe(1);
+      const ids = panels().map((p) => p.getAttribute("aria-labelledby"));
+      expect(new Set(ids).size).toBe(2);
+      for (const p of panels())
+        expect(p.querySelector(`[id="${p.getAttribute("aria-labelledby")}"]`)).not.toBeNull();
+      dlg.close();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
   test("a photo with no page of its own has no About; a failed read hides it", async () => {
     press(gallery.querySelector("a"));
     expect((dlg.querySelector("[data-pv-about]") as HTMLElement).hidden).toBe(true);
