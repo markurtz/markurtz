@@ -41,6 +41,19 @@ describe("toolbar", { tags: ["sanity"] }, () => {
     expect(toolbar.on()).toBe(false);
   });
 
+  test("the Filter menu closes on Escape, its button taking focus, and on a click outside", () => {
+    const menu = q<HTMLDetailsElement>("[data-tb-filter]");
+    menu.open = true;
+    chip("Ali").click();
+    expect(menu.open).toBe(true);
+    chip("Ali").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(menu.open).toBe(false);
+    expect(document.activeElement).toBe(menu.querySelector("summary"));
+    menu.open = true;
+    document.body.click();
+    expect(menu.open).toBe(false);
+  });
+
   test("search, a tag, sort and clear each tell the page", () => {
     const input = q<HTMLInputElement>("#page-q");
     input.value = "  Penguin ";

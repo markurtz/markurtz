@@ -250,9 +250,6 @@ export const initClients = (): void => {
     void drawMaps(p);
   }).observe(p.el("[data-map-panel]"), { attributeFilter: ["hidden"] });
   document.addEventListener("click", (e) => {
-    // A click outside the open Filter menu closes it.
-    const menu = $<HTMLDetailsElement>("[data-tb-filter]", root);
-    if (menu?.open && !menu.contains(e.target as Node)) menu.open = false;
     // A photo's share and download buttons are also copied into the photo viewer, outside the portal.
     const share = closest(e, "[data-photo-share]");
     if (share && state.session) sheet?.open([share.dataset["photo"] as string]);
@@ -266,12 +263,6 @@ export const initClients = (): void => {
     if (!act || !state.session) return;
     if (b.matches("a")) e.preventDefault();
     act(b, state.session);
-  });
-  root.addEventListener("keydown", (e) => {
-    const menu = p.el<HTMLDetailsElement>("[data-tb-filter]");
-    if (e.key !== "Escape" || !menu.open) return;
-    menu.open = false;
-    $("summary", menu)?.focus();
   });
   addEventListener("hashchange", () => {
     if (!isShare && isToken(location.hash.slice(1))) void route(p, shownGrid, bar);

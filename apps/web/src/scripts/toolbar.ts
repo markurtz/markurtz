@@ -138,6 +138,16 @@ export const initToolbar = (
     state.sort = select.value as ToolbarSort;
     change("sort");
   });
+  // The Filter menu closes on Escape, its button taking focus back, and on a click outside it.
+  const menu = $<HTMLDetailsElement>("[data-tb-filter]", root);
+  root.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !menu?.open) return;
+    menu.open = false;
+    $("summary", menu)?.focus();
+  });
+  document.addEventListener("click", (e) => {
+    if (menu?.open && !menu.contains(e.target as Node)) menu.open = false;
+  });
   root.addEventListener("click", (e) => {
     const target = e.target as Element;
     if (target.closest("[data-tb-clear]")) {
