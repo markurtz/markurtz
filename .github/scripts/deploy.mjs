@@ -48,6 +48,9 @@ import { addSummary } from "./summary.mjs";
 export const OUT = "out";
 export const WEB_DIST = "apps/web/dist";
 
+/** What a site build leaves in the new layout: its output and Astro's caches. */
+const BUILD_LEFTOVERS = [WEB_DIST, "apps/web/.astro", "apps/web/node_modules/.astro"];
+
 /** The site's Worker config, which workers.yml deploys the site with. */
 export const SITE_CONFIG = "apps/web/wrangler.jsonc";
 
@@ -180,7 +183,8 @@ export const notedContent = (description) =>
 export const MAX_DEPLOYS = 100;
 
 /**
- * Reads GitHub's REST API with the run's token.
+ * Reads GitHub's REST API with the run's token. A request with a body sends it as JSON, and a
+ * request's own headers are kept.
  *
  * @param {typeof fetch} get The fetch to use.
  * @param {string} token The token.
@@ -189,7 +193,12 @@ export const MAX_DEPLOYS = 100;
 const githubApi =
   (get, token) =>
   async (url, init = {}) => {
-    const headers = { accept: "application/vnd.github+json", authorization: `Bearer ${token}` };
+    const headers = {
+      accept: "application/vnd.github+json",
+      authorization: `Bearer ${token}`,
+      ...(init.body !== undefined && { "content-type": "application/json" }),
+      ...Object.fromEntries(new Headers(init.headers)),
+    };
     const response = await get(url, { ...init, headers });
     if (!response.ok) throw new Error(`${url} answered ${response.status}`);
     return response.json();
@@ -197,39 +206,59 @@ const githubApi =
 
 /**
  * The content commits production's deploys put live, newest first, from the notes on GitHub's
- * deployment history (liveNote): production's deploys are read newest first until one has the
- * note, at most MAX_DEPLOYS of them. Empty when none has.
+ * deployment history (liveNote): production's deploys are read newest first until one has a note
+ * that `keep` accepts, at most MAX_DEPLOYS of them, so a note a deploy off main left (a release
+ * branch's) doesn't hide the one before it. Empty when none has a note. Each read is tried again
+ * while GitHub doesn't answer; a history that still can't be read throws, as what is live can't be
+ * told without it.
  *
- * @param {{ get?: typeof fetch, token?: string, repo?: string }} [options] The fetch to use, the
- *   token (deployments read) and the repository.
- * @returns {Promise<string[] | undefined>} Undefined when the history can't be read.
+ * @param {{ get?: typeof fetch, token?: string, repo?: string, wait?: number,
+ *   keep?: (sha: string) => boolean }} [options] The fetch to use, the token (deployments read),
+ *   the repository, the wait between tries, and which noted commit ends the search (any, unless
+ *   given).
+ * @returns {Promise<string[]>}
  */
 export const deployedShas = async ({
   get = fetch,
   token = process.env.GITHUB_TOKEN ?? "",
   repo = process.env.GITHUB_REPOSITORY ?? "markurtz/markurtz",
+  wait = WAIT_MS,
+  keep = () => true,
 } = {}) => {
   const api = `https://api.github.com/repos/${repo}/deployments`;
-  const read = githubApi(get, token);
-  try {
-    for (let page = 1; page <= MAX_DEPLOYS / 100; page++) {
-      // oxlint-disable-next-line no-await-in-loop -- a page at a time, until a deploy has the note
-      const deploys = await read(`${api}?environment=${PRODUCTION}&per_page=100&page=${page}`);
-      for (const { id } of deploys) {
-        // oxlint-disable-next-line no-await-in-loop -- newest first, stopping at the first note
-        const statuses = await read(`${api}/${id}/statuses?per_page=100`);
-        const content = statuses
-          .map((/** @type {{ description?: string }} */ s) => notedContent(s.description))
-          .find(Boolean);
-        if (content) return [content];
+  const once = githubApi(get, token);
+  /** @param {string} url */
+  const read = async (url) => {
+    let wrong;
+    for (let i = 0; i < TRIES; i++) {
+      // oxlint-disable-next-line no-await-in-loop -- a wait between tries, one at a time
+      if (i) await new Promise((done) => setTimeout(done, wait));
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- one try at a time
+        return await once(url);
+      } catch (error) {
+        wrong = error;
       }
-      if (deploys.length < 100) break;
     }
-    return [];
-  } catch (error) {
-    console.log(`::warning::Can't read production's deploys: ${String(error)}`);
-    return undefined;
+    throw new Error(`Can't read production's deploys: ${String(wrong)}`, { cause: wrong });
+  };
+  /** @type {string[]} */
+  const noted = [];
+  for (let page = 1; page <= MAX_DEPLOYS / 100; page++) {
+    // oxlint-disable-next-line no-await-in-loop -- a page at a time, until a deploy has the note
+    const deploys = await read(`${api}?environment=${PRODUCTION}&per_page=100&page=${page}`);
+    for (const { id } of deploys) {
+      // oxlint-disable-next-line no-await-in-loop -- newest first, stopping at the note kept
+      const statuses = await read(`${api}/${id}/statuses?per_page=100`);
+      const content = statuses
+        .map((/** @type {{ description?: string }} */ s) => notedContent(s.description))
+        .find(Boolean);
+      if (content) noted.push(content);
+      if (content && keep(content)) return noted;
+    }
+    if (deploys.length < 100) break;
   }
+  return noted;
 };
 
 /**
@@ -457,13 +486,18 @@ export const buildRoot = ({
   ])
     run("mise", args, { cwd: release });
   const layout = siteBuild(release) === WEB_DIST;
+  let tries = 0;
   /**
-   * Builds the release's code with a commit's content: why it waits, or undefined once built.
+   * Builds the release's code with a commit's content: why it waits, or undefined once built. A
+   * second try starts from no build and no cache, so nothing the first left behind reaches it.
    *
    * @param {string} commit The content's commit.
    * @returns {{ reason: "held", marks: string[] } | { reason: "build", error: unknown } | undefined}
    */
   const attempt = (commit) => {
+    if (layout && tries++)
+      for (const dir of BUILD_LEFTOVERS)
+        rmSync(join(release, dir), { recursive: true, force: true });
     if (layout) overlayContent(run, cwd, release, commit);
     const marks = layout ? heldIn(contentFiles(release), release) : [];
     if (marks.length) return { reason: "held", marks };
@@ -769,33 +803,54 @@ const output = (outputs) => {
 };
 
 /**
- * The content live now, from the notes on production's deploys, or undefined when it can't be
- * told. Before any deploy has noted its content, production served the newest release with its
- * own content, so that release's commit is what is live.
+ * The content live now, from the notes on production's deploys: the newest noted commit on main.
+ * Before any deploy on main has noted its content, production served the newest release with its
+ * own content, so that release's commit is what is live. Throws when production's deploys can't
+ * be read.
  *
  * @param {Parameters<typeof buildRoot>[0] & { deploys?: typeof deployedShas }} options
+ * @returns {Promise<string | undefined>}
  */
 const lookUpLive = async (options) => {
-  const shas = await (options.deploys ?? deployedShas)();
   const run = options.run ?? sh;
   const cwd = options.cwd ?? process.cwd();
-  if (shas && !shas.length) {
-    const tag = newestRelease(
-      run("git", ["tag", "--list", "v*", "--sort=-v:refname"], { cwd, capture: true }),
-    );
-    const commit = tag && tryGit(run, cwd, ["rev-list", "-n", "1", tag])?.trim();
-    if (commit) shas.push(commit);
+  const keep = (/** @type {string} */ sha) => isAncestor(run, cwd, sha, "refs/remotes/origin/main");
+  const shas = await (options.deploys ?? deployedShas)({ keep });
+  const noted = liveContent(shas, { run, cwd });
+  if (noted) return noted;
+  const tag = newestRelease(
+    run("git", ["tag", "--list", "v*", "--sort=-v:refname"], { cwd, capture: true }),
+  );
+  const commit = tag && tryGit(run, cwd, ["rev-list", "-n", "1", tag])?.trim();
+  return commit ? liveContent([commit], { run, cwd }) : undefined;
+};
+
+/**
+ * What is live, for `root` and `changed`, or undefined after saying why it can't be told: a
+ * deploy that can't tell what is live stops, so it never puts paused, older or off-main content
+ * live.
+ *
+ * @param {Parameters<typeof lookUpLive>[0]} options
+ * @returns {Promise<{ live: string | undefined } | undefined>}
+ */
+const readLive = async (options) => {
+  try {
+    return { live: await lookUpLive(options) };
+  } catch (error) {
+    console.error(`::error::${error instanceof Error ? error.message : String(error)}`);
+    return undefined;
   }
-  return shas && liveContent(shas, { run, cwd });
 };
 
 /**
  * The command line:
  *
- * - `root` builds the site's root, writing the outputs `site` (true or false), `content`, `pages`
- *   and `waiting` (JSON) for workers.yml. CONTENT_ONLY=true is a content merge's deploy, and
+ * - `root` builds the site's root, writing the outputs `site` (true or false), `fresh` (whether
+ *   the site went out with the run's own content), `content`, `pages` and `waiting` (JSON) for
+ *   workers.yml. CONTENT_ONLY=true is a content merge's deploy, and
  *   CONTENT_DEPLOYS=off pauses content.
  * - `changed` says whether a content merge has anything for production: the output `deploy`.
+ *   Both it and `root` fail when production's deploy history can't be read.
  * - `note <commit>` notes on this run's production deployment that the commit's content went
  *   live (noteLive), which the next deploys and the media app's clean-up read.
  * - `try` builds the newest release with this checkout's content, for a pull request: the
@@ -814,10 +869,17 @@ export const main = async (argv, options = {}) => {
   if (argv[0] === "root") {
     const contentOnly = process.env.CONTENT_ONLY === "true";
     const paused = process.env.CONTENT_DEPLOYS === "off";
-    const live = await lookUpLive(options);
-    const root = buildRoot({ ...options, live, contentOnly, paused });
+    const read = await readLive(options);
+    if (!read) return 1;
+    const root = buildRoot({ ...options, live: read.live, contentOnly, paused });
+    const run = options.run ?? sh;
+    const own = run("git", ["rev-parse", "HEAD"], {
+      cwd: options.cwd ?? process.cwd(),
+      capture: true,
+    });
     output({
       site: String(root.site),
+      fresh: String(root.site && root.content === own.trim()),
       content: root.content ?? "",
       pages: JSON.stringify(root.pages),
       waiting: root.waiting ? JSON.stringify(root.waiting) : "",
@@ -831,8 +893,9 @@ export const main = async (argv, options = {}) => {
     return wrong ? 1 : 0;
   }
   if (argv[0] === "changed") {
-    const live = await lookUpLive(options);
-    const change = contentChange({ ...options, live });
+    const read = await readLive(options);
+    if (!read) return 1;
+    const change = contentChange({ ...options, live: read.live });
     console.log(
       change.deploy
         ? `Content changed since what is live:\n${change.files.join("\n")}`

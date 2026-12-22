@@ -60,6 +60,7 @@ jobs:
       deployments: write
     outputs:
       site: ${{ steps.root.outputs.site }}
+      fresh: ${{ steps.root.outputs.fresh }}
       waiting: ${{ steps.root.outputs.waiting }}
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -149,7 +150,8 @@ jobs:
           status: ${{ job.status }}
 
   # Production's waiting notice: content that waits opens or rewrites the one "Content waiting on
-  # a release" issue, and a deploy that put the site live closes it. The work is in
+  # a release" issue, and a deploy that put the site live with the run's own content closes it
+  # (a paused, older or release-branch deploy keeps the live content, so what waits still waits). The work is in
   # .github/scripts/deploy.mjs (notice), with its tests.
   notice:
     name: Notice
@@ -197,7 +199,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           WAITING: ${{ needs.deploy.outputs.waiting }}
-          DEPLOYED: ${{ needs.deploy.outputs.site == 'true' && contains(vars.SITE_WORKERS, 'production') }}
+          DEPLOYED: ${{ needs.deploy.outputs.fresh == 'true' && contains(vars.SITE_WORKERS, 'production') }}
         with:
           script: |-
             const { notice } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/deploy.mjs`);

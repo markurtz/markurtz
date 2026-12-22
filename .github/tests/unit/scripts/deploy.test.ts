@@ -421,6 +421,33 @@ describe("buildRoot with main's content", { tags: ["sanity"] }, () => {
     });
   });
 
+  test("the live content's build starts clean, with nothing the failed build left", () => {
+    captureConsole();
+    withEnv({ GITHUB_STEP_SUMMARY: undefined });
+    const { cwd, tmp, run, release } = site();
+    writeIn(cwd, TALK, "title: Second\nneeds: new code\n");
+    const head = commitAll(cwd, "content: a new field");
+    git(cwd, "update-ref", "refs/remotes/origin/main", head);
+    const leftovers = [
+      "apps/web/.astro/data-store.json",
+      "apps/web/node_modules/.astro/x.json",
+      "apps/web/dist/stale.html",
+    ];
+    const found: string[][] = [];
+    const messy: typeof sh = (cmd, args, opts) => {
+      if (cmd === "mise" && args[1] === "build") {
+        found.push(leftovers.filter((file) => existsSync(join(opts.cwd, file))));
+        for (const file of leftovers) writeIn(opts.cwd, file, "{}");
+      }
+      return run(cmd, args, opts);
+    };
+    expect(buildRoot({ run: messy, cwd, tmp, live: release })).toMatchObject({
+      site: true,
+      content: release,
+    });
+    expect(found).toEqual([[], []]);
+  });
+
   test("a build that fails with the live content too, or with none to try, throws", () => {
     captureConsole();
     withEnv({ GITHUB_STEP_SUMMARY: undefined });
@@ -603,11 +630,46 @@ describe("deployedShas", { tags: ["sanity"] }, () => {
     expect(await deployedShas({ get: short.get, token: "t", repo: "o/r" })).toEqual([]);
   });
 
-  test("gives undefined when the history can't be read", async () => {
-    const printed = captureConsole();
-    const get = (async () => new Response(null, { status: 403 })) as typeof fetch;
-    expect(await deployedShas({ get, token: "", repo: "o/r" })).toBeUndefined();
-    expect(printed.log[0]).toContain("::warning::Can't read production's deploys");
+  test("tries each read again, and throws when the history still can't be read", async () => {
+    const list = `GET ${API}?environment=cloudflare-production&per_page=100&page=1`;
+    let fails = 2;
+    const { get: answer } = fakeGithub({
+      [list]: [{ id: 1, sha: sha("a") }],
+      [`GET ${API}/1/statuses?per_page=100`]: [{ description: liveNote(sha("1")) }],
+    });
+    const flaky = (async (url: string, init?: RequestInit) =>
+      fails-- > 0 ? new Response(null, { status: 502 }) : answer(url, init)) as typeof fetch;
+    expect(await deployedShas({ get: flaky, token: "t", repo: "o/r", wait: 0 })).toEqual([
+      sha("1"),
+    ]);
+    const { get, asked } = fakeGithub({});
+    await expect(deployedShas({ get, token: "t", repo: "o/r", wait: 0 })).rejects.toThrow(
+      /Can't read production's deploys: .*answered 404/,
+    );
+    expect(asked).toHaveLength(5);
+  });
+
+  test("reads past a note that `keep` refuses, to the one it keeps", async () => {
+    const { get } = fakeGithub({
+      [`GET ${API}?environment=cloudflare-production&per_page=100&page=1`]: [
+        { id: 3, sha: sha("c") },
+        { id: 2, sha: sha("b") },
+        { id: 1, sha: sha("a") },
+      ],
+      [`GET ${API}/3/statuses?per_page=100`]: [{ description: liveNote(sha("9")) }],
+      [`GET ${API}/2/statuses?per_page=100`]: [{ description: liveNote(sha("2")) }],
+      [`GET ${API}/1/statuses?per_page=100`]: [{ description: liveNote(sha("1")) }],
+    });
+    const keep = (commit: string) => commit !== sha("9");
+    expect(await deployedShas({ get, token: "t", repo: "o/r", keep })).toEqual([
+      sha("9"),
+      sha("2"),
+    ]);
+    expect(await deployedShas({ get, token: "t", repo: "o/r", keep: () => false })).toEqual([
+      sha("9"),
+      sha("2"),
+      sha("1"),
+    ]);
   });
 
   test("a note is read back only in its own form", () => {
@@ -634,6 +696,22 @@ describe("noteLive", { tags: ["sanity"] }, () => {
       { state: "in_progress", description: liveNote(sha("1")), log_url: "https://run" },
     ]);
     expect(asked).toEqual([`${find} Bearer t`, `POST ${API}/9/statuses Bearer t`]);
+  });
+
+  test("sends its note as JSON", async () => {
+    const sent: Record<string, string>[] = [];
+    const { get } = fakeGithub({ [find]: [{ id: 9 }], [`POST ${API}/9/statuses`]: {} });
+    const spy = (async (url: string, init: RequestInit = {}) => {
+      sent.push(init.headers as Record<string, string>);
+      return get(url, init);
+    }) as typeof fetch;
+    expect(await noteLive(sha("1"), { ...options, get: spy })).toBe("");
+    expect(sent[0]).not.toHaveProperty("content-type");
+    expect(sent[1]).toMatchObject({
+      accept: "application/vnd.github+json",
+      authorization: "Bearer t",
+      "content-type": "application/json",
+    });
   });
 
   test("tries again, and says what went wrong at the last try", async () => {
@@ -976,8 +1054,13 @@ describe("moveFolder", { tags: ["sanity"] }, () => {
   });
 });
 
-/** Production's deploy history, unreadable. */
-const noDeploys = async (): Promise<undefined> => undefined;
+/** Production's deploy history, with no notes. */
+const noDeploys = async (): Promise<string[]> => [];
+
+/** Production's deploy history, which GitHub doesn't answer. */
+const unreadable = async (): Promise<string[]> => {
+  throw new Error("Can't read production's deploys: 502");
+};
 
 describe("main", { tags: ["sanity"] }, () => {
   test("root builds the root and writes its outputs", async () => {
@@ -986,7 +1069,46 @@ describe("main", { tags: ["sanity"] }, () => {
     withEnv({ GITHUB_OUTPUT: join(tmp, "out.txt") });
     expect(await main(["root"], { run: runner("").run, cwd, tmp, deploys: noDeploys })).toBe(0);
     expect(existsSync(join(cwd, "out", "index.html"))).toBe(true);
-    expect(readIn(tmp, "out.txt")).toBe("site=true\ncontent=abc1234\npages=[]\nwaiting=\n");
+    expect(readIn(tmp, "out.txt")).toBe(
+      "site=true\nfresh=true\ncontent=abc1234\npages=[]\nwaiting=\n",
+    );
+  });
+
+  test("root and changed stop, building nothing, when what is live can't be told", async () => {
+    const printed = captureConsole();
+    const { cwd, tmp, run, built } = site();
+    withEnv({ GITHUB_OUTPUT: join(tmp, "out.txt"), CONTENT_DEPLOYS: "off" });
+    expect(await main(["root"], { run, cwd, tmp, deploys: unreadable })).toBe(1);
+    expect(await main(["changed"], { run, cwd, deploys: unreadable })).toBe(1);
+    expect(built).toEqual([]);
+    expect(existsSync(join(tmp, "out.txt"))).toBe(false);
+    expect(printed.error).toEqual([
+      "::error::Can't read production's deploys: 502",
+      "::error::Can't read production's deploys: 502",
+    ]);
+  });
+
+  test("a note off main never counts as live: the newest note on main, or the release, does", async () => {
+    captureConsole();
+    const { cwd, tmp, run, built, release, head } = site();
+    withEnv({ GITHUB_OUTPUT: join(tmp, "out.txt"), CONTENT_ONLY: "", CONTENT_DEPLOYS: "off" });
+    git(cwd, "checkout", "-q", "-b", "release/1.0", release);
+    writeIn(cwd, TALK, "title: Patched\n");
+    const patch = commitAll(cwd, "content: a release branch's");
+    git(cwd, "checkout", "-q", "-");
+    const kept: string[][] = [];
+    const deploys = async ({ keep }: { keep?: (sha: string) => boolean } = {}) => {
+      kept.push([patch, release].filter((c) => keep?.(c)));
+      return [patch];
+    };
+    // Paused: the site keeps what is live, the release's content, not the branch's or main's.
+    expect(await main(["root"], { run, cwd, tmp, deploys })).toBe(0);
+    expect(kept).toEqual([[release]]);
+    expect(built).toEqual(["export const code = 1; First"]);
+    expect(readIn(tmp, "out.txt")).toContain(`site=true\nfresh=false\ncontent=${release}\n`);
+    withEnv({ CONTENT_DEPLOYS: "" });
+    expect(await main(["root"], { run, cwd, tmp: tempDir(), deploys })).toBe(0);
+    expect(readIn(tmp, "out.txt")).toContain(`site=true\nfresh=true\ncontent=${head}\n`);
   });
 
   test("root, changed and try read what is live and pass on what they found", async () => {
@@ -1010,7 +1132,7 @@ describe("main", { tags: ["sanity"] }, () => {
     expect(readIn(tmp, "s.md")).toContain("- content deploy: 1 files");
     withEnv({ CONTENT_DEPLOYS: "off" });
     expect(await main(["root"], { run, cwd, tmp, deploys })).toBe(0);
-    expect(readIn(tmp, "out.txt")).toContain("site=false\ncontent=\n");
+    expect(readIn(tmp, "out.txt")).toContain("site=false\nfresh=false\ncontent=\n");
     expect(await main(["changed"], { cwd, deploys: async () => [head] })).toBe(0);
     expect(readIn(tmp, "out.txt")).toMatch(/deploy=false\n$/);
   });
