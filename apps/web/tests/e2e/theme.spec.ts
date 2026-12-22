@@ -79,8 +79,11 @@ test.describe("the theme script", { tag: "@sanity" }, () => {
       page,
     }) => {
       await page.emulateMedia({ reducedMotion });
-      // Keep the art runtime away, so the still is what the head script and CSS leave.
-      await page.route(/\/scripts\/art|art-page|page-art/, (route) => route.abort());
+      // Hold the art runtime so it never arrives: the still is then what the head script and CSS
+      // leave. A runtime that fails to load shows the still, so aborting it would race the check.
+      await page.route(/\/scripts\/art|art-page|page-art/, async (route) => {
+        if (route.request().resourceType() !== "script") await route.abort();
+      });
       await page.goto("./about/");
       const still = page.locator(".ph-art > img");
       if (reducedMotion === "reduce") await expect(still).toBeVisible();
