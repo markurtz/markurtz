@@ -36,6 +36,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- the GitHub profile README is two lines: who I am, the projects I created (the pinned software, in its order) and what I'm working on now, then markurtz.com. Its writing, talks and links lists are gone
 - **Breaking:** every album, project, recipe and hosted post is a folder of its own, holding its `page.yaml` (its facts and how its page is laid out) and its media record as `media.yaml`; recipes keep their steps in `recipe.cook` and hosted posts their words in `body.md`. Records left `src/content/media/`, a page's covers moved from its record to its `page.yaml`, dates are `date` and `until`, and the page checks stop the build when a page names a picture, tag, place or camera its record doesn't have
 - **Breaking:** hosted posts are Markdown (`body.md`), no longer MDX
 - **Breaking:** the `media` command's subcommands are gone; the media app does that work (`media` starts it) (#122)
