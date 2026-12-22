@@ -284,7 +284,7 @@ export const pagePart = (
   const also = leaving.length ? { leaving } : {};
   if (!draft) return leaving.length ? { ok: false, view: { file, edits, ...also } } : undefined;
   try {
-    planPage(album, draft, after, folder);
+    planPage(album, draft, after, folder, gone);
     // Edits that leave the page naming a picture that leaves would stop the site's build.
     return { ok: !leaving.length, view: { file, edits, ...also } };
   } catch (error) {
@@ -302,6 +302,8 @@ export interface Planned {
   readonly page?: PageDraft;
   /** The album's record as the Sync leaves it, for the page's checks. */
   readonly after?: MediaRecord | undefined;
+  /** The files the Sync takes away, by cloud entry: the page's covers go with them. */
+  readonly leaving?: ReadonlySet<string>;
   /** A client gallery's folder, where its gallery.yaml holds its page. */
   readonly folder?: string | undefined;
 }
@@ -391,7 +393,7 @@ export const planAlbum = async (
       : galleryPart
     : pagePart(album, draft, after, leaving, folder);
   return {
-    ...(draft && page?.ok ? { page: draft, after, folder } : {}),
+    ...(draft && page?.ok ? { page: draft, after, folder, leaving } : {}),
     view: {
       ...(page ? { page: page.view } : {}),
       album,
@@ -430,7 +432,7 @@ export const runAlbum = async (
 ): Promise<Synced> => {
   const { album } = planned.view;
   // The page is checked first: one changed since the preview stops the Sync before anything goes.
-  if (planned.page) planPage(album, planned.page, planned.after, planned.folder);
+  if (planned.page) planPage(album, planned.page, planned.after, planned.folder, planned.leaving);
   const leaving = planned.view.page?.leaving ?? [];
   if (leaving.length)
     throw new InputError(`${planned.view.page?.file ?? album}: ${leaving.join("; ")}`);
@@ -445,7 +447,8 @@ export const runAlbum = async (
       )
     : undefined;
   // Written last, once what it names is on the site: a send that fails leaves its edits waiting.
-  const page = planned.page && writePage(album, planned.page, planned.after, planned.folder);
+  const page =
+    planned.page && writePage(album, planned.page, planned.after, planned.folder, planned.leaving);
   if (page) onPage(page);
   return { sent, removed, ...(page ? { page } : {}) };
 };

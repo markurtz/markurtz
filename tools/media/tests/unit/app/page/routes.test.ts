@@ -270,6 +270,34 @@ describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a cover the Sync takes away goes from the page with it, and its edits still go", async () => {
+    writeFileSync(join(site, "src/content", ANT, "page.yaml"), `${page()}top:\n  covers: [3, 1]\n`);
+    const { page: read } = await call<State>(`/page?id=${ANT}`);
+    const draft: PageDraft = {
+      base: read.stamp,
+      edits: [{ op: "intro", title: "Intro", text: "Covers change." }],
+    };
+    const after = {
+      kind: "album",
+      next: 4,
+      files: [1, 2].map((n) => imageEntry(n)),
+      runs: [],
+    } as unknown as Parameters<typeof pagePart>[2];
+    const gone = new Set(["3"]);
+    expect(pagePart(ANT, draft, after, gone)).toMatchObject({ ok: true });
+    const planned = {
+      view: { album: ANT },
+      plan: undefined,
+      removing: undefined,
+      page: draft,
+      after,
+      leaving: gone,
+    } as unknown as Planned;
+    await runAlbum(planned, {}, () => {});
+    expect(page()).toContain("intro: Covers change.");
+    expect(page()).toMatch(/covers:\s*\[\s*1\s*\]|covers:\n\s*- 1\n/);
+  });
+
   test("a page waits while its send fails, and is written once the Sync goes", async () => {
     const { page: read } = await call<State>(`/page?id=${ANT}`);
     const draft: PageDraft = {

@@ -24,7 +24,7 @@ import { folderTitle } from "../../catalog/new.ts";
 import { GALLERY_YAML, PAGE_KEYS } from "../../sync/gallery.ts";
 import { InputError } from "../../shared/job.ts";
 import { siteDir } from "../../shared/site.ts";
-import { EMPTY, type Editable, type PageDraft, replay } from "./edits.ts";
+import { applyEdit, EMPTY, type Editable, type PageDraft, replay } from "./edits.ts";
 
 /** An album's page as the Page view reads it. */
 export interface PageRead {
@@ -275,10 +275,19 @@ export interface PageWritten {
   readonly written: boolean;
 }
 
+/** A layout with the covers a Sync takes away out of its top, as the Sync itself leaves them. */
+const uncovered = (layout: Editable, gone: ReadonlySet<string>): Editable => {
+  const covers = layout.top?.covers;
+  if (!covers?.some((c) => gone.has(String(c)))) return layout;
+  const kept = covers.filter((c) => !gone.has(String(c)));
+  return applyEdit(layout, { op: "top", title: "", covers: kept.length ? kept : null });
+};
+
 /**
  * Lays edits over an album's page and checks the page they make, writing nothing.
  *
  * @param record The album's media record as it will be after the Sync, for the checks.
+ * @param gone The files the Sync takes away, by number: covers naming them go with them.
  * @throws InputError when the file changed since the edits were made, an edit no longer fits
  *   it, or the page they make fails a check.
  */
@@ -287,6 +296,7 @@ export const planPage = (
   draft: PageDraft,
   record: MediaRecord | undefined,
   folder?: string,
+  gone: ReadonlySet<string> = new Set(),
 ): { readonly read: PageRead; readonly layout: Editable } => {
   const read = readPage(album, folder);
   const file = read.file ?? album;
@@ -295,9 +305,10 @@ export const planPage = (
     throw new InputError(
       `${file} changed since these page edits were made: open Page to lay them over it again`,
     );
-  const { layout, skipped } = replay(read.layout, draft.edits);
+  const { layout: edited, skipped } = replay(read.layout, draft.edits);
   if (skipped.length)
     throw new InputError(`${file}: ${skipped.map((s) => `${s.edit.title}: ${s.why}`).join("; ")}`);
+  const layout = uncovered(edited, gone);
   // A gallery's page is checked against its photos as the gallery's Sync plans them.
   if (itemOf(album).kind === "gallery") {
     const checked = galleryPageSchema.safeParse(layout);
@@ -336,8 +347,9 @@ export const writePage = (
   draft: PageDraft,
   record: MediaRecord | undefined,
   folder?: string,
+  gone?: ReadonlySet<string>,
 ): PageWritten => {
-  const { read, layout } = planPage(album, draft, record, folder);
+  const { read, layout } = planPage(album, draft, record, folder, gone);
   const file = pageFileOf(album, folder) as string;
   // A gallery with no gallery.yaml yet gets one, holding only its page.
   const was = existsSync(file) ? readFileSync(file, "utf8") : undefined;
