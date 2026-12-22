@@ -1,14 +1,4 @@
 {
-  "change": [
-    "cloudflare_zone_setting.zones[\"markurtz.com ssl\"]",
-    "cloudflare_zone_setting.zones[\"markurtz.com min_tls_version\"]",
-    "cloudflare_zone_setting.zones[\"markurtz.com security_header\"]",
-    "cloudflare_zone_setting.zones[\"markjkurtz.com ssl\"]",
-    "cloudflare_zone_setting.zones[\"markjkurtz.com min_tls_version\"]",
-    "cloudflare_zone_setting.zones[\"markjkurtz.com security_header\"]",
-    "cloudflare_zone_setting.zones[\"markkurtzjr.com ssl\"]",
-    "cloudflare_zone_setting.zones[\"markkurtzjr.com min_tls_version\"]",
-    "cloudflare_zone_setting.zones[\"markkurtzjr.com security_header\"]"
-  ],
+  "change": [],
   "destroy": []
 }
