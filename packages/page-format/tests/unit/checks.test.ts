@@ -116,6 +116,21 @@ describe("a page's checks", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a gallery link with a bracket in its address is still refused, and long runs read fast", () => {
+    const doc = galleryPageSchema.parse({
+      intro: "[a](https://markurtz.com/studio/a_(b)) [c](</lab/> \"t\") [d](https://dev.markurtz.com/x",
+    });
+    expect(pageIssues(doc, { items: known.items, gallery: true })).toEqual([
+      "intro: a client gallery links nowhere in the public or dev site (https://markurtz.com/studio/a_(b)",
+      "intro: a client gallery links nowhere in the public or dev site (/lab/)",
+      "intro: a client gallery links nowhere in the public or dev site (https://dev.markurtz.com/x)",
+    ]);
+    const long = galleryPageSchema.parse({ intro: `](${"](!".repeat(50_000)}` });
+    const start = performance.now();
+    pageIssues(long, { items: known.items, gallery: true });
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
   test("no page links to the dev site", () => {
     const doc = galleryPageSchema.parse({
       intro: "[a](https://dev.markurtz.com/lab/) [b](https://dev.markurtz.com.example.com/)",
@@ -127,8 +142,8 @@ describe("a page's checks", { tags: ["smoke"] }, () => {
 
   test("links that start with one slash, or with the site's full address, are the site's", () => {
     expect(
-      ["/", "/a/b/", "//cdn.example.com/x", "https://x.com/", "#top", "a/b"].map(sitePath),
-    ).toEqual(["", "a/b", undefined, undefined, undefined, undefined]);
+      ["/", "/a/b/", "//cdn.example.com/x", "https://x.com/", "#top", "a/b", "/a//?q=1#x"].map(sitePath),
+    ).toEqual(["", "a/b", undefined, undefined, undefined, undefined, "a"]);
     expect(
       [
         "https://markurtz.com/studio/albums/iceland/",

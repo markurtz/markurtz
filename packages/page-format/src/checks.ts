@@ -46,7 +46,9 @@ export interface Known {
 /** The links in some Markdown: inline links, reference definitions and HTML links. */
 const linksIn = (words: string | undefined): string[] =>
   [
-    ...(words ?? "").matchAll(/\]\(\s*<?([^()\s>]+)>?(?:\s+"[^"]*")?\s*\)/g),
+    // No closing bracket needed: the address is read to its first `)`, space or `>`, with nothing
+    // after it to fail on, so long runs of `](` read in linear time.
+    ...(words ?? "").matchAll(/\]\(\s*<?([^)\s>]+)/g),
     ...(words ?? "").matchAll(/^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?/gm),
     ...(words ?? "").matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi),
   ].map((m) => m[1] as string);
