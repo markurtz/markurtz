@@ -43,7 +43,7 @@ interface Props {
   /** A photo's or film's own pages, by file number, where it has them. */
   links?: ((n: number) => (ItemLink & { readonly label: string }) | undefined) | undefined;
   /** A photo's or film's words for screen readers, by file number; its record's alt otherwise. */
-  alt?: ((n: number) => string) | undefined;
+  alt?: ((n: number) => string | undefined) | undefined;
   /**
    * With a toolbar: the page's map's places, by pin label, with the photos taken at each. The page
    * then carries its layout and photos as data, so the toolbar can lay it out again.

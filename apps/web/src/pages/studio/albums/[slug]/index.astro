@@ -58,7 +58,9 @@ const position = (n: number): number =>
   s.photos.indexOf(`${path}/${String(n).padStart(2, "0")}`) + 1;
 // Its top: a film plays at the top unless the page document opens another way.
 const filmTop = film && (layout.top?.layout ?? "film") === "film" ? film : null;
-const filmNumber = filmTop && s.film ? Number(s.film.key.slice(path.length + 1)) : undefined;
+// The film's file number: the top plays it, or it sits among the photos with its own page.
+const filmFile = s.film ? Number(s.film.key.slice(path.length + 1)) : undefined;
+const filmNumber = filmTop ? filmFile : undefined;
 const mode = topMode(layout.top?.layout, "behind");
 // The album's map, when it has a place on it: a pin for each place, and the list of them under
 // their countries.
@@ -80,7 +82,9 @@ const countries: Country[] = [...new Set(places.map((h) => h.country))].map((c) 
   albums: [s],
 }));
 // The toolbar: search, the Filter menu from the album's photos, and Sort.
-const facets = toolbarFacets(pageItems(path, content.records.get(path)));
+const facets = toolbarFacets(
+  pageItems(path, content.records.get(path), filmNumber === undefined ? [] : [filmNumber]),
+);
 // Each pin's photos, by the pin's label, so filters can hide a place with nothing left.
 const fileOf = (key: string): number => Number(key.slice(key.lastIndexOf("/") + 1));
 const pinPhotos = Object.fromEntries(
@@ -170,12 +174,14 @@ const more3 = content.studio
             leave={filmNumber === undefined ? [] : [filmNumber]}
             film={filmTop ? (s.film ?? null) : null}
             filmLink={filmTop ? filmLink.page : undefined}
-            alt={(n) => photoAlt(s, position(n))}
+            alt={(n) => (position(n) > 0 ? photoAlt(s, position(n)) : undefined)}
             toolbar={{ places: pinPhotos }}
             links={(n) =>
               position(n) > 0
                 ? { ...links(position(n)), label: fill("studio.photoN", { n: position(n) }) }
-                : undefined
+                : n === filmFile
+                  ? { ...filmLink, label: fill("studio.filmLabel", { title: s.title }) }
+                  : undefined
             }
           />
         )}

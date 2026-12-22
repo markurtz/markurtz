@@ -7,7 +7,8 @@
 import { describe, expect, test } from "vitest";
 import { render, renderRoute, routesOf, type Route } from "../../../../../helpers/pages";
 import { withPlaces } from "../../../../../helpers/places";
-import type { Work } from "../../../../../../src/lib/content";
+import { pageLayouts, type Work } from "../../../../../../src/lib/content";
+import type { PageLayout } from "@markurtz/page-format/schema";
 
 const FILE = "studio/albums/[slug]/index.astro";
 
@@ -58,6 +59,28 @@ describe("studio/albums/[slug]/index.astro", { tags: ["sanity"] }, () => {
   test("an album's timeline is its record: a film its top doesn't play joins the grid, with no page of its own", async () => {
     const shown = await timeline(await antarctica({ film: undefined }));
     expect(shown).toEqual({ links: ["01/", ""], film: false });
+  });
+
+  test("a film its top plays isn't among the Filter menu's kinds", async () => {
+    const { doc } = await render(await antarctica());
+    expect(doc.querySelector('[data-f="kind"][data-v="film"]')).toBeNull();
+  });
+
+  test("a film among the photos is named as the album's film, with its own page's links", async () => {
+    const layouts = pageLayouts() as Map<string, PageLayout>;
+    const path = "studio/albums/antarctica";
+    const had = layouts.get(path);
+    layouts.set(path, { ...(had as PageLayout), top: { layout: "behind" } });
+    try {
+      const { doc } = await render(await antarctica());
+      const tile = doc.querySelector(".ptl a[data-film]") as HTMLElement;
+      expect(tile.querySelector("img")?.getAttribute("alt")).not.toMatch(/photo 0 of/i);
+      expect(tile.getAttribute("data-link")).toMatch(/\/antarctica\/film\/$/);
+      expect(doc.querySelector('[data-f="kind"][data-v="film"]')).not.toBeNull();
+    } finally {
+      if (had) layouts.set(path, had);
+      else layouts.delete(path);
+    }
   });
 
   test.each([
