@@ -152,6 +152,8 @@ export interface Recipe extends Omit<
   readonly covers: readonly (number | string)[];
   /** Its page's layout, for the page checks. */
   readonly layout?: PageOf["layout"] | undefined;
+  /** Set when its page document is a draft: no page shows it. */
+  readonly draft?: true | undefined;
   readonly prep?: number | undefined;
   readonly cook?: number | undefined;
   readonly total?: number | undefined;
@@ -352,6 +354,7 @@ export const readRecipe = (
     gear: doc.gear,
     covers: doc.top?.covers ?? [],
     layout: layoutOf(doc),
+    ...(doc.draft && { draft: true as const }),
     ...checked.data,
   };
   const { ingredients, sections, tools, notes, links } = readSteps(body);
@@ -474,7 +477,7 @@ export const readWeights = (root: string): Record<string, number> => {
 /**
  * The recipes with their photos: each one's cover from its media record
  * (`src/content/lab/recipes/<slug>/media.yaml`), the first of its page's covers that the record
- * shows. A draft record leaves its recipe out.
+ * shows. A draft, in its media record or its page document, leaves its recipe out.
  *
  * @param list The recipes.
  * @param content The live records, and the page paths of the draft ones.
@@ -499,14 +502,14 @@ export const withPhotos = (
   // A draft's record isn't among those given, and its page doesn't show.
   const pages = list.flatMap((r) => {
     const path = itemPath("recipe", r.slug);
-    return r.layout && !content.drafts.has(path) ? [{ path, layout: r.layout }] : [];
+    return r.layout && !r.draft && !content.drafts.has(path) ? [{ path, layout: r.layout }] : [];
   });
   const issues = layoutIssues(pages, new Map(content.records));
   if (issues.length) throw new ContentError(MEDIA_RECORDS, issues);
   const out: Recipe[] = [];
   for (const r of list) {
     const path = itemPath("recipe", r.slug);
-    if (content.drafts.has(path)) continue;
+    if (r.draft || content.drafts.has(path)) continue;
     const record = content.records.get(path);
     const cover = record && coverFile(record, r.covers);
     out.push(cover ? { ...r, image: fileKey(path, cover.n) } : r);

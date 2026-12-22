@@ -35,6 +35,7 @@ const PAGE_KEYS = new Set([
   "video",
   "gear",
   "top",
+  "draft",
   "intro",
 ]);
 
@@ -431,6 +432,23 @@ describe("withPhotos", { tags: ["sanity"] }, () => {
       drafts: new Set([`lab/recipes/${a?.slug}`]),
     });
     expect(out.map((r) => r.slug)).not.toContain(a?.slug);
+  });
+
+  test("a draft page document leaves its recipe out, its covers unchecked", () => {
+    const [a] = list();
+    const drafted = {
+      ...(a as Recipe),
+      draft: true as const,
+      layout: { sections: [], blocks: [], top: { covers: [9] } },
+    };
+    const out = withPhotos([drafted, ...list().slice(1)], {
+      records: new Map(),
+      drafts: new Set(),
+    });
+    expect(out.map((r) => r.slug)).not.toContain(a?.slug);
+    expect(out).toHaveLength(list().length - 1);
+    expect(read("Toast the @bread{1%slice}.", `${FACTS}\ndraft: true`).draft).toBe(true);
+    expect(read("Toast the @bread{1%slice}.")).not.toHaveProperty("draft");
   });
 
   test("a recipe record for no recipe fails and names it, live or draft", () => {

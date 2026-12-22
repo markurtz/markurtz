@@ -40,6 +40,8 @@ export interface PageOf {
   /** Its page path, such as `studio/albums/antarctica`. */
   readonly path: string;
   readonly layout: Pick<PageLayout, "top" | "intro" | "sections" | "blocks">;
+  /** Set when its page document is a draft (`draft: true`): no page shows it. */
+  readonly draft?: true;
 }
 
 /** A page document's layout keys, as the page checks take them. */
@@ -51,8 +53,15 @@ export const layoutOf = (doc: PageOf["layout"]): PageOf["layout"] => ({
 });
 
 /** Page documents read from their folders in `dir`, by page path. */
-export const pagesOf = (dir: string, docs: readonly Entry<PageOf["layout"]>[]): PageOf[] =>
-  docs.map(({ id, data }) => ({ path: pathOfFolder(`${dir}/${id}`), layout: layoutOf(data) }));
+export const pagesOf = (
+  dir: string,
+  docs: readonly Entry<PageOf["layout"] & { readonly draft?: true | undefined }>[],
+): PageOf[] =>
+  docs.map(({ id, data }) => ({
+    path: pathOfFolder(`${dir}/${id}`),
+    layout: layoutOf(data),
+    ...(data.draft && { draft: true }),
+  }));
 
 /**
  * What is wrong in pages' layouts against their media records: covers, blocks and rules that name

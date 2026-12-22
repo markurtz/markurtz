@@ -107,7 +107,7 @@ export interface Content {
   readonly media: Media;
   /** Each live item's media record, by its page path. Drafts are left out. */
   readonly records: ReadonlyMap<string, MediaRecord>;
-  /** The page paths of draft records, whose items no page shows. */
+  /** The page paths of drafts, in a media record or a page document: no page shows them. */
   readonly drafts: ReadonlySet<string>;
 }
 
@@ -154,6 +154,7 @@ export const POSTS_DIR = "posts";
 
 /** A hosted post's slug: its folder's name without the `yyyy-mm-` in front. */
 export const hostedSlug = (folder: string): string => folder.replace(/^\d{4}-\d{2}-/, "");
+
 
 /**
  * The external and hosted posts as one list, newest first (by file name within a date), each with
@@ -219,14 +220,17 @@ const site = (): Site => {
 /**
  * Puts the collections together and checks the references between them: a role's highlights, a
  * project's or album's media record, a post's image and a talk's video must all exist. Albums and
- * projects take their pictures, places and film from their media records; a draft record leaves
- * its item out of every page.
+ * projects take their pictures, places and film from their media records; a draft, in its media
+ * record or its page document, leaves its item out of every page.
  *
  * @param c Every collection, checked against its schema.
  * @returns The content pages read.
  */
 export const assemble = (c: Collections): Content => {
-  const drafts = new Set(c.media.filter((e) => e.data.draft).map((e) => e.id));
+  const drafts = new Set([
+    ...c.media.filter((e) => e.data.draft).map((e) => e.id),
+    ...(c.pages ?? []).filter((p) => p.draft).map((p) => p.path),
+  ]);
   const records = new Map(c.media.filter((e) => !e.data.draft).map((e) => [e.id, e.data]));
   failMedia(recordIssues(c));
   failMedia(layoutIssues(c.pages ?? [], new Map(c.media.map((e) => [e.id, e.data]))));
@@ -259,7 +263,9 @@ export const assemble = (c: Collections): Content => {
         );
       }),
     studio: studio.map((w) => withMedia(w, records.get(itemPath("album", w.slug)))),
-    posts: ordered("posts", c.posts),
+    posts: ordered("posts", c.posts).filter(
+      (p) => !(p.hosted && p.slug && drafts.has(itemPath("post", p.slug))),
+    ),
     toolkit: c.toolkit,
     accessibility: c.accessibility,
     media,

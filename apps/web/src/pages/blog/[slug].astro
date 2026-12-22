@@ -15,6 +15,8 @@ import Base from "../../layouts/Base.astro";
 import { absolute } from "../../lib/config";
 import { fill } from "../../lib/cards";
 import { pageCredit, postChips, postLine } from "../../lib/details";
+import { itemPath } from "@markurtz/media-contract/records";
+import { content } from "../../lib/content";
 import { hostedSlug } from "../../lib/content/load";
 import { hostedPost } from "../../lib/content/pages";
 import type { HostedPage } from "../../lib/content/schema";
@@ -22,11 +24,14 @@ import { pageContext } from "../../lib/html";
 import { coverKeys, slidesOf, topMode } from "../../lib/page-top";
 import { bodyLayout } from "../../lib/post-body";
 
+// A draft, in its page document or its media record, has no page.
 export const getStaticPaths = (async () =>
-  (await getCollection("hosted")).map((entry) => ({
-    params: { slug: hostedSlug(entry.id) },
-    props: { entry },
-  }))) satisfies GetStaticPaths;
+  (await getCollection("hosted"))
+    .filter((entry) => !content.drafts.has(itemPath("post", hostedSlug(entry.id))))
+    .map((entry) => ({
+      params: { slug: hostedSlug(entry.id) },
+      props: { entry },
+    }))) satisfies GetStaticPaths;
 
 const { entry } = Astro.props;
 const post = hostedPost(entry.data as HostedPage);

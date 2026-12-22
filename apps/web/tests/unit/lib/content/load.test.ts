@@ -285,7 +285,7 @@ const place = (town: string) => ({
 });
 
 /** A draft record for an item. */
-const draft = (id: string, kind: "album" | "project") => ({
+const draft = (id: string, kind: "album" | "project" | "post") => ({
   id,
   data: buildRecord({ kind, draft: true }),
 });
@@ -414,6 +414,36 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     expect(c.projects.some((w) => w.slug === "coffee-table")).toBe(false);
     expect([...c.drafts]).toEqual(["studio/albums/antarctica", "lab/projects/coffee-table"]);
     expect(c.records.has("studio/albums/antarctica")).toBe(false);
+  });
+
+  test("a draft page document leaves its album, project or hosted post out", () => {
+    const hosted = REAL.posts.find((p) => p.data.hosted && p.data.slug);
+    const drafted = new Set([
+      "studio/albums/antarctica",
+      "lab/projects/coffee-table",
+      `blog/posts/${hosted?.data.slug}`,
+    ]);
+    const pages = (REAL.pages ?? []).map(
+      (p): PageOf => (drafted.has(p.path) ? { ...p, draft: true } : p),
+    );
+    expect(pages.filter((p) => p.draft)).toHaveLength(3);
+    const c = assemble(collections({ pages }));
+    expect(c.studio.some((s) => s.slug === "antarctica")).toBe(false);
+    expect(c.projects.some((w) => w.slug === "coffee-table")).toBe(false);
+    expect(c.posts.some((p) => p.slug === hosted?.data.slug)).toBe(false);
+    expect(c.posts.length).toBe(REAL.posts.length - 1);
+    for (const path of drafted) expect(c.drafts.has(path)).toBe(true);
+  });
+
+  test("a hosted post's draft media record leaves the post out too", () => {
+    const hosted = REAL.posts.find((p) => p.data.hosted && p.data.slug);
+    const id = `blog/posts/${hosted?.data.slug}`;
+    const c = assemble(
+      collections({
+        media: [...REAL.media.filter((e) => e.id !== id), draft(id, "post")],
+      }),
+    );
+    expect(c.posts.some((p) => p.slug === hosted?.data.slug)).toBe(false);
   });
 
   test("a project's picture is its record's cover, its video's thumbnail, or its drawing", () => {
