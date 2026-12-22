@@ -213,9 +213,9 @@ color = "c2e0c6"
 description = "Changes the api block"
 
 [[labels]]
-name = "block:media"
+name = "block:manage"
 color = "c2e0c6"
-description = "Changes the media block"
+description = "Changes the manage block"
 
 [[labels]]
 name = "block:tests"

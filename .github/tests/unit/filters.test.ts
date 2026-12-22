@@ -77,7 +77,7 @@ describe("the site block's paths", { tags: ["smoke"] }, () => {
     ["web", "apps/web"],
     ["api", "apps/api"],
     ["tests", "tests"],
-    ["media", "tools/media"],
+    ["manage", "tools/manage"],
     ["infra", "infra"],
   ])("the %s block's paths cover each workspace package it depends on", (block, folder) => {
     const own = filters.filter(([b]) => b === block).map(([, p]) => p);
@@ -100,7 +100,7 @@ describe("the site block's paths", { tags: ["smoke"] }, () => {
     expect(uncovered).toEqual([]);
   });
 
-  test.each(["node", "web", "api", "tests", "media", "packages", "infra"])(
+  test.each(["node", "web", "api", "tests", "manage", "packages", "infra"])(
     "the %s label uses the filter's paths",
     (block) => {
       expect(labelGlobs(readFileSync(".github/labeler.yml", "utf8"), block)).toEqual(

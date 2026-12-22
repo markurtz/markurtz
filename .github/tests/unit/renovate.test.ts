@@ -49,7 +49,7 @@ describe("the Renovate mise manager", { tags: ["sanity"] }, () => {
       .filter((f) => f.endsWith(".toml"));
     expect(pins.length).toBeGreaterThan(0);
     expect(pins.filter((file) => !patterns.some((p) => p.test(file)))).toEqual([]);
-    expect(patterns.some((p) => p.test("tools/media/.mise/conf.d/media.toml"))).toBe(true);
+    expect(patterns.some((p) => p.test("tools/manage/.mise/conf.d/media.toml"))).toBe(true);
     expect(patterns.some((p) => p.test(".mise/config.toml"))).toBe(false);
   });
 });

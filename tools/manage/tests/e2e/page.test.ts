@@ -16,7 +16,7 @@ import { saveLocal } from "../../src/app/albums/local.ts";
 import { CAMERA, photo, scratch } from "../helpers/media.ts";
 import { siteCopy } from "../helpers/site.ts";
 
-const MEDIA = join(import.meta.dirname, "../../bin/media");
+const MANAGE = join(import.meta.dirname, "../../bin/manage");
 const START_MS = 60_000;
 const TRIP = "studio/albums/antarctica";
 const TRIP_TITLE = "Silence at the Bottom of the World";
@@ -48,7 +48,7 @@ const freePort = (): Promise<number> =>
 /** Starts `manage` and gives the address it prints, key and all. */
 const start = (env: NodeJS.ProcessEnv, port: number): Promise<[ChildProcess, string]> =>
   new Promise((done, fail) => {
-    const app = spawn(MEDIA, ["--no-open", "--port", String(port)], {
+    const app = spawn(MANAGE, ["--no-open", "--port", String(port)], {
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });

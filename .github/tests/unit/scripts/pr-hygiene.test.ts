@@ -99,7 +99,7 @@ describe("needsTestReminder", { tags: ["sanity"] }, () => {
   test("source changes need a test change", () => {
     expect(needsTestReminder([{ filename: "apps/web/src/a.ts" }])).toBe(true);
     expect(needsTestReminder([{ filename: "apps/api/src/a.ts" }])).toBe(true);
-    expect(needsTestReminder([{ filename: "tools/media/src/a.ts" }])).toBe(true);
+    expect(needsTestReminder([{ filename: "tools/manage/src/a.ts" }])).toBe(true);
     expect(needsTestReminder([{ filename: "packages/icons/src/a.mjs" }])).toBe(true);
     expect(
       needsTestReminder([
