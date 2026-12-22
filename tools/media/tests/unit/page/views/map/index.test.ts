@@ -696,6 +696,31 @@ describe("the location history on the map", { tags: ["smoke"] }, () => {
     expect(card()).toBeNull();
   });
 
+  test("a point's card stays while the path is asked for again", async () => {
+    await openMap();
+    fireEvent.click(await screen.findByRole("switch", { name: "Location history" }));
+    await waitFor(() => expect(dataOf("track-points").features).toHaveLength(2));
+    act(() =>
+      map().fire("click track-points", {
+        features: [
+          {
+            properties: { at: Date.UTC(2024, 11, 24, 11) },
+            geometry: { type: "Point", coordinates: [-68.3, -54.8] },
+          },
+        ],
+      }),
+    );
+    expect(card()?.textContent).toContain("UTC−03:00");
+    // The path asked for other dates has no answer: the card's time reads as UTC, with no crash.
+    win.routes["GET /places/path"] = () => [400, { error: "not yet" }];
+    fireEvent.click(screen.getByRole("button", { name: "Album · Dec 24, 2024" }));
+    const pop = screen.getByRole("dialog", { name: "Location history dates" });
+    fireEvent.click(within(pop).getByRole("radio", { name: /Custom dates/ }));
+    const [, to] = within(pop).getAllByDisplayValue("2024-12-24") as HTMLInputElement[];
+    fireEvent.change(to as HTMLInputElement, { target: { value: "2024-12-26" } });
+    await waitFor(() => expect(card()?.textContent).toContain("Tue, Dec 24, 2024, 11:00 AM UTC"));
+  });
+
   test("with no Timeline file, offers to add one in Settings", async () => {
     win.routes["GET /places/path"] = () => [
       200,

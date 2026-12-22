@@ -700,8 +700,9 @@ export const MapView = () => {
       );
     }
     if (card.kind === "track") {
-      // A point of the path is clicked only once the path came.
-      const minutes = offsetAt((pathAnswer as PathAnswer).zones, card.at);
+      // A point of the path is clicked once the path came, but the path asked for another span
+      // (another picture selected) is on its way again: its clock then reads as UTC.
+      const minutes = offsetAt(pathAnswer?.zones ?? [], card.at);
       return (
         <>
           <p className="map-card-line">{pathTimeText(card.at, minutes)}</p>

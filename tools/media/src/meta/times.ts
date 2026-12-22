@@ -128,13 +128,14 @@ const offsetReader = (name: string): ((ms: number) => number) | undefined => {
  */
 export const offsetAt = (name: string, ms: number): string | undefined => {
   const at = offsetReader(name);
-  return at ? zoneOf(at(ms)) : undefined;
+  // No instant (a time that can't be read) has no offset: asking for one would throw.
+  return at && Number.isFinite(ms) ? zoneOf(at(ms)) : undefined;
 };
 
 /** The offset of an IANA zone at a local time, as `±HH:MM`; nothing for an unknown name. */
 export const offsetIn = (name: string, local: string): string | undefined => {
   const at = offsetReader(name);
-  if (!at) return undefined;
+  if (!at || !Number.isFinite(wallMs(local))) return undefined;
   // The offset at the wall time read as UTC, then once more at the instant that gives.
   const first = at(wallMs(local));
   return zoneOf(at(wallMs(local) - first * 60_000));

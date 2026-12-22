@@ -80,6 +80,8 @@ describe("times", { tags: ["sanity"] }, () => {
     expect(offsetIn("America/New_York", "2024-01-01 12:00:00")).toBe("-05:00");
     expect(offsetIn("UTC", "2024-01-01 12:00:00")).toBe("+00:00");
     expect(offsetIn("Nowhere/Town", "2024-01-01 12:00:00")).toBeUndefined();
+    expect(offsetIn("America/New_York", "not a time")).toBeUndefined();
+    expect(offsetAt("America/New_York", Number.NaN)).toBeUndefined();
     expect(zoneFor("-03:00", "2024-01-01 12:00:00")).toBe("-03:00");
     expect(zoneFor("Asia/Kolkata", "2024-01-01 12:00:00")).toBe("+05:30");
     // At an instant: 01:30 happens twice in New York on 3 November 2024.

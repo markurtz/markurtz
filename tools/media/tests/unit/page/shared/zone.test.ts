@@ -42,5 +42,10 @@ describe("time zones for people", { tags: ["smoke"] }, () => {
     );
     expect(zoneUsed("Europe/London")).toBe("Uses Europe/London (UTC)");
     expect(zoneUsed("Mars/Olympus")).toBeUndefined();
+    // A time written with a T reads as one; one that can't be read has no offset, and no crash.
+    expect(zoneUsed("America/New_York", "2024-07-04T10:00:00")).toBe(
+      "Uses America/New_York (UTC\u221204:00)",
+    );
+    expect(zoneUsed("America/New_York", "July 4th")).toBeUndefined();
   });
 });

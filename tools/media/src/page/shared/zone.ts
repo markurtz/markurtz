@@ -48,6 +48,6 @@ export const zoneUsed = (typed: string, taken?: string): string | undefined => {
   if (!typed) return undefined;
   const z = normalZone(typed);
   if (z) return `Uses ${zoneLabel(z)}`;
-  const then = offsetIn(typed, (taken ?? "2000-01-01 00:00:00").slice(0, 19));
+  const then = offsetIn(typed, (taken ?? "2000-01-01 00:00:00").replace("T", " ").slice(0, 19));
   return then ? `Uses ${namedZone(typed, then)}` : undefined;
 };
