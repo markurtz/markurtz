@@ -98,7 +98,8 @@ export const syncApiOf = (ctx: AppContext) => {
             // Written, the page's edits are in it now, so they wait no more.
             const done = await runAlbum(planned, job, () => {
               keepDraft(ctx.localFile, album, null);
-              awaiting.add(album);
+              // A client gallery's page is in its folder, not this repo: no deploy waits on it.
+              if (!album.startsWith("studio/clients/")) awaiting.add(album);
             });
             for (const [i, p] of (planned.plan?.items ?? []).entries())
               if (p.kind === "item" && (done.sent[i] as ItemResult).written) awaiting.add(p.path);

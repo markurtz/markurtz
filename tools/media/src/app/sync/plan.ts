@@ -39,7 +39,14 @@ import { isIn, type Local, routesOf } from "../albums/local.ts";
 import type { AlbumId, Change, Picture } from "../albums/types.ts";
 import type { PageDraft } from "../page/edits.ts";
 import { replay } from "../page/edits.ts";
-import { leavingIn, planPage, type PageWritten, readPage, writePage } from "../page/file.ts";
+import {
+  galleryFolderIn,
+  leavingIn,
+  planPage,
+  type PageWritten,
+  readPage,
+  writePage,
+} from "../page/file.ts";
 import type { Scanner } from "../scan.ts";
 
 /** Outcomes that send nothing: the file is already there as it is, or isn't in the folder. */
@@ -267,7 +274,7 @@ export const pagePart = (
   album: AlbumId,
   draft: PageDraft | undefined,
   after: MediaRecord | undefined,
-  gone: ReadonlySet<number>,
+  gone: ReadonlySet<string>,
   folder?: string,
 ): { ok: boolean; view: NonNullable<AlbumSync["page"]> } | undefined => {
   const read = readPage(album, folder);
@@ -278,7 +285,8 @@ export const pagePart = (
   if (!draft) return leaving.length ? { ok: false, view: { file, edits, ...also } } : undefined;
   try {
     planPage(album, draft, after, folder);
-    return { ok: true, view: { file, edits, ...also } };
+    // Edits that leave the page naming a picture that leaves would stop the site's build.
+    return { ok: !leaving.length, view: { file, edits, ...also } };
   } catch (error) {
     return { ok: false, view: { file, edits, refused: (error as Error).message, ...also } };
   }
@@ -325,10 +333,24 @@ export const planAlbum = async (
     .filter((l) => !going.has(l.entry as string))
     .flatMap((l) => heldFiles(media.pictures, l));
   const { files, offline } = filesFor(local, album, [...(input.leave ?? []), ...held]);
-  // A client gallery's page lives in its folder's gallery.yaml, and goes up in its gallery.json.
-  const folder = itemOf(album).kind === "gallery" ? local.albums[album]?.[0]?.path : undefined;
+  const stay = new Set(input.stay ?? []);
+  const remove = media.pictures
+    .filter((p) => p.mark === "leaving" && p.cloud && !stay.has(p.cloud.ref.entry))
+    .map((p): SyncLine => {
+      const cloud = p.cloud as NonNullable<typeof p.cloud>;
+      return Object.assign(
+        { name: cloud.name, outcome: "leaving", entry: cloud.ref.entry },
+        p.stack ? { file: p.stack.id } : {},
+      );
+    });
+  const leaving = new Set(remove.map((l) => l.entry as string));
+  // A client gallery's page lives in its folder's gallery.yaml, and goes up in its gallery.json:
+  // only once it is checked, and only with files to send it with.
+  const gallery = itemOf(album).kind === "gallery";
+  const folder = gallery ? galleryFolderIn(local.albums[album]) : undefined;
+  const galleryPart = gallery ? pagePart(album, draft, undefined, leaving, folder) : undefined;
   const galleryPage =
-    folder !== undefined && draft
+    folder !== undefined && draft && galleryPart?.ok && files.length
       ? replay(readPage(album, folder).layout, draft.edits).layout
       : undefined;
   const plan = files.length
@@ -347,29 +369,27 @@ export const planAlbum = async (
       )
     : undefined;
   const lines = plan?.items.flatMap(linesOf) ?? [];
-  const stay = new Set(input.stay ?? []);
-  const remove = media.pictures
-    .filter((p) => p.mark === "leaving" && p.cloud && !stay.has(p.cloud.ref.entry))
-    .map((p): SyncLine => {
-      const cloud = p.cloud as NonNullable<typeof p.cloud>;
-      return Object.assign(
-        { name: cloud.name, outcome: "leaving", entry: cloud.ref.entry },
-        p.stack ? { file: p.stack.id } : {},
-      );
-    });
   // By entry, never by name: two pictures of one album can share a file name.
   const removing = remove.length
     ? await removeFiles(album, entriesOf(remove), { ...job, dryRun: true }, "entry")
     : undefined;
-  const leaving = new Set(remove.map((l) => l.entry));
   const now = readRecord(album);
   // The page is checked against the record as this Sync leaves it: what it sends in, what it
   // takes out.
   const sends = plan?.items.find((p): p is ItemPlan => p.kind === "item" && p.path === album);
   const sent = sends ? recordAfter(sends) : now;
   const after = sent && { ...sent, files: sent.files.filter((f) => !leaving.has(String(f.n))) };
-  const gone = new Set(now?.files.filter((f) => leaving.has(String(f.n))).map((f) => f.n));
-  const page = pagePart(album, draft, after, gone, folder);
+  const page = gallery
+    ? galleryPart && draft && galleryPart.ok && !files.length
+      ? {
+          ok: false,
+          view: {
+            ...galleryPart.view,
+            refused: "its folder has no files to send, and its page goes up with them",
+          },
+        }
+      : galleryPart
+    : pagePart(album, draft, after, leaving, folder);
   return {
     ...(draft && page?.ok ? { page: draft, after, folder } : {}),
     view: {
@@ -397,29 +417,35 @@ export interface Synced {
 }
 
 /**
- * Runs a Sync as it was planned: sends, then takes out what its preview listed as leaving.
+ * Runs a Sync as it was planned: sends, takes out what its preview listed as leaving, then writes
+ * the page's edits.
  *
- * @throws InputError when a file, record or gallery changed since the preview.
+ * @throws InputError when a file, record, gallery or page changed since the preview, or the page
+ *   names a picture that leaves.
  */
 export const runAlbum = async (
   planned: Planned,
   job: Job,
   onPage: (written: PageWritten) => void,
 ): Promise<Synced> => {
-  // The page first: a page changed since the preview stops the Sync before anything goes. Once
-  // written, its edits are told at once, so a send that fails after can't leave them waiting.
-  const page =
-    planned.page && writePage(planned.view.album, planned.page, planned.after, planned.folder);
-  if (page) onPage(page);
+  const { album } = planned.view;
+  // The page is checked first: one changed since the preview stops the Sync before anything goes.
+  if (planned.page) planPage(album, planned.page, planned.after, planned.folder);
+  const leaving = planned.view.page?.leaving ?? [];
+  if (leaving.length)
+    throw new InputError(`${planned.view.page?.file ?? album}: ${leaving.join("; ")}`);
   const sent = planned.plan ? await sendSync(planned.plan, job) : [];
   const gone = planned.removing;
   const removed = gone
     ? await removeFiles(
-        planned.view.album,
+        album,
         entriesOf(planned.view.remove),
         { ...job, confirm: gone.removed.map(String) },
         "entry",
       )
     : undefined;
+  // Written last, once what it names is on the site: a send that fails leaves its edits waiting.
+  const page = planned.page && writePage(album, planned.page, planned.after, planned.folder);
+  if (page) onPage(page);
   return { sent, removed, ...(page ? { page } : {}) };
 };

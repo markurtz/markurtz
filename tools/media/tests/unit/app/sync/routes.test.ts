@@ -13,6 +13,7 @@ import { Jobs, type News } from "../../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { addWaiting } from "../../../../src/app/cloud-edit/waiting.ts";
+import { keepDraft } from "../../../../src/app/page/routes.ts";
 import { itemFileOf, readFacts } from "../../../../src/catalog/items.ts";
 import { itemOf, readRecord, writeRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
@@ -502,6 +503,67 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       {},
     );
     expect(ran.done.removed.removed).toEqual(["a", "b"]);
+  });
+
+  test("a gallery's page goes up only once checked, and one naming a leaving photo stops it", async () => {
+    const app = appOf(ctx);
+    const party = await folder("Lee party");
+    settle({ [LEE]: [{ path: party, skip: [] }] });
+    const json = join(
+      process.env["MEDIA_CLIENT_DIR"] as string,
+      "galleries/lee-party/gallery.json",
+    );
+    const first = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
+    await call(app, `/cloud/${first.id}/run`, {});
+
+    // Edits made over a gallery.yaml that has changed since are refused, and stay off the host.
+    keepDraft(local, LEE, {
+      base: "stale",
+      edits: [{ op: "intro", title: "Intro", text: "Not checked." }],
+    });
+    await photo(party, "c.jpg", good("2024:12:28 11:00:00", { "XMP-xmp:Rating": 5 }), {
+      color: "#333333",
+    });
+    const stale = await call<SyncPreview & { sync: { page?: { refused?: string } } }>(
+      app,
+      "/album-sync/preview",
+      { album: LEE },
+    );
+    expect(stale.sync.page?.refused).toContain("changed since these page edits were made");
+    await call(app, `/cloud/${stale.id}/run`, {});
+    expect(readFileSync(json, "utf8")).not.toContain("Not checked.");
+    // Checked, it goes up with the photos, and no deploy of this repo waits on it.
+    const { page } = await call<{ page: { stamp: string } }>(app, `/page?id=${LEE}`);
+    keepDraft(local, LEE, {
+      base: page.stamp,
+      edits: [{ op: "intro", title: "Intro", text: "Checked." }],
+    });
+    await photo(party, "d.jpg", good("2024:12:28 12:00:00", { "XMP-xmp:Rating": 5 }), {
+      color: "#444444",
+    });
+    const checked = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
+    await call(app, `/cloud/${checked.id}/run`, {});
+    expect(readFileSync(json, "utf8")).toContain("Checked.");
+    expect(await call(app, "/awaiting")).toEqual([]);
+
+    // A page that shows a photo the Sync takes away stops it, so nothing leaves.
+    writeFileSync(
+      join(party, "gallery.yaml"),
+      "flow: written\nblocks:\n  - id: run\n    type: media\n    items: [a]\n",
+    );
+    settle({ [LEE]: [{ path: party, select: "5+ stars", skip: [] }] });
+    const leaving = await call<SyncPreview & { sync: { page?: { leaving?: string[] } } }>(
+      app,
+      "/album-sync/preview",
+      { album: LEE },
+    );
+    expect(leaving.sync.page?.leaving).toEqual([
+      'block "run" shows file a, which this Sync takes away',
+    ]);
+    await expect(call(app, `/cloud/${leaving.id}/run`, {})).rejects.toThrow(
+      'block "run" shows file a',
+    );
+    expect(readFileSync(json, "utf8")).toContain('"a"');
   });
 
   test("says which folders are offline, and refuses what has no Sync", async () => {

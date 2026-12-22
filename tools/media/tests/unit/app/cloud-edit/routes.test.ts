@@ -304,6 +304,17 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect((await ask("/cloud-edit/arrange", { album: ANT, remove: ["1", "2"] })).json.title).toBe(
       `Remove 2 pictures from ${ANT}`,
     );
+    // A page that shows a picture keeps it until the page lets it go.
+    const pageFile = join(site, "src/content", ANT, "page.yaml");
+    const was = readFileSync(pageFile, "utf8");
+    writeFileSync(
+      pageFile,
+      `${was}flow: written\nblocks:\n  - id: run\n    type: media\n    items: [1]\n`,
+    );
+    expect((await ask("/cloud-edit/arrange", { album: ANT, remove: ["1"] })).json.error).toBe(
+      `src/content/${ANT}/page.yaml: block "run" shows file 1, which this removal takes away. Take it off the page first`,
+    );
+    writeFileSync(pageFile, was);
     expect((await run({ album: ANT, remove: ["1"] })).notes).toEqual(["remove 1"]);
     expect(readRecord(ANT)?.files.map((f) => f.n)).toEqual([2]);
     expect((await ask("/cloud-edit/arrange", { album: ANT })).json.error).toBe(

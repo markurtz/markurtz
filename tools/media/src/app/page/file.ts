@@ -13,7 +13,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { Document, isMap, isPair, isScalar, isSeq, type YAMLMap, type YAMLSeq } from "yaml";
 import { pageIssues } from "@markurtz/page-format/checks";
 import { anyPageSchema, galleryPageSchema } from "@markurtz/page-format/schema";
@@ -62,6 +62,14 @@ const stampOf = (layout: Editable): string =>
     .digest("hex")
     .slice(0, 16);
 
+/**
+ * The folder a client gallery's gallery.yaml sits in: the first of its folders that is plugged in,
+ * else its first.
+ */
+export const galleryFolderIn = (
+  folders: readonly { readonly path: string }[] | undefined,
+): string | undefined => (folders?.find((f) => existsSync(f.path)) ?? folders?.[0])?.path;
+
 /** The page document's file of an album, when its kind has one. */
 export const pageFileOf = (album: string, folder?: string): string | undefined => {
   if (itemOf(album).kind === "gallery")
@@ -84,6 +92,9 @@ const issuesOf = (error: {
 const readGalleryYaml = (file: string): PageRead => {
   const folder = basename(join(file, ".."));
   const empty = { kind: "page" as const, file, layout: EMPTY, stamp: stampOf(EMPTY) };
+  // A folder on a drive that isn't plugged in has a gallery.yaml that can't be read or written.
+  if (!existsSync(dirname(file)))
+    return { ...empty, stamp: "none", head: {}, problems: [`${dirname(file)} isn't plugged in`] };
   if (!existsSync(file))
     return { ...empty, head: { title: folderTitle(folder) || folder }, problems: [] };
   let value: Record<string, unknown>;
@@ -338,19 +349,28 @@ export const writePage = (
 
 /**
  * What a page names that a Sync takes away, each on a line: a block beside a picture that leaves,
- * a section whose rule picks one. Covers are taken out by the Sync itself.
+ * a run of media that shows one, a section whose rule picks one. Covers are taken out by the Sync
+ * itself. Pictures are named as the cloud names them: an item's by number, a gallery's by id.
  */
-export const leavingIn = (layout: Editable, leaving: ReadonlySet<number>): string[] => [
+export const leavingIn = (
+  layout: Editable,
+  leaving: ReadonlySet<string>,
+  by = "this Sync",
+): string[] => [
   ...layout.blocks.flatMap((b) => {
     const at = b.at;
     const ref = at && ("before" in at ? at.before : "after" in at ? at.after : undefined);
-    return typeof ref === "number" && leaving.has(ref)
-      ? [`block "${b.id}" sits by file ${ref}, which this Sync takes away`]
-      : [];
+    const shown = b.type === "media" ? b.items.filter((r) => leaving.has(String(r))) : [];
+    return [
+      ...(ref !== undefined && leaving.has(String(ref))
+        ? [`block "${b.id}" sits by file ${ref}, which ${by} takes away`]
+        : []),
+      ...shown.map((r) => `block "${b.id}" shows file ${r}, which ${by} takes away`),
+    ];
   }),
   ...layout.sections.flatMap((s) =>
     (s.rule?.items ?? [])
-      .filter((r): r is number => typeof r === "number" && leaving.has(r))
-      .map((r) => `section "${s.id}" picks file ${r}, which this Sync takes away`),
+      .filter((r) => leaving.has(String(r)))
+      .map((r) => `section "${s.id}" picks file ${r}, which ${by} takes away`),
   ),
 ];

@@ -24,6 +24,8 @@ import { InputError, type Job, noDevHost } from "../../shared/job.ts";
 import { removeFiles } from "../../sync/remove.ts";
 import { REPORT_FILE } from "../albums/local.ts";
 import type { Change, FactValue } from "../albums/types.ts";
+import { leavingIn, readPage } from "../page/file.ts";
+import { galleryFolder } from "../page/routes.ts";
 import { Previews } from "../previews.ts";
 import { type LogEntry, logTo, markUndone, readHistory, undoable } from "../history/log.ts";
 import { type AppContext, checked } from "../server.ts";
@@ -285,6 +287,15 @@ export const cloudEditApiOf = (ctx: AppContext) => {
         ).length;
         if (asked !== 1)
           throw new InputError("change one thing at a time: cover, order or removal");
+        if (remove) {
+          // A page that still names a picture taken out would stop the site's build.
+          const read = readPage(album, galleryFolder(ctx.localFile, album));
+          const named = leavingIn(read.layout, new Set(remove), "this removal");
+          if (named.length)
+            throw new InputError(
+              `${read.file ?? album}: ${named.join("; ")}. Take it off the page first`,
+            );
+        }
         if (remove)
           return c.json(
             await previewArrange(

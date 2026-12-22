@@ -143,6 +143,32 @@ describe("a client gallery's page", { tags: ["smoke"] }, () => {
     expect((await call<State>("/page/draft", { album: LEE, draft }, "PUT")).draft).toEqual(draft);
     expect((await call<State>("/page?id=studio/clients/kim")).page.kind).toBe("none");
   });
+
+  test("is read from a folder that is plugged in, and refused while none is", async () => {
+    const LEE = "studio/clients/lee";
+    const gone = join(local, "..", "Unplugged");
+    const here = join(local, "..", "pics");
+    saveLocal({ ...NO_LOCAL, albums: { [LEE]: [{ path: gone, skip: [] }] } }, local);
+    expect((await call<State>(`/page?id=${LEE}`)).page).toMatchObject({
+      problems: [`${gone} isn't plugged in`],
+    });
+    saveLocal(
+      {
+        ...NO_LOCAL,
+        albums: {
+          [LEE]: [
+            { path: gone, skip: [] },
+            { path: here, skip: [] },
+          ],
+        },
+      },
+      local,
+    );
+    expect((await call<State>(`/page?id=${LEE}`)).page).toMatchObject({
+      file: join(here, "gallery.yaml"),
+      problems: [],
+    });
+  });
 });
 
 describe("a Sync writes the page's edits", { tags: ["smoke"], timeout: 60_000 }, () => {
@@ -210,7 +236,7 @@ describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
       `${page()}sections:\n  - id: two\n    rule: {items: [2]}\nblocks:\n  - id: hi\n    type: note\n    text: Hi.\n    at: {after: 2}\n`,
     );
     expect(pagePart(ANT, undefined, undefined, new Set())).toBeUndefined();
-    expect(pagePart(ANT, undefined, undefined, new Set([2]))).toEqual({
+    expect(pagePart(ANT, undefined, undefined, new Set(["2"]))).toEqual({
       ok: false,
       view: {
         file: `src/content/${ANT}/page.yaml`,
@@ -227,27 +253,51 @@ describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
       base: fresh,
       edits: [{ op: "remove-block", title: "Delete the note", id: "hi" }],
     };
-    expect(pagePart(ANT, draft, undefined, new Set([2]))?.view.leaving).toEqual([
+    expect(pagePart(ANT, draft, undefined, new Set(["2"]))).toMatchObject({ ok: false });
+    expect(pagePart(ANT, draft, undefined, new Set(["2"]))?.view.leaving).toEqual([
       'section "two" picks file 2, which this Sync takes away',
     ]);
   });
 
-  test("a page written before a send that fails is told at once", async () => {
+  test("a run of media that shows a leaving picture is said too", () => {
+    writeFileSync(
+      join(site, "src/content", ANT, "page.yaml"),
+      `${page()}flow: written\nblocks:\n  - id: run\n    type: media\n    items: [1, 3]\n`,
+    );
+    expect(pagePart(ANT, undefined, undefined, new Set(["3"]))?.view.leaving).toEqual([
+      'block "run" shows file 3, which this Sync takes away',
+    ]);
+  });
+
+  test("a page waits while its send fails, and is written once the Sync goes", async () => {
     const { page: read } = await call<State>(`/page?id=${ANT}`);
     const draft: PageDraft = {
       base: read.stamp,
-      edits: [{ op: "intro", title: "Intro", text: "Written first." }],
+      edits: [{ op: "intro", title: "Intro", text: "Written last." }],
     };
     const told: string[] = [];
-    const broken = {
+    const planned = {
       view: { album: ANT },
       plan: { items: [{ kind: "nonsense" }] },
       removing: undefined,
       page: draft,
       after: undefined,
     } as unknown as Planned;
-    await expect(runAlbum(broken, {}, (w) => told.push(w.file))).rejects.toThrow(/\w/);
+    const before = page();
+    await expect(runAlbum(planned, {}, (w) => told.push(w.file))).rejects.toThrow(/\w/);
+    expect(told).toEqual([]);
+    expect(page()).toBe(before);
+    await runAlbum({ ...planned, plan: undefined }, {}, (w) => told.push(w.file));
     expect(told).toEqual([`src/content/${ANT}/page.yaml`]);
-    expect(page()).toContain("intro: Written first.");
+    expect(page()).toContain("intro: Written last.");
+  });
+
+  test("a page that names a leaving picture stops the Sync before anything goes", async () => {
+    const planned = {
+      view: { album: ANT, page: { file: "page.yaml", edits: [], leaving: ["block x"] } },
+      plan: { items: [{ kind: "nonsense" }] },
+      removing: undefined,
+    } as unknown as Planned;
+    await expect(runAlbum(planned, {}, () => {})).rejects.toThrow("page.yaml: block x");
   });
 });

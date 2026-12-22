@@ -30,7 +30,7 @@ import { writeWhole } from "../albums/local.ts";
 import { type AppContext, checked } from "../server.ts";
 import type { PageDraft } from "./edits.ts";
 import { readLocal } from "../albums/local.ts";
-import { type PageRead, readPage } from "./file.ts";
+import { galleryFolderIn, type PageRead, readPage } from "./file.ts";
 
 const title = z.string().min(1);
 const text = z.string().trim().min(1);
@@ -137,9 +137,9 @@ export interface PageState {
   readonly draft?: PageDraft;
 }
 
-/** The folder a client gallery's gallery.yaml sits in: its one folder, when it has one. */
+/** The folder a client gallery's gallery.yaml sits in, as {@link galleryFolderIn} picks it. */
 export const galleryFolder = (localFile: string, album: string): string | undefined =>
-  readLocal(localFile).albums[album]?.[0]?.path;
+  galleryFolderIn(readLocal(localFile).albums[album]);
 
 /** The routes, by themselves, so the page's client knows their types. */
 export const pageApiOf = (ctx: AppContext) => {
