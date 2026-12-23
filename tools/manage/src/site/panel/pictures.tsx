@@ -511,7 +511,8 @@ const Tags = ({
           placeholder={W.newTag}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") add();
+            // Enter that ends a word being composed (Japanese, Chinese) picks the word, not adds it.
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) add();
           }}
         />
         <button type="button" className="action" onClick={add}>

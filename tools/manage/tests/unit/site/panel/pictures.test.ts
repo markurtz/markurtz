@@ -370,6 +370,10 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     fireEvent.change(within(one).getByLabelText("Tag group"), { target: { value: "scene" } });
     fireEvent.change(tag, { target: { value: "Glacier" } });
     fireEvent.keyDown(tag, { key: "a" });
+    // Enter that ends a composed word (or a browser's 229 for one) picks the word, adding nothing.
+    fireEvent.keyDown(tag, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(tag, { key: "Enter", keyCode: 229 });
+    expect(within(one).queryByText("Scene: Glacier")).toBeNull();
     fireEvent.keyDown(tag, { key: "Enter" });
     expect(within(one).getByText("Scene: Glacier")).toBeTruthy();
     expect(heard("POST /edits")).toHaveLength(0);
