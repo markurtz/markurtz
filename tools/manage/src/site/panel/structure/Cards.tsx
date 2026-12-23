@@ -379,7 +379,9 @@ const Rule = (
   const kindName = String(data["cards"]);
   const where = isRecord(data["where"]) ? data["where"] : undefined;
   const kind = kindOfPage(page);
-  const list = kind !== undefined && formOf(kind) === "list" && n === 0;
+  // A list page's list, or one of Professional's, shows every entry: its Table, no count.
+  const form = kind === undefined ? undefined : formOf(kind);
+  const list = (form === "list" && n === 0) || form === "lists";
   const site = useSite();
   const { entries } = useEntries(listedKinds(kindName), where);
   const nouns = (() => {

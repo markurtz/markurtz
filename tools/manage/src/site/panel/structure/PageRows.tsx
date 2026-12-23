@@ -174,7 +174,8 @@ export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
         {before.map(plain)}
         {listed.map(({ row, n }) => {
           const moves = kind !== undefined && rulesOf(kind, body, n).moves;
-          const list = form === "list" && n === 0 && row.kind === "cards";
+          // A list page's list, and each list of Professional's sections, shows its entries.
+          const list = ((form === "list" && n === 0) || form === "lists") && row.kind === "cards";
           const name = nameOf(n);
           return (
             <li
@@ -206,10 +207,10 @@ export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
                   <RowText row={row} data={body[n]} />
                 </RowButton>
               </div>
-              {list && typeof (body[0] as Record<string, unknown>)["cards"] === "string" ? (
+              {list && typeof (body[n] as Record<string, unknown>)["cards"] === "string" ? (
                 <EntryList
-                  kinds={listedKinds(String((body[0] as Record<string, unknown>)["cards"]))}
-                  where={(body[0] as Record<string, unknown>)["where"] as Record<string, unknown>}
+                  kinds={listedKinds(String((body[n] as Record<string, unknown>)["cards"]))}
+                  where={(body[n] as Record<string, unknown>)["where"] as Record<string, unknown>}
                   go={go}
                   onTable={() => go({ name: "row", row: row.id })}
                 />

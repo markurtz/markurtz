@@ -395,6 +395,15 @@ describe("a list page", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("Professional: each section's roles or schools, in order", async () => {
+    open("/professional/");
+    const lists = await screen.findAllByRole("list", { name: "experience" });
+    expect(lists.length).toBeGreaterThan(1);
+    expect(
+      within(lists[0] as HTMLElement).getAllByRole("button", { name: /^Move / }).length,
+    ).toBeGreaterThan(0);
+  });
+
   test("posts list newest first, with no grips", async () => {
     open("/blog/");
     expect(await screen.findByText("Listed newest first, by date.")).toBeTruthy();
