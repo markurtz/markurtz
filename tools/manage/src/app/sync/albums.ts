@@ -17,7 +17,7 @@ import { GALLERY_YAML } from "../../sync/gallery.ts";
 import { itemOf } from "../../catalog/records.ts";
 import { type Made, newItem, slugOf } from "../../catalog/new.ts";
 import { removeItem } from "../../catalog/remove.ts";
-import { type Changed, setItem, switchItem } from "../../catalog/set.ts";
+import { type Changed, setItem } from "../../catalog/set.ts";
 import { InputError, type Job } from "../../shared/job.ts";
 import { type Attached, checkLocal, type Local, readLocal, writeLocal } from "../albums/local.ts";
 import type { AlbumId } from "../albums/types.ts";
@@ -171,43 +171,6 @@ export const newAlbum = async (
     ...(made ? { made } : {}),
     ...(titled === undefined ? {} : { titled }),
   };
-};
-
-/**
- * Renames an album: its title, and before any file of it goes up, its short name (and with it
- * its address), keeping its folders.
- *
- * @throws InputError for a client gallery (its name is its address in the bucket), or a change
- *   the item can't take.
- */
-export const renameAlbum = (
-  id: AlbumId,
-  asked: { readonly title?: string | undefined; readonly name?: string | undefined },
-  localFile: string,
-  job: Job = {},
-): Changed => {
-  const item = itemOf(id);
-  if (item.kind === "gallery")
-    throw new InputError("a client gallery keeps its name: make a new one to change it");
-  const changed = setItem(
-    item.path,
-    {
-      ...(asked.title?.trim() ? { title: asked.title.trim() } : {}),
-      ...(asked.name?.trim() && asked.name.trim() !== item.slug ? { name: asked.name.trim() } : {}),
-    },
-    job,
-  );
-  if (job.dryRun !== true && changed.path !== item.path)
-    writeLocal(renamedIn(readLocal(localFile), item.path, changed.path), undefined, localFile);
-  return changed;
-};
-
-/** Puts an album live, or makes it a draft. */
-export const switchAlbum = (id: AlbumId, draft: boolean, job: Job = {}): Changed => {
-  const item = itemOf(id);
-  if (item.kind === "gallery")
-    throw new InputError("a client gallery is never on the site: its links say who sees it");
-  return switchItem(item.path, draft, [], job);
 };
 
 /** What deleting an album does: what goes from the site or bucket, and its folders let go. */

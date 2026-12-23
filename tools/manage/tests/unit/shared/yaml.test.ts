@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Every YAML file the tool writes is laid out as the repo's YAML formatter, yamlfmt, lays it out.
-import { chmodSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { formatYaml, writeYaml } from "../../../src/shared/yaml.ts";
+import { formatYaml, writeWhole, writeYaml } from "../../../src/shared/yaml.ts";
 import { scratch } from "../../helpers/media.ts";
 
 const LONG = `title: X
@@ -39,10 +39,11 @@ describe("formatYaml", { tags: ["smoke"] }, () => {
 
   test("refuses YAML that doesn't parse, a formatter that isn't there, and one too slow", () => {
     expect(() => formatYaml("page.yaml", "a: [b\n")).toThrow(/couldn't format page.yaml: yaml:/);
-    expect(() => formatYaml("page.yaml", "a: 1\n", 1000, "no-such-yamlfmt")).toThrow(
+    // A wait long enough that a loaded machine starting a program never reads as slow.
+    expect(() => formatYaml("page.yaml", "a: 1\n", 10_000, "no-such-yamlfmt")).toThrow(
       "couldn't format page.yaml: no-such-yamlfmt isn't installed; run mise install",
     );
-    expect(() => formatYaml("page.yaml", "a: 1\n", 1000, "false")).toThrow(
+    expect(() => formatYaml("page.yaml", "a: 1\n", 10_000, "false")).toThrow(
       "couldn't format page.yaml: it stopped with 1",
     );
     const slow = join(scratch(), "slow");
@@ -51,6 +52,42 @@ describe("formatYaml", { tags: ["smoke"] }, () => {
     expect(() => formatYaml("page.yaml", "a: 1\n", 50, slow)).toThrow(
       "formatting page.yaml took over 50 ms",
     );
+  });
+});
+
+describe("formatYaml with a long file", { tags: ["sanity"] }, () => {
+  test("lays out a file past a megabyte; one past what it may give back is refused, saying why", () => {
+    const big = `list:\n${"  - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n".repeat(40_000)}`;
+    expect(big.length).toBeGreaterThan(2 * 1024 * 1024);
+    expect(formatYaml("media.yaml", big)).toBe(big);
+    // A formatter that never stops talking: its words past the bound are refused, not cut.
+    const talker = join(scratch(), "talker");
+    writeFileSync(talker, "#!/bin/sh\nexec yes\n");
+    chmodSync(talker, 0o755);
+    expect(() => formatYaml("media.yaml", "a: 1\n", 10_000, talker)).toThrow(
+      /couldn't format media.yaml: .*ENOBUFS/,
+    );
+  });
+});
+
+describe("writeWhole", { tags: ["smoke"] }, () => {
+  test("writes text or bytes whole, into a folder it makes, and leaves nothing beside it", () => {
+    const dir = scratch();
+    const file = join(dir, "new/media.yaml");
+    writeWhole(file, "a: 1\n");
+    writeWhole(file, "a: 2\n");
+    expect(readFileSync(file, "utf8")).toBe("a: 2\n");
+    writeWhole(join(dir, "new/b.bin"), new Uint8Array([1, 2, 3]));
+    expect([...readFileSync(join(dir, "new/b.bin"))]).toEqual([1, 2, 3]);
+    expect(readdirSync(join(dir, "new")).toSorted()).toEqual(["b.bin", "media.yaml"]);
+  });
+
+  test("a write that can't be moved into place takes its own file away and says why", () => {
+    const dir = scratch();
+    // A folder where the file would go: the move fails.
+    mkdirSync(join(dir, "page.yaml"));
+    expect(() => writeWhole(join(dir, "page.yaml"), "a: 1\n")).toThrow(/EISDIR|directory/);
+    expect(readdirSync(dir)).toEqual(["page.yaml"]);
   });
 });
 

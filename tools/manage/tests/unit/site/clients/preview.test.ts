@@ -104,6 +104,20 @@ describe("the preview's KV", { tags: ["smoke"] }, () => {
     await kv.delete("share:a");
     expect(await kv.get("share:a")).toBeNull();
   });
+
+  test("gives a value parsed when it is asked for as JSON, with its metadata", async () => {
+    const kv = memoryKv();
+    await kv.put("s", JSON.stringify({ photos: ["p1"] }), { metadata: { n: 1 } });
+    expect(await kv.get("s")).toBe('{"photos":["p1"]}');
+    expect(await kv.get("s", "json")).toEqual({ photos: ["p1"] });
+    expect(await kv.get("s", { type: "json", cacheTtl: 60 })).toEqual({ photos: ["p1"] });
+    expect(await kv.get("none", "json")).toBeNull();
+    expect(await kv.getWithMetadata("s", "json")).toEqual({
+      value: { photos: ["p1"] },
+      metadata: { n: 1 },
+    });
+    expect(await kv.getWithMetadata("none", "json")).toEqual({ value: null, metadata: null });
+  });
 });
 
 /** A site that answers nothing. */
@@ -228,6 +242,88 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
     await p.answer(new Request("http://127.0.0.1:5180/clients/api/none"));
     await p.answer(new Request("http://127.0.0.1:5180/clients/api/none"));
     expect(worker).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** The site's empty share page, as the dev server answers it. */
+const SHELL = `<!doctype html><html><head><title>Share</title><meta name="description" content="x"><meta property="og:title" content="x"><meta name="robots" content="index"><link rel="stylesheet" href="../_astro/s.css"></head><body><p>&lt;title&gt; stays text</p><script data-cf-beacon="{}"></script></body></html>`;
+
+/** A gallery of two photos sent, a client link to it, and a share of one photo made from it. */
+const shared = async () => {
+  const storage = await sent();
+  const two: Gallery = {
+    ...GALLERY,
+    photos: [
+      ...GALLERY.photos,
+      { ...(GALLERY.photos[0] as Gallery["photos"][number]), id: "p2", file: "p2.jpg" },
+    ],
+  };
+  await storage.put(keys.gallery(GALLERY.id), Buffer.from(JSON.stringify(two)), "");
+  const site = vi.fn<(path: string) => Promise<Response>>(
+    async () => new Response(SHELL, { headers: { "content-type": "text/html" } }),
+  );
+  const p = previewOf({ storage: () => readingOf(storage), site, secret: SECRET });
+  const url = await p.link(GALLERY.id);
+  const client = url.slice(url.indexOf("#") + 1);
+  const opened = (await (await session(p, client)).json()) as { link: { id: string } };
+  const api = `http://127.0.0.1:5180/clients/api/t/${opened.link.id}/shares`;
+  const auth = { authorization: `Bearer ${client}` };
+  const made = await p.answer(
+    new Request(api, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ photos: ["p2"] }),
+    }),
+  );
+  expect(made.status).toBe(201);
+  const share = (await made.json()) as { id: string; url: string };
+  return { p, site, api, auth, share, token: share.url.slice("/s/".length) };
+};
+
+describe("shares in the preview, with the Worker's real code", { tags: ["sanity"] }, () => {
+  test("a share of some photos shows only those", async () => {
+    const { p, token } = await shared();
+    const view = (await (await session(p, token)).json()) as {
+      link: { whole: boolean };
+      gallery: { photos: { id: string }[] };
+    };
+    expect(view.link.whole).toBe(false);
+    expect(view.gallery.photos.map((ph) => ph.id)).toEqual(["p2"]);
+  });
+
+  test("its page is the site's share page with the share's own tags", async () => {
+    const { p, site, token } = await shared();
+    const res = await p.answer(new Request(`http://127.0.0.1:5180/s/${token}`));
+    expect(res.status).toBe(200);
+    expect(site).toHaveBeenCalledWith("/s/");
+    const html = await res.text();
+    expect(html).toContain("<title>Alex and Sam · Mark Kurtz</title>");
+    expect(html).toContain('<meta property="og:description" content="1 photo from Alex and Sam">');
+    expect(html).toContain('<head><meta name="referrer" content="no-referrer">');
+    expect(html).toContain('href="/_astro/s.css"');
+    expect(html).toContain("<p>&lt;title&gt; stays text</p>");
+    for (const gone of [
+      "<title>Share",
+      'content="index"',
+      "data-cf-beacon",
+      'og:title" content="x"',
+    ])
+      expect(html).not.toContain(gone);
+  });
+
+  test("a deleted share opens nothing, and deleting it again is no error", async () => {
+    const { p, api, auth, share, token } = await shared();
+    const del = () =>
+      p.answer(new Request(`${api}/${share.id}`, { method: "DELETE", headers: auth }));
+    expect((await del()).status).toBe(204);
+    expect((await session(p, token)).status).toBe(403);
+    const page = await p.answer(new Request(`http://127.0.0.1:5180/s/${token}`));
+    expect(page.status).toBe(302);
+    expect((await del()).status).toBe(204);
+    const listed = (await (await p.answer(new Request(api, { headers: auth }))).json()) as {
+      shares: unknown[];
+    };
+    expect(listed.shares).toEqual([]);
   });
 });
 

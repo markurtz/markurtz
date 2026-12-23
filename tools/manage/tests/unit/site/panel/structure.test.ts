@@ -285,7 +285,7 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     key(grip, "ArrowUp", { altKey: true });
     key(grip, "ArrowUp", { altKey: true });
     await waitFor(() => expect(sections().at(-2)).toBe("Written between projects"));
-    await new Promise((r) => setTimeout(r, 200));
+    await act(() => new Promise((r) => setTimeout(r, 200)));
     expect(sections().slice(-3)).toEqual([
       "Made in the lab",
       "Written between projects",
@@ -486,7 +486,7 @@ describe("a list page", { tags: ["sanity"] }, () => {
     // A write that can't be sent leaves the file as it was.
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Gone" } });
-    await new Promise((r) => setTimeout(r, 700));
+    await act(() => new Promise((r) => setTimeout(r, 700)));
     expect(doc(folder)["title"]).toBe("GuideLLM");
   });
 

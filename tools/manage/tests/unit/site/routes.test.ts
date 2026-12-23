@@ -364,6 +364,36 @@ const drop = (fields: Record<string, string | File>) => {
 /** Sends a picture by this name for About. */
 const sentAs = (name: string) => drop({ address: "/about/", file: new File(["x"], name) });
 
+describe("what can't be read is refused, not a fault", { tags: ["smoke"] }, () => {
+  test("a body that isn't JSON or a form, and a kind no list has, answer 400", async () => {
+    const bad = await Promise.all(
+      ["/page", "/entries/order", "/labels"].map(async (path) => {
+        const res = await call(path, { method: "PUT", body: "{not json" });
+        return [path, res.status];
+      }),
+    );
+    expect(bad).toEqual([
+      ["/page", 400],
+      ["/entries/order", 400],
+      ["/labels", 400],
+    ]);
+    const form = await app.request("/api/site/stage", {
+      method: "POST",
+      body: "not a form",
+      headers: {
+        host: `127.0.0.1:${PORT}`,
+        cookie: `${KEY_COOKIE}=${KEY}`,
+        "sec-fetch-site": "same-origin",
+        "content-type": "multipart/form-data; boundary=x",
+      },
+    });
+    expect(form.status).toBe(400);
+    const kind = await call("/entries?kinds=nothing");
+    expect(kind.status).toBe(400);
+    expect(await kind.json()).toEqual({ error: 'no kind "nothing"' });
+  });
+});
+
 describe("the stage route", { tags: ["smoke"] }, () => {
   test("stages a dropped picture into the page's media, by the page's folder", async () => {
     vi.mocked(stage.stageFile).mockImplementationOnce(async (folder, file) => {

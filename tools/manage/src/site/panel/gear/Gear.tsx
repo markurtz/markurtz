@@ -20,8 +20,17 @@ import { FIELD_WORDS } from "../fields/words.ts";
 import { AddButton } from "../fields/Field.tsx";
 import { GEAR_WORDS, thingName } from "./words.ts";
 
+/**
+ * Each group and thing's own key while the panel draws it, so one moved or taken out takes its
+ * fields with it. The file has no such key; a row read again keeps the keys it had, by place.
+ */
+const KEY = Symbol("key");
+let lastKey = 0;
+const newKey = (): number => ++lastKey;
+
 /** One thing, as the editor holds it. */
 interface Thing {
+  readonly [KEY]?: number;
   readonly name: string;
   readonly why: string;
   readonly exif?: readonly string[];
@@ -29,6 +38,7 @@ interface Thing {
 
 /** One group of things in use. */
 interface Group {
+  readonly [KEY]?: number;
   readonly name: string;
   readonly things: readonly Thing[];
 }
@@ -83,6 +93,25 @@ const runOf = (row: unknown): Run => {
     past: (Array.isArray(raw["past"]) ? raw["past"] : []).map(thingOf),
   };
 };
+
+/** A new thing or group, with a key of its own. */
+const newThing = (): Thing => ({ [KEY]: newKey(), name: "", why: "" });
+const newGroup = (): Group => ({ [KEY]: newKey(), name: "", things: [newThing()] });
+
+/** Items with the keys of the ones that had their places before, or new keys. */
+const keyed = <T extends { readonly [KEY]?: number }>(
+  items: readonly T[],
+  before: readonly T[] | undefined,
+): T[] => items.map((item, i) => ({ ...item, [KEY]: item[KEY] ?? before?.[i]?.[KEY] ?? newKey() }));
+
+/** A row read again, keyed as the one drawn before it. */
+const keyedRun = (run: Run, before: Run | undefined): Run => ({
+  ...run,
+  groups: keyed(run.groups, before?.groups).map((g, i) =>
+    Object.assign(g, { things: keyed(g.things, before?.groups[i]?.things) }),
+  ),
+  past: keyed(run.past, before?.past),
+});
 
 /** Whether a thing is still to be filled in. */
 const blank = (t: Thing): boolean => !t.name.trim() && !t.why.trim();
@@ -209,9 +238,7 @@ const Things = ({
         const name = t.name || thingName(list, n);
         const problem = problems.get(`${at}.${n}`);
         return (
-          // Things have no key of their own; their place in the list is what the file holds.
-          // oxlint-disable-next-line react/no-array-index-key
-          <li key={n} className="item thing">
+          <li key={t[KEY]} className="item thing">
             <Typed
               field={`${field}.${n}.name`}
               aria-label={`${GEAR_WORDS.thing}, ${thingName(list, n)}`}
@@ -250,7 +277,7 @@ const Things = ({
         );
       })}
     </ol>
-    <AddButton onAdd={() => onChange([...things, { name: "", why: "" }])}>
+    <AddButton onAdd={() => onChange([...things, newThing()])}>
       <Icon name="plus" /> {GEAR_WORDS.addThing}
     </AddButton>
   </>
@@ -309,7 +336,11 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
   const fromFile = useMemo(() => runOf(raw), [raw]);
   // The row as the panel holds it: the file's, or edits not written yet (blank lines, refusals).
   const [held, setHeld] = useState<Run>();
-  const run = held ?? fromFile;
+  // The file's row as last read, keyed place by place as the row drawn before it.
+  const [read, setRead] = useState(() => ({ from: fromFile, run: keyedRun(fromFile, undefined) }));
+  if (read.from !== fromFile)
+    setRead({ from: fromFile, run: keyedRun(fromFile, held ?? read.run) });
+  const run = held ?? read.run;
   const problems = useMemo(() => problemsOf(run), [run]);
   const typingState = useMemo(() => ({ typing, onTyping }), [typing, onTyping]);
   const groupsId = useId();
@@ -360,7 +391,7 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
           problem={problems.get("summary")}
           commit={(words) => change({ ...run, summary: words })}
         />
-        <div className="field switch">
+        <div className="field field-switch">
           <label>
             <input
               type="checkbox"
@@ -384,9 +415,11 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
             const label = g.name || `${GEAR_WORDS.group} ${i + 1}`;
             const empty = problems.get(`group.${i}.things`);
             return (
-              // Groups are named by their words, which change as they're typed.
-              // oxlint-disable-next-line react/no-array-index-key
-              <fieldset key={i} className="field group" data-invalid={empty ? true : undefined}>
+              <fieldset
+                key={g[KEY]}
+                className="field group"
+                data-invalid={empty ? true : undefined}
+              >
                 <legend>{label}</legend>
                 <div className="item">
                   <Line
@@ -424,9 +457,7 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
               </fieldset>
             );
           })}
-          <AddButton
-            onAdd={() => groups([...run.groups, { name: "", things: [{ name: "", why: "" }] }])}
-          >
+          <AddButton onAdd={() => groups([...run.groups, newGroup()])}>
             <Icon name="plus" /> {GEAR_WORDS.addGroup}
           </AddButton>
         </section>

@@ -14,7 +14,8 @@ import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import type { Picture } from "../../../app/albums/types.ts";
 import { parseShift, zoneFor } from "../../../meta/times.ts";
 import type { Pin } from "../map/pins.ts";
-import { type Held, media, useScreen, withHeld } from "../pictures.tsx";
+import { useScreen } from "../pictures/Details.tsx";
+import { type Held, media, withHeld } from "../pictures/model.ts";
 import { useWide } from "../registry.ts";
 import { PLACE_WORDS as W } from "../words.ts";
 import {

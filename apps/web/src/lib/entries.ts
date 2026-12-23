@@ -8,6 +8,8 @@
  * @module
  */
 
+import { dirOf } from "@markurtz/content/kinds";
+
 /** The year of an entry's date, `2024` or `2024-10`. */
 export const yearOf = (date: string): number => Number(date.slice(0, 4));
 
@@ -48,16 +50,14 @@ export const roleTitles = (
 ): { readonly title: string; readonly when?: string | undefined }[] =>
   titles.map((t) => (typeof t === "string" ? { title: t } : t));
 
-/** The kinds a role's `built` can name, by the folder their addresses are in. */
-const BUILT = {
-  "professional/software": "software",
-  "professional/research": "research",
-  "professional/speaking": "talk",
-  "lab/projects": "project",
-} as const;
+/** The kinds a role's `built` can name. */
+const BUILT_KINDS = ["software", "research", "talk", "project"] as const;
 
 /** A kind a role's `built` names. */
-export type BuiltKind = (typeof BUILT)[keyof typeof BUILT];
+export type BuiltKind = (typeof BUILT_KINDS)[number];
+
+/** Those kinds by the folder their addresses are in. */
+const BUILT: ReadonlyMap<string, BuiltKind> = new Map(BUILT_KINDS.map((k) => [dirOf(k), k]));
 
 /**
  * What a role or a school names as made there, by kind and id; an address in no such folder
@@ -69,6 +69,6 @@ export const builtOf = (
   built.map((path) => {
     const at = path.replace(/^\/|\/$/g, "").split("/");
     const id = at.pop() as string;
-    const kind = (BUILT as Readonly<Record<string, BuiltKind>>)[at.join("/")];
+    const kind = BUILT.get(at.join("/"));
     return kind ? { path, kind, id } : { path, id };
   });

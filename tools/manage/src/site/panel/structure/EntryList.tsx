@@ -65,7 +65,7 @@ export const Marks = ({ entry }: { readonly entry: Entry }) => (
     {entry.pin ? (
       <span className="tag" title={STRUCTURE.tablePin}>
         <Icon name="pin" />
-        <span className="visually-hidden">{STRUCTURE.tablePin}</span>
+        <span className="vh">{STRUCTURE.tablePin}</span>
       </span>
     ) : null}
   </>

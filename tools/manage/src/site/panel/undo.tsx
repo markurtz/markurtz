@@ -12,7 +12,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { HistoryEntry } from "../../app/cloud-edit/routes.ts";
 import { MEDIA_API, readJson } from "./api.ts";
-import { type CloudPreviewed, type Previewed, shownValue } from "./pictures.tsx";
+import { type CloudPreviewed, type Previewed, shownValue } from "./pictures/model.ts";
 import { factWords, UNDO_WORDS as W } from "./words.ts";
 
 /** A media route's answer: a read with no body, else a post. */

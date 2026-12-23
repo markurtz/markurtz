@@ -45,6 +45,15 @@ describe("the page's part of a Sync", { tags: ["smoke"] }, () => {
     });
   });
 
+  test("a page that can't be read stops a Sync that takes a picture away", () => {
+    writeFileSync(join(site, "src/content", ANT, "page.yaml"), "title: [unclosed\n");
+    expect(pagePart(ANT, new Set())).toBeUndefined();
+    const part = pagePart(ANT, new Set(["2"]));
+    expect(part?.file).toBe(`src/content/${ANT}/page.yaml`);
+    expect(part?.leaving).toHaveLength(1);
+    expect(part?.leaving[0]).toMatch(/^it can't be read, so what it names can't be checked: /);
+  });
+
   test("a run of media that shows a leaving picture is said too", () => {
     // Runs of media are for pages laid out as written, such as a project's.
     const desk = "lab/projects/coffee-table";

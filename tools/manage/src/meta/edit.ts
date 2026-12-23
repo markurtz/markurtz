@@ -154,8 +154,11 @@ export const checkEdits = (
     };
     if (!edit.files.length) bad("no file");
     const set = new Map<Fact, ReturnType<typeof valueOf>>();
+    const clear = new Set<Fact>();
     for (const [fact, raw] of Object.entries(edit.set ?? {}) as [Fact, string][]) {
       if (!FACT_NAMES.includes(fact)) bad(`no fact "${fact}"`);
+      // A fact set to nothing is cleared: an empty Who or Title takes it out of the files.
+      else if (!raw.trim()) clear.add(fact);
       else
         try {
           set.set(fact, valueOf(fact, raw));
@@ -163,7 +166,6 @@ export const checkEdits = (
           bad((error as Error).message);
         }
     }
-    const clear = new Set<Fact>();
     for (const fact of edit.clear ?? [])
       if (FACT_NAMES.includes(fact)) clear.add(fact);
       else bad(`no fact "${fact}"`);

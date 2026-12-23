@@ -12,7 +12,7 @@ import { type Browser, chromium, type Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { launch } from "../helpers/launch.ts";
 import { scratch } from "../helpers/media.ts";
-import { siteToRun } from "../helpers/site.ts";
+import { OFFLINE, siteToRun } from "../helpers/site.ts";
 
 const START_MS = 90_000;
 
@@ -35,7 +35,7 @@ describe("the panel's forms", { tags: ["sanity"] }, () => {
     });
     ({ app, start } = launched);
     base = launched.site;
-    browser = await chromium.launch();
+    browser = await chromium.launch(OFFLINE);
   }, START_MS);
 
   afterAll(async () => {
@@ -92,10 +92,13 @@ describe("the panel's forms", { tags: ["sanity"] }, () => {
         .getByRole("button", { name: /Cameras/ })
         .first()
         .click();
-      await panel.getByLabel("Why, if worth saying, Canon bodies, line 1").fill("My main body.");
+      const why = panel.getByLabel("Why, if worth saying, Canon bodies, line 1");
+      await why.fill("My main body.");
       await expect
         .poll(() => readFileSync(toolkit, "utf8"), { timeout: 10_000 })
         .toMatch(/- EOS R5 Mark II: My main body\./u);
+      // The page waits to reload while the field is in use; leaving it lets the reload land.
+      await Promise.all([page.waitForEvent("load"), why.blur()]);
 
       // Settings: each list of labels, with the pages that use each value.
       await panel.getByRole("button", { name: "Menu" }).click();

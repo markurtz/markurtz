@@ -303,7 +303,9 @@ export const siteApiOf = (ctx: SiteContext) => {
       // media, its number and what it lacks given back for the page's facts to name it by.
       .post("/stage", async (c) => {
         refuseInDev("staging a picture");
-        const form = await c.req.parseBody();
+        const form = await c.req.parseBody().catch(() => {
+          throw new InputError("a picture to stage comes as a form, with the page's address");
+        });
         const { address, file } = form;
         if (typeof address !== "string" || !(file instanceof File) || !file.name)
           throw new InputError("a picture to stage needs the page's address and its file");

@@ -15,7 +15,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { PAGE_NAME } from "@markurtz/media-contract/records";
-import { kindNamed, kindSchema, labelsFrom, type Kind } from "@markurtz/content/kinds";
+import { dirOf, kindNamed, kindSchema, labelsFrom, type Kind } from "@markurtz/content/kinds";
 import { problemsOf, readPage } from "@markurtz/content/short";
 import { readSite, SITE_NAME, type Site } from "@markurtz/content/site";
 import { ContentError } from "./load.ts";
@@ -23,14 +23,14 @@ import { DRAFTS_SHOWN, draftFolders, namesDraft } from "./drafts.ts";
 
 /** Where each kind keeps its folders, inside the content folder. */
 export const KIND_DIRS = {
-  software: "professional/software",
-  research: "professional/research",
-  talk: "professional/speaking",
-  experience: "professional/experience",
-  project: "lab/projects",
-  recipe: "lab/recipes",
-  album: "studio/albums",
-  post: "blog/posts",
+  software: dirOf("software"),
+  research: dirOf("research"),
+  talk: dirOf("talk"),
+  experience: dirOf("experience"),
+  project: dirOf("project"),
+  recipe: dirOf("recipe"),
+  album: dirOf("album"),
+  post: dirOf("post"),
 } as const;
 
 /** One page folder, read and checked. */

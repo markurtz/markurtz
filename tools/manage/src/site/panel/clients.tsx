@@ -31,7 +31,8 @@ import type { GalleryDetails } from "../clients/routes.ts";
 import type { Deleted, MadeAlbum } from "../../app/sync/albums.ts";
 import { MEDIA_API, readJson } from "./api.ts";
 import { GalleryPage, readLayout } from "./layout.tsx";
-import { PictureGrid, useOnGrid } from "./pictures.tsx";
+import { PictureGrid } from "./pictures.tsx";
+import { useOnGrid } from "./pictures/model.ts";
 import { CLIENT_WORDS as W } from "./words.ts";
 
 /** Where the row stands: every gallery, one, its photos, or a new one. */

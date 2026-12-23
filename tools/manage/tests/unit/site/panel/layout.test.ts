@@ -312,7 +312,7 @@ describe("what Send would stop on", { tags: ["smoke"] }, () => {
     ]);
   });
 
-  test("said in words for each, and nothing when the photos can't be read", async () => {
+  test("said in words for each, and why not when the photos can't be read", async () => {
     writeFileSync(
       file,
       "body:\n  - section: Hill\n    places: [Paris]\n  - section: Kit\n    camera: [EOS R8]\n",
@@ -329,8 +329,12 @@ describe("what Send would stop on", { tags: ["smoke"] }, () => {
     failing.add("GET /albums/media");
     await draw();
     await waitFor(() => expect(region()).toBeTruthy());
-    // Wait for the read to fail, then: nothing said.
-    await new Promise((r) => setTimeout(r, 200));
+    // The read failed: it says so, and leaves the check to Send.
+    expect(
+      await screen.findByText(
+        /^The photos can't be read to check each section has one now \(.+\)\. Send checks them itself\.$/,
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText(/Send stops/)).toBeNull();
   });
 });

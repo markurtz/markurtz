@@ -83,10 +83,6 @@ const tiedTo = (block: Block, section: string): boolean =>
     !Array.isArray(block.places) &&
     block.places.section === section);
 
-/** The blocks that go with a section when it is taken out. */
-export const blocksOf = (layout: Editable, section: string): Block[] =>
-  layout.blocks.filter((b) => tiedTo(b, section));
-
 /** Throws when a layout has nothing of this id. */
 const find = <T extends { readonly id: string }>(list: readonly T[], id: string): number => {
   const at = list.findIndex((x) => x.id === id);
@@ -202,33 +198,6 @@ export const replay = (base: Editable, edits: readonly PageEdit[]): Replayed => 
       skipped.push({ edit, why: (error as Error).message });
     }
   return { layout, skipped };
-};
-
-/** A name as an id's words: lower case, hyphens between words, at most four of them. */
-export const slugOf = (name: string): string =>
-  name
-    .normalize("NFKD")
-    .replaceAll(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
-    .slice(0, 4)
-    .join("-");
-
-/** Ids the layout keeps for its own rows. */
-const RESERVED = /^(?:day-\d+|part-.*|lead|rest)$/;
-
-/**
- * A new id for a section or block that no section or block of the layout has: its name's words
- * (`day-at-sea`), else the stem with the first number free (`note-2`).
- */
-export const freeId = (layout: Editable, stem: string, name = ""): string => {
-  const used = new Set([...layout.sections, ...layout.blocks].map((x) => x.id));
-  const words = slugOf(name);
-  if (words && !used.has(words) && !RESERVED.test(words)) return words;
-  // A name whose numbered ids are the layout's own (day) takes the stem.
-  const base = words && !RESERVED.test(`${words}-1`) ? words : stem;
-  for (let n = 1; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
 };
 
 /** An empty layout: what a page with no page document starts from. */

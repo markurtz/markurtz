@@ -12,12 +12,13 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { dirOf } from "@markurtz/content/kinds";
 import type { PageLayout } from "@markurtz/content/schema";
 import { yearOf } from "@markurtz/content/dates";
 import { readFolders, readSiteFile } from "./short.ts";
 
 /** The experiments' folder, inside the content folder: one folder per experiment. */
-export const EXPERIMENTS_DIR = "lab/experiments";
+export const EXPERIMENTS_DIR = dirOf("experiment");
 
 /** One experiment, as its page and its card read it. */
 export interface Experiment {
