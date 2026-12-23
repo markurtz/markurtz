@@ -4,7 +4,7 @@
 /**
  * The panel's routes, under /api/site: the page an address shows (with its failed checks), every
  * page for Search, the write-at-once edits, Changes and its Undo, Publish and how its pull request
- * stands, and a page's History. A write over a file that changed since the panel read it is
+ * stands, a page's History, and whether the site still draws a page. A write over a file that changed since the panel read it is
  * refused with 409 and the page as it is now, so the panel can show the clash and keep what was
  * typed; an Undo over a changed file is refused with 409 too.
  *
@@ -40,6 +40,7 @@ import {
   standingOf,
 } from "./publish.ts";
 import { stagedIn } from "./stage.ts";
+import type { Check } from "./integration.ts";
 
 /** What the routes need; everything but the content folder has its usual default. */
 export interface SiteContext {
@@ -55,6 +56,8 @@ export interface SiteContext {
   readonly staged: string;
   /** The panel's save log. */
   readonly saves: string;
+  /** Draws a page in the site's dev server, to say whether the site still can. */
+  readonly check?: Check;
 }
 
 /** A key's path in a page document. */
@@ -108,6 +111,9 @@ export const siteApiOf = (ctx: SiteContext) => {
         c.json(readPage(ctx.content, c.req.valid("query").address)),
       )
       .get("/pages", (c) => c.json(pagesIn(ctx.content)))
+      .get("/check", checked("query", z.object({ address: z.string().min(1) })), async (c) =>
+        c.json(ctx.check ? await ctx.check(c.req.valid("query").address) : { ok: true }),
+      )
       .put(
         "/page",
         checked(

@@ -13,6 +13,7 @@ import type { Edit, NoPage, PageLink, PageView } from "../document.ts";
 import type { Happened } from "../history.ts";
 import type { PublishPlan, Standing } from "../publish.ts";
 import type { Publishing } from "../routes.ts";
+import type { PageCheck } from "../integration.ts";
 
 export type { Edit, NoPage, PageLink, PageView, Row } from "../document.ts";
 export type { FieldChange, FileChange, PageChanges } from "../changes.ts";
@@ -172,3 +173,15 @@ export const ACTIVITY = "/activity";
 
 /** Where what needs a person across the site is read. */
 export const NEEDS = "/needs";
+/**
+ * Whether the site still draws a page, with its own words if not. A call that fails says nothing
+ * against the page: the site's reload shows it as it is.
+ */
+export const checkPage = async (address: string): Promise<PageCheck> => {
+  try {
+    const res = await fetch(`${SITE_API}/check?${new URLSearchParams({ address })}`);
+    return res.ok ? ((await res.json()) as PageCheck) : { ok: true };
+  } catch {
+    return { ok: true };
+  }
+};

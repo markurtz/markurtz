@@ -39,11 +39,12 @@ const BUILT = new Set(["node_modules", "dist", ".astro"]);
  * A scratch copy of the whole site, for the Site manager to run its dev server on, with the real
  * site's packages and its content, with no records for Studio (nothing sent yet) and the rest kept
  * (a talk with only slides needs its record, to build); returns its folder. It sits in this
- * package's ignored test-results folder: inside the repo, so the dev server may serve the packages
- * it links to.
+ * package's ignored .sites folder: inside the repo, so the dev server may serve the packages it
+ * links to, and not in a test-results folder, which Vite's file watcher leaves out (the site would
+ * never hear its own files change).
  */
 export const siteToRun = (): string => {
-  const results = resolve(import.meta.dirname, "../../test-results");
+  const results = resolve(import.meta.dirname, "../../.sites");
   mkdirSync(results, { recursive: true });
   const dir = mkdtempSync(join(results, "site-"));
   cpSync(SITE, dir, {

@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The panel's routes behind the tool's guard: the page an address shows, every page, and writes
-// at once, refused with 409 and the page as it is now when the file changed since it was read.
+// at once, refused with 409 and the page as it is now when the file changed since it was read, and
+// whether the site still draws a page.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
@@ -57,6 +58,9 @@ const call = (path: string, init: RequestInit = {}) =>
     },
   });
 
+/** A dev server where every page fails. */
+const checkPage = async (address: string) => ({ ok: false as const, problem: `${address} fails` });
+
 /** Writes the page as the panel does. */
 const put = (body: unknown) => call("/page", { method: "PUT", body: JSON.stringify(body) });
 
@@ -101,5 +105,23 @@ describe("the panel's routes", { tags: ["smoke"] }, () => {
     expect((await put({ address: "/about/", stamp: "x", edits: [{ path: [-1] }] })).status).toBe(
       400,
     );
+  });
+
+  test("say whether the site draws a page: from its dev server, else as drawn", async () => {
+    expect(await (await call("/check?address=%2Fabout%2F")).json()).toEqual({ ok: true });
+    expect((await call("/check")).status).toBe(400);
+    app = appOf({
+      key: KEY,
+      port: PORT,
+      mode: { dev: false },
+      localFile: join(site, "settings.yaml"),
+      jobs: new Jobs(() => ({ dev: false })),
+      scanner: { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) },
+      checkPage,
+    });
+    expect(await (await call("/check?address=%2Fabout%2F")).json()).toEqual({
+      ok: false,
+      problem: "/about/ fails",
+    });
   });
 });

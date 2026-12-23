@@ -6,6 +6,11 @@
  * light or dark as the site is, and the keys that reach it from anywhere on the site. The panel is
  * drawn only while it is open, so a closed panel leaves the site as visitors see it.
  *
+ * While it is open, the site's reload after a write waits on the panel: until typing pauses, and
+ * then only if the site still draws the page. A page it can't draw stays as it was, the panel with
+ * it, saying why, so the value can be put right from the panel. Across the reload, the field being
+ * typed in, its caret and the keys typed meanwhile are put back (reload.ts).
+ *
  * @module
  */
 
@@ -13,11 +18,24 @@ import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import tokens from "@markurtz/tokens/tokens.css?inline";
 import styles from "./panel.css?inline";
+import { HOLD_MS } from "../keys.ts";
+import { checkPage } from "./api.ts";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
 import { addLive } from "./live.tsx";
 import { Pictures } from "./pictures.tsx";
 import { editRows } from "./registry.ts";
+import { HOLD_HOOK, takeOwed } from "./hold.ts";
+import {
+  type FieldPlace,
+  fieldIn,
+  isField,
+  keepField,
+  placeOf,
+  putBack,
+  readField,
+  takeHeld,
+} from "./reload.ts";
 import { keepOpen, readOpen } from "./state.ts";
 
 /** The channel's event for a changed content file (the integration's CHANGED). */
@@ -29,6 +47,8 @@ export interface Host {
   readonly toggle: (state: boolean) => void;
   /** Hears each content file that changes, by its path under the content folder. */
   readonly listen: (heard: (file: string) => void) => void;
+  /** Reloads the page, as the site would have. */
+  readonly reload: () => void;
 }
 
 /** The mounted panel, as the toolbar app drives it. */
@@ -39,7 +59,15 @@ export interface Mounted {
   readonly start: () => void;
   /** Whether Astro may close the app now: not right after Escape stepped back a screen. */
   readonly closing: () => boolean;
+  /**
+   * The site wants to reload: true if the open panel takes it over (it reloads once typing pauses
+   * and the site still draws the page), false to let the site reload now.
+   */
+  readonly holdReload: () => boolean;
 }
+
+/** How long typing must pause before the panel lets the site reload, in ms. */
+export const IDLE_MS = 1000;
 
 /** The tokens, set on the panel's own root rather than the page's, which the shadow root can't see. */
 export const scoped = (css: string): string => css.replaceAll(":root", ".manage");
@@ -94,6 +122,110 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
     return () => heard.delete(h);
   };
 
+  // Why the site can't draw this page, since a write; the panel says so.
+  let problem: string | undefined;
+  const told = new Set<(problem: string | undefined) => void>();
+  const onProblem = (h: (problem: string | undefined) => void): (() => void) => {
+    told.add(h);
+    h(problem);
+    return () => told.delete(h);
+  };
+  const tell = (now: string | undefined): void => {
+    problem = now;
+    for (const h of told) h(now);
+  };
+
+  // The site's reload, held: once typing pauses, and only if the site still draws the page. While
+  // a field of the panel's has the focus, the page waits for it to go: a reload always has an
+  // instant with no page to type in. Not while the page is going to another, which a reload would
+  // cancel: the next page is drawn fresh.
+  let lastKey = 0;
+  let reloading = false;
+  let leaving = false;
+  let waitingToLeave = false;
+  // The field still to put back after a reload.
+  let pending: FieldPlace | undefined;
+  const reloadWhenIdle = async (): Promise<void> => {
+    if (leaving) return;
+    // Keys typed while the field isn't back yet are held from the panel: they count once it is.
+    const wait = pending ? IDLE_MS : lastKey + IDLE_MS - Date.now();
+    if (wait > 0) {
+      setTimeout(() => void reloadWhenIdle(), wait);
+      return;
+    }
+    const check = await checkPage(location.pathname);
+    if (leaving) return;
+    // Typing came back while the site was asked: the reload waits for the next pause.
+    if (pending || lastKey + IDLE_MS > Date.now()) {
+      void reloadWhenIdle();
+      return;
+    }
+    if (!check.ok) {
+      reloading = false;
+      tell(check.problem);
+      return;
+    }
+    tell(undefined);
+    if (open && isField(canvas.activeElement)) {
+      waitingToLeave = true;
+      return;
+    }
+    reloading = false;
+    host.reload();
+  };
+  // The field was left: the page is asked about again (it may have changed since), then reloads.
+  const fieldLeft = (): void => {
+    if (!waitingToLeave || (open && isField(canvas.activeElement))) return;
+    waitingToLeave = false;
+    void reloadWhenIdle();
+  };
+  canvas.addEventListener("focusout", () => setTimeout(fieldLeft, 0));
+  globalThis.addEventListener("beforeunload", () => {
+    leaving = true;
+  });
+  // Still here, so the page didn't go after all: the held reload comes due again.
+  const stayed = (): void => {
+    if (!leaving) return;
+    leaving = false;
+    if (reloading) void reloadWhenIdle();
+  };
+  doc.addEventListener("pointerdown", stayed, true);
+
+  // The field being typed in, kept as the page goes and put back once the panel has drawn it. A
+  // page that goes again before then keeps the field it was to put back (and keys.ts the keys).
+  globalThis.addEventListener("pagehide", () => {
+    const now = Date.now();
+    if (pending) keepField({ ...pending, at: now });
+    else keepField(open ? placeOf(canvas, location.pathname, now) : undefined);
+  });
+  const settle = (): void => {
+    pending = undefined;
+    lastKey = Date.now();
+  };
+  const putBackWhenDrawn = (place: FieldPlace): void => {
+    pending = place;
+    const ready = (): boolean => {
+      if (!fieldIn(canvas, place)) return false;
+      // After the row's own effects, which may set its caret.
+      setTimeout(() => {
+        putBack(canvas, place, takeHeld(globalThis));
+        settle();
+      }, 0);
+      return true;
+    };
+    // The panel draws the page anew after a reload: the field comes with it.
+    const drawn = new MutationObserver(() => {
+      if (ready()) drawn.disconnect();
+    });
+    drawn.observe(box, { childList: true, subtree: true });
+    setTimeout(() => {
+      drawn.disconnect();
+      if (pending !== place) return;
+      takeHeld(globalThis);
+      settle();
+    }, HOLD_MS);
+  };
+
   /** What the keys do before the panel has drawn, or once it has gone. */
   const NO_KEYS: PanelKeys = { back: () => false, search: () => undefined };
   let keys = NO_KEYS;
@@ -113,6 +245,7 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
     open = state;
     keepOpen(state);
     if (!state) {
+      setTimeout(fieldLeft, 0);
       // The focus, if it was in the panel, goes back to what had it on the page.
       const had = giveBack || inPanel();
       giveBack = false;
@@ -134,12 +267,15 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
           onClose={() => host.toggle(false)}
           onChanged={onChanged}
           onKeys={onKeys}
+          onProblem={onProblem}
         />
       </StrictMode>,
     );
   };
 
   doc.addEventListener("keydown", (e) => {
+    lastKey = Date.now();
+    stayed();
     if (isToggleKey(e)) {
       e.preventDefault();
       host.toggle(!open);
@@ -157,10 +293,26 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
     }
   });
 
+  const holdReload = (): boolean => {
+    if (!open) return false;
+    if (!reloading) {
+      reloading = true;
+      void reloadWhenIdle();
+    }
+    return true;
+  };
+  (globalThis as Record<string, unknown>)[HOLD_HOOK] = holdReload;
+
   return {
     toggled,
     start: () => {
+      const back = readField(location.pathname);
+      keepField(undefined);
       if (readOpen()) host.toggle(true);
+      if (readOpen() && back) putBackWhenDrawn(back);
+      else takeHeld(globalThis);
+      // A write that landed as the page came back: its reload waits for the panel too.
+      if (takeOwed(globalThis)) holdReload();
     },
     closing: () => {
       const stay = steppedBack;
@@ -168,5 +320,6 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
       if (!stay) giveBack ||= inPanel();
       return !stay;
     },
+    holdReload,
   };
 };

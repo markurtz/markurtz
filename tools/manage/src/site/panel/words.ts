@@ -34,6 +34,8 @@ export const WORDS = {
   noFields: "This part is edited in a later version of the panel.",
   checkFails: "Check fails",
   checks: "Checks on this part",
+  refused: (problem: string): string =>
+    `The site can't show this page as written (${problem}). Put it right here, and the page follows.`,
 } as const;
 
 /** A row's name, by what it is. */

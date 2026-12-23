@@ -333,6 +333,8 @@ apps/web/public/media/
 tools/manage/.clients/
 # The Site manager's local settings (which folders feed which album) and its cloud thumbnails.
 tools/manage/.local/
+# The copies of the site the Site manager's end-to-end tests run.
+tools/manage/.sites/
 
 # The client Worker's local state (its bundle, from api:build, is in apps/api/dist/).
 .wrangler/

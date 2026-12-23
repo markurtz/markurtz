@@ -4,7 +4,13 @@
 
 // The panel's calls to the tool, on the site's own address.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { readPage, readPages, SITE_API, writePage } from "../../../../src/site/panel/api.ts";
+import {
+  checkPage,
+  readPage,
+  readPages,
+  SITE_API,
+  writePage,
+} from "../../../../src/site/panel/api.ts";
 
 /** Answers every call with this status and body, and keeps what was asked. */
 const answer = (status: number, body: unknown, statusText = "Bad") => {
@@ -64,5 +70,17 @@ describe("the panel's calls", { tags: ["smoke"] }, () => {
       clash: false,
       message: "a page needs a title",
     });
+  });
+
+  test("ask whether the site draws a page; a failed call says nothing against it", async () => {
+    const calls = answer(200, { ok: false, problem: "no" });
+    expect(await checkPage("/a/")).toEqual({ ok: false, problem: "no" });
+    expect(calls[0]?.[0]).toBe(`${SITE_API}/check?address=%2Fa%2F`);
+    answer(500, { error: "down" });
+    expect(await checkPage("/a/")).toEqual({ ok: true });
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("offline");
+    });
+    expect(await checkPage("/a/")).toEqual({ ok: true });
   });
 });
