@@ -19,6 +19,7 @@
     "astro": "catalog:",
     "hono": "catalog:",
     "maplibre-gl": "catalog:",
+    "parse5": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "sharp": "catalog:",

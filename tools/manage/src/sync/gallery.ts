@@ -45,6 +45,7 @@ import {
   type Town,
 } from "@markurtz/media-contract/gallery";
 import { readGalleryPage } from "@markurtz/content/checks";
+import { pageForPhotos } from "@markurtz/content/gallery";
 import { levelsOf, publicPaths, tagTop } from "@markurtz/media-contract/tags";
 import { GALLERY_ID } from "@markurtz/media-contract/token";
 import { TAG_GROUPS, type Outcome } from "@markurtz/media-contract/records";
@@ -1205,6 +1206,33 @@ export interface PhotosRemoved {
 }
 
 /**
+ * A gallery without some of its photos: its cover, parts, deliveries and town pins are those of
+ * the photos left, and its page names none that went (a cover, a section's pick, a block by one),
+ * so the client's page still passes its checks. A page that already fails them is kept as it is:
+ * the portal shows the gallery without it either way.
+ */
+export const galleryWithout = (gallery: Gallery, out: ReadonlySet<string>): Gallery => {
+  const photos = gallery.photos.filter((p) => !out.has(p.id));
+  const parts = new Set(photos.map((p) => p.part));
+  const deliveries = new Set(photos.map((p) => p.delivery));
+  const towns = new Set(photos.flatMap((p) => (p.where ? [p.where] : [])));
+  const read = gallery.page === undefined ? undefined : readGalleryPage(gallery);
+  const { places, page: _page, ...rest } = gallery;
+  const pins = Object.entries(places ?? {}).filter(([town]) => towns.has(town));
+  return {
+    ...rest,
+    cover: out.has(gallery.cover) ? (photos[0] as Photo).id : gallery.cover,
+    parts: gallery.parts.filter((p) => parts.has(p.id)),
+    deliveries: gallery.deliveries.filter((d) => deliveries.has(d.id)),
+    photos,
+    ...(gallery.page === undefined
+      ? {}
+      : { page: read?.page ? pageForPhotos(read.page, photos, photos) : gallery.page }),
+    ...(pins.length ? { places: Object.fromEntries(pins) } : {}),
+  };
+};
+
+/**
  * How removal words name files: by file name (or an item's number), or by the cloud's own entry
  * (a gallery photo's id, an item file's number), which two files of one name can't share.
  */
@@ -1258,9 +1286,6 @@ export const removePhotos = async (
   );
   job.begin?.();
   const out = new Set(gone.map((p) => p.id));
-  const photos = gallery.photos.filter((p) => !out.has(p.id));
-  const parts = new Set(photos.map((p) => p.part));
-  const deliveries = new Set(photos.map((p) => p.delivery));
   await storage.delete(keys.zip(id));
   const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
   const run: GalleryRun = {
@@ -1272,13 +1297,7 @@ export const removePhotos = async (
   };
   // Kept before gallery.json changes, so the ids are never free for a new photo.
   await writeJson(storage, runsKey(id), [run, ...runs]);
-  await writeJson(storage, keys.gallery(id), {
-    ...gallery,
-    cover: out.has(gallery.cover) ? (photos[0] as Photo).id : gallery.cover,
-    parts: gallery.parts.filter((p) => parts.has(p.id)),
-    deliveries: gallery.deliveries.filter((d) => deliveries.has(d.id)),
-    photos,
-  });
+  await writeJson(storage, keys.gallery(id), galleryWithout(gallery, out));
   try {
     await pool(
       gone.flatMap((p) => entryFiles(id, p)),

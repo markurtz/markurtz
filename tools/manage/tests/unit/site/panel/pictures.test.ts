@@ -16,15 +16,16 @@ import type { Local } from "../../../../src/app/albums/local.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import { PICTURE_WORDS as PICTURE } from "../../../../src/site/panel/words.ts";
+import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
 import {
   albumOf,
   coversWith,
   forgetKept,
+  heldAfter,
   heldOfWaiting,
-  Pictures,
   skipped,
   withHeld,
-} from "../../../../src/site/panel/pictures.tsx";
+} from "../../../../src/site/panel/pictures/model.ts";
 
 const ALBUM = "studio/albums/drake";
 
@@ -129,6 +130,8 @@ interface Tool {
   local: Local;
   waits: string[] | null;
   rule: unknown;
+  wrote: unknown;
+  conflicts: unknown[];
 }
 let tool: Tool;
 
@@ -146,6 +149,8 @@ beforeEach(() => {
     local: LOCAL,
     waits: null,
     rule: { gallery: false, recorded: true, site: "3+ stars, not private" },
+    wrote: { written: 1, failed: [] },
+    conflicts: [],
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/_manage/api", "").split("?")[0] as string;
@@ -159,7 +164,9 @@ beforeEach(() => {
     if (path === "/local")
       return Response.json({ local: tool.local, stamp: "s", waits: tool.waits });
     if (path === "/local/move") return Response.json({ dropped: ["/old"], report: "/s/moved.txt" });
-    if (path === "/edits") return Response.json({ id: "e1", changes: tool.changes });
+    if (path === "/edits")
+      return Response.json({ id: "e1", changes: tool.changes, conflicts: tool.conflicts });
+    if (path === "/previews/e1/write") return Response.json(tool.wrote);
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
     if (path === "/albums/tree") return Response.json(tool.tree);
@@ -315,6 +322,26 @@ describe("the grid", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("a client gallery's grid", { tags: ["smoke"] }, () => {
+  test("asks for no alt text: no tile, filter or picture says it's missing", async () => {
+    render(
+      createElement(PictureGrid, {
+        album: "studio/clients/lee",
+        stamp: "s",
+        covers: [],
+        send: true,
+      }),
+    );
+    expect(await screen.findByRole("button", { name: "b.jpg, New" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^No alt text/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "b.jpg, New" }));
+    expect(await screen.findByText("b.jpg · New")).toBeTruthy();
+    // Its details have no Alt text field; the caption stays.
+    expect(screen.queryByLabelText("Alt text")).toBeNull();
+    expect(screen.getByLabelText("Caption")).toBeTruthy();
+  });
+});
+
 describe("a picture's details", { tags: ["smoke"] }, () => {
   test("words and tags wait for Save edits; nothing goes into a file before it", async () => {
     draw();
@@ -345,6 +372,10 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     fireEvent.change(within(one).getByLabelText("Tag group"), { target: { value: "scene" } });
     fireEvent.change(tag, { target: { value: "Glacier" } });
     fireEvent.keyDown(tag, { key: "a" });
+    // Enter that ends a composed word (or a browser's 229 for one) picks the word, adding nothing.
+    fireEvent.keyDown(tag, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(tag, { key: "Enter", keyCode: 229 });
+    expect(within(one).queryByText("Scene: Glacier")).toBeNull();
     fireEvent.keyDown(tag, { key: "Enter" });
     expect(within(one).getByText("Scene: Glacier")).toBeTruthy();
     expect(heard("POST /edits")).toHaveLength(0);
@@ -467,7 +498,9 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Taken off the covers.")).toBeTruthy();
     const last = reload([2]);
     fireEvent.click(await screen.findByRole("button", { name: "Take off as cover" }));
-    expect(last.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [] }]);
+    // The last cover off takes the list off: an empty one isn't a page's covers.
+    expect(last.save).toHaveBeenLastCalledWith([{ path: ["covers"] }]);
+    expect(last.save.mock.lastCall?.[0][0]).not.toHaveProperty("value");
     const none = reload([]);
     fireEvent.click(await screen.findByRole("button", { name: "Set as cover" }));
     expect(none.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [2] }]);
@@ -634,6 +667,101 @@ describe("a picture only the site has", { tags: ["smoke"] }, () => {
       await screen.findByText("Written into 1 photo file, and on the site for 1 picture."),
     ).toBeTruthy();
     expect(heard("POST /edits")[0]?.body).toMatchObject({ edits: [{ files: ["/f/a.jpg"] }] });
+  });
+});
+
+/** Sets a picture's alt text from the grid, and steps back to the grid. */
+const altOf = async (name: string, value: string) => {
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+  fireEvent.change(screen.getByLabelText("Alt text"), { target: { value } });
+  fireEvent.blur(screen.getByLabelText("Alt text"));
+  fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
+};
+
+describe("a write that doesn't go through whole", { tags: ["smoke"] }, () => {
+  test("files exiftool couldn't write are named, and only their edits still wait", async () => {
+    draw();
+    await grid();
+    await altOf("a.jpg", "Ice");
+    await altOf("b.jpg", "Seal");
+    tool.changes = [
+      { file: "/f/a.jpg", field: "alt", from: "", to: "Ice" },
+      { file: "/f/b.jpg", field: "alt", from: "", to: "Seal" },
+    ];
+    tool.wrote = { written: 1, failed: [{ file: "/f/b.xmp", error: "Can't write the sidecar" }] };
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Write into 2 files" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "1 file couldn't be written; the other 1 was. The edits to it still wait in Save edits:",
+    );
+    expect(within(alert).getByText("b.xmp: Can't write the sidecar")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Write into/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
+    expect(
+      await screen.findByText("1 edit waits to be written into the photo files."),
+    ).toBeTruthy();
+    // Saved again, only b.jpg's edit is asked for.
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
+    await waitFor(() => expect(heard("POST /edits")).toHaveLength(2));
+    expect(heard("POST /edits")[0]?.body).toMatchObject({
+      edits: [{ files: ["/f/b.jpg"], set: { alt: "Seal" } }],
+    });
+  });
+
+  test("written into the files but refused on the site, only the site's edit still waits", async () => {
+    draw();
+    await grid();
+    await altOf("c.jpg", "Ice");
+    await altOf("a.jpg", "Pack ice");
+    tool.fail.add("POST /cloud-edit/ce1/run");
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Write into 1 file and on the site for 1" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe("POST /cloud-edit/ce1/run refused");
+    expect(heard("POST /previews/e1/write")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
+    tool.fail.clear();
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
+    expect(await screen.findByRole("button", { name: "Write on the site for 1" })).toBeTruthy();
+    // a.jpg's edit went into its file: it isn't written again.
+    expect(heard("POST /edits")).toHaveLength(1);
+  });
+
+  test("edits that set a fact back and forth are named before the write", async () => {
+    draw();
+    await grid();
+    await altOf("a.jpg", "Glacier");
+    tool.changes = [{ file: "/f/a.jpg", field: "alt", from: "", to: "Ice" }];
+    tool.conflicts = [
+      { file: "/f/a.jpg", fact: "town", values: ["Ushuaia", "Puerto Williams"] },
+      { file: "", fact: "rounds", values: ["still changing after 8 rounds"] },
+    ];
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
+    const list = await screen.findByRole("list", {
+      name: "These stay as they are, since the edits set them back and forth:",
+    });
+    expect(within(list).getByText("Town of a.jpg: Ushuaia, Puerto Williams")).toBeTruthy();
+    expect(within(list).getByText("still changing after 8 rounds")).toBeTruthy();
+  });
+
+  test("of each held edit, the files that failed, and its site pictures unless they ran", () => {
+    const a = { title: "A", edit: { files: ["/f/a.CR3", "/f/b.jpg"], set: { alt: "x" } } };
+    const c = {
+      title: "C",
+      edit: { files: [], cloud: [{ album: ALBUM, entry: "2" }], set: { alt: "y" } },
+      waiting: "w1",
+    };
+    // A RAW's sidecar failing is its RAW failing, by either sidecar name.
+    expect(heldAfter([a, c], new Set(["/f/a.xmp"]), false)).toEqual([
+      { title: "A", edit: { files: ["/f/a.CR3"], set: { alt: "x" } } },
+      c,
+    ]);
+    expect(heldAfter([a], new Set(["/f/b.jpg.xmp"]), true)).toEqual([
+      { title: "A", edit: { files: ["/f/b.jpg"], set: { alt: "x" } } },
+    ]);
+    expect(heldAfter([a, c], new Set(), true)).toEqual([]);
   });
 });
 

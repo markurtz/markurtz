@@ -126,6 +126,25 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
     });
   });
 
+  test("a fact set to nothing is cleared, a tag group whole", async () => {
+    const d = scratch();
+    const jpg = await picture(d, "IMG_0002.jpg", {
+      "XMP-dc:Title": "Old",
+      "XMP-lr:HierarchicalSubject": ["Who|Ana", "What|Ice"],
+    });
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [{ files: [jpg], set: { who: "", title: " " } }]);
+      const preview = await writeEdits(tool, plan, { dryRun: true });
+      expect(rows(preview)).toContainEqual(["IMG_0002.jpg", "who", "Ana", ""]);
+      expect(rows(preview)).toContainEqual(["IMG_0002.jpg", "title", "Old", ""]);
+      expect((await writeEdits(tool, plan)).failed).toEqual([]);
+      expect(tagsOf(jpg, "-XMP-dc:Title")).not.toHaveProperty("XMP-dc:Title");
+      expect(tagsOf(jpg, "-XMP-lr:HierarchicalSubject")["XMP-lr:HierarchicalSubject"]).toBe(
+        "What|Ice",
+      );
+    });
+  });
+
   test("takes off a group's last tag, and writes each picture's own facts only", async () => {
     const d = scratch();
     const a = await picture(d, "a.jpg", { "XMP-lr:HierarchicalSubject": ["What|Ice"] });

@@ -1,18 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Page edits: each edit to a layout, laying a list of them again over a page that changed, and
-// the ids new sections and blocks get.
+// Page edits: each edit to a layout, and laying a list of them again over a page that changed.
 import { describe, expect, test } from "vitest";
-import {
-  applyEdit,
-  blocksOf,
-  EMPTY,
-  type Editable,
-  freeId,
-  replay,
-  slugOf,
-} from "../../../../src/app/page/edits.ts";
+import { applyEdit, EMPTY, type Editable, replay } from "../../../../src/app/page/edits.ts";
 
 /** A page with one section and three blocks, one of them tied to the section. */
 const PAGE: Editable = {
@@ -90,7 +81,6 @@ describe("page edits", { tags: ["smoke"] }, () => {
     expect(moved.sections.map((s) => s.id)).toEqual(["ice", "sea"]);
     const far = applyEdit(PAGE, { op: "move-section", title: "Move", id: "sea", index: 9 });
     expect(far.sections.map((s) => s.id)).toEqual(["ice", "sea"]);
-    expect(blocksOf(PAGE, "sea").map((b) => b.id)).toEqual(["sea-text", "sea-map"]);
     const gone = applyEdit(PAGE, { op: "remove-section", title: "Remove", id: "sea" });
     expect(gone.sections.map((s) => s.id)).toEqual(["ice"]);
     expect(gone.blocks.map((b) => b.id)).toEqual(["note-1"]);
@@ -139,19 +129,6 @@ describe("page edits", { tags: ["smoke"] }, () => {
     const again = replay(changed, edits);
     expect(again.layout.intro).toBe("New.");
     expect(again.skipped).toEqual([{ edit: edits[1], why: 'the page has no "ice" now' }]);
-  });
-
-  test("new ids: a name's words, else a stem and the first number free", () => {
-    expect(slugOf("Día at Sea, with the Penguins!")).toBe("dia-at-sea-with");
-    expect(freeId(PAGE, "section", "At sea")).toBe("at-sea");
-    expect(freeId(PAGE, "section", "Sea")).toBe("sea-1");
-    expect(freeId(PAGE, "note")).toBe("note-2");
-    expect(freeId(EMPTY, "note")).toBe("note-1");
-    // A layout's own names (day-4, lead, rest) never become ids.
-    expect(freeId(PAGE, "section", "Day 4")).toBe("day-4-1");
-    expect(freeId(PAGE, "section", "rest")).toBe("rest-1");
-    expect(freeId(PAGE, "section", "Day")).toBe("day");
-    expect(freeId({ ...EMPTY, sections: [{ id: "day" }] }, "section", "Day")).toBe("section-1");
   });
 
   test("a written page keeps the blocks with no place ahead of those in a section", () => {

@@ -35,6 +35,8 @@ export class FakeMap {
   readonly handlers = new Map<string, ((e: unknown) => void)[]>();
   readonly canvas = document.createElement("canvas");
   removed = false;
+  /** Whether its style has loaded: as MapLibre's, its style's sources are there only then. */
+  styled = false;
   zoom = 3;
   readonly easeTo = vi.fn<(o: unknown) => void>();
   readonly jumpTo = vi.fn<(o: { zoom?: number }) => void>((o) => {
@@ -74,6 +76,7 @@ export class FakeMap {
     );
   }
   fire(key: string, e: unknown = {}): void {
+    if (key === "load") this.styled = true;
     for (const run of this.handlers.get(key) ?? []) run(e);
   }
   addSource(id: string, source: { data?: unknown }): void {
@@ -87,7 +90,7 @@ export class FakeMap {
     this.sources[id] = own;
   }
   getSource(id: string) {
-    return this.sources[id];
+    return this.styled ? this.sources[id] : undefined;
   }
   removeSource(id: string): void {
     delete this.sources[id];
