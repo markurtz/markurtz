@@ -578,7 +578,7 @@ const planItem = async (
   });
   const allGaps: Record<string, string[]> = {};
   for (const s of whole.steps.filter((x) => changes(x.outcome))) {
-    const g = gapsOf(s.candidate as Upload, s.before);
+    const g = gapsOf(s.candidate as Upload, s.before, item.kind);
     if (g.length) allGaps[(s.candidate as Upload).name] = g;
   }
   // Every file that goes, changed or not, as its record will have it: tags set with catalog set

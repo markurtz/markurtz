@@ -128,7 +128,7 @@ describe("diffItem", { tags: ["sanity"] }, () => {
     });
     const on = {
       version: () => "0000aaaa",
-      entry: (_c: unknown, before: never) => before,
+      entry: (_c: unknown, before: RecordFile) => before,
       hosted: () => true,
     };
     expect(diffItem(PATH, one, [pic("c.jpg", "3")], on).steps.map((s) => s.outcome)).toEqual([

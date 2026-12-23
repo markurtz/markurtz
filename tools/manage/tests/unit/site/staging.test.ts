@@ -46,8 +46,8 @@ describe("staging", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("one file goes into a page's record by number, its copies staged and stripped", async () => {
     const d = scratch();
     const file = await photo(d, "hall.jpg", FACTS, { width: 1200, height: 800 });
-    // The talk has its slides (1) and its picture (2) already.
-    expect(await stageFile(TALK, file)).toEqual({ n: 3, gaps: ["place"] });
+    // The talk has its slides (1) and its picture (2) already; a talk's picture needs no place.
+    expect(await stageFile(TALK, file)).toEqual({ n: 3, gaps: [] });
     const entry = readRecord(TALK)?.files.find((f) => f.n === 3);
     expect(entry).toMatchObject({ kind: "image", name: "hall.jpg", alt: "A lecture hall" });
     const keys = await stagedIn(staged);

@@ -117,6 +117,12 @@ describe("a picture's facts in the record", { tags: ["sanity"] }, () => {
     expect(
       gapsOf(pic({ country: "Chile", taken: "2024-12-28 09:25:01", zone: "Z" }), before),
     ).toEqual([]);
+    // The site's own pictures, a talk's and a post's are no trip's: only alt text counts.
+    for (const item of ["home", "talk", "post"] as const) {
+      expect(gapsOf(pic(), undefined, item)).toEqual(["alt text"]);
+      expect(gapsOf(pic({ alt: "Me" }), undefined, item)).toEqual([]);
+    }
+    expect(gapsOf(pic(), undefined, "album")).toEqual(["time", "place", "alt text"]);
   });
 });
 
