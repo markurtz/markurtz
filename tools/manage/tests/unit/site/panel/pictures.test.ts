@@ -3,15 +3,24 @@
 // @vitest-environment jsdom
 
 // The Pictures row over a stand-in tool: the grid with each picture's states and the filters, a
-// picture's details (words, tags, place, cover, off the page), several picked at once, Add
-// pictures and Stage.
+// picture's details (words, tags, place, cover, off the page), several picked at once, Save edits
+// (nothing goes into a photo file before it), Add pictures and Stage; where the focus goes, and
+// what outlasts the site's reloads.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AlbumMedia, Picture } from "../../../../src/app/albums/types.ts";
 import type { Local } from "../../../../src/app/albums/local.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
-import { albumOf, Pictures, skipped } from "../../../../src/site/panel/pictures.tsx";
+import { PICTURE_WORDS as PICTURE } from "../../../../src/site/panel/words.ts";
+import {
+  albumOf,
+  coversWith,
+  forgetKept,
+  Pictures,
+  skipped,
+  withHeld,
+} from "../../../../src/site/panel/pictures.tsx";
 
 const ALBUM = "studio/albums/drake";
 
@@ -110,11 +119,20 @@ interface Tool {
   sync: unknown;
   fail: Set<string>;
   calls: { at: string; body?: unknown }[];
+  changes: unknown[];
 }
 let tool: Tool;
 
 beforeEach(() => {
-  tool = { media: MEDIA, paths: ["/new"], sync: SYNC(), fail: new Set(), calls: [] };
+  forgetKept();
+  tool = {
+    media: MEDIA,
+    paths: ["/new"],
+    sync: SYNC(),
+    fail: new Set(),
+    calls: [],
+    changes: [{ file: "/f/a.jpg", field: "alt", from: "Ice", to: "Pack ice" }],
+  };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/_manage/api", "").split("?")[0] as string;
     const at = `${init?.method ?? "GET"} ${path}`;
@@ -125,7 +143,7 @@ beforeEach(() => {
         ? Response.json(tool.media, { status: 500 })
         : Response.json(tool.media);
     if (path === "/local") return Response.json({ local: LOCAL, stamp: "s" });
-    if (path === "/edits") return Response.json({ id: "e1" });
+    if (path === "/edits") return Response.json({ id: "e1", changes: tool.changes });
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/album-sync/preview") return Response.json({ id: "c1", sync: tool.sync });
     return Response.json({});
@@ -154,6 +172,17 @@ const heard = (at: string) => tool.calls.filter((c) => c.at === at).toReversed()
 
 /** Waits for the grid. */
 const grid = () => screen.findByRole("region", { name: "Pictures" });
+
+/** The element with the focus, by its role and name. */
+const focused = (role: string, name: string | RegExp) =>
+  waitFor(() => expect(document.activeElement).toBe(screen.getByRole(role, { name })));
+
+/** The site reloads, as it does after a write of a page file: the row is drawn again. */
+const reload = (covers: number[] = [1]) => {
+  cleanup();
+  forgetKept(true);
+  return draw(covers);
+};
 
 describe("the grid", { tags: ["smoke"] }, () => {
   test("each picture with where it stands; the filters count and show", async () => {
@@ -232,61 +261,125 @@ describe("the grid", { tags: ["smoke"] }, () => {
 });
 
 describe("a picture's details", { tags: ["smoke"] }, () => {
-  test("words and tags go into its files, then the grid reads again", async () => {
+  test("words and tags wait for Save edits; nothing goes into a file before it", async () => {
     draw();
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "a.jpg, Cover" }));
     const one = screen.getByRole("region", { name: "Picture a.jpg" });
+    await focused("heading", "Picture a.jpg");
     expect(within(one).getByText("a.jpg · Cover")).toBeTruthy();
     const alt = within(one).getByLabelText("Alt text");
+    expect(alt.tagName).toBe("TEXTAREA");
     fireEvent.blur(alt);
-    expect(heard("POST /edits")).toHaveLength(0);
     fireEvent.change(alt, { target: { value: " Pack ice " } });
-    // Read again after the write, the files hold the new words: the field follows them.
-    const a = PICTURES[0] as Picture;
-    tool.media = {
-      ...MEDIA,
-      pictures: [{ ...a, facts: { ...a.facts, alt: "Pack ice" } }, ...PICTURES.slice(1)],
-    };
     fireEvent.blur(alt);
-    await waitFor(() => expect(heard("POST /previews/e1/write")).toHaveLength(1));
-    expect(heard("POST /edits")[0]?.body).toEqual({
-      title: "Alt text of a.jpg",
-      edits: [{ files: ["/f/a.jpg"], set: { alt: "Pack ice" } }],
-    });
-    expect(
-      await screen.findByText("Alt text of a.jpg: written. Stage carries it to the page."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Alt text of a.jpg: waiting for Save edits.")).toBeTruthy();
+    expect((alt as HTMLTextAreaElement).value).toBe("Pack ice");
+    expect(screen.getByText("1 edit waits to be written into the photo files.")).toBeTruthy();
     fireEvent.change(within(one).getByLabelText("Caption"), { target: { value: "  " } });
     fireEvent.blur(within(one).getByLabelText("Caption"));
-    await waitFor(() => expect(heard("POST /edits")).toHaveLength(2));
-    expect(heard("POST /edits")[0]?.body).toMatchObject({ edits: [{ clear: ["caption"] }] });
-    // Tags: one taken away, one added by Enter or Add; an empty one adds nothing.
+    // Tags: one taken away (the focus waits in the field), one added by Enter or Add.
     expect(within(one).getByText("Who: Ana")).toBeTruthy();
     fireEvent.click(within(one).getByRole("button", { name: "Remove tag Ana" }));
-    await waitFor(() => expect(heard("POST /edits")).toHaveLength(3));
-    expect(heard("POST /edits")[0]?.body).toMatchObject({
-      title: "Tag People|Ana removed",
-      edits: [{ remove: ["who|People|Ana"] }],
-    });
+    expect(within(one).queryByText("Who: Ana")).toBeNull();
+    expect(document.activeElement).toBe(within(one).getByLabelText("New tag"));
     fireEvent.click(within(one).getByRole("button", { name: "Add" }));
     const tag = within(one).getByLabelText("New tag");
     fireEvent.change(within(one).getByLabelText("Tag group"), { target: { value: "scene" } });
     fireEvent.change(tag, { target: { value: "Glacier" } });
     fireEvent.keyDown(tag, { key: "a" });
     fireEvent.keyDown(tag, { key: "Enter" });
-    await waitFor(() => expect(heard("POST /edits")).toHaveLength(4));
-    expect(heard("POST /edits")[0]?.body).toMatchObject({ edits: [{ add: ["scene|Glacier"] }] });
+    expect(within(one).getByText("Scene: Glacier")).toBeTruthy();
+    expect(heard("POST /edits")).toHaveLength(0);
+    expect(heard("POST /previews/e1/write")).toHaveLength(0);
     // Its place, with a map.
     expect(within(one).getByText("Ushuaia, Argentina")).toBeTruthy();
     expect(within(one).getByRole("link", { name: "Open on a map" }).getAttribute("href")).toContain(
       "mlat=-54.8",
     );
-    fireEvent.click(within(one).getByRole("button", { name: "Back to pictures" }));
-    expect(await grid()).toBeTruthy();
+    // The site reloads: the picture stays open, its edits waiting.
+    reload();
+    expect(await screen.findByRole("region", { name: "Picture a.jpg" })).toBeTruthy();
+    expect(screen.getByText("4 edits wait to be written into the photo files.")).toBeTruthy();
+    // Escape steps back to the grid, never out of Pictures; the focus is on the picture.
+    const outer = vi.fn<(e: Event) => void>();
+    document.addEventListener("keydown", outer);
+    fireEvent.keyDown(screen.getByLabelText("Caption"), { key: "Escape" });
+    document.removeEventListener("keydown", outer);
+    expect(outer).not.toHaveBeenCalled();
+    await focused("button", "a.jpg, Cover");
+    fireEvent.keyDown(screen.getByRole("button", { name: "a.jpg, Cover" }), { key: "a" });
+    // Save edits: each file's change shown first, then one press writes them all.
+    fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
+    await focused("heading", "Save edits");
+    expect(await screen.findByText("a.jpg · alt: Ice → Pack ice")).toBeTruthy();
+    expect(heard("POST /edits")[0]?.body).toEqual({
+      title: "4 edits to pictures",
+      edits: [
+        { files: ["/f/a.jpg"], set: { alt: "Pack ice" } },
+        { files: ["/f/a.jpg"], clear: ["caption"] },
+        { files: ["/f/a.jpg"], remove: ["who|People|Ana"] },
+        { files: ["/f/a.jpg"], add: ["scene|Glacier"] },
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Write into 1 file" }));
+    expect(screen.getByRole("button", { name: "Writing…" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Writing…" }));
+    expect(
+      await screen.findByText("Written into 1 photo file. Stage carries them to the page."),
+    ).toBeTruthy();
+    expect(heard("POST /previews/e1/write")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Save edits" })).toBeNull();
+    await focused("button", "Stage 1");
   });
 
-  test("Set as cover writes page.yaml; the cover says so", async () => {
+  test("Save edits names a value it clears or a list; refusals; Back and Discard", async () => {
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "a.jpg, Cover" }));
+    fireEvent.change(screen.getByLabelText("Alt text"), { target: { value: "x" } });
+    fireEvent.blur(screen.getByLabelText("Alt text"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    await focused("button", "a.jpg, Cover");
+    tool.changes = [
+      { file: "/f/a.jpg", field: "who", from: ["Ana"], to: [] },
+      { file: "/f/a.jpg", field: "caption", from: "", to: null },
+    ];
+    fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
+    expect(await screen.findByText("a.jpg · who: Ana → nothing")).toBeTruthy();
+    expect(screen.getByText("a.jpg · caption: nothing → nothing")).toBeTruthy();
+    expect(heard("POST /edits")[0]?.body).toMatchObject({ title: "Alt text of a.jpg" });
+    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    await focused("button", "Save edits");
+    // Nothing to write: the button waits; the preview or the write refused, it says why.
+    tool.changes = [];
+    fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
+    expect(
+      ((await screen.findByRole("button", { name: "Write into 0 files" })) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Write into 0 files" }), {
+      key: "Escape",
+    });
+    await focused("button", "Save edits");
+    tool.changes = [{ file: "/f/a.jpg", field: "alt", from: "Ice", to: "x" }];
+    tool.fail.add("POST /previews/e1/write");
+    fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Write into 1 file" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("POST /previews/e1/write refused");
+    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    tool.fail.add("POST /edits");
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("POST /edits refused");
+    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    // Discard: the files stay as they were; the focus goes to Add pictures.
+    fireEvent.click(await screen.findByRole("button", { name: "Discard edits" }));
+    expect(screen.getByText("Edits discarded. The photo files are as they were.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save edits" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add pictures" }));
+  });
+
+  test("a cover is set, added to the slideshow, shown first or taken off", async () => {
     const { save } = draw([1]);
     await grid();
     fireEvent.click(
@@ -297,13 +390,26 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     expect(within(one).getByText("No place.")).toBeTruthy();
     expect(within(one).queryByRole("link")).toBeNull();
     expect(within(one).queryByRole("button", { name: "Take off the page" })).toBeNull();
-    fireEvent.click(within(one).getByRole("button", { name: "Set as cover" }));
-    expect(save).toHaveBeenCalledWith([{ path: ["covers"], value: [2, 1] }]);
-    fireEvent.click(within(one).getByRole("button", { name: "Back to pictures" }));
-    fireEvent.click(await screen.findByRole("button", { name: "a.jpg, Cover" }));
-    expect((screen.getByRole("button", { name: "The cover" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    fireEvent.click(within(one).getByRole("button", { name: "Make it the only cover" }));
+    expect(save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [2] }]);
+    expect(await screen.findByText("Cover set.")).toBeTruthy();
+    fireEvent.click(within(one).getByRole("button", { name: "Add to the cover slideshow" }));
+    expect(save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [1, 2] }]);
+    // The site reloads with the page's new covers: the picture stays open.
+    const again = reload([1, 2]);
+    const now = await screen.findByRole("region", { name: "Picture c.jpg" });
+    fireEvent.click(within(now).getByRole("button", { name: "Show it first" }));
+    expect(again.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [2, 1] }]);
+    fireEvent.click(within(now).getByRole("button", { name: "Take out of the cover slideshow" }));
+    expect(again.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [1] }]);
+    expect(await screen.findByText("Taken off the covers.")).toBeTruthy();
+    const last = reload([2]);
+    fireEvent.click(await screen.findByRole("button", { name: "Take off as cover" }));
+    expect(last.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [] }]);
+    const none = reload([]);
+    fireEvent.click(await screen.findByRole("button", { name: "Set as cover" }));
+    expect(none.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [2] }]);
+    expect(coversWith([3, 2], 2, "first")).toEqual([2, 3]);
   });
 
   test("Take off the page puts its file on its folder's skip list; Put back takes it off", async () => {
@@ -311,7 +417,12 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "b.jpg, New, No alt text" }));
     expect(screen.queryByRole("button", { name: /cover/i })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Take off the page" }));
+    const button = screen.getByRole("button", { name: "Take off the page" });
+    button.focus();
+    fireEvent.click(button);
+    // Busy, it waits, and the focus stays on it.
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button);
     await waitFor(() => expect(heard("PUT /local")).toHaveLength(1));
     expect(heard("PUT /local")[0]?.body).toEqual({
       stamp: "s",
@@ -326,6 +437,7 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
       },
     });
     expect(await screen.findByText("b.jpg goes at the next Stage.")).toBeTruthy();
+    expect(document.activeElement).toBe(button);
     fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
     fireEvent.click(await screen.findByRole("button", { name: /^d\.jpg/ }));
     fireEvent.click(screen.getByRole("button", { name: "Put back on the page" }));
@@ -359,10 +471,42 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
   test("an album with no folder of its own keeps its settings", () => {
     expect(skipped(LOCAL, "elsewhere", ["/f/a.jpg"], true).albums["elsewhere"]).toEqual([]);
   });
+
+  test("an edit of other files leaves a picture as it is", () => {
+    const a = PICTURES[0] as Picture;
+    expect(withHeld(a, [{ title: "t", edit: { files: ["/f/b.jpg"], set: { alt: "x" } } }])).toBe(a);
+    const cloud = PICTURES[2] as Picture;
+    expect(withHeld(cloud, [{ title: "t", edit: { files: ["/f/a.jpg"], add: ["what|x"] } }])).toBe(
+      cloud,
+    );
+    expect(
+      withHeld(a, [{ title: "t", edit: { files: ["/f/a.jpg"], add: ["who|People|Ana"] } }]).facts
+        .who,
+    ).toEqual(["People|Ana"]);
+  });
+
+  test("storage that can't be kept: the row works on, for this page's life", async () => {
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => {
+        throw new Error("no");
+      },
+      setItem: () => {
+        throw new Error("no");
+      },
+      clear: () => {
+        throw new Error("no");
+      },
+    });
+    forgetKept();
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "a.jpg, Cover" }));
+    expect(await screen.findByRole("region", { name: "Picture a.jpg" })).toBeTruthy();
+  });
 });
 
 describe("several picked", { tags: ["smoke"] }, () => {
-  test("one alt text or tag for all; unpicked", async () => {
+  test("one alt text or tag for all waits for Save edits; unpicked", async () => {
     draw();
     await grid();
     expect(screen.getAllByRole("checkbox")).toHaveLength(3);
@@ -375,102 +519,146 @@ describe("several picked", { tags: ["smoke"] }, () => {
       target: { value: "Ice " },
     });
     fireEvent.click(apply[0] as HTMLElement);
-    await waitFor(() => expect(heard("POST /edits")).toHaveLength(1));
-    expect(heard("POST /edits")[0]?.body).toEqual({
-      title: "Alt text for 2 pictures",
-      edits: [{ set: { alt: "Ice" }, files: ["/f/a.jpg", "/f/b.jpg"] }],
-    });
-    await waitFor(() => expect((apply[1] as HTMLButtonElement).disabled).toBe(true));
+    expect(
+      await screen.findByText("Alt text for 2 pictures: waiting for Save edits."),
+    ).toBeTruthy();
+    expect((apply[1] as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(within(picked).getByLabelText("Add a tag to all"), {
       target: { value: "Ice" },
     });
     fireEvent.click(apply[1] as HTMLElement);
-    await waitFor(() => expect(heard("POST /edits")).toHaveLength(2));
-    expect(heard("POST /edits")[0]?.body).toMatchObject({ edits: [{ add: ["what|Ice"] }] });
+    expect(screen.getByText("2 edits wait to be written into the photo files.")).toBeTruthy();
+    // The grid shows them: b.jpg has alt text now.
+    expect(screen.getByRole("button", { name: "b.jpg, New" })).toBeTruthy();
+    expect(heard("POST /edits")).toHaveLength(0);
     fireEvent.click(screen.getByRole("checkbox", { name: "Pick b.jpg" }));
     expect(screen.getByRole("region", { name: "1 picked" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unpick all" }));
     expect(screen.queryByRole("region", { name: /picked/ })).toBeNull();
   });
 
-  test("a picked picture gone from the files writes nothing", async () => {
+  test("a picked picture gone from the files holds nothing", async () => {
     draw();
     await grid();
     fireEvent.click(screen.getByRole("checkbox", { name: "Pick a.jpg" }));
     tool.media = { ...MEDIA, pictures: PICTURES.slice(1) };
-    fireEvent.click(screen.getByRole("button", { name: "Drafts 1" }));
-    fireEvent.click(screen.getByRole("button", { name: "All 5" }));
-    await act(() => Promise.resolve());
-    const picked = screen.getByRole("region", { name: "1 picked" });
-    fireEvent.change(within(picked).getByLabelText("Alt text for all"), { target: { value: "x" } });
-    // The grid reads again only on a write: the picture is still listed, so this one writes.
-    fireEvent.click(within(picked).getAllByRole("button", { name: "Apply" })[0] as HTMLElement);
-    await waitFor(() => expect(heard("POST /edits")).toHaveLength(1));
-    await grid();
+    // The Put back of another reads the pictures again: a.jpg is gone, still picked.
+    fireEvent.click(screen.getByRole("button", { name: /^d\.jpg/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Put back on the page" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to pictures" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "a.jpg, Cover" })).toBeNull());
-    fireEvent.change(
-      within(screen.getByRole("region", { name: "1 picked" })).getByLabelText("Alt text for all"),
-      {
-        target: { value: "y" },
-      },
-    );
-    fireEvent.click(screen.getAllByRole("button", { name: "Apply" })[0] as HTMLElement);
-    await act(() => Promise.resolve());
-    expect(heard("POST /edits")).toHaveLength(1);
+    const picked = screen.getByRole("region", { name: "1 picked" });
+    fireEvent.change(within(picked).getByLabelText("Alt text for all"), { target: { value: "y" } });
+    fireEvent.click(within(picked).getAllByRole("button", { name: "Apply" })[0] as HTMLElement);
+    expect(screen.queryByRole("button", { name: "Save edits" })).toBeNull();
   });
 });
 
 describe("Add pictures and Stage", { tags: ["smoke"] }, () => {
-  test("a folder picked is attached once; none picked changes nothing; a refusal is said", async () => {
+  test("the folders attached are listed; one detached, one picked once; refusals said", async () => {
     draw();
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
-    expect(screen.getByText(/Pick a folder on this machine/)).toBeTruthy();
+    await focused("heading", "Add pictures");
+    const list = await screen.findByRole("list", { name: "Folders attached" });
+    expect([...list.querySelectorAll(".pic-path")].map((e) => e.textContent)).toEqual(["/f", "/g"]);
+    fireEvent.click(screen.getByRole("button", { name: "Detach /g" }));
+    expect(
+      await screen.findByText("/g detached. Its pictures leave at the next Stage."),
+    ).toBeTruthy();
+    expect(heard("PUT /local")[0]?.body).toMatchObject({
+      local: { albums: { [ALBUM]: [{ path: "/f" }] } },
+    });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Pick a folder" }));
     tool.paths = ["/new", "/f"];
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
-    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
+    expect(
+      await screen.findByText("Folder attached. Stage makes its pictures' web copies."),
+    ).toBeTruthy();
     expect(heard("PUT /local")[0]?.body).toMatchObject({
       local: { albums: { [ALBUM]: [{ path: "/f" }, { path: "/g" }, { path: "/new", skip: [] }] } },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
     tool.paths = [];
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Pick a folder" }) as HTMLButtonElement).disabled,
-      ).toBe(false),
+        screen.getByRole("button", { name: "Pick a folder" }).getAttribute("aria-disabled"),
+      ).toBe("false"),
     );
-    expect(heard("PUT /local")).toHaveLength(1);
+    expect(heard("PUT /local")).toHaveLength(2);
     tool.fail.add("POST /pick-folders");
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     expect((await screen.findByRole("alert")).textContent).toBe("POST /pick-folders refused");
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
-    expect(await grid()).toBeTruthy();
+    // Escape: back to the grid, on Add pictures.
+    fireEvent.keyDown(screen.getByRole("button", { name: "Pick a folder" }), { key: "Escape" });
+    await focused("button", "Add pictures");
   });
 
-  test("an album new to the settings gets its first folder", async () => {
+  test("an album new to the settings gets its first folder; settings that can't be read", async () => {
     draw([], { ...PAGE, folder: "studio/albums/new" });
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
+    expect(await screen.findByText("No folder is attached yet.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
-    await grid();
+    await waitFor(() => expect(heard("PUT /local")).toHaveLength(1));
     expect(heard("PUT /local")[0]?.body).toMatchObject({
       local: { albums: { "studio/albums/new": [{ path: "/new", skip: [] }] } },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    tool.fail.add("GET /local");
+    fireEvent.click(await screen.findByRole("button", { name: "Add pictures" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("GET /local refused");
   });
 
-  test("Stage says what it would do, then makes the copies; nothing new; refused", async () => {
+  test("Stage says what it would do, leaves out and changes besides, then what it made", async () => {
+    tool.sync = SYNC({
+      send: [{ name: "b.jpg", held: ["no alt text"] }, { name: "e.jpg" }],
+      parts: [
+        {
+          kind: "item",
+          path: ALBUM,
+          rule: "3+ stars",
+          leftOut: 4,
+          newTags: ["Glacier"],
+          newGear: ["EOS R8 (added to Toolkit's cameras)"],
+          albumFacts: { camera: "EOS R8", lenses: null },
+        },
+        { kind: "gallery", path: "g" },
+      ],
+    });
     draw();
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Stage 1" }));
     expect(screen.getByText("Looking at what Stage would do…")).toBeTruthy();
+    await focused("heading", "Stage");
     expect(await screen.findByText("1 to add, 2 to change.")).toBeTruthy();
+    expect(
+      screen.getByRole("list", { name: "1 picture is left out of this Stage:" }).textContent,
+    ).toBe("b.jpg: no alt text");
     expect(screen.getByText("4 pictures stay off: the page takes 3+ stars.")).toBeTruthy();
+    const besides = screen.getByRole("list", { name: "Stage also changes:" });
+    expect([...besides.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "New tags join the site's labels: Glacier",
+      "Gear: EOS R8 (added to Toolkit's cameras)",
+      "This page's facts: camera: EOS R8, lenses cleared",
+    ]);
     expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: ALBUM });
+    // As drafts: looked at again, with gaps let through.
+    tool.sync = SYNC({ send: [{ name: "b.jpg" }, { name: "e.jpg" }] });
+    fireEvent.click(screen.getByRole("checkbox", { name: /as drafts/ }));
+    expect(await screen.findByText("2 to add, 2 to change.")).toBeTruthy();
+    expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: ALBUM, allowGaps: true });
     tool.media = { ...MEDIA, pictures: [PICTURES[0] as Picture] };
     fireEvent.click(screen.getByRole("button", { name: "Stage now" }));
-    expect(await screen.findByText("Staged. Publish uploads the copies.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Staging…" }));
+    expect(
+      await screen.findByText(
+        "Staged: 2 added, 2 changed, 1 as a draft. Publish uploads the copies.",
+      ),
+    ).toBeTruthy();
     expect(heard("POST /cloud/c1/run")).toHaveLength(1);
+    await focused("button", "Stage");
     // Nothing new, one left out, one part blocked.
     tool.sync = SYNC({
       send: [],
@@ -486,7 +674,7 @@ describe("Add pictures and Stage", { tags: ["smoke"] }, () => {
       true,
     );
     fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
-    // One to take off, refused when it runs.
+    // Several, as drafts: said so.
     tool.sync = SYNC({ send: [], update: [], remove: [{}] });
     tool.fail.add("POST /cloud/c1/run");
     fireEvent.click(await screen.findByRole("button", { name: "Stage" }));
@@ -499,6 +687,16 @@ describe("Add pictures and Stage", { tags: ["smoke"] }, () => {
     expect((await screen.findByRole("alert")).textContent).toBe("POST /album-sync/preview refused");
   });
 
+  test("Staged words for what it took off and for several drafts", () => {
+    // The words alone: what a Stage made, as it says it on the grid.
+    expect(PICTURE.stagedSays({ add: 0, change: 0, off: 2 }, 0)).toBe(
+      "Staged: 2 taken off. Publish uploads the copies.",
+    );
+    expect(PICTURE.stagedSays({ add: 3, change: 0, off: 0 }, 2)).toBe(
+      "Staged: 3 added, 2 as drafts. Publish uploads the copies.",
+    );
+  });
+
   test("left before the tool answers, nothing is set", async () => {
     draw();
     cleanup();
@@ -506,7 +704,21 @@ describe("Add pictures and Stage", { tags: ["smoke"] }, () => {
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Stage 1" }));
     cleanup();
+    forgetKept();
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
+    cleanup();
+    forgetKept();
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "a.jpg, Cover" }));
+    fireEvent.change(screen.getByLabelText("Alt text"), { target: { value: "x" } });
+    fireEvent.blur(screen.getByLabelText("Alt text"));
+    fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
+    cleanup();
     tool.media = { error: "x" };
+    forgetKept();
     draw();
     cleanup();
     await act(() => new Promise((r) => setTimeout(r, 10)));
