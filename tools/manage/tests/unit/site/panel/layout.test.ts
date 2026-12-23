@@ -333,8 +333,6 @@ describe("what Send would stop on", { tags: ["smoke"] }, () => {
     expect(
       await screen.findByText(
         /^The photos can't be read to check each section has one now \(.+\)\. Send checks them itself\.$/,
-        {},
-        PHOTOS,
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/Send stops/)).toBeNull();
