@@ -62,7 +62,7 @@ export const uploadStaged = async (
   const step = stepper(job, send.length);
   await pool(send, UPLOADS, async (key) => {
     checkStop(job);
-    await host.put(key, { path: join(dir, key) }, typeOf(key));
+    await host.put(key, { path: join(dir, key) }, typeOf(key), job.signal);
     await staged.delete(key);
     step(key);
   });

@@ -40,8 +40,8 @@ const UNSIGNED = "UNSIGNED-PAYLOAD";
 export interface Storage {
   /** The driver's name, for messages. */
   readonly name: string;
-  /** Writes one file, replacing any with the same key. */
-  put(key: string, body: Body, type: string): Promise<void>;
+  /** Writes one file, replacing any with the same key; given a signal, it stops when that aborts. */
+  put(key: string, body: Body, type: string, signal?: AbortSignal): Promise<void>;
   /** Whether a file exists. */
   has(key: string): Promise<boolean>;
   /** A text file's contents; undefined when it doesn't exist. */
@@ -68,7 +68,8 @@ export const checkKey = (key: string): string => {
 /** The local driver: files in a folder, served by the site under `media/`. */
 export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
   name: `local (${dir})`,
-  async put(key, body) {
+  async put(key, body, _type, signal) {
+    signal?.throwIfAborted();
     const path = join(dir, checkKey(key));
     await mkdir(dirname(path), { recursive: true });
     if ("path" in body) await copyFile(body.path, path);
@@ -260,6 +261,7 @@ export const r2Storage = (o: R2Options): Storage => {
     url: URL,
     body: Body | string,
     headers: Record<string, string>,
+    stop?: AbortSignal,
   ): Promise<Response> => {
     const streamed = typeof body !== "string" && "path" in body;
     const size = streamed ? (await stat(body.path)).size : 0;
@@ -279,7 +281,9 @@ export const r2Storage = (o: R2Options): Storage => {
     return doFetch(url, {
       method,
       headers: signed,
-      signal: AbortSignal.timeout(timeoutFor(size)),
+      signal: stop
+        ? AbortSignal.any([AbortSignal.timeout(timeoutFor(size)), stop])
+        : AbortSignal.timeout(timeoutFor(size)),
       ...(method === "PUT" ? payload : {}),
     } as RequestInit);
   };
@@ -290,17 +294,20 @@ export const r2Storage = (o: R2Options): Storage => {
     body: Body | string = "",
     headers: Record<string, string> = {},
     query = "",
+    stop?: AbortSignal,
   ): Promise<Response> => {
     const url = new URL(`${endpoint}/${o.bucket}${path}${query}`);
     for (let attempt = 1; ; attempt++) {
+      // Stopped: no next try.
+      stop?.throwIfAborted();
       try {
         // oxlint-disable-next-line no-await-in-loop -- each attempt waits for the last
-        const res = await once(method, url, body, headers);
+        const res = await once(method, url, body, headers, stop);
         if ((res.status !== 429 && res.status < 500) || attempt === ATTEMPTS) return res;
         // oxlint-disable-next-line no-await-in-loop -- the failed answer goes before the next try
         await discard(res);
       } catch (error) {
-        if (attempt === ATTEMPTS) throw error;
+        if (attempt === ATTEMPTS || stop?.aborted) throw error;
       }
       // oxlint-disable-next-line no-await-in-loop -- the backoff between attempts
       await sleep(RETRY_MS * 2 ** (attempt - 1));
@@ -309,11 +316,18 @@ export const r2Storage = (o: R2Options): Storage => {
   const publicUrl = o.publicUrl.endsWith("/") ? o.publicUrl : `${o.publicUrl}/`;
   return {
     name: `r2 (${o.bucket})`,
-    async put(key, body, type) {
-      const res = await call("PUT", `/${checkKey(key)}`, body, {
-        "content-type": type,
-        "cache-control": o.cacheControl ?? "public, max-age=31536000, immutable",
-      });
+    async put(key, body, type, signal) {
+      const res = await call(
+        "PUT",
+        `/${checkKey(key)}`,
+        body,
+        {
+          "content-type": type,
+          "cache-control": o.cacheControl ?? "public, max-age=31536000, immutable",
+        },
+        "",
+        signal,
+      );
       if (!res.ok) throw new Error(`R2 put ${key} failed: ${res.status} ${await res.text()}`);
       await discard(res);
     },
@@ -392,7 +406,7 @@ export const STAGED_ENV = "MEDIA_STAGED";
  */
 export const stagedStorage = (staged: Storage, host: Storage): Storage => ({
   name: `${host.name}, staged in ${staged.name}`,
-  put: (key, body, type) => staged.put(key, body, type),
+  put: (key, body, type, signal) => staged.put(key, body, type, signal),
   has: async (key) => (await staged.has(key)) || host.has(key),
   read: async (key) => (await staged.read(key)) ?? host.read(key),
   bytes: async (key) => (await staged.bytes(key)) ?? host.bytes(key),
@@ -421,12 +435,21 @@ export const storageFromEnv = (
   return staged ? stagedStorage(localStorage(staged), host) : host;
 };
 
+/**
+ * A host whose uploads stop when a job is stopped: the one in flight is cut off, not waited for,
+ * and none after it starts.
+ */
+export const stoppable = (host: Storage, signal: AbortSignal | undefined): Storage =>
+  signal
+    ? { ...host, put: (key, body, type, own) => host.put(key, body, type, own ?? signal) }
+    : host;
+
 /** A host that refuses to change while Dev is on (see shared/dev.ts); reading goes on as before. */
 export const liveHost = (host: Storage): Storage => ({
   ...host,
-  put: async (key, body, type) => {
+  put: async (key, body, type, signal) => {
     refuseInDev(`uploading ${key}`);
-    return host.put(key, body, type);
+    return host.put(key, body, type, signal);
   },
   delete: async (key) => {
     refuseInDev(`removing ${key}`);

@@ -62,7 +62,7 @@ import { byOf, checkStop, InputError, type Job, noDevHost, stepper } from "../sh
 import { pool } from "../shared/pool.ts";
 import { existing, withExifTool, withScratch } from "../shared/run.ts";
 import { clientFromEnv, readJson } from "../shared/client.ts";
-import { storageFromEnv, type Storage } from "../storage.ts";
+import { stoppable, storageFromEnv, type Storage } from "../storage.ts";
 import { type GalleryPlan, planGallery, sendGallery, type GalleryResult } from "./gallery.ts";
 import { MADE_FILE } from "./make/file.ts";
 import {
@@ -881,7 +881,8 @@ export const sendSync = async (
     );
   job.begin?.();
   return withExifTool(async (tool) => {
-    const storage = storageFromEnv();
+    // Stop cuts off an upload in flight, not only the next.
+    const storage = stoppable(storageFromEnv(), job.signal);
     const out: (ItemResult | GalleryResult)[] = [];
     for (const p of plan.items) {
       /* oxlint-disable no-await-in-loop -- one item at a time */

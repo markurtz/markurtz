@@ -12,6 +12,7 @@ import {
   type AppContext,
   inFolders,
   KEY_COOKIE,
+  MOST_STREAMS,
   ownPage,
   PICK_SCRIPT,
   pickFolders,
@@ -272,6 +273,30 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(new TextDecoder().decode(value)).toContain(`"folder":"${lib}"`);
     leave.abort();
     await reader.cancel();
+  });
+
+  test("a quiet stream beats now and then, and only so many are open at once", async () => {
+    ctx = { ...ctx, heartbeat: 20 };
+    const leave = new AbortController();
+    const events = await ask("/api/events", { signal: leave.signal });
+    const reader = (events.body as ReadableStream<Uint8Array>).getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain("event: beat");
+    // The rest of the streams one app keeps; one more is refused while they stay.
+    const more = await Promise.all(
+      Array.from({ length: MOST_STREAMS - 1 }, () => ask("/api/events", { signal: leave.signal })),
+    );
+    expect(more.map((r) => r.status)).toEqual(Array(MOST_STREAMS - 1).fill(200));
+    const refused = await ask("/api/events");
+    expect(refused.status).toBe(429);
+    leave.abort();
+    await reader.cancel();
+    await Promise.all(more.map((r) => r.body?.cancel()));
+    // Let go, they make room again.
+    await vi.waitFor(async () => {
+      const again = await ask("/api/events", { signal: AbortSignal.timeout(50) });
+      expect(again.status).toBe(200);
+      await again.body?.cancel();
+    });
   });
 });
 

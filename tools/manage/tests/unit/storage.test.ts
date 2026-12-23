@@ -17,6 +17,7 @@ import {
   signS3,
   hostFromEnv,
   stagedStorage,
+  stoppable,
   storageFromEnv,
   type Storage,
 } from "../../src/storage";
@@ -391,6 +392,37 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
       expect(headers.get("content-length")).toBe("10");
       expect(headers.get("x-amz-content-sha256")).toBe("UNSIGNED-PAYLOAD");
     }
+  });
+
+  test("a stopped job cuts off the upload in flight, and tries no more", async () => {
+    const stop = new AbortController();
+    const seen: RequestInit[] = [];
+    const s = r2Storage({
+      accountId: "acct",
+      bucket: "b",
+      accessKeyId: "k",
+      secretAccessKey: "s",
+      publicUrl: "https://m.test",
+      // The upload hangs until its signal aborts, as a slow one does.
+      fetch: (_url, init) =>
+        new Promise((_done, fail) => {
+          seen.push(init ?? {});
+          init?.signal?.addEventListener("abort", () => fail(init.signal?.reason));
+          stop.abort(new Error("stopped"));
+        }),
+      sleep: async () => undefined,
+    });
+    const host = stoppable(s, stop.signal);
+    await expect(host.put("a.webp", new Uint8Array([1]), "image/webp")).rejects.toThrow("stopped");
+    expect(seen).toHaveLength(1);
+    // Stopped before it starts: nothing is asked.
+    await expect(host.put("b.webp", new Uint8Array([1]), "image/webp")).rejects.toThrow("stopped");
+    expect(seen).toHaveLength(1);
+    const local = stoppable(localStorage(mkdtempSync(join(tmpdir(), "media-"))), stop.signal);
+    await expect(local.put("c.webp", new Uint8Array([1]), "image/webp")).rejects.toThrow("stopped");
+    expect(await local.has("c.webp")).toBe(false);
+    // No job, no signal: the host as it is.
+    expect(stoppable(s, undefined)).toBe(s);
   });
 
   test("the local driver copies a file from disk", async () => {
