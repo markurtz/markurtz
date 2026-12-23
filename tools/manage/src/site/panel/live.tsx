@@ -43,8 +43,10 @@ import {
   undoChange,
 } from "./api.ts";
 import { Icon } from "./icon.tsx";
+import { albumOf } from "./pictures.tsx";
 import { addFoot, addScreen, type ToolProps } from "./registry.ts";
 import { keepPlace, type Screen } from "./state.ts";
+import { UndoEdit, usePictureEdits } from "./undo.tsx";
 import { LIVE_WORDS as W } from "./words.ts";
 
 /** How long Publish's run is asked after, and its pull request's checks. */
@@ -842,8 +844,18 @@ const NeedsScreen = (props: ToolProps) => {
   );
 };
 
-/** One line of History or Activity. */
-const Line = ({ h, children }: { readonly h: Happening; readonly children?: ReactNode }) => (
+/** One line of History or Activity: what happened, when, and what can be done about it after. */
+const Line = ({
+  h,
+  children,
+  after,
+}: {
+  readonly h: Pick<Happening, "at" | "what" | "url" | "who"> & {
+    readonly kind: Happening["kind"] | "edit";
+  };
+  readonly children?: ReactNode;
+  readonly after?: ReactNode;
+}) => (
   <li className="live-happened">
     <span className="row-name">{W.happened[h.kind]}</span>
     <time className="live-detail" dateTime={h.at}>
@@ -860,19 +872,37 @@ const Line = ({ h, children }: { readonly h: Happening; readonly children?: Reac
       )}
       {h.who ? <span className="live-detail">{` · ${h.who}`}</span> : null}
     </span>
+    {after}
   </li>
 );
 
-/** The page's History: its saves, syncs, publishes and commits, newest first. */
+/**
+ * The page's History: its saves, syncs, publishes and commits, and its pictures' edits each with
+ * Undo, newest first.
+ */
 const HistoryScreen = (props: ToolProps) => {
   const { value, error } = useRead<Happening[]>(historyPath(props.address), props.changed);
+  const album = props.page?.file ? albumOf(props.page.folder) : undefined;
+  const { edits, again } = usePictureEdits(album, props.changed);
   if (!value) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
-  if (value.length === 0) return <p className="quiet">{W.noHistory}</p>;
+  const lines = [
+    ...value.map((h) => ({ at: h.at, h })),
+    ...edits.map((e) => ({ at: e.at, e })),
+  ].toSorted((a, b) => b.at.localeCompare(a.at));
+  if (lines.length === 0) return <p className="quiet">{W.noHistory}</p>;
   return (
     <ul className="live-list" aria-label={W.history}>
-      {value.map((h) => (
-        <Line key={`${h.at} ${h.kind} ${h.what}`} h={h} />
-      ))}
+      {lines.map((l) =>
+        "h" in l ? (
+          <Line key={`${l.h.at} ${l.h.kind} ${l.h.what}`} h={l.h} />
+        ) : (
+          <Line
+            key={l.e.id}
+            h={{ at: l.e.at, kind: "edit", what: l.e.title }}
+            after={<UndoEdit entry={l.e} onDone={again} />}
+          />
+        ),
+      )}
     </ul>
   );
 };

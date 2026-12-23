@@ -19,13 +19,14 @@ import { createRoot, type Root } from "react-dom/client";
 import tokens from "@markurtz/tokens/tokens.css?inline";
 import maps from "maplibre-gl/dist/maplibre-gl.css?inline";
 import styles from "./panel.css?inline";
-import { HOLD_MS } from "../keys.ts";
+import { HOLD_MS, PROBLEM_MARK } from "../keys.ts";
 import { checkPage } from "./api.ts";
 import fieldStyles from "./fields/fields.css?inline";
 import lifeStyles from "./life/life.css?inline";
 import { registerLife } from "./life/index.ts";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
+import { addJobs } from "./jobs.tsx";
 import { addLive } from "./live.tsx";
 import { Pictures } from "./pictures.tsx";
 import { Galleries } from "./clients.tsx";
@@ -117,6 +118,7 @@ editRows(["pictures"], Pictures);
 editRows(["galleries"], Galleries);
 registerStructure();
 registerLife();
+addJobs();
 addLive();
 addScreen({ id: SETTINGS, name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
 // The library's own screens, listed in Settings.
@@ -160,6 +162,20 @@ addScreen({
   settings: true,
   Screen: Tags,
 });
+
+/**
+ * Whether the page is one the site couldn't draw: it answered with an error, or is marked so, by the
+ * site's own problem page or where the toolbar's head was put into it (heads.ts).
+ */
+const failed = (doc: Document): boolean => {
+  const [nav] = (doc.defaultView?.performance.getEntriesByType("navigation") ?? []) as {
+    responseStatus?: number;
+  }[];
+  return (
+    (nav?.responseStatus ?? 0) >= 400 ||
+    doc.querySelector(`meta[name="${PROBLEM_MARK}"], meta[name="content-problem"]`) !== null
+  );
+};
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
@@ -236,7 +252,8 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
       return;
     }
     tell(undefined);
-    if (open && isField(canvas.activeElement)) {
+    // A page the site couldn't draw has no parts to redraw: it is drawn anew, the field put back.
+    if (open && isField(canvas.activeElement) && !failed(doc)) {
       waitingToLeave = true;
       await redraws.redraw(location.href);
       return;
@@ -386,6 +403,9 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
       else takeHeld(globalThis);
       // A write that landed as the page came back: its reload waits for the panel too.
       if (takeOwed(globalThis)) holdReload();
+      // A page the site can't draw: the panel says why, and putting it right brings the page.
+      else if (failed(doc))
+        void checkPage(location.pathname).then((check) => tell(check.ok ? problem : check.problem));
     },
     closing: () => {
       const stay = steppedBack;

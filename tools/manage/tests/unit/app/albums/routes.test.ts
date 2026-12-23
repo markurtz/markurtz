@@ -95,7 +95,7 @@ const json = async <T = Record<string, unknown>>(path: string, init?: RequestIni
   (await (await ask(path, init)).json()) as T;
 
 describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("list the albums, show one, and read its media as a job", async () => {
+  test("list the albums, and read one's media as a job", async () => {
     putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
     await photo(pics, "a.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
     type Rows = { albums: { id: string; empty?: true; attention?: number }[] };
@@ -105,10 +105,6 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(listed.find((r) => r.id === "studio/albums/iceland-2025")).toMatchObject({
       empty: true,
       count: 0,
-    });
-    expect(await json(`/albums/one?id=${ANT}`)).toMatchObject({
-      id: ANT,
-      attached: [{ path: pics, state: "connected" }],
     });
     const media = await json<{ pictures: { where: string }[] }>(`/albums/media?id=${ANT}`);
     expect(media.pictures.map((p) => p.where)).toEqual(["local", "cloud"]);
@@ -127,7 +123,6 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
       "attention",
     );
     ctx.mode.dev = false;
-    expect((await ask("/albums/one?id=studio/albums/none")).status).toBe(400);
     // The folders inside an attached folder, and none of any other folder.
     expect(await json(`/albums/tree?path=${encodeURIComponent(pics)}`)).toMatchObject({
       path: pics,

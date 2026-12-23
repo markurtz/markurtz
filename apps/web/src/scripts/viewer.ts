@@ -117,9 +117,12 @@ const setOf = (gallery: HTMLElement): ViewItem[] => {
   return set;
 };
 
+/** A picture in an article's words: never the blurred preview drawn under a photo while it loads. */
+const PROSE_PIC = ".prose img:not(.pic-blur)";
+
 /** Has each picture in an article's words that isn't already a link take the keyboard, as a button. */
 export const markPictures = (root: ParentNode = document): void => {
-  for (const pic of $$<HTMLImageElement>(".prose img", root))
+  for (const pic of $$<HTMLImageElement>(PROSE_PIC, root))
     if (!pic.closest("a")) {
       pic.tabIndex = 0;
       pic.setAttribute("role", "button");
@@ -129,7 +132,7 @@ export const markPictures = (root: ParentNode = document): void => {
 
 /** Wires the viewer on pages with galleries. */
 export const initViewer = (): void => {
-  if (!$("[data-gallery], [data-lightbox], .prose img")) return;
+  if (!$(`[data-gallery], [data-lightbox], ${PROSE_PIC}`)) return;
   const dlg = document.createElement("dialog");
   dlg.className = "pv";
   document.body.append(dlg);
@@ -292,7 +295,7 @@ export const initViewer = (): void => {
     const a = closest<HTMLAnchorElement>(e, "[data-lightbox]");
     const gallery = a?.closest<HTMLElement>("[data-gallery]");
     // A picture in an article's words, not already a link: on its own.
-    const pic = a ? null : closest<HTMLImageElement>(e, ".prose img");
+    const pic = a ? null : closest<HTMLImageElement>(e, PROSE_PIC);
     if (a && gallery) {
       // Only a gallery's own film comes before its tiles; a film tile is one of them.
       const offset = gallery.dataset["film"] ? 1 : 0;

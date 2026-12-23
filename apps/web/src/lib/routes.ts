@@ -22,6 +22,8 @@ import {
   recipes,
   type PageCopy,
 } from "./content";
+import { reportByPage } from "./content/dev-issues";
+import type { Report } from "./content/load";
 import { countriesOf, placePath } from "./places";
 import { postsIn } from "./items";
 import {
@@ -217,20 +219,37 @@ export const linkIssues = (
 };
 
 /**
- * Stops the build on a link in pages' words to no page of the site, naming each.
+ * Stops the build on a link in pages' words to no page of the site, naming each. Given `report`,
+ * as the dev server is, it hands them on instead, so a link to a page not written yet costs only
+ * the page whose words hold it.
  *
- * @throws ContentError, one line per link.
+ * @param layouts The pages' layouts, by page path.
+ * @param have The site's pages, by path inside the site.
+ * @param report Where to hand the links on to, in place of stopping.
+ * @throws ContentError, one line per link, when there is no `report`.
  */
-export const checkLinks = (...args: Parameters<typeof linkIssues>): void => {
-  const broken = linkIssues(...args);
-  if (broken.length) throw new ContentError("src/content/", broken);
+export const checkLinks = (
+  layouts: Parameters<typeof linkIssues>[0],
+  have?: Parameters<typeof linkIssues>[1],
+  report?: Report,
+): void => {
+  const broken = linkIssues(layouts, have);
+  if (broken.length === 0) return;
+  const error = new ContentError("src/content/", broken);
+  if (!report) throw error;
+  report(error);
 };
 
-checkLinks([
-  ...pageLayouts(),
-  ...recipes.flatMap((r) => (r.layout ? [[`lab/recipes/${r.slug}`, r.layout] as const] : [])),
-  ...experiments.map((e) => [`lab/experiments/${e.slug}`, e.layout] as const),
-]);
+checkLinks(
+  [
+    ...pageLayouts(),
+    ...recipes.flatMap((r) => (r.layout ? [[`lab/recipes/${r.slug}`, r.layout] as const] : [])),
+    ...experiments.map((e) => [`lab/experiments/${e.slug}`, e.layout] as const),
+  ],
+  undefined,
+  // A fresh list each time the dev server runs this, so a fixed link clears its page.
+  import.meta.env.DEV ? reportByPage("links") : undefined,
+);
 
 /**
  * A page's row.

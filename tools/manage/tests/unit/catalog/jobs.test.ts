@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { historyOf } from "../../../src/catalog/history.ts";
-import { listItems, showItem } from "../../../src/catalog/list.ts";
+import { listItems } from "../../../src/catalog/list.ts";
 import { newItem } from "../../../src/catalog/new.ts";
 import { setItem, switchItem } from "../../../src/catalog/set.ts";
 import { listTags, mergeTags, renameTag, retireTags } from "../../../src/catalog/tags.ts";
@@ -80,24 +80,15 @@ afterEach(() => {
 });
 
 describe("catalog records", { tags: ["smoke"] }, () => {
-  test("an item is named by its page path", () => {
-    expect(refusal(() => showItem("studio/antarctica"))).toContain(
-      '"studio/antarctica" is not an item\'s page path',
-    );
-    expect(refusal(() => showItem(ANT))).toContain(`${ANT} has no record yet`);
-  });
-
   test("a broken record is named", () => {
     putRecord(site, ANT, { kind: "album", files: [{ n: 1 }] });
     expect(() => listItems()).toThrow(
       `src/content/${ANT}/media.yaml is not a valid record: files.0`,
     );
-    putRecord(site, ANT, ["not", "a", "record"] as never);
-    expect(() => showItem(ANT)).toThrow("the file:");
   });
 });
 
-describe("catalog list and show", { tags: ["sanity"] }, () => {
+describe("catalog list", { tags: ["sanity"] }, () => {
   test("lists items, by kind and drafts", () => {
     expect(listItems()).toEqual([]);
     antarctica();
@@ -109,23 +100,6 @@ describe("catalog list and show", { tags: ["sanity"] }, () => {
     expect(listItems({ kind: "album" })).toHaveLength(1);
     expect(listItems({ drafts: true })).toMatchObject([{ path: "lab/projects/coffee-table" }]);
     expect(refusal(() => listItems({ kind: "nope" }))).toContain('no kind "nope"');
-  });
-
-  test("shows an item's facts and files", () => {
-    antarctica({ order: "list", list: [3, 1, 2], select: "4+ stars" });
-    const view = showItem(ANT);
-    expect(view).toMatchObject({
-      path: ANT,
-      summary: "summary",
-      list: [3, 1, 2],
-      select: "4+ stars",
-      facts: { title: "Silence at the Bottom of the World" },
-    });
-    expect(view.files).toHaveLength(4);
-    putRecord(site, "lab/experiments/x", { kind: "experiment" });
-    const bare = showItem("lab/experiments/x");
-    expect(bare.facts).toEqual({});
-    expect(bare).not.toHaveProperty("summary");
   });
 });
 

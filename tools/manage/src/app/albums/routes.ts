@@ -18,7 +18,7 @@ import { readableRecords } from "../../catalog/records.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
-import { albumTitleOf, type Cloud, listAlbums, showAlbum, treeOf } from "./list.ts";
+import { albumTitleOf, type Cloud, listAlbums, treeOf } from "./list.ts";
 import { InputError } from "../../shared/job.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
@@ -78,9 +78,6 @@ export const albumApiOf = (ctx: AppContext) => {
     ctx.envFile === undefined ? undefined : waitingMove(ctx.envFile, ctx.localFile);
   return new Hono()
     .get("/albums", async (c) => c.json(await listAlbums(readLocal(ctx.localFile), await cloud())))
-    .get("/albums/one", checked("query", id), async (c) =>
-      c.json(await showAlbum(readLocal(ctx.localFile), await cloud(), c.req.valid("query").id)),
-    )
     .get("/albums/tree", checked("query", z.object({ path: z.string().min(1) })), (c) => {
       const local = readLocal(ctx.localFile);
       const { path } = c.req.valid("query");
