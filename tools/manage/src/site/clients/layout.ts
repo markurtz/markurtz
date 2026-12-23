@@ -20,7 +20,16 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { Document, isMap, type YAMLMap, type YAMLSeq } from "yaml";
+import {
+  Document,
+  isMap,
+  isScalar,
+  type Node,
+  type Pair,
+  Scalar,
+  type YAMLMap,
+  type YAMLSeq,
+} from "yaml";
 import type { PageLayout } from "@markurtz/content/schema";
 import { headingId } from "@markurtz/content/short";
 import { openFacts, saveFacts } from "../../catalog/items.ts";
@@ -266,44 +275,116 @@ const writable = (read: Read, stamp: string): string => {
   return read.file as string;
 };
 
-/** A comment written on a section or block of the long form, by its id. */
-interface Notes {
-  readonly before: ReadonlyMap<string, string>;
-  readonly after: ReadonlyMap<string, string>;
+/**
+ * A comment of the long form: above or beside a section or block (`key` unset), one of its keys or
+ * its rule's (`key`), or a page key of its own (`id` unset).
+ */
+interface Note {
+  readonly id?: string;
+  readonly key?: string;
+  readonly where: "before" | "after";
+  readonly text: string;
 }
 
-/** The comments above and beside each section and block of the long form, by id. */
-const notesOf = (doc: Document): Notes => {
-  const before = new Map<string, string>();
-  const after = new Map<string, string>();
-  for (const key of ["sections", "blocks"]) {
-    // The page read, so each is a list of maps with an id.
-    const list = doc.get(key, true) as YAMLSeq<YAMLMap> | undefined;
-    for (const [n, item] of (list?.items ?? []).entries()) {
-      const id = String(item.get("id"));
-      // A comment above the first item is the list's own.
-      const above = n === 0 ? (item.commentBefore ?? list?.commentBefore) : item.commentBefore;
-      if (above) before.set(id, above);
-      if (item.comment) after.set(id, item.comment);
-    }
-  }
-  return { before, after };
+/** A pair's key as text: a key made in code may be a plain value rather than a node. */
+const keyOf = (pair: Pair): string => String(isScalar(pair.key) ? pair.key.value : pair.key);
+
+/** A pair's key as a node, made one if it is a plain value, so a comment can sit on it. */
+const keyNode = (pair: Pair): Scalar => {
+  if (!isScalar(pair.key)) pair.key = new Scalar(pair.key);
+  return pair.key as Scalar;
 };
 
-/** Puts each comment back on the row of the short form with the same id. */
-const carryNotes = (doc: Document, notes: Notes): void => {
+/** A key of a long section or block, as its row of the short form names it. */
+const ROW_KEY: Readonly<Record<string, string>> = { title: "section" };
+
+/** The comments a node's pair carries: above its key, and after its value. */
+const pairNotes = (pair: Pair, at: Omit<Note, "where" | "text">): Note[] => {
+  const key = pair.key as Scalar;
+  const value = pair.value as Node | null;
+  return [
+    ...(key.commentBefore ? [{ ...at, where: "before" as const, text: key.commentBefore }] : []),
+    ...(value?.comment ? [{ ...at, where: "after" as const, text: value.comment }] : []),
+  ];
+};
+
+/** Every comment of the long form's page keys, sections and blocks. */
+const notesOf = (doc: Document): Note[] => {
+  const notes: Note[] = [];
+  const top = doc.contents as YAMLMap;
+  for (const pair of top.items) {
+    const name = keyOf(pair);
+    if (!(LONG_KEYS as readonly string[]).includes(name)) continue;
+    notes.push(...pairNotes(pair, { key: name }));
+    if (name !== "sections" && name !== "blocks") continue;
+    // The page read, so each is a list of maps with an id.
+    const list = pair.value as YAMLSeq<YAMLMap>;
+    for (const [n, item] of list.items.entries()) {
+      const id = String(item.get("id"));
+      // A comment above the first item is the list's own.
+      const above = n === 0 ? (item.commentBefore ?? list.commentBefore) : item.commentBefore;
+      if (above) notes.push({ id, where: "before", text: above });
+      if (item.comment) notes.push({ id, where: "after", text: item.comment });
+      for (const inner of item.items) {
+        const key = keyOf(inner);
+        // A map's keys (a rule's, a place's) are the row's own in the short form: its comments go
+        // to its first key there.
+        const first = isMap(inner.value) ? inner.value.items[0] : undefined;
+        notes.push(...pairNotes(inner, { id, key: ROW_KEY[key] ?? (first ? keyOf(first) : key) }));
+        if (isMap(inner.value))
+          for (const owned of inner.value.items)
+            notes.push(...pairNotes(owned, { id, key: keyOf(owned) }));
+      }
+    }
+  }
+  return notes;
+};
+
+/** Puts a comment on a pair: above its key, or after its value. */
+const putOn = (pair: Pair, note: Note): void => {
+  if (note.where === "before") keyNode(pair).commentBefore = note.text;
+  else (pair.value as Node).comment = note.text;
+};
+
+/**
+ * Puts each comment back where its words went in the short form: on the row with the same id, on
+ * the key it was on; one with no such place goes above `body`, so none is lost.
+ */
+const carryNotes = (doc: Document, notes: readonly Note[]): void => {
+  const top = doc.contents as YAMLMap;
   // Each row of the body is a map.
   const body = doc.get("body", true) as YAMLSeq<YAMLMap> | undefined;
+  const rows = new Map<string, YAMLMap>();
   for (const item of body?.items ?? []) {
     // A row writes its id only where it isn't the one its place gives: a section's is its title's.
     const own = item.get("id");
     const title = item.get("section");
-    const id = typeof own === "string" ? own : typeof title === "string" ? headingId(title) : "";
-    const before = notes.before.get(id);
-    const after = notes.after.get(id);
-    if (before) item.commentBefore = before;
-    if (after) item.comment = after;
+    rows.set(typeof own === "string" ? own : headingId(String(title)), item);
   }
+  const left: string[] = [];
+  for (const note of notes) {
+    const row = note.id === undefined ? undefined : rows.get(note.id);
+    const map = note.id === undefined ? top : row;
+    if (map && note.key === undefined) {
+      if (note.where === "before") map.commentBefore = note.text;
+      else map.comment = note.text;
+      continue;
+    }
+    const pair = map?.items.find((p) => keyOf(p) === note.key);
+    // Above a row's first key is above the row.
+    if (row && pair === row.items[0] && note.where === "before") {
+      row.commentBefore = [row.commentBefore, note.text].filter(Boolean).join("\n");
+      continue;
+    }
+    if (pair && pair.value !== null) putOn(pair, note);
+    else left.push(note.text);
+  }
+  if (!left.length) return;
+  const at = top.items.find((p) => keyOf(p) === "body") ?? top.items.at(-1);
+  if (at) {
+    const key = keyNode(at);
+    key.commentBefore = [key.commentBefore, ...left].filter(Boolean).join("\n");
+  } else doc.commentBefore = [doc.commentBefore, ...left].filter(Boolean).join("\n");
 };
 
 /**

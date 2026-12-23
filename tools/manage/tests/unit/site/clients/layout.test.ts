@@ -51,16 +51,19 @@ date: 2026-06-14
 top:
   layout: behind
   covers: [p1]
+# Welcome words.
 intro: Welcome!
 sections:
   # The cake.
   - id: cake
-    title: Cake
-    rule: {scene: [Cake]}
+    # its own words
+    title: Cake # the hill
+    # what it holds
+    rule: {scene: [Cake]} # by the water
 blocks:
   # Say hi.
   - id: hi
-    type: note
+    type: note # a kind
     text: Hi.
     at: {after: p1} # first
   - {id: bye, type: note, text: Bye., at: {after: p1}} # last
@@ -186,9 +189,14 @@ describe("converting a gallery's page", { tags: ["smoke"] }, () => {
     expect(now).toContain("title: Lee wedding # the client's word");
     expect(now).toContain("# Lee and Sam's day.");
     // A section's or block's comments go with its row.
-    expect(now).toMatch(/# The cake\.\n\s+- section: Cake/);
+    expect(now).toMatch(/# The cake\.\n\s+# its own words\n\s+- section: Cake # the hill/);
     expect(now).toMatch(/# Say hi\.\n\s+- note: Hi\./);
     expect(now).toContain("# last");
+    // A comment on a key goes with the key its words went to; the rest above body.
+    expect(now).toMatch(/# what it holds\n\s+scene:\s+- Cake\s*# by the water/);
+    expect(now).toContain("after: p1 # first");
+    // Those with no key of their own in the short form go above body, so none is lost.
+    expect(now).toMatch(/# Welcome words\.\n# a kind\nbody:/);
     expect(now).not.toMatch(/^(intro|sections|blocks):/m);
     expect(layoutOf(parse(now))).toEqual(before);
     expect(body.converting).toBeUndefined();
@@ -201,6 +209,12 @@ describe("converting a gallery's page", { tags: ["smoke"] }, () => {
       "its page is in the short form already",
     ]);
     expect(keptName(file)).toBe(join(folder, "gallery.old-2.yaml"));
+  });
+
+  test("a page of nothing but a comment keeps the comment", async () => {
+    writeFileSync(file, "sections: [] # none yet\n");
+    convertLayout(local, LEE, readLayout(local, LEE).stamp);
+    expect(readFileSync(file, "utf8")).toContain("# none yet");
   });
 
   test("makes the edits waiting from the old media window, and keeps their file too", () => {
