@@ -35,7 +35,7 @@ const copy = (): string => {
 describe("documentEntry", { tags: ["sanity"] }, () => {
   test("a single document is one entry named after its file", () => {
     expect(documentEntry("toolkit")("a: 1\n")).toEqual({ toolkit: { a: 1 } });
-    expect(Object.keys(DOCUMENT_SCHEMAS)).toEqual(["labels", "toolkit", "accessibility", "photos"]);
+    expect(Object.keys(DOCUMENT_SCHEMAS)).toEqual(["labels", "photos"]);
   });
 });
 
