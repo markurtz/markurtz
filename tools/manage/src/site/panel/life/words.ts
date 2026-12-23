@@ -59,10 +59,10 @@ export const LIFE = {
 /** One entry of a kind, in a sentence: "recipe", "paper or patent". */
 export const ONE: Readonly<Record<string, string>> = {
   experience: "role or school",
-  software: "project",
+  software: "software project",
   research: "paper or patent",
   talk: "talk",
-  project: "project",
+  project: "Lab project",
   recipe: "recipe",
   experiment: "experiment",
   album: "album",

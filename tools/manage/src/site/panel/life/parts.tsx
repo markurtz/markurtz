@@ -136,13 +136,21 @@ const Plan = ({ children }: { readonly children: ReactNode }) => {
 const failure = (answer: Answer<unknown>): string =>
   `${LIFE.failed}: ${answer.ok ? "" : answer.message}`;
 
-/** A line saying why a step failed, read out as it shows. */
+/** A line saying why a step failed, read out as it shows and brought into view. */
 const Problem = ({ text }: { readonly text: string | undefined }) =>
-  text ? (
-    <p className="life-problem" role="alert">
+  text ? <ProblemLine key={text} text={text} /> : null;
+
+const ProblemLine = ({ text }: { readonly text: string }) => {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+  return (
+    <p className="life-problem" role="alert" ref={ref}>
       {text}
     </p>
-  ) : null;
+  );
+};
 
 /** Duplicate: a new title for a draft copy. */
 const Duplicate = ({ address, title }: { readonly address: string; readonly title: string }) => {
