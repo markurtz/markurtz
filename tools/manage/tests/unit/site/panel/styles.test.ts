@@ -39,7 +39,7 @@ const rulesOf = (sheet: string, css: string, within?: string): Rule[] => {
     if (prelude.startsWith("@")) rules.push(...rulesOf(sheet, body, prelude));
     else {
       const selectors = prelude.split(",").map((s) => s.trim());
-      rules.push({ sheet, selectors, body, ...(within && { within }) });
+      rules.push(within ? { sheet, selectors, body, within } : { sheet, selectors, body });
     }
     at = end;
   }
@@ -52,9 +52,15 @@ const PLAIN = RULES.filter((r) => !r.within);
 /** The value a rule of this selector gives the property, from the last such rule. */
 const valueOf = (selector: string, property: string): string | undefined =>
   PLAIN.filter((r) => r.selectors.includes(selector))
-    .flatMap((r) => [...r.body.matchAll(new RegExp(`(?:^|;|\\s)${property}:\\s*([^;]+)`, "g"))])
+    .flatMap((r) =>
+      Array.from(r.body.matchAll(new RegExp(`(?:^|;|\\s)${property}:\\s*([^;]+)`, "g"))),
+    )
     .map((m) => m[1]?.trim())
     .at(-1);
+
+/** The sheets with a rule of this selector, one entry a rule. */
+const holding = (selector: string): string[] =>
+  PLAIN.filter((r) => r.selectors.includes(selector)).map((r) => r.sheet);
 
 describe("the panel's style sheets", { tags: ["regression"] }, () => {
   test("a class on its own is drawn by one sheet only", () => {
@@ -69,8 +75,6 @@ describe("the panel's style sheets", { tags: ["regression"] }, () => {
   });
 
   test("the hidden words, the chip and the switches each have one rule of their own", () => {
-    const holding = (selector: string): string[] =>
-      PLAIN.filter((r) => r.selectors.includes(selector)).map((r) => r.sheet);
     expect(holding(".vh")).toEqual(["panel.css"]);
     expect(holding(".chip")).toEqual(["panel.css"]);
     // The Draft button, the row's checkbox and a facts field's switch don't share one class.
