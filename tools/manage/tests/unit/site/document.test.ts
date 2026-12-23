@@ -16,6 +16,7 @@ import {
   writePage,
 } from "../../../src/site/document.ts";
 import { InputError } from "../../../src/shared/job.ts";
+import { formatYaml } from "../../../src/shared/yaml.ts";
 import { scratch } from "../../helpers/media.ts";
 
 /** A content folder holding these files, by path. */
@@ -30,7 +31,7 @@ const content = (files: Record<string, string>): string => {
 
 const ALBUM = `# The trip, by hand.
 title: The Drake
-summary: Rough seas.   # a note
+summary: Rough seas. # a note
 date: 2024-12-23
 tags: [photo, travel]
 body:
@@ -158,6 +159,30 @@ describe("writing at once", { tags: ["smoke"] }, () => {
       ),
     );
     expect(page).toMatchObject({ title: "The Drake Passage", stamp: stampOf(text) });
+  });
+
+  test("a list the formatter broke over lines stays broken, and the file passes the format check", () => {
+    const wrapped = `title: Toolkit
+summary: What I use.
+body:
+  - gear: Cameras
+    groups:
+      Canon bodies: [EOS R5 Mark II, EOS R8 Mark II, EOS R50 V]
+      Action and 360:
+        [
+          Insta360 X4,
+          Insta360 X5,
+          Insta360 X6,
+          GoPro HERO13 Black,
+          DJI Osmo Action 5 Pro,
+          DJI Osmo 360,
+        ]
+`;
+    const dir = content({ "toolkit/page.yaml": wrapped });
+    writePage(dir, "/toolkit/", stampOf(wrapped), [{ path: ["summary"], value: "What I carry." }]);
+    const text = readFileSync(join(dir, "toolkit/page.yaml"), "utf8");
+    expect(text).toBe(wrapped.replace("What I use.", "What I carry."));
+    expect(formatYaml("page.yaml", text)).toBe(text);
   });
 
   test("an empty value takes the key out; the same value writes nothing", () => {

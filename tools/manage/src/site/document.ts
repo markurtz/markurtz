@@ -12,11 +12,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMap, isSeq, type Document, parseDocument } from "yaml";
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
+import { formatYaml, writeYaml } from "../shared/yaml.ts";
 import { addressOf, folderOf } from "@markurtz/content/kinds";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
@@ -272,13 +273,11 @@ export const writePage = (
     if (value === undefined || value === null || value === "") doc.deleteIn(at);
     else doc.setIn(at, value);
   }
-  const now = keepLines(was, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
-  // Whole or not at all: the dev server's watcher never reads a half-written file.
-  if (now !== was) {
-    const next = `${path}.writing`;
-    writeFileSync(next, now);
-    renameSync(next, path);
-  }
+  const now = formatYaml(
+    path,
+    keepLines(was, doc.toString({ lineWidth: 0, flowCollectionPadding: false })),
+  );
+  if (now !== was) writeYaml(path, now);
   return readPage(content, address) as PageView;
 };
 

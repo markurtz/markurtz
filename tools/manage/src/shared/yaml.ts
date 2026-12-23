@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Every YAML file the Site manager writes into the repo goes through {@link writeYaml}, so it is
+ * laid out the way the repo's formatter lays it out (oxfmt, with `.config/oxfmtrc.json`): a file
+ * the tool saves passes `mise run format --check` as it is. The YAML package writes a long flow
+ * list on one line, `{a: 1}` without spaces and its own quotes; oxfmt breaks the list over lines
+ * and settles the rest, so its result is what is written.
+ *
+ * oxfmt's API is async and the tool's writes are not, so it runs in one worker thread that the
+ * write waits on; the first call starts it, and it never keeps the process alive.
+ *
+ * @module
+ */
+
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
+import {
+  type MessagePort,
+  MessageChannel,
+  receiveMessageOnPort,
+  Worker,
+} from "node:worker_threads";
+
+/** The repo's formatter settings. */
+const CONFIG = resolve(import.meta.dirname, "../../../../.config/oxfmtrc.json");
+
+/** How long one file may take to format before it is written as the YAML package left it. */
+const WAIT_MS = 10_000;
+
+/** What the worker runs: format each text it is sent, and wake the caller. */
+const FORMATTER = `
+const { workerData } = require("node:worker_threads");
+const { port, flag, module, options } = workerData;
+const ready = import(module);
+port.on("message", async ({ name, text }) => {
+  try {
+    const { format } = await ready;
+    const out = await format(name, text, options);
+    port.postMessage(out.errors?.length ? { error: String(out.errors[0]?.message ?? "unknown") } : { code: out.code });
+  } catch (error) {
+    port.postMessage({ error: String(error?.message ?? error) });
+  }
+  Atomics.store(flag, 0, 1);
+  Atomics.notify(flag, 0);
+});
+`;
+
+interface Formatter {
+  readonly port: MessagePort;
+  readonly flag: Int32Array;
+}
+
+let formatter: Formatter | undefined;
+
+/** The formatter's options: the repo's own, without the file list it ignores. */
+const optionsOf = (): Record<string, unknown> => {
+  const { ignorePatterns: _, ...options } = JSON.parse(readFileSync(CONFIG, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  return options;
+};
+
+const start = (): Formatter => {
+  const { port1, port2 } = new MessageChannel();
+  const flag = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(FORMATTER, {
+    eval: true,
+    workerData: { port: port2, flag, module: import.meta.resolve("oxfmt"), options: optionsOf() },
+    transferList: [port2],
+  });
+  worker.unref();
+  port1.unref();
+  return { port: port1, flag };
+};
+
+/**
+ * YAML text laid out as the repo's formatter lays it out.
+ *
+ * @param name The file's name, which tells the formatter it is YAML.
+ * @param text The YAML.
+ * @throws Error when the formatter refuses the text or doesn't answer.
+ */
+export const formatYaml = (name: string, text: string): string => {
+  formatter ??= start();
+  const { port, flag } = formatter;
+  Atomics.store(flag, 0, 0);
+  port.postMessage({ name: basename(name), text });
+  if (Atomics.wait(flag, 0, 0, WAIT_MS) === "timed-out") {
+    formatter = undefined;
+    throw new Error(`formatting ${basename(name)} took over ${WAIT_MS / 1000} s`);
+  }
+  const answer = receiveMessageOnPort(port)?.message as
+    | { code: string; error?: undefined }
+    | { error: string }
+    | undefined;
+  if (!answer || answer.error !== undefined)
+    throw new Error(`couldn't format ${basename(name)}: ${answer?.error ?? "no answer"}`);
+  return answer.code;
+};
+
+/**
+ * Writes a YAML file, laid out by the repo's formatter, whole or not at all: the dev server's
+ * watcher never reads a half-written file.
+ *
+ * @returns The text written.
+ */
+export const writeYaml = (file: string, text: string): string => {
+  const out = formatYaml(file, text);
+  const next = `${file}.writing`;
+  writeFileSync(next, out);
+  renameSync(next, file);
+  return out;
+};
