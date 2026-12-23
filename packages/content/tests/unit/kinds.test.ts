@@ -4,6 +4,7 @@
 // The kind registry: which kind a folder holds, each kind's rules, and addresses.
 import { describe, expect, test } from "vitest";
 import {
+  dirOf,
   ADDRESS_LISTS,
   addressOf,
   factKeys,
@@ -15,6 +16,7 @@ import {
   labelsFrom,
   slugOf,
 } from "../../src/kinds";
+import { ITEMS } from "@markurtz/media-contract/records";
 import { readPage } from "../../src/short";
 import { readSite } from "../../src/site";
 
@@ -45,6 +47,32 @@ const problems = (name: string, raw: unknown): string[] => {
 describe("ADDRESS_LISTS", { tags: ["sanity"] }, () => {
   test("holds every facts key whose items are pages' addresses, whatever kind of page they take", () => {
     expect([...ADDRESS_LISTS].toSorted()).toEqual(["built", "related"]);
+  });
+});
+
+describe("dirOf", { tags: ["smoke"] }, () => {
+  test("names the folder a kind's entries sit in, or its own page's folder", () => {
+    expect(dirOf("software")).toBe("professional/software");
+    expect(dirOf("experience")).toBe("professional/experience");
+    expect(dirOf("software list")).toBe("professional/software");
+    expect(dirOf("client terms")).toBe("studio/clients/terms");
+    expect(dirOf("home")).toBe("");
+    expect(() => dirOf("nothing")).toThrow('no kind "nothing"');
+  });
+
+  test("a kind that holds pictures and files keeps them where the media records say", () => {
+    for (const [kind, item] of [
+      ["album", "album"],
+      ["project", "project"],
+      ["recipe", "recipe"],
+      ["experiment", "experiment"],
+      ["talk", "talk"],
+      ["research", "paper"],
+      ["post", "post"],
+      ["external", "post"],
+      ["clients", "gallery"],
+    ] as const)
+      expect([kind, dirOf(kind)]).toEqual([kind, ITEMS[item].folder]);
   });
 });
 

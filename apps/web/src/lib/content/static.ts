@@ -17,7 +17,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { fileKey, HOME, PAGE_NAME } from "@markurtz/media-contract/records";
-import { kindAt, kindNamed } from "@markurtz/content/kinds";
+import { dirOf, kindAt, kindNamed } from "@markurtz/content/kinds";
 import { bodyIssues, pickedOf } from "@markurtz/content/rows";
 import type { Site } from "@markurtz/content/site";
 import { defaultLang, ui } from "../../i18n/ui.ts";
@@ -32,29 +32,32 @@ interface OwnPage {
   readonly kind: string;
 }
 
+/** One of the site's own pages by its kind, in the folder its kind keeps. */
+const ownPage = (kind: string): OwnPage => ({ folder: dirOf(kind), kind });
+
 /** The site's own pages, by the name their page code reads them by. */
 export const OWN_PAGES = {
-  home: { folder: "", kind: "home" },
-  professional: { folder: "professional", kind: "professional" },
-  software: { folder: "professional/software", kind: "software list" },
-  research: { folder: "professional/research", kind: "research list" },
-  speaking: { folder: "professional/speaking", kind: "speaking list" },
-  projects: { folder: "lab/projects", kind: "projects list" },
-  recipes: { folder: "lab/recipes", kind: "recipes list" },
-  experiments: { folder: "lab/experiments", kind: "experiments list" },
-  studio: { folder: "studio", kind: "studio" },
-  clients: { folder: "studio/clients", kind: "clients" },
-  "client-terms": { folder: "studio/clients/terms", kind: "client terms" },
-  blog: { folder: "blog", kind: "blog" },
-  explainers: { folder: "blog/explainers", kind: "explainers" },
-  notes: { folder: "blog/notes", kind: "notes" },
-  about: { folder: "about", kind: "about" },
-  toolkit: { folder: "toolkit", kind: "toolkit" },
-  colophon: { folder: "colophon", kind: "colophon" },
-  privacy: { folder: "privacy", kind: "privacy" },
-  accessibility: { folder: "accessibility", kind: "accessibility" },
-  "404": { folder: "404", kind: "not found" },
-  "link-expired": { folder: "link-expired", kind: "link expired" },
+  home: ownPage("home"),
+  professional: ownPage("professional"),
+  software: ownPage("software list"),
+  research: ownPage("research list"),
+  speaking: ownPage("speaking list"),
+  projects: ownPage("projects list"),
+  recipes: ownPage("recipes list"),
+  experiments: ownPage("experiments list"),
+  studio: ownPage("studio"),
+  clients: ownPage("clients"),
+  "client-terms": ownPage("client terms"),
+  blog: ownPage("blog"),
+  explainers: ownPage("explainers"),
+  notes: ownPage("notes"),
+  about: ownPage("about"),
+  toolkit: ownPage("toolkit"),
+  colophon: ownPage("colophon"),
+  privacy: ownPage("privacy"),
+  accessibility: ownPage("accessibility"),
+  "404": ownPage("not found"),
+  "link-expired": ownPage("link expired"),
 } as const satisfies Record<string, OwnPage>;
 
 /** One of the site's own pages, by name. */
