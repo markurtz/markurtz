@@ -175,14 +175,14 @@ describe("held facts", { tags: ["sanity"] }, () => {
   test("with content, finds the content's instead: the deploy refuses those, not a release", () => {
     repo({
       "apps/web/src/content/a.yaml": "title: A\nyear: ⟦2019⟧\ntbd:\n  - year\nguessed: true\n",
-      "apps/web/src/assets/photos/notes.txt": "[confirm: who]\n",
+      "apps/web/src/content/notes.txt": "[confirm: who]\n",
       "apps/web/src/b.ts": 'const s = "[confirm: when]";\n',
     });
     expect(heldFacts({ content: true })).toEqual([
-      "apps/web/src/assets/photos/notes.txt:1: [confirm: who]",
       "apps/web/src/content/a.yaml:2: ⟦2019⟧",
       "apps/web/src/content/a.yaml:3: tbd:",
       "apps/web/src/content/a.yaml:5: guessed: true",
+      "apps/web/src/content/notes.txt:1: [confirm: who]",
     ]);
     expect(() => held({ content: true })).toThrow(
       "4 held facts remain; fill or remove each before content goes live:\n",

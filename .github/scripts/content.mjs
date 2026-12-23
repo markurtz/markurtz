@@ -9,8 +9,8 @@
  * @module
  */
 
-/** The content folders, from the repository's root. */
-export const CONTENT_PATHS = ["apps/web/src/content", "apps/web/src/assets/photos"];
+/** The content folder, from the repository's root: the words and the media records. */
+export const CONTENT_PATHS = ["apps/web/src/content"];
 
 /** The Conventional Commit type of a change to content alone: `content: add the Antarctica album`. */
 export const CONTENT_TYPE = "content";

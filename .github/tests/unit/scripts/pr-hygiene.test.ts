@@ -169,7 +169,7 @@ describe("check", { tags: ["sanity"] }, () => {
     expect(mixed.seen.failed[0]).toContain("A `content:` title is for changes to");
     const only = fake({ title: "content: a new talk", body: GOOD }, [
       { filename: "apps/web/src/content/talks/a.yaml" },
-      { filename: "apps/web/src/assets/photos/a.jpg" },
+      { filename: "apps/web/src/content/media.yaml" },
     ]);
     await check(only.api, 1);
     expect(only.seen.failed).toEqual([]);
@@ -181,7 +181,7 @@ describe("titleError", { tags: ["sanity"] }, () => {
   const words = [{ filename: "apps/web/src/content/a.yaml" }];
   test("only a content title is held to content's paths, with or without a scope or !", () => {
     expect(titleError("content: a", words)).toBe("");
-    expect(titleError("content(web): a", code)).toContain("apps/web/src/content and");
+    expect(titleError("content(web): a", code)).toContain("apps/web/src/content alone");
     expect(titleError("content!: a", code)).not.toBe("");
     expect(titleError("content: a", [])).not.toBe("");
     expect(titleError("feat: a", words)).toBe("");

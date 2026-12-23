@@ -219,7 +219,7 @@ jobs:
         with:
           filters: |
             content:
-              - "apps/web/src/{content,assets/photos}/**"
+              - "apps/web/src/content/**"
       - uses: ./.github/actions/setup
         if: ${{ steps.filter.outputs.content == 'true' }}
         with:

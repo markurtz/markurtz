@@ -371,7 +371,7 @@ const PAGE_FILES = new Set(["index", "page", "media", "body", "recipe", "guide"]
  * `recipe.cook` or `guide.cook`; a hosted post's folder without its `yyyy-mm-` start), with its
  * title, so the live check can ask for each. A file that no longer exists shows on none.
  * It is a spot check, by folder name alone: a common name can match unrelated pages too, and a
- * change that names no page (a photo under assets/photos, a shared list) matches none, so the
+ * change that names no page (Home's media record, a shared list) matches none, so the
  * home page is always checked as well.
  *
  * @param {string} dist The build.

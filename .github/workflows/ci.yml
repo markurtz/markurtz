@@ -88,10 +88,10 @@ jobs:
           predicate-quantifier: every
           filters: |
             content:
-              - "apps/web/src/{content,assets/photos}/**"
+              - "apps/web/src/content/**"
             code:
               - "**"
-              - "!apps/web/src/{content,assets/photos}/**"
+              - "!apps/web/src/content/**"
       - name: List each stage's blocks
         id: blocks
         env:
