@@ -34,7 +34,7 @@ describe("PostEntry", { tags: ["sanity"] }, () => {
       slug: "a-post",
       source: undefined,
       url: undefined,
-      excerpt: "Short.",
+      summary: "Short.",
       img: "studio/albums/antarctica/01",
     });
     expect(c.className).toBe("card row bc row--aside");

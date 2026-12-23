@@ -41,9 +41,9 @@ const source = p.source ?? "";
     </time>
     {p.hosted && <span class="row-dot">{fill("post.readTime", { n: p.read ?? 4 })}</span>}
   </Fragment>
-  {p.excerpt && (
+  {p.summary && (
     <p class="row-desc row-desc--serif" slot="desc">
-      <Held text={p.excerpt} />
+      <Held text={p.summary} />
     </p>
   )}
   <p class="bc-go">

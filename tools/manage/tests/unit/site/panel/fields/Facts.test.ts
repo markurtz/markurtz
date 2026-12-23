@@ -290,6 +290,14 @@ describe("a picture dropped on the facts", { tags: ["smoke"] }, () => {
   test("is staged into the page's own media, on the Facts row and from a list", async () => {
     vi.mocked(api.stagePicture).mockResolvedValue({ n: 2, gaps: [] });
     vi.mocked(api.readPage).mockResolvedValue(TALK);
+    vi.mocked(api.writePage).mockImplementation(async (_address, _stamp, edits) => ({
+      ok: true,
+      page: {
+        ...TALK,
+        stamp: "s2",
+        doc: { ...DOC, facts: { ...DOC.facts, img: edits[0]?.value } },
+      },
+    }));
     const file = new File(["x"], "hall.jpg");
     render(createElement(Facts, props()));
     fireEvent.change(await screen.findByLabelText(/Drop a picture/), {

@@ -144,11 +144,21 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       "a role's highlight that doesn't exist",
       {
         roles: REAL.roles.map((r, i) =>
-          i === 0 ? { ...r, data: { ...r.data, built: [{ kind: "talk", id: "nowhere" }] } } : r,
+          i === 0 ? { ...r, data: { ...r.data, built: ["/professional/speaking/nowhere"] } } : r,
         ),
       },
       "src/content/roles/",
       /: no talk "nowhere"$/,
+    ],
+    [
+      "a role's highlight in no folder of software, papers, talks or projects",
+      {
+        roles: REAL.roles.map((r, i) =>
+          i === 0 ? { ...r, data: { ...r.data, built: ["/studio/albums/antarctica"] } } : r,
+        ),
+      },
+      "src/content/roles/",
+      /: facts\.built: \/studio\/albums\/antarctica is no software, paper, talk or project$/,
     ],
     [
       "a project's gear that Toolkit doesn't list",
@@ -258,6 +268,26 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
     const found = issuesOf(collections(overrides));
     expect(found.file).toBe(file);
     expect(found.issues).toEqual([expect.stringMatching(issue)]);
+  });
+
+  test("given somewhere to report, every problem is handed on with its collection, and none thrown", () => {
+    const found: [string, string | undefined, readonly string[]][] = [];
+    const c = assemble(
+      collections({
+        roles: REAL.roles.map((r, i) =>
+          i === 0 ? { ...r, data: { ...r.data, built: ["/professional/speaking/nowhere"] } } : r,
+        ),
+        ...record("studio/albums/nowhere"),
+      }),
+      (error, collection) => found.push([error.file, collection, error.issues]),
+    );
+    expect(c.roles.length).toBe(REAL.roles.length);
+    expect(found).toEqual([
+      ["src/content/", undefined, [expect.stringMatching(/no album "nowhere"$/)]],
+      ["src/content/roles/", "roles", [expect.stringMatching(/: no talk "nowhere"$/)]],
+    ]);
+    // Without one, the first problem throws again.
+    expect(() => assemble(collections(record("studio/albums/nowhere")))).toThrow(ContentError);
   });
 
   test("a file named apart from its id, and two records with one order, fail", () => {
@@ -581,6 +611,72 @@ describe("PDFs and downloads come from the media records", { tags: ["sanity"] },
         }),
       ).issues,
     ).toEqual([expect.stringContaining("what-survives-compression: a talk needs a video (yt)")]);
+  });
+});
+
+describe("a picture named by number", { tags: ["regression"] }, () => {
+  test("is a talk's own shown file by its key; a draft is no picture yet; a site picture stays", () => {
+    const [one, two, three] = REAL.talks.filter((e) => e.data.yt) as [
+      (typeof REAL.talks)[number],
+      (typeof REAL.talks)[number],
+      (typeof REAL.talks)[number],
+    ];
+    const path = (k: typeof one) => `professional/speaking/${k.data.id}`;
+    const c = assemble(
+      collections({
+        talks: REAL.talks.map((e) =>
+          e === one
+            ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 1 }) })
+            : e === two
+              ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 2 }) })
+              : e === three
+                ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: "site/avatar" }) })
+                : e,
+        ),
+        media: [
+          ...REAL.media.filter((e) => e.id !== path(one) && e.id !== path(two)),
+          {
+            id: path(one),
+            data: buildRecord({ kind: "talk", files: [buildRecordFile({ n: 1 })] }),
+          },
+          {
+            id: path(two),
+            data: buildRecord({ kind: "talk", files: [buildRecordFile({ n: 2, draft: true })] }),
+          },
+        ],
+      }),
+    );
+    expect(c.talks.find((k) => k.id === one.data.id)?.img).toBe(`${path(one)}/01`);
+    expect(c.talks.find((k) => k.id === two.data.id)?.img).toBeUndefined();
+    expect(c.talks.find((k) => k.id === three.data.id)?.img).toBe("site/avatar");
+  });
+
+  test("a talk's number its record lacks fails, naming the talk", () => {
+    const talk = REAL.talks.find((e) => e.data.yt) as (typeof REAL.talks)[number];
+    expect(
+      issuesOf(
+        collections({
+          talks: REAL.talks.map((e) =>
+            e === talk ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 3 }) }) : e,
+          ),
+        }),
+      ).issues,
+    ).toEqual([`${talk.data.id}: img 3: its media.yaml has no picture 3`]);
+  });
+
+  test("a hosted post's number its record lacks fails, naming the post", () => {
+    const hosted = REAL.posts.find((e) => e.data.hosted) as (typeof REAL.posts)[number];
+    expect(
+      issuesOf(
+        collections({
+          posts: REAL.posts.map((e) =>
+            e === hosted
+              ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 9 }) })
+              : e,
+          ),
+        }),
+      ).issues,
+    ).toEqual([`${hosted.id}: img 9: its media.yaml has no picture 9`]);
   });
 });
 

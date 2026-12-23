@@ -130,7 +130,7 @@ describe("projectRecord", { tags: ["sanity"] }, () => {
 });
 
 describe("hostedPost", { tags: ["sanity"] }, () => {
-  test("a post's summary is its excerpt, and its optional keys stay out until set", () => {
+  test("a post's summary is listed with it, and its optional keys stay out until set", () => {
     const { data } = buildHostedEntry("2026-02-a-post", {
       summary: "Short.",
       img: "site/avatar",
@@ -145,7 +145,7 @@ describe("hostedPost", { tags: ["sanity"] }, () => {
       lang: "en",
       section: "professional",
       sub: "software",
-      excerpt: "Short.",
+      summary: "Short.",
       img: "site/avatar",
       read: 3,
       pin: true,

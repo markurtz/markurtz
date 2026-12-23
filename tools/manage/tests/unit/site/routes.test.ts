@@ -234,6 +234,9 @@ const drop = (fields: Record<string, string | File>) => {
   });
 };
 
+/** Sends a picture by this name for About. */
+const sentAs = (name: string) => drop({ address: "/about/", file: new File(["x"], name) });
+
 describe("the stage route", { tags: ["smoke"] }, () => {
   test("stages a dropped picture into the page's media, by the page's folder", async () => {
     vi.mocked(stage.stageFile).mockImplementationOnce(async (folder, file) => {
@@ -255,14 +258,13 @@ describe("the stage route", { tags: ["smoke"] }, () => {
         new InputError("/tmp/manage-drop-x2/a.pdf can't go on professional/speaking/a"),
       )
       .mockRejectedValueOnce(new Error("disk"));
-    const sent = (name: string) => drop({ address: "/about/", file: new File(["x"], name) });
-    expect(await (await sent("fake.jpg")).json()).toEqual({
+    expect(await (await sentAs("fake.jpg")).json()).toEqual({
       error: "fake.jpg isn't a picture the site can show: it could not be read as one.",
     });
-    expect(await (await sent("a.pdf")).json()).toEqual({
+    expect(await (await sentAs("a.pdf")).json()).toEqual({
       error: "a.pdf can't go on professional/speaking/a",
     });
-    expect((await sent("b.jpg")).status).toBe(500);
+    expect((await sentAs("b.jpg")).status).toBe(500);
   });
 
   test("is refused with no file, or for an address with no page", async () => {

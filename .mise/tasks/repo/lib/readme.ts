@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { readContent } from "../../../../apps/web/src/lib/content/files.ts";
 import { readSiteFile } from "../../../../apps/web/src/lib/content/short.ts";
 import type { Content } from "../../../../apps/web/src/lib/content/load.ts";
+import { repoName } from "../../../../apps/web/src/lib/entries.ts";
 import { unmark } from "../../../../apps/web/src/lib/held.ts";
 import { GUIDE, repoGuide } from "./content-guide.ts";
 
@@ -53,7 +54,12 @@ export const blocks = (content: Content): Record<string, string> => {
     throw new Error("README.md names the pinned software, and none is pinned");
   return {
     intro: md(content.site.description),
-    featured: and(pinned.map((r) => `[${md(r.name)}](https://github.com/${r.owner}/${r.name})`)),
+    featured: and(
+      pinned.map((r) => {
+        const { owner, name } = repoName(r);
+        return `[${md(name)}](https://github.com/${owner}/${name})`;
+      }),
+    ),
   };
 };
 

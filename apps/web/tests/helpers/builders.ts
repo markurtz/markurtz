@@ -6,6 +6,15 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { onTestFinished } from "vitest";
+import { z } from "zod";
+import {
+  kindSchema,
+  RESEARCH,
+  SOFTWARE,
+  TALK,
+  type Kind,
+  type ModelOf,
+} from "@markurtz/content/kinds";
 import { content } from "../../src/lib/content";
 import { readContent } from "../../src/lib/content/files";
 import type { Content } from "../../src/lib/content/load";
@@ -39,16 +48,23 @@ export const buildContent = (overrides: Partial<Content> = {}): Content => ({
   ...overrides,
 });
 
+/** A page of a kind as its schema gives it, any label taken. */
+const modelOf = <K extends Kind>(kind: K, page: Record<string, unknown>): ModelOf<K> =>
+  kindSchema(kind, () => z.string()).parse(page) as ModelOf<K>;
+
 /** A talk with a recording. */
 export const buildTalk = (overrides: Partial<Talk> = {}): Talk => ({
-  order: 1,
+  // A built talk names no picture, so its model is the talk as pages read it.
+  ...(modelOf(TALK, {
+    order: 1,
+    title: "A talk",
+    venue: "A venue",
+    date: "2024",
+    yt: "abcdefghijk",
+    tags: ["talk"],
+    org: "red-hat",
+  }) as Omit<Talk, "id">),
   id: "a-talk",
-  title: "A talk",
-  venue: "A venue",
-  year: 2024,
-  yt: "abcdefghijk",
-  tags: ["talk"],
-  org: "red-hat",
   ...overrides,
 });
 
@@ -66,35 +82,35 @@ export const buildPost = (overrides: Partial<Post> = {}): Post =>
 
 /** A public repository. */
 export const buildRepo = (overrides: Partial<Repo> = {}): Repo => ({
-  order: 1,
+  ...modelOf(SOFTWARE, {
+    order: 1,
+    title: "a-repo",
+    repo: "someone/a-repo",
+    summary: "Does a thing.",
+    kind: "library",
+    role: "Creator",
+    lang: "Python",
+    date: "2024",
+    status: "Active",
+    org: "red-hat",
+  }),
   id: "a-repo",
-  owner: "someone",
-  name: "a-repo",
-  desc: "Does a thing.",
-  kind: "library",
-  role: "Creator",
-  lang: "Python",
-  year: 2024,
-  status: "Active",
-  tags: [],
-  org: "red-hat",
-  size: "s",
-  logo: "none",
   ...overrides,
 });
 
 /** A paper. */
 export const buildPaper = (overrides: Partial<Paper> = {}): Paper => ({
-  order: 1,
+  ...modelOf(RESEARCH, {
+    order: 1,
+    kind: "Paper",
+    title: "A paper",
+    authors: "A. Author, **M. Kurtz**",
+    venue: "A venue 2024",
+    date: "2024",
+    links: { arXiv: "https://arxiv.org/abs/0000.00000" },
+    org: "red-hat",
+  }),
   id: "a-paper",
-  kind: "Paper",
-  title: "A paper",
-  authors: "A. Author, **M. Kurtz**",
-  venue: "A venue 2024",
-  year: 2024,
-  links: [{ label: "arXiv", url: "https://arxiv.org/abs/0000.00000" }],
-  tags: [],
-  org: "red-hat",
   ...overrides,
 });
 

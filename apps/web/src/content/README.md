@@ -164,7 +164,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `tags` | yes | a list of one of the talks.kind labels | What it's about: its filters on the site. |
 | `venue` | yes | text | Where it was published or given. |
 | `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |
-| `img` | no | text | Its picture when there's no recording yet: a site picture, such as site/avatar. |
+| `img` | no | a file of the page's own by number, or a site picture such as site/avatar | Its picture when there's no recording yet. |
 | `event` | no | an https address | The event's page. |
 | `eventKind` | no | `event`, `session`, `episode`, `post` | What the event link is: an event page (the default), a session, an episode or a post. |
 | `org` | yes | one of the orgs labels | The organization it was for: one of the `orgs` labels. |
@@ -229,7 +229,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `date` | yes | one day, such as 2025-06-20 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
 | `section` | yes | one of the posts.section labels | The blog section it's listed under. |
 | `sub` | yes | one of the posts.sub labels | The topic it's listed under. |
-| `img` | no | text | Its card's picture: a site picture in photos.yaml, such as site/avatar. |
+| `img` | no | a file of the page's own by number, or a site picture such as site/avatar | Its card's picture: a site picture in photos.yaml, such as site/avatar. |
 | `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
 | `list` | no | `explainers`, `notes` | The blog list it also shows in: `explainers` or `notes`. |
 | `first ran` | no | text | Where it first ran, as a Markdown link (`[Medium](https://…)`), or the name alone when no copy is online: the post says so, and points search engines at the original. |
