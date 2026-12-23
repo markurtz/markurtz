@@ -203,22 +203,14 @@ describe("writing at once", { tags: ["smoke"] }, () => {
     expect(page).toMatchObject({ title: "The Drake Passage", stamp: stampOf(text) });
   });
 
-  test("a list the formatter broke over lines stays broken, and the file passes the format check", () => {
+  test("a long list stays on its one line, and the file passes the format check", () => {
     const wrapped = `title: Toolkit
 summary: What I use.
 body:
   - gear: Cameras
     groups:
       Canon bodies: [EOS R5 Mark II, EOS R8 Mark II, EOS R50 V]
-      Action and 360:
-        [
-          Insta360 X4,
-          Insta360 X5,
-          Insta360 X6,
-          GoPro HERO13 Black,
-          DJI Osmo Action 5 Pro,
-          DJI Osmo 360,
-        ]
+      Action and 360: [Insta360 X4, Insta360 X5, Insta360 X6, GoPro HERO13 Black, DJI Osmo Action 5 Pro, DJI Osmo 360]
 `;
     const dir = content({ "toolkit/page.yaml": wrapped });
     writePage(dir, "/toolkit/", stampOf(wrapped), [{ path: ["summary"], value: "What I carry." }]);

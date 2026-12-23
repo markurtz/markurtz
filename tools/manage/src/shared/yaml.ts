@@ -3,119 +3,54 @@
 
 /**
  * Every YAML file the Site manager writes into the repo goes through {@link writeYaml}, so it is
- * laid out the way the repo's formatter lays it out (oxfmt, with `.config/oxfmtrc.json`): a file
- * the tool saves passes `mise run format --check` as it is. The YAML package writes a long flow
- * list on one line, `{a: 1}` without spaces and its own quotes; oxfmt breaks the list over lines
- * and settles the rest, so its result is what is written.
- *
- * oxfmt's API is async and the tool's writes are not, so it runs in one worker thread that the
- * write waits on; the first call starts it, and it never keeps the process alive.
+ * laid out the way the repo's YAML formatter lays it out (yamlfmt, with `.config/yamlfmt.yaml`,
+ * which `mise run format` runs over every YAML file): a file the tool saves passes `mise run format
+ * --check` as it is, and a file already in that layout comes back unchanged, so an edit changes
+ * only its own lines. yamlfmt is one of the repo's mise tools; it reads the text on stdin.
  *
  * @module
  */
 
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { renameSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
-import {
-  type MessagePort,
-  MessageChannel,
-  receiveMessageOnPort,
-  Worker,
-} from "node:worker_threads";
 
-/** The repo's formatter settings. */
-const CONFIG = resolve(import.meta.dirname, "../../../../.config/oxfmtrc.json");
+/** The repo's YAML formatter settings. */
+const CONFIG = resolve(import.meta.dirname, "../../../../.config/yamlfmt.yaml");
 
 /** How long one file may take to format before the write is refused. */
 const WAIT_MS = 10_000;
 
-/** What the worker runs: format each text it is sent, and wake the caller. */
-const FORMATTER = `
-const { workerData } = require("node:worker_threads");
-const { port, flag, module, options } = workerData;
-const ready = import(module);
-port.on("message", async ({ name, text }) => {
-  try {
-    const { format } = await ready;
-    const out = await format(name, text, options);
-    port.postMessage(out.errors?.length ? { error: String(out.errors[0]?.message ?? "unknown") } : { code: out.code });
-  } catch (error) {
-    port.postMessage({ error: String(error?.message ?? error) });
-  }
-  Atomics.store(flag, 0, 1);
-  Atomics.notify(flag, 0);
-});
-`;
-
-interface Formatter {
-  readonly port: MessagePort;
-  readonly flag: Int32Array;
-}
-
-let formatter: Formatter | undefined;
-
-/** The formatter's options: the repo's own, without the file list it ignores. */
-const optionsOf = (): Record<string, unknown> => {
-  const { ignorePatterns: _, ...options } = JSON.parse(readFileSync(CONFIG, "utf8")) as Record<
-    string,
-    unknown
-  >;
-  return options;
-};
-
-const start = (): Formatter => {
-  const { port1, port2 } = new MessageChannel();
-  const flag = new Int32Array(new SharedArrayBuffer(4));
-  const worker = new Worker(FORMATTER, {
-    eval: true,
-    workerData: { port: port2, flag, module: import.meta.resolve("oxfmt"), options: optionsOf() },
-    transferList: [port2],
-  });
-  worker.unref();
-  port1.unref();
-  return { port: port1, flag };
-};
-
-/**
- * The formatter's answer, once its flag says it is sent: a message from another thread can reach
- * this port a moment after the flag, so it is looked for again until the call's wait is up.
- */
-const answerOn = (port: MessagePort, flag: Int32Array, until: number): unknown => {
-  for (;;) {
-    const got = receiveMessageOnPort(port);
-    if (got || Date.now() >= until) return got?.message;
-    /* v8 ignore next -- only when the message trails its flag, a moment's race on a busy machine */
-    Atomics.wait(flag, 0, 1, 1);
-  }
-};
-
 /**
  * YAML text laid out as the repo's formatter lays it out.
  *
- * @param name The file's name, which tells the formatter it is YAML.
+ * @param name The file's name, for what a refusal says.
  * @param text The YAML.
  * @param wait How long to wait for the formatter, in ms.
- * @throws Error when the formatter refuses the text or doesn't answer in time.
+ * @param program The formatter to run: yamlfmt, found on PATH as mise puts it there.
+ * @throws Error when the formatter refuses the text, isn't there or doesn't answer in time.
  */
-export const formatYaml = (name: string, text: string, wait = WAIT_MS): string => {
-  formatter ??= start();
-  const { port, flag } = formatter;
-  Atomics.store(flag, 0, 0);
-  port.postMessage({ name: basename(name), text });
-  // One wait in all: for the signal, then for the answer that may trail it.
-  const until = Date.now() + wait;
-  if (Atomics.wait(flag, 0, 0, wait) === "timed-out") {
-    // Its answer would come to the next call: that one starts a formatter of its own.
-    formatter = undefined;
-    throw new Error(`formatting ${basename(name)} took over ${wait} ms`);
+export const formatYaml = (
+  name: string,
+  text: string,
+  wait = WAIT_MS,
+  program = "yamlfmt",
+): string => {
+  const run = spawnSync(program, ["-conf", CONFIG, "-"], {
+    input: text,
+    encoding: "utf8",
+    timeout: wait,
+  });
+  const file = basename(name);
+  const code = (run.error as NodeJS.ErrnoException | undefined)?.code;
+  if (code === "ENOENT")
+    throw new Error(`couldn't format ${file}: ${program} isn't installed; run mise install`);
+  if (code === "ETIMEDOUT") throw new Error(`formatting ${file} took over ${wait} ms`);
+  if (run.status !== 0) {
+    const why = run.stderr.trim().split("\n")[0] || `it stopped with ${run.status}`;
+    throw new Error(`couldn't format ${file}: ${why}`);
   }
-  const answer = answerOn(port, flag, until) as
-    | { code: string; error?: undefined }
-    | { error: string }
-    | undefined;
-  if (!answer || answer.error !== undefined)
-    throw new Error(`couldn't format ${basename(name)}: ${answer?.error ?? "no answer"}`);
-  return answer.code;
+  return run.stdout;
 };
 
 /** Writes a file whole or not at all: the dev server's watcher never reads a half-written file. */
