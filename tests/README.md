@@ -49,7 +49,7 @@ Every test carries exactly one intent tag, and at most one cadence tag that move
 | `on_nightly` | Waits for the nightly run                  | nightly and weekly                                                             |
 | `on_weekly`  | Runs only weekly                           | weekly                                                                         |
 
-Browser tests run in Chromium through `main`, and in Chromium, Firefox and WebKit nightly and weekly. The Site manager's end-to-end tests run in Chromium only, and reach no host but this machine.
+Browser tests run in Chromium through `main`, and in Chromium, Firefox and WebKit nightly and weekly. The Site manager's end-to-end tests run in Chromium only, and reach no host but this machine. Its tests never read the R2 keys in `.env`: `tools/manage/vitest.config.ts` sets `MEDIA_DRIVER` empty, so every test uses the local media host, and only the client galleries' end-to-end test, run by hand, asks for R2 itself.
 
 ## Running Tests
 
