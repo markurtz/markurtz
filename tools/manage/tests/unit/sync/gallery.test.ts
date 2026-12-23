@@ -42,6 +42,7 @@ import {
   wallTime,
   type Shot,
   type ShotTags,
+  galleryWithout,
 } from "../../../src/sync/gallery.ts";
 import { clientFromEnv } from "../../../src/shared/client.ts";
 import type { Upload } from "../../../src/sync/record.ts";
@@ -1309,6 +1310,71 @@ describe("removing a gallery's photos", { tags: ["smoke"], timeout: 60_000 }, ()
     );
     expect(galleryJson().photos.map((p) => p.id)).toEqual(["p2", "p3"]);
     expect(has(keys.zip("lee-party"))).toBe(false);
+  });
+});
+
+/** A gallery entry taken in a town. */
+const entry = (id: string, part: string, where: string): Photo => ({
+  id,
+  taken: `2026-06-14T1${id.slice(1)}:00:00`,
+  w: 3000,
+  h: 2000,
+  part,
+  delivery: part,
+  file: `IMG_${id}.jpg`,
+  where,
+});
+
+describe("a gallery without some of its photos", { tags: ["smoke"] }, () => {
+  const gallery: Gallery = {
+    id: "alex-sam",
+    title: "Alex and Sam",
+    date: "2026-06-14",
+    cover: "p1",
+    parts: [
+      { id: "a", title: "Getting ready" },
+      { id: "b", title: "Party" },
+    ],
+    deliveries: [
+      { id: "a", date: "2026-06-20" },
+      { id: "b", date: "2026-06-21" },
+    ],
+    photos: [entry("p1", "a", "Lakeside"), entry("p2", "b", "Hill"), entry("p3", "a", "Lakeside")],
+    places: { Lakeside: [1, 2], Hill: [3, 4] },
+    page: {
+      top: { covers: ["p2", "p3"] },
+      intro: "Welcome!",
+      sections: [{ id: "picked", rule: { items: ["p2", "p3"] } }],
+      blocks: [{ id: "by-p2", type: "note", text: "Dance", at: { after: "p2" } }],
+    },
+  };
+
+  test("names none of them: not as a cover, a pick, a pin or beside a block", () => {
+    const left = galleryWithout(gallery, new Set(["p1", "p2"]));
+    expect(left).toMatchObject({
+      cover: "p3",
+      parts: [{ id: "a" }],
+      deliveries: [{ id: "a" }],
+      places: { Lakeside: [1, 2] },
+    });
+    expect(left.photos.map((p) => p.id)).toEqual(["p3"]);
+    expect(left.page).toEqual({
+      top: { covers: ["p3"] },
+      intro: "Welcome!",
+      flow: "time",
+      sections: [{ id: "picked", rule: { items: ["p3"] } }],
+      blocks: [],
+    });
+  });
+
+  test("a page that already fails its checks, or none, stays as it was", () => {
+    const bad = { ...gallery, page: { top: { covers: ["p9"] } } };
+    expect(galleryWithout(bad, new Set(["p2"])).page).toEqual({ top: { covers: ["p9"] } });
+    const { page: _p, places: _l, ...plain } = gallery;
+    const left = galleryWithout(plain, new Set(["p2"]));
+    expect(left).not.toHaveProperty("page");
+    expect(left).not.toHaveProperty("places");
+    expect(left.cover).toBe("p1");
   });
 });
 
