@@ -9,14 +9,7 @@
  * @module
  */
 
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   Document,
@@ -200,7 +193,7 @@ export const saveFacts = (file: string, doc: Document, was?: string): void => {
   // The site's files are laid out as the repo's formatter lays them out; a client gallery's
   // gallery.yaml, in its folder of photos, keeps the YAML package's layout.
   if (!inside(contentDir(), file)) {
-    if (lines !== was) writeFileSync(file, lines);
+    if (lines !== was) writeWhole(file, lines);
     return;
   }
   const kept = formatYaml(file, lines);
