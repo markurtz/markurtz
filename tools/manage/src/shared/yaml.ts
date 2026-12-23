@@ -59,11 +59,13 @@ export const formatYaml = (
   if (code === "ENOENT")
     throw new Error(`couldn't format ${file}: ${program} isn't installed; run mise install`);
   if (code === "ETIMEDOUT") throw new Error(`formatting ${file} took over ${wait} ms`);
-  if (run.error) throw new Error(`couldn't format ${file}: ${run.error.message}`);
-  if (run.status !== 0) {
+  // A formatter that stops before reading all its input also leaves an EPIPE: its own reason, in
+  // its status and first line, is the one to give.
+  if (typeof run.status === "number" && run.status !== 0) {
     const why = run.stderr.trim().split("\n")[0] || `it stopped with ${run.status}`;
     throw new Error(`couldn't format ${file}: ${why}`);
   }
+  if (run.error) throw new Error(`couldn't format ${file}: ${run.error.message}`);
   return run.stdout;
 };
 

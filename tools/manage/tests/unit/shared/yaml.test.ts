@@ -61,6 +61,15 @@ describe("formatYaml with a long file", { tags: ["sanity"] }, () => {
     expect(big.length).toBeGreaterThan(2 * 1024 * 1024);
     expect(formatYaml("media.yaml", big)).toBe(big);
     // A formatter that never stops talking: its words past the bound are refused, not cut.
+    // One that stops at once, unread input and all, still gives its own reason, every time.
+    const quitter = join(scratch(), "quitter");
+    writeFileSync(quitter, "#!/bin/sh\necho 'bad flag -conf' >&2\nexit 3\n");
+    chmodSync(quitter, 0o755);
+    const unread = `a: "${"x".repeat(256 * 1024)}"\n`;
+    for (let i = 0; i < 5; i += 1)
+      expect(() => formatYaml("media.yaml", unread, 10_000, quitter)).toThrow(
+        "couldn't format media.yaml: bad flag -conf",
+      );
     const talker = join(scratch(), "talker");
     writeFileSync(talker, "#!/bin/sh\nexec yes\n");
     chmodSync(talker, 0o755);
