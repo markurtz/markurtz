@@ -3,9 +3,9 @@
 
 // A copy of the site's content in a scratch folder, for the catalog to change: MEDIA_SITE points
 // the media app at it.
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { Document } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { quoteAmbiguous } from "../../src/catalog/records.ts";
@@ -26,6 +26,34 @@ export const siteCopy = (readable = false): string => {
     recursive: true,
     filter: (from) => !from.endsWith(RECORD_NAME) || (readable && from.includes(professional)),
   });
+  return dir;
+};
+
+/** Studio's content, whose records a copy to run leaves out. */
+const STUDIO = join("src", "content", "studio", "");
+
+/** What the site builds or installs, which a copy to run leaves out. */
+const BUILT = new Set(["node_modules", "dist", ".astro"]);
+
+/**
+ * A scratch copy of the whole site, for the Site manager to run its dev server on, with the real
+ * site's packages and its content, with no records for Studio (nothing sent yet) and the rest kept
+ * (a talk with only slides needs its record, to build); returns its folder. It sits in this
+ * package's ignored test-results folder: inside the repo, so the dev server may serve the packages
+ * it links to.
+ */
+export const siteToRun = (): string => {
+  const results = resolve(import.meta.dirname, "../../test-results");
+  mkdirSync(results, { recursive: true });
+  const dir = mkdtempSync(join(results, "site-"));
+  cpSync(SITE, dir, {
+    recursive: true,
+    filter: (from) => {
+      const [top] = relative(SITE, from).split(sep);
+      return !BUILT.has(top ?? "") && !(from.endsWith(RECORD_NAME) && from.includes(STUDIO));
+    },
+  });
+  symlinkSync(join(SITE, "node_modules"), join(dir, "node_modules"));
   return dir;
 };
 

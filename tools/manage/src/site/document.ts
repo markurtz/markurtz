@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The page the site shows, as the panel lists it, and the edits the panel writes into its
+ * `page.yaml` at once. A page is listed as its rows: Details (its title and summary), each row of its
+ * body in order, and Pictures when it has a media record. Each write checks the file is still the
+ * one the panel read (by its stamp), changes only the keys it names and keeps every other line as
+ * it was written; the dev server sees the file change and redraws the page.
+ *
+ * @module
+ */
+
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { isMap, isSeq, type Document, parseDocument } from "yaml";
+import { keepLines } from "../catalog/items.ts";
+import { InputError } from "../shared/job.ts";
+import { addressOf, folderOf, pageFileOf } from "./address.ts";
+
+/** The words a row of a page's body starts with, in the order the format lists them. */
+export const WORDS = [
+  "section",
+  "text",
+  "note",
+  "media",
+  "place",
+  "cards",
+  "gear",
+  "cook",
+] as const;
+
+/** What a row of a page's body is. */
+export type Word = (typeof WORDS)[number];
+
+/** One thing the panel lists for a page. */
+export interface Row {
+  /** Stable for the page: `details`, `pictures`, or `body.<n>` for the nth row of the body. */
+  readonly id: string;
+  readonly kind: "details" | "pictures" | Word;
+  /** What the row says, in a line: a title, a text's first line, a list's kind. */
+  readonly text: string;
+  /** How many: pictures on the page, or a media row's or a cards row's entries. */
+  readonly count?: number;
+  /** The id of the element on the site the row is drawn as, to outline and scroll to. */
+  readonly anchor?: string;
+}
+
+/** The page an address shows, as the panel lists it. */
+export interface PageView {
+  readonly address: string;
+  /** Its folder under the content folder: `""` for Home. */
+  readonly folder: string;
+  /** Its document, under the content folder. */
+  readonly file: string;
+  /** The document as read, to write over only that version. */
+  readonly stamp: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly rows: readonly Row[];
+}
+
+/** An address with no page document: nothing to edit there. */
+export interface NoPage {
+  readonly address: string;
+  readonly file: undefined;
+}
+
+/** One change: a key's path in the document, and its new value (undefined takes the key out). */
+export interface Edit {
+  readonly path: readonly (string | number)[];
+  readonly value?: unknown;
+}
+
+/** A write refused because the file changed since it was read. */
+export class StaleError extends InputError {}
+
+/** A text's stamp: its hash, cut short. */
+export const stampOf = (text: string): string =>
+  createHash("sha256").update(text).digest("hex").slice(0, 16);
+
+/** A section title's jump link, as the site makes it. */
+export const anchorOf = (title: string): string =>
+  title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/** The first line of some Markdown, cut to a line's length. */
+const lineOf = (text: string): string => {
+  const first = text.split("\n").find((l) => l.trim()) ?? "";
+  const plain = first.replace(/^#+\s*/, "").trim();
+  return plain.length > 80 ? `${plain.slice(0, 79).trimEnd()}…` : plain;
+};
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** A body row as the panel lists it; undefined for one that starts with no known word. */
+export const rowOf = (row: unknown, n: number): Row | undefined => {
+  if (!isRecord(row)) return undefined;
+  const kind = WORDS.find((w) => w === Object.keys(row)[0]);
+  if (!kind) return undefined;
+  const value = row[kind];
+  const id = `body.${n}`;
+  const own = typeof row["id"] === "string" ? row["id"] : undefined;
+  switch (kind) {
+    case "section": {
+      const title = String(value ?? "");
+      return { id, kind, text: title, anchor: own ?? anchorOf(title) };
+    }
+    case "media":
+    case "cards":
+      return Array.isArray(value)
+        ? { id, kind, text: "", count: value.length, ...(own ? { anchor: own } : {}) }
+        : { id, kind, text: String(value ?? ""), ...(own ? { anchor: own } : {}) };
+    default:
+      return {
+        id,
+        kind,
+        text: typeof value === "string" ? lineOf(value) : "",
+        ...(own ? { anchor: own } : {}),
+      };
+  }
+};
+
+/** How many files a page's media record lists; undefined for a page with none. */
+export const picturesIn = (folder: string): number | undefined => {
+  const file = join(folder, "media.yaml");
+  if (!existsSync(file)) return undefined;
+  const files: unknown = parseDocument(readFileSync(file, "utf8")).get("files");
+  return isSeq(files) ? files.items.length : 0;
+};
+
+/** A document that parses, or an error naming the file and its first fault. */
+const parsed = (text: string, file: string): Document => {
+  const doc = parseDocument(text);
+  const [error] = doc.errors;
+  if (error) throw new InputError(`${file}: ${error.message.split("\n")[0]?.replace(/:$/, "")}`);
+  return doc;
+};
+
+/** The page an address shows, read from the content folder. */
+export const readPage = (content: string, address: string): PageView | NoPage => {
+  const folder = folderOf(address);
+  const file = folder === undefined ? undefined : pageFileOf(folder);
+  if (folder === undefined || file === undefined || !existsSync(join(content, file)))
+    return { address, file: undefined };
+  const text = readFileSync(join(content, file), "utf8");
+  const data: unknown = parsed(text, file).toJS();
+  const doc = isRecord(data) ? data : {};
+  const title = typeof doc["title"] === "string" ? doc["title"] : "";
+  const body = Array.isArray(doc["body"]) ? doc["body"] : [];
+  const pictures = picturesIn(join(content, folder));
+  const rows: Row[] = [
+    { id: "details", kind: "details", text: title },
+    ...body.flatMap((r, n) => rowOf(r, n) ?? []),
+    ...(pictures === undefined
+      ? []
+      : [{ id: "pictures", kind: "pictures", text: "", count: pictures } as const]),
+  ];
+  return {
+    address,
+    folder,
+    file,
+    stamp: stampOf(text),
+    title,
+    summary: typeof doc["summary"] === "string" ? doc["summary"] : "",
+    rows,
+  };
+};
+
+/**
+ * Writes changes into the page an address shows, at once, over the version the panel read.
+ *
+ * @returns The page as it is now.
+ * @throws StaleError when the file changed since `stamp`; InputError for a page with no document
+ *   or a title taken away.
+ */
+export const writePage = (
+  content: string,
+  address: string,
+  stamp: string,
+  edits: readonly Edit[],
+): PageView => {
+  const folder = folderOf(address);
+  const file = folder === undefined ? undefined : pageFileOf(folder);
+  const path = file === undefined ? undefined : join(content, file);
+  if (path === undefined || !existsSync(path))
+    throw new InputError(`${address} has no page.yaml to write to`);
+  const was = readFileSync(path, "utf8");
+  if (stampOf(was) !== stamp) throw new StaleError(`${file} changed since the panel read it`);
+  const doc = parsed(was, file as string);
+  if (!isMap(doc.contents)) throw new InputError(`${file} isn't a page document`);
+  for (const { path: at, value } of edits) {
+    if (at.length === 0) throw new InputError("a change names no key");
+    if (at[0] === "title" && at.length === 1 && (typeof value !== "string" || !value.trim()))
+      throw new InputError("a page needs a title");
+    if (value === undefined || value === null || value === "") doc.deleteIn(at);
+    else doc.setIn(at, value);
+  }
+  const now = keepLines(was, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
+  if (now !== was) writeFileSync(path, now);
+  return readPage(content, address) as PageView;
+};
+
+/** One page the site has, for Search: its address and title. */
+export interface PageLink {
+  readonly address: string;
+  readonly title: string;
+}
+
+/** Every page document in the content folder, Home first, then by address. */
+export const pagesIn = (content: string): PageLink[] => {
+  const found: PageLink[] = [];
+  const walk = (folder: string): void => {
+    const file = join(content, pageFileOf(folder));
+    if (existsSync(file)) {
+      const data: unknown = parseDocument(readFileSync(file, "utf8")).toJS();
+      const title = isRecord(data) && typeof data["title"] === "string" ? data["title"] : folder;
+      found.push({ address: addressOf(folder), title });
+    }
+    for (const entry of readdirSync(join(content, folder), { withFileTypes: true }))
+      if (entry.isDirectory() && !entry.name.startsWith("."))
+        walk(folder ? `${folder}/${entry.name}` : entry.name);
+  };
+  walk("");
+  return found.toSorted((a, b) =>
+    a.address === "/" ? -1 : b.address === "/" ? 1 : a.address.localeCompare(b.address),
+  );
+};

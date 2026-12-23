@@ -20,6 +20,7 @@
     "@tanstack/react-table": "catalog:",
     "@tanstack/react-virtual": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "astro": "catalog:",
     "hono": "catalog:",
     "maplibre-gl": "catalog:",
     "react": "catalog:",

@@ -68,8 +68,8 @@ describe("a taken port", { tags: ["smoke"] }, () => {
   test("knows an earlier launch by its keyless answer", async () => {
     expect(await holderOf(1, () => Promise.resolve(true))).toBe("free");
     expect(
-      await holderOf(1, busy, answer("Open the address the media app printed when it started.")),
-    ).toBe("media");
+      await holderOf(1, busy, answer("Open the address the Site manager printed when it started.")),
+    ).toBe("manage");
     expect(await holderOf(1, busy, answer("Hello"))).toBe("other");
     expect(await holderOf(1, busy, () => Promise.reject(new Error("refused")))).toBe("other");
     expect(await holderOf(await held(), undefined, () => Promise.reject(new Error("x")))).toBe(
@@ -100,8 +100,8 @@ describe("a taken port", { tags: ["smoke"] }, () => {
   });
 
   test("says what holds it, with the way on", () => {
-    expect(busyWords(5180, "media", 5181)).toBe(
-      "The media app is already running on port 5180. Its open tab still works, or stop it with Ctrl-C where it started.",
+    expect(busyWords(5180, "manage", 5181)).toBe(
+      "The Site manager is already running on port 5180. Its open tab still works, or stop it with Ctrl-C where it started.",
     );
     expect(busyWords(5180, "other", 5181)).toBe(
       "Port 5180 is in use. Start on another port: manage --port 5181",
@@ -118,15 +118,15 @@ describe("a taken port", { tags: ["smoke"] }, () => {
     const other = machine("other");
     expect(await claimPort(5180, other.m)).toBe(false);
     expect(other.said).toEqual([busyWords(5180, "other", 5181)]);
-    const quiet = machine("media", { asking: false });
+    const quiet = machine("manage", { asking: false });
     expect(await claimPort(5180, quiet.m)).toBe(false);
-    expect(quiet.said).toEqual([busyWords(5180, "media", 5181)]);
+    expect(quiet.said).toEqual([busyWords(5180, "manage", 5181)]);
     expect(quiet.killed).toEqual([]);
   });
 
   test("an earlier launch is stopped when asked to, else left running", async () => {
     const questions: string[] = [];
-    const yes = machine("media", {
+    const yes = machine("manage", {
       ask: (q) => {
         questions.push(q);
         return Promise.resolve(" Yes ");
@@ -134,11 +134,11 @@ describe("a taken port", { tags: ["smoke"] }, () => {
     });
     expect(await claimPort(5180, yes.m)).toBe(true);
     expect(questions).toEqual([
-      "The media app is already running on port 5180. Stop it and start again here? [y/N] ",
+      "The Site manager is already running on port 5180. Stop it and start again here? [y/N] ",
     ]);
     expect(yes.killed).toEqual([41, 42]);
     expect(yes.said).toEqual(["Stopped the earlier one."]);
-    const no = machine("media", { ask: () => Promise.resolve("") });
+    const no = machine("manage", { ask: () => Promise.resolve("") });
     expect(await claimPort(5180, no.m)).toBe(false);
     expect(no.killed).toEqual([]);
     expect(no.said).toEqual(["Left it running. Its open tab still works."]);
@@ -146,7 +146,7 @@ describe("a taken port", { tags: ["smoke"] }, () => {
 
   test("one that won't stop is said, after a wait", async () => {
     let waits = 0;
-    const stuck = machine("media", {
+    const stuck = machine("manage", {
       kill: () => {
         throw new Error("EPERM");
       },

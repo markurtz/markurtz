@@ -346,7 +346,7 @@ export const fakeBrowser = (routes: Routes): Call[] => {
     const url = new URL(String(input), "http://127.0.0.1:5180");
     const call: Call = {
       method: init.method ?? "GET",
-      path: url.pathname.replace(/^\/api/, ""),
+      path: url.pathname.replace(/^\/_manage\/api/, ""),
       query: Object.fromEntries(url.searchParams),
       body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
     };

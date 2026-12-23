@@ -101,6 +101,9 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
     );
     const twice = await res(`//evil.example/?key=${KEY}`, { host: `localhost:${PORT}` });
     expect(twice.headers.get("location")).toBe("/evil.example/");
+    const start = await ask("/start");
+    expect(start.status).toBe(303);
+    expect(start.headers.get("location")).toBe("/");
     const ok = await ask("/api/mode");
     expect(ok.status).toBe(200);
     expect(ok.headers.get("x-frame-options")).toBe("DENY");

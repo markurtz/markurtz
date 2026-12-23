@@ -47,6 +47,8 @@ import { known, type Local, readLocal } from "./albums/local.ts";
 import type { ThumbSources } from "./albums/thumbs.ts";
 import type { Scanner } from "./scan.ts";
 import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
+import { contentDir } from "../shared/site.ts";
+import { siteApiOf } from "../site/routes.ts";
 
 /** The cookie the launch key lives in. */
 export const KEY_COOKIE = "media_key";
@@ -192,11 +194,11 @@ const guard =
     for (const [name, value] of Object.entries(SAFE_HEADERS)) c.header(name, value);
     const host = c.req.header("host");
     if (host !== `127.0.0.1:${ctx.port}` && host !== `localhost:${ctx.port}`)
-      return c.text("The media app answers only at 127.0.0.1.", 403);
+      return c.text("The Site manager answers only at 127.0.0.1.", 403);
     const given = c.req.query("key");
     if (given !== undefined) {
       if (!sameSecret(given, ctx.key))
-        return c.text("That key is from another launch of the media app.", 403);
+        return c.text("That key is from another launch of the Site manager.", 403);
       setCookie(c, KEY_COOKIE, ctx.key, { httpOnly: true, sameSite: "Strict", path: "/" });
       const url = new URL(c.req.url);
       url.searchParams.delete("key");
@@ -204,11 +206,11 @@ const guard =
       return c.redirect(`${url.pathname.replace(/^\/+/, "/")}${url.search}`, 303);
     }
     if (!sameSecret(getCookie(c, KEY_COOKIE) ?? "", ctx.key))
-      return c.text("Open the address the media app printed when it started.", 403);
+      return c.text("Open the address the Site manager printed when it started.", 403);
     // SameSite ignores ports, so another page on this machine would send the cookie too: the app
     // (its API and the page's own files alike) answers only its own page, or an address typed in.
     if (!ownPage(c.req.header(), ctx.port))
-      return c.text("Only the media app's own page can call it.", 403);
+      return c.text("Only the Site manager's own pages can call it.", 403);
     await next();
     return undefined;
   };
@@ -277,6 +279,7 @@ const apiOf = (ctx: AppContext) =>
     .route("/", changesApiOf(ctx))
     .route("/", pageApiOf(ctx))
     .route("/", timelineApiOf(ctx))
+    .route("/site", siteApiOf({ content: contentDir() }))
     .get("/events", (c) =>
       streamSSE(c, async (stream) => {
         const send = (news: News): void => {
@@ -293,11 +296,13 @@ const apiOf = (ctx: AppContext) =>
 /** The API's type, for the page's client. */
 export type Api = ReturnType<typeof apiOf>;
 
-/** The app: the guard, the API under /api, and the page. */
+/** The app: the guard, the API under /api, the way in at /start, and the media window. */
 export const appOf = (ctx: AppContext) =>
   new Hono<{ Bindings: HttpBindings }>()
     .use(guard(ctx))
     .route("/api", apiOf(ctx))
+    // The address manage prints: the guard has traded its key for the cookie, so on to the site.
+    .get("/start", (c) => c.redirect("/", 303))
     .onError((error, c) =>
       c.json({ error: error.message }, error instanceof InputError ? 400 : 500),
     )

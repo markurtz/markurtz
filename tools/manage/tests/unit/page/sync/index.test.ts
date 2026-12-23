@@ -337,9 +337,11 @@ describe("the Sync preview", { tags: ["smoke"] }, () => {
     expect(within(list("To remove")).getByText("IMG_9.jpg")).toBeTruthy();
     expect(within(list("To write back")).getByText("Nothing.")).toBeTruthy();
     // A picture found in the album shows its thumbnail; one only the cloud has, by its name.
-    expect(list("To send").querySelector("img")?.getAttribute("src")).toContain("/api/thumb");
+    expect(list("To send").querySelector("img")?.getAttribute("src")).toContain(
+      "/_manage/api/thumb",
+    );
     expect(list("To remove").querySelector("img")?.getAttribute("src")).toContain(
-      "/api/albums/thumb",
+      "/_manage/api/albums/thumb",
     );
     expect(within(dialog).getByText("To R2.")).toBeTruthy();
     expect(within(dialog).getByText("/drive/trip")).toBeTruthy();

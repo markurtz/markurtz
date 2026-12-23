@@ -33,6 +33,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a recipe's page switches between the recipe and its photos
 - a photo's or film's About panel: its caption, tags, place, gear and how it was taken, from its own page or the photo viewer
 - `draft: true` in a page document keeps its album, project, recipe or hosted post off the site; a recipe that uses a draft recipe names it without a link
+- the Site manager edits the site in place: `manage` starts the site's own dev server with a Site manager panel on Astro's dev toolbar (⌥E), about the page shown, that lists what can change on it, steps into each part, outlines it on the site, and writes a page's title and summary into its `page.yaml` as they are typed; it has Search (⌘K while open), a width that drags or takes the arrow keys, and follows the site's light or dark theme
+- pictures staged on this machine show on the dev site at once, through the Site manager's own media address
 
 ### Changed
 
@@ -41,6 +43,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - **Breaking:** hosted posts are Markdown (`body.md`), no longer MDX
 - **Breaking:** the `media` command's subcommands are gone; the media app does that work (`media` starts it) (#122)
 - **Breaking:** the media app is the Site manager: it lives in `tools/manage` as `@markurtz/manage`, starts with `manage` (`media` is gone), and its block and commit scope are `manage`
+- **Breaking:** the Site manager opens on the site rather than its own page: its address is `/_manage/start`, the media window moved to `/_manage/`, and `--hot` is gone (the dev server redraws as files change)
 - **Breaking:** a folder's settings moved from `.media.yaml` to the app's own settings, and "Local only" folders are gone: the app writes any old ones to `.local/moved.txt` and shows them in the album overview
 - **Breaking:** the media app's earlier change history is not carried over, and the folder-wide fixes of tags, words and formats are gone
 - markurtz.com runs the newest release's code, from that release's own config, with the content on main: a merge that changes content alone goes live by itself, with no release, and code waits for a release. Content that the released code can't build, or that still has a held fact, waits with one "Content waiting on a release" issue

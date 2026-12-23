@@ -329,7 +329,7 @@ describe("the album", { tags: ["smoke"] }, () => {
     // on this Mac.
     expect(await within(column()).findByText("7 items, 3 on the site")).toBeTruthy();
     expect(column().querySelector(".album-cover")?.getAttribute("src")).toBe(
-      `/api/albums/thumb?album=${encodeURIComponent(ANT)}&entry=1`,
+      `/_manage/api/albums/thumb?album=${encodeURIComponent(ANT)}&entry=1`,
     );
     fireEvent.error(column().querySelector(".album-cover") as HTMLElement);
     expect((column().querySelector(".album-cover") as HTMLImageElement).hidden).toBe(true);

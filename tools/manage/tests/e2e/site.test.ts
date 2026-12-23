@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The Site manager's panel end to end, on a copy of the site in its own dev server, as `manage`
+// starts it: the way in sets the launch's cookie and lands on the site; ⌥E opens the panel about the
+// page shown; Details writes the title into the page's file; Escape steps back, then closes; ⌘K in
+// the open panel finds another album; the edge takes the arrow keys. It stays on this machine and
+// runs with the e2e project.
+import type { ChildProcess } from "node:child_process";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Browser, chromium } from "@playwright/test";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { launch } from "../helpers/launch.ts";
+import { scratch } from "../helpers/media.ts";
+import { siteToRun } from "../helpers/site.ts";
+
+const START_MS = 90_000;
+const ALBUM = "/studio/albums/antarctica/";
+const TITLE = "Silence at the Bottom of the World";
+
+describe("the Site manager's panel", { tags: ["sanity"] }, () => {
+  let app: ChildProcess | undefined;
+  let browser: Browser | undefined;
+  let site = "";
+  let base = "";
+  let start = "";
+
+  beforeAll(async () => {
+    const settings = join(scratch(), "settings.yaml");
+    writeFileSync(settings, "albums: {}\ntimeline: []\n");
+    site = siteToRun();
+    const launched = await launch({
+      ...process.env,
+      MEDIA_DRIVER: "",
+      MEDIA_LOCAL: settings,
+      MEDIA_SITE: site,
+    });
+    ({ app, start } = launched);
+    base = launched.site;
+    browser = await chromium.launch();
+  }, START_MS);
+
+  afterAll(async () => {
+    await browser?.close();
+    app?.kill("SIGTERM");
+    if (site) rmSync(site, { recursive: true, force: true });
+  });
+
+  test(
+    "opens about the page, writes its title, steps back and closes, and finds another album",
+    { timeout: 120_000 },
+    async () => {
+      const page = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      const faults: string[] = [];
+      page.on("pageerror", (e) => faults.push(e.message));
+      await page.goto(start);
+      await page.waitForURL(`${base}/`);
+      await page.goto(`${base}${ALBUM}`);
+
+      // ⌥E opens the panel, its heading focused, listing what can change on the page.
+      const panel = page.getByRole("region", { name: "Site manager" });
+      // The toolbar starts its apps once the page is idle: until then ⌥E has nothing to open.
+      await page
+        .locator('[data-app-id="site-manager"]')
+        .first()
+        .waitFor({ state: "attached", timeout: 60_000 });
+      // One press at a time, each waited on: a press toggles the panel.
+      const open = async (tries: number): Promise<void> => {
+        if (tries === 0 || (await panel.isVisible())) return;
+        await page.keyboard.press("Alt+KeyE");
+        await panel.waitFor({ timeout: 5000 }).catch(() => undefined);
+        await open(tries - 1);
+      };
+      await open(5);
+      const heading = panel.getByRole("heading", { level: 2 });
+      await expect.poll(() => heading.textContent()).toBe(TITLE);
+      const rows = panel.getByRole("list", { name: "What can change on this page" });
+      expect(await rows.getByRole("button").first().textContent()).toContain("Details");
+
+      // Details: the title written into the page's file after a pause.
+      await rows.getByRole("button", { name: /^Details/ }).click();
+      const title = panel.getByRole("textbox", { name: "Title" });
+      await title.fill(`${TITLE}!`);
+      const file = join(site, "src/content/studio/albums/antarctica/page.yaml");
+      await expect
+        .poll(() => readFileSync(file, "utf8"), { timeout: 10_000 })
+        .toContain(`title: ${TITLE}!`);
+      await expect.poll(() => panel.getByRole("status").textContent()).toBe("Saved");
+      expect(readFileSync(file, "utf8")).toContain("summary: Kayaking with penguins");
+
+      // Escape steps back to the list, then closes the panel.
+      await page.keyboard.press("Escape");
+      await expect.poll(() => heading.textContent()).toContain(TITLE);
+      await page.keyboard.press("Escape");
+      await expect.poll(() => panel.isVisible()).toBe(false);
+
+      // In the open panel, ⌘K opens Search (closed, it's the site's own), which goes to another
+      // album; the panel opens there too.
+      await page.keyboard.press("Alt+KeyE");
+      await expect.poll(() => panel.isVisible()).toBe(true);
+      await page.keyboard.press("Control+KeyK");
+      const search = panel.getByRole("searchbox", { name: "Go to a page" });
+      await search.fill("solar");
+      await panel.getByRole("link", { name: /^Chasing Solar Maximum/ }).click();
+      await page.waitForURL(`${base}/studio/albums/iceland-2025/`);
+      await expect.poll(() => panel.isVisible(), { timeout: 30_000 }).toBe(true);
+
+      // The edge: a separator the arrow keys move, its width kept.
+      const edge = panel.getByRole("separator", { name: "Panel width" });
+      const was = Number(await edge.getAttribute("aria-valuenow"));
+      await edge.focus();
+      await page.keyboard.press("ArrowLeft");
+      expect(Number(await edge.getAttribute("aria-valuenow"))).toBe(was + 16);
+      expect(faults).toEqual([]);
+    },
+  );
+});
