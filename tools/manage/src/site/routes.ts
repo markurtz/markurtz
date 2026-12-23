@@ -24,6 +24,7 @@ import { readCook, writeCook } from "./cook.ts";
 import { entriesApiOf } from "./entries.ts";
 import { changeLabel, labelsIn } from "./labels.ts";
 import { writeSettings } from "./settings.ts";
+import { refuseInDev } from "../shared/dev.ts";
 import { InputError } from "../shared/job.ts";
 import type { Storage } from "../storage.ts";
 import { catchUp } from "./catchup.ts";
@@ -301,6 +302,7 @@ export const siteApiOf = (ctx: SiteContext) => {
       // One picture dropped on its place on a page (a talk's, a post's): staged into the page's
       // media, its number and what it lacks given back for the page's facts to name it by.
       .post("/stage", async (c) => {
+        refuseInDev("staging a picture");
         const form = await c.req.parseBody();
         const { address, file } = form;
         if (typeof address !== "string" || !(file instanceof File) || !file.name)
@@ -451,6 +453,7 @@ export const siteApiOf = (ctx: SiteContext) => {
         (c) => {
           if (publishing.state === "running")
             return c.json({ error: "Publish is already running" }, 409);
+          refuseInDev("publishing");
           publishing = { state: "running", step: "Checking" };
           void publish(
             site,
@@ -479,6 +482,12 @@ export const siteApiOf = (ctx: SiteContext) => {
           return c.json(publishing, 202);
         },
       )
+      // A finished run's result, seen: Changes and Publish show what differs now. A run still
+      // going is left alone.
+      .post("/publish/clear", (c) => {
+        if (publishing.state !== "running") publishing = { state: "idle" };
+        return c.json(publishing);
+      })
       .get("/published/:number", async (c) => {
         const number = Number(c.req.param("number"));
         if (!Number.isInteger(number) || number < 1)

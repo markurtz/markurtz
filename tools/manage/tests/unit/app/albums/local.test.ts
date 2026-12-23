@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The local settings file: which folders feed which album, checked, written and asked.
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -15,6 +15,7 @@ import {
   known,
   realOf,
   keptBeside,
+  moveOldSaves,
   LOCAL_FILE,
   readLocal,
   REPORT_FILE,
@@ -44,8 +45,24 @@ describe("the file", { tags: ["smoke"] }, () => {
     // The staged copies and the save log go with the settings in use.
     expect(keptBeside("/a/b/settings.yaml")).toEqual({
       staged: "/a/b/staged",
-      saves: "/a/b/history/saves.jsonl",
+      saves: "/a/b/saves.jsonl",
     });
+  });
+
+  test("a save log kept in the albums' history folder moves beside the settings, once", () => {
+    const d = scratch();
+    const settings = join(d, "settings.yaml");
+    moveOldSaves(settings);
+    expect(existsSync(join(d, "saves.jsonl"))).toBe(false);
+    mkdirSync(join(d, "history"));
+    writeFileSync(join(d, "history", "saves.jsonl"), "old\n");
+    moveOldSaves(settings);
+    expect(readFileSync(join(d, "saves.jsonl"), "utf8")).toBe("old\n");
+    expect(existsSync(join(d, "history", "saves.jsonl"))).toBe(false);
+    // One there already is kept, and the old one left.
+    writeFileSync(join(d, "history", "saves.jsonl"), "older\n");
+    moveOldSaves(settings);
+    expect(readFileSync(join(d, "saves.jsonl"), "utf8")).toBe("old\n");
   });
 
   test("is written checked, and refuses a change made from an old read", () => {

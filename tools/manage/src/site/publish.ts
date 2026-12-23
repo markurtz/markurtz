@@ -22,6 +22,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
+import { isDev, refuseInDev } from "../shared/dev.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import type { Storage } from "../storage.ts";
 import { changesOf, type ChangesContext, LIVE, type PageChanges } from "./changes.ts";
@@ -72,6 +73,8 @@ export interface PublishPlan {
    * Publish refuses. Edits not committed are left out, as Publish never sends them.
    */
   readonly code: readonly string[];
+  /** Whether Dev is on: Publish goes to main and the public host, so it waits for Dev off. */
+  readonly dev: boolean;
 }
 
 /** The files outside the content folder that this checkout's commit holds otherwise than live. */
@@ -144,6 +147,7 @@ export const planPublish = async (ctx: PublishContext, all: () => readonly strin
     warnings: found.filter((f) => f.warn),
     clashes: changes.flatMap((p) => p.files.filter((f) => f.clash).map((f) => f.file)),
     code,
+    dev: isDev(),
   } satisfies PublishPlan;
 };
 
@@ -310,6 +314,7 @@ export const publish = async (
   job: Job = {},
   listed?: readonly Listed[],
 ): Promise<Published> => {
+  refuseInDev("publishing");
   const step = (name: string): void => job.progress?.(0, 0, name);
   step("Fetching main");
   await must(ctx.run, "git", ["fetch", "--quiet", "origin", MAIN]).catch((e: unknown) => {

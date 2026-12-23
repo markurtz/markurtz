@@ -20,6 +20,7 @@ import {
   titleOf,
 } from "../../../src/site/publish.ts";
 import { stagedIn } from "../../../src/site/stage.ts";
+import { followDev } from "../../../src/shared/dev.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { localStorage, type Storage } from "../../../src/storage.ts";
 import { git, PREFIX, RECORD, type Repo, scratchRepo, TALK, write } from "../../helpers/repo.ts";
@@ -384,6 +385,22 @@ describe("what Publish leaves alone", { tags: ["smoke"] }, () => {
     );
     git(repo.root, "fetch", "--quiet", "origin");
     expect(git(repo.root, "branch", "-r")).not.toMatch(/content\//);
+  });
+
+  test("with Dev on, says so and refuses before it reaches GitHub or the host", async () => {
+    write(repo.content, { "about/page.yaml": "title: About me\n" });
+    expect((await planPublish(ctxOf(), all)).dev).toBe(false);
+    const putBack = followDev(() => true);
+    try {
+      expect((await planPublish(ctxOf(), all)).dev).toBe(true);
+      const before = repo.calls.length;
+      await expect(publish(ctxOf(), all)).rejects.toThrow(
+        "Dev is on, and publishing would change the live site",
+      );
+      expect(repo.calls.slice(before)).toEqual([]);
+    } finally {
+      putBack();
+    }
   });
 
   test("sends what Changes showed, at those versions, or nothing", async () => {

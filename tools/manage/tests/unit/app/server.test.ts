@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The app's server: who it lets in, and the API the page calls.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import { Jobs } from "../../../src/app/jobs.ts";
@@ -20,6 +20,7 @@ import {
 import { type Preview, NotSent } from "../../../src/site/clients/preview.ts";
 import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { galleryReader } from "../../../src/app/status.ts";
+import { isDev } from "../../../src/shared/dev.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { probe } from "../../../src/sync/make/video.ts";
@@ -144,6 +145,32 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
     const bad = await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: "yes" }) });
     expect(bad.status).toBe(400);
     expect(((await bad.json()) as { error: string }).error).toContain("dev");
+  });
+
+  test("with Dev on, Publish and Stage are refused, saying why, and nothing is staged", async () => {
+    await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: true }) });
+    expect(isDev()).toBe(true);
+    const published = await ask("/api/site/publish", { method: "POST", body: "{}" });
+    expect(published.status).toBe(400);
+    expect(((await published.json()) as { error: string }).error).toBe(
+      "Dev is on, and publishing would change the live site, which has no dev copy. Switch Dev off to do it.",
+    );
+    expect(await (await ask("/api/site/publish")).json()).toEqual({ state: "idle" });
+    const form = new FormData();
+    form.set("address", "/lab/projects/coffee-table/");
+    form.set("file", new File([new Uint8Array([1])], "a.jpg"));
+    const staged = await appOf(ctx).request("/api/site/stage", {
+      method: "POST",
+      body: form,
+      headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
+    });
+    expect(staged.status).toBe(400);
+    expect(((await staged.json()) as { error: string }).error).toContain(
+      "Dev is on, and staging a picture would change the live site",
+    );
+    expect(existsSync(join(dirname(local), "staged"))).toBe(false);
+    await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: false }) });
+    expect(isDev()).toBe(false);
   });
 
   test("serves thumbnails of files in its folders only", async () => {

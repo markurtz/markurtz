@@ -247,6 +247,10 @@ export const startPublish = (
 ): Promise<Publishing> =>
   readJson<Publishing>("/publish", { method: "POST", body: JSON.stringify({ files }) });
 
+/** Puts a finished Publish aside, once its result has been seen, so the next can start. */
+export const clearPublishing = (): Promise<Publishing> =>
+  readJson<Publishing>("/publish/clear", { method: "POST", body: "{}" });
+
 /** Where a published pull request stands: its checks, its merge, live. */
 export const readPublished = (n: number): Promise<Standing> =>
   readJson<Standing>(`/published/${n}`);

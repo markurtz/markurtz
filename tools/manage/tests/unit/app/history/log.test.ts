@@ -92,6 +92,11 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
     // Each entry once, newest first; a line cut short is skipped.
     appendFileSync(historyFile(file, ANT), '{"id": "cut sho');
     writeFileSync(join(d, "history", "notes.txt"), "not a history");
+    // A file of other lines in the folder (the panel's old save log) is read as no entries.
+    writeFileSync(
+      join(d, "history", "saves.jsonl"),
+      '{"at":"2026-12-23T00:00:00Z","folder":"x","fields":[]}\nnull\n',
+    );
     expect(readAll(file).map((e) => e.title)).toEqual(["Sync", "Two", "One"]);
 
     markUndone(file, one?.id as string, two?.id as string);

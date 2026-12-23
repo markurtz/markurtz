@@ -80,6 +80,9 @@ export const LIVE_WORDS = {
   codeWait:
     "Publish sends content alone, onto the live site's code. Publish from a copy of main with only content changed.",
   codeMore: (n: number): string => `and ${n} more`,
+  devOn: "Dev is on",
+  devWait:
+    "Publish goes to the live site and its pictures, which have no dev copy. Switch Dev off to publish.",
   clashes: "Changed on main too",
   clashesWait:
     "Main changed these since this copy last took it. Bring this copy up to date, then Publish.",

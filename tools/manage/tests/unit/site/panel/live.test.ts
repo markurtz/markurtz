@@ -78,6 +78,7 @@ const VIEW: ChangesView = {
   staged: 2,
   clashes: [],
   code: [],
+  dev: false,
 };
 
 /** The stand-in tool: each route's answer, and the calls it heard. */
@@ -120,6 +121,10 @@ beforeEach(() => {
       return tool.undo === 200
         ? Response.json([])
         : Response.json({ error: "moved" }, { status: tool.undo });
+    if (path === "/publish/clear") {
+      tool.publishing = [{ state: "idle" }];
+      return Response.json({ state: "idle" });
+    }
     if (path === "/publish") {
       const now =
         tool.publishing.length > 1 ? (tool.publishing.shift() as Publishing) : tool.publishing[0];
@@ -536,6 +541,7 @@ describe("Changes", { tags: ["smoke"] }, () => {
       staged: 0,
       clashes: [],
       code: [],
+      dev: false,
     };
     draw("changes");
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
@@ -547,7 +553,15 @@ describe("Changes", { tags: ["smoke"] }, () => {
   });
 
   test("nothing changed, and Changes that can't be read", async () => {
-    tool.changes = { changes: [], failed: [], warnings: [], staged: 0, clashes: [], code: [] };
+    tool.changes = {
+      changes: [],
+      failed: [],
+      warnings: [],
+      staged: 0,
+      clashes: [],
+      code: [],
+      dev: false,
+    };
     draw("changes");
     expect(await screen.findByText("Nothing differs from what's live.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo all" })).toBeNull();
@@ -575,7 +589,15 @@ describe("Publish", { tags: ["smoke"] }, () => {
     expect(screen.getByText("2 staged pictures upload first.")).toBeTruthy();
     cleanup();
     forgetChanges();
-    tool.changes = { changes: [], failed: [], warnings: [], staged: 0, clashes: [], code: [] };
+    tool.changes = {
+      changes: [],
+      failed: [],
+      warnings: [],
+      staged: 0,
+      clashes: [],
+      code: [],
+      dev: false,
+    };
     draw("publish");
     expect(await screen.findByText("Nothing differs from what's live.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
@@ -590,6 +612,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
       staged: 1,
       clashes: [],
       code: [],
+      dev: false,
     };
     draw("publish");
     expect(await screen.findByText("1 staged picture uploads first.")).toBeTruthy();
@@ -619,6 +642,16 @@ describe("Publish", { tags: ["smoke"] }, () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual(["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "and 2 more"]);
+    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    // Dev on: the live site has no dev copy, so Publish waits for it to be off.
+    cleanup();
+    forgetChanges();
+    tool.changes = { ...(tool.changes as ChangesView), code: [], dev: true };
+    draw("publish");
+    expect(await screen.findByRole("heading", { name: "Dev is on" })).toBeTruthy();
+    expect(screen.getByText(/Switch Dev off to publish/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -674,7 +707,14 @@ describe("Publish", { tags: ["smoke"] }, () => {
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(tool.calls.length).toBe(asked);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(go).toHaveBeenCalledWith({ name: "page" });
+    await waitFor(() => expect(go).toHaveBeenCalledWith({ name: "page" }));
+    expect(tool.calls).toContain("POST /publish/clear");
+    // The run is put aside: Publish opens on what differs now, ready for the next.
+    cleanup();
+    forgetChanges();
+    draw("publish");
+    expect(await screen.findByRole("button", { name: "Publish 1 page" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Pull request #42/ })).toBeNull();
   });
 
   test("a run already done shows its pull request; added to, failed checks, closed", async () => {
@@ -707,12 +747,16 @@ describe("Publish", { tags: ["smoke"] }, () => {
     // gh can't say: asked again later.
     tool.standing = [];
     forgetFollowing();
-    draw("publish");
+    const { go } = draw("publish");
     expect(await screen.findByText("Reading…")).toBeTruthy();
+    // The tool can't be reached to put the run aside: Done still goes back to the page.
+    vi.stubGlobal("fetch", async () => Response.json({ error: "gone" }, { status: 500 }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith({ name: "page" }));
   });
 
   test("closed before the tool answers, it sets nothing; no staged pictures, none said", async () => {
-    tool.changes = { ...VIEW, failed: [], staged: 0, clashes: [], code: [] };
+    tool.changes = { ...VIEW, failed: [], staged: 0, clashes: [], code: [], dev: false };
     draw("publish");
     cleanup();
     draw("publish");

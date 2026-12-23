@@ -30,6 +30,7 @@ import { streamSSE } from "hono/streaming";
 import { validator } from "hono/validator";
 import { z } from "zod";
 import { kindOf } from "../meta/files.ts";
+import { followDev } from "../shared/dev.ts";
 import { InputError } from "../shared/job.ts";
 import { editApiOf } from "./edits.ts";
 import type { Jobs, News } from "./jobs.ts";
@@ -40,7 +41,7 @@ import { timelineApiOf } from "./timeline.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { syncApiOf } from "./sync/routes.ts";
 import { cloudEditApiOf } from "./cloud-edit/routes.ts";
-import { keptBeside, known, type Local, readLocal } from "./albums/local.ts";
+import { keptBeside, known, type Local, moveOldSaves, readLocal } from "./albums/local.ts";
 import type { ThumbSources } from "./albums/thumbs.ts";
 import type { Scanner } from "./scan.ts";
 import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
@@ -219,8 +220,11 @@ export const guard =
   };
 
 /** The API, by itself, so the page's client knows its types. */
-const apiOf = (ctx: AppContext) =>
-  new Hono()
+const apiOf = (ctx: AppContext) => {
+  // Every write to the live site asks this app's Dev switch, wherever it is made.
+  followDev(() => ctx.mode.dev);
+  moveOldSaves(ctx.localFile);
+  return new Hono()
     .get("/mode", (c) => c.json({ dev: ctx.mode.dev }))
     .put("/dev", checked("json", z.strictObject({ dev: z.boolean() })), (c) => {
       ctx.mode.dev = c.req.valid("json").dev;
@@ -315,6 +319,7 @@ const apiOf = (ctx: AppContext) =>
         stop();
       }),
     );
+};
 
 /**
  * The client Worker's addresses on the dev site, `/clients/api/` and `/s/<token>`, answered by

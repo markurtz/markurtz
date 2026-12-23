@@ -18,6 +18,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
 import { REAL_BASE, siteDir } from "./shared/site.ts";
+import { refuseInDev } from "./shared/dev.ts";
 
 /** What a file holds: bytes in memory, or a file on disk, which is streamed and never read whole. */
 export type Body = Uint8Array | { readonly path: string };
@@ -420,11 +421,27 @@ export const storageFromEnv = (
   return staged ? stagedStorage(localStorage(staged), host) : host;
 };
 
+/** A host that refuses to change while Dev is on (see shared/dev.ts); reading goes on as before. */
+export const liveHost = (host: Storage): Storage => ({
+  ...host,
+  put: async (key, body, type) => {
+    refuseInDev(`uploading ${key}`);
+    return host.put(key, body, type);
+  },
+  delete: async (key) => {
+    refuseInDev(`removing ${key}`);
+    return host.delete(key);
+  },
+});
+
 /** The host the environment names, never staged: where Publish uploads to. */
 export const hostFromEnv = (
   env: NodeJS.ProcessEnv = process.env,
   localDir = join(siteDir(), "public/media"),
-): Storage => {
+): Storage => liveHost(namedHost(env, localDir));
+
+/** The host the environment names, as it is. */
+const namedHost = (env: NodeJS.ProcessEnv, localDir: string): Storage => {
   if (env["MEDIA_DRIVER"] !== "r2") return localStorage(localDir);
   // The token lives in Mark's own .env: uploads never run in CI.
   if (env["CI"]) throw new Error("MEDIA_DRIVER=r2 uploads from your own machine, never from CI");
