@@ -50,6 +50,8 @@ import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
 import { contentDir } from "../shared/site.ts";
 import { siteApiOf } from "../site/routes.ts";
 import { hostFromEnv } from "../storage.ts";
+import { isWorkers, NotSent, type Preview } from "../site/clients/preview.ts";
+import { clientsApiOf } from "../site/clients/routes.ts";
 
 /** The cookie the launch key lives in. */
 export const KEY_COOKIE = "media_key";
@@ -82,6 +84,8 @@ export interface AppContext {
   readonly onLocal?: (local: Local) => void;
   /** Where cloud thumbnails come from, in place of the buckets .env names (for tests). */
   readonly thumbs?: Partial<Omit<ThumbSources, "records">>;
+  /** Client galleries shown on the dev site as a client sees them: the Worker and its links. */
+  readonly preview?: Preview;
   /** Serves the page: Vite's middleware. */
   readonly page?: (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
 }
@@ -189,7 +193,7 @@ export const SAFE_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /** Lets in only this machine's browser, holding this launch's key. */
-const guard =
+export const guard =
   (ctx: AppContext): MiddlewareHandler =>
   async (c, next) => {
     for (const [name, value] of Object.entries(SAFE_HEADERS)) c.header(name, value);
@@ -266,6 +270,18 @@ const apiOf = (ctx: AppContext) =>
         },
       );
     })
+    .post(
+      "/clients/preview",
+      checked("json", z.strictObject({ gallery: z.string().min(1) })),
+      async (c) => {
+        if (!ctx.preview) throw new InputError("galleries can't be shown here");
+        try {
+          return c.json({ url: await ctx.preview.link(c.req.valid("json").gallery) });
+        } catch (e) {
+          throw e instanceof NotSent ? new InputError(e.message) : e;
+        }
+      },
+    )
     .get("/jobs", (c) => c.json(ctx.jobs.list()))
     .post("/jobs/:id/stop", (c) => {
       ctx.jobs.stop(Number(c.req.param("id")));
@@ -280,6 +296,7 @@ const apiOf = (ctx: AppContext) =>
     .route("/", changesApiOf(ctx))
     .route("/", pageApiOf(ctx))
     .route("/", timelineApiOf(ctx))
+    .route("/", clientsApiOf(ctx))
     .route(
       "/site",
       siteApiOf({ content: contentDir(), host: hostFromEnv, ...keptBeside(ctx.localFile) }),
@@ -296,6 +313,17 @@ const apiOf = (ctx: AppContext) =>
         stop();
       }),
     );
+
+/**
+ * The client Worker's addresses on the dev site, `/clients/api/` and `/s/<token>`, answered by
+ * the preview's own Worker for this machine's browser alone, as the rest of the tool is.
+ */
+export const workerOf = (ctx: AppContext) =>
+  new Hono().use(guard(ctx)).all("*", (c) => {
+    const { pathname } = new URL(c.req.url);
+    if (!ctx.preview || !isWorkers(pathname)) return c.text("Not found", 404);
+    return ctx.preview.answer(c.req.raw);
+  });
 
 /** The API's type, for the page's client. */
 export type Api = ReturnType<typeof apiOf>;

@@ -81,8 +81,12 @@ describe("the integration", { tags: ["smoke"] }, () => {
     const res = {};
     uses[0]?.({ url: `${BASE}/api/site/page` }, res, next);
     expect(handle).toHaveBeenCalledWith({ url: `${BASE}/api/site/page` }, res);
+    uses[0]?.({ url: "/clients/api/session" }, res, next);
+    expect(handle).toHaveBeenCalledWith({ url: "/clients/api/session" }, res);
     uses[0]?.({ url: "/studio/" }, res, next);
-    expect(next).toHaveBeenCalledOnce();
+    // The share page's shell is the site's own.
+    uses[0]?.({ url: "/s/" }, res, next);
+    expect(next).toHaveBeenCalledTimes(2);
     heard["change"]?.(join(CONTENT, "about/page.yaml"));
     heard["add"]?.(join(CONTENT, "lab/x/media.yaml"));
     heard["unlink"]?.("/repo/apps/web/src/pages/index.astro");

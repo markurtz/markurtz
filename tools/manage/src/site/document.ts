@@ -39,9 +39,12 @@ export type Word = (typeof WORDS)[number];
 
 /** One thing the panel lists for a page. */
 export interface Row {
-  /** Stable for the page: `details`, `pictures`, or `body.<n>` for the nth row of the body. */
+  /**
+   * Stable for the page: `details`, `pictures`, `galleries` (the Clients page's client galleries),
+   * or `body.<n>` for the nth row of the body.
+   */
   readonly id: string;
-  readonly kind: "details" | "pictures" | Word;
+  readonly kind: "details" | "pictures" | "galleries" | Word;
   /** What the row says, in a line: a title, a text's first line, a list's kind. */
   readonly text: string;
   /** How many: pictures on the page, or a media row's or a cards row's entries. */
@@ -248,6 +251,9 @@ const pageFolder = (content: string, address: string): string | undefined => {
 };
 
 /** The rows the panel lists for a page document: Details, its body's rows, then its Pictures. */
+/** The Clients page's folder, which lists the client galleries. */
+export const CLIENTS = "studio/clients";
+
 const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): Row[] => {
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
   const body = Array.isArray(doc["body"]) ? doc["body"] : [];
@@ -261,6 +267,8 @@ const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): 
     : [];
   return [
     { id: "details", kind: "details", text: title },
+    // The Clients page holds every client gallery: they live outside the repo, beside it.
+    ...(folder === CLIENTS ? [{ id: "galleries", kind: "galleries", text: "" } as const] : []),
     ...body.flatMap((r, n) => rowOf(r, n) ?? []),
     ...(pictures === undefined
       ? []

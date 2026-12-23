@@ -632,6 +632,9 @@ importers:
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.13(hono@4.13.27)
+      '@markurtz/api':
+        specifier: workspace:*
+        version: link:../../apps/api
       '@markurtz/content':
         specifier: workspace:*
         version: link:../../packages/content

@@ -40,6 +40,7 @@ export const WORDS = {
 export const KIND_WORDS: Readonly<Record<Row["kind"], string>> = {
   details: "Details",
   pictures: "Pictures",
+  galleries: "Client galleries",
   section: "Section",
   text: "Text",
   note: "Note",
@@ -179,6 +180,23 @@ export const PICTURE_WORDS = {
   stageThen: "The copies are made on this machine. Publish uploads them.",
   stageNow: "Stage now",
   staged: "Staged. Publish uploads the copies.",
+  send: "Send",
+  sendN: (n: number): string => `Send ${n}`,
+  sendSays: (c: { add: number; change: number; off: number }): string =>
+    c.add + c.change + c.off === 0
+      ? "Nothing new to send."
+      : [
+          c.add ? `${c.add} to add` : "",
+          c.change ? `${c.change} to change` : "",
+          c.off ? `${c.off} to take off` : "",
+        ]
+          .filter(Boolean)
+          .join(", ") + ".",
+  sendThen:
+    "The photos go to the gallery now, and the client sees them on their link at once. Publish has nothing to do with it.",
+  sendNow: "Send now",
+  waitingSend: "Waiting to send",
+  sent: "Sent. The client sees it on their link now.",
   back: "Back to pictures",
   detailsOf: (name: string): string => `Picture ${name}`,
   alt: "Alt text",
@@ -208,4 +226,95 @@ export const PICTURE_WORDS = {
   written: (title: string): string => `${title}: written. Stage carries it to the page.`,
   offline: (folders: readonly string[]): string =>
     `Not here now: ${folders.join(", ")}. Plug the drive in to see its pictures.`,
+} as const;
+
+/** The Client galleries row's words. */
+export const CLIENT_WORDS = {
+  galleries: "Client galleries",
+  reading: "Reading…",
+  unread: (why: string): string => `The client galleries can't be read: ${why}`,
+  none: "No client galleries yet. New gallery makes one from a folder of photos.",
+  newGallery: "New gallery",
+  back: "Back to galleries",
+  backTo: (title: string): string => `Back to ${title}`,
+  gone: "That gallery isn't here any more.",
+  galleryOf: (title: string): string => `Client gallery ${title}`,
+  photosOf: (title: string): string => `Photos of ${title}`,
+  notSent: "Nothing sent yet",
+  photosSent: (n: number): string => (n === 1 ? "1 photo" : `${n} photos`),
+  folders: (n: number): string =>
+    n === 0 ? "No folder attached" : n === 1 ? "1 folder" : `${n} folders`,
+  show: "Show on the site",
+  showHelp:
+    "Shows it on this site's client page exactly as a client sees it, through a link that works only while the Site manager runs.",
+  sendFirst: "Send its photos first (Photos, then Send): then it can be shown and linked to.",
+  photos: "Photos",
+  details: "Details",
+  title: "Title",
+  place: "Place",
+  date: "Date",
+  detailsHelp:
+    "Kept in the folder's gallery.yaml, never in the repo. The client sees a change after the next Send.",
+  detailsWritten: "Written to gallery.yaml. Send carries it to the client.",
+  detailsMoved: "gallery.yaml changed outside the Site manager. Here it is as it is now.",
+  attachFirst: "Attach its folder (Photos, then Add pictures) to change its details.",
+  unplugged: (folder: string): string => `${folder} isn't plugged in.`,
+  unreadable: (why: string): string => `gallery.yaml can't be read: ${why}`,
+  links: "Links",
+  noLinks: "No links yet.",
+  state: { live: "Live", expired: "Expired", revoked: "Revoked" },
+  made: (day: string): string => `made ${day}`,
+  downloads: "downloads",
+  viewOnly: "view only",
+  shares: (n: number): string => (n === 1 ? "1 share" : `${n} shares`),
+  copy: "Copy",
+  copyOf: (name: string): string => `Copy the link for ${name}`,
+  copied: "Copied.",
+  copyFailed: "Couldn't copy: the browser refused.",
+  revoke: "Revoke",
+  revokeOf: (name: string): string => `Revoke the link for ${name}`,
+  revokeSays: (name: string): string =>
+    `Revoke the link for ${name}? It and every share it made stop working within a minute, for good.`,
+  revoked: "Revoked.",
+  onDev: "(On the dev bucket.)",
+  newLink: "New link",
+  allowDownloads: "Let the client download the originals",
+  days: "Days it works",
+  noEnd: "No end",
+  note: "Note",
+  noteHelp: "Who it's for",
+  lookFirst: "Look first",
+  newSays: (download: boolean, days: number | undefined): string =>
+    `A link that ${download ? "lets the client download the originals" : "shows the photos only"}${days ? `, for ${days} ${days === 1 ? "day" : "days"}` : ", with no end"}.`,
+  makeLink: "Make the link",
+  linkMade: "Link made.",
+  newLinkIs: "The new link:",
+  copyNew: "Copy the new link",
+  keep: "Keep it",
+  delete: "Delete",
+  deleteGallery: "Delete gallery",
+  deleteSays: (d: {
+    hosted: number;
+    links: readonly string[];
+    folders: readonly string[];
+  }): string =>
+    [
+      d.hosted
+        ? `Deletes its ${d.hosted === 1 ? "file" : `${d.hosted} files`} from the client bucket at once${d.links.length ? ` and revokes ${d.links.length === 1 ? "its link" : `its ${d.links.length} links`}` : ""}.`
+        : "Forgets it here: nothing of it is in the client bucket.",
+      d.folders.length ? "Its folders and their photos stay on this machine." : "",
+      "This can't be undone.",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  typeToDelete: (path: string): string => `Type ${path} to delete it`,
+  shortName: "Short name",
+  fromTitle: "From the title",
+  shortNameHelp:
+    "Its address in the client bucket. It can't change once made: a new name is a new gallery.",
+  noFolder: "No folder picked yet.",
+  pickFolder: "Pick a folder",
+  newGallerySays: (path: string, folders: readonly string[]): string =>
+    `Makes ${path} from ${folders.join(", ")}. Nothing goes to the client bucket until its first Send.`,
+  makeIt: "Make it",
 } as const;

@@ -8,7 +8,8 @@
  *
  * - adds one dev toolbar app, Site manager, whose panel (panel/) runs in the toolbar's shadow root;
  * - answers the tool's own addresses, `/_manage/...` (its API, the staged media and the media
- *   window), ahead of the site's pages;
+ *   window), ahead of the site's pages, and the client Worker's (`/clients/api/`, `/s/<token>`),
+ *   so a client gallery shows on the dev site as a client sees it;
  * - points the site's media base at `/_manage/media/`, so staged pictures show at once;
  * - tells the panel when a content file changes, over the toolbar's channel to the dev server.
  *
@@ -22,6 +23,7 @@ import { relative, sep } from "node:path";
 import { icon } from "@markurtz/icons";
 import type { AstroIntegration } from "astro";
 import { type Plugin, transformWithOxc } from "vite";
+import { isWorkers } from "./clients/preview.ts";
 
 /** The toolbar app's id, and the channel's event names. */
 export const APP_ID = "site-manager";
@@ -101,7 +103,7 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
       // Astro's dev server is a plain HTTP one, never HTTP/2.
       if (server.httpServer) await manager.ready?.(server.httpServer as Server);
       server.middlewares.use((req, res, next) => {
-        if (isOwn(req.url)) manager.handle(req, res);
+        if (isOwn(req.url) || isWorkers(req.url)) manager.handle(req, res);
         else next();
       });
       const tell = (file: string): void => {

@@ -527,13 +527,18 @@ const Add = ({
   );
 };
 
-/** Stage: what the next copies are, looked at first, then made on this machine. */
+/**
+ * Stage: what the next copies are, looked at first, then made on this machine. For a client
+ * gallery it is Send: its photos go straight to the client bucket, as they always have.
+ */
 const Stage = ({
   album,
+  send = false,
   onBack,
   onDone,
 }: {
   readonly album: string;
+  readonly send?: boolean;
   readonly onBack: () => void;
   readonly onDone: () => void;
 }) => {
@@ -567,7 +572,7 @@ const Stage = ({
         }
       : undefined;
   return (
-    <section className="pic-stage" aria-label={W.stage}>
+    <section className="pic-stage" aria-label={send ? W.send : W.stage}>
       <button type="button" className="action" onClick={onBack}>
         {W.back}
       </button>
@@ -575,7 +580,7 @@ const Stage = ({
       {look && "error" in look ? <p role="alert">{look.error}</p> : null}
       {counts && look && "id" in look ? (
         <>
-          <p>{W.stageSays(counts)}</p>
+          <p>{send ? W.sendSays(counts) : W.stageSays(counts)}</p>
           {look.sync.parts.flatMap((part) =>
             "leftOut" in part && part.leftOut
               ? [
@@ -594,7 +599,7 @@ const Stage = ({
                 ]
               : [],
           )}
-          <p className="quiet">{W.stageThen}</p>
+          <p className="quiet">{send ? W.sendThen : W.stageThen}</p>
           <button
             type="button"
             className="action"
@@ -602,7 +607,7 @@ const Stage = ({
             disabled={busy || counts.add + counts.change + counts.off === 0}
             onClick={() => void run(look.id)}
           >
-            {W.stageNow}
+            {send ? W.sendNow : W.stageNow}
           </button>
         </>
       ) : null}
@@ -610,11 +615,36 @@ const Stage = ({
   );
 };
 
+/** What the pictures' grid is given: whose pictures, and what their page does with a cover. */
+export interface GridProps {
+  /** The album, as the media routes name it: a page path, or `studio/clients/<name>`. */
+  readonly album: string;
+  /** The version of the page's files: the pictures are read again as it changes. */
+  readonly stamp: string;
+  /** The page's covers, by file number, first first. */
+  readonly covers: readonly number[];
+  /** Makes a picture the page's cover. */
+  readonly onCover: (n: number) => void;
+  /** A client gallery's: Stage is Send, straight to the client bucket. */
+  readonly send?: boolean;
+}
+
 /** The Pictures row's editor. */
 export const Pictures = ({ page, row, save }: EditorProps) => {
-  const album = albumOf(page.folder);
   const covers = row.covers ?? [];
-  const { media: got, error, again } = usePictures(album, page.stamp);
+  return (
+    <PictureGrid
+      album={albumOf(page.folder)}
+      stamp={page.stamp}
+      covers={covers}
+      onCover={(n) => save([{ path: ["covers"], value: [n, ...covers.filter((c) => c !== n)] }])}
+    />
+  );
+};
+
+/** A page's pictures, or a client gallery's: the grid and the screens it steps into. */
+export const PictureGrid = ({ album, stamp, covers, onCover, send = false }: GridProps) => {
+  const { media: got, error, again } = usePictures(album, stamp);
   const [view, setView] = useState<View>({ name: "grid" });
   const [filter, setFilter] = useState<Filter>("all");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -666,8 +696,9 @@ export const Pictures = ({ page, row, save }: EditorProps) => {
     return (
       <Stage
         album={album}
+        send={send}
         onBack={() => setView({ name: "grid" })}
-        onDone={() => (setView({ name: "grid" }), setSaid(W.staged), again())}
+        onDone={() => (setView({ name: "grid" }), setSaid(send ? W.sent : W.staged), again())}
       />
     );
   if (view.name === "one") {
@@ -681,9 +712,7 @@ export const Pictures = ({ page, row, save }: EditorProps) => {
             busy={busy}
             onBack={() => setView({ name: "grid" })}
             onFiles={onFiles([picture.id])}
-            onCover={(n) =>
-              save([{ path: ["covers"], value: [n, ...covers.filter((c) => c !== n)] }])
-            }
+            onCover={onCover}
             onOff={(off) =>
               void doing(
                 () => changeLocal((local) => skipped(local, album, filesOf([picture.id]), off)),
@@ -709,7 +738,7 @@ export const Pictures = ({ page, row, save }: EditorProps) => {
           data-primary={waiting ? true : undefined}
           onClick={() => setView({ name: "stage" })}
         >
-          {waiting ? W.stageN(waiting) : W.stage}
+          {send ? (waiting ? W.sendN(waiting) : W.send) : waiting ? W.stageN(waiting) : W.stage}
         </button>
       </div>
       <fieldset className="pic-filters">
@@ -722,7 +751,8 @@ export const Pictures = ({ page, row, save }: EditorProps) => {
             aria-pressed={filter === f}
             onClick={() => setFilter(f)}
           >
-            {W.filter[f]} {pictures.filter((p) => passes(p, f)).length}
+            {f === "waiting" && send ? W.waitingSend : W.filter[f]}{" "}
+            {pictures.filter((p) => passes(p, f)).length}
           </button>
         ))}
       </fieldset>
