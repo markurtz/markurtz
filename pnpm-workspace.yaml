@@ -108,6 +108,11 @@ overrides:
   # GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff (deeply nested
   # selectors overflow the parser). astro -> svgo 4 -> css-select 6 asks for ^7.
   "css-what@<8.1.0": 8.1.0
+  # GHSA-42h4-gpjh-8xhf, GHSA-5pwf-qwq7-cwxj, GHSA-67qx-9g9r-35qr, GHSA-f3vc-4w2g-4762,
+  # GHSA-pvqx-4ghw-x6gp, GHSA-qx47-vpjg-465w (deeply nested documents cost CPU or overflow
+  # the stack). css-select 6 asks for domutils ^3, which has no fix; css-select 7 takes the
+  # fixed domutils 4 and keeps the API svgo 4 calls.
+  "css-select@6": 7.0.0
   # GHSA-37g9-w4hg-h9qr (unbounded pong replies exhaust memory). wrangler -> miniflare pins
   # ws 8.21.0; the fix is in 8.23.0, the same major.
   "ws@>=8.0.0 <8.23.0": ^8.23.0
