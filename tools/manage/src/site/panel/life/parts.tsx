@@ -104,9 +104,29 @@ const Step = ({
 /** The part a step opens, brought into view as it opens. */
 const Opened = ({ id, children }: { readonly id: string; readonly children: ReactNode }) => {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => ref.current?.scrollIntoView({ block: "nearest" }), []);
+  useEffect(() => {
+    // scrollIntoView answers a Promise in some browsers: an effect must give nothing back.
+    ref.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   return (
     <div className="life-open" id={id} ref={ref}>
+      {children}
+    </div>
+  );
+};
+
+/**
+ * A plan, shown once it is read: brought into view and given focus, so the step that carries it
+ * out is the next thing a keyboard reaches.
+ */
+const Plan = ({ children }: { readonly children: ReactNode }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest" });
+    ref.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div className="life-plan" ref={ref} tabIndex={-1}>
       {children}
     </div>
   );
@@ -131,7 +151,9 @@ const Duplicate = ({ address, title }: { readonly address: string; readonly titl
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const box = useRef<HTMLInputElement>(null);
-  useEffect(() => box.current?.select(), []);
+  useEffect(() => {
+    box.current?.select();
+  }, []);
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     setBusy(true);
@@ -171,6 +193,7 @@ const Rename = ({ life }: { readonly life: Life }) => {
   const [note, setNote] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const checkButton = useRef<HTMLButtonElement>(null);
   if (life.fixed) return <p className="quiet">{`${LIFE.rename}: ${life.fixed}.`}</p>;
   const check = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
@@ -208,27 +231,39 @@ const Rename = ({ life }: { readonly life: Life }) => {
           }}
         />
       </div>
-      <button type="submit" className="life-step">
+      <button type="submit" className="life-step" ref={checkButton}>
         {LIFE.renameCheck}
       </button>
       <Problem text={problem} />
       {plan ? (
-        <div className="life-plan">
+        <Plan key={plan.stamp}>
           <p>
             <span className="life-page">{LIFE.renameTo}</span>{" "}
             <span className="life-address">{plan.to}</span>
           </p>
           {note ? <p className="life-problem">{note}</p> : null}
           <Changes changes={plan.changes} none={LIFE.renameNone} />
-          <button
-            type="button"
-            className="life-go"
-            disabled={busy}
-            onClick={() => void go(plan.stamp)}
-          >
-            {busy ? LIFE.working : LIFE.renameGo}
-          </button>
-        </div>
+          <div className="life-actions">
+            <button
+              type="button"
+              className="life-go"
+              disabled={busy}
+              onClick={() => void go(plan.stamp)}
+            >
+              {busy ? LIFE.working : LIFE.renameGo(plan.slug)}
+            </button>
+            <button
+              type="button"
+              className="life-toggle"
+              onClick={() => {
+                setPlan(undefined);
+                requestAnimationFrame(() => checkButton.current?.focus());
+              }}
+            >
+              {LIFE.cancel}
+            </button>
+          </div>
+        </Plan>
       ) : null}
     </form>
   );
@@ -240,7 +275,8 @@ const Delete = ({ life, title }: { readonly life: Life; readonly title: string }
   const [note, setNote] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const check = async (): Promise<void> => {
+  const check = useRef<HTMLButtonElement>(null);
+  const see = async (): Promise<void> => {
     const got = await planDelete(life.address);
     setPlan(got.ok ? got.value : undefined);
     setProblem(got.ok ? undefined : failure(got));
@@ -261,13 +297,13 @@ const Delete = ({ life, title }: { readonly life: Life; readonly title: string }
     <div className="life-form">
       <p className="field-help">{LIFE.deleteHelp}</p>
       {plan ? null : (
-        <button type="button" className="life-step" onClick={() => void check()}>
+        <button type="button" className="life-step" ref={check} onClick={() => void see()}>
           {LIFE.deleteCheck}
         </button>
       )}
       <Problem text={problem} />
       {plan ? (
-        <div className="life-plan">
+        <Plan key={plan.stamp}>
           <p>
             <span className="life-page">{LIFE.deleteFiles}</span>{" "}
             <span className="life-address">{plan.files.join(", ")}</span>
@@ -275,15 +311,28 @@ const Delete = ({ life, title }: { readonly life: Life; readonly title: string }
           {plan.hosted > 0 ? <p className="quiet">{LIFE.deleteHosted(plan.hosted)}</p> : null}
           {note ? <p className="life-problem">{note}</p> : null}
           <Changes changes={plan.changes} none={LIFE.deleteNone} />
-          <button
-            type="button"
-            className="life-go life-danger"
-            disabled={busy}
-            onClick={() => void go(plan.stamp)}
-          >
-            {busy ? LIFE.working : LIFE.deleteGo(title)}
-          </button>
-        </div>
+          <div className="life-actions">
+            <button
+              type="button"
+              className="life-go life-danger"
+              disabled={busy}
+              onClick={() => void go(plan.stamp)}
+            >
+              {busy ? LIFE.working : LIFE.deleteGo(title)}
+            </button>
+            <button
+              type="button"
+              className="life-toggle"
+              onClick={() => {
+                setPlan(undefined);
+                // Its See what goes comes back: focus goes there, never to the page.
+                requestAnimationFrame(() => check.current?.focus());
+              }}
+            >
+              {LIFE.cancel}
+            </button>
+          </div>
+        </Plan>
       ) : null}
     </div>
   );

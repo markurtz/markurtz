@@ -43,7 +43,8 @@ const ask = async <T>(path: string, init?: RequestInit): Promise<Answer<T>> => {
   const error = (body as { error?: unknown } | undefined)?.error;
   return {
     ok: false,
-    message: typeof error === "string" ? error : res.statusText,
+    // A server that gives no reason is named by its status.
+    message: typeof error === "string" ? error : res.statusText || String(res.status),
     status: res.status,
     body,
   };

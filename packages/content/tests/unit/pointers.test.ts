@@ -175,14 +175,101 @@ describe("moving and dropping", { tags: ["sanity"] }, () => {
     expect(dropLinks(words, "lab/recipes/rolls")).toBe(
       "Rolls, [sweet](/lab/recipes/rolls-sweet) and steps.",
     );
-    expect(linksIn("[a \\] b](/x) and [c](https://e.com)")).toEqual(["/x"]);
+    expect(linksIn("[a \\] b](/x) and [c](https://e.com)")).toEqual([{ written: "/x" }]);
+  });
+
+  test("a link with a title, a reference, HTML and the site's full address are links too", () => {
+    const words = [
+      '[Rolls](/lab/recipes/rolls "Dinner rolls") and [buns](</lab/recipes/rolls#top>).',
+      "<a href=\"/lab/recipes/rolls\">rolls</a>, <a href='https://markurtz.com/lab/recipes/rolls/'>x</a>",
+      "[see]: https://www.markurtz.com/lab/recipes/rolls",
+      '[other]: /lab/recipes/other <a href="/lab/recipes/other">o</a>',
+      "[elsewhere](https://e.com/lab/recipes/rolls) [dev](//dev.markurtz.com/lab/recipes/rolls)",
+    ].join("\n");
+    expect(linksIn(words)).toEqual([
+      { written: "/lab/recipes/rolls" },
+      { written: "/lab/recipes/rolls#top" },
+      { written: "https://www.markurtz.com/lab/recipes/rolls", how: "reference" },
+      { written: "/lab/recipes/other", how: "reference" },
+      { written: "/lab/recipes/rolls", how: "html" },
+      { written: "https://markurtz.com/lab/recipes/rolls/", how: "html" },
+      { written: "/lab/recipes/other", how: "html" },
+    ]);
+    const folders = ["lab/recipes/rolls"];
+    expect(pointedAt("https://markurtz.com/lab/recipes/rolls/", folders)).toBe("lab/recipes/rolls");
+    expect(pointedAt("https://e.com/lab/recipes/rolls", folders)).toBeUndefined();
+    expect(moveLinks(words, "lab/recipes/rolls", "lab/recipes/buns")).toBe(
+      [
+        '[Rolls](/lab/recipes/buns "Dinner rolls") and [buns](</lab/recipes/buns#top>).',
+        "<a href=\"/lab/recipes/buns\">rolls</a>, <a href='https://markurtz.com/lab/recipes/buns/'>x</a>",
+        "[see]: https://www.markurtz.com/lab/recipes/buns",
+        '[other]: /lab/recipes/other <a href="/lab/recipes/other">o</a>',
+        "[elsewhere](https://e.com/lab/recipes/rolls) [dev](//dev.markurtz.com/lab/recipes/rolls)",
+      ].join("\n"),
+    );
+    // A delete takes out Markdown's own links; a reference and HTML stay, to change by hand.
+    expect(dropLinks(words, "lab/recipes/rolls").split("\n")[0]).toBe("Rolls and buns.");
+    expect(dropLinks(words, "lab/recipes/rolls").split("\n").slice(1)).toEqual(
+      words.split("\n").slice(1),
+    );
+    expect(movedAddress("https://e.com/x", "x", "y")).toBeUndefined();
+    expect(pointedAt("https://markurtz.com", ["", "x"])).toBe("");
+    // Links anywhere outside the body and facts: in lists and maps of words too.
+    expect(
+      pointersIn(
+        "x",
+        { summary: ["[a](/lab/recipes/rolls)"], top: { words: "[b](/lab/recipes/rolls)" } },
+        folders,
+      ).map((p) => p.path),
+    ).toEqual([
+      ["summary", 0],
+      ["top", "words"],
+    ]);
   });
 
   test("a recipe used by another moves, or becomes a plain ingredient named as its title", () => {
-    const steps = "Serve with @./rolls{2} and @./rolls-sweet{}.";
-    expect(moveCook(steps, "rolls", "buns")).toBe("Serve with @./buns{2} and @./rolls-sweet{}.");
+    const steps = "Serve with @./rolls{2}, @?./rolls{1} and @./rolls-sweet{}.";
+    expect(moveCook(steps, "rolls", "buns")).toBe(
+      "Serve with @./buns{2}, @?./buns{1} and @./rolls-sweet{}.",
+    );
     expect(dropCook(steps, "rolls", "Dinner Rolls")).toBe(
-      "Serve with @dinner rolls{2} and @./rolls-sweet{}.",
+      "Serve with @dinner rolls{2}, @?dinner rolls{1} and @./rolls-sweet{}.",
+    );
+    expect(
+      pointersIn("lab/recipes/stew", {}, ["lab/recipes/rolls"], { "recipe.cook": steps }).map(
+        (p) => p.to,
+      ),
+    ).toEqual(["lab/recipes/rolls", "lab/recipes/rolls", undefined]);
+  });
+
+  test("the front matter's swaps and weights follow the recipe's name", () => {
+    const cook = [
+      "---",
+      "# What it takes",
+      "servings: 2",
+      "swaps:",
+      "  rolls:",
+      "",
+      "    - use: bread",
+      "  butter:",
+      "    - use: rolls",
+      "weights:",
+      "  rolls: 120",
+      "# a note",
+      "---",
+      "",
+      "Serve with @./rolls{2}.",
+    ].join("\n");
+    const moved = moveCook(cook, "rolls", "buns");
+    expect(moved).toContain("  buns:\n\n    - use: bread");
+    expect(moved).toContain("    - use: rolls");
+    expect(moved).toContain("weights:\n  buns: 120");
+    expect(moved.endsWith("Serve with @./buns{2}.")).toBe(true);
+    const dropped = dropCook(cook, "rolls", "Rolls, warm");
+    expect(dropped).toContain('  "rolls, warm":\n\n    - use: bread');
+    expect(dropped).toContain('weights:\n  "rolls, warm": 120');
+    expect(dropCook("No front matter: @./rolls{}.", "rolls", "Rolls")).toBe(
+      "No front matter: @rolls{}.",
     );
   });
 });

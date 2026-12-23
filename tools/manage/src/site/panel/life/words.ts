@@ -25,7 +25,7 @@ export const LIFE = {
   renameHelp: "The last part of its address. Every page that points here is changed with it.",
   slug: "Slug",
   renameCheck: "See what changes",
-  renameGo: "Rename",
+  renameGo: (slug: string): string => `Rename to ${slug}`,
   renameNone: "No other page points here: only its address changes.",
   renameTo: "New address",
   delete: "Delete",
@@ -33,7 +33,9 @@ export const LIFE = {
   deleteCheck: "See what goes",
   deleteFiles: "Its folder goes",
   deleteHosted: (n: number): string =>
-    `${n === 1 ? "1 file" : `${n} files`} on the media host leave by the 30-day clean-up.`,
+    n === 1
+      ? "1 file on the media host leaves by the 30-day clean-up."
+      : `${n} files on the media host leave by the 30-day clean-up.`,
   deleteNone: "No other page points here.",
   deleteGo: (title: string): string => `Delete ${title}`,
   changes: "What changes",

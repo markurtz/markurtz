@@ -13,11 +13,11 @@ import { join } from "node:path";
 import { pathOfFolder } from "@markurtz/media-contract/records";
 import type { PageLayout } from "@markurtz/content/schema";
 import { CONTENT_DIR } from "./files";
-import { draftPaths } from "./drafts";
+import { DRAFTS_SHOWN, draftPaths } from "./drafts";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";
 import { readGuides, type Guide } from "./guides";
-import { readRecipes, readWeights, withPhotos } from "./recipes";
+import { draftRecipes, readRecipes, readWeights, withPhotos } from "./recipes";
 import { readExperiments } from "./experiments";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
@@ -131,6 +131,8 @@ export const labels = (await document("labels")) as Labels;
 export const recipes = withPhotos(
   readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit)),
   content,
+  DRAFTS_SHOWN,
+  draftRecipes(CONTENT_DIR),
 );
 
 /** Every experiment, newest first (src/content/lab/experiments/). */

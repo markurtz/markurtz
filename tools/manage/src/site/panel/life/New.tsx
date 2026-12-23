@@ -24,16 +24,18 @@ const Problem = ({ id, text }: { readonly id: string; readonly text: string | un
     </p>
   ) : null;
 
-/** One asked fact: a menu or boxes for a label, words otherwise. */
+/** One asked fact: a menu or boxes for a label, a whole number, or words. */
 const Fact = ({
   name,
   choices,
+  number,
   value,
   problem,
   onValue,
 }: {
   readonly name: string;
   readonly choices: Choices | undefined;
+  readonly number: boolean;
   readonly value: unknown;
   readonly problem: string | undefined;
   readonly onValue: (value: unknown) => void;
@@ -84,6 +86,7 @@ const Fact = ({
         <input
           id={id}
           type="text"
+          {...(number && { inputMode: "numeric" as const })}
           value={typeof value === "string" ? value : ""}
           onChange={(e) => onValue(e.target.value || undefined)}
           {...described}
@@ -100,18 +103,29 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
   const slugId = useId();
   const [title, setTitle] = useState(() => sessionStorage.getItem(NEW_TITLE_KEY) ?? "");
   const [slug, setSlug] = useState("");
-  const [facts, setFacts] = useState<Record<string, unknown>>({});
+  // What most entries of the kind share starts filled in: every album's camera.
+  const [facts, setFacts] = useState<Record<string, unknown>>(() => ({ ...form.suggests }));
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({});
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLInputElement>(null);
-  useEffect(() => box.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    box.current?.focus({ preventScroll: true });
+  }, []);
   const lists = new Set(form.lists);
+  const numbers = new Set(form.numbers);
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     setBusy(true);
     // A key that takes a list of words gets the one typed.
     const sent = Object.fromEntries(
-      Object.entries(facts).map(([k, v]) => [k, lists.has(k) && typeof v === "string" ? [v] : v]),
+      Object.entries(facts).map(([k, v]) => [
+        k,
+        lists.has(k) && typeof v === "string"
+          ? [v]
+          : numbers.has(k) && typeof v === "string"
+            ? Number(v)
+            : v,
+      ]),
     );
     const got = await makeEntry({
       kind: form.kind,
@@ -151,6 +165,7 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
           key={key}
           name={key}
           choices={form.choices[key]}
+          number={numbers.has(key)}
           value={facts[key]}
           problem={problems[key]}
           onValue={(value) => setFacts((was) => ({ ...was, [key]: value }))}

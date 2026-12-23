@@ -19,7 +19,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 
 import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
-import { DRAFTS_SHOWN } from "./drafts.ts";
+import { DRAFTS_SHOWN, draftFolders } from "./drafts.ts";
 import { layoutIssues, layoutOf, type PageOf } from "./pages.ts";
 import { yearOf } from "@markurtz/content/dates";
 import { kindNamed } from "@markurtz/content/kinds";
@@ -371,7 +371,9 @@ export const readRecipe = (
   for (const from of Object.keys(f.swaps))
     if (!names.has(from)) issues.push(`swaps: "${from}" isn't an ingredient in the steps`);
   issues.push(...unitIssues(ingredients));
-  if (ingredients.length === 0) issues.push("the steps mark no ingredients; mark each with @");
+  // A draft is still being written: the dev site shows it before its steps name anything.
+  if (ingredients.length === 0 && !doc.draft)
+    issues.push("the steps mark no ingredients; mark each with @");
   if (issues.length > 0) throw new ContentError(file, issues);
   if (gear) {
     const wrong = gearIssues(gear, f.gear);
@@ -401,17 +403,30 @@ export const readRecipe = (
  *
  * @param list Every recipe.
  * @param fileOf A recipe's file, for the error.
+ * @param drafts The slugs of draft recipes a build leaves out: a use of one is a plain ingredient,
+ *   named by its slug's words.
  */
-export const linkRecipes = (list: Recipe[], fileOf: (slug: string) => string): Recipe[] => {
+export const linkRecipes = (
+  list: Recipe[],
+  fileOf: (slug: string) => string,
+  drafts: ReadonlySet<string> = new Set(),
+): Recipe[] => {
   const titles = new Map(list.map((r) => [r.slug, r.title]));
   return list.map((r) => {
     if (!r.ingredients.some((i) => i.recipe)) return r;
     const missing = r.ingredients.flatMap((i) =>
-      i.recipe && !titles.has(i.recipe) ? [`@./${i.recipe}: there's no recipe "${i.recipe}"`] : [],
+      i.recipe && !titles.has(i.recipe) && !drafts.has(i.recipe)
+        ? [`@./${i.recipe}: there's no recipe "${i.recipe}"`]
+        : [],
     );
     if (missing.length > 0) throw new ContentError(fileOf(r.slug), missing);
     const renamed = new Map<string, string>();
     const ingredients = r.ingredients.map((i) => {
+      if (i.recipe && drafts.has(i.recipe)) {
+        const name = i.recipe.replaceAll("-", " ");
+        renamed.set(i.name, name);
+        return { ...i, name, recipe: undefined };
+      }
       const title = i.recipe && titles.get(i.recipe);
       if (!title) return i;
       renamed.set(i.name, title);
@@ -425,23 +440,50 @@ export const linkRecipes = (list: Recipe[], fileOf: (slug: string) => string): R
 };
 
 /**
+ * The slugs of the draft recipes a build leaves out: none on the dev site, which shows them.
+ *
+ * @param root The content folder.
+ * @param showDrafts Whether drafts are shown.
+ */
+export const draftRecipes = (
+  root: string,
+  showDrafts: boolean = DRAFTS_SHOWN,
+): ReadonlySet<string> =>
+  new Set(
+    showDrafts
+      ? []
+      : [...draftFolders(root)]
+          .filter((f) => f.startsWith(`${RECIPES_DIR}/`))
+          .map((f) => f.slice(RECIPES_DIR.length + 1)),
+  );
+
+/**
  * Every recipe, newest first within its course, in the courses' order.
  *
  * @param root The content folder.
  * @param labels The labels file.
  * @param gear Toolkit's gear, to check each recipe's list against.
  * @param more Other folders of recipe files read with them, such as the tests' samples.
+ * @param showDrafts Whether drafts are read: on the dev site. A build reads none, so a draft's
+ *   unfinished files never stop it, and a recipe that uses one names it as a plain ingredient.
  */
 export const readRecipes = (
   root: string,
   labels: Labels,
   gear?: ReadonlyMap<string, Gear>,
   more: readonly string[] = [],
+  showDrafts: boolean = DRAFTS_SHOWN,
 ): Recipe[] => {
+  const drafts = draftRecipes(root, showDrafts);
   const list = [join(root, RECIPES_DIR), ...more].flatMap((dir) =>
     existsSync(dir)
       ? readdirSync(dir, { withFileTypes: true })
-          .filter((d) => d.isDirectory() && !d.name.startsWith("_"))
+          .filter(
+            (d) =>
+              d.isDirectory() &&
+              !d.name.startsWith("_") &&
+              !(dir === join(root, RECIPES_DIR) && drafts.has(d.name)),
+          )
           .map((d) =>
             readRecipe(
               join(dir, d.name),
@@ -457,7 +499,7 @@ export const readRecipes = (
       : [],
   );
   const course = (r: Recipe): number => labels.recipes.course.indexOf(r.course);
-  return linkRecipes(list, (slug) => join(root, RECIPES_DIR, slug, COOK_NAME)).toSorted(
+  return linkRecipes(list, (slug) => join(root, RECIPES_DIR, slug, COOK_NAME), drafts).toSorted(
     (a, b) => course(a) - course(b) || b.year - a.year || a.title.localeCompare(b.title),
   );
 };
@@ -487,19 +529,22 @@ export const readWeights = (root: string): Record<string, number> => {
  *
  * @param list The recipes.
  * @param content The live records, and the page paths of the draft ones.
+ * @param showDrafts Whether drafts are shown: on the dev site.
+ * @param left The slugs of the draft recipes the build left out, which are no strays.
  * @throws When a recipe record names no recipe.
  */
 export const withPhotos = (
   list: readonly Recipe[],
   content: Pick<Content, "records" | "drafts">,
   showDrafts: boolean = DRAFTS_SHOWN,
+  left: ReadonlySet<string> = new Set(),
 ): Recipe[] => {
   // The dev site shows a draft recipe; a build leaves it out.
   const hides = (r: Recipe): boolean => Boolean(r.draft) && !showDrafts;
   const slugs = new Set(list.map((r) => r.slug));
   const stray = [...content.records.keys(), ...content.drafts].filter((path) => {
     const at = parseItemPath(path);
-    return at?.kind === "recipe" && !slugs.has(at.slug);
+    return at?.kind === "recipe" && !slugs.has(at.slug) && !left.has(at.slug);
   });
   if (stray.length)
     throw new ContentError(

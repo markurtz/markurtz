@@ -481,6 +481,25 @@ export const KINDS: readonly Kind[] = [
   }),
 ];
 
+/** What a kind's facts say of a label, for reading their shape alone: any words. */
+const ANY_LABEL: LabelOf = () => z.string();
+
+/** A key's schema without what only makes it optional or gives it a default. */
+const bare = (schema: z.ZodType): z.ZodType =>
+  schema instanceof z.ZodOptional || schema instanceof z.ZodDefault
+    ? bare(schema.unwrap() as z.ZodType)
+    : schema;
+
+/** The keys under facts, in any kind, whose items are addresses: a role's built, an experiment's related. */
+export const ADDRESS_LISTS: ReadonlySet<string> = new Set(
+  KINDS.flatMap((k) =>
+    Object.entries(k.facts(ANY_LABEL)).flatMap(([key, schema]) => {
+      const list = bare(schema as z.ZodType);
+      return list instanceof z.ZodArray && list.element === address ? [key] : [];
+    }),
+  ),
+);
+
 /** A kind by its name. */
 export const kindNamed = (name: string): Kind => {
   const found = KINDS.find((k) => k.name === name);

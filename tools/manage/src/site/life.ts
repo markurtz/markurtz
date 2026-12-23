@@ -61,6 +61,7 @@ import { z } from "zod";
 import { keepLines } from "../catalog/items.ts";
 import { slugOf } from "../catalog/new.ts";
 import { InputError } from "../shared/job.ts";
+import { formatYaml } from "../shared/yaml.ts";
 import {
   pageFileOf,
   pageFolders,
@@ -231,10 +232,21 @@ const fixedOf = (content: string, folder: string): string | undefined =>
 const idOf = (p: Pointer): string => `${p.from}/${p.file}#${p.path.join(".")}:${p.written}`;
 
 /** The uses of a page, as the panel lists them. */
+/**
+ * Where a page that names another is seen: its own address, or for an entry shown only as a card
+ * (a role, a paper), its card on its list.
+ */
+const seenAt = (pages: Pages, folder: string): string => {
+  const kind = kindAt(addressOf(folder));
+  return kind && !kind.page && kind.folder.endsWith("/<slug>")
+    ? `${shownAt(listOf(pages, folder))}#${ownSlug(folder)}`
+    : shownAt(folder);
+};
+
 const usesOf = (pages: Pages, folder: string): Use[] =>
   pointersTo(pages, folder).map((p) => ({
     id: idOf(p),
-    address: shownAt(p.from),
+    address: seenAt(pages, p.from),
     title: titleOf(pages, p.from),
     form: p.form,
     where: p.where,
@@ -272,7 +284,7 @@ export const lifeOf = (content: string, address: string): Life => {
 // ── Writing whole ──────────────────────────────────────────────────────────────────────────────
 
 /** A file's new words, by its path under the content folder. */
-type Writes = Map<string, string>;
+type Writes = Map<string, string | Uint8Array>;
 
 /** A page.yaml's document, to change. */
 const docOf = (text: string): Document => parseDocument(text);
@@ -281,12 +293,13 @@ const docOf = (text: string): Document => parseDocument(text);
 const wordsOf = (was: string, doc: Document): string => keepLines(was, doc.toString(PRINT));
 
 /**
- * Writes some files and moves or takes away one folder as one change: each file is written beside
- * its place, the folder moves (or goes), then each file takes its place.
+ * Writes some files and moves or takes away one folder as one change: each YAML file is laid out by
+ * the repo's formatter first, so a file it refuses changes nothing; then each file is written beside
+ * its place, the folder moves (or goes), and each file takes its place.
  *
  * @param move The folder to move, from and to, under the content folder; `to` undefined takes it away.
  */
-const writeWhole = (
+const writeChange = (
   content: string,
   writes: Writes,
   move?: { from: string; to: string | undefined },
@@ -298,24 +311,39 @@ const writeWhole = (
         : file;
     return { at, text };
   });
-  const beside = placed.map(({ at, text }) => {
-    const next = join(content, `${at}.writing`);
-    mkdirSync(dirname(next), { recursive: true });
-    return { next, at, text };
-  });
-  // A file beside a folder that moves is written after the move, inside its new place.
-  if (move) {
-    if (move.to === undefined) rmSync(join(content, move.from), { recursive: true, force: true });
-    else {
+  const beside = placed.map(({ at, text }, i) => ({
+    // Each file is first written beside where it is now: one inside a folder that moves moves
+    // with it, and nothing is in place until every file is written.
+    next: join(content, `${[...writes.keys()][i] as string}.writing`),
+    at,
+    text: at.endsWith(".yaml") && typeof text === "string" ? formatYaml(at, text) : text,
+  }));
+  const written: string[] = [];
+  try {
+    for (const { next, text } of beside) {
+      mkdirSync(dirname(next), { recursive: true });
+      writeFileSync(next, text);
+      written.push(next);
+    }
+    if (move?.to !== undefined) {
       mkdirSync(dirname(join(content, move.to)), { recursive: true });
       renameSync(join(content, move.from), join(content, move.to));
     }
+  } catch (error) {
+    // Nothing has taken its place yet: take away what was written, and the site is as it was.
+    for (const next of written) rmSync(next, { force: true });
+    throw error;
   }
-  for (const { next, at, text } of beside) {
-    mkdirSync(dirname(next), { recursive: true });
-    writeFileSync(next, text);
-    renameSync(next, join(content, at));
+  for (const { next, at } of beside) {
+    const now =
+      move?.to !== undefined && next.startsWith(join(content, move.from) + "/")
+        ? join(content, move.to, next.slice(join(content, move.from).length + 1))
+        : next;
+    renameSync(now, join(content, at));
   }
+  // A folder taken away goes last, once every file that named it is changed.
+  if (move && move.to === undefined)
+    rmSync(join(content, move.from), { recursive: true, force: true });
 };
 
 /** Takes the path's last part off: the list, or the map, an item sits in. */
@@ -404,10 +432,15 @@ export interface RenamePlan {
 }
 
 /** Why a slug can't be an entry's, or undefined when it can. */
+/** The longest slug an entry takes: an address stays readable, and a folder's name a disk takes. */
+export const SLUG_MAX = 80;
+
 const slugProblem = (slug: string): string | undefined =>
-  SLUG.test(slug)
-    ? undefined
-    : `"${slug}" is not a slug: lower-case letters and digits, words joined by hyphens`;
+  !SLUG.test(slug)
+    ? `"${slug}" is not a slug: lower-case letters and digits, words joined by hyphens`
+    : slug.length > SLUG_MAX
+      ? `a slug is ${SLUG_MAX} characters at most; this one is ${slug.length}`
+      : undefined;
 
 /** The folder an entry would move to under a new slug: a hosted post keeps its month. */
 const movedFolder = (folder: string, slug: string): string => {
@@ -439,7 +472,7 @@ const planRename = (pages: Pages, address: string, slug: string) => {
     slug,
     changes: pointers.map((p) => ({
       id: idOf(p),
-      address: shownAt(p.from === folder ? to : p.from),
+      address: seenAt(pages, p.from === folder ? to : p.from),
       title: titleOf(pages, p.from),
       form: p.form,
       where: p.where,
@@ -483,7 +516,7 @@ export const renameEntry = (
     link: (words) => moveLinks(words, folder, to),
     cook: (text) => moveCook(text, was, slug),
   });
-  writeWhole(content, writes, { from: folder, to });
+  writeChange(content, writes, { from: folder, to });
   return plan;
 };
 
@@ -511,6 +544,9 @@ const DROPS: Readonly<Record<Pointer["form"], string>> = {
   cook: "becomes a plain ingredient",
 };
 
+/** What a delete does to a link it can't take out on its own: a reference, or HTML. */
+const LEFT = "left as written: change it by hand";
+
 /** The nearest page above a folder: an entry's list. */
 const listOf = (pages: Pages, folder: string): string => {
   let at = folder;
@@ -531,11 +567,11 @@ const planDelete = (pages: Pages, address: string) => {
     hosted: picturesIn(join(pages.content, folder)) ?? 0,
     changes: pointers.map((p) => ({
       id: idOf(p),
-      address: shownAt(p.from),
+      address: seenAt(pages, p.from),
       title: titleOf(pages, p.from),
       form: p.form,
       where: p.where,
-      change: DROPS[p.form],
+      change: p.form === "link" && p.how ? LEFT : DROPS[p.form],
     })),
     next: shownAt(listOf(pages, folder)),
     stamp: stampOfFiles(pages.content, filesOf(pages, folder, pointers)),
@@ -573,7 +609,7 @@ export const deleteEntry = (content: string, address: string, stamp: string): De
     link: (words) => dropLinks(words, folder),
     cook: (text) => dropCook(text, ownSlug(folder), plan.title),
   });
-  writeWhole(content, writes, { from: folder, to: undefined });
+  writeChange(content, writes, { from: folder, to: undefined });
   return plan;
 };
 
@@ -597,6 +633,10 @@ export interface NewForm {
   readonly lists: readonly string[];
   /** Values a new entry starts with, by key (its date: today, as the kind dates its entries). */
   readonly starts: Readonly<Record<string, unknown>>;
+  /** The keys asked that take a whole number, such as a recipe's servings. */
+  readonly numbers: readonly string[];
+  /** What an asked key is filled in with at first: the value most entries of the kind share. */
+  readonly suggests: Readonly<Record<string, string>>;
 }
 
 /** Keys a kind's rule needs one of, asked at New beside its required keys. */
@@ -611,11 +651,22 @@ const TEMPLATE_FACTS: Readonly<Record<string, Record<string, unknown>>> = {
 };
 
 /**
- * The first words of a new recipe's Cooklang, marked for Mark to write: the site needs a recipe's
- * steps. A project's guide is its own choice, so a new project gets none.
+ * The first words of a new recipe's Cooklang: how many it serves, as New asked, and its steps
+ * marked for Mark to write. A project's guide is its own choice, so a new project gets none.
  */
-const RECIPE_START =
-  "---\nservings: [confirm servings]\n---\n\n[confirm the steps, marking each @ingredient{}]\n";
+const recipeStart = (servings: number): string =>
+  `---\nservings: ${servings}\n---\n\n[confirm the steps]\n`;
+
+/** What New asks a new recipe beside its page's facts: its Cooklang's servings. */
+const COOK_ASKS: Readonly<Record<string, readonly string[]>> = { recipe: ["servings"] };
+
+/** A problem's words for the panel: the site's own, or plainer ones for what the schema says. */
+const plainly = (message: string): string =>
+  message.endsWith("received undefined")
+    ? "needed to make the page"
+    : /^Invalid input: expected (\w+)/.test(message)
+      ? `not the right kind of value (${/expected (\w+)/.exec(message)?.[1] as string} wanted)`
+      : message;
 
 /** A kind's date for today: a day, a month or a year, whichever its rule takes. */
 const today = (kind: Kind, site: Site, now: Date): string | number | undefined => {
@@ -663,10 +714,10 @@ const startOf = (pages: Pages, kind: Kind, site: Site, now: Date): Record<string
 const problemsOf = (kind: Kind, site: Site, page: unknown): Record<string, string> => {
   const short = readShort(page, kind.shape);
   const found: Record<string, string> = {};
-  for (const i of short.issues) found[String(i.path[0] ?? "")] ??= i.message;
+  for (const i of short.issues) found[String(i.path[0] ?? "")] ??= plainly(i.message);
   const result = kindSchema(kind, labelsFrom(site)).safeParse(short.page);
   if (!result.success)
-    for (const i of result.error.issues) found[String(i.path[0] ?? "")] ??= i.message;
+    for (const i of result.error.issues) found[String(i.path[0] ?? "")] ??= plainly(i.message);
   return found;
 };
 
@@ -697,11 +748,23 @@ const labelOf = (schema: z.ZodType): { path: string; many: boolean } | undefined
   return typeof path === "string" ? { path, many: own instanceof z.ZodArray } : undefined;
 };
 
+/**
+ * A label's words: site.yaml's, or, for an organization it lists by its slug alone, the title of
+ * the role or school at that slug (`red-hat` reads Red Hat).
+ */
+const labelWords = (pages: Pages, site: Site, path: string, value: string): string => {
+  const words = wordsIn(site, path, value);
+  if (words !== value || path !== "orgs") return words;
+  const role = pages.folders.find((f) => f.startsWith("professional/") && ownSlug(f) === value);
+  return role ? titleOf(pages, role) : value;
+};
+
 /** What + New asks for a kind, and what it starts with. */
 export const newForm = (content: string, name: string, now: Date = new Date()): NewForm => {
   const kind = entryKind(name);
   const site = siteOf(content);
-  const starts = startOf(readPages(content), kind, site, now);
+  const pages = readPages(content);
+  const starts = startOf(pages, kind, site, now);
   const missing = problemsOf(kind, site, shortOf({ title: "-", ...starts }));
   const asks = [
     ...Object.keys(missing).filter((k) => k && k !== "title" && !(k in starts)),
@@ -714,7 +777,7 @@ export const newForm = (content: string, name: string, now: Date = new Date()): 
       if (!label) return [];
       const values = valuesOf(site, label.path).map((value) => ({
         value,
-        words: wordsIn(site, label.path, value),
+        words: labelWords(pages, site, label.path, value),
       }));
       return [[key, { values, many: label.many }]];
     }),
@@ -722,13 +785,57 @@ export const newForm = (content: string, name: string, now: Date = new Date()): 
   const lists = asks.filter(
     (key) => !(key in choices) && own[key] && inner(own[key] as z.ZodType) instanceof z.ZodArray,
   );
-  return { kind: kind.name, asks, choices, lists, starts };
+  const numbers = [...(COOK_ASKS[kind.name] ?? [])];
+  const words = asks.filter((k) => !(k in choices) && !lists.includes(k));
+  return {
+    kind: kind.name,
+    asks: [...asks, ...numbers],
+    choices,
+    lists,
+    starts,
+    numbers,
+    suggests: sharedValues(pages, kind, words),
+  };
+};
+
+/**
+ * The value most entries of a kind share for each key, where more than half of them do: every
+ * album's camera, say. A key with no such value isn't suggested.
+ */
+const sharedValues = (
+  pages: Pages,
+  kind: Kind,
+  keys: readonly string[],
+): Record<string, string> => {
+  const entries = pages.folders
+    .filter((f) => f.startsWith(`${baseOf(kind)}/`) && !ownSlug(f).startsWith("_"))
+    .map((f) => pages.data.get(f))
+    .map((d) => (isRecord(d) && isRecord(d["facts"]) ? d["facts"] : {}));
+  const found: Record<string, string> = {};
+  for (const key of keys) {
+    const counts = new Map<string, number>();
+    for (const facts of entries) {
+      const value = facts[key];
+      if (typeof value === "string") counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    const [best] = [...counts].toSorted((a, b) => b[1] - a[1]);
+    if (best && entries.length > 1 && best[1] * 2 > entries.length) found[key] = best[0];
+  }
+  return found;
 };
 
 /** A slug from a title that no page has yet: the title's, then with -2, -3… */
 const freeSlug = (pages: Pages, kind: Kind, title: string, month?: string): string => {
-  const base = slugOf(title);
-  if (!base) throw new InputError("a title needs letters or digits to make a slug from");
+  const whole = slugOf(title);
+  if (!whole) throw new InputError("a title needs letters or digits to make a slug from");
+  // A long title's slug ends at the last whole word that fits, with room for -2, -3…
+  const cut = whole.slice(0, SLUG_MAX - 3);
+  const base =
+    whole.length <= SLUG_MAX - 3
+      ? whole
+      : cut.includes("-")
+        ? cut.slice(0, cut.lastIndexOf("-"))
+        : cut;
   for (let n = 1; ; n++) {
     const slug = n === 1 ? base : `${base}-${n}`;
     if (!taken(pages, `${baseOf(kind)}/${month ? `${month}-` : ""}${slug}`)) return slug;
@@ -786,20 +893,24 @@ export const newEntry = (content: string, making: Making, now: Date = new Date()
   const pages = readPages(content);
   const title = making.title.trim();
   if (!title) return { ok: false, problems: { title: "a page needs a title" } };
+  const { servings, ...facts } = making.facts ?? {};
   const keys: Record<string, unknown> = {
     title,
     ...startOf(pages, kind, site, now),
-    ...making.facts,
+    ...facts,
     draft: true,
   };
   const page = shortOf(keys);
   const problems = problemsOf(kind, site, page);
+  const serves = Number(servings);
+  if (kind.cook === "recipe" && !(Number.isInteger(serves) && serves > 0))
+    problems["servings"] = "a whole number of servings, such as 4";
   const at = folderFor(pages, kind, title, making.slug, keys["date"]);
   if (at.problem) problems["slug"] = at.problem;
   if (Object.keys(problems).length > 0 || !at.folder) return { ok: false, problems };
   const writes: Writes = new Map([[pageFileOf(at.folder), new Document(page).toString(PRINT)]]);
-  if (kind.cook === "recipe") writes.set(`${at.folder}/recipe.cook`, RECIPE_START);
-  writeWhole(content, writes);
+  if (kind.cook === "recipe") writes.set(`${at.folder}/recipe.cook`, recipeStart(serves));
+  writeChange(content, writes);
   return made(pages, kind, at.folder);
 };
 
@@ -889,9 +1000,11 @@ export const duplicateEntry = (
   const at = folderFor(pages, kind, name, slug, data["date"]);
   if (at.problem || !at.folder) return { ok: false, problems: { slug: at.problem as string } };
   const writes: Writes = new Map([[pageFileOf(at.folder), wordsOf(was, doc)]]);
-  for (const [file, text] of Object.entries(pages.cooks.get(folder) ?? {}))
-    writes.set(`${at.folder}/${file}`, text);
-  writeWhole(content, writes);
+  // Its other files go with it (Cooklang, a picture its words show); its media record never does.
+  for (const file of readdirSync(join(content, folder)))
+    if (file !== "page.yaml" && file !== "media.yaml" && !file.endsWith(".writing"))
+      writes.set(`${at.folder}/${file}`, readFileSync(join(content, folder, file)));
+  writeChange(content, writes);
   return made(pages, kind, at.folder);
 };
 
@@ -944,6 +1057,6 @@ export const duplicateRow = (
   if (page.file === undefined) throw new InputError(`${address} has no page.yaml to write to`);
   const was = read(content, page.file);
   if (stampOf(was) !== stamp) throw new StaleError(`${page.file} changed since the panel read it`);
-  writeWhole(content, new Map([[page.file, duplicateRowIn(was, row)]]));
+  writeChange(content, new Map([[page.file, duplicateRowIn(was, row)]]));
   return readView(content, address) as PageView;
 };

@@ -21,7 +21,8 @@ import { pointedAt } from "@markurtz/content/pointers";
  * code run outside Astro leave them out.
  */
 export const DRAFTS_SHOWN: boolean =
-  (import.meta.env as { MODE?: string } | undefined)?.MODE === "development";
+  // Read loosely: the Site manager's tools import this outside Vite, where there is no env.
+  (import.meta as { env?: { MODE?: string } }).env?.MODE === "development";
 
 /** Each content folder's drafts, read once per build (a build's files don't change under it). */
 const read = new Map<string, ReadonlySet<string>>();

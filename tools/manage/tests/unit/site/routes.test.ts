@@ -130,14 +130,20 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
       kind: "recipe",
       usedBy: [{ address: "/lab/recipes/chili/", form: "cook" }],
     });
-    expect(await json(call("/new?kind=recipe"))).toMatchObject({ asks: ["course"] });
+    expect(await json(call("/new?kind=recipe"))).toMatchObject({ asks: ["course", "servings"] });
     expect((await call("/life?address=%2Fnowhere%2F")).status).toBe(400);
   });
 
   test("make and copy an entry, and copy a row", async () => {
     recipes();
     expect(
-      await json(post("/new", { kind: "recipe", title: "Buns", facts: { course: "bread" } })),
+      await json(
+        post("/new", {
+          kind: "recipe",
+          title: "Buns",
+          facts: { course: "bread", servings: 8 },
+        }),
+      ),
     ).toMatchObject({ ok: true, address: "/lab/recipes/buns/" });
     expect(
       await json(post("/duplicate", { address: "/lab/recipes/chili/", title: "Chili, hot" })),
@@ -187,5 +193,14 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
     expect(
       await json(post("/delete", { address: "/lab/recipes/buns/", stamp: gone.stamp })),
     ).toMatchObject({ next: "/lab/recipes/" });
+  });
+
+  test("a plan or a row copy refused for another reason says why", async () => {
+    recipes();
+    const site = await post("/rename", { address: "/lab/recipes/", slug: "x", stamp: "s" });
+    expect(site.status).toBe(400);
+    expect(await site.json()).toMatchObject({ error: expect.stringMatching(/site's own/) });
+    const nowhere = await post("/row/duplicate", { address: "/nowhere/", stamp: "s", row: 0 });
+    expect(nowhere.status).toBe(400);
   });
 });

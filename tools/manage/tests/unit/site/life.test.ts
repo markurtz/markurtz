@@ -2,9 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // An entry's life: made, copied, renamed and taken away, with every page that names it.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   deleteEntry,
   deletePlan,
@@ -21,6 +28,12 @@ import {
 import { readPage, StaleError } from "../../../src/site/document.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { scratch } from "../../helpers/media.ts";
+
+// A test makes a folder's move fail, as a full disk or a held folder would.
+vi.mock("node:fs", async (load) => {
+  const real = await load<typeof import("node:fs")>();
+  return { ...real, renameSync: vi.fn(real.renameSync) };
+});
 
 const SITE = `labels:
   orgs: [red-hat, neural-magic]
@@ -147,7 +160,8 @@ describe("what uses a page", { tags: ["smoke"] }, () => {
       ["/", "card", "Built in the open"],
       ["/", "link", "Built in the open"],
       ["/", "card", "Elsewhere"],
-      ["/professional/experience/red-hat/", "list", "built"],
+      // A role is shown only as a card: it is seen at its card on its list.
+      ["/professional/#red-hat", "list", "built"],
     ]);
   });
 
@@ -221,6 +235,31 @@ describe("rename", { tags: ["sanity"] }, () => {
     expect(() => renamePlan(dir, "/blog/posts/_example/", "x")).toThrow(InputError);
   });
 
+  test("a pointer inside a picked card's own words moves with the card it is in", () => {
+    const home = HOME.replace("guidellm#use", "guidellm-extra#use").replace(
+      'more: "[More software](/professional/software)"',
+      'more: "[More](/professional/software/guidellm-extra)"',
+    );
+    const dir = content({ ...FILES, "page.yaml": home });
+    const plan = renamePlan(dir, "/professional/software/guidellm-extra/", "extra");
+    renameEntry(dir, "/professional/software/guidellm-extra/", "extra", plan.stamp);
+    expect(readIn(dir, "page.yaml")).toBe(home.replaceAll("guidellm-extra", "extra"));
+  });
+
+  test("a move that fails takes back every file written, and the site is as it was", () => {
+    const dir = content();
+    const plan = renamePlan(dir, "/professional/software/guidellm/", "guide-llm");
+    vi.mocked(renameSync).mockImplementationOnce(() => {
+      throw new Error("the folder is held");
+    });
+    expect(() =>
+      renameEntry(dir, "/professional/software/guidellm/", "guide-llm", plan.stamp),
+    ).toThrow("the folder is held");
+    expect(readIn(dir, "page.yaml")).toBe(HOME);
+    expect(readdirSync(dir).filter((f) => f.endsWith(".writing"))).toEqual([]);
+    expect(existsSync(join(dir, "professional/software/guidellm/page.yaml"))).toBe(true);
+  });
+
   test("changes nothing over a file that changed since the plan", () => {
     const dir = content();
     const plan = renamePlan(dir, "/professional/software/guidellm/", "guide-llm");
@@ -246,7 +285,7 @@ describe("delete", { tags: ["sanity"] }, () => {
       ["/", "taken off"],
       ["/", "link becomes plain words"],
       ["/", "taken off"],
-      ["/professional/experience/red-hat/", "taken out of the list"],
+      ["/professional/#red-hat", "taken out of the list"],
     ]);
     expect(existsSync(join(dir, "professional/software/guidellm"))).toBe(true);
     expect(deletePlan(dir, "/lab/projects/table/").hosted).toBe(2);
@@ -282,6 +321,11 @@ body:
     const guide = deletePlan(dir, "/professional/software/guidellm/");
     deleteEntry(dir, "/professional/software/guidellm/", guide.stamp);
     expect(readIn(dir, "professional/experience/red-hat/page.yaml")).not.toContain("built");
+  });
+
+  test("an entry with no list above it goes back to the site's top", () => {
+    const { "page.yaml": _home, "lab/recipes/page.yaml": _list, ...rest } = FILES;
+    expect(deletePlan(content(rest), "/lab/recipes/rolls/").next).toBe("/");
   });
 
   test("refuses a page of the site's own, and a plan a file changed under", () => {
@@ -322,12 +366,25 @@ describe("new", { tags: ["sanity"] }, () => {
       asks: ["section", "sub", "source", "url"],
       starts: { date: "2026-12-23" },
     });
+    // A recipe is asked how many it serves, for its Cooklang.
     expect(newForm(dir, "recipe", NOW)).toMatchObject({
       kind: "recipe",
-      asks: ["course"],
+      asks: ["course", "servings"],
+      numbers: ["servings"],
       starts: { date: 2026 },
     });
     expect(() => newForm(dir, "home", NOW)).toThrow(/no kind of entry/);
+  });
+
+  test("starts a fact with the value most of its kind's entries share, if most share one", () => {
+    // Both software entries are written from the same repo.
+    expect(newForm(content(), "software", NOW).suggests).toEqual({ repo: "vllm-project/guidellm" });
+    const extra = "professional/software/guidellm-extra/page.yaml";
+    const two = content({
+      ...FILES,
+      [extra]: (FILES[extra] as string).replace("guidellm\n", "other\n"),
+    });
+    expect(newForm(two, "software", NOW).suggests).toEqual({});
   });
 
   test("makes a draft from the title, with a slug no page has", () => {
@@ -389,20 +446,43 @@ facts:
         facts: { course: "main" },
       }),
     ).toMatchObject({ ok: false, problems: { slug: expect.stringMatching(/not a slug/) } });
+    // A slug another page has, a key that isn't the kind's, and a title with nothing to slug.
+    const more = newEntry(dir, {
+      kind: "recipe",
+      title: "Rolls",
+      slug: "rolls",
+      facts: { course: "main", servings: 2, facts: "words" },
+    });
+    expect(more).toMatchObject({
+      ok: false,
+      problems: {
+        slug: expect.stringMatching(/taken/),
+        facts: expect.stringMatching(/page key/),
+      },
+    });
+    expect(() => newEntry(dir, { kind: "recipe", title: "!!!" })).toThrow(/letters or digits/);
   });
 
   test("a recipe gets its Cooklang to fill, and a post its month in its folder", () => {
     const dir = content();
+    expect(
+      newEntry(dir, { kind: "recipe", title: "Crème brûlée", facts: { course: "main" } }),
+    ).toMatchObject({ ok: false, problems: { servings: expect.stringMatching(/whole number/) } });
     const recipe = newEntry(dir, {
       kind: "recipe",
       title: "Crème brûlée",
-      facts: { course: "main" },
+      facts: { course: "main", servings: 6 },
     });
     expect(recipe).toMatchObject({ ok: true, folder: "lab/recipes/creme-brulee" });
     expect(readdirSync(join(dir, "lab/recipes/creme-brulee")).toSorted()).toEqual([
       "page.yaml",
       "recipe.cook",
     ]);
+    // The servings go to its Cooklang, never its page.
+    expect(readIn(dir, "lab/recipes/creme-brulee/recipe.cook")).toBe(
+      "---\nservings: 6\n---\n\n[confirm the steps]\n",
+    );
+    expect(readIn(dir, "lab/recipes/creme-brulee/page.yaml")).not.toContain("servings");
     const post = newEntry(
       dir,
       {
@@ -441,6 +521,43 @@ body:
     expect(duplicateEntry(dir, "/lab/projects/table/", "Table, again")).toMatchObject({
       folder: "lab/projects/table-again-2",
     });
+  });
+
+  test("a copy keeps a fact's links to addresses, not those to its files by number", () => {
+    const dir = content({
+      ...FILES,
+      "lab/projects/bench/page.yaml":
+        "title: Bench\nfacts:\n  type: woodworking\n  links:\n    plans: 3\n    video: https://example.com/v\n",
+    });
+    duplicateEntry(dir, "/lab/projects/bench/", "Bench two");
+    expect(readIn(dir, "lab/projects/bench-two/page.yaml")).toBe(
+      "title: Bench two\ndraft: true\nfacts:\n  type: woodworking\n  links:\n    video: https://example.com/v\n",
+    );
+  });
+
+  test("a copy of a draft, of a page of pictures only, or with no facts, keeps what it can", () => {
+    const dir = content({
+      ...FILES,
+      "lab/projects/shelf/page.yaml":
+        "title: Shelf\ndraft: true\nfacts:\n  type: woodworking\n  design:\n    plans: 2\n    notes: Pine.\nbody:\n  - media: [1]\n",
+      "lab/projects/stool/page.yaml": "title: Stool\n",
+    });
+    duplicateEntry(dir, "/lab/projects/shelf/", "Shelf two");
+    expect(readIn(dir, "lab/projects/shelf-two/page.yaml")).toBe(
+      "title: Shelf two\ndraft: true\nfacts:\n  type: woodworking\n  design:\n    notes: Pine.\n",
+    );
+    duplicateEntry(dir, "/lab/projects/stool/", "Stool two");
+    expect(readIn(dir, "lab/projects/stool-two/page.yaml")).toBe("title: Stool two\ndraft: true\n");
+    expect(duplicateEntry(dir, "/lab/projects/stool/", "Stool", "table")).toMatchObject({
+      ok: false,
+      problems: { slug: expect.stringMatching(/taken/) },
+    });
+  });
+
+  test("a row is copied only in a page.yaml", () => {
+    expect(() => duplicateRow(content(), "/professional/experience/", "s", 0)).toThrow(
+      /no page.yaml/,
+    );
   });
 
   test("copies a section with the rows under it, or one row, after itself", () => {

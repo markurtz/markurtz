@@ -631,7 +631,12 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
             </button>
           </div>
         </header>
-        <div className="screen" data-screen={screen.name}>
+        {/* A screen of its own each time, so a new one opens at its top, its Back in view. */}
+        <div
+          className="screen"
+          data-screen={screen.name}
+          key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
+        >
           {body}
         </div>
         <footer className="foot">

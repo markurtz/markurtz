@@ -35,6 +35,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 - `draft: true` in a page document keeps its album, project, recipe or hosted post off the site; a recipe that uses a draft recipe names it without a link
 - the Site manager edits the site in place: `manage` starts the site's own dev server with a Site manager panel on Astro's dev toolbar (⌥E), about the page shown, that lists what can change on it, steps into each part, outlines it on the site, and writes a page's title and summary into its `page.yaml` as they are typed; it has Search (⌘K while open), a width that drags or takes the arrow keys, and follows the site's light or dark theme
 - pictures staged on this machine show on the dev site at once, through the Site manager's own media address
+- the Site manager makes, copies, renames and deletes pages: + New on a list page or from Search asks a kind's facts and starts a draft; Duplicate copies a page or a row; Rename and Delete show every page that changes before anything is written, and move or take off every card, list item, link and recipe that names the page; Used by lists them, and Draft switches a page on and off the site
+- every kind of page can be a draft: the dev site shows it, and a build leaves out its page, the cards and list items that name it, and any recipe that uses it names it as a plain ingredient
+- experiments are a kind of page of their own, under Lab, with a list page and a page for each
 
 ### Changed
 
