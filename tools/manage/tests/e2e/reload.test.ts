@@ -20,6 +20,8 @@ const START_MS = 90_000;
 const PROJECT = "/lab/projects/coffee-table/";
 const PROJECT_FILE = "src/content/lab/projects/coffee-table/page.yaml";
 const ALBUM = "/studio/albums/antarctica/";
+const RECIPE = "/lab/recipes/biscuits/";
+const RECIPE_FILE = "src/content/lab/recipes/biscuits/page.yaml";
 const ALBUM_FILE = "src/content/studio/albums/antarctica/page.yaml";
 
 /** The panel's canvas, in Astro's toolbar. Run in the page. */
@@ -163,6 +165,29 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
       const after = await typeAcross(page, join(site, PROJECT_FILE));
       await page.close();
       expect(after).toBe(`${typed} ee`);
+    },
+  );
+
+  test(
+    "on a recipe, which the site reads outside its collections, the page follows too",
+    {
+      timeout: 120_000,
+    },
+    async () => {
+      const page = await opened(RECIPE);
+      const panel = page.getByRole("region", { name: "Site manager" });
+      await panel.getByRole("button", { name: /^Details/ }).click();
+      const title = panel.getByRole("textbox", { name: "Title" });
+      await title.focus();
+      await page.keyboard.press("End");
+      await page.evaluate(MARK);
+      await page.keyboard.type(" Deluxe", { delay: 40 });
+      await expect
+        .poll(() => page.evaluate(SHOWS("Biscuits Deluxe")), { timeout: 15_000 })
+        .toBe(true);
+      expect(await page.evaluate<boolean>(MARKED)).toBe(true);
+      await page.close();
+      expect(readFileSync(join(site, RECIPE_FILE), "utf8")).toContain("title: Biscuits Deluxe\n");
     },
   );
 

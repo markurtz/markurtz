@@ -21,7 +21,7 @@
  */
 
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import { relative, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { icon } from "@markurtz/icons";
 import type { AstroIntegration } from "astro";
 import { type Plugin, transformWithOxc } from "vite";
@@ -206,6 +206,9 @@ export const panelJsx = (dir: string = PANEL_DIR): Plugin => ({
 /** The page's own script that holds the site's reloads for the panel, from before it starts. */
 export const HOLD_RELOADS = `import ${JSON.stringify(`${PANEL_DIR}hold.ts`)};`;
 
+/** The recipes' folders, under the content folder: the site reads them itself. */
+export const RECIPES = join("lab", "recipes");
+
 /** The integration, for the site's dev server. */
 export const siteManager = (manager: Manager): AstroIntegration => ({
   name: "@markurtz/manage",
@@ -243,9 +246,10 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
       const tell = (file: string): void => {
         if (!file.startsWith(manager.content + sep)) return;
         toolbar.send(CHANGED, { file: relative(manager.content, file).split(sep).join("/") });
-        // The site reads Cooklang files itself, outside its collections, so no module knows of
-        // them: drop what the server ran and reload, and the pages read the file again.
-        if (file.endsWith(".cook")) {
+        // The site reads Cooklang files and the recipes' folders itself, outside its collections,
+        // so no module knows of them: drop what the server ran and reload, and the pages read the
+        // files again.
+        if (file.endsWith(".cook") || file.startsWith(join(manager.content, RECIPES, sep))) {
           for (const env of Object.values(server.environments ?? {}))
             env.moduleGraph.invalidateAll();
           server.ws.send({ type: "full-reload", path: "*" });
