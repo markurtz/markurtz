@@ -115,8 +115,15 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
       if (server.httpServer) server.httpServer.once("listening", first);
       else first();
       const tell = (file: string): void => {
-        if (file.startsWith(manager.content + sep))
-          toolbar.send(CHANGED, { file: relative(manager.content, file).split(sep).join("/") });
+        if (!file.startsWith(manager.content + sep)) return;
+        toolbar.send(CHANGED, { file: relative(manager.content, file).split(sep).join("/") });
+        // The site reads Cooklang files itself, outside its collections, so no module knows of
+        // them: drop what the server ran and reload, and the pages read the file again.
+        if (file.endsWith(".cook")) {
+          for (const env of Object.values(server.environments ?? {}))
+            env.moduleGraph.invalidateAll();
+          server.ws.send({ type: "full-reload", path: "*" });
+        }
       };
       server.watcher.on("change", tell).on("add", tell).on("unlink", tell);
     },

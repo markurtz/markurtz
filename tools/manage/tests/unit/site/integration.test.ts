@@ -105,6 +105,38 @@ describe("the integration", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a Cooklang file changed drops what the server ran and reloads the page", async () => {
+    const { integration } = run("dev");
+    const heard: Record<string, (file: string) => void> = {};
+    const watcher = {
+      on: (event: string, f: (file: string) => void) => {
+        heard[event] = f;
+        return watcher;
+      },
+    };
+    const invalidateAll = vi.fn<() => void>();
+    const ws = { send: vi.fn<(payload: unknown) => void>() };
+    const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
+    const server = {
+      middlewares: { use: vi.fn<(f: unknown) => void>() },
+      watcher,
+      ws,
+      environments: { ssr: { moduleGraph: { invalidateAll } } },
+    };
+    await setup({ server, toolbar: { send: vi.fn<(event: string, data: unknown) => void>() } });
+    heard["change"]?.(join(CONTENT, "about/page.yaml"));
+    expect(ws.send).not.toHaveBeenCalled();
+    heard["change"]?.(join(CONTENT, "lab/recipes/biscuits/recipe.cook"));
+    expect(invalidateAll).toHaveBeenCalledOnce();
+    expect(ws.send).toHaveBeenCalledWith({ type: "full-reload", path: "*" });
+    await setup({
+      server: { ...server, environments: undefined },
+      toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },
+    });
+    heard["add"]?.(join(CONTENT, "lab/projects/bench/guide.cook"));
+    expect(ws.send).toHaveBeenCalledTimes(2);
+  });
+
   test("puts the client Worker's addresses first once the dev server listens", async () => {
     const integration = siteManager({
       handle: vi.fn<Manager["handle"]>(),

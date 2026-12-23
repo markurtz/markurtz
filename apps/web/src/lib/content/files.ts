@@ -26,7 +26,6 @@ import {
   labelsSchema,
   photosSchema,
   RECORDS,
-  schemasFor,
   toolkitSchema,
   type DocumentCollection,
   type Labels,
@@ -50,7 +49,6 @@ import {
   toolkitOf,
 } from "./static.ts";
 import {
-  pageDocOf,
   readFolders,
   readSiteFile,
   RECORD_FOLDERS,
@@ -154,37 +152,32 @@ const KIND_OF_DIR: Readonly<Record<string, string>> = {
 };
 
 /** Every page document of a kind, checked, by its folder's name, as its content collection holds them. */
-export const readPageDocs = <T>(root: string, dir: string, schema: z.ZodType): Entry<T>[] =>
+export const readPageDocs = <T>(root: string, dir: string): Entry<T>[] =>
   readFolders(root, dir, [KIND_OF_DIR[dir] ?? dir], readSiteFile(root)).map((folder) => ({
     id: folder.id,
-    data: check(folder.file, pageDocOf(folder), schema) as T,
+    data: folder.page as T,
   }));
 
 /** The hosted posts' folders: every `blog/posts/<folder>/` with a page.yaml but the `_` templates. */
 export const hostedFolders = (root = CONTENT_DIR): string[] => pageFolders(root, PAGE_DIRS.posts);
 
 /** Every hosted post's page document, checked, by folder. */
-export const readHosted = (
-  root = CONTENT_DIR,
-  schema: z.ZodType = schemasFor(readLabels(root)).hosted,
-): Entry<HostedPage>[] => readPageDocs<HostedPage>(root, PAGE_DIRS.posts, schema);
+export const readHosted = (root = CONTENT_DIR): Entry<HostedPage>[] =>
+  readPageDocs<HostedPage>(root, PAGE_DIRS.posts);
 
 export { POSTS_DIR };
 
 /** Every Lab project, from its page document: its facts, its slug (its folder's name) and words. */
-export const readProjects = (
-  root = CONTENT_DIR,
-  schemas = schemasFor(readLabels(root)),
-): (Entry<ProjectPage> & { body: string })[] =>
-  readPageDocs<ProjectPage>(root, PAGE_DIRS.projects, schemas.projects).map(({ id, data }) => ({
+export const readProjects = (root = CONTENT_DIR): (Entry<ProjectPage> & { body: string })[] =>
+  readPageDocs<ProjectPage>(root, PAGE_DIRS.projects).map(({ id, data }) => ({
     id,
     data,
     body: data.intro ?? "",
   }));
 
 /** Studio's albums, from their page documents, each in its place in the list. */
-export const readAlbums = (root = CONTENT_DIR, schemas = schemasFor(readLabels(root))) =>
-  albumRecords(readPageDocs<AlbumPage>(root, PAGE_DIRS.albums, schemas.studio));
+export const readAlbums = (root = CONTENT_DIR) =>
+  albumRecords(readPageDocs<AlbumPage>(root, PAGE_DIRS.albums));
 
 /** Every item's media record, checked, by its page path (`studio/albums/antarctica`). */
 export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
@@ -204,7 +197,6 @@ export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
  * @returns Every collection, each record checked against its schema.
  */
 export const readCollections = (root = CONTENT_DIR): Collections => {
-  const schemas = schemasFor(readLabels(root));
   const site = readSiteFile(root);
   const records = (collection: RecordCollection): Entry<unknown>[] => {
     const name = collection as FolderCollection;
@@ -236,9 +228,9 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
               ),
     ]),
   );
-  const albums = readPageDocs<AlbumPage>(root, PAGE_DIRS.albums, schemas.studio);
-  const projects = readProjects(root, schemas);
-  const hosted = readHosted(root, schemas.hosted);
+  const albums = readPageDocs<AlbumPage>(root, PAGE_DIRS.albums);
+  const projects = readProjects(root);
+  const hosted = readHosted(root);
   const collections = Object.fromEntries(
     RECORDS.map((name) => [
       name,

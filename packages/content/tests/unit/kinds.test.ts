@@ -98,6 +98,16 @@ const entry = (facts: Record<string, unknown>) =>
     facts: { kind: "library", role: "Creator", status: "Active", org: "red-hat", ...facts },
   });
 
+/** A talk's problems with this picture. */
+const talkWith = (img: unknown) =>
+  problems("talk", {
+    title: "A talk",
+    date: 2024,
+    order: 1,
+    tags: ["talk"],
+    facts: { venue: "Ames", org: "red-hat", event: "https://a.test/", img },
+  });
+
 describe("kind schemas", { tags: ["sanity"] }, () => {
   test("every kind's facts are its own keys, not the shared ones", () => {
     expect(factKeys(kindNamed("software"), label)).toEqual([
@@ -253,6 +263,21 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("a YouTube video is named by its id", () => {
+    const project = {
+      title: "Stool",
+      summary: "A stool.",
+      date: 2024,
+      order: 1,
+      tags: [],
+      facts: { type: "woodworking", design: { plans: 2 }, yt: " npcT5VO6YOA " },
+    };
+    expect(problems("project", project)).toEqual([]);
+    expect(problems("project", { ...project, facts: { ...project.facts, yt: "abc" } })).toEqual([
+      "facts.yt: a YouTube video's id: the 11 characters after v= in its address",
+    ]);
+  });
+
   test("a recipe, an experiment, an album and Home", () => {
     expect(
       problems("recipe", {
@@ -284,6 +309,12 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
     expect(problems("home", { title: "Mark Kurtz", date: 2024 })).toEqual([
       "date: a page of its own takes no date",
     ]);
+  });
+
+  test("a talk's picture is a file of its own by number, or a site picture by name", () => {
+    expect(talkWith(2)).toEqual([]);
+    expect(talkWith("site/avatar")).toEqual([]);
+    expect(talkWith(0)).not.toEqual([]);
   });
 
   test("a post here is dated one day; a post elsewhere needs its link or archived", () => {

@@ -9,7 +9,10 @@
 
 import { icon } from "@markurtz/icons";
 
-/** One of the brand's icons, decorative: the button or line it sits in carries the name. */
+/**
+ * One of the brand's icons, decorative: the button or line it sits in carries the name. `flip`
+ * turns it upside down, such as a chevron for Move up.
+ */
 export const Icon = ({ name, flip }: { readonly name: string; readonly flip?: boolean }) => (
   // The library's own markup: its glyphs.
   <span
