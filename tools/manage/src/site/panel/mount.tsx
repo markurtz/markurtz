@@ -19,7 +19,7 @@ import { createRoot, type Root } from "react-dom/client";
 import tokens from "@markurtz/tokens/tokens.css?inline";
 import maps from "maplibre-gl/dist/maplibre-gl.css?inline";
 import styles from "./panel.css?inline";
-import { HOLD_MS } from "../keys.ts";
+import { HOLD_MS, PROBLEM_MARK } from "../keys.ts";
 import { checkPage } from "./api.ts";
 import fieldStyles from "./fields/fields.css?inline";
 import lifeStyles from "./life/life.css?inline";
@@ -386,6 +386,9 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
       else takeHeld(globalThis);
       // A write that landed as the page came back: its reload waits for the panel too.
       if (takeOwed(globalThis)) holdReload();
+      // A page the site can't draw: the panel says why, and putting it right brings the page.
+      else if (doc.querySelector(`meta[name="${PROBLEM_MARK}"]`))
+        void checkPage(location.pathname).then((check) => tell(check.ok ? problem : check.problem));
     },
     closing: () => {
       const stay = steppedBack;

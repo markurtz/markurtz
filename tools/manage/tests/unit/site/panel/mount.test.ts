@@ -15,7 +15,7 @@ import {
   scoped,
 } from "../../../../src/site/panel/mount.tsx";
 import { CHANGED, type PageCheck } from "../../../../src/site/integration.ts";
-import { FIELD_KEY, HELD_KEYS, STOP_HOLDING } from "../../../../src/site/keys.ts";
+import { FIELD_KEY, HELD_KEYS, PROBLEM_MARK, STOP_HOLDING } from "../../../../src/site/keys.ts";
 import { OWED } from "../../../../src/site/panel/hold.ts";
 
 const PAGE = {
@@ -326,6 +326,10 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
 });
 
 /** The panel open on the page's list. */
+/** How many times the page check was asked. */
+const checks = (): number =>
+  vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/check")).length;
+
 const opened = async () => {
   const made = host();
   made.host.toggle(true);
@@ -375,6 +379,31 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
       await vi.waitFor(() => expect(h.reload).toHaveBeenCalledOnce());
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  test("on a page the site can't draw, says why as it starts; on others, asks nothing", async () => {
+    const { mounted, shadow } = await opened();
+    drawn = { ok: false, problem: `gear: "No such saw" isn't in Toolkit` };
+    vi.stubGlobal("fetch", vi.fn(fetch));
+    mounted.start();
+    expect(checks()).toBe(0);
+    const mark = document.createElement("meta");
+    mark.name = PROBLEM_MARK;
+    document.head.append(mark);
+    try {
+      mounted.start();
+      await waitFor(() =>
+        expect(shadow.querySelector('.status[data-status="refused"]')?.textContent).toContain(
+          "No such saw",
+        ),
+      );
+      // A page that draws after all says nothing.
+      drawn = { ok: true };
+      mounted.start();
+      await waitFor(() => expect(checks()).toBe(2));
+    } finally {
+      mark.remove();
     }
   });
 

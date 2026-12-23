@@ -206,7 +206,7 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
   });
 
   test(
-    "a value the site refuses leaves the page and the panel up, saying why",
+    "a value the site refuses leaves the page and the panel up, saying why, after a reload too",
     {
       timeout: 120_000,
     },
@@ -237,9 +237,18 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
       expect(await page.getByRole("heading", { level: 1 }).textContent()).toContain("Coffee table");
       expect(await panel.getByRole("textbox", { name: "Title" }).isVisible()).toBe(true);
       expect(await page.locator("vite-error-overlay").count()).toBe(0);
-      // Put right, the page follows again.
+      // Reloaded by hand, the site can't draw the page: the panel is still there, saying why.
+      await page.reload();
+      await panel.waitFor({ timeout: 60_000 });
+      expect(await page.getByRole("heading", { level: 1 }).count()).toBe(0);
+      await expect
+        .poll(() => panel.getByRole("status").textContent(), { timeout: 15_000 })
+        .toContain(`"No such saw" isn't in Toolkit`);
+      // Put right, the page is drawn again.
       await write(undefined);
-      await expect.poll(() => page.evaluate<boolean>(`${MARKED}`), { timeout: 15_000 }).toBe(false);
+      await expect
+        .poll(() => page.getByRole("heading", { level: 1 }).textContent(), { timeout: 15_000 })
+        .toContain("Coffee table");
       await expect.poll(() => panel.getByRole("status").textContent()).not.toContain("Toolkit");
       expect(faults).toEqual([]);
       await page.close();

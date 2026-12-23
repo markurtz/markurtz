@@ -63,3 +63,6 @@ export const HOLD_SCRIPT = `(() => {
     setTimeout(stop, ${HOLD_MS});
   } catch {}
 })();`;
+
+/** What marks a failing page the toolbar's head was put into (heads.ts): the panel says why. */
+export const PROBLEM_MARK = "manage-problem";
