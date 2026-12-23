@@ -146,6 +146,11 @@ beforeEach(() => {
     if (path === "/edits") return Response.json({ id: "e1", changes: tool.changes });
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/album-sync/preview") return Response.json({ id: "c1", sync: tool.sync });
+    if (path === "/cloud-edit/preview")
+      return Response.json({
+        id: "ce1",
+        pictures: [{ entry: "2", name: "c.jpg", changes: [{ field: "alt", from: "", to: "Ice" }] }],
+      });
     return Response.json({});
   });
 });
@@ -386,7 +391,7 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
       screen.getByRole("button", { name: "c.jpg, Draft, Its folder isn't attached" }),
     );
     const one = screen.getByRole("region", { name: "Picture c.jpg" });
-    expect(within(one).getByText(/Attach its folder/)).toBeTruthy();
+    expect(within(one).getByText(/^Only the site has this picture/)).toBeTruthy();
     expect(within(one).getByText("No place.")).toBeTruthy();
     expect(within(one).queryByRole("link")).toBeNull();
     expect(within(one).queryByRole("button", { name: "Take off the page" })).toBeNull();
@@ -502,6 +507,76 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "a.jpg, Cover" }));
     expect(await screen.findByRole("region", { name: "Picture a.jpg" })).toBeTruthy();
+  });
+});
+
+describe("a picture only the site has", { tags: ["smoke"] }, () => {
+  test("its words wait for Save edits too, which writes them on the site", async () => {
+    draw();
+    await grid();
+    fireEvent.click(
+      screen.getByRole("button", { name: "c.jpg, Draft, Its folder isn't attached" }),
+    );
+    const one = screen.getByRole("region", { name: "Picture c.jpg" });
+    fireEvent.change(within(one).getByLabelText("Alt text"), { target: { value: "Ice" } });
+    fireEvent.blur(within(one).getByLabelText("Alt text"));
+    fireEvent.change(within(one).getByLabelText("Caption"), { target: { value: " " } });
+    fireEvent.blur(within(one).getByLabelText("Caption"));
+    expect((within(one).getByLabelText("Alt text") as HTMLTextAreaElement).value).toBe("Ice");
+    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
+    expect(await screen.findByText("c.jpg · alt: nothing → Ice")).toBeTruthy();
+    // Nothing for the files: no file preview is asked for.
+    expect(heard("POST /edits")).toHaveLength(0);
+    expect(heard("POST /cloud-edit/preview")[0]?.body).toEqual({
+      album: ALBUM,
+      changes: [
+        {
+          id: "held-0",
+          title: "Alt text of c.jpg",
+          set: { alt: "Ice" },
+          add: [],
+          remove: [],
+          targets: [{ ref: { files: [], cloud: { album: ALBUM, entry: "2" } }, was: {} }],
+          source: "edit",
+        },
+        {
+          id: "held-1",
+          title: "Caption of c.jpg",
+          set: { caption: "" },
+          add: [],
+          remove: [],
+          targets: [{ ref: { files: [], cloud: { album: ALBUM, entry: "2" } }, was: {} }],
+          source: "edit",
+        },
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Write on the site for 1" }));
+    expect(await screen.findByText("Written on the site for 1 picture.")).toBeTruthy();
+    expect(heard("POST /cloud-edit/ce1/run")).toHaveLength(1);
+  });
+
+  test("with an edit to files too, Save writes both", async () => {
+    draw();
+    await grid();
+    fireEvent.click(
+      screen.getByRole("button", { name: "c.jpg, Draft, Its folder isn't attached" }),
+    );
+    fireEvent.change(screen.getByLabelText("Alt text"), { target: { value: "Ice" } });
+    fireEvent.blur(screen.getByLabelText("Alt text"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(await screen.findByRole("button", { name: "a.jpg, Cover" }));
+    fireEvent.change(screen.getByLabelText("Alt text"), { target: { value: "Pack ice" } });
+    fireEvent.blur(screen.getByLabelText("Alt text"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Write into 1 file and on the site for 1" }),
+    );
+    expect(
+      await screen.findByText("Written into 1 photo file, and on the site for 1 picture."),
+    ).toBeTruthy();
+    expect(heard("POST /edits")[0]?.body).toMatchObject({ edits: [{ files: ["/f/a.jpg"] }] });
   });
 });
 

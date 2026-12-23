@@ -504,6 +504,9 @@ describe("its photos", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: /^p3\.jpg/ }));
     expect(await screen.findByRole("region", { name: "Picture p3.jpg" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Set as cover" })).toBeNull();
+    // Only the gallery has it: tags, the town and the time, and no words.
+    expect(screen.getByText(/^Only the client gallery has this photo/)).toBeTruthy();
+    expect(screen.queryByLabelText("Alt text")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
     fireEvent.click(await screen.findByRole("button", { name: "Send" }));
     expect(await screen.findByText("1 to add.")).toBeTruthy();

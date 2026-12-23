@@ -130,9 +130,22 @@ const Thumb = ({
 export const albumOf = (folder: string): string =>
   folder.replace(/^(blog\/posts\/)\d{4}-\d{2}-/, "$1");
 
-/** One edit to the files of some pictures, as the media routes take it. */
+/** Where client galleries are, by their addresses. */
+const GALLERIES = "studio/clients/";
+
+/** A picture's copy on the site, for a picture with no files here. */
+interface CloudRef {
+  readonly album: string;
+  readonly entry: string;
+}
+
+/**
+ * One edit to some pictures: to their files, as the media routes take it, and to the site's
+ * copies of those with no folder here, which Save edits writes on the site instead.
+ */
 interface FileEdit {
   readonly files: readonly string[];
+  readonly cloud?: readonly CloudRef[];
   readonly set?: Readonly<Record<string, string>>;
   readonly clear?: readonly string[];
   readonly add?: readonly string[];
@@ -217,9 +230,14 @@ const useKept = (album: string): Kept =>
 /** A picture's facts with the edits waiting applied, as its details show them. */
 export const withHeld = (p: Picture, held: readonly Held[]): Picture => {
   const files = new Set(p.stack?.files.map((f) => f.file) ?? []);
+  const ref = p.stack ? undefined : p.cloud?.ref;
+  const mine = (edit: FileEdit): boolean =>
+    edit.files.some((f) => files.has(f)) ||
+    (ref !== undefined &&
+      (edit.cloud ?? []).some((c) => c.album === ref.album && c.entry === ref.entry));
   let facts = p.facts;
   for (const { edit } of held) {
-    if (!edit.files.some((f) => files.has(f))) continue;
+    if (!mine(edit)) continue;
     const next: Record<string, unknown> = { ...facts };
     for (const [k, v] of Object.entries(edit.set ?? {})) next[k] = v;
     for (const k of edit.clear ?? []) delete next[k];
@@ -504,6 +522,8 @@ const Details = ({
 }) => {
   const n = numberOf(picture);
   const files = picture.stack?.files.map((f) => f.file) ?? [];
+  // A client gallery's photo with no folder here: its gallery keeps only tags, the town and time.
+  const galleryOnly = !files.length && picture.cloud?.ref.album.startsWith(GALLERIES) === true;
   const name = nameOf(picture);
   const heading = useScreen(onBack);
   const hid = useId();
@@ -520,7 +540,10 @@ const Details = ({
       </h3>
       <Thumb picture={picture} className="pic-big" />
       <p className="quiet">{[name, ...statesOf(picture, covers)].join(" · ")}</p>
-      {files.length ? (
+      {files.length ? null : (
+        <p className="quiet">{galleryOnly ? W.onGalleryOnly : W.onSiteOnly}</p>
+      )}
+      {galleryOnly ? null : (
         <>
           <Field
             label={W.alt}
@@ -534,11 +557,9 @@ const Details = ({
             value={picture.facts.caption ?? ""}
             onSave={(v) => onFiles(W.captionOf(name), textEdit([], "caption", v))}
           />
-          <Tags picture={picture} onChange={(edit, title) => onFiles(title, edit)} />
         </>
-      ) : (
-        <p className="quiet">{W.attachToEdit}</p>
       )}
+      <Tags picture={picture} onChange={(edit, title) => onFiles(title, edit)} />
       <Place picture={picture} />
       <div className="pic-actions">
         {onCover && n !== undefined && !covers.includes(n) ? (
@@ -942,45 +963,115 @@ const shownValue = (v: unknown): string =>
       : String(v);
 
 /** Save edits: the edits waiting, previewed file by file, then written in one press. */
+/** The site's preview of an edit to pictures it alone has. */
+interface CloudPreviewed {
+  readonly id: string;
+  readonly pictures: readonly {
+    readonly entry: string;
+    readonly name: string;
+    readonly changes: readonly {
+      readonly field: string;
+      readonly from: string;
+      readonly to: string;
+    }[];
+  }[];
+}
+
+/** The held edits to pictures the site alone has, as the cloud-edit routes take them. */
+export const cloudChanges = (held: readonly Held[]) =>
+  held.flatMap((h, i) =>
+    h.edit.cloud?.length
+      ? [
+          {
+            id: `held-${i}`,
+            title: h.title,
+            // A fact cleared is set empty: the site drops it.
+            set: {
+              ...h.edit.set,
+              ...Object.fromEntries((h.edit.clear ?? []).map((f) => [f, ""])),
+            },
+            add: [...(h.edit.add ?? [])],
+            remove: [...(h.edit.remove ?? [])],
+            targets: h.edit.cloud.map((cloud) => ({ ref: { files: [], cloud }, was: {} })),
+            source: "edit" as const,
+          },
+        ]
+      : [],
+  );
+
+/**
+ * Save edits: what the edits waiting write, looked at first. Edits to files go into them; edits
+ * to pictures only the site has are written on the site, and into their files once attached.
+ */
 const Save = ({
+  album,
   held,
   onBack,
   onDone,
 }: {
+  readonly album: string;
   readonly held: readonly Held[];
   readonly onBack: () => void;
   readonly onDone: (said: string) => void;
 }) => {
-  const [look, setLook] = useState<Previewed | { error: string }>();
+  const [look, setLook] = useState<
+    { files?: Previewed; cloud?: CloudPreviewed } | { error: string }
+  >();
   const [busy, setBusy] = useState(false);
   const heading = useScreen(onBack);
   const hid = useId();
   // The edits as the screen opened: Save writes what it previewed.
   const asked = useRef({
     title: held.length === 1 ? (held[0] as Held).title : W.editsOf(held.length),
-    edits: held.map((h) => h.edit),
+    // Each edit's files alone: the site's copies go to the cloud-edit routes.
+    edits: held.flatMap(({ edit }) => {
+      const { files, set, clear, add, remove } = edit;
+      return files.length
+        ? [
+            {
+              files,
+              ...(set ? { set } : {}),
+              ...(clear ? { clear } : {}),
+              ...(add ? { add } : {}),
+              ...(remove ? { remove } : {}),
+            },
+          ]
+        : [];
+    }),
+    changes: cloudChanges(held),
   });
   useEffect(() => {
     let live = true;
-    media<Previewed>("/edits", asked.current)
-      .then((got) => live && setLook(got))
+    const { title, edits, changes } = asked.current;
+    Promise.all([
+      edits.length ? media<Previewed>("/edits", { title, edits }) : undefined,
+      changes.length ? media<CloudPreviewed>("/cloud-edit/preview", { album, changes }) : undefined,
+    ])
+      .then(
+        ([files, cloud]) =>
+          live && setLook({ ...(files ? { files } : {}), ...(cloud ? { cloud } : {}) }),
+      )
       .catch((e: unknown) => live && setLook({ error: (e as Error).message }));
     return () => {
       live = false;
     };
-  }, []);
-  const files = look && "changes" in look ? new Set(look.changes.map((c) => c.file)).size : 0;
-  const write = async (id: string): Promise<void> => {
-    if (busy) return;
+  }, [album]);
+  const shown = look && !("error" in look) ? look : undefined;
+  const files = shown?.files ? new Set(shown.files.changes.map((c) => c.file)).size : 0;
+  const onSite = shown?.cloud?.pictures.length ?? 0;
+  const write = async (): Promise<void> => {
+    if (busy || !shown) return;
     setBusy(true);
     try {
-      await media<unknown>(`/previews/${id}/write`, {});
-      onDone(W.savedSays(files));
+      if (shown.files) await media<unknown>(`/previews/${shown.files.id}/write`, {});
+      if (shown.cloud) await media<unknown>(`/cloud-edit/${shown.cloud.id}/run`, {});
+      onDone(onSite ? W.savedBoth(files, onSite) : W.savedSays(files));
     } catch (e) {
       setLook({ error: (e as Error).message });
       setBusy(false);
     }
   };
+  const nothing = !shown?.files?.changes.length && !onSite;
   return (
     <section className="pic-stage" aria-labelledby={hid} aria-busy={busy || look === undefined}>
       <button type="button" className="action" onClick={onBack}>
@@ -991,28 +1082,45 @@ const Save = ({
       </h3>
       {look === undefined ? <p className="quiet">{W.looking}</p> : null}
       {look && "error" in look ? <p role="alert">{look.error}</p> : null}
-      {look && "changes" in look ? (
+      {shown?.files ? (
         <>
           <p>{W.saveSays(files)}</p>
           <ul className="checks" aria-label={W.saveSays(files)}>
-            {look.changes.map((c) => (
+            {shown.files.changes.map((c) => (
               <li key={`${c.file}\u0000${c.field}`}>
                 {`${c.file.split("/").at(-1) as string} · ${c.field}: ${shownValue(c.from)} → ${shownValue(c.to)}`}
               </li>
             ))}
           </ul>
           <p className="quiet">{W.saveThen}</p>
-          <button
-            type="button"
-            className="action"
-            data-primary
-            disabled={!look.changes.length}
-            aria-disabled={busy}
-            onClick={() => void write(look.id)}
-          >
-            {busy ? W.saving : W.writeN(files)}
-          </button>
         </>
+      ) : null}
+      {shown?.cloud ? (
+        <>
+          <p>{W.saveOnSite(onSite)}</p>
+          <ul className="checks" aria-label={W.saveOnSite(onSite)}>
+            {shown.cloud.pictures.flatMap((p) =>
+              p.changes.map((c) => (
+                <li key={`${p.entry}\u0000${c.field}`}>
+                  {`${p.name} · ${c.field}: ${shownValue(c.from)} → ${shownValue(c.to)}`}
+                </li>
+              )),
+            )}
+          </ul>
+          <p className="quiet">{W.saveOnSiteThen}</p>
+        </>
+      ) : null}
+      {shown ? (
+        <button
+          type="button"
+          className="action"
+          data-primary
+          disabled={nothing}
+          aria-disabled={busy}
+          onClick={() => void write()}
+        >
+          {busy ? W.saving : onSite ? W.writeBoth(files, onSite) : W.writeN(files)}
+        </button>
       ) : null}
     </section>
   );
@@ -1096,16 +1204,23 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false }: Gri
     [...ids].flatMap(
       (id) => pictures.find((p) => p.id === id)?.stack?.files.map((f) => f.file) ?? [],
     );
+  /** The site's copies of the pictures with no files here. */
+  const cloudOf = (ids: Iterable<string>): CloudRef[] =>
+    [...ids].flatMap((id) => {
+      const p = pictures.find((q) => q.id === id);
+      return p && !p.stack && p.cloud ? [p.cloud.ref] : [];
+    });
   /** Holds an edit of pictures' files for Save edits: nothing is written yet. */
   const onFiles =
     (ids: readonly string[]) =>
     (title: string, edit: Omit<FileEdit, "files">): void => {
       const files = filesOf(ids);
-      if (!files.length) return;
+      const cloud = cloudOf(ids);
+      if (!files.length && !cloud.length) return;
       keep(album, (k) => ({
         ...k,
         said: W.heldEdit(title),
-        held: [...k.held, { title, edit: { ...edit, files } }],
+        held: [...k.held, { title, edit: { ...edit, files, ...(cloud.length ? { cloud } : {}) } }],
       }));
     };
 
@@ -1182,6 +1297,7 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false }: Gri
     if (view.name === "save")
       return (
         <Save
+          album={album}
           held={held}
           onBack={toGrid("save")}
           onDone={(words) => {

@@ -257,13 +257,24 @@ export const PICTURE_WORDS = {
   savedSays: (files: number): string =>
     `Written into ${files} photo ${files === 1 ? "file" : "files"}. Stage carries them to the page.`,
   nothing: "nothing",
+  saveOnSite: (n: number): string =>
+    `On the site, for ${n} ${n === 1 ? "picture" : "pictures"} with no folder here:`,
+  saveOnSiteThen:
+    "They're written on the site at once, and into the pictures' own files once their folders are attached.",
+  writeBoth: (files: number, site: number): string =>
+    `${files ? `Write into ${files} ${files === 1 ? "file" : "files"} and` : "Write"} on the site for ${site}`,
+  savedBoth: (files: number, site: number): string =>
+    `${files ? `Written into ${files} photo ${files === 1 ? "file" : "files"}, and` : "Written"} on the site for ${site} ${site === 1 ? "picture" : "pictures"}.`,
   back: "Back to pictures",
   detailsOf: (name: string): string => `Picture ${name}`,
   alt: "Alt text",
   caption: "Caption",
   altOf: (name: string): string => `Alt text of ${name}`,
   captionOf: (name: string): string => `Caption of ${name}`,
-  attachToEdit: "Attach its folder (Add pictures) to change its words.",
+  onSiteOnly:
+    "Only the site has this picture: Save edits writes on the site, and into its files once its folder is attached.",
+  onGalleryOnly:
+    "Only the client gallery has this photo: it keeps tags, the town and the time. Attach its folder (Add pictures) for its words.",
   tags: "Tags",
   noTags: "No tags.",
   group: { who: "Who", what: "What", scene: "Scene" },
