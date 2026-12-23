@@ -11,6 +11,7 @@ import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AlbumMedia, Change, Picture } from "../../../../src/app/albums/types.ts";
 import { leftOut, skipWith } from "../../../../src/site/panel/folders.tsx";
+import { includeOf, ruleOf } from "../../../../src/site/panel/include.tsx";
 import type { Local } from "../../../../src/app/albums/local.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
@@ -127,6 +128,7 @@ interface Tool {
   tree: unknown;
   local: Local;
   waits: string[] | null;
+  rule: unknown;
 }
 let tool: Tool;
 
@@ -143,6 +145,7 @@ beforeEach(() => {
     tree: { path: "/f", files: 2, subfolders: [] },
     local: LOCAL,
     waits: null,
+    rule: { gallery: false, recorded: true, site: "3+ stars, not private" },
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/_manage/api", "").split("?")[0] as string;
@@ -160,6 +163,14 @@ beforeEach(() => {
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
     if (path === "/albums/tree") return Response.json(tool.tree);
+    if (path === "/albums/rule") return Response.json(tool.rule);
+    if (path === "/albums/details") {
+      // The record as the run will write it.
+      const { select } = (JSON.parse(String(init?.body)) as { set: { select: string } }).set;
+      const { select: _was, ...rest } = tool.rule as { select?: string };
+      tool.rule = select === "default" ? rest : { ...rest, select };
+      return Response.json({ id: "d1" });
+    }
     if (path === "/album-sync/preview") return Response.json({ id: "c1", sync: tool.sync });
     if (path === "/cloud-edit/preview")
       return Response.json({
@@ -360,7 +371,7 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     // Save edits: each file's change shown first, then one press writes them all.
     fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
     await focused("heading", "Save edits");
-    expect(await screen.findByText("a.jpg · alt: Ice → Pack ice")).toBeTruthy();
+    expect(await screen.findByText("Alt text of a.jpg: Ice → Pack ice")).toBeTruthy();
     await waitFor(() => expect(heard("POST /edits")).toHaveLength(1));
     expect(heard("POST /edits")[0]?.body).toEqual({
       title: "4 edits to pictures",
@@ -395,8 +406,8 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
       { file: "/f/a.jpg", field: "caption", from: "", to: null },
     ];
     fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
-    expect(await screen.findByText("a.jpg · who: Ana → nothing")).toBeTruthy();
-    expect(screen.getByText("a.jpg · caption: nothing → nothing")).toBeTruthy();
+    expect(await screen.findByText("Who of a.jpg: Ana → nothing")).toBeTruthy();
+    expect(screen.getByText("Caption of a.jpg: nothing → nothing")).toBeTruthy();
     expect(heard("POST /edits")[0]?.body).toMatchObject({ title: "Alt text of a.jpg" });
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     await focused("button", "Save edits");
@@ -571,7 +582,7 @@ describe("a picture only the site has", { tags: ["smoke"] }, () => {
     expect((within(one).getByLabelText("Alt text") as HTMLTextAreaElement).value).toBe("Ice");
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
-    expect(await screen.findByText("c.jpg · alt: nothing → Ice")).toBeTruthy();
+    expect(await screen.findByText("Alt text of c.jpg: nothing → Ice")).toBeTruthy();
     // Nothing for the files: no file preview is asked for.
     expect(heard("POST /edits")).toHaveLength(0);
     expect(heard("POST /cloud-edit/preview")[0]?.body).toEqual({
@@ -895,7 +906,7 @@ describe("the folders inside an attached folder", { tags: ["smoke"] }, () => {
     draw();
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
-    const open = await screen.findByRole("button", { name: "Folders inside /f" });
+    const open = await screen.findByRole("button", { name: "Settings for /f" });
     expect(open.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(open);
     expect(open.getAttribute("aria-expanded")).toBe("true");
@@ -943,7 +954,7 @@ describe("the folders inside an attached folder", { tags: ["smoke"] }, () => {
     draw();
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Folders inside /f" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Settings for /f" }));
     const take = (await screen.findByRole("checkbox", {
       name: "Take the folders inside it too",
     })) as HTMLInputElement;
@@ -956,15 +967,15 @@ describe("the folders inside an attached folder", { tags: ["smoke"] }, () => {
       path: "/f",
       skip: [],
     });
-    fireEvent.click(screen.getByRole("button", { name: "Folders inside /f" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
     tool.tree = { path: "/f", files: 0, subfolders: [], offline: true };
-    fireEvent.click(screen.getByRole("button", { name: "Folders inside /f" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
     expect(
       await screen.findByText("Its drive isn't plugged in, so the folders inside can't be shown."),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Folders inside /f" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
     tool.fail.add("GET /albums/tree");
-    fireEvent.click(screen.getByRole("button", { name: "Folders inside /f" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
     expect((await screen.findByRole("alert")).textContent).toBe("GET /albums/tree refused");
     cleanup();
     forgetKept();
@@ -974,7 +985,7 @@ describe("the folders inside an attached folder", { tags: ["smoke"] }, () => {
     draw();
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Folders inside /f" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Settings for /f" }));
     expect(await screen.findByText("It has no folders inside.")).toBeTruthy();
   });
 
@@ -1144,5 +1155,159 @@ describe("a film", { tags: ["smoke"] }, () => {
     expect(film.getAttribute("src")).toBe("/_manage/api/film?file=%2Ff%2Fm.mov");
     expect(film.getAttribute("poster")).toBe("/_manage/api/thumb?file=%2Ff%2Fm.mov&size=thumb");
     expect(film.controls).toBe(true);
+  });
+});
+
+/** The page's Include menu. */
+const pageField = () => screen.getByLabelText("Include, for the whole page") as HTMLSelectElement;
+
+describe("Include", { tags: ["smoke"] }, () => {
+  test("a rule read as a choice, and the rule each choice writes", () => {
+    expect(includeOf(undefined)).toEqual({ kind: "above", value: "" });
+    expect(includeOf(" ")).toEqual({ kind: "above", value: "" });
+    expect(includeOf("Every file")).toEqual({ kind: "every", value: "" });
+    expect(includeOf("4+ stars")).toEqual({ kind: "4", value: "" });
+    expect(includeOf("3+star")).toEqual({ kind: "3", value: "" });
+    expect(includeOf("label red")).toEqual({ kind: "label", value: "Red" });
+    expect(includeOf("label Pink")).toEqual({ kind: "custom", value: "label Pink" });
+    expect(includeOf("keyword birds ")).toEqual({ kind: "keyword", value: "birds" });
+    expect(includeOf("4+ stars, not private")).toEqual({
+      kind: "custom",
+      value: "4+ stars, not private",
+    });
+    expect(ruleOf({ kind: "above", value: "" })).toBeUndefined();
+    expect(ruleOf({ kind: "every", value: "" })).toBe("every file");
+    expect(ruleOf({ kind: "3", value: "" })).toBe("3+ stars");
+    expect(ruleOf({ kind: "label", value: "" })).toBeNull();
+    expect(ruleOf({ kind: "label", value: "Red" })).toBe("label Red");
+    expect(ruleOf({ kind: "keyword", value: " " })).toBeNull();
+    expect(ruleOf({ kind: "keyword", value: "birds" })).toBe("keyword birds");
+    expect(ruleOf({ kind: "custom", value: "" })).toBeNull();
+    expect(ruleOf({ kind: "custom", value: "4+ stars" })).toBe("4+ stars");
+  });
+
+  test("the page's rule goes into its record; a folder's into the settings, over the page's", async () => {
+    tool.rule = {
+      gallery: false,
+      recorded: true,
+      site: "3+ stars, not private",
+      select: "4+ stars",
+    };
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
+    const page = (await screen.findByLabelText("Include, for the whole page")) as HTMLSelectElement;
+    expect(page.value).toBe("4");
+    expect(screen.getByText("Files you rated 4 or 5 stars in Lightroom.")).toBeTruthy();
+    fireEvent.change(pageField(), { target: { value: "above" } });
+    expect(
+      await screen.findByText("The page now takes the site's default. The next Stage follows it."),
+    ).toBeTruthy();
+    expect(heard("POST /albums/details")[0]?.body).toEqual({
+      id: ALBUM,
+      set: { select: "default" },
+    });
+    expect(heard("POST /cloud/d1/run")).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.getByText("The site's default: 3+ stars, not private.")).toBeTruthy(),
+    );
+    // A color label waits for its label; a keyword and Custom for their words and Apply.
+    fireEvent.change(pageField(), { target: { value: "label" } });
+    expect(heard("POST /albums/details")).toHaveLength(1);
+    const labels = screen.getByRole("group", { name: "Color label" });
+    fireEvent.click(within(labels).getByRole("button", { name: "Green" }));
+    expect(
+      await screen.findByText("The page now takes label Green. The next Stage follows it."),
+    ).toBeTruthy();
+    fireEvent.change(pageField(), { target: { value: "keyword" } });
+    const keyword = screen.getByLabelText("Keyword");
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(heard("POST /albums/details")).toHaveLength(2);
+    fireEvent.change(keyword, { target: { value: "birds" } });
+    fireEvent.keyDown(keyword, { key: "a" });
+    fireEvent.keyDown(keyword, { key: "Enter", isComposing: true });
+    expect(heard("POST /albums/details")).toHaveLength(2);
+    fireEvent.keyDown(keyword, { key: "Enter" });
+    await waitFor(() => expect(heard("POST /albums/details")).toHaveLength(3));
+    expect(heard("POST /albums/details")[0]?.body).toEqual({
+      id: ALBUM,
+      set: { select: "keyword birds" },
+    });
+    fireEvent.change(pageField(), { target: { value: "custom" } });
+    expect(screen.getByText(/Parts joined by commas/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Rule"), { target: { value: "4+ stars, not private" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(heard("POST /albums/details")).toHaveLength(4));
+    fireEvent.change(pageField(), { target: { value: "every" } });
+    await waitFor(() => expect(heard("POST /albums/details")).toHaveLength(5));
+    tool.fail.add("POST /albums/details");
+    fireEvent.change(pageField(), { target: { value: "3" } });
+    expect((await screen.findByRole("alert")).textContent).toBe("POST /albums/details refused");
+    // Refused, the menu goes back to the rule set.
+    await waitFor(() => expect(pageField().value).toBe("every"));
+    tool.fail.clear();
+
+    // A folder's own rule, over the page's.
+    fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
+    const folder = (await screen.findByLabelText("Include, from this folder")) as HTMLSelectElement;
+    expect(folder.value).toBe("above");
+    expect(screen.getByText("The page's rule: every file.")).toBeTruthy();
+    fireEvent.change(folder, { target: { value: "every" } });
+    expect(
+      await screen.findByText("/f now gives every file. The next Stage follows it."),
+    ).toBeTruthy();
+    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({
+      path: "/f",
+      skip: ["d.jpg"],
+      select: "every file",
+    });
+    tool.local = {
+      ...LOCAL,
+      albums: { [ALBUM]: [{ path: "/f", skip: [], select: "every file" }] },
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
+    await waitFor(() =>
+      expect((screen.getByLabelText("Include, from this folder") as HTMLSelectElement).value).toBe(
+        "every",
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Include, from this folder"), {
+      target: { value: "above" },
+    });
+    expect(
+      await screen.findByText("/f now follows the page's rule. The next Stage follows it."),
+    ).toBeTruthy();
+    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({ path: "/f", skip: [] });
+  });
+
+  test("a page with no record yet takes the site's default until its first Stage", async () => {
+    tool.rule = { gallery: false, recorded: false, site: "3+ stars, not private" };
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
+    expect(
+      await screen.findByText(
+        "Include, for the whole page: the site's default (3+ stars, not private). Its first Stage makes the page's record, and then the rule can be changed here.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Include, for the whole page")).toBeNull();
+  });
+
+  test("a client gallery takes every photo: only its folders have a rule", async () => {
+    tool.rule = { gallery: true };
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Settings for /f" }));
+    expect(await screen.findByLabelText("Include, from this folder")).toBeTruthy();
+    expect(screen.queryByLabelText("Include, for the whole page")).toBeNull();
+    expect(screen.getByText("The page's rule: Every file.")).toBeTruthy();
+    cleanup();
+    forgetKept();
+    tool.fail.add("GET /albums/rule");
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("GET /albums/rule refused");
   });
 });

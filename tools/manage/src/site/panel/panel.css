@@ -1219,3 +1219,44 @@ fieldset.lib-form {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* Include: which files of the folders go on the page. */
+.include {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-1);
+  margin-block: var(--space-2);
+}
+
+.include-pick {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+
+.include-pick select,
+.include-pick input {
+  min-height: var(--target);
+  min-width: 0;
+  font: inherit;
+  font-weight: 400;
+}
+
+.include-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: end;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.include-more legend {
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+}
+
+.include-more .include-pick {
+  flex: 1 1 12rem;
+}

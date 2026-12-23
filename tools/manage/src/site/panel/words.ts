@@ -207,8 +207,8 @@ export const PICTURE_WORDS = {
   keepWaiting: "Keep waiting",
   movedOld: (dropped: number, report: string): string =>
     `Moved the folder settings from .env.${dropped ? ` ${dropped} not kept whole.` : ""} The full report is in ${report}.`,
-  inside: "Folders inside",
-  insideFor: (path: string): string => `Folders inside ${path}`,
+  inside: "Settings",
+  insideFor: (path: string): string => `Settings for ${path}`,
   insideOf: (path: string): string => `The folders inside ${path}`,
   readingInside: "Reading the folders inside…",
   unplugged: "Its drive isn't plugged in, so the folders inside can't be shown.",
@@ -693,3 +693,72 @@ export const UNDO_WORDS = {
   undone: "Undone",
   cant: "Can't be undone here",
 } as const;
+
+/** Include: which files of a page's folders go on it. */
+export const INCLUDE_WORDS = {
+  pageLabel: "Include, for the whole page",
+  folderLabel: "Include, from this folder",
+  kinds: {
+    every: "Every file",
+    "3": "Rated 3 stars or more",
+    "4": "Rated 4 stars or more",
+    label: "With a color label",
+    keyword: "With a keyword",
+    custom: "Custom",
+  },
+  help: {
+    every: "Every picture and film in the folders.",
+    "3": "Files you rated 3, 4 or 5 stars in Lightroom.",
+    "4": "Files you rated 4 or 5 stars in Lightroom.",
+    label: "Files with the color label you pick below.",
+    keyword: "Files with the keyword you type below.",
+  },
+  unrecorded: (site: string): string =>
+    `Include, for the whole page: the site's default (${site}). Its first Stage makes the page's record, and then the rule can be changed here.`,
+  siteDefault: "The site's default",
+  pageRule: "The page's rule",
+  aboveNow: (above: string, now: string | undefined): string =>
+    now ? `${above}: ${now}.` : `${above}.`,
+  customHelp: 'Parts joined by commas: "3+ stars", "label Red", "keyword birds", "not private".',
+  label: "Color label",
+  keyword: "Keyword",
+  custom: "Rule",
+  apply: "Apply",
+  savedPage: (rule: string | undefined): string =>
+    rule
+      ? `The page now takes ${rule}. The next Stage follows it.`
+      : "The page now takes the site's default. The next Stage follows it.",
+  savedFolder: (path: string, rule: string | undefined): string =>
+    rule
+      ? `${path} now gives ${rule}. The next Stage follows it.`
+      : `${path} now follows the page's rule. The next Stage follows it.`,
+} as const;
+
+/** A picture's facts as Save edits and Undo name them. */
+export const FACT_WORDS: Readonly<Record<string, string>> = {
+  taken: "Time taken",
+  zone: "Time zone",
+  lat: "Latitude",
+  lon: "Longitude",
+  town: "Town",
+  state: "State",
+  country: "Country",
+  countryCode: "Country code",
+  title: "Title",
+  headline: "Headline",
+  caption: "Caption",
+  alt: "Alt text",
+  creator: "Creator",
+  credit: "Credit",
+  copyright: "Copyright",
+  release: "Model release",
+  who: "Who",
+  what: "What",
+  scene: "Scene",
+  keywords: "Keywords",
+  rating: "Stars",
+  label: "Color label",
+};
+
+/** A fact in words, or its own name for one with none. */
+export const factWords = (field: string): string => FACT_WORDS[field] ?? field;

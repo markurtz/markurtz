@@ -13,7 +13,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { HistoryEntry } from "../../app/cloud-edit/routes.ts";
 import { MEDIA_API, readJson } from "./api.ts";
 import { type CloudPreviewed, type Previewed, shownValue } from "./pictures.tsx";
-import { UNDO_WORDS as W } from "./words.ts";
+import { factWords, UNDO_WORDS as W } from "./words.ts";
 
 /** A media route's answer: a read with no body, else a post. */
 const ask = <T,>(path: string, body?: unknown): Promise<T> =>
@@ -58,12 +58,13 @@ const linesOf = (look: Look): string[] =>
   "files" in look
     ? look.files.changes.map(
         (c) =>
-          `${c.file.split("/").at(-1) as string} · ${c.field}: ${shownValue(c.from)} → ${shownValue(c.to)}`,
+          `${factWords(c.field)} of ${c.file.split("/").at(-1) as string}: ${shownValue(c.from)} → ${shownValue(c.to)}`,
       )
     : "cloud" in look
       ? look.cloud.pictures.flatMap((p) =>
           p.changes.map(
-            (c) => `${p.name} · ${c.field}: ${shownValue(c.from)} → ${shownValue(c.to)}`,
+            (c) =>
+              `${factWords(c.field)} of ${p.name}: ${shownValue(c.from)} → ${shownValue(c.to)}`,
           ),
         )
       : [];

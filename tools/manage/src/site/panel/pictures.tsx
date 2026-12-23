@@ -37,8 +37,9 @@ import type { AlbumSync } from "../../app/sync/plan.ts";
 import { MEDIA_API, readJson } from "./api.ts";
 import type { EditorProps } from "./registry.ts";
 import { Inside, type InsideChange, OldMove } from "./folders.tsx";
+import { IncludeField } from "./include.tsx";
 import { Places } from "./places/Places.tsx";
-import { PICTURE_WORDS as W, PLACE_WORDS } from "./words.ts";
+import { factWords, INCLUDE_WORDS as INCLUDE, PICTURE_WORDS as W, PLACE_WORDS } from "./words.ts";
 
 /** What the grid shows. */
 export type Filter = "all" | "alt" | "draft" | "waiting" | "off";
@@ -756,7 +757,14 @@ const Add = ({
   const [busy, setBusy] = useState(false);
   const [folders, setFolders] = useState<readonly Attached[]>();
   const [waits, setWaits] = useState<readonly string[] | null>(null);
-  // The folder whose folders inside are open, by its path.
+  // The page's Include rule, and the site's default it takes when it sets none.
+  const [rule, setRule] = useState<{
+    gallery: boolean;
+    recorded?: boolean;
+    site?: string;
+    select?: string;
+  }>();
+  // The folder whose settings are open, by its path.
   const [open, setOpen] = useState<string>();
   const heading = useScreen(onBack);
   const pickButton = useRef<HTMLButtonElement>(null);
@@ -771,20 +779,30 @@ const Add = ({
         return undefined;
       })
       .catch((e: unknown) => live && setError((e as Error).message));
+    media<{ gallery: boolean; site?: string; select?: string }>(
+      `/albums/rule?${new URLSearchParams({ id: album })}`,
+      undefined,
+    )
+      .then((r) => live && setRule(r))
+      .catch((e: unknown) => live && setError((e as Error).message));
     return () => {
       live = false;
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again after a change
   }, [album, asked]);
   /** Runs a change of the settings in use, then reads the folders again. */
-  const changing = async (change: () => Promise<boolean>, said: string): Promise<void> => {
-    if (busy) return;
+  /** Makes one change, says so once it is made, and answers whether it was. */
+  const changing = async (change: () => Promise<boolean>, said: string): Promise<boolean> => {
+    if (busy) return false;
     setBusy(true);
     setError(undefined);
     try {
-      if (await change()) onDone(said);
+      if (!(await change())) return false;
+      onDone(said);
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
       setAsked((n) => n + 1);
@@ -821,6 +839,35 @@ const Add = ({
       pickButton.current?.focus();
       return true;
     }, W.detached(path));
+  /** Sets the page's own rule in its record, or takes it off for the site's default. */
+  const setPageRule = (next: string | undefined) =>
+    changing(async () => {
+      const look = await media<{ id: string }>("/albums/details", {
+        id: album,
+        set: { select: next ?? "default" },
+      });
+      await media<unknown>(`/cloud/${look.id}/run`, {});
+      return true;
+    }, INCLUDE.savedPage(next));
+  /** Sets a folder's own rule over the page's, or takes it off. */
+  const setFolderRule = (path: string, next: string | undefined) =>
+    changing(
+      async () => {
+        await changeLocal((local) => ({
+          ...local,
+          albums: {
+            ...local.albums,
+            [album]: (local.albums[album] ?? []).map((f) => {
+              if (f.path !== path) return f;
+              const { select: _s, ...rest } = f;
+              return next === undefined ? rest : Object.assign(rest, { select: next });
+            }),
+          },
+        }));
+        return true;
+      },
+      INCLUDE.savedFolder(path, next),
+    );
   const setInside = (path: string, change: InsideChange) =>
     changing(async () => {
       await changeLocal((local) => ({
@@ -847,6 +894,18 @@ const Add = ({
         {W.addPictures}
       </h3>
       <p>{W.addHow}</p>
+      {rule && !rule.gallery && !rule.recorded ? (
+        <p className="quiet">{INCLUDE.unrecorded(rule.site as string)}</p>
+      ) : null}
+      {rule && !rule.gallery && rule.recorded ? (
+        <IncludeField
+          page
+          rule={rule.select}
+          above={rule.site}
+          busy={busy}
+          onChange={setPageRule}
+        />
+      ) : null}
       {waits?.length ? (
         <OldMove
           waits={waits}
@@ -879,6 +938,14 @@ const Add = ({
               >
                 {W.detach}
               </button>
+              {open === f ? (
+                <IncludeField
+                  rule={settings.select}
+                  above={rule?.gallery ? INCLUDE.kinds.every : (rule?.select ?? rule?.site)}
+                  busy={busy}
+                  onChange={(next) => setFolderRule(f, next)}
+                />
+              ) : null}
               {open === f ? (
                 <Inside
                   folder={{ path: f, ...settings }}
@@ -1216,7 +1283,7 @@ const Save = ({
           <ul className="checks" aria-label={W.saveSays(files)}>
             {shown.files.changes.map((c) => (
               <li key={`${c.file}\u0000${c.field}`}>
-                {`${c.file.split("/").at(-1) as string} · ${c.field}: ${shownValue(c.from)} → ${shownValue(c.to)}`}
+                {`${factWords(c.field)} of ${c.file.split("/").at(-1) as string}: ${shownValue(c.from)} → ${shownValue(c.to)}`}
               </li>
             ))}
           </ul>
@@ -1230,7 +1297,7 @@ const Save = ({
             {shown.cloud.pictures.flatMap((p) =>
               p.changes.map((c) => (
                 <li key={`${p.entry}\u0000${c.field}`}>
-                  {`${p.name} · ${c.field}: ${shownValue(c.from)} → ${shownValue(c.to)}`}
+                  {`${factWords(c.field)} of ${p.name}: ${shownValue(c.from)} → ${shownValue(c.to)}`}
                 </li>
               )),
             )}
