@@ -276,10 +276,14 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
 
   // The row stepped back from, whose button takes the focus again on the list.
   const [cameFrom, setCameFrom] = useState<string>();
+  // Back from Search, the head's Search button takes the focus again.
+  const [fromSearch, setFromSearch] = useState(false);
+  const searchButton = useRef<HTMLButtonElement>(null);
   const go = useCallback(
     (next: Screen): void => {
       const was = place.screen;
       setCameFrom(was.name === "row" && next.name === "page" ? was.row : undefined);
+      setFromSearch(was.name === "search" && next.name === "page");
       const now = { address, screen: next };
       keepPlace(now);
       setPlace(now);
@@ -373,6 +377,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
     if (target) showOnSite(target);
   }, [target]);
 
+  useLayoutEffect(() => {
+    if (fromSearch && screen.name === "page") searchButton.current?.focus({ preventScroll: true });
+  }, [fromSearch, screen.name]);
+
   // Escape steps back a screen; ⌘K opens Search.
   useEffect(() => {
     onKeys({
@@ -411,7 +419,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
       );
     return (
       <>
-        <Heading text={title} focus={cameFrom === undefined} />
+        <Heading text={title} focus={cameFrom === undefined && !fromSearch} />
         <ul className="rows" aria-label={WORDS.rows}>
           {page.rows.map((r) => {
             const words = rowWords(r);
@@ -448,6 +456,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
             <button
               type="button"
               className="tool"
+              ref={searchButton}
               aria-label={WORDS.search}
               title={`${WORDS.search} (⌘K)`}
               onClick={() => go({ name: "search" })}

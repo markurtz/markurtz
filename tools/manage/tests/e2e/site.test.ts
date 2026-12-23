@@ -19,6 +19,37 @@ const START_MS = 90_000;
 const ALBUM = "/studio/albums/antarctica/";
 const TITLE = "Silence at the Bottom of the World";
 
+/** Where the link that has the focus on the page goes, if one has. Run in the page. */
+const FOCUSED_LINK = "document.activeElement?.getAttribute('href')";
+
+/** The hosted post, whose title is long. */
+const POST = "/blog/2022-state-of-competitive-ml-the-downfall-of-tensorflow/";
+
+/**
+ * What reaches past the panel's right edge, by tag and class, and the panel itself if it's wider than
+ * its set width or past the window. Run in the page.
+ */
+const PAST_EDGE = `(() => {
+  const canvas = document.querySelector('astro-dev-toolbar')?.shadowRoot
+    ?.querySelector('astro-dev-toolbar-app-canvas[data-app-id="site-manager"]')?.shadowRoot;
+  const panel = canvas?.querySelector('.panel');
+  if (!panel) return ['no panel'];
+  const box = panel.getBoundingClientRect();
+  const width = Number(panel.querySelector('[role="separator"]')?.getAttribute('aria-valuenow'));
+  const right = box.right + 1;
+  return [
+    ...(box.right > innerWidth ? ['the panel, past the window'] : []),
+    ...(box.width > width + 1 ? ['the panel, wider than ' + width] : []),
+    ...[...panel.querySelectorAll('*')]
+      .filter((el) => el.getBoundingClientRect().right > right)
+      .map((el) => el.localName + '.' + el.className),
+  ];
+})()`;
+
+/** The label of what has the focus in the panel, in the Site manager's canvas. Run in the page. */
+const FOCUSED_IN_PANEL =
+  "document.querySelector('astro-dev-toolbar')?.shadowRoot?.querySelector('astro-dev-toolbar-app-canvas[data-app-id=\"site-manager\"]')?.shadowRoot?.activeElement?.getAttribute('aria-label')";
+
 describe("the Site manager's panel", { tags: ["sanity"] }, () => {
   let app: ChildProcess | undefined;
   let browser: Browser | undefined;
@@ -72,6 +103,10 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
         await panel.waitFor({ timeout: 5000 }).catch(() => undefined);
         await open(tries - 1);
       };
+      // Opened from a link on the page, which takes the focus back as the panel closes.
+      const from = page.locator("header a[href]").first();
+      const fromHref = await from.getAttribute("href");
+      await from.focus();
       await open(5);
       const heading = panel.getByRole("heading", { level: 2 });
       await expect.poll(() => heading.textContent()).toBe(TITLE);
@@ -99,13 +134,23 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
         .toContain("summary: Penguins, kayaks and ice.");
       await page.keyboard.press("Escape");
       await expect.poll(() => panel.isVisible()).toBe(false);
+      // The focus goes back to the link it was opened from, and stays there once Astro's toolbar
+      // has settled.
+      await page.waitForTimeout(300);
+      expect(await page.evaluate<string | null | undefined>(FOCUSED_LINK)).toBe(fromHref);
 
       // In the open panel, ⌘K opens Search (closed, it's the site's own), which goes to another
       // album; the panel opens there too.
       await page.keyboard.press("Alt+KeyE");
       await expect.poll(() => panel.isVisible()).toBe(true);
+      await expect.poll(() => heading.textContent()).toContain(TITLE);
+      // Escape from Search goes back to the Search button it came from.
       await page.keyboard.press("Control+KeyK");
       const search = panel.getByRole("searchbox", { name: "Go to a page" });
+      await search.waitFor();
+      await page.keyboard.press("Escape");
+      await expect.poll(() => page.evaluate<string | undefined>(FOCUSED_IN_PANEL)).toBe("Search");
+      await page.keyboard.press("Control+KeyK");
       await search.fill("solar");
       await panel.getByRole("link", { name: /^Chasing Solar Maximum/ }).click();
       await page.waitForURL(`${base}/studio/albums/iceland-2025/`);
@@ -117,6 +162,23 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
       await edge.focus();
       await page.keyboard.press("ArrowLeft");
       expect(Number(await edge.getAttribute("aria-valuenow"))).toBe(was + 16);
+
+      // A long title at the narrowest panel, in a narrow window: everything stays inside the
+      // panel, on each screen, its head's tools in reach.
+      await page.keyboard.press("Home");
+      await page.setViewportSize({ width: 1100, height: 900 });
+      await page.goto(`${base}${POST}`, { waitUntil: "networkidle" });
+      await expect.poll(() => panel.isVisible(), { timeout: 30_000 }).toBe(true);
+      await expect.poll(() => heading.textContent()).toContain("Downfall of TensorFlow");
+      const inside = (): Promise<string[]> => page.evaluate<string[]>(PAST_EDGE);
+      expect(await inside()).toEqual([]);
+      await panel.getByRole("button", { name: "Close" }).waitFor();
+      await rows.getByRole("button", { name: /^Details/ }).click();
+      await panel.getByRole("textbox", { name: "Title" }).waitFor();
+      expect(await inside()).toEqual([]);
+      await page.keyboard.press("Control+KeyK");
+      await search.waitFor();
+      expect(await inside()).toEqual([]);
       expect(faults).toEqual([]);
     },
   );

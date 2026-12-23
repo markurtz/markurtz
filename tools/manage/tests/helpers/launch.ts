@@ -28,13 +28,17 @@ export const freePort = (): Promise<number> =>
     });
   });
 
+/** What the test runner sets for its own modules, which a person's shell doesn't. */
+const RUNNER_ENV = new Set(["NODE_ENV", "MODE", "DEV", "PROD", "SSR", "BASE_URL", "TEST"]);
+
 /** Starts `manage` and gives the addresses it opens, key and all, once it prints them. */
 export const launch = async (given: NodeJS.ProcessEnv): Promise<Launched> => {
   const port = await freePort();
   // As a person's shell starts it: under the test runner's VITEST, Astro's dev server serves none
-  // of the site's pages.
+  // of the site's pages, and under its MODE=test (and NODE_ENV, DEV, PROD...) the site isn't in
+  // development mode, so it sends its CSP, which turns away the dev server's styles.
   const env = Object.fromEntries(
-    Object.entries(given).filter(([name]) => !name.startsWith("VITEST")),
+    Object.entries(given).filter(([name]) => !name.startsWith("VITEST") && !RUNNER_ENV.has(name)),
   );
   return new Promise((done, fail) => {
     const app = spawn(MANAGE, ["--no-open", "--port", String(port)], {

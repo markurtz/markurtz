@@ -21,9 +21,6 @@ import { keepOpen, readOpen } from "./state.ts";
 /** The channel's event for a changed content file (the integration's CHANGED). */
 export const CHANGED_EVENT = "manage:changed";
 
-/** The toolbar app's id (the integration's APP_ID). */
-export const APP_ID = "site-manager";
-
 /** What the toolbar app gives the panel. */
 export interface Host {
   /** Opens or closes the app on Astro's toolbar. */
@@ -53,11 +50,16 @@ export const isToggleKey = (e: KeyboardEvent): boolean =>
 export const isSearchKey = (e: KeyboardEvent): boolean =>
   (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k";
 
-/** The Site manager's button on Astro's toolbar, which a closing panel gives the focus back to. */
-export const buttonOf = (doc: Document): HTMLElement | null =>
-  doc
-    .querySelector("astro-dev-toolbar")
-    ?.shadowRoot?.querySelector<HTMLElement>(`[data-app-id="${APP_ID}"]`) ?? null;
+/**
+ * What on the page had the focus as the panel opened, to give it back to as the panel closes. Not
+ * Astro's toolbar (it hides itself once no app is open, and the focus with it) nor the page's body.
+ */
+const openerOf = (doc: Document): HTMLElement | undefined => {
+  const at = doc.activeElement;
+  return at instanceof HTMLElement && at !== doc.body && at.localName !== "astro-dev-toolbar"
+    ? at
+    : undefined;
+};
 
 // Every part's editor, registered once.
 editRows(["details"], Details);
@@ -97,18 +99,26 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
   let root: Root | undefined;
   let open = false;
   let steppedBack = false;
+  // Whether the focus was in the panel as Astro asked to close it: Astro hides the panel before
+  // it says it's closed, and the browser may have moved the focus to the page by then.
+  let giveBack = false;
+  const inPanel = (): boolean => box.contains(canvas.activeElement);
+  let opener: HTMLElement | undefined;
 
   const toggled = (state: boolean): void => {
     open = state;
     keepOpen(state);
     if (!state) {
-      // Focus goes back to the toolbar's button, if it was in the panel.
-      const had = box.contains(canvas.activeElement);
+      // The focus, if it was in the panel, goes back to what had it on the page.
+      const had = giveBack || inPanel();
+      giveBack = false;
       root?.unmount();
       root = undefined;
-      if (had) buttonOf(doc)?.focus();
+      if (had && opener?.isConnected) opener.focus({ preventScroll: true });
+      opener = undefined;
       return;
     }
+    if (!root) opener = openerOf(doc);
     // The site's header stays in reach: the panel starts below it.
     const header = doc.querySelector("body > header, header")?.getBoundingClientRect().bottom ?? 0;
     box.style.setProperty("--site-top", `${Math.max(0, Math.round(header))}px`);
@@ -151,6 +161,7 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
     closing: () => {
       const stay = steppedBack;
       steppedBack = false;
+      if (!stay) giveBack ||= inPanel();
       return !stay;
     },
   };
