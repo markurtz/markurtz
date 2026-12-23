@@ -207,6 +207,17 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
     });
   });
 
+  test("a row the reader let through but no part draws still fails, naming the file", () => {
+    // The reader refuses these first; copyOf holds the same line for a page read any other way.
+    const read = readOwnPage(CONTENT_DIR, "home", site);
+    const media = Object.assign({}, read.page, {
+      blocks: [...read.page.blocks, { type: "media", files: [1] }],
+    }) as unknown as typeof read.page;
+    expect(() => copyOf(Object.assign({}, read, { page: media }), site, lookups)).toThrow(
+      /a media row has no place on this page/,
+    );
+  });
+
   test.each([
     ["", "  - cards: [/lab/projects/queen-bed, /studio/albums/antarctica]", /entries of one kind/],
     ["about", "  - section: Hi\n  - cards: [/studio]", /a cards row has no place on this page/],
