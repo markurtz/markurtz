@@ -1340,7 +1340,7 @@ describe("a gallery without some of its photos", { tags: ["smoke"] }, () => {
       { id: "b", date: "2026-06-21" },
     ],
     photos: [entry("p1", "a", "Lakeside"), entry("p2", "b", "Hill"), entry("p3", "a", "Lakeside")],
-    places: { Lakeside: [1, 2], Hill: [3, 4] },
+    places: { Lakeside: { pin: [1, 2] }, Hill: { pin: [3, 4] } },
     page: {
       top: { covers: ["p2", "p3"] },
       intro: "Welcome!",
@@ -1355,7 +1355,7 @@ describe("a gallery without some of its photos", { tags: ["smoke"] }, () => {
       cover: "p3",
       parts: [{ id: "a" }],
       deliveries: [{ id: "a" }],
-      places: { Lakeside: [1, 2] },
+      places: { Lakeside: { pin: [1, 2] } },
     });
     expect(left.photos.map((p) => p.id)).toEqual(["p3"]);
     expect(left.page).toEqual({
