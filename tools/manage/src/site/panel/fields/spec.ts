@@ -50,7 +50,9 @@ export type FieldType =
   /** Titles held, each with its own dates when there was more than one. */
   | "titles"
   /** A table: rows of cells. */
-  | "rows";
+  | "rows"
+  /** One picture: a file of the page's own by number, dropped in, or a site picture by name. */
+  | "picture";
 
 /** One choice of a menu or a chip. */
 export interface Choice {
@@ -79,9 +81,6 @@ export interface FieldSpec {
   /** Whether a number field takes whole numbers only. */
   readonly whole?: boolean;
 }
-
-/** The shared keys a facts form holds; the rest are on other screens (Details, a list's order). */
-const FORM_SHARED = new Set(["date", "until", "tags"]);
 
 /** A schema's definition, as zod keeps it. */
 type Def = {
@@ -127,12 +126,18 @@ const isUrl = (s: z.ZodType): boolean =>
 const isAddress = (meta: Record<string, unknown>): boolean =>
   typeof meta["x-takes"] === "string" && meta["x-takes"].startsWith("a page's address");
 
-/** The choices of a list in site.yaml, in its order, with their words. */
-const choicesOf = (site: Site, list: string): Choice[] =>
-  (site.labels.get(list)?.values ?? []).map((value) => ({
-    value,
-    words: wordsOf(site, list, value),
-  }));
+/**
+ * The choices of a list in site.yaml, in its order, with their words: the list's own, or else the
+ * words a filter group of the kind gives the value (a project's `3d-printing` reads "3D printing").
+ */
+const choicesOf = (site: Site, list: string, kind: string): Choice[] => {
+  const groups = [...(site.filters.get(kind)?.values() ?? [])];
+  return (site.labels.get(list)?.values ?? []).map((value) => {
+    const own = wordsOf(site, list, value);
+    const filtered = groups.find((g) => g.values.words[value] !== undefined)?.values.words[value];
+    return { value, words: own === value && filtered ? filtered : own };
+  });
+};
 
 /** The field one schema makes, or none for one the form can't hold. */
 const fieldOf = (
@@ -142,12 +147,18 @@ const fieldOf = (
   schema: z.ZodType,
   site: Site,
 ): FieldSpec | undefined => {
-  const hint = HINTS[kind.name]?.[key] ?? HINTS["*"]?.[key];
+  // A group's own key falls back to the hint for its last two parts (`link.url`) every kind shares.
+  const hint =
+    HINTS[kind.name]?.[key] ??
+    HINTS["*"]?.[key] ??
+    HINTS["*"]?.[key.split(".").slice(-2).join(".")];
   if (hint?.hidden) return undefined;
   const { core, optional, meta } = unwrap(schema);
   const d = defOf(core);
   const takes = meta["x-takes"];
-  const help = hint?.help ?? (typeof takes === "string" ? takes : undefined);
+  const help =
+    hint?.help ??
+    (typeof takes === "string" ? takes.charAt(0).toUpperCase() + takes.slice(1) : undefined);
   const base = {
     id: path.join("."),
     path,
@@ -161,7 +172,7 @@ const fieldOf = (
       ...base,
       type: "label",
       labels: meta["x-labels"],
-      choices: choicesOf(site, meta["x-labels"]),
+      choices: choicesOf(site, meta["x-labels"], kind.name),
     };
   if (key === "date" || key === "until") return { ...base, type: "date" };
   switch (d.type) {
@@ -179,13 +190,16 @@ const fieldOf = (
       return {
         ...base,
         type: "choice",
-        choices: Object.values(d.entries ?? {}).map((v) => ({ value: v, words: v })),
+        choices: Object.values(d.entries as Readonly<Record<string, string>>).map((v) => ({
+          value: v,
+          words: v,
+        })),
       };
     case "array": {
       const el = unwrap(d.element as z.ZodType);
       const list = el.meta["x-labels"];
       if (typeof list === "string")
-        return { ...base, type: "labels", labels: list, choices: choicesOf(site, list) };
+        return { ...base, type: "labels", labels: list, choices: choicesOf(site, list, kind.name) };
       if (isAddress(el.meta)) return { ...base, type: "pages" };
       if (defOf(el.core).type === "array") return { ...base, type: "rows" };
       if (defOf(el.core).type === "string") return { ...base, type: "list" };
@@ -194,7 +208,7 @@ const fieldOf = (
     case "record":
       return { ...base, type: "links" };
     case "object": {
-      const fields = Object.entries(d.shape ?? {}).flatMap(
+      const fields = Object.entries(d.shape as Readonly<Record<string, z.ZodType>>).flatMap(
         ([k, s]) => fieldOf(kind, `${key}.${k}`, [...path, k], s, site) ?? [],
       );
       return { ...base, type: "group", fields };
@@ -226,7 +240,6 @@ export const specsOf = (kind: Kind, site: Site, only?: readonly string[]): Field
   ];
   for (const key of new Set(keys)) {
     if (only && !only.includes(key)) continue;
-    if (shared.has(key) && !FORM_SHARED.has(key)) continue;
     const schema =
       own[key] ??
       (key === "tags"

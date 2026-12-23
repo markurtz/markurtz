@@ -69,7 +69,7 @@ export interface PageView {
   readonly summary: string;
   readonly rows: readonly Row[];
   /** Its kind, by name, such as `talk`; none for a folder no kind holds. */
-  readonly kind?: string;
+  readonly kind?: string | undefined;
   /** The document as page.yaml holds it, for the forms that edit its facts. */
   readonly doc: Readonly<Record<string, unknown>>;
   /** The checks that fail on the page, each on the row it marks; none when every one passes. */
@@ -206,7 +206,11 @@ export const PAGE_KEYS = new Set([
  * A value as the document writes it: a list keeps the style its old list had, and a new list of
  * words or numbers is written on one line, as the format's examples are (`tags: [photo, travel]`).
  */
-const nodeFor = (doc: Document, at: readonly (string | number)[], value: unknown): unknown => {
+export const nodeFor = (
+  doc: Document,
+  at: readonly (string | number)[],
+  value: unknown,
+): unknown => {
   if (!Array.isArray(value)) return value;
   const node = doc.createNode(value);
   const old = doc.getIn(at, true);
@@ -325,14 +329,6 @@ const pageFolder = (content: string, address: string): string | undefined => {
 const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): Row[] => {
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
   const body = Array.isArray(doc["body"]) ? doc["body"] : [];
-  // A page whose kind takes pictures has Pictures before its first: Add pictures starts there.
-  const item = parseItemPath(pathOfFolder(folder))?.kind;
-  const pictures =
-    picturesIn(join(content, folder)) ??
-    (item && item !== "gallery" && ITEMS[item].takes.includes("image") ? 0 : undefined);
-  const covers = Array.isArray(doc["covers"])
-    ? doc["covers"].filter((n): n is number => Number.isInteger(n))
-    : [];
   const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
   const facts = kind !== undefined && specsOf(kind, siteIn(content)).length > 0;
   // A recipe's or a guide's Cooklang file shows first unless a cook row places it.
@@ -342,6 +338,14 @@ const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): 
     existsSync(join(content, folder, `${kind.cook}.cook`))
       ? [{ id: "cook", kind: "cook", text: kind.cook } as const]
       : [];
+  // A page whose kind takes pictures has Pictures before its first: Add pictures starts there.
+  const item = parseItemPath(pathOfFolder(folder))?.kind;
+  const pictures =
+    picturesIn(join(content, folder)) ??
+    (item && item !== "gallery" && ITEMS[item].takes.includes("image") ? 0 : undefined);
+  const covers = Array.isArray(doc["covers"])
+    ? doc["covers"].filter((n): n is number => Number.isInteger(n))
+    : [];
   return [
     { id: "details", kind: "details", text: title },
     ...(facts ? [{ id: "facts", kind: "facts", text: "" } as const] : []),

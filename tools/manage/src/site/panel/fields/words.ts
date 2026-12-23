@@ -32,7 +32,18 @@ export const FIELD_WORDS = {
   noFields: "This page has no facts to edit.",
   refused: "Not saved:",
   loading: "Reading the settings…",
+  dropPicture: "Drop a picture here, or choose one",
+  staging: "Staging the picture…",
+  sitePicture: "Or a site picture by name",
+  noAlt: "It has no alt text yet, so it waits off the page: add it under Pictures.",
 } as const;
+
+/** The picture a field names by number. */
+export const pictureWords = (n: number): string => `Picture ${n} of this page's own`;
+
+/** What a staged picture still lacks, besides alt text. */
+export const lacksWords = (gaps: readonly string[]): string =>
+  `It has no ${gaps.join(" or ")} yet.`;
 
 /** "Add Build", "Remove Build". */
 export const addOne = (name: string): string => `Add ${name.toLowerCase()}`;
