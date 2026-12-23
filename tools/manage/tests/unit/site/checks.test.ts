@@ -233,7 +233,7 @@ describe("checks", { tags: ["smoke"] }, () => {
     const page = readPage(content, "/studio/albums/drake/");
     expect("failed" in page && page.failed).toEqual(
       expect.arrayContaining([
-        { row: "details", message: 'facts.boat: "boat" is not one of its keys' },
+        { row: "facts", message: 'facts.boat: "boat" is not one of its keys' },
       ]),
     );
   });

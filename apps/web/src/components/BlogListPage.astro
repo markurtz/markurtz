@@ -31,7 +31,6 @@ const empty = list === "explainers" ? "blog.emptyExplainers" : "blog.emptyNotes"
   <ListPage
     copy={copy}
     kind="post"
-    where={list === "posts" ? undefined : { list }}
     items={postItems(posts, topics)}
     own={TOPIC_SORT}
     view="rc"

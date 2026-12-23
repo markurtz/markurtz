@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
+
+// The Facts row, and an entry's facts from its list: one form from the kind's rules, values the
+// site would refuse held with the site's reason, the rest written at once.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { parse } from "yaml";
+import * as api from "../../../../../src/site/panel/api.ts";
+import { EntryFacts } from "../../../../../src/site/panel/fields/EntryFacts.tsx";
+import { Facts } from "../../../../../src/site/panel/fields/Facts.tsx";
+import { PAUSE_MS } from "../../../../../src/site/panel/fields/typed.tsx";
+import type { EditorProps } from "../../../../../src/site/panel/registry.ts";
+
+vi.mock("../../../../../src/site/panel/api.ts", async (real) => ({
+  ...(await real<typeof api>()),
+  readSettings: vi.fn<typeof api.readSettings>(),
+  readPages: vi.fn<typeof api.readPages>(),
+  readPage: vi.fn<typeof api.readPage>(),
+  writePage: vi.fn<typeof api.writePage>(),
+  stagePicture: vi.fn<typeof api.stagePicture>(),
+}));
+
+const RAW = parse(
+  readFileSync(
+    resolve(import.meta.dirname, "../../../../../../../apps/web/src/content/site.yaml"),
+    "utf8",
+  ),
+);
+
+const DOC = {
+  title: "Scaling",
+  date: 2019,
+  order: 1,
+  tags: ["talk"],
+  facts: { venue: "Ames", org: "personal" },
+};
+
+const TALK: api.PageView = {
+  address: "/professional/speaking/scaling/",
+  folder: "professional/speaking/scaling",
+  file: "professional/speaking/scaling/page.yaml",
+  stamp: "s1",
+  title: "Scaling",
+  summary: "",
+  kind: "talk",
+  doc: DOC,
+  rows: [{ id: "facts", kind: "facts", text: "" }],
+};
+
+const props = (page: api.PageView = TALK): EditorProps => ({
+  page,
+  row: page.rows[0] as EditorProps["row"],
+  save: vi.fn<EditorProps["save"]>(),
+  typing: undefined,
+  onTyping: vi.fn<EditorProps["onTyping"]>(),
+});
+
+beforeEach(() => {
+  vi.mocked(api.readSettings).mockResolvedValue({ raw: RAW, stamp: "x" });
+  vi.mocked(api.readPages).mockResolvedValue([{ address: "/", title: "Home" }]);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.resetAllMocks();
+});
+
+describe("the Facts row", { tags: ["smoke"] }, () => {
+  test("says it is reading, then draws the kind's fields with the page's values", async () => {
+    render(createElement(Facts, props()));
+    expect(screen.getByText("Reading the settings…")).toBeTruthy();
+    expect(await screen.findByLabelText<HTMLInputElement>("Venue")).toHaveProperty("value", "Ames");
+    expect(screen.getByLabelText<HTMLSelectElement>("Organization").value).toBe("personal");
+  });
+
+  test("writes a value the site takes at once, and takes out one emptied", async () => {
+    const p = props();
+    render(createElement(Facts, p));
+    fireEvent.change(await screen.findByLabelText(/^Organization/), { target: { value: "washu" } });
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "org"], value: "washu" }]);
+    const eventKind = screen.getByLabelText(/^The event link is/);
+    fireEvent.change(eventKind, { target: { value: "event" } });
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "eventKind"], value: "event" }]);
+    fireEvent.change(eventKind, { target: { value: "" } });
+    fireEvent.submit(screen.getByLabelText(/^Venue/).closest("form") as HTMLFormElement);
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "eventKind"], value: undefined }]);
+  });
+
+  test("holds a value the site would refuse with its reason, until it passes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props();
+    render(createElement(Facts, p));
+    const date = await screen.findByLabelText<HTMLInputElement>(/^Date/);
+    fireEvent.change(date, { target: { value: "20x9" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Not saved: a year or a month, such as 2024 or 2024-10",
+    );
+    expect(date.value).toBe("20x9");
+    fireEvent.change(date, { target: { value: "2020" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["date"], value: 2020 }]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("holds a needed field emptied, saying it is needed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props({ ...TALK, doc: { ...DOC, facts: { venue: "Ames" } } });
+    render(createElement(Facts, p));
+    const venue = await screen.findByLabelText(/^Venue/);
+    fireEvent.change(venue, { target: { value: "" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(
+      "Not saved: Venue is needed.",
+    );
+  });
+
+  test("says why the settings can't be read, and when the page has no facts", async () => {
+    vi.mocked(api.readSettings).mockRejectedValue(new Error("down"));
+    render(createElement(Facts, props()));
+    expect(await screen.findByText("down")).toBeTruthy();
+    cleanup();
+    vi.mocked(api.readSettings).mockRejectedValue("odd");
+    render(createElement(Facts, props()));
+    expect(await screen.findByText("odd")).toBeTruthy();
+    cleanup();
+    vi.mocked(api.readSettings).mockResolvedValue({ raw: RAW, stamp: "x" });
+    render(createElement(Facts, props({ ...TALK, kind: undefined })));
+    expect(await screen.findByText("This page has no facts to edit.")).toBeTruthy();
+  });
+
+  test("reads nothing more once it is gone", async () => {
+    const done = Promise.withResolvers<api.SiteFile>();
+    vi.mocked(api.readSettings).mockReturnValue(done.promise);
+    render(createElement(Facts, props())).unmount();
+    done.resolve({ raw: RAW, stamp: "x" });
+    cleanup();
+    const fail = Promise.withResolvers<api.SiteFile>();
+    vi.mocked(api.readSettings).mockReturnValue(fail.promise);
+    render(createElement(Facts, props())).unmount();
+    fail.reject(new Error("late"));
+    await Promise.resolve();
+    expect(screen.queryByText("late")).toBeNull();
+  });
+});
+
+describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
+  const PROJECT: api.PageView = {
+    ...TALK,
+    address: "/lab/projects/stool/",
+    kind: "project",
+    doc: {
+      title: "Stool",
+      summary: "A stool.",
+      date: 2024,
+      order: 1,
+      tags: [],
+      facts: { type: "woodworking", gear: ["saw"], design: { plans: 2 } },
+    },
+  };
+
+  test("a line added stays in the form unwritten until it is filled in", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props(PROJECT);
+    render(createElement(Facts, p));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a line" }));
+    const line = screen.getByLabelText<HTMLInputElement>("Gear, line 2");
+    expect(screen.queryByText(/Not saved/)).toBeNull();
+    expect(p.save).not.toHaveBeenCalled();
+    fireEvent.change(line, { target: { value: " drill " } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "gear"], value: ["saw", "drill"] }]);
+  });
+
+  test("Markdown is written as typed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props({ ...TALK, kind: "experiment", doc: { title: "E", facts: {} } });
+    render(createElement(Facts, p));
+    fireEvent.change(await screen.findByLabelText(/^Setup/), {
+      target: { value: "Tried *it*.  " },
+    });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "setup"], value: "Tried *it*.  " }]);
+  });
+
+  test("a link added stays unwritten until it has an address, and words are trimmed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props({
+      ...TALK,
+      kind: "research",
+      doc: {
+        title: "P",
+        date: 2020,
+        order: 1,
+        tags: ["Paper"],
+        facts: { venue: "V", links: { Paper: "https://a.b" } },
+      },
+    });
+    render(createElement(Facts, p));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a link" }));
+    expect(p.save).not.toHaveBeenCalled();
+    expect(screen.getByLabelText<HTMLInputElement>("Label, Links, line 2").value).toBe("Link 2");
+    fireEvent.change(screen.getByLabelText(/^Venue/), { target: { value: "  NeurIPS " } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "venue"], value: "NeurIPS" }]);
+  });
+});
+
+describe("an entry's facts from its list", { tags: ["smoke"] }, () => {
+  test("are read by the entry's address and written one after another, saying how it went", async () => {
+    vi.mocked(api.readPage).mockResolvedValue(TALK);
+    const next = { ...TALK, stamp: "s2", doc: { ...DOC, facts: { venue: "Ames", org: "washu" } } };
+    vi.mocked(api.writePage)
+      .mockResolvedValueOnce({ ok: true, page: next })
+      .mockResolvedValueOnce({ ok: false, clash: true, page: { ...next, stamp: "s3" } })
+      .mockResolvedValueOnce({ ok: false, clash: false, message: "disk full" });
+    const onTyping = vi.fn<(t: unknown) => void>();
+    render(createElement(EntryFacts, { address: TALK.address, onTyping }));
+    const org = await screen.findByLabelText<HTMLSelectElement>(/^Organization/);
+    fireEvent.change(org, { target: { value: "washu" } });
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s1", [
+      { path: ["facts", "org"], value: "washu" },
+    ]);
+    fireEvent.change(org, { target: { value: "burst" } });
+    await waitFor(() =>
+      expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s2", expect.anything()),
+    );
+    fireEvent.change(org, { target: { value: "answers" } });
+    expect(await screen.findByText(/disk full/)).toBeTruthy();
+    expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s3", expect.anything());
+  });
+
+  test("say why they can't be read, and when the entry has no page or no facts", async () => {
+    vi.mocked(api.readPage).mockRejectedValue(new Error("gone"));
+    render(createElement(EntryFacts, { address: "/a/" }));
+    expect(await screen.findByText(/gone/)).toBeTruthy();
+    cleanup();
+    vi.mocked(api.readPage).mockRejectedValue("odd");
+    render(createElement(EntryFacts, { address: "/a/" }));
+    expect(await screen.findByText(/odd/)).toBeTruthy();
+    cleanup();
+    vi.mocked(api.readPage).mockResolvedValue({ address: "/a/", file: undefined });
+    render(createElement(EntryFacts, { address: "/a/" }));
+    expect(await screen.findByText("This page has no facts to edit.")).toBeTruthy();
+    cleanup();
+    vi.mocked(api.readPage).mockResolvedValue({ ...TALK, kind: undefined });
+    render(createElement(EntryFacts, { address: "/a/" }));
+    expect(await screen.findByText("This page has no facts to edit.")).toBeTruthy();
+  });
+
+  test("say they are saving, type without a panel around them, and stop once the entry is gone", async () => {
+    vi.mocked(api.readPage).mockResolvedValue(TALK);
+    const wrote = Promise.withResolvers<api.Wrote>();
+    vi.mocked(api.writePage).mockReturnValueOnce(wrote.promise);
+    render(createElement(EntryFacts, { address: TALK.address }));
+    const venue = await screen.findByLabelText<HTMLInputElement>(/^Venue/);
+    fireEvent.change(venue, { target: { value: "Boone" } });
+    fireEvent.blur(venue);
+    expect(await screen.findByText("Saving…")).toBeTruthy();
+    // A second change waits for the first, which finds the entry gone.
+    fireEvent.change(screen.getByLabelText(/^Organization/), { target: { value: "washu" } });
+    wrote.resolve({ ok: false, clash: true, page: { address: TALK.address, file: undefined } });
+    expect(await screen.findByText("This page has no facts to edit.")).toBeTruthy();
+    await waitFor(() => expect(api.writePage).toHaveBeenCalledOnce());
+  });
+
+  test("write nothing for an entry with no file, and read nothing once gone", async () => {
+    vi.mocked(api.readPage).mockResolvedValue(TALK);
+    render(createElement(EntryFacts, { address: "/a/" })).unmount();
+    await Promise.resolve();
+    const fail = Promise.withResolvers<api.PageView>();
+    vi.mocked(api.readPage).mockReturnValue(fail.promise);
+    render(createElement(EntryFacts, { address: "/a/" })).unmount();
+    fail.reject(new Error("late"));
+    await Promise.resolve();
+    expect(api.writePage).not.toHaveBeenCalled();
+  });
+});
+
+describe("a picture dropped on the facts", { tags: ["smoke"] }, () => {
+  test("is staged into the page's own media, on the Facts row and from a list", async () => {
+    vi.mocked(api.stagePicture).mockResolvedValue({ n: 2, gaps: [] });
+    vi.mocked(api.readPage).mockResolvedValue(TALK);
+    vi.mocked(api.writePage).mockImplementation(async (_address, _stamp, edits) => ({
+      ok: true,
+      page: {
+        ...TALK,
+        stamp: "s2",
+        doc: { ...DOC, facts: { ...DOC.facts, img: edits[0]?.value } },
+      },
+    }));
+    const file = new File(["x"], "hall.jpg");
+    render(createElement(Facts, props()));
+    fireEvent.change(await screen.findByLabelText(/Drop a picture/), {
+      target: { files: [file] },
+    });
+    expect(api.stagePicture).toHaveBeenLastCalledWith(TALK.address, file);
+    cleanup();
+    render(createElement(EntryFacts, { address: "/professional/speaking/other/" }));
+    fireEvent.change(await screen.findByLabelText(/Drop a picture/), {
+      target: { files: [file] },
+    });
+    expect(api.stagePicture).toHaveBeenLastCalledWith("/professional/speaking/other/", file);
+    await screen.findByText("Picture 2 of this page's own");
+  });
+});

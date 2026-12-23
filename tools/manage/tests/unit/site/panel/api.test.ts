@@ -5,11 +5,18 @@
 // The panel's calls to the tool, on the site's own address.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
+  changeLabel,
   checkPage,
+  readCook,
+  readLabels,
   readPage,
   readPages,
+  readSettings,
   SITE_API,
+  stagePicture,
+  writeCook,
   writePage,
+  writeSettings,
 } from "../../../../src/site/panel/api.ts";
 
 /** Answers every call with this status and body, and keeps what was asked. */
@@ -82,5 +89,67 @@ describe("the panel's calls", { tags: ["smoke"] }, () => {
       throw new TypeError("offline");
     });
     expect(await checkPage("/a/")).toEqual({ ok: true });
+  });
+});
+
+describe("the settings and Cooklang calls", { tags: ["smoke"] }, () => {
+  test("read site.yaml and a page's Cooklang, or say why not", async () => {
+    answer(200, { raw: {}, stamp: "s" });
+    expect(await readSettings()).toEqual({ raw: {}, stamp: "s" });
+    const calls = answer(200, { text: "Mix." });
+    expect(await readCook("/a/")).toEqual({ text: "Mix." });
+    expect(calls[0]?.[0]).toBe(`${SITE_API}/cook?address=%2Fa%2F`);
+    answer(500, { error: "down" });
+    await expect(readSettings()).rejects.toThrow("down");
+    await expect(readCook("/a/")).rejects.toThrow("down");
+  });
+
+  test("write them, giving back the file now, a clash with the file as it is, or why not", async () => {
+    const calls = answer(200, { text: "Mix.\n" });
+    expect(await writeCook("/a/", "s", "Mix.")).toEqual({ ok: true, file: { text: "Mix.\n" } });
+    expect(calls[0]?.[1]).toMatchObject({ method: "PUT", keepalive: true });
+    expect(JSON.parse(String(calls[0]?.[1]?.body))).toEqual({
+      address: "/a/",
+      stamp: "s",
+      text: "Mix.",
+    });
+    answer(409, { error: "changed", settings: { stamp: "t" } });
+    expect(await writeSettings("s", [{ path: ["weights", "x"], value: 1 }])).toEqual({
+      ok: false,
+      clash: true,
+      message: "changed",
+      file: { stamp: "t" },
+    });
+    answer(400, { error: "no place" });
+    expect(await writeSettings("s", [])).toEqual({ ok: false, clash: false, message: "no place" });
+  });
+});
+
+describe("the labels calls", { tags: ["smoke"] }, () => {
+  test("read the labels and change one, or say why not", async () => {
+    answer(200, { lists: [], stamp: "s" });
+    expect(await readLabels()).toEqual({ lists: [], stamp: "s" });
+    answer(500, { error: "down" });
+    await expect(readLabels()).rejects.toThrow("down");
+    const calls = answer(200, { lists: [], stamp: "t", changed: 2 });
+    expect(await changeLabel("s", "a.b", { from: "x", to: "y" })).toEqual({
+      ok: true,
+      file: { lists: [], stamp: "t", changed: 2 },
+    });
+    expect(calls[0]?.[0]).toBe(`${SITE_API}/labels`);
+  });
+});
+
+describe("the stage call", { tags: ["smoke"] }, () => {
+  test("sends the page's address and the file, and says why not", async () => {
+    const calls = answer(200, { n: 3, gaps: [] });
+    const file = new File(["x"], "a.jpg");
+    expect(await stagePicture("/a/", file)).toEqual({ n: 3, gaps: [] });
+    expect(calls[0]?.[0]).toBe(`${SITE_API}/stage`);
+    const body = calls[0]?.[1]?.body as FormData;
+    expect(body.get("address")).toBe("/a/");
+    expect((body.get("file") as File).name).toBe("a.jpg");
+    answer(400, { error: "a.jpg can't go on talk/a" });
+    await expect(stagePicture("/a/", file)).rejects.toThrow("can't go on");
   });
 });

@@ -13,8 +13,15 @@ import { appOf, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { stampOf } from "../../../src/site/document.ts";
+import { InputError } from "../../../src/shared/job.ts";
+import * as stage from "../../../src/site/stage.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { scratch } from "../../helpers/media.ts";
+
+vi.mock("../../../src/site/stage.ts", async (real) => ({
+  ...(await real<typeof stage>()),
+  stageFile: vi.fn<typeof stage.stageFile>(),
+}));
 
 const KEY = "launch-key";
 const PORT = 5197;
@@ -123,5 +130,167 @@ describe("the panel's routes", { tags: ["smoke"] }, () => {
       ok: false,
       problem: "/about/ fails",
     });
+  });
+});
+
+/** A write of one weight into site.yaml. */
+const sugar = (stamp: string) =>
+  JSON.stringify({ stamp, edits: [{ path: ["weights", "sugar"], value: 200 }] });
+
+describe("the settings and Cooklang routes", { tags: ["smoke"] }, () => {
+  const SITE = "labels: {}\nweights:\n  flour: 120\n";
+  const COOK = "Mix @flour{2%cups}.\n";
+
+  beforeEach(() => {
+    writeFileSync(join(site, "src/content/site.yaml"), SITE);
+    mkdirSync(join(site, "src/content/lab/recipes/biscuits"), { recursive: true });
+    writeFileSync(join(site, "src/content/lab/recipes/biscuits/page.yaml"), "title: Biscuits\n");
+    writeFileSync(join(site, "src/content/lab/recipes/biscuits/recipe.cook"), COOK);
+  });
+
+  test("read and write site.yaml over the version read", async () => {
+    expect(await (await call("/settings")).json()).toEqual({
+      raw: { labels: {}, weights: { flour: 120 } },
+      stamp: stampOf(SITE),
+    });
+    const wrote = await call("/settings", { method: "PUT", body: sugar(stampOf(SITE)) });
+    expect(wrote.status).toBe(200);
+    expect(await wrote.json()).toMatchObject({ raw: { weights: { flour: 120, sugar: 200 } } });
+    const stale = await call("/settings", { method: "PUT", body: sugar(stampOf(SITE)) });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({
+      error: "site.yaml changed since the panel read it",
+      settings: { raw: { weights: { sugar: 200 } } },
+    });
+    const bad = await call("/settings", {
+      method: "PUT",
+      body: JSON.stringify({ stamp: "x", edits: [] }),
+    });
+    expect(bad.status).toBe(400);
+    const now = (await (await call("/settings")).json()) as { stamp: string };
+    const nowhere = await call("/settings", {
+      method: "PUT",
+      body: JSON.stringify({ stamp: now.stamp, edits: [{ path: ["title", "x"], value: 1 }] }),
+    });
+    expect(nowhere.status).toBe(400);
+    expect(await nowhere.json()).toEqual({ error: "site.yaml has no place for title.x" });
+  });
+
+  test("read and write a page's Cooklang over the version read", async () => {
+    const address = "/lab/recipes/biscuits/";
+    const read = await call(`/cook?address=${encodeURIComponent(address)}`);
+    expect(await read.json()).toMatchObject({ which: "recipe", text: COOK, stamp: stampOf(COOK) });
+    const body = (stamp: string) => JSON.stringify({ address, stamp, text: "Bake." });
+    const wrote = await call("/cook", { method: "PUT", body: body(stampOf(COOK)) });
+    expect(await wrote.json()).toMatchObject({ text: "Bake.\n" });
+    const stale = await call("/cook", { method: "PUT", body: body(stampOf(COOK)) });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({
+      error: "lab/recipes/biscuits/recipe.cook changed since the panel read it",
+      cook: { text: "Bake.\n" },
+    });
+    const about = await call("/cook", {
+      method: "PUT",
+      body: JSON.stringify({ address: "/about/", stamp: "x", text: "" }),
+    });
+    expect(about.status).toBe(400);
+    expect((await call("/cook")).status).toBe(400);
+  });
+});
+
+describe("the labels routes", { tags: ["smoke"] }, () => {
+  const SITE = "labels:\n  software:\n    kind: [library, tool]\n";
+
+  beforeEach(() => {
+    writeFileSync(join(site, "src/content/site.yaml"), SITE);
+    mkdirSync(join(site, "src/content/professional/software/a"), { recursive: true });
+    writeFileSync(
+      join(site, "src/content/professional/software/a/page.yaml"),
+      "title: A\nfacts:\n  kind: tool\n",
+    );
+  });
+
+  test("list the labels with their pages, and rename one across them over the version read", async () => {
+    const read = (await (await call("/labels")).json()) as { stamp: string };
+    expect(read).toMatchObject({
+      lists: [
+        {
+          list: "software.kind",
+          values: [{ value: "library" }, { value: "tool", pages: ["/professional/software/a/"] }],
+        },
+      ],
+      stamp: stampOf(SITE),
+    });
+    const body = JSON.stringify({
+      stamp: read.stamp,
+      list: "software.kind",
+      change: { from: "tool", to: "app" },
+    });
+    const wrote = await call("/labels", { method: "PUT", body });
+    expect(await wrote.json()).toMatchObject({ changed: 1 });
+    const stale = await call("/labels", { method: "PUT", body });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ labels: { lists: [{ list: "software.kind" }] } });
+    const now = (await (await call("/labels")).json()) as { stamp: string };
+    const used = await call("/labels", {
+      method: "PUT",
+      body: JSON.stringify({ stamp: now.stamp, list: "software.kind", change: { drop: "app" } }),
+    });
+    expect(used.status).toBe(400);
+    expect(await used.json()).toEqual({ error: "app is on 1 page" });
+  });
+});
+
+/** Sends a dropped picture as the panel does: a form with the page's address and the file. */
+const drop = (fields: Record<string, string | File>) => {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  return app.request("/api/site/stage", {
+    method: "POST",
+    body: form,
+    headers: {
+      host: `127.0.0.1:${PORT}`,
+      cookie: `${KEY_COOKIE}=${KEY}`,
+      "sec-fetch-site": "same-origin",
+    },
+  });
+};
+
+/** Sends a picture by this name for About. */
+const sentAs = (name: string) => drop({ address: "/about/", file: new File(["x"], name) });
+
+describe("the stage route", { tags: ["smoke"] }, () => {
+  test("stages a dropped picture into the page's media, by the page's folder", async () => {
+    vi.mocked(stage.stageFile).mockImplementationOnce(async (folder, file) => {
+      expect(folder).toBe("about");
+      expect(readFileSync(file, "utf8")).toBe("jpeg");
+      expect(file).toMatch(/hall\.jpg$/u);
+      return { n: 2, gaps: ["alt text"] };
+    });
+    const res = await drop({ address: "/about/", file: new File(["jpeg"], "hall.jpg") });
+    expect(await res.json()).toEqual({ n: 2, gaps: ["alt text"] });
+  });
+
+  test("says why a picture can't go in the person's words", async () => {
+    vi.mocked(stage.stageFile)
+      .mockRejectedValueOnce(
+        new InputError("/tmp/manage-drop-x1/fake.jpg: exiftool found no pixels to fingerprint"),
+      )
+      .mockRejectedValueOnce(
+        new InputError("/tmp/manage-drop-x2/a.pdf can't go on professional/speaking/a"),
+      )
+      .mockRejectedValueOnce(new Error("disk"));
+    expect(await (await sentAs("fake.jpg")).json()).toEqual({
+      error: "fake.jpg isn't a picture the site can show: it could not be read as one.",
+    });
+    expect(await (await sentAs("a.pdf")).json()).toEqual({
+      error: "a.pdf can't go on professional/speaking/a",
+    });
+    expect((await sentAs("b.jpg")).status).toBe(500);
+  });
+
+  test("is refused with no file, or for an address with no page", async () => {
+    expect((await drop({ address: "/about/" })).status).toBe(400);
+    expect((await drop({ address: "/nowhere/", file: new File(["x"], "a.jpg") })).status).toBe(400);
   });
 });

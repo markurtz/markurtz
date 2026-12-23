@@ -3,18 +3,26 @@
 
 /**
  * The panel's routes, under /api/site: the page an address shows (with its failed checks), every
- * page for Search, the write-at-once edits, Changes and its Undo, Publish and how its pull request
- * stands, a page's History, and whether the site still draws a page. A write over a file that changed since the panel read it is
- * refused with 409 and the page as it is now, so the panel can show the clash and keep what was
- * typed; an Undo over a changed file is refused with 409 too.
+ * page for Search, the write-at-once edits, the files beside them (site.yaml's settings and labels,
+ * a page's Cooklang), Changes and its Undo, Publish and how its pull request stands, a page's
+ * History, and whether the site still draws a page. A write over a file that changed since the panel
+ * read it is refused with 409 and the
+ * page as it is now, so the panel can show the clash and keep what was typed; an Undo over a
+ * changed file is refused with 409 too.
  *
  * @module
  */
 
-import { relative, resolve, sep } from "node:path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
+import { readCook, writeCook } from "./cook.ts";
+import { entriesApiOf } from "./entries.ts";
+import { changeLabel, labelsIn } from "./labels.ts";
+import { writeSettings } from "./settings.ts";
 import { InputError } from "../shared/job.ts";
 import type { Storage } from "../storage.ts";
 import { catchUp } from "./catchup.ts";
@@ -25,6 +33,7 @@ import {
   pagesIn,
   readPage,
   shownAt,
+  siteFileIn,
   StaleError,
   writePage,
 } from "./document.ts";
@@ -39,7 +48,7 @@ import {
   type Published,
   standingOf,
 } from "./publish.ts";
-import { stagedIn } from "./stage.ts";
+import { stagedIn, stageFile } from "./stage.ts";
 import type { Check } from "./integration.ts";
 
 /** What the routes need; everything but the content folder has its usual default. */
@@ -84,6 +93,12 @@ const answered = async <T>(c: Context, work: () => Promise<T>) => {
 };
 
 /** Whether a write was refused because the file changed since it was read. */
+/** Why a dropped picture can't go on its page, in the person's words. */
+const dropRefusal = (name: string, why: string): string =>
+  /exiftool|fingerprint|pixels/iu.test(why)
+    ? `${name} isn't a picture the site can show: it could not be read as one.`
+    : why.replaceAll(/\/\S*\/manage-drop-[^/]+\//gu, "");
+
 const stale = (error: unknown): error is StaleError => error instanceof StaleError;
 
 export const siteApiOf = (ctx: SiteContext) => {
@@ -114,6 +129,96 @@ export const siteApiOf = (ctx: SiteContext) => {
       .get("/check", checked("query", z.object({ address: z.string().min(1) })), async (c) =>
         c.json(ctx.check ? await ctx.check(c.req.valid("query").address) : { ok: true }),
       )
+      .get("/settings", (c) => c.json(siteFileIn(ctx.content)))
+      .put(
+        "/settings",
+        checked(
+          "json",
+          z.strictObject({
+            stamp: z.string().min(1),
+            edits: z.array(z.strictObject({ path: keyPath, value: z.unknown().optional() })).min(1),
+          }),
+        ),
+        (c) => {
+          const { stamp, edits } = c.req.valid("json");
+          try {
+            return c.json(writeSettings(ctx.content, stamp, edits));
+          } catch (error) {
+            if (!(error instanceof StaleError)) throw error;
+            return c.json({ error: error.message, settings: siteFileIn(ctx.content) }, 409);
+          }
+        },
+      )
+      .get("/labels", (c) => c.json(labelsIn(ctx.content)))
+      .put(
+        "/labels",
+        checked(
+          "json",
+          z.strictObject({
+            stamp: z.string().min(1),
+            list: z.string().min(1),
+            change: z.union([
+              z.strictObject({ add: z.string().max(200) }),
+              z.strictObject({ from: z.string().min(1), to: z.string().max(200) }),
+              z.strictObject({ drop: z.string().min(1) }),
+            ]),
+          }),
+        ),
+        (c) => {
+          const { stamp, list, change } = c.req.valid("json");
+          try {
+            return c.json(changeLabel(ctx.content, stamp, list, change));
+          } catch (error) {
+            if (!(error instanceof StaleError)) throw error;
+            return c.json({ error: error.message, labels: labelsIn(ctx.content) }, 409);
+          }
+        },
+      )
+      // One picture dropped on its place on a page (a talk's, a post's): staged into the page's
+      // media, its number and what it lacks given back for the page's facts to name it by.
+      .post("/stage", async (c) => {
+        const form = await c.req.parseBody();
+        const { address, file } = form;
+        if (typeof address !== "string" || !(file instanceof File) || !file.name)
+          throw new InputError("a picture to stage needs the page's address and its file");
+        const page = readPage(ctx.content, address);
+        if (page.file === undefined) throw new InputError(`${address} has no page.yaml`);
+        const dir = mkdtempSync(join(tmpdir(), "manage-drop-"));
+        try {
+          const at = join(dir, basename(file.name));
+          writeFileSync(at, new Uint8Array(await file.arrayBuffer()));
+          return c.json(await stageFile(folderOfDoc(page.file), at));
+        } catch (error) {
+          // Said of the file the person dropped, not of the copy here or the tools that read it.
+          if (!(error instanceof InputError)) throw error;
+          throw new InputError(dropRefusal(file.name, error.message));
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      })
+      .get("/cook", checked("query", z.object({ address: z.string().min(1) })), (c) =>
+        c.json(readCook(ctx.content, c.req.valid("query").address)),
+      )
+      .put(
+        "/cook",
+        checked(
+          "json",
+          z.strictObject({
+            address: z.string().min(1),
+            stamp: z.string().min(1),
+            text: z.string().max(200_000),
+          }),
+        ),
+        (c) => {
+          const { address, stamp, text } = c.req.valid("json");
+          try {
+            return c.json(writeCook(ctx.content, address, stamp, text));
+          } catch (error) {
+            if (!(error instanceof StaleError)) throw error;
+            return c.json({ error: error.message, cook: readCook(ctx.content, address) }, 409);
+          }
+        },
+      )
       .put(
         "/page",
         checked(
@@ -121,7 +226,17 @@ export const siteApiOf = (ctx: SiteContext) => {
           z.strictObject({
             address: z.string().min(1),
             stamp: z.string().min(1),
-            edits: z.array(z.strictObject({ path: keyPath, value: z.unknown().optional() })).min(1),
+            edits: z
+              .array(
+                z.strictObject({
+                  path: keyPath,
+                  value: z.unknown().optional(),
+                  insert: z.array(z.unknown()).min(1).optional(),
+                  moveTo: z.number().int().min(0).optional(),
+                  count: z.number().int().min(1).optional(),
+                }),
+              )
+              .min(1),
           }),
         ),
         (c) => {
@@ -275,5 +390,6 @@ export const siteApiOf = (ctx: SiteContext) => {
         if (page.file === undefined) return c.json([]);
         return c.json(await historyOf(site, saves, folderOfDoc(page.file)));
       })
+      .route("/", entriesApiOf(ctx))
   );
 };

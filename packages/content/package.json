@@ -13,6 +13,7 @@
     "./kinds": "./src/kinds.ts",
     "./schema": "./src/schema.ts",
     "./short": "./src/short.ts",
+    "./rows": "./src/rows.ts",
     "./site": "./src/site.ts"
   },
   "dependencies": {

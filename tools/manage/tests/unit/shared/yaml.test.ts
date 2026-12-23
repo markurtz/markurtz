@@ -39,10 +39,15 @@ facts: { a: 1 }
     for (let n = 0; n < 50; n++) expect(formatYaml("a.yaml", `n: ${n}\n`)).toBe(`n: ${n}\n`);
   });
 
-  test("refuses a write the formatter doesn't answer in time, and starts afresh after", () => {
-    expect(() => formatYaml("page.yaml", LONG, 0)).toThrow(/took over 0 ms/);
-    expect(formatYaml("page.yaml", "a: 1\n")).toBe("a: 1\n");
-  });
+  // A fresh formatter loads oxfmt again, which takes seconds on a busy machine.
+  test(
+    "refuses a write the formatter doesn't answer in time, and starts afresh after",
+    { timeout: 30_000 },
+    () => {
+      expect(() => formatYaml("page.yaml", LONG, 0)).toThrow(/took over 0 ms/);
+      expect(formatYaml("page.yaml", "a: 1\n")).toBe("a: 1\n");
+    },
+  );
 
   test("refuses YAML that doesn't parse", () => {
     expect(() => formatYaml("page.yaml", "a: [b\n")).toThrow(/couldn't format page.yaml/);

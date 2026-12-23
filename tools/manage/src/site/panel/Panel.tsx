@@ -15,7 +15,6 @@ import {
   createElement,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode,
   type RefObject,
   useCallback,
   useContext,
@@ -35,8 +34,20 @@ import {
   writePage,
 } from "./api.ts";
 import { Icon } from "./icon.tsx";
-import { Outline, showOnSite, targetOf } from "./outline.tsx";
-import { ChecksContext, type EditorProps, editorOf, footOf, menuOf, screenOf } from "./registry.ts";
+import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
+import { EntryScreen } from "./structure/EntryScreen.tsx";
+import { entryOf } from "./structure/EntryList.tsx";
+import { PageRows } from "./structure/PageRows.tsx";
+import {
+  ChecksContext,
+  type EditorProps,
+  editorOf,
+  footOf,
+  menuOf,
+  screenOf,
+  SETTINGS,
+  WideContext,
+} from "./registry.ts";
 import { isField } from "./reload.ts";
 import {
   backOf,
@@ -193,33 +204,6 @@ const FocusedHeading = ({ text, focus }: { readonly text: string; readonly focus
 const Heading = ({ text, focus = true }: { readonly text: string; readonly focus?: boolean }) => (
   <FocusedHeading key={text} text={text} focus={focus} />
 );
-
-/** A row of the page's list; the one stepped back from takes the focus again. */
-const RowButton = ({
-  focus,
-  failed = false,
-  onClick,
-  children,
-}: {
-  readonly focus: boolean;
-  /** A check fails on it: it is marked amber. */
-  readonly failed?: boolean;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) => {
-  const ref = useFocusOnDraw<HTMLButtonElement>(focus);
-  return (
-    <button
-      type="button"
-      className="row"
-      ref={ref}
-      onClick={onClick}
-      {...(failed ? { "data-failed": "" } : {})}
-    >
-      {children}
-    </button>
-  );
-};
 
 /**
  * Why a row's checks fail, on its screen: each in amber, Publish waits for it; a held mark only
@@ -415,11 +399,25 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   const [unread, setUnread] = useState<string>();
   const [place, setPlace] = useState<Place>(() => readPlace(address));
   const [size, setSize] = useState<Size>(readSize);
+  // Screens asking for Wide now (a map, a table), and the Wide button's press while one asks.
+  const [asking, setAsking] = useState(0);
+  const [pressed, setPressed] = useState<boolean>();
+  const askWide = useCallback((): (() => void) => {
+    setAsking((n) => n + 1);
+    return () => {
+      setAsking((n) => n - 1);
+    };
+  }, []);
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the press holds only while a screen asks
+    if (asking === 0) setPressed(undefined);
+  }, [asking]);
+  const wide = pressed ?? (size.wide || asking > 0);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   // Each write made and each content file heard changing, for the screens that read again on it.
   const [changed, setChanged] = useState(0);
   const view = useViewWidth();
-  const width = shownWidth(size, view);
+  const width = shownWidth({ ...size, wide }, view);
 
   // The row stepped back from, whose button takes the focus again on the list.
   const [cameFrom, setCameFrom] = useState<string>();
@@ -548,13 +546,30 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   const row =
     asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : undefined;
   const tool = asked.name === "tool" ? screenOf(asked.tool) : undefined;
+  // A screen Settings lists steps back to Settings; any other to the page's list.
+  const toSettings = tool?.settings === true && screenOf(SETTINGS) !== undefined;
+  const toolBack: Screen = useMemo(
+    () => (toSettings ? { name: "tool", tool: SETTINGS } : { name: "page" }),
+    [toSettings],
+  );
+  // A card-only entry of a list page, whose details open from its row.
+  const entry = asked.name === "row" && page?.file ? entryOf(asked.row) : undefined;
   // A row gone from the page (taken out in another place) shows the list, as does a screen no
   // part offers.
   const gone =
-    (asked.name === "row" && page?.file !== undefined && !row) || (asked.name === "tool" && !tool);
+    (asked.name === "row" && page?.file !== undefined && !row && entry === undefined) ||
+    (asked.name === "tool" && !tool);
   const screen: Screen = useMemo(() => (gone ? { name: "page" } : asked), [gone, asked]);
   // Found again with each read of the page: the site may have drawn it anew.
-  const target = useMemo(() => (row ? targetOf(row) : null), [row]);
+  const target = useMemo(
+    () =>
+      row
+        ? targetOf(row)
+        : entry !== undefined
+          ? cardOf({ folder: entry, address: `/${entry}` })
+          : null,
+    [row, entry],
+  );
   useEffect(() => {
     if (target) showOnSite(target);
   }, [target]);
@@ -573,25 +588,24 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   useEffect(() => {
     onKeys({
       back: () => {
-        const back = backOf(screen);
+        const back = screen.name === "tool" ? toolBack : backOf(screen);
         if (back) go(back);
         return back !== undefined;
       },
       search: () => go({ name: "search" }),
     });
-  }, [onKeys, screen, go]);
+  }, [onKeys, screen, go, toolBack]);
   useEffect(() => () => onKeys(undefined), [onKeys]);
 
   const title = page?.file ? page.title || page.file : WORDS.name;
   const typing = place.typing;
 
-  // The rows a check fails on, marked on the list: the page's own checks, and the row the site
+  // The checks failing on the page: the page's own checks, and the row the site
   // couldn't draw the page after.
   const failed: NonNullable<PageView["failed"]> = [
     ...(page?.file ? (page.failed ?? NO_FAILS) : NO_FAILS),
     ...(problem ? [{ row: problem.row, message: WORDS.refused(problem.text) }] : []),
   ];
-  const failing = new Set(failed.filter((f) => !f.warn).map((f) => f.row));
   const body = (() => {
     if (unread) return <p className="quiet">{`${WORDS.unread}: ${unread}`}</p>;
     if (!page) return <p className="quiet">{WORDS.loading}</p>;
@@ -600,7 +614,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     if (tool)
       return (
         <>
-          <Back to={title} onBack={() => go({ name: "page" })} />
+          <Back
+            to={toolBack.name === "tool" ? (screenOf(SETTINGS)?.name ?? title) : title}
+            onBack={() => go(toolBack)}
+          />
           <Heading text={tool.name} />
           {createElement(tool.Screen, {
             address,
@@ -617,38 +634,33 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           <p className="quiet">{WORDS.nothing}</p>
         </>
       );
+    if (entry !== undefined)
+      return (
+        <>
+          <Back to={title} onBack={() => go({ name: "page" })} />
+          <EntryScreen folder={entry} typing={typing} onTyping={onTyping} />
+        </>
+      );
     if (row)
       return (
         <>
           <Back to={title} onBack={() => go({ name: "page" })} />
           <Heading text={rowWords(row).name} />
           <RowChecks row={row.id} />
-          <RowEditor page={page} row={row} save={save} typing={typing} onTyping={onTyping} />
+          <RowEditor
+            page={page}
+            row={row}
+            save={save}
+            typing={typing}
+            onTyping={onTyping}
+            go={go}
+          />
         </>
       );
     return (
       <>
         <Heading text={title} focus={cameFrom === undefined && backTo === undefined} />
-        <ul className="rows" aria-label={WORDS.rows}>
-          {page.rows.map((r) => {
-            const words = rowWords(r);
-            const fails = failing.has(r.id);
-            return (
-              <li key={r.id}>
-                <RowButton
-                  focus={r.id === cameFrom}
-                  failed={fails}
-                  onClick={() => go({ name: "row", row: r.id })}
-                >
-                  <span className="row-name">{words.name}</span>
-                  {fails ? <span className="row-fails">{WORDS.checkFails}</span> : null}
-                  {words.detail ? <span className="row-detail">{words.detail}</span> : null}
-                  <Icon name="arrow-right" />
-                </RowButton>
-              </li>
-            );
-          })}
-        </ul>
+        <PageRows page={page} cameFrom={cameFrom} go={go} save={save} />
       </>
     );
   })();
@@ -656,74 +668,79 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   const feet = footOf();
   const shown = page?.file ? page : undefined;
   return (
-    <ChecksContext value={failed}>
-      <Outline target={target} />
-      <section className="panel" aria-label={WORDS.name} style={{ width }}>
-        <Edge
-          width={width}
-          max={maxWidth(view)}
-          onWidth={(w) => resize({ width: w, wide: false })}
-        />
-        <header className="head">
-          <div className="names">
-            <p className="brand">{WORDS.name}</p>
-            {page?.file ? <p className="page-name">{title}</p> : null}
-          </div>
-          <div className="head-tools">
-            <button
-              type="button"
-              className="tool"
-              ref={searchButton}
-              aria-label={WORDS.search}
-              title={`${WORDS.search} (⌘K)`}
-              onClick={() => go({ name: "search" })}
-            >
-              <Icon name="search" />
-            </button>
-            <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
-            <button
-              type="button"
-              className="tool"
-              aria-label={WORDS.wide}
-              aria-pressed={size.wide}
-              title={WORDS.wide}
-              onClick={() => resize({ ...size, wide: !size.wide })}
-            >
-              <Icon name="monitor" />
-            </button>
-            <button
-              type="button"
-              className="tool"
-              aria-label={WORDS.close}
-              title={`${WORDS.close} (⌥E)`}
-              onClick={onClose}
-            >
-              <Icon name="x" />
-            </button>
-          </div>
-        </header>
-        <div className="screen" data-screen={screen.name}>
-          {body}
-        </div>
-        <footer className="foot">
-          {problem ? (
-            <output className="status" data-status="refused">
-              {WORDS.refused(problem.text)}
-            </output>
-          ) : (
-            <output className="status" data-status={status.kind}>
-              {statusWords(status)}
-            </output>
-          )}
-          {feet.length > 0 ? (
-            <div className="foot-parts">
-              {feet.map(({ id, Part }) => (
-                <Part key={id} address={address} page={shown} go={go} changed={changed} />
-              ))}
+    <WideContext value={askWide}>
+      <ChecksContext value={failed}>
+        <Outline target={target} />
+        <section className="panel" aria-label={WORDS.name} style={{ width }}>
+          <Edge
+            width={width}
+            max={maxWidth(view)}
+            onWidth={(w) => resize({ width: w, wide: false })}
+          />
+          <header className="head">
+            <div className="names">
+              <p className="brand">{WORDS.name}</p>
+              {page?.file ? <p className="page-name">{title}</p> : null}
             </div>
-          ) : null}
-        </footer>
-      </section>
-    </ChecksContext>
+            <div className="head-tools">
+              <button
+                type="button"
+                className="tool"
+                ref={searchButton}
+                aria-label={WORDS.search}
+                title={`${WORDS.search} (⌘K)`}
+                onClick={() => go({ name: "search" })}
+              >
+                <Icon name="search" />
+              </button>
+              <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
+              <button
+                type="button"
+                className="tool"
+                aria-label={WORDS.wide}
+                aria-pressed={wide}
+                title={WORDS.wide}
+                onClick={() => {
+                  if (asking > 0) setPressed(!wide);
+                  resize({ ...size, wide: !wide });
+                }}
+              >
+                <Icon name="monitor" />
+              </button>
+              <button
+                type="button"
+                className="tool"
+                aria-label={WORDS.close}
+                title={`${WORDS.close} (⌥E)`}
+                onClick={onClose}
+              >
+                <Icon name="x" />
+              </button>
+            </div>
+          </header>
+          <div className="screen" data-screen={screen.name}>
+            {body}
+          </div>
+          <footer className="foot">
+            {problem ? (
+              <output className="status" data-status="refused">
+                {WORDS.refused(problem.text)}
+              </output>
+            ) : (
+              <output className="status" data-status={status.kind}>
+                {statusWords(status)}
+              </output>
+            )}
+            {feet.length > 0 ? (
+              <div className="foot-parts">
+                {feet.map(({ id, Part }) => (
+                  <Part key={id} address={address} page={shown} go={go} changed={changed} />
+                ))}
+              </div>
+            ) : null}
+          </footer>
+        </section>
+      </ChecksContext>
+    </WideContext>
   );
 };

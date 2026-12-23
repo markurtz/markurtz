@@ -233,15 +233,23 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
     "astro:server:setup": async ({ server, toolbar }) => {
       // Astro's dev server is a plain HTTP one, never HTTP/2.
       if (server.httpServer) await manager.ready?.(server.httpServer as Server);
-      const catcher = catcherOf(server.environments.client.hot);
+      // The browser's channel: the client environment's, which is this one.
+      const catcher = catcherOf(server.ws);
       manager.onCheck?.(checkerOf(catcher, () => originOf(server.httpServer as Server | null)));
       server.middlewares.use((req, res, next) => {
         if (isOwn(req.url)) manager.handle(req, res);
         else next();
       });
       const tell = (file: string): void => {
-        if (file.startsWith(manager.content + sep))
-          toolbar.send(CHANGED, { file: relative(manager.content, file).split(sep).join("/") });
+        if (!file.startsWith(manager.content + sep)) return;
+        toolbar.send(CHANGED, { file: relative(manager.content, file).split(sep).join("/") });
+        // The site reads Cooklang files itself, outside its collections, so no module knows of
+        // them: drop what the server ran and reload, and the pages read the file again.
+        if (file.endsWith(".cook")) {
+          for (const env of Object.values(server.environments ?? {}))
+            env.moduleGraph.invalidateAll();
+          server.ws.send({ type: "full-reload", path: "*" });
+        }
       };
       server.watcher.on("change", tell).on("add", tell).on("unlink", tell);
     },

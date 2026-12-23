@@ -74,7 +74,7 @@ describe("the integration", { tags: ["smoke"] }, () => {
 
   test("answers the tool's own addresses ahead of the site's, and tells the panel of changed content", async () => {
     const { integration, handle } = run("dev");
-    const environments = { client: { hot: { send: vi.fn<(p: unknown) => void>() } } };
+    const ws = { send: vi.fn<(p: unknown) => void>() };
     const uses: ((req: { url?: string }, res: object, next: () => void) => void)[] = [];
     const heard: Record<string, (file: string) => void> = {};
     const watcher = {
@@ -89,7 +89,7 @@ describe("the integration", { tags: ["smoke"] }, () => {
       server: {
         middlewares: { use: (f: (typeof uses)[0]) => uses.push(f) },
         watcher,
-        environments,
+        ws,
       },
       toolbar: { send },
     });
@@ -109,6 +109,40 @@ describe("the integration", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a Cooklang file changed drops what the server ran and reloads the page", async () => {
+    const { integration } = run("dev");
+    const heard: Record<string, (file: string) => void> = {};
+    const watcher = {
+      on: (event: string, f: (file: string) => void) => {
+        heard[event] = f;
+        return watcher;
+      },
+    };
+    const invalidateAll = vi.fn<() => void>();
+    // What reaches the browser: the channel's own send, which the page check wraps.
+    const send = vi.fn<(payload: unknown) => void>();
+    const ws = { send };
+    const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
+    const server = {
+      middlewares: { use: vi.fn<(f: unknown) => void>() },
+      watcher,
+      ws,
+      environments: { ssr: { moduleGraph: { invalidateAll } } },
+    };
+    await setup({ server, toolbar: { send: vi.fn<(event: string, data: unknown) => void>() } });
+    heard["change"]?.(join(CONTENT, "about/page.yaml"));
+    expect(send).not.toHaveBeenCalled();
+    heard["change"]?.(join(CONTENT, "lab/recipes/biscuits/recipe.cook"));
+    expect(invalidateAll).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledWith({ type: "full-reload", path: "*" });
+    await setup({
+      server: { ...server, environments: undefined },
+      toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },
+    });
+    heard["add"]?.(join(CONTENT, "lab/projects/bench/guide.cook"));
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   test("hands the dev server's HTTP server over before it answers, when there is one", async () => {
     const ready = vi.fn<NonNullable<Manager["ready"]>>(async () => undefined);
     const integration = siteManager({
@@ -123,7 +157,7 @@ describe("the integration", { tags: ["smoke"] }, () => {
       middlewares: { use: vi.fn<(f: unknown) => void>() },
       watcher,
       httpServer: { listening: true },
-      environments: { client: { hot: { send: vi.fn<(p: unknown) => void>() } } },
+      ws: { send: vi.fn<(p: unknown) => void>() },
     };
     await setup({ server, toolbar: { send: vi.fn<(event: string, data: unknown) => void>() } });
     expect(ready).toHaveBeenCalledWith(server.httpServer);
@@ -283,7 +317,7 @@ describe("the page check", { tags: ["smoke"] }, () => {
         middlewares: { use: vi.fn<(f: unknown) => void>() },
         watcher,
         httpServer: null,
-        environments: { client: { hot } },
+        ws: hot,
       },
       toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },
     });
