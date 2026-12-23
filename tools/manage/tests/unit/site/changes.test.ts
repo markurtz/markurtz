@@ -112,6 +112,15 @@ describe("what differs from live", { tags: ["smoke"] }, () => {
     expect(git(repo.root, "diff", "--cached", "--stat")).toBe(index);
   });
 
+  test("a content folder emptied here lists every live file as removed", async () => {
+    const repo = scratchRepo(START);
+    rmSync(repo.content, { recursive: true });
+    const found = await changesOf(ctxOf(repo));
+    expect(found.flatMap((p) => p.files.map((f) => f.how))).toEqual(
+      Object.keys(START).map(() => "removed"),
+    );
+  });
+
   test("a repository with no origin/main says to fetch", async () => {
     const repo = scratchRepo(START);
     git(repo.root, "update-ref", "-d", "refs/remotes/origin/main");

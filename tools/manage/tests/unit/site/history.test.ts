@@ -43,6 +43,9 @@ describe("a page's History", { tags: ["smoke"] }, () => {
       url: "https://x/pull/3",
     };
     expect(saves.of("about")[0]).toEqual(publish);
+    // The versions it sent are this machine's own, by file.
+    expect([...saves.ours("apps/web/src/content/about/page.yaml")]).toEqual(["b1"]);
+    expect(saves.ours("apps/web/src/content/page.yaml").size).toBe(0);
     expect(saves.of("home")).toEqual([
       { at: "2026-12-23T10:04:00.000Z", kind: "save", what: "summary", folder: "home" },
     ]);

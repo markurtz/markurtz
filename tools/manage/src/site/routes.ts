@@ -75,6 +75,7 @@ const stale = (error: unknown): error is StaleError => error instanceof StaleErr
 export const siteApiOf = (ctx: SiteContext) => {
   const all = (): string[] => pageFolders(ctx.content);
   const root = ctx.root ?? resolve(ctx.content, "../../../..");
+  const saves = saveLog(ctx.saves);
   const site: PublishContext = {
     run: ctx.run ?? runnerIn(root),
     root,
@@ -85,9 +86,8 @@ export const siteApiOf = (ctx: SiteContext) => {
     },
     staged: ctx.staged,
     checks: (folder) => pageChecks(ctx.content, folder, all()),
-    ours: (path) => saves.ours(path),
+    ours: saves.ours,
   };
-  const saves = saveLog(ctx.saves);
   let publishing: Publishing = { state: "idle" };
   return new Hono()
     .get("/page", checked("query", z.object({ address: z.string().min(1) })), (c) =>
