@@ -13,7 +13,7 @@
  * @module
  */
 
-import { createElement, useCallback, useRef, useState } from "react";
+import { createElement, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { GalleryLayout } from "../clients/layout.ts";
 import type { Edit } from "./api.ts";
 import { MEDIA_API, readJson } from "./api.ts";
@@ -171,6 +171,19 @@ const AsConverted = ({ layout }: { readonly layout: GalleryLayout }) => {
   );
 };
 
+/** A screen's heading, which takes the focus as the screen opens. */
+const Head = ({ text }: { readonly text: string }) => {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    ref.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <h3 className="live-head" tabIndex={-1} ref={ref}>
+      {text}
+    </h3>
+  );
+};
+
 /** A row's screen, as its part registered it, or word that it has none yet. */
 const RowScreen = (props: EditorProps) => {
   const editor = editorOf(props.row.kind);
@@ -242,7 +255,7 @@ export const GalleryPage = ({
           <button type="button" className="action" onClick={() => go({ name: "page" })}>
             {W.backToPage}
           </button>
-          <h3 className="live-head">{rowWords(row).name}</h3>
+          <Head key={row.id} text={rowWords(row).name} />
           <RowScreen
             page={page}
             row={row}
@@ -257,7 +270,11 @@ export const GalleryPage = ({
           <button type="button" className="action" onClick={onBack}>
             {W.backTo(title)}
           </button>
-          <h3 className="live-head">{W.layoutOf(title)}</h3>
+          {at.name === "rows" && at.from !== undefined ? (
+            <h3 className="live-head">{W.layoutOf(title)}</h3>
+          ) : (
+            <Head text={W.layoutOf(title)} />
+          )}
           <p className="quiet">{W.layoutHelp}</p>
           {layout.problems ? <p role="alert">{W.unreadable(layout.problems.join("; "))}</p> : null}
           {layout.folder === undefined ? <p className="quiet">{W.attachLayout}</p> : null}

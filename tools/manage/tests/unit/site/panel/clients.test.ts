@@ -164,6 +164,7 @@ beforeEach(() => {
             folders: ["/p/jo"],
             kind: "gallery",
             draft: false,
+            ...(body?.["name"] ? { titled: "/p/jo/gallery.yaml" } : {}),
           },
         });
       case "POST /pick-folders":
@@ -410,7 +411,10 @@ describe("its links", { tags: ["smoke"] }, () => {
     // Named by its id; looked at on the live bucket, so no word about dev.
     const asked = await screen.findByRole("group", { name: /Revoke the link for L3\?/ });
     expect(asked.textContent).not.toContain("dev bucket");
+    // The question takes the focus on its safe answer; Keep it goes back to the links.
+    expect(document.activeElement).toBe(within(asked).getByRole("button", { name: "Keep it" }));
     fireEvent.click(within(asked).getByRole("button", { name: "Keep it" }));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Links"));
     expect(live?.textContent).toContain("For Alex");
     expect(live?.textContent).toContain("made 2026-12-01 · downloads · 1 share");
     expect(revoked?.textContent).toContain("L2");
@@ -434,6 +438,7 @@ describe("its links", { tags: ["smoke"] }, () => {
       within(await screen.findByRole("group")).getByRole("button", { name: "Revoke" }),
     );
     expect(await screen.findByText("Revoked.")).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("Revoked.");
     expect(heard("POST /links/revoke")[0]?.body).toEqual({
       path: "studio/clients/alex-sam",
       id: "L1",
@@ -507,11 +512,16 @@ describe("Delete", { tags: ["smoke"] }, () => {
     );
     const yes = within(ask).getByRole("button", { name: "Delete" }) as HTMLButtonElement;
     expect(yes.disabled).toBe(true);
+    // The question takes the focus where the address is typed.
+    expect(document.activeElement).toBe(within(ask).getByLabelText(/Type studio/));
     fireEvent.change(within(ask).getByLabelText("Type studio/clients/alex-sam to delete it"), {
       target: { value: "studio/clients/alex-sa" },
     });
     expect(yes.disabled).toBe(true);
     fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete gallery" })),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Delete gallery" }));
     const again = await screen.findByRole("group");
     expect(again.textContent).not.toContain("dev bucket");
@@ -521,6 +531,10 @@ describe("Delete", { tags: ["smoke"] }, () => {
     tool.albums = tool.albums.slice(1);
     fireEvent.click(within(again).getByRole("button", { name: "Delete" }));
     expect(await screen.findByRole("list", { name: "Client galleries" })).toBeTruthy();
+    // What went is said, and the focus is there.
+    expect(document.activeElement?.textContent).toBe(
+      "Alex and Sam is deleted: its photos stay in their folder.",
+    );
     expect(heard("POST /cloud/c-delete/run")[0]?.body).toEqual({
       typed: "studio/clients/alex-sam",
     });
@@ -531,8 +545,10 @@ describe("its photos", { tags: ["smoke"] }, () => {
   test("open with Back to the gallery, and Stage is Send, straight to the client", async () => {
     draw();
     await openGallery();
+    expect(document.activeElement?.textContent).toBe("Alex and Sam");
     fireEvent.click(screen.getByRole("button", { name: "Photos" }));
     expect(await screen.findByRole("region", { name: "Photos of Alex and Sam" })).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("Back to Alex and Sam");
     const filters = await screen.findByRole("group", { name: "Show" });
     expect(within(filters).getByRole("button", { name: "Waiting to send 0" })).toBeTruthy();
     // A gallery's cover is in its gallery.yaml: a photo has no Set as cover.
@@ -557,6 +573,8 @@ describe("New gallery", { tags: ["smoke"] }, () => {
   test("a title and a folder, looked at, then made; it opens", async () => {
     draw();
     fireEvent.click(await screen.findByRole("button", { name: "New gallery" }));
+    expect(document.activeElement?.textContent).toBe("New gallery");
+    expect(document.activeElement?.tagName).toBe("H3");
     const look = screen.getByRole("button", { name: "Look first" }) as HTMLButtonElement;
     expect(look.disabled).toBe(true);
     expect(screen.getByText("No folder picked yet.")).toBeTruthy();
@@ -567,7 +585,7 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     fireEvent.click(look);
     const ask = await screen.findByRole("group");
     expect(ask.textContent).toContain(
-      "Makes studio/clients/jo-lee from /p/jo. Nothing goes to the client bucket until its first Send.",
+      "Makes studio/clients/jo-lee from /p/jo. Its title goes in /p/jo/gallery.yaml. Nothing goes to the client bucket until its first Send.",
     );
     expect(heard("POST /albums/new")[0]?.body).toEqual({
       kind: "gallery",
@@ -576,6 +594,7 @@ describe("New gallery", { tags: ["smoke"] }, () => {
       folders: [{ path: "/p/jo" }],
     });
     fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H3"));
     fireEvent.click(screen.getByRole("button", { name: "Look first" }));
     tool.albums = [...tool.albums, ROW("jo-lee", { title: "Jo and Lee", empty: true })];
     tool.details = { gallery: "jo-lee", folder: "/p/jo", here: true, stamp: "none" };

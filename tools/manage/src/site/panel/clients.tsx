@@ -14,7 +14,16 @@
  * @module
  */
 
-import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { AlbumList } from "../../app/albums/list.ts";
 import type { AlbumRow } from "../../app/albums/types.ts";
 import type { LinkRow, NewLink } from "../../catalog/links.ts";
@@ -142,6 +151,48 @@ const Field = ({
   );
 };
 
+/** Puts the focus on an element once it is drawn, scrolled into view if it isn't. */
+const useFocused = <T extends HTMLElement>(given?: RefObject<T | null>): RefObject<T | null> => {
+  const own = useRef<T>(null);
+  const ref = given ?? own;
+  useLayoutEffect(() => {
+    ref.current?.scrollIntoView?.({ block: "nearest" });
+    ref.current?.focus({ preventScroll: true });
+  }, [ref]);
+  return ref;
+};
+
+/** Focuses an element once the screen is drawn again: after a question goes, say. */
+const focusSoon = (ref: RefObject<HTMLElement | null>): void => {
+  setTimeout(() => ref.current?.focus(), 0);
+};
+
+/** A screen's heading, which takes the focus as the screen opens. */
+const ScreenHead = ({
+  text,
+  at,
+}: {
+  readonly text: string;
+  readonly at?: RefObject<HTMLHeadingElement | null>;
+}) => {
+  const ref = useFocused(at);
+  return (
+    <h3 className="live-head" tabIndex={-1} ref={ref}>
+      {text}
+    </h3>
+  );
+};
+
+/** What a step said, which takes the focus as it is said (drawn anew for each saying). */
+const Said = ({ text }: { readonly text: string }) => {
+  const ref = useFocused<HTMLOutputElement>();
+  return (
+    <output tabIndex={-1} ref={ref}>
+      {text}
+    </output>
+  );
+};
+
 /** A step looked at first: what it does, then the button that does it, or Keep. */
 const Ask = ({
   says,
@@ -163,6 +214,9 @@ const Ask = ({
 }) => {
   const id = useId();
   const [text, setText] = useState("");
+  // The question in view, with its field to type in, or its safe answer, focused.
+  const field = useFocused<HTMLInputElement>();
+  const keep = useFocused<HTMLButtonElement>();
   return (
     <fieldset className="cl-ask" aria-labelledby={`${id}-says`}>
       <p id={`${id}-says`}>{says}</p>
@@ -171,6 +225,7 @@ const Ask = ({
           <label htmlFor={`${id}-t`}>{W.typeToDelete(typed)}</label>
           <input
             id={`${id}-t`}
+            ref={field}
             value={text}
             autoComplete="off"
             onChange={(e) => setText(e.target.value)}
@@ -188,7 +243,13 @@ const Ask = ({
         >
           {label}
         </button>
-        <button type="button" className="action" disabled={busy} onClick={onNo}>
+        <button
+          type="button"
+          className="action"
+          disabled={busy}
+          onClick={onNo}
+          ref={typed === undefined ? keep : undefined}
+        >
           {W.keep}
         </button>
       </div>
@@ -214,6 +275,7 @@ const Links = ({ id }: { readonly id: string }) => {
     path,
   );
   const formId = useId();
+  const head = useRef<HTMLHeadingElement>(null);
   const [download, setDownload] = useState(false);
   const [days, setDays] = useState("");
   const [note, setNote] = useState("");
@@ -254,7 +316,7 @@ const Links = ({ id }: { readonly id: string }) => {
   };
   return (
     <section className="cl-links" aria-labelledby={`${formId}-h`}>
-      <h3 id={`${formId}-h`} className="live-head">
+      <h3 id={`${formId}-h`} className="live-head" tabIndex={-1} ref={head}>
         {W.links}
       </h3>
       {links.error ? <p role="alert">{links.error}</p> : null}
@@ -306,7 +368,10 @@ const Links = ({ id }: { readonly id: string }) => {
           label={W.revoke}
           danger
           busy={busy}
-          onNo={() => setAsk(undefined)}
+          onNo={() => {
+            setAsk(undefined);
+            focusSoon(head);
+          }}
           onYes={() =>
             void doing(async () => {
               await run(ask.look.id);
@@ -323,7 +388,10 @@ const Links = ({ id }: { readonly id: string }) => {
           says={`${W.newSays(ask.look.link.download, days ? Number(days) : undefined)}${ask.look.dev ? ` ${W.onDev}` : ""}`}
           label={W.makeLink}
           busy={busy}
-          onNo={() => setAsk(undefined)}
+          onNo={() => {
+            setAsk(undefined);
+            focusSoon(head);
+          }}
           onYes={() =>
             void doing(async () => {
               const done = (await run(ask.look.id)) as { done?: NewLink };
@@ -346,7 +414,7 @@ const Links = ({ id }: { readonly id: string }) => {
           </button>
         </p>
       ) : null}
-      {said ? <output>{said}</output> : null}
+      {said ? <Said key={said} text={said} /> : null}
       {ask ? null : (
         <form className="cl-form" aria-label={W.newLink} onSubmit={make}>
           <h4 className="live-head">{W.newLink}</h4>
@@ -428,6 +496,7 @@ const One = ({
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string>();
   const [gone, setGone] = useState<Looked & { deleted: Deleted }>();
+  const deleting = useRef<HTMLButtonElement>(null);
   const doing = async (what: () => Promise<void>): Promise<void> => {
     setBusy(true);
     setSaid(undefined);
@@ -462,7 +531,7 @@ const One = ({
       <button type="button" className="action" onClick={onBack}>
         {W.back}
       </button>
-      <h3 className="live-head">{title}</h3>
+      <ScreenHead text={title} />
       <p className="quiet">
         {row.empty ? W.notSent : W.photosSent(row.count)} · {W.folders(row.folders)}
       </p>
@@ -525,7 +594,7 @@ const One = ({
         ) : null}
       </section>
       {row.empty ? null : <Links id={id} />}
-      {said ? <output>{said}</output> : null}
+      {said ? <Said key={said} text={said} /> : null}
       <section className="cl-delete" aria-label={W.delete}>
         {gone ? (
           <Ask
@@ -534,7 +603,10 @@ const One = ({
             danger
             typed={path}
             busy={busy}
-            onNo={() => setGone(undefined)}
+            onNo={() => {
+              setGone(undefined);
+              focusSoon(deleting);
+            }}
             onYes={(typed) =>
               void doing(async () => {
                 await run(gone.id, typed);
@@ -548,6 +620,7 @@ const One = ({
             className="action"
             data-danger
             disabled={busy}
+            ref={deleting}
             onClick={() =>
               void doing(async () => {
                 setGone(await media<Looked & { deleted: Deleted }>("/albums/delete", { id: path }));
@@ -577,6 +650,7 @@ const New = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [look, setLook] = useState<Looked & { made: MadeAlbum }>();
+  const head = useRef<HTMLHeadingElement>(null);
   const doing = async (what: () => Promise<void>): Promise<void> => {
     setBusy(true);
     setError(undefined);
@@ -606,13 +680,16 @@ const New = ({
       <button type="button" className="action" onClick={onBack}>
         {W.back}
       </button>
-      <h3 className="live-head">{W.newGallery}</h3>
+      <ScreenHead text={W.newGallery} at={head} />
       {look ? (
         <Ask
           says={W.newGallerySays(look.made.path, look.made.folders, look.made.titled)}
           label={W.makeIt}
           busy={busy}
-          onNo={() => setLook(undefined)}
+          onNo={() => {
+            setLook(undefined);
+            focusSoon(head);
+          }}
           onYes={() =>
             void doing(async () => {
               await run(look.id);
@@ -667,6 +744,27 @@ const New = ({
   );
 };
 
+/** A gallery's photos: the page's grid, with Send; its Back takes the focus as it opens. */
+const Photos = ({
+  id,
+  title,
+  onBack,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly onBack: () => void;
+}) => {
+  const back = useFocused<HTMLButtonElement>();
+  return (
+    <section className="cl-photos" aria-label={W.photosOf(title)}>
+      <button type="button" className="action" ref={back} onClick={onBack}>
+        {W.backTo(title)}
+      </button>
+      <PictureGrid album={pathOf(id)} stamp={id} covers={[]} send />
+    </section>
+  );
+};
+
 /** The Client galleries row's editor. */
 export const Galleries = () => {
   const list = useRead(() => media<AlbumList>("/albums", undefined), "galleries");
@@ -675,6 +773,8 @@ export const Galleries = () => {
     return shown ? { name: "one", id: shown } : { name: "list" };
   });
   const galleries = (list.value?.albums ?? []).filter((a) => a.kind === "gallery");
+  // What the last step said, on the list: that a gallery was deleted.
+  const [said, setSaid] = useState<string>();
   const rowOf = (id: string): AlbumRow | undefined => galleries.find((g) => g.id === pathOf(id));
   const toList = (): void => {
     sessionStorage.removeItem(SHOWN_KEY);
@@ -695,19 +795,14 @@ export const Galleries = () => {
     );
   if (view.name === "photos")
     return (
-      <section className="cl-photos" aria-label={W.photosOf(view.title)}>
-        <button
-          type="button"
-          className="action"
-          onClick={() => {
-            list.again();
-            setView({ name: "one", id: view.id });
-          }}
-        >
-          {W.backTo(view.title)}
-        </button>
-        <PictureGrid album={pathOf(view.id)} stamp={view.id} covers={[]} send />
-      </section>
+      <Photos
+        id={view.id}
+        title={view.title}
+        onBack={() => {
+          list.again();
+          setView({ name: "one", id: view.id });
+        }}
+      />
     );
   if (view.name === "page")
     return (
@@ -722,6 +817,7 @@ export const Galleries = () => {
         onPhotos={(title) => setView({ name: "photos", id: view.id, title })}
         onPage={(title) => setView({ name: "page", id: view.id, title })}
         onGone={() => {
+          setSaid(W.deleted(rowOf(view.id)?.title ?? view.id));
           list.again();
           toList();
         }}
@@ -768,6 +864,7 @@ export const Galleries = () => {
       ) : (
         <p className="quiet">{W.none}</p>
       )}
+      {said ? <Said key={said} text={said} /> : null}
     </section>
   );
 };

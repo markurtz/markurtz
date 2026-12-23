@@ -344,6 +344,7 @@ export const CLIENT_WORDS = {
   unread: (why: string): string => `The client galleries can't be read: ${why}`,
   none: "No client galleries yet. New gallery makes one from a folder of photos.",
   newGallery: "New gallery",
+  deleted: (title: string): string => `${title} is deleted: its photos stay in their folder.`,
   back: "Back to galleries",
   backTo: (title: string): string => `Back to ${title}`,
   gone: "That gallery isn't here any more.",
