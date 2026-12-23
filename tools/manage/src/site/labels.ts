@@ -13,11 +13,12 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { isMap, isScalar, isSeq, parseDocument, type Document } from "yaml";
 import { KINDS, kindAt } from "@markurtz/content/kinds";
 import { readSite, type Site, SITE_NAME, wordsOf } from "@markurtz/content/site";
 import { InputError } from "../shared/job.ts";
+import { writeWhole } from "../shared/yaml.ts";
 import { type FieldSpec, specsOf, valueAt } from "./panel/fields/spec.ts";
 import {
   type Edit,
@@ -81,11 +82,17 @@ const labelFields = (site: Site): Map<string, LabelField[]> => {
 /** One page document, read. */
 interface PageDoc {
   readonly folder: string;
+  /** Its page.yaml, as read. */
+  readonly file: string;
+  readonly text: string;
   readonly address: string;
   readonly kind: string | undefined;
   readonly doc: Readonly<Record<string, unknown>>;
   readonly stamp: string;
 }
+
+/** The list of organizations, which experience folders are named from. */
+const ORGS = "orgs";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -93,11 +100,14 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 /** Every page document of the content folder. */
 const pagesOf = (content: string): PageDoc[] =>
   pageFolders(content).map((folder) => {
-    const text = readFileSync(join(content, pageFileOf(folder)), "utf8");
+    const file = join(content, pageFileOf(folder));
+    const text = readFileSync(file, "utf8");
     const data: unknown = parseDocument(text).toJS();
     const doc = isRecord(data) ? data : {};
     return {
       folder,
+      file,
+      text,
       address: shownAt(folder),
       kind: kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {})?.name,
       doc,
@@ -219,6 +229,14 @@ export const changeLabel = (
     const to = change.to.trim();
     if (!values.includes(change.from)) throw new InputError(`${list} has no ${change.from}`);
     if (!to || to === change.from) throw new InputError("give the label its new words");
+    // Another page's org names a role by its folder, so that name stays as the folder is.
+    if (
+      list === ORGS &&
+      pagesOf(content).some((p) => p.kind === "experience" && basename(p.folder) === change.from)
+    )
+      throw new InputError(
+        `${change.from} is the folder of a role on Experience, which other pages name it by`,
+      );
     changeIn(doc, path, change.from, to);
     for (const at of filterValues(site, takes)) changeIn(doc, at, change.from, to);
     for (const page of using(change.from)) {
@@ -235,7 +253,20 @@ export const changeLabel = (
       });
     }
   }
-  writeSiteDoc(content, was, doc);
-  for (const { page, edits: e } of edits) writePage(content, page.address, page.stamp, e);
+  // All or nothing: a write refused midway puts back every file written before it.
+  // A change reaches here only for a list site.yaml has, so the file is there to put back.
+  const siteFile = join(content, SITE_NAME);
+  const done: PageDoc[] = [];
+  try {
+    writeSiteDoc(content, was, doc);
+    for (const { page, edits: e } of edits) {
+      writePage(content, page.address, page.stamp, e);
+      done.push(page);
+    }
+  } catch (error) {
+    for (const page of done) writeWhole(page.file, page.text);
+    writeWhole(siteFile, was);
+    throw error;
+  }
   return { ...labelsIn(content), changed: edits.length };
 };

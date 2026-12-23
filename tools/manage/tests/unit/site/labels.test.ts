@@ -5,11 +5,27 @@
 // merged across every page and filter value in one go.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import * as document from "../../../src/site/document.ts";
 import { stampOf, StaleError } from "../../../src/site/document.ts";
 import { changeLabel, labelsIn } from "../../../src/site/labels.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { scratch } from "../../helpers/media.ts";
+
+/** Set to the number of a page write to refuse, counted from 1. */
+const refuse = { at: 0, seen: 0 };
+
+vi.mock("../../../src/site/document.ts", async (real) => {
+  const actual = await real<typeof document>();
+  return {
+    ...actual,
+    writePage: (...args: Parameters<typeof actual.writePage>) => {
+      refuse.seen += 1;
+      if (refuse.seen === refuse.at) throw new InputError("refused");
+      return actual.writePage(...args);
+    },
+  };
+});
 
 const SITE = `labels:
   software:
@@ -201,3 +217,38 @@ test(
     expect(() => changeLabel(at, stampOf(SITE), "media.gear", { add: "x" })).toThrow(InputError);
   },
 );
+
+describe("a label rename that fails midway", { tags: ["regression"] }, () => {
+  test("puts back site.yaml and every page it wrote", () => {
+    const at = content();
+    mkdirSync(join(at, "lab/projects/stool"), { recursive: true });
+    const stool = "title: Stool\ntags: [furniture]\nfacts:\n  type: x\n";
+    writeFileSync(join(at, "lab/projects/stool/page.yaml"), stool);
+    const bench = read(at, "lab/projects/bench");
+    Object.assign(refuse, { at: 2, seen: 0 });
+    expect(() =>
+      changeLabel(at, stampOf(SITE), "projects.tag", { from: "furniture", to: "wood" }),
+    ).toThrow("refused");
+    Object.assign(refuse, { at: 0, seen: 0 });
+    expect(readFileSync(join(at, "site.yaml"), "utf8")).toBe(SITE);
+    expect(read(at, "lab/projects/bench")).toBe(bench);
+    expect(read(at, "lab/projects/stool")).toBe(stool);
+  });
+});
+
+describe("an organization", { tags: ["regression"] }, () => {
+  test("isn't renamed while a role's folder is named by it; one with no role is", () => {
+    const at = scratch();
+    writeFileSync(join(at, "site.yaml"), "labels:\n  orgs: [red-hat, personal]\n");
+    mkdirSync(join(at, "professional/experience/red-hat"), { recursive: true });
+    writeFileSync(
+      join(at, "professional/experience/red-hat/page.yaml"),
+      "title: Red Hat\nfacts:\n  org: red-hat\n",
+    );
+    const stamp = stampOf(readFileSync(join(at, "site.yaml"), "utf8"));
+    expect(() => changeLabel(at, stamp, "orgs", { from: "red-hat", to: "redhat" })).toThrow(
+      "red-hat is the folder of a role on Experience, which other pages name it by",
+    );
+    expect(changeLabel(at, stamp, "orgs", { from: "personal", to: "own" }).changed).toBe(0);
+  });
+});
