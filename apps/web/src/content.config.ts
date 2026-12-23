@@ -18,6 +18,7 @@ import { defineCollection } from "astro:content";
 import type { Loader, LoaderContext } from "astro/loaders";
 import { pathOfFolder, RECORD_NAME, recordSchema } from "@markurtz/media-contract/records";
 import { file, glob } from "astro/loaders";
+import { z } from "zod";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
