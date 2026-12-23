@@ -458,7 +458,7 @@
 }
 
 .count[data-failed] {
-  color: var(--color-ink);
+  color: var(--color-on-warning);
   background: var(--color-warning);
 }
 
@@ -580,8 +580,10 @@
   gap: var(--space-2);
 }
 
-/* Pictures: the grid, its filters, a picture's details. */
-.vh {
+/* Words for assistive tech only, such as a table column's name over its buttons. */
+.vh,
+.said,
+.said-help {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -649,23 +651,43 @@
   font-weight: 600;
 }
 
+/* A toggle: a round chip, filled while on. A button, or a label over a hidden radio or checkbox. */
 .chip {
   min-height: var(--target);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-3);
   color: var(--color-ink);
   font: inherit;
-  font-size: var(--text-sm);
+  font-weight: 500;
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-full);
   cursor: pointer;
 }
 
-.chip[aria-pressed="true"] {
-  color: var(--color-on-accent);
-  background: var(--color-accent-fill);
-  border-color: var(--color-accent-fill);
+.chip[aria-pressed="true"],
+label.chip:has(input:checked) {
+  color: var(--color-on-selected);
+  background: var(--color-selected);
+  border-color: var(--color-selected);
 }
+
+label.chip {
+  display: inline-flex;
+  align-items: center;
+}
+
+label.chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+label.chip:has(input:focus-visible) {
+  outline: 2px solid var(--color-mark);
+  outline-offset: 2px;
+}
+
+/* Pictures: the grid, its filters, a picture's details. */
 
 .pic-grid {
   display: grid;
@@ -1259,4 +1281,30 @@ fieldset.lib-form {
 
 .include-more .include-pick {
   flex: 1 1 12rem;
+}
+
+/*
+ * High contrast: the system draws its own colors, so a fill alone can't say a toggle is on or a
+ * count is failing. Each of those takes the system's highlight, and the chosen row an outline.
+ */
+@media (forced-colors: active) {
+  .chip[aria-pressed="true"],
+  label.chip:has(input:checked),
+  .count[data-failed],
+  button.switch[aria-checked="true"] .switch-track {
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+    forced-color-adjust: none;
+  }
+
+  button.switch[aria-checked="true"] .switch-thumb {
+    background: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .pl-table tr[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }

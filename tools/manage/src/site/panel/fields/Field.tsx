@@ -883,7 +883,7 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
     }
     case "switch":
       return (
-        <div className="field switch" data-invalid={error ? true : undefined}>
+        <div className="field field-switch" data-invalid={error ? true : undefined}>
           <label htmlFor={id}>
             <input
               {...control}

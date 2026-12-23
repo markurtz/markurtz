@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The panel's style sheets, which the panel puts together into one sheet in its shadow root: a
+// class is drawn by one sheet only (so a later sheet can't undo an earlier one's toggles or
+// targets), toggles keep the panel's 44px target, a failing count reads in both themes, and high
+// contrast still shows which toggles are on.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+
+const PANEL = join(import.meta.dirname, "../../../../src/site/panel");
+const SHEETS = ["panel.css", "fields/fields.css", "life/life.css", "structure/structure.css"];
+
+/** One rule: its selectors, its declarations, and the at-rule it sits in, if any. */
+interface Rule {
+  readonly sheet: string;
+  readonly selectors: readonly string[];
+  readonly body: string;
+  readonly within?: string;
+}
+
+/** A sheet's style rules, one level of at-rules deep. */
+const rulesOf = (sheet: string, css: string, within?: string): Rule[] => {
+  const text = css.replaceAll(/\/\*[\s\S]*?\*\//g, "");
+  const rules: Rule[] = [];
+  let at = 0;
+  while (at < text.length) {
+    const open = text.indexOf("{", at);
+    if (open < 0) break;
+    const prelude = text.slice(at, open).trim();
+    let depth = 1;
+    let end = open + 1;
+    for (; end < text.length && depth > 0; end++) {
+      if (text[end] === "{") depth++;
+      if (text[end] === "}") depth--;
+    }
+    const body = text.slice(open + 1, end - 1);
+    if (prelude.startsWith("@")) rules.push(...rulesOf(sheet, body, prelude));
+    else {
+      const selectors = prelude.split(",").map((s) => s.trim());
+      rules.push({ sheet, selectors, body, ...(within && { within }) });
+    }
+    at = end;
+  }
+  return rules;
+};
+
+const RULES = SHEETS.flatMap((sheet) => rulesOf(sheet, readFileSync(join(PANEL, sheet), "utf8")));
+const PLAIN = RULES.filter((r) => !r.within);
+
+/** The value a rule of this selector gives the property, from the last such rule. */
+const valueOf = (selector: string, property: string): string | undefined =>
+  PLAIN.filter((r) => r.selectors.includes(selector))
+    .flatMap((r) => [...r.body.matchAll(new RegExp(`(?:^|;|\\s)${property}:\\s*([^;]+)`, "g"))])
+    .map((m) => m[1]?.trim())
+    .at(-1);
+
+describe("the panel's style sheets", { tags: ["regression"] }, () => {
+  test("a class on its own is drawn by one sheet only", () => {
+    const sheetsOf = new Map<string, Set<string>>();
+    for (const rule of PLAIN) {
+      for (const selector of rule.selectors.filter((s) => /^\.[\w-]+$/.test(s))) {
+        sheetsOf.set(selector, (sheetsOf.get(selector) ?? new Set()).add(rule.sheet));
+      }
+    }
+    const twice = [...sheetsOf].filter(([, sheets]) => sheets.size > 1).map(([s]) => s);
+    expect(twice).toEqual([]);
+  });
+
+  test("the hidden words, the chip and the switches each have one rule of their own", () => {
+    const holding = (selector: string): string[] =>
+      PLAIN.filter((r) => r.selectors.includes(selector)).map((r) => r.sheet);
+    expect(holding(".vh")).toEqual(["panel.css"]);
+    expect(holding(".chip")).toEqual(["panel.css"]);
+    // The Draft button, the row's checkbox and a facts field's switch don't share one class.
+    expect(holding(".switch")).toEqual([]);
+    expect(holding("button.switch")).toEqual(["life/life.css"]);
+    expect(holding("label.switch")).toEqual(["structure/structure.css"]);
+    expect(holding(".field-switch label")).toEqual(["fields/fields.css"]);
+  });
+
+  test("a chip keeps the panel's target size", () => {
+    expect(valueOf(".chip", "min-height")).toBe("var(--target)");
+  });
+
+  test("a failing count is written in the warning fill's own text color", () => {
+    expect(valueOf(".count[data-failed]", "color")).toBe("var(--color-on-warning)");
+    expect(valueOf(".count[data-failed]", "background")).toBe("var(--color-warning)");
+  });
+
+  test("in high contrast, toggles that are on and a failing count take the system highlight", () => {
+    const high = RULES.filter((r) => r.within?.includes("forced-colors: active"));
+    const lit = high.filter((r) => r.body.includes("Highlight")).flatMap((r) => r.selectors);
+    expect(lit).toEqual(
+      expect.arrayContaining([
+        '.chip[aria-pressed="true"]',
+        "label.chip:has(input:checked)",
+        ".count[data-failed]",
+        'button.switch[aria-checked="true"] .switch-track',
+        '.pl-table tr[aria-selected="true"]',
+      ]),
+    );
+  });
+});

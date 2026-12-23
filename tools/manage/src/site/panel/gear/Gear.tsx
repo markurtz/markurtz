@@ -360,7 +360,7 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
           problem={problems.get("summary")}
           commit={(words) => change({ ...run, summary: words })}
         />
-        <div className="field switch">
+        <div className="field field-switch">
           <label>
             <input
               type="checkbox"

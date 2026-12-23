@@ -195,7 +195,7 @@ const Weights = ({
             <th scope="col">{SETTINGS_WORDS.ingredient}</th>
             <th scope="col">{SETTINGS_WORDS.grams}</th>
             <th scope="col">
-              <span className="sr-only">{SETTINGS_WORDS.remove}</span>
+              <span className="vh">{SETTINGS_WORDS.remove}</span>
             </th>
           </tr>
         </thead>

@@ -203,8 +203,8 @@
   border-radius: var(--radius-sm);
 }
 
-/* The Draft switch: a track and thumb, teal when on. */
-.switch {
+/* The Draft switch: a button with a track and thumb, teal when on. */
+button.switch {
   display: inline-flex;
   gap: var(--space-2);
   align-items: center;
@@ -238,12 +238,12 @@
   border-radius: 50%;
 }
 
-.switch[aria-checked="true"] .switch-track {
+button.switch[aria-checked="true"] .switch-track {
   background: var(--color-mark);
   border-color: var(--color-mark);
 }
 
-.switch[aria-checked="true"] .switch-thumb {
+button.switch[aria-checked="true"] .switch-thumb {
   left: calc(100% - 1.25rem + 3px);
   background: var(--color-on-accent);
 }
