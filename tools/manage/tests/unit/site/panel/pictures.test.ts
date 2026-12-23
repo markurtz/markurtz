@@ -16,17 +16,16 @@ import type { Local } from "../../../../src/app/albums/local.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import { PICTURE_WORDS as PICTURE } from "../../../../src/site/panel/words.ts";
+import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
 import {
   albumOf,
   coversWith,
   forgetKept,
   heldAfter,
-  PictureGrid,
   heldOfWaiting,
-  Pictures,
   skipped,
   withHeld,
-} from "../../../../src/site/panel/pictures.tsx";
+} from "../../../../src/site/panel/pictures/model.ts";
 
 const ALBUM = "studio/albums/drake";
 

@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
-import type { Held } from "../../../../../src/site/panel/pictures.tsx";
+import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
 import { Places } from "../../../../../src/site/panel/places/Places.tsx";
 import { FIT_PADDING } from "../../../../../src/site/panel/places/PlaceMap.tsx";
 import { WideContext } from "../../../../../src/site/panel/registry.ts";

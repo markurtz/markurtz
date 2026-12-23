@@ -20,7 +20,7 @@ import {
   zoneAt,
   zoneFor,
 } from "../../../meta/times.ts";
-import type { Held } from "../pictures.tsx";
+import type { Held } from "../pictures/model.ts";
 import { PLACE_WORDS as W } from "../words.ts";
 
 /** The facts a place is, as one. */
