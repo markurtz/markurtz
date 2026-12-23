@@ -55,7 +55,7 @@ describe("a new draft of every kind", { tags: ["regression"] }, () => {
                   : (WRITTEN[key] ?? "Draft words");
         }
         const result = newEntry(content, { kind, title: `Draft ${kind} zz`, facts });
-        expect(result, kind).toMatchObject({ ok: true });
+        expect({ kind, ...result }).toMatchObject({ kind, ok: true });
         return result.ok ? result.address : "";
       });
       const built = spawnSync("npx", ["astro", "build"], {
@@ -63,11 +63,16 @@ describe("a new draft of every kind", { tags: ["regression"] }, () => {
         encoding: "utf8",
         env: { ...process.env, NODE_ENV: "production" },
       });
-      expect(built.status, built.stdout + built.stderr).toBe(0);
+      expect({
+        status: built.status,
+        output: built.status === 0 ? "" : built.stdout + built.stderr,
+      }).toEqual({ status: 0, output: "" });
       const dist = join(site, "dist");
-      for (const address of made)
-        if (!address.includes("#"))
-          expect(existsSync(join(dist, address, "index.html")), address).toBe(false);
+      // A card-only entry has no page of its own to leave out.
+      const shown = made.filter(
+        (address) => !address.includes("#") && existsSync(join(dist, address, "index.html")),
+      );
+      expect(shown).toEqual([]);
       for (const html of pagesIn(dist)) expect(html).not.toMatch(/Draft \w+ zz/);
     },
   );

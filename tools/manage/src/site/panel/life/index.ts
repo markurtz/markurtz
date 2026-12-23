@@ -10,11 +10,14 @@
  */
 
 import { addDetailsPart, addListPart, addRowTool, addScreen, addSearchPart } from "../registry.ts";
+import { goOn } from "./api.ts";
 import { newScreenFor } from "./New.tsx";
 import { CopyRow, DetailsLife, newScreen, PageLife, SearchNew } from "./parts.tsx";
 import { LIFE, ONE } from "./words.ts";
 
 export const registerLife = (): void => {
+  // A rename or delete the dev site's reload cut short goes on to its page.
+  goOn();
   addDetailsPart({ id: "life", order: 100, Part: DetailsLife });
   addListPart({ id: "life", order: 0, Part: PageLife });
   addSearchPart({ id: "life", order: 100, Part: SearchNew });

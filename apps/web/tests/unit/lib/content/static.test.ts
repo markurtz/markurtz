@@ -300,26 +300,24 @@ describe("Toolkit and the accessibility statement", { tags: ["sanity"] }, () => 
   });
 });
 
-describe("draft picks", { tags: ["sanity"] }, () => {
-  /** A copy of the content folder with these folders' pages marked as drafts. */
-  const withDrafts = (...folders: string[]): string => {
-    const root = mkdtempSync(join(tmpdir(), "own-"));
-    roots.push(root);
-    cpSync(CONTENT_DIR, root, { recursive: true });
-    for (const folder of folders) {
-      const file = join(root, folder, "page.yaml");
-      writeFileSync(file, `draft: true\n${readFileSync(file, "utf8")}`);
-    }
-    return root;
-  };
-  /** Home's hand-picked rows in a content folder, read as a build or, shown, the dev site. */
-  const picksOf = (root: string, shown?: boolean) =>
-    copyOf(
-      readOwnPage(root, "home", site),
-      site,
-      ownLookups(root, site, shown),
-    ).data.parts?.flatMap((p) => (p.row === "picks" ? [[p.kind, p.keys] as const] : []));
+/** A copy of the content folder with these folders' pages marked as drafts. */
+const withDrafts = (...folders: string[]): string => {
+  const root = mkdtempSync(join(tmpdir(), "own-"));
+  roots.push(root);
+  cpSync(CONTENT_DIR, root, { recursive: true });
+  for (const folder of folders) {
+    const file = join(root, folder, "page.yaml");
+    writeFileSync(file, `draft: true\n${readFileSync(file, "utf8")}`);
+  }
+  return root;
+};
+/** Home's hand-picked rows in a content folder, read as a build or, shown, the dev site. */
+const picksOf = (root: string, shown?: boolean) =>
+  copyOf(readOwnPage(root, "home", site), site, ownLookups(root, site, shown)).data.parts?.flatMap(
+    (p) => (p.row === "picks" ? [[p.kind, p.keys] as const] : []),
+  );
 
+describe("draft picks", { tags: ["sanity"] }, () => {
   test("a build skips a pick that names a draft; the dev site keeps it", () => {
     const root = withDrafts(
       "professional/software/guidellm",

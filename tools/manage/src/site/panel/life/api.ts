@@ -88,5 +88,40 @@ export const remove = (address: string, stamp: string): Promise<Answer<DeletePla
 export const copyRow = (address: string, stamp: string, row: number): Promise<Answer<unknown>> =>
   post("/row/duplicate", { address, stamp, row });
 
+/** Where a step that moves the page is taking the site, kept across the dev site's reload. */
+const GOING_KEY = "manage:going";
+
+/** How long a step's way on is kept: a reload it sets off comes well inside it. */
+export const GOING_MS = 60_000;
+
+/**
+ * Notes where a step will take the site, before it changes any file: the dev site reloads as the
+ * files change, and the reload can come before the step's answer, which goes nowhere then.
+ */
+export const goingTo = (address: string, now: number = Date.now()): void =>
+  sessionStorage.setItem(GOING_KEY, JSON.stringify({ address, at: now }));
+
+/** Forgets where a step was going: it failed, or it got there. */
+export const notGoing = (): void => sessionStorage.removeItem(GOING_KEY);
+
 /** Takes the site to an address; the panel opens there again on its own. */
-export const goTo = (address: string): void => globalThis.location.assign(address);
+export const goTo = (address: string): void => {
+  notGoing();
+  globalThis.location.assign(address);
+};
+
+/**
+ * On a page's load, goes on to where a step was taking the site when a reload cut it short.
+ *
+ * @returns Whether it goes on.
+ */
+export const goOn = (now: number = Date.now()): boolean => {
+  const kept = sessionStorage.getItem(GOING_KEY);
+  notGoing();
+  if (kept === null) return false;
+  const { address, at } = JSON.parse(kept) as { address?: unknown; at?: unknown };
+  if (typeof address !== "string" || typeof at !== "number" || now - at > GOING_MS) return false;
+  if (address === globalThis.location.pathname) return false;
+  globalThis.location.assign(address);
+  return true;
+};

@@ -52,7 +52,7 @@ beforeEach(() => {
       sent.push(JSON.parse(String(init.body)));
       return Response.json(made.body, { status: made.status ?? 200 });
     }
-    expect(url).toBe("/_manage/api/site/new?kind=recipe");
+    if (url !== "/_manage/api/site/new?kind=recipe") throw new Error(`asked ${url}`);
     return Response.json(form.body, { status: form.status ?? 200 });
   });
   vi.stubGlobal("location", { assign: (to: string) => went.push(to) });
@@ -79,12 +79,12 @@ describe("newScreenFor", { tags: ["sanity"] }, () => {
   });
 
   test("a screen left before its form is read draws nothing more", async () => {
-    let answer: (r: Response) => void = () => {};
-    vi.stubGlobal("fetch", () => new Promise<Response>((r) => (answer = r)));
+    const answers: ((r: Response) => void)[] = [];
+    vi.stubGlobal("fetch", () => new Promise<Response>((r) => answers.push(r)));
     const Screen = newScreenFor("recipe");
     const { unmount } = render(createElement(Screen, {} as Parameters<typeof Screen>[0]));
     unmount();
-    answer(Response.json(FORM));
+    answers[0]?.(Response.json(FORM));
     await new Promise((r) => setTimeout(r, 0));
     expect(document.body.textContent).toBe("");
   });

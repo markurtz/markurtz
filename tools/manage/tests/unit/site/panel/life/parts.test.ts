@@ -8,7 +8,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { Life, PlannedChange } from "../../../../../src/site/panel/life/api.ts";
+import {
+  GOING_MS,
+  goingTo,
+  goOn,
+  type Life,
+  type PlannedChange,
+} from "../../../../../src/site/panel/life/api.ts";
 import {
   CopyRow,
   DetailsLife,
@@ -87,7 +93,9 @@ beforeEach(() => {
   });
   vi.stubGlobal("location", { assign: (to: string) => went.push(to) });
   // Chromium answers a Promise here: an effect that passes it on breaks the panel.
-  Element.prototype.scrollIntoView = vi.fn(async () => {}) as unknown as () => void;
+  Element.prototype.scrollIntoView = vi.fn<() => Promise<void>>(
+    async () => {},
+  ) as unknown as () => void;
 });
 
 afterEach(() => {
@@ -139,7 +147,12 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
   test("shows nothing while its life is read, or when it can't be", async () => {
     answers = { "/life": { status: 500, body: { error: "no" } } };
     const { container } = render(
-      createElement(EntryLife, { address: "/x/", title: "X", stamp: "s", save: vi.fn() }),
+      createElement(EntryLife, {
+        address: "/x/",
+        title: "X",
+        stamp: "s",
+        save: vi.fn<(edits: unknown) => void>(),
+      }),
     );
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(container.innerHTML).toBe("");
@@ -212,18 +225,18 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("Duplicate", { tags: ["sanity"] }, () => {
-  const openIt = async () => {
-    entry();
-    fireEvent.click(await screen.findByRole("button", { name: LIFE.duplicate }));
-    return screen.getByLabelText(LIFE.duplicateTitle) as HTMLInputElement;
-  };
+const openDuplicate = async () => {
+  entry();
+  fireEvent.click(await screen.findByRole("button", { name: LIFE.duplicate }));
+  return screen.getByLabelText(LIFE.duplicateTitle) as HTMLInputElement;
+};
 
+describe("Duplicate", { tags: ["sanity"] }, () => {
   test("copies as a draft under the title typed, then takes the site to the copy", async () => {
     answers["/duplicate"] = {
       body: { ok: true, address: "/x/", folder: "x", shows: "/lab/recipes/guacamole-2/" },
     };
-    const box = await openIt();
+    const box = await openDuplicate();
     expect(box.value).toBe("Guacamole");
     fireEvent.change(box, { target: { value: "Guacamole 2" } });
     fireEvent.click(screen.getByRole("button", { name: LIFE.duplicateGo }));
@@ -237,7 +250,7 @@ describe("Duplicate", { tags: ["sanity"] }, () => {
 
   test("says why when the copy is refused, or the call fails", async () => {
     answers["/duplicate"] = { body: { ok: false, problems: { title: "a page needs a title" } } };
-    await openIt();
+    await openDuplicate();
     fireEvent.click(screen.getByRole("button", { name: LIFE.duplicateGo }));
     expect((await screen.findByRole("alert")).textContent).toBe("a page needs a title");
     answers["/duplicate"] = { status: 400, body: { error: "no such page" } };
@@ -249,6 +262,12 @@ describe("Duplicate", { tags: ["sanity"] }, () => {
   });
 });
 
+const openRename = async () => {
+  entry();
+  fireEvent.click(await screen.findByRole("button", { name: LIFE.rename }));
+  return screen.getByLabelText(LIFE.slug) as HTMLInputElement;
+};
+
 describe("Rename", { tags: ["sanity"] }, () => {
   const PLAN = {
     address: LIFE_OF.address,
@@ -257,12 +276,6 @@ describe("Rename", { tags: ["sanity"] }, () => {
     slug: "classic-guacamole",
     changes: [CHANGE],
     stamp: "p1",
-  };
-
-  const openIt = async () => {
-    entry();
-    fireEvent.click(await screen.findByRole("button", { name: LIFE.rename }));
-    return screen.getByLabelText(LIFE.slug) as HTMLInputElement;
   };
 
   test("an entry that keeps its slug says why", async () => {
@@ -274,7 +287,7 @@ describe("Rename", { tags: ["sanity"] }, () => {
 
   test("shows the plan first, then moves it on its own step and goes there", async () => {
     answers["/rename"] = { body: PLAN };
-    const box = await openIt();
+    const box = await openRename();
     expect(box.value).toBe("guacamole");
     fireEvent.change(box, { target: { value: " classic-guacamole " } });
     fireEvent.submit(box.closest("form") as HTMLFormElement);
@@ -297,7 +310,7 @@ describe("Rename", { tags: ["sanity"] }, () => {
 
   test("Cancel puts the plan away and takes focus back to See what changes", async () => {
     answers["/rename"] = { body: PLAN };
-    await openIt();
+    await openRename();
     fireEvent.click(screen.getByRole("button", { name: LIFE.renameCheck }));
     await screen.findByText(PLAN.to);
     fireEvent.click(screen.getByRole("button", { name: LIFE.cancel }));
@@ -310,7 +323,7 @@ describe("Rename", { tags: ["sanity"] }, () => {
 
   test("a plan with nothing else to change says so; typing again clears it", async () => {
     answers["/rename"] = { body: { ...PLAN, changes: [] } };
-    const box = await openIt();
+    const box = await openRename();
     fireEvent.click(screen.getByRole("button", { name: LIFE.renameCheck }));
     expect(await screen.findByText(LIFE.renameNone)).toBeTruthy();
     fireEvent.change(box, { target: { value: "x" } });
@@ -319,7 +332,7 @@ describe("Rename", { tags: ["sanity"] }, () => {
 
   test("a file changed since shows the plan as it is now; other failures say why", async () => {
     answers["/rename"] = { body: PLAN };
-    await openIt();
+    await openRename();
     fireEvent.click(screen.getByRole("button", { name: LIFE.renameCheck }));
     await screen.findByText(PLAN.to);
     answers["/rename"] = {
@@ -340,6 +353,11 @@ describe("Rename", { tags: ["sanity"] }, () => {
   });
 });
 
+const openDelete = async () => {
+  entry();
+  fireEvent.click(await screen.findByRole("button", { name: LIFE.delete }));
+};
+
 describe("Delete", { tags: ["sanity"] }, () => {
   const PLAN = {
     address: LIFE_OF.address,
@@ -351,14 +369,9 @@ describe("Delete", { tags: ["sanity"] }, () => {
     stamp: "d1",
   };
 
-  const openIt = async () => {
-    entry();
-    fireEvent.click(await screen.findByRole("button", { name: LIFE.delete }));
-  };
-
   test("shows what goes first, then takes it away on its own step and goes to its list", async () => {
     answers["/delete"] = { body: PLAN };
-    await openIt();
+    await openDelete();
     fireEvent.click(screen.getByRole("button", { name: LIFE.deleteCheck }));
     expect(await screen.findByText("page.yaml, recipe.cook")).toBeTruthy();
     expect(screen.queryByRole("button", { name: LIFE.deleteCheck })).toBeNull();
@@ -370,7 +383,7 @@ describe("Delete", { tags: ["sanity"] }, () => {
 
   test("Cancel puts the plan away and takes focus back to See what goes", async () => {
     answers["/delete"] = { body: PLAN };
-    await openIt();
+    await openDelete();
     fireEvent.click(screen.getByRole("button", { name: LIFE.deleteCheck }));
     await screen.findByText("page.yaml, recipe.cook");
     fireEvent.click(screen.getByRole("button", { name: LIFE.cancel }));
@@ -383,14 +396,14 @@ describe("Delete", { tags: ["sanity"] }, () => {
 
   test("an answer that isn't the site's says its status", async () => {
     answers["/delete"] = "page";
-    await openIt();
+    await openDelete();
     fireEvent.click(screen.getByRole("button", { name: LIFE.deleteCheck }));
     expect((await screen.findByRole("alert")).textContent).toBe(`${LIFE.failed}: 502`);
   });
 
   test("files on the media host are named; nothing else changing says so", async () => {
     answers["/delete"] = { body: { ...PLAN, hosted: 3, changes: [] } };
-    await openIt();
+    await openDelete();
     fireEvent.click(screen.getByRole("button", { name: LIFE.deleteCheck }));
     expect(await screen.findByText(LIFE.deleteHosted(3))).toBeTruthy();
     expect(screen.getByText(LIFE.deleteNone)).toBeTruthy();
@@ -398,7 +411,7 @@ describe("Delete", { tags: ["sanity"] }, () => {
 
   test("a file changed since shows the plan as it is now; other failures say why", async () => {
     answers["/delete"] = { status: 500, body: {} };
-    await openIt();
+    await openDelete();
     fireEvent.click(screen.getByRole("button", { name: LIFE.deleteCheck }));
     expect((await screen.findByRole("alert")).textContent).toBe(`${LIFE.failed}: 500`);
     answers["/delete"] = { body: PLAN };
@@ -418,31 +431,31 @@ describe("Delete", { tags: ["sanity"] }, () => {
   });
 });
 
+const list = (life: Partial<Life>) => {
+  answers = { "/life": { body: { ...LIFE_OF, ...life } } };
+  const go = vi.fn<(to: unknown) => void>();
+  const view = render(
+    createElement(PageLife, {
+      address: PAGE.address,
+      page: PAGE,
+      go,
+    } as unknown as Parameters<typeof PageLife>[0]),
+  );
+  return { go, view };
+};
+
 describe("DetailsLife, PageLife and SearchNew", { tags: ["sanity"] }, () => {
   test("Details shows the page's own life", async () => {
     render(
       createElement(DetailsLife, {
         page: { ...PAGE, address: LIFE_OF.address, title: "Guacamole" },
         row: { id: "details", kind: "details", text: "" } as Row,
-        save: vi.fn(),
+        save: vi.fn<(edits: unknown) => void>(),
         failed: [],
       } as unknown as Parameters<typeof DetailsLife>[0]),
     );
     expect(await screen.findByRole("switch", { name: LIFE.draft })).toBeTruthy();
   });
-
-  const list = (life: Partial<Life>) => {
-    answers = { "/life": { body: { ...LIFE_OF, ...life } } };
-    const go = vi.fn<(to: unknown) => void>();
-    const view = render(
-      createElement(PageLife, {
-        address: PAGE.address,
-        page: PAGE,
-        go,
-      } as unknown as Parameters<typeof PageLife>[0]),
-    );
-    return { go, view };
-  };
 
   test("a list page offers + New for each kind it lists, with no title carried", async () => {
     sessionStorage.setItem(NEW_TITLE_KEY, "Old");
@@ -478,14 +491,14 @@ describe("DetailsLife, PageLife and SearchNew", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("CopyRow", { tags: ["sanity"] }, () => {
-  const row = (kind: Row["kind"], id = "body.3"): Parameters<typeof CopyRow>[0] =>
-    ({
-      page: { ...PAGE, stamp: "s9" },
-      row: { id, kind, text: "" },
-      save: vi.fn(),
-    }) as unknown as Parameters<typeof CopyRow>[0];
+const row = (kind: Row["kind"], id = "body.3"): Parameters<typeof CopyRow>[0] =>
+  ({
+    page: { ...PAGE, stamp: "s9" },
+    row: { id, kind, text: "" },
+    save: vi.fn<(edits: unknown) => void>(),
+  }) as unknown as Parameters<typeof CopyRow>[0];
 
+describe("CopyRow", { tags: ["sanity"] }, () => {
   test("copies a row after itself, by its place in the body", async () => {
     answers["/row/duplicate"] = { body: PAGE };
     render(createElement(CopyRow, row("text")));
@@ -507,5 +520,46 @@ describe("CopyRow", { tags: ["sanity"] }, () => {
     expect(screen.getByText(LIFE.copySection)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: LIFE.copyRow }));
     expect((await screen.findByRole("alert")).textContent).toBe(`${LIFE.failed}: changed`);
+  });
+});
+
+describe("a step the dev site's reload cuts short", { tags: ["sanity"] }, () => {
+  test("goes on to where it was taking the site, once, while it is fresh", () => {
+    expect(goOn()).toBe(false);
+    goingTo("/lab/recipes/buns/", 1000);
+    expect(goOn(2000)).toBe(true);
+    expect(went).toEqual(["/lab/recipes/buns/"]);
+    expect(goOn(2000)).toBe(false);
+    goingTo("/lab/recipes/buns/", 0);
+    expect(goOn(GOING_MS + 1)).toBe(false);
+    sessionStorage.setItem("manage:going", JSON.stringify({ address: 1, at: 0 }));
+    expect(goOn(0)).toBe(false);
+    vi.stubGlobal("location", {
+      pathname: "/lab/recipes/buns/",
+      assign: (to: string) => went.push(to),
+    });
+    goingTo("/lab/recipes/buns/", 0);
+    expect(goOn(0)).toBe(false);
+    expect(went).toEqual(["/lab/recipes/buns/"]);
+  });
+
+  test("a rename notes its new address while it runs, and forgets it when it fails", async () => {
+    answers["/rename"] = {
+      body: {
+        address: LIFE_OF.address,
+        to: "/lab/recipes/buns/",
+        shows: "/lab/recipes/buns/",
+        slug: "buns",
+        changes: [],
+        stamp: "p1",
+      },
+    };
+    await openRename();
+    fireEvent.click(screen.getByRole("button", { name: LIFE.renameCheck }));
+    await screen.findByText(LIFE.renameNone);
+    answers["/rename"] = { status: 400, body: { error: "taken" } };
+    fireEvent.click(screen.getByRole("button", { name: LIFE.renameGo("buns") }));
+    await screen.findByRole("alert");
+    expect(sessionStorage.getItem("manage:going")).toBeNull();
   });
 });

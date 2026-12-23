@@ -197,9 +197,9 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
 
   test("a plan or a row copy refused for another reason says why", async () => {
     recipes();
-    const site = await post("/rename", { address: "/lab/recipes/", slug: "x", stamp: "s" });
-    expect(site.status).toBe(400);
-    expect(await site.json()).toMatchObject({ error: expect.stringMatching(/site's own/) });
+    const own = await post("/rename", { address: "/lab/recipes/", slug: "x", stamp: "s" });
+    expect(own.status).toBe(400);
+    expect(await own.json()).toMatchObject({ error: expect.stringMatching(/site's own/) });
     const nowhere = await post("/row/duplicate", { address: "/nowhere/", stamp: "s", row: 0 });
     expect(nowhere.status).toBe(400);
   });

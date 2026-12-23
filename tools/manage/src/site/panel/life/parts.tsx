@@ -21,6 +21,8 @@ import {
   copyRow,
   type DeletePlan,
   goTo,
+  goingTo,
+  notGoing,
   type Life,
   type PlannedChange,
   planDelete,
@@ -210,11 +212,13 @@ const Rename = ({ life }: { readonly life: Life }) => {
     setPlan(got.ok ? got.value : undefined);
     setProblem(got.ok ? undefined : failure(got));
   };
-  const go = async (stamp: string): Promise<void> => {
+  const go = async ({ stamp, shows }: RenamePlan): Promise<void> => {
     setBusy(true);
+    goingTo(shows);
     const got = await rename(life.address, slug.trim(), stamp);
     setBusy(false);
     if (got.ok) return goTo(got.value.shows);
+    notGoing();
     const now = (got.body as { plan?: RenamePlan } | undefined)?.plan;
     if (got.status === 409 && now) {
       setPlan(now);
@@ -252,12 +256,7 @@ const Rename = ({ life }: { readonly life: Life }) => {
           {note ? <p className="life-problem">{note}</p> : null}
           <Changes changes={plan.changes} none={LIFE.renameNone} />
           <div className="life-actions">
-            <button
-              type="button"
-              className="life-go"
-              disabled={busy}
-              onClick={() => void go(plan.stamp)}
-            >
+            <button type="button" className="life-go" disabled={busy} onClick={() => void go(plan)}>
               {busy ? LIFE.working : LIFE.renameGo(plan.slug)}
             </button>
             <button
@@ -289,11 +288,13 @@ const Delete = ({ life, title }: { readonly life: Life; readonly title: string }
     setPlan(got.ok ? got.value : undefined);
     setProblem(got.ok ? undefined : failure(got));
   };
-  const go = async (stamp: string): Promise<void> => {
+  const go = async ({ stamp, next }: DeletePlan): Promise<void> => {
     setBusy(true);
+    goingTo(next);
     const got = await remove(life.address, stamp);
     setBusy(false);
     if (got.ok) return goTo(got.value.next);
+    notGoing();
     const now = (got.body as { plan?: DeletePlan } | undefined)?.plan;
     if (got.status === 409 && now) {
       setPlan(now);
@@ -324,7 +325,7 @@ const Delete = ({ life, title }: { readonly life: Life; readonly title: string }
               type="button"
               className="life-go life-danger"
               disabled={busy}
-              onClick={() => void go(plan.stamp)}
+              onClick={() => void go(plan)}
             >
               {busy ? LIFE.working : LIFE.deleteGo(title)}
             </button>

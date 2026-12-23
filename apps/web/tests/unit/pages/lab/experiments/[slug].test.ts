@@ -3,7 +3,7 @@
 
 // An experiment's page: its details view with its status and tags as chips, then the question,
 // what I tried and what happened (or that it still runs), its body rows and the pages it goes with.
-import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { useTranslations } from "../../../../../src/i18n/utils";
 import type { Experiment } from "../../../../../src/lib/content/experiments";
 
@@ -53,18 +53,27 @@ const withExperiments = async (list: readonly Experiment[] = [DONE, RUNNING]) =>
     ...(await load<typeof import("../../../../../src/lib/content/experiments")>()),
     readExperiments: () => list,
   }));
-  onTestFinished(() => {
-    vi.doUnmock("../../../../../src/lib/content/experiments");
-    vi.resetModules();
-  });
   return import("../../../../helpers/pages");
 };
 
+/** The routes the committed content gives, read before the experiments are swapped in. */
+let committed: unknown[] = [];
+
 describe("lab/experiments/[slug].astro", { tags: ["sanity"] }, () => {
-  test("one page per experiment; none in the committed content", async () => {
+  // The site's content is read once for the file: reading it for each test is slow.
+  let pages: Awaited<ReturnType<typeof withExperiments>>;
+  beforeAll(async () => {
     const { routesOf } = await import("../../../../helpers/pages");
-    expect(await routesOf(FILE)).toEqual([]);
-    const pages = await withExperiments();
+    committed = await routesOf(FILE);
+    pages = await withExperiments();
+  });
+  afterAll(() => {
+    vi.doUnmock("../../../../../src/lib/content/experiments");
+    vi.resetModules();
+  });
+
+  test("one page per experiment; none in the committed content", async () => {
+    expect(committed).toEqual([]);
     expect((await pages.routesOf(FILE)).map((r) => r.params["slug"])).toEqual([
       "four-bit",
       "sourdough",
@@ -72,7 +81,6 @@ describe("lab/experiments/[slug].astro", { tags: ["sanity"] }, () => {
   });
 
   test("its title, date, chips and Share, then the question, setup, result and rows", async () => {
-    const pages = await withExperiments();
     const { doc } = await pages.renderRoute(FILE, { slug: "four-bit" });
     expect(doc.querySelector("h1")?.textContent).toContain(DONE.title);
     expect(doc.querySelector("main")?.textContent).toContain("November 2026");
@@ -95,7 +103,6 @@ describe("lab/experiments/[slug].astro", { tags: ["sanity"] }, () => {
   });
 
   test("the pages it goes with, each by its own title", async () => {
-    const pages = await withExperiments();
     const { doc } = await pages.renderRoute(FILE, { slug: "four-bit" });
     const related = doc.querySelector('[aria-labelledby="related-h"]') as HTMLElement;
     expect(related.querySelector("h2")?.textContent?.trim()).toBe(t("experiment.related"));
@@ -106,7 +113,6 @@ describe("lab/experiments/[slug].astro", { tags: ["sanity"] }, () => {
   });
 
   test("one still running says so, and has no Goes with", async () => {
-    const pages = await withExperiments();
     const { doc } = await pages.renderRoute(FILE, { slug: "sourdough" });
     expect(doc.querySelector(".dv-after .prose")?.textContent).toContain(t("experiment.running"));
     expect(doc.querySelector('[aria-labelledby="related-h"]')).toBeNull();

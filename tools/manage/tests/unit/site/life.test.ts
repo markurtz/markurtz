@@ -32,7 +32,7 @@ import { scratch } from "../../helpers/media.ts";
 // A test makes a folder's move fail, as a full disk or a held folder would.
 vi.mock("node:fs", async (load) => {
   const real = await load<typeof import("node:fs")>();
-  return { ...real, renameSync: vi.fn(real.renameSync) };
+  return { ...real, renameSync: vi.fn<typeof real.renameSync>(real.renameSync) };
 });
 
 const SITE = `labels:
