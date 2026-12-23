@@ -12,6 +12,7 @@ import {
   GOING_MS,
   goingTo,
   goOn,
+  goTo,
   type Life,
   type PlannedChange,
 } from "../../../../../src/site/panel/life/api.ts";
@@ -530,7 +531,9 @@ describe("a step the dev site's reload cuts short", { tags: ["sanity"] }, () => 
     goingTo("/lab/recipes/buns/", 1000);
     expect(goOn(2000)).toBe(true);
     expect(went).toEqual(["/lab/recipes/buns/"]);
-    expect(goOn(2000)).toBe(false);
+    // A second reload before the new page loads still goes on.
+    expect(goOn(2000)).toBe(true);
+    went.length = 0;
     goingTo("/lab/recipes/buns/", 0);
     expect(goOn(GOING_MS + 1)).toBe(false);
     sessionStorage.setItem("manage:going", JSON.stringify({ address: 1, at: 0 }));
@@ -541,7 +544,17 @@ describe("a step the dev site's reload cuts short", { tags: ["sanity"] }, () => 
     });
     goingTo("/lab/recipes/buns/", 0);
     expect(goOn(0)).toBe(false);
+    expect(went).toEqual([]);
+    expect(sessionStorage.getItem("manage:going")).toBeNull();
+  });
+
+  test("going to a page keeps the note until that page loads", () => {
+    goTo("/lab/recipes/buns/", 5);
     expect(went).toEqual(["/lab/recipes/buns/"]);
+    expect(JSON.parse(sessionStorage.getItem("manage:going") ?? "{}")).toEqual({
+      address: "/lab/recipes/buns/",
+      at: 5,
+    });
   });
 
   test("a rename notes its new address while it runs, and forgets it when it fails", async () => {

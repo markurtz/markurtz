@@ -104,24 +104,30 @@ export const goingTo = (address: string, now: number = Date.now()): void =>
 /** Forgets where a step was going: it failed, or it got there. */
 export const notGoing = (): void => sessionStorage.removeItem(GOING_KEY);
 
-/** Takes the site to an address; the panel opens there again on its own. */
-export const goTo = (address: string): void => {
-  notGoing();
+/**
+ * Takes the site to an address; the panel opens there again on its own. The note stays until that
+ * page loads, since the dev site's reload can still come after this and win over it.
+ */
+export const goTo = (address: string, now: number = Date.now()): void => {
+  goingTo(address, now);
   globalThis.location.assign(address);
 };
 
 /**
- * On a page's load, goes on to where a step was taking the site when a reload cut it short.
+ * On a page's load, goes on to where a step was taking the site when a reload cut it short, and
+ * forgets the note once the site is there or the note is stale.
  *
  * @returns Whether it goes on.
  */
 export const goOn = (now: number = Date.now()): boolean => {
   const kept = sessionStorage.getItem(GOING_KEY);
-  notGoing();
   if (kept === null) return false;
   const { address, at } = JSON.parse(kept) as { address?: unknown; at?: unknown };
-  if (typeof address !== "string" || typeof at !== "number" || now - at > GOING_MS) return false;
-  if (address === globalThis.location.pathname) return false;
+  const fresh = typeof address === "string" && typeof at === "number" && now - at <= GOING_MS;
+  if (!fresh || address === globalThis.location.pathname) {
+    notGoing();
+    return false;
+  }
   globalThis.location.assign(address);
   return true;
 };
