@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The panel's forms end to end, on a copy of the site in its own dev server: a project's Facts
-// written into its page.yaml as typed, a line added and typed into at once, Toolkit's gear written
+// written into its page.yaml as picked, its gear from Toolkit's names, Toolkit's gear written
 // in its shortest form, and Settings listing each list of labels with the pages that use it. It
 // stays on this machine and runs with the e2e project.
 import type { ChildProcess } from "node:child_process";
@@ -72,17 +72,18 @@ describe("the panel's forms", { tags: ["sanity"] }, () => {
       await page.goto(start);
       await page.waitForURL(`${base}/`);
 
-      // A project's Facts: its gear, a line added and typed into at once.
+      // A project's Facts: its gear, picked from Toolkit's names and written at once.
       const project = join(site, "src/content/lab/projects/coffee-table/page.yaml");
       let panel = await openOn(page, "/lab/projects/coffee-table/");
       const rows = panel.getByRole("list", { name: "What can change on this page" });
       await rows.getByRole("button", { name: /^Facts/ }).click();
       const gear = panel.getByRole("group", { name: /^Gear/ });
-      await gear.getByRole("button", { name: "Add a line" }).click({ timeout: 60_000 });
-      await page.keyboard.type("Track saw");
+      await gear.getByRole("button", { name: "Add from Toolkit" }).click({ timeout: 60_000 });
+      await page.keyboard.type("table saw");
+      await gear.getByRole("button", { name: "DeWalt DWE7491X table saw" }).click();
       await expect
         .poll(() => readFileSync(project, "utf8"), { timeout: 10_000 })
-        .toMatch(/gear:\s*(?:\[Track saw\]|\n\s+- Track saw)/u);
+        .toMatch(/gear:\s*(?:\[DeWalt DWE7491X table saw\]|\n\s+- DeWalt DWE7491X table saw)/u);
 
       // Toolkit's gear: a thing's why written in its shortest form.
       const toolkit = join(site, "src/content/toolkit/page.yaml");

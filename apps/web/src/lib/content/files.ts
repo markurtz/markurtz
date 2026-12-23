@@ -66,7 +66,7 @@ import {
 /** The content folder, relative to the repo. */
 export const CONTENT_DIR = "src/content";
 
-/** The parser for a single-document file, such as `toolkit.yaml`: one entry, named after the file. */
+/** The parser for a single-document file, such as `site.yaml`: one entry, named after the file. */
 export const documentEntry =
   (name: DocumentCollection) =>
   (text: string): Record<string, Record<string, unknown>> => ({
