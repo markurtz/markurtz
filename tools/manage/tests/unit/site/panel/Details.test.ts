@@ -15,6 +15,7 @@ const PAGE: PageView = {
   folder: "a",
   file: "a/page.yaml",
   stamp: "s1",
+  doc: {},
   title: "Antarctica",
   summary: "Ice.",
   rows: [{ id: "details", kind: "details", text: "Antarctica" }],

@@ -27,9 +27,8 @@ export const rowData = (props: EditorProps): Record<string, unknown> => {
   return isRecord(row) ? row : {};
 };
 
-/** A date as words, as YAML may give it. */
-const dateWords = (v: unknown): string =>
-  v instanceof Date ? v.toISOString().slice(0, 10) : v === undefined ? "" : String(v);
+/** A date as words, as the page's document gives it. */
+const dateWords = (v: unknown): string => (v === undefined ? "" : String(v));
 
 /** Move up, Move down and Remove, as the page's form allows; Remove asks once more. */
 export const RowActions = (props: EditorProps) => {
@@ -52,7 +51,7 @@ export const RowActions = (props: EditorProps) => {
   };
   if (!rules.moves && !rules.removes) return <p className="quiet">{STRUCTURE.fixed}</p>;
   return (
-    <div className="row-actions" role="group" aria-label={STRUCTURE.move(row.text || row.kind)}>
+    <fieldset className="row-actions" aria-label={STRUCTURE.move(row.text || row.kind)}>
       {rules.moves ? (
         <>
           <button
@@ -79,10 +78,8 @@ export const RowActions = (props: EditorProps) => {
         </button>
       ) : null}
       {asking ? (
-        <div className="confirm" role="group" aria-label={STRUCTURE.remove}>
-          <p>
-            {row.kind === "section" ? STRUCTURE.removeSection(span - 1) : STRUCTURE.removeRow}
-          </p>
+        <fieldset className="confirm" aria-label={STRUCTURE.remove}>
+          <p>{row.kind === "section" ? STRUCTURE.removeSection(span - 1) : STRUCTURE.removeRow}</p>
           <button
             type="button"
             className="pill danger"
@@ -96,9 +93,9 @@ export const RowActions = (props: EditorProps) => {
           <button type="button" className="pill" onClick={() => setAsking(false)}>
             {STRUCTURE.cancel}
           </button>
-        </div>
+        </fieldset>
       ) : null}
-    </div>
+    </fieldset>
   );
 };
 
@@ -160,8 +157,18 @@ export const SectionEditor = (props: EditorProps) => {
         {byTime ? (
           <fieldset className="field group">
             <legend>{STRUCTURE.byRule}</legend>
-            <RowLine label={STRUCTURE.from} field="from" value={dateWords(data["from"])} write={set("from")} />
-            <RowLine label={STRUCTURE.to} field="to" value={dateWords(data["to"])} write={set("to")} />
+            <RowLine
+              label={STRUCTURE.from}
+              field="from"
+              value={dateWords(data["from"])}
+              write={set("from")}
+            />
+            <RowLine
+              label={STRUCTURE.to}
+              field="to"
+              value={dateWords(data["to"])}
+              write={set("to")}
+            />
             <PlacesField
               value={places}
               write={(next) =>
@@ -258,7 +265,11 @@ export const marked = (
   const picked = words.slice(start, end);
   if (m.lines) {
     const from = words.lastIndexOf("\n", start - 1) + 1;
-    const lines = words.slice(from, end).split("\n").map((l) => `${m.lines}${l}`).join("\n");
+    const lines = words
+      .slice(from, end)
+      .split("\n")
+      .map((l) => `${m.lines}${l}`)
+      .join("\n");
     const next = `${words.slice(0, from)}${lines}${words.slice(end)}`;
     return { words: next, start: from, end: from + lines.length };
   }
@@ -352,6 +363,11 @@ const Words = ({
   const typed = useTyped("words", value, write);
   const box = typed.ref as unknown as { current: HTMLTextAreaElement | null };
   const held = heldIn(typed.value);
+  /** Confirms or removes a held mark, as typing would. */
+  const settleHeld = (h: Held, keep: boolean): void => {
+    const b = box.current as HTMLTextAreaElement;
+    typeInto(b, settle(b.value, h, keep), h.start, h.start);
+  };
   const tool = (mark: keyof typeof MARKS, name: string, glyph: string) => (
     <button
       type="button"
@@ -361,8 +377,8 @@ const Words = ({
       // Keep the selection in the box while the button is pressed.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
-        const b = box.current;
-        if (!b) return;
+        // The box is drawn with its toolbar.
+        const b = box.current as HTMLTextAreaElement;
         const next = marked(b.value, b.selectionStart, b.selectionEnd, mark);
         typeInto(b, next.words, next.start, next.end);
       }}
@@ -384,32 +400,18 @@ const Words = ({
         {STRUCTURE.wordsHelp}
       </p>
       {held.length > 0 ? (
-        <div className="held" role="group" aria-label={STRUCTURE.held}>
+        <fieldset className="held" aria-label={STRUCTURE.held}>
           <p className="field-help">{STRUCTURE.heldHelp}</p>
           <ul className="items">
             {held.map((h) => (
               <li key={`${h.start}-${h.text}`} className="item">
                 <mark className="held-mark">{h.text}</mark>
                 <span className="item-tools">
-                  <button
-                    type="button"
-                    className="pill"
-                    onClick={() => {
-                      const b = box.current;
-                      if (b) typeInto(b, settle(b.value, h, true), h.start, h.start);
-                    }}
-                  >
+                  <button type="button" className="pill" onClick={() => settleHeld(h, true)}>
                     {STRUCTURE.confirm}
                   </button>
                   {h.guess ? (
-                    <button
-                      type="button"
-                      className="pill"
-                      onClick={() => {
-                        const b = box.current;
-                        if (b) typeInto(b, settle(b.value, h, false), h.start, h.start);
-                      }}
-                    >
+                    <button type="button" className="pill" onClick={() => settleHeld(h, false)}>
                       {STRUCTURE.removeHeld}
                     </button>
                   ) : null}
@@ -417,7 +419,7 @@ const Words = ({
               </li>
             ))}
           </ul>
-        </div>
+        </fieldset>
       ) : null}
     </div>
   );

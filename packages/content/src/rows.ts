@@ -109,6 +109,10 @@ export const HOME_CARD: Readonly<Record<string, HomeCard>> = Object.fromEntries(
   PICKED.map((p) => [p.kinds[0] as string, p.card]),
 );
 
+/** The kinds a list of a kind's entries holds: a list of posts takes those hosted and elsewhere. */
+export const listedKinds = (kind: string): readonly string[] =>
+  PICKED.find((p) => p.kinds[0] === kind)?.kinds ?? [kind];
+
 /** The kinds Home shows, in words: "software, talks, … or posts". */
 export const PICKED_WORDS = `${PICKED.slice(0, -1)
   .map((p) => p.words)

@@ -56,13 +56,9 @@ export interface Entries {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** A date as words, as YAML may give it (a number for a year, a Date for an unquoted day). */
+/** A date as words, as YAML gives it (a number for a year, words for a month or a day). */
 const dateOf = (v: unknown): string | undefined =>
-  v instanceof Date
-    ? v.toISOString().slice(0, 10)
-    : typeof v === "number" || typeof v === "string"
-      ? String(v)
-      : undefined;
+  typeof v === "number" || typeof v === "string" ? String(v) : undefined;
 
 /** Whether a kind's entries sit by their `order`. */
 export const isOrdered = (kind: string): boolean => {
@@ -81,9 +77,8 @@ const matches = (entry: Entry, where: Readonly<Record<string, unknown>> | undefi
 /** Every entry of these kinds in the content folder, read from its page.yaml. */
 const entriesIn = (content: string, kinds: readonly string[]): Entry[] =>
   pageFolders(content).flatMap((folder): Entry[] => {
-    const file = join(content, pageFileOf(folder));
-    if (!existsSync(file)) return [];
-    const text = readFileSync(file, "utf8");
+    // Every folder found holds its page.yaml.
+    const text = readFileSync(join(content, pageFileOf(folder)), "utf8");
     const raw: unknown = parseDocument(text).toJS();
     const doc = isRecord(raw) ? raw : {};
     const facts = isRecord(doc["facts"]) ? doc["facts"] : {};
@@ -161,7 +156,11 @@ export const writeOrder = (
     if (!kind || !isOrdered(kind.name)) throw new InputError(`${folder} isn't listed by its order`);
     if (stamps[folder] !== undefined && stamps[folder] !== stampOf(text))
       throw new StaleError(`${pageFileOf(folder)} changed since the panel read it`);
-    return { folder, stamp: stampOf(text), order: typeof doc["order"] === "number" ? doc["order"] : 0 };
+    return {
+      folder,
+      stamp: stampOf(text),
+      order: typeof doc["order"] === "number" ? doc["order"] : 0,
+    };
   });
   const places = read.map((r) => r.order).toSorted((a, b) => a - b);
   // Places the list held twice, or never, are made whole: each entry a place of its own.

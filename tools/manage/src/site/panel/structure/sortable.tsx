@@ -96,6 +96,13 @@ export const useSortable = (spec: SortSpec) => {
     onKeyDown: (e: KeyboardEvent<HTMLButtonElement>): void => {
       const s = latest.current;
       if (lifted !== i) {
+        if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+          // Alt with an arrow key moves it one place at once, as on its row.
+          e.preventDefault();
+          const next = step(i, i, e.key === "ArrowDown" ? 1 : -1);
+          if (next !== i) moveTo(i, next);
+          return;
+        }
         if (e.key !== " " && e.key !== "Enter") return;
         if (s.placesOf(i).length === 0) return;
         e.preventDefault();
@@ -167,13 +174,14 @@ export const useSortable = (spec: SortSpec) => {
   };
 
   /** Where the lifted row would land, as a place, when it would move. */
-  const line = lifted !== undefined && target !== undefined && target !== lifted ? target : undefined;
+  const line =
+    lifted !== undefined && target !== undefined && target !== lifted ? target : undefined;
   return { gripProps, rowRef, rowKeys, lifted, line, said };
 };
 
 /** Says each step of a move to a screen reader, and nothing on screen. */
 export const Said = ({ words }: { readonly words: string }) => (
-  <p className="said" role="status" aria-live="polite">
+  <output className="said" aria-live="polite">
     {words}
-  </p>
+  </output>
 );

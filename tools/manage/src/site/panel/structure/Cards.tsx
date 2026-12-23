@@ -12,8 +12,8 @@
  */
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { kindNamed } from "@markurtz/content/kinds";
-import { formOf, isDoor, pickedOf, PICKED } from "@markurtz/content/rows";
+import { kindAt, kindNamed } from "@markurtz/content/kinds";
+import { formOf, isDoor, listedKinds, pickedOf, PICKED } from "@markurtz/content/rows";
 import { readSite, type Site } from "@markurtz/content/site";
 import { Icon } from "../icon.tsx";
 import { type PageLink, readPages, readSettings } from "../api.ts";
@@ -85,7 +85,8 @@ const newestFirst = (list: readonly Entry[]): Found[] =>
 const doorsOf = (pages: readonly PageLink[]): Found[] =>
   pages
     .map((p) => ({ path: p.address === "/" ? "/" : p.address.replace(/\/$/, ""), title: p.title }))
-    .filter((p) => isDoor(p.path));
+    // A page of a kind that holds no entries: one the site shows at its own folder's address.
+    .filter((p) => kindAt(p.path)?.folder.includes("<slug>") === false);
 
 /** The picker: search by title, newest first, the cards already picked marked. */
 export const Picker = ({
@@ -143,7 +144,7 @@ export const Picker = ({
 };
 
 /** Every page and every entry of some kinds, for the picker and the cards' titles. */
-const useFound = (kinds: readonly string[]) => {
+export const useFound = (kinds: readonly string[]) => {
   const { entries } = useEntries(kinds);
   const [pages, setPages] = useState<readonly PageLink[]>([]);
   useEffect(() => {
@@ -162,19 +163,25 @@ const useFound = (kinds: readonly string[]) => {
 };
 
 /** A hand-picked run of cards. */
-const Picks = (props: EditorProps & { readonly n: number; readonly data: Record<string, unknown> }) => {
+const Picks = (
+  props: EditorProps & { readonly n: number; readonly data: Record<string, unknown> },
+) => {
   const { n, data, save } = props;
   const picks = picksIn(data["cards"]);
   const doors = picks.length > 0 && picks.every((p) => isDoor(p.path));
   const found = useFound(kindsFor(picks));
-  const all = useMemo(() => new Map([...found.doors, ...found.entries].map((f) => [f.path, f])), [found]);
+  const all = useMemo(
+    () => new Map([...found.doors, ...found.entries].map((f) => [f.path, f])),
+    [found],
+  );
   const sort = useSortable({
     count: picks.length,
     placesOf: (i) =>
-      Array.from({ length: picks.length + 1 }, (_, to) => to).filter((to) => to !== i && to !== i + 1),
+      Array.from({ length: picks.length + 1 }, (_, to) => to).filter(
+        (to) => to !== i && to !== i + 1,
+      ),
     nameOf: (i) => all.get(picks[i]?.path ?? "")?.title ?? picks[i]?.path ?? "",
-    onMove: (i, to) =>
-      save([{ path: ["body", n, "cards", i], moveTo: to > i ? to - 1 : to }]),
+    onMove: (i, to) => save([{ path: ["body", n, "cards", i], moveTo: to > i ? to - 1 : to }]),
   });
   const more = linkOf(data["more"]);
   const writeMore = (words: string, address: string): void =>
@@ -196,7 +203,7 @@ const Picks = (props: EditorProps & { readonly n: number; readonly data: Record<
             const title = hit?.title ?? p.path;
             return (
               <li
-                key={`${p.path}-${i}`}
+                key={p.path}
                 ref={sort.rowRef(i)}
                 className="row-item"
                 data-lifted={sort.lifted === i || undefined}
@@ -217,7 +224,7 @@ const Picks = (props: EditorProps & { readonly n: number; readonly data: Record<
                       ])}
                     </svg>
                   </button>
-                  <span className="pick-name" onKeyDown={sort.rowKeys(i)}>
+                  <span className="pick-name">
                     <span className="row-name">{title}</span>
                     {hit?.draft ? (
                       <span className="tag draft" title={STRUCTURE.draftHelp}>
@@ -241,13 +248,13 @@ const Picks = (props: EditorProps & { readonly n: number; readonly data: Record<
                     <Icon name="x" />
                   </button>
                 </div>
-                {doors ? (
-                  <DoorWords n={n} i={i} pick={p} title={title} save={save} />
-                ) : null}
+                {doors ? <DoorWords n={n} i={i} pick={p} title={title} save={save} /> : null}
               </li>
             );
           })}
-          {sort.line === picks.length ? <li className="row-item drop-end" aria-hidden="true" /> : null}
+          {sort.line === picks.length ? (
+            <li className="row-item drop-end" aria-hidden="true" />
+          ) : null}
         </ul>
         <Said words={sort.said} />
         <p className="said-help" id="manage-move-help">
@@ -365,14 +372,16 @@ const useSite = (): Site | undefined => {
 };
 
 /** Cards by rule: every entry of a kind. */
-const Rule = (props: EditorProps & { readonly n: number; readonly data: Record<string, unknown> }) => {
+const Rule = (
+  props: EditorProps & { readonly n: number; readonly data: Record<string, unknown> },
+) => {
   const { page, n, data, save, go } = props;
   const kindName = String(data["cards"]);
   const where = isRecord(data["where"]) ? data["where"] : undefined;
   const kind = kindOfPage(page);
   const list = kind !== undefined && formOf(kind) === "list" && n === 0;
   const site = useSite();
-  const { entries } = useEntries([kindName], where);
+  const { entries } = useEntries(listedKinds(kindName), where);
   const nouns = (() => {
     try {
       return kindNamed(kindName).nouns?.noun ?? kindName;
@@ -387,7 +396,11 @@ const Rule = (props: EditorProps & { readonly n: number; readonly data: Record<s
     <>
       <p className="row-summary">
         {STRUCTURE.ruleOf(nouns)}
-        {where ? ` · ${STRUCTURE.narrowed} ${Object.entries(where).map(([k, v]) => `${k}: ${String(v)}`).join(", ")}` : ""}
+        {where
+          ? ` · ${STRUCTURE.narrowed} ${Object.entries(where)
+              .map(([k, v]) => `${k}: ${String(v)}`)
+              .join(", ")}`
+          : ""}
       </p>
       {list ? null : (
         <div className="field">
@@ -426,7 +439,9 @@ const Rule = (props: EditorProps & { readonly n: number; readonly data: Record<s
                     const next = e.target.checked
                       ? [...filters, param]
                       : filters.filter((f) => f !== param);
-                    save([{ path: ["body", n, "filters"], value: next.length > 0 ? next : undefined }]);
+                    save([
+                      { path: ["body", n, "filters"], value: next.length > 0 ? next : undefined },
+                    ]);
                   }}
                 />
                 <span>{group.name}</span>
@@ -437,7 +452,7 @@ const Rule = (props: EditorProps & { readonly n: number; readonly data: Record<s
         </fieldset>
       ) : null}
       {list ? (
-        <Table kinds={[kindName]} where={where} go={go} />
+        <Table kinds={listedKinds(kindName)} where={where} go={go} />
       ) : (
         <div className="row-actions">
           <button

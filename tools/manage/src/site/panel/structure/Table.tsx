@@ -42,7 +42,7 @@ export const Table = ({
 }: {
   readonly kinds: readonly string[];
   readonly where?: Readonly<Record<string, unknown>> | undefined;
-  readonly go: (screen: Screen) => void;
+  readonly go?: ((screen: Screen) => void) | undefined;
 }) => {
   useWide();
   const { entries, failed, read } = useEntries(kinds, where);
@@ -57,10 +57,7 @@ export const Table = ({
       live = false;
     };
   }, []);
-  const columns = useMemo(
-    () => (site && kinds[0] ? columnsOf(kinds[0], site) : []),
-    [site, kinds],
-  );
+  const columns = useMemo(() => (site && kinds[0] ? columnsOf(kinds[0], site) : []), [site, kinds]);
   // Writes go one after another, each over the version the last read gave.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const write = (entry: Entry, edits: readonly Edit[]): void => {
@@ -68,9 +65,9 @@ export const Table = ({
       const wrote = await writePage(`${entry.address}/`, entry.stamp, edits).catch(
         (e: unknown) => ({ ok: false as const, clash: false as const, message: String(e) }),
       );
-      if (!wrote.ok) setProblem(wrote.clash ? STRUCTURE.unreadEntries : wrote.message);
+      if (!wrote.ok) setProblem(wrote.clash ? STRUCTURE.tableClash : wrote.message);
       else setProblem(undefined);
-      await read();
+      return read();
     });
   };
   if (failed) return <p className="quiet">{`${STRUCTURE.unreadEntries}: ${failed}`}</p>;
@@ -110,7 +107,11 @@ export const Table = ({
                       commit={(w) => w.trim() && write(e, [{ path: ["title"], value: w.trim() }])}
                     />
                     {e.page ? (
-                      <a href={`${e.address}/`} className="tool small" aria-label={STRUCTURE.openPage(e.title)}>
+                      <a
+                        href={`${e.address}/`}
+                        className="tool small"
+                        aria-label={STRUCTURE.openPage(e.title)}
+                      >
                         ↗
                       </a>
                     ) : (
@@ -118,7 +119,7 @@ export const Table = ({
                         type="button"
                         className="tool small"
                         aria-label={`${STRUCTURE.entryFacts}: ${e.title}`}
-                        onClick={() => go({ name: "row", row: entryRow(e.folder) })}
+                        onClick={() => go?.({ name: "row", row: entryRow(e.folder) })}
                       >
                         ›
                       </button>
@@ -136,7 +137,9 @@ export const Table = ({
                       write(e, [
                         {
                           path: ["date"],
-                          value: /^\d{4}$/.test(w.trim()) ? Number(w.trim()) : w.trim() || undefined,
+                          value: /^\d{4}$/.test(w.trim())
+                            ? Number(w.trim())
+                            : w.trim() || undefined,
                         },
                       ])
                     }
@@ -168,7 +171,9 @@ export const Table = ({
                     type="checkbox"
                     aria-label={`${STRUCTURE.tablePin}: ${e.title}`}
                     checked={e.pin === true}
-                    onChange={(ev) => write(e, [{ path: ["pin"], value: ev.target.checked || undefined }])}
+                    onChange={(ev) =>
+                      write(e, [{ path: ["pin"], value: ev.target.checked || undefined }])
+                    }
                   />
                 </td>
                 <td>

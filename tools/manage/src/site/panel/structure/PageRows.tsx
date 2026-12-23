@@ -17,6 +17,7 @@ import {
   formOf,
   isDoor,
   landingOf,
+  listedKinds,
   pickedOf,
   picksOf,
   placesOf,
@@ -44,14 +45,9 @@ export const bodyOf = (page: PageView): readonly unknown[] => {
   return Array.isArray(body) ? body : [];
 };
 
-/** A page's kind, if the registry knows it. */
-export const kindOfPage = (page: PageView): Kind | undefined => {
-  try {
-    return page.kind ? kindNamed(page.kind) : undefined;
-  } catch {
-    return undefined;
-  }
-};
+/** A page's kind: the tool names only kinds the registry has; none for a folder no kind holds. */
+export const kindOfPage = (page: PageView): Kind | undefined =>
+  page.kind ? kindNamed(page.kind) : undefined;
 
 /** The edit that moves body row `n` (with a section's rows) to a place. */
 export const moveEdit = (body: readonly unknown[], n: number, to: number): Edit => ({
@@ -212,7 +208,7 @@ export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
               </div>
               {list && typeof (body[0] as Record<string, unknown>)["cards"] === "string" ? (
                 <EntryList
-                  kinds={[String((body[0] as Record<string, unknown>)["cards"])]}
+                  kinds={listedKinds(String((body[0] as Record<string, unknown>)["cards"]))}
                   where={(body[0] as Record<string, unknown>)["where"] as Record<string, unknown>}
                   go={go}
                   onTable={() => go({ name: "row", row: row.id })}

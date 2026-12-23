@@ -84,7 +84,7 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
         { id: "body.8", kind: "place", text: "page" },
         { id: "body.9", kind: "gear", text: "Cameras" },
         // Each row after a section sits under it, and shows as it on the site.
-      ].map((r) => ({ ...r, under: "body.2", anchor: "neko" })),
+      ].map((r) => Object.assign(r, { under: "body.2", anchor: "neko" })),
       { id: "pictures", kind: "pictures", text: "", count: 2 },
     ]);
   });
@@ -247,6 +247,58 @@ body:
       writePage(dir, "/list/", stampOf("- a\n"), [{ path: ["title"], value: "x" }]),
     ).toThrow("isn't a page document");
     expect(readFileSync(join(dir, "about/page.yaml"), "utf8")).toBe("title: About\n");
+  });
+});
+
+describe("rows put in, moved and taken out", { tags: ["sanity"] }, () => {
+  const PAGE = `title: About
+body:
+  # The heading.
+  - section: Hi
+  - text: First. # kept
+  - section: More
+  - text: Second.
+`;
+
+  /** Writes edits to a fresh copy of the page; its body after. */
+  const after = (edits: Parameters<typeof writePage>[3], page = PAGE) => {
+    const dir = content({ "about/page.yaml": page });
+    writePage(dir, "/about/", stampOf(page), edits);
+    return readFileSync(join(dir, "about/page.yaml"), "utf8");
+  };
+
+  test("a new row goes in where it's put, its neighbours' comments kept", () => {
+    const text = after([{ path: ["body", 2], insert: [{ text: "Between." }] }]);
+    expect(text).toContain("# The heading.\n  - section: Hi\n  - text: First. # kept\n");
+    expect(text).toContain("  - text: Between.\n  - section: More\n");
+    // A body the page doesn't have yet is made.
+    expect(after([{ path: ["body", 0], insert: [{ text: "New." }] }], "title: A\n")).toBe(
+      "title: A\nbody:\n  - text: New.\n",
+    );
+  });
+
+  test("a section moves with its rows; a row comes out alone, or a section with its rows", () => {
+    const moved = after([{ path: ["body", 2], count: 2, moveTo: 0 }]);
+    expect(moved.indexOf("section: More")).toBeLessThan(moved.indexOf("section: Hi"));
+    expect(moved).toContain("  - text: First. # kept\n");
+    expect(after([{ path: ["body", 1], count: 1 }])).not.toContain("First.");
+    const gone = after([{ path: ["body", 2], count: 2 }]);
+    expect(gone).not.toContain("More");
+    expect(gone).not.toContain("Second.");
+  });
+
+  test("refuses an edit that names no item, runs off its list, or isn't a list", () => {
+    const bad: Parameters<typeof writePage>[3][] = [
+      [{ path: ["body", "x"], insert: [1] }],
+      [{ path: ["body", 9], insert: [1] }],
+      [{ path: ["title", 0], insert: [1] }],
+      [{ path: ["title", 0], count: 2 }],
+      [{ path: ["body", 3], count: 2 }],
+      [{ path: ["body", 0], count: 0 }],
+      [{ path: ["body", 0], moveTo: 9 }],
+      [{ path: ["body", 0], moveTo: -1 }],
+    ];
+    for (const edits of bad) expect(() => after(edits)).toThrow(InputError);
   });
 });
 

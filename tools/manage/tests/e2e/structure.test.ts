@@ -23,7 +23,8 @@ const bodyOf = (file: string): Record<string, unknown>[] =>
   (parse(readFileSync(file, "utf8")) as { body: Record<string, unknown>[] }).body;
 
 /** The order a talk's file holds now. */
-const orderOf = (file: string): number => (parse(readFileSync(file, "utf8")) as { order: number }).order;
+const orderOf = (file: string): number =>
+  (parse(readFileSync(file, "utf8")) as { order: number }).order;
 
 describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
   let app: ChildProcess | undefined;
@@ -61,10 +62,14 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
       .locator('[data-app-id="site-manager"]')
       .first()
       .waitFor({ state: "attached", timeout: 60_000 });
-    for (let tries = 5; tries > 0 && !(await panel.isVisible()); tries -= 1) {
+    // One press at a time, each waited on: a press toggles the panel.
+    const open = async (tries: number): Promise<void> => {
+      if (tries === 0 || (await panel.isVisible())) return;
       await page.keyboard.press("Alt+KeyE");
       await panel.waitFor({ timeout: 5000 }).catch(() => undefined);
-    }
+      await open(tries - 1);
+    };
+    await open(5);
     return { panel, rows: panel.getByRole("list", { name: "What can change on this page" }) };
   };
 
@@ -81,15 +86,25 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
       const { panel, rows } = await opened(page, "/");
 
       // Built in the open: take speculators off, pick git-versioned.
-      await rows.getByRole("button", { name: /3 software/ }).first().click();
+      await rows
+        .getByRole("button", { name: /3 software/ })
+        .first()
+        .click();
       await panel.getByRole("button", { name: /^Take speculators off/ }).click();
       await expect
         .poll(() => JSON.stringify(bodyOf(home)[5]?.["cards"]), { timeout: 10_000 })
-        .toBe(JSON.stringify(["/professional/software/llm-compressor", "/professional/software/guidellm"]));
+        .toBe(
+          JSON.stringify([
+            "/professional/software/llm-compressor",
+            "/professional/software/guidellm",
+          ]),
+        );
       await panel.getByRole("searchbox", { name: "Add a card" }).fill("git-versioned");
       await panel.getByRole("button", { name: /^git-versioned/ }).click();
       await expect
-        .poll(() => (bodyOf(home)[5]?.["cards"] as string[] | undefined)?.at(-1), { timeout: 10_000 })
+        .poll(() => (bodyOf(home)[5]?.["cards"] as string[] | undefined)?.at(-1), {
+          timeout: 10_000,
+        })
         .toBe("/professional/software/git-versioned");
       // The site draws the new card.
       await expect
@@ -105,9 +120,15 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press("Space");
       await expect
-        .poll(() => bodyOf(home).filter((r) => "section" in r).map((r) => r["section"]), {
-          timeout: 10_000,
-        })
+        .poll(
+          () =>
+            bodyOf(home)
+              .filter((r) => "section" in r)
+              .map((r) => r["section"]),
+          {
+            timeout: 10_000,
+          },
+        )
         .toEqual([
           "Take it apart. Make it better.",
           "Shared on stage",
@@ -165,9 +186,16 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
     await page.keyboard.press("Alt+ArrowDown");
     // The second talk now holds the first place.
     await expect
-      .poll(async () => (await list.getByRole("button", { name: /^Move / }).nth(1).getAttribute("aria-label")) ?? "", {
-        timeout: 10_000,
-      })
+      .poll(
+        async () =>
+          (await list
+            .getByRole("button", { name: /^Move / })
+            .nth(1)
+            .getAttribute("aria-label")) ?? "",
+        {
+          timeout: 10_000,
+        },
+      )
       .toBe(`Move ${firstName}`);
     const orders = readFileSync(join(folder, "page.yaml"), "utf8");
     expect(orders).toContain("cards: talk");

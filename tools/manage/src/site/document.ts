@@ -392,8 +392,7 @@ export const writePage = (
       (typeof edit.value !== "string" || !edit.value.trim())
     )
       throw new InputError("a page needs a title");
-    else if (edit.value === undefined || edit.value === null || edit.value === "")
-      doc.deleteIn(at);
+    else if (edit.value === undefined || edit.value === null || edit.value === "") doc.deleteIn(at);
     else doc.setIn(at, nodeFor(doc, at, edit.value));
   }
   // A key the page didn't have goes where the format writes it, not at the end.

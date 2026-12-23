@@ -122,7 +122,7 @@ export const Typed = ({
   readonly field: string;
   readonly value: string;
   readonly commit: (words: string) => void;
-  readonly rows?: number;
+  readonly rows?: number | undefined;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "onBlur">) => {
   const typed = useTyped(field, value, commit);
   if (rows)

@@ -12,6 +12,7 @@ import {
   isDoor,
   isLink,
   landingOf,
+  listedKinds,
   pickedOf,
   PICKED_WORDS,
   picksOf,
@@ -54,6 +55,8 @@ describe("forms and picks", { tags: ["smoke"] }, () => {
     expect(isDoor("/studio")).toBe(true);
     expect(isDoor("/studio/albums/antarctica")).toBe(false);
     expect(HOME_CARD["research"]).toBe("paper");
+    expect(listedKinds("post")).toEqual(["post", "external"]);
+    expect(listedKinds("recipe")).toEqual(["recipe"]);
     expect(HOME_CARD["external"]).toBeUndefined();
     expect(PICKED_WORDS).toBe("software, talks, papers and patents, projects, albums or posts");
   });

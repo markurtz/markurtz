@@ -95,9 +95,9 @@ export const EntryList = ({
         : [],
     nameOf: (i) => list[i]?.title ?? "",
     onMove: (i, to) => {
-      if (!entries) return;
-      const next = movedTo(entries.entries, i, to);
-      setEntries({ ...entries, entries: next });
+      // Rows show only once the entries are read.
+      const next = movedTo(list, i, to);
+      setEntries((was) => was && { ...was, entries: next });
       void writeOrder(next)
         .then(read)
         .catch((e: unknown) => {
@@ -106,7 +106,8 @@ export const EntryList = ({
         });
     },
   });
-  if (failed) return <p className="quiet entries-note">{`${STRUCTURE.unreadEntries}: ${failed}`}</p>;
+  if (failed)
+    return <p className="quiet entries-note">{`${STRUCTURE.unreadEntries}: ${failed}`}</p>;
   if (!entries) return <p className="quiet entries-note">{STRUCTURE.loadingEntries}</p>;
   return (
     <div className="entries">

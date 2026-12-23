@@ -149,6 +149,20 @@
   border-radius: var(--radius-sm);
 }
 
+/* The groups of buttons are fieldsets, named for screen readers, and draw no box of their own. */
+fieldset.row-actions,
+fieldset.held {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset.confirm {
+  min-width: 0;
+  margin: 0;
+}
+
 .row-actions,
 .confirm {
   display: flex;
