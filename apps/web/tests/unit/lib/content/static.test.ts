@@ -56,7 +56,7 @@ const errorOf = (read: () => unknown): ContentError => {
 };
 
 /** Home's page code, handed a page with this one row that no kind's checks have read. */
-const unchecked = (block: Record<string, unknown>) => () =>
+const unchecked = (block: { id: string; type: string; pick?: { path: string }[] }) => () =>
   copyOf(
     { name: "home", file: "x/page.yaml", page: { title: "T", sections: [], blocks: [block] } },
     site,
