@@ -13,8 +13,6 @@
  * @module
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 import { shownFiles } from "@markurtz/media-contract/records";
@@ -22,7 +20,6 @@ import { itemOf, readRecord } from "../../catalog/records.ts";
 import { setItem } from "../../catalog/set.ts";
 import { InputError, type Job, noDevHost } from "../../shared/job.ts";
 import { removeFiles } from "../../sync/remove.ts";
-import { REPORT_FILE } from "../albums/local.ts";
 import type { Change, FactValue } from "../albums/types.ts";
 import { leavingIn, readPage } from "../page/file.ts";
 import { galleryFolder } from "../page/drafts.ts";
@@ -222,16 +219,6 @@ export const cloudEditApiOf = (ctx: AppContext) => {
     .get("/history", checked("query", albumSchema), (c) =>
       c.json(historyView(ctx.localFile, c.req.valid("query").album)),
     )
-    .get("/history/moved", (c) => {
-      const file = join(dirname(ctx.localFile), REPORT_FILE);
-      const lines = existsSync(file)
-        ? readFileSync(file, "utf8")
-            .split("\n")
-            .map((l) => l.trim())
-            .filter(Boolean)
-        : [];
-      return c.json({ lines });
-    })
     .post(
       "/cloud-edit/preview",
       checked(

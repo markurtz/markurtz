@@ -26,6 +26,7 @@ import lifeStyles from "./life/life.css?inline";
 import { registerLife } from "./life/index.ts";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
+import { addJobs } from "./jobs.tsx";
 import { addLive } from "./live.tsx";
 import { Pictures } from "./pictures.tsx";
 import { Galleries } from "./clients.tsx";
@@ -117,6 +118,7 @@ editRows(["pictures"], Pictures);
 editRows(["galleries"], Galleries);
 registerStructure();
 registerLife();
+addJobs();
 addLive();
 addScreen({ id: SETTINGS, name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
 // The library's own screens, listed in Settings.

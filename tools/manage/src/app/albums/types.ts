@@ -111,15 +111,6 @@ export interface FolderTree {
   readonly offline?: true;
 }
 
-/** One album: its row, its attached folders, and its record's own settings. */
-export interface Album extends AlbumRow {
-  readonly attached: readonly AlbumFolder[];
-  /** Its record's select rule, for an item with a record. */
-  readonly select?: string;
-  /** The rule it takes when it sets none, in words: the site's default; none for a client gallery. */
-  readonly siteRule?: string;
-}
-
 /** Where a picture is: in the cloud and an attached folder, only in the cloud, or only here. */
 export type Where = "both" | "cloud" | "local";
 

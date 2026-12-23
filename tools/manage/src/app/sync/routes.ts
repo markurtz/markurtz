@@ -3,12 +3,10 @@
 
 /**
  * The album column's routes: an album's Sync (its preview in four lists, then the run), making,
- * renaming, switching and deleting albums, their details, a client gallery's links, and the
- * records awaiting a deploy. Every job that changes something is previewed first and run by its
- * kept preview, through the one run route.
+ * renaming, switching and deleting albums, their details, and a client gallery's links. Every job
+ * that changes something is previewed first and run by its kept preview, through the one run route.
  *
- * Syncs change records in this repo, never git: the page lists the records awaiting a deploy
- * until the app is started again.
+ * Syncs change records in this repo, never git: Changes lists them until they are published.
  *
  * @module
  */
@@ -17,13 +15,12 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { galleriesIn, linkGallery, listLinks, revokeLink } from "../../catalog/links.ts";
 import { allRecords } from "../../catalog/records.ts";
-import { NEW_KINDS, projectTypes } from "../../catalog/new.ts";
+import { NEW_KINDS } from "../../catalog/new.ts";
 import { TAG_MODES } from "../../catalog/set.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { InputError } from "../../shared/job.ts";
 import { readWaiting } from "../cloud-edit/waiting.ts";
 import { readDrafts } from "../page/drafts.ts";
-import type { ItemResult } from "../../sync/send.ts";
 import { readLocal } from "../albums/local.ts";
 import { type AppContext, checked } from "../server.ts";
 import { deleteAlbum, newAlbum, renameAlbum, setDetails, switchAlbum } from "./albums.ts";
@@ -39,8 +36,6 @@ export const ALBUM_KINDS = ["gallery", ...NEW_KINDS] as const;
 /** The album column's routes, mounted beside the rest of the API. */
 export const syncApiOf = (ctx: AppContext) => {
   const { preview, routes } = keeperOf(ctx);
-  /** Records changed this launch: on the site once they are committed and deployed. */
-  const awaiting = new Set<string>();
   /**
    * The client galleries in the bucket. A bucket that can't be listed stops the job: a new
    * gallery could take a client's name, and a delete would only forget a gallery that stays live.
@@ -97,9 +92,6 @@ export const syncApiOf = (ctx: AppContext) => {
           (job) => planAlbum(ctx.scanner, local, album, side, input, job),
           async (job, planned, begin) => {
             const done = await runAlbum(planned, { ...job, begin });
-            for (const [i, p] of (planned.plan?.items ?? []).entries())
-              if (p.kind === "item" && (done.sent[i] as ItemResult).written) awaiting.add(p.path);
-            if (done.removed?.written && !album.startsWith("studio/clients/")) awaiting.add(album);
             told((local.albums[album] ?? []).map((f) => f.path));
             return done;
           },
@@ -129,7 +121,6 @@ export const syncApiOf = (ctx: AppContext) => {
           (job) => newAlbum(asked, ctx.localFile, taken, job),
           async (job) => {
             const made = await newAlbum(asked, ctx.localFile, taken, job);
-            if (made.made) awaiting.add(made.path);
             told();
             return made;
           },
@@ -155,8 +146,6 @@ export const syncApiOf = (ctx: AppContext) => {
           async (job) => renameAlbum(album, asked, ctx.localFile, job),
           async (job) => {
             const changed = renameAlbum(album, asked, ctx.localFile, job);
-            awaiting.delete(album);
-            awaiting.add(changed.path);
             told();
             return changed;
           },
@@ -175,7 +164,6 @@ export const syncApiOf = (ctx: AppContext) => {
           async (job) => switchAlbum(album, draft, job),
           async (job) => {
             const changed = switchAlbum(album, draft, job);
-            awaiting.add(changed.path);
             told();
             return changed;
           },
@@ -206,7 +194,6 @@ export const syncApiOf = (ctx: AppContext) => {
           async (job) => setDetails(album, set, job),
           async (job) => {
             const changed = setDetails(album, set, job);
-            awaiting.add(changed.path);
             told();
             return changed;
           },
@@ -228,7 +215,6 @@ export const syncApiOf = (ctx: AppContext) => {
         (job) => deleteAlbum(album, cloud, ctx.localFile, job),
         async (job) => {
           const gone = await deleteAlbum(album, cloud, ctx.localFile, { ...job, confirm: [album] });
-          awaiting.delete(album);
           told();
           return gone;
         },
@@ -283,8 +269,5 @@ export const syncApiOf = (ctx: AppContext) => {
         );
         return c.json({ ...head, link: found });
       },
-    )
-    .get("/albums/kinds", (c) => c.json(ALBUM_KINDS))
-    .get("/albums/project-types", (c) => c.json(projectTypes()))
-    .get("/awaiting", (c) => c.json([...awaiting].toSorted()));
+    );
 };

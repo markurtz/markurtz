@@ -149,6 +149,7 @@ export const LIVE_WORDS = {
     sync: "Synced",
     commit: "Committed",
     publish: "Published",
+    edit: "Edited pictures",
   },
 } as const;
 
@@ -191,6 +192,29 @@ export const PICTURE_WORDS = {
   attached: "Folder attached. Stage makes its pictures' web copies.",
   detached: (path: string): string => `${path} detached. Its pictures leave at the next Stage.`,
   pickFolder: "Pick a folder",
+  filmOf: (name: string): string => `${name}, played from its file`,
+  oldWaits:
+    "The folder settings in .env haven't moved yet, so no folder can be attached or detached. They wait for these folders:",
+  oldMissing: "Folders not plugged in",
+  oldHow: "Plug them in and start the Site manager again to move the settings whole.",
+  oldSure:
+    "Moving without them leaves those folders' settings behind: attach them again once they are back.",
+  moveWithout: "Move without them",
+  keepWaiting: "Keep waiting",
+  movedOld: (dropped: number, report: string): string =>
+    `Moved the folder settings from .env.${dropped ? ` ${dropped} not kept whole.` : ""} The full report is in ${report}.`,
+  inside: "Folders inside",
+  insideFor: (path: string): string => `Folders inside ${path}`,
+  insideOf: (path: string): string => `The folders inside ${path}`,
+  readingInside: "Reading the folders inside…",
+  unplugged: "Its drive isn't plugged in, so the folders inside can't be shown.",
+  takeInside: "Take the folders inside it too",
+  noInside: "It has no folders inside.",
+  insideLine: (name: string, files: number): string =>
+    `${name} · ${files.toLocaleString("en-US")} ${files === 1 ? "file" : "files"}`,
+  goesBy: (name: string, albums: readonly string[]): string =>
+    `${name} is attached by itself, to ${albums.join(", ")}`,
+  insideSaved: "Saved. The next Stage takes the folders as ticked.",
   stage: "Stage",
   stageN: (n: number): string => `Stage ${n}`,
   looking: "Looking at what Stage would do…",
@@ -252,6 +276,8 @@ export const PICTURE_WORDS = {
   heldEdit: (title: string): string => `${title}: waiting for Save edits.`,
   discard: "Discard edits",
   discarded: "Edits discarded. The photo files are as they were.",
+  waitAway: (n: number): string =>
+    `${n} ${n === 1 ? "edit" : "edits"} made on the site ${n === 1 ? "waits" : "wait"} for ${n === 1 ? "its picture's" : "their pictures'"} folder: Save edits offers ${n === 1 ? "it" : "them"} once the folder is attached and plugged in.`,
   editsOf: (n: number): string => `${n} edits to pictures`,
   saveSays: (files: number): string =>
     `These go into ${files} photo ${files === 1 ? "file" : "files"}:`,
@@ -632,3 +658,34 @@ export const SUMMARY_SHOWN: Readonly<Record<string, string | null>> = {
   "not found": "One line, under the title.",
   "link expired": "One line, under the title.",
 };
+
+/** The running jobs at the panel's foot. */
+export const JOB_WORDS = {
+  running: "Running now",
+  working: "Working",
+  of: (done: number, total: number): string =>
+    `${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}`,
+  progressOf: (title: string): string => `How far ${title} has got`,
+  stop: "Stop",
+  stopOf: (title: string): string => `Stop ${title}`,
+} as const;
+
+/** Undo of a picture edit, in History. */
+export const UNDO_WORDS = {
+  undo: "Undo",
+  undoOf: (title: string): string => `Undo ${title}`,
+  looking: "Looking…",
+  says: (n: number): string =>
+    n === 0
+      ? "Nothing to put back: each field has changed since, or holds the value already."
+      : `Puts back ${n} ${n === 1 ? "field" : "fields"}:`,
+  refused: "This can't be undone now.",
+  heldSince: (n: number): string =>
+    `${n} ${n === 1 ? "field has" : "fields have"} changed since, so ${n === 1 ? "it stays" : "they stay"} as ${n === 1 ? "it is" : "they are"}.`,
+  undoN: (n: number): string => `Undo ${n} ${n === 1 ? "field" : "fields"}`,
+  writing: "Undoing…",
+  keep: "Keep it",
+  done: (title: string): string => `Undone: ${title}.`,
+  undone: "Undone",
+  cant: "Can't be undone here",
+} as const;

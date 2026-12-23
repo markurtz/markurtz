@@ -2,16 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The items that have records, and one item in full: its facts and its numbered files.
+ * The items that have records.
  *
  * @module
  */
 
-import { existsSync } from "node:fs";
-import { ITEM_KINDS, type ItemKind, type MediaRecord } from "@markurtz/media-contract/records";
+import { ITEM_KINDS, type ItemKind } from "@markurtz/media-contract/records";
 import { InputError } from "../shared/job.ts";
-import { itemFileOf, readFacts, summaryField } from "./items.ts";
-import { allRecords, recordOf } from "./records.ts";
+import { allRecords } from "./records.ts";
 
 /** One item in a list. */
 export interface ItemRow {
@@ -44,29 +42,4 @@ export const listItems = (
         record.runs[0] ? { updated: record.runs[0].at } : {},
       ),
     );
-};
-
-/** One item: its page path, its own file's facts and its record. */
-export type ItemView = MediaRecord & {
-  readonly path: string;
-  readonly facts: Record<string, unknown>;
-  /** Which of the facts is its one-line summary, for a kind that has one. */
-  readonly summary?: string;
-};
-
-/**
- * One item's facts and its numbered files.
- *
- * @throws InputError when it isn't an item with a record.
- */
-export const showItem = (path: string): ItemView => {
-  const { item, record } = recordOf(path);
-  const file = itemFileOf(item);
-  const summary = summaryField(item.kind, file);
-  return {
-    path: item.path,
-    facts: file && existsSync(file) ? readFacts(file) : {},
-    ...(summary ? { summary } : {}),
-    ...record,
-  };
 };

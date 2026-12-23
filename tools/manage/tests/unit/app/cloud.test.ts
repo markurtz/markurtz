@@ -142,9 +142,6 @@ describe("an item's files", { tags: ["smoke"], timeout: 60_000 }, () => {
     const fill = await call<Preview>(app, "/hosts/fill", { path: ANT });
     expect(fill.title).toBe(`Repair site data, ${ANT}`);
     await call(app, `/cloud/${fill.id}/run`, {});
-
-    const item = await call<{ item: { path: string } }>(app, `/item?path=${ANT}`);
-    expect(item.item.path).toBe(ANT);
   });
 
   test("of a client gallery are checked", async () => {
@@ -217,13 +214,6 @@ describe("previews run once, where they looked", { tags: ["smoke"] }, () => {
       call(app, `/cloud/${shown.id}/run`, {}),
     ]);
     expect([one.status, two.status].toSorted()).toEqual(["fulfilled", "rejected"]);
-  });
-});
-
-describe("an item's page", { tags: ["smoke"] }, () => {
-  test("names an item that isn't one", async () => {
-    const app = appOf(ctx);
-    await expect(call(app, "/item?path=studio/albums/none")).rejects.toThrow("studio/albums/none");
   });
 });
 

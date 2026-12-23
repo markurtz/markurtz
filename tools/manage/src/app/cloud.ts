@@ -10,9 +10,7 @@
 
 import { Hono } from "hono";
 import { z } from "zod";
-import { showItem } from "../catalog/list.ts";
 import { checkHosts, cleanHosts, type Filled, fillRecords } from "../catalog/upkeep.ts";
-import { InputError } from "../shared/job.ts";
 import { type AppContext, checked } from "./server.ts";
 import { keeperOf } from "./sync/keep.ts";
 
@@ -64,17 +62,5 @@ export const cloudApiOf = (ctx: AppContext) => {
         );
         return c.json({ ...head, filled: found });
       },
-    )
-    .get("/item", checked("query", z.object({ path: z.string() })), (c) => {
-      const { path } = c.req.valid("query");
-      let item: ReturnType<typeof showItem>;
-      try {
-        item = showItem(path);
-      } catch (error) {
-        throw error instanceof InputError
-          ? error
-          : new InputError(`${path} isn't an item: ${(error as Error).message}`);
-      }
-      return c.json({ item });
-    });
+    );
 };

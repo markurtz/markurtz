@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The album column's routes through the app: an album's Sync in four lists and its run, making,
-// renaming, switching, changing and deleting albums, a gallery's links, and the records awaiting
-// a deploy. On a scratch copy of the site, with a local host and client bucket.
+// renaming, switching, changing and deleting albums, and a gallery's links. On a scratch copy of
+// the site, with a local host and client bucket.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -168,7 +168,6 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     settle({});
     await makeTrip(app, d);
     expect(readLocal(local)).toMatchObject({ albums: { [ANT]: [{ path: d }] } });
-    expect(await call(app, "/awaiting")).toEqual([ANT]);
 
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     expect(shown.title).toBe("Sync antarctica");
@@ -464,8 +463,6 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
     expect(gallery.sync.parts[0]).toMatchObject({ kind: "gallery", path: LEE });
     await call(app, `/cloud/${gallery.id}/run`, {});
-    // A client gallery is live once sent: no record waits on a deploy.
-    expect(await call(app, "/awaiting")).toEqual([ANT]);
   });
 
   test("leaving a gallery photo out of a Sync drops Download all, and says so first", async () => {
@@ -534,7 +531,6 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const checked = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
     await call(app, `/cloud/${checked.id}/run`, {});
     expect(readFileSync(json, "utf8")).toContain("Checked.");
-    expect(await call(app, "/awaiting")).toEqual([]);
 
     // A page that shows a photo the Sync takes away stops it, so nothing leaves.
     writeFileSync(
@@ -585,8 +581,6 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
 describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("are made, renamed, changed, switched and deleted, each as previewed", async () => {
     const app = appOf(ctx);
-    expect(await call(app, "/albums/kinds")).toEqual(expect.arrayContaining(["gallery", "album"]));
-    expect(await call(app, "/albums/project-types")).toContain("woodworking");
     const d = await folder("Ice");
     settle({});
     await expect(call(app, "/albums/new", { kind: "album", title: "Ice cave" })).rejects.toThrow(
@@ -683,7 +677,6 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(readRecord("studio/albums/ice-caves")).toBeUndefined();
     // Its folder is attached to nothing now; its files stay.
     expect(readLocal(local)).toEqual({ ...EMPTY, albums: {} });
-    expect(await call(app, "/awaiting")).toEqual([]);
   });
 
   test("a new client gallery's title goes in its folder's gallery.yaml, unless it names one", async () => {

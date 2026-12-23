@@ -716,7 +716,8 @@
   object-fit: cover;
 }
 
-.pic-big img {
+.pic-big img,
+.pic-film {
   object-fit: contain;
 }
 
@@ -1117,4 +1118,104 @@ fieldset.lib-form {
   padding: 0;
   border-left: 0;
   background: none;
+}
+
+/* The long jobs running now, first in the foot, on a line of their own. */
+.jobs {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.jobs-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  font-size: var(--text-sm);
+}
+
+.job-name {
+  overflow-wrap: break-word;
+  font-weight: 600;
+}
+
+.job .action {
+  grid-row: 1 / span 3;
+  grid-column: 2;
+}
+
+.job-bar {
+  width: 100%;
+  accent-color: var(--color-accent-fill);
+}
+
+.job-far {
+  overflow-wrap: anywhere;
+  color: var(--color-ink-muted);
+}
+
+.job-refused {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The folders inside an attached folder, on Add pictures. */
+.pic-folder {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.pic-inside {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.pic-tree {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pic-tree li {
+  padding-inline-start: calc(var(--depth, 0) * var(--space-4));
+}
+
+.pic-check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+/* Undo of a picture edit, under its History line. */
+.live-happened > .action {
+  justify-self: start;
+  margin-top: var(--space-2);
+}
+
+.undo-look {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.undo-look p {
+  margin: 0;
+}
+
+.undo-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }

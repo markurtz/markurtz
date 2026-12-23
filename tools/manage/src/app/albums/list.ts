@@ -17,13 +17,9 @@ import { firstDay, yearOf as dateYear } from "@markurtz/content/dates";
 import { type ItemFile, itemFileOf, readFacts } from "../../catalog/items.ts";
 import { labelValues } from "../../catalog/labels.ts";
 import { itemOf } from "../../catalog/records.ts";
-import { InputError } from "../../shared/job.ts";
-import { defaultRule, ruleText } from "../../sync/select.ts";
 import { gather, kindOf } from "../../meta/files.ts";
-import { type Attached, isIn, type Local } from "./local.ts";
+import { isIn, type Local } from "./local.ts";
 import {
-  type Album,
-  type AlbumFolder,
   type AlbumId,
   type AlbumRow,
   type FolderTree,
@@ -278,28 +274,6 @@ export const listAlbums = async (local: Local, cloud: Cloud): Promise<AlbumList>
   return { albums: ordered([...rows, ...galleries, ...empty, ...waiting], files), problems };
 };
 
-/** One album's row, read alone: its record, else its gallery, else its site file, else one waiting. */
-const rowOf = async (local: Local, cloud: Cloud, id: AlbumId): Promise<AlbumRow | undefined> => {
-  const record = cloud.records.find((r) => r.path === id);
-  if (record) return recordRow(id, record.record, local, cloud);
-  const slug = id.startsWith("studio/clients/") ? id.slice("studio/clients/".length) : undefined;
-  if (slug !== undefined && cloud.galleries.includes(slug))
-    return galleryRow(slug, local, cloud, []);
-  const own = cloud.items.find(({ item }) => item.path === id);
-  if (own) return emptyRow(id, local, own.file);
-  return local.albums[id] ? emptyRow(id, local) : undefined;
-};
-
-/** An attached folder, and whether its drive is there now. */
-const folderOf = (f: Attached): AlbumFolder => ({
-  path: f.path,
-  ...(f.select === undefined ? {} : { select: f.select }),
-  skip: [...f.skip],
-  subfolders: f.subfolders !== false,
-  skipFolders: [...(f.skipFolders ?? [])],
-  state: existsSync(f.path) ? "connected" : "offline",
-});
-
 /** Whether a file counts toward a folder's files: one sync can send or the app shows. */
 const counted = (file: string): boolean => {
   const kind = kindOf(file);
@@ -353,23 +327,4 @@ export const treeOf = (local: Local, path: string): FolderTree => {
     subfolders.push({ path: at, files: own.get(at) ?? 0, ...(albums ? { attached: albums } : {}) });
   }
   return { path, files: top, subfolders };
-};
-
-/**
- * One album: its row, its folders with whether each is there, and its record's rule.
- *
- * @throws InputError for an id that is no album.
- */
-export const showAlbum = async (local: Local, cloud: Cloud, id: AlbumId): Promise<Album> => {
-  const row = await rowOf(local, cloud, id);
-  if (!row) throw new InputError(`${id} is no album`);
-  const own = local.albums[id] ?? [];
-  const select = cloud.records.find((r) => r.path === id)?.record.select;
-  return {
-    ...row,
-    attached: own.map(folderOf),
-    ...(select === undefined ? {} : { select }),
-    // A client gallery with no rule takes every photo; an item takes select.yaml's.
-    ...(itemOf(id).kind === "gallery" ? {} : { siteRule: ruleText(defaultRule()) }),
-  };
 };
