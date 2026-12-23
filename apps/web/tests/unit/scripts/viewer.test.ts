@@ -472,9 +472,15 @@ describe("the viewer's buttons and odd markup", { tags: ["sanity"] }, () => {
   test("a picture in an article's words takes the keyboard and opens with Enter or Space", () => {
     document.body.insertAdjacentHTML(
       "beforeend",
-      `<div class="prose"><img id="inline" src="/t/p.jpg" alt="A bench"><a href="/x/"><img id="linked" src="/t/q.jpg" alt=""></a><p id="words" tabindex="0">Words</p></div>`,
+      `<div class="prose"><span class="pic"><img id="blur" class="pic-blur" src="data:," alt=""><img id="inline" src="/t/p.jpg" alt="A bench"></span><a href="/x/"><img id="linked" src="/t/q.jpg" alt=""></a><p id="words" tabindex="0">Words</p></div>`,
     );
     markPictures();
+    // The blurred preview under the photo is no button of its own, and opens nothing.
+    const blur = document.getElementById("blur") as HTMLImageElement;
+    expect(blur.hasAttribute("role")).toBe(false);
+    expect(blur.hasAttribute("tabindex")).toBe(false);
+    press(blur);
+    expect(dlg.open).toBe(false);
     const pic = document.getElementById("inline") as HTMLImageElement;
     expect(pic.tabIndex).toBe(0);
     expect(pic.getAttribute("role")).toBe("button");

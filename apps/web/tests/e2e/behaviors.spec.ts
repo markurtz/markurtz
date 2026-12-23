@@ -53,9 +53,10 @@ test(
     const held = new Promise<void>((done) => {
       release = done;
     });
-    await page.route("**/_astro/avatar*", async (route) => {
+    // The portrait is Home's first picture on the media host, which the test's fixture answers.
+    await page.route("**/home/01/*", async (route) => {
       await held;
-      await route.continue();
+      await route.fallback();
     });
     // The photo is held back, so the page's load event waits for it.
     await page.goto("./about/", { waitUntil: "domcontentloaded" });
