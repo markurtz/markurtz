@@ -2,11 +2,38 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Which page document an address of the site shows, and the address a page's folder is shown at.
-import { describe, expect, test } from "vitest";
-import { addressOf, folderOf, isShown, pageFileOf, pathOf } from "../../../src/site/address.ts";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, test } from "vitest";
+import { pageFileOf, pageFolders, pathOf, readPage, shownAt } from "../../../src/site/document.ts";
 
-/** The hosted posts' folders, as the content folder has them. */
-const posts = () => ["2023-03-state-of-ml", "_example", "2024-01-other"];
+/** A content folder with a page.yaml in each of these folders. */
+const content = mkdtempSync(join(tmpdir(), "manage-pages-"));
+for (const folder of [
+  "",
+  "lab/projects/coffee-table",
+  "professional/software",
+  "about",
+  "toolkit",
+  "blog/posts/2023-03-state-of-ml",
+  "blog/posts/_example",
+  "blog/explainers",
+  "studio/clients",
+  "studio/clients/terms",
+  "studio/albums/antarctica",
+  "über",
+]) {
+  mkdirSync(join(content, folder), { recursive: true });
+  writeFileSync(join(content, pageFileOf(folder)), `title: ${folder || "Home"}\n`);
+}
+afterAll(() => rmSync(content, { recursive: true, force: true }));
+
+/** The folder of the page an address shows, or none. */
+const folderAt = (address: string): string | undefined => {
+  const page = readPage(content, address);
+  return "folder" in page ? page.folder : undefined;
+};
 
 describe("an address's page", { tags: ["smoke"] }, () => {
   test.each([
@@ -15,54 +42,39 @@ describe("an address's page", { tags: ["smoke"] }, () => {
     ["/professional/software", "professional/software"],
     ["/about/?x=1#top", "about"],
     ["http://127.0.0.1:5180/toolkit/", "toolkit"],
-    ["/blog/state-of-ml/", "blog/posts/state-of-ml"],
+    ["/blog/state-of-ml/", "blog/posts/2023-03-state-of-ml"],
     ["/blog/explainers/", "blog/explainers"],
-    ["/blog/notes/", "blog/notes"],
-    ["/studio/clients/", "clients"],
-    ["/studio/clients/terms/", "client-terms"],
+    ["/studio/clients/", "studio/clients"],
+    ["/studio/clients/terms/", "studio/clients/terms"],
     ["/studio/albums/antarctica/", "studio/albums/antarctica"],
     ["/studio/albums/antarctica/12/", "studio/albums/antarctica"],
     ["/%C3%BCber/", "über"],
   ])("%s is the page in %j", (address, folder) => {
-    expect(folderOf(address)).toBe(folder);
+    expect(folderAt(address)).toBe(folder);
   });
 
-  test("a hosted post's folder has the month it was posted in front; its address doesn't", () => {
-    expect(folderOf("/blog/state-of-ml/", posts)).toBe("blog/posts/2023-03-state-of-ml");
-    expect(folderOf("/blog/missing/", posts)).toBe("blog/posts/missing");
-    expect(addressOf("blog/posts/2023-03-state-of-ml")).toBe("/blog/state-of-ml/");
-    expect(addressOf("blog/posts/no-month")).toBe("/blog/no-month/");
-  });
-
-  test("a template folder is no page of the site", () => {
-    expect(isShown("blog/posts/_example")).toBe(false);
-    expect(isShown("_drafts")).toBe(false);
-    expect(isShown("blog/posts/2023-03-state-of-ml")).toBe(true);
-    expect(isShown("")).toBe(true);
+  test("a template, a missing page and an address that can't be one are no page", () => {
+    expect(folderAt("/blog/posts/_example/")).toBeUndefined();
+    expect(folderAt("/blog/missing/")).toBeUndefined();
+    expect(pageFolders(content)).not.toContain("blog/posts/_example");
+    expect(pageFolders(join(content, "nowhere"))).toEqual([]);
   });
 
   test("an address that climbs out, names a hidden part or can't be read is no page", () => {
     // The address is read as the browser reads it: a dot-dot stays inside the site.
-    expect(folderOf("/a/%2e%2e/b/")).toBe("b");
-    expect(folderOf("/../../etc/")).toBe("etc");
+    expect(pathOf("/a/%2e%2e/b/")).toBe("b");
+    expect(pathOf("/../../etc/")).toBe("etc");
     expect(pathOf("/.git/config")).toBeUndefined();
-    expect(folderOf("/x/.env/")).toBeUndefined();
-    expect(folderOf("/a%5Cb/")).toBeUndefined();
-    expect(folderOf("/%E0%A4%A/")).toBeUndefined();
+    expect(pathOf("/x/.env/")).toBeUndefined();
+    expect(pathOf("/a%5Cb/")).toBeUndefined();
+    expect(pathOf("/%E0%A4%A/")).toBeUndefined();
+    expect(folderAt("/x/.env/")).toBeUndefined();
   });
 
   test("a folder's address is the way back", () => {
-    for (const folder of [
-      "",
-      "lab/projects/coffee-table",
-      "blog/posts/2023-03-state-of-ml",
-      "blog/explainers",
-      "clients",
-      "client-terms",
-    ])
-      expect(folderOf(addressOf(folder), () => ["2023-03-state-of-ml"])).toBe(folder);
-    expect(addressOf("")).toBe("/");
-    expect(addressOf("blog/posts")).toBe("/blog/posts/");
+    for (const folder of pageFolders(content)) expect(folderAt(shownAt(folder))).toBe(folder);
+    expect(shownAt("")).toBe("/");
+    expect(shownAt("blog/posts/2023-03-state-of-ml")).toBe("/blog/state-of-ml/");
   });
 
   test("a page's document is page.yaml in its folder", () => {

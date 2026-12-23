@@ -83,6 +83,8 @@ describe("addresses", { tags: ["smoke"] }, () => {
     expect(folderOf("/blog/state-of-ml/?x=1#top", folders)).toBe("blog/posts/2023-03-state-of-ml");
     expect(folderOf("/about", folders)).toBe("about");
     expect(folderOf("/nowhere/", folders)).toBeUndefined();
+    expect(folderOf("/studio/albums/antarctica/12/", folders)).toBe("studio/albums/antarctica");
+    expect(folderOf("/nowhere/12", folders)).toBeUndefined();
   });
 });
 

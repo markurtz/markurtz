@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { isMap, isSeq, type Document, parseDocument } from "yaml";
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
-import { addressOf, folderOf, isShown, pageFileOf } from "./address.ts";
+import { addressOf, folderOf } from "@markurtz/page-format/kinds";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
 export const WORDS = [
@@ -160,11 +160,55 @@ export const PAGE_KEYS = new Set([
   "body",
 ]);
 
-/** The folder of the page an address shows, in this content folder, if it can be a page. */
+/** The name of every page's document. */
+const PAGE_FILE = "page.yaml";
+
+/** A page document's path under the content folder. */
+export const pageFileOf = (folder: string): string =>
+  folder ? `${folder}/${PAGE_FILE}` : PAGE_FILE;
+
+/**
+ * An address's path, without its query, hash, host or the slashes at either end: `""` for Home.
+ * A path that climbs out (`..`) or names a hidden part gives undefined.
+ */
+export const pathOf = (address: string): string | undefined => {
+  let path: string;
+  try {
+    path = decodeURIComponent(new URL(address, "http://site.invalid").pathname);
+  } catch {
+    return undefined;
+  }
+  const parts = path.split("/").filter(Boolean);
+  if (parts.some((p) => p.startsWith(".") || p.includes("\\"))) return undefined;
+  return parts.join("/");
+};
+
+/** The address the site shows a folder's page at, with the slash the site's addresses end in. */
+export const shownAt = (folder: string): string => {
+  const address = addressOf(folder);
+  return address === "/" ? address : `${address}/`;
+};
+
+/**
+ * Every page folder of the content folder (`""` for Home), by walking it: a folder with a
+ * page.yaml; templates (`_example`) and hidden folders, and anything inside them, are left out.
+ */
+export const pageFolders = (content: string): string[] => {
+  const found: string[] = [];
+  const walk = (folder: string): void => {
+    if (existsSync(join(content, pageFileOf(folder)))) found.push(folder);
+    for (const entry of readdirSync(join(content, folder), { withFileTypes: true }))
+      if (entry.isDirectory() && !entry.name.startsWith(".") && !entry.name.startsWith("_"))
+        walk(folder ? `${folder}/${entry.name}` : entry.name);
+  };
+  if (existsSync(content)) walk("");
+  return found;
+};
+
+/** The folder of the page an address shows, in this content folder, if it is one of its pages. */
 const pageFolder = (content: string, address: string): string | undefined => {
-  const posts = join(content, "blog/posts");
-  const folder = folderOf(address, () => (existsSync(posts) ? readdirSync(posts) : []));
-  return folder !== undefined && isShown(folder) ? folder : undefined;
+  const path = pathOf(address);
+  return path === undefined ? undefined : folderOf(path, pageFolders(content));
 };
 
 /** The page an address shows, read from the content folder. */
@@ -245,21 +289,15 @@ export interface PageLink {
 }
 
 /** Every page document in the content folder, Home first, then by address. */
-export const pagesIn = (content: string): PageLink[] => {
-  const found: PageLink[] = [];
-  const walk = (folder: string): void => {
-    const file = join(content, pageFileOf(folder));
-    if (existsSync(file)) {
-      const data: unknown = parseDocument(readFileSync(file, "utf8")).toJS();
+export const pagesIn = (content: string): PageLink[] =>
+  pageFolders(content)
+    .map((folder) => {
+      const data: unknown = parseDocument(
+        readFileSync(join(content, pageFileOf(folder)), "utf8"),
+      ).toJS();
       const title = isRecord(data) && typeof data["title"] === "string" ? data["title"] : folder;
-      found.push({ address: addressOf(folder), title });
-    }
-    for (const entry of readdirSync(join(content, folder), { withFileTypes: true }))
-      if (entry.isDirectory() && !entry.name.startsWith(".") && !entry.name.startsWith("_"))
-        walk(folder ? `${folder}/${entry.name}` : entry.name);
-  };
-  walk("");
-  return found.toSorted((a, b) =>
-    a.address === "/" ? -1 : b.address === "/" ? 1 : a.address.localeCompare(b.address),
-  );
-};
+      return { address: shownAt(folder), title };
+    })
+    .toSorted((a, b) =>
+      a.address === "/" ? -1 : b.address === "/" ? 1 : a.address.localeCompare(b.address),
+    );

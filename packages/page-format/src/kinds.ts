@@ -544,5 +544,8 @@ export const addressOf = (folder: string): string => {
  */
 export const folderOf = (shown: string, folders: readonly string[]): string | undefined => {
   const at = trim(shown.split(/[?#]/)[0] as string);
-  return folders.map(trim).find((f) => f === at || addressOf(f) === `/${at}`);
+  const found = folders.map(trim).find((f) => f === at || addressOf(f) === `/${at}`);
+  // A picture's own page (`/studio/albums/antarctica/12`) shows its page's folder.
+  const picture = /^(.+)\/\d+$/.exec(at)?.[1];
+  return found ?? (picture === undefined ? undefined : folderOf(picture, folders));
 };
