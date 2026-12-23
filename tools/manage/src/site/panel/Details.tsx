@@ -49,13 +49,17 @@ const TopField = ({
   }
 
   // Back where the reload left it, once: the caret in place, and words not written yet written now.
+  // The panel may have put the field back already, with keys typed since (reload.ts): its caret
+  // is the later one, and stays.
   const back = useRef(mine && { ...mine, file: value });
   useEffect(() => {
     const was = back.current;
     back.current = undefined;
     if (!was || !ref.current) return;
-    ref.current.focus();
-    ref.current.setSelectionRange(was.start, was.end);
+    if ((ref.current.getRootNode() as Document | ShadowRoot).activeElement !== ref.current) {
+      ref.current.focus();
+      ref.current.setSelectionRange(was.start, was.end);
+    }
     if (was.unsaved !== undefined && was.unsaved !== was.file)
       save([{ path: [name], value: was.unsaved }]);
   }, [name, save]);

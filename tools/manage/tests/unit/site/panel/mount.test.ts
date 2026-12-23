@@ -9,11 +9,14 @@ import {
   CHANGED_EVENT,
   type Host,
   isSearchKey,
+  IDLE_MS,
   isToggleKey,
   mount,
   scoped,
 } from "../../../../src/site/panel/mount.tsx";
-import { CHANGED } from "../../../../src/site/integration.ts";
+import { CHANGED, type PageCheck } from "../../../../src/site/integration.ts";
+import { FIELD_KEY, HELD_KEYS, STOP_HOLDING } from "../../../../src/site/keys.ts";
+import { OWED } from "../../../../src/site/panel/hold.ts";
 
 const PAGE = {
   address: "/",
@@ -45,6 +48,7 @@ const host = ({ hides = false } = {}) => {
       act(() => mounted?.toggled(state));
     }),
     listen: (fn) => heard.push(fn),
+    reload: vi.fn<() => void>(),
     says: (file) => act(() => heard.forEach((fn) => fn(file))),
   };
   const shadow = document.createElement("div").attachShadow({ mode: "open" });
@@ -63,13 +67,17 @@ const press = (init: KeyboardEventInit): boolean =>
 const key = (init: KeyboardEventInit): KeyboardEvent => new KeyboardEvent("keydown", init);
 
 let reads = 0;
+/** What the page check answers. */
+let drawn: PageCheck = { ok: true };
 
 beforeEach(() => {
   reads = 0;
+  drawn = { ok: true };
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
   vi.stubGlobal("fetch", async (url: string) => {
     if (url.includes("/changes"))
       return Response.json({ changes: [], failed: [], warnings: [], staged: 0 });
+    if (url.includes("/check")) return Response.json(drawn);
     // What a page's life holds is read beside the page; only the page's own reads are counted.
     if (url.includes("/life?")) return Response.json({ draft: false, makes: [], usedBy: [] });
     reads += 1;
@@ -272,7 +280,11 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     const doc = document.implementation.createHTMLDocument();
     const shadow = doc.createElement("div").attachShadow({ mode: "open" });
     const toggle = vi.fn<(state: boolean) => void>();
-    const mounted = mount(shadow, { toggle, listen: () => undefined }, doc);
+    const mounted = mount(
+      shadow,
+      { toggle, listen: () => undefined, reload: () => undefined },
+      doc,
+    );
     // Outside act, React draws later, as in the browser.
     const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
     env.IS_REACT_ACT_ENVIRONMENT = false;
@@ -298,5 +310,278 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     h.says("page.yaml");
     expect(reads).toBe(was + 1);
     expect(screen.queryByRole("region")).toBeNull();
+  });
+});
+
+/** The panel open on the page's list. */
+const opened = async () => {
+  const made = host();
+  made.host.toggle(true);
+  await waitFor(() => expect(made.shadow.querySelector(".rows")).toBeTruthy());
+  return made;
+};
+
+describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
+  test("is the site's own while the panel is closed", () => {
+    const { mounted, host: h } = host();
+    expect(mounted.holdReload()).toBe(false);
+    expect(h.reload).not.toHaveBeenCalled();
+  });
+
+  test("waits for typing to pause, then reloads if the site still draws the page", async () => {
+    const { mounted, host: h } = await opened();
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      press({ key: "a" });
+      expect(mounted.holdReload()).toBe(true);
+      expect(mounted.holdReload()).toBe(true);
+      await vi.advanceTimersByTimeAsync(IDLE_MS - 100);
+      expect(h.reload).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      await vi.waitFor(() => expect(h.reload).toHaveBeenCalledOnce());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("holds the reload while the page goes to another, and owes it if the page stays", async () => {
+    const { mounted, host: h } = await opened();
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      press({ key: "a" });
+      expect(mounted.holdReload()).toBe(true);
+      globalThis.dispatchEvent(new Event("beforeunload"));
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
+      expect(h.reload).not.toHaveBeenCalled();
+      // Back, then gone again while the site is being asked about the page.
+      document.dispatchEvent(new Event("pointerdown"));
+      globalThis.dispatchEvent(new Event("beforeunload"));
+      await vi.advanceTimersByTimeAsync(IDLE_MS);
+      expect(h.reload).not.toHaveBeenCalled();
+      document.dispatchEvent(new Event("pointerdown"));
+      document.dispatchEvent(new Event("pointerdown"));
+      await vi.waitFor(() => expect(h.reload).toHaveBeenCalledOnce());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("keeps the page and the panel when the site can't draw it, saying why on the row", async () => {
+    const { mounted, host: h, shadow } = await opened();
+    drawn = { ok: false, problem: `gear: "No such saw" isn't in Toolkit` };
+    expect(mounted.holdReload()).toBe(true);
+    await waitFor(() =>
+      expect(shadow.querySelector('.status[data-status="refused"]')?.textContent).toContain(
+        "No such saw",
+      ),
+    );
+    expect(h.reload).not.toHaveBeenCalled();
+    expect(shadow.querySelector(".row[data-failed]")?.textContent).toContain("Details");
+    // Closed and opened again before a reload, the panel still says so.
+    act(() => mounted.toggled(false));
+    h.toggle(true);
+    await waitFor(() => expect(shadow.querySelector('[data-status="refused"]')).toBeTruthy());
+    // Put right, the next check lets the site reload.
+    drawn = { ok: true };
+    expect(mounted.holdReload()).toBe(true);
+    await waitFor(() => expect(h.reload).toHaveBeenCalledOnce());
+  });
+
+  test("waits while a field of the panel's has the focus, and reloads once it is left", async () => {
+    const { mounted, host: h, shadow } = await opened();
+    act(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    const fields = await waitFor(() => {
+      const found = [...shadow.querySelectorAll<HTMLElement>("input, textarea")];
+      if (found.length < 2) throw new Error("not drawn");
+      return found;
+    });
+    fields[1]?.focus();
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      expect(mounted.holdReload()).toBe(true);
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 3);
+      expect(h.reload).not.toHaveBeenCalled();
+      // From field to field, still typing.
+      fields[0]?.focus();
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 3);
+      expect(h.reload).not.toHaveBeenCalled();
+      fields[0]?.blur();
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
+      await vi.waitFor(() => expect(h.reload).toHaveBeenCalledOnce());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("reloads as the panel closes on a field it was waiting on", async () => {
+    const { mounted, host: h, shadow } = await opened();
+    act(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    const field = await waitFor(() => {
+      const found = shadow.querySelector<HTMLElement>("textarea");
+      if (!found) throw new Error("not drawn");
+      return found;
+    });
+    field.focus();
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      mounted.holdReload();
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
+      expect(h.reload).not.toHaveBeenCalled();
+      act(() => mounted.toggled(false));
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
+      await vi.waitFor(() => expect(h.reload).toHaveBeenCalledOnce());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("waits again for keys typed while the site was being asked about the page", async () => {
+    const { mounted, host: h } = await opened();
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
+      mounted.holdReload();
+      press({ key: "a" });
+      await vi.advanceTimersByTimeAsync(IDLE_MS / 2);
+      expect(h.reload).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(IDLE_MS);
+      await vi.waitFor(() => expect(h.reload).toHaveBeenCalledOnce());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("takes on a reload held before it started, once the field it puts back is back", async () => {
+    const page = globalThis as unknown as Record<string, unknown>;
+    sessionStorage.setItem("manage:open", "true");
+    sessionStorage.setItem(
+      FIELD_KEY,
+      JSON.stringify({
+        address: location.pathname,
+        name: "Summary",
+        index: 1,
+        value: "Hi",
+        start: 2,
+        end: 2,
+        lines: true,
+        scroll: 0,
+        at: Date.now(),
+      }),
+    );
+    sessionStorage.setItem(
+      "manage:place",
+      JSON.stringify({ address: location.pathname, screen: { name: "row", row: "details" } }),
+    );
+    page[OWED] = true;
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      const { mounted, host: h, shadow } = host();
+      mounted.start();
+      expect(page[OWED]).toBeUndefined();
+      // The page goes again before the field is back: the field goes on to the next.
+      globalThis.dispatchEvent(new Event("pagehide"));
+      expect(JSON.parse(sessionStorage.getItem(FIELD_KEY) ?? "null")).toMatchObject({
+        name: "Summary",
+        value: "Hi",
+      });
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
+      await vi.waitFor(() => expect(shadow.activeElement?.localName).toBe("textarea"));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(h.reload).not.toHaveBeenCalled();
+      (shadow.activeElement as HTMLElement).blur();
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
+      await vi.waitFor(() => expect(h.reload).toHaveBeenCalledOnce());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("keeps the field being typed in as the page goes, and puts it back with the keys held", async () => {
+    const first = await opened();
+    act(() => first.shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    const summary = await waitFor(() => {
+      const found = first.shadow.querySelector<HTMLTextAreaElement>("textarea");
+      if (!found) throw new Error("not drawn");
+      return found;
+    });
+    summary.focus();
+    act(() => {
+      summary.value = "Hi";
+      summary.setSelectionRange(2, 2);
+    });
+    globalThis.dispatchEvent(new Event("pagehide"));
+    expect(JSON.parse(sessionStorage.getItem(FIELD_KEY) ?? "null")).toMatchObject({
+      address: location.pathname,
+      name: "Summary",
+      value: "Hi",
+      start: 2,
+    });
+    // The next page: the same panel back, the keys typed while it loaded held for it.
+    act(() => first.mounted.toggled(false));
+    sessionStorage.setItem("manage:open", "true");
+    const page = globalThis as unknown as Record<string, unknown>;
+    const stop = vi.fn<() => void>();
+    page[HELD_KEYS] = ["!"];
+    page[STOP_HOLDING] = stop;
+    const next = host();
+    next.mounted.start();
+    expect(sessionStorage.getItem(FIELD_KEY)).toBeNull();
+    await waitFor(() => {
+      const back = next.shadow.querySelector<HTMLTextAreaElement>("textarea");
+      expect(back?.value).toBe("Hi!");
+      expect(next.shadow.activeElement).toBe(back);
+    });
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  test("forgets the field as a closed panel's page goes, and holds no keys for a page with none", () => {
+    const { mounted, host: h } = host();
+    sessionStorage.setItem(FIELD_KEY, "{}");
+    globalThis.dispatchEvent(new Event("pagehide"));
+    expect(sessionStorage.getItem(FIELD_KEY)).toBeNull();
+    const page = globalThis as unknown as Record<string, unknown>;
+    const stop = vi.fn<() => void>();
+    page[STOP_HOLDING] = stop;
+    mounted.start();
+    expect(stop).toHaveBeenCalledOnce();
+    // Open on the last page, but typing in nothing: the panel opens, no keys are held for it.
+    sessionStorage.setItem("manage:open", "true");
+    mounted.start();
+    expect(h.toggle).toHaveBeenLastCalledWith(true);
+    expect(stop).toHaveBeenCalledTimes(2);
+    // Opened again while open (Astro's toggle and ⌥E at once), it keeps where the focus came from.
+    h.toggle(true);
+  });
+
+  test("gives up on a field that never comes back", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      sessionStorage.setItem("manage:open", "true");
+      sessionStorage.setItem(
+        FIELD_KEY,
+        JSON.stringify({
+          address: location.pathname,
+          name: "Gone",
+          index: 7,
+          value: "",
+          start: 0,
+          end: 0,
+          lines: false,
+          scroll: 0,
+          at: Date.now(),
+        }),
+      );
+      const page = globalThis as unknown as Record<string, unknown>;
+      const stop = vi.fn<() => void>();
+      page[STOP_HOLDING] = stop;
+      const { mounted, shadow } = host();
+      mounted.start();
+      await vi.waitFor(() => expect(shadow.querySelector(".rows")).toBeTruthy());
+      expect(stop).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(stop).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -9,6 +9,7 @@
   "include": [
     "unit/page",
     "unit/site/panel",
+    "unit/site/keys.test.ts",
     "helpers/page.ts",
     "helpers/window.ts",
     "helpers/albums.ts",
