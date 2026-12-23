@@ -257,6 +257,24 @@ describe("one gallery", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("POST /clients/preview refused")).toBeTruthy();
   });
 
+  test("goes by its own title once gallery.yaml gives one, else by its short name", async () => {
+    tool.albums = [ROW("alex-sam")];
+    tool.details = { ...DETAILS, title: "Alex and Sam at the lake" };
+    draw();
+    await openGallery("alex-sam");
+    expect(screen.getByRole("heading", { name: "Alex and Sam at the lake" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Photos" }));
+    expect(
+      await screen.findByRole("region", { name: "Photos of Alex and Sam at the lake" }),
+    ).toBeTruthy();
+    cleanup();
+    const { title: _, ...untitled } = DETAILS;
+    tool.details = untitled;
+    draw();
+    fireEvent.click(await screen.findByRole("button", { name: /^alex-sam/ }));
+    expect(await screen.findByRole("heading", { name: "alex-sam" })).toBeTruthy();
+  });
+
   test("the gallery the site shows opens first on the client page; Back forgets it", async () => {
     history.replaceState(null, "", "/studio/clients/");
     sessionStorage.setItem(SHOWN_KEY, "alex-sam");
@@ -522,6 +540,7 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
     fireEvent.click(screen.getByRole("button", { name: "Look first" }));
     tool.albums = [...tool.albums, ROW("jo-lee", { title: "Jo and Lee", empty: true })];
+    tool.details = { gallery: "jo-lee", folder: "/p/jo", here: true, stamp: "none" };
     fireEvent.click(
       within(await screen.findByRole("group")).getByRole("button", { name: "Make it" }),
     );

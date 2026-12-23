@@ -423,12 +423,14 @@ const One = ({
   if (!row) return <p className="quiet">{W.gone}</p>;
   const d = details.value;
   const editable = d?.folder !== undefined && d.here && d.problem === undefined;
+  // Its own title, once gallery.yaml gives one; until then the name the list knows it by.
+  const title = d?.title ?? row.title;
   return (
-    <section className="cl-one" aria-label={W.galleryOf(row.title)}>
+    <section className="cl-one" aria-label={W.galleryOf(title)}>
       <button type="button" className="action" onClick={onBack}>
         {W.back}
       </button>
-      <h3 className="live-head">{row.title}</h3>
+      <h3 className="live-head">{title}</h3>
       <p className="quiet">
         {row.empty ? W.notSent : W.photosSent(row.count)} · {W.folders(row.folders)}
       </p>
@@ -448,7 +450,7 @@ const One = ({
         >
           {W.show}
         </button>
-        <button type="button" className="action" onClick={() => onPhotos(row.title)}>
+        <button type="button" className="action" onClick={() => onPhotos(title)}>
           {W.photos}
         </button>
       </div>
