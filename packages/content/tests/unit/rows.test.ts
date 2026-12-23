@@ -191,11 +191,11 @@ describe("bodyIssues", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("a client gallery's page", { tags: ["sanity"] }, () => {
-  /** A gallery as the Site manager makes one: no kind of the site's own. */
-  const gallery = (flow: "time" | "written") =>
-    ({ ...kindNamed("album"), name: "gallery", shape: { flow, intro: true } }) as const;
+/** A gallery as the Site manager makes one: no kind of the site's own. */
+const gallery = (flow: "time" | "written") =>
+  ({ ...kindNamed("album"), name: "gallery", shape: { flow, intro: true } }) as const;
 
+describe("a client gallery's page", { tags: ["sanity"] }, () => {
   test("takes sections and words, and runs of its pictures when laid out as written", () => {
     expect(formOf(gallery("time"))).toBe("gallery");
     const rows = [{ section: "Cake" }, { text: "Hi." }, { note: "Yes." }, { place: true }, "?"];

@@ -1101,3 +1101,14 @@ fieldset.lib-form {
   padding: 0;
   border: 0;
 }
+
+/* A gallery's Page: what Send would stop on, said at once. */
+.cl-unmatched {
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--color-warning);
+  background: var(--color-surface-hover);
+}
+
+.cl-unmatched p {
+  margin: 0 0 var(--space-1);
+}

@@ -20,8 +20,9 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { Document, isMap } from "yaml";
+import { Document, isMap, type YAMLMap, type YAMLSeq } from "yaml";
 import type { PageLayout } from "@markurtz/content/schema";
+import { headingId } from "@markurtz/content/short";
 import { openFacts, saveFacts } from "../../catalog/items.ts";
 import { galleryOf } from "../../catalog/links.ts";
 import { InputError } from "../../shared/job.ts";
@@ -97,7 +98,25 @@ export interface GalleryLayout {
   readonly kept?: readonly string[];
   /** Why gallery.yaml can't be read, if it can't: nothing is shown or written. */
   readonly problems?: readonly string[];
+  /** What its sections' rules ask of the photos, for the panel to check against them. */
+  readonly needs?: readonly Need[];
 }
+
+/** A tag, a place or a camera a section's rule asks for: Send stops while no photo has it. */
+export interface Need {
+  /** The section, by its title, or its id when it has none. */
+  readonly section: string;
+  readonly group: "who" | "what" | "scene" | "places" | "camera";
+  readonly value: string;
+}
+
+/** What each section's rule asks of the photos. */
+export const needsOf = (layout: PageLayout): Need[] =>
+  layout.sections.flatMap((s) =>
+    (["who", "what", "scene", "places", "camera"] as const).flatMap((group) =>
+      (s.rule?.[group] ?? []).map((value) => ({ section: s.title ?? s.id, group, value })),
+    ),
+  );
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -232,6 +251,7 @@ export const readLayout = (localFile: string, path: string): GalleryLayout => {
   return {
     ...out,
     page: viewOf(path, read.file, read.base.stamp, read.raw, short),
+    needs: needsOf(read.layout),
     ...(read.converting ? { converting: read.converting } : {}),
   };
 };
@@ -246,10 +266,51 @@ const writable = (read: Read, stamp: string): string => {
   return read.file as string;
 };
 
+/** A comment written on a section or block of the long form, by its id. */
+interface Notes {
+  readonly before: ReadonlyMap<string, string>;
+  readonly after: ReadonlyMap<string, string>;
+}
+
+/** The comments above and beside each section and block of the long form, by id. */
+const notesOf = (doc: Document): Notes => {
+  const before = new Map<string, string>();
+  const after = new Map<string, string>();
+  for (const key of ["sections", "blocks"]) {
+    // The page read, so each is a list of maps with an id.
+    const list = doc.get(key, true) as YAMLSeq<YAMLMap> | undefined;
+    for (const [n, item] of (list?.items ?? []).entries()) {
+      const id = String(item.get("id"));
+      // A comment above the first item is the list's own.
+      const above = n === 0 ? (item.commentBefore ?? list?.commentBefore) : item.commentBefore;
+      if (above) before.set(id, above);
+      if (item.comment) after.set(id, item.comment);
+    }
+  }
+  return { before, after };
+};
+
+/** Puts each comment back on the row of the short form with the same id. */
+const carryNotes = (doc: Document, notes: Notes): void => {
+  // Each row of the body is a map.
+  const body = doc.get("body", true) as YAMLSeq<YAMLMap> | undefined;
+  for (const item of body?.items ?? []) {
+    // A row writes its id only where it isn't the one its place gives: a section's is its title's.
+    const own = item.get("id");
+    const title = item.get("section");
+    const id = typeof own === "string" ? own : typeof title === "string" ? headingId(title) : "";
+    const before = notes.before.get(id);
+    const after = notes.after.get(id);
+    if (before) item.commentBefore = before;
+    if (after) item.comment = after;
+  }
+};
+
 /**
  * Converts a gallery's page to the short form, with the layout edits waiting for it made: keeps
  * gallery.yaml and pages.json as they were beside them first, and keeps the new file only when
- * it reads back as the very same page. Its details and their comments stay as they were.
+ * it reads back as the very same page. Its details and their comments stay as they were, and
+ * a section's or block's comments go to its row.
  *
  * @throws InputError for a gallery with nothing to convert, or one that can't be; StaleError
  *   when gallery.yaml changed since `stamp`.
@@ -270,6 +331,7 @@ export const convertLayout = (localFile: string, path: string, stamp: string): G
     copyFileSync(drafts, keptName(drafts));
   }
   const doc = docOf(file, was);
+  const notes = notesOf(doc);
   for (const key of LONG_KEYS) doc.delete(key);
   editDocument(
     doc,
@@ -277,6 +339,7 @@ export const convertLayout = (localFile: string, path: string, stamp: string): G
     GALLERY_KEYS,
     "a gallery",
   );
+  carryNotes(doc, notes);
   saveFacts(file, doc, was);
   // Kept only if it lays out the very same page; else the file goes back as it was.
   const back = layoutOf(openFacts(file).toJS() as Record<string, unknown>);

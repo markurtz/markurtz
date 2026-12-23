@@ -313,18 +313,18 @@ export const bodyIssues = (kind: Kind, rows: readonly unknown[], site?: Site): s
   if (form === "entry") return [];
   // A gallery's page takes sections and words, and its pictures as written when it isn't by time.
   if (form === "gallery") {
-    const takes = [
+    const takes = new Set([
       "section",
       "text",
       "note",
       "place",
       ...(kind.shape.flow === "written" ? ["media"] : []),
-    ];
+    ]);
     return [
       ...new Set(
         rows.flatMap((row) => {
           const word = wordOf(row);
-          return word === undefined || takes.includes(word)
+          return word === undefined || takes.has(word)
             ? []
             : [`a gallery's page has no ${word} rows`];
         }),

@@ -58,10 +58,12 @@ sections:
     title: Cake
     rule: {scene: [Cake]}
 blocks:
+  # Say hi.
   - id: hi
     type: note
     text: Hi.
     at: {after: p1} # first
+  - {id: bye, type: note, text: Bye., at: {after: p1}} # last
 `;
 
 const attach = (...paths: string[]): void =>
@@ -143,7 +145,7 @@ describe("reading a gallery's page", { tags: ["smoke"] }, () => {
       backups: [join(folder, "gallery.old.yaml")],
     });
     expect(read.page?.doc).toMatchObject({ top: "behind", covers: ["p1"] });
-    expect(read.page?.rows.map((r) => r.kind)).toEqual(["text", "note", "section"]);
+    expect(read.page?.rows.map((r) => r.kind)).toEqual(["text", "note", "note", "section"]);
   });
 
   test("with no folder, one unplugged, or a file that doesn't read, says so", () => {
@@ -183,6 +185,10 @@ describe("converting a gallery's page", { tags: ["smoke"] }, () => {
     const now = readFileSync(file, "utf8");
     expect(now).toContain("title: Lee wedding # the client's word");
     expect(now).toContain("# Lee and Sam's day.");
+    // A section's or block's comments go with its row.
+    expect(now).toMatch(/# The cake\.\n\s+- section: Cake/);
+    expect(now).toMatch(/# Say hi\.\n\s+- note: Hi\./);
+    expect(now).toContain("# last");
     expect(now).not.toMatch(/^(intro|sections|blocks):/m);
     expect(layoutOf(parse(now))).toEqual(before);
     expect(body.converting).toBeUndefined();

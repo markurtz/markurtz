@@ -490,8 +490,12 @@ const One = ({
 }) => {
   const id = row?.id.slice(pathOf("").length) ?? "";
   const path = pathOf(id);
+  // A gallery the list doesn't hold yet (just made, or gone) is read once it does.
   const details = useRead(
-    () => media<GalleryDetails>(`/clients/details?${new URLSearchParams({ path })}`, undefined),
+    () =>
+      row
+        ? media<GalleryDetails>(`/clients/details?${new URLSearchParams({ path })}`, undefined)
+        : new Promise<GalleryDetails>(() => undefined),
     path,
   );
   const [busy, setBusy] = useState(false);

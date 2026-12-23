@@ -17,7 +17,13 @@ import { draftsFile, keepDraft } from "../../../../src/app/page/drafts.ts";
 import { appOf, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import type { GalleryLayout } from "../../../../src/site/clients/layout.ts";
-import { GalleryPage, readLayout } from "../../../../src/site/panel/layout.tsx";
+import {
+  carriedOf,
+  GalleryPage,
+  readLayout,
+  unmatchedOf,
+} from "../../../../src/site/panel/layout.tsx";
+import type { Picture } from "../../../../src/app/albums/types.ts";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
@@ -135,6 +141,8 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- section: Cake"));
     expect(readFileSync(file, "utf8")).toMatch(/scene:\s+- Cake/);
     fireEvent.click(await screen.findByRole("button", { name: "Back to the page" }));
+    // No photo has the tag yet: said at once, as Send would stop on it.
+    expect(await screen.findByText(/^Cake: no photo has the scene tag “Cake” yet\./)).toBeTruthy();
     add("Text", "Words", "Cake next.");
     await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- text: Cake next."));
     fireEvent.click(await screen.findByRole("button", { name: "Back to the page" }));
@@ -215,6 +223,8 @@ describe("a page to convert", { tags: ["smoke"] }, () => {
       `Copies of the files as they were before Convert: ${join(folder, "gallery.old.yaml")}.`,
     );
     expect(within(region()).queryByRole("region", { name: "Convert this page" })).toBeNull();
+    // Its question gone, the focus is back on the heading.
+    expect(document.activeElement?.textContent).toBe("Page of Lee wedding");
   });
 
   test("lists the edits waiting and those that no longer fit; Discard asks first", async () => {
@@ -270,5 +280,52 @@ describe("a page to convert", { tags: ["smoke"] }, () => {
       "This page can't be converted, so nothing is written",
     );
     expect(within(region()).queryByRole("button", { name: "Convert" })).toBeNull();
+  });
+});
+
+/** A picture with these facts. */
+const pic = (facts: Partial<Picture["facts"]>): Picture =>
+  ({ facts: { who: [], what: [], scene: [], keywords: [], ...facts } }) as unknown as Picture;
+
+describe("what Send would stop on", { tags: ["smoke"] }, () => {
+  test("a tag at any level, a town, never a camera", () => {
+    const carried = carriedOf([pic({ scene: ["Party|Cake"], town: "Lyon" }), pic({})]);
+    const needs = [
+      { section: "A", group: "scene", value: "Party" },
+      { section: "A", group: "scene", value: "Party|Cake" },
+      { section: "A", group: "scene", value: "Cake" },
+      { section: "B", group: "who", value: "Party" },
+      { section: "C", group: "places", value: "Lyon" },
+      { section: "C", group: "places", value: "Paris" },
+      { section: "D", group: "camera", value: "EOS R8" },
+    ] as const;
+    expect(unmatchedOf(needs, carried).map((n) => `${n.section} ${n.value}`)).toEqual([
+      "A Cake",
+      "B Party",
+      "C Paris",
+      "D EOS R8",
+    ]);
+  });
+
+  test("said in words for each, and nothing when the photos can't be read", async () => {
+    writeFileSync(
+      file,
+      "body:\n  - section: Hill\n    places: [Paris]\n  - section: Kit\n    camera: [EOS R8]\n",
+    );
+    await draw();
+    const said = (await screen.findByText("Send stops until a photo matches each of these:"))
+      .parentElement?.textContent;
+    expect(said).toContain("Send stops until a photo matches each of these:");
+    expect(said).toContain("Hill: no photo was taken in Paris yet.");
+    expect(said).toContain(
+      "Kit: a client gallery's photos name no camera, so “EOS R8” matches none.",
+    );
+    cleanup();
+    failing.add("GET /albums/media");
+    await draw();
+    await waitFor(() => expect(region()).toBeTruthy());
+    // Wait for the read to fail, then: nothing said.
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.queryByText(/Send stops/)).toBeNull();
   });
 });

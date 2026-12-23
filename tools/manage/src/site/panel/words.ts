@@ -341,6 +341,13 @@ export const CLIENT_WORDS = {
   saving: "Writing…",
   written: "Written to gallery.yaml.",
   layoutMoved: "gallery.yaml changed outside the Site manager. Here it is as it is now.",
+  unmatchedHead: "Send stops until a photo matches each of these:",
+  unmatched: (section: string, group: string, value: string): string =>
+    group === "places"
+      ? `${section}: no photo was taken in ${value} yet.`
+      : group === "camera"
+        ? `${section}: a client gallery's photos name no camera, so “${value}” matches none. Take it out of gallery.yaml.`
+        : `${section}: no photo has the ${group} tag “${value}” yet. Tag the photos for it in Photos (a picture's Tags).`,
   galleries: "Client galleries",
   reading: "Reading…",
   unread: (why: string): string => `The client galleries can't be read: ${why}`,

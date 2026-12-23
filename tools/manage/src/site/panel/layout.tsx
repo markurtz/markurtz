@@ -13,8 +13,10 @@
  * @module
  */
 
-import { createElement, useCallback, useLayoutEffect, useRef, useState } from "react";
-import type { GalleryLayout } from "../clients/layout.ts";
+import { createElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { allLevels } from "@markurtz/media-contract/tags";
+import type { Picture } from "../../app/albums/types.ts";
+import type { GalleryLayout, Need } from "../clients/layout.ts";
 import type { Edit } from "./api.ts";
 import { MEDIA_API, readJson } from "./api.ts";
 import { type EditorProps, editorOf } from "./registry.ts";
@@ -273,7 +275,8 @@ export const GalleryPage = ({
           {at.name === "rows" && at.from !== undefined ? (
             <h3 className="live-head">{W.layoutOf(title)}</h3>
           ) : (
-            <Head text={W.layoutOf(title)} />
+            // Once Convert or Discard takes its question away, the focus goes back to the heading.
+            <Head key={layout.converting ? "converting" : "ready"} text={W.layoutOf(title)} />
           )}
           <p className="quiet">{W.layoutHelp}</p>
           {layout.problems ? <p role="alert">{W.unreadable(layout.problems.join("; "))}</p> : null}
@@ -305,6 +308,7 @@ export const GalleryPage = ({
                 go={go}
                 save={save}
               />
+              <Unmatched path={path} needs={layout.needs ?? []} stamp={layout.stamp} />
             </>
           ) : null}
           {layout.kept?.length ? <p className="field-help">{W.kept(layout.kept)}</p> : null}
@@ -318,6 +322,80 @@ export const GalleryPage = ({
         )
       ) : null}
     </section>
+  );
+};
+
+/** What a gallery's photos carry, to check its sections' rules against. */
+interface Carried {
+  readonly tags: ReadonlySet<string>;
+  readonly towns: ReadonlySet<string>;
+}
+
+/** What the photos carry: each tag at every level, by group, and the towns they were taken in. */
+export const carriedOf = (pictures: readonly Picture[]): Carried => ({
+  tags: new Set(
+    pictures.flatMap((p) =>
+      (["who", "what", "scene"] as const).flatMap((g) =>
+        allLevels(p.facts[g]).map((t) => `${g}:${t}`),
+      ),
+    ),
+  ),
+  towns: new Set(pictures.flatMap((p) => (p.facts.town ? [p.facts.town] : []))),
+});
+
+/** The needs no photo meets: Send stops on each. A gallery's photos carry no camera. */
+export const unmatchedOf = (needs: readonly Need[], carried: Carried): Need[] =>
+  needs.filter((n) =>
+    n.group === "camera"
+      ? true
+      : n.group === "places"
+        ? !carried.towns.has(n.value)
+        : !carried.tags.has(`${n.group}:${n.value}`),
+  );
+
+/**
+ * Says at once which section's rule no photo meets, as Send would refuse it, read again after
+ * each write.
+ */
+const Unmatched = ({
+  path,
+  needs,
+  stamp,
+}: {
+  readonly path: string;
+  readonly needs: readonly Need[];
+  readonly stamp: string;
+}) => {
+  const [carried, setCarried] = useState<Carried>();
+  useEffect(() => {
+    if (!needs.length) return undefined;
+    let live = true;
+    readJson<{ pictures: Picture[] }>(
+      `/albums/media?${new URLSearchParams({ id: path })}`,
+      undefined,
+      MEDIA_API,
+    )
+      .then((got) => live && setCarried(carriedOf(got.pictures)))
+      // Photos that can't be read now are checked by Send itself.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again after each write
+  }, [path, stamp, needs.length]);
+  const missed = carried ? unmatchedOf(needs, carried) : [];
+  if (!missed.length) return null;
+  return (
+    <div className="cl-unmatched">
+      <p>{W.unmatchedHead}</p>
+      <ul className="checks">
+        {missed.map((n) => (
+          <li key={`${n.section}|${n.group}|${n.value}`}>
+            {W.unmatched(n.section, n.group, n.value)}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 };
 
