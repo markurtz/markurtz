@@ -12,13 +12,14 @@
  * @module
  */
 
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Document, isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
 import { gearId, gearKey, gearName } from "@markurtz/media-contract/gear";
 import { headingId } from "@markurtz/content/short";
 import { andList } from "../shared/words.ts";
 import { contentDir } from "../shared/site.ts";
+import { writeYaml } from "../shared/yaml.ts";
 
 /** What a photo was taken with, as its record names it. */
 export interface Shot {
@@ -251,7 +252,7 @@ export const learnGear = (shots: readonly Shot[], dry: boolean): NewGear[] => {
     seen("lens", s.lens);
   }
   if (!dry && fresh.some((f) => f.to)) {
-    writeFileSync(file(), doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
+    writeYaml(file(), doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
     cached = undefined;
   }
   return fresh;

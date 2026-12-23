@@ -8,13 +8,14 @@
  * @module
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMap, isSeq, parse, parseDocument, type Document } from "yaml";
 import { TAG_GROUPS, type TagGroup } from "@markurtz/media-contract/records";
 import { labelsFrom, type LabelOf } from "@markurtz/content/kinds";
 import { readSite, type Site, SITE_NAME, valuesOf } from "@markurtz/content/site";
 import { contentDir } from "../shared/site.ts";
+import { writeYaml } from "../shared/yaml.ts";
 import { quoteAmbiguous } from "./records.ts";
 
 /** The tag lists, by group. */
@@ -54,7 +55,7 @@ export const writeTagLists = (lists: TagLists): void => {
     if (isSeq(node)) node.flow = lists[g].length === 0;
     doc.setIn(["labels", "media", g], node);
   }
-  writeFileSync(file(), doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
+  writeYaml(file(), doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
 };
 
 /** The tags not yet in the site's lists, added to them; returns the new ones as `group|name`. */

@@ -38,6 +38,11 @@ import {
 } from "../../helpers/media.ts";
 import { content, putRecord, siteCopy } from "../../helpers/site.ts";
 import { previewed, refused, syncNow } from "../../helpers/sync.ts";
+import { formatYaml } from "../../../src/shared/yaml.ts";
+
+/** Toolkit's lines, but for the two lists new gear joins. */
+const untouched = (text: string): string[] =>
+  text.split("\n").filter((l) => !/Canon bodies:|APS-C:|RF-S18-150mm/.test(l));
 
 let site = "";
 
@@ -813,8 +818,13 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     expect(files[0]).toMatchObject({ lens: "RF100-500mm F4.5-7.1 L IS USM" });
     const after = content(site, "toolkit/page.yaml");
     expect(after).toContain("EOS R50 V, EOS R6 Mark II]\n");
-    expect(after).toContain("RF-S18-45mm F4.5-6.3 IS STM, RF-S10-18mm F4.5-6.3 IS STM]\n");
-    expect(after.split("\n").length).toBe(toolkit.split("\n").length);
+    // The longer APS-C list breaks over lines as the repo's formatter breaks it; every line the
+    // new gear didn't touch stays as it was, and the file passes the format check.
+    expect(after).toContain(
+      "APS-C:\n        [RF-S18-150mm F3.5-6.3 IS STM, RF-S18-45mm F4.5-6.3 IS STM, RF-S10-18mm F4.5-6.3 IS STM]\n",
+    );
+    expect(untouched(after)).toEqual(untouched(toolkit));
+    expect(formatYaml("page.yaml", after)).toBe(after);
     const album = (
       parse(content(site, "studio/albums/antarctica/page.yaml")) as {
         facts: Record<string, string>;

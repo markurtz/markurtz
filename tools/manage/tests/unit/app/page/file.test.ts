@@ -40,7 +40,7 @@ body:
     id: at-sea
     from: 2024-12-24
     to: 2024-12-25
-  - place: {section: at-sea}
+  - place: { section: at-sea }
     id: map
     look: map-card
     end: true
@@ -189,7 +189,7 @@ body:
     id: at-sea
     from: 2024-12-24
     to: 2024-12-25
-  - place: {section: at-sea}
+  - place: { section: at-sea }
     id: map
     look: map-card
     end: true
@@ -221,11 +221,8 @@ body:
     expect(text).toContain("  - note: Hello.\n    id: hello\n    after: 2\n");
   });
 
-  test("lines the edits don't touch keep their own spacing; an edit that changes nothing writes nothing", () => {
-    const spaced = HAND.replace("top: behind # over", "top: behind     # over").replace(
-      "place: {section: at-sea}",
-      "place: { section: at-sea }",
-    );
+  test("lines the edits don't touch stay as written; an edit that changes nothing writes nothing", () => {
+    const spaced = HAND;
     writeFileSync(file, spaced);
     writePage(
       ANT,
