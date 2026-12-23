@@ -10,9 +10,21 @@ vi.mock("astro:middleware", () => ({ defineMiddleware: <T>(fn: T): T => fn }));
 const { onRequest } = await import("../../src/middleware");
 const { setIssues } = await import("../../src/lib/content/dev-issues");
 const { ContentError } = await import("../../src/lib/content/load");
-type Handler = (ctx: unknown, next: () => Promise<Response>) => Promise<Response>;
-const run = (res: Response, path = "/"): Promise<Response> =>
-  (onRequest as unknown as Handler)({ url: new URL(path, "http://localhost/") }, async () => res);
+type Handler = (ctx: unknown, next: (to?: string) => Promise<Response>) => Promise<Response>;
+/** Where the page was drawn from, when the middleware drew it from another route. */
+let drawnFrom: string | undefined;
+let locals: App.Locals;
+const run = (res: Response, path = "/"): Promise<Response> => {
+  drawnFrom = undefined;
+  locals = {} as App.Locals;
+  return (onRequest as unknown as Handler)(
+    { url: new URL(path, "http://localhost/"), locals },
+    async (to) => {
+      drawnFrom = to;
+      return res;
+    },
+  );
+};
 
 const PAGE =
   '<html><head></head><body><main><img src="https://i.ytimg.com/vi/a/hqdefault.jpg"></main>' +
@@ -36,20 +48,22 @@ describe("middleware", { tags: ["sanity"] }, () => {
     expect(await run(bare)).toBe(bare);
   });
 
-  test("on the dev server, a page whose content has a problem answers with it, and no other", async () => {
-    setIssues(
-      "a test",
-      new Map([
-        ["/lab/projects/a", new ContentError("src/content/lab/projects/", ["a: gear: <x>"])],
-      ]),
-    );
+  test("on the dev server, a page whose content has a problem is drawn as its problem page", async () => {
+    const problem = new ContentError("src/content/lab/projects/", ["a: gear: <x>"]);
+    setIssues("a test", new Map([["/lab/projects/a", problem]]));
     try {
-      const res = await run(new Response(PAGE), "/lab/projects/a/");
+      const drawn = new Response(PAGE, {
+        status: 500,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+      const res = await run(drawn, "/lab/projects/a/");
+      // At its own address, through the dev server like any page, holding its problem.
+      expect(drawnFrom).toBe("/content-problem/");
+      expect(locals.contentProblem).toBe(problem);
       expect(res.status).toBe(500);
-      expect(await res.text()).toContain(
-        "<pre>src/content/lab/projects/ is not valid:\n  - a: gear: &#60;x&#62;</pre>",
-      );
-      expect((await run(new Response(PAGE, { status: 200 }), "/lab/projects/b/")).status).toBe(200);
+      await run(new Response(PAGE, { status: 200 }), "/lab/projects/b/");
+      expect(drawnFrom).toBeUndefined();
+      expect(locals.contentProblem).toBeUndefined();
     } finally {
       setIssues("a test", new Map());
     }
