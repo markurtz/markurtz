@@ -76,10 +76,13 @@ export const readDetails = (localFile: string, path: string): GalleryDetails => 
   if (!here || !existsSync(file)) return base;
   try {
     const value: unknown = openFacts(file).toJS();
+    // Only the details are read here: the page, in either form, is the Page screen's.
+    const raw = (value ?? {}) as Record<string, unknown>;
     const read = gallerySchema
-      .partial()
-      .passthrough()
-      .safeParse(value ?? {});
+      .pick({ title: true, place: true, date: true, cover: true })
+      .safeParse(
+        Object.fromEntries(DETAILS.flatMap((k) => (raw[k] === undefined ? [] : [[k, raw[k]]]))),
+      );
     if (!read.success) return { ...base, problem: issuesOf(read.error) };
     const facts = Object.fromEntries(
       DETAILS.flatMap((k) => (typeof read.data[k] === "string" ? [[k, read.data[k]]] : [])),

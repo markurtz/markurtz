@@ -22,7 +22,7 @@ import {
   readLayout,
   writeLayout,
 } from "../../../../src/site/clients/layout.ts";
-import { writeDetails } from "../../../../src/site/clients/routes.ts";
+import { readDetails, writeDetails } from "../../../../src/site/clients/routes.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { layoutOf } from "../../../../src/sync/gallery-page.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
@@ -220,6 +220,10 @@ describe("converting a gallery's page", { tags: ["smoke"] }, () => {
     expect(readDrafts(local)).toEqual({});
     expect(readFileSync(join(local, "..", "pages.old.json"), "utf8")).toBe(drafts);
     expect(done.converting).toBeUndefined();
+    expect(done.kept).toEqual([
+      join(folder, "gallery.old.yaml"),
+      join(local, "..", "pages.old.json"),
+    ]);
   });
 
   test("a short page with edits waiting converts too, and with no file makes one", () => {
@@ -346,6 +350,7 @@ describe("editing a gallery's page", { tags: ["smoke"] }, () => {
 
   test("a gallery's details can change before its page is converted", () => {
     writeFileSync(file, LONG);
+    expect(readDetails(local, LEE)).toMatchObject({ title: "Lee wedding", date: "2026-06-14" });
     writeDetails(local, LEE, readLayout(local, LEE).stamp, { place: "Ushuaia" });
     expect(readFileSync(file, "utf8")).toContain("place: Ushuaia");
     expect(readFileSync(file, "utf8")).toContain("intro: Welcome!");

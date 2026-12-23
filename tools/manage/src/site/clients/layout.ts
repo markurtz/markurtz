@@ -223,7 +223,8 @@ const readIn = (localFile: string, path: string): Read => {
 /** A gallery's page, from its folder's gallery.yaml: reading it never writes. */
 export const readLayout = (localFile: string, path: string): GalleryLayout => {
   const read = readIn(localFile, path);
-  const kept = read.file === undefined ? [] : keptOf(read.file);
+  const kept =
+    read.file === undefined ? [] : [...keptOf(read.file), ...keptOf(draftsFile(localFile))];
   const out = { ...read.base, ...(kept.length ? { kept } : {}) };
   if (read.problems) return { ...out, problems: read.problems };
   if (read.file === undefined || read.raw === undefined || read.layout === undefined) return out;
