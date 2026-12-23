@@ -10,15 +10,7 @@
  * @module
  */
 
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { Document, parse, visit, type Node } from "yaml";
 import {
@@ -35,6 +27,7 @@ import {
 } from "@markurtz/media-contract/records";
 import { InputError } from "../shared/job.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
+import { writeYaml } from "../shared/yaml.ts";
 
 /** An item: its kind, short name and page path. */
 export interface Item {
@@ -182,7 +175,7 @@ export const writeRecord = (path: string, r: MediaRecord): void => {
   const checked = recordSchema.parse(r);
   const file = recordPath(path);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, recordText(path, checked));
+  writeYaml(file, recordText(path, checked));
 };
 
 /**
