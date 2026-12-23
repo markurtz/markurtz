@@ -36,7 +36,16 @@ import {
 } from "./api.ts";
 import { Icon } from "./icon.tsx";
 import { Outline, showOnSite, targetOf } from "./outline.tsx";
-import { ChecksContext, type EditorProps, editorOf, footOf, menuOf, screenOf } from "./registry.ts";
+import {
+  ChecksContext,
+  type EditorProps,
+  editorOf,
+  footOf,
+  menuOf,
+  screenOf,
+  SETTINGS,
+  WideContext,
+} from "./registry.ts";
 import {
   backOf,
   keepPlace,
@@ -405,11 +414,26 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const [unread, setUnread] = useState<string>();
   const [place, setPlace] = useState<Place>(() => readPlace(address));
   const [size, setSize] = useState<Size>(readSize);
+  // Screens asking for Wide now (a map, a table), and the Wide button's press while one asks.
+  const [asking, setAsking] = useState(0);
+  const [pressed, setPressed] = useState<boolean>();
+  const askWide = useCallback((on: boolean): (() => void) => {
+    if (!on) return () => undefined;
+    setAsking((n) => n + 1);
+    return () => {
+      setAsking((n) => n - 1);
+    };
+  }, []);
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the press holds only while a screen asks
+    if (asking === 0) setPressed(undefined);
+  }, [asking]);
+  const wide = pressed ?? (size.wide || asking > 0);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   // Each write made and each content file heard changing, for the screens that read again on it.
   const [changed, setChanged] = useState(0);
   const view = useViewWidth();
-  const width = shownWidth(size, view);
+  const width = shownWidth({ ...size, wide }, view);
 
   // The row stepped back from, whose button takes the focus again on the list.
   const [cameFrom, setCameFrom] = useState<string>();
@@ -524,6 +548,12 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const row =
     asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : undefined;
   const tool = asked.name === "tool" ? screenOf(asked.tool) : undefined;
+  // A screen Settings lists steps back to Settings; any other to the page's list.
+  const toSettings = tool?.settings === true && screenOf(SETTINGS) !== undefined;
+  const toolBack: Screen = useMemo(
+    () => (toSettings ? { name: "tool", tool: SETTINGS } : { name: "page" }),
+    [toSettings],
+  );
   // A row gone from the page (taken out in another place) shows the list, as does a screen no
   // part offers.
   const gone =
@@ -549,13 +579,13 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   useEffect(() => {
     onKeys({
       back: () => {
-        const back = backOf(screen);
+        const back = screen.name === "tool" ? toolBack : backOf(screen);
         if (back) go(back);
         return back !== undefined;
       },
       search: () => go({ name: "search" }),
     });
-  }, [onKeys, screen, go]);
+  }, [onKeys, screen, go, toolBack]);
   useEffect(() => () => onKeys(undefined), [onKeys]);
 
   const title = page?.file ? page.title || page.file : WORDS.name;
@@ -573,7 +603,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
     if (tool)
       return (
         <>
-          <Back to={title} onBack={() => go({ name: "page" })} />
+          <Back
+            to={toolBack.name === "tool" ? (screenOf(SETTINGS)?.name ?? title) : title}
+            onBack={() => go(toolBack)}
+          />
           <Heading text={tool.name} />
           {createElement(tool.Screen, {
             address,
@@ -629,68 +662,73 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const feet = footOf();
   const shown = page?.file ? page : undefined;
   return (
-    <ChecksContext value={shown?.failed ?? NO_FAILS}>
-      <Outline target={target} />
-      <section className="panel" aria-label={WORDS.name} style={{ width }}>
-        <Edge
-          width={width}
-          max={maxWidth(view)}
-          onWidth={(w) => resize({ width: w, wide: false })}
-        />
-        <header className="head">
-          <div className="names">
-            <p className="brand">{WORDS.name}</p>
-            {page?.file ? <p className="page-name">{title}</p> : null}
-          </div>
-          <div className="head-tools">
-            <button
-              type="button"
-              className="tool"
-              ref={searchButton}
-              aria-label={WORDS.search}
-              title={`${WORDS.search} (⌘K)`}
-              onClick={() => go({ name: "search" })}
-            >
-              <Icon name="search" />
-            </button>
-            <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
-            <button
-              type="button"
-              className="tool"
-              aria-label={WORDS.wide}
-              aria-pressed={size.wide}
-              title={WORDS.wide}
-              onClick={() => resize({ ...size, wide: !size.wide })}
-            >
-              <Icon name="monitor" />
-            </button>
-            <button
-              type="button"
-              className="tool"
-              aria-label={WORDS.close}
-              title={`${WORDS.close} (⌥E)`}
-              onClick={onClose}
-            >
-              <Icon name="x" />
-            </button>
-          </div>
-        </header>
-        <div className="screen" data-screen={screen.name}>
-          {body}
-        </div>
-        <footer className="foot">
-          <output className="status" data-status={status.kind}>
-            {statusWords(status)}
-          </output>
-          {feet.length > 0 ? (
-            <div className="foot-parts">
-              {feet.map(({ id, Part }) => (
-                <Part key={id} address={address} page={shown} go={go} changed={changed} />
-              ))}
+    <WideContext value={askWide}>
+      <ChecksContext value={shown?.failed ?? NO_FAILS}>
+        <Outline target={target} />
+        <section className="panel" aria-label={WORDS.name} style={{ width }}>
+          <Edge
+            width={width}
+            max={maxWidth(view)}
+            onWidth={(w) => resize({ width: w, wide: false })}
+          />
+          <header className="head">
+            <div className="names">
+              <p className="brand">{WORDS.name}</p>
+              {page?.file ? <p className="page-name">{title}</p> : null}
             </div>
-          ) : null}
-        </footer>
-      </section>
-    </ChecksContext>
+            <div className="head-tools">
+              <button
+                type="button"
+                className="tool"
+                ref={searchButton}
+                aria-label={WORDS.search}
+                title={`${WORDS.search} (⌘K)`}
+                onClick={() => go({ name: "search" })}
+              >
+                <Icon name="search" />
+              </button>
+              <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
+              <button
+                type="button"
+                className="tool"
+                aria-label={WORDS.wide}
+                aria-pressed={wide}
+                title={WORDS.wide}
+                onClick={() => {
+                  if (asking > 0) setPressed(!wide);
+                  resize({ ...size, wide: !wide });
+                }}
+              >
+                <Icon name="monitor" />
+              </button>
+              <button
+                type="button"
+                className="tool"
+                aria-label={WORDS.close}
+                title={`${WORDS.close} (⌥E)`}
+                onClick={onClose}
+              >
+                <Icon name="x" />
+              </button>
+            </div>
+          </header>
+          <div className="screen" data-screen={screen.name}>
+            {body}
+          </div>
+          <footer className="foot">
+            <output className="status" data-status={status.kind}>
+              {statusWords(status)}
+            </output>
+            {feet.length > 0 ? (
+              <div className="foot-parts">
+                {feet.map(({ id, Part }) => (
+                  <Part key={id} address={address} page={shown} go={go} changed={changed} />
+                ))}
+              </div>
+            ) : null}
+          </footer>
+        </section>
+      </ChecksContext>
+    </WideContext>
   );
 };

@@ -4,7 +4,7 @@
 
 // The panel's frame: its screens, Back, Search, its width, its writes and their states.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Panel, type PanelKeys, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import type { Edit, NoPage, PageView } from "../../../../src/site/panel/api.ts";
@@ -15,6 +15,7 @@ import {
   editRows,
   type ToolProps,
   useRowChecks,
+  useWide,
 } from "../../../../src/site/panel/registry.ts";
 import { MIN_WIDTH, STEP } from "../../../../src/site/panel/state.ts";
 
@@ -622,5 +623,85 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     });
     await inside.findByRole("heading", { name: "Antarctica" });
     expect(host.shadowRoot?.activeElement).toBe(inside.getByRole("button", { name: "Open it" }));
+  });
+});
+
+/** A screen that asks for Wide while `on` holds, with a switch to stop asking. */
+const Big = () => {
+  const [on, setOn] = useState(true);
+  useWide(on);
+  return createElement("button", { type: "button", onClick: () => setOn(!on) }, "Ask");
+};
+const Lists = ({ go }: ToolProps) =>
+  createElement(
+    "button",
+    { type: "button", onClick: () => go({ name: "tool", tool: "places" }) },
+    "Places",
+  );
+
+describe("screens Settings lists, and screens that ask for Wide", { tags: ["smoke"] }, () => {
+  test("a screen Settings lists steps back to Settings, by Back and by Escape", async () => {
+    addScreen({ id: "settings", name: "Settings", order: 4, Screen: Lists });
+    addScreen({ id: "places", name: "Places", order: 5, menu: false, settings: true, Screen: Big });
+    serve(PAGE);
+    const { keys } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(screen.queryByRole("menuitem", { name: "Places" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Places" }));
+    expect(await screen.findByRole("heading", { name: "Places" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Places" }));
+    await screen.findByRole("heading", { name: "Places" });
+    act(() => {
+      keys.back();
+    });
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+    act(() => {
+      keys.back();
+    });
+    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+  });
+
+  test("with no Settings screen, a screen it would list steps back to the page", async () => {
+    addScreen({ id: "settings", name: "Settings", order: 4, menu: false, Screen: Lists });
+    addScreen({ id: "alone", name: "Alone", order: 6, settings: true, Screen: Shows });
+    serve(PAGE);
+    sessionStorage.setItem(
+      "manage:place",
+      JSON.stringify({ address: "/a/", screen: { name: "tool", tool: "alone" } }),
+    );
+    open();
+    expect(await screen.findByRole("button", { name: "Back to Settings" })).toBeTruthy();
+  });
+
+  test("Wide while a screen asks, the width it had after; the Wide button wins", async () => {
+    addScreen({ id: "big", name: "Big", order: 7, Screen: Big });
+    serve(PAGE);
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    expect(region().style.width).toBe("400px");
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Big" }));
+    await screen.findByRole("heading", { name: "Big" });
+    expect(region().style.width).toBe("720px");
+    const wide = screen.getByRole("button", { name: "Wide" });
+    expect(wide.getAttribute("aria-pressed")).toBe("true");
+    // Nothing is kept for an ask.
+    expect(localStorage.getItem("manage:panel")).toBeNull();
+    // Pressed while the screen asks: narrow, and kept as the panel's own size.
+    fireEvent.click(wide);
+    expect(region().style.width).toBe("400px");
+    expect(JSON.parse(localStorage.getItem("manage:panel") ?? "{}").wide).toBe(false);
+    // The screen stops asking, then asks again: the press is forgotten with the ask.
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(region().style.width).toBe("400px");
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(region().style.width).toBe("720px");
+    fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
+    await screen.findByRole("heading", { name: "Antarctica" });
+    expect(region().style.width).toBe("400px");
   });
 });

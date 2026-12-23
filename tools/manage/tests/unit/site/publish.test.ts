@@ -52,7 +52,7 @@ const ctxOf = (host: Storage = localStorage(hostDir)): PublishContext => ({
 const all = () => ["", "about", TALK];
 
 /** A stand-in gh with no pull requests at first: create gives #7, the rest succeed. */
-const ghAnswers = (open: { number: number; url: string }[] = []) =>
+const ghAnswers = (open: { number: number; url: string; state: string }[] = []) =>
   repo.answer((args) => {
     if (args[0] === "pr" && args[1] === "list") return { out: JSON.stringify(open) };
     if (args[0] === "pr" && args[1] === "create")
@@ -107,6 +107,9 @@ describe("publish", { tags: ["smoke"] }, () => {
       number: 7,
       url: "https://github.com/markurtz/markurtz/pull/7",
       title: expect.stringMatching(/^content: update /),
+      blobs: expect.objectContaining({
+        [`${PREFIX}/page.yaml`]: expect.stringMatching(/^[0-9a-f]{40}$/),
+      }),
       folders: expect.arrayContaining(["", TALK]),
       opened: true,
       uploaded: {
@@ -166,7 +169,8 @@ describe("publish", { tags: ["smoke"] }, () => {
   test("a second Publish adds to the day's open pull request; after it merged, the next takes -2", async () => {
     write(repo.content, { "about/page.yaml": "title: About me\n" });
     await publish(ctxOf(), all);
-    ghAnswers([{ number: 7, url: "https://github.com/markurtz/markurtz/pull/7" }]);
+    const seven = { number: 7, url: "https://github.com/markurtz/markurtz/pull/7" };
+    ghAnswers([{ ...seven, state: "OPEN" }]);
     write(repo.content, { "about/page.yaml": "title: About me, again\n" });
     const again = await publish(ctxOf(), all);
     expect(again).toMatchObject({ branch: "content/2026-12-23", number: 7, opened: false });
@@ -179,8 +183,10 @@ describe("publish", { tags: ["smoke"] }, () => {
     expect(
       git(repo.root, "show", "origin/content/2026-12-23:apps/web/src/content/about/page.yaml"),
     ).toBe("title: About me, again\n");
+    // Nothing new since: said, and nothing pushed.
+    await expect(publish(ctxOf(), all)).rejects.toThrow(/on its way already, in pull request #7/);
     // The day's pull request merged: no open one, so the next Publish starts the day's second branch.
-    ghAnswers([]);
+    ghAnswers([{ ...seven, state: "MERGED" }]);
     rmSync(join(repo.content, "about/page.yaml"));
     const third = await publish(ctxOf(), all);
     expect(third.branch).toBe("content/2026-12-23-2");
@@ -288,6 +294,26 @@ describe("publish", { tags: ["smoke"] }, () => {
 /** A page of a pull request's title. */
 const page = (title: string) => ({ folder: "x", title, files: [] });
 
+/** A page whose page.yaml came or went. */
+const gone = (title: string, how: "added" | "removed") => ({
+  folder: "x",
+  title,
+  files: [{ file: "x/page.yaml", how }],
+});
+
+/** A stand-in gh whose deploy names a later merge, compared with this one as `status`. */
+const later = (status: string) =>
+  repo.answer((args) => {
+    if (args[1] === "view")
+      return { out: JSON.stringify({ state: "MERGED", mergeCommit: { oid: "abc1234" } }) };
+    if (String(args[1]).includes("/compare/abc1234...def5678"))
+      return { out: JSON.stringify({ status }) };
+    if (String(args[1]).includes("/statuses"))
+      return { out: JSON.stringify([{ description: "Live content def5678" }]) };
+    if (args[0] === "api") return { out: JSON.stringify([{ id: 1 }]) };
+    return undefined;
+  });
+
 /** A stand-in gh that answers a pull request view and the deploys and their statuses. */
 const answer = (view: unknown, deploys: unknown[] = [], statuses: unknown[] = []) =>
   repo.answer((args) => {
@@ -298,6 +324,92 @@ const answer = (view: unknown, deploys: unknown[] = [], statuses: unknown[] = []
     return undefined;
   });
 
+describe("what Publish leaves alone", { tags: ["smoke"] }, () => {
+  test("a page main changed since this checkout took it stays as main has it; changed on both sides, it waits", async () => {
+    // Another pull request retitles About on main; here only Home is edited.
+    const other = join(repo.root, "..", "other");
+    git(join(repo.root, ".."), "clone", "--quiet", repo.origin, other);
+    write(join(other, PREFIX), { "about/page.yaml": "title: About, from main\n" });
+    git(
+      other,
+      "-c",
+      "user.name=A",
+      "-c",
+      "user.email=a@b",
+      "commit",
+      "--quiet",
+      "-am",
+      "content: about",
+    );
+    git(other, "push", "--quiet", "origin", "HEAD:main");
+    write(repo.content, { "page.yaml": "title: Home, here\n" });
+    await publish(ctxOf(), all);
+    git(repo.root, "fetch", "--quiet", "origin");
+    expect(changedOn("content/2026-12-23")).toEqual([`${PREFIX}/page.yaml`]);
+    expect(git(repo.root, "show", `origin/content/2026-12-23:${PREFIX}/about/page.yaml`)).toBe(
+      "title: About, from main\n",
+    );
+    // Now About is edited here too: a clash, refused with what to do.
+    write(repo.content, { "about/page.yaml": "title: About, here\n" });
+    const plan = await planPublish(ctxOf(), all);
+    expect(plan.clashes).toEqual(["about/page.yaml"]);
+    expect(
+      plan.changes.flatMap((p) => p.files).find((f) => f.file === "about/page.yaml"),
+    ).toMatchObject({ clash: true });
+    await expect(publish(ctxOf(), all)).rejects.toThrow(
+      /main changed about\/page\.yaml too.*git pull/,
+    );
+    // Main's copy is one this machine published: no clash.
+    const blob = git(repo.root, "rev-parse", `origin/main:${PREFIX}/about/page.yaml`).trim();
+    const ours = {
+      ...ctxOf(),
+      ours: (p: string) => new Set(p.endsWith("about/page.yaml") ? [blob] : []),
+    };
+    expect((await planPublish(ours, all)).clashes).toEqual([]);
+  });
+
+  test("sends what Changes showed, at those versions, or nothing", async () => {
+    write(repo.content, { "about/page.yaml": "title: About me\n" });
+    const shown = (await planPublish(ctxOf(), all)).changes.flatMap((p) =>
+      p.files.map((f) => ({ file: f.file, stamp: f.stamp })),
+    );
+    write(repo.content, { "about/page.yaml": "title: About me, later\n" });
+    await expect(publish(ctxOf(), all, {}, shown)).rejects.toThrow(
+      /Changes moved since you looked/,
+    );
+    write(repo.content, { "about/page.yaml": "title: About me\n" });
+    expect((await publish(ctxOf(), all, {}, shown)).files).toEqual([`${PREFIX}/about/page.yaml`]);
+  });
+
+  test("a day's branch whose pull request couldn't open gets one; a refused auto-merge is said", async () => {
+    write(repo.content, { "about/page.yaml": "title: About me\n" });
+    repo.answer((args) =>
+      args[1] === "create"
+        ? { code: 1, err: "GraphQL: rate limited" }
+        : args[1] === "list"
+          ? { out: "[]" }
+          : undefined,
+    );
+    await expect(publish(ctxOf(), all)).rejects.toThrow(/gh pr create failed/);
+    repo.answer((args) => {
+      if (args[1] === "list") return { out: "[]" };
+      if (args[1] === "create") return { out: "https://github.com/markurtz/markurtz/pull/8\n" };
+      if (args[1] === "merge") return { code: 1, err: "Pull request is in clean status" };
+      return undefined;
+    });
+    const done = await publish(ctxOf(), all);
+    expect(done).toMatchObject({ branch: "content/2026-12-23", number: 8, opened: true });
+    expect(done.unmerged).toMatch(/clean status/);
+  });
+
+  test("a page that comes or goes checks every page; Settings too", async () => {
+    write(repo.content, { "lab/new/page.yaml": "title: New\n" });
+    const seen: string[] = [];
+    await planPublish({ ...ctxOf(), checks: (f) => (seen.push(f), []) }, all);
+    expect(seen).toEqual(all());
+  });
+});
+
 describe("the pull request's words", { tags: ["smoke"] }, () => {
   test("its title names up to two pages, then how many more", () => {
     expect(titleOf([page("A")])).toBe("content: update A");
@@ -305,6 +417,14 @@ describe("the pull request's words", { tags: ["smoke"] }, () => {
     expect(titleOf([page("A"), page("B"), page("C"), page("D")])).toBe(
       "content: update A, B and 2 more pages",
     );
+    expect(titleOf([gone("Chili", "removed")])).toBe("content: remove Chili");
+    expect(titleOf([gone("Chili", "added"), gone("Stew", "added")])).toBe(
+      "content: add Chili and Stew",
+    );
+    expect(titleOf([gone("Chili", "added"), page("Stew")])).toBe("content: update Chili and Stew");
+    const long = titleOf([page("A".repeat(50)), page("B".repeat(50))]);
+    expect(long.length).toBeLessThanOrEqual(72);
+    expect(long.endsWith("…")).toBe(true);
   });
 
   test("with no template, its body is the description alone", () => {
@@ -339,16 +459,21 @@ describe("where a published pull request stands", { tags: ["smoke"] }, () => {
     answer({ state: "OPEN" });
     expect(await standingOf(ctxOf(), 7)).toEqual({ state: "checking", passed: 0, running: 0 });
     answer(
-      { state: "MERGED", mergeCommit: { oid: "abc" } },
+      { state: "MERGED", mergeCommit: { oid: "abc1234" } },
       [{ id: 1 }],
-      [{ description: "Live content abc" }],
+      [{ description: "Live content abc1234" }],
     );
     expect(await standingOf(ctxOf(), 7)).toEqual({ state: "merged", live: true });
     answer(
-      { state: "MERGED", mergeCommit: { oid: "abc" } },
+      { state: "MERGED", mergeCommit: { oid: "abc1234" } },
       [{ id: 1 }],
       [{ description: "Deploying" }],
     );
+    expect(await standingOf(ctxOf(), 7)).toEqual({ state: "merged", live: false });
+    // Deployed with a later merge that holds it: live too; one that doesn't hold it isn't.
+    later("ahead");
+    expect(await standingOf(ctxOf(), 7)).toEqual({ state: "merged", live: true });
+    later("diverged");
     expect(await standingOf(ctxOf(), 7)).toEqual({ state: "merged", live: false });
     answer({ state: "MERGED", mergeCommit: null });
     expect(await standingOf(ctxOf(), 7)).toEqual({ state: "merged", live: false });

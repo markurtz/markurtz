@@ -20,6 +20,7 @@ import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
 import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
 import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
+import { ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
 import { checksOf, type Failed } from "./checks.ts";
 import { specsOf } from "./panel/fields/spec.ts";
 
@@ -49,6 +50,8 @@ export interface Row {
   readonly count?: number;
   /** The id of the element on the site the row is drawn as, to outline and scroll to. */
   readonly anchor?: string;
+  /** For Pictures: the page's covers, by file number, first first. */
+  readonly covers?: readonly number[];
 }
 
 /** The page an address shows, as the panel lists it. */
@@ -268,7 +271,6 @@ const pageFolder = (content: string, address: string): string | undefined => {
 const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): Row[] => {
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
   const body = Array.isArray(doc["body"]) ? doc["body"] : [];
-  const pictures = picturesIn(join(content, folder));
   const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
   const facts = kind !== undefined && specsOf(kind, siteIn(content)).length > 0;
   // A recipe's or a guide's Cooklang file shows first unless a cook row places it.
@@ -278,6 +280,14 @@ const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): 
     existsSync(join(content, folder, `${kind.cook}.cook`))
       ? [{ id: "cook", kind: "cook", text: kind.cook } as const]
       : [];
+  // A page whose kind takes pictures has Pictures before its first: Add pictures starts there.
+  const item = parseItemPath(pathOfFolder(folder))?.kind;
+  const pictures =
+    picturesIn(join(content, folder)) ??
+    (item && item !== "gallery" && ITEMS[item].takes.includes("image") ? 0 : undefined);
+  const covers = Array.isArray(doc["covers"])
+    ? doc["covers"].filter((n): n is number => Number.isInteger(n))
+    : [];
   return [
     { id: "details", kind: "details", text: title },
     ...(facts ? [{ id: "facts", kind: "facts", text: "" } as const] : []),
@@ -285,7 +295,7 @@ const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): 
     ...body.flatMap((r, n) => rowOf(r, n) ?? []),
     ...(pictures === undefined
       ? []
-      : [{ id: "pictures", kind: "pictures", text: "", count: pictures } as const]),
+      : [{ id: "pictures", kind: "pictures", text: "", count: pictures, covers } as const]),
   ];
 };
 

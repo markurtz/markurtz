@@ -64,6 +64,14 @@ export interface PublishPlan {
   readonly failed: readonly PageCheck[];
   /** Held marks on the changed pages: only a warning. */
   readonly warnings: readonly PageCheck[];
+  /** Files changed both here and on main since this checkout last took it: Publish waits. */
+  readonly clashes: readonly string[];
+}
+
+/** A file as Changes listed it: Publish sends these, at these versions, or nothing. */
+export interface Listed {
+  readonly file: string;
+  readonly stamp?: string | undefined;
 }
 
 /** What Publish did. */
@@ -76,16 +84,27 @@ export interface Published {
   readonly folders: readonly string[];
   /** Whether it opened the pull request, or added to the day's one still open. */
   readonly opened: boolean;
+  /** Why auto-merge wasn't turned on, when it wasn't: the pull request waits to be merged by hand. */
+  readonly unmerged?: string;
+  /** Each file's version as sent, by its path from the root, so main's copy reads as this one's. */
+  readonly blobs: Readonly<Record<string, string>>;
   readonly uploaded: Uploaded;
   /** The files it committed, from the repository's root. */
   readonly files: readonly string[];
 }
 
-/** The checks of every changed page, failing and warning apart; all pages when the settings changed. */
+/**
+ * The checks of every changed page, failing and warning apart. Every page is checked when the
+ * settings changed, or a page came or went (another may point at it).
+ */
 export const planPublish = async (ctx: PublishContext, all: () => readonly string[]) => {
   const changes = await changesOf(ctx);
-  const settings = changes.some((p) => p.folder === undefined);
-  const pages = settings
+  const every = changes.some(
+    (p) =>
+      p.folder === undefined ||
+      p.files.some((f) => posix.basename(f.file) === "page.yaml" && f.how !== "changed"),
+  );
+  const pages = every
     ? all()
     : changes.flatMap((p) =>
         p.folder !== undefined && p.files.some((f) => f.how !== "removed") ? [p.folder] : [],
@@ -102,6 +121,7 @@ export const planPublish = async (ctx: PublishContext, all: () => readonly strin
     changes,
     failed: found.filter((f) => !f.warn),
     warnings: found.filter((f) => f.warn),
+    clashes: changes.flatMap((p) => p.files.filter((f) => f.clash).map((f) => f.file)),
   } satisfies PublishPlan;
 };
 
@@ -109,14 +129,29 @@ export const planPublish = async (ctx: PublishContext, all: () => readonly strin
 const dayOf = (at: Date): string =>
   `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 
-/** The pull request's title: `content: update Antarctica`, `… Antarctica and Home`, `… and 3 more pages`. */
+/** How long a pull request's title may grow before its names are cut. */
+const TITLE_MAX = 72;
+
+/** What happened to a page: added when its page.yaml came, removed when it went. */
+const verbOf = (p: PageChanges): string => {
+  const doc = p.files.find((f) => posix.basename(f.file) === "page.yaml");
+  return doc?.how === "added" ? "add" : doc?.how === "removed" ? "remove" : "update";
+};
+
+/**
+ * The pull request's title: `content: update Antarctica`, `… Antarctica and Home`, `… and 3 more
+ * pages`; `add` or `remove` when every page came or went; a long name cut short.
+ */
 export const titleOf = (changes: readonly PageChanges[]): string => {
+  const verbs = new Set(changes.map(verbOf));
+  const verb = verbs.size === 1 ? ([...verbs][0] as string) : "update";
   const names = changes.map((p) => p.title);
   const shown =
     names.length <= 2
       ? names.join(" and ")
       : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more ${names.length - 2 === 1 ? "page" : "pages"}`;
-  return `content: update ${shown}`;
+  const title = `content: ${verb} ${shown}`;
+  return title.length <= TITLE_MAX ? title : `${title.slice(0, TITLE_MAX - 1).trimEnd()}…`;
 };
 
 /** Each changed page as a line of the pull request: its title, address and files. */
@@ -152,11 +187,11 @@ const remoteHead = async (ctx: PublishContext, branch: string): Promise<string |
   return out.split(/\s/)[0] || undefined;
 };
 
-/** The open pull request a branch has, if any. */
-const openFrom = async (
+/** The pull request a branch has, of any state, if any: its newest. */
+const prFrom = async (
   ctx: PublishContext,
   branch: string,
-): Promise<{ number: number; url: string } | undefined> => {
+): Promise<{ number: number; url: string; state: string } | undefined> => {
   const out = await must(ctx.run, "gh", [
     "pr",
     "list",
@@ -165,19 +200,20 @@ const openFrom = async (
     "--base",
     MAIN,
     "--state",
-    "open",
+    "all",
     "--json",
-    "number,url",
+    "number,url,state",
     "--limit",
     "1",
   ]);
-  const [pr] = JSON.parse(out || "[]") as { number: number; url: string }[];
+  const [pr] = JSON.parse(out || "[]") as { number: number; url: string; state: string }[];
   return pr;
 };
 
 /**
- * The day's branch to publish to: the first `content/<day>` with no branch, or with a pull request
- * still open (which this publish adds to), and that pull request.
+ * The day's branch to publish to: the first `content/<day>` with no branch, with a pull request
+ * still open (which this publish adds to), or with none at all (one whose pull request couldn't be
+ * opened: it gets one now), and its open pull request.
  */
 const branchFor = async (ctx: PublishContext) => {
   const day = dayOf((ctx.now ?? (() => new Date()))());
@@ -187,8 +223,9 @@ const branchFor = async (ctx: PublishContext) => {
     const head = await remoteHead(ctx, branch);
     if (!head) return { branch, head: undefined, pr: undefined };
     // oxlint-disable-next-line no-await-in-loop -- as above
-    const pr = await openFrom(ctx, branch);
-    if (pr) return { branch, head, pr };
+    const pr = await prFrom(ctx, branch);
+    if (!pr) return { branch, head, pr: undefined };
+    if (pr.state === "OPEN") return { branch, head, pr: { number: pr.number, url: pr.url } };
   }
 };
 
@@ -196,7 +233,8 @@ const branchFor = async (ctx: PublishContext) => {
  * A commit of main with the changed content files as they are here, made with a scratch index.
  *
  * @param parents Its parents: main, and the day's branch when it adds to it.
- * @returns The commit, or undefined when it would change nothing on main.
+ * @returns The commit, its tree and each file's blob; no commit when it would change nothing on
+ *   main.
  */
 const commitOf = async (
   ctx: PublishContext,
@@ -204,8 +242,9 @@ const commitOf = async (
   files: readonly { readonly path: string; readonly gone: boolean }[],
   message: string,
   parents: readonly string[],
-): Promise<string | undefined> => {
+): Promise<{ commit?: string; tree: string; blobs: Record<string, string> }> => {
   const dir = mkdtempSync(join(tmpdir(), "manage-publish-"));
+  const blobs: Record<string, string> = {};
   const env = { GIT_INDEX_FILE: join(dir, "index") };
   try {
     await must(ctx.run, "git", ["read-tree", base], { env });
@@ -216,6 +255,8 @@ const commitOf = async (
       else {
         // oxlint-disable-next-line no-await-in-loop -- as above
         const blob = (await must(ctx.run, "git", ["hash-object", "-w", "--", f.path])).trim();
+        blobs[f.path] = blob;
+        // Content files are never executable: each goes in as a plain file.
         // oxlint-disable-next-line no-await-in-loop -- as above
         await must(
           ctx.run,
@@ -226,9 +267,9 @@ const commitOf = async (
       }
     const tree = (await must(ctx.run, "git", ["write-tree"], { env })).trim();
     const was = (await must(ctx.run, "git", ["rev-parse", `${base}^{tree}`])).trim();
-    if (tree === was) return undefined;
+    if (tree === was) return { tree, blobs };
     const args = ["commit-tree", tree, ...parents.flatMap((p) => ["-p", p]), "-F", "-"];
-    return (await must(ctx.run, "git", args, { input: message })).trim();
+    return { commit: (await must(ctx.run, "git", args, { input: message })).trim(), tree, blobs };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -245,16 +286,34 @@ export const publish = async (
   ctx: PublishContext,
   all: () => readonly string[],
   job: Job = {},
+  listed?: readonly Listed[],
 ): Promise<Published> => {
+  const step = (name: string): void => job.progress?.(0, 0, name);
+  step("Fetching main");
   await must(ctx.run, "git", ["fetch", "--quiet", "origin", MAIN]).catch((e: unknown) => {
     throw new RunError(`couldn't reach GitHub to fetch ${MAIN}: ${(e as Error).message}`);
   });
   const plan = await planPublish(ctx, all);
   if (plan.changes.length === 0) throw new InputError("nothing differs from what's live");
+  if (plan.clashes.length)
+    throw new InputError(
+      `main changed ${plan.clashes.join(", ")} too since this checkout last took it: bring main into this checkout (git pull), then Publish again`,
+    );
+  // Exactly what Changes showed, at the versions it showed, or nothing.
+  const now = plan.changes.flatMap((p) => p.files.map((f) => `${f.file} ${f.stamp ?? ""}`));
+  if (
+    listed &&
+    listed
+      .map((f) => `${f.file} ${f.stamp ?? ""}`)
+      .toSorted()
+      .join("\n") !== now.toSorted().join("\n")
+  )
+    throw new InputError("Changes moved since you looked: look at them again, then Publish");
   if (plan.failed.length)
     throw new InputError(
       `fix ${plan.failed.length === 1 ? "this check" : `these ${plan.failed.length} checks`} first: ${plan.failed.map((f) => `${f.title}: ${f.message}`).join("; ")}`,
     );
+  step("Checking gh");
   await must(ctx.run, "gh", ["auth", "status"]).catch(() => {
     throw new RunError("gh isn't signed in to GitHub here: run gh auth login, then Publish again");
   });
@@ -264,10 +323,11 @@ export const publish = async (
     p.files.map((f) => ({ path: posix.join(ctx.prefix, f.file), gone: f.how === "removed" })),
   );
   const title = titleOf(plan.changes);
+  step("Committing");
   const { branch, head, pr } = await branchFor(ctx);
   // Adding to the day's open pull request: its commit stays below, main beside it.
   if (head) await must(ctx.run, "git", ["fetch", "--quiet", "origin", `refs/heads/${branch}`]);
-  const commit = await commitOf(
+  const { commit, tree, blobs } = await commitOf(
     ctx,
     base,
     files,
@@ -275,6 +335,10 @@ export const publish = async (
     head ? [head, base] : [base],
   );
   if (!commit) throw new InputError("nothing differs from what's live");
+  // Published already, and nothing new since: the pull request carries it.
+  if (head && pr && (await must(ctx.run, "git", ["rev-parse", `${head}^{tree}`])).trim() === tree)
+    throw new InputError(`this is on its way already, in pull request #${pr.number}`);
+  step("Pushing");
   await must(ctx.run, "git", ["push", "--quiet", "origin", `${commit}:refs/heads/${branch}`]);
   let opened = pr;
   if (!opened) {
@@ -289,7 +353,17 @@ export const publish = async (
     if (!number) throw new RunError(`gh pr create named no pull request: ${url}`);
     opened = { url, number: Number(number) };
   }
-  await must(ctx.run, "gh", ["pr", "merge", String(opened.number), "--auto", "--squash"]);
+  // Refused auto-merge (switched off, or nothing to wait for) leaves the pull request open.
+  const unmerged = await must(ctx.run, "gh", [
+    "pr",
+    "merge",
+    String(opened.number),
+    "--auto",
+    "--squash",
+  ]).then(
+    () => undefined,
+    (e: Error) => e.message,
+  );
   return {
     branch,
     number: opened.number,
@@ -297,6 +371,8 @@ export const publish = async (
     title,
     folders: plan.changes.flatMap((p) => (p.folder === undefined ? [] : [p.folder])),
     opened: pr === undefined,
+    ...(unmerged ? { unmerged } : {}),
+    blobs,
     uploaded,
     files: files.map((f) => f.path),
   };
@@ -312,18 +388,35 @@ export type Standing =
 /** Production's GitHub environment, whose deploys note the content they put live. */
 const PRODUCTION = "cloudflare-production";
 
-/** Whether a production deploy noted this commit's content as live. */
+/** The commit a deploy's note says it put live: `Live content <sha>`. */
+const NOTED = /^Live content ([0-9a-f]{7,40})$/;
+
+/**
+ * Whether a production deploy put this commit's content live: one noting it, or a later commit
+ * that holds it (two merges close together deploy once, with the later).
+ */
 const liveOf = async (ctx: PublishContext, sha: string): Promise<boolean> => {
-  const api = "repos/{owner}/{repo}/deployments";
+  const api = "repos/{owner}/{repo}";
   const list = JSON.parse(
-    await must(ctx.run, "gh", ["api", `${api}?environment=${PRODUCTION}&per_page=10`]),
+    await must(ctx.run, "gh", ["api", `${api}/deployments?environment=${PRODUCTION}&per_page=10`]),
   ) as { id: number }[];
   for (const d of list) {
     // The newest deploys in turn, stopping at the one that put it live.
     // oxlint-disable-next-line no-await-in-loop -- as above
-    const said = await must(ctx.run, "gh", ["api", `${api}/${d.id}/statuses?per_page=20`]);
-    const statuses = JSON.parse(said) as { description?: string }[];
-    if (statuses.some((s) => s.description === `Live content ${sha}`)) return true;
+    const said = await must(ctx.run, "gh", [
+      "api",
+      `${api}/deployments/${d.id}/statuses?per_page=20`,
+    ]);
+    const noted = (JSON.parse(said) as { description?: string }[]).flatMap(
+      (st) => NOTED.exec(st.description ?? "")?.[1] ?? [],
+    );
+    if (noted.includes(sha)) return true;
+    for (const n of noted) {
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      const compared = await must(ctx.run, "gh", ["api", `${api}/compare/${sha}...${n}`]);
+      const { status } = JSON.parse(compared) as { status?: string };
+      if (status === "ahead" || status === "identical") return true;
+    }
   }
   return false;
 };

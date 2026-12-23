@@ -126,6 +126,7 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
 
   test("Publish runs once at a time and says how it ended; a pull request's standing; History", async () => {
     expect((await call("/publish")).body).toEqual({ state: "idle" });
+    expect((await call("/publish", { files: [{ file: "" }] })).status).toBe(400);
     expect((await call("/publish", {})).status).toBe(202);
     expect((await call("/publish", {})).status).toBe(409);
     expect(await settled()).toEqual({
@@ -144,6 +145,12 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
     write(repo.content, { "site.yaml": `${START["site.yaml"]}  places: []\n` });
     expect((await call("/changes")).body).toMatchObject({ staged: 1, failed: [] });
     write(repo.content, { "site.yaml": START["site.yaml"] });
+    // What the panel showed, then moved: refused, and nothing sent.
+    await call("/publish", { files: [{ file: "site.yaml", stamp: "old" }] });
+    expect(await settled()).toEqual({
+      state: "failed",
+      message: expect.stringMatching(/Changes moved since you looked/),
+    });
     await call("/publish", {});
     expect(await settled()).toMatchObject({
       state: "done",
@@ -153,9 +160,9 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
     // Merged and live: main is fetched, so Changes reads against it.
     repo.answer((args) => {
       if (args[1] === "view")
-        return { out: JSON.stringify({ state: "MERGED", mergeCommit: { oid: "abc" } }) };
+        return { out: JSON.stringify({ state: "MERGED", mergeCommit: { oid: "abc1234" } }) };
       if (String(args[1]).includes("/statuses"))
-        return { out: JSON.stringify([{ description: "Live content abc" }]) };
+        return { out: JSON.stringify([{ description: "Live content abc1234" }]) };
       if (args[0] === "api") return { out: JSON.stringify([{ id: 1 }]) };
       return undefined;
     });

@@ -5,7 +5,7 @@
  * The checks the panel runs on a page after each write, as the site's build would: its kind's
  * schema (labels from site.yaml), the format's checks against its pictures (covers, rows and rules
  * that name pictures, tags, places or cameras its record lacks), pointers to pages that don't exist
- * (links in its words, hand-picked cards, a role's `built`), and no GPS position or serial number
+ * (links in its words, hand-picked cards, a role's `built`, the recipes a recipe.cook uses), and no GPS position or serial number
  * in its files. A failing check blocks Publish. Held marks (⟦a guess⟧, [confirm]) only warn.
  *
  * Each check is put on the panel's row it is about: a body row by its place in the body, facts on
@@ -15,7 +15,7 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { parse } from "yaml";
 import { pageIssues } from "@markurtz/content/checks";
 import { addressOf, kindAt, kindSchema } from "@markurtz/content/kinds";
@@ -70,6 +70,9 @@ export const pageCheck =
     const top = at.split("/")[0] as string;
     return top !== "" && ![...addresses].some((a) => a.split("/")[0] === top);
   };
+
+/** Another recipe a recipe.cook uses, by its folder's name. */
+const USES = /@\.\/([^\s{}]+)\{/g;
 
 /** The addresses a body row or a fact points at by hand: picked cards, a role's built list. */
 const pointersIn = (doc: Record<string, unknown>): { path: (string | number)[]; to: string }[] => {
@@ -180,6 +183,21 @@ export const checksOf = (content: string, folder: string, folders: readonly stri
   for (const p of pointersIn(doc))
     if (!exists(p.to))
       out.push({ row: rowAt(p.path), message: `${named(p.path)}: ${p.to} is no page of the site` });
+
+  // The recipes its steps use (`@./slug{}`) are its neighbours, as the site's build reads them.
+  const cook = join(dir, "recipe.cook");
+  if (existsSync(cook)) {
+    const body = Array.isArray(doc["body"]) ? (doc["body"] as unknown[]) : [];
+    const n = body.findIndex((r) => isRecord(r) && "cook" in r);
+    const row = n >= 0 ? rowAt(["body", n]) : "details";
+    const known = new Set(folders);
+    const uses = new Set(
+      Array.from(readFileSync(cook, "utf8").matchAll(USES), (m) => m[1] as string),
+    );
+    for (const slug of uses)
+      if (!known.has(posix.join(posix.dirname(folder), slug)))
+        out.push({ row, message: `recipe.cook: @./${slug} is no recipe beside this one` });
+  }
 
   text.split("\n").forEach((line, i) => {
     for (const m of line.matchAll(HELD))

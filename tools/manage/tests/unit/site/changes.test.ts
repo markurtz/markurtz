@@ -112,6 +112,15 @@ describe("what differs from live", { tags: ["smoke"] }, () => {
     expect(git(repo.root, "diff", "--cached", "--stat")).toBe(index);
   });
 
+  test("a content folder emptied here lists every live file as removed", async () => {
+    const repo = scratchRepo(START);
+    rmSync(repo.content, { recursive: true });
+    const found = await changesOf(ctxOf(repo));
+    expect(found.flatMap((p) => p.files.map((f) => f.how))).toEqual(
+      Object.keys(START).map(() => "removed"),
+    );
+  });
+
   test("a repository with no origin/main says to fetch", async () => {
     const repo = scratchRepo(START);
     git(repo.root, "update-ref", "-d", "refs/remotes/origin/main");
@@ -185,14 +194,26 @@ describe("undo", { tags: ["smoke"] }, () => {
   test("a file goes back byte for byte, a new one goes, a removed one comes back; the index stays", async () => {
     const repo = scratchRepo(START);
     const ctx = ctxOf(repo);
-    write(repo.content, { "page.yaml": "title: Changed\n", "lab/new/page.yaml": "title: New\n" });
+    write(repo.content, {
+      "page.yaml": "title: Changed\n",
+      "lab/new/page.yaml": "title: New\n",
+      "lab/kept/page.yaml": "title: Kept\n",
+      "about/more/page.yaml": "title: More\n",
+    });
     rmSync(join(repo.content, "about/page.yaml"));
     git(repo.root, "add", "-A");
     const index = git(repo.root, "diff", "--cached");
     await undoFile(ctx, "page.yaml", stampOf("title: Changed\n"));
     expect(readFileSync(join(repo.content, "page.yaml"), "utf8")).toBe(HOME);
     await undoFile(ctx, "lab/new/page.yaml", stampOf("title: New\n"));
-    expect(existsSync(join(repo.content, "lab/new/page.yaml"))).toBe(false);
+    // Its emptied folder goes too, and no folder that still holds something.
+    expect(existsSync(join(repo.content, "lab/new"))).toBe(false);
+    expect(existsSync(join(repo.content, "lab/kept/page.yaml"))).toBe(true);
+    await undoFile(ctx, "about/more/page.yaml", stampOf("title: More\n"));
+    expect(existsSync(join(repo.content, "about/more"))).toBe(false);
+    await undoFile(ctx, "lab/kept/page.yaml", stampOf("title: Kept\n"));
+    expect(existsSync(join(repo.content, "lab"))).toBe(false);
+    expect(existsSync(repo.content)).toBe(true);
     await undoFile(ctx, "about/page.yaml", undefined);
     expect(readFileSync(join(repo.content, "about/page.yaml"), "utf8")).toBe("title: About\n");
     expect(git(repo.root, "diff", "--cached")).toBe(index);

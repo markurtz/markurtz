@@ -17,7 +17,8 @@ import fieldStyles from "./fields/fields.css?inline";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
 import { addLive } from "./live.tsx";
-import { addScreen, editRows } from "./registry.ts";
+import { Pictures } from "./pictures.tsx";
+import { addScreen, editRows, SETTINGS } from "./registry.ts";
 import { Facts } from "./fields/Facts.tsx";
 import { Cook } from "./cook/Cook.tsx";
 import { Gear } from "./gear/Gear.tsx";
@@ -73,8 +74,9 @@ editRows(["details"], Details);
 editRows(["facts"], Facts);
 editRows(["cook"], Cook);
 editRows(["gear"], Gear);
+editRows(["pictures"], Pictures);
 addLive();
-addScreen({ id: "settings", name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
+addScreen({ id: SETTINGS, name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");

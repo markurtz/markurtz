@@ -59,6 +59,7 @@ const VIEW: ChangesView = {
     },
   ],
   staged: 2,
+  clashes: [],
 };
 
 /** The stand-in tool: each route's answer, and the calls it heard. */
@@ -268,7 +269,7 @@ describe("Changes", { tags: ["smoke"] }, () => {
   });
 
   test("nothing changed, and Changes that can't be read", async () => {
-    tool.changes = { changes: [], failed: [], warnings: [], staged: 0 };
+    tool.changes = { changes: [], failed: [], warnings: [], staged: 0, clashes: [] };
     draw("changes");
     expect(await screen.findByText("Nothing differs from what's live.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo all" })).toBeNull();
@@ -296,7 +297,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
     expect(screen.getByText("2 staged pictures upload first.")).toBeTruthy();
     cleanup();
     forgetChanges();
-    tool.changes = { changes: [], failed: [], warnings: [], staged: 0 };
+    tool.changes = { changes: [], failed: [], warnings: [], staged: 0, clashes: [] };
     draw("publish");
     expect(await screen.findByText("Nothing differs from what's live.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
@@ -309,11 +310,23 @@ describe("Publish", { tags: ["smoke"] }, () => {
       failed: [],
       warnings: [],
       staged: 1,
+      clashes: [],
     };
     draw("publish");
     expect(await screen.findByText("1 staged picture uploads first.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
       false,
+    );
+    // A file main changed too waits for git pull.
+    cleanup();
+    forgetChanges();
+    tool.changes = { ...(tool.changes as ChangesView), clashes: ["site.yaml"] };
+    draw("publish");
+    const clash = await screen.findByRole("list", { name: "Changed on main too" });
+    expect(clash.textContent).toBe("site.yaml");
+    expect(screen.getByText(/Bring main in \(git pull\)/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
+      true,
     );
   });
 
@@ -330,6 +343,8 @@ describe("Publish", { tags: ["smoke"] }, () => {
         opened: true,
         uploaded: { sent: [], dropped: ["gone/01/a.webp"], lost: ["gone"] },
         files: [],
+        blobs: {},
+        unmerged: "auto-merge is off for this repository",
       },
     };
     const { go } = draw("publish");
@@ -349,6 +364,12 @@ describe("Publish", { tags: ["smoke"] }, () => {
     const link = await screen.findByRole("link", { name: "Pull request #42 opened" });
     expect(link.getAttribute("href")).toBe("https://github.com/x/y/pull/42");
     expect(screen.getByText(/dropped, from gone/)).toBeTruthy();
+    expect(screen.getByText(/won't merge itself: auto-merge is off/)).toBeTruthy();
+    // It sent exactly the files the screen showed, at their versions.
+    const shown = (tool.changes as ChangesView).changes.flatMap((c) => c.files);
+    expect(tool.bodies.at(-1)).toEqual({
+      files: shown.map((f) => (f.stamp ? { file: f.file, stamp: f.stamp } : { file: f.file })),
+    });
     expect(await screen.findByText("Checks: 3 passed, 2 still running")).toBeTruthy();
     await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(await screen.findByText("Merged. Waiting for the deploy…")).toBeTruthy();
@@ -375,6 +396,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
           opened: false,
           uploaded: { sent: [], dropped: [], lost: [] },
           files: [],
+          blobs: {},
         },
       },
     ];
@@ -394,7 +416,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
   });
 
   test("closed before the tool answers, it sets nothing; no staged pictures, none said", async () => {
-    tool.changes = { ...VIEW, failed: [], staged: 0 };
+    tool.changes = { ...VIEW, failed: [], staged: 0, clashes: [] };
     draw("publish");
     cleanup();
     draw("publish");
@@ -413,6 +435,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
           opened: true,
           uploaded: { sent: [], dropped: [], lost: [] },
           files: [],
+          blobs: {},
         },
       },
     ];
