@@ -17,7 +17,7 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import {
   Document,
   isCollection,
@@ -41,6 +41,7 @@ import { type ModelPage, readPage, SHARED_KEYS, writePage } from "@markurtz/cont
 import { labelChecks } from "./labels.ts";
 import { emptyRecord, itemOf, quoteAmbiguous, type Item } from "./records.ts";
 import { contentDir } from "../shared/site.ts";
+import { formatYaml, writeWhole } from "../shared/yaml.ts";
 
 /** Where each kind's page folders live in the content folder, one folder per item. */
 const PLACES: Partial<Record<ItemKind, string>> = {
@@ -183,14 +184,27 @@ export const keepLines = (was: string, now: string): string => {
   return out.join("\n");
 };
 
+/** Whether a file is inside a folder. */
+const inside = (folder: string, file: string): boolean => {
+  const rel = relative(folder, file);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+};
+
 /**
  * Writes a file's facts back. Given the text it was read from, the lines the change didn't touch
  * keep their own form, and a change that changed nothing writes nothing.
  */
 export const saveFacts = (file: string, doc: Document, was?: string): void => {
   const text = doc.toString(PRINT);
-  const kept = was === undefined ? text : keepLines(was, text);
-  if (kept !== was) writeFileSync(file, kept);
+  const lines = was === undefined ? text : keepLines(was, text);
+  // The site's files are laid out as the repo's formatter lays them out; a client gallery's
+  // gallery.yaml, in its folder of photos, keeps the YAML package's layout.
+  if (!inside(contentDir(), file)) {
+    if (lines !== was) writeFileSync(file, lines);
+    return;
+  }
+  const kept = formatYaml(file, lines);
+  if (kept !== was) writeWhole(file, kept);
 };
 
 /** The kind of page a page document is, by its folder and its facts. */

@@ -12,11 +12,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isMap, isSeq, type Document, parseDocument } from "yaml";
+import { isMap, isScalar, isSeq, type Document, parseDocument, type YAMLMap } from "yaml";
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
+import { formatYaml, writeWhole } from "../shared/yaml.ts";
 import { addressOf, folderOf } from "@markurtz/content/kinds";
 import { checksOf, type Failed } from "./checks.ts";
 
@@ -165,6 +166,33 @@ export const PAGE_KEYS = new Set([
   "body",
 ]);
 
+/**
+ * A value as the document writes it: a list keeps the style its old list had, and a new list of
+ * words or numbers is written on one line, as the format's examples are (`tags: [photo, travel]`).
+ */
+const nodeFor = (doc: Document, at: readonly (string | number)[], value: unknown): unknown => {
+  if (!Array.isArray(value)) return value;
+  const node = doc.createNode(value);
+  const old = doc.getIn(at, true);
+  if (isSeq(node))
+    node.flow = isSeq(old) ? Boolean(old.flow) : value.every((v) => typeof v !== "object");
+  return node;
+};
+
+/** A map key's name. */
+const keyOf = (key: unknown): unknown => (isScalar(key) ? key.value : key);
+
+/** Moves a top-level key, if the page has it, before the first key the format writes after it. */
+const placeKey = (map: YAMLMap, key: string): void => {
+  const order = [...PAGE_KEYS];
+  const rank = order.indexOf(key);
+  const from = map.items.findIndex((p) => keyOf(p.key) === key);
+  if (from < 0) return;
+  const [pair] = map.items.splice(from, 1);
+  const to = map.items.findIndex((p) => order.indexOf(String(keyOf(p.key))) > rank);
+  map.items.splice(to < 0 ? map.items.length : to, 0, pair as (typeof map.items)[number]);
+};
+
 /** The name of every page's document. */
 const PAGE_FILE = "page.yaml";
 
@@ -310,6 +338,7 @@ export const writePage = (
   if (stampOf(was) !== stamp) throw new StaleError(`${file} changed since the panel read it`);
   const doc = parsed(was, file as string);
   if (!isMap(doc.contents)) throw new InputError(`${file} isn't a page document`);
+  const had = new Set(doc.contents.items.map((p) => keyOf(p.key)));
   for (const { path: at, value } of edits) {
     if (at.length === 0) throw new InputError("a change names no key");
     if (typeof at[0] !== "string" || !PAGE_KEYS.has(at[0]))
@@ -317,15 +346,15 @@ export const writePage = (
     if (at[0] === "title" && at.length === 1 && (typeof value !== "string" || !value.trim()))
       throw new InputError("a page needs a title");
     if (value === undefined || value === null || value === "") doc.deleteIn(at);
-    else doc.setIn(at, value);
+    else doc.setIn(at, nodeFor(doc, at, value));
   }
-  const now = keepLines(was, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
-  // Whole or not at all: the dev server's watcher never reads a half-written file.
-  if (now !== was) {
-    const next = `${path}.writing`;
-    writeFileSync(next, now);
-    renameSync(next, path);
-  }
+  // A key the page didn't have goes where the format writes it, not at the end.
+  for (const key of PAGE_KEYS) if (!had.has(key)) placeKey(doc.contents, key);
+  const now = formatYaml(
+    path,
+    keepLines(was, doc.toString({ lineWidth: 0, flowCollectionPadding: false })),
+  );
+  if (now !== was) writeWhole(path, now);
   return readPage(content, address) as PageView;
 };
 
