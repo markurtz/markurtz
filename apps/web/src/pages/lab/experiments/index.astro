@@ -17,8 +17,8 @@ const ctx = pageContext("lab/experiments/");
 Astro.locals.ctx = ctx;
 const copy = pageCopy("experiments");
 // No experiment yet, so the list row shows its empty line; a section of words fails the build.
-if (listParts(copy.title, copy.parts, "experiment").sections.length > 0)
-  throw new Error("experiments' page.yaml: the Experiments page shows its list alone for now");
+if (listParts(copy.file, copy.parts, "experiment").sections.length > 0)
+  throw new Error(`${copy.file}: the Experiments page shows its list alone for now`);
 const t = useTranslations();
 ---
 

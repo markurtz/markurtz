@@ -23,7 +23,7 @@ const ctx = pageContext("");
 Astro.locals.ctx = ctx;
 const t = useTranslations();
 const copy = pageCopy("home");
-const sections = homeSections(copy.parts);
+const sections = homeSections(copy.parts, copy.file);
 
 /** A section's cards: the kind they show as, and the entries by the key each card is named by. */
 const homeCards = (cards: (typeof sections)[number]["cards"]) => {
@@ -33,7 +33,7 @@ const homeCards = (cards: (typeof sections)[number]["cards"]) => {
   const only = cards.row === "list" && cards.only ? new Set(cards.only) : undefined;
   const keys =
     cards.row === "picks"
-      ? homePicks(kind, cards.keys)
+      ? homePicks(kind, cards.keys, 3, copy.file)
       : homePicks(kind, undefined, only ? Number.MAX_SAFE_INTEGER : (cards.limit ?? 3))
           .filter((key) => !only || only.has(key))
           .slice(0, cards.limit ?? 3);

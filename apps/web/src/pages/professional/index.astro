@@ -25,7 +25,7 @@ const roles = content.roles.length;
 const schools = content.education.length;
 const everyone = [...content.roles, ...content.education];
 /** Each section and the jobs and schools its experience row lists, in their lists' order. */
-const sections = listSections("professional", copy.parts, "experience").map((section) => {
+const sections = listSections(copy.file, copy.parts, "experience").map((section) => {
   const only = section.list.only && new Set(section.list.only);
   const shown = everyone.filter((r) => !only || only.has(r.id ?? ""));
   return {

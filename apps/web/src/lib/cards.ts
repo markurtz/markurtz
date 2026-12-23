@@ -287,15 +287,21 @@ const homeCandidates = (
  * @param kind The row's kind.
  * @param picks The ids, slugs or post titles Home's file names for the row, if any.
  * @param n How many a row shows when nothing is named.
+ * @param file What names them, for the message when one is missing: Home's page.yaml.
  * @returns Their ids, slugs or (for an external post) titles.
  * @throws When a named record doesn't exist, so a typo fails the build.
  */
-export const homePicks = (kind: HomeKind, picks?: readonly string[], n = 3): string[] => {
+export const homePicks = (
+  kind: HomeKind,
+  picks?: readonly string[],
+  n = 3,
+  file = "Home",
+): string[] => {
   const all = homeCandidates(kind);
   if (picks) {
     const known = new Set(all.map((c) => c.key));
     const missing = picks.filter((k) => !known.has(k));
-    if (missing.length > 0) throw new Error(`Home picks no ${kind} named ${missing.join(", ")}`);
+    if (missing.length > 0) throw new Error(`${file} picks no ${kind} named ${missing.join(", ")}`);
     return [...picks];
   }
   return all

@@ -20,6 +20,7 @@ import { PAGE_NAME } from "@markurtz/media-contract/records";
 import { kindAt, kindNamed } from "@markurtz/content/kinds";
 import type { Site } from "@markurtz/content/site";
 import { defaultLang, ui } from "../../i18n/ui.ts";
+import { pickedKind, PICKED_WORDS } from "./parts.ts";
 import type { Accessibility, PageCopy, PagePart, Toolkit } from "./schema.ts";
 import { KIND_DIRS, modelOf, readFolders } from "./short.ts";
 import { ContentError } from "./load.ts";
@@ -70,6 +71,9 @@ const PLAIN: ReadonlySet<string> = new Set([
   "404",
   "link-expired",
 ]);
+
+/** The plain pages that show their prose; the others show their heading and parts alone. */
+const PROSE: ReadonlySet<string> = new Set(["about", "colophon", "privacy", "client-terms"]);
 
 /** The blog's feeds, as its page lists them. */
 const FEEDS = [
@@ -197,16 +201,6 @@ export const ownLookups = (root: string, site: Site): OwnLookups => {
   };
 };
 
-/** The kind of card a hand-picked entry's address names, by the folder its kind keeps. */
-const PICKED = [
-  ["/professional/software/", "software"],
-  ["/professional/speaking/", "talk"],
-  ["/professional/research/", "paper"],
-  ["/lab/projects/", "project"],
-  ["/studio/albums/", "studio"],
-  ["/blog/posts/", "post"],
-] as const;
-
 /** Whether an entry's facts give what a `where` asks for. */
 const matches = (
   page: Readonly<Record<string, unknown>>,
@@ -279,11 +273,11 @@ export const copyOf = (
             };
           }),
         };
-      const kinds = new Set(b.pick.map((p) => PICKED.find(([dir]) => p.path.startsWith(dir))?.[1]));
+      const kinds = new Set(b.pick.map((p) => pickedKind(p.path)));
       const [kind] = kinds;
       if (kinds.size !== 1 || kind === undefined)
         return fail(
-          "a hand-picked run of cards takes entries of one kind, such as software or albums",
+          `a hand-picked run of cards takes entries of one kind Home shows: ${PICKED_WORDS}`,
         );
       return {
         row: "picks",
@@ -355,10 +349,16 @@ export const copyOf = (
       if (b.type === "text" && b.text !== undefined && b.at?.end === at) prose.push(b.text);
   };
   textOf(undefined);
+  // A plain page without prose shows its heading, its parts and its gear, and no other words.
+  const wordless = plain && !PROSE.has(name);
+  if (wordless && page.blocks.some((b) => b.type === "text"))
+    fail("this page shows no words of its own: a text row has no place on it");
   page.sections.forEach((s, i) => {
     const empty = !page.blocks.some((b) => b.at?.end === s.id);
     if (kind.heading && i === 0) strings[HEADING] = s.title;
     else if (empty && slots.length > 0) sections[slots.shift() as string] = { title: s.title };
+    else if (wordless && name !== "toolkit")
+      fail(`the section "${s.title}" has no place on this page, which shows its own parts alone`);
     else if (plain) prose.push(`## ${s.title}`);
     if (plain) textOf(s.id);
   });
@@ -383,7 +383,7 @@ export const copyOf = (
   for (const key of ["faces", "swatches", "build", "collected"])
     if (Array.isArray(page[key])) rows[key] = page[key] as string[][];
 
-  const data: Record<string, unknown> = { title: page.title };
+  const data: Record<string, unknown> = { title: page.title, file: read.file };
   if (page.summary !== undefined) data["lede"] = page.summary;
   if (meta !== undefined) data["meta"] = meta;
   if (action !== undefined) data["action"] = action;

@@ -71,7 +71,7 @@ describe("cardsSection", { tags: ["sanity"] }, () => {
   ])("%j fails, naming the page and the section", (parts, message) => {
     expect(() => cardsSection("home", section(...(parts as PagePart[])))).toThrow(message);
     expect(() => cardsSection("home", section(...(parts as PagePart[])))).toThrow(
-      `home's page.yaml: the section "S"`,
+      `home: the section "S"`,
     );
   });
 });
@@ -128,7 +128,7 @@ describe("listParts", { tags: ["sanity"] }, () => {
     [[list("software", { limit: 3 } as Partial<PagePart>)], /leave limit out/],
   ])("%j fails, naming the page", (parts, message) => {
     expect(() => listParts("Software", parts as PagePart[], "software")).toThrow(
-      new RegExp(`Software's page\\.yaml: [\\s\\S]*${message.source}`),
+      new RegExp(`Software: [\\s\\S]*${message.source}`),
     );
   });
 });
@@ -144,8 +144,13 @@ describe("homeSections", { tags: ["sanity"] }, () => {
 
   test("a row before any section, or a kind Home has no cards for, fails", () => {
     expect(() => homeSections([picks])).toThrow(/every row of Home sits in a section/);
-    expect(() => homeSections([heading("Jobs"), list("experience")])).toThrow(
-      "home's page.yaml: Home has no cards for experience",
+    expect(() =>
+      homeSections([heading("Jobs"), list("experience")], "src/content/page.yaml"),
+    ).toThrow(
+      "src/content/page.yaml: Home has no cards for experience; it shows software, talks, papers and patents, projects, albums or posts",
+    );
+    expect(() => homeSections([heading("Empty")])).toThrow(
+      'page.yaml: the section "Empty" has no cards',
     );
   });
 });
@@ -166,7 +171,7 @@ describe("listSections", { tags: ["sanity"] }, () => {
     [[heading("Work"), list("experience"), words("more")]],
   ])("%j fails, naming the section", (parts) => {
     expect(() => listSections("professional", parts as PagePart[], "experience")).toThrow(
-      /professional's page\.yaml: each section of this page holds one experience row \("Work"\)/,
+      /professional: each section of this page holds one experience row \("Work"\)/,
     );
   });
 });
