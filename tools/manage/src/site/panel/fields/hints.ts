@@ -31,7 +31,7 @@ export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
     org: { label: "Organization" },
     venue: { label: "Venue" },
     yt: { label: "YouTube video", help: "The video's id, such as npcT5VO6YOA." },
-    gear: { label: "Gear", help: "Toolkit's names, one a line." },
+    gear: { label: "Gear", help: "Picked from Toolkit, which links to each." },
     status: { label: "Status" },
     kind: { label: "Kind" },
     url: { label: "Link" },

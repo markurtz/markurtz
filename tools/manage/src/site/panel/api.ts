@@ -58,6 +58,14 @@ export const readPages = async (): Promise<PageLink[]> => {
   return (await res.json()) as PageLink[];
 };
 
+/** The lists of names other pages keep, by list (`toolkit`): each name by its key. */
+export const readNames = async (): Promise<ReadonlyMap<string, ReadonlyMap<string, string>>> => {
+  const res = await fetch(`${SITE_API}/names`);
+  if (!res.ok) throw new Error(await reasonOf(res));
+  const lists = (await res.json()) as Record<string, [string, string][]>;
+  return new Map(Object.entries(lists).map(([list, pairs]) => [list, new Map(pairs)]));
+};
+
 /** Writes edits into the page, over the version read as `stamp`. */
 export const writePage = async (
   address: string,

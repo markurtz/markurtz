@@ -42,6 +42,13 @@ const address = z
     "an address, such as /professional/software/guidellm",
   )
   .meta({ "x-takes": "a page's address, such as /professional/software/guidellm" });
+/** What a role or a school made: a software, paper, talk or project page's address. */
+const madeThere = address.meta({
+  "x-takes": "a software, paper, talk or project page's address",
+  "x-kinds": ["software", "research", "talk", "project"],
+});
+/** A piece of gear, by its name on Toolkit (or one of its exif names there). */
+const gearName = text.meta({ "x-takes": "a name on Toolkit", "x-names": "toolkit" });
 /** A year alone: an entry dated by its year. */
 const yearOnly = z.preprocess(
   (v) => (typeof v === "number" ? String(v) : v),
@@ -182,7 +189,7 @@ export const EXPERIENCE = kind({
     /** What I did there, one line each. */
     bullets: z.array(text).optional(),
     /** What I made there, by address. */
-    built: z.array(address).optional(),
+    built: z.array(madeThere).optional(),
   }),
   refine: (p) =>
     p["school"] && p["bullets"] ? "a school lists what was built there, not bullets" : undefined,
@@ -320,7 +327,7 @@ export const PROJECT = kind({
       tags: z.array(label("projects.tag")).default([]),
       yt: video.optional(),
       type: label("projects.type"),
-      gear: z.array(text).default([]),
+      gear: z.array(gearName).default([]),
       build: z
         .strictObject({
           status,
@@ -489,7 +496,7 @@ export const KINDS: readonly Kind[] = [
       group: label("recipes.group").optional(),
       tags: z.array(label("recipes.tag")).default([]),
       video: text.optional(),
-      gear: z.array(text).default([]),
+      gear: z.array(gearName).default([]),
     }),
   }),
   kind({

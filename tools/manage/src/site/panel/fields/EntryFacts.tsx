@@ -19,6 +19,7 @@ import {
   type PageLink,
   type PageView,
   readPage,
+  readNames,
   readPages,
   readSettings,
   stagePicture,
@@ -27,7 +28,7 @@ import {
 import type { Typing } from "../state.ts";
 import { WORDS } from "../words.ts";
 import { FactsForm } from "./Facts.tsx";
-import { PagesContext, StageContext } from "./Field.tsx";
+import { NamesContext, PagesContext, StageContext } from "./Field.tsx";
 import { specsOf } from "./spec.ts";
 import { TypingContext } from "./typed.tsx";
 import { FIELD_WORDS } from "./words.ts";
@@ -59,18 +60,25 @@ export const EntryFacts = ({
   const [page, setPage] = useState<PageView | NoPage>();
   const [site, setSite] = useState<Site>();
   const [pages, setPages] = useState<readonly PageLink[]>();
+  const [names, setNames] = useState<ReadonlyMap<string, ReadonlyMap<string, string>>>();
   const [saved, setSaved] = useState<Saved>("idle");
   const latest = useRef<PageView | NoPage>(undefined);
   useEffect(() => {
     let live = true;
     void (async () => {
       try {
-        const [p, s, all] = await Promise.all([readPage(address), readSettings(), readPages()]);
+        const [p, s, all, known] = await Promise.all([
+          readPage(address),
+          readSettings(),
+          readPages(),
+          readNames(),
+        ]);
         if (!live) return;
         latest.current = p;
         setPage(p);
         setSite(readSite(s.raw));
         setPages(all);
+        setNames(known);
       } catch (e) {
         if (live) setSaved({ failed: e instanceof Error ? e.message : String(e) });
       }
@@ -116,9 +124,18 @@ export const EntryFacts = ({
   return (
     <TypingContext.Provider value={typingState}>
       <PagesContext.Provider value={pages}>
-        <StageContext.Provider value={stager}>
-          <FactsForm fields={fields} site={site} kind={page.kind} doc={page.doc} save={save} />
-        </StageContext.Provider>
+        <NamesContext.Provider value={names}>
+          <StageContext.Provider value={stager}>
+            <FactsForm
+              fields={fields}
+              site={site}
+              kind={page.kind}
+              doc={page.doc}
+              files={page.files}
+              save={save}
+            />
+          </StageContext.Provider>
+        </NamesContext.Provider>
         <output className="status" data-status={typeof saved === "object" ? "failed" : saved}>
           {sayOf(saved)}
         </output>

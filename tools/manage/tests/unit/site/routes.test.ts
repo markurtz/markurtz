@@ -73,8 +73,12 @@ describe("the panel's routes", { tags: ["smoke"] }, () => {
     expect(await page.json()).toMatchObject({ title: "About", stamp: stampOf(ABOUT) });
     const none = await call("/page?address=%2Fnowhere%2F");
     expect(await none.json()).toEqual({ address: "/nowhere/" });
-    expect(await (await call("/pages")).json()).toEqual([{ address: "/about/", title: "About" }]);
+    expect(await (await call("/pages")).json()).toEqual([
+      { address: "/about/", title: "About", kind: "about" },
+    ]);
     expect((await call("/page")).status).toBe(400);
+    // No Toolkit page here: it keeps no names.
+    expect(await (await call("/names")).json()).toEqual({ toolkit: [] });
   });
 
   test("write at once, refuse a stale stamp with the page as it is, and say why a write can't be", async () => {

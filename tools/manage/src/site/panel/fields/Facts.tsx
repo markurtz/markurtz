@@ -13,24 +13,30 @@
 import { useEffect, useMemo, useState } from "react";
 import { kindNamed } from "@markurtz/content/kinds";
 import { readSite, type Site } from "@markurtz/content/site";
-import { type PageLink, readPages, readSettings, stagePicture } from "../api.ts";
+import { type PageLink, readNames, readPages, readSettings, stagePicture } from "../api.ts";
 import type { EditorProps } from "../registry.ts";
-import { Field, PagesContext, StageContext } from "./Field.tsx";
+import { Field, NamesContext, PagesContext, StageContext } from "./Field.tsx";
 import { checkFacts, type FieldSpec, type Short, specsOf, valueAt, withValue } from "./spec.ts";
 import { TypingContext } from "./typed.tsx";
-import { FIELD_WORDS, neededWords } from "./words.ts";
+import { FIELD_WORDS, neededWords, noFileWords } from "./words.ts";
 
-/** The settings and every page, read once for the form. */
-const useFormData = (): { site?: Site; pages?: readonly PageLink[]; error?: string } => {
-  const [data, setData] = useState<{ site?: Site; pages?: readonly PageLink[]; error?: string }>(
-    {},
-  );
+/** What a form reads once: the settings, every page, and the names other pages keep. */
+interface FormData {
+  readonly site?: Site;
+  readonly pages?: readonly PageLink[];
+  readonly names?: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  readonly error?: string;
+}
+
+/** The settings, every page and the names other pages keep, read once for the form. */
+const useFormData = (): FormData => {
+  const [data, setData] = useState<FormData>({});
   useEffect(() => {
     let live = true;
     void (async () => {
       try {
-        const [file, pages] = await Promise.all([readSettings(), readPages()]);
-        if (live) setData({ site: readSite(file.raw), pages });
+        const [file, pages, names] = await Promise.all([readSettings(), readPages(), readNames()]);
+        if (live) setData({ site: readSite(file.raw), pages, names });
       } catch (e) {
         if (live) setData({ error: e instanceof Error ? e.message : String(e) });
       }
@@ -76,6 +82,25 @@ const tidy = (spec: FieldSpec, value: unknown): unknown => {
   return clean(value);
 };
 
+/**
+ * The fields, by id, that name a file by number the site can't show, with why: the page's
+ * media.yaml has no such file, or only as a draft. A field takes a file's number where its words
+ * become one; a group's own fields are looked in too.
+ */
+const fileProblems = (
+  spec: FieldSpec,
+  value: unknown,
+  files: readonly number[] | undefined,
+): [string, string][] => {
+  if (spec.type === "group" && isRecord(value))
+    return (spec.fields ?? []).flatMap((f) =>
+      fileProblems(f, value[f.path.at(-1) as string], files),
+    );
+  return spec.type === "text" && typeof value === "number" && !(files ?? []).includes(value)
+    ? [[spec.id, noFileWords(value)]]
+    : [];
+};
+
 /** A value held in the form: one the site refuses, or one with lines not filled in yet. */
 interface Held {
   readonly path: readonly string[];
@@ -90,6 +115,7 @@ export const FactsForm = ({
   site,
   kind,
   doc,
+  files,
   save,
 }: {
   readonly fields: readonly FieldSpec[];
@@ -97,6 +123,8 @@ export const FactsForm = ({
   readonly kind: string;
   /** The page document as page.yaml holds it. */
   readonly doc: Short;
+  /** The numbers of the page's own files the site shows, which a fact may name. */
+  readonly files?: readonly number[] | undefined;
   readonly save: EditorProps["save"];
 }) => {
   // Values held in the form, by field: shown as typed, and checked as they would be written.
@@ -109,12 +137,23 @@ export const FactsForm = ({
     () => [...held.values()].reduce((d, h) => withValue(d, h.path, h.written), doc),
     [doc, held],
   );
-  const errors = useMemo(() => checkFacts(kindNamed(kind), site, checked), [kind, site, checked]);
+  const errors = useMemo(() => {
+    const found = checkFacts(kindNamed(kind), site, checked);
+    for (const spec of fields) {
+      const refused = held.get(spec.id)?.refused === true;
+      for (const [id, problem] of fileProblems(spec, valueAt(checked, spec.path), files))
+        if (!found.has(id)) found.set(id, refused ? `${FIELD_WORDS.refused} ${problem}` : problem);
+    }
+    return found;
+  }, [kind, site, checked, fields, files, held]);
 
   const change = (spec: FieldSpec, value: unknown): void => {
     const written = tidy(spec, value);
     const problems = checkFacts(kindNamed(kind), site, withValue(checked, spec.path, written));
-    const refused = Boolean(problems.get(spec.id)) || (spec.required && isEmpty(written));
+    const refused =
+      Boolean(problems.get(spec.id)) ||
+      fileProblems(spec, written, files).length > 0 ||
+      (spec.required && isEmpty(written));
     setHeld((was) => {
       const now = new Map(was);
       if (refused || JSON.stringify(written) !== JSON.stringify(value))
@@ -157,7 +196,7 @@ export const FactsForm = ({
 
 /** The Facts row's editor. */
 export const Facts = ({ page, save, typing, onTyping }: EditorProps) => {
-  const { site, pages, error } = useFormData();
+  const { site, pages, names, error } = useFormData();
   const typingState = useMemo(() => ({ typing, onTyping }), [typing, onTyping]);
   const stager = useMemo(
     () => ({ address: page.address, stage: (file: File) => stagePicture(page.address, file) }),
@@ -171,9 +210,18 @@ export const Facts = ({ page, save, typing, onTyping }: EditorProps) => {
   return (
     <TypingContext.Provider value={typingState}>
       <PagesContext.Provider value={pages}>
-        <StageContext.Provider value={stager}>
-          <FactsForm fields={fields} site={site} kind={kind} doc={page.doc} save={save} />
-        </StageContext.Provider>
+        <NamesContext.Provider value={names}>
+          <StageContext.Provider value={stager}>
+            <FactsForm
+              fields={fields}
+              site={site}
+              kind={kind}
+              doc={page.doc}
+              files={page.files}
+              save={save}
+            />
+          </StageContext.Provider>
+        </NamesContext.Provider>
       </PagesContext.Provider>
     </TypingContext.Provider>
   );

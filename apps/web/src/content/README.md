@@ -115,7 +115,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `school` | no | `true` | A school, listed under Education. |
 | `titles` | yes | a list of text or fields: `title`, `when` | Each title held there, newest first. |
 | `bullets` | no | a list of text | What I did there, one line each. |
-| `built` | no | a list of a page's address, such as /professional/software/guidellm | What I made there, by address. |
+| `built` | no | a list of a software, paper, talk or project page's address | What I made there, by address. |
 
 ### software
 
@@ -179,7 +179,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `tags` | no | a list of one of the projects.tag labels | What it's about: its filters on the site. |
 | `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |
 | `type` | yes | one of the projects.type labels | What kind of project it is. |
-| `gear` | no | a list of text | The tools it uses, by their names on Toolkit. |
+| `gear` | no | a list of a name on Toolkit | The tools it uses, by their names on Toolkit. |
 | `build` | no | fields: `status`, `materials`, `time`, `dims`, `cost`, `link` | The part of a project that was built: its badge, materials, time, size, cost and a link. |
 | `design` | no | fields: `status`, `plans`, `files`, `link` | The part of a project that is a design: its badge, its plans (`soon`, an address or a file by number in media.yaml), its files and a link. |
 | `code` | no | fields: `status`, `link` | The part of a project that is code: its badge and a link. |
@@ -193,7 +193,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `group` | no | one of the recipes.group labels | A smaller heading within its course, such as chicken. |
 | `tags` | no | a list of one of the recipes.tag labels | What it's about: its filters on the site. |
 | `video` | no | text | Its video's id. |
-| `gear` | no | a list of text | The tools it uses, by their names on Toolkit. |
+| `gear` | no | a list of a name on Toolkit | The tools it uses, by their names on Toolkit. |
 
 ### experiment
 

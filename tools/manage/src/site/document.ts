@@ -74,6 +74,8 @@ export interface PageView {
   readonly doc: Readonly<Record<string, unknown>>;
   /** The checks that fail on the page, each on the row it marks; none when every one passes. */
   readonly failed?: readonly Failed[];
+  /** The numbers of its own files the site shows, which a fact may name; none with no media.yaml. */
+  readonly files?: readonly number[];
 }
 
 export type { Failed } from "./checks.ts";
@@ -175,6 +177,20 @@ export const picturesIn = (folder: string): number | undefined => {
   if (!existsSync(file)) return undefined;
   const files: unknown = parseDocument(readFileSync(file, "utf8")).get("files");
   return isSeq(files) ? files.items.length : 0;
+};
+
+/**
+ * The numbers of the files a page folder's media.yaml shows on the site: those not drafts. None
+ * when it has no media.yaml.
+ */
+export const shownFilesIn = (folder: string): number[] | undefined => {
+  const file = join(folder, "media.yaml");
+  if (!existsSync(file)) return undefined;
+  const files: unknown = parseDocument(readFileSync(file, "utf8")).toJS()?.files;
+  return (Array.isArray(files) ? files : [])
+    .filter((f): f is Record<string, unknown> => isRecord(f) && f["draft"] !== true)
+    .map((f) => f["n"])
+    .filter((n): n is number => Number.isInteger(n));
 };
 
 /** A document that parses, or an error naming the file and its first fault. */
@@ -404,6 +420,7 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
   const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
   const rows = rowsIn(content, folder, doc);
   const failed = checksOn(content, folder, rows);
+  const files = shownFilesIn(join(content, folder));
   return {
     address,
     folder,
@@ -415,6 +432,7 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
     ...(kind && { kind: kind.name }),
     doc,
     ...(failed.length ? { failed } : {}),
+    ...(files === undefined ? {} : { files }),
   };
 };
 
@@ -471,6 +489,8 @@ export const writePage = (
 export interface PageLink {
   readonly address: string;
   readonly title: string;
+  /** Its kind, when its folder has one. */
+  readonly kind?: string;
 }
 
 /** Every page document in the content folder, Home first, then by address. */
@@ -481,7 +501,10 @@ export const pagesIn = (content: string): PageLink[] =>
         readFileSync(join(content, pageFileOf(folder)), "utf8"),
       ).toJS();
       const title = isRecord(data) && typeof data["title"] === "string" ? data["title"] : folder;
-      return { address: shownAt(folder), title };
+      const facts = isRecord(data) && isRecord(data["facts"]) ? data["facts"] : {};
+      const kind = kindAt(folder, facts)?.name;
+      const link: PageLink = { address: shownAt(folder), title };
+      return kind === undefined ? link : Object.assign(link, { kind });
     })
     .toSorted((a, b) =>
       a.address === "/" ? -1 : b.address === "/" ? 1 : a.address.localeCompare(b.address),

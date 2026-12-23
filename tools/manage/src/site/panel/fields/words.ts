@@ -20,6 +20,12 @@ export const FIELD_WORDS = {
   addPage: "Add a page",
   findPage: "Find a page by title",
   noPage: "No page matches.",
+  noSuchPage: "No page has this address: remove it.",
+  notOfKind: "The site can't list this page here: remove it.",
+  addName: "Add from Toolkit",
+  findName: "Find on Toolkit",
+  noName: "Toolkit has no such name. Add it on Toolkit's page first.",
+  notOnToolkit: "Toolkit has no such name, so the site can't build: remove it.",
   addLink: "Add a link",
   linkLabel: "Label",
   linkTo: "Web address or file number",
@@ -51,6 +57,10 @@ export const removeOne = (name: string): string => `Remove ${name.toLowerCase()}
 
 /** "Line 2 of What I did", for a list's own controls. */
 export const itemName = (list: string, n: number): string => `${list}, line ${n + 1}`;
+
+/** A file named by number that the site can't show. */
+export const noFileWords = (n: number): string =>
+  `This page has no file ${n} the site shows: add it under Pictures, or give a web address.`;
 
 /** A required field left empty. */
 export const neededWords = (label: string): string => `${label} is needed.`;

@@ -9,6 +9,7 @@ import {
   anchorOf,
   pagesIn,
   picturesIn,
+  shownFilesIn,
   readPage,
   rowOf,
   StaleError,
@@ -158,6 +159,16 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
     expect(picturesIn(join(dir, "a"))).toBe(0);
     expect(picturesIn(join(dir, "b"))).toBe(0);
     expect(picturesIn(join(dir, "c"))).toBeUndefined();
+  });
+
+  test("the files a page shows are its record's files that aren't drafts", () => {
+    const dir = content({
+      "a/media.yaml": "files:\n  - n: 1\n  - { n: 2, draft: true }\n  - n: 3\n  - odd\n",
+      "b/media.yaml": "kind: album\n",
+    });
+    expect(shownFilesIn(join(dir, "a"))).toEqual([1, 3]);
+    expect(shownFilesIn(join(dir, "b"))).toEqual([]);
+    expect(shownFilesIn(join(dir, "c"))).toBeUndefined();
   });
 });
 
@@ -352,13 +363,14 @@ describe("every page, for Search", { tags: ["sanity"] }, () => {
       "labels/none.yaml": "x: 1\n",
     });
     expect(pagesIn(dir)).toEqual([
-      { address: "/", title: "Mark Kurtz" },
-      { address: "/about/", title: "about" },
-      { address: "/blog/a-post/", title: "A post" },
-      { address: "/studio/", title: "Studio" },
-      { address: "/studio/albums/antarctica/", title: "Silence" },
+      { address: "/", title: "Mark Kurtz", kind: "home" },
+      { address: "/about/", title: "about", kind: "about" },
+      { address: "/blog/a-post/", title: "A post", kind: "post" },
+      { address: "/studio/", title: "Studio", kind: "studio" },
+      { address: "/studio/albums/antarctica/", title: "Silence", kind: "album" },
     ]);
     const bare = content({ "x/page.yaml": "title: X\n" });
+    // A folder no kind holds lists with no kind.
     expect(pagesIn(bare)).toEqual([{ address: "/x/", title: "X" }]);
   });
 });
