@@ -332,6 +332,26 @@ describe("Rename", { tags: ["sanity"] }, () => {
     expect(screen.queryByText(LIFE.renameNone)).toBeNull();
   });
 
+  test("each refused try says its own reason, the last one's gone as soon as it is asked", async () => {
+    answers["/rename"] = { status: 400, body: { error: "a slug is lower case" } };
+    const box = await openRename();
+    fireEvent.click(screen.getByRole("button", { name: LIFE.renameCheck }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      `${LIFE.failed}: a slug is lower case`,
+    );
+    answers["/rename"] = {
+      status: 400,
+      body: { error: "/lab/recipes/coffee-table/ is taken by another page" },
+    };
+    fireEvent.change(box, { target: { value: "coffee-table" } });
+    fireEvent.click(screen.getByRole("button", { name: LIFE.renameCheck }));
+    // Gone while the new answer is asked.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      `${LIFE.failed}: /lab/recipes/coffee-table/ is taken by another page`,
+    );
+  });
+
   test("a file changed since shows the plan as it is now; other failures say why", async () => {
     answers["/rename"] = { body: PLAN };
     await openRename();
