@@ -799,3 +799,322 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* The Clients page's client galleries: the list, one gallery, its links, and a new one. */
+.cl-galleries,
+.cl-one,
+.cl-new,
+.cl-new form,
+.cl-photos,
+.cl-details,
+.cl-links,
+.cl-form,
+.cl-ask,
+.cl-delete {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.cl-one > .action:first-child,
+.cl-new > .action:first-child,
+.cl-photos > .action:first-child,
+.cl-form > .action,
+.cl-delete > .action {
+  justify-self: start;
+}
+
+.cl-details,
+.cl-links,
+.cl-delete {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.cl-ask {
+  padding: var(--space-3);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.cl-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cl-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.cl-link > .row-detail,
+.cl-link > .pic-actions {
+  grid-column: 1 / -1;
+}
+
+.cl-link[data-state="revoked"] > .row-name,
+.cl-link[data-state="expired"] > .row-name {
+  color: var(--color-ink-muted);
+}
+
+.cl-link .chip {
+  min-height: 0;
+  cursor: default;
+}
+
+.cl-link .chip[data-state="live"] {
+  color: var(--color-on-accent);
+  background: var(--color-accent-fill);
+  border-color: var(--color-accent-fill);
+}
+
+.cl-check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.cl-made {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+
+/* Places and times: the map and the table side by side once the panel is Wide enough. */
+.pl,
+.pl-tools,
+.pl-tools form,
+.pl-fill {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pl {
+  container-type: inline-size;
+}
+
+.pl > .action:first-child {
+  justify-self: start;
+}
+
+.pl-look,
+.pl-where {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.pl-map-box {
+  height: clamp(11rem, 26vh, 22rem);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.pl-table {
+  max-height: clamp(11rem, 26vh, 22rem);
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.pl-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.pl-table th,
+.pl-table td {
+  padding: var(--space-1) var(--space-2);
+  text-align: start;
+  border-bottom: 1px solid var(--color-line);
+  /* A file name breaks only when it can't fit whole. */
+  overflow-wrap: break-word;
+}
+
+.pl-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--color-surface);
+}
+
+.pl-table tbody th {
+  font-weight: 500;
+}
+
+.pl-table tr[aria-selected="true"] {
+  background: var(--color-surface-hover);
+}
+
+.pl-tools > * {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.pl-keep {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@container (min-width: 40rem) {
+  .pl-look {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 52rem) {
+  .pl-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Settings' Location history. */
+.lh,
+.lh-typed {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.lh-files {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lh-files li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.lh-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.pl-fill > .action,
+.pl-tools form > .action {
+  justify-self: start;
+}
+
+/* Settings' Writes go to and Storage. */
+.up,
+.up-action {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.up-action {
+  justify-items: start;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.up-action > .cl-ask {
+  justify-self: stretch;
+}
+
+.up .checks li {
+  overflow-wrap: anywhere;
+}
+
+/* Settings' Faces and Tags. */
+.lib,
+.lib-form {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.lib-form {
+  justify-items: start;
+}
+
+.lib-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lib-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lib-list > li > .checks {
+  flex-basis: 100%;
+}
+
+.lib-tree,
+.lib-pick {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lib-tree legend,
+.lib-pick legend {
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+}
+
+/* Questions and forms that group their controls are fieldsets: no frame of the browser's own. */
+fieldset.cl-ask,
+fieldset.lib-form {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+fieldset.lib-form {
+  padding: 0;
+  border: 0;
+}
+
+/* A gallery's Page: what Send would stop on, said at once. */
+.cl-unmatched {
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--color-warning);
+  background: var(--color-surface-hover);
+}
+
+.cl-unmatched p {
+  margin: 0 0 var(--space-1);
+}
+
+.cl-unmatched .checks li {
+  padding: 0;
+  border-left: 0;
+  background: none;
+}

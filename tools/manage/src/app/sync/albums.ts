@@ -9,7 +9,11 @@
  * @module
  */
 
-import { statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { Document, isMap, type YAMLMap } from "yaml";
+import { openFacts, saveFacts } from "../../catalog/items.ts";
+import { GALLERY_YAML } from "../../sync/gallery.ts";
 import { itemOf } from "../../catalog/records.ts";
 import { type Made, newItem, slugOf } from "../../catalog/new.ts";
 import { removeItem } from "../../catalog/remove.ts";
@@ -81,7 +85,30 @@ export interface MadeAlbum {
   readonly folders: readonly string[];
   /** The item made, for anything but a client gallery (which the first Sync makes). */
   readonly made?: Made;
+  /** A client gallery's gallery.yaml its title is written into, when it has no title yet. */
+  readonly titled?: string;
 }
+
+/**
+ * Where a new client gallery's title goes: its first folder's gallery.yaml, unless that already
+ * names one (Mark's own word stays).
+ */
+const titleFile = (folder: string): string | undefined => {
+  const file = join(folder, GALLERY_YAML);
+  if (!existsSync(file)) return file;
+  const value: unknown = openFacts(file).toJS();
+  const named = typeof value === "object" && value !== null && "title" in value;
+  return named ? undefined : file;
+};
+
+/** Writes a title into a gallery.yaml, making the file when it has none. */
+const writeTitle = (file: string, title: string): void => {
+  const was = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  const doc = was === undefined ? new Document({}) : openFacts(file);
+  if (!isMap(doc.contents)) doc.contents = doc.createNode({});
+  (doc.contents as YAMLMap).items.unshift(doc.createPair("title", title));
+  saveFacts(file, doc, was);
+};
 
 /**
  * Makes an album: an item's record (and own file, for an album or project), or for a client
@@ -107,6 +134,7 @@ export const newAlbum = async (
   let path: string;
   let made: Made | undefined;
   let next: Local;
+  let titled: string | undefined;
   if (asked.kind === "gallery") {
     const slug = asked.name?.trim() || slugOf(title);
     path = itemOf(`studio/clients/${slug}`).path;
@@ -117,6 +145,8 @@ export const newAlbum = async (
         "a client gallery is made from a folder: add the folder its photos are in",
       );
     next = attachable(local, path, folders);
+    // A client gallery has a folder, checked above.
+    titled = titleFile((folders[0] as { path: string }).path);
   } else {
     const item = {
       kind: asked.kind,
@@ -132,12 +162,14 @@ export const newAlbum = async (
     if (job.dryRun !== true) made = await newItem(item, job);
   }
   if (job.dryRun !== true && folders.length) writeLocal(next, undefined, localFile);
+  if (job.dryRun !== true && titled !== undefined) writeTitle(titled, title);
   return {
     path,
     kind: asked.kind,
     draft: asked.kind !== "gallery" && asked.draft !== false,
     folders: folders.map((f) => f.path),
     ...(made ? { made } : {}),
+    ...(titled === undefined ? {} : { titled }),
   };
 };
 

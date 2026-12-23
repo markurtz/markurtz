@@ -63,7 +63,6 @@ import { pool } from "../shared/pool.ts";
 import { existing, withExifTool, withScratch } from "../shared/run.ts";
 import { clientFromEnv, readJson } from "../shared/client.ts";
 import { storageFromEnv, type Storage } from "../storage.ts";
-import type { PageLayout } from "@markurtz/content/schema";
 import { type GalleryPlan, planGallery, sendGallery, type GalleryResult } from "./gallery.ts";
 import { MADE_FILE } from "./make/file.ts";
 import {
@@ -311,8 +310,6 @@ export interface SyncInput {
    * when gaps aren't allowed) and send the rest, instead of sending nothing. The app's Sync does.
    */
   readonly holdBlocked?: boolean;
-  /** A client gallery's page as edits waiting for this Sync leave it, over its gallery.yaml's. */
-  readonly galleryPage?: PageLayout;
   /**
    * The files are a few added by hand (a picture dropped on its place), not an item's folder: the
    * record's other files aren't counted missing.
@@ -729,7 +726,6 @@ export const planSync = async (
                 ...input,
                 select: input.select ?? t.folderRule,
                 force: input.force,
-                page: input.galleryPage,
               },
               job,
             )

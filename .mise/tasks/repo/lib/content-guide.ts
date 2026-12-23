@@ -270,7 +270,7 @@ const jsonOf = (schema: z.ZodType): Node =>
     io: "input",
     unrepresentable: "any",
     override: (ctx) => {
-      const zod = ctx.zodSchema as z.ZodType;
+      const zod = ctx.zodSchema as unknown as z.ZodType;
       // A field that must be left out, such as a hosted post's `until`, is marked so the guide skips it.
       if (zod instanceof z.ZodUndefined) ctx.jsonSchema.not = {};
       // A value tidied before it's checked (a year YAML reads as a number) is written as it's checked.

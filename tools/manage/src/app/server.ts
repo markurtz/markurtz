@@ -20,12 +20,10 @@
 import { execFile } from "node:child_process";
 import { createReadStream, statSync } from "node:fs";
 import { promisify } from "node:util";
-import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, sep } from "node:path";
 import { Readable } from "node:stream";
 import { timingSafeEqual } from "node:crypto";
 import type { HttpBindings } from "@hono/node-server";
-import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
 import { Hono, type MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
@@ -38,7 +36,6 @@ import type { Jobs, News } from "./jobs.ts";
 import { cloudApiOf } from "./cloud.ts";
 import { placesApiOf } from "./places/routes.ts";
 import { changesApiOf } from "./changes/routes.ts";
-import { pageApiOf } from "./page/routes.ts";
 import { timelineApiOf } from "./timeline.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { syncApiOf } from "./sync/routes.ts";
@@ -51,6 +48,8 @@ import { contentDir } from "../shared/site.ts";
 import type { Check } from "../site/integration.ts";
 import { siteApiOf } from "../site/routes.ts";
 import { hostFromEnv } from "../storage.ts";
+import { isWorkers, NotSent, type Preview } from "../site/clients/preview.ts";
+import { clientsApiOf } from "../site/clients/routes.ts";
 
 /** The cookie the launch key lives in. */
 export const KEY_COOKIE = "media_key";
@@ -83,8 +82,8 @@ export interface AppContext {
   readonly onLocal?: (local: Local) => void;
   /** Where cloud thumbnails come from, in place of the buckets .env names (for tests). */
   readonly thumbs?: Partial<Omit<ThumbSources, "records">>;
-  /** Serves the page: Vite's middleware. */
-  readonly page?: (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
+  /** Client galleries shown on the dev site as a client sees them: the Worker and its links. */
+  readonly preview?: Preview;
   /** Whether the site still draws a page, from its dev server. */
   readonly checkPage?: Check;
 }
@@ -184,7 +183,7 @@ export const ownPage = (headers: Readonly<Record<string, string>>, port: number)
   );
 };
 
-/** Headers every answer carries, the page's too. */
+/** Headers every answer carries. */
 export const SAFE_HEADERS: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
@@ -192,7 +191,7 @@ export const SAFE_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /** Lets in only this machine's browser, holding this launch's key. */
-const guard =
+export const guard =
   (ctx: AppContext): MiddlewareHandler =>
   async (c, next) => {
     for (const [name, value] of Object.entries(SAFE_HEADERS)) c.header(name, value);
@@ -269,6 +268,18 @@ const apiOf = (ctx: AppContext) =>
         },
       );
     })
+    .post(
+      "/clients/preview",
+      checked("json", z.strictObject({ gallery: z.string().min(1) })),
+      async (c) => {
+        if (!ctx.preview) throw new InputError("galleries can't be shown here");
+        try {
+          return c.json({ url: await ctx.preview.link(c.req.valid("json").gallery) });
+        } catch (e) {
+          throw e instanceof NotSent ? new InputError(e.message) : e;
+        }
+      },
+    )
     .get("/jobs", (c) => c.json(ctx.jobs.list()))
     .post("/jobs/:id/stop", (c) => {
       ctx.jobs.stop(Number(c.req.param("id")));
@@ -281,8 +292,8 @@ const apiOf = (ctx: AppContext) =>
     .route("/", syncApiOf(ctx))
     .route("/", cloudEditApiOf(ctx))
     .route("/", changesApiOf(ctx))
-    .route("/", pageApiOf(ctx))
     .route("/", timelineApiOf(ctx))
+    .route("/", clientsApiOf(ctx))
     .route(
       "/site",
       siteApiOf({
@@ -305,10 +316,21 @@ const apiOf = (ctx: AppContext) =>
       }),
     );
 
+/**
+ * The client Worker's addresses on the dev site, `/clients/api/` and `/s/<token>`, answered by
+ * the preview's own Worker for this machine's browser alone, as the rest of the tool is.
+ */
+export const workerOf = (ctx: AppContext) =>
+  new Hono().use(guard(ctx)).all("*", (c) => {
+    const { pathname } = new URL(c.req.url);
+    if (!ctx.preview || !isWorkers(pathname)) return c.text("Not found", 404);
+    return ctx.preview.answer(c.req.raw);
+  });
+
 /** The API's type, for the page's client. */
 export type Api = ReturnType<typeof apiOf>;
 
-/** The app: the guard, the API under /api, the way in at /start, and the media window. */
+/** The app: the guard, the API under /api, and the way in at /start. */
 export const appOf = (ctx: AppContext) =>
   new Hono<{ Bindings: HttpBindings }>()
     .use(guard(ctx))
@@ -318,13 +340,4 @@ export const appOf = (ctx: AppContext) =>
     .onError((error, c) =>
       c.json({ error: error.message }, error instanceof InputError ? 400 : 500),
     )
-    .all("*", (c) => {
-      const { page } = ctx;
-      if (!page || !c.env?.incoming) return c.text("Not found", 404);
-      for (const [name, value] of Object.entries(SAFE_HEADERS))
-        c.env.outgoing.setHeader(name, value);
-      page(c.env.incoming, c.env.outgoing, () => {
-        c.env.outgoing.writeHead(404).end("Not found");
-      });
-      return RESPONSE_ALREADY_SENT;
-    });
+    .all("*", (c) => c.text("Not found", 404));

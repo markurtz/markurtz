@@ -289,18 +289,10 @@ const rank = ({ key }: { key: unknown }): number => {
   return at < 0 ? KEY_ORDER.length : at;
 };
 
-/**
- * Moves a key added to a page document to its place among the others: by default the last one,
- * where a new key is added.
- */
-export const inOrder = (doc: Document, key?: string): void => {
+/** Moves the key last added to a page document to its place among the others. */
+const inOrder = (doc: Document): void => {
   const map = doc.contents as YAMLMap;
-  const from =
-    key === undefined
-      ? map.items.length - 1
-      : map.items.findIndex((p) => String(isScalar(p.key) ? p.key.value : p.key) === key);
-  const moved = map.items[from] as (typeof map.items)[number];
-  map.items.splice(from, 1);
+  const moved = map.items.pop() as (typeof map.items)[number];
   const to = map.items.findIndex((p) => rank(p) > rank(moved));
   map.items.splice(to < 0 ? map.items.length : to, 0, moved);
 };

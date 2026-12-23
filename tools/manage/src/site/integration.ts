@@ -7,8 +7,8 @@
  * command shows no Site manager. In a dev server it:
  *
  * - adds one dev toolbar app, Site manager, whose panel (panel/) runs in the toolbar's shadow root;
- * - answers the tool's own addresses, `/_manage/...` (its API, the staged media and the media
- *   window), ahead of the site's pages;
+ * - answers the tool's own addresses, `/_manage/...` (its API and the staged media), ahead of the site's pages, and the client Worker's (`/clients/api/`, `/s/<token>`),
+ *   so a client gallery shows on the dev site as a client sees it;
  * - points the site's media base at `/_manage/media/`, so staged pictures show at once;
  * - tells the panel when a content file changes, over the toolbar's channel to the dev server;
  * - checks for the panel that the site still draws a page, before the panel lets it reload, holding
@@ -25,6 +25,7 @@ import { join, relative, sep } from "node:path";
 import { icon } from "@markurtz/icons";
 import type { AstroIntegration } from "astro";
 import { type Plugin, transformWithOxc } from "vite";
+import { isWorkers } from "./clients/preview.ts";
 import { HOLD_SCRIPT } from "./keys.ts";
 
 /** The toolbar app's id, and the channel's event names. */
@@ -74,11 +75,6 @@ export interface Manager {
   readonly mediaBase: string;
   /** The site's content folder, to tell the panel of changes in it. */
   readonly content: string;
-  /**
-   * The dev server is starting on this HTTP server: the media window's own Vite takes its socket on
-   * it, on the window's own path.
-   */
-  readonly ready?: (http: Server) => Promise<void>;
   /** Takes the page check, once the dev server is up, for the tool's route. */
   readonly onCheck?: (check: Check) => void;
 }
@@ -234,8 +230,6 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
       });
     },
     "astro:server:setup": async ({ server, toolbar }) => {
-      // Astro's dev server is a plain HTTP one, never HTTP/2.
-      if (server.httpServer) await manager.ready?.(server.httpServer as Server);
       // The browser's channel: the client environment's, which is this one.
       const catcher = catcherOf(server.ws);
       manager.onCheck?.(checkerOf(catcher, () => originOf(server.httpServer as Server | null)));
@@ -243,6 +237,22 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
         if (isOwn(req.url)) manager.handle(req, res);
         else next();
       });
+      // The client Worker's addresses go first, ahead of Astro's own: with the site's
+      // trailingSlash "always", Astro answers 404 to /clients/api/session itself. Astro puts its
+      // own in front once the dev server is made, so these go in front of them as it starts
+      // listening.
+      const workers = {
+        route: "",
+        handle: (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
+          if (isWorkers(req.url)) manager.handle(req, res);
+          else next();
+        },
+      };
+      const first = (): void => {
+        server.middlewares.stack.unshift(workers);
+      };
+      if (server.httpServer) server.httpServer.once("listening", first);
+      else first();
       const tell = (file: string): void => {
         if (!file.startsWith(manager.content + sep)) return;
         toolbar.send(CHANGED, { file: relative(manager.content, file).split(sep).join("/") });

@@ -3,7 +3,7 @@
 
 // How a row reads in the page's list.
 import { describe, expect, test } from "vitest";
-import { KIND_WORDS, rowWords, WORDS } from "../../../../src/site/panel/words.ts";
+import { KIND_WORDS, PICTURE_WORDS, rowWords, WORDS } from "../../../../src/site/panel/words.ts";
 
 describe("a row's words", { tags: ["smoke"] }, () => {
   test("its kind, then what it says or how many", () => {
@@ -36,5 +36,15 @@ describe("a row's words", { tags: ["smoke"] }, () => {
   test("every kind of row has a name, and the panel is called Site manager", () => {
     expect(Object.values(KIND_WORDS).every(Boolean)).toBe(true);
     expect(WORDS.name).toBe("Site manager");
+  });
+});
+
+describe("a gallery's Send", { tags: ["smoke"] }, () => {
+  test("says what goes up, or that nothing does", () => {
+    expect(PICTURE_WORDS.sendN(2)).toBe("Send 2");
+    expect(PICTURE_WORDS.sendSays({ add: 0, change: 0, off: 0 })).toBe("Nothing new to send.");
+    expect(PICTURE_WORDS.sendSays({ add: 2, change: 1, off: 3 })).toBe(
+      "2 to add, 1 to change, 3 to take off.",
+    );
   });
 });

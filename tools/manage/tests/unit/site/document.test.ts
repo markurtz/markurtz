@@ -305,7 +305,7 @@ body:
     return readFileSync(join(dir, "about/page.yaml"), "utf8");
   };
 
-  test("a new row goes in where it's put, its neighbours' comments kept", () => {
+  test("a new row goes in where it's put, its neighbors' comments kept", () => {
     const text = after([{ path: ["body", 2], insert: [{ text: "Between." }] }]);
     expect(text).toContain("# The heading.\n  - section: Hi\n  - text: First. # kept\n");
     expect(text).toContain("  - text: Between.\n  - section: More\n");

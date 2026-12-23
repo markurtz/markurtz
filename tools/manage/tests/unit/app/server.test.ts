@@ -15,7 +15,9 @@ import {
   ownPage,
   PICK_SCRIPT,
   pickFolders,
+  workerOf,
 } from "../../../src/app/server.ts";
+import { type Preview, NotSent } from "../../../src/site/clients/preview.ts";
 import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -126,23 +128,10 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
     expect(ownPage({}, PORT)).toBe(true);
   });
 
-  test("serves the page through Vite, or nothing without it", async () => {
-    expect((await ask("/")).status).toBe(404);
-    const writeHead = vi.fn<(code: number) => { end: () => void }>(() => ({
-      end: vi.fn<() => void>(),
-    }));
-    const setHeader = vi.fn<(name: string, value: string) => void>();
-    const page = vi.fn<(req: unknown, res: unknown, next: () => void) => void>((_req, _res, next) =>
-      next(),
-    );
-    ctx = { ...ctx, page };
-    const req = new Request(`http://127.0.0.1:${PORT}/`, {
-      headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
-    });
-    await appOf(ctx).fetch(req, { incoming: {}, outgoing: { writeHead, setHeader } });
-    expect(page).toHaveBeenCalled();
-    expect(setHeader).toHaveBeenCalledWith("X-Frame-Options", "DENY");
-    expect(writeHead).toHaveBeenCalledWith(404);
+  test("answers nothing but its API and the way in", async () => {
+    const res = await ask("/");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
   });
 });
 
@@ -292,5 +281,64 @@ describe("paths", { tags: ["smoke"] }, () => {
     expect(inFolders(join(lib, "trip"), local)).toBe(join(lib, "trip"));
     expect(inFolders(lib, local)).toBe(lib);
     expect(() => inFolders(`${lib}-other`, local)).toThrow(InputError);
+  });
+});
+
+describe("a client gallery on the dev site", { tags: ["smoke"] }, () => {
+  /** A preview that links to one gallery and answers each request with its path. */
+  const stand: Preview = {
+    answer: async (req) => new Response(`worker ${new URL(req.url).pathname}`),
+    link: async (gallery) => {
+      if (gallery !== "alex-sam") throw new NotSent(`${gallery} has no photos sent yet`);
+      return "/studio/clients/#a.b";
+    },
+  };
+  const worker = (path: string, headers: Record<string, string> = {}) =>
+    workerOf({ ...ctx, preview: stand }).request(path, {
+      headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}`, ...headers },
+    });
+
+  test("the API makes a preview link, says why it can't, and needs a preview", async () => {
+    ctx = { ...ctx, preview: stand };
+    const made = await ask("/api/clients/preview", {
+      method: "POST",
+      body: JSON.stringify({ gallery: "alex-sam" }),
+    });
+    expect(await made.json()).toEqual({ url: "/studio/clients/#a.b" });
+    const none = await ask("/api/clients/preview", {
+      method: "POST",
+      body: JSON.stringify({ gallery: "nobody" }),
+    });
+    expect(none.status).toBe(400);
+    expect(await none.json()).toEqual({ error: "nobody has no photos sent yet" });
+    ctx = { ...ctx, preview: { ...stand, link: () => Promise.reject(new Error("broken")) } };
+    const broken = await ask("/api/clients/preview", {
+      method: "POST",
+      body: JSON.stringify({ gallery: "alex-sam" }),
+    });
+    expect(broken.status).toBe(500);
+    const { preview: _, ...without } = ctx;
+    ctx = without;
+    const off = await ask("/api/clients/preview", {
+      method: "POST",
+      body: JSON.stringify({ gallery: "alex-sam" }),
+    });
+    expect(off.status).toBe(400);
+  });
+
+  test("the Worker's addresses answer this machine's browser with the launch's key alone", async () => {
+    expect(await (await worker("/clients/api/session")).text()).toBe("worker /clients/api/session");
+    expect(await (await worker("/s/a.b")).text()).toBe("worker /s/a.b");
+    expect((await worker("/other")).status).toBe(404);
+    expect((await worker("/clients/api/session", { cookie: "" })).status).toBe(403);
+    expect((await worker("/clients/api/session", { host: "example.com" })).status).toBe(403);
+    expect((await worker("/clients/api/session", { "sec-fetch-site": "cross-site" })).status).toBe(
+      403,
+    );
+    const { preview: _, ...without } = ctx;
+    const res = await workerOf(without).request("/clients/api/session", {
+      headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
+    });
+    expect(res.status).toBe(404);
   });
 });

@@ -17,6 +17,7 @@
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import tokens from "@markurtz/tokens/tokens.css?inline";
+import maps from "maplibre-gl/dist/maplibre-gl.css?inline";
 import styles from "./panel.css?inline";
 import { HOLD_MS } from "../keys.ts";
 import { checkPage } from "./api.ts";
@@ -27,6 +28,11 @@ import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
 import { addLive } from "./live.tsx";
 import { Pictures } from "./pictures.tsx";
+import { Galleries } from "./clients.tsx";
+import { LocationHistory } from "./places/History.tsx";
+import { Faces, Tags } from "./library.tsx";
+import { Storage, WritesTo } from "./upkeep.tsx";
+import { HISTORY_WORDS, LIBRARY_WORDS, UPKEEP_WORDS } from "./words.ts";
 import { addScreen, editRows, SETTINGS } from "./registry.ts";
 import { Facts } from "./fields/Facts.tsx";
 import { Cook } from "./cook/Cook.tsx";
@@ -108,14 +114,56 @@ editRows(["facts"], Facts);
 editRows(["cook"], Cook);
 editRows(["gear"], Gear);
 editRows(["pictures"], Pictures);
+editRows(["galleries"], Galleries);
 registerStructure();
 registerLife();
 addLive();
 addScreen({ id: SETTINGS, name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
+// The library's own screens, listed in Settings.
+addScreen({
+  id: "location-history",
+  name: HISTORY_WORDS.name,
+  order: 10,
+  menu: false,
+  settings: true,
+  Screen: LocationHistory,
+});
+addScreen({
+  id: "writes-to",
+  name: UPKEEP_WORDS.writesName,
+  order: 11,
+  menu: false,
+  settings: true,
+  Screen: WritesTo,
+});
+addScreen({
+  id: "storage",
+  name: UPKEEP_WORDS.storageName,
+  order: 12,
+  menu: false,
+  settings: true,
+  Screen: Storage,
+});
+addScreen({
+  id: "faces",
+  name: LIBRARY_WORDS.facesName,
+  order: 13,
+  menu: false,
+  settings: true,
+  Screen: Faces,
+});
+addScreen({
+  id: "tags",
+  name: LIBRARY_WORDS.tagsName,
+  order: 14,
+  menu: false,
+  settings: true,
+  Screen: Tags,
+});
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
-  sheet.textContent = `${scoped(tokens)}\n${styles}\n${fieldStyles}\n${structureStyles}\n${lifeStyles}`;
+  sheet.textContent = `${scoped(tokens)}\n${maps}\n${styles}\n${fieldStyles}\n${structureStyles}\n${lifeStyles}`;
   canvas.append(sheet);
   const box = doc.createElement("div");
   box.className = "manage";

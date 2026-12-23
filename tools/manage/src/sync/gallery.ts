@@ -45,7 +45,6 @@ import {
   type Town,
 } from "@markurtz/media-contract/gallery";
 import { readGalleryPage } from "@markurtz/content/checks";
-import type { PageLayout } from "@markurtz/content/schema";
 import { levelsOf, publicPaths, tagTop } from "@markurtz/media-contract/tags";
 import { GALLERY_ID } from "@markurtz/media-contract/token";
 import { TAG_GROUPS, type Outcome } from "@markurtz/media-contract/records";
@@ -72,6 +71,7 @@ import {
 import { colorOf, leavingColor, siteColor, type Space } from "./make/color.ts";
 import { HDR_QUALITY, hasGainMap, writeCopies } from "./make/image.ts";
 import { makeFilm, type Probe } from "./make/video.ts";
+import { isLong, layoutOf } from "./gallery-page.ts";
 import { readFolder } from "./read.ts";
 import type { Upload } from "./record.ts";
 import { parseRule, passes, ruleText, type Rule } from "./select.ts";
@@ -127,22 +127,13 @@ export const gallerySchema = z.strictObject({
   date: z.iso.date().optional(),
   /** The photo on the gallery's card, by file name; the first photo when left out. */
   cover: z.string().optional(),
-  // Its page, as a public page's page.yaml lays one out, its photos named by id: checked whole,
-  // against the gallery's photos, before anything goes up.
-  top: z.unknown().optional(),
-  intro: z.unknown().optional(),
-  flow: z.unknown().optional(),
-  sections: z.unknown().optional(),
-  blocks: z.unknown().optional(),
+  // Its page, in the short form every page document uses, its photos named by id: checked whole,
+  // against the gallery's photos, before anything goes up (see gallery-page.ts).
+  flow: z.enum(["time", "written"]).optional(),
+  top: z.string().optional(),
+  covers: z.array(z.unknown()).optional(),
+  body: z.array(z.unknown()).optional(),
 });
-/** The keys of gallery.yaml that lay out the gallery's page. */
-export const PAGE_KEYS = ["top", "intro", "flow", "sections", "blocks"] as const;
-
-/** A page's layout as gallery.yaml's keys: those it has, each in place of the file's own. */
-export const pageKeysOf = (
-  page: PageLayout,
-): Partial<Record<(typeof PAGE_KEYS)[number], unknown>> =>
-  Object.fromEntries(PAGE_KEYS.map((k) => [k, page[k]]));
 export type GalleryYaml = z.infer<typeof gallerySchema>;
 /** A gallery's details, its title and date filled in where gallery.yaml leaves them out. */
 export type GalleryDetails = Omit<GalleryYaml, "title" | "date"> & { title: string; date: string };
@@ -275,7 +266,12 @@ const partIdsOf = (
 export const readYaml = (folder: string): GalleryYaml | undefined => {
   const file = join(folder, GALLERY_YAML);
   if (!existsSync(file)) return undefined;
-  const checked = gallerySchema.safeParse(parse(readFileSync(file, "utf8")));
+  const raw: unknown = parse(readFileSync(file, "utf8"));
+  if (typeof raw === "object" && raw !== null && isLong(raw as Record<string, unknown>))
+    throw new InputError(
+      `${file} lays its page out the old way: open the gallery in the Site manager's panel and convert it`,
+    );
+  const checked = gallerySchema.safeParse(raw);
   if (!checked.success)
     throw new Error(
       `${file}: ${checked.error.issues.map((i) => `${i.path.join(".") || "the file"}: ${i.message}`).join("; ")}`,
@@ -339,17 +335,20 @@ export const galleryOf = (
   const coverFile = yaml.cover ?? (ordered[0] as Shot).file;
   const cover = photos.find((p) => p.file === coverFile);
   if (!cover) throw new Error(`${GALLERY_YAML}: the cover ${yaml.cover} isn't in the folder`);
-  const page = Object.fromEntries(
-    PAGE_KEYS.flatMap((k) => (yaml[k] === undefined ? [] : [[k, yaml[k]]])),
+  const read = layoutOf(yaml);
+  if (read.problems) throw new Error(`${GALLERY_YAML}: ${read.problems.join("; ")}`);
+  const { top, intro, flow, sections, blocks } = read.layout;
+  // gallery.json holds only what the page says past its defaults; one that says nothing is no
+  // page: the gallery shows its parts of the day.
+  const page = Object.assign(
+    {},
+    top && { top },
+    intro !== undefined && { intro },
+    flow !== "time" && { flow },
+    sections.length > 0 && { sections },
+    blocks.length > 0 && { blocks },
   );
-  // A page that says nothing past its defaults is no page: the gallery shows its parts of the day.
-  const said =
-    page["top"] !== undefined ||
-    page["intro"] !== undefined ||
-    (page["flow"] !== undefined && page["flow"] !== "time") ||
-    [page["sections"], page["blocks"]].some(
-      (l) => l !== undefined && (!Array.isArray(l) || l.length > 0),
-    );
+  const said = Object.keys(page).length > 0;
   const towns = new Set(photos.flatMap((p) => (p.where ? [p.where] : [])));
   const pins = Object.fromEntries(Object.entries(places).filter(([town]) => towns.has(town)));
   return Object.assign(
@@ -914,8 +913,6 @@ export const planGallery = async (
   input: {
     readonly select?: string | undefined;
     readonly force?: boolean | undefined;
-    /** The page as edits waiting for this Sync leave it, in place of gallery.yaml's own. */
-    readonly page?: PageLayout | undefined;
   },
   job: Job = {},
 ): Promise<GalleryPlan> => {
@@ -1013,7 +1010,6 @@ export const planGallery = async (
       ...own,
       title: own.title ?? fallback.title,
       date: own.date ?? fallback.date,
-      ...(input.page && pageKeysOf(input.page)),
     };
     places = await pinsOf(gazetteer, shots, previous?.places);
     // Checked before anything goes up: a bad gallery.yaml stops the run here.

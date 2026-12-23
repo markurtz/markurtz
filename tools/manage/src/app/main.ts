@@ -12,15 +12,11 @@
 
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import type { Server } from "node:http";
 import { availableParallelism } from "node:os";
-import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { getRequestListener, type HttpBindings } from "@hono/node-server";
 import { dev } from "astro";
 import { Hono } from "hono";
-import react from "@vitejs/plugin-react";
-import { createServer as createVite, searchForWorkspaceRoot } from "vite";
 import { Gazetteer } from "../meta/places.ts";
 import { fileHash } from "../sync/make/file.ts";
 import { probe } from "../sync/make/video.ts";
@@ -29,16 +25,15 @@ import { CachedExifTool, Caches } from "./cache.ts";
 import { Jobs } from "./jobs.ts";
 import { foldersOf, keptBeside, LOCAL_FILE, readLocal } from "./albums/local.ts";
 import { ENV_FILE, moveOldSettings, OLD_FILE } from "./albums/migrate.ts";
-import { appOf } from "./server.ts";
+import { type AppContext, appOf, workerOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
 import { watchFolders } from "./watch.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
 import { BASE, type Check, siteManager } from "../site/integration.ts";
 import { localBase, mediaApiOf, pointAtLocal } from "../site/media.ts";
 import { STAGED_ENV } from "../storage.ts";
-
-/** Files Vite never serves: its own list, and the app's local settings and caches. */
-export const VITE_DENY = [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.local/**"];
+import { clientFromEnv } from "../shared/client.ts";
+import { previewOf, readingOf } from "../site/clients/preview.ts";
 
 /** The port the app takes unless told another. */
 export const PORT = 5180;
@@ -109,32 +104,9 @@ const main = async (): Promise<void> => {
       () => jobs.tell({ type: "library" }),
     );
   let unwatch = watching(foldersOf(readLocal(localFile)));
-  // The media window, at /_manage/, until its parts move into the panel.
-  const root = resolve(import.meta.dirname, "../page");
-  const windowOf = (http: Server) =>
-    createVite({
-      configFile: false,
-      root,
-      base: `${BASE}/`,
-      appType: "spa",
-      logLevel: "warn",
-      plugins: [react()],
-      // No other site's page may read it, nor files the app keeps to itself. Its socket is on the
-      // site's own port, at /_manage/, and Vite takes a browser on it only with the token it puts in
-      // the page, which only the window with the launch's cookie can read. It sends no updates.
-      server: {
-        middlewareMode: true,
-        hmr: false,
-        ws: { server: http },
-        host: "127.0.0.1",
-        cors: false,
-        fs: { strict: true, allow: [searchForWorkspaceRoot(root)], deny: VITE_DENY },
-      },
-    });
-  let window: Awaited<ReturnType<typeof windowOf>> | undefined;
   // The site's page check, once its dev server is up.
   let check: Check | undefined;
-  const app = appOf({
+  const ctx: AppContext = {
     key,
     port: launch.port,
     mode,
@@ -156,9 +128,15 @@ const main = async (): Promise<void> => {
       unwatch();
       unwatch = watching(foldersOf(local));
     },
-    page: (req, res, next) => (window ? window.middlewares(req, res, next) : next()),
+    // A client gallery shows on the dev site through the client Worker's own code, reading the
+    // galleries Production or Dev holds now, and never writing.
+    preview: previewOf({
+      storage: () => readingOf(clientFromEnv(mode.dev).storage),
+      site: (path) => fetch(`http://127.0.0.1:${launch.port}${path}`),
+    }),
     checkPage: async (address) => (check ? check(address) : { ok: true }),
-  });
+  };
+  const app = appOf(ctx);
   // The dev site's pictures and downloads come through the tool. A Sync stages its copies here,
   // and Publish uploads them to the real host.
   const host = pointAtLocal(launch.port);
@@ -166,7 +144,8 @@ const main = async (): Promise<void> => {
   process.env[STAGED_ENV] = staged;
   const routes = new Hono<{ Bindings: HttpBindings }>()
     .route(`${BASE}/media`, mediaApiOf({ port: launch.port, staged, host }))
-    .route(BASE, app);
+    .route(BASE, app)
+    .route("/", workerOf(ctx));
   // The site's own dev server, from the site's folder (its content loaders read paths from there),
   // with the Site manager's integration over its astro.config.
   process.chdir(siteDir());
@@ -179,9 +158,6 @@ const main = async (): Promise<void> => {
         handle: getRequestListener(routes.fetch),
         mediaBase: localBase(launch.port),
         content: contentDir(),
-        ready: async (http) => {
-          window = await windowOf(http);
-        },
         onCheck: (given) => {
           check = given;
         },
@@ -195,7 +171,6 @@ const main = async (): Promise<void> => {
   const stop = async (): Promise<void> => {
     unwatch();
     await site.stop();
-    await window?.close();
     await tool.close();
     caches.close();
     process.exit(0);

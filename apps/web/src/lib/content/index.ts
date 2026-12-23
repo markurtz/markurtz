@@ -90,8 +90,11 @@ export const content = assemble(
     ],
     drafts: draftPaths(CONTENT_DIR),
   } as Collections,
-  // The dev server keeps serving, each problem held for the page it costs; a build stops.
-  import.meta.env.DEV ? reportByPage("assemble") : undefined,
+  // The dev server keeps serving, each problem held for the page it costs; a build stops. (Read
+  // through a cast: the repo's tools type-check this file without Vite's types.)
+  (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV
+    ? reportByPage("assemble")
+    : undefined,
 );
 
 /** Each page document's layout, by its page path (`studio/albums/antarctica`). */

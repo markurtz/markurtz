@@ -39,8 +39,9 @@ export type RowWord = (typeof ROW_WORDS)[number];
  * - `parts`: its heading and the parts it draws itself, no words (404, Link expired,
  *   Accessibility, Your photos); Toolkit adds its gear.
  * - `entry`: an entry's own page, which takes every row.
+ * - `gallery`: a client gallery's page, which takes sections and words.
  */
-export type BodyForm = "home" | "list" | "lists" | "prose" | "parts" | "entry";
+export type BodyForm = "home" | "list" | "lists" | "prose" | "parts" | "entry" | "gallery";
 
 /** The list pages: the kind each lists, and what it narrows its list to, if anything. */
 export const LISTS: Readonly<
@@ -70,6 +71,7 @@ const PARTS = new Set(["accessibility", "clients", "toolkit", "not found", "link
 /** How a kind's body is laid out. */
 export const formOf = (kind: Kind): BodyForm => {
   if (kind.name === "home") return "home";
+  if (kind.name === "gallery") return "gallery";
   if (kind.name === "professional") return "lists";
   if (LISTS[kind.name]) return "list";
   if (PROSE.has(kind.name)) return "prose";
@@ -309,6 +311,26 @@ const elsewhere = (row: unknown): string =>
 export const bodyIssues = (kind: Kind, rows: readonly unknown[], site?: Site): string[] => {
   const form = formOf(kind);
   if (form === "entry") return [];
+  // A gallery's page takes sections and words, and its pictures as written when it isn't by time.
+  if (form === "gallery") {
+    const takes = new Set([
+      "section",
+      "text",
+      "note",
+      "place",
+      ...(kind.shape.flow === "written" ? ["media"] : []),
+    ]);
+    return [
+      ...new Set(
+        rows.flatMap((row) => {
+          const word = wordOf(row);
+          return word === undefined || takes.has(word)
+            ? []
+            : [`a gallery's page has no ${word} rows`];
+        }),
+      ),
+    ];
+  }
   const issues: string[] = [];
   const runs = runsOf(rows);
   const lead = runs[0]?.section === false ? runs[0] : undefined;

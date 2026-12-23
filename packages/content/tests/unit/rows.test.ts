@@ -173,7 +173,7 @@ describe("bodyIssues", { tags: ["sanity"] }, () => {
     ["software list", [{ cards: "software", limit: 3 }], "leave limit out"],
     ["software list", [{ cards: "software", where: { a: 1 } }], "leave where out"],
     ["notes", [{ cards: "post" }], 'where {"list":"notes"}, and its row must say so'],
-    ["software list", [{ cards: "software", filters: ["colour"] }], 'filter "colour" in site.yaml'],
+    ["software list", [{ cards: "software", filters: ["hue"] }], 'filter "hue" in site.yaml'],
     [
       "software list",
       [{ cards: "software" }, { section: "S" }, { text: "a" }, { text: "b" }],
@@ -188,5 +188,21 @@ describe("bodyIssues", { tags: ["sanity"] }, () => {
     ["link expired", [{ section: "Gone" }, { section: "B" }], 'the section "B" has no place'],
   ])("%s with %j: %s", (kind, rows, message) => {
     expect(bodyIssues(kindNamed(kind), rows, SITE).join("\n")).toContain(message);
+  });
+});
+
+/** A gallery as the Site manager makes one: no kind of the site's own. */
+const gallery = (flow: "time" | "written") =>
+  ({ ...kindNamed("album"), name: "gallery", shape: { flow, intro: true } }) as const;
+
+describe("a client gallery's page", { tags: ["sanity"] }, () => {
+  test("takes sections and words, and runs of its pictures when laid out as written", () => {
+    expect(formOf(gallery("time"))).toBe("gallery");
+    const rows = [{ section: "Cake" }, { text: "Hi." }, { note: "Yes." }, { place: true }, "?"];
+    expect(bodyIssues(gallery("time"), rows)).toEqual([]);
+    expect(bodyIssues(gallery("written"), [...rows, { media: [1] }])).toEqual([]);
+    expect(bodyIssues(gallery("time"), [{ media: [1] }, { cards: [] }, { cards: "talk" }])).toEqual(
+      ["a gallery's page has no media rows", "a gallery's page has no cards rows"],
+    );
   });
 });

@@ -2,11 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Edits to a page's layout, as the album's Page view makes them: its top (layout and covers), its
+ * Edits to a page's layout, as a client gallery's layout keeps them waiting: its top (layout and covers), its
  * intro, its sections and its blocks. They wait, each with a title, until a Sync writes the page,
  * and are kept as edits, not as a copy of the page, so they can be laid again over a page that
- * changed since they were made. The page and the server share this file, so nothing here may
- * reach Node.
+ * changed since they were made. Nothing here may reach Node, so the panel can share it.
  *
  * @module
  */
@@ -21,7 +20,7 @@ import type {
   Width,
 } from "@markurtz/content/schema";
 
-/** A page's layout as the Page view edits it. */
+/** A page's layout, as its edits change it. */
 export type Editable = PageLayout;
 
 /** A section's parts an edit can change; null takes one out. */

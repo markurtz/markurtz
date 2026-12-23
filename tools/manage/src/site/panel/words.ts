@@ -44,6 +44,7 @@ export const KIND_WORDS: Readonly<Record<Row["kind"], string>> = {
   details: "Details",
   facts: "Facts",
   pictures: "Pictures",
+  galleries: "Client galleries",
   section: "Section",
   text: "Text",
   note: "Note",
@@ -209,6 +210,24 @@ export const PICTURE_WORDS = {
   stageNow: "Stage now",
   staging: "Staging…",
   staged: "Staged. Publish uploads the copies.",
+  send: "Send",
+  sendN: (n: number): string => `Send ${n}`,
+  sendSays: (c: { add: number; change: number; off: number }): string =>
+    c.add + c.change + c.off === 0
+      ? "Nothing new to send."
+      : [
+          c.add ? `${c.add} to add` : "",
+          c.change ? `${c.change} to change` : "",
+          c.off ? `${c.off} to take off` : "",
+        ]
+          .filter(Boolean)
+          .join(", ") + ".",
+  sendThen:
+    "The photos go to the gallery now, and the client sees them on their link at once. Publish has nothing to do with it.",
+  sendNow: "Send now",
+  waitingSend: "Waiting to send",
+  sent: "Sent. The client sees it on their link now.",
+  sending: "Sending…",
   stagedSays: (c: { add: number; change: number; off: number }, drafts: number): string =>
     `Staged: ${[
       c.add ? `${c.add} added` : "",
@@ -242,12 +261,27 @@ export const PICTURE_WORDS = {
   savedSays: (files: number): string =>
     `Written into ${files} photo ${files === 1 ? "file" : "files"}. Stage carries them to the page.`,
   nothing: "nothing",
+  saveOnSite: (n: number): string =>
+    `On the site, for ${n} ${n === 1 ? "picture" : "pictures"} with no folder here:`,
+  saveOnSiteThen: (gallery: boolean): string =>
+    gallery
+      ? "The client sees them on their link at once. They go into the photos' own files once their folders are attached."
+      : "The dev site shows them at once, and they go out with Publish. They go into the pictures' own files once their folders are attached.",
+  writeBoth: (files: number, site: number): string =>
+    `${files ? `Write into ${files} ${files === 1 ? "file" : "files"} and` : "Write"} on the site for ${site}`,
+  savedBoth: (files: number, site: number): string =>
+    `${files ? `Written into ${files} photo ${files === 1 ? "file" : "files"}, and` : "Written"} on the site for ${site} ${site === 1 ? "picture" : "pictures"}.`,
+  /** Back to the grid, where no panel Back steps there (a client gallery's screen). */
+  back: "Back to pictures",
   detailsOf: (name: string): string => `Picture ${name}`,
   alt: "Alt text",
   caption: "Caption",
   altOf: (name: string): string => `Alt text of ${name}`,
   captionOf: (name: string): string => `Caption of ${name}`,
-  attachToEdit: "Attach its folder (Add pictures) to change its words.",
+  onSiteOnly:
+    "Only the site has this picture: Save edits stages its words for Publish, and writes them into its files once its folder is attached.",
+  onGalleryOnly:
+    "Only the client gallery has this photo: it keeps tags, the town and the time. Attach its folder (Add pictures) for its words.",
   tags: "Tags",
   noTags: "No tags.",
   group: { who: "Who", what: "What", scene: "Scene" },
@@ -275,6 +309,307 @@ export const PICTURE_WORDS = {
   putBackDone: (name: string): string => `${name} comes back at the next Stage.`,
   offline: (folders: readonly string[]): string =>
     `Not here now: ${folders.join(", ")}. Plug the drive in to see its pictures.`,
+} as const;
+
+/** The Client galleries row's words. */
+export const CLIENT_WORDS = {
+  layout: "Page",
+  layoutOf: (title: string): string => `Page of ${title}`,
+  layoutHelp:
+    "How the gallery's page lays out its photos, in gallery.yaml. The client sees a change after the next Send.",
+  attachLayout: "Attach its folder (Photos, then Add pictures) to lay out its page.",
+  convertHead: "Convert this page",
+  convertLong:
+    "This gallery.yaml lays its page out the old way. Convert writes it in the form every page uses, so it can be edited here.",
+  waitingSays: (n: number): string =>
+    `${n} ${n === 1 ? "edit" : "edits"} to this page, made in the old media window, ${n === 1 ? "waits" : "wait"} beside the settings. Convert makes ${n === 1 ? "it" : "them"} and writes the page.`,
+  waiting: "Edits waiting",
+  skipped: "Edits that no longer fit",
+  convertSays: (backups: readonly string[]): string =>
+    `Convert first keeps a copy of each file as it is: ${backups.join(" and ")}. Then it writes the new form, and keeps it only if it lays out the very same page.`,
+  asConverted: "The page as Convert leaves it:",
+  convert: "Convert",
+  cantConvert: (why: string): string =>
+    `This page can't be converted, so nothing is written: ${why}`,
+  converted: "Converted. The page can be edited here now.",
+  kept: (files: readonly string[]): string =>
+    `Copies of the files as they were before Convert: ${files.join(", ")}.`,
+  discard: "Discard the waiting edits",
+  discardSays: (n: number, backup: string): string =>
+    `Discard ${n === 1 ? "this edit" : `these ${n} edits`}? A copy of the file they wait in is kept at ${backup}. The page stays as gallery.yaml has it.`,
+  discarded: "Discarded. Their copy is kept beside the settings.",
+  noRows: "No rows yet: the page shows its photos by when they were taken.",
+  backToPage: "Back to the page",
+  saving: "Writing…",
+  written: "Written to gallery.yaml.",
+  layoutMoved: "gallery.yaml changed outside the Site manager. Here it is as it is now.",
+  unmatchedHead: "Send stops until a photo matches each of these:",
+  unmatched: (section: string, group: string, value: string): string =>
+    group === "places"
+      ? `${section}: no photo was taken in ${value} yet.`
+      : group === "camera"
+        ? `${section}: a client gallery's photos name no camera, so “${value}” matches none. Take it out of gallery.yaml.`
+        : `${section}: no photo has the ${group} tag “${value}” yet. Tag the photos for it in Photos (a picture's Tags).`,
+  galleries: "Client galleries",
+  reading: "Reading…",
+  unread: (why: string): string => `The client galleries can't be read: ${why}`,
+  none: "No client galleries yet. New gallery makes one from a folder of photos.",
+  newGallery: "New gallery",
+  deleted: (title: string): string => `${title} is deleted: its photos stay in their folder.`,
+  back: "Back to galleries",
+  backTo: (title: string): string => `Back to ${title}`,
+  gone: "That gallery isn't here any more.",
+  galleryOf: (title: string): string => `Client gallery ${title}`,
+  photosOf: (title: string): string => `Photos of ${title}`,
+  notSent: "Nothing sent yet",
+  photosSent: (n: number): string => (n === 1 ? "1 photo" : `${n} photos`),
+  folders: (n: number): string =>
+    n === 0 ? "No folder attached" : n === 1 ? "1 folder" : `${n} folders`,
+  show: "Show on the site",
+  showHelp:
+    "Shows it on this site's client page exactly as a client sees it, through a link that works only while the Site manager runs.",
+  sendFirst: "Send its photos first (Photos, then Send): then it can be shown and linked to.",
+  photos: "Photos",
+  details: "Details",
+  title: "Title",
+  place: "Place",
+  date: "Date",
+  detailsHelp:
+    "Kept in the folder's gallery.yaml, never in the repo. The client sees a change after the next Send.",
+  detailsWritten: "Written to gallery.yaml. Send carries it to the client.",
+  detailsMoved: "gallery.yaml changed outside the Site manager. Here it is as it is now.",
+  attachFirst: "Attach its folder (Photos, then Add pictures) to change its details.",
+  unplugged: (folder: string): string => `${folder} isn't plugged in.`,
+  unreadable: (why: string): string => `gallery.yaml can't be read: ${why}`,
+  links: "Links",
+  noLinks: "No links yet.",
+  state: { live: "Live", expired: "Expired", revoked: "Revoked" },
+  made: (day: string): string => `made ${day}`,
+  ends: (day: string, gone: boolean): string => `${gone ? "ended" : "ends"} ${day}`,
+  endless: "no end",
+  downloads: "downloads",
+  viewOnly: "view only",
+  shares: (n: number): string => (n === 1 ? "1 share" : `${n} shares`),
+  copy: "Copy",
+  copyOf: (name: string): string => `Copy the link “${name}”`,
+  copied: "Copied.",
+  copyFailed: "Couldn't copy: the browser refused.",
+  revoke: "Revoke",
+  revokeOf: (name: string): string => `Revoke the link “${name}”`,
+  revokeSays: (name: string): string =>
+    `Revoke the link “${name}”? It and every share it made stop working within a minute, for good.`,
+  revokeIt: "Revoke it",
+  revoked: "Revoked.",
+  onDev: "(On the dev bucket.)",
+  newLink: "New link",
+  allowDownloads: "Let the client download the originals",
+  days: "Days it works",
+  noEnd: "No end",
+  note: "Note",
+  noteHelp: "Who it's for",
+  lookFirst: "Look first",
+  newSays: (download: boolean, days: number | undefined): string =>
+    `A link that ${download ? "lets the client download the originals" : "shows the photos only"}${days ? `, for ${days} ${days === 1 ? "day" : "days"}` : ", with no end"}.`,
+  makeLink: "Make the link",
+  linkMade: "Link made.",
+  newLinkIs: "The new link:",
+  copyNew: "Copy the new link",
+  keep: "Keep it",
+  delete: "Delete",
+  deleteGallery: "Delete gallery",
+  deleteSays: (d: {
+    hosted: number;
+    links: readonly string[];
+    folders: readonly string[];
+  }): string =>
+    [
+      d.hosted
+        ? `Deletes its ${d.hosted === 1 ? "file" : `${d.hosted} files`} from the client bucket at once${d.links.length ? ` and revokes ${d.links.length === 1 ? "its link" : `its ${d.links.length} links`}` : ""}.`
+        : "Forgets it here: nothing of it is in the client bucket.",
+      d.folders.length ? "Its folders and their photos stay on this machine." : "",
+      "This can't be undone.",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  typeToDelete: (path: string): string => `Type ${path} to delete it`,
+  shortName: "Short name",
+  fromTitle: "From the title",
+  shortNameHelp:
+    "Its address in the client bucket. It can't change once made: a new name is a new gallery.",
+  noFolder: "No folder picked yet.",
+  pickFolder: "Pick a folder",
+  newGallerySays: (path: string, folders: readonly string[], titled?: string): string =>
+    `Makes ${path} from ${folders.join(", ")}.${titled ? ` Its title goes in ${titled}.` : ""} Nothing goes to the client bucket until its first Send.`,
+  makeIt: "Make it",
+} as const;
+
+/** Places and times, a page's pictures on a map and in a table, and the location history. */
+export const PLACE_WORDS = {
+  open: "Places and times",
+  heading: "Places and times",
+  back: "Back to pictures",
+  map: "Map of the pictures with a place",
+  mapHelp: "Pick pictures on the map or in the table below.",
+  noMap: "The map can't be drawn here (this browser has no WebGL). The table still works.",
+  table: "Pictures, their times and places",
+  picture: "Picture",
+  time: "Time",
+  place: "Place",
+  pickAll: "Pick every picture",
+  pickOne: (name: string): string => `Pick ${name}`,
+  picked: (n: number, all: number): string =>
+    n ? `${n} of ${all} picked` : "Pick pictures to change their place or time.",
+  cloudOnly: (n: number): string =>
+    `${n} ${n === 1 ? "picture is" : "pictures are"} only in the cloud: attach ${n === 1 ? "its folder" : "their folders"} (Add pictures) to change ${n === 1 ? "it" : "them"} here.`,
+  noPlace: "No place",
+  noTime: "No time",
+  namedOnly: (n: number): string =>
+    `${n === 1 ? "1 picture has" : `${n} pictures have`} a place by name only, with no point, so no pin: find ${n === 1 ? "its" : "their"} town below and put ${n === 1 ? "it" : "them"} there to pin ${n === 1 ? "it" : "them"}.`,
+  history: "Show my location history",
+  historyNone: "No location history yet: add a Timeline export in Settings, Location history.",
+  historyEmpty: "Your location history has nothing in these pictures' days.",
+  historyUnread: (why: readonly string[]): string =>
+    `Some location history can't be read: ${why.join("; ")}`,
+  setPlace: "Place",
+  placeHelp: "A town, or a point as lat, lon.",
+  find: "Find",
+  notFound: (q: string): string => `No town called ${q}.`,
+  putHere: (n: number): string => `Put ${n === 1 ? "it" : `these ${n}`} here`,
+  fill: "Fill places from my location history",
+  filling: "Looking…",
+  fillSays: (n: number, gaps: number): string =>
+    `${n ? `${n} ${n === 1 ? "place found" : "places found"}` : "No places found"}${gaps ? `; ${gaps} left with none` : ""}.`,
+  keepFound: (n: number): string => `Keep ${n === 1 ? "it" : `these ${n}`}`,
+  shift: "Shift the time by",
+  shiftHelp: "Such as +1h, -30m or +1d2h.",
+  shiftIt: "Shift",
+  badShift: "Write a shift such as +1h or -30m.",
+  zone: "Time zone",
+  zoneHelp: "An offset such as +02:00, or a zone such as Europe/Paris.",
+  keepMoment: "keeping the moment",
+  keepClock: "keeping the clock reading",
+  keepMomentHelp: "Keep the moment (the clock reading moves)",
+  keepClockHelp: "Keep the clock reading (the moment moves)",
+  setZone: "Set the zone",
+  badZone: "Write an offset such as +02:00 or a zone name such as Europe/Paris.",
+  fromPlace: "Zone from each picture's place",
+  noChange: "Nothing changes: the pictures already have that.",
+  held: (n: number): string =>
+    `${n} ${n === 1 ? "edit waits" : "edits wait"} for Save edits on the Pictures row.`,
+  placeSet: (town: string, n: number): string =>
+    `Place ${town}: ${n} ${n === 1 ? "picture" : "pictures"}`,
+  shifted: (by: string): string => `Time ${by}`,
+  zoned: (zone: string, keep: string): string => `Zone ${zone}, ${keep}`,
+  filled: (name: string, why: string): string => `Place for ${name} (${why})`,
+  zonedFromPlace: (zone: string, keep: string): string => `Zone from place ${zone}, ${keep}`,
+} as const;
+
+/** Settings' Location history: the Timeline exports and GPX files places and times read. */
+export const HISTORY_WORDS = {
+  name: "Location history",
+  says: "A Google Maps Timeline export or a GPX file. It suggests places and time zones for pictures without GPS, and draws your path on the map. It stays on this machine.",
+  reading: "Reading the files…",
+  none: "No files yet.",
+  files: "Location history files",
+  unread: (why: string): string => `Can't be read: ${why}`,
+  covers: (from: string, to: string, points: number): string =>
+    `${from === to ? from : `${from} to ${to}`} · ${points.toLocaleString("en-US")} ${points === 1 ? "point" : "points"}`,
+  replace: "Replace…",
+  replaceOf: (name: string): string => `Replace ${name}`,
+  remove: "Remove",
+  removeOf: (name: string): string => `Remove ${name}`,
+  choose: "Choose a file…",
+  another: "Add another file…",
+  path: "File path",
+  pathHelp: "Paste the file's full path.",
+  add: "Add file",
+} as const;
+
+/** Counted words: "1 file", "2 files". */
+const many = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
+
+/** Settings' Writes go to and Storage, the media hosts' upkeep. */
+export const UPKEEP_WORDS = {
+  writesName: "Writes go to",
+  production: "Production",
+  dev: "Dev",
+  writesHelp: "Dev sends Sync and site edits to the dev site, to try them out.",
+  storageName: "Storage",
+  storageSays:
+    "The site's file storage, for every album at once. Each looks first and changes nothing until you confirm.",
+  productionOnly: "Production only. Switch to Production to use these.",
+  look: "Look",
+  keep: "Keep them",
+  close: "Close",
+  check: "Verify uploads",
+  checkHelp: "Checks every album's files are in storage, and lists missing and leftover files.",
+  checked: (items: number, host: string, missing: number, strays: number): string =>
+    `Checked ${many(items, "item")} on ${host}: ${many(missing, "file")} missing, ${many(strays, "leftover file")}.`,
+  missing: "Missing",
+  strays: "Leftover files",
+  cantUndo: "Deleting removes them from the site's storage. It can't be undone.",
+  deleteStrays: (n: number): string => `Delete ${many(n, "leftover file")}`,
+  straysDeleted: "Leftover files deleted.",
+  clean: "Delete old copies",
+  cleanHelp: "Deletes old picture copies the live site hasn't used in 30 days.",
+  old: (n: number): string =>
+    n
+      ? `${many(n, "old copy", "old copies")} unused for 30 days. Deleting can't be undone.`
+      : "No old copies to delete.",
+  deleteOld: (n: number): string => `Delete ${many(n, "copy", "copies")}`,
+  oldDeleted: "Old copies deleted.",
+  fill: "Repair site data",
+  fillHelp: "Rebuilds missing previews, map pins and licenses in every album's site record.",
+  toAdd: "To add",
+  writesRecords: "Writes to the site records.",
+  nothingToRepair: "Nothing to repair.",
+  repair: (n: number): string => `Repair ${many(n, "item")}`,
+  repaired: "Site data fixed.",
+} as const;
+
+/** Settings' Faces and Tags, over every attached folder. */
+export const LIBRARY_WORDS = {
+  facesName: "Faces",
+  tagsName: "Tags",
+  faces: "Faces",
+  facesSays:
+    "Every name Lightroom's face regions give in your attached folders. Tag every picture a face is in, then check each one before it's written.",
+  loadingFaces: "Loading faces…",
+  noFaces: "Lightroom names no faces here.",
+  toTag: (n: number): string => `${many(n, "picture")} to tag`,
+  allTagged: "all tagged",
+  tagFace: (name: string): string => `Tag ${name}`,
+  group: "Group",
+  tagAs: "Tag as",
+  needsRelease: "A public picture that names someone under Who needs a model release.",
+  lookAt: (n: number): string => `Look at ${many(n, "picture")}`,
+  everyHasIt: "Every picture has it",
+  pickPictures: "Pictures to tag",
+  tagsSays:
+    "The tags in your attached folders, with how many pictures carry each. Rename, merge or retire one across every picture and the site's records.",
+  loadingTags: "Loading tags…",
+  noneYet: "None yet.",
+  count: (n: number): string => many(n, "picture"),
+  keywords: (list: string): string => `Plain keywords: ${list}`,
+  change: (n: number): string => `Change ${many(n, "tag")}`,
+  newName: "New name",
+  mergeInto: "Merge into",
+  rename: "Rename",
+  merge: "Merge",
+  retire: "Retire",
+  records: (files: number, items: number): string =>
+    `Also changes ${many(files, "picture")} in ${many(items, "page")}'s site records.`,
+  writeRecords: "Write into the site records",
+  keepAsIs: "Leave as is",
+  written: (files: number, records: number): string =>
+    `Written into ${many(files, "file")}${records ? ", and the site records" : ""}.`,
+  writtenBut: (files: number, failed: number): string =>
+    `Written into ${many(files, "file")}. ${many(failed, "file")} couldn't be written.`,
+  people: "People and releases",
+  released: (released: number, pictures: number): string =>
+    `${released} of ${many(pictures, "picture")} released`,
+  blocked: (who: string): string => `Can't go public, no release: ${who}`,
+  noPeople: "No one is tagged yet.",
 } as const;
 
 /**

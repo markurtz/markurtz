@@ -74,8 +74,10 @@ describe("the integration", { tags: ["smoke"] }, () => {
 
   test("answers the tool's own addresses ahead of the site's, and tells the panel of changed content", async () => {
     const { integration, handle } = run("dev");
+    type Use = (req: { url?: string }, res: object, next: () => void) => void;
+    const uses: Use[] = [];
+    const stack: { route: string; handle: Use }[] = [];
     const ws = { send: vi.fn<(p: unknown) => void>() };
-    const uses: ((req: { url?: string }, res: object, next: () => void) => void)[] = [];
     const heard: Record<string, (file: string) => void> = {};
     const watcher = {
       on: (event: string, f: (file: string) => void) => {
@@ -86,11 +88,7 @@ describe("the integration", { tags: ["smoke"] }, () => {
     const send = vi.fn<(event: string, data: unknown) => void>();
     const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
     await setup({
-      server: {
-        middlewares: { use: (f: (typeof uses)[0]) => uses.push(f) },
-        watcher,
-        ws,
-      },
+      server: { middlewares: { use: (f: Use) => uses.push(f), stack }, watcher, ws },
       toolbar: { send },
     });
     const next = vi.fn<() => void>();
@@ -99,6 +97,16 @@ describe("the integration", { tags: ["smoke"] }, () => {
     expect(handle).toHaveBeenCalledWith({ url: `${BASE}/api/site/page` }, res);
     uses[0]?.({ url: "/studio/" }, res, next);
     expect(next).toHaveBeenCalledOnce();
+    // The client Worker's addresses go first of all, ahead of the site's.
+    const workers = stack[0]?.handle;
+    workers?.({ url: "/clients/api/session" }, res, next);
+    expect(handle).toHaveBeenCalledWith({ url: "/clients/api/session" }, res);
+    workers?.({ url: "/s/abc" }, res, next);
+    expect(handle).toHaveBeenCalledWith({ url: "/s/abc" }, res);
+    // The share page's shell is the site's own.
+    workers?.({ url: "/s/" }, res, next);
+    workers?.({ url: `${BASE}/api/site/page` }, res, next);
+    expect(next).toHaveBeenCalledTimes(3);
     heard["change"]?.(join(CONTENT, "about/page.yaml"));
     heard["add"]?.(join(CONTENT, "lab/x/media.yaml"));
     heard["unlink"]?.("/repo/apps/web/src/pages/index.astro");
@@ -124,7 +132,7 @@ describe("the integration", { tags: ["smoke"] }, () => {
     const ws = { send };
     const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
     const server = {
-      middlewares: { use: vi.fn<(f: unknown) => void>() },
+      middlewares: { use: vi.fn<(f: unknown) => void>(), stack: [] },
       watcher,
       ws,
       environments: { ssr: { moduleGraph: { invalidateAll } } },
@@ -146,29 +154,44 @@ describe("the integration", { tags: ["smoke"] }, () => {
     expect(send).toHaveBeenCalledTimes(3);
   });
 
-  test("hands the dev server's HTTP server over before it answers, when there is one", async () => {
-    const ready = vi.fn<NonNullable<Manager["ready"]>>(async () => undefined);
+  test("puts the client Worker's addresses first once the dev server listens", async () => {
     const integration = siteManager({
       handle: vi.fn<Manager["handle"]>(),
       mediaBase: "/m/",
       content: CONTENT,
-      ready,
     });
     const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
     const watcher = { on: () => watcher };
+    const stack: unknown[] = ["astro"];
+    const heard: Record<string, () => void> = {};
     const server = {
-      middlewares: { use: vi.fn<(f: unknown) => void>() },
+      middlewares: { use: vi.fn<(f: unknown) => void>(), stack },
       watcher,
-      httpServer: { listening: true },
+      httpServer: {
+        listening: true,
+        once: (event: string, f: () => void) => {
+          heard[event] = f;
+        },
+      },
       ws: { send: vi.fn<(p: unknown) => void>() },
     };
     await setup({ server, toolbar: { send: vi.fn<(event: string, data: unknown) => void>() } });
-    expect(ready).toHaveBeenCalledWith(server.httpServer);
+    // The Worker's addresses go in front only once Astro has put its own there.
+    expect(stack).toEqual(["astro"]);
+    heard["listening"]?.();
+    expect(stack).toHaveLength(2);
+    expect(stack[1]).toBe("astro");
+    // With no HTTP server, they go first at once.
+    const bare = {
+      ...server,
+      middlewares: { use: vi.fn<(f: unknown) => void>(), stack: ["astro"] },
+    };
     await setup({
-      server: { ...server, httpServer: null },
+      server: { ...bare, httpServer: null },
       toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },
     });
-    expect(ready).toHaveBeenCalledOnce();
+    expect(bare.middlewares.stack).toHaveLength(2);
+    expect(bare.middlewares.stack[1]).toBe("astro");
   });
 
   test("knows its own addresses", () => {
@@ -317,7 +340,7 @@ describe("the page check", { tags: ["smoke"] }, () => {
     const hot = { send: browser };
     await setup({
       server: {
-        middlewares: { use: vi.fn<(f: unknown) => void>() },
+        middlewares: { use: vi.fn<(f: unknown) => void>(), stack: [] },
         watcher,
         httpServer: null,
         ws: hot,

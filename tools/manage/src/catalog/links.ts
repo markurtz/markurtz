@@ -91,6 +91,8 @@ export interface LinkRow {
   readonly id: string;
   readonly download: boolean;
   readonly made: string;
+  /** The day it stops working, if it ever does. */
+  readonly ends?: string;
   readonly state: "live" | "expired" | "revoked";
   readonly note?: string;
   readonly url?: string;
@@ -129,6 +131,9 @@ export const linksOf = async (
         : [];
     return Object.assign(
       { gallery, id: link.id, download: link.download, made: link.made.slice(0, 10), state },
+      link.expires === undefined
+        ? {}
+        : { ends: new Date(link.expires * 1000).toISOString().slice(0, 10) },
       link.note === undefined ? {} : { note: link.note },
       state === "live" ? { url: linkUrl(client, link.token) } : {},
       { shares },

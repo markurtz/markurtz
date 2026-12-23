@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The map's look for each theme: a base that needs no network, street detail laid on it.
+import { afterEach, describe, expect, test, vi } from "vitest";
+import {
+  colorsNow,
+  DARK,
+  LIGHT,
+  mapStyle,
+  STREETS,
+  streetLayers,
+  TILES,
+} from "../../../../../src/site/panel/map/style.ts";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("the map's look", { tags: ["smoke"] }, () => {
+  test("follows the site's theme switch, else the system's", () => {
+    vi.stubGlobal("document", undefined);
+    vi.stubGlobal("matchMedia", undefined);
+    expect(colorsNow()).toBe(LIGHT);
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("dark") }));
+    expect(colorsNow()).toBe(DARK);
+    const dataset: Record<string, string> = { theme: "light" };
+    vi.stubGlobal("document", { documentElement: { dataset } });
+    expect(colorsNow()).toBe(LIGHT);
+    dataset["theme"] = "dark";
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    expect(colorsNow()).toBe(DARK);
+  });
+
+  test("draws everything from the tool, and lays street detail on", () => {
+    const style = mapStyle(DARK);
+    expect(style.layers.map((l) => l.id)).toEqual([
+      "bg",
+      "land",
+      "borders",
+      "track-line",
+      "clusters",
+      "counts",
+      "points",
+      "chosen",
+    ]);
+    // Nothing in the base comes from the network but the cluster counts' glyphs.
+    expect(Object.values(style.sources).map((s) => s.type)).toEqual([
+      "geojson",
+      "geojson",
+      "geojson",
+      "geojson",
+    ]);
+    expect(style.layers[0]).toMatchObject({ paint: { "background-color": DARK.bg } });
+    expect(STREETS).toEqual({ type: "vector", url: TILES });
+    expect(streetLayers(LIGHT).map((l) => l.id)).toEqual([
+      "water",
+      "buildings",
+      "roads",
+      "road-names",
+      "towns",
+    ]);
+  });
+});

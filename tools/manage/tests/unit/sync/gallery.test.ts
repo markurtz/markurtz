@@ -1074,7 +1074,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     tag(join(d, "p2.jpg"), { "XMP-photoshop:City": "Nowhere Special Here" });
     writeFileSync(
       join(d, "gallery.yaml"),
-      "title: Lee party\nintro: Welcome! # to the client\nblocks:\n  - id: hi\n    type: note\n    text: Cake next.\n    at: {after: p1}\n",
+      "title: Lee party\nbody:\n  - text: Welcome! # to the client\n  - note: Cake next.\n    id: hi\n    after: p1\n",
     );
     await send(d);
     const g = galleryJson();
@@ -1086,16 +1086,15 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(g.places?.["Ushuaia"]?.pin[0]).toBeCloseTo(-54.8, 0);
     expect(g.places?.["Ushuaia"]?.country).toBe("Argentina");
     // A page naming a photo the gallery hasn't stops the run before anything goes up.
-    writeFileSync(
-      join(d, "gallery.yaml"),
-      "blocks:\n  - id: hi\n    type: note\n    text: Gone.\n    at: {after: nope}\n",
-    );
+    writeFileSync(join(d, "gallery.yaml"), "body:\n  - note: Gone.\n    id: hi\n    after: nope\n");
     await expect(plan(d)).rejects.toThrow(/gallery\.yaml: .*nope/);
-    // Edits waiting for the Sync lay over gallery.yaml's own page; an empty page is none.
-    const over = (
-      await planSync([d], { to: G, galleryPage: { flow: "time", sections: [], blocks: [] } })
-    ).items[0] as GalleryPlan;
-    expect(over).toMatchObject({ details: true, todo: true });
+    // One laid out the old way waits to be converted in the panel; a page that says nothing is none.
+    writeFileSync(join(d, "gallery.yaml"), "intro: Old.\n");
+    await expect(plan(d)).rejects.toThrow("lays its page out the old way");
+    writeFileSync(join(d, "gallery.yaml"), "body:\n  - text: 3\n");
+    await expect(plan(d)).rejects.toThrow(/gallery\.yaml: body\.0/);
+    writeFileSync(join(d, "gallery.yaml"), "title: Lee party\n");
+    const over = (await planSync([d], { to: G })).items[0] as GalleryPlan;
     expect(
       galleryOf("lee-party", over.yaml as never, over.shots, undefined, "d").page,
     ).toBeUndefined();

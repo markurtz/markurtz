@@ -149,6 +149,9 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
       ],
     });
     expect(listed.map((l) => l.state)).toEqual(["live", "live", "expired"]);
+    // A link that ends says the day; one that doesn't, nothing.
+    expect(listed[2]?.ends).toBe("2020-01-02");
+    expect(listed.filter((l) => l.ends === undefined).length).toBeGreaterThan(0);
 
     expect(() => revokeLink("x!")).toThrow(InputError);
     expect(() => revokeLink("x!")).toThrow("is not a link id");

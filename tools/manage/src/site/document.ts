@@ -41,9 +41,12 @@ export type Word = (typeof WORDS)[number];
 
 /** One thing the panel lists for a page. */
 export interface Row {
-  /** Stable for the page: `details`, `pictures`, or `body.<n>` for the nth row of the body. */
+  /**
+   * Stable for the page: `details`, `pictures`, `galleries` (the Clients page's client galleries),
+   * or `body.<n>` for the nth row of the body.
+   */
   readonly id: string;
-  readonly kind: "details" | "facts" | "pictures" | Word;
+  readonly kind: "details" | "facts" | "pictures" | "galleries" | Word;
   /** What the row says, in a line: a title, a text's first line, a list's kind. */
   readonly text: string;
   /** How many: pictures on the page, or a media row's or a cards row's entries. */
@@ -157,7 +160,7 @@ export const rowOf = (row: unknown, n: number): Row | undefined => {
 };
 
 /** The body's rows, each after a section marked as under it and shown as it on the site. */
-const underOf = (rows: readonly Row[]): Row[] => {
+export const underOf = (rows: readonly Row[]): Row[] => {
   let section: Row | undefined;
   return rows.map((row) => {
     if (row.kind === "section") {
@@ -206,7 +209,7 @@ export const pictureKeysIn = (content: string): string[] =>
   );
 
 /** A document that parses, or an error naming the file and its first fault. */
-const parsed = (text: string, file: string): Document => {
+export const parsed = (text: string, file: string): Document => {
   const doc = parseDocument(text);
   const [error] = doc.errors;
   if (error) throw new InputError(`${file}: ${error.message.split("\n")[0]?.replace(/:$/, "")}`);
@@ -282,8 +285,8 @@ const listEdit = (doc: Document, edit: Edit): void => {
 const keyOf = (key: unknown): unknown => (isScalar(key) ? key.value : key);
 
 /** Moves a top-level key, if the page has it, before the first key the format writes after it. */
-const placeKey = (map: YAMLMap, key: string): void => {
-  const order = [...PAGE_KEYS];
+const placeKey = (map: YAMLMap, key: string, keys: ReadonlySet<string>): void => {
+  const order = [...keys];
   const rank = order.indexOf(key);
   const from = map.items.findIndex((p) => keyOf(p.key) === key);
   if (from < 0) return;
@@ -354,6 +357,9 @@ const pageFolder = (content: string, address: string): string | undefined => {
 };
 
 /** The rows the panel lists for a page document: Details, its body's rows, then its Pictures. */
+/** The Clients page's folder, which lists the client galleries. */
+export const CLIENTS = "studio/clients";
+
 const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): Row[] => {
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
   const body = Array.isArray(doc["body"]) ? doc["body"] : [];
@@ -377,6 +383,8 @@ const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): 
   return [
     { id: "details", kind: "details", text: title },
     ...(facts ? [{ id: "facts", kind: "facts", text: "" } as const] : []),
+    // The Clients page holds every client gallery: they live outside the repo, beside it.
+    ...(folder === CLIENTS ? [{ id: "galleries", kind: "galleries", text: "" } as const] : []),
     ...cook,
     ...underOf(body.flatMap((r, n) => rowOf(r, n) ?? [])),
     ...(pictures === undefined
@@ -449,6 +457,39 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
 };
 
 /**
+ * Makes changes in a document, in place, each on a key of `keys` only; a key it didn't have goes
+ * where `keys` orders it, not at the end.
+ *
+ * @throws InputError for a change on any other key, or a title taken away.
+ */
+export const editDocument = (
+  doc: Document,
+  edits: readonly Edit[],
+  keys: ReadonlySet<string>,
+  what: string,
+): void => {
+  const map = doc.contents as YAMLMap;
+  const had = new Set(map.items.map((p) => keyOf(p.key)));
+  for (const edit of edits) {
+    const at = edit.path;
+    if (at.length === 0) throw new InputError("a change names no key");
+    if (typeof at[0] !== "string" || !keys.has(at[0]))
+      throw new InputError(`${what} has no ${String(at[0])}`);
+    if (edit.insert !== undefined || edit.moveTo !== undefined || (edit.count ?? 1) !== 1)
+      listEdit(doc, edit);
+    else if (
+      at[0] === "title" &&
+      at.length === 1 &&
+      (typeof edit.value !== "string" || !edit.value.trim())
+    )
+      throw new InputError("a page needs a title");
+    else if (edit.value === undefined || edit.value === null || edit.value === "") doc.deleteIn(at);
+    else doc.setIn(at, nodeFor(doc, at, edit.value));
+  }
+  for (const key of keys) if (!had.has(key)) placeKey(map, key, keys);
+};
+
+/**
  * Writes changes into the page an address shows, at once, over the version the panel read.
  *
  * @returns The page as it is now.
@@ -470,25 +511,7 @@ export const writePage = (
   if (stampOf(was) !== stamp) throw new StaleError(`${file} changed since the panel read it`);
   const doc = parsed(was, file as string);
   if (!isMap(doc.contents)) throw new InputError(`${file} isn't a page document`);
-  const had = new Set(doc.contents.items.map((p) => keyOf(p.key)));
-  for (const edit of edits) {
-    const at = edit.path;
-    if (at.length === 0) throw new InputError("a change names no key");
-    if (typeof at[0] !== "string" || !PAGE_KEYS.has(at[0]))
-      throw new InputError(`a page document has no ${String(at[0])}`);
-    if (edit.insert !== undefined || edit.moveTo !== undefined || (edit.count ?? 1) !== 1)
-      listEdit(doc, edit);
-    else if (
-      at[0] === "title" &&
-      at.length === 1 &&
-      (typeof edit.value !== "string" || !edit.value.trim())
-    )
-      throw new InputError("a page needs a title");
-    else if (edit.value === undefined || edit.value === null || edit.value === "") doc.deleteIn(at);
-    else doc.setIn(at, nodeFor(doc, at, edit.value));
-  }
-  // A key the page didn't have goes where the format writes it, not at the end.
-  for (const key of PAGE_KEYS) if (!had.has(key)) placeKey(doc.contents, key);
+  editDocument(doc, edits, PAGE_KEYS, "a page document");
   const now = formatYaml(
     path,
     keepLines(was, doc.toString({ lineWidth: 0, flowCollectionPadding: false })),

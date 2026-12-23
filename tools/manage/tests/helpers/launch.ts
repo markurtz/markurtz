@@ -9,12 +9,11 @@ import { join } from "node:path";
 
 const MANAGE = join(import.meta.dirname, "../../bin/manage");
 
-/** A started Site manager: the site at `site`, the way in at `start`, the media window at `window`. */
+/** A started Site manager: the site at `site`, and the way in at `start`. */
 export interface Launched {
   readonly app: ChildProcess;
   readonly site: string;
   readonly start: string;
-  readonly window: string;
 }
 
 /** A port nothing is listening on. */
@@ -50,9 +49,8 @@ export const launch = async (given: NodeJS.ProcessEnv): Promise<Launched> => {
       said += chunk.toString();
       const start = /http:\/\/127\.0\.0\.1:\d+\/_manage\/start\?key=\S+/.exec(said)?.[0];
       if (!start) return;
-      const key = new URL(start).searchParams.get("key") ?? "";
       const site = `http://127.0.0.1:${port}`;
-      done({ app, site, start, window: `${site}/_manage/?key=${key}` });
+      done({ app, site, start });
     };
     app.stdout.on("data", hear);
     app.stderr.on("data", hear);

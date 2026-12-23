@@ -32,6 +32,7 @@ import {
   rulesOf,
   spanOf,
 } from "@markurtz/content/rows";
+import { GALLERY, galleryKind } from "../../clients/kind.ts";
 import { Icon } from "../icon.tsx";
 import type { Edit, PageView, Row } from "../api.ts";
 import { ChecksContext } from "../registry.ts";
@@ -54,9 +55,16 @@ export const bodyOf = (page: PageView): readonly unknown[] => {
   return Array.isArray(body) ? body : [];
 };
 
-/** A page's kind: the tool names only kinds the registry has; none for a folder no kind holds. */
+/**
+ * A page's kind: the tool names only kinds the registry has, and a client gallery, which lies
+ * outside the site; none for a folder no kind holds.
+ */
 export const kindOfPage = (page: PageView): Kind | undefined =>
-  page.kind ? kindNamed(page.kind) : undefined;
+  page.kind === GALLERY
+    ? galleryKind(page.doc?.["flow"] === "written" ? "written" : "time")
+    : page.kind
+      ? kindNamed(page.kind)
+      : undefined;
 
 /** Where the moved row's grip is kept across the site's reload. */
 const GRIP_KEY = "manage:grip";

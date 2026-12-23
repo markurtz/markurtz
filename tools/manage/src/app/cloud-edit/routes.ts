@@ -25,7 +25,7 @@ import { removeFiles } from "../../sync/remove.ts";
 import { REPORT_FILE } from "../albums/local.ts";
 import type { Change, FactValue } from "../albums/types.ts";
 import { leavingIn, readPage } from "../page/file.ts";
-import { galleryFolder } from "../page/routes.ts";
+import { galleryFolder } from "../page/drafts.ts";
 import { Previews } from "../previews.ts";
 import { type LogEntry, logTo, markUndone, readHistory, undoable } from "../history/log.ts";
 import { type AppContext, checked } from "../server.ts";

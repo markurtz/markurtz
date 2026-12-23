@@ -9,16 +9,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/geist-mono": "catalog:",
-    "@fontsource-variable/inter": "catalog:",
     "@hono/node-server": "catalog:",
+    "@markurtz/api": "workspace:*",
     "@markurtz/content": "workspace:*",
     "@markurtz/icons": "workspace:*",
     "@markurtz/media-contract": "workspace:*",
     "@markurtz/tokens": "workspace:*",
-    "@tanstack/react-query": "catalog:",
-    "@tanstack/react-table": "catalog:",
-    "@tanstack/react-virtual": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "astro": "catalog:",
     "hono": "catalog:",
