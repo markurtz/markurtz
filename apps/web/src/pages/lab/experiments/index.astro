@@ -12,6 +12,7 @@ import SectionTabs from "../../../components/SectionTabs.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
 import { pageCopy } from "../../../lib/content";
+import { listParts } from "../../../lib/content/parts";
 import { pageContext } from "../../../lib/html";
 import { experimentItems } from "../../../lib/items";
 
@@ -19,12 +20,17 @@ const ctx = pageContext("lab/experiments/");
 Astro.locals.ctx = ctx;
 const copy = pageCopy("experiments");
 const items = experimentItems(ctx);
+// With none, the list row shows its empty line alone: a section of words fails the build.
+if (items.length === 0 && listParts(copy.title, copy.parts, "experiment").sections.length > 0)
+  throw new Error(
+    "experiments' page.yaml: the Experiments page shows its list alone until it has one",
+  );
 const t = useTranslations();
 ---
 
 <Base>
   {items.length > 0 ? (
-    <ListPage copy={copy} items={items} icon="experiments" ownPages>
+    <ListPage copy={copy} kind="experiment" items={items} icon="experiments" ownPages>
       <SectionTabs slot="before" section="lab" />
     </ListPage>
   ) : (

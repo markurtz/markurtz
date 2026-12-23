@@ -45,7 +45,7 @@ import { SITE_NAME } from "@markurtz/content/site";
 import {
   accessibilityOf,
   copyOf,
-  postTitles,
+  ownLookups,
   readOwnPage,
   readOwnPages,
   toolkitOf,
@@ -274,7 +274,7 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
  */
 export const readPages = (root = CONTENT_DIR): { id: string; data: PageCopy; body: string }[] => {
   const site = readSiteFile(root);
-  const lookups = { postTitle: postTitles(root, PAGE_DIRS.posts) };
+  const lookups = ownLookups(root, site);
   return readOwnPages(root, site).map((read) => {
     const { data, body } = copyOf(read, site, lookups);
     return { id: `en/${read.name}`, data: check(read.file, data, pageSchema), body };

@@ -167,7 +167,11 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     },
   },
   "ListPage.astro": {
-    props: { copy: pageCopy("software"), items },
+    props: {
+      kind: "software",
+      copy: pageCopy("software"),
+      items,
+    },
     slots: { default: "<p>Body</p>" },
     path: "professional/software/",
   },

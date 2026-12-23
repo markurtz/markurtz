@@ -381,7 +381,10 @@ A page's `top`, `covers` and `body` say how it is laid out (the keys above). The
 - `top`: `behind` (the cover fills the top, the default for albums and posts), `side` (the cover beside the title, the default for projects and recipes), `plain` (no cover), `film` (an album's film plays at the top) or `art` (the page's drawing, the default for pages of their own).
 - `covers`: picture numbers from `media.yaml`. The first is the page's cover, its card's picture and its link preview; more cross-fade over it in turn.
 - On an album, `section` rows pull pictures out of their days into a row of their own, labeled by the days they span, and the other rows add words, notes and places to the grid, `after` or `before` a picture, at a `time`, or at a section's `end`.
-- On Home and the list pages, `cards` rows show other pages: by hand (`- cards: [/lab/projects/queen-bed]`) or every entry of a kind (`- cards: software`, with `filters`, `where` and `limit`).
+- Home is drawn from its rows in order: each `section` row and the one line and `cards` row under it, by hand (`- cards: [/lab/projects/queen-bed]`, or pages of their own as its doors) or every entry of a kind (`- cards: software`, with `where` and `limit`). A section's link comes from its title, unless the row gives an `id`.
+- A list page opens with one `cards` row of its kind, with its `filters`; sections of words may follow it, each one line and a link.
+- A plain page's body is its prose. About, Colophon, 404 and Link expired show their first section's title as their heading, and a page that draws parts of its own (About's links, Colophon's type and tools, the accessibility statement's facts) puts each under a section written with nothing under it, in order.
+- A row a page can't show, such as cards on About, stops the build and names the file.
 
 ### Refresh the saved numbers
 

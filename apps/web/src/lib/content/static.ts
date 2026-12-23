@@ -4,10 +4,11 @@
 /**
  * The site's own pages: Home, the section and list pages, and the plain pages, each a `page.yaml` at
  * its address in the short form. Each is read into the model and given to the site's pages in the
- * shape they read (`PageCopy`): their title and summary, their sections' headings, intros and "see
- * all" links, their hand-picked cards, their filter groups (from site.yaml), their fixed words
- * (src/i18n/ui.ts, under `words.<page>.`) and their prose as Markdown. Toolkit's gear rows and
- * the accessibility statement's facts become the documents those two pages read.
+ * shape they read (`PageCopy`): their title and summary, their rows in the order written
+ * (`parts`: sections, words and cards), their filter groups (from site.yaml), their fixed words
+ * (src/i18n/ui.ts, under `words.<page>.`), the headings of the parts a plain page draws itself
+ * (its kind's slots) and its prose as Markdown. Toolkit's gear rows and the accessibility
+ * statement's facts become the documents those two pages read.
  *
  * @module
  */
@@ -16,60 +17,59 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { PAGE_NAME } from "@markurtz/media-contract/records";
-import { kindNamed } from "@markurtz/content/kinds";
+import { kindAt, kindNamed } from "@markurtz/content/kinds";
 import type { Site } from "@markurtz/content/site";
 import { defaultLang, ui } from "../../i18n/ui.ts";
-import type { Accessibility, PageCopy, Toolkit } from "./schema.ts";
-import { modelOf } from "./short.ts";
+import type { Accessibility, PageCopy, PagePart, Toolkit } from "./schema.ts";
+import { KIND_DIRS, modelOf, readFolders } from "./short.ts";
 import { ContentError } from "./load.ts";
 
-/**
- * One of the site's own pages: its folder, its kind, the sections its page reads by id (the rest of
- * its sections are prose) and whether a section's first text row is that section's intro.
- */
+/** One of the site's own pages: its folder and its kind. */
 interface OwnPage {
   readonly folder: string;
   readonly kind: string;
-  readonly copy?: readonly string[];
-  readonly intro?: true;
 }
 
 /** The site's own pages, by the name their page code reads them by. */
 export const OWN_PAGES = {
-  home: {
-    folder: "",
-    kind: "home",
-    copy: ["doors", "built", "stage", "pub", "made", "road", "bench"],
-    intro: true,
-  },
-  professional: { folder: "professional", kind: "professional", copy: ["exp", "edu"] },
+  home: { folder: "", kind: "home" },
+  professional: { folder: "professional", kind: "professional" },
   software: { folder: "professional/software", kind: "software list" },
   research: { folder: "professional/research", kind: "research list" },
   speaking: { folder: "professional/speaking", kind: "speaking list" },
   projects: { folder: "lab/projects", kind: "projects list" },
   recipes: { folder: "lab/recipes", kind: "recipes list" },
   experiments: { folder: "lab/experiments", kind: "experiments list" },
-  studio: { folder: "studio", kind: "studio", copy: ["kit"], intro: true },
+  studio: { folder: "studio", kind: "studio" },
   clients: { folder: "studio/clients", kind: "clients" },
   "client-terms": { folder: "studio/clients/terms", kind: "client terms" },
   blog: { folder: "blog", kind: "blog" },
   explainers: { folder: "blog/explainers", kind: "explainers" },
   notes: { folder: "blog/notes", kind: "notes" },
-  about: { folder: "about", kind: "about", copy: ["find"] },
+  about: { folder: "about", kind: "about" },
   toolkit: { folder: "toolkit", kind: "toolkit" },
-  colophon: { folder: "colophon", kind: "colophon", copy: ["type", "build"] },
+  colophon: { folder: "colophon", kind: "colophon" },
   privacy: { folder: "privacy", kind: "privacy" },
-  accessibility: {
-    folder: "accessibility",
-    kind: "accessibility",
-    copy: ["target", "testing", "limitations", "report"],
-  },
+  accessibility: { folder: "accessibility", kind: "accessibility" },
   "404": { folder: "404", kind: "not found" },
   "link-expired": { folder: "link-expired", kind: "link expired" },
 } as const satisfies Record<string, OwnPage>;
 
 /** One of the site's own pages, by name. */
 export type OwnPageName = keyof typeof OWN_PAGES;
+
+/** The pages that show words alone: their body is prose, and any other row fails. */
+const PLAIN: ReadonlySet<string> = new Set([
+  "about",
+  "colophon",
+  "privacy",
+  "accessibility",
+  "client-terms",
+  "clients",
+  "toolkit",
+  "404",
+  "link-expired",
+]);
 
 /** The blog's feeds, as its page lists them. */
 const FEEDS = [
@@ -94,6 +94,7 @@ interface Block {
   readonly from?: string;
   readonly filters?: readonly string[];
   readonly where?: Readonly<Record<string, unknown>>;
+  readonly limit?: number;
   readonly more?: string;
   readonly name?: string;
   readonly summary?: string;
@@ -143,9 +144,6 @@ export const readOwnPage = (root: string, name: OwnPageName, site: Site): OwnRea
 export const readOwnPages = (root: string, site: Site): OwnRead[] =>
   (Object.keys(OWN_PAGES) as OwnPageName[]).map((name) => readOwnPage(root, name, site));
 
-/** A Markdown link's words: `[More software](/professional/software)` is More software. */
-const linkWords = (text: string): string | undefined => /^\[([^\]]+)\]\([^)]+\)$/.exec(text)?.[1];
-
 /** An address as the site's page code writes it: `/lab/projects` is `lab/projects/`, `/` is empty. */
 const pathOf = (address: string): string => (address === "/" ? "" : `${address.slice(1)}/`);
 
@@ -165,10 +163,71 @@ const wordsOf = (name: string): Record<string, string> => {
   );
 };
 
-/** What the site reads of other pages: a post's title by its folder, for Home's picks. */
+/** One entry of a kind, as a list row narrows them: its folder's name and its page. */
+export interface OwnEntry {
+  readonly id: string;
+  readonly page: Readonly<Record<string, unknown>>;
+}
+
+/** What the site reads of other pages: a post's title by its folder, and each kind's entries. */
 export interface OwnLookups {
   readonly postTitle: (folder: string) => string;
+  readonly entries: (kind: string) => readonly OwnEntry[];
 }
+
+/**
+ * What the site's own pages read of other pages, from the content folder.
+ *
+ * @param root The content folder.
+ * @param site The settings.
+ */
+export const ownLookups = (root: string, site: Site): OwnLookups => {
+  const read = new Map<string, readonly OwnEntry[]>();
+  return {
+    postTitle: postTitles(root, KIND_DIRS.post),
+    entries: (kind) => {
+      const dir = KIND_DIRS[kind as keyof typeof KIND_DIRS];
+      if (!dir) throw new Error(`no kind "${kind}" with entries`);
+      // Posts here and elsewhere share a folder, and a list of posts takes both.
+      const kinds = kind === "post" ? ["post", "external"] : [kind];
+      const found = read.get(kind) ?? readFolders(root, dir, kinds, site);
+      read.set(kind, found);
+      return found;
+    },
+  };
+};
+
+/** The kind of card a hand-picked entry's address names, by the folder its kind keeps. */
+const PICKED = [
+  ["/professional/software/", "software"],
+  ["/professional/speaking/", "talk"],
+  ["/professional/research/", "paper"],
+  ["/lab/projects/", "project"],
+  ["/studio/albums/", "studio"],
+  ["/blog/posts/", "post"],
+] as const;
+
+/** Whether an entry's facts give what a `where` asks for. */
+const matches = (
+  page: Readonly<Record<string, unknown>>,
+  where: Readonly<Record<string, unknown>>,
+) =>
+  Object.entries(where).every(([key, want]) => {
+    const value = page[key];
+    if (typeof want === "boolean") return Boolean(value) === want;
+    const wanted = Array.isArray(want) ? want : [want];
+    const has = Array.isArray(value) ? value : [value];
+    return wanted.some((w) => has.includes(w));
+  });
+
+/** A lone Markdown link as a "see all" link: `[More software](/professional/software)`. */
+const moreOf = (text: string | undefined): [string, string] | undefined => {
+  const link = text === undefined ? undefined : /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(text);
+  if (!link) return undefined;
+  const [address, hash] = (link[2] as string).split("#");
+  const path = address?.startsWith("/") ? pathOf(address) : (address as string);
+  return [hash === undefined ? path : `${path}#${hash}`, link[1] as string];
+};
 
 /** A hand-picked card's key, as Home's rows read it: a post's title, any other entry's slug. */
 const pickKey = (path: string, lookups: OwnLookups): string => {
@@ -191,66 +250,122 @@ export const copyOf = (
   const { name, page } = read;
   const own: OwnPage = OWN_PAGES[name];
   const strings: Record<string, string> = {};
-  const sections: Record<string, { title: string; intro?: string; more?: string }> = {};
-  const picks: Record<string, string[]> = {};
+  const sections: Record<string, { title: string }> = {};
   const rows: Record<string, string[][]> = {};
-  const prose: string[] = [];
-  let cards: PageCopy["cards"];
 
-  const block = (b: Block, at: string | undefined): void => {
-    const copy = at === undefined ? undefined : sections[at];
+  const parts: PagePart[] = [];
+  const fail = (problem: string): never => {
+    throw new ContentError(read.file, [`body: ${problem}`]);
+  };
+  const partOf = (b: Block): PagePart => {
     if (b.type === "text" && b.text !== undefined) {
-      const more = linkWords(b.text);
-      if (copy && own.intro && copy.intro === undefined && !more) copy.intro = b.text;
-      else if (copy && own.intro && more) copy.more = more;
-      else prose.push(b.text);
-    } else if (b.type === "cards" && b.pick) {
-      if (name === "404") rows["links"] = b.pick.map((p) => [navName(p.path), pathOf(p.path)]);
-      else if (at === "doors")
-        cards = b.pick.map((p) => {
-          const art = p.path.split("/")[1] as string;
-          return {
-            name: navName(p.path),
-            path: pathOf(p.path),
-            icon: art,
-            art,
-            desc: p.text ?? "",
-          };
-        });
-      else {
-        if (!copy || at === undefined)
-          throw new ContentError(read.file, [
-            "body: hand-picked cards here go under one of the page's own sections",
-          ]);
-        picks[at] = b.pick.map((p) => pickKey(p.path, lookups));
-        const more = b.more === undefined ? undefined : linkWords(b.more);
-        if (more) copy.more = more;
-      }
-    } else if (b.type === "cards" && b.from) {
+      const more = moreOf(b.text);
+      return more ? { row: "text", text: b.text, more } : { row: "text", text: b.text };
+    }
+    const more = moreOf(b.more);
+    if (b.type === "cards" && b.pick) {
+      const pages = b.pick.filter((p) => !kindAt(p.path)?.folder.endsWith("<slug>"));
+      if (pages.length === b.pick.length)
+        return {
+          row: "pages",
+          cards: b.pick.map((p) => {
+            const art = p.path.split("/")[1] || "home";
+            return {
+              name: navName(p.path),
+              path: pathOf(p.path),
+              icon: art,
+              art,
+              desc: p.text ?? navName(p.path),
+            };
+          }),
+        };
+      const kinds = new Set(b.pick.map((p) => PICKED.find(([dir]) => p.path.startsWith(dir))?.[1]));
+      const [kind] = kinds;
+      if (kinds.size !== 1 || kind === undefined)
+        return fail(
+          "a hand-picked run of cards takes entries of one kind, such as software or albums",
+        );
+      return {
+        row: "picks",
+        kind,
+        keys: b.pick.map((p) => pickKey(p.path, lookups)),
+        ...(more && { more }),
+      };
+    }
+    if (b.type === "cards" && b.from) {
+      const where = b.where;
+      return {
+        row: "list",
+        kind: b.from,
+        ...(where && {
+          where,
+          only: lookups
+            .entries(b.from)
+            .filter((e) => matches(e.page, where))
+            // A list of posts names each by the key its cards go by, as a hand-picked one does.
+            .map((e) => (b.from === "post" ? pickKey(`/blog/posts/${e.id}`, lookups) : e.id)),
+        }),
+        ...(b.limit !== undefined && { limit: b.limit }),
+        ...(more && { more }),
+      };
+    }
+    return fail(`a ${b.type} row has no place on this page`);
+  };
+  const blockParts = (b: Block): void => {
+    // Toolkit's gear rows and a page's own sections are read where its page draws them.
+    if (b.type !== "gear") parts.push(partOf(b));
+  };
+  for (const b of page.blocks) if (b.at?.end === undefined) blockParts(b);
+  for (const s of page.sections) {
+    parts.push({ row: "section", id: s.id, title: s.title });
+    for (const b of page.blocks) if (b.at?.end === s.id) blockParts(b);
+  }
+
+  // The words and parts a page of its own draws itself: its heading, the sections its kind fills
+  // with its facts (each written with nothing under it), and its prose.
+  const kind = kindNamed(own.kind);
+  const plain = PLAIN.has(name);
+  const [first] = page.sections;
+  const leads = page.blocks.some((b) => b.at?.end === undefined);
+  if (kind.heading && (!first || leads))
+    fail("this page's first row is a section: its heading, shown in place of its title");
+  const slots = [...(kind.slots ?? [])];
+  for (const b of page.blocks) {
+    if (b.type === "cards" && b.from) {
       // A list of every entry of a kind counts them in its kind's words.
       const nouns = b.where === undefined ? kindNamed(b.from).nouns : undefined;
       for (const [key, word] of Object.entries(nouns ?? {})) strings[key] = word;
       const groups = site.filters.get(b.from);
       for (const param of b.filters ?? []) {
-        const group = groups?.get(param);
-        if (!group)
-          throw new ContentError(read.file, [`body: no ${b.from} filter "${param}" in site.yaml`]);
+        const group = groups?.get(param) ?? fail(`no ${b.from} filter "${param}" in site.yaml`);
         strings[`filter-${param}`] = group.name;
         if (group.chip) strings[`chip-${param}`] = group.chip;
         for (const value of group.values.values)
           (rows["filters"] ??= []).push([param, value, group.values.words[value] ?? value]);
       }
     }
-  };
-
-  for (const b of page.blocks) if (b.at?.end === undefined) block(b, undefined);
-  for (const s of page.sections) {
-    if (s.id === HEADING) strings[HEADING] = s.title;
-    else if (own.copy?.includes(s.id)) sections[s.id] = { title: s.title };
-    else prose.push(`## ${s.title}`);
-    for (const b of page.blocks)
-      if (b.at?.end === s.id) block(b, s.id in sections ? s.id : undefined);
+    if (b.type === "cards" && b.pick && name === "404")
+      rows["links"] = b.pick.map((p) => [navName(p.path), pathOf(p.path)]);
+    else if (plain && b.type !== "text" && !(b.type === "gear" && name === "toolkit"))
+      fail(`a ${b.type} row has no place on this page, which shows words`);
   }
+  const prose: string[] = [];
+  const textOf = (at: string | undefined): void => {
+    for (const b of page.blocks)
+      if (b.type === "text" && b.text !== undefined && b.at?.end === at) prose.push(b.text);
+  };
+  textOf(undefined);
+  page.sections.forEach((s, i) => {
+    const empty = !page.blocks.some((b) => b.at?.end === s.id);
+    if (kind.heading && i === 0) strings[HEADING] = s.title;
+    else if (empty && slots.length > 0) sections[slots.shift() as string] = { title: s.title };
+    else if (plain) prose.push(`## ${s.title}`);
+    if (plain) textOf(s.id);
+  });
+  if (slots.length > 0)
+    fail(
+      `this page draws ${(kind.slots as readonly string[]).join(", ")}, each under a section with nothing written under it; ${slots.length} of them have none`,
+    );
 
   const words = wordsOf(name);
   const { action, meta, what, why, long, ...rest } = words;
@@ -272,11 +387,10 @@ export const copyOf = (
   if (page.summary !== undefined) data["lede"] = page.summary;
   if (meta !== undefined) data["meta"] = meta;
   if (action !== undefined) data["action"] = action;
-  if (cards) data["cards"] = cards;
   if (Object.keys(sections).length > 0) data["sections"] = sections;
-  if (Object.keys(picks).length > 0) data["picks"] = picks;
   if (Object.keys(rows).length > 0) data["rows"] = rows;
   if (Object.keys(strings).length > 0) data["strings"] = strings;
+  data["parts"] = parts;
   return { data: data as PageCopy, body: prose.join("\n\n") };
 };
 
