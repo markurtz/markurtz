@@ -202,7 +202,7 @@ export const EXTERNAL = kind({
   shape: written,
   media: false,
   page: false,
-  nouns: { noun: "posts", label: "Posts" },
+  nouns: { noun: "posts", one: "post", label: "Posts" },
   facts: (label) => ({
     date: dayOrMonth,
     until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
@@ -230,7 +230,7 @@ export const SOFTWARE = kind({
   shape: written,
   media: false,
   page: false,
-  nouns: { noun: "projects", label: "Projects" },
+  nouns: { noun: "projects", one: "project", label: "Projects" },
   facts: (label) => ({
     ...entryKeys,
     summary: text,
@@ -291,7 +291,7 @@ export const TALK = kind({
   shape: written,
   media: true,
   page: false,
-  nouns: { noun: "talks", label: "Talks" },
+  nouns: { noun: "talks", one: "talk", label: "Talks" },
   facts: (label) => ({
     ...entryKeys,
     date: yearOrMonth,
@@ -364,7 +364,7 @@ export const ALBUM = kind({
   top: "behind",
   media: true,
   page: true,
-  nouns: { noun: "albums", label: "Albums" },
+  nouns: { noun: "albums", one: "album", label: "Albums" },
   facts: (label) => ({
     summary: text,
     tags: z.array(label("studio.kind")).min(1),
@@ -388,7 +388,7 @@ export const POST = kind({
   shape: written,
   media: true,
   page: true,
-  nouns: { noun: "posts", label: "Posts" },
+  nouns: { noun: "posts", one: "post", label: "Posts" },
   facts: (label) => ({
     date: oneDay,
     until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
