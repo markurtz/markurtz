@@ -26,6 +26,9 @@ const SITE = readSite(
   ),
 );
 
+/** What a kind's date field says it takes. */
+const date = (kind: string) => specsOf(kindNamed(kind), SITE).find((f) => f.id === "date")?.help;
+
 /** The fields' ids and types. */
 const shape = (kind: string) =>
   specsOf(kindNamed(kind), SITE).map((f) => `${f.id}:${f.type}${f.required ? "!" : ""}`);
@@ -67,8 +70,6 @@ describe("a facts form", { tags: ["smoke"] }, () => {
   });
 
   test("says what a date takes as the kind's rule does", () => {
-    const date = (kind: string) =>
-      specsOf(kindNamed(kind), SITE).find((f) => f.id === "date")?.help;
     expect(date("project")).toBe("A year, such as 2024");
     expect(date("talk")).toBe("A year or a month, such as 2024 or 2024-10");
   });

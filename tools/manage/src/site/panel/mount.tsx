@@ -20,6 +20,7 @@ import { addLive } from "./live.tsx";
 import { addScreen, editRows } from "./registry.ts";
 import { Facts } from "./fields/Facts.tsx";
 import { Cook } from "./cook/Cook.tsx";
+import { Gear } from "./gear/Gear.tsx";
 import { Settings } from "./settings/Settings.tsx";
 import { SETTINGS_WORDS } from "./settings/words.ts";
 import { keepOpen, readOpen } from "./state.ts";
@@ -71,6 +72,7 @@ const openerOf = (doc: Document): HTMLElement | undefined => {
 editRows(["details"], Details);
 editRows(["facts"], Facts);
 editRows(["cook"], Cook);
+editRows(["gear"], Gear);
 addLive();
 addScreen({ id: "settings", name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
 

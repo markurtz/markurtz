@@ -414,3 +414,36 @@ table.weights td:last-child {
   white-space: nowrap;
   clip-path: inset(50%);
 }
+
+/* A Toolkit thing: its name over why, with its tools beside both. */
+.item.thing {
+  grid-template-areas:
+    "name tools"
+    "why tools"
+    "note note";
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.item.thing > input:first-child {
+  grid-area: name;
+}
+
+.item.thing > input:nth-child(2) {
+  grid-area: why;
+}
+
+.item.thing > .item-tools {
+  grid-area: tools;
+  align-self: start;
+}
+
+.item.thing > .item-note {
+  grid-area: note;
+}
+
+.gear-groups {
+  display: grid;
+  gap: var(--space-3);
+}
