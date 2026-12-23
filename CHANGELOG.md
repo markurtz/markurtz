@@ -35,6 +35,11 @@ All notable changes to markurtz are documented in this file. The format follows 
 - `draft: true` in a page document keeps its album, project, recipe or hosted post off the site; a recipe that uses a draft recipe names it without a link
 - the Site manager edits the site in place: `manage` starts the site's own dev server with a Site manager panel on Astro's dev toolbar (⌥E), about the page shown, that lists what can change on it, steps into each part, outlines it on the site, and writes a page's title and summary into its `page.yaml` as they are typed; it has Search (⌘K while open), a width that drags or takes the arrow keys, and follows the site's light or dark theme
 - pictures staged on this machine show on the dev site at once, through the Site manager's own media address
+- the Site manager's Facts row: a form for a page's own facts, drawn from the site's rules for its kind (text, dates, numbers, switches, label menus in the label's words, page pickers by title, links, titles with their own dates, tables), written into `page.yaml` as typed and held with the site's own reason when a value would be refused; entries with no page of their own (a role, a paper, a talk) get the same form
+- the Site manager edits a recipe's or a build guide's Cooklang in the panel, highlighted, the page following each pause, and turns a pasted recipe into Cooklang to tidy
+- the Site manager edits Toolkit's gear rows: each kind of gear, its summary, its groups of things in use with why each is worth it, and what's no longer used
+- the Site manager's Settings: each list of labels with the pages that use each value, to add, rename, merge into another (every page and filter that uses it changes in one go) or take out once unused; and the weights table for recipes' metric switch
+- a talk's YouTube video is checked as an 11-character video id
 
 ### Changed
 
