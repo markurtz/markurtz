@@ -63,7 +63,7 @@ export interface PageView {
   readonly summary: string;
   readonly rows: readonly Row[];
   /** Its kind, by name, such as `talk`; none for a folder no kind holds. */
-  readonly kind?: string;
+  readonly kind?: string | undefined;
   /** The document as page.yaml holds it, for the forms that edit its facts. */
   readonly doc: Readonly<Record<string, unknown>>;
 }
@@ -171,7 +171,11 @@ export const PAGE_KEYS = new Set([
  * A value as the document writes it: a list keeps the style its old list had, and a new list of
  * words or numbers is written on one line, as the format's examples are (`tags: [photo, travel]`).
  */
-const nodeFor = (doc: Document, at: readonly (string | number)[], value: unknown): unknown => {
+export const nodeFor = (
+  doc: Document,
+  at: readonly (string | number)[],
+  value: unknown,
+): unknown => {
   if (!Array.isArray(value)) return value;
   const node = doc.createNode(value);
   const old = doc.getIn(at, true);

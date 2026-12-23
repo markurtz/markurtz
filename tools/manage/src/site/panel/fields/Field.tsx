@@ -48,10 +48,9 @@ const typedValue = (spec: FieldSpec, words: string): unknown => {
   return words;
 };
 
-/** A list with an item moved one place. */
+/** A list with an item moved one place; the first can't go up nor the last down. */
 const moved = <T,>(list: readonly T[], from: number, by: -1 | 1): T[] => {
   const to = from + by;
-  if (to < 0 || to >= list.length) return [...list];
   const next = [...list];
   [next[from], next[to]] = [next[to] as T, next[from] as T];
   return next;
@@ -298,13 +297,16 @@ const Pages = ({ value, onChange }: FieldProps) => {
 
 /** Links by label: each a web address, or a file of the page's own by its number. */
 const Links = ({ spec, value, onChange }: FieldProps) => {
-  const pairs = Object.entries(isRecord(value) ? value : {}).map(([k, v]) => [k, asText(v)]);
-  const write = (next: string[][]): void =>
-    onChange(Object.fromEntries(next.map(([k, v]) => [k, numberOr(v ?? "")])));
+  const pairs = Object.entries(isRecord(value) ? value : {}).map(([k, v]): [string, string] => [
+    k,
+    asText(v),
+  ]);
+  const write = (next: (readonly [string, string])[]): void =>
+    onChange(Object.fromEntries(next.map(([k, v]) => [k, numberOr(v)])));
   return (
     <>
       <ol className="items">
-        {pairs.map(([label = "", to = ""], n) => (
+        {pairs.map(([label, to], n) => (
           // oxlint-disable-next-line react/no-array-index-key
           <li key={n} className="item pair">
             <Typed
@@ -312,14 +314,16 @@ const Links = ({ spec, value, onChange }: FieldProps) => {
               aria-label={`${FIELD_WORDS.linkLabel}, ${itemName(spec.label, n)}`}
               placeholder={FIELD_WORDS.linkLabel}
               value={label}
-              commit={(words) => write(pairs.map((p, i) => (i === n ? [words, to] : p)))}
+              commit={(words) => write(pairs.map((p, i) => (i === n ? ([words, to] as const) : p)))}
             />
             <Typed
               field={`${spec.id}.${n}.to`}
               aria-label={`${FIELD_WORDS.linkTo}, ${itemName(spec.label, n)}`}
               placeholder={FIELD_WORDS.linkTo}
               value={to}
-              commit={(words) => write(pairs.map((p, i) => (i === n ? [label, words] : p)))}
+              commit={(words) =>
+                write(pairs.map((p, i) => (i === n ? ([label, words] as const) : p)))
+              }
             />
             <ItemTools
               name={label || itemName(spec.label, n)}

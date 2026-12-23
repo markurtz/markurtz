@@ -19,6 +19,7 @@ const PAGE: PageView = {
   stamp: "s1",
   title: "Antarctica",
   summary: "Ice.",
+  doc: {},
   rows: [
     { id: "details", kind: "details", text: "Antarctica" },
     { id: "pictures", kind: "pictures", text: "", count: 2 },

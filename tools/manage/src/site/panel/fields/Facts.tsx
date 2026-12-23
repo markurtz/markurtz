@@ -92,9 +92,11 @@ export const FactsForm = ({
       {fields.map((spec) => {
         const value = valueAt(shown, spec.path);
         const refused = held.has(spec.id);
+        // A needed field emptied says so, in place of the site's word on a missing value.
         const error =
-          errors.get(spec.id) ??
-          (refused && spec.required && isEmpty(value) ? neededWords(spec.label) : undefined);
+          spec.required && isEmpty(value) && (refused || errors.has(spec.id))
+            ? neededWords(spec.label)
+            : errors.get(spec.id);
         return (
           <Field
             key={spec.id}

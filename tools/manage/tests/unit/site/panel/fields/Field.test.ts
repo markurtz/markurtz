@@ -1,0 +1,413 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
+
+// One field of a facts form, drawn as its spec says, handing on its whole new value.
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { PageLink } from "../../../../../src/site/panel/api.ts";
+import { Field, PagesContext } from "../../../../../src/site/panel/fields/Field.tsx";
+import type { FieldSpec } from "../../../../../src/site/panel/fields/spec.ts";
+import { PAUSE_MS } from "../../../../../src/site/panel/fields/typed.tsx";
+
+const PAGES: PageLink[] = [
+  { address: "/", title: "Home" },
+  { address: "/lab/projects/bench/", title: "Bench" },
+  { address: "/lab/projects/stool/", title: "Stool" },
+];
+
+/** Draws a field, with every page to pick from, and keeps what it hands on. */
+const draw = (spec: Partial<FieldSpec>, value: unknown, error?: string, pages = PAGES) => {
+  const onChange = vi.fn<(next: unknown) => void>();
+  const full: FieldSpec = {
+    id: "facts.x",
+    path: ["facts", "x"],
+    label: "X",
+    required: false,
+    type: "text",
+    ...spec,
+  };
+  const view = render(
+    createElement(
+      PagesContext.Provider,
+      { value: pages },
+      createElement(Field, { spec: full, value, onChange, error }),
+    ),
+  );
+  return { onChange, view };
+};
+
+/** Types into a box and waits out the pause. */
+const type = (box: HTMLElement, words: string): void => {
+  fireEvent.change(box, { target: { value: words } });
+  act(() => vi.advanceTimersByTime(PAUSE_MS));
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("a typed field", { tags: ["smoke"] }, () => {
+  test("is named, says what it takes and why it was refused, and hands on its words", () => {
+    const { onChange } = draw({ help: "Where it was.", required: true }, "Ames", "Too short.");
+    const box = screen.getByLabelText<HTMLInputElement>("X");
+    expect(box.value).toBe("Ames");
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    expect(box.getAttribute("aria-required")).toBe("true");
+    expect(box.getAttribute("aria-describedby")?.split(" ")).toHaveLength(2);
+    expect(screen.getByRole("alert").textContent).toBe("Too short.");
+    type(box, "Ames, Iowa");
+    expect(onChange).toHaveBeenLastCalledWith("Ames, Iowa");
+  });
+
+  test("says when it is optional, and takes Markdown over lines", () => {
+    draw({ type: "markdown" }, undefined);
+    expect(screen.getByText("Optional")).toBeTruthy();
+    expect(screen.getByLabelText("X Optional").tagName).toBe("TEXTAREA");
+  });
+
+  test("writes a year alone as a number, and a file's number as one", () => {
+    const date = draw({ type: "date" }, 2019);
+    type(screen.getByLabelText<HTMLInputElement>(/X/), "2020");
+    expect(date.onChange).toHaveBeenLastCalledWith(2020);
+    type(screen.getByLabelText<HTMLInputElement>(/X/), "2020-10");
+    expect(date.onChange).toHaveBeenLastCalledWith("2020-10");
+    cleanup();
+    const plans = draw({ id: "facts.design.plans" }, null);
+    type(screen.getByLabelText(/X/), " 3 ");
+    expect(plans.onChange).toHaveBeenLastCalledWith(3);
+    type(screen.getByLabelText(/X/), "soon");
+    expect(plans.onChange).toHaveBeenLastCalledWith("soon");
+  });
+
+  test("takes a web address", () => {
+    draw({ type: "link" }, "https://a.b");
+    expect(screen.getByLabelText(/X/).getAttribute("inputmode")).toBe("url");
+  });
+
+  test("as a number: a number, words the site will refuse, or nothing", () => {
+    const { onChange } = draw({ type: "number", whole: true }, 12);
+    const box = screen.getByLabelText(/X/);
+    expect(box.getAttribute("inputmode")).toBe("numeric");
+    type(box, "13");
+    expect(onChange).toHaveBeenLastCalledWith(13);
+    type(box, "lots");
+    expect(onChange).toHaveBeenLastCalledWith("lots");
+    type(box, " ");
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+    cleanup();
+    draw({ type: "number" }, 1.5);
+    expect(screen.getByLabelText(/X/).getAttribute("inputmode")).toBe("decimal");
+  });
+});
+
+describe("a menu", { tags: ["smoke"] }, () => {
+  const CHOICES = [
+    { value: "a", words: "Alpha" },
+    { value: "b", words: "Beta" },
+  ];
+
+  test("offers None while optional, and hands on the choice or nothing", () => {
+    const { onChange } = draw({ type: "label", choices: CHOICES }, "a");
+    const menu = screen.getByLabelText<HTMLSelectElement>(/X/);
+    expect([...menu.options].map((o) => o.text)).toEqual(["None", "Alpha", "Beta"]);
+    fireEvent.change(menu, { target: { value: "b" } });
+    expect(onChange).toHaveBeenLastCalledWith("b");
+    fireEvent.change(menu, { target: { value: "" } });
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+
+  test("keeps a value the list doesn't know, and offers no None once a needed value is set", () => {
+    draw({ type: "choice", required: true, choices: CHOICES }, "zed");
+    const menu = screen.getByLabelText<HTMLSelectElement>("X");
+    expect([...menu.options].map((o) => o.value)).toEqual(["a", "b", "zed"]);
+    cleanup();
+    draw({ type: "choice", required: true }, "zed");
+    expect([...screen.getByLabelText<HTMLSelectElement>("X").options].map((o) => o.value)).toEqual([
+      "zed",
+    ]);
+    cleanup();
+    draw({ type: "choice", required: true }, undefined);
+    expect([...screen.getByLabelText<HTMLSelectElement>("X").options].map((o) => o.text)).toEqual([
+      "None",
+    ]);
+  });
+});
+
+describe("chips", { tags: ["smoke"] }, () => {
+  test("are pressed for the values held, and hand on the set in the list's order", () => {
+    const choices = [
+      { value: "a", words: "A" },
+      { value: "b", words: "B" },
+      { value: "c", words: "C" },
+    ];
+    const { onChange } = draw({ type: "labels", choices }, ["c", "zz"]);
+    expect(screen.getByRole("group").textContent).toContain("X");
+    expect(screen.getByRole("button", { name: "C" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "A" }));
+    expect(onChange).toHaveBeenLastCalledWith(["a", "c", "zz"]);
+    fireEvent.click(screen.getByRole("button", { name: "C" }));
+    expect(onChange).toHaveBeenLastCalledWith(["zz"]);
+    cleanup();
+    draw({ type: "labels", help: "Pick." }, undefined, "No.");
+    expect(screen.getByRole("group").getAttribute("aria-describedby")?.split(" ")).toHaveLength(2);
+  });
+});
+
+describe("a switch", { tags: ["smoke"] }, () => {
+  test("writes true when on and takes the key out when off", () => {
+    const { onChange } = draw({ type: "switch", help: "A school." }, true, "No.");
+    const sw = screen.getByRole("switch", { name: "X" });
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("A school.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("No.");
+    fireEvent.click(sw);
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+    cleanup();
+    const off = draw({ type: "switch" }, undefined);
+    fireEvent.click(screen.getByRole("switch"));
+    expect(off.onChange).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("a list of lines", { tags: ["smoke"] }, () => {
+  test("is typed line by line, moved, taken from and added to", () => {
+    const { onChange } = draw({ type: "list", label: "Did" }, ["one", 2]);
+    type(screen.getByLabelText("Did, line 2"), "two");
+    expect(onChange).toHaveBeenLastCalledWith(["one", "two"]);
+    expect(screen.getByRole("button", { name: "Move up: Did, line 1" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(screen.getByRole("button", { name: "Move down: Did, line 2" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Move down: Did, line 1" }));
+    expect(onChange).toHaveBeenLastCalledWith(["2", "one"]);
+    fireEvent.click(screen.getByRole("button", { name: "Move up: Did, line 2" }));
+    expect(onChange).toHaveBeenLastCalledWith(["2", "one"]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Did, line 1" }));
+    expect(onChange).toHaveBeenLastCalledWith(["2"]);
+    fireEvent.click(screen.getByRole("button", { name: "Add a line" }));
+    expect(onChange).toHaveBeenLastCalledWith(["one", "2", ""]);
+  });
+
+  test("holds no lines when the value isn't a list", () => {
+    draw({ type: "list", label: "Did" }, "odd");
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+});
+
+describe("pages picked by title", { tags: ["smoke"] }, () => {
+  test("show by title, and are found by title or address, Home and the picked left out", () => {
+    const { onChange } = draw({ type: "pages", label: "Built" }, ["/lab/projects/bench", "/gone/"]);
+    expect(screen.getByText("Bench")).toBeTruthy();
+    expect(screen.getAllByText("/gone/")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Add a page" }));
+    const find = screen.getByRole("searchbox", { name: "Find a page by title" });
+    expect(document.activeElement).toBe(find);
+    const list = screen.getByRole("list", { name: "Find a page by title" });
+    expect(
+      within(list)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Stool/lab/projects/stool/"]);
+    fireEvent.change(find, { target: { value: "zzz" } });
+    expect(screen.getByText("No page matches.")).toBeTruthy();
+    fireEvent.change(find, { target: { value: "stool" } });
+    fireEvent.click(within(list).getByRole("button"));
+    expect(onChange).toHaveBeenLastCalledWith([
+      "/lab/projects/bench",
+      "/gone/",
+      "/lab/projects/stool",
+    ]);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Move down: Bench" }));
+    expect(onChange).toHaveBeenLastCalledWith(["/gone/", "/lab/projects/bench"]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove: /gone/" }));
+    expect(onChange).toHaveBeenLastCalledWith(["/lab/projects/bench"]);
+  });
+
+  test("close the finder on Escape, keeping the panel open", () => {
+    draw({ type: "pages" }, undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Add a page" }));
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "a" });
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  test("say nothing of no match while every page is still being read", () => {
+    const onChange = vi.fn<(next: unknown) => void>();
+    render(
+      createElement(Field, {
+        spec: { id: "facts.b", path: ["facts", "b"], label: "B", required: false, type: "pages" },
+        value: ["/a/"],
+        onChange,
+      }),
+    );
+    expect(screen.getAllByText("/a/")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Add a page" }));
+    expect(screen.queryByText("No page matches.")).toBeNull();
+  });
+});
+
+describe("links by label", { tags: ["smoke"] }, () => {
+  test("are typed as a label and a web address or a file's number, moved, taken out and added", () => {
+    const { onChange } = draw(
+      { type: "links", label: "Links" },
+      { Paper: "https://a.b", Slides: 2 },
+    );
+    type(screen.getByLabelText("Web address or file number, Links, line 1"), "4");
+    expect(onChange).toHaveBeenLastCalledWith({ Paper: 4, Slides: 2 });
+    type(screen.getByLabelText("Label, Links, line 2"), "Deck");
+    expect(onChange).toHaveBeenLastCalledWith({ Paper: "https://a.b", Deck: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "Move down: Paper" }));
+    expect(Object.keys(onChange.mock.lastCall?.[0] as object)).toEqual(["Slides", "Paper"]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Slides" }));
+    expect(onChange).toHaveBeenLastCalledWith({ Paper: "https://a.b" });
+    fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
+    expect(onChange).toHaveBeenLastCalledWith({
+      Paper: "https://a.b",
+      Slides: 2,
+      "Link 3": "https://",
+    });
+  });
+
+  test("hold none when the value isn't a map, and name a link with no label by its line", () => {
+    draw({ type: "links", label: "Links" }, ["odd"]);
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    cleanup();
+    draw({ type: "links", label: "Links" }, { "": "x" });
+    expect(screen.getByRole("button", { name: "Remove: Links, line 1" })).toBeTruthy();
+  });
+});
+
+describe("titles held", { tags: ["smoke"] }, () => {
+  test("write a title alone, or with its dates when there were more than one", () => {
+    const { onChange } = draw({ type: "titles", label: "Titles" }, [
+      "Engineer",
+      { title: "Lead", when: "2020-2022" },
+    ]);
+    type(screen.getByLabelText("When, if more than one, Titles, line 1"), "2018-2020");
+    expect(onChange).toHaveBeenLastCalledWith([
+      { title: "Engineer", when: "2018-2020" },
+      { title: "Lead", when: "2020-2022" },
+    ]);
+    type(screen.getByLabelText("Title, Titles, line 2"), "Head");
+    expect(onChange).toHaveBeenLastCalledWith(["Engineer", { title: "Head", when: "2020-2022" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Move up: Lead" }));
+    expect(onChange).toHaveBeenLastCalledWith([{ title: "Lead", when: "2020-2022" }, "Engineer"]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Engineer" }));
+    expect(onChange).toHaveBeenLastCalledWith([{ title: "Lead", when: "2020-2022" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Add a title" }));
+    expect(onChange).toHaveBeenLastCalledWith([
+      "Engineer",
+      { title: "Lead", when: "2020-2022" },
+      "",
+    ]);
+    cleanup();
+    draw({ type: "titles", label: "Titles" }, [{}]);
+    expect(screen.getByRole("button", { name: "Remove: Titles, line 1" })).toBeTruthy();
+  });
+});
+
+describe("a table", { tags: ["smoke"] }, () => {
+  test("has as many cells a row as its first row, each typed, and rows moved, taken out and added", () => {
+    const { onChange } = draw({ type: "rows", label: "Faces" }, [
+      ["Inter", "body"],
+      ["Mono"],
+      "odd",
+    ]);
+    type(screen.getByLabelText("Cell 2, Faces, line 2"), "code");
+    expect(onChange).toHaveBeenLastCalledWith([["Inter", "body"], ["Mono", "code"], []]);
+    type(screen.getByLabelText("Cell 1, Faces, line 3"), "Serif");
+    expect(onChange).toHaveBeenLastCalledWith([["Inter", "body"], ["Mono"], ["Serif", ""]]);
+    fireEvent.click(screen.getByRole("button", { name: "Move down: Inter" }));
+    expect(onChange).toHaveBeenLastCalledWith([["Mono"], ["Inter", "body"], []]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Faces, line 3" }));
+    expect(onChange).toHaveBeenLastCalledWith([["Inter", "body"], ["Mono"]]);
+    fireEvent.click(screen.getByRole("button", { name: "Add a row" }));
+    expect(onChange).toHaveBeenLastCalledWith([["Inter", "body"], ["Mono"], [], ["", ""]]);
+    cleanup();
+    const empty = draw({ type: "rows", label: "Faces" }, undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Add a row" }));
+    expect(empty.onChange).toHaveBeenLastCalledWith([[""]]);
+  });
+});
+
+describe("a group", { tags: ["smoke"] }, () => {
+  const GROUP: Partial<FieldSpec> = {
+    type: "group",
+    label: "Build",
+    fields: [
+      {
+        id: "facts.x.time",
+        path: ["facts", "x", "time"],
+        label: "Time",
+        required: false,
+        type: "text",
+      },
+      {
+        id: "facts.x.gear",
+        path: ["facts", "x", "gear"],
+        label: "Gear",
+        required: false,
+        type: "list",
+      },
+    ],
+  };
+
+  test("is added when it isn't there, and its own fields write into it, empty ones taken out", () => {
+    const none = draw(GROUP, undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Add build" }));
+    expect(none.onChange).toHaveBeenLastCalledWith({});
+    cleanup();
+    const onChange = vi.fn<(next: unknown) => void>();
+    render(
+      createElement(Field, {
+        spec: {
+          id: "facts.x",
+          path: ["facts", "x"],
+          label: "Build",
+          required: false,
+          ...GROUP,
+        } as FieldSpec,
+        value: { time: "A week", gear: ["saw"] },
+        onChange,
+        error: "Needs a link.",
+        errors: new Map([["facts.x.time", "Too long."]]),
+      }),
+    );
+    expect(screen.getByRole("group", { name: "Build" })).toBeTruthy();
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
+      "Too long.",
+      "Needs a link.",
+    ]);
+    type(screen.getByLabelText(/Time/), "Two weeks");
+    expect(onChange).toHaveBeenLastCalledWith({ time: "Two weeks", gear: ["saw"] });
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Gear, line 1" }));
+    expect(onChange).toHaveBeenLastCalledWith({ time: "A week" });
+    type(screen.getByLabelText(/Time/), "");
+    expect(onChange).toHaveBeenLastCalledWith({ gear: ["saw"] });
+    fireEvent.click(screen.getByRole("button", { name: "Remove build" }));
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+
+  test("with no fields of its own draws only its controls", () => {
+    draw({ type: "group", label: "Code" }, {});
+    expect(screen.getByRole("button", { name: "Remove code" })).toBeTruthy();
+  });
+});
+
+test("a field of a type the form can't draw draws nothing", { tags: ["smoke"] }, () => {
+  const { view } = draw({ type: "unknown" as FieldSpec["type"] }, 1);
+  expect(view.container.innerHTML).toBe("");
+});

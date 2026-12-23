@@ -4,7 +4,16 @@
 
 // The panel's calls to the tool, on the site's own address.
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { readPage, readPages, SITE_API, writePage } from "../../../../src/site/panel/api.ts";
+import {
+  readCook,
+  readPage,
+  readPages,
+  readSettings,
+  SITE_API,
+  writeCook,
+  writePage,
+  writeSettings,
+} from "../../../../src/site/panel/api.ts";
 
 /** Answers every call with this status and body, and keeps what was asked. */
 const answer = (status: number, body: unknown, statusText = "Bad") => {
@@ -64,5 +73,38 @@ describe("the panel's calls", { tags: ["smoke"] }, () => {
       clash: false,
       message: "a page needs a title",
     });
+  });
+});
+
+describe("the settings and Cooklang calls", { tags: ["smoke"] }, () => {
+  test("read site.yaml and a page's Cooklang, or say why not", async () => {
+    answer(200, { raw: {}, stamp: "s" });
+    expect(await readSettings()).toEqual({ raw: {}, stamp: "s" });
+    const calls = answer(200, { text: "Mix." });
+    expect(await readCook("/a/")).toEqual({ text: "Mix." });
+    expect(calls[0]?.[0]).toBe(`${SITE_API}/cook?address=%2Fa%2F`);
+    answer(500, { error: "down" });
+    await expect(readSettings()).rejects.toThrow("down");
+    await expect(readCook("/a/")).rejects.toThrow("down");
+  });
+
+  test("write them, giving back the file now, a clash with the file as it is, or why not", async () => {
+    const calls = answer(200, { text: "Mix.\n" });
+    expect(await writeCook("/a/", "s", "Mix.")).toEqual({ ok: true, file: { text: "Mix.\n" } });
+    expect(calls[0]?.[1]).toMatchObject({ method: "PUT", keepalive: true });
+    expect(JSON.parse(String(calls[0]?.[1]?.body))).toEqual({
+      address: "/a/",
+      stamp: "s",
+      text: "Mix.",
+    });
+    answer(409, { error: "changed", settings: { stamp: "t" } });
+    expect(await writeSettings("s", [{ path: ["weights", "x"], value: 1 }])).toEqual({
+      ok: false,
+      clash: true,
+      message: "changed",
+      file: { stamp: "t" },
+    });
+    answer(400, { error: "no place" });
+    expect(await writeSettings("s", [])).toEqual({ ok: false, clash: false, message: "no place" });
   });
 });

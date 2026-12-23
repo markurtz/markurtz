@@ -34,6 +34,8 @@ export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
     status: { label: "Status" },
     kind: { label: "Kind" },
     url: { label: "Link" },
+    "link.label": { label: "Link words" },
+    "link.url": { label: "Web address" },
     read: { label: "Minutes to read" },
     section: { label: "Section" },
     sub: { label: "Subsection" },

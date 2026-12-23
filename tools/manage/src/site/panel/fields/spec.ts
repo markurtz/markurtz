@@ -80,9 +80,6 @@ export interface FieldSpec {
   readonly whole?: boolean;
 }
 
-/** The shared keys a facts form holds; the rest are on other screens (Details, a list's order). */
-const FORM_SHARED = new Set(["date", "until", "tags"]);
-
 /** A schema's definition, as zod keeps it. */
 type Def = {
   readonly type: string;
@@ -142,7 +139,11 @@ const fieldOf = (
   schema: z.ZodType,
   site: Site,
 ): FieldSpec | undefined => {
-  const hint = HINTS[kind.name]?.[key] ?? HINTS["*"]?.[key];
+  // A group's own key falls back to the hint for its last two parts (`link.url`) every kind shares.
+  const hint =
+    HINTS[kind.name]?.[key] ??
+    HINTS["*"]?.[key] ??
+    HINTS["*"]?.[key.split(".").slice(-2).join(".")];
   if (hint?.hidden) return undefined;
   const { core, optional, meta } = unwrap(schema);
   const d = defOf(core);
@@ -179,7 +180,10 @@ const fieldOf = (
       return {
         ...base,
         type: "choice",
-        choices: Object.values(d.entries ?? {}).map((v) => ({ value: v, words: v })),
+        choices: Object.values(d.entries as Readonly<Record<string, string>>).map((v) => ({
+          value: v,
+          words: v,
+        })),
       };
     case "array": {
       const el = unwrap(d.element as z.ZodType);
@@ -194,7 +198,7 @@ const fieldOf = (
     case "record":
       return { ...base, type: "links" };
     case "object": {
-      const fields = Object.entries(d.shape ?? {}).flatMap(
+      const fields = Object.entries(d.shape as Readonly<Record<string, z.ZodType>>).flatMap(
         ([k, s]) => fieldOf(kind, `${key}.${k}`, [...path, k], s, site) ?? [],
       );
       return { ...base, type: "group", fields };
@@ -226,7 +230,6 @@ export const specsOf = (kind: Kind, site: Site, only?: readonly string[]): Field
   ];
   for (const key of new Set(keys)) {
     if (only && !only.includes(key)) continue;
-    if (shared.has(key) && !FORM_SHARED.has(key)) continue;
     const schema =
       own[key] ??
       (key === "tags"

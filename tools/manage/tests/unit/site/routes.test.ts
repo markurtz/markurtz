@@ -103,3 +103,68 @@ describe("the panel's routes", { tags: ["smoke"] }, () => {
     );
   });
 });
+
+/** A write of one weight into site.yaml. */
+const sugar = (stamp: string) =>
+  JSON.stringify({ stamp, edits: [{ path: ["weights", "sugar"], value: 200 }] });
+
+describe("the settings and Cooklang routes", { tags: ["smoke"] }, () => {
+  const SITE = "labels: {}\nweights:\n  flour: 120\n";
+  const COOK = "Mix @flour{2%cups}.\n";
+
+  beforeEach(() => {
+    writeFileSync(join(site, "src/content/site.yaml"), SITE);
+    mkdirSync(join(site, "src/content/lab/recipes/biscuits"), { recursive: true });
+    writeFileSync(join(site, "src/content/lab/recipes/biscuits/page.yaml"), "title: Biscuits\n");
+    writeFileSync(join(site, "src/content/lab/recipes/biscuits/recipe.cook"), COOK);
+  });
+
+  test("read and write site.yaml over the version read", async () => {
+    expect(await (await call("/settings")).json()).toEqual({
+      raw: { labels: {}, weights: { flour: 120 } },
+      stamp: stampOf(SITE),
+    });
+    const wrote = await call("/settings", { method: "PUT", body: sugar(stampOf(SITE)) });
+    expect(wrote.status).toBe(200);
+    expect(await wrote.json()).toMatchObject({ raw: { weights: { flour: 120, sugar: 200 } } });
+    const stale = await call("/settings", { method: "PUT", body: sugar(stampOf(SITE)) });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({
+      error: "site.yaml changed since the panel read it",
+      settings: { raw: { weights: { sugar: 200 } } },
+    });
+    const bad = await call("/settings", {
+      method: "PUT",
+      body: JSON.stringify({ stamp: "x", edits: [] }),
+    });
+    expect(bad.status).toBe(400);
+    const now = (await (await call("/settings")).json()) as { stamp: string };
+    const nowhere = await call("/settings", {
+      method: "PUT",
+      body: JSON.stringify({ stamp: now.stamp, edits: [{ path: ["title", "x"], value: 1 }] }),
+    });
+    expect(nowhere.status).toBe(400);
+    expect(await nowhere.json()).toEqual({ error: "site.yaml has no place for title.x" });
+  });
+
+  test("read and write a page's Cooklang over the version read", async () => {
+    const address = "/lab/recipes/biscuits/";
+    const read = await call(`/cook?address=${encodeURIComponent(address)}`);
+    expect(await read.json()).toMatchObject({ which: "recipe", text: COOK, stamp: stampOf(COOK) });
+    const body = (stamp: string) => JSON.stringify({ address, stamp, text: "Bake." });
+    const wrote = await call("/cook", { method: "PUT", body: body(stampOf(COOK)) });
+    expect(await wrote.json()).toMatchObject({ text: "Bake.\n" });
+    const stale = await call("/cook", { method: "PUT", body: body(stampOf(COOK)) });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({
+      error: "lab/recipes/biscuits/recipe.cook changed since the panel read it",
+      cook: { text: "Bake.\n" },
+    });
+    const about = await call("/cook", {
+      method: "PUT",
+      body: JSON.stringify({ address: "/about/", stamp: "x", text: "" }),
+    });
+    expect(about.status).toBe(400);
+    expect((await call("/cook")).status).toBe(400);
+  });
+});

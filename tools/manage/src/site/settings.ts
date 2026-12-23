@@ -17,7 +17,7 @@ import { readSite, SITE_NAME } from "@markurtz/content/site";
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
-import { type Edit, siteFileIn, StaleError, stampOf } from "./document.ts";
+import { type Edit, nodeFor, siteFileIn, StaleError, stampOf } from "./document.ts";
 
 /** The keys of site.yaml an edit may change. */
 const SITE_KEYS = new Set(["labels", "filters", "weights"]);
@@ -43,7 +43,7 @@ export const writeSettings = (
     if (typeof path[0] !== "string" || !SITE_KEYS.has(path[0]) || path.length < 2)
       throw new InputError(`${SITE_NAME} has no place for ${path.join(".")}`);
     if (value === undefined || value === null || value === "") doc.deleteIn(path);
-    else doc.setIn(path, value);
+    else doc.setIn(path, nodeFor(doc, path, value));
   }
   try {
     readSite(doc.toJS());
