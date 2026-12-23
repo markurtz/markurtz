@@ -28,6 +28,8 @@ export const WORDS = {
   clash:
     "The file changed outside the Site manager. Your words are kept here; type again to save them over it.",
   unread: "Couldn't read this page",
+  broke: (why: string): string => `The panel stopped on a problem: ${why}`,
+  restart: "Start the panel again",
   title: "Title",
   summary: "Summary",
   summaryHelp: "One line: under the title, in search results and link previews.",

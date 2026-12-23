@@ -24,6 +24,7 @@ import { checkPage } from "./api.ts";
 import fieldStyles from "./fields/fields.css?inline";
 import lifeStyles from "./life/life.css?inline";
 import { registerLife } from "./life/index.ts";
+import { Boundary } from "./Boundary.tsx";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
 import { addJobs } from "./jobs.tsx";
@@ -350,13 +351,15 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
     root ??= createRoot(box);
     root.render(
       <StrictMode>
-        <Panel
-          address={location.pathname}
-          onClose={() => host.toggle(false)}
-          onChanged={onChanged}
-          onKeys={onKeys}
-          onProblem={onProblem}
-        />
+        <Boundary onClose={() => host.toggle(false)}>
+          <Panel
+            address={location.pathname}
+            onClose={() => host.toggle(false)}
+            onChanged={onChanged}
+            onKeys={onKeys}
+            onProblem={onProblem}
+          />
+        </Boundary>
       </StrictMode>,
     );
   };
