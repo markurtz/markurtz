@@ -12,6 +12,7 @@ import {
   exposureOf,
   copyrightOf,
   gapsOf,
+  licenseFor,
   madeOf,
   rightsOf,
   unreleasedIn,
@@ -116,6 +117,12 @@ describe("a picture's facts in the record", { tags: ["sanity"] }, () => {
     expect(
       gapsOf(pic({ country: "Chile", taken: "2024-12-28 09:25:01", zone: "Z" }), before),
     ).toEqual([]);
+    // The site's own pictures, a talk's and a post's are no trip's: only alt text counts.
+    for (const item of ["home", "talk", "post"] as const) {
+      expect(gapsOf(pic(), undefined, item)).toEqual(["alt text"]);
+      expect(gapsOf(pic({ alt: "Me" }), undefined, item)).toEqual([]);
+    }
+    expect(gapsOf(pic(), undefined, "album")).toEqual(["time", "place", "alt text"]);
   });
 });
 
@@ -156,6 +163,19 @@ describe("entryFor", { tags: ["sanity"] }, () => {
       tags: { what: ["penguin"], scene: ["Wildlife"] },
     });
     expect(e.draft).toBeUndefined();
+  });
+
+  test("a file's first license: public photos CC BY-NC; the site's own, a talk's and a post's reserved", () => {
+    expect(licenseFor("album", "image")).toBe("CC BY-NC 4.0");
+    expect(licenseFor("project", "video")).toBe("CC BY-NC 4.0");
+    expect(licenseFor(undefined, "image")).toBe("CC BY-NC 4.0");
+    for (const item of ["home", "talk", "post"] as const) {
+      expect(licenseFor(item, "image")).toBe("All rights reserved");
+      expect(licenseFor(item, "pdf")).toBe("All rights reserved");
+      expect(licenseFor(item, "file")).toBeUndefined();
+    }
+    expect(licenseFor("paper", "pdf")).toBeUndefined();
+    expect(licenseFor("project", "file")).toBeUndefined();
   });
 
   test("the record's words stay where the file has none, and its tags join by the mode", () => {

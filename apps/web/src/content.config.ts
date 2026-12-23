@@ -6,7 +6,8 @@
  * `page.yaml` (in the short form), and, where it has pictures or files, the `media.yaml` the media
  * app writes: entries (`professional/software/<slug>/`, `studio/albums/<slug>/`, …), Home, the
  * section and list pages and the plain pages alike. `site.yaml` holds the labels, the list pages'
- * filter groups and the recipe weights; the site's own photos are one document. A file that breaks
+ * filter groups and the recipe weights. The site's own pictures, such as the portrait, are Home's
+ * media, in the `media.yaml` beside Home's `page.yaml`. A file that breaks
  * its schema fails the build with its name and key.
  *
  * @module
@@ -17,11 +18,11 @@
 import { defineCollection } from "astro:content";
 import type { Loader, LoaderContext } from "astro/loaders";
 import { pathOfFolder, RECORD_NAME, recordSchema } from "@markurtz/media-contract/records";
-import { file, glob } from "astro/loaders";
+import { glob } from "astro/loaders";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { CONTENT_DIR, documentEntry, DOCUMENT_SCHEMAS, readLabels } from "./lib/content/files";
+import { CONTENT_DIR, readLabels } from "./lib/content/files";
 import {
   accessibilityOf,
   copyOf,
@@ -204,13 +205,6 @@ const pages = (dir: string, kind: string) =>
     ),
   });
 
-/** A collection holding one document, named after its file. */
-const document = (name: "photos") =>
-  defineCollection({
-    loader: file(`${CONTENT_DIR}/${name}.yaml`, { parser: documentEntry(name) }),
-    schema: DOCUMENT_SCHEMAS[name],
-  });
-
 export const collections = {
   roles: records("roles"),
   education: records("education"),
@@ -253,7 +247,6 @@ export const collections = {
       store.set({ id: "accessibility", data, filePath: read.file });
     }),
   }),
-  photos: document("photos"),
   /** Each item's media record, `<page folder>/media.yaml`, by its page path (`studio/albums/antarctica`). */
   media: defineCollection({
     loader: glob({

@@ -28,10 +28,10 @@ const video = z
     error: "a YouTube video's id: the 11 characters after v= in its address",
   });
 
-/** One picture: a file of the page's own by its number in media.yaml, or a site picture by name. */
+/** One picture: a file of the page's own by its number in media.yaml, or a site picture by key. */
 const onePicture = z
   .union([z.number().int().positive(), text])
-  .meta({ "x-takes": "a file of the page's own by number, or a site picture such as site/avatar" });
+  .meta({ "x-takes": "a file of the page's own by number, or a site picture such as home/01" });
 /** Where an entry sits in its list. */
 const order = z.number().int().positive();
 /** A page's address inside the site, such as /professional/software/guidellm. */

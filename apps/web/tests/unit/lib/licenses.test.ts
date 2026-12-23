@@ -15,13 +15,15 @@ const photo = `<img src="${MEDIA_BASE}studio/a/1/2400-3fa9c2e1.webp" srcset="${M
 const hdr = `<a data-full-hdr="${MEDIA_BASE}studio/a/1/2400-3fa9c2e1-hdr.jpg">`;
 const film = `<video poster="${MEDIA_BASE}studio/a/film/poster-0badc0de.jpg"><source src="${MEDIA_BASE}studio/a/film/video-1080p-0badc0de.mp4"></video>`;
 const thumb = `<img src="https://i.ytimg.com/vi/abc/hqdefault.jpg">`;
-const local = `<img src="/_astro/bench.Bx1.webp" data-photo alt="">`;
+const home = `<img src="${MEDIA_BASE}home/01/800-0badc0de.webp" alt="">`;
 
 describe("heldIn", { tags: ["sanity"] }, () => {
-  test("finds photos by their media-host address, HDR copies included, or by the site's own mark", () => {
+  test("finds photos by their media-host address, HDR copies and the site's own included", () => {
     expect([...heldIn(page("", photo))]).toEqual(["photos"]);
     expect([...heldIn(page("", hdr))]).toEqual(["photos"]);
-    expect([...heldIn(page("", local))]).toEqual(["photos"]);
+    expect([...heldIn(page("", home))]).toEqual(["photos"]);
+    // A mark alone, with no photo on the host, is nothing.
+    expect(heldIn(page("", `<img src="/_astro/bench.Bx1.webp" data-photo alt="">`)).size).toBe(0);
   });
 
   test("finds films by their MP4s or posters, and YouTube thumbnails by their host", () => {

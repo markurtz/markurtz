@@ -12,13 +12,14 @@ import Section from "../components/Section.astro";
 import Base from "../layouts/Base.astro";
 import { useTranslations } from "../i18n/utils";
 import { profileOf } from "../lib/cards";
-import { pageCopy } from "../lib/content";
+import { pageCopy, portrait } from "../lib/content";
 import { pageContext } from "../lib/html";
 import { filledHandle } from "../lib/metrics";
 import { siteConfig } from "../site.config";
 
 Astro.locals.ctx = pageContext("about/");
 const copy = pageCopy("about");
+const face = portrait();
 const s = copy.strings ?? {};
 const t = useTranslations();
 // The one way to get in touch: no email address on the site, so LinkedIn.
@@ -31,9 +32,11 @@ const contact = profileOf("LinkedIn");
   </PageHeader>
   <section class="section section--flush" aria-label={s["bio"]}>
     <div class="frame about-grid">
-      <figure class="about-portrait">
-        <Img key="site/avatar" sizes="(min-width: 900px) 360px, 100vw" />
-      </figure>
+      {face ? (
+        <figure class="about-portrait">
+          <Img key={face} sizes="(min-width: 900px) 360px, 100vw" />
+        </figure>
+      ) : null}
       <div class="prose">
         <Prose page="about" />
       </div>

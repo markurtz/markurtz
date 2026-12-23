@@ -14,11 +14,11 @@
  */
 
 /** The sections a media key may sit under. */
-export const MEDIA_SECTIONS = ["site", "studio", "lab", "professional", "blog"] as const;
+export const MEDIA_SECTIONS = ["home", "site", "studio", "lab", "professional", "blog"] as const;
 
 /**
  * A media key: a folder under a section, such as `studio/albums/antarctica/01`,
- * `lab/projects/coffee-table/01` or `site/avatar`.
+ * `lab/projects/coffee-table/01`, one of Home's own (`home/01`) or a placeholder (`site/coming-soon`).
  */
 export const MEDIA_KEY = new RegExp(`^(${MEDIA_SECTIONS.join("|")})(/[a-z0-9][a-z0-9-]*)+$`);
 
@@ -73,16 +73,13 @@ export const flatKey = (key: string): string => key.replaceAll("/", "-");
 
 /**
  * The version in a media-host file's name. Every uploaded entry has one; a
- * real entry without one must be a photo kept in the repo.
+ * real entry without one was never sent there.
  */
 export const versionOf = (m: {
   readonly key: string;
   readonly version?: string | undefined;
 }): string => {
-  if (!m.version)
-    throw new Error(
-      `${m.key} has no version, so it isn't on the media host: only photos.yaml's pictures are kept in the repo`,
-    );
+  if (!m.version) throw new Error(`${m.key} has no version, so it isn't on the media host`);
   return m.version;
 };
 

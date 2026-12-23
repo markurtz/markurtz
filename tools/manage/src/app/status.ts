@@ -14,7 +14,12 @@
 
 import { basename } from "node:path";
 import { keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
-import { ITEMS, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
+import {
+  ITEMS,
+  type ItemKind,
+  type MediaRecord,
+  type RecordFile,
+} from "@markurtz/media-contract/records";
 import { startedRecord } from "../catalog/items.ts";
 import { itemOf, whyUnread } from "../catalog/records.ts";
 import { clientFromEnv, readJson } from "../shared/client.ts";
@@ -124,8 +129,13 @@ export const galleryReader = (dev: boolean): GalleryReader => {
  * Why a file that would change can't go, as sync blocks it: the facts it lacks, and the people it
  * names with no release.
  */
-const blockers = (u: Upload, n: number, before: RecordFile | undefined): string[] => [
-  ...gapsOf(u, before).map((g) => `no ${g}`),
+const blockers = (
+  u: Upload,
+  n: number,
+  before: RecordFile | undefined,
+  item?: ItemKind,
+): string[] => [
+  ...gapsOf(u, before, item).map((g) => `no ${g}`),
   ...unreleasedIn(u, n, before, "add").map((w) => `no release for ${w}`),
 ];
 
@@ -174,7 +184,8 @@ const withItem = (
     }
     if (s.outcome === "same") {
       // One held back from the site for what it lacks (alt text) can't go live until it has it.
-      const held = s.before?.draft === true && !record.draft ? blockers(u, s.n, s.before) : [];
+      const held =
+        s.before?.draft === true && !record.draft ? blockers(u, s.n, s.before, record.kind) : [];
       files.set(
         u.file,
         held.length
@@ -185,7 +196,7 @@ const withItem = (
     }
     // The same pixels with new details (a caption, a tag) go up again: a change for Sync, held
     // back by what holds back any file, such as a person named with no release.
-    const why = blockers(u, s.n, s.before);
+    const why = blockers(u, s.n, s.before, record.kind);
     if (why.length) files.set(u.file, standing(to, "blocked", why));
     else if (s.outcome === "new") files.set(u.file, standing(to, "ready"));
     else

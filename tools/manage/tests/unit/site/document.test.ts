@@ -106,10 +106,11 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
 
   test("a page with nothing but a title has Details only; an address with no page has nothing", () => {
     const dir = content({ "page.yaml": "title: Mark Kurtz\n", "about/page.yaml": "- not a map\n" });
+    // Home holds the site's own pictures, so it has Pictures too.
     expect(readPage(dir, "/")).toMatchObject({
       title: "Mark Kurtz",
       summary: "",
-      rows: [{ id: "details" }],
+      rows: [{ id: "details" }, { id: "pictures", count: 0, covers: [] }],
     });
     expect(readPage(dir, "/about/")).toMatchObject({
       title: "",

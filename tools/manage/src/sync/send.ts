@@ -313,6 +313,11 @@ export interface SyncInput {
   readonly holdBlocked?: boolean;
   /** A client gallery's page as edits waiting for this Sync leave it, over its gallery.yaml's. */
   readonly galleryPage?: PageLayout;
+  /**
+   * The files are a few added by hand (a picture dropped on its place), not an item's folder: the
+   * record's other files aren't counted missing.
+   */
+  readonly added?: boolean;
 }
 
 /** A file held back from a run, and why: as the Sync preview lists it, unticked. */
@@ -569,10 +574,11 @@ const planItem = async (
     entry: (c, before) => entryFor(c, before.n, madeOf(before), before, mode, item.kind),
     hosted: (k) => hosted.has(k),
     force: input.force === true,
+    added: input.added === true,
   });
   const allGaps: Record<string, string[]> = {};
   for (const s of whole.steps.filter((x) => changes(x.outcome))) {
-    const g = gapsOf(s.candidate as Upload, s.before);
+    const g = gapsOf(s.candidate as Upload, s.before, item.kind);
     if (g.length) allGaps[(s.candidate as Upload).name] = g;
   }
   // Every file that goes, changed or not, as its record will have it: tags set with catalog set
