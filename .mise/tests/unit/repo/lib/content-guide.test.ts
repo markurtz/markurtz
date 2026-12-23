@@ -20,7 +20,12 @@ import {
 } from "../../../../tasks/repo/lib/content-guide";
 import { readSiteFile } from "../../../../../apps/web/src/lib/content/short";
 import { KINDS } from "../../../../../packages/content/src/kinds";
-import { PAGE_KEYS, ROW_WORDS, SHARED_KEYS } from "../../../../../packages/content/src/short";
+import {
+  PAGE_KEYS,
+  ROW_WORDS,
+  SHARED_KEYS,
+  TOP_WORDS,
+} from "../../../../../packages/content/src/short";
 import { repoFile } from "@markurtz/testing/fs";
 
 /** The site's settings, read from the root. */
@@ -66,6 +71,13 @@ export const KINDS = [
   other({ /** Nobody's. */ stray: text }),
 ];
 `;
+
+describe("the guide's words on the shared keys", { tags: ["sanity"] }, () => {
+  test("top names the words page.yaml takes for it, and no other", () => {
+    const named = [...(SHARED["top"] ?? "").matchAll(/`([a-z]+)`/g)].map((m) => m[1]);
+    expect(named.toSorted()).toEqual([...TOP_WORDS].toSorted());
+  });
+});
 
 describe("fieldDocs", { tags: ["sanity"] }, () => {
   const docs = fieldDocs(SOURCE);

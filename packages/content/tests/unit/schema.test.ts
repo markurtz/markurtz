@@ -317,10 +317,12 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
   });
 });
 
+/** A client gallery page's problems with one section of this title. */
+const titled = (title: string) =>
+  problems(galleryPageSchema, { sections: [{ id: "s", title, rule: { from: "2024-01-01" } }] });
+
 describe("other readers of a page document", { tags: ["sanity"] }, () => {
   test("a client gallery's section takes no title of spaces alone", () => {
-    const titled = (title: string) =>
-      problems(galleryPageSchema, { sections: [{ id: "s", title, rule: { from: "2024-01-01" } }] });
     expect(titled("Day one")).toEqual([]);
     expect(titled("   ")).toEqual([
       "sections.0.title: Too small: expected string to have >=1 characters",

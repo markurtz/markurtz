@@ -65,14 +65,16 @@ Plain functions that run in a browser, a Worker and Node alike, with zod for the
 
 ## Files
 
-| File             | What it holds                                                                                 |
-| :--------------- | :-------------------------------------------------------------------------------------------- |
-| `src/schema.ts`  | The page document's schemas: the shared keys, the layout, a client gallery's page             |
-| `src/compose.ts` | `compose()`: rows, sections, blocks, widths, sorts, filters and search                        |
-| `src/checks.ts`  | The checks beyond the schema: items the media record has, tags the pictures carry, site links |
-| `src/gallery.ts` | A client gallery's photos for compose(), and its page as a share sees it                      |
-| `src/dates.ts`   | A page's dates: a year, a month or a day                                                      |
-| `src/kinds.ts`   | Every kind of page: its folder, layout, own keys and nouns; a folder's kind and address       |
-| `src/short.ts`   | The short form of page.yaml: read into the model, written back keeping the file's comments    |
-| `src/site.ts`    | `site.yaml`: labels, filter groups and recipe weights                                         |
-| `tests/`         | Each file's tests                                                                             |
+| File              | What it holds                                                                                 |
+| :---------------- | :-------------------------------------------------------------------------------------------- |
+| `src/schema.ts`   | The page document's schemas: the shared keys, the layout, a client gallery's page             |
+| `src/compose.ts`  | `compose()`: rows, sections, blocks, widths, sorts, filters and search                        |
+| `src/checks.ts`   | The checks beyond the schema: items the media record has, tags the pictures carry, site links |
+| `src/gallery.ts`  | A client gallery's photos for compose(), and its page as a share sees it                      |
+| `src/dates.ts`    | A page's dates: a year, a month or a day                                                      |
+| `src/kinds.ts`    | Every kind of page: its folder, layout, own keys and nouns; a folder's kind and address       |
+| `src/short.ts`    | The short form of page.yaml: read into the model, written back keeping the file's comments    |
+| `src/rows.ts`     | What each kind's body takes, row by row: the rows that can be added, moved or taken out       |
+| `src/pointers.ts` | Every place one page names another, for Rename, Delete and Used by, and the moves they make   |
+| `src/site.ts`     | `site.yaml`: labels, filter groups and recipe weights                                         |
+| `tests/`          | Each file's tests                                                                             |
