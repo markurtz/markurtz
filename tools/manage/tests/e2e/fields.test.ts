@@ -106,4 +106,33 @@ describe("the panel's forms", { tags: ["sanity"] }, () => {
       expect(faults).toEqual([]);
     },
   );
+
+  test(
+    "stages a talk's picture dropped on its facts and names it by number",
+    { timeout: 180_000 },
+    async () => {
+      const page = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
+      await page.goto(start);
+      await page.waitForURL(`${base}/`);
+      const talk = "src/content/professional/speaking/ai-reality-check";
+      const panel = await openOn(page, "/professional/speaking/ai-reality-check/");
+      const rows = panel.getByRole("list", { name: "What can change on this page" });
+      await rows.getByRole("button", { name: /^Facts/ }).click();
+      const box = panel.getByLabel(/Drop a picture here/);
+      await box.setInputFiles(join(import.meta.dirname, "../fixtures/hdr-pattern.jpg"), {
+        timeout: 60_000,
+      });
+      await expect
+        .poll(() => readFileSync(join(site, talk, "page.yaml"), "utf8"), { timeout: 60_000 })
+        .toMatch(/^ {2}img: 1$/mu);
+      expect(readFileSync(join(site, talk, "media.yaml"), "utf8")).toContain("draft: true");
+      // The page draws again as its media changes: the field still names it and what it lacks.
+      await expect
+        .poll(() => panel.getByText("Picture 1 of this page's own").count(), { timeout: 60_000 })
+        .toBe(1);
+      await expect.poll(() => panel.getByText(/It has no alt text yet/u).count()).toBe(1);
+      // The site still draws the talks, the picture waiting off the page.
+      expect((await page.request.get(`${base}/professional/speaking/`)).status()).toBe(200);
+    },
+  );
 });
