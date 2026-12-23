@@ -11,14 +11,12 @@ import { fileURLToPath } from "node:url";
 import {
   readCollections,
   readHosted,
-  readLabels,
   readPageDocs,
   readPages,
   readProjects,
   readRecords,
 } from "../../src/lib/content/files";
 import { PAGE_DIRS } from "../../src/lib/content/pages";
-import { schemasFor } from "../../src/lib/content/schema";
 import { MARKDOWN } from "../../src/lib/markdown";
 
 /** The site's content, wherever the tests run from (the repo's README tests run from the root). */
@@ -69,8 +67,7 @@ const realCollection = (name: Name) => {
   // Albums, projects and hosted posts are their page documents, as Astro's collections hold them.
   if (name === "hosted") return readHosted(CONTENT);
   if (name === "projects") return readProjects(CONTENT);
-  if (name === "studio")
-    return readPageDocs(CONTENT, PAGE_DIRS.albums, schemasFor(readLabels(CONTENT)).studio);
+  if (name === "studio") return readPageDocs(CONTENT, PAGE_DIRS.albums);
   // The site's posts collection is the external posts; the content module adds the hosted ones.
   if (name === "posts") return collections.posts.filter((p) => !p.data.hosted);
   const value = collections[name];
