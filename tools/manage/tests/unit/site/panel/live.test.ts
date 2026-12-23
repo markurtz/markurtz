@@ -482,7 +482,7 @@ describe("Changes", { tags: ["smoke"] }, () => {
       expect(screen.getByRole("button", { name: "Undo all" }).hasAttribute("disabled")).toBe(false),
     );
     // Done, focus is on what was said.
-    expect(document.activeElement?.tagName).toBe("OUTPUT");
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("OUTPUT"));
     tool.undo = 409;
     fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
     fireEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Undo all" }));
