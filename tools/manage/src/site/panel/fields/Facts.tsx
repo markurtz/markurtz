@@ -111,6 +111,8 @@ interface Held {
   readonly value: unknown;
   readonly written: unknown;
   readonly refused: boolean;
+  /** Refused by a rule across the facts (a project needs a build, a design or code). */
+  readonly whole?: boolean;
 }
 
 /** The form for a page's facts, given its kind's fields and the settings. */
@@ -157,14 +159,18 @@ export const FactsForm = ({
   const change = (spec: FieldSpec, value: unknown): void => {
     const written = tidy(spec, value);
     const problems = checkFacts(kindNamed(kind), site, withValue(checked, spec.path, written));
+    // A rule across the facts refuses the change that breaks it; one broken before (by hand)
+    // leaves other changes free, so it can be put right.
+    const whole = problems.has("") && problems.get("") !== errors.get("");
     const refused =
       Boolean(problems.get(spec.id)) ||
+      whole ||
       fileProblems(spec, written, files, pictures).length > 0 ||
       (spec.required && isEmpty(written));
     setHeld((was) => {
       const now = new Map(was);
       if (refused || JSON.stringify(written) !== JSON.stringify(value))
-        now.set(spec.id, { path: spec.path, value, written, refused });
+        now.set(spec.id, { path: spec.path, value, written, refused, ...(whole && { whole }) });
       else now.delete(spec.id);
       return now;
     });
@@ -178,6 +184,13 @@ export const FactsForm = ({
 
   return (
     <form className="fields" onSubmit={(e) => e.preventDefault()} noValidate>
+      {errors.get("") ? (
+        <p className="field-error" role="alert">
+          {[...held.values()].some((h) => h.whole)
+            ? `${FIELD_WORDS.refused} ${errors.get("")}`
+            : errors.get("")}
+        </p>
+      ) : null}
       {fields.map((spec) => {
         const value = valueAt(shown, spec.path);
         const refused = held.get(spec.id)?.refused === true;
