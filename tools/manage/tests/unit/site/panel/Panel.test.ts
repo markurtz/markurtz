@@ -625,19 +625,27 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
   });
 });
 
+/** A screen that asks for Wide while `on` holds, with a switch to stop asking. */
+const Big = () => {
+  const [on, setOn] = useState(true);
+  useWide(on);
+  return createElement("button", { type: "button", onClick: () => setOn(!on) }, "Ask");
+};
+/** A Settings screen that opens Places. */
+const Lists = ({ go }: ToolProps) =>
+  createElement(
+    "button",
+    { type: "button", onClick: () => go({ name: "tool", tool: "places" }) },
+    "Places",
+  );
+
 describe("screens Settings lists, and screens that ask for Wide", { tags: ["smoke"] }, () => {
-  /** A screen that asks for Wide while `on` holds, with a switch to stop asking. */
-  const Big = () => {
-    const [on, setOn] = useState(true);
-    useWide(on);
-    return createElement("button", { type: "button", onClick: () => setOn(!on) }, "Ask");
-  };
-  const Lists = ({ go }: ToolProps) =>
-    createElement(
-      "button",
-      { type: "button", onClick: () => go({ name: "tool", tool: "places" }) },
-      "Places",
-    );
+  test("a screen drawn outside the panel asks no one", () => {
+    render(createElement(Big));
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
+  });
 
   test("a screen Settings lists steps back to Settings, by Back and by Escape", async () => {
     addScreen({ id: "settings", name: "Settings", order: 4, Screen: Lists });
