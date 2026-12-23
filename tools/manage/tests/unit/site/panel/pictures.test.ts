@@ -621,7 +621,7 @@ describe("Add pictures and Stage", { tags: ["smoke"] }, () => {
           path: ALBUM,
           rule: "3+ stars",
           leftOut: 4,
-          newTags: ["Glacier"],
+          newTags: ["scene|Glacier", "Kayak"],
           newGear: ["EOS R8 (added to Toolkit's cameras)"],
           albumFacts: { camera: "EOS R8", lenses: null },
         },
@@ -640,7 +640,7 @@ describe("Add pictures and Stage", { tags: ["smoke"] }, () => {
     expect(screen.getByText("4 pictures stay off: the page takes 3+ stars.")).toBeTruthy();
     const besides = screen.getByRole("list", { name: "Stage also changes:" });
     expect([...besides.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
-      "New tags join the site's labels: Glacier",
+      "New tags join the site's labels: Scene: Glacier, Kayak",
       "Gear: EOS R8 (added to Toolkit's cameras)",
       "This page's facts: camera: EOS R8, lenses cleared",
     ]);

@@ -774,13 +774,20 @@ export const heldOf = (sync: AlbumSync): { name: string; why: string }[] =>
     l.held?.length ? [{ name: l.name, why: l.held.join(", ") }] : [],
   );
 
+/** A stored tag (`scene|Harbor`) as the panel words it: `Scene: Harbor`. */
+const tagWords = (tag: string): string => {
+  const [g = "", ...rest] = tag.split("|");
+  const group = (W.group as Readonly<Record<string, string>>)[g] ?? g;
+  return rest.length ? `${group}: ${rest.join("|")}` : tag;
+};
+
 /** What a Stage changes beyond the pictures: new labels, Toolkit's gear, the page's facts. */
 export const besidesOf = (sync: AlbumSync): string[] =>
   sync.parts.flatMap((part) => {
     if (!("newTags" in part)) return [];
     const facts = Object.entries(part.albumFacts ?? {});
     return [
-      ...(part.newTags.length ? [W.newTags(part.newTags)] : []),
+      ...(part.newTags.length ? [W.newTags(part.newTags.map(tagWords))] : []),
       ...part.newGear.map(W.newGear),
       ...(facts.length
         ? [W.pageFacts(facts.map(([k, v]) => (v === null ? `${k} cleared` : `${k}: ${v}`)))]
