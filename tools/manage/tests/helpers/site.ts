@@ -3,7 +3,15 @@
 
 // A copy of the site's content in a scratch folder, for the catalog to change: MEDIA_SITE points
 // the media app at it.
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { Document } from "yaml";
@@ -34,6 +42,9 @@ export const siteCopy = (readable = false): string => {
 /** Studio's content, whose records a copy to run leaves out. */
 const STUDIO = join("src", "content", "studio", "");
 
+/** The caches the site's dev server keeps in its node_modules. */
+const CACHES = new Set([".vite", ".astro"]);
+
 /** What the site builds or installs, which a copy to run leaves out. */
 const BUILT = new Set(["node_modules", "dist", ".astro"]);
 
@@ -55,7 +66,12 @@ export const siteToRun = (): string => {
       return !BUILT.has(top ?? "") && !(from.endsWith(RECORD_NAME) && from.includes(STUDIO));
     },
   });
-  symlinkSync(join(SITE, "node_modules"), join(dir, "node_modules"));
+  // Its own node_modules of links to the site's packages: Vite and Astro keep their caches in it,
+  // and copies that shared the site's would undo each other's (a page then fails to load).
+  const modules = join(SITE, "node_modules");
+  mkdirSync(join(dir, "node_modules"));
+  for (const name of readdirSync(modules))
+    if (!CACHES.has(name)) symlinkSync(join(modules, name), join(dir, "node_modules", name));
   return dir;
 };
 

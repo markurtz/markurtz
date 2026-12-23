@@ -37,14 +37,17 @@ import { Icon } from "./icon.tsx";
 import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
 import { EntryScreen } from "./structure/EntryScreen.tsx";
 import { entryOf } from "./structure/EntryList.tsx";
-import { PageRows } from "./structure/PageRows.tsx";
+import { PageRows, takeGrip } from "./structure/PageRows.tsx";
 import {
   ChecksContext,
   type EditorProps,
   editorOf,
   footOf,
+  listPartsOf,
   menuOf,
+  rowToolsOf,
   screenOf,
+  searchPartsOf,
   SETTINGS,
   WideContext,
 } from "./registry.ts";
@@ -232,7 +235,15 @@ const Back = ({ to, onBack }: { readonly to: string; readonly onBack: () => void
 );
 
 /** Search: every page, by title or address, each a link the site goes to. */
-const Search = ({ onBack, title }: { readonly onBack: () => void; readonly title: string }) => {
+const Search = ({
+  onBack,
+  title,
+  go,
+}: {
+  readonly onBack: () => void;
+  readonly title: string;
+  readonly go: (screen: Screen) => void;
+}) => {
   const [pages, setPages] = useState<PageLink[]>();
   const [query, setQuery] = useState("");
   // Search is for typing: its box takes the focus.
@@ -275,6 +286,9 @@ const Search = ({ onBack, title }: { readonly onBack: () => void; readonly title
           </li>
         ))}
       </ul>
+      {searchPartsOf().map(({ id, Part }) => (
+        <Part key={id} query={query.trim()} go={go} />
+      ))}
     </>
   );
 };
@@ -610,7 +624,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     if (unread) return <p className="quiet">{`${WORDS.unread}: ${unread}`}</p>;
     if (!page) return <p className="quiet">{WORDS.loading}</p>;
     if (screen.name === "search")
-      return <Search title={title} onBack={() => go({ name: "page" })} />;
+      return <Search title={title} go={go} onBack={() => go({ name: "page" })} />;
     if (tool)
       return (
         <>
@@ -655,11 +669,23 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             onTyping={onTyping}
             go={go}
           />
+          {rowToolsOf(row.kind).map(({ id, Part }) => (
+            <Part key={id} page={page} row={row} save={save} typing={typing} onTyping={onTyping} />
+          ))}
         </>
       );
     return (
       <>
-        <Heading text={title} focus={cameFrom === undefined && backTo === undefined} />
+        {/* A row just moved keeps the focus on its grip, which PageRows puts back. */}
+        <Heading
+          text={title}
+          focus={
+            cameFrom === undefined && backTo === undefined && takeGrip(page.address) === undefined
+          }
+        />
+        {listPartsOf().map(({ id, Part }) => (
+          <Part key={id} address={address} page={page} go={go} changed={changed} />
+        ))}
         <PageRows page={page} cameFrom={cameFrom} go={go} save={save} />
       </>
     );
@@ -718,7 +744,12 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
               </button>
             </div>
           </header>
-          <div className="screen" data-screen={screen.name}>
+          {/* A screen of its own each time, so a new one opens at its top, its Back in view. */}
+          <div
+            className="screen"
+            data-screen={screen.name}
+            key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
+          >
             {body}
           </div>
           <footer className="foot">

@@ -181,11 +181,18 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
       await title.focus();
       await page.keyboard.press("End");
       await page.evaluate(MARK);
+      // The page's art, drawn from the title and set moving by the site's script, stays as drawn.
+      const KEEP_ART =
+        'for (const el of document.querySelectorAll("main svg[data-view] *")) Object.assign(el, { kept: true })';
+      const ART_KEPT =
+        '[...document.querySelectorAll("main svg[data-view] *")].every((el) => el.kept === true)';
+      await page.evaluate(KEEP_ART);
       await page.keyboard.type(" Deluxe", { delay: 40 });
       await expect
         .poll(() => page.evaluate(SHOWS("Biscuits Deluxe")), { timeout: 15_000 })
         .toBe(true);
       expect(await page.evaluate<boolean>(MARKED)).toBe(true);
+      expect(await page.evaluate<boolean>(ART_KEPT)).toBe(true);
       await page.close();
       expect(readFileSync(join(site, RECIPE_FILE), "utf8")).toContain("title: Biscuits Deluxe\n");
     },

@@ -18,7 +18,7 @@ import {
   typeInto,
 } from "../../../../src/site/panel/reload.ts";
 
-/** A panel's root with a screen of fields: a labelled input, an aria-labelled box, a named one. */
+/** A panel's root with a screen of fields: a labeled input, an aria-labeled box, a named one. */
 const drawn = (): { root: ShadowRoot; screen: HTMLElement } => {
   const host = document.createElement("div");
   document.body.append(host);

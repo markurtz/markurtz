@@ -18,6 +18,10 @@ import { siteToRun } from "../helpers/site.ts";
 
 const START_MS = 90_000;
 
+/** The label of what has the focus in the panel, in the Site manager's canvas. Run in the page. */
+const FOCUSED_IN_PANEL =
+  "document.querySelector('astro-dev-toolbar')?.shadowRoot?.querySelector('astro-dev-toolbar-app-canvas[data-app-id=\"site-manager\"]')?.shadowRoot?.activeElement?.getAttribute('aria-label')";
+
 /** A page's body rows, as its file holds them now. */
 const bodyOf = (file: string): Record<string, unknown>[] =>
   (parse(readFileSync(file, "utf8")) as { body: Record<string, unknown>[] }).body;
@@ -150,6 +154,10 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
         )
         .toBe(true);
       await panel.getByRole("button", { name: "Move Shared on stage" }).waitFor();
+      // Drawn anew, the moved row's grip has the focus where it landed.
+      await expect
+        .poll(() => page.evaluate<string | null | undefined>(FOCUSED_IN_PANEL), { timeout: 10_000 })
+        .toBe("Move Shared on stage");
 
       // + Add a row: a section of albums, the newest three.
       await panel.getByRole("button", { name: "Add a row" }).click();

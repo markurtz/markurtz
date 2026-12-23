@@ -55,6 +55,7 @@ import {
   type RecordFile,
 } from "@markurtz/media-contract/records";
 import { downloadFile } from "@markurtz/media-contract/files";
+import { DRAFTS_SHOWN } from "./drafts.ts";
 
 /** One record and the id its file gives it. */
 export interface Entry<T> {
@@ -79,6 +80,11 @@ export interface Collections {
   readonly media: readonly Entry<MediaRecord>[];
   /** Albums', projects' and hosted posts' layouts, for the page checks; none when left out. */
   readonly pages?: readonly PageOf[];
+  /**
+   * The page paths of drafts the collections left out (a build reads no draft), of every kind:
+   * their media records are left out with them.
+   */
+  readonly drafts?: readonly string[];
 }
 
 /** The site's identity with its English words, as the pages read it. */
@@ -248,25 +254,39 @@ const site = (): Site => {
  *
  * @param c Every collection, checked against its schema.
  * @param report Where to hand each problem instead of throwing it, so the dev server keeps serving.
+ * @param showDrafts Whether drafts show: on the dev site.
  * @returns The content pages read.
  */
-export const assemble = (c: Collections, report?: Report): Content => {
+export const assemble = (
+  c: Collections,
+  report?: Report,
+  showDrafts: boolean = DRAFTS_SHOWN,
+): Content => {
   reporting = report;
   try {
-    return assembled(c);
+    return assembled(c, showDrafts);
   } finally {
     reporting = undefined;
   }
 };
 
 /** {@link assemble}'s work. */
-const assembled = (c: Collections): Content => {
-  const drafts = new Set([
-    ...c.media.filter((e) => e.data.draft).map((e) => e.id),
-    ...(c.pages ?? []).filter((p) => p.draft).map((p) => p.path),
-  ]);
-  const records = new Map(c.media.filter((e) => !e.data.draft).map((e) => [e.id, e.data]));
-  failMedia(recordIssues(c));
+const assembled = (c: Collections, showDrafts: boolean): Content => {
+  // The dev site shows drafts; a build leaves them out.
+  const drafts = new Set(
+    showDrafts
+      ? []
+      : [
+          ...c.media.filter((e) => e.data.draft).map((e) => e.id),
+          ...(c.pages ?? []).filter((p) => p.draft).map((p) => p.path),
+          ...(c.drafts ?? []),
+        ],
+  );
+  const records = new Map(
+    c.media.filter((e) => showDrafts || !e.data.draft).map((e) => [e.id, e.data]),
+  );
+  // A draft left out at load has no page for its record to belong to.
+  failMedia(recordIssues({ ...c, media: c.media.filter((e) => !drafts.has(e.id)) }));
   failMedia(layoutIssues(c.pages ?? [], new Map(c.media.map((e) => [e.id, e.data]))));
   const studio = ordered("studio", c.studio, (r) => r.slug).filter(
     (w) => !drafts.has(itemPath("album", w.slug)),

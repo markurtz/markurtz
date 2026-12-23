@@ -173,7 +173,7 @@ describe("bodyIssues", { tags: ["sanity"] }, () => {
     ["software list", [{ cards: "software", limit: 3 }], "leave limit out"],
     ["software list", [{ cards: "software", where: { a: 1 } }], "leave where out"],
     ["notes", [{ cards: "post" }], 'where {"list":"notes"}, and its row must say so'],
-    ["software list", [{ cards: "software", filters: ["colour"] }], 'filter "colour" in site.yaml'],
+    ["software list", [{ cards: "software", filters: ["hue"] }], 'filter "hue" in site.yaml'],
     [
       "software list",
       [{ cards: "software" }, { section: "S" }, { text: "a" }, { text: "b" }],

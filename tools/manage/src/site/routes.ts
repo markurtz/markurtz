@@ -39,6 +39,18 @@ import {
   StaleError,
   writePage,
 } from "./document.ts";
+import {
+  deleteEntry,
+  deletePlan,
+  duplicateEntry,
+  duplicateRow,
+  lifeOf,
+  newEntry,
+  newForm,
+  PlanChangedError,
+  renameEntry,
+  renamePlan,
+} from "./life.ts";
 import { needsOf } from "./needs.ts";
 import { must, runnerIn, RunError, type Runner } from "./git.ts";
 import { activityOf, historyOf, saveLog } from "./history.ts";
@@ -70,6 +82,19 @@ export interface SiteContext {
   /** Draws a page in the site's dev server, to say whether the site still can. */
   readonly check?: Check;
 }
+
+/** An address on the site. */
+const siteAddress = z.string().min(1);
+
+/** A plan's answer: the plan, or 409 with the plan as it is now when a file changed since. */
+const carriedOut = <T>(c: Context, run: () => T): Response => {
+  try {
+    return c.json(run() as object);
+  } catch (error) {
+    if (!(error instanceof PlanChangedError)) throw error;
+    return c.json({ error: error.message, plan: error.plan as object }, 409);
+  }
+};
 
 /** A key's path in a page document. */
 const keyPath = z.array(z.union([z.string().min(1), z.number().int().min(0)])).min(1);
@@ -128,6 +153,94 @@ export const siteApiOf = (ctx: SiteContext) => {
         c.json(readPage(ctx.content, c.req.valid("query").address)),
       )
       .get("/pages", (c) => c.json(pagesIn(ctx.content)))
+      .get("/life", checked("query", z.object({ address: siteAddress })), (c) =>
+        c.json(lifeOf(ctx.content, c.req.valid("query").address)),
+      )
+      .get("/new", checked("query", z.object({ kind: z.string().min(1) })), (c) =>
+        c.json(newForm(ctx.content, c.req.valid("query").kind)),
+      )
+      .post(
+        "/new",
+        checked(
+          "json",
+          z.strictObject({
+            kind: z.string().min(1),
+            title: z.string(),
+            slug: z.string().min(1).optional(),
+            facts: z.record(z.string(), z.unknown()).optional(),
+          }),
+        ),
+        (c) => c.json(newEntry(ctx.content, c.req.valid("json"))),
+      )
+      .post(
+        "/duplicate",
+        checked(
+          "json",
+          z.strictObject({
+            address: siteAddress,
+            title: z.string(),
+            slug: z.string().min(1).optional(),
+          }),
+        ),
+        (c) => {
+          const { address: at, title, slug } = c.req.valid("json");
+          return c.json(duplicateEntry(ctx.content, at, title, slug));
+        },
+      )
+      .get(
+        "/rename",
+        checked("query", z.object({ address: siteAddress, slug: z.string().min(1) })),
+        (c) => {
+          const { address: at, slug } = c.req.valid("query");
+          return c.json(renamePlan(ctx.content, at, slug));
+        },
+      )
+      .post(
+        "/rename",
+        checked(
+          "json",
+          z.strictObject({
+            address: siteAddress,
+            slug: z.string().min(1),
+            stamp: z.string().min(1),
+          }),
+        ),
+        (c) => {
+          const { address: at, slug, stamp } = c.req.valid("json");
+          return carriedOut(c, () => renameEntry(ctx.content, at, slug, stamp));
+        },
+      )
+      .get("/delete", checked("query", z.object({ address: siteAddress })), (c) =>
+        c.json(deletePlan(ctx.content, c.req.valid("query").address)),
+      )
+      .post(
+        "/delete",
+        checked("json", z.strictObject({ address: siteAddress, stamp: z.string().min(1) })),
+        (c) => {
+          const { address: at, stamp } = c.req.valid("json");
+          return carriedOut(c, () => deleteEntry(ctx.content, at, stamp));
+        },
+      )
+      .post(
+        "/row/duplicate",
+        checked(
+          "json",
+          z.strictObject({
+            address: siteAddress,
+            stamp: z.string().min(1),
+            row: z.number().int().min(0),
+          }),
+        ),
+        (c) => {
+          const { address: at, stamp, row } = c.req.valid("json");
+          try {
+            return c.json(duplicateRow(ctx.content, at, stamp, row));
+          } catch (error) {
+            if (!(error instanceof StaleError)) throw error;
+            return c.json({ error: error.message, page: readPage(ctx.content, at) }, 409);
+          }
+        },
+      )
       // The names other pages keep, which a field picks from: Toolkit's gear, and the site's
       // pictures, each by its key.
       .get("/names", (c) =>

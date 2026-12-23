@@ -282,10 +282,10 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
   test("a filter group site.yaml doesn't have fails, naming the file", () => {
     const root = withPage(
       "professional/software",
-      "title: Software\nbody:\n  - cards: software\n    filters: [colour]\n",
+      "title: Software\nbody:\n  - cards: software\n    filters: [hue]\n",
     );
     expect(errorOf(() => readOwnPage(root, "software", readSiteFile(root))).message).toMatch(
-      /no software filter "colour" in site\.yaml/,
+      /no software filter "hue" in site\.yaml/,
     );
   });
 
@@ -355,5 +355,55 @@ describe("Toolkit and the accessibility statement", { tags: ["sanity"] }, () => 
     expect(statement.lede).toMatch(/^Everyone should be able/);
     expect(statement.testing.length).toBeGreaterThan(0);
     expect(statement.reviewed).toBeTruthy();
+  });
+});
+
+/** A copy of the content folder with these folders' pages marked as drafts. */
+const withDrafts = (...folders: string[]): string => {
+  const root = mkdtempSync(join(tmpdir(), "own-"));
+  roots.push(root);
+  cpSync(CONTENT_DIR, root, { recursive: true });
+  for (const folder of folders) {
+    const file = join(root, folder, "page.yaml");
+    writeFileSync(file, `draft: true\n${readFileSync(file, "utf8")}`);
+  }
+  return root;
+};
+/** Home's hand-picked rows in a content folder, read as a build or, shown, the dev site. */
+const picksOf = (root: string, shown?: boolean) =>
+  copyOf(readOwnPage(root, "home", site), site, ownLookups(root, site, shown)).data.parts?.flatMap(
+    (p) => (p.row === "picks" ? [[p.kind, p.keys] as const] : []),
+  );
+
+describe("draft picks", { tags: ["sanity"] }, () => {
+  test("a build skips a pick that names a draft; the dev site keeps it", () => {
+    const root = withDrafts(
+      "professional/software/guidellm",
+      "blog/posts/2024-08-llm-compressor-is-here-faster-inference-with-vllm",
+    );
+    const built = new Map(picksOf(root));
+    expect(built.get("software")).toEqual(["llm-compressor", "speculators"]);
+    expect(built.get("post")).toHaveLength(2);
+    const shown = new Map(picksOf(root, true));
+    expect(shown.get("software")).toEqual(["llm-compressor", "guidellm", "speculators"]);
+    expect(shown.get("post")).toHaveLength(3);
+  });
+
+  test("a row whose every pick is a draft keeps its kind and shows none", () => {
+    const root = withDrafts(
+      "studio/albums/eclipse-cruise-2026",
+      "studio/albums/egypt-2026",
+      "studio/albums/iceland-2025",
+    );
+    expect(new Map(picksOf(root)).get("studio")).toEqual([]);
+  });
+
+  test("a list by rule leaves drafts out of what it narrows to", () => {
+    const root = withDrafts("professional/software/guidellm");
+    expect(
+      ownLookups(root, site)
+        .entries("software")
+        .map((e) => e.id),
+    ).not.toContain("guidellm");
   });
 });

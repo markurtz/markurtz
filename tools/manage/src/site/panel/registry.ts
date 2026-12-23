@@ -117,6 +117,55 @@ export const addFoot = (part: FootPart): void => {
 /** The foot's parts, in order. */
 export const footOf = (): FootPart[] => [...feet.values()].toSorted((a, b) => a.order - b.order);
 
+/** A part of a screen, in its place among the others: lowest first. */
+interface Placed<P> {
+  readonly id: string;
+  readonly order: number;
+  readonly Part: ComponentType<P>;
+}
+
+/** Parts of one place on a screen, by id: the same id again replaces one. */
+const partsOf = <P>() => {
+  const parts = new Map<string, Placed<P>>();
+  return {
+    add: (part: Placed<P>): void => void parts.set(part.id, part),
+    list: (): Placed<P>[] => [...parts.values()].toSorted((a, b) => a.order - b.order),
+  };
+};
+
+/** A part of the page's list, above its rows, such as its Draft mark and + New. */
+export type ListPart = Placed<ToolProps>;
+const lists = partsOf<ToolProps>();
+export const addListPart = lists.add;
+export const listPartsOf = lists.list;
+
+/** A part under Details' fields, such as Draft, Used by, Rename and Delete. */
+export type DetailsPart = Placed<EditorProps>;
+const details = partsOf<EditorProps>();
+export const addDetailsPart = details.add;
+export const detailsPartsOf = details.list;
+
+/** A tool under a row's editor, such as Duplicate; it says which kinds of row it is for. */
+export type RowTool = Placed<EditorProps> & { readonly kinds: readonly Row["kind"][] };
+const rowTools = new Map<string, RowTool>();
+export const addRowTool = (tool: RowTool): void => void rowTools.set(tool.id, tool);
+export const rowToolsOf = (kind: Row["kind"]): RowTool[] =>
+  [...rowTools.values()]
+    .filter((t) => t.kinds.includes(kind))
+    .toSorted((a, b) => a.order - b.order);
+
+/** What a part of Search is given: the words typed, and the way to another screen. */
+export interface SearchProps {
+  readonly query: string;
+  readonly go: (screen: Screen) => void;
+}
+
+/** A part under Search's results, such as making a new page with the words typed. */
+export type SearchPart = Placed<SearchProps>;
+const searches = partsOf<SearchProps>();
+export const addSearchPart = searches.add;
+export const searchPartsOf = searches.list;
+
 export type { Failed } from "../document.ts";
 
 /**

@@ -14,6 +14,7 @@ import { gearIndex } from "../../../../src/lib/toolkit";
 import { ContentError } from "../../../../src/lib/content/load";
 import { buildRecord, buildRecordFile } from "../../../helpers/builders";
 import {
+  draftRecipes,
   linkRecipes,
   readRecipe,
   readRecipes,
@@ -122,6 +123,10 @@ describe("readRecipe: ingredients", { tags: ["sanity"] }, () => {
   test("a file whose steps mark no ingredient, or whose unit can't be read, fails and names the problem", () => {
     expect(issuesOf("Just toast it.")).toEqual(["the steps mark no ingredients; mark each with @"]);
     expect(issuesOf("Use @flour{1%c.u.p}.")).toEqual([`flour: the unit "c.u.p" can't be read`]);
+  });
+
+  test("a draft is still being written: steps that mark nothing yet are fine", () => {
+    expect(read("[confirm the steps]", `${FACTS}\ndraft: true`).ingredients).toEqual([]);
   });
 });
 
@@ -348,6 +353,31 @@ describe("links between recipes", { tags: ["sanity"] }, () => {
     expect(read2[1]?.ingredients[0]?.name).toBe("Green sauce");
     expect(() => readRecipes(root, labels, undefined, [tempDir()])).toThrow(/no recipe "sauce"/);
   });
+
+  test("a build leaves out a draft recipe: a recipe that uses it names it as a plain ingredient", () => {
+    const root = tempDir();
+    const dir = join(root, "lab", "recipes");
+    put(
+      dir,
+      "toast",
+      `${FACTS}\nswaps:\n  green-sauce:\n    - use: butter`,
+      "Spread @./green-sauce{2%tbsp}.",
+    );
+    put(
+      dir,
+      "green-sauce",
+      "title: Green sauce\ndate: 2024\ncourse: sauce\nservings: 4\ndraft: true",
+      "[confirm the steps]",
+    );
+    const built = readRecipes(root, labels, undefined, [], false);
+    expect(built.map((r) => r.slug)).toEqual(["toast"]);
+    expect(built[0]?.ingredients[0]).toMatchObject({ name: "green sauce", recipe: undefined });
+    expect(Object.keys(built[0]?.swaps ?? {})).toEqual(["green sauce"]);
+    // The dev site shows the draft, and the link to it.
+    const shown = readRecipes(root, labels, undefined, [], true);
+    expect(shown.map((r) => r.slug)).toEqual(["green-sauce", "toast"]);
+    expect(shown[1]?.ingredients[0]).toMatchObject({ name: "Green sauce", recipe: "green-sauce" });
+  });
 });
 
 describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
@@ -491,5 +521,12 @@ describe("withPhotos", { tags: ["sanity"] }, () => {
       expect(stray(live)).toThrow(ContentError);
       expect(stray(live)).toThrow(/lab\/recipes\/nowhere\/media\.yaml: no recipe "nowhere"/);
     }
+  });
+  test("a draft recipe the build left out is no stray", () => {
+    const drafts = new Set(["lab/recipes/nowhere"]);
+    expect(
+      withPhotos(list(), { records: new Map(), drafts }, false, new Set(["nowhere"])),
+    ).toHaveLength(2);
+    expect(draftRecipes("src/content", true)).toEqual(new Set());
   });
 });

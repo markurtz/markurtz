@@ -6,7 +6,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { Details, PAUSE_MS } from "../../../../src/site/panel/Details.tsx";
+import { KINDS } from "@markurtz/content/kinds";
+import { Details, PAUSE_MS, summaryHelpOf } from "../../../../src/site/panel/Details.tsx";
+import { SUMMARY_SHOWN, WORDS } from "../../../../src/site/panel/words.ts";
 import type { PageView } from "../../../../src/site/panel/api.ts";
 import type { EditorProps } from "../../../../src/site/panel/registry.ts";
 
@@ -115,5 +117,30 @@ describe("the Details fields", { tags: ["smoke"] }, () => {
     // Leaving with nothing pending writes nothing.
     render(createElement(Details, p)).unmount();
     expect(p.save).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("the Summary field, by where the site shows a summary", { tags: ["sanity"] }, () => {
+  test("says where each kind's summary shows, and is left out where it shows nowhere", () => {
+    expect(summaryHelpOf(undefined, "")).toBe(WORDS.summaryHelp);
+    expect(summaryHelpOf("about", "")).toBe(WORDS.summaryHelp);
+    expect(summaryHelpOf("software", "")).toBe(SUMMARY_SHOWN["software"]);
+    expect(summaryHelpOf("recipe", "")).toBeUndefined();
+    // One written by hand stays in reach, saying the site doesn't show it.
+    expect(summaryHelpOf("talk", "Words.")).toBe(WORDS.summaryNowhere);
+  });
+
+  test("names only kinds the site has", () => {
+    const names = new Set(KINDS.map((k) => k.name));
+    expect(Object.keys(SUMMARY_SHOWN).filter((k) => !names.has(k))).toEqual([]);
+  });
+
+  test("a recipe's Details has no Summary; a project's says where it shows", () => {
+    const recipe = { ...PAGE, kind: "recipe", summary: "" };
+    const view = render(createElement(Details, props({ page: recipe })));
+    expect(screen.queryByLabelText("Summary")).toBeNull();
+    expect(screen.getByLabelText("Title")).toBeTruthy();
+    view.rerender(createElement(Details, props({ page: { ...PAGE, kind: "project" } })));
+    expect(screen.getByText(SUMMARY_SHOWN["project"] as string)).toBeTruthy();
   });
 });

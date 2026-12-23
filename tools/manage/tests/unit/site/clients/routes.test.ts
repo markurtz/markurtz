@@ -163,10 +163,10 @@ describe("writing a gallery's details", { tags: ["smoke"] }, () => {
     const bad = await write("none", { date: "June" });
     expect(bad.status).toBe(400);
     expect(bad.body.error).toMatch(/^date: /);
-    writeFileSync(file, "colour: red\n");
+    writeFileSync(file, "color: red\n");
     const { stamp } = await read();
     expect((await write(stamp, { title: "Lee" })).body.error).toMatch(/^gallery\.yaml: /);
-    expect(readFileSync(file, "utf8")).toBe("colour: red\n");
+    expect(readFileSync(file, "utf8")).toBe("color: red\n");
   });
 
   test("leaves a key named with no value out", () => {

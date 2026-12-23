@@ -70,6 +70,19 @@ const hostOf = (href: string): string | undefined => {
   }
 };
 
+/**
+ * A link to this site split in two: what comes before its path (empty for a link from the root, or
+ * the site's own `https://markurtz.com`) and its path from `/`. Undefined for any other link.
+ */
+export const siteSplit = (href: string): readonly [origin: string, path: string] | undefined => {
+  if (href.startsWith("/") && !href.startsWith("//")) return ["", href];
+  const host = hostOf(href);
+  if (host === undefined || !SITE_HOSTS.has(host)) return undefined;
+  // A link with a host starts with `//` or a scheme and `//`, so this always matches.
+  const at = /^((?:https?:)?\/\/[^/?#]*)(.*)$/i.exec(href) as RegExpExecArray;
+  return [at[1] as string, at[2] || "/"];
+};
+
 /** Whether a link goes to the dev site. */
 export const isDevSite = (href: string): boolean => hostOf(href) === DEV_HOST;
 

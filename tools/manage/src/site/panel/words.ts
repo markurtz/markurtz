@@ -30,7 +30,8 @@ export const WORDS = {
   unread: "Couldn't read this page",
   title: "Title",
   summary: "Summary",
-  summaryHelp: "One line: under the title, on its card, in search results and link previews.",
+  summaryHelp: "One line: under the title, in search results and link previews.",
+  summaryNowhere: "The site doesn't show a summary on this kind of page.",
   noFields: "This part is edited in a later version of the panel.",
   checkFails: "Check fails",
   checks: "Checks on this part",
@@ -609,3 +610,24 @@ export const LIBRARY_WORDS = {
   blocked: (who: string): string => `Can't go public, no release: ${who}`,
   noPeople: "No one is tagged yet.",
 } as const;
+
+/**
+ * Where the site shows a page's summary, by its kind, where that isn't under the title, in search
+ * results and link previews. `null`: the site shows it nowhere, so the panel offers no Summary.
+ */
+export const SUMMARY_SHOWN: Readonly<Record<string, string | null>> = {
+  experience: null,
+  research: null,
+  talk: null,
+  recipe: null,
+  software: "One line, on its card on Software.",
+  project:
+    "One line: under the title, on its card on Projects, in search results and link previews.",
+  album: "One line, under the title.",
+  external: "One line, on its card on the Blog and in the Blog's feeds.",
+  post: "One line: on its card on the Blog, in the Blog's feeds, in search results and link previews.",
+  experiment: "One line, in search results and link previews.",
+  home: "One line, under the title.",
+  "not found": "One line, under the title.",
+  "link expired": "One line, under the title.",
+};

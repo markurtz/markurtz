@@ -74,6 +74,8 @@ const homeCards = (cards: (typeof sections)[number]["cards"]) => {
 
   {sections.map((section, i) => {
     const cards = homeCards(section.cards);
+    // A row left with no cards, its picks all drafts a build skips, isn't drawn.
+    if (cards?.keys.length === 0) return null;
     return section.cards.row === "pages" ? (
       <section class="section" aria-labelledby={`${section.id}-h`}>
         <div class="frame">

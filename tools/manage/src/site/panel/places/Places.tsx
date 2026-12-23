@@ -56,7 +56,7 @@ interface PathAnswer {
   readonly unread?: readonly string[];
 }
 
-/** A labelled text box with its help, for the actions. */
+/** A labeled text box with its help, for the actions. */
 const Box = ({
   label,
   help,

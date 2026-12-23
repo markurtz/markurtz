@@ -10,7 +10,9 @@ import { Panel, type PanelKeys, type PanelProps } from "../../../../src/site/pan
 import type { Edit, NoPage, PageView } from "../../../../src/site/panel/api.ts";
 import { Details } from "../../../../src/site/panel/Details.tsx";
 import {
+  addDetailsPart,
   addFoot,
+  addRowTool,
   addScreen,
   editRows,
   type ToolProps,
@@ -55,6 +57,8 @@ const serve = (start: PageView | NoPage): Site => {
     readFail: undefined,
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    // What a page's life holds is read beside the page: its own tests are in life/.
+    if (url.includes("/life?")) return Response.json({ draft: false, makes: [], usedBy: [] });
     if (url.includes("/pages")) {
       if (site.pagesFail) return Response.json({ error: "no" }, { status: 500 });
       return Response.json([
@@ -557,6 +561,43 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "History" }));
     expect(await screen.findByText("at /x/ no page")).toBeTruthy();
+  });
+
+  test("a row's screen holds its kind's tools under its editor, and Details its parts", async () => {
+    editRows(["details"], Details);
+    addDetailsPart({
+      id: "t",
+      order: 1,
+      Part: ({ page }) => createElement("p", null, `part of ${page.title}`),
+    });
+    addRowTool({
+      id: "t",
+      order: 1,
+      kinds: ["details"],
+      Part: ({ row }) => createElement("p", null, `tool for ${row.kind}`),
+    });
+    addDetailsPart({ id: "s", order: 0, Part: () => createElement("p", null, "first part") });
+    addRowTool({
+      id: "s",
+      order: 0,
+      kinds: ["details"],
+      Part: () => createElement("p", null, "first tool"),
+    });
+    addRowTool({
+      id: "u",
+      order: 2,
+      kinds: ["gear"],
+      Part: () => createElement("p", null, "gear tool"),
+    });
+    serve(PAGE);
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /Details/ }));
+    expect(await screen.findByText("part of Antarctica")).toBeTruthy();
+    expect(screen.getByText("tool for details")).toBeTruthy();
+    expect(screen.queryByText("gear tool")).toBeNull();
+    const words = [...document.querySelectorAll("p")].map((p) => p.textContent);
+    expect(words.indexOf("first part")).toBeLessThan(words.indexOf("part of Antarctica"));
+    expect(words.indexOf("first tool")).toBeLessThan(words.indexOf("tool for details"));
   });
 
   test("the foot holds its parts beside the status; a row's screen reads its failed checks", async () => {

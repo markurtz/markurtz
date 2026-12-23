@@ -24,7 +24,15 @@ import { Icon } from "../icon.tsx";
 import type { PageLink, StagedFile } from "../api.ts";
 import type { FieldSpec } from "./spec.ts";
 import { Typed } from "./typed.tsx";
-import { addOne, FIELD_WORDS, itemName, lacksWords, pictureWords, removeOne } from "./words.ts";
+import {
+  addOne,
+  FIELD_WORDS,
+  foundWords,
+  itemName,
+  lacksWords,
+  pictureWords,
+  removeOne,
+} from "./words.ts";
 
 /** Every page, for picking pages by title. */
 export const PagesContext = createContext<readonly PageLink[] | undefined>(undefined);
@@ -379,6 +387,9 @@ const Lines = ({ spec, value, onChange }: FieldProps) => {
   );
 };
 
+/** How long after a pick the add button takes the focus back as the panel is drawn again. */
+const REFOCUS_MS = 10_000;
+
 /** One thing a finder offers: what it writes, its name, and a line under it. */
 interface Offer {
   readonly value: string;
@@ -392,6 +403,7 @@ interface Offer {
  * hand) is shown with `stray` under it, to take out.
  */
 const Picker = ({
+  field,
   picked,
   offers,
   onChange,
@@ -401,6 +413,8 @@ const Picker = ({
   offerOf,
   stray,
 }: {
+  /** The field's id, which keeps the focus's place across the page loading again. */
+  readonly field: string;
   readonly picked: readonly string[];
   /** Every choice, or none until they are read. */
   readonly offers: readonly Offer[] | undefined;
@@ -417,14 +431,36 @@ const Picker = ({
 }) => {
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState("");
-  const found = useMemo(() => {
+  // After a pick, a Remove or Escape the focus goes back to the add button, to add the next.
+  const addButton = useRef<HTMLButtonElement>(null);
+  const back = useRef(false);
+  // The page may load again after the write; the add button takes the focus back there too.
+  const mark = `manage.refocus:${location.pathname}:${field}`;
+  const backHere = (): void => {
+    back.current = true;
+    sessionStorage.setItem(mark, String(Date.now()));
+  };
+  // Each draw after one of those: the finder is shut, and the add button is there again.
+  useEffect(() => {
+    if (back.current && !finding) {
+      back.current = false;
+      addButton.current?.focus();
+    }
+  });
+  // Drawn again as the page loaded again soon after: the focus goes back to the add button once.
+  useEffect(() => {
+    const kept = Number(sessionStorage.getItem(mark));
+    sessionStorage.removeItem(mark);
+    if (Date.now() - kept < REFOCUS_MS) addButton.current?.focus();
+  }, [mark]);
+  const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     const taken = new Set(picked);
     return (offers ?? [])
       .filter((o) => !taken.has(o.value))
-      .filter((o) => !q || `${o.name} ${o.detail ?? ""}`.toLowerCase().includes(q))
-      .slice(0, 8);
+      .filter((o) => !q || `${o.name} ${o.detail ?? ""}`.toLowerCase().includes(q));
   }, [offers, picked, query]);
+  const found = matches.slice(0, 8);
   const listId = useId();
   return (
     <>
@@ -451,7 +487,10 @@ const Picker = ({
                 n={n}
                 count={picked.length}
                 onMove={(by) => onChange(moved(picked, n, by))}
-                onRemove={() => onChange(picked.filter((_, i) => i !== n))}
+                onRemove={() => {
+                  onChange(picked.filter((_, i) => i !== n));
+                  backHere();
+                }}
               />
             </li>
           );
@@ -475,6 +514,7 @@ const Picker = ({
                 e.stopPropagation();
                 e.nativeEvent.stopImmediatePropagation();
                 setFinding(false);
+                backHere();
               }
             }}
           />
@@ -488,6 +528,7 @@ const Picker = ({
                     onChange([...picked, o.value]);
                     setQuery("");
                     setFinding(false);
+                    backHere();
                   }}
                 >
                   <span className="row-name">{o.name}</span>
@@ -496,10 +537,12 @@ const Picker = ({
               </li>
             ))}
           </ul>
-          {offers && found.length === 0 ? <p className="quiet">{none}</p> : null}
+          {offers ? (
+            <output className="quiet">{matches.length ? foundWords(matches.length) : none}</output>
+          ) : null}
         </div>
       ) : (
-        <button type="button" className="add" onClick={() => setFinding(true)}>
+        <button type="button" className="add" ref={addButton} onClick={() => setFinding(true)}>
           <Icon name="plus" /> {add}
         </button>
       )}
@@ -523,6 +566,7 @@ const Pages = ({ spec, value, onChange }: FieldProps) => {
   );
   return (
     <Picker
+      field={spec.id}
       picked={asList(value).map(asText)}
       offers={offers}
       offerOf={(address) => offers?.find((o) => o.value === bare(address))}
@@ -545,6 +589,7 @@ const Names = ({ spec, value, onChange }: FieldProps) => {
   );
   return (
     <Picker
+      field={spec.id}
       picked={asList(value).map(asText)}
       offers={offers}
       offerOf={(name) => {
