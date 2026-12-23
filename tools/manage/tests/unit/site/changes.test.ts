@@ -4,7 +4,8 @@
 // Changes: what differs from live (origin/main), by page and field, on a scratch repository; Undo
 // of one field keeps the other lines, Undo of a file puts it back byte for byte, and neither
 // touches git's index or the branch checked out.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
@@ -237,5 +238,21 @@ describe("undo", { tags: ["smoke"] }, () => {
       /isn't in the content/,
     );
     writeFileSync(join(repo.content, "page.yaml"), "title: Again\n");
+  });
+
+  test("a folder linked to one outside the content folder is no way out of it", async () => {
+    const repo = scratchRepo(START);
+    const ctx = ctxOf(repo);
+    const away = mkdtempSync(join(tmpdir(), "manage-away-"));
+    writeFileSync(join(away, "page.yaml"), "title: Away\n");
+    symlinkSync(away, join(repo.content, "lab"));
+    const stamp = stampOf("title: Away\n");
+    await expect(undoFile(ctx, "lab/page.yaml", stamp)).rejects.toThrow(
+      "lab/page.yaml isn't in the content folder",
+    );
+    await expect(undoField(ctx, "lab/page.yaml", stamp, ["title"])).rejects.toThrow(
+      "lab/page.yaml isn't a page's page.yaml",
+    );
+    expect(readFileSync(join(away, "page.yaml"), "utf8")).toBe("title: Away\n");
   });
 });

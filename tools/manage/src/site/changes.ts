@@ -20,8 +20,8 @@
  * @module
  */
 
-import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
-import { join, posix } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync } from "node:fs";
+import { dirname, join, posix, sep } from "node:path";
 import { parse } from "yaml";
 import { addressOf, kindAt } from "@markurtz/content/kinds";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
@@ -330,6 +330,23 @@ const inside = (file: string): boolean =>
   file !== "" && file.split("/").every((p) => p !== "" && p !== ".." && !p.startsWith("."));
 
 /**
+ * Whether a path from the content folder stays in it on disk too: its nearest folder that is
+ * there, links followed, is the content folder or under it. A link to a folder elsewhere fails.
+ */
+const insideOnDisk = (content: string, file: string): boolean => {
+  const root = realpathSync(content);
+  let at = join(content, posix.dirname(file));
+  while (!existsSync(at)) at = dirname(at);
+  const real = realpathSync(at);
+  return real === root || real.startsWith(root + sep);
+};
+
+/** Refuses a path that isn't in the content folder, by its words or on disk. */
+const checkInside = (content: string, file: string, why: string): void => {
+  if (!inside(file) || !insideOnDisk(content, file)) throw new InputError(why);
+};
+
+/**
  * Puts one field of a page back as live has it.
  *
  * @throws StaleError when the file changed since `stamp`; InputError when live has no such page.
@@ -340,8 +357,8 @@ export const undoField = async (
   stamp: string,
   path: readonly string[],
 ): Promise<void> => {
-  if (!inside(file) || posix.basename(file) !== "page.yaml")
-    throw new InputError(`${file} isn't a page's page.yaml`);
+  if (posix.basename(file) !== "page.yaml") throw new InputError(`${file} isn't a page's page.yaml`);
+  checkInside(ctx.content, file, `${file} isn't a page's page.yaml`);
   checkStamp(ctx, file, stamp);
   const live = readYaml(await liveText(ctx, file));
   if (!isRecord(live)) throw new InputError(`live has no ${file} to take a field from`);
@@ -362,7 +379,7 @@ export const undoFile = async (
   file: string,
   stamp: string | undefined,
 ): Promise<void> => {
-  if (!inside(file)) throw new InputError(`${file} isn't in the content folder`);
+  checkInside(ctx.content, file, `${file} isn't in the content folder`);
   checkStamp(ctx, file, stamp);
   if ((await liveText(ctx, file)) === undefined) {
     rmSync(join(ctx.content, file), { force: true });
