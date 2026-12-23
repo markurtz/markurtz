@@ -13,11 +13,12 @@
 
 import { constants } from "node:buffer";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { joinTracks, type Track } from "../../meta/timeline.ts";
 import { InputError } from "../../shared/job.ts";
+import { writeWhole } from "../../shared/yaml.ts";
 
 /** The reader of the Timeline module, loaded in a worker thread. */
 const TIMELINE = new URL("../../meta/timeline.ts", import.meta.url).href;
@@ -226,9 +227,7 @@ export class Tracks {
     const track = await readOff(file);
     const to = this.keptFile(file);
     try {
-      mkdirSync(dirname(to), { recursive: true });
-      writeFileSync(`${to}.part`, JSON.stringify(keptOf(track, seen)));
-      renameSync(`${to}.part`, to);
+      writeWhole(to, JSON.stringify(keptOf(track, seen)));
     } catch {
       // The cache is only a cache.
     }

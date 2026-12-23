@@ -15,7 +15,8 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from
 import { dirname, join } from "node:path";
 import type { FileEdit } from "../../meta/edit.ts";
 import { InputError } from "../../shared/job.ts";
-import { isIn, type Local, readLocal, realOf, routesOf, writeWhole } from "../albums/local.ts";
+import { writeWhole } from "../../shared/yaml.ts";
+import { isIn, type Local, readLocal, realOf, routesOf } from "../albums/local.ts";
 import type { AlbumId, FactValue } from "../albums/types.ts";
 
 /** One field a write set: the file, the field, and the value it wrote as text. */

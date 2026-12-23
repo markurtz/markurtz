@@ -26,18 +26,16 @@
  * @module
  */
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
   lstatSync,
-  mkdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
   renameSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
@@ -46,6 +44,7 @@ import { z } from "zod";
 import { itemOf } from "../../catalog/records.ts";
 import { InputError } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
+import { writeWhole } from "../../shared/yaml.ts";
 import { type Route, type Routes, routeSchema } from "../../sync/settings.ts";
 
 /** The folder the app keeps its local state in, beside its code: never committed. */
@@ -115,17 +114,6 @@ export const expand = (path: string): string =>
 /** Whether a path is a folder or inside it. */
 export const isIn = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
-
-/**
- * Writes a file whole or not at all: to a new file beside it, then moved over it, so a crash
- * mid-write never leaves one cut off.
- */
-export const writeWhole = (file: string, data: string | Uint8Array): void => {
-  mkdirSync(dirname(file), { recursive: true });
-  const part = `${file}.${randomBytes(4).toString("hex")}.part`;
-  writeFileSync(part, data);
-  renameSync(part, file);
-};
 
 /** The issues of a failed check, in one line. */
 const issues = (error: z.ZodError): string =>

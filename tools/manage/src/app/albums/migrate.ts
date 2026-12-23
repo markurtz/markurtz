@@ -24,8 +24,8 @@ import {
   LOCAL_FILE,
   REPORT_FILE,
   saveLocal,
-  writeWhole,
 } from "./local.ts";
+import { writeWhole } from "../../shared/yaml.ts";
 
 /** The repo's .env, where the old folder lines were. */
 export const ENV_FILE = resolve(import.meta.dirname, "../../../../../.env");

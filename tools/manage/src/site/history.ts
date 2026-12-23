@@ -10,20 +10,13 @@
  * @module
  */
 
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { parse } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { kindAt } from "@markurtz/content/kinds";
 import { must, type Runner } from "./git.ts";
+import { writeWhole } from "../shared/yaml.ts";
 import { fieldName } from "./names.ts";
 
 /** One line of a page's History. */
@@ -129,9 +122,7 @@ export const saveLog = (file: string, most = MOST_LINES) => {
     const kept = lines.filter((l) =>
       "kind" in l ? seenPublishes++ >= over : seenSaves++ >= dropSaves,
     );
-    const next = `${file}.${process.pid}.writing`;
-    writeFileSync(next, kept.map((l) => `${JSON.stringify(l)}\n`).join(""));
-    renameSync(next, file);
+    writeWhole(file, kept.map((l) => `${JSON.stringify(l)}\n`).join(""));
   };
   const append = (line: Logged): void => {
     mkdirSync(dirname(file), { recursive: true });
