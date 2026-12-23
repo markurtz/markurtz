@@ -303,6 +303,8 @@ jobs:
           block: ${{ matrix.block }}
           cache: ${{ inputs.cache }}
           egress: ${{ env.EGRESS }}
+          # The site's build reads the media host (MEDIA_CHECK below), one of the [site] hosts.
+          site: ${{ matrix.block == 'web' }}
       - run: mise run build --block "$BLOCK"
         env:
           BLOCK: ${{ matrix.block }}
