@@ -514,11 +514,12 @@ const moreLink = z.tuple([z.string(), text]);
 const pagePart = z.discriminatedUnion("row", [
   z.strictObject({ row: z.literal("section"), id: text, title: text }),
   z.strictObject({ row: z.literal("text"), text: z.string(), more: moreLink.optional() }),
-  z.strictObject({ row: z.literal("pages"), cards: z.array(pageCard).min(1) }),
+  // A run of picks is empty only when a build skips every one of them, each a draft.
+  z.strictObject({ row: z.literal("pages"), cards: z.array(pageCard) }),
   z.strictObject({
     row: z.literal("picks"),
     kind: z.enum(["software", "talk", "paper", "project", "studio", "post"]),
-    keys: z.array(text).min(1),
+    keys: z.array(text),
     more: moreLink.optional(),
   }),
   z.strictObject({
