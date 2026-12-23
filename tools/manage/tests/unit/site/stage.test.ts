@@ -131,7 +131,7 @@ describe("staging one file on its place", { tags: ["smoke"] }, () => {
     });
     expect(planSync).toHaveBeenLastCalledWith(
       ["/x/hall.jpg"],
-      { to: "professional/speaking/a", select: "every file", allowGaps: true },
+      { to: "professional/speaking/a", select: "every file", allowGaps: true, added: true },
       {},
     );
     expect(sendSync).toHaveBeenCalledTimes(1);

@@ -117,6 +117,8 @@ export const diffItem = <C extends Candidate>(
     readonly hosted: (key: string) => boolean;
     /** Repair every file whose pixels are the same, so its copies go up again. */
     readonly force?: boolean;
+    /** The files given are a few added by hand, not the folder: the record's others aren't missing. */
+    readonly added?: boolean;
   },
 ): Diff<C> => {
   const byPrint = new Map(record.files.map((f) => [f.fingerprint, f]));
@@ -170,8 +172,9 @@ export const diffItem = <C extends Candidate>(
       a.name.localeCompare(b.name),
   ))
     steps.push({ outcome: "new", n: next++, candidate: c });
-  for (const f of record.files)
-    if (!used.has(f.n)) steps.push({ outcome: "missing", n: f.n, before: f });
+  if (on.added !== true)
+    for (const f of record.files)
+      if (!used.has(f.n)) steps.push({ outcome: "missing", n: f.n, before: f });
   return {
     steps: steps.toSorted((a, b) => a.n - b.n),
     notPassing,

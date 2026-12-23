@@ -12,6 +12,7 @@ import {
   exposureOf,
   copyrightOf,
   gapsOf,
+  licenseFor,
   madeOf,
   rightsOf,
   unreleasedIn,
@@ -156,6 +157,19 @@ describe("entryFor", { tags: ["sanity"] }, () => {
       tags: { what: ["penguin"], scene: ["Wildlife"] },
     });
     expect(e.draft).toBeUndefined();
+  });
+
+  test("a file's first license: public photos CC BY-NC; the site's own, a talk's and a post's reserved", () => {
+    expect(licenseFor("album", "image")).toBe("CC BY-NC 4.0");
+    expect(licenseFor("project", "video")).toBe("CC BY-NC 4.0");
+    expect(licenseFor(undefined, "image")).toBe("CC BY-NC 4.0");
+    for (const item of ["home", "talk", "post"] as const) {
+      expect(licenseFor(item, "image")).toBe("All rights reserved");
+      expect(licenseFor(item, "pdf")).toBe("All rights reserved");
+      expect(licenseFor(item, "file")).toBeUndefined();
+    }
+    expect(licenseFor("paper", "pdf")).toBeUndefined();
+    expect(licenseFor("project", "file")).toBeUndefined();
   });
 
   test("the record's words stay where the file has none, and its tags join by the mode", () => {
