@@ -4,6 +4,5 @@ body:
   - cards: album
     filters: [region]
   - section: My camera gear
-    id: kit
   - text: Mostly a Canon EOS R5 Mark II, backed by an R8 Mark II and an R50 V for travel. Lenses vary by trip and are listed in each album.
   - text: "[See my toolkit](/toolkit#photography)"

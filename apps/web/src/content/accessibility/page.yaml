@@ -16,10 +16,6 @@ facts:
   issue: Open a public report on GitHub
 body:
   - section: The target
-    id: target
   - section: How the site is tested
-    id: testing
   - section: Known limitations
-    id: limitations
   - section: Report a barrier
-    id: report

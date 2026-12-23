@@ -25,7 +25,7 @@ describe("index.astro", { tags: ["sanity"] }, () => {
 
   test("the Studio row leads with the newest of the highest-priority albums", async () => {
     const { doc } = await renderRoute(FILE);
-    const row = doc.querySelector("#road-h")?.closest("section") as HTMLElement;
+    const row = doc.querySelector("#captured-on-the-road-h")?.closest("section") as HTMLElement;
     expect(row.querySelector(".hm-row a[href^='studio/']")?.getAttribute("href")).toBe(
       "studio/albums/eclipse-cruise-2026/",
     );

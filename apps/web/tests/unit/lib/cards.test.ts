@@ -439,7 +439,12 @@ describe("Home's picks", { tags: ["sanity"] }, () => {
     ]);
     expect(homePicks("talk", undefined, 1)).toEqual(["what-survives-compression"]);
     expect(homePicks("talk", ["genai-at-scale"])).toEqual(["genai-at-scale"]);
-    expect(() => homePicks("talk", ["no-such-talk"])).toThrow(/no talk named no-such-talk/);
+    expect(() => homePicks("talk", ["no-such-talk"])).toThrow(
+      "Home picks no talk named no-such-talk",
+    );
+    expect(() => homePicks("talk", ["x"], 3, "src/content/page.yaml")).toThrow(
+      "src/content/page.yaml picks no talk named x",
+    );
   });
 });
 

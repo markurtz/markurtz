@@ -3,18 +3,17 @@
 
 // The site's own pages read from their page.yaml into the words their page code reads, and
 // Toolkit's and the accessibility statement's documents from theirs.
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import { CONTENT_DIR } from "../../../../src/lib/content/files";
 import { ContentError } from "../../../../src/lib/content/load";
-import { PAGE_DIRS } from "../../../../src/lib/content/pages";
 import { readSiteFile } from "../../../../src/lib/content/short";
 import {
   accessibilityOf,
   copyOf,
-  postTitles,
+  ownLookups,
   readOwnPage,
   readOwnPages,
   toolkitOf,
@@ -22,7 +21,7 @@ import {
 } from "../../../../src/lib/content/static";
 
 const site = readSiteFile(CONTENT_DIR);
-const lookups = { postTitle: postTitles(CONTENT_DIR, PAGE_DIRS.posts) };
+const lookups = ownLookups(CONTENT_DIR, site);
 const copy = (name: OwnPageName) => copyOf(readOwnPage(CONTENT_DIR, name, site), site, lookups);
 
 const roots: string[] = [];
@@ -37,6 +36,12 @@ const withPage = (folder: string, text: string): string => {
   cpSync(CONTENT_DIR, root, { recursive: true });
   writeFileSync(join(root, folder, "page.yaml"), text);
   return root;
+};
+
+/** A page's facts, as its page.yaml writes them, for a test that writes its body anew. */
+const readOwnFacts = (folder: string): string => {
+  const text = readFileSync(join(CONTENT_DIR, folder, "page.yaml"), "utf8");
+  return /^facts:\n(?:  .*\n|\n)*/m.exec(text)?.[0] ?? "";
 };
 
 /** The ContentError a read throws. */
@@ -55,23 +60,93 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
     expect(readOwnPages(CONTENT_DIR, site).map((p) => p.name)).toContain("home");
   });
 
-  test("Home: its sections, intros, see-all words, doors and picks", () => {
+  test("Home: its rows in order, each section's ids from its title, picks by their kind", () => {
     const { data } = copy("home");
     expect(data.lede).toMatch(/^Efficient AI at Red Hat/);
-    expect(data.sections?.["built"]).toEqual({
-      title: "Built in the open",
-      intro: "Projects I created, from research libraries to everyday developer tools.",
-      more: "More software",
+    const sections = data.parts.filter((p) => p.row === "section");
+    expect(sections[0]).toEqual({
+      row: "section",
+      id: "take-it-apart-make-it-better",
+      title: "Take it apart. Make it better.",
     });
-    expect(data.cards?.[1]).toMatchObject({
+    expect(sections.map((p) => p.title)).toContain("Built in the open");
+    const doors = data.parts.find((p) => p.row === "pages");
+    expect(doors?.row === "pages" && doors.cards[1]).toMatchObject({
       name: "Lab",
       path: "lab/projects/",
       icon: "lab",
       art: "lab",
     });
-    expect(data.picks?.["built"]).toEqual(["llm-compressor", "guidellm", "speculators"]);
+    expect(data.parts).toContainEqual({
+      row: "picks",
+      kind: "software",
+      keys: ["llm-compressor", "guidellm", "speculators"],
+      more: ["professional/software/", "More software"],
+    });
     // A post is picked by its folder and shown by its title.
-    expect(data.picks?.["bench"]?.[0]).toMatch(/^Speculators:/);
+    const posts = data.parts.find((p) => p.row === "picks" && p.kind === "post");
+    expect(posts?.row === "picks" && posts.keys[0]).toMatch(/^Speculators:/);
+  });
+
+  test("a list row narrowed by where names the entries it keeps, and keeps limit", () => {
+    const experience = copy("professional").data.parts.filter((p) => p.row === "list");
+    expect(experience.map((p) => p.row === "list" && p.where)).toEqual([
+      { school: false },
+      { school: true },
+    ]);
+    const [jobs, schools] = experience.map((p) => (p.row === "list" ? (p.only ?? []) : []));
+    expect(jobs).toContain("red-hat");
+    expect(schools?.length).toBeGreaterThan(0);
+    expect(jobs?.some((id) => schools?.includes(id))).toBe(false);
+    const root = withPage(
+      "",
+      "title: Home\nbody:\n  - section: Posts\n  - cards: post\n    where: { list: explainers }\n    limit: 2\n",
+    );
+    const part = copyOf(readOwnPage(root, "home", readSiteFile(root)), site, lookups).data.parts[1];
+    expect(part).toEqual({
+      row: "list",
+      kind: "post",
+      where: { list: "explainers" },
+      only: [],
+      limit: 2,
+    });
+  });
+
+  test("where takes a label, one of several, or a list a fact holds; posts go by their cards' keys", () => {
+    const root = withPage(
+      "",
+      [
+        "title: Home",
+        "body:",
+        "  - cards: post",
+        "    where: { section: [lab, studio] }",
+        "    more: '[All](/blog)'",
+        "  - cards: project",
+        "    where: { tags: furniture }",
+        "",
+      ].join("\n"),
+    );
+    const [posts, projects] = copyOf(readOwnPage(root, "home", readSiteFile(root)), site, lookups)
+      .data.parts;
+    expect(posts?.row === "list" && posts.more).toEqual(["blog/", "All"]);
+    const shown = posts?.row === "list" ? (posts.only ?? []) : [];
+    expect(shown.length).toBeGreaterThan(0);
+    // A post's card is named by its title.
+    expect(shown.every((key) => !/^\d{4}-\d{2}-/.test(key))).toBe(true);
+    expect(projects?.row === "list" && projects.only).toContain("queen-bed");
+    expect(() => lookups.entries("nothing")).toThrow('no kind "nothing" with entries');
+  });
+
+  test("a lone link in a text row is a see-all link, inside the site or out", () => {
+    const root = withPage(
+      "",
+      "title: Home\nbody:\n  - text: '[In](/toolkit#photography)'\n  - text: '[Out](https://example.com)'\n",
+    );
+    const parts = copyOf(readOwnPage(root, "home", readSiteFile(root)), site, lookups).data.parts;
+    expect(parts.map((p) => p.row === "text" && p.more)).toEqual([
+      ["toolkit/#photography", "In"],
+      ["https://example.com", "Out"],
+    ]);
   });
 
   test("a list page: its filter groups from site.yaml, its fixed words from the interface", () => {
@@ -102,27 +177,57 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
       ["Studio", "studio/"],
     ]);
     expect(copy("privacy").data.rows?.["head"]).toEqual([["What", "Why", "How long"]]);
-    expect(copy("studio").data.sections?.["kit"]?.more).toBe("See my toolkit");
     expect(copy("toolkit").data.meta).toBe("Updated {updated}");
   });
 
-  test("a door to a page outside the menus is named by its key, and one with no words has none", () => {
-    const root = withPage(
-      "",
-      "title: Home\nbody:\n  - section: Doors\n    id: doors\n  - cards: [/s]\n",
-    );
+  test("a door to a page outside the menus is named by its key, and Home's door by its own", () => {
+    const root = withPage("", "title: Home\nbody:\n  - section: Doors\n  - cards: [/s, /]\n");
     const read = readOwnPage(root, "home", readSiteFile(root));
-    expect(copyOf(read, site, lookups).data.cards).toEqual([
-      { name: "nav.s", path: "s/", icon: "s", art: "s", desc: "" },
-    ]);
+    expect(copyOf(read, site, lookups).data.parts[1]).toEqual({
+      row: "pages",
+      cards: [
+        { name: "nav.s", path: "s/", icon: "s", art: "s", desc: "nav.s" },
+        { name: "Home", path: "", icon: "home", art: "home", desc: "Home" },
+      ],
+    });
   });
 
-  test("hand-picked cards outside the page's own sections fail, naming the file", () => {
-    const root = withPage("about", "title: About\nbody:\n  - cards: [/studio]\n");
-    const read = readOwnPage(root, "about", readSiteFile(root));
-    expect(errorOf(() => copyOf(read, site, lookups)).message).toMatch(
-      /about\/page\.yaml[\s\S]*hand-picked cards here go under one of the page's own sections/,
-    );
+  test.each([
+    ["", "  - cards: [/lab/projects/queen-bed, /studio/albums/antarctica]", /entries of one kind/],
+    ["about", "  - section: Hi\n  - cards: [/studio]", /a cards row has no place on this page/],
+    ["about", "  - text: Words first.\n  - section: Hi", /first row is a section: its heading/],
+    ["about", "  - section: Hi\n  - text: Words.", /draws find, each under a section with nothing/],
+    ["accessibility", "  - section: The target", /draws target, testing, limitations, report/],
+    ["", "  - media: [1]", /a media row has no place on this page/],
+    [
+      "",
+      "  - section: Mixed\n  - cards: [/lab/recipes/biscuits]",
+      /one kind Home shows: software, talks/,
+    ],
+    ["404", "  - section: Gone\n  - cards: [/]\n  - text: More words.", /a text row has no place/],
+    [
+      "link-expired",
+      "  - section: Gone\n  - section: Another",
+      /the section "Another" has no place/,
+    ],
+    [
+      "accessibility",
+      "  - section: A\n  - section: B\n  - section: C\n  - section: D\n  - section: Extra\n  - text: Words.",
+      /a text row has no place/,
+    ],
+    [
+      "accessibility",
+      "  - section: A\n  - section: B\n  - section: C\n  - section: D\n  - section: Extra",
+      /the section "Extra" has no place/,
+    ],
+  ])("%s with a row it can't show fails, naming the file", (folder, rows, message) => {
+    const name = (folder || "home") as OwnPageName;
+    const facts = folder === "accessibility" ? readOwnFacts(folder) : "";
+    const root = withPage(folder, `title: A page\n${facts}body:\n${rows}\n`);
+    const read = () => copyOf(readOwnPage(root, name, readSiteFile(root)), site, lookups);
+    const error = errorOf(read);
+    expect(error.file).toMatch(new RegExp(`${folder ? `${folder}/` : ""}page\\.yaml$`));
+    expect(error.message).toMatch(message);
   });
 
   test("a filter group site.yaml doesn't have fails, naming the file", () => {
