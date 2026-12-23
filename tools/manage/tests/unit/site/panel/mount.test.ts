@@ -543,6 +543,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
       JSON.stringify({
         address: location.pathname,
         name: "Summary",
+        nth: 0,
         index: 1,
         value: "Hi",
         start: 2,
@@ -646,6 +647,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
         JSON.stringify({
           address: location.pathname,
           name: "Gone",
+          nth: 0,
           index: 7,
           value: "",
           start: 0,

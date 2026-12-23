@@ -70,6 +70,7 @@ describe("the site's reload, held", { tags: ["smoke"] }, () => {
     const place = {
       address: location.pathname,
       name: "Summary",
+      nth: 0,
       index: 0,
       value: "",
       start: 0,

@@ -17,8 +17,9 @@ import { FIELD_KEY, HELD_KEYS, HOLD_MS, type HeldKey, STOP_HOLDING } from "../ke
 export interface FieldPlace {
   /** The page's address: the place is put back on the same page only. */
   readonly address: string;
-  /** The field's name, and its place among the screen's fields. */
+  /** The field's name, its place among the fields of that name, and among the screen's fields. */
   readonly name: string;
+  readonly nth: number;
   readonly index: number;
   readonly value: string;
   readonly start: number;
@@ -58,10 +59,13 @@ export const placeOf = (root: ShadowRoot, address: string, now: number): FieldPl
   const screen = screenOf(root);
   const at = root.activeElement;
   if (!screen || !isField(at) || !screen.contains(at)) return undefined;
+  const fields = fieldsOf(screen);
+  const name = nameOf(at);
   return {
     address,
-    name: nameOf(at),
-    index: fieldsOf(screen).indexOf(at),
+    name,
+    nth: fields.filter((f) => nameOf(f) === name).indexOf(at),
+    index: fields.indexOf(at),
     value: at.value,
     start: at.selectionStart ?? at.value.length,
     end: at.selectionEnd ?? at.value.length,
@@ -81,7 +85,7 @@ const isPlace = (v: unknown): v is FieldPlace => {
   const p = v as Record<string, unknown>;
   return (
     ["address", "name", "value"].every((k) => typeof p[k] === "string") &&
-    ["index", "start", "end", "scroll", "at"].every((k) => typeof p[k] === "number") &&
+    ["nth", "index", "start", "end", "scroll", "at"].every((k) => typeof p[k] === "number") &&
     typeof p["lines"] === "boolean"
   );
 };
@@ -100,12 +104,15 @@ export const readField = (
   }
 };
 
-/** The field a kept place names, once the screen has drawn it: by name, else by its place. */
+/**
+ * The field a kept place names, once the screen has drawn it: by name and its place among the
+ * fields of that name (two gear groups both have a "Group name"), else by its place on the screen.
+ */
 export const fieldIn = (root: ShadowRoot, place: FieldPlace): Field | undefined => {
   const screen = screenOf(root);
   if (!screen) return undefined;
   const fields = fieldsOf(screen);
-  return fields.find((f) => nameOf(f) === place.name) ?? fields[place.index];
+  return fields.filter((f) => nameOf(f) === place.name)[place.nth] ?? fields[place.index];
 };
 
 /** The page's global the held keys wait in. */

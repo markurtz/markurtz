@@ -40,6 +40,7 @@ const field = (root: ShadowRoot, selector: string): HTMLInputElement =>
 const PLACE: FieldPlace = {
   address: "/a/",
   name: "Summary",
+  nth: 0,
   index: 1,
   value: "Two tones.",
   start: 3,
@@ -110,6 +111,23 @@ describe("a field's place", { tags: ["smoke"] }, () => {
     expect(fieldIn(root, { ...PLACE, name: "Gone", index: 9 })).toBeUndefined();
     screen.remove();
     expect(fieldIn(root, PLACE)).toBeUndefined();
+  });
+
+  test("tells apart fields of one name by their place among them", () => {
+    const { root, screen } = drawn();
+    screen.insertAdjacentHTML(
+      "beforeend",
+      '<input aria-label="Group name" value="Saws"><input aria-label="Group name" value="Clamps">',
+    );
+    const [first, second] = [
+      ...root.querySelectorAll<HTMLInputElement>('[aria-label="Group name"]'),
+    ];
+    second?.focus();
+    const place = placeOf(root, "/a/", 5);
+    expect(place).toMatchObject({ name: "Group name", nth: 1 });
+    expect(fieldIn(root, place as FieldPlace)).toBe(second);
+    first?.focus();
+    expect(fieldIn(root, placeOf(root, "/a/", 5) as FieldPlace)).toBe(first);
   });
 });
 
