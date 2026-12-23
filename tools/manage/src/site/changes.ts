@@ -357,7 +357,8 @@ export const undoField = async (
   stamp: string,
   path: readonly string[],
 ): Promise<void> => {
-  if (posix.basename(file) !== "page.yaml") throw new InputError(`${file} isn't a page's page.yaml`);
+  if (posix.basename(file) !== "page.yaml")
+    throw new InputError(`${file} isn't a page's page.yaml`);
   checkInside(ctx.content, file, `${file} isn't a page's page.yaml`);
   checkStamp(ctx, file, stamp);
   const live = readYaml(await liveText(ctx, file));
