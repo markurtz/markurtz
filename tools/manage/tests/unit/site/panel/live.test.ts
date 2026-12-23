@@ -36,9 +36,19 @@ const VIEW: ChangesView = {
           how: "changed",
           stamp: "s1",
           fields: [
-            { path: ["title"], how: "changed" },
-            { path: ["body"], how: "changed", rows: { added: 1, changed: 0, removed: 2 } },
-            { path: ["body"], how: "changed", rows: { added: 0, changed: 0, removed: 0 } },
+            { path: ["title"], name: "Title", how: "changed" },
+            {
+              path: ["body"],
+              name: "Text",
+              how: "changed",
+              rows: { added: 1, changed: 0, removed: 2 },
+            },
+            {
+              path: ["body"],
+              name: "Body",
+              how: "changed",
+              rows: { added: 0, changed: 0, removed: 0 },
+            },
           ],
         },
         { file: "about/media.yaml", how: "added", stamp: "s2" },
@@ -413,13 +423,13 @@ describe("Changes", { tags: ["smoke"] }, () => {
     draw("changes");
     expect(await screen.findByText("1 check fails")).toBeTruthy();
     expect(screen.getByText("Held marks")).toBeTruthy();
-    expect(screen.getByText("title changed")).toBeTruthy();
-    expect(screen.getByText("body 1 added, 2 removed")).toBeTruthy();
-    expect(screen.getByText("body changed")).toBeTruthy();
+    expect(screen.getByText("Title changed")).toBeTruthy();
+    expect(screen.getByText("Text 1 added, 2 removed")).toBeTruthy();
+    expect(screen.getByText("Body changed")).toBeTruthy();
     expect(screen.getByText("media.yaml added")).toBeTruthy();
     expect(screen.getByText("site.yaml removed")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Undo title on About me" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo Title on About me" }));
     expect(screen.getByText("Putting it back…")).toBeTruthy();
     await waitFor(() =>
       expect(tool.bodies.at(-1)).toEqual({ file: "about/page.yaml", stamp: "s1", path: ["title"] }),
@@ -428,7 +438,7 @@ describe("Changes", { tags: ["smoke"] }, () => {
     // Done, focus is on the Undo now in its place, not lost with the one pressed.
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Undo title on About me" }),
+        screen.getByRole("button", { name: "Undo Title on About me" }),
       ),
     );
     fireEvent.click(screen.getByRole("button", { name: "Undo site.yaml on Settings" }));

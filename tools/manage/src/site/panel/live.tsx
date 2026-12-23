@@ -360,7 +360,7 @@ const howWords = (how: FieldChange["how"]): string => W[how];
 
 /** A field's line in Changes. */
 const fieldWords = (f: FieldChange): string =>
-  `${f.path.join(".")} ${f.rows ? W.rowsMoved(f.rows) || W.changed : howWords(f.how)}`;
+  `${f.name} ${f.rows ? W.rowsMoved(f.rows) || W.changed : howWords(f.how)}`;
 
 /** Changes: what differs from live, by page and field, each with Undo, then Undo all. */
 const ChangesScreen = (props: ToolProps) => {
@@ -482,7 +482,7 @@ const ChangesScreen = (props: ToolProps) => {
                         className="action"
                         disabled={busy}
                         data-undo=""
-                        aria-label={W.undoOf(field.path.join("."), nameOf(p))}
+                        aria-label={W.undoOf(field.name, nameOf(p))}
                         onClick={(e) => void undo(e.currentTarget, f, field.path)}
                       >
                         {W.undo}
