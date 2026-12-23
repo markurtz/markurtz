@@ -49,18 +49,18 @@ export const EXCEPTIONS: readonly { prefix: string; license: string; reason: str
     prefix: "@img/sharp-libvips-",
     license: "LGPL-3.0-or-later",
     reason:
-      "sharp's image library: used by Astro at build time and by the media app on this machine, never shipped in the site",
+      "sharp's image library: used by Astro at build time and by the Site manager on this machine, never shipped in the site",
   },
   {
     prefix: "@img/sharp-wasm32",
     license: "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
     reason:
-      "sharp's WebAssembly build of the same library: build time and the local media app only",
+      "sharp's WebAssembly build of the same library: build time and the local Site manager only",
   },
   {
     prefix: "@img/sharp-win32-",
     license: "Apache-2.0 AND LGPL-3.0-or-later",
-    reason: "sharp's Windows builds of the same library: build time and the local media app only",
+    reason: "sharp's Windows builds of the same library: build time and the local Site manager only",
   },
   {
     // A dev dependency, so --prod never lists it; kept so this list matches the dependency

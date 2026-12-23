@@ -13,7 +13,7 @@ The client Worker: it checks every client and share link on every request and se
 mise run serve --block api   # the Worker on this machine, with the dev bindings and no real data
 ```
 
-Locally it signs with `CLIENT_SIGNING_SECRET_DEV` from `.env`, or the media app's local secret, so local links from the media app open. The site's Worker doesn't run beside it, so a share page (`/s/<token>`) can't open here; `tests/integration` runs the two together.
+Locally it signs with `CLIENT_SIGNING_SECRET_DEV` from `.env`, or the Site manager's local secret, so local links from the Site manager open. The site's Worker doesn't run beside it, so a share page (`/s/<token>`) can't open here; `tests/integration` runs the two together.
 
 ```bash
 mise run test --block api    # every route in memory
