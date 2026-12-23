@@ -32,6 +32,7 @@ import {
   readYaml,
   type GalleryPlan,
   makeDownload,
+  plainProblem,
   sendPhoto,
   sendZip,
   SHARE_EDGE,
@@ -1087,7 +1088,14 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(g.places?.["Ushuaia"]?.country).toBe("Argentina");
     // A page naming a photo the gallery hasn't stops the run before anything goes up.
     writeFileSync(join(d, "gallery.yaml"), "body:\n  - note: Gone.\n    id: hi\n    after: nope\n");
-    await expect(plan(d)).rejects.toThrow(/gallery\.yaml: .*nope/);
+    await expect(plan(d)).rejects.toThrow(
+      /^Send stops until .*gallery\.yaml is fixed\. The words “hi”: the gallery has no photo nope\.$/,
+    );
+    // A section is named by its title, with what to do.
+    writeFileSync(join(d, "gallery.yaml"), "body:\n  - section: The ceremony\n    scene: [Vows]\n");
+    await expect(plan(d)).rejects.toThrow(
+      "Section “The ceremony”: no photo has the scene tag “Vows” yet. Tag the photos for it in Photos, or change the section on the gallery's Page.",
+    );
     // One laid out the old way waits to be converted in the panel; a page that says nothing is none.
     writeFileSync(join(d, "gallery.yaml"), "intro: Old.\n");
     await expect(plan(d)).rejects.toThrow("lays its page out the old way");
@@ -1301,5 +1309,24 @@ describe("removing a gallery's photos", { tags: ["smoke"], timeout: 60_000 }, ()
     );
     expect(galleryJson().photos.map((p) => p.id)).toEqual(["p2", "p3"]);
     expect(has(keys.zip("lee-party"))).toBe(false);
+  });
+});
+
+describe("a page problem, in a client gallery's words", { tags: ["smoke"] }, () => {
+  test("by section title, a photo as a photo, and what to do; a line it doesn't know as it is", () => {
+    const titles = new Map([["hill", "On the hill"]]);
+    expect(plainProblem('section "hill": no picture or film was taken in "Lyon"', titles)).toBe(
+      "Section “On the hill”: no photo was taken in Lyon yet.",
+    );
+    expect(plainProblem('section "kit": no picture or film was taken with "R8"', titles)).toBe(
+      "Section “kit”: a client gallery's photos name no camera, so “R8” matches none. Take it out of gallery.yaml.",
+    );
+    expect(plainProblem('section "hill": media.yaml has no items p1, p2', titles)).toBe(
+      "Section “On the hill”: the gallery has no photo p1, p2.",
+    );
+    expect(plainProblem('block "hi": a client gallery links nowhere', titles)).toBe(
+      "The words “hi”: a client gallery links nowhere",
+    );
+    expect(plainProblem("top.covers: odd", titles)).toBe("top.covers: odd");
   });
 });

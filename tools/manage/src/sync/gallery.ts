@@ -399,6 +399,36 @@ export const pinsOf = async (
   return Object.fromEntries(found.filter((f) => f !== undefined));
 };
 
+/**
+ * A page problem in a client gallery's words: a section by its title, a photo as a photo, and what
+ * to do about it. A line it doesn't know stays as it is.
+ */
+export const plainProblem = (line: string, titles: ReadonlyMap<string, string>): string => {
+  const named = /^(section|block) "([^"]+)": (.*)$/u.exec(line);
+  if (!named) return line;
+  const [, what, id = "", rest = ""] = named;
+  const who = what === "section" ? `Section “${titles.get(id) ?? id}”` : `The words “${id}”`;
+  const tag = /^no picture or film has the (\w+) tag "(.*)"$/u.exec(rest);
+  if (tag)
+    return `${who}: no photo has the ${tag[1]} tag “${tag[2]}” yet. Tag the photos for it in Photos, or change the section on the gallery's Page.`;
+  const place = /^no picture or film was taken in "(.*)"$/u.exec(rest);
+  if (place) return `${who}: no photo was taken in ${place[1]} yet.`;
+  const camera = /^no picture or film was taken with "(.*)"$/u.exec(rest);
+  if (camera)
+    return `${who}: a client gallery's photos name no camera, so “${camera[1]}” matches none. Take it out of gallery.yaml.`;
+  const missing = /^media\.yaml has no items? (.*)$/u.exec(rest);
+  if (missing) return `${who}: the gallery has no photo ${missing[1]}.`;
+  return `${who}: ${rest}`;
+};
+
+/** A page's sections' titles, by id. */
+const titlesOf = (page: unknown): Map<string, string> =>
+  new Map(
+    ((page as { sections?: { id: string; title?: string }[] } | undefined)?.sections ?? []).flatMap(
+      (s) => (s.title ? [[s.id, s.title] as const] : []),
+    ),
+  );
+
 /** A gallery's page document, checked against its photos: why it can't go, when it can't. */
 export const pageProblems = (gallery: Gallery): string[] =>
   gallery.page === undefined ? [] : (readGalleryPage(gallery).issues ?? []);
@@ -1015,8 +1045,12 @@ export const planGallery = async (
     // Checked before anything goes up: a bad gallery.yaml stops the run here.
     const checked = galleryOf(id, yaml, shots, previous, today, retiredOf(runs), places);
     const problems = pageProblems(checked);
-    if (problems.length)
-      throw new InputError(`${join(folder, GALLERY_YAML)}: ${problems.join("; ")}`);
+    if (problems.length) {
+      const titles = titlesOf(checked.page);
+      throw new InputError(
+        `Send stops until ${join(folder, GALLERY_YAML)} is fixed. ${problems.map((p) => plainProblem(p, titles)).join(" ")}`,
+      );
+    }
     // A gallery.yaml edit (a title, a cover) or a retagged photo changes gallery.json with no photo sent.
     details = previous !== undefined && !isDeepStrictEqual(checked, previous);
   }
