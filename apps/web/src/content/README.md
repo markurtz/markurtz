@@ -15,7 +15,7 @@ Every word, entry and photo the site shows lives here. Each page is a folder hol
 | `src/content/professional/speaking/<slug>/page.yaml` | its card, which opens as details | `media.yaml` | A talk, on the Speaking page: a card only. |
 | `src/content/lab/projects/<slug>/page.yaml` | `/lab/projects/<slug>` | `guide.cook`, `media.yaml` | A Lab project: a build, a design or code, or more than one of them. |
 | `src/content/lab/recipes/<slug>/page.yaml` | `/lab/recipes/<slug>` | `recipe.cook`, `media.yaml` | A recipe: its page and its Cooklang file. |
-| `src/content/lab/experiments/<slug>/page.yaml` | `/lab/experiments/<slug>` | `media.yaml` | An experiment: what I wanted to know, what I tried and what happened. |
+| `src/content/lab/experiments/<slug>/page.yaml` | `/lab/experiments/<slug>` | nothing else | An experiment: what I wanted to know, what I tried and what happened. |
 | `src/content/studio/albums/<slug>/page.yaml` | `/studio/albums/<slug>` | `media.yaml` | A photo album: one trip or place, its story, its photos and its film. |
 | `src/content/blog/posts/<yyyy-mm>-<slug>/page.yaml` | `/blog/<slug>` | `media.yaml` | A post the site hosts: its words are its body rows. |
 | `src/content/blog/posts/<yyyy-mm>-<slug>/page.yaml` | its card, which opens as details | nothing else | A post published elsewhere, listed on the Blog page with a link to it: a folder like a hosted post's, with `source` in its facts and no body. |
@@ -49,7 +49,7 @@ Every `page.yaml` takes these keys, in this order. A kind may narrow one (a post
 | `pin` | Shown first, with a pin, in its list. |
 | `priority` | How large its card is in its list: 1 (the default), 2 or 3. |
 | `order` | Where it sits in its list; lists show entries in this order. |
-| `top` | How its page opens: `behind` (the cover fills the top), `film`, `side`, `plain` or `art` (the page's drawing). Each kind has its own default. |
+| `top` | How its page opens: `behind` (the cover fills the top), `film`, `side` or `plain`. Each kind has its own default; Home and the site's own pages open with their drawing, which is theirs alone and not written. |
 | `covers` | The pictures its top shows, by their numbers in its media.yaml. The first is its card's picture and its link preview; more cross-fade in turn. |
 | `facts` | Its kind's own keys (Facts by kind, below). |
 | `body` | Its page, top to bottom: one row per section, text, note, picture run, place, cards, gear list or Cooklang file (Body rows, below). |
@@ -344,7 +344,7 @@ A post published elsewhere is a folder like a hosted post's, with no body and wi
 
 ### Add a recipe
 
-1. Add a folder `src/content/lab/recipes/<slug>/` with two files. `page.yaml` holds `title`, `date` (its year), and under `facts` its `course`, and optionally `group`, `tags`, `video` and `gear`. `recipe.cook` holds the cooking facts between `---` lines at the top (`servings` is needed; `yield`, `prep time`, `cook time`, `cuisine`, `diet`, `source`, `swaps` and `weights` may follow), then the steps in Cooklang. `tags` and `diet` take labels from site.yaml's `recipes.tag` and `recipes.diet` lists.
+1. Add a folder `src/content/lab/recipes/<slug>/` with two files. `page.yaml` holds `title`, `date` (its year) and optionally `tags` beside them, and under `facts` its `course`, and optionally `group`, `video` and `gear`. `recipe.cook` holds the cooking facts between `---` lines at the top (`servings` is needed; `yield`, `prep time`, `cook time`, `cuisine`, `diet`, `source`, `swaps` and `weights` may follow), then the steps in Cooklang. `tags` and `diet` take labels from site.yaml's `recipes.tag` and `recipes.diet` lists.
 2. `course` takes a `recipes.course` label and sets the group it's listed under on the Recipes page. The optional `group` takes a `recipes.group` label, such as `chicken` or `beef`, and lists it under that smaller heading within its course; the words for each label are beside it in site.yaml.
 3. To use another recipe in the steps, write it as `@./<slug>{}`, with an amount if it needs one, such as `@./pico-de-gallo{1%cup}`. The page names it by that recipe's title and links to it, and a link to a recipe that doesn't exist stops the build. Write each ingredient once with its whole amount; later steps say "the rest of the butter".
 4. Run `mise run serve`, check `/lab/recipes/<slug>`, then run `mise run check` and commit. The tests cook with their own sample recipes in `tests/fixtures/recipes/`, which never reach the site.

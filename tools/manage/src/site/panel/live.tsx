@@ -36,6 +36,7 @@ import {
   readJson,
   readPublished,
   readPublishing,
+  clearPublishing,
   type Standing,
   startCatchUp,
   startPublish,
@@ -335,6 +336,12 @@ const CODE_SHOWN = 5;
 const Checks = ({ props, view }: { readonly props: ToolProps; readonly view: ChangesView }) => (
   <>
     <CatchingUp view={view} />
+    {view.dev ? (
+      <section className="live-part" data-failed="">
+        <h3 className="live-head">{W.devOn}</h3>
+        <p className="quiet">{W.devWait}</p>
+      </section>
+    ) : null}
     {view.code.length ? (
       <section className="live-part" data-failed="">
         <h3 className="live-head">{W.code}</h3>
@@ -641,6 +648,13 @@ const PublishScreen = (props: ToolProps) => {
     );
   };
 
+  // Done: the run is put aside in the tool, so this screen, and the next Publish, start afresh. The
+  // pull request is still followed.
+  const finish = async (): Promise<void> => {
+    await clearPublishing().catch(() => undefined);
+    props.go({ name: "page" });
+  };
+
   if (unread) return <p className="quiet">{`${W.unreadable}: ${unread}`}</p>;
   if (run?.state === "running")
     return (
@@ -674,7 +688,7 @@ const PublishScreen = (props: ToolProps) => {
           {standing ? standingWords(standing) : W.reading}
         </output>
         <div className="live-actions">
-          <button type="button" className="action" onClick={() => props.go({ name: "page" })}>
+          <button type="button" className="action" onClick={() => void finish()}>
             {W.done}
           </button>
         </div>
@@ -687,7 +701,8 @@ const PublishScreen = (props: ToolProps) => {
     view.changes.length === 0 ||
     view.failed.length > 0 ||
     view.clashes.length > 0 ||
-    view.code.length > 0;
+    view.code.length > 0 ||
+    view.dev;
   return (
     <>
       {run?.state === "failed" ? (

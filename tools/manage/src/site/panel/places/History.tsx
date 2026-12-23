@@ -10,7 +10,7 @@
  */
 
 import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
-import { changeLocal, media } from "../pictures.tsx";
+import { changeLocal, media } from "../pictures/model.ts";
 import { HISTORY_WORDS as W } from "../words.ts";
 
 /** One file, as the timeline route reads it. */

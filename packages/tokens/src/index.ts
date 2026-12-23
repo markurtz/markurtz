@@ -73,6 +73,7 @@ export const light = {
   "accent-fill": "#33716E",
   success: "#297347",
   warning: "#86590A",
+  "on-warning": "#FFFFFF",
   danger: "#B53A24",
 } as const;
 
@@ -97,5 +98,6 @@ export const dark = {
   "accent-fill": "#50AFAA",
   success: "#7BCB9A",
   warning: "#E3B45A",
+  "on-warning": "#0B1220",
   danger: "#F08A73",
 } as const;

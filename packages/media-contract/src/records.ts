@@ -51,7 +51,10 @@ export const FILE_KINDS = ["image", "video", "pdf", "file"] as const;
 /** A kind of file: a picture, a film, a PDF, or any other download (3D, CAD, data). */
 export type FileKind = (typeof FILE_KINDS)[number];
 
-/** Each kind of item: the folder its page paths sit in, and the kinds of file it takes. */
+/**
+ * Each kind of item: the folder its page paths sit in, and the kinds of file it takes. A kind that
+ * takes none has no media record: packages/content's kinds say so too (`media: false`).
+ */
 export const ITEMS: Readonly<
   Record<ItemKind, { readonly folder: string; readonly takes: readonly FileKind[] }>
 > = {
@@ -60,7 +63,8 @@ export const ITEMS: Readonly<
   gallery: { folder: "studio/clients", takes: ["image", "video"] },
   project: { folder: "lab/projects", takes: ["image", "video", "pdf", "file"] },
   recipe: { folder: "lab/recipes", takes: ["image", "video"] },
-  experiment: { folder: "lab/experiments", takes: ["image", "video", "pdf", "file"] },
+  // No pictures or files until experiment pages show them.
+  experiment: { folder: "lab/experiments", takes: [] },
   talk: { folder: "professional/speaking", takes: ["image", "video", "pdf"] },
   paper: { folder: "professional/research", takes: ["pdf"] },
   post: { folder: "blog/posts", takes: ["image", "video", "pdf", "file"] },
@@ -355,7 +359,7 @@ export const recordSchema = z
         ctx.addIssue({
           code: "custom",
           path: ["files", i, "kind"],
-          message: `a ${r.kind} takes no ${f.kind} files`,
+          message: `${/^[aeiou]/.test(r.kind) ? "an" : "a"} ${r.kind} takes no ${f.kind} files`,
         });
       if (!f.draft)
         for (const key of NEEDS[f.kind])

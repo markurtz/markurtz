@@ -37,7 +37,7 @@ import { clientFromEnv, readJson, writeJson } from "../../shared/client.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import { byOf, InputError, type Job } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
-import { STAGED_ENV, storageFromEnv, type Storage } from "../../storage.ts";
+import { STAGED_ENV, stoppable, storageFromEnv, type Storage } from "../../storage.ts";
 import { resorted } from "../../sync/gallery.ts";
 import { sharedArgs, versionFor } from "../../sync/make/image.ts";
 import { publishedMore, publishedOf } from "../../sync/send.ts";
@@ -599,17 +599,17 @@ interface Stamped {
  * old ones stay till host upkeep cleans them); a file takes its new version only once every copy
  * is up. Stop leaves the rest unstamped, said as such, so a run never stops half told.
  *
- * @param needs Whether a file's copies need stamping: every file named, unless told.
+ * @param needs Whether a file's copies need stamping.
  */
 const stampCopies = async (
   path: string,
   files: readonly RecordFile[],
   place: CloudPlace,
   job: Job,
-  needs: (f: RecordFile) => boolean = () => true,
+  needs: (f: RecordFile) => boolean,
 ): Promise<Stamped> => {
   const out: Stamped = { stamped: 0, failed: [], unstamped: [], versions: new Map() };
-  const storage = place.media();
+  const storage = stoppable(place.media(), job.signal);
   const dir = mkdtempSync(join(tmpdir(), "media-stamp-"));
   try {
     for (const f of files) {
@@ -667,41 +667,4 @@ const stampCopies = async (
     rmSync(dir, { recursive: true, force: true });
   }
   return out;
-};
-
-/**
- * Stamps again the copies of a record's files that still say what they said before a cloud edit.
- *
- * @param entries The files, by number: those a cloud edit couldn't stamp.
- */
-export const stampAgain = async (
-  album: AlbumId,
-  entries: readonly string[],
-  place: CloudPlace,
-  job: Job = {},
-): Promise<CloudWritten> => {
-  const record = readRecord(album);
-  if (!record) throw new InputError(`${album} isn't on the site yet`);
-  const files = record.files.filter((f) => entries.includes(String(f.n)));
-  const was = JSON.stringify(record);
-  const stamp = await stampCopies(album, files, place, job);
-  // Stamping a film can take minutes: a record changed meanwhile isn't written over.
-  if (JSON.stringify(readRecord(album)) !== was)
-    throw new InputError(
-      `${album}'s record changed while its copies were stamped: stamp them again`,
-    );
-  if (stamp.versions.size)
-    writeRecord(
-      album,
-      withRun(withVersions(record, stamp.versions), byOf(job, "cloud edit"), [
-        `stamped ${stamp.versions.size} ${stamp.versions.size === 1 ? "file" : "files"} again`,
-      ]),
-    );
-  return {
-    album,
-    written: stamp.versions.size,
-    stamped: stamp.stamped,
-    failed: stamp.failed,
-    unstamped: stamp.unstamped,
-  };
 };

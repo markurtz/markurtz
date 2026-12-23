@@ -439,6 +439,9 @@ describe("Home's picks", { tags: ["sanity"] }, () => {
     ]);
     expect(homePicks("talk", undefined, 1)).toEqual(["what-survives-compression"]);
     expect(homePicks("talk", ["genai-at-scale"])).toEqual(["genai-at-scale"]);
+    // A post hosted here is picked by its slug.
+    const hosted = "2022-state-of-competitive-ml-the-downfall-of-tensorflow";
+    expect(homePicks("post", [hosted])).toEqual([hosted]);
     expect(() => homePicks("talk", ["no-such-talk"])).toThrow(
       "Home picks no talk named no-such-talk",
     );

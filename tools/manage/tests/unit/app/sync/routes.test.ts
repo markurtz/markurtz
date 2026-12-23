@@ -621,60 +621,30 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
 
     expect(readLocal(local).albums).toEqual({ "studio/albums/ice-cave": [{ path: d, skip: [] }] });
-    const renamed = await call<Preview & { changed: { path: string } }>(app, "/albums/rename", {
-      id: "studio/albums/ice-cave",
-      title: "Ice caves",
-      name: "ice-caves",
-    });
-    expect(renamed.changed.path).toBe("studio/albums/ice-caves");
-    await call(app, `/cloud/${renamed.id}/run`, {});
-    expect(readLocal(local).albums).toEqual({ "studio/albums/ice-caves": [{ path: d, skip: [] }] });
-    // A title alone keeps its address and its folders.
-    const titled = await call<Preview>(app, "/albums/rename", {
-      id: "studio/albums/ice-caves",
-      title: "Caves",
-      name: "ice-caves",
-    });
-    await call(app, `/cloud/${titled.id}/run`, {});
-    expect(Object.keys(readLocal(local).albums)).toEqual(["studio/albums/ice-caves"]);
-
     const sync = await call<Preview>(app, "/album-sync/preview", {
-      album: "studio/albums/ice-caves",
+      album: "studio/albums/ice-cave",
     });
     await call(app, `/cloud/${sync.id}/run`, {});
     const details = await call<Preview & { changed: { notes: string[] } }>(app, "/albums/details", {
-      id: "studio/albums/ice-caves",
+      id: "studio/albums/ice-cave",
       set: { cover: 2, title: "", order: "name" },
     });
     expect(details.changed.notes).toEqual(["cover 02", "order by name"]);
     await call(app, `/cloud/${details.id}/run`, {});
-    expect(coversOf("studio/albums/ice-caves")).toEqual([2]);
-
-    const live = await call<Preview>(app, "/albums/switch", {
-      id: "studio/albums/ice-caves",
-      draft: false,
-    });
-    expect(live.title).toBe("Put live studio/albums/ice-caves");
-    await call(app, `/cloud/${live.id}/run`, {});
-    expect(readRecord("studio/albums/ice-caves")?.draft).toBeUndefined();
-    const back = await call<Preview>(app, "/albums/switch", {
-      id: "studio/albums/ice-caves",
-      draft: true,
-    });
-    expect(back.title).toBe("Make a draft of studio/albums/ice-caves");
+    expect(coversOf("studio/albums/ice-cave")).toEqual([2]);
 
     const gone = await call<Preview & { deleted: { files: string[]; folders: string[] } }>(
       app,
       "/albums/delete",
-      { id: "studio/albums/ice-caves" },
+      { id: "studio/albums/ice-cave" },
     );
     expect(gone.deleted.files.length).toBeGreaterThan(0);
     expect(gone.deleted.folders).toEqual([d]);
-    await expect(call(app, `/cloud/${gone.id}/run`, { typed: "ice-caves" })).rejects.toThrow(
-      "type studio/albums/ice-caves to delete it",
+    await expect(call(app, `/cloud/${gone.id}/run`, { typed: "ice-cave" })).rejects.toThrow(
+      "type studio/albums/ice-cave to delete it",
     );
-    await call(app, `/cloud/${gone.id}/run`, { typed: "studio/albums/ice-caves" });
-    expect(readRecord("studio/albums/ice-caves")).toBeUndefined();
+    await call(app, `/cloud/${gone.id}/run`, { typed: "studio/albums/ice-cave" });
+    expect(readRecord("studio/albums/ice-cave")).toBeUndefined();
     // Its folder is attached to nothing now; its files stay.
     expect(readLocal(local)).toEqual({ ...EMPTY, albums: {} });
   });
@@ -735,12 +705,6 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(
       call(app, "/albums/new", { kind: "gallery", title: "x", name: "lee-party" }),
     ).rejects.toThrow(`${LEE} is taken`);
-    await expect(call(app, "/albums/rename", { id: LEE, title: "Lee" })).rejects.toThrow(
-      "a client gallery keeps its name",
-    );
-    await expect(call(app, "/albums/switch", { id: LEE, draft: true })).rejects.toThrow(
-      "a client gallery is never on the site",
-    );
     await expect(call(app, "/albums/details", { id: LEE, set: { title: "x" } })).rejects.toThrow(
       "gallery.yaml",
     );

@@ -155,32 +155,13 @@ fieldset.field.group > legend {
   gap: var(--space-1);
 }
 
-/* A toggle, as the media window draws one: a round chip, filled while on. */
-.chip {
-  min-height: 30px;
-  padding: 0 12px;
-  color: var(--color-ink);
-  font: inherit;
-  font-weight: 500;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-full);
-  cursor: pointer;
-}
-
-.chip[aria-pressed="true"] {
-  color: var(--color-on-selected);
-  background: var(--color-selected);
-  border-color: var(--color-selected);
-}
-
-.field.switch label {
+.field-switch label {
   display: flex;
   gap: var(--space-2);
   align-items: center;
 }
 
-.field.switch input {
+.field-switch input {
   width: auto;
   accent-color: var(--color-mark);
 }
@@ -403,16 +384,6 @@ table.weights tbody th {
 table.weights td:last-child {
   width: 1%;
   text-align: end;
-}
-
-/* Words for assistive tech only, such as a table column's name over its buttons. */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  white-space: nowrap;
-  clip-path: inset(50%);
 }
 
 /* A Toolkit thing: its name over why, with its tools beside both. */

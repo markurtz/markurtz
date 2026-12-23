@@ -5,24 +5,18 @@
  * The routes for editing what only the cloud has, and each album's history.
  *
  * Like every write, a cloud edit is previewed first and kept on the server under an id; the page
- * sends back only that id, so what runs is what was shown. Facts go through {@link planCloud};
- * the cover, the order and removing go through the catalog's own jobs, each as its
- * dry run first. A cloud edit goes in the album's history with what puts it back, and waits to
- * be written back into the picture's own files once its folder is here.
+ * sends back only that id, so what runs is what was shown. Facts go through {@link planCloud}. A
+ * cloud edit goes in the album's history with what puts it back, and waits to be written back
+ * into the picture's own files once its folder is here.
  *
  * @module
  */
 
 import { Hono } from "hono";
 import { z } from "zod";
-import { shownFiles } from "@markurtz/media-contract/records";
-import { itemOf, readRecord } from "../../catalog/records.ts";
-import { setItem } from "../../catalog/set.ts";
-import { InputError, type Job, noDevHost } from "../../shared/job.ts";
-import { removeFiles } from "../../sync/remove.ts";
+import { itemOf } from "../../catalog/records.ts";
+import { InputError, noDevHost } from "../../shared/job.ts";
 import type { Change, FactValue } from "../albums/types.ts";
-import { leavingIn, readPage } from "../page/file.ts";
-import { galleryFolder } from "../page/drafts.ts";
 import { Previews } from "../previews.ts";
 import { type LogEntry, logTo, markUndone, readHistory, undoable } from "../history/log.ts";
 import { type AppContext, checked } from "../server.ts";
@@ -32,7 +26,6 @@ import {
   factText,
   placeFromEnv,
   planCloud,
-  stampAgain,
   writeCloud,
 } from "./edit.ts";
 import { addWaiting, dropWaiting, readWaiting, waitingOf } from "./waiting.ts";
@@ -63,22 +56,12 @@ export const changeSchema = z.strictObject({
 });
 
 /** A preview kept until it runs. */
-type Kept =
-  | {
-      readonly kind: "facts";
-      readonly plan: CloudPlan;
-      readonly dev: boolean;
-      readonly undoes?: string;
-    }
-  | {
-      readonly kind: "arrange";
-      readonly album: string;
-      /** The record as previewed: a run refuses one changed since. */
-      readonly before?: string;
-      readonly title: string;
-      readonly dev: boolean;
-      readonly run: (job: Job) => Promise<unknown>;
-    };
+interface Kept {
+  readonly kind: "facts";
+  readonly plan: CloudPlan;
+  readonly dev: boolean;
+  readonly undoes?: string;
+}
 
 /** A row of a cloud review: a fact's change, marked when it changed since the edit undone. */
 type ReviewRow = FactChange & { readonly since?: true };
@@ -87,19 +70,6 @@ type ReviewRow = FactChange & { readonly since?: true };
 type Wrote = ReadonlyMap<string, Readonly<Record<string, FactValue>>>;
 
 /** A facts preview as the page sees it; an undo's rows say where a fact changed since the edit. */
-/**
- * An album's files in the order its page shows them now (drafts in their place too), with some
- * moved to the start or the end: an order set by hand stays, apart from those moved.
- */
-const movedOrder = (album: string, entries: readonly string[], to: "first" | "last"): string[] => {
-  const record = readRecord(album);
-  if (!record) throw new InputError(`${album} has no record`);
-  // Drafts keep their place: shown as if live.
-  const all = shownFiles({ ...record, files: record.files.map(({ draft: _draft, ...f }) => f) });
-  const rest = all.map((f) => String(f.n)).filter((n) => !entries.includes(n));
-  return to === "first" ? [...entries, ...rest] : [...rest, ...entries];
-};
-
 const factsView = (id: string, plan: CloudPlan, dev: boolean, wrote?: Wrote) => ({
   id,
   title: plan.title,
@@ -145,14 +115,6 @@ const historyView = (localFile: string, album: string) =>
 /** An album's history entry, as the page sees it. */
 export type HistoryEntry = ReturnType<typeof entryView>;
 
-/** Numbers of a record's files, from the entries the page names. */
-const numbers = (entries: readonly string[]): number[] =>
-  entries.map((e) => {
-    const n = Number(e);
-    if (!Number.isInteger(n) || n < 1) throw new InputError(`${e} is no file number`);
-    return n;
-  });
-
 /** The cloud edit and history routes, mounted beside the rest of the API. */
 export const cloudEditApiOf = (ctx: AppContext) => {
   const kept = new Previews<Kept>("e");
@@ -184,36 +146,6 @@ export const cloudEditApiOf = (ctx: AppContext) => {
       undoes?.wrote,
     );
   };
-  /** Previews an arrangement as its dry run, and keeps the job that runs it. */
-  const previewArrange = async <
-    P extends {
-      readonly notes?: readonly string[];
-      readonly removed?: readonly (string | number)[];
-    },
-  >(
-    album: string,
-    title: string,
-    look: (job: Job) => Promise<P>,
-    run: (job: Job, found: P) => Promise<unknown>,
-  ) => {
-    const dev = onDev(album, `changing ${album}`);
-    const found = await ctx.jobs.run(`Previewing: ${title}`, (job) =>
-      look({ ...job, dev, dryRun: true }),
-    );
-    const notes = found.notes ?? (found.removed ?? []).map((r) => `remove ${String(r)}`);
-    const before = album.startsWith("studio/clients/")
-      ? undefined
-      : JSON.stringify(readRecord(album) ?? null);
-    const id = keep({
-      kind: "arrange",
-      album,
-      title,
-      dev,
-      run: (job) => run(job, found),
-      ...(before === undefined ? {} : { before }),
-    });
-    return { id, title, album, dev, notes: [...notes] };
-  };
   const albumSchema = z.object({ album: z.string().min(1) });
   return new Hono()
     .get("/history", checked("query", albumSchema), (c) =>
@@ -233,7 +165,8 @@ export const cloudEditApiOf = (ctx: AppContext) => {
     .post("/cloud-edit/undo/:log", async (c) => {
       const entry = undoable(ctx.localFile, c.req.param("log"));
       if (entry.kind !== "cloud") throw new InputError(`${entry.title} wrote files: undo it there`);
-      if (!entry.cloud) throw new InputError(`${entry.title} can't be undone: arrange it again`);
+      if (!entry.cloud)
+        throw new InputError(`${entry.title} can't be undone: it kept nothing to put back`);
       const { album, entries } = entry.cloud;
       const changes: Change[] = entries.map((e) => ({
         id: `undo-${entry.id}-${e.entry}`,
@@ -247,117 +180,9 @@ export const cloudEditApiOf = (ctx: AppContext) => {
       const wrote = new Map(entries.flatMap((e) => (e.wrote ? [[e.entry, e.wrote] as const] : [])));
       return c.json(await previewFacts(album, changes, c.req.raw.signal, { log: entry.id, wrote }));
     })
-    .post(
-      "/cloud-edit/arrange",
-      checked(
-        "json",
-        z.strictObject({
-          album: z.string().min(1),
-          cover: z.string().optional(),
-          order: z.array(z.string()).min(1).optional(),
-          /** Puts these first or last, the rest kept in the order the site shows them now. */
-          move: z
-            .strictObject({
-              entries: z.array(z.string()).min(1),
-              to: z.enum(["first", "last"]),
-            })
-            .optional(),
-          remove: z.array(z.string()).min(1).optional(),
-          /** The pictures' names, as the preview says them. */
-          names: z.array(z.string()).optional(),
-        }),
-      ),
-      async (c) => {
-        const { album, cover, move, remove, names } = c.req.valid("json");
-        const asked = [cover, c.req.valid("json").order, move, remove].filter(
-          (x) => x !== undefined,
-        ).length;
-        if (asked !== 1)
-          throw new InputError("change one thing at a time: cover, order or removal");
-        if (remove) {
-          // A page that still names a picture taken out would stop the site's build.
-          const read = readPage(album, galleryFolder(ctx.localFile, album));
-          const named = leavingIn(read.layout, new Set(remove), "this removal");
-          if (named.length)
-            throw new InputError(
-              `${read.file ?? album}: ${named.join("; ")}. Take it off the page first`,
-            );
-        }
-        if (remove)
-          return c.json(
-            await previewArrange(
-              album,
-              `Remove ${remove.length === 1 ? (names?.[0] ?? "1 picture") : `${remove.length} pictures`} from ${album}`,
-              async (job) => {
-                // By the cloud's own entry: two photos of one name are never mixed up.
-                const found = await removeFiles(album, remove, job, "entry");
-                return names?.length === remove.length
-                  ? { ...found, notes: names.map((n) => `remove ${n}`) }
-                  : found;
-              },
-              (job, f) =>
-                removeFiles(album, remove, { ...job, confirm: f.removed.map(String) }, "entry"),
-            ),
-          );
-        if (album.startsWith("studio/clients/"))
-          throw new InputError("a client gallery's cover and order are set on its page");
-        if (cover !== undefined) {
-          const set = { cover: numbers([cover])[0] as number };
-          return c.json(
-            await previewArrange(
-              album,
-              `Cover of ${album}`,
-              async (job) => setItem(album, set, job),
-              async (job) => setItem(album, set, job),
-            ),
-          );
-        }
-        // One of the four was asked, and it is neither removal nor the cover: the order.
-        const order = move
-          ? movedOrder(album, move.entries, move.to)
-          : (c.req.valid("json").order as string[]);
-        const set = { order: "list", numbers: numbers(order) };
-        return c.json(
-          await previewArrange(
-            album,
-            `Order of ${album}`,
-            async (job) => setItem(album, set, job),
-            async (job) => setItem(album, set, job),
-          ),
-        );
-      },
-    )
     .post("/cloud-edit/:id/run", (c) =>
       // Taken out first, so a second click can't run it twice; back if it is refused.
       kept.run(c.req.param("id"), async (preview) => {
-        if (preview.kind === "arrange") {
-          const { title, dev, run, album, before } = preview;
-          if (before !== undefined && JSON.stringify(readRecord(album) ?? null) !== before)
-            throw new InputError(`${album}'s record changed since the preview: preview it again`);
-          // A client gallery's pictures come from the cache of galleries: read it afresh, also
-          // after a run that failed or was stopped part-way, which may have changed some.
-          try {
-            await ctx.jobs.run(title, (job) => run({ ...job, dev }));
-          } finally {
-            ctx.forgetGalleries?.();
-          }
-          const logged = logTo(ctx.localFile, [album], {
-            title,
-            files: 0,
-            kind: "cloud",
-            undo: [],
-            wrote: [],
-          }) as { id: string };
-          ctx.jobs.tell({ type: "library" });
-          return c.json({
-            title,
-            written: 1,
-            stamped: 0,
-            failed: [] as string[],
-            unstamped: [] as string[],
-            log: logged.id,
-          });
-        }
         const { plan, dev, undoes } = preview;
         let done: Awaited<ReturnType<typeof writeCloud>>;
         try {
@@ -391,29 +216,6 @@ export const cloudEditApiOf = (ctx: AppContext) => {
           log: entry.id,
         });
       }),
-    )
-    .post(
-      "/cloud-edit/stamp",
-      checked(
-        "json",
-        z.strictObject({ album: z.string().min(1), entries: z.array(z.string()).min(1) }),
-      ),
-      async (c) => {
-        const { album, entries } = c.req.valid("json");
-        const title = `Stamp again: ${album}`;
-        const dev = onDev(album, `changing ${album}`);
-        const done = await ctx.jobs.run(title, (job) =>
-          stampAgain(album, entries, place(dev), { ...job, dev }),
-        );
-        ctx.jobs.tell({ type: "library" });
-        return c.json({
-          title,
-          written: done.written,
-          stamped: done.stamped,
-          failed: [...done.failed],
-          unstamped: [...done.unstamped],
-        });
-      },
     )
     .get("/cloud-edit/waiting", checked("query", albumSchema), (c) =>
       c.json(readWaiting(ctx.localFile, c.req.valid("query").album)),

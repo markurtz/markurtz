@@ -191,6 +191,10 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
       "files.2.kind: a paper takes no image files",
       "list: order: list needs a list",
     ]);
+    // An experiment takes no files until its pages show them.
+    expect(problems({ kind: "experiment", next: 2, files: [picture(1)] })).toEqual([
+      "files.0.kind: an experiment takes no image files",
+    ]);
     expect(problems({ kind: "album", next: 2, files: [picture(1)], list: [4] })).toEqual([
       "list: no file 4",
     ]);

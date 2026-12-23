@@ -68,8 +68,18 @@ export interface Kept {
  */
 export const keptBeside = (settings: string): Kept => ({
   staged: join(dirname(settings), "staged"),
-  saves: join(dirname(settings), "history", "saves.jsonl"),
+  saves: join(dirname(settings), "saves.jsonl"),
 });
+
+/**
+ * Moves a save log kept where earlier versions kept it, in the albums' history folder, to its own
+ * place beside the settings, unless one is there already.
+ */
+export const moveOldSaves = (settings: string): void => {
+  const old = join(dirname(settings), "history", "saves.jsonl");
+  const now = keptBeside(settings).saves;
+  if (existsSync(old) && !existsSync(now)) renameSync(old, now);
+};
 
 /** A folder attached to an album: its path and its route there, less the item. */
 const attachedSchema = z.strictObject({

@@ -18,6 +18,7 @@ import { dirname, relative, sep } from "node:path";
 import { keys } from "@markurtz/media-contract/gallery";
 import { PAGE_NAME, RECORD_NAME } from "@markurtz/media-contract/records";
 import { clientFromEnv, type LedgerEntry, ledgerKey, readJson } from "../shared/client.ts";
+import { refuseInDev } from "../shared/dev.ts";
 import { confirmed, InputError, type Job } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { siteDir } from "../shared/site.ts";
@@ -108,6 +109,7 @@ export const removeItem = async (path: string, job: Job = {}): Promise<Removed> 
   });
   if (job.dryRun === true) return result(false);
   confirmed(job, [item.path], true);
+  refuseInDev(`removing ${item.path} and its record`);
   for (const f of goes) rmSync(f, { recursive: f === folder });
   // A record's own folder (a talk's or paper's page path) goes once it is empty.
   if (record && existsSync(dirname(kept)) && !readdirSync(dirname(kept)).length)

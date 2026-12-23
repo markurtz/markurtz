@@ -358,7 +358,7 @@ const pageFolder = (content: string, address: string): string | undefined => {
 
 /** The rows the panel lists for a page document: Details, its body's rows, then its Pictures. */
 /** The Clients page's folder, which lists the client galleries. */
-export const CLIENTS = "studio/clients";
+export const CLIENTS = ITEMS.gallery.folder;
 
 const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): Row[] => {
   const title = typeof doc["title"] === "string" ? doc["title"] : "";

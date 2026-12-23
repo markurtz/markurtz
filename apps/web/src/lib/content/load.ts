@@ -282,12 +282,18 @@ const assembled = (c: Collections, showDrafts: boolean): Content => {
           ...(c.drafts ?? []),
         ],
   );
-  const records = new Map(
-    c.media.filter((e) => showDrafts || !e.data.draft).map((e) => [e.id, e.data]),
-  );
+  // A draft's record, whether its record or its page.yaml says draft, goes nowhere a build writes:
+  // no page, no media check, no redirect.
+  const records = new Map(c.media.filter((e) => !drafts.has(e.id)).map((e) => [e.id, e.data]));
   // A draft left out at load has no page for its record to belong to.
   failMedia(recordIssues({ ...c, media: c.media.filter((e) => !drafts.has(e.id)) }));
-  failMedia(layoutIssues(c.pages ?? [], new Map(c.media.map((e) => [e.id, e.data]))));
+  // A draft's page is checked where it shows: on the dev site, not in a build.
+  failMedia(
+    layoutIssues(
+      (c.pages ?? []).filter((p) => !drafts.has(p.path)),
+      new Map(c.media.map((e) => [e.id, e.data])),
+    ),
+  );
   const studio = ordered("studio", c.studio, (r) => r.slug).filter(
     (w) => !drafts.has(itemPath("album", w.slug)),
   );

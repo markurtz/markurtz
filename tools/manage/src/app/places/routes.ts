@@ -20,7 +20,7 @@ import { siteDir } from "../../shared/site.ts";
 import { readLocal } from "../albums/local.ts";
 import { type AppContext, checked, inFolders } from "../server.ts";
 import { fill } from "./fill.ts";
-import { type History, historyOf, type Path, pathOf } from "./history.ts";
+import { type Path, pathOf } from "./history.ts";
 import { tracksBeside } from "./track.ts";
 
 /** A UTC offset as a picture's zone holds it. */
@@ -164,23 +164,6 @@ export const placesApiOf = (ctx: AppContext) => {
           c.req.raw.signal,
         );
         return c.json(filled);
-      },
-    )
-    .get(
-      "/places/history",
-      checked("query", z.object({ from: z.coerce.number(), to: z.coerce.number() })),
-      async (c) => {
-        const { from, to } = c.req.valid("query");
-        if (to < from) throw new InputError("a span ends after it starts");
-        const files = named();
-        const history: History = files.length
-          ? await ctx.jobs.run(
-              "Loading location history",
-              async () => historyOf(await tracks.all(files), from, to, places),
-              c.req.raw.signal,
-            )
-          : { stays: [], zones: [], left: 0 };
-        return c.json({ timeline: files.length > 0, ...history });
       },
     )
     .get(

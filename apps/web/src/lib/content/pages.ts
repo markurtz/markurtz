@@ -12,6 +12,7 @@
 import { type MediaRecord, pathOfFolder } from "@markurtz/media-contract/records";
 import { pageIssues } from "@markurtz/content/checks";
 import { firstDay, yearOf } from "@markurtz/content/dates";
+import { dirOf } from "@markurtz/content/kinds";
 import type { PageLayout } from "@markurtz/content/schema";
 import { spanText } from "../dates.ts";
 import type { Entry } from "./load.ts";
@@ -26,10 +27,10 @@ import type {
 
 /** Where each kind of page keeps its folders, inside the content folder. */
 export const PAGE_DIRS = {
-  albums: "studio/albums",
-  projects: "lab/projects",
-  recipes: "lab/recipes",
-  posts: "blog/posts",
+  albums: dirOf("album"),
+  projects: dirOf("project"),
+  recipes: dirOf("recipe"),
+  posts: dirOf("post"),
 } as const;
 
 /** A page document's layout, by its page path: what the page checks read. */

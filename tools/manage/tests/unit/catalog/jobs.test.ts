@@ -6,11 +6,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
-import { historyOf } from "../../../src/catalog/history.ts";
-import { listItems } from "../../../src/catalog/list.ts";
 import { newItem } from "../../../src/catalog/new.ts";
+import { allRecords } from "../../../src/catalog/records.ts";
 import { setItem, switchItem } from "../../../src/catalog/set.ts";
-import { listTags, mergeTags, renameTag, retireTags } from "../../../src/catalog/tags.ts";
+import { mergeTags, renameTag, retireTags } from "../../../src/catalog/tags.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { picture, scratch, video } from "../../helpers/media.ts";
 import { content, imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
@@ -82,24 +81,9 @@ afterEach(() => {
 describe("catalog records", { tags: ["smoke"] }, () => {
   test("a broken record is named", () => {
     putRecord(site, ANT, { kind: "album", files: [{ n: 1 }] });
-    expect(() => listItems()).toThrow(
+    expect(() => allRecords()).toThrow(
       `src/content/${ANT}/media.yaml is not a valid record: files.0`,
     );
-  });
-});
-
-describe("catalog list", { tags: ["sanity"] }, () => {
-  test("lists items, by kind and drafts", () => {
-    expect(listItems()).toEqual([]);
-    antarctica();
-    putRecord(site, "lab/projects/coffee-table", { kind: "project", draft: true });
-    expect(listItems()).toEqual([
-      { path: "lab/projects/coffee-table", kind: "project", files: 0, draft: true },
-      { path: ANT, kind: "album", files: 4, draft: false, updated: "2026-12-01T10:00:00Z" },
-    ]);
-    expect(listItems({ kind: "album" })).toHaveLength(1);
-    expect(listItems({ drafts: true })).toMatchObject([{ path: "lab/projects/coffee-table" }]);
-    expect(refusal(() => listItems({ kind: "nope" }))).toContain('no kind "nope"');
   });
 });
 
@@ -344,10 +328,10 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     antarctica();
     putRecord(site, "lab/recipes/chili", { kind: "recipe" });
     putRecord(site, "lab/experiments/a", { kind: "experiment" });
-    putRecord(site, "lab/experiments/d", { kind: "experiment", next: 2, files: [imageEntry(1)] });
+    putRecord(site, "professional/speaking/d", { kind: "talk", next: 2, files: [imageEntry(1)] });
     const cases: [string, Parameters<typeof setItem>[1], string][] = [
       [ANT, {}, "say what to change"],
-      ["lab/experiments/d", { cover: 1 }, "has no page document to hold its cover"],
+      ["professional/speaking/d", { cover: 1 }, "has no page document to hold its cover"],
       ["lab/projects/none", { title: "x" }, "lab/projects/none has no record"],
       [ANT, { numbers: [9], alt: "x" }, "has no file 9: its files are 01 02 03 04"],
       ["lab/experiments/a", { numbers: [1] }, "its files are none yet"],
@@ -426,52 +410,7 @@ describe("catalog live and draft", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("catalog history", { tags: ["sanity"] }, () => {
-  test("lists runs newest first, for one item or all, since a day", () => {
-    antarctica({
-      runs: [
-        { at: "2026-12-10T09:00:00Z", command: "media app: set", notes: ["cover 02"] },
-        { at: "2026-12-01T10:00:00Z", command: "media app: sync", counts: { new: 3, same: 1 } },
-      ],
-    });
-    putRecord(site, "lab/recipes/chili", {
-      kind: "recipe",
-      runs: [{ at: "2026-12-05T08:00:00Z", command: "media app: new" }],
-    });
-    expect(historyOf().map((r) => [r.at.slice(0, 10), r.path])).toEqual([
-      ["2026-12-10", ANT],
-      ["2026-12-05", "lab/recipes/chili"],
-      ["2026-12-01", ANT],
-    ]);
-    expect(historyOf({ path: ANT, since: "2026-12-02" })).toMatchObject([{ notes: ["cover 02"] }]);
-    expect(refusal(() => historyOf({ since: "Dec 2" }))).toContain("a day is written like");
-    expect(refusal(() => historyOf({ path: "lab/recipes/nope" }))).toContain("has no record");
-  });
-});
-
 describe("catalog tags", { tags: ["sanity"] }, () => {
-  test("lists tags with counts and near-identical ones", () => {
-    antarctica();
-    writeFileSync(
-      join(site, "src/content/site.yaml"),
-      content(site, "site.yaml").replace(
-        "    what: []",
-        "    what:\n      - penguin\n      - kayak",
-      ),
-    );
-    expect(listTags()).toEqual({
-      what: [
-        { tag: "penguin", files: 1, alike: ["penguins"] },
-        { tag: "penguins", files: 1, alike: ["penguin"] },
-        { tag: "kayak", files: 0, alike: [] },
-      ],
-      who: [{ tag: "Mark Kurtz", files: 1, alike: [] }],
-      scene: [{ tag: "Wildlife", files: 1, alike: [] }],
-    });
-    expect(listTags("scene")).toEqual({ scene: [{ tag: "Wildlife", files: 1, alike: [] }] });
-    expect(refusal(() => listTags("nope"))).toContain('no group "nope"');
-  });
-
   test("renames, merges and retires tags in records and lists", () => {
     antarctica();
     writeFileSync(

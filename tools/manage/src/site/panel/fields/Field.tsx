@@ -749,12 +749,32 @@ const Rows = ({ spec, value, onChange }: FieldProps) => {
 const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, string> }) => {
   const { spec, value, onChange, errors } = props;
   const own = isRecord(value) ? value : undefined;
+  const id = useId();
+  // Remove takes its own button away: the focus goes on to Add, which takes its place.
+  const add = useRef<HTMLButtonElement>(null);
+  const removed = useRef(false);
+  useEffect(() => {
+    if (own || !removed.current) return;
+    removed.current = false;
+    add.current?.focus();
+  }, [own]);
   if (!own)
     return (
-      <div className="field">
-        <button type="button" className="add" onClick={() => onChange({})}>
+      <div className="field" data-invalid={props.error ? true : undefined}>
+        <button
+          ref={add}
+          type="button"
+          className="add"
+          aria-describedby={props.error ? `${id}-error` : undefined}
+          onClick={() => onChange({})}
+        >
           <Icon name="plus" /> {addOne(spec.label)}
         </button>
+        {props.error ? (
+          <p className="field-error" id={`${id}-error`} role="alert">
+            {props.error}
+          </p>
+        ) : null}
       </div>
     );
   return (
@@ -782,7 +802,14 @@ const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, strin
           {props.error}
         </p>
       ) : null}
-      <button type="button" className="add quiet-button" onClick={() => onChange(undefined)}>
+      <button
+        type="button"
+        className="add quiet-button"
+        onClick={() => {
+          removed.current = true;
+          onChange(undefined);
+        }}
+      >
         <Icon name="x" /> {removeOne(spec.label)}
       </button>
     </fieldset>
@@ -883,7 +910,7 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
     }
     case "switch":
       return (
-        <div className="field switch" data-invalid={error ? true : undefined}>
+        <div className="field field-switch" data-invalid={error ? true : undefined}>
           <label htmlFor={id}>
             <input
               {...control}

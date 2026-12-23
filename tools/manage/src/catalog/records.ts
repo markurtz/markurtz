@@ -15,6 +15,7 @@ import { dirname, join, sep } from "node:path";
 import { Document, parse, visit, type Node } from "yaml";
 import {
   ITEM_KINDS,
+  ITEMS,
   parseItemPath,
   folderOfRecord,
   itemPath,
@@ -25,6 +26,7 @@ import {
   type MediaRecord,
   type Run,
 } from "@markurtz/media-contract/records";
+import { refuseInDev } from "../shared/dev.ts";
 import { InputError } from "../shared/job.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
 import { writeYaml } from "../shared/yaml.ts";
@@ -64,7 +66,7 @@ export const recordOf = (word: string): { item: Item; record: MediaRecord } => {
 };
 
 /** Where hosted posts' folders are, in the content folder. */
-const POSTS_DIR = "blog/posts";
+const POSTS_DIR = ITEMS.post.folder;
 
 /**
  * The folder in the content folder that holds an item's page document and record: its page path,
@@ -175,6 +177,7 @@ export const recordText = (path: string, r: MediaRecord): string => {
 
 /** Writes one item's record, checked first. */
 export const writeRecord = (path: string, r: MediaRecord): void => {
+  refuseInDev(`writing ${path}'s record`);
   const checked = recordSchema.parse(r);
   const file = recordPath(path);
   mkdirSync(dirname(file), { recursive: true });

@@ -103,7 +103,9 @@ const readFile = (file: string): LogEntry[] => {
     .filter((l) => l.trim() !== "")
     .flatMap((l): LogEntry[] => {
       try {
-        return [JSON.parse(l) as LogEntry];
+        const e = JSON.parse(l) as Partial<LogEntry> | null;
+        // Only an entry this log wrote: another file's lines in the folder are no entries.
+        return typeof e?.id === "string" ? [e as LogEntry] : [];
       } catch {
         // A line cut short (the app stopped as it wrote) is skipped.
         return [];

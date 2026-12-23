@@ -58,6 +58,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 ### Changed
 
 - **Moving from 0.4.0:** the content in this repo is already moved to one folder per page, each with its `page.yaml` in the short form and its `media.yaml`, with labels and weights in `site.yaml`; content written by hand for 0.4.0 needs the same layout (the content guide shows it). A client gallery's `gallery.yaml` with only `title`, `place`, `date` and `cover` reads as before; one laid out with `intro`, `sections` and `blocks` opens as converting on the Clients page until Convert rewrites it, keeping the old file beside it. On its first start, `manage` moves each folder's `.media.yaml` and the `MEDIA_LIBRARY` and `MEDIA_TIMELINE` lines of `.env` into its own settings; move the ignored `tools/media/.local` and `tools/media/.clients` folders to `tools/manage/` by hand
+- the Site manager no longer has routes for the old media window that nothing used: changes, cloud arrange and stamp, location history stays, album rename and switch, and the catalog list and history
 - **Breaking:** a client gallery's `gallery.yaml` lays out its page in the short form every `page.yaml` uses (`flow`, `top`, `covers` and `body` rows), edited on the gallery's Page screen with the page's own rows. One in the old form, or with layout edits still waiting from the Page view, is shown as converting leaves it and changes only when Convert is pressed, which keeps `gallery.old.yaml` and `pages.old.json` beside them and keeps the new file only if it lays out the very same page. A Send refuses while old edits wait; galleries already sent stay as they are for their clients
 - the GitHub profile README is two lines: who I am, the projects I created (the pinned software, in its order) and what I'm working on now, then markurtz.com. Its writing, talks and links lists are gone
 - **Breaking:** every album, project, recipe and hosted post is a folder of its own, holding its `page.yaml` (its facts and how its page is laid out) and its media record as `media.yaml`; recipes keep their steps in `recipe.cook`. Records left `src/content/media/`, a page's covers moved from its record to its `page.yaml`, dates are `date` and `until`, and the page checks stop the build when a page names a picture, tag, place or camera its record doesn't have
@@ -83,11 +84,24 @@ All notable changes to markurtz are documented in this file. The format follows 
 ### Fixed
 
 - client galleries: Play on the Map tab plays the film instead of stopping, a message shown while the photo viewer is open comes back to the page when it closes, and a second press of "Download all" while its files start is ignored
+- a client gallery shown on the dev site runs its share pages, subset shares and share Delete as the client portal does
+- Save edits keeps what didn't write, lists each file that failed and why, and lists the facts the photo files disagree on, instead of dropping them as written
+- clearing a page's last cover takes `covers` out of its `page.yaml` instead of writing an empty list
+- the Places map draws country outlines when they arrive before its style has loaded
+- a fact set to nothing in Save edits clears it from the photo files
+- a client gallery's pictures ask for no alt text, as a gallery shows none
+- a Sync that takes photos off a gallery also takes them off its cover, parts, deliveries, page and places, and stops with the reason when its page can't be read
+- Enter while an input method is composing no longer adds a tag
+- a gallery's page says when its photos can't be read to check its sections, instead of showing nothing
 - repo-wide review fixes before 0.5.0: client API caching, film ranges and limits; Cloudflare zone security settings in code; contrast of the design tokens; workflow scripts linted; setup runs pnpm once; stopping `mise run serve` stops every server
 - saving a folder's settings refuses when its file changed since the preview (#128)
 - a project's downloads from the media host save as files instead of opening in the tab
 - Professional: job lines for every role, five projects that aren't public, Tango in C#, the WashU reports under WashU, four talks that weren't mine removed, the Edge AI panel credit, and the LinkedIn and GitHub buttons open in the same tab
 - client gallery downloads, originals, print files and films go out without GPS, camera serials or a TIFF's text fields; place stays at town level, and photos sent before are sent again clean. Content checks refuse a GPS position or serial number in any content file
+- the Site manager's list order writes only that list's own entries, each checked against the stamp it was read at, and writes none of them if one fails
+- the Site manager writes each file through a temporary file of its own, flushed to disk, so a crash or two writes at once never leave half a file
+- the Site manager formats long YAML files, such as a large album's record, instead of failing past 1 MB
+- the Site manager answers a request it can't read with a plain refusal instead of a server error
 
 ## [0.4.0] - 2026-12-17
 
