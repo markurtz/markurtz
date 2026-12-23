@@ -6,5 +6,5 @@ priority: 3
 order: 1
 facts:
   venue: MIT 6.S979 · Guest lecture
-  img: site/talk-what-survives-compression
+  img: 2
   org: red-hat

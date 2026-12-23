@@ -98,7 +98,11 @@ export const stageFile = async (
   const path = pathOfFolder(folder);
   const name = basename(file);
   // A file dropped on its place goes whatever its stars: it was picked by hand.
-  const plan = await planSync([file], { to: path, select: "every file", allowGaps: true }, job);
+  const plan = await planSync(
+    [file],
+    { to: path, select: "every file", allowGaps: true, added: true },
+    job,
+  );
   const [item] = plan.items;
   const step =
     item?.kind === "item" && !item.blocked ? item.steps.find((s) => s.name === name) : undefined;

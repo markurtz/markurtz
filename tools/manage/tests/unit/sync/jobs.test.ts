@@ -747,7 +747,8 @@ describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () =
     video(d, "talk.mp4");
     expect(only(await planSync([d], { to: TALK }))).toMatchObject({
       blocked: "gaps",
-      gaps: { "talk.mp4": ["time", "place", "alt text"] },
+      // A talk's film is no trip's: it needs only its alt text.
+      gaps: { "talk.mp4": ["alt text"] },
     });
   });
 

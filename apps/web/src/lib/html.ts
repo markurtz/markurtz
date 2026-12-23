@@ -9,8 +9,6 @@
  * @module
  */
 
-import type { ImageMetadata } from "astro";
-import { localPhoto } from "./assets";
 import { placeholderImage } from "./placeholders";
 import { MEDIA_BASE } from "./config";
 import {
@@ -123,16 +121,6 @@ export interface ImgAttrs {
 }
 
 /**
- * A photo kept in this repo, by key. A placeholder is a placeholder even when a file
- * of its name is here, so every image helper checks the placeholder first.
- *
- * @param key The image's key, or a `yt-` key.
- * @returns The imported file, or undefined for a placeholder, a thumbnail or a photo on the host.
- */
-export const repoPhoto = (key: string): ImageMetadata | undefined =>
-  ytThumb(key) || posterFilm(key) || imageByKey(key).placeholder ? undefined : localPhoto(key);
-
-/**
  * The attributes of one image by key, relative to a page.
  *
  * @param ctx The page's link helpers.
@@ -143,8 +131,6 @@ export const imgAttrs = (ctx: PageContext, key: string): ImgAttrs => {
   if (ytThumb(key)) return { src: ctx.src(key), srcset: undefined, ...YT_THUMB_SIZE };
   const film = posterFilm(key);
   if (film) return { src: ctx.src(key), srcset: undefined, width: film.width, height: film.height };
-  const local = repoPhoto(key);
-  if (local) return { src: local.src, srcset: undefined, width: local.width, height: local.height };
   const image = imageByKey(key);
   const media = MEDIA_BASE;
   const set = (file: typeof imageFile): string =>
@@ -163,7 +149,7 @@ export const imgAttrs = (ctx: PageContext, key: string): ImgAttrs => {
  * WebP; nothing for any other photo.
  */
 export const hdrSrc = (key: string): string | undefined => {
-  if (ytThumb(key) || posterFilm(key) || repoPhoto(key)) return undefined;
+  if (ytThumb(key) || posterFilm(key)) return undefined;
   const image = imageByKey(key);
   return image.hdr && !image.placeholder
     ? `${MEDIA_BASE}${hdrFile(key, versionOf(image), Math.max(...image.widths))}`
@@ -195,8 +181,6 @@ export const pageContext = (path: string): PageContext => {
     if (poster) return film(poster.key).poster;
     const image = imageByKey(key);
     if (image.placeholder) return placeholderImage(key).src;
-    const local = repoPhoto(key);
-    if (local) return local.src;
     return `${media}${imageFile(key, versionOf(image), Math.max(...image.widths))}`;
   };
   const film = (key: string): FilmSource => {

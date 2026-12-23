@@ -164,7 +164,7 @@ describe("helpers", { tags: ["smoke"] }, () => {
     expect(cardsWords({ cards: ["/professional/software/a", "/professional/software/b"] })).toBe(
       "2 projects",
     );
-    expect(cardsWords({ cards: ["/professional/speaking/a"] })).toBe("1 talks");
+    expect(cardsWords({ cards: ["/professional/speaking/a"] })).toBe("1 talk");
     expect(cardsWords({ cards: ["/nowhere/a/b"] })).toBe("1 pages");
     expect(cardsWords({ cards: "experience", where: { school: false } })).toBe(
       "Every one of the roles",

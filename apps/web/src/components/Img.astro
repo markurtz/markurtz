@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A photo by key (an item's file, or one of the site's own photos), with its space reserved: lazy unless it is the page's
-// main image. Its alt text is the page's, or else its own. A photo kept in src/assets/photos goes through astro:assets, which makes its sizes
-// and formats; a placeholder shows its drawing from src/assets/placeholders; a `yt-` key shows YouTube's
+// A photo by key (an item's file; Home's are the site's own, such as the portrait), with its space
+// reserved: lazy unless it is the page's main image. Its alt text is the page's, or else its own.
+// A placeholder shows its drawing from src/assets/placeholders; a `yt-` key shows YouTube's
 // thumbnail; a film's poster key (`<film>-poster`) shows its poster; any other photo loads from the
 // media host. A photo with a blurred preview in
 // its record sits in a `.pic` wrapper over that preview, which shows while it loads;
@@ -15,11 +15,10 @@
 // lets it use the screen's whole headroom, `soft` keeps it near the page's white; the light theme
 // keeps every photo near its white (01-base.css).
 //
-// A photo kept in src/assets/photos is marked `data-photo`, so the footer names the photos' license
-// on its page (src/lib/licenses.ts); one from the media host says so by its address.
-import { Image } from "astro:assets";
+// A photo from the media host says so by its address, so the footer names the photos' license on
+// its page (src/lib/licenses.ts).
 import { imageByKey } from "../lib/content";
-import { imgAttrs, posterFilm, repoPhoto, unmark } from "../lib/html";
+import { imgAttrs, posterFilm, unmark } from "../lib/html";
 import { ytThumb } from "../lib/youtube";
 
 interface Props {
@@ -36,13 +35,11 @@ const { key, sizes = "100vw", priority = false, cls, hdr } = Astro.props;
 // A YouTube thumbnail or a film's poster has no entry of its own.
 const record = ytThumb(key) || posterFilm(key) ? undefined : imageByKey(key);
 const alt = Astro.props.alt ?? record?.alt ?? "";
-const local = repoPhoto(key);
-const a = local ? undefined : imgAttrs(Astro.locals.ctx, key);
+const a = imgAttrs(Astro.locals.ctx, key);
 const preview = record?.preview;
-const size = local ?? a;
-const hdrSet = hdr ? a?.hdrSrcset : undefined;
+const hdrSet = hdr ? a.hdrSrcset : undefined;
 /** The photo from the media host, as an img's attributes. */
-const remote = a && {
+const remote = {
   src: a.src,
   srcset: a.srcset,
   sizes: a.srcset ? sizes : undefined,
@@ -56,46 +53,23 @@ const remote = a && {
 const hdrClass = hdrSet ? `hdr-${hdr}` : undefined;
 ---
 
-{preview && size ? (
+{preview ? (
   <span class={`pic${cls ? ` ${cls}` : ""}`}>
-    <img class="pic-blur" src={preview} width={size.width} height={size.height} alt="" />
-    {local ? (
-      <Image
-        src={local}
-        data-photo
-        widths={[Math.round(local.width / 2), local.width]}
-        sizes={sizes}
-        alt={unmark(alt)}
-        decoding="async"
-        fetchpriority={priority ? "high" : undefined}
-        loading={priority ? "eager" : "lazy"}
-      />
-    ) : hdrSet ? (
+    <img class="pic-blur" src={preview} width={a.width} height={a.height} alt="" />
+    {hdrSet ? (
       <picture>
         <source media="(dynamic-range: high)" type="image/jpeg" srcset={hdrSet} sizes={sizes} />
         <img {...remote} class={hdrClass} />
       </picture>
     ) : (
-      remote && <img {...remote} />
+      <img {...remote} />
     )}
   </span>
-) : local ? (
-  <Image
-    src={local}
-    data-photo
-    class={cls || undefined}
-    widths={[Math.round(local.width / 2), local.width]}
-    sizes={sizes}
-    alt={unmark(alt)}
-    decoding="async"
-    fetchpriority={priority ? "high" : undefined}
-    loading={priority ? "eager" : "lazy"}
-  />
 ) : hdrSet ? (
   <picture>
     <source media="(dynamic-range: high)" type="image/jpeg" srcset={hdrSet} sizes={sizes} />
     <img {...remote} class={[cls, hdrClass].filter(Boolean).join(" ")} />
   </picture>
 ) : (
-  remote && <img class={cls || undefined} {...remote} />
+  <img class={cls || undefined} {...remote} />
 )}

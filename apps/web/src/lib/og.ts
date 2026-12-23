@@ -11,7 +11,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
-import { localPhotoFile } from "./assets";
 import { DEPLOY_BUILD, MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
 import { ogImageKey } from "./layout";
@@ -64,13 +63,10 @@ const previewWidth = (widths: readonly number[]): number =>
   widths.filter((w) => w >= OG.width).toSorted((a, b) => a - b)[0] ?? Math.max(...widths);
 
 /**
- * Where a preview's source is: a file in src/assets (the placeholder, or a photo kept in the
- * repo), or a file on the media host.
+ * Where a preview's source is: the placeholder's file in src/assets, or a file on the media host.
  */
 export const ogSource = (key: string): { readonly file: string } | { readonly url: string } => {
   if (isPlaceholder(key)) return { file: placeholderFile(key) };
-  const local = key.endsWith("-poster") ? undefined : localPhotoFile(key);
-  if (local) return { file: local };
   const name = key.endsWith("-poster")
     ? posterFile(filmOfPoster(key).key, versionOf(filmOfPoster(key)))
     : imageFile(key, versionOf(imageByKey(key)), previewWidth(imageByKey(key).widths));
@@ -97,7 +93,7 @@ const DEFAULT_RULE: MissingRule = { strict: DEPLOY_BUILD };
 
 /** Stops the deploy build on a missing file. */
 const deployFails = (message: string): never => {
-  throw new Error(`${message} (the deploy build needs every real file on the media host)`);
+  throw new Error(`${message} (this build needs every real file on the media host)`);
 };
 
 /** Fails or warns about one missing file, by the rule. */
@@ -138,7 +134,7 @@ export const loadSource = async (
  */
 export const remoteMediaFiles = (): string[] => [
   ...content.media.images.flatMap((i) =>
-    i.placeholder || localPhotoFile(i.key)
+    i.placeholder
       ? []
       : i.widths.flatMap((w) => [
           imageFile(i.key, versionOf(i), w),
@@ -218,8 +214,8 @@ const fromFile = new Map<string, Promise<Buffer>>();
 
 /**
  * The preview JPEG for one key, cropped from the center. A preview made from a file in the repo
- * (the placeholder, which any build but the deploy build shows for every real photo, or a photo
- * kept here) is encoded once and shared.
+ * (the placeholder, which any build but the deploy build shows for every real photo) is encoded
+ * once and shared.
  */
 export const ogImage = async (key: string, rule: MissingRule = DEFAULT_RULE): Promise<Buffer> => {
   const source = ogSource(key);

@@ -13,6 +13,7 @@ import {
   newGearText,
   recordName,
   toolkitNames,
+  toolkitNamesIn,
 } from "../../../src/catalog/gear.ts";
 import { content, siteCopy } from "../../helpers/site.ts";
 
@@ -75,6 +76,8 @@ describe("Toolkit's names", { tags: ["sanity"] }, () => {
       ].join("\n"),
     );
     const names = toolkitNames();
+    expect(toolkitNamesIn(join(site, "src/content"))).toEqual([...names]);
+    expect(toolkitNamesIn(join(site, "nowhere"))).toEqual([]);
     expect(nameFor(names, "Canon EOS R5m2")).toBe("EOS R5 Mark II");
     expect(nameFor(names, "Google Pixel 9 Pro")).toBe("Pixel phone");
     expect(nameFor(names, "Canon EOS R6m2")).toBe("EOS R6 Mark II");

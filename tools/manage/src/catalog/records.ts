@@ -14,11 +14,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync } f
 import { dirname, join, sep } from "node:path";
 import { Document, parse, visit, type Node } from "yaml";
 import {
-  ITEMS,
   ITEM_KINDS,
   parseItemPath,
+  folderOfRecord,
+  itemPath,
   pathOfFolder,
-  RECORD_NAME,
   recordFile,
   recordSchema,
   type ItemKind,
@@ -46,9 +46,9 @@ export const itemOf = (word: string): Item => {
   const at = parseItemPath(word);
   if (!at)
     throw new InputError(
-      `"${word}" is not an item's page path: use ${ITEM_KINDS.map((k) => `${ITEMS[k].folder}/<name>`).join(", ")}`,
+      `"${word}" is not an item's page path: use ${ITEM_KINDS.map((k) => itemPath(k, "<name>")).join(", ")}`,
     );
-  return { ...at, path: `${ITEMS[at.kind].folder}/${at.slug}` };
+  return { ...at, path: itemPath(at.kind, at.slug) };
 };
 
 /**
@@ -71,7 +71,10 @@ const POSTS_DIR = "blog/posts";
  * but a hosted post's folder has its month in front (`blog/posts/<yyyy-mm>-<slug>`).
  */
 export const pageFolder = (path: string): string => {
-  if (parseItemPath(path)?.kind !== "post") return path;
+  const kind = parseItemPath(path)?.kind;
+  // Home's folder is the content folder itself.
+  if (kind === "home") return "";
+  if (kind !== "post") return path;
   const dir = join(contentDir(), POSTS_DIR);
   const dated = existsSync(dir)
     ? readdirSync(dir)
@@ -200,8 +203,10 @@ const recordPaths = (): string[] => {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
     .map((f) => f.split(sep).join("/"))
-    .filter((f) => f.endsWith(`/${RECORD_NAME}`))
-    .map((f) => pathOfFolder(f.slice(0, -RECORD_NAME.length - 1)))
+    .flatMap((f) => {
+      const folder = folderOfRecord(f);
+      return folder === undefined ? [] : [pathOfFolder(folder)];
+    })
     .toSorted();
 };
 

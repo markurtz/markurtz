@@ -30,6 +30,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { pathOfFolder } from "@markurtz/media-contract/records";
 import type { AlbumMedia, Picture } from "../../app/albums/types.ts";
 import type { Local } from "../../app/albums/local.ts";
 import type { AlbumSync } from "../../app/sync/plan.ts";
@@ -124,9 +125,8 @@ const Thumb = ({
   );
 };
 
-/** The album a page is: its page path, the folder less a post's month. */
-export const albumOf = (folder: string): string =>
-  folder.replace(/^(blog\/posts\/)\d{4}-\d{2}-/, "$1");
+/** The album a page is: its page path, the folder less a post's month; Home's is `home`. */
+export const albumOf = (folder: string): string => pathOfFolder(folder);
 
 /** One edit to the files of some pictures, as the media routes take it. */
 interface FileEdit {
@@ -774,13 +774,20 @@ export const heldOf = (sync: AlbumSync): { name: string; why: string }[] =>
     l.held?.length ? [{ name: l.name, why: l.held.join(", ") }] : [],
   );
 
+/** A stored tag (`scene|Harbor`) as the panel words it: `Scene: Harbor`. */
+const tagWords = (tag: string): string => {
+  const [g = "", ...rest] = tag.split("|");
+  const group = (W.group as Readonly<Record<string, string>>)[g] ?? g;
+  return rest.length ? `${group}: ${rest.join("|")}` : tag;
+};
+
 /** What a Stage changes beyond the pictures: new labels, Toolkit's gear, the page's facts. */
 export const besidesOf = (sync: AlbumSync): string[] =>
   sync.parts.flatMap((part) => {
     if (!("newTags" in part)) return [];
     const facts = Object.entries(part.albumFacts ?? {});
     return [
-      ...(part.newTags.length ? [W.newTags(part.newTags)] : []),
+      ...(part.newTags.length ? [W.newTags(part.newTags.map(tagWords))] : []),
       ...part.newGear.map(W.newGear),
       ...(facts.length
         ? [W.pageFacts(facts.map(([k, v]) => (v === null ? `${k} cleared` : `${k}: ${v}`)))]

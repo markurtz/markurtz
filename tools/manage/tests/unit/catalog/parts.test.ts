@@ -261,6 +261,9 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     rmSync(join(c, "blog"), { recursive: true });
     expect(itemFileOf({ kind: "post", slug: "my-post" })).toBeUndefined();
     expect(pageFolder("blog/posts/my-post")).toBe("blog/posts/my-post");
+    // Home's folder is the content folder itself, its record at the top.
+    expect(pageFolder("home")).toBe("");
+    expect(recordPath("home")).toBe(join(c, "media.yaml"));
   });
 
   test("every item the site has a file for, posts hosted or published elsewhere, examples left out", () => {

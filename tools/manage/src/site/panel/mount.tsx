@@ -34,6 +34,7 @@ import { Gear } from "./gear/Gear.tsx";
 import { Settings } from "./settings/Settings.tsx";
 import { SETTINGS_WORDS } from "./settings/words.ts";
 import { HOLD_HOOK, takeOwed } from "./hold.ts";
+import { redrawsOf } from "./redraw.ts";
 import {
   type FieldPlace,
   fieldIn,
@@ -149,13 +150,18 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
   };
 
   // The site's reload, held: once typing pauses, and only if the site still draws the page. While
-  // a field of the panel's has the focus, the page waits for it to go: a reload always has an
-  // instant with no page to type in. Not while the page is going to another, which a reload would
+  // a field of the panel's has the focus, the page is redrawn in place instead (redraw.ts) and
+  // reloads once the field is left: a reload always has an instant with no page to type in. Not while the page is going to another, which a reload would
   // cancel: the next page is drawn fresh.
   let lastKey = 0;
   let reloading = false;
   let leaving = false;
   let waitingToLeave = false;
+  // The page as served, kept as a field is first typed in, to redraw it in place against.
+  const redraws = redrawsOf(doc);
+  canvas.addEventListener("focusin", (e) => {
+    if (isField(e.target as Element)) void redraws.keep(location.href);
+  });
   // The field still to put back after a reload.
   let pending: FieldPlace | undefined;
   const reloadWhenIdle = async (): Promise<void> => {
@@ -181,6 +187,7 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
     tell(undefined);
     if (open && isField(canvas.activeElement)) {
       waitingToLeave = true;
+      await redraws.redraw(location.href);
       return;
     }
     reloading = false;
@@ -308,8 +315,10 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
 
   const holdReload = (): boolean => {
     if (!open) return false;
-    if (!reloading) {
+    // A write while the page waits for the field to be left: it is redrawn again at the next pause.
+    if (!reloading || waitingToLeave) {
       reloading = true;
+      waitingToLeave = false;
       void reloadWhenIdle();
     }
     return true;

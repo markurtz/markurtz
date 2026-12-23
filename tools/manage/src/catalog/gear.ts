@@ -93,6 +93,17 @@ export const toolkitNames = (doc: Document = open()): ReadonlyMap<string, string
     ),
   );
 
+/**
+ * Toolkit's names for its gear in a content folder, as pairs of key and name, in Toolkit's order:
+ * none when it has no Toolkit page.
+ *
+ * @param content The content folder.
+ */
+export const toolkitNamesIn = (content: string): [string, string][] => {
+  const at = join(content, "toolkit", "page.yaml");
+  return existsSync(at) ? [...toolkitNames(parseDocument(readFileSync(at, "utf8")))] : [];
+};
+
 /** Toolkit's page ids for its gear, by key: each item's name, and its `exif` names too. */
 const toolkitIds = (doc: Document): Map<string, string> => {
   const ids = new Map<string, string>();

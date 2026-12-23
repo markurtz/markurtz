@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A photo by key: a local photo through astro:assets, a placeholder,
-// YouTube's thumbnail, or the media host; its alt from the page or else its record. A photo with a
+// A photo by key: a placeholder, YouTube's thumbnail, or the media host (the site's own photos are
+// Home's files there); its alt from the page or else its record. A photo with a
 // blurred preview sits over it in a .pic wrapper.
-import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { imageByKey } from "../../../src/lib/content";
-import { localPhoto } from "../../../src/lib/assets";
 
 /** The photo itself, not its preview. */
 const PHOTO = "img:not(.pic-blur)";
@@ -52,82 +51,21 @@ describe("Img", { tags: ["sanity"] }, () => {
     expect(img.closest(".pic")).toBeNull();
   });
 
-  test.each(["studio/albums/antarctica/01", "site/avatar"])(
-    "%s sits over its blurred preview, hidden from assistive tech",
-    async (key) => {
-      const body = await mountSample("Img.astro", { key, alt: "A photo", cls: "" });
-      const pic = body.querySelector(".pic") as HTMLElement;
-      expect(pic.className).toBe("pic");
-      const [blur, photo] = [...pic.children] as HTMLElement[];
-      expect(blur?.className).toBe("pic-blur");
-      expect(blur?.getAttribute("src")).toBe(imageByKey(key).preview);
-      // The empty alt already hides it; aria-hidden on top isn't allowed on an image with no role.
-      expect(blur?.getAttribute("alt")).toBe("");
-      expect(blur?.hasAttribute("aria-hidden")).toBe(false);
-      expect([blur?.getAttribute("width"), blur?.getAttribute("height")]).toEqual([
-        photo?.getAttribute("width"),
-        photo?.getAttribute("height"),
-      ]);
-      expect(photo?.getAttribute("alt")).toBe("A photo");
-    },
-  );
-
-  test.each([
-    [false, "lazy"],
-    [true, "eager"],
-  ])(
-    "a local photo goes through astro:assets (priority %s loads %s)",
-    async (priority, loading) => {
-      const img = (
-        await mountSample("Img.astro", {
-          key: "site/avatar",
-          alt: "Me",
-          priority,
-          cls: priority ? "x" : "",
-        })
-      ).querySelector(PHOTO) as HTMLElement;
-      expect(img.getAttribute("loading")).toBe(loading);
-      expect(img.getAttribute("srcset")).toBeTruthy();
-      expect(img.getAttribute("alt")).toBe("Me");
-    },
-  );
-
-  test("a photo kept in the repo that photos.yaml marks a placeholder shows the placeholder", async () => {
-    const avatar = imageByKey("site/avatar") as {
-      placeholder?: boolean;
-      preview?: string | undefined;
-    };
-    const preview = avatar.preview;
-    avatar.placeholder = true;
-    delete avatar.preview;
-    onTestFinished(() => {
-      delete avatar.placeholder;
-      avatar.preview = preview;
-    });
-    const img = (await mountSample("Img.astro", { key: "site/avatar", alt: "Soon" })).querySelector(
-      "img",
-    ) as HTMLElement;
-    expect(img.getAttribute("src")).not.toMatch(/avatar/);
-    expect(img.hasAttribute("srcset")).toBe(false);
-  });
-
-  test("half an odd local width is a whole number of pixels", async () => {
-    const avatar = localPhoto("site/avatar");
-    vi.doMock("../../../src/lib/assets", async (real) => ({
-      ...(await real<object>()),
-      localPhoto: (key: string) =>
-        key === "site/avatar" ? { ...avatar, width: 401, height: 401 } : undefined,
-    }));
-    onTestFinished(() => {
-      vi.doUnmock("../../../src/lib/assets");
-      vi.resetModules();
-    });
-    vi.resetModules();
-    const img = (await mountSample("Img.astro", { key: "site/avatar", alt: "Me" })).querySelector(
-      PHOTO,
-    ) as HTMLElement;
-    const widths = (img.getAttribute("srcset") ?? "").match(/\d+(?:\.\d+)?w/g) ?? [];
-    expect(widths.length).toBeGreaterThan(0);
-    for (const w of widths) expect(w).toMatch(/^\d+w$/);
+  test("a photo sits over its blurred preview, hidden from assistive tech", async () => {
+    const key = "studio/albums/antarctica/01";
+    const body = await mountSample("Img.astro", { key, alt: "A photo", cls: "" });
+    const pic = body.querySelector(".pic") as HTMLElement;
+    expect(pic.className).toBe("pic");
+    const [blur, photo] = [...pic.children] as HTMLElement[];
+    expect(blur?.className).toBe("pic-blur");
+    expect(blur?.getAttribute("src")).toBe(imageByKey(key).preview);
+    // The empty alt already hides it; aria-hidden on top isn't allowed on an image with no role.
+    expect(blur?.getAttribute("alt")).toBe("");
+    expect(blur?.hasAttribute("aria-hidden")).toBe(false);
+    expect([blur?.getAttribute("width"), blur?.getAttribute("height")]).toEqual([
+      photo?.getAttribute("width"),
+      photo?.getAttribute("height"),
+    ]);
+    expect(photo?.getAttribute("alt")).toBe("A photo");
   });
 });

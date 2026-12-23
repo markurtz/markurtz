@@ -43,6 +43,8 @@ export type FieldType =
   | "list"
   /** Other pages, picked by title. */
   | "pages"
+  /** Names picked from a list another page keeps, such as Toolkit's gear. */
+  | "names"
   /** Links by their label: a web address, or a file of the page's own by number. */
   | "links"
   /** A group of fields under one key, there or not. */
@@ -80,6 +82,10 @@ export interface FieldSpec {
   readonly fields?: readonly FieldSpec[];
   /** Whether a number field takes whole numbers only. */
   readonly whole?: boolean;
+  /** The kinds of page a pages field may pick, when not every page. */
+  readonly kinds?: readonly string[];
+  /** Where a names field's names come from, such as `toolkit`. */
+  readonly names?: string;
 }
 
 /** A schema's definition, as zod keeps it. */
@@ -124,7 +130,7 @@ const isUrl = (s: z.ZodType): boolean =>
 
 /** Whether a schema is a page's address. */
 const isAddress = (meta: Record<string, unknown>): boolean =>
-  typeof meta["x-takes"] === "string" && meta["x-takes"].startsWith("a page's address");
+  typeof meta["x-takes"] === "string" && meta["x-takes"].includes("page's address");
 
 /**
  * The choices of a list in site.yaml, in its order, with their words: the list's own, or else the
@@ -200,7 +206,14 @@ const fieldOf = (
       const list = el.meta["x-labels"];
       if (typeof list === "string")
         return { ...base, type: "labels", labels: list, choices: choicesOf(site, list, kind.name) };
-      if (isAddress(el.meta)) return { ...base, type: "pages" };
+      if (typeof el.meta["x-names"] === "string")
+        return { ...base, type: "names", names: el.meta["x-names"] };
+      if (isAddress(el.meta)) {
+        const kinds = el.meta["x-kinds"];
+        return Array.isArray(kinds)
+          ? { ...base, type: "pages", kinds: kinds.map(String) }
+          : { ...base, type: "pages" };
+      }
       if (defOf(el.core).type === "array") return { ...base, type: "rows" };
       if (defOf(el.core).type === "string") return { ...base, type: "list" };
       return undefined;

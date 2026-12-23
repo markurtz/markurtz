@@ -13,6 +13,7 @@ import {
   preview,
   hasCovers,
   pageFile,
+  folderOfRecord,
   pathOfFolder,
   recordFile,
   recordSchema,
@@ -88,6 +89,18 @@ describe("page paths and addresses", { tags: ["smoke"] }, () => {
     ).toEqual([true, true, false, false]);
     expect(pathOfFolder("blog/posts/2023-03-a-post")).toBe("blog/posts/a-post");
     expect(pathOfFolder("studio/albums/2023-03-trip")).toBe("studio/albums/2023-03-trip");
+    // Home's pictures: its folder is the content folder itself, its path `home`.
+    expect(parseItemPath("home")).toEqual({ kind: "home", slug: "home" });
+    expect(parseItemPath("/home/")).toEqual({ kind: "home", slug: "home" });
+    expect(itemPath("home", "anything")).toBe("home");
+    expect(pathOfFolder("")).toBe("home");
+    expect(recordFile("")).toBe("src/content/media.yaml");
+    expect(hasCovers("home")).toBe(true);
+    expect(["media.yaml", "lab/a/media.yaml", "lab/a/page.yaml"].map(folderOfRecord)).toEqual([
+      "",
+      "lab/a",
+      undefined,
+    ]);
     expect([fileKey("studio/albums/a", 1), fileKey("studio/albums/a", 112)]).toEqual([
       "studio/albums/a/01",
       "studio/albums/a/112",
