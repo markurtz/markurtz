@@ -282,10 +282,10 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
   test("a filter group site.yaml doesn't have fails, naming the file", () => {
     const root = withPage(
       "professional/software",
-      "title: Software\nbody:\n  - cards: software\n    filters: [colour]\n",
+      "title: Software\nbody:\n  - cards: software\n    filters: [hue]\n",
     );
     expect(errorOf(() => readOwnPage(root, "software", readSiteFile(root))).message).toMatch(
-      /no software filter "colour" in site\.yaml/,
+      /no software filter "hue" in site\.yaml/,
     );
   });
 

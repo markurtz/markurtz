@@ -36,10 +36,13 @@ extend-ignore-re = ["\\b[0-9a-f]{7,64}\\b", "gv-[0-9a-z]+\\.dv\\.googlehosted\\.
 [default.extend-words]
 # re-actors/alls-green, the action behind the CI result check.
 alls = "alls"
-# Proper names in the site's content: Tre Cime di Lavaredo, Pont (a bridge), Goin (an author).
+# Proper names in the site's content: Tre Cime di Lavaredo, Pont (a bridge), Goin (an author),
+# Neko Harbour (in Antarctica).
 Tre = "Tre"
 Pont = "Pont"
 Goin = "Goin"
+Harbour = "Harbour"
+harbour = "harbour"
 # axe-core, the accessibility checker the browser tests run.
 axe = "axe"
 # Renovate's own option name: minimumReleaseAgeBehaviour.

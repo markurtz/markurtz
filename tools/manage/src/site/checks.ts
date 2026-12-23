@@ -201,7 +201,7 @@ export const checksOf = (content: string, folder: string, folders: readonly stri
     if (!exists(p.to))
       out.push({ row: rowAt(p.path), message: `${named(p.path)}: ${p.to} is no page of the site` });
 
-  // The recipes its steps use (`@./slug{}`) are its neighbours, as the site's build reads them.
+  // The recipes its steps use (`@./slug{}`) are its neighbors, as the site's build reads them.
   const cook = join(dir, "recipe.cook");
   if (existsSync(cook)) {
     const body = Array.isArray(doc["body"]) ? (doc["body"] as unknown[]) : [];

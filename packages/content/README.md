@@ -31,7 +31,7 @@ A `page.yaml` is written in a short form: the shared keys (`title`, then `summar
 
 ## Settings
 
-`site.yaml` holds what pages share. `labels` are the only values a kind's labelled keys may take, by kind and list; a list written as `value: words` gives the words pages show. `filters` are each list page's filter groups, by the kind it lists: a group's heading, how a chosen value reads as a chip, and its values with their words. `weights` are grams in one US cup, for recipes. `readSite(raw)` reads it and `labelsFrom(site)` makes the label checks a kind's schema takes.
+`site.yaml` holds what pages share. `labels` are the only values a kind's labeled keys may take, by kind and list; a list written as `value: words` gives the words pages show. `filters` are each list page's filter groups, by the kind it lists: a group's heading, how a chosen value reads as a chip, and its values with their words. `weights` are grams in one US cup, for recipes. `readSite(raw)` reads it and `labelsFrom(site)` makes the label checks a kind's schema takes.
 
 `labels` and `filters` are two lists on purpose: a filter group may offer values that aren't labels (with slides, with plans) and words of its own (Mains for `main`). A value's words are written in one of the two, never both, so they can't drift. A filter value that is a label names it by its value, so renaming or merging a label must update the filter values that use it in the same change; the Site manager's Settings does both together.
 
