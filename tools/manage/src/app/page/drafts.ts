@@ -25,7 +25,7 @@ import {
   widthSchema,
 } from "@markurtz/content/schema";
 import { InputError } from "../../shared/job.ts";
-import { writeWhole } from "../albums/local.ts";
+import { writeWhole } from "../../shared/yaml.ts";
 import type { PageDraft } from "./edits.ts";
 import { readLocal } from "../albums/local.ts";
 import { galleryFolderIn } from "./file.ts";

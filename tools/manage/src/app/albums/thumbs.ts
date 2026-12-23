@@ -18,7 +18,8 @@ import { fileKey, type MediaRecord } from "@markurtz/media-contract/records";
 import { itemOf } from "../../catalog/records.ts";
 import { InputError } from "../../shared/job.ts";
 import type { Storage } from "../../storage.ts";
-import { LOCAL_DIR, writeWhole } from "./local.ts";
+import { writeWhole } from "../../shared/yaml.ts";
+import { LOCAL_DIR } from "./local.ts";
 import type { CloudRef } from "./types.ts";
 
 /** Where cloud thumbnails come from. */
