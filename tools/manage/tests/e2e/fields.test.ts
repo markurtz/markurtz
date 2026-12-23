@@ -12,7 +12,7 @@ import { type Browser, chromium, type Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { launch } from "../helpers/launch.ts";
 import { scratch } from "../helpers/media.ts";
-import { siteToRun } from "../helpers/site.ts";
+import { OFFLINE, siteToRun } from "../helpers/site.ts";
 
 const START_MS = 90_000;
 
@@ -35,7 +35,7 @@ describe("the panel's forms", { tags: ["sanity"] }, () => {
     });
     ({ app, start } = launched);
     base = launched.site;
-    browser = await chromium.launch();
+    browser = await chromium.launch(OFFLINE);
   }, START_MS);
 
   afterAll(async () => {

@@ -14,7 +14,7 @@ import { parse } from "yaml";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { launch } from "../helpers/launch.ts";
 import { scratch } from "../helpers/media.ts";
-import { siteToRun } from "../helpers/site.ts";
+import { OFFLINE, siteToRun } from "../helpers/site.ts";
 
 const START_MS = 90_000;
 
@@ -49,7 +49,7 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
     });
     ({ app, start } = launched);
     base = launched.site;
-    browser = await chromium.launch();
+    browser = await chromium.launch(OFFLINE);
   }, START_MS);
 
   afterAll(async () => {

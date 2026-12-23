@@ -47,6 +47,8 @@ const LONG =
   "title: Lee wedding # theirs\nintro: Welcome!\nblocks:\n  - {id: hi, type: note, text: Hi., at: {after: p1}}\n";
 
 beforeEach(() => {
+  // The gallery's photos are read from the local client store, which refuses to run under CI.
+  vi.stubEnv("CI", "");
   const d = scratch();
   local = join(d, "settings.yaml");
   folder = join(d, "Lee wedding");
@@ -80,6 +82,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 afterAll(async () => {
@@ -113,9 +116,6 @@ const add = (kind: string, field: string, value: string): void => {
   fireEvent.click(within(form).getByRole("button", { name: kind }));
 };
 
-/** Long enough for the gallery's photos to be read: exiftool's first start can take seconds in CI. */
-const PHOTOS = { timeout: 10_000 } as const;
-
 describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
   test("its rows step to their screens, and each change is written into gallery.yaml", async () => {
     writeFileSync(file, "title: Lee wedding # theirs\nbody:\n  - text: Welcome!\n");
@@ -144,14 +144,10 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- section: Cake"));
     expect(readFileSync(file, "utf8")).toMatch(/scene:\s+- Cake/);
     // Its own screen says at once that no photo has its tag yet.
-    expect(
-      await screen.findByText(/^Cake: no photo has the scene tag “Cake” yet\./, {}, PHOTOS),
-    ).toBeTruthy();
+    expect(await screen.findByText(/^Cake: no photo has the scene tag “Cake” yet\./)).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Back to the page" }));
     // No photo has the tag yet: said at once, as Send would stop on it.
-    expect(
-      await screen.findByText(/^Cake: no photo has the scene tag “Cake” yet\./, {}, PHOTOS),
-    ).toBeTruthy();
+    expect(await screen.findByText(/^Cake: no photo has the scene tag “Cake” yet\./)).toBeTruthy();
     add("Text", "Words", "Cake next.");
     await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- text: Cake next."));
     fireEvent.click(await screen.findByRole("button", { name: "Back to the page" }));
@@ -322,9 +318,8 @@ describe("what Send would stop on", { tags: ["smoke"] }, () => {
       "body:\n  - section: Hill\n    places: [Paris]\n  - section: Kit\n    camera: [EOS R8]\n",
     );
     await draw();
-    const said = (
-      await screen.findByText("Send stops until a photo matches each of these:", {}, PHOTOS)
-    ).parentElement?.textContent;
+    const said = (await screen.findByText("Send stops until a photo matches each of these:"))
+      .parentElement?.textContent;
     expect(said).toContain("Send stops until a photo matches each of these:");
     expect(said).toContain("Hill: no photo was taken in Paris yet.");
     expect(said).toContain(
