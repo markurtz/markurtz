@@ -14,7 +14,6 @@ import {
   MEDIA_HOST,
   mediaApiOf,
   partsOf,
-  STAGED_DIR,
 } from "../../../src/site/media.ts";
 import { scratch } from "../../helpers/media.ts";
 
@@ -98,7 +97,6 @@ describe("the dev site's media", { tags: ["smoke"] }, () => {
       hostOf({ MANAGE_MEDIA_BASE: "https://real.example", PUBLIC_MEDIA_BASE: "http://x/" }),
     ).toBe("https://real.example/");
     expect(localBase(5180)).toBe("http://127.0.0.1:5180/_manage/media/");
-    expect(STAGED_DIR).toMatch(/tools\/manage\/\.local\/staged$/);
     // The same host the site itself names (siteConfig.media).
     const config = readFileSync(
       join(import.meta.dirname, "../../../../../apps/web/src/site.config.ts"),

@@ -2,16 +2,17 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * What fills the panel's frame: the editor for each kind of row, the extra screens in the head's
- * menu and the parts of the foot. The frame draws the head, the screens, Back, the width and the
- * keys; each part registers here, so a new part never changes the frame.
+ * What fills the panel's frame: the editor for each kind of row, the screens the head's menu opens
+ * and the parts of the foot. The frame draws the head, the screens, Back, the width and the keys;
+ * each part registers here, so a new part never changes the frame.
  *
  * @module
  */
 
-import type { ComponentType } from "react";
+import { type ComponentType, createContext, useContext } from "react";
+import type { Failed } from "../document.ts";
 import type { Edit, PageView, Row } from "./api.ts";
-import type { Typing } from "./state.ts";
+import type { Screen, Typing } from "./state.ts";
 
 /** What a row's editor is given. */
 export interface EditorProps {
@@ -39,3 +40,74 @@ export const editRows = (
 /** The editor for a kind of row, if one is registered. */
 export const editorOf = (kind: Row["kind"]): ComponentType<EditorProps> | undefined =>
   editors.get(kind);
+
+/** What a screen of the head's menu, or a part of the foot, is given. */
+export interface ToolProps {
+  /** The address the site shows. */
+  readonly address: string;
+  /** The page it shows, when it has a page document. */
+  readonly page: PageView | undefined;
+  /** Steps to another screen of the panel. */
+  readonly go: (screen: Screen) => void;
+  /** Counts each write the panel made and each content file heard changing: read again on it. */
+  readonly changed: number;
+}
+
+/** A screen the head's menu opens, such as History or Settings. */
+export interface ToolScreen {
+  /** Its id, as the panel keeps it: `{ name: "tool", tool: id }`. */
+  readonly id: string;
+  /** Its name, in the menu and as the screen's heading. */
+  readonly name: string;
+  /** Where it sits in the menu: lowest first. */
+  readonly order: number;
+  /** False for a screen only a part of the foot opens, such as Changes. */
+  readonly menu?: boolean;
+  readonly Screen: ComponentType<ToolProps>;
+}
+
+/** The screens of the head's menu, by id. */
+const screens = new Map<string, ToolScreen>();
+
+/** Adds a screen to the head's menu; the same id again replaces it. */
+export const addScreen = (screen: ToolScreen): void => {
+  screens.set(screen.id, screen);
+};
+
+/** A screen of the head's menu, by its id. */
+export const screenOf = (id: string): ToolScreen | undefined => screens.get(id);
+
+/** The head's menu, in order. */
+export const menuOf = (): ToolScreen[] =>
+  [...screens.values()]
+    .filter((s) => s.menu !== false)
+    .toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+
+/** A part of the foot, beside the save status, such as Changes and Publish. */
+export interface FootPart {
+  readonly id: string;
+  /** Where it sits: lowest first, left to right. */
+  readonly order: number;
+  readonly Part: ComponentType<ToolProps>;
+}
+
+const feet = new Map<string, FootPart>();
+
+/** Adds a part to the foot; the same id again replaces it. */
+export const addFoot = (part: FootPart): void => {
+  feet.set(part.id, part);
+};
+
+/** The foot's parts, in order. */
+export const footOf = (): FootPart[] => [...feet.values()].toSorted((a, b) => a.order - b.order);
+
+export type { Failed } from "../document.ts";
+
+/** The checks that fail on the page the panel shows, as the frame hands them down. */
+export const ChecksContext = createContext<readonly Failed[]>([]);
+
+/** Why a row's checks fail, each a line to show on its screen; none when they pass. */
+export const useRowChecks = (row: string): readonly string[] =>
+  useContext(ChecksContext)
+    .filter((f) => f.row === row)
+    .map((f) => f.message);

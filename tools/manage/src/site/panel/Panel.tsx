@@ -16,14 +16,15 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { icon } from "@markurtz/icons";
 import {
   type Edit,
   type NoPage,
@@ -33,8 +34,9 @@ import {
   readPages,
   writePage,
 } from "./api.ts";
+import { Icon } from "./icon.tsx";
 import { Outline, showOnSite, targetOf } from "./outline.tsx";
-import { type EditorProps, editorOf } from "./registry.ts";
+import { ChecksContext, type EditorProps, editorOf, footOf, menuOf, screenOf } from "./registry.ts";
 import {
   backOf,
   keepPlace,
@@ -76,11 +78,8 @@ export interface PanelKeys {
   readonly search: () => void;
 }
 
-/** An icon from the brand's set, as the panel draws it. */
-const Icon = ({ name }: { readonly name: string }) => (
-  // The library's own markup: its glyphs, decorative here, the button carries the name.
-  <span className="icon-box" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icon(name) }} />
-);
+/** No checks failing. */
+const NO_FAILS: NonNullable<PageView["failed"]> = [];
 
 /** What the foot says of the last write. */
 const statusWords = (status: Status): string => {
@@ -188,18 +187,45 @@ const Heading = ({ text, focus = true }: { readonly text: string; readonly focus
 /** A row of the page's list; the one stepped back from takes the focus again. */
 const RowButton = ({
   focus,
+  failed = false,
   onClick,
   children,
 }: {
   readonly focus: boolean;
+  /** A check fails on it: it is marked amber. */
+  readonly failed?: boolean;
   readonly onClick: () => void;
   readonly children: ReactNode;
 }) => {
   const ref = useFocusOnDraw<HTMLButtonElement>(focus);
   return (
-    <button type="button" className="row" ref={ref} onClick={onClick}>
+    <button
+      type="button"
+      className="row"
+      ref={ref}
+      onClick={onClick}
+      {...(failed ? { "data-failed": "" } : {})}
+    >
       {children}
     </button>
+  );
+};
+
+/**
+ * Why a row's checks fail, on its screen: each in amber, Publish waits for it; a held mark only
+ * warns.
+ */
+const RowChecks = ({ row }: { readonly row: string }) => {
+  const checks = useContext(ChecksContext).filter((f) => f.row === row);
+  if (checks.length === 0) return null;
+  return (
+    <ul className="checks" aria-label={WORDS.checks}>
+      {checks.map((f) => (
+        <li key={`${f.warn ? "held" : "fails"} ${f.message}`} data-warn={f.warn ? "" : undefined}>
+          {f.message}
+        </li>
+      ))}
+    </ul>
   );
 };
 
@@ -259,6 +285,115 @@ const Search = ({ onBack, title }: { readonly onBack: () => void; readonly title
   );
 };
 
+/**
+ * The head's menu: a WAI-ARIA menu button. It opens on click, Enter, Space or ↓ with its first item
+ * focused (↑ the last); the arrows, Home and End move between items, Escape or Tab closes it, and
+ * Escape gives the focus back to the button.
+ */
+const HeadMenu = ({
+  onPick,
+  button,
+}: {
+  readonly onPick: (id: string) => void;
+  /** The menu's button, which takes the focus again back from one of its screens. */
+  readonly button: RefObject<HTMLButtonElement | null>;
+}) => {
+  const items = menuOf();
+  const [open, setOpen] = useState<"first" | "last">();
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const all = list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]");
+    (open === "first" ? all?.[0] : all?.[all.length - 1])?.focus({ preventScroll: true });
+  }, [open]);
+  useEffect(() => {
+    if (!open) return undefined;
+    // A press anywhere else closes it; the panel is in a shadow root, so its path is asked.
+    const away = (e: Event): void => {
+      const path = e.composedPath();
+      if (
+        !path.includes(list.current as EventTarget) &&
+        !path.includes(button.current as EventTarget)
+      )
+        setOpen(undefined);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [open, button]);
+  if (items.length === 0) return null;
+  const close = (focus: boolean): void => {
+    setOpen(undefined);
+    if (focus) button.current?.focus({ preventScroll: true });
+  };
+  const moveIn = (e: KeyboardEvent<HTMLUListElement>): void => {
+    const all = [...(list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
+    const at = all.indexOf(e.target as HTMLButtonElement);
+    const to: Record<string, number> = {
+      ArrowDown: (at + 1) % all.length,
+      ArrowUp: (at - 1 + all.length) % all.length,
+      Home: 0,
+      End: all.length - 1,
+    };
+    if (e.key in to) all[to[e.key] as number]?.focus({ preventScroll: true });
+    else if (e.key === "Escape") close(true);
+    else if (e.key === "Tab") close(false);
+    else return;
+    if (e.key !== "Tab") e.preventDefault();
+    // Escape here closes the menu only: the panel's own Escape (a step back) never hears it.
+    e.stopPropagation();
+  };
+  return (
+    <div className="menu-box">
+      <button
+        type="button"
+        className="tool"
+        ref={button}
+        id="manage-menu-button"
+        aria-label={WORDS.menu}
+        title={WORDS.menu}
+        aria-haspopup="menu"
+        aria-expanded={open !== undefined}
+        aria-controls="manage-menu"
+        onClick={() => (open ? close(false) : setOpen("first"))}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setOpen(e.key === "ArrowDown" ? "first" : "last");
+          }
+        }}
+      >
+        <Icon name="menu" />
+      </button>
+      {open ? (
+        <ul
+          className="menu"
+          id="manage-menu"
+          role="menu"
+          aria-labelledby="manage-menu-button"
+          ref={list}
+          onKeyDown={moveIn}
+        >
+          {items.map((item) => (
+            <li key={item.id} role="none">
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  setOpen(undefined);
+                  onPick(item.id);
+                }}
+              >
+                {item.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+};
+
 /** The row's editor, as its part registered it, or word that it has none yet. */
 const RowEditor = (props: EditorProps) => {
   const editor = editorOf(props.row.kind);
@@ -271,19 +406,37 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const [place, setPlace] = useState<Place>(() => readPlace(address));
   const [size, setSize] = useState<Size>(readSize);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  // Each write made and each content file heard changing, for the screens that read again on it.
+  const [changed, setChanged] = useState(0);
   const view = useViewWidth();
   const width = shownWidth(size, view);
 
   // The row stepped back from, whose button takes the focus again on the list.
   const [cameFrom, setCameFrom] = useState<string>();
-  // Back from Search, the head's Search button takes the focus again.
-  const [fromSearch, setFromSearch] = useState(false);
+  // Back from Search or a menu screen, the head's button that opened it takes the focus again.
+  const [backTo, setBackTo] = useState<"search" | "opener">();
   const searchButton = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  // What opened a tool's screen (the Menu button, a part of the foot), to take the focus back.
+  const [opener, setOpener] = useState<HTMLElement>();
   const go = useCallback(
     (next: Screen): void => {
       const was = place.screen;
+      if (next.name === "tool" && was.name !== "tool") {
+        let at = document.activeElement;
+        while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+        setOpener(at instanceof HTMLElement ? at : undefined);
+      }
       setCameFrom(was.name === "row" && next.name === "page" ? was.row : undefined);
-      setFromSearch(was.name === "search" && next.name === "page");
+      setBackTo(
+        next.name !== "page"
+          ? undefined
+          : was.name === "search"
+            ? "search"
+            : was.name === "tool"
+              ? "opener"
+              : undefined,
+      );
       const now = { address, screen: next };
       keepPlace(now);
       setPlace(now);
@@ -328,6 +481,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   useEffect(
     () =>
       onChanged((file) => {
+        setChanged((n) => n + 1);
         const now = latest.current;
         if (now?.file === undefined) return void read();
         const folder = now.folder ? `${now.folder}/` : "";
@@ -351,6 +505,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
             latest.current = wrote.page;
             setPage(wrote.page);
             setStatus({ kind: "saved" });
+            setChanged((n) => n + 1);
           } else if (wrote.clash) {
             latest.current = wrote.page;
             setPage(wrote.page);
@@ -368,8 +523,11 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const asked = place.screen;
   const row =
     asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : undefined;
-  // A row gone from the page (taken out in another place) shows the list.
-  const gone = asked.name === "row" && page?.file !== undefined && !row;
+  const tool = asked.name === "tool" ? screenOf(asked.tool) : undefined;
+  // A row gone from the page (taken out in another place) shows the list, as does a screen no
+  // part offers.
+  const gone =
+    (asked.name === "row" && page?.file !== undefined && !row) || (asked.name === "tool" && !tool);
   const screen: Screen = useMemo(() => (gone ? { name: "page" } : asked), [gone, asked]);
   // Found again with each read of the page: the site may have drawn it anew.
   const target = useMemo(() => (row ? targetOf(row) : null), [row]);
@@ -378,8 +536,14 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   }, [target]);
 
   useLayoutEffect(() => {
-    if (fromSearch && screen.name === "page") searchButton.current?.focus({ preventScroll: true });
-  }, [fromSearch, screen.name]);
+    if (backTo && screen.name === "page")
+      (backTo === "search"
+        ? searchButton.current
+        : opener?.isConnected
+          ? opener
+          : menuButton.current
+      )?.focus({ preventScroll: true });
+  }, [backTo, screen.name, opener]);
 
   // Escape steps back a screen; ⌘K opens Search.
   useEffect(() => {
@@ -397,11 +561,28 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const title = page?.file ? page.title || page.file : WORDS.name;
   const typing = place.typing;
 
+  // The rows a check fails on, marked on the list.
+  const failing = new Set(
+    (page?.file ? (page.failed ?? []) : []).filter((f) => !f.warn).map((f) => f.row),
+  );
   const body = (() => {
     if (unread) return <p className="quiet">{`${WORDS.unread}: ${unread}`}</p>;
     if (!page) return <p className="quiet">{WORDS.loading}</p>;
     if (screen.name === "search")
       return <Search title={title} onBack={() => go({ name: "page" })} />;
+    if (tool)
+      return (
+        <>
+          <Back to={title} onBack={() => go({ name: "page" })} />
+          <Heading text={tool.name} />
+          {createElement(tool.Screen, {
+            address,
+            page: page.file ? page : undefined,
+            go,
+            changed,
+          })}
+        </>
+      );
     if (!page.file)
       return (
         <>
@@ -414,19 +595,26 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
         <>
           <Back to={title} onBack={() => go({ name: "page" })} />
           <Heading text={rowWords(row).name} />
+          <RowChecks row={row.id} />
           <RowEditor page={page} row={row} save={save} typing={typing} onTyping={onTyping} />
         </>
       );
     return (
       <>
-        <Heading text={title} focus={cameFrom === undefined && !fromSearch} />
+        <Heading text={title} focus={cameFrom === undefined && backTo === undefined} />
         <ul className="rows" aria-label={WORDS.rows}>
           {page.rows.map((r) => {
             const words = rowWords(r);
+            const fails = failing.has(r.id);
             return (
               <li key={r.id}>
-                <RowButton focus={r.id === cameFrom} onClick={() => go({ name: "row", row: r.id })}>
+                <RowButton
+                  focus={r.id === cameFrom}
+                  failed={fails}
+                  onClick={() => go({ name: "row", row: r.id })}
+                >
                   <span className="row-name">{words.name}</span>
+                  {fails ? <span className="row-fails">{WORDS.checkFails}</span> : null}
                   {words.detail ? <span className="row-detail">{words.detail}</span> : null}
                   <Icon name="arrow-right" />
                 </RowButton>
@@ -438,8 +626,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
     );
   })();
 
+  const feet = footOf();
+  const shown = page?.file ? page : undefined;
   return (
-    <>
+    <ChecksContext value={shown?.failed ?? NO_FAILS}>
       <Outline target={target} />
       <section className="panel" aria-label={WORDS.name} style={{ width }}>
         <Edge
@@ -463,6 +653,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
             >
               <Icon name="search" />
             </button>
+            <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
             <button
               type="button"
               className="tool"
@@ -491,8 +682,15 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
           <output className="status" data-status={status.kind}>
             {statusWords(status)}
           </output>
+          {feet.length > 0 ? (
+            <div className="foot-parts">
+              {feet.map(({ id, Part }) => (
+                <Part key={id} address={address} page={shown} go={go} changed={changed} />
+              ))}
+            </div>
+          ) : null}
         </footer>
       </section>
-    </>
+    </ChecksContext>
   );
 };

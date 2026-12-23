@@ -378,8 +378,50 @@ export const r2Storage = (o: R2Options): Storage => {
   };
 };
 
-/** The driver the environment names: `MEDIA_DRIVER=r2` with the `R2_*` keys, else local. */
+/**
+ * Where the Site manager stages web copies, set while it runs: copies are made into this folder by
+ * their key on the host and wait there until Publish uploads them (see {@link stagedStorage}).
+ */
+export const STAGED_ENV = "MEDIA_STAGED";
+
+/**
+ * The host as it stands while copies wait to be uploaded: new copies go into the staging folder,
+ * and a file is read from there first, then from the host, so a staged file counts as on the
+ * host for every check. Taking a file away takes it from both.
+ */
+export const stagedStorage = (staged: Storage, host: Storage): Storage => ({
+  name: `${host.name}, staged in ${staged.name}`,
+  put: (key, body, type) => staged.put(key, body, type),
+  has: async (key) => (await staged.has(key)) || host.has(key),
+  read: async (key) => (await staged.read(key)) ?? host.read(key),
+  bytes: async (key) => (await staged.bytes(key)) ?? host.bytes(key),
+  save: async (key, path) => (await staged.save(key, path)) || host.save(key, path),
+  list: async (prefix) => {
+    const [here, there] = await Promise.all([staged.list(prefix), host.list(prefix)]);
+    return [...new Set([...here, ...there])].toSorted();
+  },
+  delete: async (key) => {
+    await staged.delete(key);
+    await host.delete(key);
+  },
+  url: (key) => host.url(key),
+});
+
+/**
+ * The driver the environment names: `MEDIA_DRIVER=r2` with the `R2_*` keys, else local; with
+ * {@link STAGED_ENV} set, staged in that folder over it.
+ */
 export const storageFromEnv = (
+  env: NodeJS.ProcessEnv = process.env,
+  localDir = join(siteDir(), "public/media"),
+): Storage => {
+  const host = hostFromEnv(env, localDir);
+  const staged = env[STAGED_ENV];
+  return staged ? stagedStorage(localStorage(staged), host) : host;
+};
+
+/** The host the environment names, never staged: where Publish uploads to. */
+export const hostFromEnv = (
   env: NodeJS.ProcessEnv = process.env,
   localDir = join(siteDir(), "public/media"),
 ): Storage => {

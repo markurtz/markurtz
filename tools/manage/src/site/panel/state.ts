@@ -14,7 +14,9 @@
 export type Screen =
   | { readonly name: "page" }
   | { readonly name: "row"; readonly row: string }
-  | { readonly name: "search" };
+  | { readonly name: "search" }
+  /** A screen of the head's menu, or one a part of the foot opens, by its id. */
+  | { readonly name: "tool"; readonly tool: string };
 
 /** How the page's file stands. */
 export type Status =
@@ -117,6 +119,8 @@ const screenOf = (v: unknown): Screen | undefined => {
   if (!isRecord(v)) return undefined;
   if (v["name"] === "page" || v["name"] === "search") return { name: v["name"] };
   if (v["name"] === "row" && typeof v["row"] === "string") return { name: "row", row: v["row"] };
+  if (v["name"] === "tool" && typeof v["tool"] === "string")
+    return { name: "tool", tool: v["tool"] };
   return undefined;
 };
 

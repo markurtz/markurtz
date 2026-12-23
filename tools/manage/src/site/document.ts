@@ -20,6 +20,7 @@ import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
 import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
 import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
+import { checksOf, type Failed } from "./checks.ts";
 import { specsOf } from "./panel/fields/spec.ts";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
@@ -66,7 +67,11 @@ export interface PageView {
   readonly kind?: string | undefined;
   /** The document as page.yaml holds it, for the forms that edit its facts. */
   readonly doc: Readonly<Record<string, unknown>>;
+  /** The checks that fail on the page, each on the row it marks; none when every one passes. */
+  readonly failed?: readonly Failed[];
 }
+
+export type { Failed } from "./checks.ts";
 
 /** An address with no page document: nothing to edit there. */
 export interface NoPage {
@@ -259,15 +264,8 @@ const pageFolder = (content: string, address: string): string | undefined => {
   return path === undefined ? undefined : folderOf(path, pageFolders(content));
 };
 
-/** The page an address shows, read from the content folder. */
-export const readPage = (content: string, address: string): PageView | NoPage => {
-  const folder = pageFolder(content, address);
-  const file = folder === undefined ? undefined : pageFileOf(folder);
-  if (folder === undefined || file === undefined || !existsSync(join(content, file)))
-    return { address, file: undefined };
-  const text = readFileSync(join(content, file), "utf8");
-  const data: unknown = parsed(text, file).toJS();
-  const doc = isRecord(data) ? data : {};
+/** The rows the panel lists for a page document: Details, its body's rows, then its Pictures. */
+const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): Row[] => {
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
   const body = Array.isArray(doc["body"]) ? doc["body"] : [];
   const pictures = picturesIn(join(content, folder));
@@ -280,7 +278,7 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
     existsSync(join(content, folder, `${kind.cook}.cook`))
       ? [{ id: "cook", kind: "cook", text: kind.cook } as const]
       : [];
-  const rows: Row[] = [
+  return [
     { id: "details", kind: "details", text: title },
     ...(facts ? [{ id: "facts", kind: "facts", text: "" } as const] : []),
     ...cook,
@@ -289,6 +287,55 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
       ? []
       : [{ id: "pictures", kind: "pictures", text: "", count: pictures } as const]),
   ];
+};
+
+/** A page's checks, each on a row the panel lists: one about another goes on Details. */
+const checksOn = (
+  content: string,
+  folder: string,
+  rows: readonly Row[],
+  folders: readonly string[] = pageFolders(content),
+): Failed[] => {
+  const listed = new Set(rows.map((r) => r.id));
+  return checksOf(content, folder, folders).map((f): Failed =>
+    listed.has(f.row) ? f : Object.assign({}, f, { row: "details" }),
+  );
+};
+
+/**
+ * A page's checks, as its panel shows them: each on a row it lists. A page whose file doesn't read
+ * has only Details.
+ */
+export const pageChecks = (
+  content: string,
+  folder: string,
+  folders: readonly string[] = pageFolders(content),
+): Failed[] => {
+  let doc: Record<string, unknown> = {};
+  try {
+    const data: unknown = parseDocument(
+      readFileSync(join(content, pageFileOf(folder)), "utf8"),
+    ).toJS();
+    if (isRecord(data)) doc = data;
+  } catch {
+    // Its YAML check says why.
+  }
+  return checksOn(content, folder, rowsIn(content, folder, doc), folders);
+};
+
+/** The page an address shows, read from the content folder. */
+export const readPage = (content: string, address: string): PageView | NoPage => {
+  const folder = pageFolder(content, address);
+  const file = folder === undefined ? undefined : pageFileOf(folder);
+  if (folder === undefined || file === undefined || !existsSync(join(content, file)))
+    return { address, file: undefined };
+  const text = readFileSync(join(content, file), "utf8");
+  const data: unknown = parsed(text, file).toJS();
+  const doc = isRecord(data) ? data : {};
+  const title = typeof doc["title"] === "string" ? doc["title"] : "";
+  const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
+  const rows = rowsIn(content, folder, doc);
+  const failed = checksOn(content, folder, rows);
   return {
     address,
     folder,
@@ -299,6 +346,7 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
     rows,
     ...(kind && { kind: kind.name }),
     doc,
+    ...(failed.length ? { failed } : {}),
   };
 };
 

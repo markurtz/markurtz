@@ -16,9 +16,12 @@ import styles from "./panel.css?inline";
 import fieldStyles from "./fields/fields.css?inline";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
-import { editRows } from "./registry.ts";
+import { addLive } from "./live.tsx";
+import { addScreen, editRows } from "./registry.ts";
 import { Facts } from "./fields/Facts.tsx";
 import { Cook } from "./cook/Cook.tsx";
+import { Settings } from "./settings/Settings.tsx";
+import { SETTINGS_WORDS } from "./settings/words.ts";
 import { keepOpen, readOpen } from "./state.ts";
 
 /** The channel's event for a changed content file (the integration's CHANGED). */
@@ -64,10 +67,12 @@ const openerOf = (doc: Document): HTMLElement | undefined => {
     : undefined;
 };
 
-// Every part's editor, registered once.
+// Every part's editor, and the live side's foot and screens, registered once.
 editRows(["details"], Details);
 editRows(["facts"], Facts);
 editRows(["cook"], Cook);
+addLive();
+addScreen({ id: "settings", name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
