@@ -64,8 +64,14 @@ describe("the Download button", { tags: ["sanity"] }, () => {
       fill("lab.downloading", { n: 2 }),
     );
     expect(clicked).toEqual(["plans.pdf|true"]);
+    // A second press while they start starts nothing more.
+    box.open = true;
+    all.click();
+    expect(clicked).toEqual(["plans.pdf|true"]);
     await vi.advanceTimersByTimeAsync(DOWNLOAD_GAP_MS);
     expect(clicked).toEqual(["plans.pdf|true", "top.step|true"]);
+    // Once all have started, it works again.
+    expect(all.disabled).toBe(false);
     // Each stand-in link is gone again.
     expect(document.querySelectorAll("body > a[hidden]")).toHaveLength(0);
   });
