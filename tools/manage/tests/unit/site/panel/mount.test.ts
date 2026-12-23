@@ -3,7 +3,8 @@
 // @vitest-environment jsdom
 
 // The panel in the toolbar app's shadow root: its styles, its theme and the keys from the site.
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
+import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   CHANGED_EVENT,
@@ -45,11 +46,11 @@ const host = ({ hides = false } = {}) => {
         if (mounted?.closing() === false) return;
         (shadow.activeElement as HTMLElement | null)?.blur();
       }
-      act(() => mounted?.toggled(state));
+      draw(() => mounted?.toggled(state));
     }),
     listen: (fn) => heard.push(fn),
     reload: vi.fn<() => void>(),
-    says: (file) => act(() => heard.forEach((fn) => fn(file))),
+    says: (file) => draw(() => heard.forEach((fn) => fn(file))),
   };
   // In Astro's toolbar, as on the site: the page redrawn in place leaves it be.
   const shadow = document.createElement("astro-dev-toolbar").attachShadow({ mode: "open" });
@@ -69,16 +70,31 @@ const key = (init: KeyboardEventInit): KeyboardEvent => new KeyboardEvent("keydo
 
 let reads = 0;
 /** How many times the page itself was served, to be redrawn in place. */
+let saves: string[] = [];
 let served = 0;
 /** What the page check answers. */
 let drawn: PageCheck = { ok: true };
 
+/**
+ * Draws what a step changes at once, as act would. The panel is mounted as the toolbar mounts it,
+ * outside Testing Library, and its reads answer whenever they do, as in the browser: so these tests
+ * run outside act's environment, and flush each step's drawing themselves.
+ */
+const draw = (step: () => unknown): void => {
+  flushSync(() => {
+    step();
+  });
+};
+
 beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
   reads = 0;
   served = 0;
   drawn = { ok: true };
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
+  saves = [];
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (init?.method === "PUT") saves.push(String(init.body));
     // The site's page itself, redrawn in place.
     if (new Headers(init?.headers).get("accept") === "text/html") {
       served += 1;
@@ -98,7 +114,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const m of all.splice(0)) act(() => m.toggled(false));
+  for (const m of all.splice(0)) draw(() => m.toggled(false));
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   cleanup();
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -208,7 +225,7 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     backOnLink();
     // Close in the head
     await focusIn(link);
-    act(() => shadow.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click());
+    draw(() => shadow.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click());
     backOnLink();
     // Opened with nothing on the page focused (or a link gone since), the focus isn't moved.
     await focusIn();
@@ -248,7 +265,7 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
       if (!b) throw new Error("not drawn");
       return b;
     });
-    act(() => close.click());
+    draw(() => close.click());
     expect(h.toggle).toHaveBeenLastCalledWith(false);
   });
 
@@ -297,18 +314,12 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
       { toggle, listen: () => undefined, reload: () => undefined },
       doc,
     );
-    // Outside act, React draws later, as in the browser.
-    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
-    env.IS_REACT_ACT_ENVIRONMENT = false;
-    try {
-      mounted.toggled(true);
-      doc.dispatchEvent(key({ metaKey: true, key: "k" }));
-      doc.dispatchEvent(key({ key: "Escape" }));
-    } finally {
-      env.IS_REACT_ACT_ENVIRONMENT = true;
-    }
+    // Unflushed, React draws later, as in the browser.
+    mounted.toggled(true);
+    doc.dispatchEvent(key({ metaKey: true, key: "k" }));
+    doc.dispatchEvent(key({ key: "Escape" }));
     expect(toggle).toHaveBeenCalledExactlyOnceWith(false);
-    act(() => mounted.toggled(false));
+    draw(() => mounted.toggled(false));
   });
 
   test("passes each changed file to the open panel", async () => {
@@ -384,7 +395,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("on a page the site couldn't draw, reloads into the page put right, even mid-field", async () => {
     const { mounted, host: h, shadow } = await opened();
-    act(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
     const field = await waitFor(() => {
       const found = shadow.querySelector<HTMLElement>("input, textarea");
       if (!found) throw new Error("not drawn");
@@ -448,7 +459,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
     expect(h.reload).not.toHaveBeenCalled();
     expect(shadow.querySelector(".row[data-failed]")?.textContent).toContain("Details");
     // Closed and opened again before a reload, the panel still says so.
-    act(() => mounted.toggled(false));
+    draw(() => mounted.toggled(false));
     h.toggle(true);
     await waitFor(() => expect(shadow.querySelector('[data-status="refused"]')).toBeTruthy());
     // Put right, the next check lets the site reload.
@@ -459,7 +470,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("waits while a field of the panel's has the focus, and reloads once it is left", async () => {
     const { mounted, host: h, shadow } = await opened();
-    act(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
     const fields = await waitFor(() => {
       const found = [...shadow.querySelectorAll<HTMLElement>("input, textarea")];
       if (found.length < 2) throw new Error("not drawn");
@@ -499,7 +510,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("reloads as the panel closes on a field it was waiting on", async () => {
     const { mounted, host: h, shadow } = await opened();
-    act(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
     const field = await waitFor(() => {
       const found = shadow.querySelector<HTMLElement>("textarea");
       if (!found) throw new Error("not drawn");
@@ -511,7 +522,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
       mounted.holdReload();
       await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
       expect(h.reload).not.toHaveBeenCalled();
-      act(() => mounted.toggled(false));
+      draw(() => mounted.toggled(false));
       await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
       await vi.waitFor(() => expect(h.reload).toHaveBeenCalledOnce());
     } finally {
@@ -583,14 +594,14 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("keeps the field being typed in as the page goes, and puts it back with the keys held", async () => {
     const first = await opened();
-    act(() => first.shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => first.shadow.querySelector<HTMLButtonElement>(".row")?.click());
     const summary = await waitFor(() => {
       const found = first.shadow.querySelector<HTMLTextAreaElement>("textarea");
       if (!found) throw new Error("not drawn");
       return found;
     });
     summary.focus();
-    act(() => {
+    draw(() => {
       summary.value = "Hi";
       summary.setSelectionRange(2, 2);
     });
@@ -602,7 +613,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
       start: 2,
     });
     // The next page: the same panel back, the keys typed while it loaded held for it.
-    act(() => first.mounted.toggled(false));
+    draw(() => first.mounted.toggled(false));
     sessionStorage.setItem("manage:open", "true");
     const page = globalThis as unknown as Record<string, unknown>;
     const stop = vi.fn<() => void>();
@@ -617,6 +628,8 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
       expect(next.shadow.activeElement).toBe(back);
     });
     expect(stop).toHaveBeenCalledOnce();
+    // And the words, the held key with them, are saved after the pause, as typing is.
+    await waitFor(() => expect(saves.some((body) => body.includes('"value":"Hi!"'))).toBe(true));
   });
 
   test("forgets the field as a closed panel's page goes, and holds no keys for a page with none", () => {
