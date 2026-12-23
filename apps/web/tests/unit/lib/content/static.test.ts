@@ -55,6 +55,14 @@ const errorOf = (read: () => unknown): ContentError => {
   throw new Error("expected a ContentError");
 };
 
+/** Home's page code, handed a page with this one row that no kind's checks have read. */
+const unchecked = (block: { id: string; type: string; pick?: { path: string }[] }) => () =>
+  copyOf(
+    { name: "home", file: "x/page.yaml", page: { title: "T", sections: [], blocks: [block] } },
+    site,
+    lookups,
+  );
+
 describe("the site's own pages", { tags: ["sanity"] }, () => {
   test("every one reads and checks", () => {
     expect(readOwnPages(CONTENT_DIR, site).map((p) => p.name)).toContain("home");
@@ -118,16 +126,21 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
       [
         "title: Home",
         "body:",
+        "  - section: Posts",
         "  - cards: post",
         "    where: { section: [lab, studio] }",
         "    more: '[All](/blog)'",
+        "  - section: Projects",
         "  - cards: project",
         "    where: { tags: furniture }",
         "",
       ].join("\n"),
     );
-    const [posts, projects] = copyOf(readOwnPage(root, "home", readSiteFile(root)), site, lookups)
-      .data.parts;
+    const [, posts, , projects] = copyOf(
+      readOwnPage(root, "home", readSiteFile(root)),
+      site,
+      lookups,
+    ).data.parts;
     expect(posts?.row === "list" && posts.more).toEqual(["blog/", "All"]);
     const shown = posts?.row === "list" ? (posts.only ?? []) : [];
     expect(shown.length).toBeGreaterThan(0);
@@ -140,10 +153,20 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
   test("a lone link in a text row is a see-all link, inside the site or out", () => {
     const root = withPage(
       "",
-      "title: Home\nbody:\n  - text: '[In](/toolkit#photography)'\n  - text: '[Out](https://example.com)'\n",
+      [
+        "title: Home",
+        "body:",
+        "  - section: In",
+        "  - cards: [/]",
+        "  - text: '[In](/toolkit#photography)'",
+        "  - section: Out",
+        "  - cards: [/]",
+        "  - text: '[Out](https://example.com)'",
+        "",
+      ].join("\n"),
     );
     const parts = copyOf(readOwnPage(root, "home", readSiteFile(root)), site, lookups).data.parts;
-    expect(parts.map((p) => p.row === "text" && p.more)).toEqual([
+    expect(parts.flatMap((p) => (p.row === "text" ? [p.more] : []))).toEqual([
       ["toolkit/#photography", "In"],
       ["https://example.com", "Out"],
     ]);
@@ -192,6 +215,17 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
     });
   });
 
+  test("a row the reader let through but no part draws still fails, naming the file", () => {
+    // The reader refuses these first; copyOf holds the same line for a page read any other way.
+    const read = readOwnPage(CONTENT_DIR, "home", site);
+    const media = Object.assign({}, read.page, {
+      blocks: [...read.page.blocks, { type: "media", files: [1] }],
+    }) as unknown as typeof read.page;
+    expect(() => copyOf(Object.assign({}, read, { page: media }), site, lookups)).toThrow(
+      /a media row has no place on this page/,
+    );
+  });
+
   test.each([
     ["", "  - cards: [/lab/projects/queen-bed, /studio/albums/antarctica]", /entries of one kind/],
     ["about", "  - section: Hi\n  - cards: [/studio]", /a cards row has no place on this page/],
@@ -235,10 +269,19 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
       "professional/software",
       "title: Software\nbody:\n  - cards: software\n    filters: [colour]\n",
     );
-    const read = readOwnPage(root, "software", readSiteFile(root));
-    expect(errorOf(() => copyOf(read, site, lookups)).message).toMatch(
+    expect(errorOf(() => readOwnPage(root, "software", readSiteFile(root))).message).toMatch(
       /no software filter "colour" in site\.yaml/,
     );
+  });
+
+  test("its page code refuses a row it can't draw in a page read without its kind's checks", () => {
+    expect(errorOf(unchecked({ id: "b", type: "media" })).message).toMatch(
+      /x\/page\.yaml[\s\S]*body: a media row has no place on this page/,
+    );
+    expect(
+      errorOf(unchecked({ id: "b", type: "cards", pick: [{ path: "/lab/recipes/biscuits" }] }))
+        .message,
+    ).toMatch(/no picks/);
   });
 
   test("a missing page.yaml, bad YAML and a missing post say which file", () => {

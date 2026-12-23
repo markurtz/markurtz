@@ -21,6 +21,8 @@ import { Pictures } from "./pictures.tsx";
 import { addScreen, editRows, SETTINGS } from "./registry.ts";
 import { Facts } from "./fields/Facts.tsx";
 import { Cook } from "./cook/Cook.tsx";
+import { registerStructure } from "./structure/index.ts";
+import structureStyles from "./structure/structure.css?inline";
 import { Gear } from "./gear/Gear.tsx";
 import { Settings } from "./settings/Settings.tsx";
 import { SETTINGS_WORDS } from "./settings/words.ts";
@@ -75,12 +77,13 @@ editRows(["facts"], Facts);
 editRows(["cook"], Cook);
 editRows(["gear"], Gear);
 editRows(["pictures"], Pictures);
+registerStructure();
 addLive();
 addScreen({ id: SETTINGS, name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
-  sheet.textContent = `${scoped(tokens)}\n${styles}\n${fieldStyles}`;
+  sheet.textContent = `${scoped(tokens)}\n${styles}\n${fieldStyles}\n${structureStyles}`;
   canvas.append(sheet);
   const box = doc.createElement("div");
   box.className = "manage";

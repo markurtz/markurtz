@@ -19,6 +19,7 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
 import { readCook, writeCook } from "./cook.ts";
+import { entriesApiOf } from "./entries.ts";
 import { changeLabel, labelsIn } from "./labels.ts";
 import { writeSettings } from "./settings.ts";
 import { InputError } from "../shared/job.ts";
@@ -218,7 +219,17 @@ export const siteApiOf = (ctx: SiteContext) => {
           z.strictObject({
             address: z.string().min(1),
             stamp: z.string().min(1),
-            edits: z.array(z.strictObject({ path: keyPath, value: z.unknown().optional() })).min(1),
+            edits: z
+              .array(
+                z.strictObject({
+                  path: keyPath,
+                  value: z.unknown().optional(),
+                  insert: z.array(z.unknown()).min(1).optional(),
+                  moveTo: z.number().int().min(0).optional(),
+                  count: z.number().int().min(1).optional(),
+                }),
+              )
+              .min(1),
           }),
         ),
         (c) => {
@@ -372,5 +383,6 @@ export const siteApiOf = (ctx: SiteContext) => {
         if (page.file === undefined) return c.json([]);
         return c.json(await historyOf(site, saves, folderOfDoc(page.file)));
       })
+      .route("/", entriesApiOf(ctx))
   );
 };

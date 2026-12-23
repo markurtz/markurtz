@@ -36,9 +36,10 @@ import { logoOf } from "./assets";
 import { builtOf, paperLinks, repoName, yearOf } from "./entries";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
-import type { HomeKind } from "./content/picked.ts";
+import type { HomeCard as HomeCardKind } from "@markurtz/content/rows";
 
-export type { HomeKind };
+/** The card Home draws for an entry. */
+export type HomeKind = HomeCardKind;
 
 const t = useTranslations();
 

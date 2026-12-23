@@ -69,7 +69,7 @@ const currentOf = (path: string): string | undefined =>
 const fromCopy = (path: string, copy: PageCopy, extra: Partial<PageMeta> = {}): PageMeta => ({
   path,
   title: copy.title,
-  description: copy.description ?? copy.lede,
+  description: copy.lede,
   current: currentOf(path),
   ...extra,
 });

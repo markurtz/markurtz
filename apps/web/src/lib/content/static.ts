@@ -18,9 +18,9 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { PAGE_NAME } from "@markurtz/media-contract/records";
 import { kindAt, kindNamed } from "@markurtz/content/kinds";
+import { bodyIssues, pickedOf } from "@markurtz/content/rows";
 import type { Site } from "@markurtz/content/site";
 import { defaultLang, ui } from "../../i18n/ui.ts";
-import { pickedKind, PICKED_WORDS } from "./picked.ts";
 import type { Accessibility, PageCopy, PagePart, Toolkit } from "./schema.ts";
 import { KIND_DIRS, modelOf, readFolders } from "./short.ts";
 import { ContentError } from "./load.ts";
@@ -71,9 +71,6 @@ const PLAIN: ReadonlySet<string> = new Set([
   "404",
   "link-expired",
 ]);
-
-/** The plain pages that show their prose; the others show their heading and parts alone. */
-const PROSE: ReadonlySet<string> = new Set(["about", "colophon", "privacy", "client-terms"]);
 
 /** The blog's feeds, as its page lists them. */
 const FEEDS = [
@@ -141,7 +138,16 @@ export const readOwnPage = (root: string, name: OwnPageName, site: Site): OwnRea
     // The YAML parser throws only Errors.
     throw new ContentError(file, [(error as Error).message]);
   }
-  return { name, file, page: modelOf(file, raw, kindNamed(kind), site) as unknown as Model };
+  const page = modelOf(file, raw, kindNamed(kind), site) as unknown as Model;
+  // What each kind's body takes is the Site manager's rule too: it offers only what fits.
+  const body = (raw as { body?: unknown }).body;
+  const issues = bodyIssues(kindNamed(kind), Array.isArray(body) ? body : [], site);
+  if (issues.length > 0)
+    throw new ContentError(
+      file,
+      issues.map((issue) => `body: ${issue}`),
+    );
+  return { name, file, page };
 };
 
 /** Every one of the site's own pages, read. */
@@ -273,12 +279,8 @@ export const copyOf = (
             };
           }),
         };
-      const kinds = new Set(b.pick.map((p) => pickedKind(p.path)));
-      const [kind] = kinds;
-      if (kinds.size !== 1 || kind === undefined)
-        return fail(
-          `a hand-picked run of cards takes entries of one kind Home shows: ${PICKED_WORDS}`,
-        );
+      // bodyIssues checked the picks are entries of one kind Home shows.
+      const kind = pickedOf(b.pick[0]?.path ?? "")?.card ?? fail("no picks");
       return {
         row: "picks",
         kind,
@@ -319,10 +321,6 @@ export const copyOf = (
   // with its facts (each written with nothing under it), and its prose.
   const kind = kindNamed(own.kind);
   const plain = PLAIN.has(name);
-  const [first] = page.sections;
-  const leads = page.blocks.some((b) => b.at?.end === undefined);
-  if (kind.heading && (!first || leads))
-    fail("this page's first row is a section: its heading, shown in place of its title");
   const slots = [...(kind.slots ?? [])];
   for (const b of page.blocks) {
     if (b.type === "cards" && b.from) {
@@ -331,7 +329,7 @@ export const copyOf = (
       for (const [key, word] of Object.entries(nouns ?? {})) strings[key] = word;
       const groups = site.filters.get(b.from);
       for (const param of b.filters ?? []) {
-        const group = groups?.get(param) ?? fail(`no ${b.from} filter "${param}" in site.yaml`);
+        const group = groups?.get(param) ?? fail(`no ${b.from} filter "${param}"`);
         strings[`filter-${param}`] = group.name;
         if (group.chip) strings[`chip-${param}`] = group.chip;
         for (const value of group.values.values)
@@ -340,8 +338,6 @@ export const copyOf = (
     }
     if (b.type === "cards" && b.pick && name === "404")
       rows["links"] = b.pick.map((p) => [navName(p.path), pathOf(p.path)]);
-    else if (plain && b.type !== "text" && !(b.type === "gear" && name === "toolkit"))
-      fail(`a ${b.type} row has no place on this page, which shows words`);
   }
   const prose: string[] = [];
   const textOf = (at: string | undefined): void => {
@@ -350,22 +346,13 @@ export const copyOf = (
   };
   textOf(undefined);
   // A plain page without prose shows its heading, its parts and its gear, and no other words.
-  const wordless = plain && !PROSE.has(name);
-  if (wordless && page.blocks.some((b) => b.type === "text"))
-    fail("this page shows no words of its own: a text row has no place on it");
   page.sections.forEach((s, i) => {
     const empty = !page.blocks.some((b) => b.at?.end === s.id);
     if (kind.heading && i === 0) strings[HEADING] = s.title;
     else if (empty && slots.length > 0) sections[slots.shift() as string] = { title: s.title };
-    else if (wordless && name !== "toolkit")
-      fail(`the section "${s.title}" has no place on this page, which shows its own parts alone`);
     else if (plain) prose.push(`## ${s.title}`);
     if (plain) textOf(s.id);
   });
-  if (slots.length > 0)
-    fail(
-      `this page draws ${(kind.slots as readonly string[]).join(", ")}, each under a section with nothing written under it; ${slots.length} of them have none`,
-    );
 
   const words = wordsOf(name);
   const { action, meta, what, why, long, ...rest } = words;

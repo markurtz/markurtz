@@ -14,7 +14,8 @@ import { useTranslations } from "../i18n/utils";
 import Base from "../layouts/Base.astro";
 import { fill, homePicks, type HomeKind } from "../lib/cards";
 import { pageCopy, workBySlug } from "../lib/content";
-import { HOME_KIND, homeSections } from "../lib/content/parts";
+import { HOME_CARD } from "@markurtz/content/rows";
+import { homeSections } from "../lib/content/parts";
 import { pageContext } from "../lib/html";
 import { homeStats } from "../lib/metrics";
 import { photosFirst } from "../lib/studio";
@@ -28,8 +29,8 @@ const sections = homeSections(copy.parts, copy.file);
 /** A section's cards: the kind they show as, and the entries by the key each card is named by. */
 const homeCards = (cards: (typeof sections)[number]["cards"]) => {
   if (cards.row === "pages") return undefined;
-  // homeSections checked that Home has cards for a list's kind.
-  const kind = cards.row === "picks" ? cards.kind : (HOME_KIND[cards.kind] as HomeKind);
+  // Reading the page checked that Home has cards for a list's kind.
+  const kind = cards.row === "picks" ? cards.kind : (HOME_CARD[cards.kind] as HomeKind);
   const only = cards.row === "list" && cards.only ? new Set(cards.only) : undefined;
   const keys =
     cards.row === "picks"
