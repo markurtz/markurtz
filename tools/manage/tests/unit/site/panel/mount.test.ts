@@ -30,12 +30,22 @@ const PAGE = {
 /** Every panel mounted, closed after each test: their keys stay on the page. */
 const all: ReturnType<typeof mount>[] = [];
 
-/** A toolbar app that does what the panel asks, as Astro's does, and a channel the test speaks on. */
-const host = () => {
+/**
+ * A toolbar app that does what the panel asks, as Astro's does, and a channel the test speaks on.
+ * Closing, Astro asks the app first, then hides it, then says it's closed: `hides` takes the focus
+ * away as the browser may.
+ */
+const host = ({ hides = false } = {}) => {
   const heard: ((file: string) => void)[] = [];
   let mounted: ReturnType<typeof mount> | undefined;
   const h: Host & { says: (file: string) => void } = {
-    toggle: vi.fn<(state: boolean) => void>((state) => act(() => mounted?.toggled(state))),
+    toggle: vi.fn<(state: boolean) => void>((state) => {
+      if (!state && hides) {
+        if (mounted?.closing() === false) return;
+        (shadow.activeElement as HTMLElement | null)?.blur();
+      }
+      act(() => mounted?.toggled(state));
+    }),
     listen: (fn) => heard.push(fn),
     says: (file) => act(() => heard.forEach((fn) => fn(file))),
   };
@@ -165,6 +175,58 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     header.remove();
     h.toggle(true);
     expect(box?.style.getPropertyValue("--site-top")).toBe("0px");
+  });
+
+  test("gives the focus back to the toolbar's button even though Astro hides the panel first", async () => {
+    const toolbar = document.createElement("astro-dev-toolbar");
+    const button = document.createElement("button");
+    button.dataset["appId"] = APP_ID;
+    toolbar.attachShadow({ mode: "open" }).append(button);
+    document.body.append(toolbar);
+    const { host: h, shadow } = host({ hides: true });
+    const focusIn = async (): Promise<void> => {
+      button.blur();
+      h.toggle(true);
+      const heading = await waitFor(() => {
+        const found = shadow.querySelector<HTMLElement>("h2");
+        if (!found) throw new Error("not drawn");
+        return found;
+      });
+      heading.focus();
+      expect(shadow.activeElement).toBe(heading);
+    };
+    const backOnButton = (): void => expect(toolbar.shadowRoot?.activeElement).toBe(button);
+    // ⌥E
+    await focusIn();
+    press({ altKey: true, code: "KeyE" });
+    backOnButton();
+    // Escape on the first screen
+    await focusIn();
+    press({ key: "Escape" });
+    backOnButton();
+    // Close in the head
+    await focusIn();
+    act(() => shadow.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click());
+    backOnButton();
+    // Closed from elsewhere, the focus stays where it is.
+    await focusIn();
+    button.focus();
+    h.toggle(false);
+    backOnButton();
+    await focusIn();
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    h.toggle(false);
+    expect(document.activeElement).toBe(field);
+    expect(toolbar.shadowRoot?.activeElement).toBeNull();
+    // Escape on a later screen steps back, and Astro keeps it open.
+    await focusIn();
+    press({ metaKey: true, key: "k" });
+    await waitFor(() => expect(shadow.querySelector("button.back")).toBeTruthy());
+    press({ key: "Escape" });
+    h.toggle(false);
+    expect(shadow.querySelector(".panel")).toBeTruthy();
   });
 
   test("Close in its head closes it", async () => {

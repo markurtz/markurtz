@@ -19,6 +19,14 @@ const START_MS = 90_000;
 const ALBUM = "/studio/albums/antarctica/";
 const TITLE = "Silence at the Bottom of the World";
 
+/** The app whose toolbar button has the focus, if one has. Run in the page. */
+const FOCUSED_APP =
+  "document.activeElement?.shadowRoot?.activeElement?.closest('[data-app-id]')?.dataset.appId";
+
+/** The label of what has the focus in the panel, in the Site manager's canvas. Run in the page. */
+const FOCUSED_IN_PANEL =
+  "document.querySelector('astro-dev-toolbar')?.shadowRoot?.querySelector('astro-dev-toolbar-app-canvas[data-app-id=\"site-manager\"]')?.shadowRoot?.activeElement?.getAttribute('aria-label')";
+
 describe("the Site manager's panel", { tags: ["sanity"] }, () => {
   let app: ChildProcess | undefined;
   let browser: Browser | undefined;
@@ -99,11 +107,17 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
         .toContain("summary: Penguins, kayaks and ice.");
       await page.keyboard.press("Escape");
       await expect.poll(() => panel.isVisible()).toBe(false);
+      // The focus goes back to the toolbar's Site manager button, not to the page.
+      await expect.poll(() => page.evaluate<string | undefined>(FOCUSED_APP)).toBe("site-manager");
 
       // In the open panel, ⌘K opens Search (closed, it's the site's own), which goes to another
       // album; the panel opens there too.
       await page.keyboard.press("Alt+KeyE");
       await expect.poll(() => panel.isVisible()).toBe(true);
+      // Escape from Search goes back to the Search button it came from.
+      await page.keyboard.press("Control+KeyK");
+      await page.keyboard.press("Escape");
+      await expect.poll(() => page.evaluate<string | undefined>(FOCUSED_IN_PANEL)).toBe("Search");
       await page.keyboard.press("Control+KeyK");
       const search = panel.getByRole("searchbox", { name: "Go to a page" });
       await search.fill("solar");

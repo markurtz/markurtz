@@ -262,6 +262,10 @@ describe("Search", { tags: ["smoke"] }, () => {
     await screen.findByRole("heading", { name: "Antarctica" });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     expect(await screen.findByText("No page matches.")).toBeTruthy();
+    // Back from Search, the focus goes to the Search button it came from.
+    fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
+    await screen.findByRole("heading", { name: "Antarctica" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Search" }));
   });
 
   test("works on a page with no file too", async () => {

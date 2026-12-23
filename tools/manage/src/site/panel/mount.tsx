@@ -97,13 +97,18 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
   let root: Root | undefined;
   let open = false;
   let steppedBack = false;
+  // Whether the focus was in the panel as Astro asked to close it: Astro hides the panel before
+  // it says it's closed, and the browser may have moved the focus to the page by then.
+  let giveBack = false;
+  const inPanel = (): boolean => box.contains(canvas.activeElement);
 
   const toggled = (state: boolean): void => {
     open = state;
     keepOpen(state);
     if (!state) {
       // Focus goes back to the toolbar's button, if it was in the panel.
-      const had = box.contains(canvas.activeElement);
+      const had = giveBack || inPanel();
+      giveBack = false;
       root?.unmount();
       root = undefined;
       if (had) buttonOf(doc)?.focus();
@@ -151,6 +156,7 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
     closing: () => {
       const stay = steppedBack;
       steppedBack = false;
+      if (!stay) giveBack ||= inPanel();
       return !stay;
     },
   };
