@@ -1025,11 +1025,14 @@ export const Pictures = ({ page, row, save, inner }: EditorProps) => {
     (words: string | undefined) => keep(album, (k) => ({ ...k, said: words })),
     [album],
   );
-  const open = (next: View, from?: string): void => {
-    if (next.name === "grid") backTo.current = from;
-    // A screen opened starts with nothing said; back on the grid, the last word stays.
-    keep(album, (k) => ({ ...k, view: next, said: next.name === "grid" ? k.said : undefined }));
-  };
+  const open = useCallback(
+    (next: View, from?: string): void => {
+      if (next.name === "grid") backTo.current = from;
+      // A screen opened starts with nothing said; back on the grid, the last word stays.
+      keep(album, (k) => ({ ...k, view: next, said: next.name === "grid" ? k.said : undefined }));
+    },
+    [album],
+  );
   const toGrid = (from: string) => () => open({ name: "grid" }, from);
   // On a screen of its own, the panel's Back steps back to the grid, which takes the focus again
   // where it was.
@@ -1038,8 +1041,7 @@ export const Pictures = ({ page, row, save, inner }: EditorProps) => {
     inner?.(
       from === "grid" ? undefined : { to: W.pictures, back: () => open({ name: "grid" }, from) },
     );
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- open reads the album only
-  }, [from, inner]);
+  }, [from, inner, open]);
   useEffect(() => () => inner?.(undefined), [inner]);
 
   // Back on the grid, the focus goes to what was opened from it.
