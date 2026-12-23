@@ -130,32 +130,35 @@ describe("projectRecord", { tags: ["sanity"] }, () => {
 });
 
 describe("hostedPost", { tags: ["sanity"] }, () => {
-  test("a post's summary is its excerpt, and its optional keys stay out until set", () => {
+  test("a post's summary is listed with it, and its optional keys stay out until set", () => {
     const { data } = buildHostedEntry("2026-02-a-post", {
       summary: "Short.",
       img: "site/avatar",
       read: 3,
       pin: true,
       list: "notes",
-      firstRan: { source: "Medium", date: "2022-03-01" },
+      "first ran": "Medium",
     });
     expect(hostedPost(data)).toEqual({
       title: "A post",
       date: "2026-02-01",
-      lang: "en",
       section: "professional",
       sub: "software",
-      excerpt: "Short.",
+      summary: "Short.",
       img: "site/avatar",
       read: 3,
       pin: true,
       list: "notes",
-      firstRan: { source: "Medium", date: "2022-03-01" },
+      firstRan: { source: "Medium", date: "2026-02-01" },
     });
+    expect(
+      hostedPost(
+        buildHostedEntry("2026-02-a-post", { "first ran": "[Medium](https://m.test/a)" }).data,
+      ).firstRan,
+    ).toEqual({ source: "Medium", date: "2026-02-01", url: "https://m.test/a" });
     expect(Object.keys(hostedPost(buildHostedEntry().data))).toEqual([
       "title",
       "date",
-      "lang",
       "section",
       "sub",
     ]);

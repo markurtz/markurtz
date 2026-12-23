@@ -24,7 +24,7 @@ block:api:
       - any-glob-to-any-file:
           - "apps/api/**"
           - "packages/media-contract/**"
-          - "packages/page-format/**"
+          - "packages/content/**"
           - "packages/testing/**"
           - "tsconfig.json"
           - ".config/coverage.toml"
@@ -36,18 +36,18 @@ block:tests:
           - "apps/api/**"
           - "packages/**"
           - "tsconfig.json"
-block:media:
+block:manage:
   - changed-files:
       - any-glob-to-any-file:
-          - "tools/media/**"
+          - "tools/manage/**"
           - "packages/icons/**"
           - "packages/media-contract/**"
-          - "packages/page-format/**"
+          - "packages/content/**"
           - "packages/testing/**"
           - "packages/tokens/**"
           - "apps/web/src/lib/content/**"
           - "apps/web/src/content/**"
-          - "apps/api/wrangler.jsonc"
+          - "apps/api/**"
           - "tsconfig.json"
           - ".config/coverage.toml"
 block:packages:

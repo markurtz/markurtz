@@ -45,13 +45,28 @@ export const initTheme = (): void => {
   });
 };
 
-/** Gives the header a border once the page scrolls. */
+/** How far the page scrolls, in px, before the header takes its border. */
+const SCROLLED_PX = 8;
+
+/**
+ * Gives the header a border once the page scrolls: a strip as tall as that, at the top of the
+ * page, is watched, and the header has its border while the strip is out of view.
+ */
 export const initHeader = (): void => {
   const head = $(".site-head");
-  if (!head) return;
-  const onScroll = (): void => {
-    head.classList.toggle("is-scrolled", scrollY > 8);
-  };
-  addEventListener("scroll", onScroll, { passive: true });
-  onScroll();
+  if (!head || !("IntersectionObserver" in window)) return;
+  const strip = document.createElement("div");
+  strip.setAttribute("aria-hidden", "true");
+  Object.assign(strip.style, {
+    position: "absolute",
+    top: "0",
+    left: "0",
+    width: "1px",
+    height: `${SCROLLED_PX}px`,
+    pointerEvents: "none",
+  });
+  document.body.prepend(strip);
+  new IntersectionObserver(([seen]) => {
+    head.classList.toggle("is-scrolled", seen?.isIntersecting === false);
+  }).observe(strip);
 };

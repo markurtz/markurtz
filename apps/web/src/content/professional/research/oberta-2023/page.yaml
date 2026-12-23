@@ -1,0 +1,13 @@
+title: "oBERTa: Improving Sparse Transfer Learning via improved initialization, distillation, and pruning regimes"
+date: 2023
+tags:
+  - sparsity
+order: 7
+facts:
+  kind: Paper
+  authors: D. Campos, A. Marques, **M. Kurtz**, C. Zhai
+  venue: SustaiNLP 2023
+  cites: 7
+  org: neural-magic
+  links:
+    arXiv: https://arxiv.org/abs/2303.17612

@@ -9,7 +9,9 @@
  * write records and the site reads them, so both check them with this schema.
  *
  * A file's address is its item's page path and its number (`studio/albums/antarctica/01`); it is
- * also its folder on the media host. Numbers are never given out twice.
+ * also its folder on the media host. Numbers are never given out twice. Home's own pictures (the
+ * site's, such as the portrait) are an item too: its folder is the content folder itself, and its
+ * page path in a file's address is `home` (`home/01`).
  *
  * @module
  */
@@ -29,6 +31,7 @@ export const PAGE_NAME = "page.yaml";
 
 /** The kinds of item that hold files. */
 export const ITEM_KINDS = [
+  "home",
   "album",
   "gallery",
   "project",
@@ -48,19 +51,27 @@ export const FILE_KINDS = ["image", "video", "pdf", "file"] as const;
 /** A kind of file: a picture, a film, a PDF, or any other download (3D, CAD, data). */
 export type FileKind = (typeof FILE_KINDS)[number];
 
-/** Each kind of item: the folder its page paths sit in, and the kinds of file it takes. */
+/**
+ * Each kind of item: the folder its page paths sit in, and the kinds of file it takes. A kind that
+ * takes none has no media record: packages/content's kinds say so too (`media: false`).
+ */
 export const ITEMS: Readonly<
   Record<ItemKind, { readonly folder: string; readonly takes: readonly FileKind[] }>
 > = {
+  home: { folder: "", takes: ["image", "video", "pdf", "file"] },
   album: { folder: "studio/albums", takes: ["image", "video"] },
   gallery: { folder: "studio/clients", takes: ["image", "video"] },
   project: { folder: "lab/projects", takes: ["image", "video", "pdf", "file"] },
   recipe: { folder: "lab/recipes", takes: ["image", "video"] },
-  experiment: { folder: "lab/experiments", takes: ["image", "video", "pdf", "file"] },
+  // No pictures or files until experiment pages show them.
+  experiment: { folder: "lab/experiments", takes: [] },
   talk: { folder: "professional/speaking", takes: ["image", "video", "pdf"] },
   paper: { folder: "professional/research", takes: ["pdf"] },
   post: { folder: "blog/posts", takes: ["image", "video", "pdf", "file"] },
 };
+
+/** Home's page path in its files' addresses: its folder is the content folder itself. */
+export const HOME = "home";
 
 /** An item's short name, the last part of its page path: lower case, words joined by hyphens. */
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -77,24 +88,43 @@ export const parseItemPath = (path: string): { kind: ItemKind; slug: string } | 
   while (start < end && path[start] === "/") start++;
   while (end > start && path[end - 1] === "/") end--;
   const clean = path.slice(start, end);
+  if (clean === HOME) return { kind: "home", slug: HOME };
   const at = clean.lastIndexOf("/");
   const folder = clean.slice(0, Math.max(at, 0));
   const slug = clean.slice(at + 1);
-  const kind = ITEM_KINDS.find((k) => ITEMS[k].folder === folder);
+  const kind = ITEM_KINDS.find((k) => k !== "home" && ITEMS[k].folder === folder);
   return kind && SLUG.test(slug) ? { kind, slug } : undefined;
 };
 
 /** An item's page path, such as `studio/albums/antarctica`. */
-export const itemPath = (kind: ItemKind, slug: string): string => `${ITEMS[kind].folder}/${slug}`;
+export const itemPath = (kind: ItemKind, slug: string): string =>
+  kind === "home" ? HOME : `${ITEMS[kind].folder}/${slug}`;
 
 /** Where a post's folder adds its month: `blog/posts/2023-03-<slug>`. */
 const DATED = /^(blog\/posts\/)\d{4}-\d{2}-/;
 
 /**
  * The page path an item's folder names: the folder itself, but for a post, whose folder starts
- * with its month (`blog/posts/2023-03-a-post` is `blog/posts/a-post`).
+ * with its month (`blog/posts/2023-03-a-post` is `blog/posts/a-post`), and Home's, the content
+ * folder itself (`` is `home`).
  */
-export const pathOfFolder = (folder: string): string => folder.replace(DATED, "$1");
+export const pathOfFolder = (folder: string): string =>
+  folder === "" ? HOME : folder.replace(DATED, "$1");
+
+/**
+ * The item folder a record's file names, from the content folder: `studio/albums/a/media.yaml` is
+ * `studio/albums/a`, and `media.yaml` alone is Home's (``); undefined for any other file.
+ */
+export const folderOfRecord = (file: string): string | undefined =>
+  file === RECORD_NAME
+    ? ""
+    : file.endsWith(`/${RECORD_NAME}`)
+      ? file.slice(0, -RECORD_NAME.length - 1)
+      : undefined;
+
+/** A file in an item's folder, from the site's folder; Home's folder is the content folder. */
+const inFolder = (folder: string, name: string): string =>
+  [CONTENT_DIR, folder, name].filter(Boolean).join("/");
 
 /**
  * A record's file, from the site's folder: `src/content/<folder>/media.yaml`.
@@ -102,13 +132,13 @@ export const pathOfFolder = (folder: string): string => folder.replace(DATED, "$
  * @param folder The item's folder in the content folder: its page path, but for a post, whose
  *   folder starts with its month (see {@link pathOfFolder}).
  */
-export const recordFile = (folder: string): string => `${CONTENT_DIR}/${folder}/${RECORD_NAME}`;
+export const recordFile = (folder: string): string => inFolder(folder, RECORD_NAME);
 
 /** A page document's file, from the site's folder: `src/content/<folder>/page.yaml`. */
-export const pageFile = (folder: string): string => `${CONTENT_DIR}/${folder}/${PAGE_NAME}`;
+export const pageFile = (folder: string): string => inFolder(folder, PAGE_NAME);
 
 /** The kinds whose page folder holds a page document, and so its covers; talks and papers have none. */
-export const PAGE_KINDS: readonly ItemKind[] = ["album", "project", "recipe", "post"];
+export const PAGE_KINDS: readonly ItemKind[] = ["home", "album", "project", "recipe", "post"];
 
 /** Whether an item's page has covers to set: its page path names a kind with a page document. */
 export const hasCovers = (path: string): boolean => {
@@ -329,7 +359,7 @@ export const recordSchema = z
         ctx.addIssue({
           code: "custom",
           path: ["files", i, "kind"],
-          message: `a ${r.kind} takes no ${f.kind} files`,
+          message: `${/^[aeiou]/.test(r.kind) ? "an" : "a"} ${r.kind} takes no ${f.kind} files`,
         });
       if (!f.draft)
         for (const key of NEEDS[f.kind])

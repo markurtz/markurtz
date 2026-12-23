@@ -5,12 +5,18 @@
   "description": "The client Worker: checks client and share links, and serves client galleries from the private bucket.",
   "license": "Apache-2.0",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/worker.d.ts",
+      "default": "./src/index.ts"
+    }
+  },
   "scripts": {
     "test": "vitest run"
   },
   "dependencies": {
+    "@markurtz/content": "workspace:*",
     "@markurtz/media-contract": "workspace:*",
-    "@markurtz/page-format": "workspace:*",
     "hono": "catalog:"
   },
   "devDependencies": {

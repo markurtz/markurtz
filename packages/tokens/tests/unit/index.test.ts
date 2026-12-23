@@ -49,6 +49,7 @@ const ON: [Role, Role][] = [
   ["on-accent", "accent-fill"],
   ["on-selected", "selected"],
   ["on-band", "band"],
+  ["on-warning", "warning"],
 ];
 
 describe("contrast", { tags: ["sanity"] }, () => {

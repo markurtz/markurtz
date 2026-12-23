@@ -1,6 +1,7 @@
 title: Steamed jasmine rice
 date: 2026
-priority: 1
 tags:
   - weeknight
-course: side
+priority: 1
+facts:
+  course: side

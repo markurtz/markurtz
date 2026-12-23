@@ -109,15 +109,15 @@ describe("verb.sh", { tags: ["sanity"] }, () => {
     expect(readIn(run.dir, "mise.log")).toBe("tasks ls --all --no-header\n");
   });
 
-  test("serve --block media says how the media app starts", () => {
+  test("serve --block manage says how the Site manager starts", () => {
     const run = runTask(
       TASK,
-      { mise: { out: "//apps/web:serve  The site\n//tools/media:test  Its tests" } },
-      { env: { usage_block: "media" }, args: ["serve"], shell: BASH },
+      { mise: { out: "//apps/web:serve  The site\n//tools/manage:test  Its tests" } },
+      { env: { usage_block: "manage" }, args: ["serve"], shell: BASH },
     );
     expect(run.code).toBe(2);
     expect(run.stderr).toBe(
-      "error: --block media has no serve task: the media app starts with `media`\n",
+      "error: --block manage has no serve task: the Site manager starts with `manage`\n",
     );
   });
 

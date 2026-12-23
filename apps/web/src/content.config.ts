@@ -2,14 +2,13 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The content collections. Albums, Lab's projects and hosted posts each have a folder named by
- * their page path (`studio/albums/<slug>/`, `lab/projects/<slug>/`, `blog/posts/<yyyy-mm>-<slug>/`)
- * holding their page document (`page.yaml`), their media record (`media.yaml`) and, for a hosted
- * post, its words (`body.md`). Other records are one YAML file each in `src/content/<collection>/`,
- * except the posts published elsewhere, one file each in `src/content/posts/`; the labels, kit,
- * accessibility statement and the site's own photos are single documents; each page's words are a
- * Markdown file in `src/content/pages/<lang>/`. A file that breaks its schema fails the build with
- * its name and key.
+ * The content collections. Every page is a folder at its address under `src/content/` holding its
+ * `page.yaml` (in the short form), and, where it has pictures or files, the `media.yaml` the media
+ * app writes: entries (`professional/software/<slug>/`, `studio/albums/<slug>/`, …), Home, the
+ * section and list pages and the plain pages alike. `site.yaml` holds the labels, the list pages'
+ * filter groups and the recipe weights. The site's own pictures, such as the portrait, are Home's
+ * media, in the `media.yaml` beside Home's `page.yaml`. A file that breaks
+ * its schema fails the build with its name and key.
  *
  * @module
  */
@@ -17,66 +16,184 @@
 /* v8 ignore file -- Astro's loader wiring, run by every build; the parsers it uses are tested through files.ts */
 
 import { defineCollection } from "astro:content";
+import type { Loader, LoaderContext } from "astro/loaders";
+import { pathOfFolder, RECORD_NAME, recordSchema } from "@markurtz/media-contract/records";
+import { glob } from "astro/loaders";
 import { z } from "zod";
-import {
-  PAGE_NAME,
-  pathOfFolder,
-  RECORD_NAME,
-  recordSchema,
-} from "@markurtz/media-contract/records";
-import { file, glob } from "astro/loaders";
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readdirSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parse } from "yaml";
 
+import { CONTENT_DIR, readLabels } from "./lib/content/files";
 import {
-  CONTENT_DIR,
-  documentEntry,
-  DOCUMENT_SCHEMAS,
-  PAGES_DIR,
-  pageFolders,
-  readLabels,
-} from "./lib/content/files";
-import { BODY_NAME, PAGE_DIRS } from "./lib/content/pages";
+  accessibilityOf,
+  copyOf,
+  OWN_PAGES,
+  ownLookups,
+  readOwnPage,
+  toolkitOf,
+  type OwnLookups,
+  type OwnPageName,
+} from "./lib/content/static";
+import { pageOfFolder, setIssues } from "./lib/content/dev-issues";
+import { ContentError } from "./lib/content/load";
+import { PAGE_DIRS } from "./lib/content/pages";
 import {
-  pageSchema,
-  schemasFor,
-  type DocumentCollection,
-  type RecordCollection,
-} from "./lib/content/schema";
+  readFolders,
+  readSiteFile,
+  RECORD_FOLDERS,
+  recordOf,
+  type FolderCollection,
+  type ReadFolder,
+} from "./lib/content/short";
+import { labelsSchema } from "./lib/content/schema";
+import type { Site } from "@markurtz/content/site";
 
-const schemas = schemasFor(readLabels());
+/**
+ * A run's page problems on the dev server: each page that fails its check is logged and left out,
+ * its last good version kept, and its problem held for the page it costs. None in a build, which
+ * stops at the first.
+ */
+interface Failures {
+  /** Takes one page's problem: its folder's name and the page that shows it. */
+  readonly failed: (error: ContentError, id: string, page: string) => void;
+  /** The folders' names that failed this run, whose last good version stays. */
+  readonly ids: ReadonlySet<string>;
+}
 
-/** A collection of one YAML file per record. */
-const records = (name: RecordCollection) =>
+type Load = (context: LoaderContext, failures?: Failures) => Promise<void>;
+
+/**
+ * Loads a collection from page folders, and loads it again when a file of the content folder
+ * changes, so the dev server follows every edit. On the dev server (the only one with a watcher)
+ * a page that fails its check costs only that page, and a fixed file brings it back.
+ */
+const folders = (name: string, load: Load): Loader => ({
+  name,
+  load: async (context) => {
+    const { watcher } = context;
+    const run = async (): Promise<void> => {
+      if (!watcher) return load(context);
+      const found = new Map<string, ContentError>();
+      const ids = new Set<string>();
+      const failed = (error: ContentError, id: string, page: string): void => {
+        context.logger.error(String(error));
+        ids.add(id);
+        found.set(page, error);
+      };
+      try {
+        await load(context, { failed, ids });
+      } catch (error) {
+        // A file mid-edit can fail to read as a whole: say so and keep what was loaded.
+        context.logger.error(String(error));
+      }
+      setIssues(name, found);
+    };
+    await run();
+    watcher?.on("all", (_event, path) => {
+      if (!resolve(path).startsWith(resolve(CONTENT_DIR))) return;
+      void run();
+    });
+  },
+});
+
+/**
+ * Puts a run's entries in a collection's store: the entries read, and, on the dev server, the last
+ * good version of each page that failed this run.
+ */
+const replaceAll = (
+  store: LoaderContext["store"],
+  entries: readonly Parameters<LoaderContext["store"]["set"]>[0][],
+  failures?: Failures,
+): void => {
+  const read = new Set(entries.map((e) => e.id));
+  for (const id of store.keys()) if (!read.has(id) && !failures?.ids.has(id)) store.delete(id);
+  for (const entry of entries) store.set(entry);
+};
+
+/** Hands a folder's problem on with the page it costs, while the dev server gave somewhere to. */
+const folderFailed = (dir: string, own: boolean, failures?: Failures) =>
+  (failures &&
+    ((error: ContentError, id: string) =>
+      failures.failed(error, id, pageOfFolder(`${dir}/${id}`, own)))) ||
+  undefined;
+
+/** The site's own pages, read; on the dev server, one that fails is handed on and left out. */
+const ownPages = (site: Site, lookups: OwnLookups, failures?: Failures) =>
+  (Object.keys(OWN_PAGES) as OwnPageName[]).flatMap((name) => {
+    const page = () => {
+      const read = readOwnPage(CONTENT_DIR, name, site);
+      return [{ read, copy: copyOf(read, site, lookups) }];
+    };
+    if (!failures) return page();
+    try {
+      return page();
+    } catch (error) {
+      if (!(error instanceof ContentError)) throw error;
+      failures.failed(error, `en/${name}`, pageOfFolder(OWN_PAGES[name].folder, true));
+      return [];
+    }
+  });
+
+/**
+ * A record collection, one page folder per record: each its page's model, which its kind's schema
+ * checked as it was read.
+ */
+const records = (name: FolderCollection) =>
   defineCollection({
-    loader: glob({ pattern: "*.yaml", base: `./${CONTENT_DIR}/${name}` }),
-    schema: schemas[name],
+    loader: folders(`${name}-pages`, async ({ store, parseData, generateDigest }, failures) => {
+      const { dir, kinds, only } = RECORD_FOLDERS[name];
+      const read = readFolders(
+        CONTENT_DIR,
+        dir,
+        kinds,
+        readSiteFile(CONTENT_DIR),
+        undefined,
+        folderFailed(dir, false, failures),
+      ).filter(only);
+      const entries = await Promise.all(
+        read.map(async (folder: ReadFolder) => {
+          const data = recordOf(folder);
+          return {
+            id: folder.id,
+            data: await parseData({ id: folder.id, data, filePath: folder.file }),
+            filePath: folder.file,
+            digest: generateDigest(data),
+          };
+        }),
+      );
+      replaceAll(store, entries, failures);
+    }),
   });
 
 /**
  * A kind's page documents, `<dir>/<folder>/page.yaml`, by folder; `_` folders are templates. A page's
  * `intro` is Markdown: it is the entry's body, rendered by the site's processor, so `render()` shows it.
  */
-const pages = (dir: string, schema: z.ZodType) =>
+const pages = (dir: string, kind: string) =>
   defineCollection({
-    loader: {
-      name: "page-documents",
-      load: async ({ store, parseData, renderMarkdown, generateDigest }) => {
-        store.clear();
+    loader: folders(
+      `${kind}-pages`,
+      async ({ store, parseData, renderMarkdown, generateDigest }, failures) => {
+        const read = readFolders(
+          CONTENT_DIR,
+          dir,
+          [kind],
+          readSiteFile(CONTENT_DIR),
+          undefined,
+          folderFailed(dir, true, failures),
+        );
         const entries = await Promise.all(
-          pageFolders(CONTENT_DIR, dir).map(async (folder) => {
-            const filePath = join(CONTENT_DIR, dir, folder, PAGE_NAME);
-            const raw = readFileSync(filePath, "utf8");
-            const data = await parseData({ id: folder, data: parse(raw) ?? {}, filePath });
+          read.map(async (folder) => {
+            const doc = folder.page;
+            const data = await parseData({ id: folder.id, data: doc, filePath: folder.file });
             const intro = typeof data.intro === "string" ? data.intro : undefined;
-            const fileURL = pathToFileURL(resolve(filePath));
+            const fileURL = pathToFileURL(resolve(folder.file));
             const entry: Parameters<typeof store.set>[0] = {
-              id: folder,
+              id: folder.id,
               data,
-              filePath,
-              digest: generateDigest(raw),
+              filePath: folder.file,
+              digest: generateDigest(doc),
             };
             if (intro) {
               entry.body = intro;
@@ -85,18 +202,40 @@ const pages = (dir: string, schema: z.ZodType) =>
             return entry;
           }),
         );
-        for (const entry of entries) store.set(entry);
+        replaceAll(store, entries, failures);
       },
-    },
-    schema,
+    ),
   });
 
-/** A collection holding one document, named after its file. */
-const document = (name: DocumentCollection) =>
-  defineCollection({
-    loader: file(`${CONTENT_DIR}/${name}.yaml`, { parser: documentEntry(name) }),
-    schema: DOCUMENT_SCHEMAS[name],
-  });
+/**
+ * Every page folder's files, each with when it last changed, by folder. No page reads it: the site
+ * reads some files outside a collection (recipes and their Cooklang, experiments), and a file or
+ * folder made, changed, moved or taken away changes this, which has the dev site read them again.
+ */
+const contentFiles = defineCollection({
+  loader: folders("content-files", async ({ store, generateDigest }) => {
+    const found = new Map<string, string[]>();
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const at = join(dir, entry.name);
+        if (entry.isDirectory()) walk(at);
+        else if (!entry.name.endsWith(".writing")) {
+          const folder = relative(CONTENT_DIR, dir).split("\\").join("/");
+          const list = found.get(folder) ?? [];
+          list.push(`${entry.name}@${statSync(at).mtimeMs}`);
+          found.set(folder, list);
+        }
+      }
+    };
+    walk(CONTENT_DIR);
+    store.clear();
+    for (const [id, files] of found) {
+      const data = { files: files.toSorted() };
+      store.set({ id: id || "home", data, digest: generateDigest(data) });
+    }
+  }),
+  schema: z.object({ files: z.array(z.string()) }),
+});
 
 export const collections = {
   roles: records("roles"),
@@ -105,14 +244,42 @@ export const collections = {
   research: records("research"),
   talks: records("talks"),
   /** Lab's projects' page documents, by slug. */
-  projects: pages(PAGE_DIRS.projects, schemas.projects),
+  projects: pages(PAGE_DIRS.projects, "project"),
   /** Studio's albums' page documents, by slug. */
-  studio: pages(PAGE_DIRS.albums, schemas.studio),
+  studio: pages(PAGE_DIRS.albums, "album"),
   posts: records("posts"),
-  labels: document("labels"),
-  toolkit: document("toolkit"),
-  accessibility: document("accessibility"),
-  photos: document("photos"),
+  /** The labels, from site.yaml. */
+  labels: defineCollection({
+    loader: folders("site-labels", async ({ store, parseData }) => {
+      const data = await parseData({ id: "labels", data: readLabels() });
+      store.clear();
+      store.set({ id: "labels", data });
+    }),
+    schema: labelsSchema,
+  }),
+  /** Toolkit's gear, from its page's gear rows. */
+  toolkit: defineCollection({
+    loader: folders("toolkit-page", async ({ store, parseData }) => {
+      const read = readOwnPage(CONTENT_DIR, "toolkit", readSiteFile(CONTENT_DIR));
+      const data = await parseData({ id: "toolkit", data: toolkitOf(read), filePath: read.file });
+      store.clear();
+      store.set({ id: "toolkit", data, filePath: read.file });
+    }),
+  }),
+  /** The accessibility statement, from its page's facts. */
+  accessibility: defineCollection({
+    loader: folders("accessibility-page", async ({ store, parseData }) => {
+      const read = readOwnPage(CONTENT_DIR, "accessibility", readSiteFile(CONTENT_DIR));
+      const data = await parseData({
+        id: "accessibility",
+        data: accessibilityOf(read),
+        filePath: read.file,
+      });
+      store.clear();
+      store.set({ id: "accessibility", data, filePath: read.file });
+    }),
+  }),
+  files: contentFiles,
   /** Each item's media record, `<page folder>/media.yaml`, by its page path (`studio/albums/antarctica`). */
   media: defineCollection({
     loader: glob({
@@ -123,19 +290,37 @@ export const collections = {
     schema: recordSchema,
   }),
   /** Hosted posts' page documents, by folder. */
-  hosted: pages(PAGE_DIRS.posts, schemas.hosted),
-  /** Hosted posts' words (`body.md`, Markdown with no front matter), by folder. */
-  bodies: defineCollection({
-    loader: glob({
-      pattern: `[!_]*/${BODY_NAME}`,
-      base: `./${CONTENT_DIR}/${PAGE_DIRS.posts}`,
-      generateId: ({ entry }) => entry.split("/")[0] ?? entry,
-    }),
-    schema: z.strictObject({}),
-  }),
-  /** Each page's words, one Markdown file per page in a folder per language. */
+  hosted: pages(PAGE_DIRS.posts, "post"),
+  /**
+   * The site's own pages' words, by `<lang>/<page>`: Home, the section and list pages and the plain
+   * pages, each from its page.yaml, with its prose rendered by the site's processor.
+   */
   pages: defineCollection({
-    loader: glob({ pattern: "**/*.md", base: `./${CONTENT_DIR}/${PAGES_DIR}` }),
-    schema: pageSchema,
+    loader: folders(
+      "own-pages",
+      async ({ store, parseData, renderMarkdown, generateDigest }, failures) => {
+        const site = readSiteFile(CONTENT_DIR);
+        const lookups = ownLookups(CONTENT_DIR, site);
+        const entries = await Promise.all(
+          ownPages(site, lookups, failures).map(async ({ read, copy: { data: copy, body } }) => {
+            const id = `en/${read.name}`;
+            const entry: Parameters<typeof store.set>[0] = {
+              id,
+              data: await parseData({ id, data: copy, filePath: read.file }),
+              filePath: read.file,
+              digest: generateDigest({ copy, body }),
+            };
+            if (body) {
+              entry.body = body;
+              entry.rendered = await renderMarkdown(body, {
+                fileURL: pathToFileURL(resolve(read.file)),
+              });
+            }
+            return entry;
+          }),
+        );
+        replaceAll(store, entries, failures);
+      },
+    ),
   }),
 };

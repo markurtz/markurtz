@@ -1,5 +1,6 @@
 title: Butternut squash ravioli
 date: 2022
 priority: 1
-course: main
-group: pasta
+facts:
+  course: main
+  group: pasta

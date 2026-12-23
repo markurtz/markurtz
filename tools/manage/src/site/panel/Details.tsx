@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The Details row: the page's title and summary (where the site shows one), typed in the panel. Each pause in typing writes
+ * the file and the site redraws; words typed while the page reloads are kept and written after.
+ *
+ * @module
+ */
+
+import { type ChangeEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { detailsPartsOf, type EditorProps } from "./registry.ts";
+import type { Typing } from "./state.ts";
+import { SUMMARY_SHOWN, WORDS } from "./words.ts";
+
+/** How long typing pauses before the words are written, in ms. */
+export const PAUSE_MS = 500;
+
+/** One typed field of the page's top level, written after each pause. */
+const TopField = ({
+  name,
+  label,
+  help,
+  value,
+  multiline,
+  save,
+  typing,
+  onTyping,
+}: {
+  readonly name: "title" | "summary";
+  readonly label: string;
+  readonly help?: string;
+  readonly value: string;
+  readonly multiline?: boolean;
+} & Pick<EditorProps, "save" | "typing" | "onTyping">) => {
+  const id = useId();
+  const mine = typing?.field === name ? typing : undefined;
+  const [text, setText] = useState(mine?.unsaved ?? value);
+  /** The words the file holds, as last read. */
+  const [written, setWritten] = useState(value);
+  const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // The file changed under the field: its words follow, unless the field holds words of its own
+  // (typed and not written yet, or refused because the file changed), which stay.
+  if (value !== written) {
+    setWritten(value);
+    if (text === written) setText(value);
+  }
+
+  // Back after a reload: words not written yet are written now. The field, its caret and the keys
+  // typed since are the panel's to put back (reload.ts), if it had the focus as the page went.
+  const back = useRef(mine && { ...mine, file: value });
+  useEffect(() => {
+    const was = back.current;
+    back.current = undefined;
+    if (was?.unsaved !== undefined && was.unsaved !== was.file)
+      save([{ path: [name], value: was.unsaved }]);
+  }, [name, save]);
+
+  // Words not written yet are written as the field is left: on blur, when the screen or the panel
+  // goes, and when the browser leaves the page (the write is sent to outlive it).
+  const pending = useRef<{ words: string; at: Typing }>(undefined);
+  const flush = useCallback((): void => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    const now = pending.current;
+    if (!now) return;
+    pending.current = undefined;
+    save([{ path: [name], value: now.words }]);
+    onTyping(now.at);
+  }, [name, save, onTyping]);
+  const left = useRef(flush);
+  useEffect(() => {
+    left.current = flush;
+  }, [flush]);
+  useEffect(() => {
+    const leave = (): void => left.current();
+    globalThis.addEventListener("pagehide", leave);
+    return () => {
+      globalThis.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, []);
+
+  const change = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
+    const now = e.target.value;
+    setText(now);
+    const at = {
+      field: name,
+      start: e.target.selectionStart ?? 0,
+      end: e.target.selectionEnd ?? 0,
+    };
+    pending.current = { words: now, at };
+    onTyping({ ...at, unsaved: now, kept: Date.now() });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(flush, PAUSE_MS);
+  };
+
+  const shared = {
+    id,
+    ref,
+    name,
+    value: text,
+    onChange: change,
+    onBlur: flush,
+    ...(help ? { "aria-describedby": `${id}-help` } : {}),
+  };
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {multiline ? <textarea rows={3} {...shared} /> : <input type="text" {...shared} />}
+      {help ? (
+        <p className="field-help" id={`${id}-help`}>
+          {help}
+        </p>
+      ) : null}
+    </div>
+  );
+};
+
+/**
+ * What the Summary field says of where the summary shows, by the page's kind; `undefined` when the
+ * site shows a summary nowhere on that kind and the page has none, so the field is left out.
+ */
+export const summaryHelpOf = (kind: string | undefined, summary: string): string | undefined => {
+  const shown = kind === undefined ? undefined : SUMMARY_SHOWN[kind];
+  if (shown !== null) return shown ?? WORDS.summaryHelp;
+  // One written by hand stays in reach, to be taken out.
+  return summary ? WORDS.summaryNowhere : undefined;
+};
+
+export const Details = (props: EditorProps) => {
+  const { page, save, typing, onTyping } = props;
+  const summaryHelp = summaryHelpOf(page.kind, page.summary);
+  return (
+    <>
+      <div className="fields">
+        <TopField
+          name="title"
+          label={WORDS.title}
+          value={page.title}
+          save={save}
+          typing={typing}
+          onTyping={onTyping}
+        />
+        {summaryHelp === undefined ? null : (
+          <TopField
+            name="summary"
+            label={WORDS.summary}
+            help={summaryHelp}
+            value={page.summary}
+            multiline
+            save={save}
+            typing={typing}
+            onTyping={onTyping}
+          />
+        )}
+      </div>
+      {detailsPartsOf().map(({ id, Part }) => (
+        <Part key={id} {...props} />
+      ))}
+    </>
+  );
+};

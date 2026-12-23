@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Accessibility: the statement from src/content/accessibility.yaml.
+// Accessibility: the statement from its page, src/content/accessibility/page.yaml.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 

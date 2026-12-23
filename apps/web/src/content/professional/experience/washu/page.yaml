@@ -1,0 +1,15 @@
+title: Washington University in St. Louis
+date: 2013
+until: 2016
+order: 1
+facts:
+  school: true
+  titles:
+    - title: MS, Robotics Engineering
+      when: 2014–2016
+    - title: BS, Mechanical Engineering
+      when: 2013–2015
+  built:
+    - /professional/research/bluetooth-occupancy-2016
+    - /professional/research/morphing-wing-glider-2014
+    - /lab/projects/morphing-wing-glider

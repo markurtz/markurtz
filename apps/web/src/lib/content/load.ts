@@ -22,10 +22,10 @@ import type {
   Media,
   MediaRecord,
   Paper,
-  Photos,
   ExternalPost,
   HostedPost,
   Post,
+  PostIn,
   Project,
   ProjectRecord,
   RecordCollection,
@@ -33,6 +33,7 @@ import type {
   Role,
   School,
   Talk,
+  TalkIn,
   Toolkit,
   Work,
   WorkPlace,
@@ -42,6 +43,7 @@ import { unreleased } from "@markurtz/media-contract/tags";
 import { TAG_GROUPS, PROJECT_VIEWS, type ProjectView } from "./schema.ts";
 import { gearIndex, gearIssues } from "../toolkit.ts";
 import { ytThumb } from "../youtube.ts";
+import { builtOf } from "../entries.ts";
 import { layoutIssues, type PageOf } from "./pages.ts";
 import {
   fileKey,
@@ -53,6 +55,7 @@ import {
   type RecordFile,
 } from "@markurtz/media-contract/records";
 import { downloadFile } from "@markurtz/media-contract/files";
+import { DRAFTS_SHOWN } from "./drafts.ts";
 
 /** One record and the id its file gives it. */
 export interface Entry<T> {
@@ -66,18 +69,22 @@ export interface Collections {
   readonly education: readonly Entry<School>[];
   readonly software: readonly Entry<Repo>[];
   readonly research: readonly Entry<Paper>[];
-  readonly talks: readonly Entry<Talk>[];
+  readonly talks: readonly Entry<TalkIn>[];
   readonly projects: readonly Entry<ProjectRecord>[];
   readonly studio: readonly Entry<WorkRecord>[];
-  readonly posts: readonly Entry<Post>[];
+  readonly posts: readonly Entry<PostIn>[];
   readonly labels: Labels;
   readonly toolkit: Toolkit;
   readonly accessibility: Accessibility;
-  readonly photos: Photos;
   /** Each item's media record, by its page path. */
   readonly media: readonly Entry<MediaRecord>[];
   /** Albums', projects' and hosted posts' layouts, for the page checks; none when left out. */
   readonly pages?: readonly PageOf[];
+  /**
+   * The page paths of drafts the collections left out (a build reads no draft), of every kind:
+   * their media records are left out with them.
+   */
+  readonly drafts?: readonly string[];
 }
 
 /** The site's identity with its English words, as the pages read it. */
@@ -103,7 +110,7 @@ export interface Content {
   readonly posts: readonly Post[];
   readonly toolkit: Toolkit;
   readonly accessibility: Accessibility;
-  /** Every picture and film the pages show: the site's own photos and the live items' files. */
+  /** Every picture and film the pages show: the live items' files (Home's are the site's own). */
   readonly media: Media;
   /** Each live item's media record, by its page path. Drafts are left out. */
   readonly records: ReadonlyMap<string, MediaRecord>;
@@ -142,13 +149,30 @@ export class ContentError extends Error {
 
 /** Throws when a collection's checks found problems. */
 const fail = (name: RecordCollection | DocumentCollection, issues: string[]): void => {
-  if (issues.length) throw new ContentError(collectionPath(name), issues);
+  if (issues.length) raise(new ContentError(collectionPath(name), issues), name);
+};
+
+/** Where {@link assemble} hands its problems instead of throwing them, while it is given one. */
+let reporting: Report | undefined;
+
+/** Throws a problem, or hands it on while {@link assemble} was given somewhere to report it. */
+const raise = (error: ContentError, collection?: string): void => {
+  if (!reporting) throw error;
+  reporting(error, collection);
 };
 
 /**
+ * Takes the problems {@link assemble} finds, in place of throwing the first: the dev server's way.
+ *
+ * @param error The problem, its file and its lines.
+ * @param collection The collection its lines name entries of, when they do.
+ */
+export type Report = (error: ContentError, collection?: string) => void;
+
+/**
  * Where external posts live, one file each (`<yyyy-mm>-<slug>.yaml`). A hosted post is a folder
- * under `blog/posts/` (`<yyyy-mm>-<slug>/page.yaml` and `body.md`); a folder starting with `_` is
- * a template.
+ * under `blog/posts/` (`<yyyy-mm>-<slug>/page.yaml`, its words its body rows); a folder starting
+ * with `_` is a template.
  */
 export const POSTS_DIR = "posts";
 
@@ -167,8 +191,14 @@ export const mergePosts = (
   hosted: readonly Entry<HostedPost>[],
 ): Entry<Post>[] =>
   [
-    ...external.map(({ id, data }) => ({ id, data: { ...data, order: 0 } as Post })),
-    ...hosted.map(({ id, data: { lang: _lang, ...data } }) => ({
+    // A post known only by its month is listed on the first of it.
+    ...external.map(({ id, data }) => ({
+      id,
+      data: (data.date.length === 7
+        ? { ...data, date: `${data.date}-01`, monthOnly: true, order: 0 }
+        : { ...data, order: 0 }) as Post,
+    })),
+    ...hosted.map(({ id, data }) => ({
       id,
       data: { ...data, hosted: true, slug: hostedSlug(id), order: 0 } as Post,
     })),
@@ -223,23 +253,54 @@ const site = (): Site => {
  * record or its page document, leaves its item out of every page.
  *
  * @param c Every collection, checked against its schema.
+ * @param report Where to hand each problem instead of throwing it, so the dev server keeps serving.
+ * @param showDrafts Whether drafts show: on the dev site.
  * @returns The content pages read.
  */
-export const assemble = (c: Collections): Content => {
-  const drafts = new Set([
-    ...c.media.filter((e) => e.data.draft).map((e) => e.id),
-    ...(c.pages ?? []).filter((p) => p.draft).map((p) => p.path),
-  ]);
-  const records = new Map(c.media.filter((e) => !e.data.draft).map((e) => [e.id, e.data]));
-  failMedia(recordIssues(c));
-  failMedia(layoutIssues(c.pages ?? [], new Map(c.media.map((e) => [e.id, e.data]))));
+export const assemble = (
+  c: Collections,
+  report?: Report,
+  showDrafts: boolean = DRAFTS_SHOWN,
+): Content => {
+  reporting = report;
+  try {
+    return assembled(c, showDrafts);
+  } finally {
+    reporting = undefined;
+  }
+};
+
+/** {@link assemble}'s work. */
+const assembled = (c: Collections, showDrafts: boolean): Content => {
+  // The dev site shows drafts; a build leaves them out.
+  const drafts = new Set(
+    showDrafts
+      ? []
+      : [
+          ...c.media.filter((e) => e.data.draft).map((e) => e.id),
+          ...(c.pages ?? []).filter((p) => p.draft).map((p) => p.path),
+          ...(c.drafts ?? []),
+        ],
+  );
+  // A draft's record, whether its record or its page.yaml says draft, goes nowhere a build writes:
+  // no page, no media check, no redirect.
+  const records = new Map(c.media.filter((e) => !drafts.has(e.id)).map((e) => [e.id, e.data]));
+  // A draft left out at load has no page for its record to belong to.
+  failMedia(recordIssues({ ...c, media: c.media.filter((e) => !drafts.has(e.id)) }));
+  // A draft's page is checked where it shows: on the dev site, not in a build.
+  failMedia(
+    layoutIssues(
+      (c.pages ?? []).filter((p) => !drafts.has(p.path)),
+      new Map(c.media.map((e) => [e.id, e.data])),
+    ),
+  );
   const studio = ordered("studio", c.studio, (r) => r.slug).filter(
     (w) => !drafts.has(itemPath("album", w.slug)),
   );
   const projects = ordered("projects", c.projects, (r) => r.slug).filter(
     (w) => !drafts.has(itemPath("project", w.slug)),
   );
-  const media = mediaOf(c.photos, records, projects);
+  const media = mediaOf(records, projects);
   const content: Content = {
     site: site(),
     roles: ordered("roles", c.roles, (r) => r.id),
@@ -251,10 +312,14 @@ export const assemble = (c: Collections): Content => {
     }),
     talks: ordered("talks", c.talks, (r) => r.id).map((k) => {
       const slides = downloadsOf(records, "talk", k.id).find((d) => d.kind === "pdf");
-      return slides ? Object.assign({}, k, { slides: slides.href }) : k;
+      // Its picture by its key, and its slides' address from its media record.
+      return Object.assign({}, k, {
+        img: pictureKey(records, itemPath("talk", k.id), k.img),
+        ...(slides && { slides: slides.href }),
+      }) as Talk;
     }),
     projects: projects
-      .map((w) => withCover(w, records))
+      .map((w) => withCover(withPlans(w, records), records))
       .flatMap((w) => {
         const downloads = downloadsOf(records, "project", w.slug);
         return projectViews(w).map((v) =>
@@ -262,9 +327,9 @@ export const assemble = (c: Collections): Content => {
         );
       }),
     studio: studio.map((w) => withMedia(w, records.get(itemPath("album", w.slug)))),
-    posts: ordered("posts", c.posts).filter(
-      (p) => !(p.hosted && p.slug && drafts.has(itemPath("post", p.slug))),
-    ),
+    posts: ordered("posts", c.posts)
+      .filter((p) => !(p.hosted && p.slug && drafts.has(itemPath("post", p.slug))))
+      .map(postPicture(records)),
     toolkit: c.toolkit,
     accessibility: c.accessibility,
     media,
@@ -293,7 +358,7 @@ export const assemble = (c: Collections): Content => {
             .filter((t) => !c.labels.media[g].includes(t))
             .map(
               (t) =>
-                `${e.id}/media.yaml: file ${f.n} has an unknown ${g} tag "${t}"; add it to src/content/labels.yaml`,
+                `${e.id}/media.yaml: file ${f.n} has an unknown ${g} tag "${t}"; add it to site.yaml's labels`,
             ),
         ),
       ),
@@ -311,27 +376,50 @@ export const assemble = (c: Collections): Content => {
   };
   const builtIssues = (list: readonly (Role | School)[]): string[] =>
     list.flatMap((r) =>
-      (r.built ?? [])
-        .filter((b) => !ids[b.kind].has(b.id))
-        .map((b) => `${r.id ?? r.org}: no ${b.kind} "${b.id}"`),
+      builtOf(r.built).flatMap((b) =>
+        b.kind === undefined
+          ? [`${r.id}: facts.built: ${b.path} is no software, paper, talk or project`]
+          : ids[b.kind].has(b.id)
+            ? []
+            : [`${r.id}: no ${b.kind} "${b.id}"`],
+      ),
     );
   fail("roles", builtIssues(content.roles));
   fail("education", builtIssues(content.education));
   const gear = gearIndex(content.toolkit);
   fail("projects", [
     ...c.projects.flatMap((e) => projectProse(e.data).issues),
+    ...plansIssues(projects, records),
     ...c.projects.flatMap((e) => gearIssues(gear, e.data.gear).map((m) => `${e.data.slug}: ${m}`)),
     // A project's views share its record, so its id is checked once.
     ...[...new Map(content.projects.map((w) => [w.slug, w.yt])).entries()].flatMap(([slug, yt]) =>
       badVideo(slug, yt),
     ),
   ]);
-  fail("posts", postIssues(c.posts, images));
+  fail("posts", [
+    ...postIssues(
+      c.posts.map((e) => ({ ...e, data: postPicture(content.records)(e.data) })),
+      images,
+    ),
+    // A hosted post's own picture by number: its record has it (a draft post has no record here).
+    ...c.posts
+      .filter((e) => e.data.slug && !drafts.has(itemPath("post", e.data.slug)))
+      .flatMap((e) =>
+        lackedPicture(content.records, itemPath("post", e.data.slug ?? ""), e.data.img).map(
+          (m) => `${e.id}: ${m}`,
+        ),
+      ),
+  ]);
   fail(
     "studio",
     content.studio.flatMap((w) => badVideo(w.slug, w.yt)),
   );
   fail("talks", [
+    ...c.talks.flatMap((e) =>
+      lackedPicture(content.records, itemPath("talk", e.data.id), e.data.img).map(
+        (m) => `${e.data.id}: ${m}`,
+      ),
+    ),
     ...content.talks
       .filter((k) => k.yt !== undefined && !ytThumb(`yt-${k.yt}`))
       .map((k) => `${k.id}: "${k.yt}" is not a YouTube video id`),
@@ -347,7 +435,7 @@ export const assemble = (c: Collections): Content => {
 
 /** Throws when the media records' checks found problems. */
 const failMedia = (issues: string[]): void => {
-  if (issues.length) throw new ContentError(MEDIA_RECORDS, issues);
+  if (issues.length) raise(new ContentError(MEDIA_RECORDS, issues));
 };
 
 /**
@@ -453,6 +541,37 @@ const placeholder = (key: string): Image => ({
   widths: [800],
 });
 
+/**
+ * A picture named in facts as its key: a site picture (one of Home's) as named, or a file of the item's own by
+ * number. A file still a draft (no alt text yet) is no picture yet, so the card shows its own.
+ */
+const pictureKey = (
+  records: ReadonlyMap<string, MediaRecord>,
+  path: string,
+  img: number | string | undefined,
+): string | undefined => {
+  if (typeof img !== "number") return img;
+  const file = records.get(path)?.files.find((f) => f.n === img);
+  return file && !file.draft && file.kind === "image" ? fileKey(path, img) : undefined;
+};
+
+/** Why a picture named by number can't be one: its media record has no picture by it. */
+const lackedPicture = (
+  records: ReadonlyMap<string, MediaRecord>,
+  path: string,
+  img: number | string | undefined,
+): string[] =>
+  typeof img === "number" &&
+  !records.get(path)?.files.some((f) => f.n === img && f.kind === "image")
+    ? [`img ${img}: its media.yaml has no picture ${img}`]
+    : [];
+
+/** A post with its picture by its key: a hosted post's own file by number becomes its key. */
+const postPicture =
+  (records: ReadonlyMap<string, MediaRecord>) =>
+  (p: PostIn): Post =>
+    Object.assign({}, p, { img: pictureKey(records, itemPath("post", p.slug ?? ""), p.img) });
+
 /** A project's picture: its record's cover, its video's thumbnail, or its placeholder drawing. */
 const projectImage = (
   w: Pick<ProjectRecord, "slug" | "yt" | "covers">,
@@ -466,11 +585,11 @@ const projectImage = (
 };
 
 /**
- * Every picture and film the pages show: the site's own photos, each live item's shown files, and
- * the placeholder drawing of each project with no picture yet.
+ * Every picture and film the pages show: each live item's shown files (Home's are the site's own,
+ * such as the portrait), the coming-soon drawing an album with nothing yet shows, and the
+ * placeholder drawing of each project with no picture yet.
  */
 const mediaOf = (
-  photos: Photos,
   records: ReadonlyMap<string, MediaRecord>,
   projects: readonly ProjectRecord[],
 ): Media => {
@@ -484,13 +603,54 @@ const mediaOf = (
     .map((w) => placeholder(projectImage(w, records)));
   return {
     images: [
-      ...photos.images,
+      { ...placeholder(COMING_SOON), height: 533 },
       ...files.filter(({ f }) => f.kind === "image").map(({ path, f }) => imageOf(path, f)),
       ...placeholders,
     ],
     films: files.filter(({ f }) => f.kind === "video").map(({ path, f }) => filmOf(path, f)),
   };
 };
+
+/**
+ * A file a record shows by its number, as a download's address; none when the record lacks it or
+ * keeps it a draft, which may not be on the media host.
+ */
+const fileHref = (
+  records: ReadonlyMap<string, MediaRecord>,
+  path: string,
+  n: number,
+): string | undefined => {
+  const record = records.get(path);
+  const f = record && shownFiles(record).find((file) => file.n === n);
+  return f && new URL(downloadFile(fileKey(path, f.n), f.version, f.name), mediaHost()).href;
+};
+
+/** A project whose plans are a file of its own, by number: that file's address on the media host. */
+const withPlans = (w: ProjectRecord, records: ReadonlyMap<string, MediaRecord>): ProjectRecord => {
+  const plans = w.design?.plans;
+  if (typeof plans !== "number") return w;
+  const href = fileHref(records, itemPath("project", w.slug), plans);
+  return href ? { ...w, design: { ...w.design, plans: href } } : w;
+};
+
+/**
+ * A project's plans that name a file its media record doesn't show: one it lacks, or a draft, as a
+ * guide's step photo must be one its page shows.
+ */
+const plansIssues = (
+  projects: readonly ProjectRecord[],
+  records: ReadonlyMap<string, MediaRecord>,
+): string[] =>
+  projects.flatMap((w) => {
+    const plans = w.design?.plans;
+    if (typeof plans !== "number") return [];
+    const path = itemPath("project", w.slug);
+    if (fileHref(records, path, plans)) return [];
+    const drafted = records.get(path)?.files.some((f) => f.n === plans && f.draft);
+    return [
+      `${w.slug}: design.plans: ${drafted ? `file ${plans} of its media.yaml is a draft` : `its media.yaml has no file ${plans}`}`,
+    ];
+  });
 
 /** A project with its picture. */
 const withCover = (
@@ -608,8 +768,11 @@ const projectViews = (r: ProjectRecord & { readonly img: string }): Project[] =>
     const { link, status, ...rest } = block as typeof block & {
       link?: Project["ext"];
       status?: string;
+      plans?: string | number;
     };
-    return Object.assign({}, shared, rest, {
+    // Plans by number are a file's address by now (withPlans); one with no file fails its check.
+    if (typeof rest.plans === "number") delete rest.plans;
+    return Object.assign({}, shared, rest as Omit<typeof rest, "plans"> & { plans?: string }, {
       sub,
       views,
       badge: status,

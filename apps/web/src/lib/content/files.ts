@@ -15,31 +15,45 @@ import { parse } from "yaml";
 import type { z } from "zod";
 
 import {
-  pageSchema,
   type AlbumPage,
   type ExternalPost,
   type HostedPage,
   type ProjectPage,
   type PageCopy,
-  accessibilitySchema,
   DOCUMENTS,
   labelsSchema,
-  photosSchema,
   RECORDS,
-  schemasFor,
-  toolkitSchema,
   type DocumentCollection,
   type Labels,
   type MediaRecord,
   type RecordCollection,
 } from "./schema.ts";
 import {
+  folderOfRecord,
   PAGE_NAME,
   pathOfFolder,
-  RECORD_NAME,
   recordSchema,
 } from "@markurtz/media-contract/records";
-import { albumRecords, BODY_NAME, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
+import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
+import { draftPaths } from "./drafts.ts";
+import { dirOf } from "@markurtz/content/kinds";
+import { SITE_NAME } from "@markurtz/content/site";
+import {
+  accessibilityOf,
+  copyOf,
+  ownLookups,
+  readOwnPage,
+  readOwnPages,
+  toolkitOf,
+} from "./static.ts";
+import {
+  readFolders,
+  readSiteFile,
+  RECORD_FOLDERS,
+  recordOf,
+  siteRaw,
+  type FolderCollection,
+} from "./short.ts";
 import {
   assemble,
   ContentError,
@@ -53,28 +67,44 @@ import {
 /** The content folder, relative to the repo. */
 export const CONTENT_DIR = "src/content";
 
-/** The parser for a single-document file, such as `toolkit.yaml`: one entry, named after the file. */
+/** The parser for a single-document file, such as `site.yaml`: one entry, named after the file. */
 export const documentEntry =
   (name: DocumentCollection) =>
   (text: string): Record<string, Record<string, unknown>> => ({
     [name]: parse(text) as Record<string, unknown>,
   });
 
-/** The schema of each single-document collection. */
+/**
+ * The schema of each single-document collection that is a settings file. Toolkit's and the
+ * accessibility statement's are their pages, which their kinds check as they are read.
+ */
 export const DOCUMENT_SCHEMAS = {
   labels: labelsSchema,
-  toolkit: toolkitSchema,
-  accessibility: accessibilitySchema,
-  photos: photosSchema,
-} as const satisfies Record<DocumentCollection, z.ZodType>;
+} as const satisfies Partial<Record<DocumentCollection, z.ZodType>>;
 
-/** The labels file, which the record schemas are built from. */
+/** The labels (site.yaml's `labels`), which the record schemas are built from. */
 export const readLabels = (root = CONTENT_DIR): Labels =>
-  check(
-    `${root}/labels.yaml`,
-    parse(readFileSync(join(root, "labels.yaml"), "utf8")),
-    labelsSchema,
-  );
+  check(`${root}/${SITE_NAME}`, valuesOnly(siteRaw(root)["labels"]), labelsSchema);
+
+/** site.yaml's labels with each `value: words` list as its values, as the record schemas take them. */
+const valuesOnly = (labels: unknown): unknown =>
+  labels && typeof labels === "object" && !Array.isArray(labels)
+    ? Object.fromEntries(
+        Object.entries(labels).map(([kind, lists]) => [
+          kind,
+          lists && typeof lists === "object" && !Array.isArray(lists)
+            ? Object.fromEntries(
+                Object.entries(lists).map(([name, list]) => [
+                  name,
+                  list && typeof list === "object" && !Array.isArray(list)
+                    ? Object.keys(list)
+                    : list,
+                ]),
+              )
+            : lists,
+        ]),
+      )
+    : labels;
 
 /** Checks one value against a schema, or throws a ContentError naming the file and each key. */
 const check = <S extends z.ZodType>(file: string, data: unknown, schema: S): z.infer<S> => {
@@ -111,56 +141,56 @@ export const pageFolders = (root: string, dir: string): string[] => {
     : [];
 };
 
+/** The kind each page folder holds, by its folder. */
+const KIND_OF_DIR: Readonly<Record<string, string>> = Object.fromEntries(
+  ["album", "project", "recipe", "post"].map((kind) => [dirOf(kind), kind]),
+);
+
 /** Every page document of a kind, checked, by its folder's name, as its content collection holds them. */
-export const readPageDocs = <T>(root: string, dir: string, schema: z.ZodType): Entry<T>[] =>
-  pageFolders(root, dir).map((folder) => {
-    const file = `${root}/${dir}/${folder}/${PAGE_NAME}`;
-    return {
-      id: folder,
-      data: check(file, yamlOf(join(root, dir, folder, PAGE_NAME), true), schema) as T,
-    };
-  });
+export const readPageDocs = <T>(root: string, dir: string): Entry<T>[] =>
+  readFolders(root, dir, [KIND_OF_DIR[dir] ?? dir], readSiteFile(root)).map((folder) => ({
+    id: folder.id,
+    data: folder.page as T,
+  }));
 
 /** The hosted posts' folders: every `blog/posts/<folder>/` with a page.yaml but the `_` templates. */
 export const hostedFolders = (root = CONTENT_DIR): string[] => pageFolders(root, PAGE_DIRS.posts);
 
-/** Every hosted post's page document, checked, and its words (`body.md`), by folder. */
-export const readHosted = (
-  root = CONTENT_DIR,
-  schema: z.ZodType = schemasFor(readLabels(root)).hosted,
-): (Entry<HostedPage> & { body: string })[] =>
-  readPageDocs<HostedPage>(root, PAGE_DIRS.posts, schema).map(({ id, data }) => {
-    const body = join(root, PAGE_DIRS.posts, id, BODY_NAME);
-    return { id, data, body: existsSync(body) ? readFileSync(body, "utf8") : "" };
-  });
+/** Every hosted post's page document, checked, by folder. */
+export const readHosted = (root = CONTENT_DIR): Entry<HostedPage>[] =>
+  readPageDocs<HostedPage>(root, PAGE_DIRS.posts);
 
 export { POSTS_DIR };
 
 /** Every Lab project, from its page document: its facts, its slug (its folder's name) and words. */
-export const readProjects = (
-  root = CONTENT_DIR,
-  schemas = schemasFor(readLabels(root)),
-): (Entry<ProjectPage> & { body: string })[] =>
-  readPageDocs<ProjectPage>(root, PAGE_DIRS.projects, schemas.projects).map(({ id, data }) => ({
+export const readProjects = (root = CONTENT_DIR): (Entry<ProjectPage> & { body: string })[] =>
+  readPageDocs<ProjectPage>(root, PAGE_DIRS.projects).map(({ id, data }) => ({
     id,
     data,
     body: data.intro ?? "",
   }));
 
 /** Studio's albums, from their page documents, each in its place in the list. */
-export const readAlbums = (root = CONTENT_DIR, schemas = schemasFor(readLabels(root))) =>
-  albumRecords(readPageDocs<AlbumPage>(root, PAGE_DIRS.albums, schemas.studio));
+export const readAlbums = (root = CONTENT_DIR) =>
+  albumRecords(readPageDocs<AlbumPage>(root, PAGE_DIRS.albums));
 
 /** Every item's media record, checked, by its page path (`studio/albums/antarctica`). */
 export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
   readdirSync(root, { recursive: true, encoding: "utf8" })
-    .filter((f) => f.split(sep).join("/").endsWith(`/${RECORD_NAME}`))
     .map((f) => f.split(sep).join("/"))
     .toSorted()
-    .map((f) => ({
-      id: pathOfFolder(f.slice(0, -RECORD_NAME.length - 1)),
-      data: check(`${root}/${f}`, yamlOf(join(root, f), true), recordSchema),
-    }));
+    .flatMap((f) => {
+      // Home's is at the top of the content folder; every other is in its page's folder.
+      const folder = folderOfRecord(f);
+      return folder === undefined
+        ? []
+        : [
+            {
+              id: pathOfFolder(folder),
+              data: check(`${root}/${f}`, yamlOf(join(root, f), true), recordSchema),
+            },
+          ];
+    });
 
 /**
  * Reads and checks every collection.
@@ -169,25 +199,34 @@ export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
  * @returns Every collection, each record checked against its schema.
  */
 export const readCollections = (root = CONTENT_DIR): Collections => {
-  const schemas = schemasFor(readLabels(root));
-  const records = (name: RecordCollection): Entry<unknown>[] => {
-    return readdirSync(join(root, name))
-      .filter((f) => f.endsWith(".yaml"))
-      .toSorted()
-      .map((f) => ({
-        id: f.replace(/\.yaml$/, ""),
-        data: check(`${root}/${name}/${f}`, yamlOf(join(root, name, f)), schemas[name]),
+  const site = readSiteFile(root);
+  const records = (collection: RecordCollection): Entry<unknown>[] => {
+    const name = collection as FolderCollection;
+    const { dir, kinds, only } = RECORD_FOLDERS[name];
+    return readFolders(root, dir, kinds, site)
+      .filter(only)
+      .map((folder) => ({
+        id: folder.id,
+        data: recordOf(folder),
       }));
+  };
+  const own = {
+    toolkit: readOwnPage(root, "toolkit", site),
+    accessibility: readOwnPage(root, "accessibility", site),
   };
   const documents = Object.fromEntries(
     DOCUMENTS.map((name) => [
       name,
-      check(`${root}/${name}.yaml`, yamlOf(join(root, `${name}.yaml`)), DOCUMENT_SCHEMAS[name]),
+      name === "labels"
+        ? readLabels(root)
+        : name === "toolkit"
+          ? toolkitOf(own.toolkit)
+          : accessibilityOf(own.accessibility),
     ]),
   );
-  const albums = readPageDocs<AlbumPage>(root, PAGE_DIRS.albums, schemas.studio);
-  const projects = readProjects(root, schemas);
-  const hosted = readHosted(root, schemas.hosted);
+  const albums = readPageDocs<AlbumPage>(root, PAGE_DIRS.albums);
+  const projects = readProjects(root);
+  const hosted = readHosted(root);
   const collections = Object.fromEntries(
     RECORDS.map((name) => [
       name,
@@ -211,40 +250,24 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
       ...pagesOf(PAGE_DIRS.projects, projects),
       ...pagesOf(PAGE_DIRS.posts, hosted),
     ],
+    drafts: draftPaths(root),
   };
 };
 
-/** Where each language's page files live. */
-export const PAGES_DIR = "pages";
-
-/** A page file split into its front matter and its Markdown body; Windows line endings load too. */
-export const splitPage = (file: string, text: string): { data: unknown; body: string } => {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n)?([\s\S]*)$/.exec(text);
-  if (!m) throw new ContentError(file, ["the file: no front matter between --- lines"]);
-  try {
-    // Both groups always match, if only the empty string.
-    return { data: parse(m[1] as string), body: m[2] as string };
-  } catch (error) {
-    // The YAML parser throws only Errors.
-    throw new ContentError(file, [(error as Error).message]);
-  }
-};
-
 /**
- * Reads and checks every page file, for code that runs outside Astro.
+ * Reads and checks the site's own pages' words, for code that runs outside Astro.
  *
  * @param root The content folder.
- * @returns One entry per page, with its id (`en/about`), front matter and body.
+ * @returns One entry per page, with its id (`en/about`), its words and its prose in Markdown.
  */
-export const readPages = (root = CONTENT_DIR): { id: string; data: PageCopy; body: string }[] =>
-  readdirSync(join(root, PAGES_DIR), { recursive: true, encoding: "utf8" })
-    .filter((f) => f.endsWith(".md"))
-    .toSorted()
-    .map((f) => {
-      const file = `${root}/${PAGES_DIR}/${f}`;
-      const { data, body } = splitPage(file, readFileSync(join(root, PAGES_DIR, f), "utf8"));
-      return { id: f.replace(/\.md$/, ""), data: check(file, data, pageSchema), body };
-    });
+export const readPages = (root = CONTENT_DIR): { id: string; data: PageCopy; body: string }[] => {
+  const site = readSiteFile(root);
+  const lookups = ownLookups(root, site);
+  return readOwnPages(root, site).map((read) => {
+    const { data, body } = copyOf(read, site, lookups);
+    return { id: `en/${read.name}`, data, body };
+  });
+};
 
 /** Every collection read and put together, as the site sees it. */
 export const readContent = (root = CONTENT_DIR): Content => assemble(readCollections(root));

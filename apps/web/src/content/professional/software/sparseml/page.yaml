@@ -1,0 +1,14 @@
+title: sparseml
+summary: Sparsity and quantization recipes for PyTorch. Became LLM Compressor.
+date: 2021
+tags:
+  - sparsity
+order: 7
+facts:
+  repo: neuralmagic/sparseml
+  kind: library
+  role: Creator
+  lang: Python
+  status: Archived
+  stars: 2141
+  org: neural-magic

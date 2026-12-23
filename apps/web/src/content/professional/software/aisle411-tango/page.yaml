@@ -1,0 +1,16 @@
+title: Aisle411 AR shopping on Project Tango
+summary: Augmented reality shopping and in-store navigation on Google's Project Tango.
+date: 2016
+tags:
+  - android
+  - augmented reality
+order: 10
+facts:
+  owner: aisle411
+  kind: app
+  role: Creator
+  lang: C#
+  status: Retired
+  org: aisle411
+  closed: true
+  url: https://android-developers.googleblog.com/2016/02/project-tango-workshops-help-bring.html

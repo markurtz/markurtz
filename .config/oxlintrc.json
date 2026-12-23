@@ -31,8 +31,8 @@
       "files": [
         "apps/web/**",
         "packages/icons/**",
-        "tools/media/src/page/**",
-        "tools/media/tests/unit/page/**"
+        "tools/manage/src/site/panel/**",
+        "tools/manage/tests/unit/site/panel/**"
       ],
       "env": {
         "browser": true

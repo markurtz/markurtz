@@ -123,7 +123,7 @@ describe("every job's firewall", { tags: ["smoke"] }, () => {
     const e2e = steps.find((s) => s.uses === SETUP_USES && s.job === "e2e");
     // Named blocks only: a new block with browser tests asks for sudo here on purpose.
     expect(e2e?.with["enable-sudo"]).toBe(
-      "${{ matrix.block == 'web' || matrix.block == 'tests' || matrix.block == 'media' }}",
+      "${{ matrix.block == 'web' || matrix.block == 'tests' || matrix.block == 'manage' }}",
     );
   });
 });
@@ -207,7 +207,7 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
   });
 
   test("lets conda's channel through when mise installs a conda tool", () => {
-    expect(readFileSync("tools/media/.mise/config.toml", "utf8")).toMatch(/"conda:/);
+    expect(readFileSync("tools/manage/.mise/config.toml", "utf8")).toMatch(/"conda:/);
     expect(covering("conda.anaconda.org", setupHosts())).toBeDefined();
   });
 
@@ -222,8 +222,11 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
     expect(wanted.filter((host) => !covering(host, setupHosts()))).toEqual([]);
   });
 
-  test("the Workers deploy and the nightly browser tests turn `site` on", () => {
+  test("the Workers deploy, the site's build and the nightly browser tests turn `site` on", () => {
     expect(siteInput(".github/workflows/workers.yml", "deploy")).toBe(true);
+    expect(String(siteInput(".github/workflows/ci.yml", "build"))).toBe(
+      "${{ matrix.block == 'web' }}",
+    );
     expect(String(siteInput(".github/workflows/ci.yml", "e2e"))).toBe(
       "${{ needs.changes.outputs.level == 'nightly' || needs.changes.outputs.level == 'weekly' }}",
     );

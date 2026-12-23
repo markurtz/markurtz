@@ -1,0 +1,1314 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Sending a folder of photos to a client gallery in the private bucket. Nothing about a client enters the repo: the gallery's `gallery.json` is its
+ * record, with each photo's fingerprint, and `runs.json` beside it keeps what each run did.
+ *
+ * Every photo goes unless the run passes a select rule. Each new photo gets a grid size, a viewer
+ * size and the 600×315 share crop, and its original goes up; a photo (not a film) also gets its
+ * two downloads, a 2048-pixel sRGB JPEG and a full-size sRGB JPEG (keeping an HDR photo's gain
+ * map), and its print file, a TIFF of the same name beside it, goes up too. Every file that can be
+ * downloaded says only what the site shows as tags: no GPS or camera serial (see make/clean.ts). New
+ * photos join a new dated delivery, so a later run adds a delivery. A photo gone from the folder is reported as missing and
+ * stays in the gallery until it is removed by name. The zip for "Download all" is made again
+ * whenever the photos change, while the folder has every one of them: the full-size JPEGs, and a
+ * film's original.
+ *
+ * A photo's Lightroom keywords tag it: its Who, What and Scene paths, and its town as where. Its
+ * top-level Scene (`Scene > Reception > First dance` is Reception) is its part of the day, a heading
+ * on the gallery's timeline; parts come in the order their first photos were taken, and a photo
+ * with no Scene stays in the part before it. The folder's optional `gallery.yaml` gives the title,
+ * date, place and cover; without one the gallery is titled after the folder and dated by its first
+ * photo.
+ *
+ * @module
+ */
+
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, extname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import sharp from "sharp";
+import { parse } from "yaml";
+import { z } from "zod";
+import {
+  entryFiles,
+  keys,
+  SIZES,
+  type Delivery,
+  type Film,
+  type Gallery,
+  type Photo,
+  type Print,
+  type Town,
+} from "@markurtz/media-contract/gallery";
+import { readGalleryPage } from "@markurtz/content/checks";
+import { pageForPhotos } from "@markurtz/content/gallery";
+import { levelsOf, publicPaths, tagTop } from "@markurtz/media-contract/tags";
+import { GALLERY_ID } from "@markurtz/media-contract/token";
+import { TAG_GROUPS, type Outcome } from "@markurtz/media-contract/records";
+import { folderTitle } from "../catalog/new.ts";
+import { noFacts, type Facts } from "../meta/facts.ts";
+import { kindOf, stemOf } from "../meta/files.ts";
+import { Gazetteer } from "../meta/places.ts";
+import { clientFromEnv, readJson, runsKey, writeJson } from "../shared/client.ts";
+import { byOf, checkStop, confirmed, InputError, type Job, stepper } from "../shared/job.ts";
+import type { ExifTool } from "../shared/exiftool.ts";
+import { count } from "../shared/words.ts";
+import { pool } from "../shared/pool.ts";
+import { withScratch } from "../shared/run.ts";
+import { stoppable, type Storage } from "../storage.ts";
+import {
+  checkClean,
+  cleanFilm,
+  cleanOriginal,
+  cleanPicture,
+  factArgs,
+  Refused,
+  type Source,
+} from "./make/clean.ts";
+import { colorOf, leavingColor, siteColor, type Space } from "./make/color.ts";
+import { HDR_QUALITY, hasGainMap, writeCopies } from "./make/image.ts";
+import { makeFilm, type Probe } from "./make/video.ts";
+import { isLong, layoutOf } from "./gallery-page.ts";
+import { readFolder } from "./read.ts";
+import type { Upload } from "./record.ts";
+import { parseRule, passes, ruleText, type Rule } from "./select.ts";
+
+/** The file a gallery's folder describes itself in. */
+export const GALLERY_YAML = "gallery.yaml";
+/** The grid size's longest edge, in pixels. */
+const THUMB_EDGE = 640;
+/** The viewer size's longest edge, in pixels. */
+const WEB_EDGE = 2048;
+/** The preview crop chat apps show: small and fixed, at the 1.91:1 shape they expect. */
+export const CROP = { width: 600, height: 315 } as const;
+const THUMB_QUALITY = 76;
+const WEB_QUALITY = 82;
+const CROP_QUALITY = 78;
+/** The small download's longest edge, in pixels. */
+export const SHARE_EDGE = 2048;
+const SHARE_QUALITY = 90;
+/** The full-size download's JPEG quality: high, for prints from a print shop too. */
+export const SCREEN_QUALITY = 95;
+/** Photos prepared and sent at once. */
+const POOL = 4;
+/** The largest file one upload can carry (R2's single-upload limit is 5 GiB), with a margin. */
+export const PUT_LIMIT_BYTES = 4.9 * 1024 ** 3;
+/** The largest zip, which goes up in one upload too. */
+export const ZIP_LIMIT_BYTES = PUT_LIMIT_BYTES;
+/**
+ * What zip adds per file besides its name (written twice): the local and central headers, zip's
+ * time and owner fields, and the zip64 fields a big zip needs; a generous upper bound.
+ */
+const ZIP_FILE_OVERHEAD = 256;
+/** The end records, zip64's included, with a margin. */
+const ZIP_END_OVERHEAD = 256;
+/** Content types for the originals, by extension. */
+const ORIGINAL_TYPES: Readonly<Record<string, string>> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".tif": "image/tiff",
+  ".tiff": "image/tiff",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".mov": "video/quicktime",
+};
+/** Pictures sharp can't read, so they need exporting first. */
+const UNSIZED = /\.(?:hei[cf]|dng)$/i;
+
+/** gallery.yaml: the title, date, place and cover, each optional. Tags come from the photos. */
+export const gallerySchema = z.strictObject({
+  title: z.string().min(1).optional(),
+  place: z.string().min(1).optional(),
+  date: z.iso.date().optional(),
+  /** The photo on the gallery's card, by file name; the first photo when left out. */
+  cover: z.string().optional(),
+  // Its page, in the short form every page document uses, its photos named by id: checked whole,
+  // against the gallery's photos, before anything goes up (see gallery-page.ts).
+  flow: z.enum(["time", "written"]).optional(),
+  top: z.string().optional(),
+  covers: z.array(z.unknown()).optional(),
+  body: z.array(z.unknown()).optional(),
+});
+export type GalleryYaml = z.infer<typeof gallerySchema>;
+/** A gallery's details, its title and date filled in where gallery.yaml leaves them out. */
+export type GalleryDetails = Omit<GalleryYaml, "title" | "date"> & { title: string; date: string };
+
+/** A photo's tags in a gallery: its keyword paths by group, and its town. */
+export interface ShotTags {
+  readonly who?: readonly string[] | undefined;
+  readonly what?: readonly string[] | undefined;
+  readonly scene?: readonly string[] | undefined;
+  readonly where?: string | undefined;
+}
+
+/** One photo of the gallery to be: in the folder, or only in the gallery (missing). */
+export interface Shot {
+  /** Its file name. */
+  readonly file: string;
+  /** Local wall time, YYYY-MM-DDTHH:MM:SS. */
+  readonly taken: string;
+  /** Its fingerprint; unknown for a photo sent before galleries kept them. */
+  readonly fp?: string | undefined;
+  /** Its pixel size, once known. */
+  readonly w: number;
+  readonly h: number;
+  /** A film's copies and length, once known. */
+  readonly film?: Film | undefined;
+  /** Whether it was exported with HDR, once its sizes are made. */
+  readonly hdr?: true | undefined;
+  /** Its print file, once sent. */
+  readonly print?: Print | undefined;
+  /** Its tags, from its keywords; a missing photo keeps the gallery's. */
+  readonly tags?: ShotTags | undefined;
+  /** Its town's country code, from its file, to find the town's pin. */
+  readonly code?: string | undefined;
+  /** Whether its files went up with only the facts the site shows. */
+  readonly clean?: true | undefined;
+  /** The gallery's photo it was. */
+  readonly before?: Photo | undefined;
+}
+
+/** A gallery or photo id from text: lowercase, dashes. */
+export const idOf = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+
+/** A photo id from its file name, unique among those taken, and never past the Worker's 64. */
+export const photoId = (file: string, taken: ReadonlySet<string>): string => {
+  const base = idOf(basename(file, extname(file))) || "photo";
+  let id = base;
+  for (let n = 2; taken.has(id); n++) {
+    const suffix = `-${n}`;
+    id = `${base.slice(0, 64 - suffix.length).replace(/-+$/, "")}${suffix}`;
+  }
+  return id;
+};
+
+/** A capture time as the gallery keeps it: `YYYY-MM-DDTHH:MM:SS`. */
+export const wallTime = (taken: string): string => taken.slice(0, 19).replace(" ", "T");
+
+/** What a folder's gallery says of itself without a gallery.yaml: its name and its first day. */
+export const defaultYaml = (folder: string, shots: readonly Shot[]): GalleryDetails => {
+  const first = shots.toSorted((a, b) => a.taken.localeCompare(b.taken))[0] as Shot;
+  const title = folderTitle(basename(folder)) || basename(folder);
+  return { title, date: first.taken.slice(0, 10) };
+};
+
+/**
+ * A photo's part of the day: the top level of its most specific Scene. On a tie, the part it would
+ * be in stays, else the first by name; undefined for a photo with no Scene.
+ */
+const sceneTop = (paths: readonly string[] | undefined, current?: string): string | undefined => {
+  const depth = Math.max(0, ...(paths ?? []).map((p) => levelsOf(p).length));
+  const tops = (paths ?? [])
+    .filter((p) => levelsOf(p).length === depth)
+    .map(tagTop)
+    .filter(Boolean)
+    .toSorted((a, b) => a.localeCompare(b));
+  return current !== undefined && tops.includes(current) ? current : tops[0];
+};
+
+/**
+ * The parts of the day, in capture order: a part starts where a photo's Scene (see
+ * {@link sceneTop}) differs from the part before it, so a Scene the day comes back to, such as a
+ * second round of dancing, is a part of its own. A photo with no Scene stays in the part before
+ * it; one before any Scene goes in a part named `title`.
+ *
+ * @param ordered The photos, in capture order.
+ * @param title The name of a part for photos before any Scene.
+ * @returns Each part's title, in order (a title can come twice), and each photo's part by file
+ *   name, as its place in `titles`.
+ */
+export const partsOf = (
+  ordered: readonly Pick<Shot, "file" | "tags">[],
+  title: string,
+): { titles: string[]; partOf: Map<string, number> } => {
+  const titles: string[] = [];
+  const partOf = new Map<string, number>();
+  for (const shot of ordered) {
+    const current = titles.at(-1);
+    const top = sceneTop(shot.tags?.scene, current);
+    if (current === undefined || (top !== undefined && top !== current)) titles.push(top ?? title);
+    partOf.set(shot.file, titles.length - 1);
+  }
+  return { titles, partOf };
+};
+
+/**
+ * The ids of a gallery's parts of the day, by their titles: a part keeps the id it had while its
+ * title stays, so an address a client keeps still leads to it; a new one gets an id no part had.
+ */
+const partIdsOf = (
+  titles: readonly string[],
+  before: readonly { readonly id: string; readonly title: string }[],
+): string[] => {
+  const had = new Map<string, string[]>();
+  for (const part of before) had.set(part.title, [...(had.get(part.title) ?? []), part.id]);
+  const taken = new Set(before.map((p) => p.id));
+  const ids: string[] = [];
+  for (const title of titles) {
+    const id = had.get(title)?.shift() ?? photoId(title, taken);
+    taken.add(id);
+    ids.push(id);
+  }
+  return ids;
+};
+
+/** The folder's gallery.yaml, checked; undefined when it has none. */
+export const readYaml = (folder: string): GalleryYaml | undefined => {
+  const file = join(folder, GALLERY_YAML);
+  if (!existsSync(file)) return undefined;
+  const raw: unknown = parse(readFileSync(file, "utf8"));
+  if (typeof raw === "object" && raw !== null && isLong(raw as Record<string, unknown>))
+    throw new InputError(
+      `${file} lays its page out the old way: open the gallery in the Site manager's panel and convert it`,
+    );
+  const checked = gallerySchema.safeParse(raw);
+  if (!checked.success)
+    throw new Error(
+      `${file}: ${checked.error.issues.map((i) => `${i.path.join(".") || "the file"}: ${i.message}`).join("; ")}`,
+    );
+  return checked.data;
+};
+
+/**
+ * The gallery: the shots in capture order, each tagged from its keywords, in its part of the day
+ * (see {@link partsOf}) and in its delivery. A shot that was a photo keeps its id
+ * and delivery; new shots join a new delivery dated `today`, with ids no photo of the gallery had
+ * before (`retired`): a share names its photos by id, so an old share never shows a new photo.
+ */
+export const galleryOf = (
+  id: string,
+  yaml: GalleryDetails,
+  shots: readonly Shot[],
+  previous: Gallery | undefined,
+  today: string,
+  retired: ReadonlySet<string> = new Set(),
+  places: Readonly<Record<string, Town>> = {},
+): Gallery => {
+  const ordered = shots.toSorted(
+    (a, b) =>
+      a.taken.localeCompare(b.taken) || a.file.localeCompare(b.file, "en", { numeric: true }),
+  );
+  const { titles, partOf } = partsOf(ordered, yaml.title);
+  const partIds = partIdsOf(titles, previous?.parts ?? []);
+  const parts = titles.map((title, i) => ({ id: partIds[i] as string, title }));
+
+  const deliveries: Delivery[] = [...(previous?.deliveries ?? [])];
+  const newDelivery = String(Math.max(0, ...deliveries.map((d) => Number(d.id) || 0)) + 1);
+  if (ordered.some((s) => !s.before)) deliveries.push({ id: newDelivery, date: today });
+  const ids = new Set([...retired, ...ordered.flatMap((s) => (s.before ? [s.before.id] : []))]);
+  const photos: Photo[] = ordered.map((shot) => {
+    let pid = shot.before?.id;
+    if (pid === undefined) {
+      pid = photoId(shot.file, ids);
+      ids.add(pid);
+    }
+    const t = shot.tags ?? {};
+    return Object.assign(
+      {
+        id: pid,
+        taken: shot.taken,
+        w: shot.w,
+        h: shot.h,
+        part: partIds[partOf.get(shot.file) as number] as string,
+        delivery: shot.before?.delivery ?? newDelivery,
+        file: shot.file,
+      },
+      shot.fp ? { fp: shot.fp } : {},
+      shot.film ? { film: shot.film } : {},
+      shot.hdr ? { hdr: true as const } : {},
+      shot.print ? { print: shot.print } : {},
+      shot.clean ? { clean: true as const } : {},
+      ...TAG_GROUPS.map((g) => (t[g]?.length ? { [g]: [...(t[g] ?? [])] } : {})),
+      t.where ? { where: t.where } : {},
+    );
+  });
+  const coverFile = yaml.cover ?? (ordered[0] as Shot).file;
+  const cover = photos.find((p) => p.file === coverFile);
+  if (!cover) throw new Error(`${GALLERY_YAML}: the cover ${yaml.cover} isn't in the folder`);
+  const read = layoutOf(yaml);
+  if (read.problems) throw new Error(`${GALLERY_YAML}: ${read.problems.join("; ")}`);
+  const { top, intro, flow, sections, blocks } = read.layout;
+  // gallery.json holds only what the page says past its defaults; one that says nothing is no
+  // page: the gallery shows its parts of the day.
+  const page = Object.assign(
+    {},
+    top && { top },
+    intro !== undefined && { intro },
+    flow !== "time" && { flow },
+    sections.length > 0 && { sections },
+    blocks.length > 0 && { blocks },
+  );
+  const said = Object.keys(page).length > 0;
+  const towns = new Set(photos.flatMap((p) => (p.where ? [p.where] : [])));
+  const pins = Object.fromEntries(Object.entries(places).filter(([town]) => towns.has(town)));
+  return Object.assign(
+    { id, title: yaml.title },
+    yaml.place ? { place: yaml.place } : {},
+    {
+      date: yaml.date,
+      cover: cover.id,
+      parts,
+      deliveries: deliveries.filter((d) => photos.some((p) => p.delivery === d.id)),
+      photos,
+    },
+    said ? { page } : {},
+    Object.keys(pins).length ? { places: pins } : {},
+  );
+};
+
+/**
+ * The pins of the towns a gallery's photos were taken in, for its map: each town's center, never
+ * a photo's own spot, and its country. A town is looked up in the country its photos give, so
+ * two towns of one name don't swap; a town only kept photos name keeps the pin it had. A town the
+ * gazetteer doesn't know gets no pin.
+ *
+ * @param had The gallery's towns as last sent.
+ */
+export const pinsOf = async (
+  places: Gazetteer,
+  shots: readonly Shot[],
+  had: Readonly<Record<string, Town>> = {},
+): Promise<Record<string, Town>> => {
+  const code = new Map<string, string | undefined>();
+  for (const s of shots) {
+    const town = s.tags?.where;
+    if (town && (!code.has(town) || s.code)) code.set(town, code.get(town) ?? s.code);
+  }
+  const found = await Promise.all(
+    [...code].map(async ([town, cc]): Promise<[string, Town] | undefined> => {
+      if (!cc && had[town]) return [town, had[town]];
+      const at = await places.named(cc ? `${town},${cc}` : town);
+      return at?.at
+        ? [
+            town,
+            { pin: [at.at.lat, at.at.lon] as const, ...(at.country && { country: at.country }) },
+          ]
+        : undefined;
+    }),
+  );
+  return Object.fromEntries(found.filter((f) => f !== undefined));
+};
+
+/**
+ * A page problem in a client gallery's words: a section by its title, a photo as a photo, and what
+ * to do about it. A line it doesn't know stays as it is.
+ */
+export const plainProblem = (line: string, titles: ReadonlyMap<string, string>): string => {
+  const named = /^(section|block) "([^"]+)": (.*)$/u.exec(line);
+  if (!named) return line;
+  const [, what, id = "", rest = ""] = named;
+  const who = what === "section" ? `Section “${titles.get(id) ?? id}”` : `The words “${id}”`;
+  const tag = /^no picture or film has the (\w+) tag "(.*)"$/u.exec(rest);
+  if (tag)
+    return `${who}: no photo has the ${tag[1]} tag “${tag[2]}” yet. Tag the photos for it in Photos, or change the section on the gallery's Page.`;
+  const place = /^no picture or film was taken in "(.*)"$/u.exec(rest);
+  if (place) return `${who}: no photo was taken in ${place[1]} yet.`;
+  const camera = /^no picture or film was taken with "(.*)"$/u.exec(rest);
+  if (camera)
+    return `${who}: a client gallery's photos name no camera, so “${camera[1]}” matches none. Take it out of gallery.yaml.`;
+  const missing = /^media\.yaml has no items? (.*)$/u.exec(rest);
+  if (missing) return `${who}: the gallery has no photo ${missing[1]}.`;
+  return `${who}: ${rest}`;
+};
+
+/** A page's sections' titles, by id. */
+const titlesOf = (page: unknown): Map<string, string> =>
+  new Map(
+    ((page as { sections?: { id: string; title?: string }[] } | undefined)?.sections ?? []).flatMap(
+      (s) => (s.title ? [[s.id, s.title] as const] : []),
+    ),
+  );
+
+/** A gallery's page document, checked against its photos: why it can't go, when it can't. */
+export const pageProblems = (gallery: Gallery): string[] =>
+  gallery.page === undefined ? [] : (readGalleryPage(gallery).issues ?? []);
+
+/**
+ * A gallery after its photos' times or Scenes changed in the cloud: its photos back in capture
+ * order and its parts of the day made again from their Scenes, as a run would make them.
+ */
+export const resorted = (gallery: Gallery): Gallery => {
+  const photos = gallery.photos.toSorted(
+    (a, b) =>
+      a.taken.localeCompare(b.taken) || a.file.localeCompare(b.file, "en", { numeric: true }),
+  );
+  const { titles, partOf } = partsOf(
+    photos.map((p) => ({ file: p.file, tags: p.scene ? { scene: p.scene } : {} })),
+    gallery.title,
+  );
+  const partIds = partIdsOf(titles, gallery.parts);
+  const placed: Photo[] = [];
+  for (const p of photos)
+    placed.push({ ...p, part: partIds[partOf.get(p.file) as number] as string });
+  return {
+    ...gallery,
+    parts: titles.map((title, i) => ({ id: partIds[i] as string, title })),
+    photos: placed,
+  };
+};
+
+/** One file's place in a gallery run. */
+export interface GalleryStep {
+  readonly outcome: Outcome;
+  /** The file in the folder; none when it is missing. */
+  readonly upload?: Upload;
+  /** The gallery's photo it was; none when it is new. */
+  readonly before?: Photo;
+}
+
+/**
+ * What a run does to each file. Each gallery photo is matched once: by name and fingerprint first
+ * (same), then by fingerprint alone (renamed), then by name alone (re-edited), else the file is
+ * new; so two files with the same pixels keep their own photos, and a new photo under a renamed
+ * photo's old name doesn't take its id. A photo sent before fingerprints were kept is sent again
+ * (re-edited), as its pixels can't be compared. A same photo whose files are not all in the bucket
+ * is repaired, as is every same or renamed photo when the run is forced; a gallery photo the
+ * folder lacks is missing.
+ */
+export const galleryDiff = (
+  uploads: readonly Upload[],
+  previous: Gallery | undefined,
+  hosted: ReadonlySet<string>,
+  force = false,
+): GalleryStep[] => {
+  const photos = previous?.photos ?? [];
+  const used = new Set<string>();
+  const matched = new Map<Upload, Photo>();
+  const by = (key: (p: Photo) => string | undefined): Map<string, Photo[]> => {
+    const m = new Map<string, Photo[]>();
+    for (const p of photos) {
+      const k = key(p);
+      if (k !== undefined) m.set(k, [...(m.get(k) ?? []), p]);
+    }
+    return m;
+  };
+  const rounds: [Map<string, Photo[]>, (u: Upload) => string][] = [
+    [
+      by((p) => (p.fp === undefined ? undefined : `${p.file}\n${p.fp}`)),
+      (u) => `${u.name}\n${u.fingerprint}`,
+    ],
+    [by((p) => p.fp), (u) => u.fingerprint],
+    [by((p) => p.file), (u) => u.name],
+  ];
+  for (const [index, keyOf] of rounds)
+    for (const u of uploads) {
+      if (matched.has(u)) continue;
+      const before = index.get(keyOf(u))?.find((p) => !used.has(p.id));
+      if (!before) continue;
+      used.add(before.id);
+      matched.set(u, before);
+    }
+  const steps: GalleryStep[] = uploads.map((u) => {
+    const before = matched.get(u);
+    if (!before) return { outcome: "new", upload: u };
+    if (before.fp !== u.fingerprint) return { outcome: "re-edited", upload: u, before };
+    const whole = entryFiles((previous as Gallery).id, before).every((k) => hosted.has(k));
+    // A photo sent before HDR copies were made, or now exported without HDR, is made again; so is
+    // one whose print file came, went or changed, or one sent with its GPS and camera serial.
+    const hdr = (u.hdr === true) === (before.hdr === true);
+    const print = isDeepStrictEqual(printOf(u), before.print);
+    if (force || !whole || !hdr || !print || before.clean !== true)
+      return { outcome: "repaired", upload: u, before };
+    return { outcome: before.file === u.name ? "same" : "renamed", upload: u, before };
+  });
+  for (const p of photos) if (!used.has(p.id)) steps.push({ outcome: "missing", before: p });
+  return steps;
+};
+
+/** A file's print file as its gallery entry keeps it; none for a film. */
+export const printOf = (u: Pick<Upload, "kind" | "print">): Print | undefined =>
+  u.kind === "image" && u.print !== undefined
+    ? { file: basename(u.print), bytes: statSync(u.print).size }
+    : undefined;
+
+/**
+ * Whether a repaired photo's file in the zip is out of date: it had no full-size download yet, its
+ * HDR came or went, which changes that download, or it went up with its GPS and camera serial.
+ */
+export const zipStale = (
+  gallery: string,
+  before: Photo,
+  u: Pick<Upload, "hdr">,
+  hosted: ReadonlySet<string>,
+): boolean =>
+  before.clean !== true ||
+  (!before.film &&
+    (!hosted.has(keys.screen(gallery, before.id)) || (u.hdr === true) !== (before.hdr === true)));
+
+/** Whether an outcome sends the photo's files. */
+const sends = (o: Outcome): boolean => o === "new" || o === "re-edited" || o === "repaired";
+
+/**
+ * Why a file of the folder stays out of a client gallery, or nothing for one that goes: the one
+ * list sync and the app's statuses both keep to.
+ */
+export const galleryKeeps = (u: Upload, rule: Rule): string | undefined => {
+  if (u.kind !== "image" && u.kind !== "video")
+    return "a client gallery takes pictures and films only, so it stays";
+  if (UNSIZED.test(u.name)) return "export it as a JPEG to send it";
+  if (!u.facts.taken) return "it has no capture time; set one first";
+  if (!passes(rule, u.facts)) return `it doesn't pass ${ruleText(rule)}`;
+  if (statSync(u.file).size > PUT_LIMIT_BYTES)
+    return `it is over ${Math.floor(PUT_LIMIT_BYTES / 1024 ** 3)} GB, too big for one upload, so it stays; export a smaller copy to send it`;
+  return undefined;
+};
+
+/** What sending an entry learns: its pixel size, and a film's copies and length. */
+export interface Sent {
+  readonly w: number;
+  readonly h: number;
+  readonly film?: Film;
+  /** Set when its viewer size has an HDR copy. */
+  readonly hdr?: true | undefined;
+  /** Its print file, when it has one. */
+  readonly print?: Print | undefined;
+  /** Its files went up with only the facts the site shows. */
+  readonly clean: true;
+}
+
+/**
+ * Makes one of a photo's downloads: an sRGB JPEG, upright, with the facts the site shows of its
+ * export.
+ *
+ * @param edge Its longest edge; none for full size.
+ * @param hdr Keep the export's gain map: only the full-size download does.
+ * @throws When the gain map didn't survive.
+ */
+export const makeDownload = async (
+  tool: ExifTool,
+  u: Source,
+  out: string,
+  { edge, hdr = false }: { readonly edge?: number; readonly hdr?: boolean },
+): Promise<void> => {
+  const { file } = u;
+  const turned = sharp(file).autoOrient();
+  const sized = edge
+    ? turned.resize(edge, edge, { fit: "inside", withoutEnlargement: true })
+    : turned;
+  const colored = leavingColor(sized);
+  await (hdr ? colored.keepGainMap() : colored)
+    // Baseline, not progressive: some print shops' and older apps' readers want it.
+    .jpeg({ quality: edge ? SHARE_QUALITY : SCREEN_QUALITY })
+    .toFile(out);
+  await writeCopies(tool, file, factArgs(u), [out]);
+  if (hdr && !(await hasGainMap(out)))
+    throw new Error(`the full-size download of ${file} lost its gain map`);
+  await checkClean(tool, file, out);
+};
+
+/**
+ * Makes an entry's three sizes and puts them, with its original, in the bucket: a photo's from
+ * the photo, a film's from its poster frame, after its 1080p (and 4K) copies. A photo gets its two
+ * downloads too, and its print file. Its original and print file keep their pixels as they are,
+ * with only the facts the site shows. An HDR photo (a JPEG with a gain map) gets
+ * an HDR copy of its viewer size too, and its full-size download keeps the gain map. The grid and
+ * viewer sizes keep the photo's profile, Display P3 at most; the share crop is sRGB.
+ */
+export const sendPhoto = (
+  tool: ExifTool,
+  storage: Storage,
+  gallery: string,
+  photo: string,
+  u: Pick<Upload, "file" | "kind" | "probe" | "hdr" | "print" | "facts" | "info">,
+): Promise<Sent> =>
+  withScratch("media-gallery", (dir) => sendPhotoIn(tool, storage, gallery, photo, u, dir));
+
+/** {@link sendPhoto}, with a film's copies made in a scratch folder the caller deletes. */
+const sendPhotoIn = async (
+  tool: ExifTool,
+  storage: Storage,
+  gallery: string,
+  photo: string,
+  u: Pick<Upload, "file" | "kind" | "probe" | "hdr" | "print" | "facts" | "info">,
+  dir: string,
+): Promise<Sent> => {
+  const { file } = u;
+  let film: (Film & { w: number; h: number }) | undefined;
+  let still = file;
+  if (u.kind === "video") {
+    const made = await makeFilm(file, u.probe as Probe, dir);
+    for (const c of made.copies)
+      // oxlint-disable-next-line no-await-in-loop -- one film's copies go up in turn
+      await storage.put(keys.film(gallery, photo, c.copy), { path: c.file }, "video/mp4");
+    film = {
+      copies: made.copies.map((c) => c.copy),
+      duration: made.duration,
+      w: made.width,
+      h: made.height,
+    };
+    still = made.poster;
+  }
+  const image = sharp(still).rotate();
+  const space: Space = (await colorOf(still)).space === "wide" ? "wide" : "srgb";
+  const [thumb, web, crop] = await Promise.all([
+    siteColor(
+      image.clone().resize(THUMB_EDGE, THUMB_EDGE, { fit: "inside", withoutEnlargement: true }),
+      space,
+    )
+      .webp({ quality: THUMB_QUALITY })
+      .toBuffer(),
+    siteColor(
+      image.clone().resize(WEB_EDGE, WEB_EDGE, { fit: "inside", withoutEnlargement: true }),
+      space,
+    )
+      .webp({ quality: WEB_QUALITY })
+      .toBuffer({ resolveWithObject: true }),
+    leavingColor(
+      image.clone().resize(CROP.width, CROP.height, { fit: "cover", position: "attention" }),
+    )
+      .jpeg({ quality: CROP_QUALITY, mozjpeg: true })
+      .toBuffer(),
+  ]);
+  await storage.put(keys.size(gallery, "thumb", photo), thumb, SIZES.thumb.type);
+  await storage.put(keys.size(gallery, "web", photo), web.data, SIZES.web.type);
+  await storage.put(keys.size(gallery, "crop", photo), crop, SIZES.crop.type);
+  const hdr = u.kind === "image" && u.hdr === true;
+  if (hdr)
+    await storage.put(
+      keys.hdr(gallery, photo),
+      await siteColor(
+        sharp(file)
+          .autoOrient()
+          .resize(WEB_EDGE, WEB_EDGE, { fit: "inside", withoutEnlargement: true }),
+        space,
+      )
+        .keepGainMap()
+        .jpeg({ quality: HDR_QUALITY })
+        .toBuffer(),
+      "image/jpeg",
+    );
+  if (u.kind === "image") {
+    const share = join(dir, "share.jpg");
+    const screen = join(dir, "screen.jpg");
+    await makeDownload(tool, u, share, { edge: SHARE_EDGE });
+    await makeDownload(tool, u, screen, { hdr });
+    await storage.put(keys.share(gallery, photo), { path: share }, "image/jpeg");
+    await storage.put(keys.screen(gallery, photo), { path: screen }, "image/jpeg");
+    if (u.print) {
+      const print = join(dir, "print.tif");
+      await cleanPicture(tool, u, u.print, print);
+      await storage.put(keys.print(gallery, photo), { path: print }, "image/tiff");
+    }
+  }
+  const original = join(dir, `original${extname(file).toLowerCase()}`);
+  await cleanOriginal(tool, u, original);
+  await storage.put(
+    keys.original(gallery, photo),
+    { path: original },
+    ORIGINAL_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
+  );
+  if (film)
+    return {
+      w: film.w,
+      h: film.h,
+      film: { copies: film.copies, duration: film.duration },
+      hdr: undefined,
+      print: undefined,
+      clean: true,
+    };
+  const meta = await sharp(file).metadata();
+  const sideways = (meta.orientation ?? 1) >= 5;
+  return {
+    w: (sideways ? meta.height : meta.width) as number,
+    h: (sideways ? meta.width : meta.height) as number,
+    // Always said, so a photo now exported without HDR, or its print file, loses what it had.
+    hdr: hdr ? true : undefined,
+    print: printOf(u),
+    clean: true,
+  };
+};
+
+/** A photo's facts as its gallery entry keeps them: its time, town and tags. */
+export const entryFacts = (p: Photo): Facts => ({
+  ...noFacts(),
+  ...(p.taken ? { taken: p.taken.replace("T", " ") } : {}),
+  ...(p.where ? { town: p.where } : {}),
+  who: [...(p.who ?? [])],
+  what: [...(p.what ?? [])],
+  scene: [...(p.scene ?? [])],
+});
+
+/**
+ * Cleans the hosted files of a photo whose file is gone from its folder, so none keeps GPS or a
+ * camera serial: its original and print file get their metadata cleared and its downloads are
+ * made again from its original, each with the facts its gallery entry keeps. Its grid, viewer and
+ * crop sizes, and a film's copies, never had any. A photo whose original isn't there, or whose
+ * files can't be made clean, loses its downloads.
+ */
+export const cleanHosted = async (
+  tool: ExifTool,
+  storage: Storage,
+  gallery: string,
+  p: Photo,
+  dir: string,
+): Promise<void> => {
+  const ext = extname(p.file).toLowerCase();
+  // Saved straight to disk: a film's original can be gigabytes.
+  const fetched = async (key: string, name: string): Promise<string | undefined> => {
+    const file = join(dir, name);
+    return (await storage.save(key, file)) ? file : undefined;
+  };
+  const file = await fetched(keys.original(gallery, p.id), `hosted${ext}`);
+  const downloads = [
+    keys.share(gallery, p.id),
+    keys.screen(gallery, p.id),
+    keys.print(gallery, p.id),
+  ];
+  if (!file) {
+    await pool(downloads, POOL, (k) => storage.delete(k));
+    return;
+  }
+  const u: Source = {
+    file,
+    kind: p.film ? "video" : "image",
+    facts: entryFacts(p),
+    info: undefined,
+  };
+  const original = join(dir, `original${ext}`);
+  const share = join(dir, "share.jpg");
+  const screen = join(dir, "screen.jpg");
+  const print = join(dir, "print.tif");
+  let hostedPrint: string | undefined;
+  try {
+    await cleanOriginal(tool, u, original);
+    if (!p.film) {
+      await makeDownload(tool, u, share, { edge: SHARE_EDGE });
+      await makeDownload(tool, u, screen, { hdr: p.hdr === true });
+      hostedPrint = p.print && (await fetched(keys.print(gallery, p.id), "hosted.tif"));
+      if (hostedPrint) await cleanPicture(tool, u, hostedPrint, print);
+    }
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    // Its file isn't here to export again: it can't be downloaded until it is.
+    await pool([keys.original(gallery, p.id), ...downloads], POOL, (k) => storage.delete(k));
+    return;
+  }
+  await storage.put(
+    keys.original(gallery, p.id),
+    { path: original },
+    ORIGINAL_TYPES[ext] ?? "application/octet-stream",
+  );
+  if (p.film) return;
+  await storage.put(keys.share(gallery, p.id), { path: share }, "image/jpeg");
+  await storage.put(keys.screen(gallery, p.id), { path: screen }, "image/jpeg");
+  if (hostedPrint) await storage.put(keys.print(gallery, p.id), { path: print }, "image/tiff");
+};
+
+/**
+ * The files "Download all" zips: each photo's full-size download, made again in a scratch folder
+ * under its export's name as a JPEG, and each film, as it goes up as its original.
+ */
+export const zipFiles = async (
+  tool: ExifTool,
+  uploads: readonly Pick<Upload, "file" | "name" | "kind" | "hdr" | "facts" | "info">[],
+  dir: string,
+): Promise<string[]> => {
+  const names = new Set(uploads.filter((u) => u.kind !== "image").map((u) => u.name.toLowerCase()));
+  const files: string[] = [];
+  for (const u of uploads) {
+    if (u.kind !== "image") {
+      const out = join(dir, u.name);
+      // oxlint-disable-next-line no-await-in-loop -- one film at a time
+      await cleanFilm(tool, u, out);
+      files.push(out);
+      continue;
+    }
+    // Two exports of one name, a.jpg and a.png, keep their own: the second as a.png.jpg.
+    const stem = `${stemOf(u.name)}.jpg`;
+    const name = names.has(stem.toLowerCase()) ? `${u.name}.jpg` : stem;
+    names.add(name.toLowerCase());
+    const out = join(dir, name);
+    // oxlint-disable-next-line no-await-in-loop -- one full-size picture at a time, for memory
+    await makeDownload(tool, u, out, { hdr: u.hdr === true });
+    files.push(out);
+  }
+  return files;
+};
+
+/** An upper bound on the size of the uncompressed zip of these files, without making it. */
+export const zipBytes = (files: readonly string[]): number =>
+  files.reduce(
+    (n, f) => n + statSync(f).size + ZIP_FILE_OVERHEAD + 2 * Buffer.byteLength(basename(f)),
+    ZIP_END_OVERHEAD,
+  );
+
+/**
+ * Zips the files, uncompressed (photos don't compress), and puts it up as "Download all".
+ *
+ * @returns Whether it went up; a zip over the single-upload limit doesn't.
+ */
+export const sendZip = async (
+  storage: Storage,
+  gallery: string,
+  files: readonly string[],
+  limit = ZIP_LIMIT_BYTES,
+): Promise<boolean> => {
+  const dir = mkdtempSync(join(tmpdir(), "gallery-zip-"));
+  try {
+    const zip = join(dir, `${gallery}.zip`);
+    execFileSync("zip", ["-0", "-j", "-q", zip, ...files]);
+    if (statSync(zip).size > limit) return false;
+    await storage.put(keys.zip(gallery), { path: zip }, "application/zip");
+    return true;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+/** A run as runs.json keeps it. */
+export interface GalleryRun {
+  readonly at: string;
+  readonly command: string;
+  readonly counts: Partial<Record<Outcome, number>>;
+  readonly files: Record<string, Outcome>;
+  /** The ids of the photos it took out, which no later photo gets. */
+  readonly retired?: readonly string[];
+}
+
+/** Every id the gallery's runs took out. */
+const retiredOf = (runs: readonly GalleryRun[]): Set<string> =>
+  new Set(runs.flatMap((r) => r.retired ?? []));
+
+/** What a run will do to a client gallery, worked out and sent nothing. */
+export interface GalleryPlan {
+  readonly kind: "gallery";
+  readonly path: string;
+  readonly id: string;
+  /** The folder its photos are in. */
+  readonly folder: string;
+  /** The bucket, and whether it is dev's. */
+  readonly host: string;
+  readonly dev: boolean;
+  readonly rule: string;
+  readonly steps: readonly {
+    readonly outcome: Outcome;
+    readonly name: string;
+    readonly was?: string;
+  }[];
+  readonly counts: Partial<Record<Outcome, number>>;
+  /** Each file that doesn't go, and why. */
+  readonly kept: readonly string[];
+  /** Whether gallery.yaml or the photos' tags change its details. */
+  readonly details: boolean;
+  /** Whether it makes its "Download all" zip. */
+  readonly zip: boolean;
+  /** Whether the run has anything to do. */
+  readonly todo: boolean;
+  /** What sending needs. */
+  readonly gallerySteps: readonly GalleryStep[];
+  readonly uploads: readonly Upload[];
+  readonly shots: readonly Shot[];
+  readonly yaml: GalleryDetails | undefined;
+  /** The pins of its photos' towns. */
+  readonly places: Readonly<Record<string, Town>>;
+  readonly previous: Gallery | undefined;
+  readonly runs: readonly GalleryRun[];
+  readonly hosted: readonly string[];
+  readonly zipFits: boolean;
+}
+
+/** What sending a gallery did. */
+export interface GalleryResult {
+  readonly path: string;
+  readonly counts: Partial<Record<Outcome, number>>;
+  /** How many photos went up. */
+  readonly sent: number;
+  readonly written: boolean;
+  /** Why "Download all" goes photo by photo, if it does. */
+  readonly zipNote?: "missing" | "too big";
+}
+
+/**
+ * Works out what sending a folder's photos to a client gallery will do, sending nothing. Every
+ * photo goes, unless the run names a rule.
+ *
+ * @param path The gallery's page path, `studio/clients/<name>`.
+ * @param input `select`, the run's rule, if any.
+ * @param job `dev` for the dev bucket.
+ */
+export const planGallery = async (
+  tool: ExifTool,
+  files: readonly string[],
+  path: string,
+  input: {
+    readonly select?: string | undefined;
+    readonly force?: boolean | undefined;
+  },
+  job: Job = {},
+): Promise<GalleryPlan> => {
+  const id = path.slice(path.lastIndexOf("/") + 1);
+  if (!GALLERY_ID.test(id))
+    throw new InputError(`${id}: a gallery's name is lowercase letters, digits and dashes`);
+  // A gallery's photos are matched by file name, and its gallery.yaml sits beside them, so they
+  // come from one folder: two subfolders' p1.jpg would be one photo.
+  const folders = [...new Set(files.map((f) => dirname(f)))];
+  if (folders.length > 1)
+    throw new InputError(
+      `a client gallery is sent from one folder, with no subfolders; these files are in ${count(folders.length, "folder")}: ${folders.map((f) => f).join(", ")}`,
+    );
+  const folder = folders[0] as string;
+  const client = clientFromEnv(job.dev === true);
+  const { storage } = client;
+  let rule: Rule;
+  try {
+    rule = input.select === undefined ? {} : parseRule(input.select);
+  } catch (error) {
+    throw new InputError((error as Error).message);
+  }
+  const ruled = Object.keys(rule).length > 0;
+  const gazetteer = new Gazetteer(tool);
+  const read = await readFolder(
+    { tool, places: gazetteer },
+    files.filter((f) => basename(f) !== GALLERY_YAML),
+  );
+  const left: string[] = [...read.kept];
+  // A film named like a still goes with it as a Live Photo's video, so only the still is read.
+  const takes = new Set(read.uploads.map((u) => u.file));
+  const said = `\n${read.kept.join("\n")}`;
+  for (const f of files)
+    if (kindOf(f) === "video" && !takes.has(f) && !said.includes(`\n${f}:`))
+      left.push(
+        `${f}: it goes with a still of the same name (or Live Photo) as one picture, so only the still goes; give a film of its own a name of its own to send it`,
+      );
+  const uploads: Upload[] = [];
+  for (const u of read.uploads) {
+    const why = galleryKeeps(u, rule);
+    if (why) left.push(`${u.file}: ${why}`);
+    else uploads.push(u);
+  }
+
+  const previous = await readJson<Gallery>(storage, keys.gallery(id));
+  const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
+  const hosted = new Set(await storage.list(`galleries/${id}/`));
+  const steps = galleryDiff(uploads, previous, hosted, input.force === true);
+  const counts: Partial<Record<Outcome, number>> = {};
+  for (const s of steps) counts[s.outcome] = (counts[s.outcome] ?? 0) + 1;
+  const missing = steps.some((s) => s.outcome === "missing");
+  const shots: Shot[] = steps.map((s) =>
+    s.upload
+      ? {
+          file: s.upload.name,
+          taken: wallTime(s.upload.facts.taken as string),
+          fp: s.upload.fingerprint,
+          w: s.before?.w ?? 0,
+          h: s.before?.h ?? 0,
+          film: s.before?.film,
+          hdr: s.before?.hdr,
+          print: s.before?.print,
+          clean: s.before?.clean,
+          tags: {
+            who: publicPaths(s.upload.facts.who),
+            what: publicPaths(s.upload.facts.what),
+            scene: publicPaths(s.upload.facts.scene),
+            where: s.upload.facts.town,
+          },
+          code: s.upload.facts.countryCode,
+          before: s.before,
+        }
+      : {
+          file: (s.before as Photo).file,
+          taken: (s.before as Photo).taken,
+          fp: (s.before as Photo).fp,
+          w: (s.before as Photo).w,
+          h: (s.before as Photo).h,
+          film: (s.before as Photo).film,
+          hdr: (s.before as Photo).hdr,
+          print: (s.before as Photo).print,
+          clean: (s.before as Photo).clean,
+          tags: s.before,
+          before: s.before,
+        },
+  );
+  const today = new Date().toISOString().slice(0, 10);
+  let yaml: GalleryDetails | undefined;
+  let details = false;
+  let places: Record<string, Town> = {};
+  if (shots.length) {
+    const own = readYaml(folder) ?? {};
+    const fallback = defaultYaml(folder, shots);
+    yaml = {
+      ...own,
+      title: own.title ?? fallback.title,
+      date: own.date ?? fallback.date,
+    };
+    places = await pinsOf(gazetteer, shots, previous?.places);
+    // Checked before anything goes up: a bad gallery.yaml stops the run here.
+    const checked = galleryOf(id, yaml, shots, previous, today, retiredOf(runs), places);
+    const problems = pageProblems(checked);
+    if (problems.length) {
+      const titles = titlesOf(checked.page);
+      throw new InputError(
+        `Send stops until ${join(folder, GALLERY_YAML)} is fixed. ${problems.map((p) => plainProblem(p, titles)).join(" ")}`,
+      );
+    }
+    // A gallery.yaml edit (a title, a cover) or a retagged photo changes gallery.json with no photo sent.
+    details = previous !== undefined && !isDeepStrictEqual(checked, previous);
+  }
+  // "Download all" needs every photo in the folder and a zip small enough for one upload; a
+  // gallery that can't have one isn't offered again on every run.
+  const zipFits = !missing && zipBytes(uploads.map((u) => u.file)) <= ZIP_LIMIT_BYTES;
+  const zip = zipFits && uploads.length > 0 && !hosted.has(keys.zip(id));
+  const changing = steps.some((s) => s.outcome !== "same" && s.outcome !== "missing");
+  // A photo gone from the folder that went up with its GPS and camera serial is cleaned on the host.
+  const unclean = steps.some((s) => s.outcome === "missing" && s.before?.clean !== true);
+  return {
+    kind: "gallery",
+    path,
+    id,
+    folder,
+    host: client.name,
+    dev: client.dev,
+    rule: ruled ? ruleText(rule) : "every picture",
+    steps: steps.map((s) => ({
+      outcome: s.outcome,
+      name: s.upload?.name ?? (s.before as Photo).file,
+      ...(s.outcome === "renamed" ? { was: (s.before as Photo).file } : {}),
+    })),
+    counts,
+    kept: left.toSorted(),
+    details,
+    zip,
+    todo:
+      (changing || details || zip || unclean || (!previous && uploads.length > 0)) &&
+      yaml !== undefined,
+    gallerySteps: steps,
+    uploads,
+    shots,
+    yaml,
+    places,
+    previous,
+    runs,
+    hosted: [...hosted],
+    zipFits,
+  };
+};
+
+/** Sends a gallery's plan: its photos' files first, then gallery.json, then the zip and the run. */
+export const sendGallery = async (
+  tool: ExifTool,
+  plan: GalleryPlan,
+  job: Job = {},
+): Promise<GalleryResult> => {
+  const { id, previous, shots, uploads, runs } = plan;
+  const done = (sent: number, zipNote?: GalleryResult["zipNote"]): GalleryResult => ({
+    path: plan.path,
+    counts: plan.counts,
+    sent,
+    written: plan.todo,
+    ...(zipNote ? { zipNote } : {}),
+  });
+  if (!plan.todo) return done(0);
+  const yaml = plan.yaml as GalleryDetails;
+  const storage = stoppable(clientFromEnv(plan.dev).storage, job.signal);
+  const hosted = new Set(plan.hosted);
+  const retired = retiredOf(runs);
+  const today = new Date().toISOString().slice(0, 10);
+  const todo = plan.gallerySteps.filter((s) => s.outcome !== "same" && s.outcome !== "missing");
+  const up = todo.filter((s) => sends(s.outcome));
+  const missing = plan.gallerySteps.some((s) => s.outcome === "missing");
+
+  // New photos get their ids from the gallery, then their files go up before gallery.json does,
+  // so the Worker never lists a photo whose files aren't there yet.
+  const planned = galleryOf(id, yaml, shots, previous, today, retired, plan.places);
+  const sized = new Map<string, Sent>();
+  const step = stepper(job, up.length);
+  await pool(up, POOL, async (s) => {
+    const u = s.upload as Upload;
+    checkStop(job);
+    const photo = planned.photos.find((p) => p.file === u.name) as Photo;
+    sized.set(u.name, await sendPhoto(tool, storage, id, photo.id, u));
+    step(u.name);
+  });
+  // A photo gone from the folder has its hosted files cleaned in place, from its original there.
+  const unclean = plan.gallerySteps
+    .filter((s) => s.outcome === "missing" && s.before?.clean !== true)
+    .map((s) => s.before as Photo);
+  await pool(unclean, POOL, (p) =>
+    withScratch("media-gallery", (dir) => cleanHosted(tool, storage, id, p, dir)),
+  );
+  const cleaned = new Set(unclean.map((p) => p.id));
+  const gallery = galleryOf(
+    id,
+    yaml,
+    shots.map((s) =>
+      Object.assign(
+        {},
+        s,
+        sized.get(s.file),
+        s.before && cleaned.has(s.before.id) ? { clean: true as const } : {},
+      ),
+    ),
+    previous,
+    today,
+    retired,
+    plan.places,
+  );
+  // An old zip goes first: until the new one is up, "Download all" goes photo by photo. A repair
+  // that also renames changes the zip's file names, so it goes too.
+  // So does one that makes its full-size download anew: a photo sent before it had downloads, or
+  // whose HDR came or went, or one sent before its files were cleaned; its zip holds the old file.
+  const changed =
+    unclean.length > 0 ||
+    todo.some(
+      (s) =>
+        s.outcome !== "repaired" ||
+        s.before?.file !== s.upload?.name ||
+        zipStale(id, s.before as Photo, s.upload as Upload, hosted),
+    );
+  if (changed) await storage.delete(keys.zip(id));
+  await writeJson(storage, keys.gallery(id), gallery);
+  // A re-edit can leave files the new entry doesn't have, such as a film's 4K copy.
+  const obsolete = up.flatMap((s) => {
+    if (!s.before) return [];
+    const now = new Set(entryFiles(id, gallery.photos.find((p) => p.id === s.before?.id) as Photo));
+    return entryFiles(id, s.before).filter((k) => !now.has(k));
+  });
+  await pool(obsolete, POOL, (k) => storage.delete(k));
+  let zipNote: GalleryResult["zipNote"];
+  if (changed || !hosted.has(keys.zip(id)))
+    if (missing) zipNote = "missing";
+    else if (
+      !plan.zipFits ||
+      !(await withScratch("media-gallery-zip", async (dir) =>
+        sendZip(storage, id, await zipFiles(tool, uploads, dir)),
+      ))
+    )
+      /* v8 ignore next -- a zip this big can't be made in a test; sendZip's own test covers the limit */
+      zipNote = "too big";
+  const run: GalleryRun = {
+    at: `${new Date().toISOString().slice(0, 19)}Z`,
+    command: byOf(job, "sync"),
+    counts: plan.counts,
+    files: Object.fromEntries(
+      plan.gallerySteps.map((s) => [s.upload?.name ?? (s.before as Photo).file, s.outcome]),
+    ),
+  };
+  await writeJson(storage, runsKey(id), [run, ...runs]);
+  return done(up.length, zipNote);
+};
+
+/** Photos taken out of a gallery, or with `dryRun` to be. */
+export interface PhotosRemoved {
+  readonly path: string;
+  readonly removed: readonly string[];
+  readonly written: boolean;
+}
+
+/**
+ * A gallery without some of its photos: its cover, parts, deliveries and town pins are those of
+ * the photos left, and its page names none that went (a cover, a section's pick, a block by one),
+ * so the client's page still passes its checks. A page that already fails them is kept as it is:
+ * the portal shows the gallery without it either way.
+ */
+export const galleryWithout = (gallery: Gallery, out: ReadonlySet<string>): Gallery => {
+  const photos = gallery.photos.filter((p) => !out.has(p.id));
+  const parts = new Set(photos.map((p) => p.part));
+  const deliveries = new Set(photos.map((p) => p.delivery));
+  const towns = new Set(photos.flatMap((p) => (p.where ? [p.where] : [])));
+  const read = gallery.page === undefined ? undefined : readGalleryPage(gallery);
+  const { places, page: _page, ...rest } = gallery;
+  const pins = Object.entries(places ?? {}).filter(([town]) => towns.has(town));
+  return {
+    ...rest,
+    cover: out.has(gallery.cover) ? (photos[0] as Photo).id : gallery.cover,
+    parts: gallery.parts.filter((p) => parts.has(p.id)),
+    deliveries: gallery.deliveries.filter((d) => deliveries.has(d.id)),
+    photos,
+    ...(gallery.page === undefined
+      ? {}
+      : { page: read?.page ? pageForPhotos(read.page, photos, photos) : gallery.page }),
+    ...(pins.length ? { places: Object.fromEntries(pins) } : {}),
+  };
+};
+
+/**
+ * How removal words name files: by file name (or an item's number), or by the cloud's own entry
+ * (a gallery photo's id, an item file's number), which two files of one name can't share.
+ */
+export type RemoveBy = "name" | "entry";
+
+/**
+ * Takes named photos out of a gallery: the zip, which held them, goes first, then they leave
+ * gallery.json, then their files go at once (a client's photos never wait for a clean-up). A
+ * file that fails to go is a stray from then on, which a host check deletes. Their ids are kept
+ * in runs.json, so no later photo takes one.
+ *
+ * @throws InputError for a photo the gallery lacks, or every photo (remove the gallery instead).
+ */
+export const removePhotos = async (
+  path: string,
+  names: readonly string[],
+  job: Job = {},
+  by: RemoveBy = "name",
+): Promise<PhotosRemoved> => {
+  const client = clientFromEnv(job.dev === true);
+  const id = path.slice(path.lastIndexOf("/") + 1);
+  const { storage } = client;
+  const gallery = await readJson<Gallery>(storage, keys.gallery(id));
+  if (!gallery) throw new InputError(`${path} has no gallery in ${client.name}`);
+  if (!names.length)
+    throw new InputError("name the photos to remove, by file name: nothing goes unnamed");
+  const gone = [
+    ...new Set(
+      names.map((w) => {
+        const p =
+          by === "entry"
+            ? gallery.photos.find((x) => x.id === w)
+            : gallery.photos.find((x) => x.file.toLowerCase() === w.toLowerCase());
+        if (!p) throw new InputError(`${path} has no photo ${w}`);
+        return p;
+      }),
+    ),
+  ];
+  if (gone.length === gallery.photos.length)
+    throw new InputError(`that is every photo in ${path}: remove the whole gallery instead`);
+  const result = (written: boolean): PhotosRemoved => ({
+    path,
+    removed: gone.map((p) => (by === "entry" ? p.id : p.file)),
+    written,
+  });
+  if (job.dryRun === true) return result(false);
+  confirmed(
+    job,
+    gone.map((p) => (by === "entry" ? p.id : p.file)),
+    true,
+  );
+  job.begin?.();
+  const out = new Set(gone.map((p) => p.id));
+  await storage.delete(keys.zip(id));
+  const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
+  const run: GalleryRun = {
+    at: `${new Date().toISOString().slice(0, 19)}Z`,
+    command: byOf(job, "remove"),
+    counts: { removed: gone.length },
+    files: Object.fromEntries(gone.map((p) => [p.file, "removed" as const])),
+    retired: [...out],
+  };
+  // Kept before gallery.json changes, so the ids are never free for a new photo.
+  await writeJson(storage, runsKey(id), [run, ...runs]);
+  await writeJson(storage, keys.gallery(id), galleryWithout(gallery, out));
+  try {
+    await pool(
+      gone.flatMap((p) => entryFiles(id, p)),
+      POOL,
+      (k) => storage.delete(k),
+    );
+  } catch (error) {
+    throw new Error(
+      `${(error as Error).message}; the photos are out of the gallery, and a host check of ${path} deletes the files left`,
+      { cause: error },
+    );
+  }
+  return result(true);
+};

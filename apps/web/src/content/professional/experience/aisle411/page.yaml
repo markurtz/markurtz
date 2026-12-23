@@ -1,0 +1,13 @@
+title: Aisle411
+date: 2015
+until: 2016
+order: 4
+facts:
+  titles:
+    - Senior Software / ML Engineer
+  bullets:
+    - Architected Shops by Aisle411, an Android enterprise SDK and Project Tango AR apps in Unity, downloaded 10,000+ times.
+    - Led vision and path-planning research for indoor navigation, and ran demos with Google teams for customer pre-sales.
+  built:
+    - /professional/software/shops-by-aisle411
+    - /professional/software/aisle411-tango

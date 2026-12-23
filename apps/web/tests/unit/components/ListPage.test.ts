@@ -33,7 +33,7 @@ describe("ListPage", { tags: ["sanity"] }, () => {
 
   test("a page with no list words falls back to the shared ones", async () => {
     const body = await mountSample("ListPage.astro", {
-      copy: { title: "Things" },
+      copy: { title: "Things", parts: [{ row: "list", kind: "software" }] },
       items: [
         { card: { kind: "post", post: buildPost() }, year: 2024, name: "A", text: "a", facets: {} },
       ],

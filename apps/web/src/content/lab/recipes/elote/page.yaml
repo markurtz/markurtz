@@ -1,7 +1,8 @@
 title: Elote
 date: 2022
-priority: 1
 tags:
   - grill
-course: side
-group: vegetables
+priority: 1
+facts:
+  course: side
+  group: vegetables

@@ -266,7 +266,7 @@ describe("feeds with other posts", { tags: ["sanity"] }, () => {
     expect(new Set(feed.items.map((i) => i.id)).size).toBe(feed.items.length);
   });
 
-  test("each feed carries a post's excerpt, and escapes its category and words", async () => {
+  test("each feed carries a post's summary, and escapes its category and words", async () => {
     const machine = await withCollections(
       {
         hosted: [],
@@ -275,7 +275,7 @@ describe("feeds with other posts", { tags: ["sanity"] }, () => {
             title: "Odd",
             url: "https://example.com/a?b=1&c=2",
             sub: "a&b" as never,
-            excerpt: "Fish & <chips>.",
+            summary: "Fish & <chips>.",
           }),
         ],
       },
@@ -292,7 +292,7 @@ describe("feeds with other posts", { tags: ["sanity"] }, () => {
     expect(feed.items[0]?.summary).toBe("Fish & <chips>.");
   });
 
-  test("a post with no excerpt has no summary in any feed", async () => {
+  test("a post with no summary has none in any feed", async () => {
     const machine = await withCollections(
       { hosted: [], posts: [buildPostEntry("2026-01-bare", { url: "https://example.com/" })] },
       () => import("../../../src/lib/machine"),

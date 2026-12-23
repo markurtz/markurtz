@@ -1,0 +1,15 @@
+title: “Give Me BF16 or Give Me Death”? Accuracy-Performance Trade-Offs in LLM Quantization
+date: 2025
+tags:
+  - quantization
+pin: true
+order: 4
+facts:
+  kind: Paper
+  authors: E. Kurtic, A. Marques, S. Pandit, **M. Kurtz**, D. Alistarh
+  venue: ACL 2025
+  cites: 87
+  org: neural-magic
+  links:
+    arXiv: https://arxiv.org/abs/2411.02355
+  result: Half a million evaluations show that well-tuned 8-bit and 4-bit models keep accuracy within a percent of BF16.

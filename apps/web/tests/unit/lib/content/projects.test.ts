@@ -30,10 +30,12 @@ const withProject = (slug: string, text: string): string => {
   return root;
 };
 
-/** A project's page document: its keys, then its intro. */
+/** A project's page document: its keys, its facts, then its words as the first text row. */
 const file = (facts: string, intro = ""): string =>
-  `order: 9001\ntitle: A stool\nsummary: A stool.\ndate: 2024\ntype: woodworking\ntags: []\n${facts}\n${
-    intro ? `intro: |\n${intro.trim().replace(/^/gm, "  ").replace(/^ +$/gm, "")}\n` : ""
+  `title: A stool\nsummary: A stool.\ndate: 2024\ntags: []\norder: 9001\nfacts:\n  type: woodworking\n${facts.replace(/^/gm, "  ")}\n${
+    intro
+      ? `body:\n  - text: |\n${intro.trim().replace(/^/gm, "      ").replace(/^ +$/gm, "")}\n`
+      : ""
   }`;
 
 describe("project files", { tags: ["sanity"] }, () => {
@@ -77,9 +79,21 @@ describe("project files", { tags: ["sanity"] }, () => {
   });
 
   test.each([
-    ["a part's words as a field", "build:\n  text: Built.", /build: Unrecognized key: "text"/],
-    ["a slug among its keys", "slug: stool\nbuild: {}", /the file: Unrecognized key: "slug"/],
-    ["an unknown field", "build: {}\nlicense: MIT", /Unrecognized key: "license"/],
+    [
+      "a part's words as a field",
+      "build:\n  text: Built.",
+      /facts\.build\.text: "text" is not one of its keys/,
+    ],
+    [
+      "a slug among its keys",
+      "slug: stool\nbuild: {}",
+      /facts\.slug: "slug" is not one of its keys/,
+    ],
+    [
+      "an unknown field",
+      "build: {}\nlicense: MIT",
+      /facts\.license: "license" is not one of its keys/,
+    ],
     ["a priority that isn't 1, 2 or 3", "priority: 4\nbuild: {}", /priority/],
     ["no part", "priority: 1", /needs a build, a design or code/],
   ])("%s fails the build, naming the file", (_what, facts, message) => {

@@ -15,18 +15,26 @@ import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
 import { fill } from "../../lib/cards";
 import { content, pageCopy } from "../../lib/content";
+import { listSections } from "../../lib/content/parts";
 import { pageContext } from "../../lib/html";
 
 Astro.locals.ctx = pageContext("professional/");
 const t = useTranslations();
 const copy = pageCopy("professional");
-const sections = copy.sections ?? {};
 const roles = content.roles.length;
 const schools = content.education.length;
-const marks = [
-  { id: "exp-h", label: sections["exp"]?.title ?? "", at: 0 },
-  { id: "edu-h", label: sections["edu"]?.title ?? "", at: 1 },
-];
+const everyone = [...content.roles, ...content.education];
+/** Each section and the jobs and schools its experience row lists, in their lists' order. */
+const sections = listSections(copy.file, copy.parts, "experience").map((section) => {
+  const only = section.list.only && new Set(section.list.only);
+  const shown = everyone.filter((r) => !only || only.has(r.id ?? ""));
+  return {
+    id: section.id,
+    title: section.title,
+    shown: section.list.limit ? shown.slice(0, section.list.limit) : shown,
+  };
+});
+const marks = sections.map((s, at) => ({ id: `${s.id}-h`, label: s.title, at }));
 ---
 
 <Base>
@@ -49,11 +57,10 @@ const marks = [
       </div>
     </div>
   </div>
-  <Section id="exp-h" title={sections["exp"]?.title ?? ""}>
-    <RoleTimeline list={content.roles} />
-  </Section>
-  <Section id="edu-h" title={sections["edu"]?.title ?? ""}>
-    <RoleTimeline list={content.education} />
-  </Section>
+  {sections.map((s) => (
+    <Section id={`${s.id}-h`} title={s.title}>
+      <RoleTimeline list={s.shown} />
+    </Section>
+  ))}
   <PostStrip section="professional" />
 </Base>

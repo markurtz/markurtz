@@ -1,4 +1,5 @@
 title: Potato chips
 date: 2026
 priority: 1
-course: starter
+facts:
+  course: starter

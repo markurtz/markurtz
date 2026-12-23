@@ -1,0 +1,14 @@
+title: Sparse Fine-Tuning for Inference Acceleration of Large Language Models
+date: 2025
+tags:
+  - sparsity
+order: 5
+facts:
+  kind: Paper
+  authors: E. Kurtic, D. Kuznedelev, E. Frantar, M. Goin, S. Pandit, A. Agarwalla, T. Nguyen, A. Marques, **M. Kurtz**, D. Alistarh
+  venue: Enhancing LLM Performance (Springer), book chapter
+  cites: 7
+  org: neural-magic
+  links:
+    DOI: https://doi.org/10.1007/978-3-031-85747-8_6
+    arXiv: https://arxiv.org/abs/2310.06927

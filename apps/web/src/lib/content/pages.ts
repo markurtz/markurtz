@@ -4,15 +4,16 @@
 /**
  * Albums', projects' and hosted posts' page documents (`page.yaml` in each page's folder) as the
  * pages read them: an album's dates as shown and its place in Studio's list, a project's summary
- * and year, a post's summary as its excerpt.
+ * and year, a post's keys as the blog lists them.
  *
  * @module
  */
 
 import { type MediaRecord, pathOfFolder } from "@markurtz/media-contract/records";
-import { pageIssues } from "@markurtz/page-format/checks";
-import { firstDay, yearOf } from "@markurtz/page-format/dates";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import { pageIssues } from "@markurtz/content/checks";
+import { firstDay, yearOf } from "@markurtz/content/dates";
+import { dirOf } from "@markurtz/content/kinds";
+import type { PageLayout } from "@markurtz/content/schema";
 import { spanText } from "../dates.ts";
 import type { Entry } from "./load.ts";
 import type {
@@ -24,15 +25,12 @@ import type {
   WorkRecord,
 } from "./schema.ts";
 
-/** A hosted post's words, beside its page document. */
-export const BODY_NAME = "body.md";
-
 /** Where each kind of page keeps its folders, inside the content folder. */
 export const PAGE_DIRS = {
-  albums: "studio/albums",
-  projects: "lab/projects",
-  recipes: "lab/recipes",
-  posts: "blog/posts",
+  albums: dirOf("album"),
+  projects: dirOf("project"),
+  recipes: dirOf("recipe"),
+  posts: dirOf("post"),
 } as const;
 
 /** A page document's layout, by its page path: what the page checks read. */
@@ -159,13 +157,20 @@ export const projectRecord = (slug: string, p: ProjectPage): ProjectRecord => ({
 export const hostedPost = (p: HostedPage): HostedPost => ({
   title: p.title,
   date: p.date,
-  lang: p.lang,
   section: p.section,
   sub: p.sub,
-  ...(p.summary && { excerpt: p.summary }),
+  ...(p.summary && { summary: p.summary }),
   ...(p.img && { img: p.img }),
   ...(p.read && { read: p.read }),
   ...(p.pin && { pin: true }),
   ...(p.list && { list: p.list }),
-  ...(p.firstRan && { firstRan: p.firstRan }),
+  ...(p["first ran"] && { firstRan: firstRanOf(p["first ran"], p.date) }),
 });
+
+/** Where a post first ran, from its Markdown link (`[Medium](https://…)`) or the name alone. */
+const firstRanOf = (written: string, date: string): NonNullable<HostedPost["firstRan"]> => {
+  const link = /^\[([^\]]+)\]\((\S+)\)$/.exec(written);
+  return link
+    ? { source: link[1] as string, date, url: link[2] as string }
+    : { source: written, date };
+};

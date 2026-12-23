@@ -33,7 +33,7 @@ web:
 api:
   - "apps/api/**"
   - "packages/media-contract/**"
-  - "packages/page-format/**"
+  - "packages/content/**"
   - "packages/testing/**"
   - "tsconfig.json"
   - ".config/coverage.toml"
@@ -43,16 +43,16 @@ tests:
   - "apps/api/**"
   - "packages/**"
   - "tsconfig.json"
-media:
-  - "tools/media/**"
+manage:
+  - "tools/manage/**"
   - "packages/icons/**"
   - "packages/media-contract/**"
-  - "packages/page-format/**"
+  - "packages/content/**"
   - "packages/testing/**"
   - "packages/tokens/**"
   - "apps/web/src/lib/content/**"
   - "apps/web/src/content/**"
-  - "apps/api/wrangler.jsonc"
+  - "apps/api/**"
   - "tsconfig.json"
   - ".config/coverage.toml"
 packages:

@@ -10,7 +10,7 @@ import type { Card } from "../../../src/lib/list";
 
 describe("ItemCard", { tags: ["sanity"] }, () => {
   const cards: [string, Card, string][] = [
-    ["repo", { kind: "repo", repo: buildRepo({ name: "a-repo" }) }, "a-repo"],
+    ["repo", { kind: "repo", repo: buildRepo({ title: "a-repo" }) }, "a-repo"],
     ["paper", { kind: "paper", paper: buildPaper() }, "A paper"],
     ["talk", { kind: "talk", talk: buildTalk({ title: "A talk" }) }, "A talk"],
     ["project", { kind: "project", project: buildProject() }, "A project"],

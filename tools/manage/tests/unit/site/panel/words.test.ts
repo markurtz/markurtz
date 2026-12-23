@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// How a row reads in the page's list.
+import { describe, expect, test } from "vitest";
+import { KIND_WORDS, PICTURE_WORDS, rowWords, WORDS } from "../../../../src/site/panel/words.ts";
+
+describe("a row's words", { tags: ["smoke"] }, () => {
+  test("its kind, then what it says or how many", () => {
+    expect(rowWords({ id: "details", kind: "details", text: "About" })).toEqual({
+      name: "Details",
+      detail: "About",
+    });
+    expect(rowWords({ id: "pictures", kind: "pictures", text: "", count: 1 })).toEqual({
+      name: "Pictures",
+      detail: "1",
+    });
+    expect(rowWords({ id: "body.0", kind: "media", text: "", count: 3 })).toEqual({
+      name: "Pictures",
+      detail: "3",
+    });
+    expect(rowWords({ id: "body.1", kind: "cook", text: "guide" })).toEqual({
+      name: "Guide",
+      detail: "",
+    });
+    expect(rowWords({ id: "body.2", kind: "cook", text: "recipe" })).toEqual({
+      name: "Recipe",
+      detail: "",
+    });
+    expect(rowWords({ id: "body.3", kind: "cards", text: "software" })).toEqual({
+      name: "Cards",
+      detail: "software",
+    });
+  });
+
+  test("every kind of row has a name, and the panel is called Site manager", () => {
+    expect(Object.values(KIND_WORDS).every(Boolean)).toBe(true);
+    expect(WORDS.name).toBe("Site manager");
+  });
+});
+
+describe("a gallery's Send", { tags: ["smoke"] }, () => {
+  test("says what goes up, or that nothing does", () => {
+    expect(PICTURE_WORDS.sendN(2)).toBe("Send 2");
+    expect(PICTURE_WORDS.sendSays({ add: 0, change: 0, off: 0 })).toBe("Nothing new to send.");
+    expect(PICTURE_WORDS.sendSays({ add: 2, change: 1, off: 3 })).toBe(
+      "2 to add, 1 to change, 3 to take off.",
+    );
+  });
+});

@@ -99,10 +99,6 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PR_NUMBER: ${{ steps.meta.outputs.number }}
-          SAME_REPO: ${{ steps.meta.outputs.same-repo }}
-          AUTHOR_IS_BOT: ${{ steps.meta.outputs.author-is-bot }}
-          HAS_PREVIEW_LABEL: ${{ steps.meta.outputs.has-preview-label }}
-          HAS_SITE: ${{ steps.meta.outputs.has-site }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           RUN_ID: ${{ github.event.workflow_run.id }}

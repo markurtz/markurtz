@@ -1,14 +1,16 @@
-order: 12
 title: Morphing wing RC glider
 summary: An RC glider that steers by bending its wings instead of moving flaps.
 date: 2014
-priority: 2
 tags:
   - video
-type: electronics
-yt: W6Tmg3MJHWk
-build:
-  link:
-    label: Read the project report
-    url: https://repository.library.washu.edu/mems411/11/
-intro: "This was my WashU senior design project with Erika Miller and Francis Acquaye: a remote-controlled glider that used morphing wings in place of traditional control surfaces."
+priority: 2
+order: 12
+facts:
+  type: electronics
+  yt: W6Tmg3MJHWk
+  build:
+    link:
+      label: Read the project report
+      url: https://repository.library.washu.edu/mems411/11/
+body:
+  - text: "This was my WashU senior design project with Erika Miller and Francis Acquaye: a remote-controlled glider that used morphing wings in place of traditional control surfaces."

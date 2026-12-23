@@ -206,6 +206,8 @@ const actions = (
     [
       "[data-hero-play]",
       (b) => {
+        // The film plays from the timeline: from the Map tab, the timeline shows first.
+        if (mapShows(p)) p.el("#timeline-tab").click();
         // A film filtered off the timeline comes back, so the viewer has it to play.
         const find = () =>
           $<HTMLElement>(`[data-photo="${b.dataset["heroPlay"]}"] a[data-lightbox]`);

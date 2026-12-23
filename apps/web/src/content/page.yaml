@@ -1,0 +1,47 @@
+title: Mark Kurtz
+summary: Efficient AI at Red Hat. Former CTO of Neural Magic, acquired by Red Hat. Published researcher and open-source creator. Woodworker, photographer and tinkerer on the side.
+covers: [1]
+body:
+  - section: Take it apart. Make it better.
+  - text: "One habit, three materials: code, wood and light."
+  - cards:
+      - /professional: "My research and engineering: papers, patents, talks and software."
+      - /lab/projects: "Where I experiment: furniture, prints, circuits and food."
+      - /studio: Photos and films from my travels, Antarctica to Black Rock City.
+  - section: Built in the open
+  - text: Projects I created, from research libraries to everyday developer tools.
+  - cards:
+      - /professional/software/llm-compressor
+      - /professional/software/guidellm
+      - /professional/software/speculators
+    more: "[More software](/professional/software)"
+  - section: Shared on stage
+  - cards:
+      - /professional/speaking/what-survives-compression
+      - /professional/speaking/genai-at-scale
+      - /professional/speaking/cerebras-ai-day
+    more: "[More talks](/professional/speaking)"
+  - section: Published and patented
+  - cards:
+      - /professional/research/fp4-iclr-2026
+      - /professional/research/bf16-acl-2025
+      - /professional/research/activation-sparsity-icml-2020
+    more: "[More research](/professional/research)"
+  - section: Made in the lab
+  - cards:
+      - /lab/projects/entertainment-center
+      - /lab/projects/queen-bed
+      - /lab/projects/curved-bar-and-shelving
+    more: "[More from the lab](/lab/projects)"
+  - section: Captured on the road
+  - cards:
+      - /studio/albums/eclipse-cruise-2026
+      - /studio/albums/egypt-2026
+      - /studio/albums/iceland-2025
+    more: "[More from the studio](/studio)"
+  - section: Written between projects
+  - cards:
+      - /blog/posts/2025-11-speculators-standardized-production-ready-speculative-decoding
+      - /blog/posts/2024-10-we-ran-over-half-a-million-evaluations-on-quantized-llms-here-s-what-we-found
+      - /blog/posts/2024-08-llm-compressor-is-here-faster-inference-with-vllm
+    more: "[See all posts](/blog)"

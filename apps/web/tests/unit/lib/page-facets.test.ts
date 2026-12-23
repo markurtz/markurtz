@@ -5,7 +5,7 @@
 // how many have each; a facet whose tags would pick out every photo has nothing to choose. The build's toolbar adds each
 // facet's heading and its words.
 import { describe, expect, test } from "vitest";
-import { valuesOf } from "@markurtz/page-format/compose";
+import { valuesOf } from "@markurtz/content/compose";
 import { facetsOf } from "../../../src/lib/page-facets";
 import { pageItems } from "../../../src/lib/page-items";
 import { toolbarFacets, toolbarWords } from "../../../src/lib/page-toolbar";

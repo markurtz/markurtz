@@ -11,9 +11,8 @@ import { content } from "../../../../src/lib/content";
 
 const FILE = "blog/[slug].astro";
 
-/** The posts' words, as the bodies collection holds them (each post's `body.md`). */
-const bodiesOf = (hosted: readonly { id: string; body: string }[]) =>
-  hosted.map(({ id, body }) => ({ id, data: {}, body }));
+/** A post's words: one text row, as its page.yaml's body gives it. */
+const words = (text: string) => ({ blocks: [{ id: "words-b1", type: "text" as const, text }] });
 
 describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
   test("every hosted post has a page", async () => {
@@ -31,14 +30,11 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
           sub: "projects",
           summary: "Short.",
           read: 3,
+          ...words("Hello **world**."),
         }),
-        body: "Hello **world**.",
       },
     ];
-    const pages = await withCollections(
-      { hosted, bodies: bodiesOf(hosted) },
-      () => import("../../../helpers/pages"),
-    );
+    const pages = await withCollections({ hosted }, () => import("../../../helpers/pages"));
     const { doc, head } = await pages.renderRoute(FILE, { slug: "a-post" });
     expect(head).toMatch(/<link rel="canonical" href="[^"]+\/blog\/a-post\/">/);
     expect(doc.querySelector("h1")?.textContent).toContain("A post");
@@ -62,24 +58,21 @@ describe("blog/[slug].astro", { tags: ["sanity"] }, () => {
           date: "2026-01-05",
           section: "lab",
           sub: "projects",
-          firstRan: { source: "Medium", date: "2022-03-01", url: original },
+          "first ran": `[Medium](${original})`,
+          ...words("Words."),
         }),
-        body: "Words.",
       },
       {
         ...buildHostedEntry("2026-01-b-post", {
           date: "2026-01-06",
           section: "lab",
           sub: "projects",
-          firstRan: { source: "Reddit", date: "2021-04-11" },
+          "first ran": "Reddit",
+          ...words("Words."),
         }),
-        body: "Words.",
       },
     ];
-    const pages = await withCollections(
-      { hosted, bodies: bodiesOf(hosted) },
-      () => import("../../../helpers/pages"),
-    );
+    const pages = await withCollections({ hosted }, () => import("../../../helpers/pages"));
     const moved = await pages.renderRoute(FILE, { slug: "a-post" });
     expect(moved.head).toContain(`<link rel="canonical" href="${original}">`);
     const line = moved.doc.querySelector(".dv-line") as HTMLElement;

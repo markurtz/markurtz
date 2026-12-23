@@ -1,0 +1,12 @@
+title: System and method of executing neural networks using compression and tensor columns
+date: 2026
+tags:
+  - sparsity
+order: 3
+facts:
+  kind: Patent
+  authors: US 12,645,911 · Neural Magic
+  venue: Granted patent
+  org: neural-magic
+  links:
+    USPTO: https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/12645911

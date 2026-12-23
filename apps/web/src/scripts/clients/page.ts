@@ -9,7 +9,7 @@
  */
 
 import { $, $$ } from "../dom";
-import type { Sort } from "@markurtz/page-format/compose";
+import type { Sort } from "@markurtz/content/compose";
 import { noFilters, type Filters } from "./filter";
 import type { Session } from "./session";
 
@@ -110,7 +110,11 @@ export const findPortal = (): Portal | undefined => {
       // The open photo viewer covers the rest of the page, so the toast goes inside it.
       const home = $("dialog.pv[open]") ?? root;
       // Moved only when it must be: screen readers miss what a live region says as it is added.
-      if (box.parentElement !== home) home.append(box);
+      if (box.parentElement !== home) {
+        home.append(box);
+        // Back to the page as the viewer closes: the viewer's next photo replaces all it holds.
+        if (home !== root) home.addEventListener("close", () => root.append(box), { once: true });
+      }
       box.hidden = false;
       box.textContent = text;
       clearTimeout(timer);

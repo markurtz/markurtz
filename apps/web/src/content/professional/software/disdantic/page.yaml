@@ -1,0 +1,14 @@
+title: disdantic
+summary: Polymorphic Pydantic models with automatic subclass lookup.
+date: 2026
+tags:
+  - pydantic
+order: 6
+facts:
+  repo: markurtz/disdantic
+  kind: tool
+  role: Creator
+  lang: Python
+  status: Active
+  stars: 1
+  org: personal

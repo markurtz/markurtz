@@ -100,7 +100,7 @@ export interface Gallery {
   /** Each town its photos name as `where`, with its pin, for its map. A town with no pin is left out. */
   readonly places?: Readonly<Record<string, Town>>;
   /**
-   * Its page document (@markurtz/page-format's galleryPageSchema): its top, intro, sections and
+   * Its page document (@markurtz/content's galleryPageSchema): its top, intro, sections and
    * blocks, its photos named by id. Left out, the page shows its parts of the day.
    */
   readonly page?: unknown;
@@ -194,7 +194,7 @@ const placesOf = (
 /**
  * The gallery as a link sees it: every photo, or only a share's fixed set, with the parts,
  * deliveries and town pins left that still have photos in it. The cover moves to the first photo
- * in view when the set leaves it out. Its page document is left for @markurtz/page-format's
+ * in view when the set leaves it out. Its page document is left for @markurtz/content's
  * pageForPhotos to narrow.
  */
 export const viewOf = (gallery: Gallery, set?: readonly string[]): Gallery => {

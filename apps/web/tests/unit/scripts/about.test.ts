@@ -52,6 +52,25 @@ describe("About panel", { tags: ["sanity"] }, () => {
     expect(dlg.open).toBe(false);
   });
 
+  test("a browser with closedby leaves the click beside the panel to the panel itself", async () => {
+    expect(dlg.getAttribute("closedby")).toBe("any");
+    Object.defineProperty(HTMLDialogElement.prototype, "closedBy", {
+      configurable: true,
+      value: "",
+    });
+    try {
+      const body = await mountSample("AboutPanel.astro");
+      initAbout();
+      const own = body.querySelector("dialog") as HTMLDialogElement;
+      own.getBoundingClientRect = () => new DOMRect(900, 0, 380, 800);
+      (body.querySelector("[data-about-open]") as HTMLButtonElement).click();
+      own.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 400, clientY: 300 }));
+      expect(own.open).toBe(true);
+    } finally {
+      delete (HTMLDialogElement.prototype as { closedBy?: string }).closedBy;
+    }
+  });
+
   test("a button whose panel is missing stays hidden", () => {
     document.body.innerHTML = `<button data-about-open="gone" hidden></button>`;
     initAbout();

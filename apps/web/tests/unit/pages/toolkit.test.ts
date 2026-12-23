@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Toolkit: the gear from src/content/toolkit.yaml, in three groups of kinds, every tool a chip.
+// Toolkit: the gear from src/content/toolkit/page.yaml, in three groups of kinds, every tool a chip.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 import { pageCopy } from "../../../src/lib/content";
@@ -52,7 +52,9 @@ describe("toolkit.astro", { tags: ["sanity"] }, () => {
 
   test("is called Toolkit, and Studio's gear section links it while no page-top button does", async () => {
     expect(pageCopy("toolkit").title).toBe("Toolkit");
-    expect(pageCopy("studio").sections?.["kit"]?.more).toBe("See my toolkit");
+    expect(pageCopy("studio").parts).toContainEqual(
+      expect.objectContaining({ row: "text", more: ["toolkit/#photography", "See my toolkit"] }),
+    );
     const { doc } = await renderRoute(FILE);
     // A plain page: its links load pages as usual.
     expect(doc.querySelector('meta[name="astro-view-transitions-enabled"]')).toBeNull();

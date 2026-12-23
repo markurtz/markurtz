@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A page's prose: the Markdown body of its file in src/content/pages/<lang>/.
+// One of the site's own pages' prose: the text rows and headings of its page.yaml, as Markdown.
 import { getEntry, render } from "astro:content";
 import { defaultLang } from "../i18n/ui";
 
 interface Props {
-  /** The page's file name, such as `about`. */
+  /** The page's name, such as `about`. */
   page: string;
 }
 
@@ -15,7 +15,7 @@ const { page } = Astro.props;
 const entry =
   (await getEntry("pages", `${Astro.currentLocale ?? defaultLang}/${page}`)) ??
   (await getEntry("pages", `${defaultLang}/${page}`));
-if (!entry) throw new Error(`No page copy: src/content/pages/${defaultLang}/${page}.md`);
+if (!entry) throw new Error(`"${page}" is none of the site's own pages`);
 const { Content } = await render(entry);
 ---
 

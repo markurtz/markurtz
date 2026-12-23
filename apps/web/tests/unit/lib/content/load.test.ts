@@ -77,7 +77,6 @@ const issuesOf = (c: Collections): { file: string; issues: readonly string[] } =
 describe("collectionPath", { tags: ["sanity"] }, () => {
   test.each([
     ["software", "src/content/software/"],
-    ["photos", "src/content/photos.yaml"],
     ["studio", "src/content/studio/albums/"],
     ["projects", "src/content/lab/projects/"],
   ] as const)("%s is at %s", (name, path) => {
@@ -100,7 +99,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
         files: [buildRecordFile({ tags: { what: ["unicorn"] } })],
       }),
       "src/content/",
-      /^studio\/albums\/antarctica\/media\.yaml: file 1 has an unknown what tag "unicorn"; add it to src\/content\/labels\.yaml$/,
+      /^studio\/albums\/antarctica\/media\.yaml: file 1 has an unknown what tag "unicorn"; add it to site\.yaml's labels$/,
     ],
     [
       "a person named with no model release",
@@ -144,11 +143,21 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       "a role's highlight that doesn't exist",
       {
         roles: REAL.roles.map((r, i) =>
-          i === 0 ? { ...r, data: { ...r.data, built: [{ kind: "talk", id: "nowhere" }] } } : r,
+          i === 0 ? { ...r, data: { ...r.data, built: ["/professional/speaking/nowhere"] } } : r,
         ),
       },
       "src/content/roles/",
       /: no talk "nowhere"$/,
+    ],
+    [
+      "a role's highlight in no folder of software, papers, talks or projects",
+      {
+        roles: REAL.roles.map((r, i) =>
+          i === 0 ? { ...r, data: { ...r.data, built: ["/studio/albums/antarctica"] } } : r,
+        ),
+      },
+      "src/content/roles/",
+      /: facts\.built: \/studio\/albums\/antarctica is no software, paper, talk or project$/,
     ],
     [
       "a project's gear that Toolkit doesn't list",
@@ -158,7 +167,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
         ),
       },
       "src/content/lab/projects/",
-      /: gear: "A spoon" isn't in Toolkit; use its name there \(src\/content\/toolkit\.yaml\)$/,
+      /: gear: "A spoon" isn't in Toolkit; use its name there \(src\/content\/toolkit\/page\.yaml\)$/,
     ],
     [
       "a talk whose video id is not YouTube's",
@@ -258,6 +267,26 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
     const found = issuesOf(collections(overrides));
     expect(found.file).toBe(file);
     expect(found.issues).toEqual([expect.stringMatching(issue)]);
+  });
+
+  test("given somewhere to report, every problem is handed on with its collection, and none thrown", () => {
+    const found: [string, string | undefined, readonly string[]][] = [];
+    const c = assemble(
+      collections({
+        roles: REAL.roles.map((r, i) =>
+          i === 0 ? { ...r, data: { ...r.data, built: ["/professional/speaking/nowhere"] } } : r,
+        ),
+        ...record("studio/albums/nowhere"),
+      }),
+      (error, collection) => found.push([error.file, collection, error.issues]),
+    );
+    expect(c.roles.length).toBe(REAL.roles.length);
+    expect(found).toEqual([
+      ["src/content/", undefined, [expect.stringMatching(/no album "nowhere"$/)]],
+      ["src/content/roles/", "roles", [expect.stringMatching(/: no talk "nowhere"$/)]],
+    ]);
+    // Without one, the first problem throws again.
+    expect(() => assemble(collections(record("studio/albums/nowhere")))).toThrow(ContentError);
   });
 
   test("a file named apart from its id, and two records with one order, fail", () => {
@@ -370,7 +399,7 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     expect(album({}, { files: [buildRecordFile({ n: 1 })] })?.places).toBeUndefined();
   });
 
-  test("a record's pictures and films join the media list, with the site's own photos", () => {
+  test("a record's pictures and films join the media list, with the coming-soon drawing", () => {
     const c = work(
       {},
       {
@@ -396,8 +425,20 @@ describe("items take their pictures from their media records", { tags: ["sanity"
       duration: "0:30",
     });
     expect(c.media.films.find((m) => m.key === `${ALBUM}/02`)).not.toHaveProperty("widths");
-    expect(c.media.images.some((m) => m.key === "site/avatar")).toBe(true);
+    expect(c.media.images.find((m) => m.key === COMING_SOON)).toMatchObject({ placeholder: true });
     expect(c.records.get(ALBUM)?.files).toHaveLength(2);
+  });
+
+  test("Home's record holds the site's own pictures, by Home's key", () => {
+    const c = assemble(
+      collections({
+        media: [
+          ...REAL.media,
+          { id: "home", data: buildRecord({ kind: "home", files: [buildRecordFile({ n: 1 })] }) },
+        ],
+      }),
+    );
+    expect(c.media.images.find((m) => m.key === "home/01")).toMatchObject({ version: "0123abcd" });
   });
 
   test("a draft record leaves its album or project out, and keeps the record apart", () => {
@@ -414,6 +455,32 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     expect(c.projects.some((w) => w.slug === "coffee-table")).toBe(false);
     expect([...c.drafts]).toEqual(["studio/albums/antarctica", "lab/projects/coffee-table"]);
     expect(c.records.has("studio/albums/antarctica")).toBe(false);
+  });
+
+  test("the dev site keeps a draft record's album and its record", () => {
+    const c = assemble(
+      collections({
+        media: [
+          ...REAL.media.filter((e) => e.id !== "studio/albums/antarctica"),
+          draft("studio/albums/antarctica", "album"),
+        ],
+      }),
+      undefined,
+      true,
+    );
+    expect(c.studio.some((s) => s.slug === "antarctica")).toBe(true);
+    expect([...c.drafts]).toEqual([]);
+    expect(c.records.has("studio/albums/antarctica")).toBe(true);
+  });
+
+  test("a draft the collections left out at load takes its record with it", () => {
+    const c = assemble(
+      collections({
+        studio: REAL.studio.filter((s) => s.data.slug !== "antarctica"),
+        drafts: ["studio/albums/antarctica"],
+      }),
+    );
+    expect([...c.drafts]).toContain("studio/albums/antarctica");
   });
 
   test("a draft page document leaves its album, project or hosted post out", () => {
@@ -433,6 +500,23 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     expect(c.posts.some((p) => p.slug === hosted?.data.slug)).toBe(false);
     expect(c.posts.length).toBe(REAL.posts.length - 1);
     for (const path of drafted) expect(c.drafts.has(path)).toBe(true);
+    // Its record goes nowhere a build writes: no media check, no redirect.
+    expect(c.records.has("studio/albums/antarctica")).toBe(false);
+    expect(c.media.images.some((m) => m.key.startsWith("studio/albums/antarctica/"))).toBe(false);
+  });
+
+  test("a draft page's layout is checked on the dev site, not in a build", () => {
+    const pages = [
+      {
+        path: "studio/albums/antarctica",
+        layout: page({ top: { covers: [999] } }),
+        draft: true as const,
+      },
+    ];
+    expect(() => assemble(collections({ pages }))).not.toThrow();
+    expect(() => assemble(collections({ pages }), undefined, true)).toThrow(
+      /antarctica\/page\.yaml: top\.covers: media\.yaml has no item 999/,
+    );
   });
 
   test("a hosted post's draft media record leaves the post out too", () => {
@@ -440,7 +524,17 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     const id = `blog/posts/${hosted?.data.slug}`;
     const c = assemble(
       collections({
-        media: [...REAL.media.filter((e) => e.id !== id), draft(id, "post")],
+        // Its own files kept, so only the draft mark differs.
+        media: [
+          ...REAL.media.filter((e) => e.id !== id),
+          {
+            id,
+            data: {
+              ...(REAL.media.find((e) => e.id === id)?.data ?? buildRecord({ kind: "post" })),
+              draft: true,
+            },
+          },
+        ],
       }),
     );
     expect(c.posts.some((p) => p.slug === hosted?.data.slug)).toBe(false);
@@ -507,6 +601,32 @@ const doc = (n: number, name: string, more: Record<string, unknown> = {}) =>
     ...more,
   });
 
+/**
+ * The real collections, with coffee-table's plans as file n of a record holding files 1 and 2, and
+ * file 3 kept a draft.
+ */
+const planned = (n: number) =>
+  collections({
+    projects: REAL.projects.map((e) =>
+      e.id === "coffee-table" ? { ...e, data: { ...e.data, design: { plans: n } } } : e,
+    ),
+    media: [
+      ...REAL.media,
+      {
+        id: "lab/projects/coffee-table",
+        data: buildRecord({
+          kind: "project",
+          next: 4,
+          files: [
+            buildRecordFile({ n: 1 }),
+            doc(2, "plans.pdf"),
+            doc(3, "next.pdf", { draft: true }),
+          ],
+        }),
+      },
+    ],
+  });
+
 describe("PDFs and downloads come from the media records", { tags: ["sanity"] }, () => {
   test("a project lists its PDFs and files; a paper and a talk take their first PDF", () => {
     const c = assemble(
@@ -538,7 +658,12 @@ describe("PDFs and downloads come from the media records", { tags: ["sanity"] },
           },
           {
             id: "professional/speaking/what-survives-compression",
-            data: buildRecord({ kind: "talk", next: 2, files: [doc(1, "deck.pdf")] }),
+            // Its picture, 2, as its page names it.
+            data: buildRecord({
+              kind: "talk",
+              next: 3,
+              files: [doc(1, "deck.pdf"), buildRecordFile({ n: 2 })],
+            }),
           },
         ],
       }),
@@ -573,6 +698,28 @@ describe("PDFs and downloads come from the media records", { tags: ["sanity"] },
     );
   });
 
+  test("a project's plans by number are that file of its record; one it lacks or drafts fails", () => {
+    const design = assemble(planned(2)).projects.find(
+      (w) => w.slug === "coffee-table" && w.sub === "designs",
+    );
+    expect(design?.plans).toBe(
+      "https://media.markurtz.com/lab/projects/coffee-table/02/0123abcd/plans.pdf",
+    );
+    expect(issuesOf(planned(7)).issues).toEqual([
+      "coffee-table: design.plans: its media.yaml has no file 7",
+    ]);
+    const report: string[] = [];
+    const shown = assemble(planned(7), (e) => report.push(...e.issues)).projects.find(
+      (w) => w.slug === "coffee-table" && w.sub === "designs",
+    );
+    expect(shown?.plans).toBeUndefined();
+    expect(report).toEqual(["coffee-table: design.plans: its media.yaml has no file 7"]);
+    // A draft may not be on the media host yet.
+    expect(issuesOf(planned(3)).issues).toEqual([
+      "coffee-table: design.plans: file 3 of its media.yaml is a draft",
+    ]);
+  });
+
   test("a talk with no recording, event page or slides fails", () => {
     expect(
       issuesOf(
@@ -580,7 +727,77 @@ describe("PDFs and downloads come from the media records", { tags: ["sanity"] },
           media: REAL.media.filter((e) => e.data.kind !== "talk"),
         }),
       ).issues,
-    ).toEqual([expect.stringContaining("what-survives-compression: a talk needs a video (yt)")]);
+    ).toEqual([
+      // Its record gone, its picture goes too.
+      "what-survives-compression: img 2: its media.yaml has no picture 2",
+      expect.stringContaining("what-survives-compression: a talk needs a video (yt)"),
+    ]);
+  });
+});
+
+describe("a picture named by number", { tags: ["regression"] }, () => {
+  test("is a talk's own shown file by its key; a draft is no picture yet; a site picture stays", () => {
+    const [one, two, three] = REAL.talks.filter((e) => e.data.yt) as [
+      (typeof REAL.talks)[number],
+      (typeof REAL.talks)[number],
+      (typeof REAL.talks)[number],
+    ];
+    const path = (k: typeof one) => `professional/speaking/${k.data.id}`;
+    const c = assemble(
+      collections({
+        talks: REAL.talks.map((e) =>
+          e === one
+            ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 1 }) })
+            : e === two
+              ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 2 }) })
+              : e === three
+                ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: "site/avatar" }) })
+                : e,
+        ),
+        media: [
+          ...REAL.media.filter((e) => e.id !== path(one) && e.id !== path(two)),
+          {
+            id: path(one),
+            data: buildRecord({ kind: "talk", files: [buildRecordFile({ n: 1 })] }),
+          },
+          {
+            id: path(two),
+            data: buildRecord({ kind: "talk", files: [buildRecordFile({ n: 2, draft: true })] }),
+          },
+        ],
+      }),
+    );
+    expect(c.talks.find((k) => k.id === one.data.id)?.img).toBe(`${path(one)}/01`);
+    expect(c.talks.find((k) => k.id === two.data.id)?.img).toBeUndefined();
+    expect(c.talks.find((k) => k.id === three.data.id)?.img).toBe("site/avatar");
+  });
+
+  test("a talk's number its record lacks fails, naming the talk", () => {
+    const talk = REAL.talks.find((e) => e.data.yt) as (typeof REAL.talks)[number];
+    expect(
+      issuesOf(
+        collections({
+          talks: REAL.talks.map((e) =>
+            e === talk ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 3 }) }) : e,
+          ),
+        }),
+      ).issues,
+    ).toEqual([`${talk.data.id}: img 3: its media.yaml has no picture 3`]);
+  });
+
+  test("a hosted post's number its record lacks fails, naming the post", () => {
+    const hosted = REAL.posts.find((e) => e.data.hosted) as (typeof REAL.posts)[number];
+    expect(
+      issuesOf(
+        collections({
+          posts: REAL.posts.map((e) =>
+            e === hosted
+              ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 9 }) })
+              : e,
+          ),
+        }),
+      ).issues,
+    ).toEqual([`${hosted.id}: img 9: its media.yaml has no picture 9`]);
   });
 });
 

@@ -1,5 +1,6 @@
 title: Butternut squash mac and cheese
 date: 2024
 priority: 1
-course: main
-group: pasta
+facts:
+  course: main
+  group: pasta

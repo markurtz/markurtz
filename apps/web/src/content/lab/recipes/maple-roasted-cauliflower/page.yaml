@@ -1,7 +1,8 @@
 title: Maple rice vinegar roasted cauliflower
 date: 2024
-priority: 1
 tags:
   - thanksgiving
-course: side
-group: vegetables
+priority: 1
+facts:
+  course: side
+  group: vegetables

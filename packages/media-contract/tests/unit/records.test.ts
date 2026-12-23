@@ -13,6 +13,7 @@ import {
   preview,
   hasCovers,
   pageFile,
+  folderOfRecord,
   pathOfFolder,
   recordFile,
   recordSchema,
@@ -88,6 +89,18 @@ describe("page paths and addresses", { tags: ["smoke"] }, () => {
     ).toEqual([true, true, false, false]);
     expect(pathOfFolder("blog/posts/2023-03-a-post")).toBe("blog/posts/a-post");
     expect(pathOfFolder("studio/albums/2023-03-trip")).toBe("studio/albums/2023-03-trip");
+    // Home's pictures: its folder is the content folder itself, its path `home`.
+    expect(parseItemPath("home")).toEqual({ kind: "home", slug: "home" });
+    expect(parseItemPath("/home/")).toEqual({ kind: "home", slug: "home" });
+    expect(itemPath("home", "anything")).toBe("home");
+    expect(pathOfFolder("")).toBe("home");
+    expect(recordFile("")).toBe("src/content/media.yaml");
+    expect(hasCovers("home")).toBe(true);
+    expect(["media.yaml", "lab/a/media.yaml", "lab/a/page.yaml"].map(folderOfRecord)).toEqual([
+      "",
+      "lab/a",
+      undefined,
+    ]);
     expect([fileKey("studio/albums/a", 1), fileKey("studio/albums/a", 112)]).toEqual([
       "studio/albums/a/01",
       "studio/albums/a/112",
@@ -177,6 +190,10 @@ describe("the record's schema", { tags: ["sanity"] }, () => {
       "files.2.n: 3 is not below next (2)",
       "files.2.kind: a paper takes no image files",
       "list: order: list needs a list",
+    ]);
+    // An experiment takes no files until its pages show them.
+    expect(problems({ kind: "experiment", next: 2, files: [picture(1)] })).toEqual([
+      "files.0.kind: an experiment takes no image files",
     ]);
     expect(problems({ kind: "album", next: 2, files: [picture(1)], list: [4] })).toEqual([
       "list: no file 4",

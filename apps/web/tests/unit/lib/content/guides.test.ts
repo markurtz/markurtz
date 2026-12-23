@@ -87,7 +87,7 @@ describe("a project's guide", { tags: ["sanity"] }, () => {
       file: `${FOLDER}/${GUIDE_NAME}`,
       issues: [
         'wood: the unit "m²" can\'t be read',
-        '#laser cutter: "laser cutter" isn\'t in Toolkit; use its name there (src/content/toolkit.yaml)',
+        '#laser cutter: "laser cutter" isn\'t in Toolkit; use its name there (src/content/toolkit/page.yaml)',
       ],
     });
     expect(problems("Add @./chili{} to the pot.\n")?.issues).toEqual([

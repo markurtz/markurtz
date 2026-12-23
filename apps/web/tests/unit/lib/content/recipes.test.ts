@@ -14,6 +14,7 @@ import { gearIndex } from "../../../../src/lib/toolkit";
 import { ContentError } from "../../../../src/lib/content/load";
 import { buildRecord, buildRecordFile } from "../../../helpers/builders";
 import {
+  draftRecipes,
   linkRecipes,
   readRecipe,
   readRecipes,
@@ -35,9 +36,24 @@ const PAGE_KEYS = new Set([
   "video",
   "gear",
   "top",
+  "covers",
   "draft",
-  "intro",
 ]);
+
+/** Shared keys stay on top; a recipe's own keys go under facts. */
+const SHARED = new Set(["title", "date", "tags", "priority", "draft", "top", "covers"]);
+
+/** A recipe's page.yaml in the short form, from its keys as YAML lines (a key and any indented lines under it). */
+const shortPage = (lines: string): string => {
+  const top: string[] = [];
+  const facts: string[] = [];
+  let into = top;
+  for (const line of lines.split("\n").filter(Boolean)) {
+    if (!line.startsWith(" ")) into = SHARED.has(line.split(":")[0] ?? "") ? top : facts;
+    into.push(line);
+  }
+  return [...top, ...(facts.length ? ["facts:", ...facts.map((l) => `  ${l}`)] : [])].join("\n");
+};
 
 /**
  * A recipe's two files from YAML lines: its page keys in page.yaml, the other facts on top of its
@@ -51,7 +67,7 @@ const files = (facts: string, body: string): { page: string; cook: string } => {
     if (!line.startsWith(" ")) into = PAGE_KEYS.has(line.split(":")[0] ?? "") ? page : cook;
     into.push(line);
   }
-  return { page: page.join("\n"), cook: `---\n${cook.join("\n")}\n---\n\n${body}\n` };
+  return { page: shortPage(page.join("\n")), cook: `---\n${cook.join("\n")}\n---\n\n${body}\n` };
 };
 
 /** Writes a recipe's folder into a folder of recipes. */
@@ -107,6 +123,10 @@ describe("readRecipe: ingredients", { tags: ["sanity"] }, () => {
   test("a file whose steps mark no ingredient, or whose unit can't be read, fails and names the problem", () => {
     expect(issuesOf("Just toast it.")).toEqual(["the steps mark no ingredients; mark each with @"]);
     expect(issuesOf("Use @flour{1%c.u.p}.")).toEqual([`flour: the unit "c.u.p" can't be read`]);
+  });
+
+  test("a draft is still being written: steps that mark nothing yet are fine", () => {
+    expect(read("[confirm the steps]", `${FACTS}\ndraft: true`).ingredients).toEqual([]);
   });
 });
 
@@ -215,7 +235,7 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
       readRecipe(
         "lab/recipes/x",
         "x",
-        { page: "title: X\ndate: 2024\ncourse: breakfast", cook: "@bread{2}" },
+        { page: shortPage("title: X\ndate: 2024\ncourse: breakfast"), cook: "@bread{2}" },
         labels,
       ),
     ).toThrow(/lab\/recipes\/x\/recipe\.cook[\s\S]*--- above and below/);
@@ -263,7 +283,7 @@ describe("readRecipe: facts", { tags: ["sanity"] }, () => {
   test("its year is its page's date's, and its covers its page top's", () => {
     const r = read("Toast @bread{2}.", FACTS.replace("date: 2024", "date: 2019-06-02"));
     expect([r.year, r.covers]).toEqual([2019, []]);
-    const top = read("Toast @bread{2}.", `${FACTS}\ntop:\n  layout: side\n  covers: [2]`);
+    const top = read("Toast @bread{2}.", `${FACTS}\ntop: side\ncovers: [2]`);
     expect(top.covers).toEqual([2]);
   });
 
@@ -333,6 +353,31 @@ describe("links between recipes", { tags: ["sanity"] }, () => {
     expect(read2[1]?.ingredients[0]?.name).toBe("Green sauce");
     expect(() => readRecipes(root, labels, undefined, [tempDir()])).toThrow(/no recipe "sauce"/);
   });
+
+  test("a build leaves out a draft recipe: a recipe that uses it names it as a plain ingredient", () => {
+    const root = tempDir();
+    const dir = join(root, "lab", "recipes");
+    put(
+      dir,
+      "toast",
+      `${FACTS}\nswaps:\n  green-sauce:\n    - use: butter`,
+      "Spread @./green-sauce{2%tbsp}.",
+    );
+    put(
+      dir,
+      "green-sauce",
+      "title: Green sauce\ndate: 2024\ncourse: sauce\nservings: 4\ndraft: true",
+      "[confirm the steps]",
+    );
+    const built = readRecipes(root, labels, undefined, [], false);
+    expect(built.map((r) => r.slug)).toEqual(["toast"]);
+    expect(built[0]?.ingredients[0]).toMatchObject({ name: "green sauce", recipe: undefined });
+    expect(Object.keys(built[0]?.swaps ?? {})).toEqual(["green sauce"]);
+    // The dev site shows the draft, and the link to it.
+    const shown = readRecipes(root, labels, undefined, [], true);
+    expect(shown.map((r) => r.slug)).toEqual(["green-sauce", "toast"]);
+    expect(shown[1]?.ingredients[0]).toMatchObject({ name: "Green sauce", recipe: "green-sauce" });
+  });
 });
 
 describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
@@ -366,10 +411,10 @@ describe("readRecipes and readWeights", { tags: ["sanity"] }, () => {
     expect(readWeights("src/content")["all-purpose flour"]).toBe(120);
     expect(readWeights(tempDir())).toEqual({});
     const root = tempDir();
-    writeFileSync(join(root, "weights.yaml"), "flour: lots\n");
-    expect(() => readWeights(root)).toThrow(/weights\.yaml[\s\S]*flour/);
+    writeFileSync(join(root, "site.yaml"), "weights:\n  flour: lots\n");
+    expect(() => readWeights(root)).toThrow(/site\.yaml[\s\S]*weights\.flour/);
     const empty = tempDir();
-    writeFileSync(join(empty, "weights.yaml"), "");
+    writeFileSync(join(empty, "site.yaml"), "");
     expect(readWeights(empty)).toEqual({});
   });
 });
@@ -476,5 +521,12 @@ describe("withPhotos", { tags: ["sanity"] }, () => {
       expect(stray(live)).toThrow(ContentError);
       expect(stray(live)).toThrow(/lab\/recipes\/nowhere\/media\.yaml: no recipe "nowhere"/);
     }
+  });
+  test("a draft recipe the build left out is no stray", () => {
+    const drafts = new Set(["lab/recipes/nowhere"]);
+    expect(
+      withPhotos(list(), { records: new Map(), drafts }, false, new Set(["nowhere"])),
+    ).toHaveLength(2);
+    expect(draftRecipes("src/content", true)).toEqual(new Set());
   });
 });

@@ -9,18 +9,21 @@
  * @module
  */
 
-import { pageIssues } from "@markurtz/page-format/checks";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import { pageIssues } from "@markurtz/content/checks";
+import type { PageLayout } from "@markurtz/content/schema";
 import { fill } from "./cards";
 import {
   content,
   ContentError,
+  experiments,
   labProjects,
   pageCopy,
   pageLayouts,
   recipes,
   type PageCopy,
 } from "./content";
+import { reportByPage } from "./content/dev-issues";
+import type { Report } from "./content/load";
 import { countriesOf, placePath } from "./places";
 import { postsIn } from "./items";
 import {
@@ -69,7 +72,7 @@ const currentOf = (path: string): string | undefined =>
 const fromCopy = (path: string, copy: PageCopy, extra: Partial<PageMeta> = {}): PageMeta => ({
   path,
   title: copy.title,
-  description: copy.description ?? copy.lede,
+  description: copy.lede,
   current: currentOf(path),
   ...extra,
 });
@@ -119,7 +122,14 @@ export const routes: readonly PageMeta[] = [
     current: "lab/projects/",
     image: r.image ?? "",
   })),
-  fromCopy("lab/experiments/", pageCopy("experiments"), { noindex: true }),
+  // Out of the sitemap and search while it lists none.
+  fromCopy("lab/experiments/", pageCopy("experiments"), { noindex: experiments.length === 0 }),
+  ...experiments.map((e): PageMeta => ({
+    path: `lab/experiments/${e.slug}/`,
+    title: e.title,
+    description: e.summary ?? e.question,
+    current: "lab/projects/",
+  })),
   fromCopy("studio/", pageCopy("studio")),
   fromCopy("studio/map/", pageCopy("studio")),
   ...placeRoutes(),
@@ -147,7 +157,7 @@ export const routes: readonly PageMeta[] = [
     .map((p): PageMeta => ({
       path: `blog/${p.slug}/`,
       title: p.title,
-      description: p.excerpt,
+      description: p.summary,
       current: "blog/",
       image: p.img ?? "",
       canonical: p.firstRan?.url,
@@ -209,19 +219,37 @@ export const linkIssues = (
 };
 
 /**
- * Stops the build on a link in pages' words to no page of the site, naming each.
+ * Stops the build on a link in pages' words to no page of the site, naming each. Given `report`,
+ * as the dev server is, it hands them on instead, so a link to a page not written yet costs only
+ * the page whose words hold it.
  *
- * @throws ContentError, one line per link.
+ * @param layouts The pages' layouts, by page path.
+ * @param have The site's pages, by path inside the site.
+ * @param report Where to hand the links on to, in place of stopping.
+ * @throws ContentError, one line per link, when there is no `report`.
  */
-export const checkLinks = (...args: Parameters<typeof linkIssues>): void => {
-  const broken = linkIssues(...args);
-  if (broken.length) throw new ContentError("src/content/", broken);
+export const checkLinks = (
+  layouts: Parameters<typeof linkIssues>[0],
+  have?: Parameters<typeof linkIssues>[1],
+  report?: Report,
+): void => {
+  const broken = linkIssues(layouts, have);
+  if (broken.length === 0) return;
+  const error = new ContentError("src/content/", broken);
+  if (!report) throw error;
+  report(error);
 };
 
-checkLinks([
-  ...pageLayouts(),
-  ...recipes.flatMap((r) => (r.layout ? [[`lab/recipes/${r.slug}`, r.layout] as const] : [])),
-]);
+checkLinks(
+  [
+    ...pageLayouts(),
+    ...recipes.flatMap((r) => (r.layout ? [[`lab/recipes/${r.slug}`, r.layout] as const] : [])),
+    ...experiments.map((e) => [`lab/experiments/${e.slug}`, e.layout] as const),
+  ],
+  undefined,
+  // A fresh list each time the dev server runs this, so a fixed link clears its page.
+  import.meta.env.DEV ? reportByPage("links") : undefined,
+);
 
 /**
  * A page's row.

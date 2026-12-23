@@ -66,7 +66,7 @@ jobs:
             node
             web
             api
-            media
+            manage
             tests
             packages
             infra

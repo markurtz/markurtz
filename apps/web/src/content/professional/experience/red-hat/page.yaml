@@ -1,0 +1,15 @@
+title: Red Hat
+date: 2025
+order: 1
+facts:
+  titles:
+    - Member of Technical Staff
+  bullets:
+    - Research and build open-source tools that make AI inference faster and cheaper.
+    - Created Speculators, a library for speculative decoding in vLLM.
+    - Maintained LLM Compressor and GuideLLM, carried over from Neural Magic.
+  built:
+    - /professional/software/speculators
+    - /professional/research/fp4-iclr-2026
+    - /professional/research/spec-latency-2026
+    - /professional/speaking/genai-at-scale

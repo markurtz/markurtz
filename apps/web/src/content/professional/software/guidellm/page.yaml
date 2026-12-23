@@ -1,0 +1,16 @@
+title: guidellm
+summary: Benchmark LLM deployments under real-world load.
+date: 2024
+tags:
+  - benchmarking
+pin: true
+priority: 2
+order: 3
+facts:
+  repo: vllm-project/guidellm
+  kind: library
+  role: Creator
+  lang: Python
+  status: Active
+  stars: 1855
+  org: neural-magic

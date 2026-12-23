@@ -109,7 +109,7 @@ describe("buildRoot", { tags: ["sanity"] }, () => {
       `${here}: git worktree add --detach ${join(tmp, "release")} v1.0.0`,
       "release: mise trust --yes",
       "release: mise run setup --block repo --block web",
-      `${here}: git diff --name-only abc1234^ abc1234 -- apps/web/src/content apps/web/src/assets/photos`,
+      `${here}: git diff --name-only abc1234^ abc1234 -- apps/web/src/content`,
       "release: mise run build --block web",
     ]);
     expect(readIn(cwd, "out/index.html")).toBe(join(tmp, "release"));
@@ -237,7 +237,7 @@ const commitAll = (cwd: string, message: string): string => {
 };
 
 const TALK = "apps/web/src/content/talks/genai.yaml";
-const PHOTO = "apps/web/src/assets/photos/me.jpg";
+const PHOTO = "apps/web/src/content/media.yaml";
 
 /**
  * A real repository: a release v1.0.0 whose code is `code: 1` and whose content is the talk's

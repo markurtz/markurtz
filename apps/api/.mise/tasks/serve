@@ -5,7 +5,7 @@
 #
 # Its bucket and KV namespace are local copies under .wrangler/, never the real ones. The
 # signing secret is CLIENT_SIGNING_SECRET_DEV from .env, so links minted for dev open here too, or
-# else the media app's local secret (tools/media/src/shared/client.ts, LOCAL_SECRET), so its local
+# else the Site manager's local secret (tools/manage/src/shared/client.ts, LOCAL_SECRET), so its local
 # links do. The site's Worker isn't running beside it, so /s/<token> can't fetch its page here;
 # the joined tests (tests/integration) run both. Asks for nothing from Cloudflare.
 set -euo pipefail

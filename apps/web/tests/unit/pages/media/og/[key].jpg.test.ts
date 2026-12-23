@@ -2,19 +2,19 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // One link-preview image per photo or film page: a path per key with its folders as
-// dashes, and a JPEG for each. The deploy build checks the media host first.
+// dashes, and a JPEG for each. A checked build looks at the media host first.
 import { describe, expect, test, vi } from "vitest";
 import { flatKey } from "@markurtz/media-contract/files";
 import { ogKeys } from "../../../../../src/lib/og";
 
-const page = async (deploy: boolean) => {
+const page = async (check: boolean) => {
   vi.resetModules();
   const checkMedia = vi.fn<(options: { strict: boolean }) => Promise<undefined>>(
     async () => undefined,
   );
   vi.doMock("../../../../../src/lib/config", async (real) => ({
     ...(await real<object>()),
-    DEPLOY_BUILD: deploy,
+    MEDIA_CHECK: check,
   }));
   vi.doMock("../../../../../src/lib/og", async (real) => ({
     ...(await real<object>()),
@@ -27,7 +27,7 @@ const page = async (deploy: boolean) => {
 };
 
 describe("getStaticPaths", { tags: ["sanity"] }, () => {
-  test("gives each key a dashed path; a preview build skips the media check", async () => {
+  test("gives each key a dashed path; a build that doesn't check the media host skips it", async () => {
     const { mod, checkMedia } = await page(false);
     const paths = await mod.getStaticPaths();
     expect(paths.map((p) => p.props.key)).toEqual(ogKeys());
@@ -35,7 +35,7 @@ describe("getStaticPaths", { tags: ["sanity"] }, () => {
     expect(checkMedia).not.toHaveBeenCalled();
   });
 
-  test("a deploy build checks every photo and film strictly first", async () => {
+  test("a checked build (the deploy's, or CI's) checks every real file strictly first", async () => {
     const { mod, checkMedia } = await page(true);
     await mod.getStaticPaths();
     expect(checkMedia).toHaveBeenCalledWith({ strict: true });

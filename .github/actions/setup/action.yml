@@ -33,7 +33,7 @@ inputs:
     required: false
     default: "false"
   block:
-    description: "The job's project, by its folder's name (web, infra, media): mise installs the root's tools and that project's own. Empty, or one with no tools of its own: the root's only"
+    description: "The job's project, by its folder's name (web, infra, manage): mise installs the root's tools and that project's own. Empty, or one with no tools of its own: the root's only"
     required: false
     default: ""
   enable-sudo:
@@ -96,7 +96,7 @@ runs:
         allowed-domains: |-
           ${{ steps.hosts.outputs.list }}
     # The project's folder, whose .mise/ names the tools it alone needs (OpenTofu for infra,
-    # exiftool and ffmpeg for media); other jobs install only the root's.
+    # exiftool and ffmpeg for manage); other jobs install only the root's.
     - name: Find the job's project
       id: project
       shell: bash

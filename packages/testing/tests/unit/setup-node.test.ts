@@ -4,7 +4,7 @@
 // The shared setup: the fake network answers only what a test asks it to, and git has an
 // identity.
 import { http, HttpResponse } from "msw";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { GIT_IDENTITY } from "../../src/git-identity";
 import { server } from "../../src/setup-node";
 
@@ -15,7 +15,14 @@ describe("setup-node", { tags: ["sanity"] }, () => {
   });
 
   test("a request no test answered fails, so nothing reaches the real network", async () => {
-    await expect(fetch("https://example.test/unanswered")).rejects.toThrow(/./u);
+    // The fake network says so on the console: here that is the point, so it is caught and read.
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await expect(fetch("https://example.test/unanswered")).rejects.toThrow(/./u);
+      expect(String(said.mock.calls[0]?.[0])).toContain("GET https://example.test/unanswered");
+    } finally {
+      said.mockRestore();
+    }
   });
 
   test("git has the test identity", () => {

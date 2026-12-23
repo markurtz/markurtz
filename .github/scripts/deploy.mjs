@@ -164,7 +164,7 @@ export const PRODUCTION = "cloudflare-production";
  * The note a deploy that put content live leaves on its GitHub deployment, as a status's
  * description: the content commit the site was built with. A deploy whose content waits, or that
  * built nothing, leaves none, so its own commit never counts as live. The media app's clean-up
- * (tools/media/src/catalog/upkeep.ts) reads the same note.
+ * (tools/manage/src/catalog/upkeep.ts) reads the same note.
  *
  * @param {string} content The content commit, in full.
  */
@@ -368,10 +368,10 @@ const PAGE_FILES = new Set(["index", "page", "media", "body", "recipe", "guide"]
 /**
  * The built pages a content change shows on: each page whose folder is named after a changed
  * file, or after the page folder a page's own file is in (its `page.yaml`, `media.yaml`,
- * `body.md`, `recipe.cook` or `guide.cook`; a hosted post's folder without its `yyyy-mm-` start), with its
+ * `recipe.cook` or `guide.cook`; a hosted post's folder without its `yyyy-mm-` start), with its
  * title, so the live check can ask for each. A file that no longer exists shows on none.
  * It is a spot check, by folder name alone: a common name can match unrelated pages too, and a
- * change that names no page (a photo under assets/photos, a shared list) matches none, so the
+ * change that names no page (Home's media record, a shared list) matches none, so the
  * home page is always checked as well.
  *
  * @param {string} dist The build.

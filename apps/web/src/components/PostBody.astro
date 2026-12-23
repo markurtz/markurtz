@@ -2,30 +2,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A hosted post's words, laid out as written (src/lib/post-body.ts): the blocks before its first
+// A hosted post's words, laid out as written (its page.yaml's body): the blocks before its first
 // section, then each section under its heading with its own blocks, in the order compose() gives
 // a written page. Text blocks read as prose, notes stand aside, and a media block is a figure of
 // the post's own photos and films with its line under them. No toolbar, rail or sort: a post reads
-// top to bottom. A picture kept beside the post (`./chart.png`) shows as the site's Markdown
-// shows it.
-import { Image } from "astro:assets";
-import type { Block, PageLayout } from "@markurtz/page-format/schema";
+// top to bottom. A post's pictures are its media record's, on the media host, in media blocks.
+import type { Block, PageLayout } from "@markurtz/content/schema";
 import { content } from "../lib/content";
 import { md } from "../lib/md";
 import { pageItems } from "../lib/page-items";
-import { localPicture, splitPictures } from "../lib/post-body";
 import FilmTag from "./FilmTag.astro";
 import Img from "./Img.astro";
 
 interface Props {
   /** The post's page path, such as `blog/posts/a-post`. */
   path: string;
-  /** Its folder under src/content/blog/posts, where pictures kept beside it are. */
-  folder: string;
   layout: PageLayout;
 }
 
-const { path, folder, layout } = Astro.props;
+const { path, layout } = Astro.props;
 const shown = new Map(pageItems(path, content.records.get(path)).map((i) => [i.id, i]));
 const inSection = (id: string, edge: "start" | "end") =>
   layout.blocks.filter(
@@ -57,16 +52,7 @@ const drawBlock = async (b: Block) => {
       caption: await md(b.caption),
     };
   if (b.type === "text" || b.type === "note")
-    return {
-      note: b.type === "note",
-      parts: await Promise.all(
-        splitPictures(b.text).map(async (part) =>
-          typeof part === "string"
-            ? { html: await md(part) }
-            : { picture: localPicture(folder, part.src), alt: part.alt },
-        ),
-      ),
-    };
+    return { note: b.type === "note", html: await md(b.text) };
   return {};
 };
 const drawn = await Promise.all(
@@ -96,21 +82,11 @@ const drawn = await Promise.all(
             {b.caption && <figcaption set:html={b.caption} />}
           </figure>
         )
-      ) : "parts" in b ? (
+      ) : "html" in b ? (
         b.note ? (
-          <aside class="post-note">
-            {b.parts.map((p) => ("html" in p ? <Fragment set:html={p.html} /> : null))}
-          </aside>
+          <aside class="post-note" set:html={b.html} />
         ) : (
-          b.parts.map((p) =>
-            "html" in p ? (
-              <Fragment set:html={p.html} />
-            ) : p.picture ? (
-              <p>
-                <Image src={p.picture} alt={p.alt} />
-              </p>
-            ) : null,
-          )
+          <Fragment set:html={b.html} />
         )
       ) : null,
     )}

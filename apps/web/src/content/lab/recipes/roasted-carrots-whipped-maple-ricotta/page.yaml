@@ -1,7 +1,8 @@
 title: Thyme roasted carrots with whipped maple ricotta
 date: 2024
-priority: 1
 tags:
   - thanksgiving
-course: side
-group: vegetables
+priority: 1
+facts:
+  course: side
+  group: vegetables

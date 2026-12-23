@@ -188,7 +188,7 @@ describe("the built Studio", { tags: ["regression"] }, () => {
       "../studio/albums/antarctica/",
     );
     const home = site.pages.get("") as BuiltPage;
-    const row = home.doc.querySelector("#road-h")?.closest("section");
+    const row = home.doc.querySelector("#captured-on-the-road-h")?.closest("section");
     expect(row?.querySelector(".hm-row a[href^='studio/']")?.getAttribute("href")).toBe(
       "studio/albums/eclipse-cruise-2026/",
     );

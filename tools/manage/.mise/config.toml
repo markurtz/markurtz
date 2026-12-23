@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+# The Site manager's commands and the two programs they need. setup, format, lint, scan and clean are
+# the shared TypeScript ones (the root's .mise/config.toml); test is a script in tasks/.
+
+[tools]
+"conda:exiftool" = "13.68"
+"conda:ffmpeg" = "9.1.0"
+
+[tasks.setup]
+extends = "ts:setup"
+
+[tasks.format]
+extends = "ts:format"
+
+[tasks.lint]
+extends = "ts:lint"
+
+[tasks.scan]
+extends = "ts:scan"
+
+[tasks.clean]
+extends = "ts:clean"

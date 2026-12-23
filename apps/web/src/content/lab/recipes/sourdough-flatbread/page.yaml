@@ -1,6 +1,7 @@
 title: Sourdough flatbread
 date: 2026
-priority: 1
 tags:
   - make-ahead
-course: bread
+priority: 1
+facts:
+  course: bread

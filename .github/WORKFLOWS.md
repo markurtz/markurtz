@@ -39,7 +39,7 @@ Test level per run: pull requests sanity (smoke when they change content alone),
 | :--- | :--- |
 | `actions/ci-failure` | Opens, updates or closes one `ci-failure` issue per workflow |
 | `actions/network` | Report the hosts the job reached outside its list, and whether a failure was the network's |
-| `actions/pr-info` | Reads a PR's number, origin and labels from the API |
+| `actions/pr-info` | Reads the PR's number from the API |
 | `actions/setup` | Egress firewall with the job's hosts, mise from its lock, pnpm and Playwright caches, then `mise run setup` |
 | `scripts/blocks.mjs` | Lists each stage's blocks from `filters.yml` and `mise tasks ls` |
 | `scripts/ci-failure.mjs` | The failure notice the ci-failure action runs through actions/github-script |
@@ -50,7 +50,7 @@ Test level per run: pull requests sanity (smoke when they change content alone),
 | `scripts/network.mjs` | The Network check |
 | `scripts/periodic.mjs` | periodic.yml's level and nightly skip, and the Sunday issue for runs that failed to start |
 | `scripts/pr-hygiene.mjs` | The pull request body check pr-hygiene.yml runs through actions/github-script |
-| `scripts/pr-info.mjs` | The pr-info action's trusted facts about the PR behind a pr.yml run |
+| `scripts/pr-info.mjs` | The pr-info action's lookup of the PR behind a pr.yml run |
 | `scripts/pr-labels.mjs` | pr.yml's gate: the `ci:full` label |
 | `scripts/pr-report.mjs` | The one report comment pr-report.yml keeps on each PR |
 | `scripts/release.mjs` | Works out the next version from the commits that aren't content, and writes the CHANGELOG section, with its Content list, and `package.json` version |

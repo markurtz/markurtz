@@ -55,7 +55,7 @@ test.describe("pages from their page documents", { tag: "@sanity" }, () => {
       "the-cost-of-non-pythonic-design",
     );
     await expect(words.locator("pre")).toHaveCount(2);
-    const chart = words.locator("img").first();
+    const chart = words.locator("img:not(.pic-blur)").first();
     await expect(chart).toHaveAttribute("alt", /stacked bar chart/);
     expect(await chart.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     await expect(page.locator("[data-toolbar]")).toHaveCount(0);

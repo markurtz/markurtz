@@ -1,0 +1,261 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * An entry's life in the panel: the Draft switch and mark, Used by, + New, and Duplicate, Rename
+ * and Delete opened in place, in the panel's own terms (hairlines, the spacing scale, teal for what
+ * is working, the danger color only on the one button that takes a page away).
+ */
+
+.life,
+.life-form,
+.life-plan,
+.life-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.life {
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+
+.life-heading {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.life-list,
+.life-kinds {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.life-list li,
+.life-list a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.life-list a {
+  padding: var(--space-1) var(--space-2);
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.life-list a:hover {
+  background: var(--color-surface-hover);
+}
+
+.life-page {
+  font-weight: 600;
+}
+
+.life-detail {
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.life-address {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.life-plan p {
+  margin: 0;
+}
+
+.life-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.life-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--space-3);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
+.life-toggle,
+.life-step,
+.life-new,
+.life-go {
+  justify-self: start;
+  min-height: var(--target);
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-ink);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.life-toggle[aria-expanded="true"] {
+  color: var(--color-link);
+  border-color: var(--color-mark);
+}
+
+.life-toggle:hover,
+.life-step:hover,
+.life-new:hover {
+  background: var(--color-surface-hover);
+}
+
+.life-go {
+  color: var(--color-on-accent);
+  background: var(--color-accent-fill);
+  border-color: var(--color-accent-fill);
+}
+
+.life-go.life-danger {
+  color: var(--color-on-accent);
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.life-go:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.life-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.life-mark {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-warning);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  border: 1px solid currentcolor;
+  border-radius: var(--radius-sm);
+}
+
+.life-problem {
+  margin: 0;
+  color: var(--color-warning);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.life-choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.life-choices legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-weight: 600;
+}
+
+.field .life-choice {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: flex-start;
+  font-weight: 400;
+}
+
+/* A box keeps its own size beside its words, not a text field's whole width. */
+.field .life-choice input {
+  flex: none;
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.field select {
+  width: 100%;
+  padding: var(--space-2);
+  color: var(--color-ink);
+  font: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+/* The Draft switch: a button with a track and thumb, teal when on. */
+button.switch {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-self: start;
+  min-height: var(--target);
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.switch-track {
+  position: relative;
+  width: 2.25rem;
+  height: 1.25rem;
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: calc(1.25rem - 4px);
+  height: calc(1.25rem - 4px);
+  background: var(--color-ink-muted);
+  border-radius: 50%;
+}
+
+button.switch[aria-checked="true"] .switch-track {
+  background: var(--color-mark);
+  border-color: var(--color-mark);
+}
+
+button.switch[aria-checked="true"] .switch-thumb {
+  left: calc(100% - 1.25rem + 3px);
+  background: var(--color-on-accent);
+}
+
+.life-switch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .switch-thumb {
+    transition: left var(--duration-fast) var(--ease-out);
+  }
+}

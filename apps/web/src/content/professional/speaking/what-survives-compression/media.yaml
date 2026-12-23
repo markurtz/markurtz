@@ -1,6 +1,6 @@
-# professional/speaking/what-survives-compression: its files and history, written by the media app.
+# professional/speaking/what-survives-compression: its files and history, written by the Site manager.
 kind: talk
-next: 2
+next: 3
 files:
   - n: 1
     kind: pdf
@@ -18,7 +18,29 @@ files:
     bytes: 4667097
     license: All rights reserved
     preview: data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADwAQCdASoQAAkAAsBMJYwCdAEPBPIHigAA/vReiMfCzAh9gY3i5LPm0VL671Aq0mkXHuAA
+  - n: 2
+    kind: image
+    name: talk-what-survives-compression.webp
+    fingerprint: 73af612a965389b80192e9db1319befd2df2320314e8acbd8930b7523e12249b
+    version: d18fe886
+    width: 1100
+    height: 440
+    widths:
+      - 480
+      - 960
+    alt: Weight matrix with half its weights pruned and the rest in a few shades, beside the title What Survives Compression
+    creator: Mark Kurtz
+    license: All rights reserved
+    preview: data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADwAQCdASoQAAYAAsBMJZQCdAEN/txUa2AA/vbbAToUTfjnSTrdl/60Ws2byg75aIK/wAAA
 runs:
+  - at: "2026-12-23T05:35:09Z"
+    command: "media app: sync"
+    counts:
+      new: 1
+    files:
+      "02": new
+    notes:
+      - "sent with gaps: talk-what-survives-compression.webp"
   - at: "2026-12-16T18:01:10Z"
     command: media sync talk --to professional/speaking/what-survives-compression --yes
     counts:

@@ -1,4 +1,5 @@
 title: Gooey butter cake
 date: 2022
 priority: 1
-course: dessert
+facts:
+  course: dessert

@@ -5,4 +5,5 @@ date: 2024
 tags:
   - grill
   - make-ahead
-course: sauce
+facts:
+  course: sauce

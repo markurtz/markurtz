@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Photo tags as Studio shows them: a tag joins the filter at three public photos, its photos come
-// grouped by album in album order, tags follow labels.yaml's order, and a tag's address is URL-safe.
+// grouped by album in album order, tags follow site.yaml's labels's order, and a tag's address is URL-safe.
 // Every tag here is fixture content; the site's own photos carry none yet.
 import { describe, expect, test } from "vitest";
 import { labels, type Image, type Media, type Work } from "../../../src/lib/content";
@@ -37,7 +37,7 @@ const media: Media = {
 };
 const albums: readonly Work[] = [north, south];
 
-/** The tags module over labels.yaml with the fixture's tags, listed in an order of their own. */
+/** The tags module over site.yaml's labels with the fixture's tags, listed in an order of their own. */
 const withLabels = () =>
   withCollections(
     {
@@ -76,7 +76,7 @@ describe("photoTags", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("follows labels.yaml's order within each group, Who, then What, then Scene", async () => {
+  test("follows site.yaml's labels's order within each group, Who, then What, then Scene", async () => {
     const tags = (await withLabels()).photoTags(albums, media);
     expect(tags.map((t) => `${t.group}:${t.name}`)).toEqual([
       "who:Mark Kurtz",

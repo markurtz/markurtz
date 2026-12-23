@@ -5,9 +5,11 @@ until: 2023-10-03
 tags:
   - photo
   - travel
-region: Europe
-place: Norway, Sweden, Finland and Estonia
-camera: Phone and Canon EOS R8
-lenses: RF24-240mm F4-6.3 IS USM
-editor: Adobe Lightroom
-intro: A wedding brought us to Scandinavia, and we turned it into a ten-day sprint from Norway all the way to Finland and Estonia, with stops in the major cities along the way. We definitely tried to fit too much in, and I'd happily do it again at half the speed.
+facts:
+  region: Europe
+  place: Norway, Sweden, Finland and Estonia
+  camera: Phone and Canon EOS R8
+  lenses: RF24-240mm F4-6.3 IS USM
+  editor: Adobe Lightroom
+body:
+  - text: A wedding brought us to Scandinavia, and we turned it into a ten-day sprint from Norway all the way to Finland and Estonia, with stops in the major cities along the way. We definitely tried to fit too much in, and I'd happily do it again at half the speed.

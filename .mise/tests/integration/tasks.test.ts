@@ -25,11 +25,11 @@ const PROJECTS: Record<string, string[]> = {
   infra: ["apply", "build", "clean", "format", "lint", "plan", "scan", "setup", "test"],
   "packages/icons": PACKAGE,
   "packages/media-contract": PACKAGE,
-  "packages/page-format": PACKAGE,
+  "packages/content": PACKAGE,
   "packages/testing": PACKAGE,
   "packages/tokens": PACKAGE,
   tests: ["clean", "format", "lint", "scan", "setup", "test"],
-  "tools/media": ["clean", "format", "lint", "scan", "setup", "test"],
+  "tools/manage": ["clean", "format", "lint", "scan", "setup", "test"],
 };
 /** The root's own tasks besides its verbs. */
 const ROOT_TASKS: Record<string, string[]> = {
@@ -117,13 +117,13 @@ describe("the mise tasks", { tags: ["sanity"] }, () => {
       "--block",
       "tokens",
       "--block",
-      "media",
+      "manage",
       "packages/tokens/src/messy.ts",
-      "tools/media/src",
+      "tools/manage/src",
     );
     expect(run).toMatchObject({ status: 1 });
     expect(run.text).toContain("-- tokens: oxfmt");
-    expect(run.text).toContain("-- media: oxfmt");
+    expect(run.text).toContain("-- manage: oxfmt");
     expect(run.text).toContain("packages/tokens/src/messy.ts");
   });
 });

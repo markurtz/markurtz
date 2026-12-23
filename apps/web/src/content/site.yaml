@@ -1,0 +1,94 @@
+# Settings pages share. labels: the only values a kind's facts and tags may take, by kind and list;
+# a page with a label not listed here fails the build. weights: grams in one US cup of an
+# ingredient, for the metric switch on recipe pages.
+labels:
+  orgs: [red-hat, neural-magic, burst, aisle411, answers, mueller-prost, washu, fontbonne, personal]
+  software:
+    kind: [library, tool, app, models]
+    status: [Active, In progress, Archived, Retired]
+    lang: [Python, Rust, Java, C#, PHP, TypeScript, VB.NET]
+    role: [Creator, Co-creator, Lead]
+  research:
+    kind: [Paper, Patent, Report]
+    topic: [quantization, speculative decoding, sparsity, pruning]
+  talks:
+    kind: [talk, lecture, webinar, podcast]
+  projects:
+    sub: [builds, designs, code]
+    type: [woodworking, 3d-printing, electronics]
+    tag: [furniture, time-lapse, video, storage, open format, plans, 3d printing, rig]
+    badge: [In progress, Coming soon, Done (for now)]
+  studio:
+    region: [Polar, Europe, Americas, Africa and Middle East]
+    kind: [photo, travel, video]
+  recipes:
+    course: [main, side, salad, bread, starter, sauce, breakfast, dessert, drink]
+    group: {chicken: Chicken, beef: Beef, turkey: Turkey, pork: Pork, fish: Fish, pasta: Pasta, vegetarian: Vegetarian, flatbread: Flatbreads, potatoes: Potatoes, vegetables: Vegetables}
+    tag: [weeknight, make-ahead, grill, smoker, one-pan, thanksgiving]
+    diet: [vegetarian, vegan, gluten-free, dairy-free, nut-free]
+  experiments:
+    status: [Running, Done, Dropped]
+    tag: []
+  posts:
+    section: [professional, lab, studio]
+    sub: [software, research, projects, recipes, experiments, travel]
+  # Photo and film tags, one list per group. In Lightroom, file each keyword under a
+  # top-level keyword named Who (people and pets), What (what it shows) or Scene (a trip's
+  # theme, or a part of the day); a tag is its full path under the group, such as
+  # Animals|Birds|Penguin; a level in [brackets] only organizes Lightroom and is dropped.
+  # A media sync adds a tag it hasn't seen to its list here.
+  media:
+    who: []
+    what: []
+    scene: []
+filters:
+  # Each list page's filter groups, by the kind it lists: the group's name, how a chosen value
+  # reads as a chip, and the values it offers in order with their words. A list page's cards
+  # row names the groups it shows.
+  software:
+    role: {name: Built at, chip: "Built at {value}"}
+    lang: {name: Language, values: [Python, TypeScript, Java, C#, PHP, VB.NET]}
+    status: {name: Status, values: [Active, Archived, Retired]}
+    kind: {name: Kind, values: {library: Libraries, tool: Tools, app: Apps, models: Models, not-public: Not public}}
+  research:
+    role: {name: Written at, chip: "Written at {value}"}
+    kind: {name: Kind, values: {conference: Published, preprint: Preprints, patent: Patents, report: Reports}}
+    topic: {name: Topic, values: {quantization: Quantization, speculative decoding: Speculative decoding, sparsity: Sparsity, pruning: Pruning}}
+  talk:
+    role: {name: Given at, chip: "Given at {value}"}
+    kind: {name: Kind, values: {talk: Talks, webinar: Webinars, lecture: Lectures, podcast: Podcasts}}
+    slides: {name: Slides, values: {with-slides: With slides}}
+  project:
+    type: {name: Type, values: {woodworking: Woodworking, 3d-printing: 3D printing, electronics: Electronics}}
+    status: {name: Status, values: [In progress]}
+    plans: {name: Plans, values: {with-plans: With plans}}
+    tag: {name: Has, values: {video: Video}}
+  recipe:
+    course: {name: Course, values: {main: Mains, side: Sides, salad: Salads, bread: Breads, starter: Starters, sauce: Sauces, breakfast: Breakfast, dessert: Desserts, drink: Drinks}}
+    tag: {name: Cooking, values: {weeknight: Weeknight, make-ahead: Make ahead, one-pan: One pan, grill: Grill, smoker: Smoker, thanksgiving: Thanksgiving}}
+    diet: {name: Diet, values: {vegetarian: Vegetarian, vegan: Vegan, gluten-free: Gluten-free, dairy-free: Dairy-free, nut-free: Nut-free}}
+  experiment:
+    status: {name: Status, values: [Running, Done, Dropped]}
+  album:
+    region: {name: Region, values: [Polar, Europe, Americas, Africa and Middle East]}
+  post:
+    section: {name: Section, values: {professional: Professional, lab: Lab, studio: Studio}}
+    sub: {name: Topic, values: {software: Software, research: Research, projects: Projects, recipes: Recipes, experiments: Experiments, travel: Travel}}
+weights:
+  # A recipe can give its own weight in its facts, which wins. An ingredient in neither stays in
+  # cups or turns into milliliters, never a guessed weight. Flour and sugars follow King Arthur's
+  # chart.
+  all-purpose flour: 120
+  bread flour: 120
+  whole wheat flour: 113
+  granulated sugar: 198
+  sugar: 198
+  brown sugar: 213
+  powdered sugar: 113
+  butter: 227
+  rolled oats: 89
+  rice: 185
+  chocolate chips: 170
+  buttermilk: 227
+  milk: 227
+  honey: 336

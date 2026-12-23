@@ -7,7 +7,6 @@
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { DEPLOY_BUILD } from "../../../src/lib/config";
 import sharp from "sharp";
-import { localPhotoFile } from "../../../src/lib/assets";
 import { placeholderFile } from "../../../src/lib/placeholders";
 import { MEDIA_BASE } from "../../../src/lib/config";
 import { content } from "../../../src/lib/content";
@@ -58,7 +57,7 @@ describe("a missing media file", { tags: ["sanity"] }, () => {
   test("the deploy build fails on a missing file, or on no answer", async () => {
     await expect(
       loadSource({ url: PHOTO_URL }, { strict: true, fetcher: answer(404) }),
-    ).rejects.toThrow(/missing from the media host \(404\).*deploy build/);
+    ).rejects.toThrow(/missing from the media host \(404\).*this build needs every real file/);
     await expect(
       loadSource({ url: PHOTO_URL }, { strict: true, fetcher: offline }),
     ).rejects.toThrow(/no answer/);
@@ -112,16 +111,19 @@ describe("a missing media file", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("placeholders and photos kept in the repo are never checked", () => {
+  test("placeholders are never checked", () => {
     expect(
-      remoteMediaFiles().filter((f) => /^(site\/avatar|studio\/antarctica\/02)\//.test(f)),
+      remoteMediaFiles().filter((f) => /^(site\/coming-soon|studio\/antarctica\/02)\//.test(f)),
     ).toEqual([]);
   });
 });
 
 describe("preview sources", { tags: ["sanity"] }, () => {
   const placeholderPhoto = content.media.images.find((i) => i.placeholder)?.key ?? "";
-  const real = content.media.images.find((i) => !i.placeholder && !localPhotoFile(i.key));
+  // A real photo with more than one size as wide as the preview.
+  const real = content.media.images.find(
+    (i) => !i.placeholder && i.widths.filter((w) => w >= OG.width).length > 1,
+  );
 
   test("every page's preview key is listed once, sorted", () => {
     const keys = ogKeys();
@@ -129,11 +131,8 @@ describe("preview sources", { tags: ["sanity"] }, () => {
     expect(keys.length).toBeGreaterThan(0);
   });
 
-  test.each([
-    ["a placeholder photo", placeholderPhoto, { file: placeholderFile(placeholderPhoto) }],
-    ["a photo kept in the repo", "site/avatar", { file: localPhotoFile("site/avatar") }],
-  ])("%s comes from a file", (_name, key, want) => {
-    expect(ogSource(key)).toEqual(want);
+  test("a placeholder photo comes from its drawing's file", () => {
+    expect(ogSource(placeholderPhoto)).toEqual({ file: placeholderFile(placeholderPhoto) });
   });
 
   test("a placeholder film's poster comes from the film drawing", () => {
@@ -212,7 +211,7 @@ describe("preview sources", { tags: ["sanity"] }, () => {
   });
 
   test("a preview is a 1200×630 sRGB JPEG", async () => {
-    const jpeg = await ogImage("site/avatar", { strict: false });
+    const jpeg = await ogImage(placeholderPhoto, { strict: false });
     const meta = await sharp(jpeg).metadata();
     expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", OG.width, OG.height]);
     // Tagged sRGB: the profile's own name, in its description tag.

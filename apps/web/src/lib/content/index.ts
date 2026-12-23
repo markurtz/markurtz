@@ -11,12 +11,15 @@
 import { getCollection } from "astro:content";
 import { join } from "node:path";
 import { pathOfFolder } from "@markurtz/media-contract/records";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import type { PageLayout } from "@markurtz/content/schema";
 import { CONTENT_DIR } from "./files";
+import { DRAFTS_SHOWN, draftPaths } from "./drafts";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
+import { reportByPage } from "./dev-issues";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";
 import { readGuides, type Guide } from "./guides";
-import { readRecipes, readWeights, withPhotos } from "./recipes";
+import { draftRecipes, readRecipes, readWeights, withPhotos } from "./recipes";
+import { readExperiments } from "./experiments";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
 import type {
@@ -41,6 +44,7 @@ export type * from "./schema";
 export type { Content, Site } from "./load";
 export { COMING_SOON, ContentError } from "./load";
 export type { Recipe, RecipeIngredient, RecipeSection, RecipeStep, StepPart } from "./recipes";
+export type { Experiment } from "./experiments";
 export type { Guide } from "./guides";
 
 /** A record collection's entries. */
@@ -61,30 +65,37 @@ const hostedDocs = (await getCollection("hosted")).map(({ id, data }) => ({
 }));
 
 /** Every collection, put together and checked. */
-export const content = assemble({
-  roles: await entries("roles"),
-  education: await entries("education"),
-  software: await entries("software"),
-  research: await entries("research"),
-  talks: await entries("talks"),
-  // A project's slug is its folder's name, and its intro holds its words.
-  projects: projectDocs.map(({ id, data }) => ({ id, data: projectRecord(id, data) })),
-  studio: albumRecords(albumDocs),
-  posts: mergePosts(
-    (await entries("posts")) as Entry<ExternalPost>[],
-    hostedDocs.map(({ id, data }) => ({ id, data: hostedPost(data) })),
-  ),
-  labels: await document("labels"),
-  toolkit: await document("toolkit"),
-  accessibility: await document("accessibility"),
-  photos: await document("photos"),
-  media: await entries("media"),
-  pages: [
-    ...pagesOf(PAGE_DIRS.albums, albumDocs),
-    ...pagesOf(PAGE_DIRS.projects, projectDocs),
-    ...pagesOf(PAGE_DIRS.posts, hostedDocs),
-  ],
-} as Collections);
+export const content = assemble(
+  {
+    roles: await entries("roles"),
+    education: await entries("education"),
+    software: await entries("software"),
+    research: await entries("research"),
+    talks: await entries("talks"),
+    // A project's slug is its folder's name, and its intro holds its words.
+    projects: projectDocs.map(({ id, data }) => ({ id, data: projectRecord(id, data) })),
+    studio: albumRecords(albumDocs),
+    posts: mergePosts(
+      (await entries("posts")) as Entry<ExternalPost>[],
+      hostedDocs.map(({ id, data }) => ({ id, data: hostedPost(data) })),
+    ),
+    labels: await document("labels"),
+    toolkit: await document("toolkit"),
+    accessibility: await document("accessibility"),
+    media: await entries("media"),
+    pages: [
+      ...pagesOf(PAGE_DIRS.albums, albumDocs),
+      ...pagesOf(PAGE_DIRS.projects, projectDocs),
+      ...pagesOf(PAGE_DIRS.posts, hostedDocs),
+    ],
+    drafts: draftPaths(CONTENT_DIR),
+  } as Collections,
+  // The dev server keeps serving, each problem held for the page it costs; a build stops. (Read
+  // through a cast: the repo's tools type-check this file without Vite's types.)
+  (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV
+    ? reportByPage("assemble")
+    : undefined,
+);
 
 /** Each page document's layout, by its page path (`studio/albums/antarctica`). */
 const LAYOUTS = new Map<string, PageLayout>(
@@ -120,14 +131,19 @@ export const pageLayout = (path: string): PageLayout =>
 /** Every album's, project's and hosted post's layout, by page path. */
 export const pageLayouts = (): ReadonlyMap<string, PageLayout> => LAYOUTS;
 
-/** The labels filters narrow by (src/content/labels.yaml). */
+/** The labels filters narrow by (site.yaml's labels). */
 export const labels = (await document("labels")) as Labels;
 
 /** Every recipe, in course order, newest first in each (src/content/lab/recipes/). */
 export const recipes = withPhotos(
   readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit)),
   content,
+  DRAFTS_SHOWN,
+  draftRecipes(CONTENT_DIR),
 );
+
+/** Every experiment, newest first (src/content/lab/experiments/). */
+export const experiments = readExperiments(CONTENT_DIR);
 
 /** Each project's guide, by slug, for the projects that have one (`guide.cook` in its folder). */
 const GUIDES = readGuides(
@@ -145,22 +161,22 @@ const GUIDES = readGuides(
  */
 export const guideOf = (slug: string): Guide | undefined => GUIDES.get(slug);
 
-/** Grams in a cup, by ingredient (src/content/weights.yaml). */
+/** Grams in a cup, by ingredient (site.yaml's weights). */
 export const weights = readWeights(CONTENT_DIR);
 
-/** Every page's words, by language and page, such as `en/about`. */
+/** The site's own pages' words, by language and page, such as `en/about`. */
 const PAGES = new Map((await getCollection("pages")).map(({ id, data }) => [id, data]));
 
 /**
- * One page's words.
+ * One of the site's own pages' words.
  *
- * @param page The page's file name in `src/content/pages/<lang>/`, such as `about`.
+ * @param page The page's name, such as `about` (`OWN_PAGES` in static.ts).
  * @param lang The language.
  * @returns The page's front matter, checked.
  */
 export const pageCopy = (page: string, lang: Lang = defaultLang): PageCopy => {
   const copy = PAGES.get(`${lang}/${page}`) ?? PAGES.get(`${defaultLang}/${page}`);
-  if (!copy) throw new Error(`No page copy: src/content/pages/${lang}/${page}.md`);
+  if (!copy) throw new Error(`"${page}" is none of the site's own pages`);
   return copy;
 };
 
@@ -213,6 +229,15 @@ export const imageByKey: (key: string) => Image = index(
   (m) => m.key,
   "image",
 );
+
+/**
+ * Home's portrait, which Home and About show: Home's first cover, a picture in its own media. None
+ * until one is set; a cover that names no picture stops the build.
+ */
+export const portrait = (): string | undefined => {
+  const key = pageCopy("home").cover;
+  return key === undefined ? undefined : imageByKey(key).key;
+};
 
 /** Posts newest first. */
 export const postsByDate: readonly Post[] = [...content.posts].toSorted((a, b) =>

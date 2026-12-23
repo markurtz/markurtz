@@ -130,11 +130,11 @@ describe("the dependency review and node:scan", { tags: ["smoke"] }, () => {
     ).toEqual([...ALLOWED].toSorted());
   });
 
-  test("node:scan excuses every sharp and sentry package the review allows", () => {
+  test("node:scan excuses every sharp package the review allows", () => {
     const npm = reviewEntries("allow-dependencies-licenses")
       .filter((purl) => purl.startsWith("pkg:npm/"))
       .map((purl) => decodeURIComponent(purl.slice("pkg:npm/".length)))
-      .filter((name) => name.startsWith("@img/sharp-") || name === "sentry");
+      .filter((name) => name.startsWith("@img/sharp-"));
     expect(npm.length).toBeGreaterThan(0);
     expect(npm.filter((name) => !SCAN_EXCEPTIONS.some((e) => name.startsWith(e.prefix)))).toEqual(
       [],

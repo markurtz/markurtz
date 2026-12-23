@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+#MISE description="The Site manager's tests (tests/README.md)"
+#USAGE flag "--unit" help="Unit tests, in memory"
+#USAGE flag "--int" help="Integration tests: the tools run as commands on a copy of the repo"
+#USAGE flag "--e2e" help="The app end to end in Chromium (CI too); with MEDIA_E2E=1 and the dev keys in .env, by hand, the client galleries on the dev bucket as well"
+#USAGE flag "--smoke" help="Only smoke tests"
+#USAGE flag "--sanity" help="Smoke, sanity and on_pr tests (the default; pull requests)"
+#USAGE flag "--regression" help="Every intent but on_nightly and on_weekly (main)"
+#USAGE flag "--nightly" help="All but on_weekly"
+#USAGE flag "--weekly" help="Every test"
+#USAGE flag "--changed" help="Only the tests related to files that differ from HEAD"
+#USAGE flag "--cov" help="Unit coverage over every unit test, failing below .config/coverage.toml's thresholds"
+set -euo pipefail
+# shellcheck source=.mise/lib/task.sh
+source "$MISE_MONOREPO_ROOT/.mise/lib/task.sh"
+
+test_level
+test_types
+# Coverage counts every unit test, whatever the level (web:test says why).
+if [ "$UNIT" = "true" ]; then
+	if [ "${usage_cov:-false}" = "true" ]; then
+		step "unit (coverage)" vitest_run "" --project unit --coverage
+	else
+		step "unit ($LEVEL)" vitest_run "$TAGS" --project unit
+	fi
+fi
+if [ "$INT" = "true" ]; then
+	step "integration ($LEVEL)" vitest_run "$TAGS" --project integration
+fi
+# End to end: the Site manager on the dev site, in Chromium, at every level and in CI. The client galleries' test
+# makes, opens, revokes and removes a sample gallery on the dev bucket: by hand only, since the
+# dev keys stay on this machine, so CI never runs it.
+if [ "$E2E" = "true" ]; then
+	APP=(--project e2e --exclude tests/e2e/gallery.test.ts)
+	# The tests the level picks, one per line: none, and Chromium isn't worth installing.
+	LISTED=$(pnpm exec vitest list "${APP[@]}" ${TAGS:+--tagsFilter "$TAGS"} 2>/dev/null || true)
+	if [ -z "$LISTED" ]; then
+		echo "-- manage: no end-to-end test is at the $LEVEL level, so Chromium isn't installed"
+	else
+		step "chromium" playwright_install chromium
+		step "e2e app ($LEVEL)" vitest_run "$TAGS" "${APP[@]}"
+	fi
+	if [ -n "${CI:-}" ]; then
+		echo "-- manage: the client galleries' end to end runs by hand only, never in CI"
+	elif [ "${MEDIA_E2E:-}" = "1" ]; then
+		step "e2e (dev bucket)" vitest_run "" --project e2e tests/e2e/gallery.test.ts
+	else
+		echo "-- manage: the client galleries' end to end skipped: set MEDIA_E2E=1 to run it against the dev bucket"
+	fi
+fi
+exit "$STATUS"

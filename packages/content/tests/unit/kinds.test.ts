@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The kind registry: which kind a folder holds, each kind's rules, and addresses.
+import { describe, expect, test } from "vitest";
+import {
+  dirOf,
+  ADDRESS_LISTS,
+  addressOf,
+  factKeys,
+  folderOf,
+  KINDS,
+  kindAt,
+  kindNamed,
+  kindSchema,
+  labelsFrom,
+  slugOf,
+} from "../../src/kinds";
+import { ITEMS, type ItemKind } from "@markurtz/media-contract/records";
+import { readPage } from "../../src/short";
+import { readSite } from "../../src/site";
+
+/** The settings a test needs: every list a kind's facts name, with a value or two. */
+const SITE = readSite({
+  labels: {
+    orgs: ["red-hat", "neural-magic"],
+    software: { kind: ["library"], status: ["Active"], lang: ["Python"], role: ["Creator"] },
+    research: { kind: ["Paper"], topic: ["sparsity"] },
+    talks: { kind: ["talk"] },
+    projects: { type: ["woodworking"], tag: ["furniture"], badge: ["In progress"] },
+    recipes: { course: { main: "Mains" }, group: ["beef"], tag: ["grill"] },
+    experiments: { status: ["Done"], tag: ["llm"] },
+    studio: { kind: ["photo"], region: ["Polar"] },
+    posts: { section: ["professional"], sub: ["software"] },
+  },
+});
+const label = labelsFrom(SITE);
+
+/** A page's problems, read from its short form by its kind. */
+const problems = (name: string, raw: unknown): string[] => {
+  const kind = kindNamed(name);
+  const { page, where } = readPage(raw, kind.shape);
+  const r = kindSchema(kind, label).safeParse(page);
+  return r.success ? [] : r.error.issues.map((i) => `${where(i.path).join(".")}: ${i.message}`);
+};
+
+describe("which kinds take pictures and files", { tags: ["sanity"] }, () => {
+  test("a kind has media where the media records let its items take files; experiments don't yet", () => {
+    const items = KINDS.filter((k) => k.name in ITEMS);
+    expect(items.map((k) => k.name)).toContain("experiment");
+    for (const k of items)
+      expect([k.name, k.media]).toEqual([k.name, ITEMS[k.name as ItemKind].takes.length > 0]);
+    expect(kindNamed("experiment").media).toBe(false);
+  });
+});
+
+describe("ADDRESS_LISTS", { tags: ["sanity"] }, () => {
+  test("holds every facts key whose items are pages' addresses, whatever kind of page they take", () => {
+    expect([...ADDRESS_LISTS].toSorted()).toEqual(["built", "related"]);
+  });
+});
+
+describe("dirOf", { tags: ["smoke"] }, () => {
+  test("names the folder a kind's entries sit in, or its own page's folder", () => {
+    expect(dirOf("software")).toBe("professional/software");
+    expect(dirOf("experience")).toBe("professional/experience");
+    expect(dirOf("software list")).toBe("professional/software");
+    expect(dirOf("client terms")).toBe("studio/clients/terms");
+    expect(dirOf("home")).toBe("");
+    expect(() => dirOf("nothing")).toThrow('no kind "nothing"');
+  });
+
+  test("a kind that holds pictures and files keeps them where the media records say", () => {
+    for (const [kind, item] of [
+      ["album", "album"],
+      ["project", "project"],
+      ["recipe", "recipe"],
+      ["experiment", "experiment"],
+      ["talk", "talk"],
+      ["research", "paper"],
+      ["post", "post"],
+      ["external", "post"],
+      ["clients", "gallery"],
+    ] as const)
+      expect([kind, dirOf(kind)]).toEqual([kind, ITEMS[item].folder]);
+  });
+});
+
+describe("kindAt", { tags: ["smoke"] }, () => {
+  test("a folder of entries holds its kind; a page of its own holds its own kind", () => {
+    expect(kindAt("professional/software/guidellm")?.name).toBe("software");
+    expect(kindAt("/lab/recipes/biscuits/")?.name).toBe("recipe");
+    expect(kindAt("")?.name).toBe("home");
+    expect(kindAt("lab/recipes")?.name).toBe("recipes list");
+    expect(kindAt("about")?.name).toBe("about");
+    // A slug is a name of its own: never the folder above, itself, or a template.
+    for (const at of [
+      "professional/software/..",
+      "professional/software/.",
+      "professional/software/Guide LLM",
+      "professional/software/-x",
+      "blog/posts/_example",
+    ])
+      expect(kindAt(at)).toBeUndefined();
+    expect(kindAt("lab/recipes/a/b")).toBeUndefined();
+    expect(kindAt("nowhere")).toBeUndefined();
+  });
+
+  test("a post with a source was published elsewhere", () => {
+    expect(kindAt("blog/posts/2023-03-a")?.name).toBe("post");
+    expect(kindAt("blog/posts/2023-03-a", { source: "Medium" })?.name).toBe("external");
+  });
+
+  test("a page of its own is named by address", () => {
+    const about = kindNamed("home");
+    expect(kindAt("about", {}, new Map([["about", about]]))).toBe(about);
+  });
+
+  test("a kind that isn't there is named", () => {
+    expect(() => kindNamed("nope")).toThrow('no kind "nope"');
+  });
+});
+
+describe("addresses", { tags: ["smoke"] }, () => {
+  test("a folder is its address, but a hosted post shows without its month", () => {
+    expect(addressOf("professional/software/guidellm")).toBe("/professional/software/guidellm");
+    expect(addressOf("blog/posts/2023-03-state-of-ml")).toBe("/blog/state-of-ml");
+    expect(addressOf("")).toBe("/");
+    expect(slugOf("/lab/recipes/biscuits/")).toBe("biscuits");
+    expect(slugOf("")).toBe("");
+  });
+
+  test("an address names its page's folder", () => {
+    const folders = ["", "about", "studio/albums/antarctica", "blog/posts/2023-03-state-of-ml"];
+    expect(folderOf("/", folders)).toBe("");
+    expect(folderOf("/studio/albums/antarctica/", folders)).toBe("studio/albums/antarctica");
+    expect(folderOf("/blog/state-of-ml/?x=1#top", folders)).toBe("blog/posts/2023-03-state-of-ml");
+    expect(folderOf("/about", folders)).toBe("about");
+    expect(folderOf("/nowhere/", folders)).toBeUndefined();
+    expect(folderOf("/studio/albums/antarctica/12/", folders)).toBe("studio/albums/antarctica");
+    expect(folderOf("/nowhere/12", folders)).toBeUndefined();
+  });
+});
+
+/** A software entry's problems, with these facts beside the ones every entry needs. */
+const entry = (facts: Record<string, unknown>) =>
+  problems("software", {
+    title: "x",
+    summary: "y",
+    date: 2024,
+    order: 1,
+    facts: { kind: "library", role: "Creator", status: "Active", org: "red-hat", ...facts },
+  });
+
+/** A talk's problems with this picture. */
+const talkWith = (img: unknown) =>
+  problems("talk", {
+    title: "A talk",
+    date: 2024,
+    order: 1,
+    tags: ["talk"],
+    facts: { venue: "Ames", org: "red-hat", event: "https://a.test/", img },
+  });
+
+describe("kind schemas", { tags: ["sanity"] }, () => {
+  test("every kind's facts are its own keys, not the shared ones", () => {
+    expect(factKeys(kindNamed("software"), label)).toEqual([
+      "repo",
+      "owner",
+      "kind",
+      "role",
+      "lang",
+      "status",
+      "stars",
+      "org",
+      "closed",
+      "url",
+    ]);
+    for (const k of KINDS) expect(factKeys(k, label)).not.toContain("title");
+  });
+
+  test("a software entry, a paper and a talk read from their short form", () => {
+    expect(
+      problems("software", {
+        title: "guidellm",
+        summary: "Benchmark.",
+        date: 2024,
+        tags: [],
+        priority: 2,
+        order: 1,
+        facts: {
+          repo: "vllm-project/guidellm",
+          kind: "library",
+          role: "Creator",
+          lang: "Python",
+          status: "Active",
+          org: "red-hat",
+        },
+      }),
+    ).toEqual([]);
+    expect(
+      problems("research", {
+        title: "A paper",
+        date: 2022,
+        order: 1,
+        tags: ["sparsity"],
+        facts: {
+          kind: "Paper",
+          authors: "M. Kurtz",
+          venue: "ICML",
+          org: "neural-magic",
+          links: { arXiv: "https://arxiv.org/abs/1", PDF: 1 },
+        },
+      }),
+    ).toEqual([]);
+    expect(
+      problems("talk", {
+        title: "A talk",
+        date: "2026-10",
+        order: 1,
+        tags: ["talk"],
+        facts: { venue: "MIT", org: "red-hat" },
+      }),
+    ).toEqual([]);
+    expect(
+      problems("talk", {
+        title: "T",
+        date: "2026-10-01",
+        order: 1,
+        tags: ["talk"],
+        facts: { venue: "V", org: "red-hat" },
+      }),
+    ).toEqual(["date: a year or a month, such as 2024 or 2024-10"]);
+  });
+
+  test("dates as YAML may give them: a year as a number or text, a day as a Date", () => {
+    const talk = { title: "T", order: 1, tags: ["talk"], facts: { venue: "V", org: "red-hat" } };
+    expect(problems("talk", { ...talk, date: 2026 })).toEqual([]);
+    const project = {
+      title: "S",
+      summary: "S.",
+      order: 1,
+      tags: [],
+      facts: { type: "woodworking", build: {} },
+    };
+    expect(problems("project", { ...project, date: "2024" })).toEqual([]);
+    const post = { title: "P", facts: { section: "professional", sub: "software" } };
+    expect(problems("post", { ...post, date: new Date("2025-06-20T00:00:00Z") })).toEqual([]);
+    expect(problems("post", { ...post, date: 2025 })).toEqual([
+      "date: one day, such as 2025-06-20",
+    ]);
+    const elsewhere = { ...post, facts: { ...post.facts, source: "S", archived: true } };
+    expect(problems("external", { ...elsewhere, date: new Date("2021-03-01T00:00:00Z") })).toEqual(
+      [],
+    );
+  });
+
+  test("a label site.yaml doesn't list is named with its list", () => {
+    expect(
+      problems("software", {
+        title: "x",
+        summary: "y",
+        date: 2024,
+        tags: [],
+        order: 1,
+        facts: { owner: "o", kind: "app", role: "Creator", status: "Active", org: "red-hat" },
+      }),
+    ).toEqual([`facts.kind: unknown software.kind label "app"; add it to site.yaml's labels`]);
+  });
+
+  test("software has a repo on GitHub, or an owner when it has none", () => {
+    expect(entry({ repo: "vllm-project/guidellm" })).toEqual([]);
+    expect(entry({ owner: "neuralmagic", closed: true })).toEqual([]);
+    expect(entry({})).toHaveLength(1);
+    expect(entry({ repo: "a/b", owner: "a" })).toHaveLength(1);
+    expect(entry({ repo: "guidellm" })[0]).toMatch(/a GitHub repository, such as/);
+  });
+
+  test("a role, a school and their rules", () => {
+    const role = {
+      title: "Red Hat",
+      date: 2025,
+      order: 1,
+      facts: {
+        titles: ["Member of Technical Staff"],
+        built: ["/professional/software/speculators"],
+      },
+    };
+    expect(problems("experience", role)).toEqual([]);
+    expect(
+      problems("experience", {
+        ...role,
+        facts: { ...role.facts, titles: [{ title: "CTO", when: "2024–2025" }] },
+      }),
+    ).toEqual([]);
+    expect(
+      problems("experience", { ...role, facts: { school: true, titles: ["BS"], bullets: ["x"] } }),
+    ).toEqual([": a school lists what was built there, not bullets"]);
+    expect(problems("experience", { ...role, facts: { titles: [], built: ["nowhere"] } })).toEqual([
+      "facts.titles: Too small: expected array to have >=1 items",
+      "facts.built.0: an address, such as /professional/software/guidellm",
+    ]);
+  });
+
+  test("a project needs a build, a design or code; plans may be a file by number", () => {
+    const project = {
+      title: "Stool",
+      summary: "A stool.",
+      date: 2024,
+      order: 1,
+      tags: [],
+      facts: { type: "woodworking", design: { plans: 2 } },
+    };
+    expect(problems("project", project)).toEqual([]);
+    expect(problems("project", { ...project, facts: { type: "woodworking" } })).toEqual([
+      ": a project needs a build, a design or code",
+    ]);
+  });
+
+  test("a YouTube video is named by its id", () => {
+    const project = {
+      title: "Stool",
+      summary: "A stool.",
+      date: 2024,
+      order: 1,
+      tags: [],
+      facts: { type: "woodworking", design: { plans: 2 }, yt: " npcT5VO6YOA " },
+    };
+    expect(problems("project", project)).toEqual([]);
+    expect(problems("project", { ...project, facts: { ...project.facts, yt: "abc" } })).toEqual([
+      "facts.yt: a YouTube video's id: the 11 characters after v= in its address",
+    ]);
+  });
+
+  test("a recipe, an experiment, an album and Home", () => {
+    expect(
+      problems("recipe", {
+        title: "Burgers",
+        date: 2024,
+        facts: { course: "main", group: "beef" },
+      }),
+    ).toEqual([]);
+    expect(
+      problems("experiment", {
+        title: "4-bit",
+        date: "2026-11",
+        facts: { status: "Done", question: "Q?", setup: "S." },
+      }),
+    ).toEqual([]);
+    expect(
+      problems("album", {
+        title: "Antarctica",
+        summary: "Penguins.",
+        date: "2024-12-23",
+        tags: ["photo"],
+        facts: { region: "Polar", place: "The Peninsula", camera: "R8", editor: "Lightroom" },
+        body: [{ text: "Words." }, { section: "Drake", from: "2024-12-24" }],
+      }),
+    ).toEqual([]);
+    expect(problems("home", { title: "Mark Kurtz", body: [{ cards: ["/professional"] }] })).toEqual(
+      [],
+    );
+    expect(problems("home", { title: "Mark Kurtz", date: 2024 })).toEqual([
+      "date: a page of its own takes no date",
+    ]);
+  });
+
+  test("a talk's picture is a file of its own by number, or a site picture by key", () => {
+    expect(talkWith(2)).toEqual([]);
+    expect(talkWith("home/01")).toEqual([]);
+    expect(talkWith(0)).not.toEqual([]);
+  });
+
+  test("a post here is dated one day; a post elsewhere needs its link or archived", () => {
+    const post = {
+      title: "A post",
+      date: "2025-06-20",
+      facts: { section: "professional", sub: "software" },
+    };
+    expect(
+      problems("post", {
+        ...post,
+        facts: { ...post.facts, "first ran": "[Medium](https://medium.com)" },
+      }),
+    ).toEqual([]);
+    expect(problems("post", { ...post, date: "2025-06" })).toEqual([
+      "date: one day, such as 2025-06-20",
+    ]);
+    expect(problems("post", { ...post, until: "2025-06-21" })).toEqual([
+      "until: a post is dated one day: leave until out",
+    ]);
+    const elsewhere = {
+      ...post,
+      date: "2021-03",
+      facts: { ...post.facts, source: "Medium", url: "https://medium.com/x" },
+    };
+    expect(problems("external", elsewhere)).toEqual([]);
+    expect(problems("external", { ...elsewhere, until: "2025-06-21" })).toEqual([
+      "until: a post is dated one day: leave until out",
+    ]);
+    expect(
+      problems("external", { ...elsewhere, facts: { ...elsewhere.facts, url: undefined } }),
+    ).toEqual([
+      ": a post elsewhere needs a url, or archived: true (and no url) when no copy is online",
+    ]);
+  });
+});

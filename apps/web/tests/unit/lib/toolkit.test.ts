@@ -115,7 +115,7 @@ describe("toolkit gear", { tags: ["sanity"] }, () => {
 
   test("a name Toolkit's page doesn't show is an issue", () => {
     expect(gearIssues(INDEX, ["EOS R8", "A spoon"])).toEqual([
-      `gear: "A spoon" isn't in Toolkit; use its name there (src/content/toolkit.yaml)`,
+      `gear: "A spoon" isn't in Toolkit; use its name there (src/content/toolkit/page.yaml)`,
     ]);
   });
 

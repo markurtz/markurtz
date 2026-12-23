@@ -1,5 +1,6 @@
 title: Hash browns
 date: 2024
 priority: 1
-course: side
-group: potatoes
+facts:
+  course: side
+  group: potatoes

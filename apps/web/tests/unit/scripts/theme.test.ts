@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import SiteHeader from "../../../src/components/SiteHeader.astro";
 import { initHeader, initTheme } from "../../../src/scripts/theme";
+import { fakeIntersectionObserver } from "../../helpers/observer";
 import { mount } from "../../helpers/render";
 
 const root = document.documentElement;
@@ -61,16 +62,24 @@ describe("initTheme", { tags: ["sanity"] }, () => {
 });
 
 describe("initHeader", { tags: ["sanity"] }, () => {
-  test("the header has a border past 8 px of scroll and none at the top", async () => {
+  test("the header has a border once the top 8 px of the page scroll away, and none at the top", async () => {
+    const seen = fakeIntersectionObserver();
     await mount(SiteHeader, { current: "" });
     const head = document.querySelector(".site-head") as HTMLElement;
-    vi.stubGlobal("scrollY", 20);
     initHeader();
+    const [strip] = seen.observed;
+    expect(strip?.getAttribute("aria-hidden")).toBe("true");
+    expect((strip as HTMLElement).style.height).toBe("8px");
+    seen.show([[strip as Element, false]]);
     expect(head.classList.contains("is-scrolled")).toBe(true);
-    vi.stubGlobal("scrollY", 0);
-    dispatchEvent(new Event("scroll"));
+    seen.show([[strip as Element, true]]);
     expect(head.classList.contains("is-scrolled")).toBe(false);
-    vi.unstubAllGlobals();
+  });
+
+  test("a browser with no IntersectionObserver keeps a plain header", async () => {
+    await mount(SiteHeader, { current: "" });
+    initHeader();
+    expect(document.querySelector("[aria-hidden='true'][style]")).toBeNull();
   });
 
   test("a page with no header is left alone", () => {

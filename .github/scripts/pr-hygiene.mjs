@@ -24,7 +24,7 @@ export const RELEASE_TITLES = [
 
 const TEST_FILE = /(^|\/)tests\/|\.(test|spec)\.[^.]+$/;
 const SOURCE_EXT = /\.(ts|tsx|js|jsx|mjs|astro)$/;
-// Every project keeps its code in its own src/: apps/web/src, packages/icons/src, tools/media/src.
+// Every project keeps its code in its own src/: apps/web/src, packages/icons/src, tools/manage/src.
 const SOURCE_ROOT = /^(apps|packages|tools)\/[^/]+\/src\//;
 const CHECKED = /- \[[xX]\] /;
 

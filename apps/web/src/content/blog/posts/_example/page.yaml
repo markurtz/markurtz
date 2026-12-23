@@ -1,12 +1,18 @@
-# A template for a hosted post: copy this folder to src/content/blog/posts/<yyyy-mm>-<slug>/,
-# fill in this file and write the post in body.md. Folders starting with _ are never built. The
-# slug is the folder's name without the yyyy-mm-. A post published elsewhere is one file instead,
-# src/content/posts/<yyyy-mm>-<slug>.yaml, with its title, date, section, sub, source and url.
+# A template for a hosted post: copy this folder to src/content/blog/posts/<yyyy-mm>-<slug>/ and
+# fill in this file. Folders starting with _ are never built. The slug is the folder's name without
+# the yyyy-mm-. Its words are the body's rows: text in Markdown, a section row for each heading, and
+# media rows for its pictures by their numbers in its media.yaml. A post published elsewhere is a
+# folder like this one with no body, and with source and url in its facts.
 title: A post's title, in sentence case
 summary: One line on what the post is about, for the blog list and the feeds.
 date: 2026-12-01
-lang: en
-section: lab
-sub: projects
-read: 4
-flow: written
+facts:
+  section: lab
+  sub: projects
+  read: 4
+body:
+  - text: |-
+      The first paragraph says what the post is about. Write in Markdown; held facts use the same
+      marks as the rest of the site, ⟦a guess⟧ and [confirm: a missing fact].
+  - section: A section
+  - text: Each section row starts a section of the post, with its words in the text rows under it.

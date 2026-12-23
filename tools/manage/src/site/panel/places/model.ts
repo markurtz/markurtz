@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Places and times' sums: where each picture is and when it was taken (its files' facts with the
+ * edits waiting laid over them), and the edits a place, a time shift, a zone or a fill makes, one
+ * a picture, each waiting for Save edits like every other edit to the photo files.
+ *
+ * @module
+ */
+
+import type { Picture } from "../../../app/albums/types.ts";
+import {
+  instant,
+  localAt,
+  parseStamp,
+  shiftLocal,
+  shiftText,
+  wallMs,
+  zoneAt,
+  zoneFor,
+} from "../../../meta/times.ts";
+import type { Held } from "../pictures/model.ts";
+import { PLACE_WORDS as W } from "../words.ts";
+
+/** The facts a place is, as one. */
+export const PLACE_FACTS = ["lat", "lon", "town", "state", "country", "countryCode"] as const;
+
+/** A town as the places routes find one. */
+export interface Town {
+  readonly lat?: number;
+  readonly lon?: number;
+  readonly town?: string;
+  readonly state?: string;
+  readonly country?: string;
+  readonly countryCode?: string;
+}
+
+/** Where and when a picture is, as it will be once the edits waiting are written. */
+export interface Spot {
+  readonly picture: Picture;
+  /** Its leading file first; none for a picture only in the cloud. */
+  readonly files: readonly string[];
+  readonly name: string;
+  readonly lat?: number;
+  readonly lon?: number;
+  /** Its clock reading, `YYYY-MM-DD HH:MM:SS`. */
+  readonly taken?: string;
+  readonly zone?: string;
+  readonly town?: string;
+  readonly country?: string;
+}
+
+/** A number from a fact, which a waiting edit holds as text. */
+const numberOf = (value: unknown): number | undefined => {
+  const n = typeof value === "number" ? value : Number(value);
+  return value !== undefined && value !== "" && Number.isFinite(n) ? n : undefined;
+};
+
+/** A picture's file name, short. */
+export const fileName = (p: Picture): string => {
+  const path = p.stack?.files[0]?.file ?? p.cloud?.name ?? p.id;
+  return path.slice(path.lastIndexOf("/") + 1);
+};
+
+/** Where and when a picture is. */
+export const spotOf = (picture: Picture): Spot => {
+  const f = picture.facts;
+  const stamp = f.taken ? parseStamp(f.taken) : undefined;
+  const lat = numberOf(f.lat);
+  const lon = numberOf(f.lon);
+  const zone = f.zone ?? stamp?.zone;
+  return {
+    picture,
+    files: picture.stack?.files.map((s) => s.file) ?? [],
+    name: fileName(picture),
+    ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}),
+    ...(stamp ? { taken: stamp.local.slice(0, 19) } : {}),
+    ...(zone ? { zone } : {}),
+    ...(f.town ? { town: f.town } : {}),
+    ...(f.country ? { country: f.country } : {}),
+  };
+};
+
+/** A picture's place in words: its town and country, its point, or none. */
+export const placeText = (s: Spot): string => {
+  const named = [s.town, s.country].filter(Boolean).join(", ");
+  if (named) return named;
+  return s.lat !== undefined && s.lon !== undefined
+    ? `${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}`
+    : W.noPlace;
+};
+
+/** A picture's time in words: its clock reading and zone, or none. */
+export const timeText = (s: Spot): string =>
+  s.taken ? `${s.taken}${s.zone ? ` ${s.zone}` : ""}` : W.noTime;
+
+/** A point typed as `lat, lon`, or nothing. */
+export const parsePoint = (text: string): { lat: number; lon: number } | undefined => {
+  const m = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(text);
+  if (!m) return undefined;
+  const lat = Number(m[1]);
+  const lon = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : undefined;
+};
+
+/** A town's facts, as an edit sets them: each one it names, the rest cleared. */
+export const townSet = (town: Town): { set: Record<string, string>; clear: string[] } => {
+  const set: Record<string, string> = {};
+  const clear: string[] = [];
+  for (const fact of PLACE_FACTS) {
+    const value = town[fact];
+    if (value === undefined || value === "") clear.push(fact);
+    else set[fact] = String(value);
+  }
+  return { set, clear };
+};
+
+/** A town in words: its name and country, or its point. */
+export const townText = (town: Town): string =>
+  [town.town, town.state, town.country].filter(Boolean).join(", ") ||
+  `${town.lat ?? 0}, ${town.lon ?? 0}`;
+
+/** The pictures an edit can reach: those with files here. The rest are only in the cloud. */
+export const withFiles = (spots: readonly Spot[]): Spot[] => spots.filter((s) => s.files.length);
+
+/** The edits that put some pictures at a town: one for them all. */
+export const placeEdits = (spots: readonly Spot[], town: Town): Held[] => {
+  const reach = withFiles(spots);
+  if (!reach.length) return [];
+  const { set, clear } = townSet(town);
+  return [
+    {
+      title: W.placeSet(townText(town), reach.length),
+      edit: {
+        files: reach.flatMap((s) => s.files),
+        set,
+        ...(clear.length ? { clear } : {}),
+      },
+    },
+  ];
+};
+
+/** What a time becomes: shifted, or given a zone keeping the moment or the clock reading. */
+export type TimeOp =
+  | { readonly kind: "shift"; readonly ms: number }
+  | { readonly kind: "zone"; readonly zone: string; readonly keep: "moment" | "clock" };
+
+/** What one picture's time and zone become, or nothing when the op leaves it as it is. */
+export const movedOf = (
+  s: Spot,
+  op: TimeOp,
+): { readonly taken: string; readonly zone?: string } | undefined => {
+  if (!s.taken) return undefined;
+  if (op.kind === "shift") return { taken: shiftLocal(s.taken, op.ms) };
+  // A zone's name gives the offset it kept at the picture's moment, when the moment is known.
+  const zone =
+    op.keep === "moment" && s.zone
+      ? zoneAt(op.zone, instant(s.taken, s.zone))
+      : zoneFor(op.zone, s.taken);
+  if (!zone || zone === s.zone) return undefined;
+  const taken =
+    op.keep === "moment" && s.zone ? localAt(instant(s.taken, s.zone), zone, false) : s.taken;
+  return { taken, zone };
+};
+
+/** Which of a picture's moment and clock reading a zone keeps, in words. */
+export const keepWords = (keep: "moment" | "clock"): string =>
+  keep === "moment" ? W.keepMoment : W.keepClock;
+
+/** The op in words, for an edit's title. */
+export const opText = (op: TimeOp): string =>
+  op.kind === "shift" ? W.shifted(shiftText(op.ms)) : W.zoned(op.zone, keepWords(op.keep));
+
+/** The edits a time op makes: one a picture, as each moves to its own time. */
+export const timeEdits = (spots: readonly Spot[], op: TimeOp, title = opText(op)): Held[] =>
+  withFiles(spots).flatMap((s): Held[] => {
+    const moved = movedOf(s, op);
+    if (!moved) return [];
+    const set: Record<string, string> = {};
+    if (moved.taken !== s.taken) set["taken"] = moved.taken;
+    if (moved.zone) set["zone"] = moved.zone;
+    return Object.keys(set).length
+      ? [{ title: `${title}: ${s.name}`, edit: { files: s.files, set } }]
+      : [];
+  });
+
+/** The span the pictures' times cover, in ms, with half a day either side; none without times. */
+export const spanOf = (spots: readonly Spot[]): { from: number; to: number } | undefined => {
+  const at = spots.flatMap((s) =>
+    s.taken ? [s.zone ? instant(s.taken, s.zone) : wallMs(s.taken)] : [],
+  );
+  if (!at.length) return undefined;
+  const HALF_DAY = 12 * 3_600_000;
+  return { from: Math.min(...at) - HALF_DAY, to: Math.max(...at) + HALF_DAY };
+};
+
+/** A fill's suggestion, as the places routes give it. */
+export interface Suggestion {
+  readonly target: number;
+  readonly set: Readonly<Record<string, string>>;
+  readonly reasons: readonly string[];
+}
+
+/** A fill's suggestions as edits: one a picture, with the reasons in its words. */
+export const fillEdits = (spots: readonly Spot[], found: readonly Suggestion[]): Held[] =>
+  found.flatMap((f): Held[] => {
+    const s = spots[f.target];
+    if (!s || !Object.keys(f.set).length) return [];
+    return [
+      {
+        title: W.filled(s.name, f.reasons.join(", ")),
+        edit: { files: s.files, set: { ...f.set } },
+      },
+    ];
+  });

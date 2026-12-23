@@ -11,7 +11,8 @@ import { useTranslations } from "../i18n/utils";
 import { builtCards, startYear } from "../lib/cards";
 import { content } from "../lib/content";
 import type { Role, School } from "../lib/content";
-import { slug, t as rich, unmark } from "../lib/html";
+import { roleTitles, roleWhen } from "../lib/entries";
+import { t as rich, unmark } from "../lib/html";
 
 interface Props {
   list: readonly (Role | School)[];
@@ -20,7 +21,7 @@ interface Props {
 const { list } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
-const anchor = (r: Role | School): string => r.id ?? slug(r.org);
+const anchor = (r: Role | School): string => r.id;
 /**
  * The lists that hold work done in a role or at a school, each opened filtered to it: All software,
  * research, talks.
@@ -43,17 +44,17 @@ const lists = (r: Role | School): (readonly [href: string, words: string])[] =>
   {list.map((r) => {
     const built = builtCards(ctx, r.built);
     return (
-      <section class="rail" id={anchor(r)} aria-label={unmark(r.org)}>
+      <section class="rail" id={anchor(r)} aria-label={unmark(r.title)}>
         <p class="rail-y" aria-hidden="true">
           {startYear(r)}
         </p>
-        <RowCard cls="role" title={r.org}>
+        <RowCard cls="role" title={r.title}>
           <span class="role-when" slot="action">
-            {r.when.includes("now") && <span class="status status--active">{t("role.now")}</span>}
-            <Held text={r.when} />
+            {r.until === undefined && <span class="status status--active">{t("role.now")}</span>}
+            <Held text={roleWhen(r)} />
           </span>
           <ul class="tl-titles" role="list" slot="desc">
-            {r.titles.map(({ title, when }) => (
+            {roleTitles(r.titles).map(({ title, when }) => (
               <li>
                 <b>
                   <Held text={title} />
@@ -66,7 +67,7 @@ const lists = (r: Role | School): (readonly [href: string, words: string])[] =>
               </li>
             ))}
           </ul>
-          {"bullets" in r && r.bullets && (
+          {r.bullets && (
             <ul class="tl-bullets">
               {r.bullets.map((b) => (
                 <li>

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Toolkit's page, from src/content/toolkit.yaml: which cards show, and in what order their groups
+ * Toolkit's page, from src/content/toolkit/page.yaml: which cards show, and in what order their groups
  * come.
  *
  * @module
@@ -97,7 +97,9 @@ export const gearFor = (index: ReadonlyMap<string, Gear>, names: readonly string
 export const gearIssues = (index: ReadonlyMap<string, Gear>, names: readonly string[]): string[] =>
   names
     .filter((n) => !index.has(gearKey(n)))
-    .map((n) => `gear: "${n}" isn't in Toolkit; use its name there (src/content/toolkit.yaml)`);
+    .map(
+      (n) => `gear: "${n}" isn't in Toolkit; use its name there (src/content/toolkit/page.yaml)`,
+    );
 
 /** Splits a list written as text ("a, b and c") into its entries, trimmed, with no empty ones. */
 export const splitList = (text: string): string[] =>

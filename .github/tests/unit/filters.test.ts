@@ -77,7 +77,7 @@ describe("the site block's paths", { tags: ["smoke"] }, () => {
     ["web", "apps/web"],
     ["api", "apps/api"],
     ["tests", "tests"],
-    ["media", "tools/media"],
+    ["manage", "tools/manage"],
     ["infra", "infra"],
   ])("the %s block's paths cover each workspace package it depends on", (block, folder) => {
     const own = filters.filter(([b]) => b === block).map(([, p]) => p);
@@ -100,7 +100,7 @@ describe("the site block's paths", { tags: ["smoke"] }, () => {
     expect(uncovered).toEqual([]);
   });
 
-  test.each(["node", "web", "api", "tests", "media", "packages", "infra"])(
+  test.each(["node", "web", "api", "tests", "manage", "packages", "infra"])(
     "the %s label uses the filter's paths",
     (block) => {
       expect(labelGlobs(readFileSync(".github/labeler.yml", "utf8"), block)).toEqual(
@@ -130,9 +130,14 @@ describe("the block labels", { tags: ["smoke"] }, () => {
 describe("the content filters", { tags: ["smoke"] }, () => {
   test("every workflow's content pattern names content.mjs's folders, and they exist", async () => {
     const { CONTENT_PATHS, isContent } = await import("../../scripts/content.mjs");
-    const pattern = `apps/web/src/{${CONTENT_PATHS.map((p: string) => p.slice("apps/web/src/".length)).join(",")}}/**`;
+    const names = CONTENT_PATHS.map((p: string) => p.slice("apps/web/src/".length));
+    const pattern = `apps/web/src/${names.length === 1 ? names[0] : `{${names.join(",")}}`}/**`;
     for (const file of [".github/workflows/ci.yml", ".github/workflows/pr.yml"]) {
-      const found = [...readFileSync(file, "utf8").matchAll(/"!?(apps\/web\/src\/\{[^"]+)"/g)];
+      const found = [
+        ...readFileSync(file, "utf8").matchAll(
+          /"!?(apps\/web\/src\/(?:\{[^"]+\}|content)\/\*\*)"/g,
+        ),
+      ];
       expect(found.length).toBeGreaterThan(0);
       for (const [, p] of found) expect(p).toBe(pattern);
     }

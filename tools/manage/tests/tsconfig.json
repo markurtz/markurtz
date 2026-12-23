@@ -1,0 +1,10 @@
+{
+  "extends": "../../../tsconfig.json",
+  // The panel and its tests run in the browser (jsdom in the tests), not in Node.
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node", "vitest/globals", "vite/client"]
+  },
+  "include": ["unit/site/panel", "unit/site/keys.test.ts", "helpers/maps.ts", "../src/site/panel"]
+}

@@ -14,8 +14,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readContent, readLabels } from "../../../../apps/web/src/lib/content/files.ts";
+import { readContent } from "../../../../apps/web/src/lib/content/files.ts";
+import { readSiteFile } from "../../../../apps/web/src/lib/content/short.ts";
 import type { Content } from "../../../../apps/web/src/lib/content/load.ts";
+import { repoName } from "../../../../apps/web/src/lib/entries.ts";
 import { unmark } from "../../../../apps/web/src/lib/held.ts";
 import { GUIDE, repoGuide } from "./content-guide.ts";
 
@@ -52,7 +54,12 @@ export const blocks = (content: Content): Record<string, string> => {
     throw new Error("README.md names the pinned software, and none is pinned");
   return {
     intro: md(content.site.description),
-    featured: and(pinned.map((r) => `[${md(r.name)}](https://github.com/${r.owner}/${r.name})`)),
+    featured: and(
+      pinned.map((r) => {
+        const { owner, name } = repoName(r);
+        return `[${md(name)}](https://github.com/${owner}/${name})`;
+      }),
+    ),
   };
 };
 
@@ -82,7 +89,7 @@ export const main = (check: boolean, root = "."): number => {
   const current = readFileSync(join(root, README), "utf8");
   const outputs: [string, string, string][] = [
     [README, current, fill(current, blocks(content))],
-    [GUIDE, readOr(join(root, GUIDE)), repoGuide(readLabels(join(root, CONTENT)), root)],
+    [GUIDE, readOr(join(root, GUIDE)), repoGuide(readSiteFile(join(root, CONTENT)), root)],
   ];
   let status = 0;
   for (const [file, before, next] of outputs) {

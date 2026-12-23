@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A copy of the site's content in a scratch folder, for the catalog to change: MEDIA_SITE points
+// the media app at it.
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { Document } from "yaml";
+import { RECORD_NAME } from "@markurtz/media-contract/records";
+import { quoteAmbiguous } from "../../src/catalog/records.ts";
+
+/** The real site. */
+export const SITE = resolve(import.meta.dirname, "../../../../apps/web");
+
+/**
+ * A scratch site with a copy of the real content and no records; returns its folder.
+ *
+ * @param readable Keep every record but Studio's and Lab's (which the tests sync into), so the
+ *   site can read the copy: a talk with only slides, Home's portrait and a post's figure name
+ *   theirs by number.
+ */
+export const siteCopy = (readable = false): string => {
+  const dir = mkdtempSync(join(tmpdir(), "media-site-"));
+  const synced = [join("src", "content", "studio", ""), join("src", "content", "lab", "")];
+  cpSync(join(SITE, "src/content"), join(dir, "src/content"), {
+    recursive: true,
+    filter: (from) =>
+      !from.endsWith(RECORD_NAME) || (readable && !synced.some((d) => from.includes(d))),
+  });
+  return dir;
+};
+
+/** Studio's content, whose records a copy to run leaves out. */
+const STUDIO = join("src", "content", "studio", "");
+
+/** The caches the site's dev server keeps in its node_modules. */
+const CACHES = new Set([".vite", ".astro"]);
+
+/** What the site builds or installs, which a copy to run leaves out. */
+const BUILT = new Set(["node_modules", "dist", ".astro"]);
+
+/**
+ * A scratch copy of the whole site, for the Site manager to run its dev server on, with the real
+ * site's packages and its content, with no records for Studio (nothing sent yet) and the rest kept
+ * (a talk with only slides needs its record, to build); returns its folder. It sits in this
+ * package's ignored tmp folder: inside the repo, so the dev server may serve the packages it links
+ * to, and not under test-results, which the dev server does not watch (edits would not redraw).
+ */
+export const siteToRun = (): string => {
+  const scratch = resolve(import.meta.dirname, "../../tmp");
+  mkdirSync(scratch, { recursive: true });
+  const dir = mkdtempSync(join(scratch, "site-"));
+  cpSync(SITE, dir, {
+    recursive: true,
+    filter: (from) => {
+      const [top] = relative(SITE, from).split(sep);
+      return !BUILT.has(top ?? "") && !(from.endsWith(RECORD_NAME) && from.includes(STUDIO));
+    },
+  });
+  // Its own node_modules of links to the site's packages: Vite and Astro keep their caches in it,
+  // and copies that shared the site's would undo each other's (a page then fails to load).
+  const modules = join(SITE, "node_modules");
+  mkdirSync(join(dir, "node_modules"));
+  for (const name of readdirSync(modules))
+    if (!CACHES.has(name)) symlinkSync(join(modules, name), join(dir, "node_modules", name));
+  return dir;
+};
+
+/** A picture's record entry, ready for the site. */
+export const imageEntry = (n: number, extra: Record<string, unknown> = {}) => ({
+  n,
+  kind: "image",
+  name: `IMG_${String(n).padStart(4, "0")}.jpg`,
+  fingerprint: "a".repeat(64),
+  version: "0123abcd",
+  width: 1600,
+  height: 1067,
+  widths: [480, 960, 1600],
+  preview: "data:image/webp;base64,UklGRg==",
+  alt: "A penguin on a rock",
+  license: "CC BY-NC 4.0",
+  ...extra,
+});
+
+/**
+ * Writes a record into a scratch site, in its item's page folder, its times quoted as the media app
+ * writes them.
+ */
+export const putRecord = (site: string, path: string, record: Record<string, unknown>): string => {
+  const file = join(site, "src/content", path, RECORD_NAME);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, quoteAmbiguous(new Document(record)).toString());
+  return file;
+};
+
+/** A file in the scratch site's content, as text. */
+export const content = (site: string, file: string): string =>
+  readFileSync(join(site, "src/content", file), "utf8");
+
+/**
+ * How the end-to-end tests start Chromium: kept on this machine. Every other host goes through a
+ * proxy that isn't there (Chromium never proxies this machine's own addresses), so the dev site's
+ * pictures from the media host and a talk's video stills fail at once, as offline, rather than
+ * reach the internet, which CI's firewall shuts on main.
+ */
+export const OFFLINE: { args: string[] } = {
+  args: ["--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1;localhost"],
+};

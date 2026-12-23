@@ -1,8 +1,8 @@
-order: 14
 title: FIRST Robotics robot
 summary: The competition robot from my high school FIRST Robotics team, where I led the mechanical team.
 date: 2010
 priority: 1
-tags: []
-type: electronics
-build: {}
+order: 14
+facts:
+  type: electronics
+  build: {}

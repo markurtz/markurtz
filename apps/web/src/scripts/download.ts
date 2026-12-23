@@ -66,7 +66,9 @@ export const initDownloads = (root: ParentNode = document): void => {
         const live = $<HTMLElement>("[data-dl-live]", box);
         if (live) live.textContent = uiText("lab.downloading", { n: links.length });
         box.open = false;
-        void downloadAll(links);
+        // Off while the files start: a second press would start each one twice.
+        go.disabled = true;
+        void downloadAll(links).finally(() => (go.disabled = false));
       });
     }
   }

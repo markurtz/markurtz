@@ -327,12 +327,12 @@ apps/*/dist/
 packages/*/dist/
 infra/dist/
 
-# The media app's sync, without MEDIA_DRIVER=r2, writes here for trying it out locally.
+# The Site manager's media sync, without MEDIA_DRIVER=r2, writes here for trying it out locally.
 apps/web/public/media/
 # ...and client galleries here, with their KV in a file.
-tools/media/.clients/
-# The media app's local settings (which folders feed which album) and its cloud thumbnails.
-tools/media/.local/
+tools/manage/.clients/
+# The Site manager's local settings (which folders feed which album) and its cloud thumbnails.
+tools/manage/.local/
 
 # The client Worker's local state (its bundle, from api:build, is in apps/api/dist/).
 .wrangler/

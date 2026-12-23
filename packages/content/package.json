@@ -1,0 +1,28 @@
+{
+  "name": "@markurtz/content",
+  "version": "0.0.0",
+  "private": true,
+  "description": "One page format for albums, client galleries, projects, recipes and posts: the page document's schemas, compose(), which lays a page's media, sections and blocks out for a view, and the checks that fail the build.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./checks": "./src/checks.ts",
+    "./compose": "./src/compose.ts",
+    "./dates": "./src/dates.ts",
+    "./gallery": "./src/gallery.ts",
+    "./kinds": "./src/kinds.ts",
+    "./schema": "./src/schema.ts",
+    "./pointers": "./src/pointers.ts",
+    "./short": "./src/short.ts",
+    "./rows": "./src/rows.ts",
+    "./site": "./src/site.ts"
+  },
+  "dependencies": {
+    "@markurtz/media-contract": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@markurtz/testing": "workspace:*",
+    "vitest": "catalog:"
+  }
+}

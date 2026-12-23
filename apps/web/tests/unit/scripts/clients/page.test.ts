@@ -45,4 +45,20 @@ describe("the toast", { tags: ["sanity"] }, () => {
     findPortal()?.toast("Link copied.");
     expect(viewer.querySelector("[data-toast]")?.textContent).toBe("Link copied.");
   });
+
+  test("comes back to the page as the viewer closes, still saying what it said", async () => {
+    await openPortal(fakeWorker());
+    const p = findPortal();
+    const viewer = document.createElement("dialog");
+    viewer.className = "pv";
+    viewer.open = true;
+    document.body.append(viewer);
+    p?.toast("Link copied.");
+    viewer.open = false;
+    viewer.dispatchEvent(new Event("close"));
+    // Opening the viewer again replaces what it holds.
+    viewer.innerHTML = "";
+    expect(p?.root.contains(q("[data-toast]"))).toBe(true);
+    expect(toast()).toBe("Link copied.");
+  });
 });

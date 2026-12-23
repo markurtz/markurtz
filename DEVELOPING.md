@@ -51,16 +51,16 @@ File paths limit `format`, `lint` and `check`, such as `mise run format README.m
 
 The tasks run in three tiers. A root verb runs the same-named task of `repo` and of every project, each in its own folder; such a task runs its own tools and calls the node tasks its files need, passing its paths. Every project keeps its tools and tasks in a `.mise/` of its own beside its code.
 
-| Block      | Kind                 | What it holds                                                                                                                                                                                           | Tasks                                                                                       |
-| :--------- | :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------ |
-| `repo`     | The root's own block | Every file no project owns: the top-level Markdown, the workflows, `.config/` and `.mise/`, with their tests in `.github/tests/` and `.mise/tests/`                                                     | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                          |
-| `web`      | App                  | The Astro site in `apps/web/` (`src/`, `src/content/`, `tests/`)                                                                                                                                        | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                        |
-| `api`      | App                  | The client Worker in `apps/api/` ([its README](apps/api/README.md))                                                                                                                                     | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                        |
-| `tests`    | Joined tests         | The tests that need the site and the Worker together, in `tests/` ([Testing Guide](tests/README.md))                                                                                                    | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                          |
-| `infra`    | App                  | The Cloudflare account as OpenTofu files in `infra/` ([Infrastructure](#infrastructure))                                                                                                                | `setup`, `format`, `clean`, `lint`, `test`, `build`, `scan`, and its own `plan` and `apply` |
-| `media`    | Tool                 | The photo, film and client gallery tools in `tools/media/` ([its README](tools/media/README.md)), run only on Mark's machine                                                                            | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                          |
-| `packages` | Libraries            | [icons](packages/icons/README.md), [tokens](packages/tokens/README.md), [media-contract](packages/media-contract/README.md), [page-format](packages/page-format/README.md) and `testing`, one job in CI | `setup`, `format`, `clean`, `lint`, `test`, `scan`, in each package                         |
-| `node`     | Toolchain, hidden    | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist                                                                                                        | `setup`, `format`, `clean`, `lint`, `scan`                                                  |
+| Block      | Kind                 | What it holds                                                                                                                                                                                   | Tasks                                                                                       |
+| :--------- | :------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------ |
+| `repo`     | The root's own block | Every file no project owns: the top-level Markdown, the workflows, `.config/` and `.mise/`, with their tests in `.github/tests/` and `.mise/tests/`                                             | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                          |
+| `web`      | App                  | The Astro site in `apps/web/` (`src/`, `src/content/`, `tests/`)                                                                                                                                | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                        |
+| `api`      | App                  | The client Worker in `apps/api/` ([its README](apps/api/README.md))                                                                                                                             | `setup`, `format`, `clean`, `lint`, `test`, `build`, `serve`, `scan`                        |
+| `tests`    | Joined tests         | The tests that need the site and the Worker together, in `tests/` ([Testing Guide](tests/README.md))                                                                                            | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                          |
+| `infra`    | App                  | The Cloudflare account as OpenTofu files in `infra/` ([Infrastructure](#infrastructure))                                                                                                        | `setup`, `format`, `clean`, `lint`, `test`, `build`, `scan`, and its own `plan` and `apply` |
+| `manage`   | Tool                 | The Site manager and the photo, film and client gallery tools in `tools/manage/` ([its README](tools/manage/README.md)), run only on Mark's machine                                             | `setup`, `format`, `clean`, `lint`, `test`, `scan`                                          |
+| `packages` | Libraries            | [icons](packages/icons/README.md), [tokens](packages/tokens/README.md), [media-contract](packages/media-contract/README.md), [content](packages/content/README.md) and `testing`, one job in CI | `setup`, `format`, `clean`, `lint`, `test`, `scan`, in each package                         |
+| `node`     | Toolchain, hidden    | pnpm, oxfmt (every JSON, script, style and Astro file), oxlint and the runtime license allowlist                                                                                                | `setup`, `format`, `clean`, `lint`, `scan`                                                  |
 
 Run one block with `--block`, such as `mise run lint --block web` or `mise run test --block packages`, or `cd` into a project and run the verb there. A project's own task has its folder in its name: `mise run //infra:plan`. A node task runs over some paths, such as `mise run //:node:format apps/web/src/`. `mise tasks ls --all` lists every task, and `--hidden` adds the node tasks.
 
@@ -90,7 +90,7 @@ Each app, package and tool keeps its own `package.json`, README, `.mise/`, `src/
 
 ## Environment
 
-mise loads a local `.env` (ignored by git) if you keep one. The media tools and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
+mise loads a local `.env` (ignored by git) if you keep one. The Site manager and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
 
 | Variable                                                                     | What it does                                                                                                                                                                                                                                                                        |
 | :--------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -164,9 +164,15 @@ A Worker's domain or routes can only be made once wrangler has deployed it, so `
 2. **The client Worker**, per environment: deploy it (`pnpm --dir apps/api exec wrangler deploy --env dev`, or `--env ""` for production), set its secret, and add the environment to `enable_client_routes`.
 3. **Production's site** is on, since the cut-over from GitHub Pages ([Moving the domain from GitHub Pages](#moving-the-domain-from-github-pages)).
 
+## Edit pages
+
+Every page is a folder under `apps/web/src/content/` named by its address, with its words and facts in `page.yaml`, such as `lab/projects/coffee-table/page.yaml` for `/lab/projects/coffee-table/`; a recipe or build guide adds its Cooklang file beside it. The label lists (a project's types, a talk's tags, the media tags) with the filters built from them, and the weights, are in `apps/web/src/content/site.yaml`. `apps/web/src/content/README.md` lists every kind of page and what each key takes.
+
+Run `manage` to edit them on the site itself: open a page and press ⌥E. Each pause in typing writes the file at once, and a value the site would refuse is held in its field with the reason. Settings, in the panel's menu, renames or merges a label across every page and filter that uses it, and sets the weights. Gear is picked from Toolkit's names, so add a new piece on Toolkit's page first. The [Site manager's README](tools/manage/README.md) has the details. Commit the files in a content pull request ([Content goes live without a release](#content-goes-live-without-a-release)).
+
 ## Photos and films
 
-Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record, `media.yaml` in its page folder `apps/web/src/content/<page path>/`, such as `studio/albums/antarctica/media.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [media app](tools/media/README.md) keeps them: it fixes the facts inside your files, makes items and changes their records, and sends pictures, films, PDFs and downloads up. Each job shows what it would change before it changes anything. How each job works, and what each kind of file becomes, is in its README.
+Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record, `media.yaml` in its page folder `apps/web/src/content/<page path>/`, such as `studio/albums/antarctica/media.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [Site manager](tools/manage/README.md) keeps them: it fixes the facts inside your files, makes items and changes their records, and sends pictures, films, PDFs and downloads up. Each job shows what it would change before it changes anything. How each job works, and what each kind of file becomes, is in its README.
 
 ### Set up the bucket (once)
 
@@ -176,7 +182,7 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
 
 3. **Make a token for your two buckets only.** Create a second bucket, `markurtz-clients`, the same way but with no public address or domain: it stays private, for client galleries. Then in R2, open Manage API tokens and create an API token with **Object Read & Write**, applied to **`markurtz-media` and `markurtz-clients` only**. Copy the Access Key ID and the Secret Access Key (the secret is shown once), and the Account ID from the R2 overview.
 
-4. **Put the token in your `.env`, and nowhere else.** It never goes in GitHub or CI: uploads only run on your machine, and the media tools refuse to upload when `CI` is set.
+4. **Put the token in your `.env`, and nowhere else.** It never goes in GitHub or CI: uploads only run on your machine, and the Site manager refuses to upload when `CI` is set.
 
    ```bash
    MEDIA_DRIVER=r2
@@ -194,38 +200,38 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
 
 A file's number is its folder on the media host and never changes: `studio/albums/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the picture's pixels and the way its files are made, so a re-edited photo has a new address and nothing needs a cache purge. A film is `<item>/<number>/video-1080p-<version>.mp4` (and `video-2160p-<version>.mp4` for a 4K one), with a poster `poster-<version>.jpg` beside it; the player plays the 4K copy on screens wider than 1920 pixels.
 
-A draft item, or a draft file, is left off every page, search, the sitemap and feeds. A talk shows its slides and a paper links its PDF once a sync has sent them; a Lab project lists its PDFs and other files under Downloads.
+A draft item, or a draft file, is left off every page, search, the sitemap and feeds. A talk shows its slides and a paper links its PDF once Publish has sent them; a Lab project lists its PDFs and other files under Downloads.
 
-Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. Pictures the site itself uses (the avatar, a talk's cover, the coming-soon placeholder) are listed in `apps/web/src/content/photos.yaml`.
+Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. The pictures the site itself uses, such as the portrait, are Home's: add them in the Site manager on Home's Pictures, like any page's, and the first of Home's covers is the portrait Home and About show. Until one is set there is no portrait. The coming-soon placeholder is a drawing in the site's code. A picture starts with the license of its page's kind: an album's, project's, recipe's or experiment's photos are CC BY-NC 4.0, and the site's own pictures, a talk's and a post's are all rights reserved.
 
-The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. Pull request and local builds never call the media host: their pages still show the real photos, but the link previews use the placeholder.
+The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. CI's build makes the same check (`MEDIA_CHECK=1`), so a pull request whose records name a file that isn't uploaded yet fails before it merges; run `MEDIA_CHECK=1 mise run build --block web` to check by hand. Local builds never call the media host, and no build but the deploy's crops previews from it: their pages still show the real photos, but the link previews use the placeholder.
 
 ### Tag photos in Lightroom
 
 Tags say who is in a photo, what it shows and which scene it belongs to.
 
 1. In Lightroom, make three top-level keywords: **Who** (people and pets, such as `Who > Smith family > Ana` or `Who > Pets > Rex`), **What** (what it shows, wild animals included, such as `What > Animals > Birds > Penguin`) and **Scene** (a trip's theme or a part of the day, such as `Scene > Wildlife` or `Scene > Reception > First dance`). Nest them as deep as you like: a tag is its full path under its group, and every level counts, so `Birds` finds every bird and `Smith family` every Smith. A level in square brackets, such as `Who > [Clients] > Smith wedding`, only organizes Lightroom's list: it never leaves the files, so that tag is `Smith wedding`.
-2. Names Lightroom's face recognition gave show in the media app: the right panel adds a picture's as Who tags, and Tools, Faces tags every picture a face is in at once, after you check each one in the review.
-3. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`, by its path (`Animals|Birds|Penguin`). Tagging files and syncing add a new tag to its list for you. Renaming, merging and retiring a tag, or a whole level of tags, changes it in every record and in the lists.
+2. Names Lightroom's face recognition gave show in the Site manager: the right panel adds a picture's as Who tags, and Tools, Faces tags every picture a face is in at once, after you check each one in the review.
+3. Each tag needs to be in its list under `labels.media` in `apps/web/src/content/site.yaml`, by its path (`Animals|Birds|Penguin`). Tagging files and syncing add a new tag to its list for you. Renaming, merging and retiring a tag, or a whole level of tags, changes it in every record and in the lists.
 
 Tags are public: the pages show them, and a tag on enough photos to be one of Studio's filters opens the site search for it. To keep someone private, leave them untagged. A public picture or film that names a person under Who (pets aside) needs a model release: set **Model Release Status** in Lightroom's IPTC Extension panel to Unlimited or Not Applicable. A Limited release may not cover the site, so it doesn't count. Syncing and the site build refuse a named person with no release, even with gaps allowed.
 
 ### Send pictures, films and files
 
 1. **In Lightroom,** rate and label as you like, and export JPEGs with Metadata set to **All Metadata** (sync reads the stars, color label and keywords, and the RAW's sidecar where the export lacks them).
-2. **In the media app** (`media`), attach the export folder to its album, run Fill in for times, zones and places, and add alt text, captions and tags. Every edit is collected first and written to the files only when you accept its review.
-3. **Sync**, looking at the plan first: what each file's outcome is, what stays and why, new tags and gear. A picture with no time, zone, place or alt text holds its album back, and only pictures that pass the select rule go (3 stars or more and never keyworded `private`, unless the album or folder says otherwise).
-4. **Commit the record**, with `labels.yaml` and `toolkit.yaml` when the run adds tags or gear, in a content pull request ([Content goes live without a release](#content-goes-live-without-a-release)). markurtz.com shows the pictures once it merges.
+2. **In the Site manager** (`manage`), open the album's page, and in its Pictures row use Add pictures to attach the export folder. On the wide panel, fill in places and times from your location history, then add alt text, captions and tags. Edits wait until Save edits shows what changes in which file.
+3. **Stage**, looking at what it would do first: each picture's outcome, what stays and why, new tags and gear. Stage makes the web copies in the staging folder. A picture with no time, zone, place or alt text holds its album back, and only pictures that pass the select rule go (3 stars or more and never keyworded `private`, unless the album or folder says otherwise).
+4. **Publish** uploads the staged pictures, then opens a content pull request of the content files alone (the record, with `site.yaml` and `toolkit/page.yaml` when the run adds tags or gear), which merges itself once its checks pass ([Content goes live without a release](#content-goes-live-without-a-release)). markurtz.com shows the pictures once it merges.
 
 A picture's web copies carry what the site shows, and nothing else: no GPS, serial numbers, owner's name, edit history, face regions or street lines (the README lists exactly what goes). PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it. A Lab project's downloads save as files rather than open in the browser: a response header rule on `media.markurtz.com` (`infra/storage.tf`) sends them with `Content-Disposition: attachment`, as browsers ignore the site's `download` attribute for a file on another address. Papers' and talks' PDFs still open in the browser.
 
 ### Keep the host tidy
 
-Tools in the media app checks the host for files a record names but the host lacks and for stray files, and cleans up old copies once no content markurtz.com showed in the last 30 days used them. It reads those deploys from GitHub with `gh`, so sign in with `gh auth login` first; while it can't read them, it deletes nothing. Removing an item takes it away whole: its record and its own file in the site go, and its copies wait for a clean-up.
+In the Site manager's Settings, Storage has Verify uploads, which checks the host for files a record names but the host lacks and for stray files, and Delete old copies, which cleans up old copies once no content markurtz.com showed in the last 30 days used them. Each one shows what it would do first. It reads those deploys from GitHub with `gh`, so sign in with `gh auth login` first; while it can't read them, it deletes nothing. Removing an item takes it away whole: its record and its own file in the site go, and its copies wait for a clean-up.
 
 ## Client galleries
 
-A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with the media tools, which refuse to run in CI.
+A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with the Site manager, which refuses to run in CI.
 
 ### Set up (once)
 
@@ -238,7 +244,7 @@ A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that ope
    env -u CLOUDFLARE_API_TOKEN pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env dev
    ```
 
-   `env -u` drops the read-only plan token your `.env` gives a shell where mise is active: wrangler would use it over your `wrangler login` and refuse the write. The media tools drop it the same way when they call wrangler.
+   `env -u` drops the read-only plan token your `.env` gives a shell where mise is active: wrangler would use it over your `wrangler login` and refuse the write. The Site manager drops it the same way when it calls wrangler.
 
    ```bash
    CLIENT_SIGNING_SECRET=<production secret>
@@ -250,7 +256,7 @@ A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that ope
 
 ### Deliver a gallery
 
-Galleries go through a sync to `studio/clients/<name>`, with `MEDIA_DRIVER=r2` in your `.env`; without it they go to a local folder (`tools/media/.clients/`, or `MEDIA_CLIENT_DIR`), to try a run: the local client Worker (`mise run serve --block api`) keeps its own bucket, so a local gallery's link opens nothing. To see a gallery in the portal before a client does, send it to dev and open its link on dev.markurtz.com. A folder needs no more than its photos, tagged in Lightroom as for Studio ([Tag photos in Lightroom](#tag-photos-in-lightroom)): each photo's top-level Scene keyword is its part of the day, a heading on the gallery's timeline (`Scene > Ceremony > Vows` is in Ceremony), in the order the photos were taken. A new part starts wherever the Scene changes, so a Scene the day comes back to, such as a second round of dancing, gets a heading of its own. A photo with no Scene stays in the part before it; one with several goes by its most specific Scene, and on a tie stays in the part it's in. Organizing levels in square brackets are left out here too. Who, What and Scene, at every level, plus each photo's town, are the portal's filters, so `Who > Smith family` finds every Smith. The gallery is titled after the folder and dated by its first photo; for another title, a place or a cover, put a `gallery.yaml` beside the photos (git ignores the name everywhere):
+Galleries go to `studio/clients/<name>` through the Site manager's Clients page (New gallery, then Photos and Send), with `MEDIA_DRIVER=r2` in your `.env`; without it they go to a local folder (`tools/manage/.clients/`, or `MEDIA_CLIENT_DIR`), to try a run: the local client Worker (`mise run serve --block api`) keeps its own bucket, so a local gallery's link opens nothing. To see a gallery in the portal before a client does, send it to dev and open its link on dev.markurtz.com. A folder needs no more than its photos, tagged in Lightroom as for Studio ([Tag photos in Lightroom](#tag-photos-in-lightroom)): each photo's top-level Scene keyword is its part of the day, a heading on the gallery's timeline (`Scene > Ceremony > Vows` is in Ceremony), in the order the photos were taken. A new part starts wherever the Scene changes, so a Scene the day comes back to, such as a second round of dancing, gets a heading of its own. A photo with no Scene stays in the part before it; one with several goes by its most specific Scene, and on a tie stays in the part it's in. Organizing levels in square brackets are left out here too. Who, What and Scene, at every level, plus each photo's town, are the portal's filters, so `Who > Smith family` finds every Smith. The gallery is titled after the folder and dated by its first photo; for another title, a place or a cover, put a `gallery.yaml` beside the photos (git ignores the name everywhere):
 
 ```yaml
 title: Alex and Sam
@@ -259,26 +265,25 @@ date: 2026-06-14
 cover: DSC_0412.jpg # optional; the first photo otherwise
 ```
 
-Tags are never required: a gallery with none is one part, and a filter with nothing to choose is left out of the Filter menu. A client gallery is private, so it needs no model releases. Then sync the folder to `studio/clients/smith-wedding`, and make a client link to it.
+Tags are never required: a gallery with none is one part, and a filter with nothing to choose is left out of the Filter menu. A client gallery is private, so it needs no model releases. Then send the folder to `studio/clients/smith-wedding`, and make a client link to it in Links.
 
-Every photo in the folder goes unless the run or the folder's settings give a rule, as for any sync. Photos are matched by their pixels, so a run sends only what is new, re-edited or missing from the bucket, and a renamed photo keeps its place. New photos join a new dated delivery; photos already there keep theirs. A photo gone from the folder stays in the gallery: take it out by name, which deletes its files at once. A gallery takes pictures (JPEG, TIFF, PNG or WebP; export HEIC first) and films: a film goes up as a 1080p H.264 copy (and a 4K one for a film that big), with its grid, viewer and share sizes made from its poster frame, and the portal plays it in the viewer. Its original goes up for download and the zip with its pixels as they are and its other metadata cleared, so no GPS, serial number or owner goes; a photo also gets its Share and Screen JPEGs, and its print file when it has one (the media app's README has the details).
+Every photo in the folder goes unless the run or the folder's settings give a rule, as for an album. Photos are matched by their pixels, so a run sends only what is new, re-edited or missing from the bucket, and a renamed photo keeps its place. New photos join a new dated delivery; photos already there keep theirs. A photo gone from the folder stays in the gallery: take it out by name, which deletes its files at once. A gallery takes pictures (JPEG, TIFF, PNG or WebP; export HEIC first) and films: a film goes up as a 1080p H.264 copy (and a 4K one for a film that big), with its grid, viewer and share sizes made from its poster frame, and the portal plays it in the viewer. Its original goes up for download and the zip with its pixels as they are and its other metadata cleared, so no GPS, serial number or owner goes; a photo also gets its Share and Screen JPEGs, and its print file when it has one (the Site manager's README has the details).
 
-| Job                     | What it does                                                                                                                                                                                         |
-| :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sync to a gallery       | Sizes every new photo or film (grid, viewer and the 600×315 share crop; a film also gets its copies), uploads them with the originals, zips the gallery for "Download all" and writes `gallery.json` |
-| Make a client link      | A new client link: it can download originals and the zip or not, end after some days, and carry a note saying what it is for                                                                         |
-| List client links       | Every client link, live or not, and the shares each has made                                                                                                                                         |
-| Revoke a link           | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                                                               |
-| Remove a gallery        | Deletes its files and revokes its links                                                                                                                                                              |
-| Check a gallery's files | Lists photos whose files are missing from the bucket, and stray files, which it deletes when asked                                                                                                   |
+| In the panel         | What it does                                                                                                                                                                                         |
+| :------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Photos, then Send    | Sizes every new photo or film (grid, viewer and the 600×315 share crop; a film also gets its copies), uploads them with the originals, zips the gallery for "Download all" and writes `gallery.json` |
+| Links, then New link | A new client link: it can download originals and the zip or not, end after some days, and carry a note saying what it is for                                                                         |
+| Links                | Every client link, live or not, and the shares each has made                                                                                                                                         |
+| Revoke               | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                                                               |
+| Delete               | Deletes its files and revokes its links, once its address is typed out                                                                                                                               |
 
-A gallery is named by its page path, `studio/clients/<name>`. Any of them can work on the dev bucket and secret instead, for sample galleries only.
+A gallery is named by its page path, `studio/clients/<name>`. With Writes go to set to Dev in Settings, each of them works on the dev bucket and secret instead, for sample galleries only.
 
 A zip over 4.9 GB is too big for one upload, so a gallery that large has no zip, and "Download all" downloads photo by photo. So does a gallery whose folder no longer has every photo.
 
 ### Check the whole flow on dev
 
-Before a release, `MEDIA_E2E=1 mise run test --block media --e2e` sends a sample gallery to the dev bucket, opens its link on dev.markurtz.com, revokes the link, waits for the Worker to refuse it, then removes the gallery. It needs the dev keys in your `.env` and the dev client Worker switched on, and it never runs in CI.
+Before a release, `MEDIA_E2E=1 mise run test --block manage --e2e` sends a sample gallery to the dev bucket, opens its link on dev.markurtz.com, revokes the link, waits for the Worker to refuse it, then removes the gallery. It needs the dev keys in your `.env` and the dev client Worker switched on, and it never runs in CI.
 
 ### Limits
 
@@ -352,13 +357,13 @@ The workflows have tests of their own, from contract rules to running them in ac
 
 `release.yml` keeps one pull request, `release: vX.Y.Z`, current with every push to `main`: `.github/scripts/release.mjs` works out the version from the Conventional Commit titles since the last tag, moves `[Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` and sets `package.json`'s version. Merging it tags the merge commit, creates the GitHub release from that CHANGELOG section and deploys the release to `markurtz.com`. Each pull request's build is a downloadable artifact on its run.
 
-A pull request's title becomes its squash commit's subject, so it is a Conventional Commit with an optional known scope (a block: `repo`, `node`, `web`, `api`, `media`, `tests`, `packages` or `infra`; or `deps`, `ci`, `docs` or `release`), such as `feat(web): add the talks page`. A change to content alone is titled `content:`, such as `content: add the Antarctica album`: it never bumps the version, and the next release lists it under **Content** in its notes and its CHANGELOG section. The pull request template has only headings and boxes, with no comments, so nothing but what you write reaches the commit.
+A pull request's title becomes its squash commit's subject, so it is a Conventional Commit with an optional known scope (a block: `repo`, `node`, `web`, `api`, `manage`, `tests`, `packages` or `infra`; or `deps`, `ci`, `docs` or `release`), such as `feat(web): add the talks page`. A change to content alone is titled `content:`, such as `content: add the Antarctica album`: it never bumps the version, and the next release lists it under **Content** in its notes and its CHANGELOG section. The pull request template has only headings and boxes, with no comments, so nothing but what you write reaches the commit.
 
 Running the workflow by hand with `version` (such as `1.0.0` or `0.3.0-rc.1`) forces the next version, and with `cut` (such as `0.2`) creates `release/v0.2` from `main`, whose own release pull request ships patches while `main` moves on. Only the owner of `CHANGELOG.md` in `.github/CODEOWNERS` may do either.
 
 ## How publishing works
 
-Code and content go live in different ways. Content is `apps/web/src/content/` and `apps/web/src/assets/photos/`: the words, records and photos. Code is everything else, the content's schema included. markurtz.com always runs the newest release's code with the content on `main`.
+Code and content go live in different ways. Content is `apps/web/src/content/`: the words and the records of the photos and files on the media host. Code is everything else, the content's schema included. markurtz.com always runs the newest release's code with the content on `main`.
 
 1. A pull request runs CI. A change to content alone runs at the smoke level: the content checks, the build, and the smoke pages. A pull request that changes content also builds it with the newest release's code, and its PR report says whether the content goes live on merge or waits for a release. That never blocks the merge. Its build is a downloadable artifact on the run.
 2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which deploys `main` to `dev.markurtz.com`. When the merge changed content, it then deploys markurtz.com too: the newest release's code with the merged content.
@@ -375,7 +380,7 @@ Push the branch, then open its pull request with auto-merge on, and it merges an
 gh pr create --editor && gh pr merge --auto --squash
 ```
 
-A content pull request changes nothing outside the two content folders; `Title and template` fails a `content:` title on any other file. Content waits, and markurtz.com keeps what it has, when the content has a held fact (`⟦…⟧` or `[confirm …]`), or when it doesn't build with the released code, such as a new field that only `main`'s code knows. One open issue, **Content waiting on a release**, then says why and lists the files. A release in the meantime still goes out: its code goes live with the content that is live, and the client Worker only ever deploys together with the site. The next content merge, release or Sunday redeploy tries again, as does a rerun of the deploy, and the issue closes itself once the content goes live. A build that fails with the content that is live too fails the run instead, since then the code or the tools are at fault. Each deploy that puts content live notes the content's commit on its GitHub deployment (`Live content <sha>`), and what is live is read from those notes alone, so a deploy whose content waited never counts as live, nor does a note left by a deploy off `main`. A deploy that can't read those notes, even after trying again, stops rather than guess what is live. After each deploy, the live check opens the home page and each page whose content changed, and fails the run if one doesn't answer with its title.
+A content pull request changes nothing outside the content folder; `Title and template` fails a `content:` title on any other file. Content waits, and markurtz.com keeps what it has, when the content has a held fact (`⟦…⟧` or `[confirm …]`), or when it doesn't build with the released code, such as a new field that only `main`'s code knows. One open issue, **Content waiting on a release**, then says why and lists the files. A release in the meantime still goes out: its code goes live with the content that is live, and the client Worker only ever deploys together with the site. The next content merge, release or Sunday redeploy tries again, as does a rerun of the deploy, and the issue closes itself once the content goes live. A build that fails with the content that is live too fails the run instead, since then the code or the tools are at fault. Each deploy that puts content live notes the content's commit on its GitHub deployment (`Live content <sha>`), and what is live is read from those notes alone, so a deploy whose content waited never counts as live, nor does a note left by a deploy off `main`. A deploy that can't read those notes, even after trying again, stops rather than guess what is live. After each deploy, the live check opens the home page and each page whose content changed, and fails the run if one doesn't answer with its title.
 
 ### Take content back
 
@@ -395,8 +400,8 @@ To see what was live at a deploy, take its release tag's code and its commit's c
 
 ```bash
 git worktree add /tmp/live vX.Y.Z && cd /tmp/live
-rm -rf apps/web/src/content apps/web/src/assets/photos
-git archive abc1234 -- apps/web/src/content apps/web/src/assets/photos | tar -x
+rm -rf apps/web/src/content
+git archive abc1234 -- apps/web/src/content | tar -x
 mise run serve
 ```
 

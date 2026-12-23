@@ -1,17 +1,19 @@
-order: 10
 title: Queen-sized bed
 summary: A queen bed with wide side rails and a lit headboard, built with only a circular saw and a drill.
 date: 2019
-priority: 3
 tags:
   - furniture
-type: woodworking
-gear:
-  - Ryobi circular saw
-  - Ryobi drills
-  - Ryobi sanders
-build:
-  materials: SPF lumber and common stock
-design:
-  plans: soon
-intro: This was my first big build, made when all I owned was a circular saw, a drill and a sander. I went for a rustic, slightly gothic look. Wide side edges make the queen feel bigger, and the headboard is built in with lights. Its weathered grey and dark ebony finish, sanded back lightly for rough contrast, became my finish for the next two years.
+priority: 3
+order: 10
+facts:
+  type: woodworking
+  gear:
+    - Ryobi circular saw
+    - Ryobi drills
+    - Ryobi sanders
+  build:
+    materials: SPF lumber and common stock
+  design:
+    plans: soon
+body:
+  - text: This was my first big build, made when all I owned was a circular saw, a drill and a sander. I went for a rustic, slightly gothic look. Wide side edges make the queen feel bigger, and the headboard is built in with lights. Its weathered grey and dark ebony finish, sanded back lightly for rough contrast, became my finish for the next two years.

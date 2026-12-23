@@ -7,7 +7,7 @@ import { albumEntry, buildHostedEntry, filmRecord, projectEntry } from "../../he
 import { withRecords } from "../../helpers/content";
 import { withPlaces } from "../../helpers/places";
 import { content } from "../../../src/lib/content";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import type { PageLayout } from "@markurtz/content/schema";
 import { checkLinks, linkIssues, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
 import { itemPath, studioItemsOf } from "../../../src/lib/studio";
 
@@ -120,5 +120,13 @@ describe("links in pages' words", { tags: ["sanity"] }, () => {
   test("a broken link stops the build; the site's own pages have none", () => {
     expect(() => checkLinks([layout("")])).toThrow(/lab\/nope\/ goes to no page/);
     expect(() => checkLinks([])).not.toThrow();
+  });
+
+  test("on the dev server a broken link is handed on, naming its page document", () => {
+    const handed: string[][] = [];
+    checkLinks([layout("")], undefined, (error) => handed.push([...error.issues]));
+    expect(handed).toEqual([
+      ['studio/albums/x/page.yaml: block "b": the link /lab/nope/ goes to no page of the site'],
+    ]);
   });
 });

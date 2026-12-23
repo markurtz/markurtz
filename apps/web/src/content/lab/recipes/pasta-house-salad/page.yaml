@@ -1,4 +1,5 @@
 title: Pasta House salad
 date: 2026
 priority: 1
-course: salad
+facts:
+  course: salad

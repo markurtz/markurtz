@@ -26,7 +26,7 @@ describe("professional/index.astro", { tags: ["sanity"] }, () => {
     );
     expect(
       [...doc.querySelectorAll(".tab-sum nav.jump a")].map((a) => a.getAttribute("href")),
-    ).toEqual(["#exp-h", "#edu-h"]);
+    ).toEqual(["#experience-h", "#education-h"]);
     expect(doc.querySelectorAll(".roles .role").length).toBeGreaterThan(4);
     expect(doc.querySelector(".ph-trail")).toBeNull();
     // Its tabs switch in place, with Astro's page transitions.

@@ -1,7 +1,0 @@
-title: "Speeding Up Memory-Bound Object Detection Models: MobileNetV2_SSD"
-date: 2020-09-28
-section: professional
-sub: research
-source: Neural Magic
-url: "https://web.archive.org/web/20230922211744/https://neuralmagic.com/blog/speeding-up-mobilenetv2ssd/"
-excerpt: "Making a memory-bound detector fast on CPUs."

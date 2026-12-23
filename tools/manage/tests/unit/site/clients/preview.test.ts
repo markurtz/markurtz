@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A client gallery on the dev site: the client Worker's own code over a read-only view of the
+// client storage, its links signed for this launch alone, and nothing written anywhere.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { keys, type Gallery } from "@markurtz/media-contract/gallery";
+import { importSecret, newLinkId, signToken } from "@markurtz/media-contract/token";
+import { describe, expect, test, vi } from "vitest";
+import {
+  bucketOf,
+  isWorkers,
+  loadWorker,
+  memoryKv,
+  NotSent,
+  previewOf,
+  readingOf,
+} from "../../../../src/site/clients/preview.ts";
+import { localStorage } from "../../../../src/storage.ts";
+
+const GALLERY: Gallery = {
+  id: "alex-sam",
+  title: "Alex and Sam",
+  date: "2026-06-14",
+  cover: "p1",
+  parts: [{ id: "a", title: "Getting ready" }],
+  deliveries: [{ id: "1", date: "2026-06-20" }],
+  photos: [
+    {
+      id: "p1",
+      taken: "2026-06-14T14:01:00",
+      w: 3000,
+      h: 2000,
+      part: "a",
+      delivery: "1",
+      file: "p1.jpg",
+    },
+  ],
+};
+
+/** A client storage folder holding one sent gallery and its thumbnail. */
+const sent = async () => {
+  const storage = localStorage(mkdtempSync(join(tmpdir(), "clients-")));
+  await storage.put(keys.gallery(GALLERY.id), Buffer.from(JSON.stringify(GALLERY)), "");
+  await storage.put(keys.size(GALLERY.id, "thumb", "p1"), Buffer.from("thumb-bytes"), "");
+  return storage;
+};
+
+const SECRET = "a-preview-secret-long-enough-to-sign-with";
+
+describe("the Worker's bucket", { tags: ["smoke"] }, () => {
+  test("reads a file whole, in part, or not when its etag is the one asked about", async () => {
+    const storage = await sent();
+    const bucket = bucketOf(readingOf(storage), () => new Date(0));
+    const key = keys.size(GALLERY.id, "thumb", "p1");
+    const whole = await bucket.get(key);
+    expect(whole?.size).toBe(11);
+    expect(await whole?.text?.()).toBe("thumb-bytes");
+    expect(whole?.httpEtag).toBe(`"${whole?.etag}"`);
+    expect(whole?.uploaded).toEqual(new Date(0));
+    expect(new Uint8Array((await whole?.arrayBuffer?.()) as ArrayBuffer)).toEqual(
+      new TextEncoder().encode("thumb-bytes"),
+    );
+    const part = await bucket.get(key, { range: { offset: 6, length: 5 } });
+    expect(await new Response(part?.body).text()).toBe("bytes");
+    const rest = await bucket.get(key, { range: { offset: 6 } });
+    expect(await rest?.text?.()).toBe("bytes");
+    const fromStart = await bucket.get(key, { range: { length: 5 } });
+    expect(await fromStart?.text?.()).toBe("thumb");
+    const tail = await bucket.get(key, { range: { suffix: 5 } });
+    expect(await tail?.text?.()).toBe("bytes");
+    const same = await bucket.get(key, { onlyIf: { etagDoesNotMatch: whole?.etag as string } });
+    expect(same && "body" in same).toBe(false);
+    expect((await bucket.head(key))?.size).toBe(11);
+    expect(await bucket.head("galleries/none/gallery.json")).toBeNull();
+    expect(await bucket.get("galleries/none/gallery.json")).toBeNull();
+    const json = await bucket.get(keys.gallery(GALLERY.id));
+    expect(await json?.json?.()).toEqual(GALLERY);
+  });
+
+  test("is handed the reading half of the storage only", async () => {
+    const storage = await sent();
+    const reading = readingOf(storage);
+    expect(Object.keys(reading).toSorted()).toEqual(["bytes", "name"]);
+    expect(reading.name).toBe(storage.name);
+  });
+});
+
+describe("the preview's KV", { tags: ["smoke"] }, () => {
+  test("keeps values with their metadata, lists by prefix in order, and deletes", async () => {
+    const kv = memoryKv();
+    await kv.put("share:b", "2", { metadata: { n: 2 } });
+    await kv.put("share:a", "1");
+    await kv.put("other", "3");
+    expect(await kv.get("share:a")).toBe("1");
+    expect(await kv.get("none")).toBeNull();
+    expect((await kv.list({ prefix: "share:" })).keys).toEqual([
+      { name: "share:a" },
+      { name: "share:b", metadata: { n: 2 } },
+    ]);
+    expect((await kv.list()).keys).toHaveLength(3);
+    await kv.delete("share:a");
+    expect(await kv.get("share:a")).toBeNull();
+  });
+
+  test("gives a value parsed when it is asked for as JSON, with its metadata", async () => {
+    const kv = memoryKv();
+    await kv.put("s", JSON.stringify({ photos: ["p1"] }), { metadata: { n: 1 } });
+    expect(await kv.get("s")).toBe('{"photos":["p1"]}');
+    expect(await kv.get("s", "json")).toEqual({ photos: ["p1"] });
+    expect(await kv.get("s", { type: "json", cacheTtl: 60 })).toEqual({ photos: ["p1"] });
+    expect(await kv.get("none", "json")).toBeNull();
+    expect(await kv.getWithMetadata("s", "json")).toEqual({
+      value: { photos: ["p1"] },
+      metadata: { n: 1 },
+    });
+    expect(await kv.getWithMetadata("none", "json")).toEqual({ value: null, metadata: null });
+  });
+});
+
+/** A site that answers nothing. */
+const blank = async (): Promise<Response> => new Response("");
+
+/** A preview over a sent gallery, with the Worker's real code and a stand-in site. */
+const preview = async () => {
+  const storage = await sent();
+  const writes = vi.spyOn(storage, "put");
+  const deletes = vi.spyOn(storage, "delete");
+  const site = vi.fn<(path: string) => Promise<Response>>(async () =>
+    Response.json({}, { status: 404 }),
+  );
+  const p = previewOf({ storage: () => readingOf(storage), site, secret: SECRET });
+  return { p, writes, deletes, site };
+};
+const session = (p: ReturnType<typeof previewOf>, token: string): Promise<Response> =>
+  p.answer(
+    new Request("http://127.0.0.1:5180/clients/api/session", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    }),
+  );
+
+describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
+  test("a preview link opens the gallery and its photos, and writes nothing", async () => {
+    const { p, writes, deletes, site } = await preview();
+    const url = await p.link(GALLERY.id);
+    expect(url).toMatch(/^\/studio\/clients\/#[\w-]+\.[\w-]+$/);
+    const res = await session(p, url.slice(url.indexOf("#") + 1));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { gallery: Gallery; base: string; link: { id: string } };
+    expect(body.gallery.title).toBe("Alex and Sam");
+    const cookie = res.headers.get("set-cookie") ?? "";
+    // Over plain http to this machine, the link's cookie isn't Secure, so the browser keeps it.
+    expect(cookie).not.toMatch(/Secure/i);
+    const thumb = await p.answer(
+      new Request(`http://127.0.0.1:5180${body.base}photo/p1/thumb`, {
+        headers: { cookie: cookie.split(";")[0] as string },
+      }),
+    );
+    expect(thumb.status).toBe(200);
+    expect(await thumb.text()).toBe("thumb-bytes");
+    // A share made from the preview stays in memory: still nothing written to the storage.
+    const share = await p.answer(
+      new Request(`http://127.0.0.1:5180${body.base}shares`, {
+        method: "POST",
+        headers: {
+          cookie: cookie.split(";")[0] as string,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ photos: ["p1"], download: false }),
+      }),
+    );
+    expect(share.status).toBe(201);
+    // Its page asks the dev site for the share page's shell.
+    const { url: shared } = (await share.json()) as { url: string };
+    const page = await p.answer(new Request(`http://127.0.0.1:5180${shared}`));
+    expect(site).toHaveBeenCalledWith("/s/");
+    // The stand-in site has no shell to give.
+    expect(page.status).toBe(503);
+    expect(writes).not.toHaveBeenCalled();
+    expect(deletes).not.toHaveBeenCalled();
+  });
+
+  test("a link signed with any other secret opens nothing", async () => {
+    const { p } = await preview();
+    const token = await signToken(
+      { id: newLinkId(), gallery: GALLERY.id, kind: "client", download: true },
+      await importSecret("some-other-secret-long-enough-to-sign-with"),
+    );
+    expect((await session(p, token)).status).toBe(403);
+  });
+
+  test("each launch signs with its own secret, so one launch's link opens nothing in the next", async () => {
+    const storage = await sent();
+    const first = previewOf({ storage: () => readingOf(storage), site: blank });
+    const second = previewOf({ storage: () => readingOf(storage), site: blank });
+    const url = await first.link(GALLERY.id);
+    const token = url.slice(url.indexOf("#") + 1);
+    expect((await session(first, token)).status).toBe(200);
+    expect((await session(second, token)).status).toBe(403);
+  });
+
+  test("a preview link lasts a day", async () => {
+    const storage = await sent();
+    const now = Date.UTC(2026, 11, 23);
+    const p = previewOf({
+      storage: () => readingOf(storage),
+      site: async () => new Response(""),
+      secret: SECRET,
+      now: () => now,
+    });
+    const url = await p.link(GALLERY.id);
+    const [body = ""] = url.slice(url.indexOf("#") + 1).split(".");
+    const claims = JSON.parse(Buffer.from(body, "base64url").toString()) as Record<string, unknown>;
+    expect(Object.values(claims)).toContain(Math.floor(now / 1000) + 86_400);
+  });
+
+  test("a gallery with nothing sent has no preview", async () => {
+    const { p } = await preview();
+    await expect(p.link("nobody")).rejects.toBeInstanceOf(NotSent);
+  });
+
+  test("a share page asks the dev site for the page's shell", async () => {
+    const { p, site } = await preview();
+    const res = await p.answer(new Request("http://127.0.0.1:5180/s/not-a-link"));
+    // Not a live share: the Worker sends it to the link-expired page, without asking the site.
+    expect(res.status).toBe(302);
+    expect(site).not.toHaveBeenCalled();
+  });
+
+  test("the Worker is loaded once, from its package", async () => {
+    const worker = vi.fn<typeof loadWorker>(loadWorker);
+    const storage = await sent();
+    const p = previewOf({
+      storage: () => readingOf(storage),
+      site: async () => new Response(""),
+      secret: SECRET,
+      worker,
+    });
+    await p.answer(new Request("http://127.0.0.1:5180/clients/api/none"));
+    await p.answer(new Request("http://127.0.0.1:5180/clients/api/none"));
+    expect(worker).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** The site's empty share page, as the dev server answers it. */
+const SHELL = `<!doctype html><html><head><title>Share</title><meta name="description" content="x"><meta property="og:title" content="x"><meta name="robots" content="index"><link rel="stylesheet" href="../_astro/s.css"></head><body><p>&lt;title&gt; stays text</p><script data-cf-beacon="{}"></script></body></html>`;
+
+/** A gallery of two photos sent, a client link to it, and a share of one photo made from it. */
+const shared = async () => {
+  const storage = await sent();
+  const two: Gallery = {
+    ...GALLERY,
+    photos: [
+      ...GALLERY.photos,
+      { ...(GALLERY.photos[0] as Gallery["photos"][number]), id: "p2", file: "p2.jpg" },
+    ],
+  };
+  await storage.put(keys.gallery(GALLERY.id), Buffer.from(JSON.stringify(two)), "");
+  const site = vi.fn<(path: string) => Promise<Response>>(
+    async () => new Response(SHELL, { headers: { "content-type": "text/html" } }),
+  );
+  const p = previewOf({ storage: () => readingOf(storage), site, secret: SECRET });
+  const url = await p.link(GALLERY.id);
+  const client = url.slice(url.indexOf("#") + 1);
+  const opened = (await (await session(p, client)).json()) as { link: { id: string } };
+  const api = `http://127.0.0.1:5180/clients/api/t/${opened.link.id}/shares`;
+  const auth = { authorization: `Bearer ${client}` };
+  const made = await p.answer(
+    new Request(api, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ photos: ["p2"] }),
+    }),
+  );
+  expect(made.status).toBe(201);
+  const share = (await made.json()) as { id: string; url: string };
+  return { p, site, api, auth, share, token: share.url.slice("/s/".length) };
+};
+
+describe("shares in the preview, with the Worker's real code", { tags: ["sanity"] }, () => {
+  test("a share of some photos shows only those", async () => {
+    const { p, token } = await shared();
+    const view = (await (await session(p, token)).json()) as {
+      link: { whole: boolean };
+      gallery: { photos: { id: string }[] };
+    };
+    expect(view.link.whole).toBe(false);
+    expect(view.gallery.photos.map((ph) => ph.id)).toEqual(["p2"]);
+  });
+
+  test("its page is the site's share page with the share's own tags", async () => {
+    const { p, site, token } = await shared();
+    const res = await p.answer(new Request(`http://127.0.0.1:5180/s/${token}`));
+    expect(res.status).toBe(200);
+    expect(site).toHaveBeenCalledWith("/s/");
+    const html = await res.text();
+    expect(html).toContain("<title>Alex and Sam · Mark Kurtz</title>");
+    expect(html).toContain('<meta property="og:description" content="1 photo from Alex and Sam">');
+    expect(html).toContain('<head><meta name="referrer" content="no-referrer">');
+    expect(html).toContain('href="/_astro/s.css"');
+    expect(html).toContain("<p>&lt;title&gt; stays text</p>");
+    for (const gone of [
+      "<title>Share",
+      'content="index"',
+      "data-cf-beacon",
+      'og:title" content="x"',
+    ])
+      expect(html).not.toContain(gone);
+  });
+
+  test("a deleted share opens nothing, and deleting it again is no error", async () => {
+    const { p, api, auth, share, token } = await shared();
+    const del = () =>
+      p.answer(new Request(`${api}/${share.id}`, { method: "DELETE", headers: auth }));
+    expect((await del()).status).toBe(204);
+    expect((await session(p, token)).status).toBe(403);
+    const page = await p.answer(new Request(`http://127.0.0.1:5180/s/${token}`));
+    expect(page.status).toBe(302);
+    expect((await del()).status).toBe(204);
+    const listed = (await (await p.answer(new Request(api, { headers: auth }))).json()) as {
+      shares: unknown[];
+    };
+    expect(listed.shares).toEqual([]);
+  });
+});
+
+describe("the Worker's addresses", { tags: ["smoke"] }, () => {
+  test("its API and share pages, not the share page's own shell or anything else", () => {
+    expect(isWorkers("/clients/api/session")).toBe(true);
+    expect(isWorkers("/s/abc.def")).toBe(true);
+    expect(isWorkers("/s/abc.def/preview.jpg")).toBe(true);
+    expect(isWorkers("/s/")).toBe(false);
+    expect(isWorkers("/studio/clients/")).toBe(false);
+    expect(isWorkers(undefined)).toBe(false);
+  });
+});

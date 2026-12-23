@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// A kind's facts form, made from the rules the site builds with, and its values checked as the
+// site's build checks them.
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import { parse } from "yaml";
+import { z } from "zod";
+import { type Kind, KINDS, kindNamed } from "@markurtz/content/kinds";
+import { readSite } from "@markurtz/content/site";
+import {
+  checkFacts,
+  specsOf,
+  valueAt,
+  withValue,
+} from "../../../../../src/site/panel/fields/spec.ts";
+import { keyName } from "../../../../../src/site/panel/fields/hints.ts";
+
+const SITE = readSite(
+  parse(
+    readFileSync(
+      new URL("../../../../../../../apps/web/src/content/site.yaml", import.meta.url),
+      "utf8",
+    ),
+  ),
+);
+
+/** What a kind's date field says it takes. */
+const date = (kind: string) => specsOf(kindNamed(kind), SITE).find((f) => f.id === "date")?.help;
+
+/** The fields' ids and types. */
+const shape = (kind: string) =>
+  specsOf(kindNamed(kind), SITE).map((f) => `${f.id}:${f.type}${f.required ? "!" : ""}`);
+
+describe("a facts form", { tags: ["smoke"] }, () => {
+  test("is the kind's dates and tags, then its own keys, each drawn as its rule says", () => {
+    expect(shape("talk")).toEqual([
+      "date:date!",
+      "until:date",
+      "tags:labels!",
+      "facts.venue:text!",
+      "facts.yt:text",
+      "facts.img:picture",
+      "facts.event:link",
+      "facts.eventKind:choice",
+      "facts.org:label!",
+    ]);
+    const software = specsOf(kindNamed("software"), SITE);
+    expect(software.find((f) => f.id === "facts.stars")).toMatchObject({
+      type: "number",
+      whole: true,
+    });
+    expect(software.find((f) => f.id === "facts.closed")?.type).toBe("switch");
+    expect(software.find((f) => f.id === "facts.kind")).toMatchObject({
+      type: "label",
+      labels: "software.kind",
+      choices: [
+        { value: "library", words: "Libraries" },
+        { value: "tool", words: "Tools" },
+        { value: "app", words: "Apps" },
+        { value: "models", words: "Models" },
+      ],
+    });
+    expect(shape("experience")).toEqual(
+      expect.arrayContaining(["facts.built:pages", "facts.titles:titles!"]),
+    );
+    // Fields that point at something: pages of the kinds the site lists there, and Toolkit's names.
+    expect(
+      specsOf(kindNamed("experience"), SITE).find((f) => f.id === "facts.built"),
+    ).toMatchObject({ kinds: ["software", "research", "talk", "project"] });
+    expect(specsOf(kindNamed("project"), SITE).find((f) => f.id === "facts.gear")).toMatchObject({
+      type: "names",
+      names: "toolkit",
+    });
+    expect(shape("recipe")).toContain("facts.gear:names");
+    expect(shape("research")).toContain("facts.links:links");
+    expect(shape("colophon")).toContain("facts.faces:rows!");
+  });
+
+  test("says what a date takes as the kind's rule does", () => {
+    expect(date("project")).toBe("A year, such as 2024");
+    expect(date("talk")).toBe("A year or a month, such as 2024 or 2024-10");
+  });
+
+  test("holds a group's own fields, named by the hints every kind shares", () => {
+    const build = specsOf(kindNamed("project"), SITE).find((f) => f.id === "facts.build");
+    expect(build?.type).toBe("group");
+    expect(build?.fields?.find((f) => f.id === "facts.build.link")?.fields).toMatchObject([
+      { label: "Link words", type: "text", required: true },
+      { label: "Web address", type: "link", required: true },
+    ]);
+  });
+
+  test("leaves out the keys other screens hold, and can hold only some keys", () => {
+    for (const kind of KINDS)
+      for (const f of specsOf(kind, SITE))
+        expect(["title", "summary", "pin", "priority", "order", "facts.steps"]).not.toContain(f.id);
+    expect(specsOf(kindNamed("talk"), SITE, ["venue", "date"]).map((f) => f.id)).toEqual([
+      "date",
+      "facts.venue",
+    ]);
+  });
+
+  test("draws any rule the site may add, and leaves out one it can't hold", () => {
+    const odd = {
+      ...kindNamed("talk"),
+      name: "odd",
+      facts: () => ({
+        size: z.enum(["s", "m"]).nullable(),
+        half: z.number().default(1),
+        never: z.literal(false).optional(),
+        piped: z
+          .string()
+          .transform((s) => s.length)
+          .pipe(z.number()),
+        objects: z.array(z.object({ a: z.string() })).optional(),
+        mixed: z.union([z.string(), z.number()]).optional(),
+      }),
+    } satisfies Kind;
+    expect(specsOf(odd, SITE).map((f) => `${f.id}:${f.type}${f.required ? "!" : ""}`)).toEqual([
+      "date:date!",
+      "until:date",
+      "tags:list",
+      "facts.size:choice",
+      "facts.half:number",
+      "facts.piped:number!",
+    ]);
+    const plain = { ...kindNamed("about"), facts: () => ({ tags: z.array(z.string()) }) };
+    expect(specsOf(plain, SITE).map((f) => f.id)).toEqual(["tags"]);
+  });
+
+  test("names a key with no hint from the key itself", () => {
+    expect(keyName("build.eventKind")).toBe("Event kind");
+    expect(keyName("venue")).toBe("Venue");
+  });
+});
+
+describe("facts checked as the site checks them", { tags: ["smoke"] }, () => {
+  const TALK = {
+    title: "T",
+    date: 2019,
+    order: 1,
+    tags: ["talk"],
+    facts: { venue: "V", org: "personal" },
+  };
+
+  test("pass when the site would build them", () => {
+    expect(checkFacts(kindNamed("talk"), SITE, TALK)).toEqual(new Map());
+  });
+
+  test("give the site's message by the field that holds it, the first for each", () => {
+    const found = checkFacts(kindNamed("talk"), SITE, {
+      ...TALK,
+      date: "20x9",
+      nope: 1,
+      facts: { venue: "V", org: "personal", eventKind: "zzz" },
+    });
+    expect([...found.keys()]).toEqual(["nope", "date", "facts.eventKind"]);
+    expect(found.get("date")).toBe("a year or a month, such as 2024 or 2024-10");
+  });
+
+  test("put a problem across the kind's keys under no field", () => {
+    const software = {
+      title: "S",
+      summary: "A tool.",
+      date: 2020,
+      order: 1,
+      facts: { kind: "tool", role: "Creator", lang: "Rust", status: "Active", org: "personal" },
+    };
+    const found = checkFacts(kindNamed("software"), SITE, software);
+    expect(found.get("")).toBeTruthy();
+  });
+});
+
+describe("a value in a page document", { tags: ["smoke"] }, () => {
+  test("is read by its path", () => {
+    expect(valueAt({ facts: { venue: "V" } }, ["facts", "venue"])).toBe("V");
+    expect(valueAt({ facts: "x" }, ["facts", "venue"])).toBeUndefined();
+  });
+
+  test("is set at its path, and taken out with any group left empty", () => {
+    expect(withValue({ title: "T" }, ["facts", "venue"], "V")).toEqual({
+      title: "T",
+      facts: { venue: "V" },
+    });
+    expect(withValue({ facts: { venue: "V" } }, ["facts", "venue"], "")).toEqual({});
+    expect(withValue({ facts: { a: 1, b: [1] } }, ["facts", "b"], [])).toEqual({ facts: { a: 1 } });
+    expect(withValue({ tags: ["a"] }, ["tags"], undefined)).toEqual({});
+    expect(withValue({ facts: [1] }, ["facts", "a"], 1)).toEqual({ facts: { a: 1 } });
+    expect(withValue({ a: 1 }, [], 2)).toEqual({ a: 1 });
+  });
+});

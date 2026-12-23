@@ -1,0 +1,5 @@
+title: Blog
+summary: Machine learning, the lab and the road. Newest first.
+body:
+  - cards: post
+    filters: [section, sub]

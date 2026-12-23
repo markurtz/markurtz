@@ -1,0 +1,28 @@
+# blog/posts/2022-state-of-competitive-ml-the-downfall-of-tensorflow: its files and history, written by the Site manager.
+kind: post
+next: 2
+files:
+  - n: 1
+    kind: image
+    name: pytorch-vs-tensorflow.png
+    fingerprint: 7af1faba429e171f19d715ae49705702e1ffbba75b31437a0a987f9b37fe15dc
+    version: eaa39652
+    width: 1600
+    height: 869
+    widths:
+      - 480
+      - 960
+      - 1600
+    alt: "A stacked bar chart of the share of winning solutions using PyTorch or TensorFlow: PyTorch 72% in 2020, 77% in 2021 and 96% in 2022, with TensorFlow the rest."
+    creator: Mark Kurtz
+    license: All rights reserved
+    preview: data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoQAAkAAsBMJYgCdAEVvBVuiwAA/ubld9xPR/ckE4PsUrBw+WQ3tKVDlqssrwTMOxeBsuIKmzjlkzd6y5aEhS/BAa+YmObSgAA=
+runs:
+  - at: "2026-12-23T05:35:09Z"
+    command: "media app: sync"
+    counts:
+      new: 1
+    files:
+      "01": new
+    notes:
+      - "sent with gaps: pytorch-vs-tensorflow.png"

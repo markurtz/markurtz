@@ -9,7 +9,7 @@
  * @module
  */
 
-import type { Group, Row } from "@markurtz/page-format/compose";
+import type { Group, Row } from "@markurtz/content/compose";
 
 /** The words rail rows are made of, each with `{n}` (or `{from}` and `{to}`) slots. */
 export interface RailWords {
