@@ -474,7 +474,9 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Taken off the covers.")).toBeTruthy();
     const last = reload([2]);
     fireEvent.click(await screen.findByRole("button", { name: "Take off as cover" }));
-    expect(last.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [] }]);
+    // The last cover off takes the list off: an empty one isn't a page's covers.
+    expect(last.save).toHaveBeenLastCalledWith([{ path: ["covers"] }]);
+    expect(last.save.mock.lastCall?.[0][0]).not.toHaveProperty("value");
     const none = reload([]);
     fireEvent.click(await screen.findByRole("button", { name: "Set as cover" }));
     expect(none.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [2] }]);

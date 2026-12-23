@@ -1432,7 +1432,10 @@ export const Pictures = ({ page, row, save, inner }: EditorProps) => (
     album={albumOf(page.folder)}
     stamp={page.stamp}
     covers={row.covers ?? []}
-    onCover={(next) => save([{ path: ["covers"], value: next }])}
+    // The last cover taken off takes the list off: a page's covers, when it has any, are one or more.
+    onCover={(next) =>
+      save([next.length ? { path: ["covers"], value: next } : { path: ["covers"] }])
+    }
   />
 );
 
