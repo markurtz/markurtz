@@ -11,7 +11,17 @@
 import { useTranslations } from "../i18n/utils";
 import { ownPicture, placeholder, placeholderTurns, projectSet } from "./card-art";
 import { fillIn } from "./cards";
-import { content, labProjects, type Post, type Project, type Recipe, type Work } from "./content";
+import {
+  content,
+  experiments,
+  labProjects,
+  type Experiment,
+  type Post,
+  type Project,
+  type Recipe,
+  type Work,
+} from "./content";
+import type { PageContext } from "./html";
 import { plain } from "./html";
 import type { Filter, ListItem, OwnSort, SortKey } from "./list";
 import { citesOf, compact, starsOf } from "./metrics";
@@ -390,3 +400,29 @@ export const projectArt = (w: Pick<Project, "slug" | "type">): string =>
       .map(({ p }) => p.slug),
     projectSet(w.type),
   ).get(w.slug) ?? placeholder(projectSet(w.type), 0);
+
+/**
+ * Lab's experiments as list items: small cards, each its status and year over its title, filtered
+ * by status.
+ *
+ * @param ctx The list page, for its links.
+ * @param list The experiments (for tests).
+ */
+export const experimentItems = (
+  ctx: PageContext,
+  list: readonly Experiment[] = experiments,
+): ListItem[] =>
+  list.map((e) => ({
+    card: {
+      kind: "small",
+      card: {
+        href: ctx.href(`lab/experiments/${e.slug}/`),
+        eye: `${e.status} · ${e.year}`,
+        title: e.title,
+      },
+    },
+    year: e.year,
+    name: e.title,
+    text: plain([e.title, e.summary, e.question, ...e.tags].filter(Boolean).join(" ")),
+    facets: { status: [e.status], tag: e.tags },
+  }));

@@ -15,6 +15,7 @@ import { fill } from "./cards";
 import {
   content,
   ContentError,
+  experiments,
   labProjects,
   pageCopy,
   pageLayouts,
@@ -119,7 +120,14 @@ export const routes: readonly PageMeta[] = [
     current: "lab/projects/",
     image: r.image ?? "",
   })),
-  fromCopy("lab/experiments/", pageCopy("experiments"), { noindex: true }),
+  // Out of the sitemap and search while it lists none.
+  fromCopy("lab/experiments/", pageCopy("experiments"), { noindex: experiments.length === 0 }),
+  ...experiments.map((e): PageMeta => ({
+    path: `lab/experiments/${e.slug}/`,
+    title: e.title,
+    description: e.summary ?? e.question,
+    current: "lab/projects/",
+  })),
   fromCopy("studio/", pageCopy("studio")),
   fromCopy("studio/map/", pageCopy("studio")),
   ...placeRoutes(),
@@ -221,6 +229,7 @@ export const checkLinks = (...args: Parameters<typeof linkIssues>): void => {
 checkLinks([
   ...pageLayouts(),
   ...recipes.flatMap((r) => (r.layout ? [[`lab/recipes/${r.slug}`, r.layout] as const] : [])),
+  ...experiments.map((e) => [`lab/experiments/${e.slug}`, e.layout] as const),
 ]);
 
 /**

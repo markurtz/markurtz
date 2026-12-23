@@ -2,32 +2,44 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Lab's Experiments: empty for now, with one quiet line and a way to Projects. The line goes with
-// the first experiment, and until then the page stays out of the sitemap and site search.
+// Lab's Experiments: Lab's tabs, then every experiment as a small card on a timeline, filtered by
+// status. With none yet, one quiet line and a way to Projects, and the page stays out of the
+// sitemap and site search.
 import EmptyState from "../../../components/EmptyState.astro";
+import ListPage from "../../../components/ListPage.astro";
 import PageHeader from "../../../components/PageHeader.astro";
-import { useTranslations } from "../../../i18n/utils";
 import SectionTabs from "../../../components/SectionTabs.astro";
+import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
 import { pageCopy } from "../../../lib/content";
 import { pageContext } from "../../../lib/html";
+import { experimentItems } from "../../../lib/items";
 
 const ctx = pageContext("lab/experiments/");
 Astro.locals.ctx = ctx;
 const copy = pageCopy("experiments");
+const items = experimentItems(ctx);
 const t = useTranslations();
 ---
 
 <Base>
-  <PageHeader title={copy.title} lede={copy.lede} />
-  <SectionTabs section="lab" />
-  <section class="section section--list" aria-label={copy.title}>
-    <div class="frame">
-      <EmptyState
-        title={t("lab.empty")}
-        icon="experiments"
-        link={[ctx.href("lab/projects/"), t("lab.emptyLink")]}
-      />
-    </div>
-  </section>
+  {items.length > 0 ? (
+    <ListPage copy={copy} items={items} icon="experiments" ownPages>
+      <SectionTabs slot="before" section="lab" />
+    </ListPage>
+  ) : (
+    <>
+      <PageHeader title={copy.title} lede={copy.lede} />
+      <SectionTabs section="lab" />
+      <section class="section section--list" aria-label={copy.title}>
+        <div class="frame">
+          <EmptyState
+            title={t("lab.empty")}
+            icon="experiments"
+            link={[ctx.href("lab/projects/"), t("lab.emptyLink")]}
+          />
+        </div>
+      </section>
+    </>
+  )}
 </Base>

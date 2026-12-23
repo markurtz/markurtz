@@ -1,0 +1,80 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// One Lab experiment (src/content/lab/experiments/<slug>/page.yaml): the details view with its
+// cover (or Experiments' drawing) behind the title, its date, its status and tags as chips and
+// Share; then the question, what I tried and what happened (or that it still runs), then its body
+// rows as written, and the pages it goes with.
+import type { GetStaticPaths } from "astro";
+import DetailTop from "../../../components/DetailTop.astro";
+import Held from "../../../components/Held.astro";
+import PostBody from "../../../components/PostBody.astro";
+import Section from "../../../components/Section.astro";
+import SmallCard from "../../../components/SmallCard.astro";
+import { useTranslations } from "../../../i18n/utils";
+import Base from "../../../layouts/Base.astro";
+import { absolute } from "../../../lib/config";
+import { experiments, type Experiment } from "../../../lib/content";
+import { spanText } from "../../../lib/dates";
+import { pageCredit } from "../../../lib/details";
+import { experimentChips, relatedCards } from "../../../lib/experiments";
+import { pageContext } from "../../../lib/html";
+import { md } from "../../../lib/md";
+import { coverKeys, slidesOf, topMode } from "../../../lib/page-top";
+
+export const getStaticPaths = (() =>
+  experiments.map((e) => ({ params: { slug: e.slug }, props: { e } }))) satisfies GetStaticPaths;
+
+const { e } = Astro.props as { e: Experiment };
+const path = `lab/experiments/${e.slug}/`;
+const ctx = pageContext(path);
+Astro.locals.ctx = ctx;
+const page = absolute(path);
+const t = useTranslations();
+const record = `lab/experiments/${e.slug}`;
+const cover = coverKeys(record, e.layout.top?.covers)[0];
+const related = relatedCards(ctx, e);
+const setup = await md(e.setup);
+const result = e.result ? await md(e.result) : "";
+---
+
+<Base>
+  <article class="detail">
+    <DetailTop
+      up={[t("nav.experiments"), "lab/experiments/"]}
+      title={e.title}
+      line={spanText(e.date)}
+      mode={topMode(e.layout.top?.layout, "behind")}
+      cover={{ img: cover, art: "experiments" }}
+      slides={slidesOf(record, e.layout.top?.covers, cover)}
+      chips={experimentChips(e)}
+      chipsLabel={t("experiment.factsLabel")}
+      share={{ page, credit: pageCredit(e.title, page), label: e.title }}
+    />
+    <section class="section section--flush dv-after">
+      <div class="frame prose">
+        <h2>{t("experiment.question")}</h2>
+        <p>
+          <Held text={e.question} />
+        </p>
+        <h2>{t("experiment.setup")}</h2>
+        <Fragment set:html={setup} />
+        <h2>{t("experiment.result")}</h2>
+        {result ? <Fragment set:html={result} /> : <p>{t("experiment.running")}</p>}
+        <PostBody path={record} folder={e.slug} layout={e.layout} />
+      </div>
+    </section>
+  </article>
+  {related.length > 0 && (
+    <Section id="related-h" noSearch title={t("experiment.related")} cls="section--tint">
+      <ul class="view sc-grid" role="list">
+        {related.map((card) => (
+          <li>
+            <SmallCard card={card} />
+          </li>
+        ))}
+      </ul>
+    </Section>
+  )}
+</Base>

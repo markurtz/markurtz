@@ -152,7 +152,7 @@ const defined = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
 /** What `built` points at today: a kind and an id, by the address's folder. */
-const BUILT_KINDS: Readonly<Record<string, string>> = {
+export const BUILT_KINDS: Readonly<Record<string, string>> = {
   [KIND_DIRS.software]: "software",
   [KIND_DIRS.research]: "research",
   [KIND_DIRS.talk]: "talk",

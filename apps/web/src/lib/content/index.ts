@@ -18,6 +18,7 @@ import { assemble, mergePosts, type Collections, type Entry } from "./load";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";
 import { readGuides, type Guide } from "./guides";
 import { readRecipes, readWeights, withPhotos } from "./recipes";
+import { readExperiments } from "./experiments";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
 import type {
@@ -42,6 +43,7 @@ export type * from "./schema";
 export type { Content, Site } from "./load";
 export { COMING_SOON, ContentError } from "./load";
 export type { Recipe, RecipeIngredient, RecipeSection, RecipeStep, StepPart } from "./recipes";
+export type { Experiment } from "./experiments";
 export type { Guide } from "./guides";
 
 /** A record collection's entries. */
@@ -130,6 +132,9 @@ export const recipes = withPhotos(
   readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit)),
   content,
 );
+
+/** Every experiment, newest first (src/content/lab/experiments/). */
+export const experiments = readExperiments(CONTENT_DIR);
 
 /** Each project's guide, by slug, for the projects that have one (`guide.cook` in its folder). */
 const GUIDES = readGuides(

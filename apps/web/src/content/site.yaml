@@ -38,6 +38,9 @@ labels:
       }
     tag: [weeknight, make-ahead, grill, smoker, one-pan, thanksgiving]
     diet: [vegetarian, vegan, gluten-free, dairy-free, nut-free]
+  experiments:
+    status: [Running, Done, Dropped]
+    tag: []
   posts:
     section: [professional, lab, studio]
     sub: [software, research, projects, recipes, experiments, travel]
@@ -141,6 +144,8 @@ filters:
             nut-free: Nut-free,
           },
       }
+  experiment:
+    status: { name: Status, values: [Running, Done, Dropped] }
   album:
     region: { name: Region, values: [Polar, Europe, Americas, Africa and Middle East] }
   post:
