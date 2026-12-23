@@ -76,6 +76,10 @@ export const LIVE_WORDS = {
   failing: (n: number): string => (n === 1 ? "1 check fails" : `${n} checks fail`),
   failingWait: "Publish waits until these pass.",
   held: "Held marks",
+  code: "This copy's code isn't what's live",
+  codeWait:
+    "Publish sends content alone, onto the live site's code. Publish from a copy of main with only content changed.",
+  codeMore: (n: number): string => `and ${n} more`,
   clashes: "Changed on main too",
   clashesWait:
     "Main changed these since this copy last took it. Bring this copy up to date, then Publish.",

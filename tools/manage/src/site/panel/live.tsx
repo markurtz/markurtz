@@ -327,9 +327,26 @@ const CatchingUp = ({ view }: { readonly view: ChangesView }) => {
   );
 };
 
+/** How many of the files outside the content folder that differ are named. */
+const CODE_SHOWN = 5;
+
 const Checks = ({ props, view }: { readonly props: ToolProps; readonly view: ChangesView }) => (
   <>
     <CatchingUp view={view} />
+    {view.code.length ? (
+      <section className="live-part" data-failed="">
+        <h3 className="live-head">{W.code}</h3>
+        <p className="quiet">{W.codeWait}</p>
+        <ul className="checks" aria-label={W.code}>
+          {view.code.slice(0, CODE_SHOWN).map((f) => (
+            <li key={f}>{f}</li>
+          ))}
+          {view.code.length > CODE_SHOWN ? (
+            <li>{W.codeMore(view.code.length - CODE_SHOWN)}</li>
+          ) : null}
+        </ul>
+      </section>
+    ) : null}
     {view.clashes.length ? (
       <section className="live-part">
         <h3 className="live-head">{W.clashes}</h3>
@@ -664,7 +681,11 @@ const PublishScreen = (props: ToolProps) => {
   }
   if (!view) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
   const pages = view.changes.filter((p) => p.folder !== undefined);
-  const blocked = view.changes.length === 0 || view.failed.length > 0 || view.clashes.length > 0;
+  const blocked =
+    view.changes.length === 0 ||
+    view.failed.length > 0 ||
+    view.clashes.length > 0 ||
+    view.code.length > 0;
   return (
     <>
       {run?.state === "failed" ? (

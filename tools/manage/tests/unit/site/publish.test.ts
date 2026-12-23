@@ -368,6 +368,24 @@ describe("what Publish leaves alone", { tags: ["smoke"] }, () => {
     expect((await planPublish(ours, all)).clashes).toEqual([]);
   });
 
+  test("refuses from a checkout whose code isn't live's: its content would go onto other code", async () => {
+    write(repo.content, { "about/page.yaml": "title: About me\n" });
+    expect((await planPublish(ctxOf(), all)).code).toEqual([]);
+    // Code edited and not committed is no commit's: Publish never sends it.
+    write(repo.root, { "apps/web/src/lib/new.ts": "export {};\n", "apps/web/x.ts": "1;\n" });
+    git(repo.root, "add", "apps/web/src/lib/new.ts", "apps/web/x.ts");
+    expect((await planPublish(ctxOf(), all)).code).toEqual([]);
+    // Committed, as on a branch of other code: refused, and no branch is pushed.
+    git(repo.root, "-c", "user.name=A", "-c", "user.email=a@b", "commit", "--quiet", "-m", "code");
+    const plan = await planPublish(ctxOf(), all);
+    expect(plan.code).toEqual(["apps/web/src/lib/new.ts", "apps/web/x.ts"]);
+    await expect(publish(ctxOf(), all)).rejects.toThrow(
+      /this checkout's code differs from what's live \(.+ and 1 more\): Publish from a checkout of main/,
+    );
+    git(repo.root, "fetch", "--quiet", "origin");
+    expect(git(repo.root, "branch", "-r")).not.toMatch(/content\//);
+  });
+
   test("sends what Changes showed, at those versions, or nothing", async () => {
     write(repo.content, { "about/page.yaml": "title: About me\n" });
     const shown = (await planPublish(ctxOf(), all)).changes.flatMap((p) =>

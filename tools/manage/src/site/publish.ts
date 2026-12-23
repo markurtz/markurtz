@@ -66,7 +66,27 @@ export interface PublishPlan {
   readonly warnings: readonly PageCheck[];
   /** Files changed both here and on main since this checkout last took it: Publish waits. */
   readonly clashes: readonly string[];
+  /**
+   * Files outside the content folder that this checkout's commit holds otherwise than live, from
+   * the repository's root: content sent from here would go onto code it wasn't written for, so
+   * Publish refuses. Edits not committed are left out, as Publish never sends them.
+   */
+  readonly code: readonly string[];
 }
+
+/** The files outside the content folder that this checkout's commit holds otherwise than live. */
+const codeDiffers = async (ctx: ChangesContext): Promise<string[]> => {
+  const out = await must(ctx.run, "git", [
+    "diff",
+    "--name-only",
+    LIVE,
+    "HEAD",
+    "--",
+    ":(top)",
+    `:(top,exclude)${ctx.prefix}`,
+  ]);
+  return out.split("\n").filter(Boolean);
+};
 
 /** A file as Changes listed it: Publish sends these, at these versions, or nothing. */
 export interface Listed {
@@ -99,6 +119,7 @@ export interface Published {
  */
 export const planPublish = async (ctx: PublishContext, all: () => readonly string[]) => {
   const changes = await changesOf(ctx);
+  const code = await codeDiffers(ctx);
   const every = changes.some(
     (p) =>
       p.folder === undefined ||
@@ -122,6 +143,7 @@ export const planPublish = async (ctx: PublishContext, all: () => readonly strin
     failed: found.filter((f) => !f.warn),
     warnings: found.filter((f) => f.warn),
     clashes: changes.flatMap((p) => p.files.filter((f) => f.clash).map((f) => f.file)),
+    code,
   } satisfies PublishPlan;
 };
 
@@ -295,6 +317,10 @@ export const publish = async (
   });
   const plan = await planPublish(ctx, all);
   if (plan.changes.length === 0) throw new InputError("nothing differs from what's live");
+  if (plan.code.length)
+    throw new InputError(
+      `this checkout's code differs from what's live (${plan.code.length === 1 ? plan.code[0] : `${plan.code[0]} and ${plan.code.length - 1} more`}): Publish from a checkout of main with only content changed`,
+    );
   if (plan.clashes.length)
     throw new InputError(
       `main changed ${plan.clashes.join(", ")} too since this checkout last took it: bring main into this checkout (git pull), then Publish again`,

@@ -77,6 +77,7 @@ const VIEW: ChangesView = {
   ],
   staged: 2,
   clashes: [],
+  code: [],
 };
 
 /** The stand-in tool: each route's answer, and the calls it heard. */
@@ -534,6 +535,7 @@ describe("Changes", { tags: ["smoke"] }, () => {
       warnings: [],
       staged: 0,
       clashes: [],
+      code: [],
     };
     draw("changes");
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
@@ -545,7 +547,7 @@ describe("Changes", { tags: ["smoke"] }, () => {
   });
 
   test("nothing changed, and Changes that can't be read", async () => {
-    tool.changes = { changes: [], failed: [], warnings: [], staged: 0, clashes: [] };
+    tool.changes = { changes: [], failed: [], warnings: [], staged: 0, clashes: [], code: [] };
     draw("changes");
     expect(await screen.findByText("Nothing differs from what's live.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo all" })).toBeNull();
@@ -573,7 +575,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
     expect(screen.getByText("2 staged pictures upload first.")).toBeTruthy();
     cleanup();
     forgetChanges();
-    tool.changes = { changes: [], failed: [], warnings: [], staged: 0, clashes: [] };
+    tool.changes = { changes: [], failed: [], warnings: [], staged: 0, clashes: [], code: [] };
     draw("publish");
     expect(await screen.findByText("Nothing differs from what's live.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
@@ -587,6 +589,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
       warnings: [],
       staged: 1,
       clashes: [],
+      code: [],
     };
     draw("publish");
     expect(await screen.findByText("1 staged picture uploads first.")).toBeTruthy();
@@ -601,6 +604,21 @@ describe("Publish", { tags: ["smoke"] }, () => {
     const clash = await screen.findByRole("list", { name: "Changed on main too" });
     expect(clash.textContent).toBe("site.yaml");
     expect(screen.getByText(/Bring this copy up to date, then Publish/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    // A copy whose code isn't live's: content from it would go onto code it wasn't written for.
+    cleanup();
+    forgetChanges();
+    const code = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts", "g.ts"];
+    tool.changes = { ...(tool.changes as ChangesView), clashes: [], code };
+    draw("publish");
+    const list = await screen.findByRole("list", { name: "This copy's code isn't what's live" });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "and 2 more"]);
     expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -694,7 +712,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
   });
 
   test("closed before the tool answers, it sets nothing; no staged pictures, none said", async () => {
-    tool.changes = { ...VIEW, failed: [], staged: 0, clashes: [] };
+    tool.changes = { ...VIEW, failed: [], staged: 0, clashes: [], code: [] };
     draw("publish");
     cleanup();
     draw("publish");
