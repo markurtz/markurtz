@@ -93,7 +93,7 @@ const DEFAULT_RULE: MissingRule = { strict: DEPLOY_BUILD };
 
 /** Stops the deploy build on a missing file. */
 const deployFails = (message: string): never => {
-  throw new Error(`${message} (the deploy build needs every real file on the media host)`);
+  throw new Error(`${message} (this build needs every real file on the media host)`);
 };
 
 /** Fails or warns about one missing file, by the rule. */
@@ -214,8 +214,8 @@ const fromFile = new Map<string, Promise<Buffer>>();
 
 /**
  * The preview JPEG for one key, cropped from the center. A preview made from a file in the repo
- * (the placeholder, which any build but the deploy build shows for every real photo, or a photo
- * kept here) is encoded once and shared.
+ * (the placeholder, which any build but the deploy build shows for every real photo) is encoded
+ * once and shared.
  */
 export const ogImage = async (key: string, rule: MissingRule = DEFAULT_RULE): Promise<Buffer> => {
   const source = ogSource(key);

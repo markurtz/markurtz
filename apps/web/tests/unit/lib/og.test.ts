@@ -57,7 +57,7 @@ describe("a missing media file", { tags: ["sanity"] }, () => {
   test("the deploy build fails on a missing file, or on no answer", async () => {
     await expect(
       loadSource({ url: PHOTO_URL }, { strict: true, fetcher: answer(404) }),
-    ).rejects.toThrow(/missing from the media host \(404\).*deploy build/);
+    ).rejects.toThrow(/missing from the media host \(404\).*this build needs every real file/);
     await expect(
       loadSource({ url: PHOTO_URL }, { strict: true, fetcher: offline }),
     ).rejects.toThrow(/no answer/);

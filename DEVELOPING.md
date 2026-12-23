@@ -196,9 +196,9 @@ A file's number is its folder on the media host and never changes: `studio/album
 
 A draft item, or a draft file, is left off every page, search, the sitemap and feeds. A talk shows its slides and a paper links its PDF once a sync has sent them; a Lab project lists its PDFs and other files under Downloads.
 
-Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. The pictures the site itself uses, such as the portrait, are Home's: add them in the Site manager on Home's Pictures, like any page's, and the first of Home's covers is the portrait Home and About show. Until one is set there is no portrait. The coming-soon placeholder is a drawing in the site's code.
+Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. The pictures the site itself uses, such as the portrait, are Home's: add them in the Site manager on Home's Pictures, like any page's, and the first of Home's covers is the portrait Home and About show. Until one is set there is no portrait. The coming-soon placeholder is a drawing in the site's code. A picture starts with the license of its page's kind: an album's, project's, recipe's or experiment's photos are CC BY-NC 4.0, and the site's own pictures, a talk's and a post's are all rights reserved.
 
-The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. Pull request and local builds never call the media host: their pages still show the real photos, but the link previews use the placeholder.
+The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. CI's build makes the same check (`MEDIA_CHECK=1`), so a pull request whose records name a file that isn't uploaded yet fails before it merges; run `MEDIA_CHECK=1 mise run build --block web` to check by hand. Local builds never call the media host, and no build but the deploy's crops previews from it: their pages still show the real photos, but the link previews use the placeholder.
 
 ### Tag photos in Lightroom
 

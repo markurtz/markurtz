@@ -33,9 +33,9 @@ import {
   type RecordCollection,
 } from "./schema.ts";
 import {
+  folderOfRecord,
   PAGE_NAME,
   pathOfFolder,
-  RECORD_NAME,
   recordSchema,
 } from "@markurtz/media-contract/records";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
@@ -187,13 +187,20 @@ export const readAlbums = (root = CONTENT_DIR, schemas = schemasFor(readLabels(r
 /** Every item's media record, checked, by its page path (`studio/albums/antarctica`). */
 export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
   readdirSync(root, { recursive: true, encoding: "utf8" })
-    .filter((f) => f.split(sep).join("/").endsWith(`/${RECORD_NAME}`))
     .map((f) => f.split(sep).join("/"))
     .toSorted()
-    .map((f) => ({
-      id: pathOfFolder(f.slice(0, -RECORD_NAME.length - 1)),
-      data: check(`${root}/${f}`, yamlOf(join(root, f), true), recordSchema),
-    }));
+    .flatMap((f) => {
+      // Home's is at the top of the content folder; every other is in its page's folder.
+      const folder = folderOfRecord(f);
+      return folder === undefined
+        ? []
+        : [
+            {
+              id: pathOfFolder(folder),
+              data: check(`${root}/${f}`, yamlOf(join(root, f), true), recordSchema),
+            },
+          ];
+    });
 
 /**
  * Reads and checks every collection.
