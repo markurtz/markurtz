@@ -35,19 +35,26 @@ export const LICENSE_URLS: Readonly<Record<string, string>> = {
   [PUBLIC_LICENSE]: "https://creativecommons.org/licenses/by-nc/4.0/",
 };
 
-/** The license a talk's slides carry. */
-export const SLIDES_LICENSE = "All rights reserved";
+/** The license of what is mine alone: a talk's slides and picture, a post's, the site's own. */
+export const RESERVED_LICENSE = "All rights reserved";
+
+/** The items whose pictures are not public photos: the site's own, a talk's and a post's. */
+const RESERVED_ITEMS: ReadonlySet<ItemKind | undefined> = new Set(["home", "talk", "post"]);
+
+/** The items whose pictures are no trip's, so they need no time or place: the same ones. */
+const UNPLACED_ITEMS = RESERVED_ITEMS;
 
 /**
- * The license a file starts with: public pictures and films carry CC BY-NC, a talk's slides all
- * rights reserved; papers stay as published and Lab downloads carry their project's own, so they
+ * The license a file starts with: public pictures and films carry CC BY-NC. The site's own
+ * pictures (the brand), a talk's slides and picture and a post's pictures (the writing) are all
+ * rights reserved. Papers stay as published and Lab downloads carry their project's own, so they
  * start with none.
  */
 export const licenseFor = (item: ItemKind | undefined, kind: FileKind): string | undefined =>
-  kind === "image" || kind === "video"
+  (kind === "image" || kind === "video") && !RESERVED_ITEMS.has(item)
     ? PUBLIC_LICENSE
-    : item === "talk" && kind === "pdf"
-      ? SLIDES_LICENSE
+    : RESERVED_ITEMS.has(item) && kind !== "file"
+      ? RESERVED_LICENSE
       : undefined;
 
 /** A file's license: the one its record keeps, else the one it starts with. */
@@ -148,8 +155,8 @@ export const fileTags = (facts: Facts): { group: TagGroup; name: string }[] =>
  * (which the record may have already, set on the item). A PDF or download needs
  * none of them.
  */
-export const gapsOf = (p: Upload, before?: RecordFile): string[] =>
-  isShot(p.kind) ? shotGaps(p, before) : [];
+export const gapsOf = (p: Upload, before?: RecordFile, item?: ItemKind): string[] =>
+  isShot(p.kind) ? shotGaps(p, before, item) : [];
 
 /**
  * The people a public picture or film would name with no model release that covers it: its Who
@@ -162,10 +169,15 @@ export const unreleasedIn = (
   mode: (typeof TAG_MODES)[number],
 ): string[] => (isShot(p.kind) ? unreleased(entryFor(p, n, { version: "" }, before, mode)) : []);
 
-const shotGaps = (p: Upload, before?: RecordFile): string[] => [
-  ...(p.facts.taken ? [] : ["time"]),
-  ...(p.facts.taken && !p.facts.zone ? ["time zone"] : []),
-  ...(p.facts.town || p.facts.country ? [] : ["place"]),
+const shotGaps = (p: Upload, before?: RecordFile, item?: ItemKind): string[] => [
+  // A trip's pictures need their time and place; the site's own, a talk's and a post's don't.
+  ...(UNPLACED_ITEMS.has(item)
+    ? []
+    : [
+        ...(p.facts.taken ? [] : ["time"]),
+        ...(p.facts.taken && !p.facts.zone ? ["time zone"] : []),
+        ...(p.facts.town || p.facts.country ? [] : ["place"]),
+      ]),
   ...(p.facts.alt || before?.alt ? [] : ["alt text"]),
 ];
 

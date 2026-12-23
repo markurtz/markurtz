@@ -68,6 +68,17 @@ describe("the kind of build", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("MEDIA_CHECK", { tags: ["sanity"] }, () => {
+  test.each([
+    ["the deploy build", { PROD: "1", FETCH_METRICS: "1" }, true],
+    ["a build with MEDIA_CHECK=1", { MEDIA_CHECK: "1" }, true],
+    ["a build with MEDIA_CHECK other than 1", { MEDIA_CHECK: "yes" }, false],
+    ["any other build", { PROD: "1" }, false],
+  ])("%s: %s", async (_name, vars, want) => {
+    expect((await configWith(vars)).MEDIA_CHECK).toBe(want);
+  });
+});
+
 describe("DEV_SERVER", { tags: ["sanity"] }, () => {
   test.each([
     ["development", true],

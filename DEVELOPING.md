@@ -196,9 +196,9 @@ A file's number is its folder on the media host and never changes: `studio/album
 
 A draft item, or a draft file, is left off every page, search, the sitemap and feeds. A talk shows its slides and a paper links its PDF once a sync has sent them; a Lab project lists its PDFs and other files under Downloads.
 
-Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. Pictures the site itself uses (the avatar, a talk's cover, the coming-soon placeholder) are listed in `apps/web/src/content/photos.yaml`.
+Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. The pictures the site itself uses, such as the portrait, are Home's: add them in the Site manager on Home's Pictures, like any page's, and the first of Home's covers is the portrait Home and About show. Until one is set there is no portrait. The coming-soon placeholder is a drawing in the site's code. A picture starts with the license of its page's kind: an album's, project's, recipe's or experiment's photos are CC BY-NC 4.0, and the site's own pictures, a talk's and a post's are all rights reserved.
 
-The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. Pull request and local builds never call the media host: their pages still show the real photos, but the link previews use the placeholder.
+The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. CI's build makes the same check (`MEDIA_CHECK=1`), so a pull request whose records name a file that isn't uploaded yet fails before it merges; run `MEDIA_CHECK=1 mise run build --block web` to check by hand. Local builds never call the media host, and no build but the deploy's crops previews from it: their pages still show the real photos, but the link previews use the placeholder.
 
 ### Tag photos in Lightroom
 
@@ -358,7 +358,7 @@ Running the workflow by hand with `version` (such as `1.0.0` or `0.3.0-rc.1`) fo
 
 ## How publishing works
 
-Code and content go live in different ways. Content is `apps/web/src/content/` and `apps/web/src/assets/photos/`: the words, records and photos. Code is everything else, the content's schema included. markurtz.com always runs the newest release's code with the content on `main`.
+Code and content go live in different ways. Content is `apps/web/src/content/`: the words and the records of the photos and files on the media host. Code is everything else, the content's schema included. markurtz.com always runs the newest release's code with the content on `main`.
 
 1. A pull request runs CI. A change to content alone runs at the smoke level: the content checks, the build, and the smoke pages. A pull request that changes content also builds it with the newest release's code, and its PR report says whether the content goes live on merge or waits for a release. That never blocks the merge. Its build is a downloadable artifact on the run.
 2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which deploys `main` to `dev.markurtz.com`. When the merge changed content, it then deploys markurtz.com too: the newest release's code with the merged content.
@@ -375,7 +375,7 @@ Push the branch, then open its pull request with auto-merge on, and it merges an
 gh pr create --editor && gh pr merge --auto --squash
 ```
 
-A content pull request changes nothing outside the two content folders; `Title and template` fails a `content:` title on any other file. Content waits, and markurtz.com keeps what it has, when the content has a held fact (`⟦…⟧` or `[confirm …]`), or when it doesn't build with the released code, such as a new field that only `main`'s code knows. One open issue, **Content waiting on a release**, then says why and lists the files. A release in the meantime still goes out: its code goes live with the content that is live, and the client Worker only ever deploys together with the site. The next content merge, release or Sunday redeploy tries again, as does a rerun of the deploy, and the issue closes itself once the content goes live. A build that fails with the content that is live too fails the run instead, since then the code or the tools are at fault. Each deploy that puts content live notes the content's commit on its GitHub deployment (`Live content <sha>`), and what is live is read from those notes alone, so a deploy whose content waited never counts as live, nor does a note left by a deploy off `main`. A deploy that can't read those notes, even after trying again, stops rather than guess what is live. After each deploy, the live check opens the home page and each page whose content changed, and fails the run if one doesn't answer with its title.
+A content pull request changes nothing outside the content folder; `Title and template` fails a `content:` title on any other file. Content waits, and markurtz.com keeps what it has, when the content has a held fact (`⟦…⟧` or `[confirm …]`), or when it doesn't build with the released code, such as a new field that only `main`'s code knows. One open issue, **Content waiting on a release**, then says why and lists the files. A release in the meantime still goes out: its code goes live with the content that is live, and the client Worker only ever deploys together with the site. The next content merge, release or Sunday redeploy tries again, as does a rerun of the deploy, and the issue closes itself once the content goes live. A build that fails with the content that is live too fails the run instead, since then the code or the tools are at fault. Each deploy that puts content live notes the content's commit on its GitHub deployment (`Live content <sha>`), and what is live is read from those notes alone, so a deploy whose content waited never counts as live, nor does a note left by a deploy off `main`. A deploy that can't read those notes, even after trying again, stops rather than guess what is live. After each deploy, the live check opens the home page and each page whose content changed, and fails the run if one doesn't answer with its title.
 
 ### Take content back
 
@@ -395,8 +395,8 @@ To see what was live at a deploy, take its release tag's code and its commit's c
 
 ```bash
 git worktree add /tmp/live vX.Y.Z && cd /tmp/live
-rm -rf apps/web/src/content apps/web/src/assets/photos
-git archive abc1234 -- apps/web/src/content apps/web/src/assets/photos | tar -x
+rm -rf apps/web/src/content
+git archive abc1234 -- apps/web/src/content | tar -x
 mise run serve
 ```
 

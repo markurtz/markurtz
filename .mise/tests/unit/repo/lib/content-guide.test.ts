@@ -255,17 +255,17 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
     expect(guide).toContain("must update the filter values that use it");
   });
 
-  test("explains both held marks and the site's own pictures", () => {
+  test("explains both held marks and where the site's own pictures are", () => {
     expect(guide).toContain("| `⟦text⟧` |");
     expect(guide).toContain("| `[confirm what]` |");
-    expect(guide).toContain("### photos.yaml");
-    expect(guide).toContain("| `alt` | no | text | What it shows,");
+    expect(guide).toContain("The site's own pictures, such as the portrait, are Home's");
+    expect(guide).not.toContain("photos.yaml");
   });
 
   test("works from sources with no comments at all", () => {
-    const bare = contentGuide("", "", SITE);
+    const bare = contentGuide("", SITE);
     expect(bare).toContain(`| \`order\` | yes | a whole number | ${SHARED["order"]} |`);
-    expect(bare).toContain("| `alt` | no | text |  |");
+    expect(bare).toContain("| `updated` | yes | text |  |");
   });
 
   test("walks through the common changes, in the files they're made in", () => {

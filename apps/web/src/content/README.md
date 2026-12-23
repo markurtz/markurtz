@@ -20,7 +20,6 @@ Every word, entry and photo the site shows lives here. Each page is a folder hol
 | `src/content/blog/posts/<yyyy-mm>-<slug>/page.yaml` | `/blog/<slug>` | `media.yaml` | A post the site hosts: its words are its body rows. |
 | `src/content/blog/posts/<yyyy-mm>-<slug>/page.yaml` | its card, which opens as details | nothing else | A post published elsewhere, listed on the Blog page with a link to it: a folder like a hosted post's, with `source` in its facts and no body. |
 | `src/content/site.yaml` | | | The settings pages share: the labels, each list page's filter groups and the recipe weights (Settings, below). |
-| `src/content/photos.yaml` | | | The site's own pictures kept in the repo, such as the avatar: each one's size, alt text and license (photos.yaml, below). |
 
 A hosted post's folder keeps the month it ran in front of its slug, and the site leaves the month out of its address. A post published elsewhere sits beside them, told apart by the `source` in its facts.
 
@@ -164,7 +163,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `tags` | yes | a list of one of the talks.kind labels | What it's about: its filters on the site. |
 | `venue` | yes | text | Where it was published or given. |
 | `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |
-| `img` | no | a file of the page's own by number, or a site picture such as site/avatar | Its picture when there's no recording yet. |
+| `img` | no | a file of the page's own by number, or a site picture such as home/01 | Its picture when there's no recording yet. |
 | `event` | no | an https address | The event's page. |
 | `eventKind` | no | `event`, `session`, `episode`, `post` | What the event link is: an event page (the default), a session, an episode or a post. |
 | `org` | yes | one of the orgs labels | The organization it was for: one of the `orgs` labels. |
@@ -229,7 +228,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `date` | yes | one day, such as 2025-06-20 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
 | `section` | yes | one of the posts.section labels | The blog section it's listed under. |
 | `sub` | yes | one of the posts.sub labels | The topic it's listed under. |
-| `img` | no | a file of the page's own by number, or a site picture such as site/avatar | Its card's picture: a site picture in photos.yaml, such as site/avatar. |
+| `img` | no | a file of the page's own by number, or a site picture such as home/01 | Its card's picture, by its key, such as home/01 for one of Home's. |
 | `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
 | `list` | no | `explainers`, `notes` | The blog list it also shows in: `explainers` or `notes`. |
 | `first ran` | no | text | Where it first ran, as a Markdown link (`[Medium](https://…)`), or the name alone when no copy is online: the post says so, and points search engines at the original. |
@@ -244,26 +243,9 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `source` | yes | text | Where it was published, such as a company blog. |
 | `url` | no | an https address | Where it lives. |
 | `archived` | no | `true` | No copy is left online: listed with no link and an Archived label. |
-| `img` | no | text | Its card's picture: a site picture in photos.yaml, such as site/avatar. |
+| `img` | no | text | Its card's picture, by its key, such as home/01 for one of Home's. |
 | `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
 | `list` | no | `explainers`, `notes` | The blog list it also shows in: `explainers` or `notes`. |
-
-### photos.yaml
-
-Each of `images`:
-
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `key` | yes | text matching `^site\/[a-z0-9]+(?:-[a-z0-9]+)*$` | Its key, such as site/avatar: the picture is src/assets/photos/<name>.webp. |
-| `width` | yes | a whole number | Its width in pixels. |
-| `height` | yes | a whole number | Its height in pixels. |
-| `widths` | yes | a list of a whole number | The widths it's stored at. |
-| `placeholder` | no | `true` | No file yet: its drawing is shown instead. |
-| `preview` | no | text matching `^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$` | The blurred preview pages show while the photo loads. |
-| `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
-| `credit` | no | text | Who made it. |
-| `license` | no | text | Its license, such as "All rights reserved". |
-| `caption` | no | text | A line shown under it where a page shows captions. |
 
 ## Settings
 
@@ -334,7 +316,7 @@ A filter value is often a label, but its words are written only here, never in `
 
 ## Media and tags
 
-Each page with photos, films or files has a media record beside its page document, `media.yaml`, such as `studio/albums/antarctica/media.yaml`. It lists the page's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. Pages use the files by number: a picture in a `media` row or `covers`, a paper's PDF in its `links`. The Site manager keeps the records (tools/manage/README.md); edit one by hand only to fix a typo. A file's tags come from site.yaml's `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.
+Each page with photos, films or files has a media record beside its page document, `media.yaml`, such as `studio/albums/antarctica/media.yaml`. It lists the page's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. Pages use the files by number: a picture in a `media` row or `covers`, a paper's PDF in its `links`. The Site manager keeps the records (tools/manage/README.md); edit one by hand only to fix a typo. A file's tags come from site.yaml's `media` lists. The site's own pictures, such as the portrait, are Home's: `media.yaml` at the top of the content folder, its first cover the portrait Home and About show. DEVELOPING.md has the steps.
 
 ## Walkthroughs
 

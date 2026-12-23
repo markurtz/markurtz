@@ -16,15 +16,17 @@ export const SITE = resolve(import.meta.dirname, "../../../../apps/web");
 /**
  * A scratch site with a copy of the real content and no records; returns its folder.
  *
- * @param readable Keep the talks' and papers' records too, so the site can read the copy (a talk
- *   with only slides needs its record).
+ * @param readable Keep every record but Studio's and Lab's (which the tests sync into), so the
+ *   site can read the copy: a talk with only slides, Home's portrait and a post's figure name
+ *   theirs by number.
  */
 export const siteCopy = (readable = false): string => {
   const dir = mkdtempSync(join(tmpdir(), "media-site-"));
-  const professional = join("src", "content", "professional");
+  const synced = [join("src", "content", "studio", ""), join("src", "content", "lab", "")];
   cpSync(join(SITE, "src/content"), join(dir, "src/content"), {
     recursive: true,
-    filter: (from) => !from.endsWith(RECORD_NAME) || (readable && from.includes(professional)),
+    filter: (from) =>
+      !from.endsWith(RECORD_NAME) || (readable && !synced.some((d) => from.includes(d))),
   });
   return dir;
 };

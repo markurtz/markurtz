@@ -263,11 +263,10 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
   "PostBody.astro": {
     props: {
       path: "blog/posts/sample-post",
-      folder: "2023-03-2022-state-of-competitive-ml-the-downfall-of-tensorflow",
       layout: readPage(
         {
           body: [
-            { text: "The *opening* words.\n\n![A chart](./pytorch-vs-tensorflow.png)" },
+            { text: "The *opening* words.\n\nA second paragraph." },
             { section: "A part" },
             { media: [3, 4], caption: "Kayaks" },
             { text: "More." },
