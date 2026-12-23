@@ -385,9 +385,10 @@ const Unmatched = ({
       MEDIA_API,
     )
       .then((got) => {
-        if (!live) return undefined;
-        setUnread(undefined);
-        setCarried(carriedOf(got.pictures));
+        if (live) {
+          setUnread(undefined);
+          setCarried(carriedOf(got.pictures));
+        }
         return undefined;
       })
       // Photos that can't be read now are checked by Send itself; this says why they weren't here.

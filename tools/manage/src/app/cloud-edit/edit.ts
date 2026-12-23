@@ -599,14 +599,14 @@ interface Stamped {
  * old ones stay till host upkeep cleans them); a file takes its new version only once every copy
  * is up. Stop leaves the rest unstamped, said as such, so a run never stops half told.
  *
- * @param needs Whether a file's copies need stamping: every file named, unless told.
+ * @param needs Whether a file's copies need stamping.
  */
 const stampCopies = async (
   path: string,
   files: readonly RecordFile[],
   place: CloudPlace,
   job: Job,
-  needs: (f: RecordFile) => boolean = () => true,
+  needs: (f: RecordFile) => boolean,
 ): Promise<Stamped> => {
   const out: Stamped = { stamped: 0, failed: [], unstamped: [], versions: new Map() };
   const storage = place.media();
