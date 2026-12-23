@@ -185,6 +185,19 @@ body:
     expect(formatYaml("page.yaml", text)).toBe(text);
   });
 
+  test("a key the page didn't have goes where the format writes it", () => {
+    const was = "title: Biscuits\ndate: 2024\nfacts:\n  course: bread\n";
+    const dir = content({ "lab/recipes/biscuits/page.yaml": was });
+    writePage(dir, "/lab/recipes/biscuits/", stampOf(was), [
+      { path: ["summary"], value: "Flaky." },
+      { path: ["body"], value: [{ cook: "recipe" }] },
+      { path: ["tags"], value: ["baking"] },
+    ]);
+    expect(readFileSync(join(dir, "lab/recipes/biscuits/page.yaml"), "utf8")).toBe(
+      "title: Biscuits\nsummary: Flaky.\ndate: 2024\ntags: [baking]\nfacts:\n  course: bread\nbody:\n  - cook: recipe\n",
+    );
+  });
+
   test("an empty value takes the key out; the same value writes nothing", () => {
     const dir = content({ "about/page.yaml": "title: About\nsummary: Hi.\n" });
     const file = join(dir, "about/page.yaml");

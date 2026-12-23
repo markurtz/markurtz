@@ -41,7 +41,7 @@ import { type ModelPage, readPage, SHARED_KEYS, writePage } from "@markurtz/cont
 import { labelChecks } from "./labels.ts";
 import { emptyRecord, itemOf, quoteAmbiguous, type Item } from "./records.ts";
 import { contentDir } from "../shared/site.ts";
-import { formatYaml, writeYaml } from "../shared/yaml.ts";
+import { formatYaml, writeWhole } from "../shared/yaml.ts";
 
 /** Where each kind's page folders live in the content folder, one folder per item. */
 const PLACES: Partial<Record<ItemKind, string>> = {
@@ -204,7 +204,7 @@ export const saveFacts = (file: string, doc: Document, was?: string): void => {
     return;
   }
   const kept = formatYaml(file, lines);
-  if (kept !== was) writeYaml(file, kept);
+  if (kept !== was) writeWhole(file, kept);
 };
 
 /** The kind of page a page document is, by its folder and its facts. */

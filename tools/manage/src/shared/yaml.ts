@@ -26,7 +26,7 @@ import {
 /** The repo's formatter settings. */
 const CONFIG = resolve(import.meta.dirname, "../../../../.config/oxfmtrc.json");
 
-/** How long one file may take to format before it is written as the YAML package left it. */
+/** How long one file may take to format before the write is refused. */
 const WAIT_MS = 10_000;
 
 /** What the worker runs: format each text it is sent, and wake the caller. */
@@ -81,16 +81,18 @@ const start = (): Formatter => {
  *
  * @param name The file's name, which tells the formatter it is YAML.
  * @param text The YAML.
- * @throws Error when the formatter refuses the text or doesn't answer.
+ * @param wait How long to wait for the formatter, in ms.
+ * @throws Error when the formatter refuses the text or doesn't answer in time.
  */
-export const formatYaml = (name: string, text: string): string => {
+export const formatYaml = (name: string, text: string, wait = WAIT_MS): string => {
   formatter ??= start();
   const { port, flag } = formatter;
   Atomics.store(flag, 0, 0);
   port.postMessage({ name: basename(name), text });
-  if (Atomics.wait(flag, 0, 0, WAIT_MS) === "timed-out") {
+  if (Atomics.wait(flag, 0, 0, wait) === "timed-out") {
+    // Its answer would come to the next call: that one starts a formatter of its own.
     formatter = undefined;
-    throw new Error(`formatting ${basename(name)} took over ${WAIT_MS / 1000} s`);
+    throw new Error(`formatting ${basename(name)} took over ${wait} ms`);
   }
   const answer = receiveMessageOnPort(port)?.message as
     | { code: string; error?: undefined }
@@ -101,16 +103,20 @@ export const formatYaml = (name: string, text: string): string => {
   return answer.code;
 };
 
+/** Writes a file whole or not at all: the dev server's watcher never reads a half-written file. */
+export const writeWhole = (file: string, text: string): void => {
+  const next = `${file}.writing`;
+  writeFileSync(next, text);
+  renameSync(next, file);
+};
+
 /**
- * Writes a YAML file, laid out by the repo's formatter, whole or not at all: the dev server's
- * watcher never reads a half-written file.
+ * Writes a YAML file, laid out by the repo's formatter, whole.
  *
  * @returns The text written.
  */
 export const writeYaml = (file: string, text: string): string => {
   const out = formatYaml(file, text);
-  const next = `${file}.writing`;
-  writeFileSync(next, out);
-  renameSync(next, file);
+  writeWhole(file, out);
   return out;
 };
