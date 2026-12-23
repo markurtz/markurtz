@@ -89,9 +89,14 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
       await expect.poll(() => panel.getByRole("status").textContent()).toBe("Saved");
       expect(readFileSync(file, "utf8")).toContain("summary: Kayaking with penguins");
 
-      // Escape steps back to the list, then closes the panel.
+      // Escape steps back to the list at once, inside the pause: the words typed are written
+      // still. A second Escape closes the panel.
+      await panel.getByRole("textbox", { name: "Summary" }).fill("Penguins, kayaks and ice.");
       await page.keyboard.press("Escape");
       await expect.poll(() => heading.textContent()).toContain(TITLE);
+      await expect
+        .poll(() => readFileSync(file, "utf8"), { timeout: 10_000 })
+        .toContain("summary: Penguins, kayaks and ice.");
       await page.keyboard.press("Escape");
       await expect.poll(() => panel.isVisible()).toBe(false);
 

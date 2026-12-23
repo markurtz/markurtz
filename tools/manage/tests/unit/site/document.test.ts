@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The page the site shows, as the panel lists it, and edits written into its page.yaml at once.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
@@ -189,6 +189,12 @@ describe("writing at once", { tags: ["smoke"] }, () => {
     expect(() => writePage(dir, "/about/", stamp, [{ path: [], value: 1 }])).toThrow(
       "names no key",
     );
+    expect(() => writePage(dir, "/about/", stamp, [{ path: ["layout"], value: "x" }])).toThrow(
+      "a page document has no layout",
+    );
+    expect(() => writePage(dir, "/about/", stamp, [{ path: [0], value: "x" }])).toThrow(
+      "a page document has no 0",
+    );
     expect(() => writePage(dir, "/none/", stamp, [{ path: ["title"], value: "x" }])).toThrow(
       "has no page.yaml",
     );
@@ -202,14 +208,38 @@ describe("writing at once", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("a hosted post and a template", { tags: ["smoke"] }, () => {
+  test("a post is read and written at the address the site shows; a template is no page", () => {
+    const dir = content({
+      "blog/posts/2023-03-a-post/page.yaml": "title: A post\n",
+      "blog/posts/_example/page.yaml": "title: A template\n",
+    });
+    const post = readPage(dir, "/blog/a-post/");
+    expect(post.file).toBe("blog/posts/2023-03-a-post/page.yaml");
+    writePage(dir, "/blog/a-post/", stampOf("title: A post\n"), [
+      { path: ["summary"], value: "Hi." },
+    ]);
+    expect(readFileSync(join(dir, "blog/posts/2023-03-a-post/page.yaml"), "utf8")).toBe(
+      "title: A post\nsummary: Hi.\n",
+    );
+    // Written whole, by a rename: nothing half-written is left beside it.
+    expect(readdirSync(join(dir, "blog/posts/2023-03-a-post"))).toEqual(["page.yaml"]);
+    expect(readPage(dir, "/blog/_example/").file).toBeUndefined();
+    expect(
+      readPage(content({ "a/page.yaml": "title: A\n" }), "/blog/a-post/").file,
+    ).toBeUndefined();
+  });
+});
+
 describe("every page, for Search", { tags: ["sanity"] }, () => {
-  test("lists Home first, then by address, by title or else folder, skipping hidden folders", () => {
+  test("lists Home first, then by address, by title or else folder, skipping hidden folders and templates", () => {
     const dir = content({
       "page.yaml": "title: Mark Kurtz\n",
       "studio/page.yaml": "title: Studio\n",
       "studio/albums/antarctica/page.yaml": "title: Silence\n",
       "about/page.yaml": "summary: no title\n",
-      "blog/posts/a-post/page.yaml": "title: A post\n",
+      "blog/posts/2023-03-a-post/page.yaml": "title: A post\n",
+      "blog/posts/_example/page.yaml": "title: A template\n",
       ".hidden/page.yaml": "title: Hidden\n",
       "labels/none.yaml": "x: 1\n",
     });

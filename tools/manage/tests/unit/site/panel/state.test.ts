@@ -14,6 +14,7 @@ import {
   readOpen,
   readPlace,
   readSize,
+  RELOAD_MS,
   shownWidth,
   START_WIDTH,
 } from "../../../../src/site/panel/state.ts";
@@ -68,13 +69,25 @@ describe("Back and what a reload keeps", { tags: ["smoke"] }, () => {
     keepPlace({
       address: "/a/",
       screen: { name: "row", row: "details" },
-      typing: { field: "title", start: 1, end: 2, unsaved: "Ti" },
+      typing: { field: "title", start: 1, end: 2, unsaved: "Ti", kept: 1000 },
     });
-    expect(readPlace("/a/")).toEqual({
+    // Unsaved words carry over the reload just after, not to a later visit.
+    expect(readPlace("/a/", sessionStorage, 1000 + RELOAD_MS)).toEqual({
+      address: "/a/",
+      screen: { name: "row", row: "details" },
+      typing: { field: "title", start: 1, end: 2, unsaved: "Ti", kept: 1000 },
+    });
+    expect(readPlace("/a/", sessionStorage, 1001 + RELOAD_MS)).toEqual({
+      address: "/a/",
+      screen: { name: "row", row: "details" },
+      typing: { field: "title", start: 1, end: 2 },
+    });
+    keepPlace({
       address: "/a/",
       screen: { name: "row", row: "details" },
       typing: { field: "title", start: 1, end: 2, unsaved: "Ti" },
     });
+    expect(readPlace("/a/").typing).toEqual({ field: "title", start: 1, end: 2 });
     expect(readPlace("/b/")).toEqual({ address: "/b/", screen: { name: "page" } });
     keepPlace({
       address: "/a/",

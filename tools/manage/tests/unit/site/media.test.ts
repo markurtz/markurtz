@@ -9,6 +9,7 @@ import { describe, expect, test } from "vitest";
 import { Hono } from "hono";
 import {
   hostOf,
+  pointAtLocal,
   localBase,
   MEDIA_HOST,
   mediaApiOf,
@@ -34,6 +35,23 @@ const routes = () => {
 
 const get = (path: string, host = `127.0.0.1:${PORT}`) =>
   routes().request(path, { headers: { host } });
+
+describe("the dev site's media base", { tags: ["smoke"] }, () => {
+  test("points at the tool through process.env too (a page's downloads read it there), keeping the real one aside", () => {
+    const env: NodeJS.ProcessEnv = { PUBLIC_MEDIA_BASE: "https://m.example" };
+    expect(pointAtLocal(5180, env)).toBe("https://m.example/");
+    expect(env).toEqual({
+      PUBLIC_MEDIA_BASE: "http://127.0.0.1:5180/_manage/media/",
+      MANAGE_MEDIA_BASE: "https://m.example",
+    });
+    // Again, as on a restart in the same process: the real base stays.
+    expect(pointAtLocal(5181, env)).toBe("https://m.example/");
+    expect(env["MANAGE_MEDIA_BASE"]).toBe("https://m.example");
+    const bare: NodeJS.ProcessEnv = {};
+    expect(pointAtLocal(5180, bare)).toBe(MEDIA_HOST);
+    expect(bare).toEqual({ PUBLIC_MEDIA_BASE: "http://127.0.0.1:5180/_manage/media/" });
+  });
+});
 
 describe("the dev site's media", { tags: ["smoke"] }, () => {
   test("serves a staged copy from this machine, by its type, never cached", async () => {
@@ -76,6 +94,9 @@ describe("the dev site's media", { tags: ["smoke"] }, () => {
     expect(hostOf({ PUBLIC_MEDIA_BASE: " https://m.example " })).toBe("https://m.example/");
     expect(hostOf({ PUBLIC_MEDIA_BASE: "https://m.example/x/" })).toBe("https://m.example/x/");
     expect(hostOf()).toMatch(/\/$/);
+    expect(
+      hostOf({ MANAGE_MEDIA_BASE: "https://real.example", PUBLIC_MEDIA_BASE: "http://x/" }),
+    ).toBe("https://real.example/");
     expect(localBase(5180)).toBe("http://127.0.0.1:5180/_manage/media/");
     expect(STAGED_DIR).toMatch(/tools\/manage\/\.local\/staged$/);
     // The same host the site itself names (siteConfig.media).

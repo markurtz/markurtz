@@ -133,6 +133,7 @@ describe("the page's list", { tags: ["smoke"] }, () => {
     expect(screen.getByText("Reading the page…")).toBeTruthy();
     const heading = await screen.findByRole("heading", { name: "Antarctica" });
     expect(document.activeElement).toBe(heading);
+    expect(region().querySelector(".page-name")?.textContent).toBe("Antarctica");
     const rows = within(
       screen.getByRole("list", { name: "What can change on this page" }),
     ).getAllByRole("button");
@@ -171,7 +172,7 @@ describe("the page's list", { tags: ["smoke"] }, () => {
 describe("stepping into a row and back", { tags: ["smoke"] }, () => {
   test("a row opens its editor, outlined on the site; Back and Escape return", async () => {
     editRows(["details"], Details);
-    serve(PAGE);
+    const site = serve(PAGE);
     document.body.insertAdjacentHTML("afterbegin", `<main><h1>On the site</h1></main>`);
     const { keys } = open();
     fireEvent.click(await screen.findByRole("button", { name: /Details/ }));
@@ -183,8 +184,11 @@ describe("stepping into a row and back", { tags: ["smoke"] }, () => {
       field: "title",
       unsaved: "South",
     });
+    // Back writes the words typed inside the pause, and the row stepped back from takes the focus.
     fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
-    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "South" })).toBeTruthy();
+    expect(site.writes.map((w) => w.edits)).toEqual([[{ path: ["title"], value: "South" }]]);
+    expect(document.activeElement?.textContent).toMatch(/^Details/);
     fireEvent.click(screen.getByRole("button", { name: /Gear/ }));
     expect(
       await screen.findByText("This part is edited in a later version of the panel."),
@@ -194,7 +198,8 @@ describe("stepping into a row and back", { tags: ["smoke"] }, () => {
       back = keys.back();
     });
     expect(back).toBe(true);
-    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "South" })).toBeTruthy();
+    expect(document.activeElement?.textContent).toMatch(/^Section/);
     expect(keys.back()).toBe(false);
   });
 
@@ -235,6 +240,8 @@ describe("Search", { tags: ["smoke"] }, () => {
     await screen.findByRole("heading", { name: "Antarctica" });
     act(() => keys.search());
     expect(await screen.findByRole("heading", { name: "Go to a page" })).toBeTruthy();
+    // Search is for typing: its box has the focus.
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Go to a page" }));
     const links = await screen.findAllByRole("link");
     expect(links.map((l) => l.getAttribute("href"))).toEqual(["/", "/a/", "/studio/"]);
     const box = screen.getByRole("searchbox", { name: "Go to a page" });

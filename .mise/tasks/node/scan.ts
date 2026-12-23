@@ -60,7 +60,8 @@ export const EXCEPTIONS: readonly { prefix: string; license: string; reason: str
   {
     prefix: "@img/sharp-win32-",
     license: "Apache-2.0 AND LGPL-3.0-or-later",
-    reason: "sharp's Windows builds of the same library: build time and the local Site manager only",
+    reason:
+      "sharp's Windows builds of the same library: build time and the local Site manager only",
   },
   {
     // A dev dependency, so --prod never lists it; kept so this list matches the dependency

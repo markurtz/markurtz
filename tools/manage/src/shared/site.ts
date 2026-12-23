@@ -17,3 +17,9 @@ export const siteDir = (): string =>
 
 /** The site's content folder. */
 export const contentDir = (): string => join(siteDir(), "src/content");
+
+/**
+ * Where the real media host's base is kept while the dev site's PUBLIC_MEDIA_BASE points at the
+ * Site manager: the jobs that upload read it from here.
+ */
+export const REAL_BASE = "MANAGE_MEDIA_BASE";

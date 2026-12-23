@@ -55,7 +55,7 @@ describe("the Details fields", { tags: ["smoke"] }, () => {
     fireEvent.change(title, { target: { value: "Antarc" } });
     fireEvent.change(title, { target: { value: "Antarctic" } });
     expect(p.onTyping).toHaveBeenLastCalledWith(
-      expect.objectContaining({ field: "title", unsaved: "Antarctic" }),
+      expect.objectContaining({ field: "title", unsaved: "Antarctic", kept: expect.any(Number) }),
     );
     expect(p.save).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(PAUSE_MS));
@@ -94,12 +94,26 @@ describe("the Details fields", { tags: ["smoke"] }, () => {
     expect(p.save).not.toHaveBeenCalled();
   });
 
-  test("a pending write is dropped when the fields go", () => {
+  test("words typed inside the pause are written as the field is left, the screen goes or the page goes", () => {
     const p = props();
     const view = render(createElement(Details, p));
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "X" } });
+    const title = screen.getByLabelText("Title");
+    fireEvent.change(title, { target: { value: "One" } });
+    fireEvent.blur(title);
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["title"], value: "One" }]);
+    fireEvent.change(title, { target: { value: "Two" } });
+    act(() => {
+      globalThis.dispatchEvent(new Event("pagehide"));
+    });
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["title"], value: "Two" }]);
+    fireEvent.change(title, { target: { value: "Three" } });
     view.unmount();
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["title"], value: "Three" }]);
+    // Each once: the pause that was waiting writes nothing more.
     act(() => vi.advanceTimersByTime(PAUSE_MS));
-    expect(p.save).not.toHaveBeenCalled();
+    expect(p.save).toHaveBeenCalledTimes(3);
+    // Leaving with nothing pending writes nothing.
+    render(createElement(Details, p)).unmount();
+    expect(p.save).toHaveBeenCalledTimes(3);
   });
 });

@@ -12,12 +12,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMap, isSeq, type Document, parseDocument } from "yaml";
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
-import { addressOf, folderOf, pageFileOf } from "./address.ts";
+import { addressOf, folderOf, isShown, pageFileOf } from "./address.ts";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
 export const WORDS = [
@@ -143,9 +143,33 @@ const parsed = (text: string, file: string): Document => {
   return doc;
 };
 
+/** The keys a page document holds at its top: an edit may change only these. */
+export const PAGE_KEYS = new Set([
+  "title",
+  "summary",
+  "date",
+  "until",
+  "tags",
+  "draft",
+  "pin",
+  "priority",
+  "order",
+  "top",
+  "covers",
+  "facts",
+  "body",
+]);
+
+/** The folder of the page an address shows, in this content folder, if it can be a page. */
+const pageFolder = (content: string, address: string): string | undefined => {
+  const posts = join(content, "blog/posts");
+  const folder = folderOf(address, () => (existsSync(posts) ? readdirSync(posts) : []));
+  return folder !== undefined && isShown(folder) ? folder : undefined;
+};
+
 /** The page an address shows, read from the content folder. */
 export const readPage = (content: string, address: string): PageView | NoPage => {
-  const folder = folderOf(address);
+  const folder = pageFolder(content, address);
   const file = folder === undefined ? undefined : pageFileOf(folder);
   if (folder === undefined || file === undefined || !existsSync(join(content, file)))
     return { address, file: undefined };
@@ -186,7 +210,7 @@ export const writePage = (
   stamp: string,
   edits: readonly Edit[],
 ): PageView => {
-  const folder = folderOf(address);
+  const folder = pageFolder(content, address);
   const file = folder === undefined ? undefined : pageFileOf(folder);
   const path = file === undefined ? undefined : join(content, file);
   if (path === undefined || !existsSync(path))
@@ -197,13 +221,20 @@ export const writePage = (
   if (!isMap(doc.contents)) throw new InputError(`${file} isn't a page document`);
   for (const { path: at, value } of edits) {
     if (at.length === 0) throw new InputError("a change names no key");
+    if (typeof at[0] !== "string" || !PAGE_KEYS.has(at[0]))
+      throw new InputError(`a page document has no ${String(at[0])}`);
     if (at[0] === "title" && at.length === 1 && (typeof value !== "string" || !value.trim()))
       throw new InputError("a page needs a title");
     if (value === undefined || value === null || value === "") doc.deleteIn(at);
     else doc.setIn(at, value);
   }
   const now = keepLines(was, doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
-  if (now !== was) writeFileSync(path, now);
+  // Whole or not at all: the dev server's watcher never reads a half-written file.
+  if (now !== was) {
+    const next = `${path}.writing`;
+    writeFileSync(next, now);
+    renameSync(next, path);
+  }
   return readPage(content, address) as PageView;
 };
 
@@ -224,7 +255,7 @@ export const pagesIn = (content: string): PageLink[] => {
       found.push({ address: addressOf(folder), title });
     }
     for (const entry of readdirSync(join(content, folder), { withFileTypes: true }))
-      if (entry.isDirectory() && !entry.name.startsWith("."))
+      if (entry.isDirectory() && !entry.name.startsWith(".") && !entry.name.startsWith("_"))
         walk(folder ? `${folder}/${entry.name}` : entry.name);
   };
   walk("");

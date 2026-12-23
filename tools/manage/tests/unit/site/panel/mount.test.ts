@@ -6,6 +6,8 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
+  APP_ID,
+  buttonOf,
   CHANGED_EVENT,
   type Host,
   isSearchKey,
@@ -13,7 +15,7 @@ import {
   mount,
   scoped,
 } from "../../../../src/site/panel/mount.tsx";
-import { CHANGED } from "../../../../src/site/integration.ts";
+import { APP_ID as INTEGRATION_ID, CHANGED } from "../../../../src/site/integration.ts";
 
 const PAGE = {
   address: "/",
@@ -89,6 +91,8 @@ describe("the keys", { tags: ["smoke"] }, () => {
       ".manage { --a: 1 } .manage[data-theme='dark'] {}",
     );
     expect(CHANGED_EVENT).toBe(CHANGED);
+    expect(APP_ID).toBe(INTEGRATION_ID);
+    expect(buttonOf(document)).toBeNull();
   });
 });
 
@@ -128,6 +132,39 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     const again = host();
     again.mounted.start();
     expect(again.host.toggle).toHaveBeenCalledWith(true);
+  });
+
+  test("starts below the site's header, and gives the focus back to the toolbar's button as it closes", async () => {
+    const header = document.createElement("header");
+    header.getBoundingClientRect = () => ({ bottom: 68.6 }) as DOMRect;
+    document.body.append(header);
+    const toolbar = document.createElement("astro-dev-toolbar");
+    const button = document.createElement("button");
+    button.dataset["appId"] = APP_ID;
+    toolbar.attachShadow({ mode: "open" }).append(button);
+    document.body.append(toolbar);
+    expect(buttonOf(document)).toBe(button);
+    const { host: h, shadow } = host();
+    h.toggle(true);
+    const box = shadow.querySelector<HTMLElement>(".manage");
+    expect(box?.style.getPropertyValue("--site-top")).toBe("69px");
+    const heading = await waitFor(() => {
+      const found = shadow.querySelector<HTMLElement>("h2");
+      if (!found) throw new Error("not drawn");
+      return found;
+    });
+    heading.focus();
+    h.toggle(false);
+    expect(toolbar.shadowRoot?.activeElement).toBe(button);
+    // Closed from elsewhere (focus outside the panel), the focus stays where it is.
+    h.toggle(true);
+    button.blur();
+    h.toggle(false);
+    expect(toolbar.shadowRoot?.activeElement).toBeNull();
+    // With no header, it starts at the top.
+    header.remove();
+    h.toggle(true);
+    expect(box?.style.getPropertyValue("--site-top")).toBe("0px");
   });
 
   test("Close in its head closes it", async () => {

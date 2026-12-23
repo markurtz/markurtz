@@ -32,7 +32,15 @@ export interface Typing {
   readonly end: number;
   /** Words typed but not written yet; none when everything was written. */
   readonly unsaved?: string;
+  /** When the unsaved words were kept (ms since 1970): they carry over a reload only. */
+  readonly kept?: number;
 }
+
+/**
+ * How long unsaved words carry over, in ms: across the site's reload after a write, not to a later
+ * visit (leaving the page writes them, or they are given up).
+ */
+export const RELOAD_MS = 10_000;
 
 /** The panel's size, kept between launches. */
 export interface Size {
@@ -112,24 +120,29 @@ const screenOf = (v: unknown): Screen | undefined => {
   return undefined;
 };
 
-/** A kept field's place, if it is whole. */
-const typingOf = (v: unknown): Typing | undefined => {
+/** A kept field's place, if it is whole, with its unsaved words if they were kept just now. */
+const typingOf = (v: unknown, now: number): Typing | undefined => {
   if (!isRecord(v) || typeof v["field"] !== "string") return undefined;
-  const { field, start, end, unsaved } = v;
+  const { field, start, end, unsaved, kept } = v;
   if (typeof start !== "number" || typeof end !== "number") return undefined;
-  return { field, start, end, ...(typeof unsaved === "string" ? { unsaved } : {}) };
+  const fresh = typeof unsaved === "string" && typeof kept === "number" && now - kept <= RELOAD_MS;
+  return { field, start, end, ...(fresh ? { unsaved, kept } : {}) };
 };
 
 /**
  * Where the panel was on this page: its screen and field, or the page's list when the site now
  * shows another page (or nothing was kept).
  */
-export const readPlace = (address: string, store: Storage = sessionStorage): Place => {
+export const readPlace = (
+  address: string,
+  store: Storage = sessionStorage,
+  now: number = Date.now(),
+): Place => {
   const kept = readKey(store, PLACE_KEY);
   const screen =
     isRecord(kept) && kept["address"] === address ? screenOf(kept["screen"]) : undefined;
   if (!screen || !isRecord(kept)) return { address, screen: { name: "page" } };
-  const typing = typingOf(kept["typing"]);
+  const typing = typingOf(kept["typing"], now);
   return { address, screen, ...(typing ? { typing } : {}) };
 };
 

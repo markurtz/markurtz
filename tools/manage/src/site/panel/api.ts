@@ -55,6 +55,8 @@ export const writePage = async (
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ address, stamp, edits }),
+    // A write sent as the browser leaves the page still lands.
+    keepalive: true,
   });
   if (res.ok) return { ok: true, page: (await res.json()) as PageView };
   if (res.status === 409) {

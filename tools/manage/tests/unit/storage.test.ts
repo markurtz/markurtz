@@ -296,6 +296,12 @@ describe("the R2 driver", { tags: ["sanity"] }, () => {
       PUBLIC_MEDIA_BASE: "https://m.test/",
     };
     expect(storageFromEnv(keys).name).toBe("r2 (media)");
+    // While the Site manager points the dev site's base at itself, the real one is kept aside.
+    const managed = { ...keys, PUBLIC_MEDIA_BASE: "http://127.0.0.1:5180/_manage/media/" };
+    expect(
+      storageFromEnv({ ...managed, MANAGE_MEDIA_BASE: "https://m.test/" }).url("a/b.webp"),
+    ).toBe("https://m.test/a/b.webp");
+    expect(storageFromEnv(keys).url("a/b.webp")).toBe("https://m.test/a/b.webp");
   });
 });
 

@@ -15,6 +15,7 @@ import {
   createElement,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -157,12 +158,18 @@ const Edge = ({
   /* oxlint-enable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/prefer-tag-over-role */
 };
 
-/** A heading that takes the focus as it is drawn. */
-const FocusedHeading = ({ text }: { readonly text: string }) => {
-  const ref = useRef<HTMLHeadingElement>(null);
+/** Puts the focus on an element as it is drawn, when asked to. */
+const useFocusOnDraw = <T extends HTMLElement>(focus: boolean) => {
+  const ref = useRef<T>(null);
   useLayoutEffect(() => {
-    ref.current?.focus({ preventScroll: true });
-  }, []);
+    if (focus) ref.current?.focus({ preventScroll: true });
+  }, [focus]);
+  return ref;
+};
+
+/** A heading that takes the focus as it is drawn, unless something else on its screen does. */
+const FocusedHeading = ({ text, focus }: { readonly text: string; readonly focus: boolean }) => {
+  const ref = useFocusOnDraw<HTMLHeadingElement>(focus);
   return (
     <h2 className="screen-title" tabIndex={-1} ref={ref}>
       {text}
@@ -170,8 +177,31 @@ const FocusedHeading = ({ text }: { readonly text: string }) => {
   );
 };
 
-/** The screen's heading, which takes the focus as the screen changes (drawn anew for each). */
-const Heading = ({ text }: { readonly text: string }) => <FocusedHeading key={text} text={text} />;
+/**
+ * The screen's heading, which takes the focus as the screen changes (drawn anew for each), unless
+ * `focus` is false: a screen that puts it elsewhere.
+ */
+const Heading = ({ text, focus = true }: { readonly text: string; readonly focus?: boolean }) => (
+  <FocusedHeading key={text} text={text} focus={focus} />
+);
+
+/** A row of the page's list; the one stepped back from takes the focus again. */
+const RowButton = ({
+  focus,
+  onClick,
+  children,
+}: {
+  readonly focus: boolean;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) => {
+  const ref = useFocusOnDraw<HTMLButtonElement>(focus);
+  return (
+    <button type="button" className="row" ref={ref} onClick={onClick}>
+      {children}
+    </button>
+  );
+};
 
 /** The way back to the page's list. */
 const Back = ({ to, onBack }: { readonly to: string; readonly onBack: () => void }) => (
@@ -185,6 +215,8 @@ const Back = ({ to, onBack }: { readonly to: string; readonly onBack: () => void
 const Search = ({ onBack, title }: { readonly onBack: () => void; readonly title: string }) => {
   const [pages, setPages] = useState<PageLink[]>();
   const [query, setQuery] = useState("");
+  // Search is for typing: its box takes the focus.
+  const box = useFocusOnDraw<HTMLInputElement>(true);
   useEffect(() => {
     let live = true;
     const list = async (): Promise<void> => {
@@ -203,8 +235,9 @@ const Search = ({ onBack, title }: { readonly onBack: () => void; readonly title
   return (
     <>
       <Back to={title} onBack={onBack} />
-      <Heading text={WORDS.searchLabel} />
+      <Heading text={WORDS.searchLabel} focus={false} />
       <input
+        ref={box}
         className="search-box"
         type="search"
         aria-label={WORDS.searchLabel}
@@ -241,13 +274,17 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const view = useViewWidth();
   const width = shownWidth(size, view);
 
+  // The row stepped back from, whose button takes the focus again on the list.
+  const [cameFrom, setCameFrom] = useState<string>();
   const go = useCallback(
     (next: Screen): void => {
+      const was = place.screen;
+      setCameFrom(was.name === "row" && next.name === "page" ? was.row : undefined);
       const now = { address, screen: next };
       keepPlace(now);
       setPlace(now);
     },
-    [address],
+    [address, place.screen],
   );
   const onTyping = useCallback(
     (typing: Typing | undefined): void => {
@@ -374,21 +411,17 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
       );
     return (
       <>
-        <Heading text={title} />
+        <Heading text={title} focus={cameFrom === undefined} />
         <ul className="rows" aria-label={WORDS.rows}>
           {page.rows.map((r) => {
             const words = rowWords(r);
             return (
               <li key={r.id}>
-                <button
-                  type="button"
-                  className="row"
-                  onClick={() => go({ name: "row", row: r.id })}
-                >
+                <RowButton focus={r.id === cameFrom} onClick={() => go({ name: "row", row: r.id })}>
                   <span className="row-name">{words.name}</span>
                   {words.detail ? <span className="row-detail">{words.detail}</span> : null}
                   <Icon name="arrow-right" />
-                </button>
+                </RowButton>
               </li>
             );
           })}
@@ -407,7 +440,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
           onWidth={(w) => resize({ width: w, wide: false })}
         />
         <header className="head">
-          <p className="brand">{WORDS.name}</p>
+          <div className="names">
+            <p className="brand">{WORDS.name}</p>
+            {page?.file ? <p className="page-name">{title}</p> : null}
+          </div>
           <div className="head-tools">
             <button
               type="button"

@@ -18,6 +18,7 @@ import { extname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { LOCAL_DIR } from "../app/albums/local.ts";
+import { REAL_BASE } from "../shared/site.ts";
 
 /** The media host when PUBLIC_MEDIA_BASE doesn't name one: the site's own (siteConfig.media). */
 export const MEDIA_HOST = "https://media.markurtz.com/";
@@ -30,8 +31,21 @@ export const localBase = (port: number): string => `http://127.0.0.1:${port}/_ma
 
 /** The real media host: PUBLIC_MEDIA_BASE from .env, with its trailing slash, else the site's. */
 export const hostOf = (env: NodeJS.ProcessEnv = process.env): string => {
-  const base = env["PUBLIC_MEDIA_BASE"]?.trim() || MEDIA_HOST;
+  const base = env[REAL_BASE]?.trim() || env["PUBLIC_MEDIA_BASE"]?.trim() || MEDIA_HOST;
   return base.endsWith("/") ? base : `${base}/`;
+};
+
+/**
+ * Points the dev site's media at the tool, for the code that reads it through `process.env` (a
+ * page's downloads) as well as `import.meta.env`; the real base is kept in REAL_BASE. Gives the
+ * real host.
+ */
+export const pointAtLocal = (port: number, env: NodeJS.ProcessEnv = process.env): string => {
+  const host = hostOf(env);
+  const real = env["PUBLIC_MEDIA_BASE"]?.trim();
+  if (real && env[REAL_BASE] === undefined) env[REAL_BASE] = real;
+  env["PUBLIC_MEDIA_BASE"] = localBase(port);
+  return host;
 };
 
 /** A file's type, by its extension, for the copies the site shows. */

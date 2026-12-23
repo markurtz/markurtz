@@ -34,7 +34,7 @@ import { galleryReader } from "./status.ts";
 import { watchFolders } from "./watch.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
 import { BASE, siteManager } from "../site/integration.ts";
-import { hostOf, localBase, mediaApiOf, STAGED_DIR } from "../site/media.ts";
+import { localBase, mediaApiOf, pointAtLocal, STAGED_DIR } from "../site/media.ts";
 
 /** Files Vite never serves: its own list, and the app's local settings and caches. */
 export const VITE_DENY = [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.local/**"];
@@ -155,8 +155,10 @@ const main = async (): Promise<void> => {
     },
     page: (req, res, next) => (window ? window.middlewares(req, res, next) : next()),
   });
+  // The dev site's pictures and downloads come through the tool; uploads still go to the real host.
+  const host = pointAtLocal(launch.port);
   const routes = new Hono<{ Bindings: HttpBindings }>()
-    .route(`${BASE}/media`, mediaApiOf({ port: launch.port, staged: STAGED_DIR, host: hostOf() }))
+    .route(`${BASE}/media`, mediaApiOf({ port: launch.port, staged: STAGED_DIR, host }))
     .route(BASE, app);
   // The site's own dev server, from the site's folder (its content loaders read paths from there),
   // with the Site manager's integration over its astro.config.

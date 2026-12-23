@@ -31,7 +31,8 @@
 .panel {
   position: fixed;
   z-index: 2000000002;
-  top: var(--panel-gap);
+  /* Below the site's own header (its menu and theme switch stay in reach), measured as it opens. */
+  top: calc(var(--site-top, 0px) + var(--panel-gap));
   right: var(--panel-gap);
   /* Clear of Astro's toolbar, which sits along the foot of the window. */
   bottom: calc(var(--space-9) + var(--space-3));
@@ -75,6 +76,18 @@
   gap: var(--space-2);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--color-line);
+}
+
+.names {
+  min-width: 0;
+}
+
+.page-name {
+  overflow: hidden;
+  margin: 0;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .brand {

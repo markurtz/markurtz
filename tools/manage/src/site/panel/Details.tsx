@@ -8,8 +8,9 @@
  * @module
  */
 
-import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
+import { type ChangeEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { EditorProps } from "./registry.ts";
+import type { Typing } from "./state.ts";
 import { WORDS } from "./words.ts";
 
 /** How long typing pauses before the words are written, in ms. */
@@ -59,7 +60,30 @@ const TopField = ({
       save([{ path: [name], value: was.unsaved }]);
   }, [name, save]);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // Words not written yet are written as the field is left: on blur, when the screen or the panel
+  // goes, and when the browser leaves the page (the write is sent to outlive it).
+  const pending = useRef<{ words: string; at: Typing }>(undefined);
+  const flush = useCallback((): void => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    const now = pending.current;
+    if (!now) return;
+    pending.current = undefined;
+    save([{ path: [name], value: now.words }]);
+    onTyping(now.at);
+  }, [name, save, onTyping]);
+  const left = useRef(flush);
+  useEffect(() => {
+    left.current = flush;
+  }, [flush]);
+  useEffect(() => {
+    const leave = (): void => left.current();
+    globalThis.addEventListener("pagehide", leave);
+    return () => {
+      globalThis.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, []);
 
   const change = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
     const now = e.target.value;
@@ -69,13 +93,10 @@ const TopField = ({
       start: e.target.selectionStart ?? 0,
       end: e.target.selectionEnd ?? 0,
     };
-    onTyping({ ...at, unsaved: now });
+    pending.current = { words: now, at };
+    onTyping({ ...at, unsaved: now, kept: Date.now() });
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      timer.current = undefined;
-      save([{ path: [name], value: now }]);
-      onTyping(at);
-    }, PAUSE_MS);
+    timer.current = setTimeout(flush, PAUSE_MS);
   };
 
   const shared = {
@@ -84,6 +105,7 @@ const TopField = ({
     name,
     value: text,
     onChange: change,
+    onBlur: flush,
     ...(help ? { "aria-describedby": `${id}-help` } : {}),
   };
   return (

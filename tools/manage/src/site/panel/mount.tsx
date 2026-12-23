@@ -21,6 +21,9 @@ import { keepOpen, readOpen } from "./state.ts";
 /** The channel's event for a changed content file (the integration's CHANGED). */
 export const CHANGED_EVENT = "manage:changed";
 
+/** The toolbar app's id (the integration's APP_ID). */
+export const APP_ID = "site-manager";
+
 /** What the toolbar app gives the panel. */
 export interface Host {
   /** Opens or closes the app on Astro's toolbar. */
@@ -49,6 +52,12 @@ export const isToggleKey = (e: KeyboardEvent): boolean =>
 /** Whether a key press is ⌘K, or Ctrl+K off a Mac. */
 export const isSearchKey = (e: KeyboardEvent): boolean =>
   (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k";
+
+/** The Site manager's button on Astro's toolbar, which a closing panel gives the focus back to. */
+export const buttonOf = (doc: Document): HTMLElement | null =>
+  doc
+    .querySelector("astro-dev-toolbar")
+    ?.shadowRoot?.querySelector<HTMLElement>(`[data-app-id="${APP_ID}"]`) ?? null;
 
 // Every part's editor, registered once.
 editRows(["details"], Details);
@@ -93,10 +102,16 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
     open = state;
     keepOpen(state);
     if (!state) {
+      // Focus goes back to the toolbar's button, if it was in the panel.
+      const had = box.contains(canvas.activeElement);
       root?.unmount();
       root = undefined;
+      if (had) buttonOf(doc)?.focus();
       return;
     }
+    // The site's header stays in reach: the panel starts below it.
+    const header = doc.querySelector("body > header, header")?.getBoundingClientRect().bottom ?? 0;
+    box.style.setProperty("--site-top", `${Math.max(0, Math.round(header))}px`);
     root ??= createRoot(box);
     root.render(
       <StrictMode>
