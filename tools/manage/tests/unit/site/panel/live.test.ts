@@ -43,8 +43,10 @@ const VIEW: ChangesView = {
               how: "changed",
               rows: { added: 1, changed: 0, removed: 2 },
             },
+            // A field with row counts of none is said by its change alone. Each field's path is
+            // its own, as the tool lists them.
             {
-              path: ["body"],
+              path: ["lede"],
               name: "Body",
               how: "changed",
               rows: { added: 0, changed: 0, removed: 0 },
@@ -237,6 +239,8 @@ describe("the foot", { tags: ["smoke"] }, () => {
     const publish = draw("publish", true);
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(publish.go).toHaveBeenCalledWith({ name: "tool", tool: "publish" });
+    // What the parts asked the tool for comes back before the test ends.
+    await act(async () => undefined);
   });
 
   test("Publish says where its pull request stands until it is live, on any screen", async () => {
