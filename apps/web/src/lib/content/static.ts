@@ -20,7 +20,7 @@ import { PAGE_NAME } from "@markurtz/media-contract/records";
 import { kindAt, kindNamed } from "@markurtz/content/kinds";
 import type { Site } from "@markurtz/content/site";
 import { defaultLang, ui } from "../../i18n/ui.ts";
-import { pickedKind, PICKED_WORDS } from "./parts.ts";
+import { pickedKind, PICKED_WORDS } from "./picked.ts";
 import type { Accessibility, PageCopy, PagePart, Toolkit } from "./schema.ts";
 import { KIND_DIRS, modelOf, readFolders } from "./short.ts";
 import { ContentError } from "./load.ts";

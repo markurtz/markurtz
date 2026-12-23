@@ -34,6 +34,9 @@ import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./ca
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
+import type { HomeKind } from "./content/picked.ts";
+
+export type { HomeKind };
 
 const t = useTranslations();
 
@@ -248,9 +251,6 @@ export interface HomeCard {
   readonly play?: boolean;
   readonly external?: boolean;
 }
-
-/** The kinds of record a home row shows. */
-export type HomeKind = "software" | "talk" | "paper" | "project" | "studio" | "post";
 
 /** How high a record ranks on Home: its priority, or 3 when it's pinned on a list with none, else 1. */
 export const homeLevel = (r: {
