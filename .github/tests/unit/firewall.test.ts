@@ -222,8 +222,11 @@ describe("the egress firewall", { tags: ["smoke"] }, () => {
     expect(wanted.filter((host) => !covering(host, setupHosts()))).toEqual([]);
   });
 
-  test("the Workers deploy and the nightly browser tests turn `site` on", () => {
+  test("the Workers deploy, the site's build and the nightly browser tests turn `site` on", () => {
     expect(siteInput(".github/workflows/workers.yml", "deploy")).toBe(true);
+    expect(String(siteInput(".github/workflows/ci.yml", "build"))).toBe(
+      "${{ matrix.block == 'web' }}",
+    );
     expect(String(siteInput(".github/workflows/ci.yml", "e2e"))).toBe(
       "${{ needs.changes.outputs.level == 'nightly' || needs.changes.outputs.level == 'weekly' }}",
     );
