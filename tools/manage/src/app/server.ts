@@ -31,6 +31,7 @@ import { streamSSE } from "hono/streaming";
 import { validator } from "hono/validator";
 import { z } from "zod";
 import { kindOf } from "../meta/files.ts";
+import { followDev } from "../shared/dev.ts";
 import { InputError } from "../shared/job.ts";
 import { editApiOf } from "./edits.ts";
 import type { Jobs, News } from "./jobs.ts";
@@ -40,7 +41,7 @@ import { timelineApiOf } from "./timeline.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { syncApiOf } from "./sync/routes.ts";
 import { cloudEditApiOf } from "./cloud-edit/routes.ts";
-import { keptBeside, known, type Local, readLocal } from "./albums/local.ts";
+import { keptBeside, known, type Local, moveOldSaves, readLocal } from "./albums/local.ts";
 import type { ThumbSources } from "./albums/thumbs.ts";
 import type { Scanner } from "./scan.ts";
 import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
@@ -61,6 +62,8 @@ export interface AppContext {
   readonly port: number;
   /** Whether jobs use the dev bucket and client Worker: the page's dev switch. */
   readonly mode: { dev: boolean };
+  /** How often a quiet event stream says it is still there, in ms (a test's is short). */
+  readonly heartbeat?: number;
   /** The local settings file: which folders feed which album. */
   readonly localFile: string;
   readonly jobs: Jobs;
@@ -218,9 +221,21 @@ export const guard =
     return undefined;
   };
 
+/** How many event streams one app keeps open at once. */
+export const MOST_STREAMS = 8;
+
+/** How often a quiet event stream says it is still there. */
+const HEARTBEAT_MS = 20_000;
+
+/** The event streams open, by the app's jobs. */
+const streams = new WeakMap<Jobs, number>();
+
 /** The API, by itself, so the page's client knows its types. */
-const apiOf = (ctx: AppContext) =>
-  new Hono()
+const apiOf = (ctx: AppContext) => {
+  // Every write to the live site asks this app's Dev switch, wherever it is made.
+  followDev(() => ctx.mode.dev);
+  moveOldSaves(ctx.localFile);
+  return new Hono()
     .get("/mode", (c) => c.json({ dev: ctx.mode.dev }))
     .put("/dev", checked("json", z.strictObject({ dev: z.boolean() })), (c) => {
       ctx.mode.dev = c.req.valid("json").dev;
@@ -302,18 +317,31 @@ const apiOf = (ctx: AppContext) =>
         ...(ctx.checkPage ? { check: ctx.checkPage } : {}),
       }),
     )
-    .get("/events", (c) =>
-      streamSSE(c, async (stream) => {
+    .get("/events", (c) => {
+      // A few pages at once: a page left open in many tabs, or one that never lets go, can't
+      // hold every connection the browser has for this address.
+      const open = streams.get(ctx.jobs) ?? 0;
+      if (open >= MOST_STREAMS)
+        return c.json({ error: `${MOST_STREAMS} pages are hearing the news already` }, 429);
+      streams.set(ctx.jobs, open + 1);
+      return streamSSE(c, async (stream) => {
         const send = (news: News): void => {
           void stream.writeSSE({ event: news.type, data: JSON.stringify(news) });
         };
         const stop = ctx.jobs.listen(send);
+        // A line now and then keeps the stream open through quiet spells, and finds a page gone.
+        const beat = setInterval(() => {
+          void stream.writeSSE({ event: "beat", data: "" });
+        }, ctx.heartbeat ?? HEARTBEAT_MS);
         await new Promise<void>((done) => {
           stream.onAbort(() => done());
         });
+        clearInterval(beat);
         stop();
-      }),
-    );
+        streams.set(ctx.jobs, (streams.get(ctx.jobs) ?? 1) - 1);
+      });
+    });
+};
 
 /**
  * The client Worker's addresses on the dev site, `/clients/api/` and `/s/<token>`, answered by

@@ -168,6 +168,9 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
       published: { number: 9, branch: expect.stringMatching(/^content\//) },
     });
     expect((await call("/published/9")).body).toEqual({ state: "closed" });
+    // Its result seen, the run is put aside, so the next Publish starts afresh.
+    expect((await call("/publish/clear", {})).body).toEqual({ state: "idle" });
+    expect((await call("/publish")).body).toEqual({ state: "idle" });
     // Merged: main is fetched once, so Changes reads against it; once more when it is live.
     const fetches = () => repo.calls.filter((c) => c === "git fetch --quiet").length;
     const fetched = fetches();

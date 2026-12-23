@@ -59,7 +59,7 @@ import type { ExifTool } from "../shared/exiftool.ts";
 import { count } from "../shared/words.ts";
 import { pool } from "../shared/pool.ts";
 import { withScratch } from "../shared/run.ts";
-import type { Storage } from "../storage.ts";
+import { stoppable, type Storage } from "../storage.ts";
 import {
   checkClean,
   cleanFilm,
@@ -1110,7 +1110,7 @@ export const sendGallery = async (
   });
   if (!plan.todo) return done(0);
   const yaml = plan.yaml as GalleryDetails;
-  const { storage } = clientFromEnv(plan.dev);
+  const storage = stoppable(clientFromEnv(plan.dev).storage, job.signal);
   const hosted = new Set(plan.hosted);
   const retired = retiredOf(runs);
   const today = new Date().toISOString().slice(0, 10);

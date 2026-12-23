@@ -10,7 +10,15 @@
  * @module
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { parse } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
@@ -40,6 +48,12 @@ export const PAGE_FILES = ["page.yaml", RECORD_NAME, "recipe.cook", "guide.cook"
 
 /** How many lines History shows of each kind. */
 export const KEEP = 50;
+
+/** The most lines the save log keeps: years of saves, and still quick to read. */
+const MOST_LINES = 5000;
+
+/** A size per line past which the log is read to see whether it is over its lines. */
+const TRIM_BYTES = 64;
 
 /** Saves closer together than this, of the same fields, are one line. */
 const JOIN_MS = 5 * 60_000;
@@ -101,10 +115,29 @@ const happenedOf = (lines: readonly Logged[]): Happened[] => {
 };
 
 /** The panel's log of saves and publishes: one line of JSON for each, in the order they were made. */
-export const saveLog = (file: string) => {
+export const saveLog = (file: string, most = MOST_LINES) => {
+  /** Keeps the log to `most` lines: the oldest saves go first, then the oldest publishes. */
+  const trim = (): void => {
+    const lines = linesOf(file);
+    if (lines.length <= most) return;
+    let over = lines.length - most;
+    const saves = lines.filter((l) => !("kind" in l)).length;
+    const dropSaves = Math.min(over, saves);
+    over -= dropSaves;
+    let seenSaves = 0;
+    let seenPublishes = 0;
+    const kept = lines.filter((l) =>
+      "kind" in l ? seenPublishes++ >= over : seenSaves++ >= dropSaves,
+    );
+    const next = `${file}.${process.pid}.writing`;
+    writeFileSync(next, kept.map((l) => `${JSON.stringify(l)}\n`).join(""));
+    renameSync(next, file);
+  };
   const append = (line: Logged): void => {
     mkdirSync(dirname(file), { recursive: true });
     appendFileSync(file, `${JSON.stringify(line)}\n`);
+    // Read whole only once it may be long: a line is a few hundred bytes at most.
+    if (statSync(file).size > most * TRIM_BYTES) trim();
   };
   return {
     /** Notes a save of these fields of a page. */

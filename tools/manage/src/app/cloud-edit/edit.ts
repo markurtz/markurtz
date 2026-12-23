@@ -37,7 +37,7 @@ import { clientFromEnv, readJson, writeJson } from "../../shared/client.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import { byOf, InputError, type Job } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
-import { STAGED_ENV, storageFromEnv, type Storage } from "../../storage.ts";
+import { STAGED_ENV, stoppable, storageFromEnv, type Storage } from "../../storage.ts";
 import { resorted } from "../../sync/gallery.ts";
 import { sharedArgs, versionFor } from "../../sync/make/image.ts";
 import { publishedMore, publishedOf } from "../../sync/send.ts";
@@ -609,7 +609,7 @@ const stampCopies = async (
   needs: (f: RecordFile) => boolean,
 ): Promise<Stamped> => {
   const out: Stamped = { stamped: 0, failed: [], unstamped: [], versions: new Map() };
-  const storage = place.media();
+  const storage = stoppable(place.media(), job.signal);
   const dir = mkdtempSync(join(tmpdir(), "media-stamp-"));
   try {
     for (const f of files) {

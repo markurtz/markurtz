@@ -3,7 +3,7 @@
 
 // A page's History: the panel's saves (close ones of the same fields joined), its record's runs and
 // git's commits of its own files, newest first.
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -11,6 +11,9 @@ import { historyOf, saveLog } from "../../../src/site/history.ts";
 import { git, PREFIX, scratchRepo, write } from "../../helpers/repo.ts";
 
 const log = () => join(mkdtempSync(join(tmpdir(), "manage-saves-")), "history", "saves.jsonl");
+
+/** A time on 23 December 2026, ten minutes apart for each step. */
+const at = (m: number) => new Date(Date.UTC(2026, 11, 23, 10, m * 10));
 
 describe("a page's History", { tags: ["smoke"] }, () => {
   test("a save logged by its keys, as an older Site manager wrote it, reads in the forms' words", () => {
@@ -21,6 +24,22 @@ describe("a page's History", { tags: ["smoke"] }, () => {
       "Gear",
       "Gear, Summary, Text",
     ]);
+  });
+
+  test("the log keeps its newest lines, the oldest saves going before any publish", () => {
+    const file = log();
+    const saves = saveLog(file, 3);
+    saves.add("about", ["Title"], at(0));
+    saves.published(["about"], "content: update About", "https://x/pull/3", { a: "1" }, at(1));
+    for (const [i, f] of ["Summary", "Text", "Gear", "Date"].entries())
+      saves.add("about", [f], at(2 + i));
+    expect(readFileSync(file, "utf8").trim().split("\n")).toHaveLength(3);
+    expect(saves.all().map((h) => h.what)).toEqual(["Date", "Gear", "content: update About"]);
+    expect([...saves.ours("a")]).toEqual(["1"]);
+    // Publishes alone over the most: the oldest goes.
+    for (const n of [4, 5, 6])
+      saves.published(["about"], `p${n}`, `https://x/pull/${n}`, {}, at(n * 2));
+    expect(saves.all().map((h) => h.what)).toEqual(["p6", "p5", "p4"]);
   });
 
   test("saves of the same fields close together are one line; others stand apart", () => {

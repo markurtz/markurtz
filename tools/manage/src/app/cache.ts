@@ -13,7 +13,7 @@
  * @module
  */
 
-import { mkdirSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { kindOf } from "../meta/files.ts";
@@ -48,6 +48,13 @@ export class FolderCache {
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS answers (file TEXT, ask TEXT, size INTEGER, mtime REAL, answer TEXT, PRIMARY KEY (file, ask))",
     );
+    // Answers about files no longer in the folder go, so the cache grows no bigger than it.
+    const here = new Set(readdirSync(folder).map((f) => join(folder, f)));
+    const gone = (this.db.prepare("SELECT DISTINCT file FROM answers").all() as { file: string }[])
+      .map((r) => r.file)
+      .filter((f) => !here.has(f));
+    const drop = this.db.prepare("DELETE FROM answers WHERE file = ?");
+    for (const f of gone) drop.run(f);
   }
 
   /** What a question about a file was answered, while the file is unchanged; else undefined. */
@@ -70,17 +77,31 @@ export class FolderCache {
   }
 }
 
-/** The caches of every folder the app has read, opened once each. */
+/** How many folders' caches stay open at once: a library has hundreds of folders. */
+const MOST_OPEN = 32;
+
+/** The caches of the folders the app reads, each opened once while it is in use. */
 export class Caches {
   private readonly open = new Map<string, FolderCache>();
+  private readonly most: number;
+
+  /** @param most How many folders' caches stay open at once; the one used longest ago closes. */
+  constructor(most = MOST_OPEN) {
+    this.most = most;
+  }
 
   /** The cache of a file's folder. */
   of(file: string): FolderCache {
     const folder = dirname(file);
     let cache = this.open.get(folder);
-    if (!cache) {
-      cache = new FolderCache(folder);
-      this.open.set(folder, cache);
+    if (cache) this.open.delete(folder);
+    else cache = new FolderCache(folder);
+    // Kept last: the newest used.
+    this.open.set(folder, cache);
+    for (const [old, c] of this.open) {
+      if (this.open.size <= this.most) break;
+      c.close();
+      this.open.delete(old);
     }
     return cache;
   }
@@ -92,11 +113,11 @@ export class Caches {
   async answer<T>(file: string, ask: string, work: () => Promise<T>): Promise<T> {
     const stamp = stampOf(file);
     if (!stamp) return work();
-    const cache = this.of(file);
-    const hit = cache.get(file, ask, stamp);
+    const hit = this.of(file).get(file, ask, stamp);
     if (hit !== undefined) return hit as T;
     const answer = await work();
-    cache.put(file, ask, stamp, answer);
+    // Asked again: while the work ran, other folders may have closed this one's cache.
+    this.of(file).put(file, ask, stamp, answer);
     return answer;
   }
 
