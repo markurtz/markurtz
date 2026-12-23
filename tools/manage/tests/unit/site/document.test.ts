@@ -55,7 +55,7 @@ body:
 `;
 
 describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
-  test("is Details, each body row in order, then Pictures", () => {
+  test("is Details, Facts, each body row in order, then Pictures", () => {
     const dir = content({
       "studio/albums/drake/page.yaml": ALBUM,
       "studio/albums/drake/media.yaml": "files:\n  - n: 1\n  - n: 2\n",
@@ -71,6 +71,7 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
     });
     expect(page.file && page.rows).toEqual([
       { id: "details", kind: "details", text: "The Drake" },
+      { id: "facts", kind: "facts", text: "" },
       { id: "body.0", kind: "text", text: "Forty-foot swells." },
       { id: "body.1", kind: "section", text: "The Drake Passage", anchor: "the-drake-passage" },
       { id: "body.2", kind: "section", text: "Port Lockroy", anchor: "neko" },
