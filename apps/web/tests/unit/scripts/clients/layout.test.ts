@@ -8,6 +8,7 @@ import type { Gallery } from "@markurtz/media-contract/gallery";
 import { galleryPageSchema } from "@markurtz/content/schema";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { drawBlockMaps, resetOutlines } from "../../../../src/scripts/clients/map";
+import { initDetailTabs } from "../../../../src/scripts/detail-tabs";
 import { sizeBlocks } from "../../../../src/scripts/page-grid";
 import type { Portal } from "../../../../src/scripts/clients/page";
 import { loadSaved } from "../../../../src/scripts/clients/store";
@@ -234,13 +235,21 @@ describe("a gallery's top", { tags: ["sanity"] }, () => {
       const a = (e.target as HTMLElement).closest<HTMLElement>("a[data-lightbox]");
       if (a) {
         e.preventDefault();
-        opened.push(a.closest<HTMLElement>("[data-photo]")?.dataset["photo"] ?? "");
+        // The viewer opens on the link only where it shows: the timeline, not behind the map.
+        const shows = a.closest("[hidden]") === null;
+        opened.push(
+          `${a.closest<HTMLElement>("[data-photo]")?.dataset["photo"] ?? ""}${shows ? "" : " hidden"}`,
+        );
       }
     });
+    // The page's own tabs, as the site wires them.
+    initDetailTabs();
     q("#map-tab").click();
     await flush();
+    expect(q("[data-map-panel]").hidden).toBe(false);
     q("[data-hero-play]").click();
     expect(opened).toEqual(["p3"]);
+    expect(q("[data-map-panel]").hidden).toBe(true);
   });
 
   test("a film's top plays its film in the viewer, bringing it back when a filter hid it", async () => {
@@ -257,7 +266,11 @@ describe("a gallery's top", { tags: ["sanity"] }, () => {
       const a = (e.target as HTMLElement).closest<HTMLElement>("a[data-lightbox]");
       if (a) {
         e.preventDefault();
-        opened.push(a.closest<HTMLElement>("[data-photo]")?.dataset["photo"] ?? "");
+        // The viewer opens on the link only where it shows: the timeline, not behind the map.
+        const shows = a.closest("[hidden]") === null;
+        opened.push(
+          `${a.closest<HTMLElement>("[data-photo]")?.dataset["photo"] ?? ""}${shows ? "" : " hidden"}`,
+        );
       }
     });
     play.click();

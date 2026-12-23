@@ -105,6 +105,13 @@ describe("the photo viewer", { tags: ["sanity"] }, () => {
     expect(dlg.querySelectorAll(".pv-strip li")).toHaveLength(3);
   });
 
+  test("a photo a filter or a hidden tab holds back opens on its own, not on another", () => {
+    press(gallery.querySelectorAll("a")[1]);
+    expect(dlg.open).toBe(true);
+    expect(pos()).toBe("1 / 1");
+    expect(dlg.querySelector(".pv-frame.on img")?.getAttribute("src")).toMatch(/\/media\/p2\.jpg$/);
+  });
+
   test("steps with the arrow keys and wraps at both ends", () => {
     press(gallery.querySelector("a"));
     key("ArrowRight");
