@@ -47,6 +47,7 @@ import {
   screenOf,
   SETTINGS,
   WideContext,
+  type InnerBack,
 } from "./registry.ts";
 import { isField } from "./reload.ts";
 import {
@@ -421,6 +422,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
 
   // The row stepped back from, whose button takes the focus again on the list.
   const [cameFrom, setCameFrom] = useState<string>();
+  // A row's editor showing one of its own screens, which Back steps out of first.
+  const [inner, setInner] = useState<InnerBack>();
   // Back from Search or a menu screen, the head's button that opened it takes the focus again.
   const [backTo, setBackTo] = useState<"search" | "opener">();
   const searchButton = useRef<HTMLButtonElement>(null);
@@ -588,13 +591,17 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   useEffect(() => {
     onKeys({
       back: () => {
+        if (screen.name === "row" && inner) {
+          inner.back();
+          return true;
+        }
         const back = screen.name === "tool" ? toolBack : backOf(screen);
         if (back) go(back);
         return back !== undefined;
       },
       search: () => go({ name: "search" }),
     });
-  }, [onKeys, screen, go, toolBack]);
+  }, [onKeys, screen, go, toolBack, inner]);
   useEffect(() => () => onKeys(undefined), [onKeys]);
 
   const title = page?.file ? page.title || page.file : WORDS.name;
@@ -644,7 +651,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     if (row)
       return (
         <>
-          <Back to={title} onBack={() => go({ name: "page" })} />
+          <Back to={inner?.to ?? title} onBack={inner ? inner.back : () => go({ name: "page" })} />
           <Heading text={rowWords(row).name} />
           <RowChecks row={row.id} />
           <RowEditor
@@ -654,6 +661,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             typing={typing}
             onTyping={onTyping}
             go={go}
+            inner={setInner}
           />
         </>
       );

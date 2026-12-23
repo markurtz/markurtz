@@ -4,7 +4,7 @@
 
 // The panel's frame: its screens, Back, Search, its width, its writes and their states.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createElement, useState } from "react";
+import { createElement, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Panel, type PanelKeys, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import type { Edit, NoPage, PageView } from "../../../../src/site/panel/api.ts";
@@ -211,6 +211,42 @@ describe("stepping into a row and back", { tags: ["smoke"] }, () => {
     expect(await screen.findByRole("heading", { name: "South" })).toBeTruthy();
     expect(document.activeElement?.textContent).toMatch(/^Section/);
     expect(keys.back()).toBe(false);
+  });
+
+  test("an editor's own screen has the panel's one Back, which steps back to the editor first", async () => {
+    // A stand-in for Pictures: a grid, and a screen of its own that it tells the panel of.
+    editRows(["pictures"], ({ inner }) => {
+      const [one, setOne] = useState(false);
+      useEffect(() => {
+        inner?.(one ? { to: "Pictures", back: () => setOne(false) } : undefined);
+      }, [one, inner]);
+      useEffect(() => () => inner?.(undefined), [inner]);
+      return one
+        ? createElement("p", null, "Add pictures")
+        : createElement("button", { type: "button", onClick: () => setOne(true) }, "Add");
+    });
+    serve(PAGE);
+    const { keys } = open();
+    fireEvent.click(await screen.findByRole("button", { name: /^Pictures/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+    await screen.findByText("Add pictures");
+    expect(screen.getAllByRole("button", { name: /^Back/ }).map((b) => b.ariaLabel)).toEqual([
+      "Back to Pictures",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
+    expect(await screen.findByRole("button", { name: "Add" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back to Antarctica" })).toBeTruthy();
+    // Escape too: out of the editor's screen, then out of the row.
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await screen.findByText("Add pictures");
+    act(() => {
+      expect(keys.back()).toBe(true);
+    });
+    expect(await screen.findByRole("button", { name: "Add" })).toBeTruthy();
+    act(() => {
+      expect(keys.back()).toBe(true);
+    });
+    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
   });
 
   test("a row taken out of the page elsewhere steps back to the list", async () => {

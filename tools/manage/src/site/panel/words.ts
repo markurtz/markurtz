@@ -241,7 +241,6 @@ export const PICTURE_WORDS = {
   savedSays: (files: number): string =>
     `Written into ${files} photo ${files === 1 ? "file" : "files"}. Stage carries them to the page.`,
   nothing: "nothing",
-  back: "Back to pictures",
   detailsOf: (name: string): string => `Picture ${name}`,
   alt: "Alt text",
   caption: "Caption",

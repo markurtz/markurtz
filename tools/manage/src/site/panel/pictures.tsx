@@ -509,9 +509,6 @@ const Details = ({
   };
   return (
     <section className="pic-one" aria-labelledby={hid}>
-      <button type="button" className="action" onClick={onBack}>
-        {W.back}
-      </button>
       <h3 id={hid} className="live-head pic-name" tabIndex={-1} ref={heading}>
         {W.detailsOf(name)}
       </h3>
@@ -716,9 +713,6 @@ const Add = ({
   const hid = useId();
   return (
     <section className="pic-add" aria-labelledby={hid}>
-      <button type="button" className="action" onClick={onBack}>
-        {W.back}
-      </button>
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>
         {W.addPictures}
       </h3>
@@ -841,9 +835,6 @@ const Stage = ({
   const besides = look && "sync" in look ? besidesOf(look.sync) : [];
   return (
     <section className="pic-stage" aria-labelledby={hid} aria-busy={busy || look === undefined}>
-      <button type="button" className="action" onClick={onBack}>
-        {W.back}
-      </button>
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>
         {W.stage}
       </h3>
@@ -982,9 +973,6 @@ const Save = ({
   };
   return (
     <section className="pic-stage" aria-labelledby={hid} aria-busy={busy || look === undefined}>
-      <button type="button" className="action" onClick={onBack}>
-        {W.back}
-      </button>
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>
         {W.saveEdits}
       </h3>
@@ -1018,7 +1006,7 @@ const Save = ({
 };
 
 /** The Pictures row's editor. */
-export const Pictures = ({ page, row, save }: EditorProps) => {
+export const Pictures = ({ page, row, save, inner }: EditorProps) => {
   const album = albumOf(page.folder);
   const covers = row.covers ?? [];
   const { media: got, error, again } = usePictures(album, page.stamp);
@@ -1043,6 +1031,16 @@ export const Pictures = ({ page, row, save }: EditorProps) => {
     keep(album, (k) => ({ ...k, view: next, said: next.name === "grid" ? k.said : undefined }));
   };
   const toGrid = (from: string) => () => open({ name: "grid" }, from);
+  // On a screen of its own, the panel's Back steps back to the grid, which takes the focus again
+  // where it was.
+  const from = view.name === "one" ? view.id : view.name;
+  useEffect(() => {
+    inner?.(
+      from === "grid" ? undefined : { to: W.pictures, back: () => open({ name: "grid" }, from) },
+    );
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- open reads the album only
+  }, [from, inner]);
+  useEffect(() => () => inner?.(undefined), [inner]);
 
   // Back on the grid, the focus goes to what was opened from it.
   useEffect(() => {
