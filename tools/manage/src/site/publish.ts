@@ -349,6 +349,26 @@ export const publish = async (
     throw new RunError("gh isn't signed in to GitHub here: run gh auth login, then Publish again");
   });
   const uploaded = await uploadStaged(ctx.staged, ctx.host, undefined, job);
+  // From here a step that fails leaves what it did: the pictures on the host, a pushed branch. A
+  // second Publish picks up from it (the branch is found and given its pull request), so it says so.
+  try {
+    return await commitAndOpen(ctx, plan, uploaded, job);
+  } catch (error) {
+    // Every step here throws an error of its own or git's, with words to show; said further.
+    if (uploaded.sent.length)
+      (error as Error).message += ". The pictures sent are on the host; Publish again to finish";
+    throw error;
+  }
+};
+
+/** Publish's steps after the upload: the commit, its push, and its pull request. */
+const commitAndOpen = async (
+  ctx: PublishContext,
+  plan: PublishPlan,
+  uploaded: Uploaded,
+  job: Job,
+): Promise<Published> => {
+  const step = (name: string): void => job.progress?.(0, 0, name);
   const base = (await must(ctx.run, "git", ["rev-parse", `${LIVE}^{commit}`])).trim();
   const files = plan.changes.flatMap((p) =>
     p.files.map((f) => ({ path: posix.join(ctx.prefix, f.file), gone: f.how === "removed" })),

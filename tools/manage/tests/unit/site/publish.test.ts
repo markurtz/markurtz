@@ -236,7 +236,10 @@ describe("publish", { tags: ["smoke"] }, () => {
   });
 
   test("stops before anything is sent with no network or no gh, and a refused push after the upload", async () => {
-    write(repo.content, { "about/page.yaml": "title: About me\n" });
+    write(repo.content, {
+      "about/page.yaml": "title: About me\n",
+      [`${TALK}/media.yaml`]: RECORD(1),
+    });
     stage(`${TALK}/01/480-0a1b2c30.webp`);
     repo.answer((args) => (args[0] === "auth" ? { code: 127, err: "spawn gh ENOENT" } : undefined));
     await expect(publish(ctxOf(), all)).rejects.toThrow(/gh isn't signed in/);
@@ -252,8 +255,16 @@ describe("publish", { tags: ["smoke"] }, () => {
     });
     // Today's date, from this machine's clock.
     const { now: _, ...today } = ctxOf();
-    await expect(publish(today, all)).rejects.toThrow(/git push --quiet failed/);
+    await expect(publish(today, all)).rejects.toThrow(
+      /git push --quiet failed.*The pictures sent are on the host; Publish again to finish$/s,
+    );
     expect(repo.gh.some((g) => g.args[1] === "create")).toBe(false);
+    // Publish again, the push let through: nothing is sent twice, and the pull request opens.
+    rmSync(join(repo.origin, "hooks", "pre-receive"));
+    const done = await publish(today, all);
+    expect(done.uploaded.sent).toEqual([]);
+    expect(done.opened).toBe(true);
+    expect(repo.gh.some((g) => g.args[1] === "create")).toBe(true);
   });
 
   test("a pull request gh doesn't name stops it", async () => {
