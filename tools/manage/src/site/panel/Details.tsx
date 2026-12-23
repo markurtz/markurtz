@@ -2,16 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The Details row: the page's title and summary, typed in the panel. Each pause in typing writes
+ * The Details row: the page's title and summary (where the site shows one), typed in the panel. Each pause in typing writes
  * the file and the site redraws; words typed while the page reloads are kept and written after.
  *
  * @module
  */
 
 import { type ChangeEvent, useCallback, useEffect, useId, useRef, useState } from "react";
-import type { EditorProps } from "./registry.ts";
+import { detailsPartsOf, type EditorProps } from "./registry.ts";
 import type { Typing } from "./state.ts";
-import { WORDS } from "./words.ts";
+import { SUMMARY_SHOWN, WORDS } from "./words.ts";
 
 /** How long typing pauses before the words are written, in ms. */
 export const PAUSE_MS = 500;
@@ -119,25 +119,47 @@ const TopField = ({
   );
 };
 
-export const Details = ({ page, save, typing, onTyping }: EditorProps) => (
-  <div className="fields">
-    <TopField
-      name="title"
-      label={WORDS.title}
-      value={page.title}
-      save={save}
-      typing={typing}
-      onTyping={onTyping}
-    />
-    <TopField
-      name="summary"
-      label={WORDS.summary}
-      help={WORDS.summaryHelp}
-      value={page.summary}
-      multiline
-      save={save}
-      typing={typing}
-      onTyping={onTyping}
-    />
-  </div>
-);
+/**
+ * What the Summary field says of where the summary shows, by the page's kind; `undefined` when the
+ * site shows a summary nowhere on that kind and the page has none, so the field is left out.
+ */
+export const summaryHelpOf = (kind: string | undefined, summary: string): string | undefined => {
+  const shown = kind === undefined ? undefined : SUMMARY_SHOWN[kind];
+  if (shown !== null) return shown ?? WORDS.summaryHelp;
+  // One written by hand stays in reach, to be taken out.
+  return summary ? WORDS.summaryNowhere : undefined;
+};
+
+export const Details = (props: EditorProps) => {
+  const { page, save, typing, onTyping } = props;
+  const summaryHelp = summaryHelpOf(page.kind, page.summary);
+  return (
+    <>
+      <div className="fields">
+        <TopField
+          name="title"
+          label={WORDS.title}
+          value={page.title}
+          save={save}
+          typing={typing}
+          onTyping={onTyping}
+        />
+        {summaryHelp === undefined ? null : (
+          <TopField
+            name="summary"
+            label={WORDS.summary}
+            help={summaryHelp}
+            value={page.summary}
+            multiline
+            save={save}
+            typing={typing}
+            onTyping={onTyping}
+          />
+        )}
+      </div>
+      {detailsPartsOf().map(({ id, Part }) => (
+        <Part key={id} {...props} />
+      ))}
+    </>
+  );
+};

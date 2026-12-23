@@ -36,3 +36,38 @@ describe("lab/experiments/index.astro", { tags: ["sanity"] }, () => {
     expect(head).toMatch(/<meta name="robots" content="noindex/);
   });
 });
+
+describe("lab/experiments/index.astro with experiments", { tags: ["sanity"] }, () => {
+  test("lists each as a small card under its year, filtered by status, and is found", async () => {
+    const { vi, onTestFinished } = await import("vitest");
+    vi.resetModules();
+    vi.doMock("../../../../../src/lib/content/experiments", async (load) => ({
+      ...(await load<typeof import("../../../../../src/lib/content/experiments")>()),
+      readExperiments: () => [
+        {
+          slug: "four-bit",
+          title: "Does 4-bit hold up?",
+          date: "2026-11",
+          year: 2026,
+          status: "Done",
+          tags: [],
+          question: "Q",
+          setup: "S",
+          related: [],
+          layout: { flow: "written", sections: [], blocks: [] },
+        },
+      ],
+    }));
+    onTestFinished(() => {
+      vi.doUnmock("../../../../../src/lib/content/experiments");
+      vi.resetModules();
+    });
+    const pages = await import("../../../../helpers/pages");
+    const { doc, head } = await pages.renderRoute(FILE);
+    expect(doc.querySelector("main .empty-state:not([hidden])")).toBeNull();
+    const card = doc.querySelector("[data-list] .sc") as HTMLElement;
+    expect(card.querySelector(".eyebrow")?.textContent?.trim()).toBe("Done · 2026");
+    expect(card.querySelector("a")?.getAttribute("href")).toBe("../../lab/experiments/four-bit/");
+    expect(head).not.toMatch(/<meta name="robots" content="noindex/);
+  });
+});

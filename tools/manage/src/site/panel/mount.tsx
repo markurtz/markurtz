@@ -21,6 +21,8 @@ import styles from "./panel.css?inline";
 import { HOLD_MS } from "../keys.ts";
 import { checkPage } from "./api.ts";
 import fieldStyles from "./fields/fields.css?inline";
+import lifeStyles from "./life/life.css?inline";
+import { registerLife } from "./life/index.ts";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
 import { addLive } from "./live.tsx";
@@ -107,12 +109,13 @@ editRows(["cook"], Cook);
 editRows(["gear"], Gear);
 editRows(["pictures"], Pictures);
 registerStructure();
+registerLife();
 addLive();
 addScreen({ id: SETTINGS, name: SETTINGS_WORDS.name, order: 4, Screen: Settings });
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
-  sheet.textContent = `${scoped(tokens)}\n${styles}\n${fieldStyles}\n${structureStyles}`;
+  sheet.textContent = `${scoped(tokens)}\n${styles}\n${fieldStyles}\n${structureStyles}\n${lifeStyles}`;
   canvas.append(sheet);
   const box = doc.createElement("div");
   box.className = "manage";

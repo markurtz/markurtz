@@ -66,5 +66,8 @@ export const noFileWords = (n: number): string =>
 export const noPictureWords = (key: string): string =>
   `No picture the site shows has the key ${key}: drop one in, or pick a key from the list.`;
 
+/** How many a finder shows, as it is searched. */
+export const foundWords = (n: number): string => (n === 1 ? "1 found" : `${n} found`);
+
 /** A required field left empty. */
 export const neededWords = (label: string): string => `${label} is needed.`;

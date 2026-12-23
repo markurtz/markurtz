@@ -275,6 +275,8 @@ A key that takes a label must use one from `labels`. Add a label there first; an
 | `recipes.group` | chicken (Chicken), beef (Beef), turkey (Turkey), pork (Pork), fish (Fish), pasta (Pasta), vegetarian (Vegetarian), flatbread (Flatbreads), potatoes (Potatoes), vegetables (Vegetables) |
 | `recipes.tag` | weeknight, make-ahead, grill, smoker, one-pan, thanksgiving |
 | `recipes.diet` | vegetarian, vegan, gluten-free, dairy-free, nut-free |
+| `experiments.status` | Running, Done, Dropped |
+| `experiments.tag` | none yet |
 | `posts.section` | professional, lab, studio |
 | `posts.sub` | software, research, projects, recipes, experiments, travel |
 | `media.who` | none yet |
@@ -306,6 +308,7 @@ A filter value is often a label, but its words are written only here, never in `
 | `recipe` | `course` | Course | main (Mains), side (Sides), salad (Salads), bread (Breads), starter (Starters), sauce (Sauces), breakfast (Breakfast), dessert (Desserts), drink (Drinks) |
 | `recipe` | `tag` | Cooking | weeknight (Weeknight), make-ahead (Make ahead), one-pan (One pan), grill (Grill), smoker (Smoker), thanksgiving (Thanksgiving) |
 | `recipe` | `diet` | Diet | vegetarian (Vegetarian), vegan (Vegan), gluten-free (Gluten-free), dairy-free (Dairy-free), nut-free (Nut-free) |
+| `experiment` | `status` | Status | Running, Done, Dropped |
 | `album` | `region` | Region | Polar, Europe, Americas, Africa and Middle East |
 | `post` | `section` | Section | professional (Professional), lab (Lab), studio (Studio) |
 | `post` | `sub` | Topic | software (Software), research (Research), projects (Projects), recipes (Recipes), experiments (Experiments), travel (Travel) |

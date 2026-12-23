@@ -12,7 +12,7 @@ import type { IconName } from "@markurtz/icons";
 import { heroArt } from "./art";
 import { CARD_ART } from "./card-art";
 import { POST_ART } from "./cards";
-import { content, labProjects, recipes } from "./content";
+import { content, experiments, labProjects, recipes } from "./content";
 import { BLOG_LISTS, RECIPE_ART, blogListPath, postsIn } from "./items";
 import { useTranslations } from "../i18n/utils";
 
@@ -85,7 +85,12 @@ export const tabsOf = (section: Tabbed): TabSet => {
           count: labProjects().length,
         },
         { label: t("nav.recipes"), icon: "recipes", path: "lab/recipes/", count: recipes.length },
-        { label: t("nav.experiments"), icon: "experiments", path: "lab/experiments/", count: 0 },
+        {
+          label: t("nav.experiments"),
+          icon: "experiments",
+          path: "lab/experiments/",
+          count: experiments.length,
+        },
       ],
     }),
     studio: () => ({

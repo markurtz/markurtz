@@ -12,6 +12,7 @@
     "./gallery": "./src/gallery.ts",
     "./kinds": "./src/kinds.ts",
     "./schema": "./src/schema.ts",
+    "./pointers": "./src/pointers.ts",
     "./short": "./src/short.ts",
     "./rows": "./src/rows.ts",
     "./site": "./src/site.ts"

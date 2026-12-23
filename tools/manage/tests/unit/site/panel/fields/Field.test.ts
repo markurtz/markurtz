@@ -320,8 +320,43 @@ describe("pages of some kinds, and names from Toolkit", { tags: ["smoke"] }, () 
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual(["Kreg Jig", "Track saw"]);
+    expect(screen.getByRole("status").textContent).toBe("2 found");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "track" } });
+    expect(screen.getByRole("status").textContent).toBe("1 found");
     fireEvent.click(within(list).getByRole("button", { name: "Track saw" }));
     expect(onChange).toHaveBeenLastCalledWith(["Kreg 720", "Saw", "Track saw"]);
+    // The focus is back on the add button, to add the next; so after a Remove and Escape.
+    const add = screen.getByRole("button", { name: "Add from Toolkit" });
+    expect(document.activeElement).toBe(add);
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Saw" }));
+    expect(document.activeElement).toBe(add);
+    fireEvent.click(add);
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add from Toolkit" }));
+  });
+
+  test("drawn again soon after a pick, as the page loaded again, the add button takes the focus", () => {
+    const spec: FieldSpec = {
+      id: "facts.gear",
+      path: ["facts", "gear"],
+      label: "Gear",
+      required: false,
+      type: "names",
+    };
+    const mark = `manage.refocus:${location.pathname}:facts.gear`;
+    sessionStorage.setItem(mark, String(Date.now()));
+    const first = render(
+      createElement(Field, { spec, value: undefined, onChange: vi.fn<(next: unknown) => void>() }),
+    );
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add from Toolkit" }));
+    // Once only: it was taken.
+    expect(sessionStorage.getItem(mark)).toBeNull();
+    first.unmount();
+    sessionStorage.setItem(mark, String(Date.now() - 60_000));
+    render(
+      createElement(Field, { spec, value: undefined, onChange: vi.fn<(next: unknown) => void>() }),
+    );
+    expect(document.activeElement).toBe(document.body);
   });
 
   test("names not read yet, or from a list no page keeps, offer nothing and say nothing", () => {

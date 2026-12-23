@@ -4,6 +4,7 @@
 // The kind registry: which kind a folder holds, each kind's rules, and addresses.
 import { describe, expect, test } from "vitest";
 import {
+  ADDRESS_LISTS,
   addressOf,
   factKeys,
   folderOf,
@@ -40,6 +41,12 @@ const problems = (name: string, raw: unknown): string[] => {
   const r = kindSchema(kind, label).safeParse(page);
   return r.success ? [] : r.error.issues.map((i) => `${where(i.path).join(".")}: ${i.message}`);
 };
+
+describe("ADDRESS_LISTS", { tags: ["sanity"] }, () => {
+  test("holds every facts key whose items are pages' addresses, whatever kind of page they take", () => {
+    expect([...ADDRESS_LISTS].toSorted()).toEqual(["built", "related"]);
+  });
+});
 
 describe("kindAt", { tags: ["smoke"] }, () => {
   test("a folder of entries holds its kind; a page of its own holds its own kind", () => {

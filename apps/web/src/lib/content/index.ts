@@ -13,11 +13,13 @@ import { join } from "node:path";
 import { pathOfFolder } from "@markurtz/media-contract/records";
 import type { PageLayout } from "@markurtz/content/schema";
 import { CONTENT_DIR } from "./files";
+import { DRAFTS_SHOWN, draftPaths } from "./drafts";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
 import { reportByPage } from "./dev-issues";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";
 import { readGuides, type Guide } from "./guides";
-import { readRecipes, readWeights, withPhotos } from "./recipes";
+import { draftRecipes, readRecipes, readWeights, withPhotos } from "./recipes";
+import { readExperiments } from "./experiments";
 import { gearIndex } from "../toolkit";
 import { defaultLang, type Lang } from "../../i18n/ui";
 import type {
@@ -42,6 +44,7 @@ export type * from "./schema";
 export type { Content, Site } from "./load";
 export { COMING_SOON, ContentError } from "./load";
 export type { Recipe, RecipeIngredient, RecipeSection, RecipeStep, StepPart } from "./recipes";
+export type { Experiment } from "./experiments";
 export type { Guide } from "./guides";
 
 /** A record collection's entries. */
@@ -85,6 +88,7 @@ export const content = assemble(
       ...pagesOf(PAGE_DIRS.projects, projectDocs),
       ...pagesOf(PAGE_DIRS.posts, hostedDocs),
     ],
+    drafts: draftPaths(CONTENT_DIR),
   } as Collections,
   // The dev server keeps serving, each problem held for the page it costs; a build stops.
   import.meta.env.DEV ? reportByPage("assemble") : undefined,
@@ -131,7 +135,12 @@ export const labels = (await document("labels")) as Labels;
 export const recipes = withPhotos(
   readRecipes(CONTENT_DIR, labels, gearIndex(content.toolkit)),
   content,
+  DRAFTS_SHOWN,
+  draftRecipes(CONTENT_DIR),
 );
+
+/** Every experiment, newest first (src/content/lab/experiments/). */
+export const experiments = readExperiments(CONTENT_DIR);
 
 /** Each project's guide, by slug, for the projects that have one (`guide.cook` in its folder). */
 const GUIDES = readGuides(

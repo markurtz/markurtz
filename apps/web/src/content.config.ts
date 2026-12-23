@@ -19,7 +19,9 @@ import { defineCollection } from "astro:content";
 import type { Loader, LoaderContext } from "astro/loaders";
 import { pathOfFolder, RECORD_NAME, recordSchema } from "@markurtz/media-contract/records";
 import { glob } from "astro/loaders";
-import { resolve } from "node:path";
+import { z } from "zod";
+import { readdirSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { CONTENT_DIR, readLabels } from "./lib/content/files";
@@ -205,6 +207,36 @@ const pages = (dir: string, kind: string) =>
     ),
   });
 
+/**
+ * Every page folder's files, each with when it last changed, by folder. No page reads it: the site
+ * reads some files outside a collection (recipes and their Cooklang, experiments), and a file or
+ * folder made, changed, moved or taken away changes this, which has the dev site read them again.
+ */
+const contentFiles = defineCollection({
+  loader: folders("content-files", async ({ store, generateDigest }) => {
+    const found = new Map<string, string[]>();
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const at = join(dir, entry.name);
+        if (entry.isDirectory()) walk(at);
+        else if (!entry.name.endsWith(".writing")) {
+          const folder = relative(CONTENT_DIR, dir).split("\\").join("/");
+          const list = found.get(folder) ?? [];
+          list.push(`${entry.name}@${statSync(at).mtimeMs}`);
+          found.set(folder, list);
+        }
+      }
+    };
+    walk(CONTENT_DIR);
+    store.clear();
+    for (const [id, files] of found) {
+      const data = { files: files.toSorted() };
+      store.set({ id: id || "home", data, digest: generateDigest(data) });
+    }
+  }),
+  schema: z.object({ files: z.array(z.string()) }),
+});
+
 export const collections = {
   roles: records("roles"),
   education: records("education"),
@@ -247,6 +279,7 @@ export const collections = {
       store.set({ id: "accessibility", data, filePath: read.file });
     }),
   }),
+  files: contentFiles,
   /** Each item's media record, `<page folder>/media.yaml`, by its page path (`studio/albums/antarctica`). */
   media: defineCollection({
     loader: glob({

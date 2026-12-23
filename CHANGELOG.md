@@ -49,6 +49,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager edits Toolkit's gear rows: each kind of gear, its summary, its groups of things in use with why each is worth it, and what's no longer used
 - the Site manager's Settings: each list of labels with the pages that use each value, to add, rename, merge into another (every page and filter that uses it changes in one go) or take out once unused; and the weights table for recipes' metric switch
 - a talk's YouTube video is checked as an 11-character video id
+- the Site manager makes, copies, renames and deletes pages: + New on a list page or from Search asks a kind's facts and starts a draft; Duplicate copies a page or a row; Rename and Delete show every page that changes before anything is written, and move or take off every card, list item, link and recipe that names the page; Used by lists them, and Draft switches a page on and off the site
+- the Site manager's Summary field says where each kind of page's summary shows on the site, and isn't offered on roles, papers, talks or recipes, whose summary the site shows nowhere
+- every kind of page can be a draft: the dev site shows it, and a build leaves out its page, the cards and list items that name it, and any recipe that uses it names it as a plain ingredient
+- experiments are a kind of page of their own, under Lab, with a list page and a page for each
 
 ### Changed
 

@@ -21,7 +21,13 @@ import { Panel, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
 import { heldIn, marked, settle } from "../../../../src/site/panel/structure/editors.tsx";
 import { entryOf, movedTo } from "../../../../src/site/panel/structure/EntryList.tsx";
-import { cardsWords, moveEdit } from "../../../../src/site/panel/structure/PageRows.tsx";
+import {
+  cardsWords,
+  dropGrip,
+  keepGrip,
+  moveEdit,
+  takeGrip,
+} from "../../../../src/site/panel/structure/PageRows.tsx";
 import { linkOf, picksIn } from "../../../../src/site/panel/structure/Cards.tsx";
 import { nearest, placeAt } from "../../../../src/site/panel/structure/sortable.tsx";
 import { siteCopy } from "../../../helpers/site.ts";
@@ -107,6 +113,21 @@ afterEach(() => {
 });
 
 describe("helpers", { tags: ["smoke"] }, () => {
+  test("a moved row's grip is kept for its page, for a moment, until the list is left", () => {
+    keepGrip("/", 3, 1000);
+    expect(takeGrip("/about/", 1000)).toBeUndefined();
+    expect(takeGrip("/", 2000)).toBe(3);
+    expect(takeGrip("/", 2000)).toBe(3);
+    dropGrip();
+    expect(takeGrip("/", 2000)).toBeUndefined();
+    keepGrip("/", 3, 1000);
+    expect(takeGrip("/", 60_000)).toBeUndefined();
+    sessionStorage.setItem("manage:grip", "{");
+    expect(takeGrip("/")).toBeUndefined();
+    sessionStorage.setItem("manage:grip", JSON.stringify({ address: "/", at: "x", now: 1 }));
+    expect(takeGrip("/", 2)).toBeUndefined();
+  });
+
   test("held marks, the toolbar's marks, moves and picks", () => {
     const words = "Built ⟦in 2020⟧ here [confirm the year].";
     const held = heldIn(words);
@@ -203,6 +224,16 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
       expect(body().filter((r) => "section" in r)[1]?.["section"]).toBe("Shared on stage"),
     );
     expect(screen.getByText(/Shared on stage: before Built in the open\./)).toBeTruthy();
+    // Its grip has the focus where it landed, as it will once the site's reload draws it anew.
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Shared on stage"),
+    );
+    // The focus going on elsewhere forgets it; the panel taken down (no next part) keeps it.
+    const moved = document.activeElement as HTMLElement;
+    fireEvent.blur(moved);
+    expect(takeGrip("/")).toBeDefined();
+    fireEvent.blur(moved, { relatedTarget: document.body });
+    expect(takeGrip("/")).toBeUndefined();
   });
 
   test("Alt with an arrow moves a section at once; a row that stays has no grip", async () => {

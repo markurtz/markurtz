@@ -55,6 +55,8 @@ export const labelsSchema = z.strictObject({
     tag: z.array(z.string()),
     diet: z.array(z.string()),
   }),
+  /** Experiments: how each one stands, then its tags. */
+  experiments: z.strictObject({ status: z.array(z.string()), tag: z.array(z.string()) }),
   posts: z.strictObject({ section: z.array(z.string()), sub: z.array(z.string()) }),
   /** The tags a photo or film may carry, by group. */
   media: z.strictObject({

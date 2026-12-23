@@ -19,6 +19,7 @@ import { kindNamed, kindSchema, labelsFrom, type Kind } from "@markurtz/content/
 import { problemsOf, readPage } from "@markurtz/content/short";
 import { readSite, SITE_NAME, type Site } from "@markurtz/content/site";
 import { ContentError } from "./load.ts";
+import { DRAFTS_SHOWN, draftFolders, namesDraft } from "./drafts.ts";
 
 /** Where each kind keeps its folders, inside the content folder. */
 export const KIND_DIRS = {
@@ -91,6 +92,8 @@ export const modelOf = (
  * @param yaml How to read YAML: Astro's way, where an unquoted day is a date, when given.
  * @param failed When given, a page that fails its check is handed to it and left out, rather
  *   than failing the whole kind: the dev server's way, so one bad page costs only that page.
+ * @param drafts Whether drafts are read: on the dev site. Left out, a draft isn't read at all, and
+ *   a list of addresses (a role's built, an experiment's related) leaves out any that names one.
  */
 export const readFolders = (
   root: string,
@@ -99,16 +102,19 @@ export const readFolders = (
   site: Site,
   yaml: (text: string) => unknown = (t) => parse(t),
   failed?: (error: ContentError, id: string) => void,
+  drafts: boolean = DRAFTS_SHOWN,
 ): ReadFolder[] => {
   const at = join(root, dir);
   if (!existsSync(at)) return [];
+  const hidden = drafts ? new Set<string>() : draftFolders(root);
   return readdirSync(at)
     .filter((f) => !f.startsWith("_") && existsSync(join(at, f, PAGE_NAME)))
     .toSorted()
     .flatMap((id): ReadFolder[] => {
-      if (!failed) return readFolder(root, dir, kinds, site, yaml, id);
+      if (hidden.has(`${dir}/${id}`)) return [];
+      if (!failed) return readFolder(root, dir, kinds, site, yaml, id, hidden);
       try {
-        return readFolder(root, dir, kinds, site, yaml, id);
+        return readFolder(root, dir, kinds, site, yaml, id, hidden);
       } catch (error) {
         if (!(error instanceof ContentError)) throw error;
         failed(error, id);
@@ -125,6 +131,7 @@ const readFolder = (
   site: Site,
   yaml: (text: string) => unknown,
   id: string,
+  hidden: ReadonlySet<string>,
 ): ReadFolder[] => {
   const at = join(root, dir);
   const file = `${root}/${dir}/${id}/${PAGE_NAME}`;
@@ -140,7 +147,25 @@ const readFolder = (
   const name = dir === KIND_DIRS.post ? ("source" in facts ? "external" : "post") : kinds[0];
   if (name === undefined || !kinds.includes(name)) return [];
   const kind = kindNamed(name);
-  return [{ id, file, kind, page: modelOf(file, raw, kind, site) }];
+  return [{ id, file, kind, page: withoutDrafts(modelOf(file, raw, kind, site), hidden) }];
+};
+
+/** The keys whose items are addresses: a role's built list, an experiment's related list. */
+const ADDRESS_LISTS = ["built", "related"] as const;
+
+/** A page with no address in its lists that names a draft: a build skips them. */
+const withoutDrafts = (
+  page: Record<string, unknown>,
+  hidden: ReadonlySet<string>,
+): Record<string, unknown> => {
+  if (hidden.size === 0) return page;
+  const out = { ...page };
+  for (const key of ADDRESS_LISTS) {
+    const list = page[key];
+    if (Array.isArray(list))
+      out[key] = list.filter((a) => typeof a !== "string" || !namesDraft(a, hidden));
+  }
+  return out;
 };
 
 /** The record collections that read from page folders, and the kinds and folders they read. */

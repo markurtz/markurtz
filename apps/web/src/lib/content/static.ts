@@ -24,6 +24,7 @@ import { defaultLang, ui } from "../../i18n/ui.ts";
 import type { Accessibility, PageCopy, PagePart, Toolkit } from "./schema.ts";
 import { KIND_DIRS, modelOf, readFolders } from "./short.ts";
 import { ContentError } from "./load.ts";
+import { DRAFTS_SHOWN, draftFolders, namesDraft } from "./drafts.ts";
 
 /** One of the site's own pages: its folder and its kind. */
 interface OwnPage {
@@ -179,10 +180,14 @@ export interface OwnEntry {
   readonly page: Readonly<Record<string, unknown>>;
 }
 
-/** What the site reads of other pages: a post's title by its folder, and each kind's entries. */
+/**
+ * What the site reads of other pages: a post's title by its folder, each kind's entries, and the
+ * drafts a build leaves out, by folder (none on the dev site).
+ */
 export interface OwnLookups {
   readonly postTitle: (folder: string) => string;
   readonly entries: (kind: string) => readonly OwnEntry[];
+  readonly drafts?: ReadonlySet<string>;
 }
 
 /**
@@ -190,11 +195,17 @@ export interface OwnLookups {
  *
  * @param root The content folder.
  * @param site The settings.
+ * @param showDrafts Whether drafts are shown: on the dev site.
  */
-export const ownLookups = (root: string, site: Site): OwnLookups => {
+export const ownLookups = (
+  root: string,
+  site: Site,
+  showDrafts: boolean = DRAFTS_SHOWN,
+): OwnLookups => {
   const read = new Map<string, readonly OwnEntry[]>();
   return {
     postTitle: postTitles(root, KIND_DIRS.post),
+    drafts: showDrafts ? new Set() : draftFolders(root),
     entries: (kind) => {
       const dir = KIND_DIRS[kind as keyof typeof KIND_DIRS];
       if (!dir) throw new Error(`no kind "${kind}" with entries`);
@@ -264,11 +275,13 @@ export const copyOf = (
     }
     const more = moreOf(b.more);
     if (b.type === "cards" && b.pick) {
+      // A build skips a pick that names a draft.
+      const picked = b.pick.filter((p) => !namesDraft(p.path, lookups.drafts ?? new Set()));
       const pages = b.pick.filter((p) => !kindAt(p.path)?.folder.endsWith("<slug>"));
       if (pages.length === b.pick.length)
         return {
           row: "pages",
-          cards: b.pick.map((p) => {
+          cards: picked.map((p) => {
             const art = p.path.split("/")[1] || "home";
             return {
               name: navName(p.path),
@@ -284,7 +297,7 @@ export const copyOf = (
       return {
         row: "picks",
         kind,
-        keys: b.pick.map((p) => pickKey(p.path, lookups)),
+        keys: picked.map((p) => pickKey(p.path, lookups)),
         ...(more && { more }),
       };
     }
