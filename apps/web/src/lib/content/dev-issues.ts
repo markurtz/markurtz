@@ -11,6 +11,7 @@
  * @module
  */
 
+import { dirOf } from "@markurtz/content/kinds";
 import { ContentError, type Report } from "./load.ts";
 
 /** Shared by the content loaders and the pages, which the dev server runs as separate modules. */
@@ -60,20 +61,20 @@ export const pageOfFolder = (folder: string, own: boolean): string => {
   if (post) return own ? `/blog/${post[1] as string}` : "/blog";
   if (own) return `/${folder}`;
   const list = folder.split("/").slice(0, -1).join("/");
-  return list === "professional/experience" ? "/professional" : `/${list}`;
+  return list === dirOf("experience") ? "/professional" : `/${list}`;
 };
 
 /** Where each collection's entries live, and whether they have pages of their own. */
 const COLLECTION_DIRS: Readonly<Record<string, readonly [dir: string, own: boolean]>> = {
-  roles: ["professional/experience", false],
-  education: ["professional/experience", false],
-  software: ["professional/software", false],
-  research: ["professional/research", false],
-  talks: ["professional/speaking", false],
-  projects: ["lab/projects", true],
-  studio: ["studio/albums", true],
+  roles: [dirOf("experience"), false],
+  education: [dirOf("experience"), false],
+  software: [dirOf("software"), false],
+  research: [dirOf("research"), false],
+  talks: [dirOf("talk"), false],
+  projects: [dirOf("project"), true],
+  studio: [dirOf("album"), true],
   // A post's own problems name its page.yaml or media.yaml; one named by id is on the blog's list.
-  posts: ["blog/posts", false],
+  posts: [dirOf("post"), false],
 };
 
 /**

@@ -25,6 +25,7 @@ import {
 import {
   type ItemKind,
   itemPath,
+  ITEMS,
   type MediaRecord,
   PAGE_NAME,
   SLUG,
@@ -37,16 +38,12 @@ import { contentDir } from "../shared/site.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
 
 /** Where each kind's page folders live in the content folder, one folder per item. */
-const PLACES: Partial<Record<ItemKind, string>> = {
-  album: "studio/albums",
-  project: "lab/projects",
-  recipe: "lab/recipes",
-  talk: "professional/speaking",
-  paper: "professional/research",
-};
+const PLACES: Partial<Record<ItemKind, string>> = Object.fromEntries(
+  (["album", "project", "recipe", "talk", "paper"] as const).map((k) => [k, ITEMS[k].folder]),
+);
 
 /** Where posts' folders are, hosted or published elsewhere: `<yyyy-mm>-<slug>/page.yaml`. */
-const POSTS_DIR = "blog/posts";
+const POSTS_DIR = ITEMS.post.folder;
 
 /**
  * The key an item's page keeps its one-line summary in, for kinds whose pages show one: albums,

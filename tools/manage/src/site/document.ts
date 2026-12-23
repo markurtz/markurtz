@@ -358,7 +358,7 @@ const pageFolder = (content: string, address: string): string | undefined => {
 
 /** The rows the panel lists for a page document: Details, its body's rows, then its Pictures. */
 /** The Clients page's folder, which lists the client galleries. */
-export const CLIENTS = "studio/clients";
+export const CLIENTS = ITEMS.gallery.folder;
 
 const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): Row[] => {
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
@@ -502,6 +502,28 @@ export const writePage = (
   stamp: string,
   edits: readonly Edit[],
 ): PageView => {
+  const { path, was, now } = pageWrite(content, address, stamp, edits);
+  if (now !== was) writeWhole(path, now);
+  return readPage(content, address) as PageView;
+};
+
+/** A page's write, made but not yet written: its file, the text it holds and the text to hold. */
+export interface PageWrite {
+  readonly path: string;
+  readonly was: string;
+  readonly now: string;
+}
+
+/**
+ * Makes a page's write without writing it, so that several can be checked before any is: the
+ * same refusals as {@link writePage}.
+ */
+export const pageWrite = (
+  content: string,
+  address: string,
+  stamp: string,
+  edits: readonly Edit[],
+): PageWrite => {
   const folder = pageFolder(content, address);
   const file = folder === undefined ? undefined : pageFileOf(folder);
   const path = file === undefined ? undefined : join(content, file);
@@ -516,8 +538,7 @@ export const writePage = (
     path,
     keepLines(was, doc.toString({ lineWidth: 0, flowCollectionPadding: false })),
   );
-  if (now !== was) writeWhole(path, now);
-  return readPage(content, address) as PageView;
+  return { path, was, now };
 };
 
 /** One page the site has, for Search: its address and title. */

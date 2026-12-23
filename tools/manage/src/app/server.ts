@@ -26,6 +26,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { HttpBindings } from "@hono/node-server";
 import { Hono, type MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
+import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
 import { validator } from "hono/validator";
 import { z } from "zod";
@@ -325,6 +326,13 @@ export const workerOf = (ctx: AppContext) =>
     return ctx.preview.answer(c.req.raw);
   });
 
+/**
+ * What an error answers: a refusal of what was sent is 400, as is a request Hono couldn't read
+ * (a body that isn't JSON or a form); anything else is the tool's own fault, 500.
+ */
+export const statusOf = (error: Error): 400 | 500 =>
+  error instanceof InputError || (error instanceof HTTPException && error.status < 500) ? 400 : 500;
+
 /** The API's type, for the page's client. */
 export type Api = ReturnType<typeof apiOf>;
 
@@ -335,7 +343,5 @@ export const appOf = (ctx: AppContext) =>
     .route("/api", apiOf(ctx))
     // The address manage prints: the guard has traded its key for the cookie, so on to the site.
     .get("/start", (c) => c.redirect("/", 303))
-    .onError((error, c) =>
-      c.json({ error: error.message }, error instanceof InputError ? 400 : 500),
-    )
+    .onError((error, c) => c.json({ error: error.message }, statusOf(error)))
     .all("*", (c) => c.text("Not found", 404));

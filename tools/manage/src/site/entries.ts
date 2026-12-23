@@ -10,15 +10,16 @@
  * @module
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { join } from "node:path";
 import { parseDocument } from "yaml";
 import { z } from "zod";
-import { kindAt, kindNamed } from "@markurtz/content/kinds";
+import { kindAt, kindNamed, KINDS } from "@markurtz/content/kinds";
 import { checked } from "../app/server.ts";
 import { InputError } from "../shared/job.ts";
-import { pageFileOf, pageFolders, shownAt, StaleError, stampOf, writePage } from "./document.ts";
+import { pageFileOf, pageFolders, pageWrite, shownAt, StaleError, stampOf } from "./document.ts";
+import { writeWhole } from "../shared/yaml.ts";
 
 /** One entry of a kind. */
 export interface Entry {
@@ -122,7 +123,8 @@ export const readEntries = (
   kinds: readonly string[],
   where?: Readonly<Record<string, unknown>>,
 ): Entries => {
-  for (const k of kinds) kindNamed(k);
+  for (const k of kinds)
+    if (!KINDS.some((kind) => kind.name === k)) throw new InputError(`no kind "${k}"`);
   const ordered = kinds.length > 0 && kinds.every(isOrdered);
   const entries = entriesIn(content, kinds)
     .filter((e) => matches(e, where))
@@ -146,34 +148,43 @@ export const writeOrder = (
   stamps: Readonly<Record<string, string>>,
 ): number => {
   if (new Set(folders).size !== folders.length) throw new InputError("an entry is named twice");
+  // Only the content's own page folders, each as the panel read it: nothing else is written.
+  const pages = new Set(pageFolders(content));
   const read = folders.map((folder) => {
-    const file = join(content, pageFileOf(folder));
-    if (!existsSync(file)) throw new InputError(`${folder} has no page.yaml`);
-    const text = readFileSync(file, "utf8");
+    if (!pages.has(folder)) throw new InputError(`${folder} isn't a page of the site`);
+    const stamp = stamps[folder];
+    if (stamp === undefined) throw new InputError(`${folder} has no stamp: read the list again`);
+    const text = readFileSync(join(content, pageFileOf(folder)), "utf8");
     const raw: unknown = parseDocument(text).toJS();
     const doc = isRecord(raw) ? raw : {};
     const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
     if (!kind || !isOrdered(kind.name)) throw new InputError(`${folder} isn't listed by its order`);
-    if (stamps[folder] !== undefined && stamps[folder] !== stampOf(text))
+    if (stamp !== stampOf(text))
       throw new StaleError(`${pageFileOf(folder)} changed since the panel read it`);
-    return {
-      folder,
-      stamp: stampOf(text),
-      order: typeof doc["order"] === "number" ? doc["order"] : 0,
-    };
+    return { folder, stamp, order: typeof doc["order"] === "number" ? doc["order"] : 0 };
   });
   const places = read.map((r) => r.order).toSorted((a, b) => a - b);
   // Places the list held twice, or never, are made whole: each entry a place of its own.
   const whole = places.every((p, i) => p > 0 && (i === 0 || p > (places[i - 1] as number)));
   const next = whole ? places : places.map((_, i) => i + 1);
-  let wrote = 0;
-  read.forEach((r, i) => {
-    const order = next[i] as number;
-    if (r.order === order) return;
-    writePage(content, shownAt(r.folder), r.stamp, [{ path: ["order"], value: order }]);
-    wrote += 1;
-  });
-  return wrote;
+  // Every write is made first, so a refusal writes nothing; one that fails as it is written puts
+  // back the ones before it.
+  const writes = read.flatMap((r, i) =>
+    r.order === next[i]
+      ? []
+      : [pageWrite(content, shownAt(r.folder), r.stamp, [{ path: ["order"], value: next[i] }])],
+  );
+  const done: typeof writes = [];
+  try {
+    for (const w of writes) {
+      writeWhole(w.path, w.now);
+      done.push(w);
+    }
+  } catch (error) {
+    for (const w of done.toReversed()) writeWhole(w.path, w.was);
+    throw error;
+  }
+  return writes.length;
 };
 
 /** What a list's narrowing may say: label keys and switches. */
