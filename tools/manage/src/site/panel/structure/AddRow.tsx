@@ -13,7 +13,7 @@
 
 import { useId, useRef, useState } from "react";
 import type { Kind } from "@markurtz/content/kinds";
-import { formOf, PICKED } from "@markurtz/content/rows";
+import { addAt, formOf, PICKED } from "@markurtz/content/rows";
 import { Icon } from "../icon.tsx";
 import type { Edit, PageView } from "../api.ts";
 import type { Screen } from "../state.ts";
@@ -104,7 +104,7 @@ export const AddRow = ({
     button.current?.focus({ preventScroll: true });
   };
   const add = (): void => {
-    const at = bodyOf(page).length;
+    const at = addAt(kind, bodyOf(page));
     const rows = choice.rows(title.trim(), words.trim());
     save([{ path: ["body", at], insert: rows }]);
     setOpen(false);

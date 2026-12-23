@@ -258,7 +258,11 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const [size, setSize] = useState<Size>(readSize);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const view = useViewWidth();
-  const width = shownWidth(size, view);
+  // A screen that needs room (the Table) shows the panel wide while it shows; the size kept for the
+  // next launch stays the person's own.
+  const [roomy, setRoomy] = useState(false);
+  const askWide = useCallback((on: boolean): void => setRoomy(on), []);
+  const width = shownWidth(roomy ? { ...size, wide: true } : size, view);
 
   // The row stepped back from, whose button takes the focus again on the list.
   const [cameFrom, setCameFrom] = useState<string>();
@@ -290,18 +294,6 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
     keepSize(next);
     setSize(next);
   };
-  // A screen that needs room (the Table) takes the wide size while it shows, then gives it back.
-  const wideBefore = useRef<boolean>(undefined);
-  const askWide = useCallback((on: boolean): void => {
-    setSize((was) => {
-      if (on && wideBefore.current === undefined) wideBefore.current = was.wide;
-      const wide = on ? true : (wideBefore.current ?? was.wide);
-      if (!on) wideBefore.current = undefined;
-      const next = { ...was, wide };
-      keepSize(next);
-      return next;
-    });
-  }, []);
 
   // The page, read again when its document or media record changes outside a write of the panel's.
   const latest = useRef<PageView | NoPage>(undefined);

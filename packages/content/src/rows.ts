@@ -12,7 +12,7 @@
  * @module
  */
 
-import { kindAt, kindNamed, type Kind } from "./kinds.ts";
+import { kindAt, type Kind } from "./kinds.ts";
 
 /** The words a body row starts with. */
 export const ROW_WORDS = [
@@ -233,64 +233,33 @@ export const placesOf = (kind: Kind, rows: readonly unknown[], n: number): numbe
   const span = spanOf(rows, n);
   // A list page keeps its list first; a heading stays the first row.
   const floor = formOf(kind) === "list" || kind.heading ? 1 : 0;
-  const all =
-    wordOf(rows[n]) === "section"
-      ? [...runsOf(rows).filter((r) => r.section).map((r) => r.at), rows.length]
-      : Array.from({ length: rows.length + 1 }, (_, at) => at);
-  return all.filter((at) => at >= floor && at !== n && at !== n + span);
+  const section = wordOf(rows[n]) === "section";
+  const all = section
+    ? [...runsOf(rows).filter((r) => r.section).map((r) => r.at), rows.length]
+    : Array.from({ length: rows.length + 1 }, (_, at) => at);
+  // A row never goes under a section a page draws one of its parts under: it must stay empty.
+  const slots = slotRows(kind, rows);
+  const inSlot = (at: number): boolean => {
+    let head = at - 1;
+    while (head >= 0 && wordOf(rows[head]) !== "section") head -= 1;
+    return head >= 0 && head !== n && slots.has(head);
+  };
+  return all.filter(
+    (at) => at >= floor && at !== n && at !== n + span && (section || !inSlot(at)),
+  );
+};
+
+/**
+ * Where a new row goes: at the end of the page, or before the sections at its end that a page
+ * draws its parts under, which must stay empty.
+ */
+export const addAt = (kind: Kind, rows: readonly unknown[]): number => {
+  const slots = slotRows(kind, rows);
+  let at = rows.length;
+  while (at > 0 && slots.has(at - 1)) at -= 1;
+  return at;
 };
 
 /** Where a run that starts at `n` and moves to `to` (a place from {@link placesOf}) starts after. */
 export const landingOf = (rows: readonly unknown[], n: number, to: number): number =>
   to > n ? to - spanOf(rows, n) : to;
-
-/** One kind of row "+ Add" offers on a page. */
-export interface Addable {
-  /** Its id, as the panel names it. */
-  readonly id: "section" | "words" | "text" | "note" | "cards";
-  /** The rows it adds, in the short form. */
-  readonly rows: (input?: string) => unknown[];
-  /** Where it goes: at the end, or at the end of the section the panel is on. */
-  readonly kinds?: readonly string[];
-}
-
-/**
- * The rows "+ Add" offers on a page, each as the rows it writes. Home adds a section of cards of
- * one kind (the newest three, picked by hand from there); a list page adds a section of words; a
- * page of prose adds sections and words; an entry's own page adds sections, words, notes and
- * cards. Pictures, places, gear and Cooklang are added where they are edited.
- *
- * @param kind The page's kind.
- * @param title A new section's title.
- */
-export const addsOf = (kind: Kind, title = "New section"): readonly Addable[] => {
-  switch (formOf(kind)) {
-    case "home":
-      return [
-        {
-          id: "cards",
-          kinds: PICKED.map((p) => p.kinds[0] as string),
-          rows: (k = "software") => [{ section: title }, { cards: k, limit: 3 }],
-        },
-      ];
-    case "list":
-      return [{ id: "words", rows: () => [{ section: title }, { text: "…" }] }];
-    case "prose":
-      return [
-        { id: "section", rows: () => [{ section: title }, { text: "…" }] },
-        { id: "text", rows: () => [{ text: "…" }] },
-      ];
-    case "entry":
-      return [
-        { id: "section", rows: () => [{ section: title }] },
-        { id: "text", rows: () => [{ text: "…" }] },
-        { id: "note", rows: () => [{ note: "…" }] },
-        { id: "cards", rows: () => [{ cards: [] }] },
-      ];
-    default:
-      return [];
-  }
-};
-
-/** A kind by its name, for callers that hold the name. */
-export const kindOf = (name: string): Kind => kindNamed(name);

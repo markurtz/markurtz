@@ -13,7 +13,16 @@
 
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { kindNamed, type Kind } from "@markurtz/content/kinds";
-import { formOf, landingOf, placesOf, rulesOf, spanOf } from "@markurtz/content/rows";
+import {
+  formOf,
+  isDoor,
+  landingOf,
+  pickedOf,
+  picksOf,
+  placesOf,
+  rulesOf,
+  spanOf,
+} from "@markurtz/content/rows";
 import { Icon } from "../icon.tsx";
 import type { Edit, PageView, Row } from "../api.ts";
 import type { Screen } from "../state.ts";
@@ -84,9 +93,30 @@ const RowButton = ({
   );
 };
 
+/** What a run of cards holds, in words: "3 talks, picked", "Every one of the projects". */
+export const cardsWords = (data: unknown): string | undefined => {
+  const value = isRecord(data) ? data["cards"] : undefined;
+  if (typeof value === "string") {
+    try {
+      return STRUCTURE.every(kindNamed(value).nouns?.noun ?? value);
+    } catch {
+      return value;
+    }
+  }
+  const picks = picksOf(data) ?? [];
+  if (picks.length === 0) return undefined;
+  const group = pickedOf(picks[0] as string);
+  const noun = picks.every((p) => isDoor(p)) ? "pages" : (group?.words ?? "pages");
+  return STRUCTURE.picks(picks.length, noun);
+};
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
 /** What a row says in the list: its kind, then what it says or how many. */
-const RowText = ({ row }: { readonly row: Row }) => {
+const RowText = ({ row, data }: { readonly row: Row; readonly data?: unknown }) => {
   const words = rowWords(row);
+  if (row.kind === "cards") words.detail = cardsWords(data) ?? words.detail;
   return (
     <>
       <span className="row-name">{words.name}</span>
@@ -177,7 +207,7 @@ export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
                   onClick={() => go({ name: "row", row: row.id })}
                   {...(moves && { onKeyDown: sort.rowKeys(n) })}
                 >
-                  <RowText row={row} />
+                  <RowText row={row} data={body[n]} />
                 </RowButton>
               </div>
               {list && typeof (body[0] as Record<string, unknown>)["cards"] === "string" ? (

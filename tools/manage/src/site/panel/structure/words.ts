@@ -90,8 +90,9 @@ export const STRUCTURE = {
   filters: "Filters on the list",
   filtersHelp: "The groups the site's Filters offer, in this order.",
   // A list page's entries.
-  entries: (n: number, noun: string): string => `${n} ${noun}`,
-  orderHelp: "Drag to set the order: the site lists them this way.",
+  picks: (n: number, noun: string): string => `${n} ${noun}`,
+  every: (noun: string): string => `Every one of the ${noun}`,
+  orderHelp: "Drag to set their order. Listed newest first, the site keeps it within each year.",
   byDate: "Listed newest first, by date.",
   openPage: (title: string): string => `Go to ${title}`,
   table: "Table",
