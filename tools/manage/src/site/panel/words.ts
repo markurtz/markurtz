@@ -518,3 +518,48 @@ export const UPKEEP_WORDS = {
   repair: (n: number): string => `Repair ${many(n, "item")}`,
   repaired: "Site data fixed.",
 } as const;
+
+/** Settings' Faces and Tags, over every attached folder. */
+export const LIBRARY_WORDS = {
+  facesName: "Faces",
+  tagsName: "Tags",
+  faces: "Faces",
+  facesSays:
+    "Every name Lightroom's face regions give in your attached folders. Tag every picture a face is in, then check each one before it's written.",
+  loadingFaces: "Loading faces…",
+  noFaces: "Lightroom names no faces here.",
+  toTag: (n: number): string => `${many(n, "picture")} to tag`,
+  allTagged: "all tagged",
+  tagFace: (name: string): string => `Tag ${name}`,
+  group: "Group",
+  tagAs: "Tag as",
+  needsRelease: "A public picture that names someone under Who needs a model release.",
+  lookAt: (n: number): string => `Look at ${many(n, "picture")}`,
+  everyHasIt: "Every picture has it",
+  pickPictures: "Pictures to tag",
+  tagsSays:
+    "The tags in your attached folders, with how many pictures carry each. Rename, merge or retire one across every picture and the site's records.",
+  loadingTags: "Loading tags…",
+  noneYet: "None yet.",
+  count: (n: number): string => many(n, "picture"),
+  keywords: (list: string): string => `Plain keywords: ${list}`,
+  change: (n: number): string => `Change ${many(n, "tag")}`,
+  newName: "New name",
+  mergeInto: "Merge into",
+  rename: "Rename",
+  merge: "Merge",
+  retire: "Retire",
+  records: (files: number, items: number): string =>
+    `Also changes ${many(files, "picture")} in ${many(items, "page")}'s site records.`,
+  writeRecords: "Write into the site records",
+  keepAsIs: "Leave as is",
+  written: (files: number, records: number): string =>
+    `Written into ${many(files, "file")}${records ? ", and the site records" : ""}.`,
+  writtenBut: (files: number, failed: number): string =>
+    `Written into ${many(files, "file")}. ${many(failed, "file")} couldn't be written.`,
+  people: "People and releases",
+  released: (released: number, pictures: number): string =>
+    `${released} of ${many(pictures, "picture")} released`,
+  blocked: (who: string): string => `Can't go public, no release: ${who}`,
+  noPeople: "No one is tagged yet.",
+} as const;

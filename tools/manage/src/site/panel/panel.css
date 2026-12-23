@@ -1019,3 +1019,52 @@
 .up .checks li {
   overflow-wrap: anywhere;
 }
+
+/* Settings' Faces and Tags. */
+.lib,
+.lib-form {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.lib-form {
+  justify-items: start;
+}
+
+.lib-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lib-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lib-list > li > .checks {
+  flex-basis: 100%;
+}
+
+.lib-tree,
+.lib-pick {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lib-tree legend,
+.lib-pick legend {
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+}

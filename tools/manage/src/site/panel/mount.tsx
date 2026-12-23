@@ -21,8 +21,9 @@ import { Pictures } from "./pictures.tsx";
 import { Galleries } from "./clients.tsx";
 import { LocationHistory } from "./places/History.tsx";
 import { addScreen, editRows } from "./registry.ts";
+import { Faces, Tags } from "./library.tsx";
 import { Storage, WritesTo } from "./upkeep.tsx";
-import { HISTORY_WORDS, UPKEEP_WORDS } from "./words.ts";
+import { HISTORY_WORDS, LIBRARY_WORDS, UPKEEP_WORDS } from "./words.ts";
 import { keepOpen, readOpen } from "./state.ts";
 
 /** The channel's event for a changed content file (the integration's CHANGED). */
@@ -97,6 +98,22 @@ addScreen({
   menu: false,
   settings: true,
   Screen: Storage,
+});
+addScreen({
+  id: "faces",
+  name: LIBRARY_WORDS.facesName,
+  order: 13,
+  menu: false,
+  settings: true,
+  Screen: Faces,
+});
+addScreen({
+  id: "tags",
+  name: LIBRARY_WORDS.tagsName,
+  order: 14,
+  menu: false,
+  settings: true,
+  Screen: Tags,
 });
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
