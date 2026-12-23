@@ -34,7 +34,7 @@ fi
 # dev keys stay on this machine, so CI never runs it.
 if [ "$E2E" = "true" ]; then
 	step "chromium" playwright_install chromium
-	step "e2e app ($LEVEL)" vitest_run "$TAGS" --project e2e tests/e2e/site.test.ts
+	step "e2e app ($LEVEL)" vitest_run "$TAGS" --project e2e --exclude tests/e2e/gallery.test.ts
 	if [ -n "${CI:-}" ]; then
 		echo "-- manage: the client galleries' end to end runs by hand only, never in CI"
 	elif [ "${MEDIA_E2E:-}" = "1" ]; then
