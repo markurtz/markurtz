@@ -87,7 +87,7 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
 
       // Built in the open: take speculators off, pick git-versioned.
       await rows
-        .getByRole("button", { name: /3 software/ })
+        .getByRole("button", { name: /3 projects/ })
         .first()
         .click();
       await panel.getByRole("button", { name: /^Take speculators off/ }).click();

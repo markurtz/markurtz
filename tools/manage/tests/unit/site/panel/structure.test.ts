@@ -139,7 +139,19 @@ describe("helpers", { tags: ["smoke"] }, () => {
     expect(cardsWords({ cards: "talk" })).toBe("Every one of the talks");
     expect(cardsWords({ cards: "nothing" })).toBe("nothing");
     expect(cardsWords({ cards: ["/studio", "/"] })).toBe("2 pages");
-    expect(cardsWords({ cards: ["/lab/projects/a"] })).toBe("1 projects");
+    expect(cardsWords({ cards: ["/lab/projects/a"] })).toBe("1 project");
+    expect(cardsWords({ cards: ["/professional/software/a", "/professional/software/b"] })).toBe(
+      "2 projects",
+    );
+    expect(cardsWords({ cards: ["/professional/speaking/a"] })).toBe("1 talks");
+    expect(cardsWords({ cards: ["/nowhere/a/b"] })).toBe("1 pages");
+    expect(cardsWords({ cards: "experience", where: { school: false } })).toBe(
+      "Every one of the roles",
+    );
+    expect(cardsWords({ cards: "experience", where: { school: true } })).toBe(
+      "Every one of the schools",
+    );
+    expect(cardsWords({ cards: "experience" })).toBe("Every one of the roles");
     expect(cardsWords({ cards: [] })).toBeUndefined();
     expect(cardsWords("x")).toBeUndefined();
     expect(
@@ -159,7 +171,8 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
   test("sections hold their rows; a section moves up by the keyboard, with its rows", async () => {
     open("/");
     const list = await rows();
-    expect(list.getByRole("button", { name: /3 software/ })).toBeTruthy();
+    // Software's run comes first; the lab's projects are three too.
+    expect(list.getAllByRole("button", { name: /3 projects/ })).toHaveLength(2);
     const items = list.getAllByRole("listitem");
     expect(items.some((li) => li.classList.contains("under"))).toBe(true);
     const grip = list.getByRole("button", { name: "Move Shared on stage" });
@@ -253,7 +266,9 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
 describe("the cards screen", { tags: ["sanity"] }, () => {
   test("hand-picked: take one off, add one, reorder, and its see-all link", async () => {
     open("/");
-    fireEvent.click((await rows()).getByRole("button", { name: /3 software/ }));
+    fireEvent.click(
+      (await rows()).getAllByRole("button", { name: /3 projects/ })[0] as HTMLElement,
+    );
     const off = await screen.findByRole("button", { name: "Take speculators off" });
     fireEvent.click(off);
     await waitFor(() => expect(body()[5]?.["cards"]).toHaveLength(2));
@@ -288,7 +303,7 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     const draft = join(content, "professional/software/guidellm/page.yaml");
     writeFileSync(draft, `draft: true\n${readFileSync(draft, "utf8")}`);
     open("/");
-    fireEvent.click((await rows()).getByRole("button", { name: /4 software/ }));
+    fireEvent.click((await rows()).getByRole("button", { name: /4 projects/ }));
     expect(await screen.findByText("Not found")).toBeTruthy();
     expect(await screen.findByText("Draft")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to Mark Kurtz" }));
@@ -668,7 +683,9 @@ describe("other pages' rows", { tags: ["sanity"] }, () => {
     expect(await screen.findByText("Every one of the gadgets")).toBeTruthy();
     // The picker still works, with no pages of their own to offer.
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
-    fireEvent.click((await rows()).getByRole("button", { name: /3 software/ }));
+    fireEvent.click(
+      (await rows()).getAllByRole("button", { name: /3 projects/ })[0] as HTMLElement,
+    );
     expect(await screen.findByRole("searchbox", { name: "Add a card" })).toBeTruthy();
     // The Table of a list page, with no settings to read.
     cleanup();
