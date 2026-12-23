@@ -26,6 +26,7 @@ import { icon } from "@markurtz/icons";
 import type { AstroIntegration } from "astro";
 import { type Plugin, transformWithOxc } from "vite";
 import { isWorkers } from "./clients/preview.ts";
+import { headsOf } from "./heads.ts";
 import { HOLD_SCRIPT } from "./keys.ts";
 
 /** The toolbar app's id, and the channel's event names. */
@@ -248,8 +249,10 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
           else next();
         },
       };
+      // A page the site can't draw keeps the toolbar, and the panel with it.
+      const heads = { route: "", handle: headsOf(HOLD_SCRIPT) };
       const first = (): void => {
-        server.middlewares.stack.unshift(workers);
+        server.middlewares.stack.unshift(workers, heads);
       };
       if (server.httpServer) server.httpServer.once("listening", first);
       else first();

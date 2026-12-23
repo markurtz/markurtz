@@ -179,8 +179,9 @@ describe("the integration", { tags: ["smoke"] }, () => {
     // The Worker's addresses go in front only once Astro has put its own there.
     expect(stack).toEqual(["astro"]);
     heard["listening"]?.();
-    expect(stack).toHaveLength(2);
-    expect(stack[1]).toBe("astro");
+    // Then the failing pages' toolbar (heads.ts), also ahead of Astro's.
+    expect(stack).toHaveLength(3);
+    expect(stack[2]).toBe("astro");
     // With no HTTP server, they go first at once.
     const bare = {
       ...server,
@@ -190,8 +191,8 @@ describe("the integration", { tags: ["smoke"] }, () => {
       server: { ...bare, httpServer: null },
       toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },
     });
-    expect(bare.middlewares.stack).toHaveLength(2);
-    expect(bare.middlewares.stack[1]).toBe("astro");
+    expect(bare.middlewares.stack).toHaveLength(3);
+    expect(bare.middlewares.stack[2]).toBe("astro");
   });
 
   test("knows its own addresses", () => {
