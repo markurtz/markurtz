@@ -9,7 +9,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { AlbumMedia, Picture } from "../../../../src/app/albums/types.ts";
+import type { AlbumMedia, Change, Picture } from "../../../../src/app/albums/types.ts";
+import { leftOut, skipWith } from "../../../../src/site/panel/folders.tsx";
 import type { Local } from "../../../../src/app/albums/local.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
@@ -18,6 +19,7 @@ import {
   albumOf,
   coversWith,
   forgetKept,
+  heldOfWaiting,
   Pictures,
   skipped,
   withHeld,
@@ -121,6 +123,10 @@ interface Tool {
   fail: Set<string>;
   calls: { at: string; body?: unknown }[];
   changes: unknown[];
+  waiting: unknown[];
+  tree: unknown;
+  local: Local;
+  waits: string[] | null;
 }
 let tool: Tool;
 
@@ -133,6 +139,10 @@ beforeEach(() => {
     fail: new Set(),
     calls: [],
     changes: [{ file: "/f/a.jpg", field: "alt", from: "Ice", to: "Pack ice" }],
+    waiting: [],
+    tree: { path: "/f", files: 2, subfolders: [] },
+    local: LOCAL,
+    waits: null,
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/_manage/api", "").split("?")[0] as string;
@@ -143,9 +153,13 @@ beforeEach(() => {
       return "error" in tool.media
         ? Response.json(tool.media, { status: 500 })
         : Response.json(tool.media);
-    if (path === "/local") return Response.json({ local: LOCAL, stamp: "s" });
+    if (path === "/local")
+      return Response.json({ local: tool.local, stamp: "s", waits: tool.waits });
+    if (path === "/local/move") return Response.json({ dropped: ["/old"], report: "/s/moved.txt" });
     if (path === "/edits") return Response.json({ id: "e1", changes: tool.changes });
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
+    if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
+    if (path === "/albums/tree") return Response.json(tool.tree);
     if (path === "/album-sync/preview") return Response.json({ id: "c1", sync: tool.sync });
     if (path === "/cloud-edit/preview")
       return Response.json({
@@ -195,6 +209,9 @@ const Framed = (props: Pick<EditorProps, "page" | "row" | "save">) => {
 
 /** What the tool heard at a route, last first. */
 const heard = (at: string) => tool.calls.filter((c) => c.at === at).toReversed();
+
+/** The settings as the last write of them has them. */
+const lastLocal = (): Local => (heard("PUT /local")[0] as { body: { local: Local } }).body.local;
 
 /** Waits for the grid. */
 const grid = () => screen.findByRole("region", { name: "Pictures" });
@@ -406,7 +423,9 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     // Discard: the files stay as they were; the focus goes to Add pictures.
     fireEvent.click(await screen.findByRole("button", { name: "Discard edits" }));
-    expect(screen.getByText("Edits discarded. The photo files are as they were.")).toBeTruthy();
+    expect(
+      await screen.findByText("Edits discarded. The photo files are as they were."),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save edits" })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add pictures" }));
   });
@@ -849,5 +868,281 @@ describe("Add pictures and Stage", { tags: ["smoke"] }, () => {
     cleanup();
     await act(() => new Promise((r) => setTimeout(r, 10)));
     expect(tool.calls.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the folders inside an attached folder", { tags: ["smoke"] }, () => {
+  test("a box each, with its files; turned off and on; one attached by itself goes its own way", async () => {
+    tool.local = {
+      ...LOCAL,
+      albums: {
+        [ALBUM]: [
+          { path: "/f", skip: [], skipFolders: ["Day 2"] },
+          { path: "/g", skip: [] },
+        ],
+      },
+    };
+    tool.tree = {
+      path: "/f",
+      files: 2,
+      subfolders: [
+        { path: "Day 2", files: 3 },
+        { path: "Day 2/Rejects", files: 1 },
+        { path: "Lee", files: 1, attached: ["studio/clients/lee"] },
+        { path: "RAW", files: 1200 },
+      ],
+    };
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
+    const open = await screen.findByRole("button", { name: "Folders inside /f" });
+    expect(open.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(open);
+    expect(open.getAttribute("aria-expanded")).toBe("true");
+    const list = await screen.findByRole("list", { name: "The folders inside /f" });
+    expect(heard("GET /albums/tree")).toHaveLength(1);
+    const box = (name: string) => within(list).getByRole("checkbox", { name }) as HTMLInputElement;
+    expect(box("Day 2 · 3 files").checked).toBe(false);
+    // Left out by the folder above it: only that folder's box changes it.
+    expect(box("Rejects · 1 file").disabled).toBe(true);
+    expect(box("RAW · 1,200 files").checked).toBe(true);
+    expect(within(list).getByText("Lee is attached by itself, to studio/clients/lee")).toBeTruthy();
+    fireEvent.click(box("Day 2 · 3 files"));
+    expect(
+      await screen.findByText("Saved. The next Stage takes the folders as ticked."),
+    ).toBeTruthy();
+    expect(heard("PUT /local")[0]?.body).toMatchObject({
+      local: { albums: { [ALBUM]: [{ path: "/f", skip: [] }, { path: "/g" }] } },
+    });
+    expect(lastLocal().albums[ALBUM]?.[0]).not.toHaveProperty("skipFolders");
+    // A second press while the first is written is let go.
+    fireEvent.click(box("RAW · 1,200 files"));
+    fireEvent.click(box("RAW · 1,200 files"));
+    await waitFor(() => expect(heard("PUT /local")).toHaveLength(2));
+    expect(heard("PUT /local")[0]?.body).toMatchObject({
+      local: {
+        albums: { [ALBUM]: [{ path: "/f", skipFolders: ["Day 2", "RAW"] }, { path: "/g" }] },
+      },
+    });
+    // The folders inside not taken at all.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Take the folders inside it too" }));
+    await waitFor(() => expect(heard("PUT /local")).toHaveLength(3));
+    expect(heard("PUT /local")[0]?.body).toMatchObject({
+      local: {
+        albums: {
+          [ALBUM]: [{ path: "/f", subfolders: false, skipFolders: ["Day 2"] }, { path: "/g" }],
+        },
+      },
+    });
+    fireEvent.click(open);
+    expect(screen.queryByRole("list", { name: "The folders inside /f" })).toBeNull();
+  });
+
+  test("none inside, not taken, a drive unplugged, a tree that can't be read; while busy", async () => {
+    tool.local = { ...LOCAL, albums: { [ALBUM]: [{ path: "/f", skip: [], subfolders: false }] } };
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Folders inside /f" }));
+    const take = (await screen.findByRole("checkbox", {
+      name: "Take the folders inside it too",
+    })) as HTMLInputElement;
+    expect(take.checked).toBe(false);
+    expect(screen.queryByText("It has no folders inside.")).toBeNull();
+    fireEvent.click(take);
+    fireEvent.click(take);
+    await waitFor(() => expect(heard("PUT /local")).toHaveLength(1));
+    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({
+      path: "/f",
+      skip: [],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Folders inside /f" }));
+    tool.tree = { path: "/f", files: 0, subfolders: [], offline: true };
+    fireEvent.click(screen.getByRole("button", { name: "Folders inside /f" }));
+    expect(
+      await screen.findByText("Its drive isn't plugged in, so the folders inside can't be shown."),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Folders inside /f" }));
+    tool.fail.add("GET /albums/tree");
+    fireEvent.click(screen.getByRole("button", { name: "Folders inside /f" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("GET /albums/tree refused");
+    cleanup();
+    forgetKept();
+    tool.fail.clear();
+    tool.local = { ...LOCAL, albums: { [ALBUM]: [{ path: "/f", skip: [] }] } };
+    tool.tree = { path: "/f", files: 0, subfolders: [] };
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Folders inside /f" }));
+    expect(await screen.findByText("It has no folders inside.")).toBeTruthy();
+  });
+
+  test("which are left out, and the list once one is turned on or off", () => {
+    expect(leftOut("Day 2/Rejects", ["Day 2"])).toBe(true);
+    expect(leftOut("Day 2", ["Day 2"])).toBe(true);
+    expect(leftOut("Day 20", ["Day 2"])).toBe(false);
+    expect(skipWith(["Day 2", "Day 2/Rejects", "RAW"], "Day 2", true)).toEqual(["RAW"]);
+    expect(skipWith(["RAW"], "Day 2", false)).toEqual(["RAW", "Day 2"]);
+  });
+});
+
+describe("folder settings waiting to move from .env", { tags: ["smoke"] }, () => {
+  test("named with the folders they wait for; moved without them once sure; refused", async () => {
+    tool.waits = ["/Volumes/Photos", "/Volumes/Old"];
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Add pictures" }));
+    const part = await screen.findByRole("region", { name: /haven't moved yet/ });
+    expect(within(part).getByRole("list", { name: "Folders not plugged in" }).textContent).toBe(
+      "/Volumes/Photos/Volumes/Old",
+    );
+    fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
+    expect(within(part).getByText(/leaves those folders' settings behind/)).toBeTruthy();
+    fireEvent.click(within(part).getByRole("button", { name: "Keep waiting" }));
+    expect(heard("POST /local/move")).toHaveLength(0);
+    fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
+    tool.fail.add("POST /local/move");
+    fireEvent.click(within(part).getByRole("button", { name: "Move without them" }));
+    expect((await within(part).findByRole("alert")).textContent).toBe("POST /local/move refused");
+    tool.fail.delete("POST /local/move");
+    const sure = within(part).getByRole("button", { name: "Move without them" });
+    fireEvent.click(sure);
+    fireEvent.click(sure);
+    tool.waits = null;
+    expect(
+      await screen.findByText(
+        "Moved the folder settings from .env. 1 not kept whole. The full report is in /s/moved.txt.",
+      ),
+    ).toBeTruthy();
+    expect(heard("POST /local/move")).toHaveLength(2);
+    expect(heard("POST /local/move")[0]?.body).toEqual({ without: true });
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: /haven't moved yet/ })).toBeNull(),
+    );
+  });
+});
+
+/** A waiting edit for a picture's site copy. */
+const waiting = (id: string, entry: string, set: Change["set"]): Change => ({
+  id,
+  title: `Edit ${id}`,
+  set,
+  add: [],
+  remove: [],
+  targets: [{ ref: { files: [], cloud: { album: ALBUM, entry } }, was: {} }],
+  source: "edit",
+});
+
+describe("edits made on the site while a folder was away", { tags: ["smoke"] }, () => {
+  test("as an edit of the files: facts set and cleared, tag groups as tags added and taken away", () => {
+    const [a] = PICTURES as [Picture];
+    expect(
+      heldOfWaiting(
+        waiting("w1", "1", { alt: "Berg", caption: "", taken: 5 as never, who: ["People|Bo"] }),
+        a,
+      ),
+    ).toEqual({
+      title: "Edit w1",
+      waiting: "w1",
+      edit: {
+        files: ["/f/a.jpg"],
+        set: { alt: "Berg", taken: "5" },
+        clear: ["caption"],
+        add: ["who|People|Bo"],
+        remove: ["who|People|Ana"],
+      },
+    });
+    const { stack: _stack, ...rest } = a;
+    const bare: Picture = { ...rest, facts: facts() };
+    expect(heldOfWaiting(waiting("w2", "1", { what: undefined as never }), bare)).toEqual({
+      title: "Edit w2",
+      waiting: "w2",
+      edit: { files: [] },
+    });
+  });
+
+  test("each whose picture is here waits for Save edits, the rest say they wait; written, dropped", async () => {
+    tool.waiting = [
+      waiting("w1", "1", { alt: "Berg" }),
+      waiting("w2", "2", { alt: "Away" }),
+      { ...waiting("w3", "9", {}), targets: [] },
+    ];
+    draw();
+    await grid();
+    expect(await screen.findByRole("button", { name: "Save edits" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "2 edits made on the site wait for their pictures' folder: Save edits offers them once the folder is attached and plugged in.",
+      ),
+    ).toBeTruthy();
+    // Read again, the one already held isn't held twice.
+    fireEvent.click(screen.getByRole("button", { name: /^d\.jpg/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Put back on the page" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to Pictures" }));
+    await waitFor(() => expect(heard("GET /cloud-edit/waiting").length).toBeGreaterThan(1));
+    expect(await screen.findByText(/^1 edit waits/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
+    await screen.findByRole("button", { name: "Write into 1 file" });
+    expect(heard("POST /edits")[0]?.body).toMatchObject({
+      edits: [{ files: ["/f/a.jpg"], set: { alt: "Berg" } }],
+    });
+    tool.waiting = [waiting("w2", "2", { alt: "Away" })];
+    fireEvent.click(screen.getByRole("button", { name: "Write into 1 file" }));
+    await waitFor(() => expect(heard("POST /cloud-edit/waiting/drop")).toHaveLength(1));
+    expect(heard("POST /cloud-edit/waiting/drop")[0]?.body).toEqual({ album: ALBUM, ids: ["w1"] });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save edits" })).toBeNull());
+    expect(
+      await screen.findByText(/^1 edit made on the site waits for its picture's folder/),
+    ).toBeTruthy();
+  });
+
+  test("discarded, they wait no more; a drop or a list that can't be read", async () => {
+    tool.waiting = [waiting("w1", "1", { alt: "Berg" })];
+    draw();
+    await grid();
+    tool.fail.add("POST /cloud-edit/waiting/drop");
+    fireEvent.click(await screen.findByRole("button", { name: "Discard edits" }));
+    expect(await screen.findByText("POST /cloud-edit/waiting/drop refused")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save edits" })).toBeTruthy();
+    tool.fail.delete("POST /cloud-edit/waiting/drop");
+    tool.waiting = [];
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
+    expect(
+      await screen.findByText("Edits discarded. The photo files are as they were."),
+    ).toBeTruthy();
+    expect(heard("POST /cloud-edit/waiting/drop")[0]?.body).toEqual({ album: ALBUM, ids: ["w1"] });
+    cleanup();
+    forgetKept();
+    tool.fail.add("GET /cloud-edit/waiting");
+    draw();
+    await grid();
+    await waitFor(() => expect(heard("GET /cloud-edit/waiting").length).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: "Save edits" })).toBeNull();
+  });
+});
+
+describe("a film", { tags: ["smoke"] }, () => {
+  test("plays from its own file in its details, its thumbnail the still", async () => {
+    tool.media = {
+      ...MEDIA,
+      pictures: [
+        {
+          ...(PICTURES[1] as Picture),
+          id: "/f/m.mov",
+          stack: {
+            files: [{ file: "/f/m.mov", name: "m.mov", kind: "video" }],
+          } as unknown as NonNullable<Picture["stack"]>,
+        },
+      ],
+    };
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: /^m\.mov/ }));
+    const film = (await screen.findByLabelText("m.mov, played from its file")) as HTMLVideoElement;
+    expect(film.localName).toBe("video");
+    expect(film.getAttribute("src")).toBe("/_manage/api/film?file=%2Ff%2Fm.mov");
+    expect(film.getAttribute("poster")).toBe("/_manage/api/thumb?file=%2Ff%2Fm.mov&size=thumb");
+    expect(film.controls).toBe(true);
   });
 });

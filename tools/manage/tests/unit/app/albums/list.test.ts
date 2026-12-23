@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The albums the drop-down lists, cloud first, and one album with its folders. On a scratch copy
-// of the site.
+// The albums the drop-down lists, cloud first, and the folders inside an attached folder. On a
+// scratch copy of the site.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { type ItemKind, itemPath } from "@markurtz/media-contract/records";
 import { join } from "node:path";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  type Cloud,
-  listAlbums,
-  showAlbum,
-  titleOf,
-  treeOf,
-} from "../../../../src/app/albums/list.ts";
+import { type Cloud, listAlbums, titleOf, treeOf } from "../../../../src/app/albums/list.ts";
 import { checkLocal, EMPTY } from "../../../../src/app/albums/local.ts";
 import { editFacts } from "../../../../src/catalog/items.ts";
 import { allRecords } from "../../../../src/catalog/records.ts";
@@ -192,12 +186,6 @@ describe("the albums", { tags: ["smoke"] }, () => {
       draft: true,
       empty: true,
     });
-    const bench = await showAlbum(
-      EMPTY,
-      cloudWith({}, { items: [own("project", "bench", join(site, "nowhere.yaml"))] }),
-      "lab/projects/bench",
-    );
-    expect(bench).toMatchObject({ empty: true, draft: false, attached: [] });
   });
 
   test("each section in the order the site lists it by default", async () => {
@@ -324,60 +312,6 @@ describe("the albums", { tags: ["smoke"] }, () => {
     expect(titleOf(ANT)).toBe("Silence at the Bottom of the World");
     expect(titleOf("studio/albums/no-such-album")).toBe("no-such-album");
     expect(titleOf("blog/posts/nothing")).toBe("nothing");
-  });
-});
-
-describe("one album", { tags: ["smoke"] }, () => {
-  test("shows its folders, connected or offline, and its record's rule", async () => {
-    putRecord(site, ANT, { kind: "album", select: "4+ stars" });
-    const pics = scratch();
-    mkdirSync(join(pics, "Day 2"));
-    const local = checkLocal({
-      albums: {
-        [ANT]: [
-          { path: join(pics, "Day 2"), select: "every file", skip: ["a.jpg"] },
-          { path: "/drive/ant", subfolders: false, skipFolders: ["RAW"] },
-        ],
-      },
-    });
-    const album = await showAlbum(local, cloudWith({}), ANT);
-    // With no rule of its own, it takes the site's default, which Details names.
-    expect(album.siteRule).toBe("3+ stars, not private");
-    expect(album.attached).toEqual([
-      {
-        path: join(pics, "Day 2"),
-        select: "every file",
-        skip: ["a.jpg"],
-        subfolders: true,
-        skipFolders: [],
-        state: "connected",
-      },
-      { path: "/drive/ant", skip: [], subfolders: false, skipFolders: ["RAW"], state: "offline" },
-    ]);
-    expect(album.select).toBe("4+ stars");
-    await expect(showAlbum(local, cloudWith({}), join(pics, "Other"))).rejects.toThrow(
-      "is no album",
-    );
-    // A gallery, read alone; an album attached to folders with nothing sent yet.
-    const lee = await showAlbum(
-      checkLocal({ albums: { "studio/albums/iceland": [{ path: "/i" }] } }),
-      cloudWith({ "lee-party": gallery("lee-party", 3) }),
-      LEE,
-    );
-    expect(lee).toMatchObject({ title: "Lee's party", attached: [] });
-    expect(
-      await showAlbum(
-        checkLocal({ albums: { "studio/albums/iceland": [{ path: "/i" }] } }),
-        cloudWith({}),
-        "studio/albums/iceland",
-      ),
-    ).toMatchObject({ draft: true, attached: [{ path: "/i", state: "offline" }] });
-    await expect(showAlbum(EMPTY, cloudWith({}), "studio/clients/none")).rejects.toThrow(
-      "is no album",
-    );
-    await expect(showAlbum(EMPTY, cloudWith({}), "studio/albums/none")).rejects.toThrow(
-      "studio/albums/none is no album",
-    );
   });
 });
 

@@ -31,11 +31,12 @@ import {
   useSyncExternalStore,
 } from "react";
 import { pathOfFolder } from "@markurtz/media-contract/records";
-import type { AlbumMedia, Picture } from "../../app/albums/types.ts";
-import type { Local } from "../../app/albums/local.ts";
+import type { AlbumMedia, Change, Picture } from "../../app/albums/types.ts";
+import type { Attached, Local } from "../../app/albums/local.ts";
 import type { AlbumSync } from "../../app/sync/plan.ts";
 import { MEDIA_API, readJson } from "./api.ts";
 import type { EditorProps } from "./registry.ts";
+import { Inside, type InsideChange, OldMove } from "./folders.tsx";
 import { Places } from "./places/Places.tsx";
 import { PICTURE_WORDS as W, PLACE_WORDS } from "./words.ts";
 
@@ -160,7 +161,67 @@ const textEdit = (files: readonly string[], fact: string, value: string): FileEd
 export interface Held {
   readonly title: string;
   readonly edit: FileEdit;
+  /** For an edit made on the site while its folder was away: its id in the album's waiting list. */
+  readonly waiting?: string;
 }
+
+/** The tag groups a cloud edit sets whole, which go into files as tags added and taken away. */
+const WHOLE_TAGS = new Set(["who", "what", "scene"]);
+
+/**
+ * An edit made on the site while its picture's folder was away, as an edit of the picture's files
+ * now it is here: each fact set, a fact emptied cleared, and a tag group's new list the tags added
+ * and taken away from the files' own.
+ */
+export const heldOfWaiting = (change: Change, picture: Picture): Held => {
+  const files = picture.stack?.files.map((f) => f.file) ?? [];
+  const set: Record<string, string> = {};
+  const clear: string[] = [];
+  const add: string[] = [];
+  const remove: string[] = [];
+  for (const [fact, value] of Object.entries(change.set)) {
+    if (WHOLE_TAGS.has(fact)) {
+      const now = new Set((value as readonly string[] | undefined) ?? []);
+      const had = new Set(
+        ((picture.facts as unknown as Record<string, readonly string[] | undefined>)[fact] ??
+          []) as readonly string[],
+      );
+      for (const t of now) if (!had.has(t)) add.push(`${fact}|${t}`);
+      for (const t of had) if (!now.has(t)) remove.push(`${fact}|${t}`);
+    } else if (value === undefined || value === null || value === "") clear.push(fact);
+    else set[fact] = String(value);
+  }
+  return {
+    title: change.title,
+    waiting: change.id,
+    edit: {
+      files,
+      ...(Object.keys(set).length ? { set } : {}),
+      ...(clear.length ? { clear } : {}),
+      ...(add.length ? { add } : {}),
+      ...(remove.length ? { remove } : {}),
+    },
+  };
+};
+
+/** The picture here a waiting edit is for: one whose site copy it names, with its files here. */
+const waitingFor = (change: Change, pictures: readonly Picture[]): Picture | undefined => {
+  const ref = change.targets[0]?.ref.cloud;
+  return ref
+    ? pictures.find(
+        (p) =>
+          p.stack !== undefined &&
+          p.cloud?.ref.album === ref.album &&
+          p.cloud.ref.entry === ref.entry,
+      )
+    : undefined;
+};
+
+/** Takes edits off the album's waiting list: written into the files now, or discarded. */
+const dropWaiting = async (album: string, held: readonly Held[]): Promise<void> => {
+  const ids = held.flatMap((h) => (h.waiting ? [h.waiting] : []));
+  if (ids.length) await media<unknown>("/cloud-edit/waiting/drop", { album, ids });
+};
 
 /**
  * What the row keeps over the site's reloads, by album: where it stood, what it said last, and
@@ -525,6 +586,7 @@ const Details = ({
 }) => {
   const n = numberOf(picture);
   const files = picture.stack?.files.map((f) => f.file) ?? [];
+  const film = picture.stack?.files.find((f) => f.kind === "video")?.file;
   // A client gallery's photo with no folder here: its gallery keeps only tags, the town and time.
   const galleryOnly = !files.length && picture.cloud?.ref.album.startsWith(GALLERIES) === true;
   const name = nameOf(picture);
@@ -538,7 +600,21 @@ const Details = ({
       <h3 id={hid} className="live-head pic-name" tabIndex={-1} ref={heading}>
         {W.detailsOf(name)}
       </h3>
-      <Thumb picture={picture} className="pic-big" />
+      {film ? (
+        // A film plays from its own file, its thumbnail the still before it starts. It is Mark's
+        // own footage, looked at before its words are written: it has no captions to give.
+        // oxlint-disable-next-line jsx-a11y/media-has-caption -- see above
+        <video
+          className="pic-big pic-film"
+          controls
+          preload="metadata"
+          src={`${MEDIA_API}/film?${new URLSearchParams({ file: film })}`}
+          poster={thumbOf(picture)}
+          aria-label={W.filmOf(name)}
+        />
+      ) : (
+        <Thumb picture={picture} className="pic-big" />
+      )}
       <p className="quiet">{[name, ...statesOf(picture, covers)].join(" · ")}</p>
       {files.length ? null : (
         <p className="quiet">{galleryOnly ? W.onGalleryOnly : W.onSiteOnly}</p>
@@ -678,14 +754,22 @@ const Add = ({
 }) => {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [folders, setFolders] = useState<readonly string[]>();
+  const [folders, setFolders] = useState<readonly Attached[]>();
+  const [waits, setWaits] = useState<readonly string[] | null>(null);
+  // The folder whose folders inside are open, by its path.
+  const [open, setOpen] = useState<string>();
   const heading = useScreen(onBack);
   const pickButton = useRef<HTMLButtonElement>(null);
   const [asked, setAsked] = useState(0);
   useEffect(() => {
     let live = true;
-    media<{ local: Local }>("/local", undefined)
-      .then(({ local }) => live && setFolders((local.albums[album] ?? []).map((f) => f.path)))
+    media<{ local: Local; waits?: readonly string[] | null }>("/local", undefined)
+      .then(({ local, waits: old }) => {
+        if (!live) return undefined;
+        setFolders(local.albums[album] ?? []);
+        setWaits(old ?? null);
+        return undefined;
+      })
       .catch((e: unknown) => live && setError((e as Error).message));
     return () => {
       live = false;
@@ -737,6 +821,25 @@ const Add = ({
       pickButton.current?.focus();
       return true;
     }, W.detached(path));
+  const setInside = (path: string, change: InsideChange) =>
+    changing(async () => {
+      await changeLocal((local) => ({
+        ...local,
+        albums: {
+          ...local.albums,
+          [album]: (local.albums[album] ?? []).map((f) => {
+            if (f.path !== path) return f;
+            const { subfolders: _s, skipFolders: _k, ...rest } = f;
+            return Object.assign(
+              rest,
+              change.subfolders === false ? { subfolders: false } : {},
+              change.skipFolders?.length ? { skipFolders: [...change.skipFolders] } : {},
+            );
+          }),
+        },
+      }));
+      return true;
+    }, W.insideSaved);
   const hid = useId();
   return (
     <section className="pic-add" aria-labelledby={hid}>
@@ -744,11 +847,29 @@ const Add = ({
         {W.addPictures}
       </h3>
       <p>{W.addHow}</p>
+      {waits?.length ? (
+        <OldMove
+          waits={waits}
+          onMoved={(said) => {
+            onDone(said);
+            setAsked((n) => n + 1);
+          }}
+        />
+      ) : null}
       {folders === undefined ? null : folders.length ? (
         <ul className="live-lines" aria-label={W.folders}>
-          {folders.map((f) => (
-            <li key={f} className="live-line">
+          {folders.map(({ path: f, ...settings }) => (
+            <li key={f} className="live-line pic-folder">
               <span className="pic-path">{f}</span>
+              <button
+                type="button"
+                className="action"
+                aria-expanded={open === f}
+                aria-label={W.insideFor(f)}
+                onClick={() => setOpen(open === f ? undefined : f)}
+              >
+                {W.inside}
+              </button>
               <button
                 type="button"
                 className="action"
@@ -758,6 +879,13 @@ const Add = ({
               >
                 {W.detach}
               </button>
+              {open === f ? (
+                <Inside
+                  folder={{ path: f, ...settings }}
+                  busy={busy}
+                  onChange={(change) => void setInside(f, change)}
+                />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -944,7 +1072,7 @@ const Stage = ({
 };
 
 /** What Save edits would write into the photo files, as the media routes preview it. */
-interface Previewed {
+export interface Previewed {
   readonly id: string;
   readonly changes: readonly {
     readonly file: string;
@@ -956,7 +1084,7 @@ interface Previewed {
 }
 
 /** A value in a Save edits preview, in words. */
-const shownValue = (v: unknown): string =>
+export const shownValue = (v: unknown): string =>
   v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)
     ? W.nothing
     : Array.isArray(v)
@@ -965,7 +1093,7 @@ const shownValue = (v: unknown): string =>
 
 /** Save edits: the edits waiting, previewed file by file, then written in one press. */
 /** The site's preview of an edit to pictures it alone has. */
-interface CloudPreviewed {
+export interface CloudPreviewed {
   readonly id: string;
   readonly pictures: readonly {
     readonly entry: string;
@@ -1066,6 +1194,8 @@ const Save = ({
     try {
       if (shown.files) await media<unknown>(`/previews/${shown.files.id}/write`, {});
       if (shown.cloud) await media<unknown>(`/cloud-edit/${shown.cloud.id}/run`, {});
+      // The files hold what waited now: the site's edits wait no more.
+      await dropWaiting(album, held);
       onDone(onSite ? W.savedBoth(files, onSite) : W.savedSays(files));
     } catch (e) {
       setLook({ error: (e as Error).message });
@@ -1166,6 +1296,32 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner
   /** Where the focus goes once the grid shows again: what was opened from it. */
   const backTo = useRef<string>(undefined);
   const pictures = useMemo(() => (got?.pictures ?? []).map((p) => withHeld(p, held)), [got, held]);
+  // Edits made on the site while a folder was away: each whose picture is here now waits for
+  // Save edits, which writes it into the files; the rest go on waiting.
+  const [away, setAway] = useState(0);
+  useEffect(() => {
+    if (!got) return undefined;
+    let live = true;
+    media<Change[]>(`/cloud-edit/waiting?${new URLSearchParams({ album })}`, undefined)
+      .then((waiting) => {
+        if (!live) return undefined;
+        const here = waiting.flatMap((c) => {
+          const p = waitingFor(c, got.pictures);
+          return p ? [heldOfWaiting(c, p)] : [];
+        });
+        setAway(waiting.length - here.length);
+        keep(album, (k) => {
+          const fresh = here.filter((h) => !k.held.some((x) => x.waiting === h.waiting));
+          return fresh.length ? { ...k, held: [...k.held, ...fresh] } : k;
+        });
+        return undefined;
+      })
+      // A waiting list that can't be read leaves the edits where they are: they wait on.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [album, got]);
   const shown = pictures.filter((p) => passes(p, filter));
 
   const say = useCallback(
@@ -1259,7 +1415,10 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner
         type="button"
         className="action"
         onClick={() => {
-          keep(album, (k) => ({ ...k, held: [], said: W.discarded }));
+          // The files' values stand: the site's edits waiting for them are dropped too.
+          void dropWaiting(album, held)
+            .then(() => keep(album, (k) => ({ ...k, held: [], said: W.discarded })))
+            .catch((e: unknown) => say((e as Error).message));
           root.current?.querySelector<HTMLElement>('[data-focus="add"]')?.focus();
         }}
       >
@@ -1413,6 +1572,7 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner
           ))}
         </fieldset>
         {got.offline.length ? <p className="quiet">{W.offline(got.offline)}</p> : null}
+        {away ? <p className="quiet">{W.waitAway(away)}</p> : null}
         {picked.size ? (
           <Picked
             count={picked.size}
