@@ -21,10 +21,8 @@ Astro.locals.ctx = ctx;
 const copy = pageCopy("experiments");
 const items = experimentItems(ctx);
 // With none, the list row shows its empty line alone: a section of words fails the build.
-if (items.length === 0 && listParts(copy.title, copy.parts, "experiment").sections.length > 0)
-  throw new Error(
-    "experiments' page.yaml: the Experiments page shows its list alone until it has one",
-  );
+if (items.length === 0 && listParts(copy.file, copy.parts, "experiment").sections.length > 0)
+  throw new Error(`${copy.file}: the Experiments page shows its list alone until it has one`);
 const t = useTranslations();
 ---
 

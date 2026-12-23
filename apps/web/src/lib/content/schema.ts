@@ -558,6 +558,8 @@ export const pageSchema = z.strictObject({
   strings: z.record(z.string(), z.string()).optional(),
   /** Its rows, in the order written. */
   parts: z.array(pagePart).default([]),
+  /** Its page.yaml, for messages about what its page can't draw. */
+  file: z.string().default("page.yaml"),
 });
 
 /** One page's words. */

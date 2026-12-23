@@ -199,6 +199,27 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
     ["about", "  - section: Hi\n  - text: Words.", /draws find, each under a section with nothing/],
     ["accessibility", "  - section: The target", /draws target, testing, limitations, report/],
     ["", "  - media: [1]", /a media row has no place on this page/],
+    [
+      "",
+      "  - section: Mixed\n  - cards: [/lab/recipes/biscuits]",
+      /one kind Home shows: software, talks/,
+    ],
+    ["404", "  - section: Gone\n  - cards: [/]\n  - text: More words.", /a text row has no place/],
+    [
+      "link-expired",
+      "  - section: Gone\n  - section: Another",
+      /the section "Another" has no place/,
+    ],
+    [
+      "accessibility",
+      "  - section: A\n  - section: B\n  - section: C\n  - section: D\n  - section: Extra\n  - text: Words.",
+      /a text row has no place/,
+    ],
+    [
+      "accessibility",
+      "  - section: A\n  - section: B\n  - section: C\n  - section: D\n  - section: Extra",
+      /the section "Extra" has no place/,
+    ],
   ])("%s with a row it can't show fails, naming the file", (folder, rows, message) => {
     const name = (folder || "home") as OwnPageName;
     const facts = folder === "accessibility" ? readOwnFacts(folder) : "";

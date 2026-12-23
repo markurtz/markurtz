@@ -56,7 +56,7 @@ const t = useTranslations();
 const { ctx } = Astro.locals;
 const s = copy.strings ?? {};
 // Sections of words follow the list, each with its line and its "see all".
-const { sections } = listParts(copy.title, copy.parts, kind, where);
+const { sections } = listParts(copy.file, copy.parts, kind, where);
 const filters = [...more, ...((copy.rows?.["filters"] ?? []) as unknown as readonly Filter[])];
 /** The page's strings whose names start with `prefix`, by the rest of their names. */
 const byParam = (prefix: string): Record<string, string> =>

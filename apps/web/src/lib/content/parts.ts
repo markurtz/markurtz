@@ -10,7 +10,7 @@
  * @module
  */
 
-import type { HomeKind } from "../cards.ts";
+import { type HomeKind, PICKED_WORDS } from "./picked.ts";
 import type { PagePart } from "./schema.ts";
 
 /** One section of a page: its heading and the rows under it. */
@@ -55,7 +55,7 @@ export interface CardsSection {
  * A section that shows one row of cards: words before the cards are its intro, and a lone link
  * after them, or the cards' own `more`, is its "see all".
  *
- * @param page The page's name, for messages.
+ * @param page The page's page.yaml, for messages.
  * @param section The section.
  * @throws When the section holds anything else: more words, a second row of cards, or none.
  */
@@ -64,7 +64,7 @@ export const cardsSection = (page: string, section: PartSection): CardsSection =
   let cards: CardsPart | undefined;
   let more: readonly [string, string] | undefined;
   const fail = (what: string): never => {
-    throw new Error(`${page}'s page.yaml: the section "${section.title}" ${what}`);
+    throw new Error(`${page}: the section "${section.title}" ${what}`);
   };
   for (const part of section.parts)
     if (part.row === "text" && part.more && cards) more = part.more;
@@ -106,7 +106,7 @@ export interface TextSection {
 /**
  * A section of words: its first words are its line, and a lone link its "see all".
  *
- * @param page The page's name, for messages.
+ * @param page The page's page.yaml, for messages.
  * @param section The section.
  * @throws When it holds anything else.
  */
@@ -118,7 +118,7 @@ export const textSection = (page: string, section: PartSection): TextSection => 
     else if (part.row === "text" && !part.more && intro === undefined) intro = part.text;
     else
       throw new Error(
-        `${page}'s page.yaml: the section "${section.title}" holds more than this page shows: one line and a link`,
+        `${page}: the section "${section.title}" holds more than this page shows: one line and a link`,
       );
   return {
     id: section.id,
@@ -134,7 +134,7 @@ export type ListPart = Extract<PagePart, { row: "list" }>;
 /**
  * A list page's rows: its list of every entry of its kind first, then sections of words.
  *
- * @param page The page's name, for messages.
+ * @param page The page's page.yaml, for messages.
  * @param parts Its rows.
  * @param kind The kind it lists.
  * @param where What the page narrows its list by itself, if anything.
@@ -149,7 +149,7 @@ export const listParts = (
   const { lead, sections } = groupParts(parts);
   const [list, ...rest] = lead;
   const fail = (what: string): never => {
-    throw new Error(`${page}'s page.yaml: ${what}`);
+    throw new Error(`${page}: ${what}`);
   };
   if (list?.row !== "list" || list.kind !== kind || rest.length > 0)
     return fail(
@@ -169,16 +169,22 @@ export const listParts = (
  * Home's sections: every row sits in a section of cards, and a list row names a kind Home has
  * cards for.
  *
+ * @param file Home's page.yaml, for messages.
  * @throws When a row comes before the first section, or a section can't be drawn.
  */
-export const homeSections = (parts: readonly PagePart[]): readonly CardsSection[] => {
+export const homeSections = (
+  parts: readonly PagePart[],
+  file = "page.yaml",
+): readonly CardsSection[] => {
   const { lead, sections } = groupParts(parts);
   if (lead.length > 0)
-    throw new Error("home's page.yaml: every row of Home sits in a section, under its heading");
+    throw new Error(`${file}: every row of Home sits in a section, under its heading`);
   return sections.map((section) => {
-    const cards = cardsSection("home", section);
+    const cards = cardsSection(file, section);
     if (cards.cards.row === "list" && !HOME_KIND[cards.cards.kind])
-      throw new Error(`home's page.yaml: Home has no cards for ${cards.cards.kind}`);
+      throw new Error(
+        `${file}: Home has no cards for ${cards.cards.kind}; it shows ${PICKED_WORDS}`,
+      );
     return cards;
   });
 };
@@ -186,7 +192,7 @@ export const homeSections = (parts: readonly PagePart[]): readonly CardsSection[
 /**
  * A page whose every section holds one list of a kind, such as Professional's experience.
  *
- * @param page The page's name, for messages.
+ * @param page The page's page.yaml, for messages.
  * @param parts Its rows.
  * @param kind The kind each section lists.
  * @throws When a row comes before the first section, or a section holds anything else.
@@ -201,7 +207,7 @@ export const listSections = (
     const [list, ...rest] = section.parts;
     if (lead.length > 0 || rest.length > 0 || list?.row !== "list" || list.kind !== kind)
       throw new Error(
-        `${page}'s page.yaml: each section of this page holds one ${kind} row ("${section.title}")`,
+        `${page}: each section of this page holds one ${kind} row ("${section.title}")`,
       );
     return { id: section.id, title: section.title, parts: section.parts, list };
   });

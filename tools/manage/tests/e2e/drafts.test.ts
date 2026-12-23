@@ -8,8 +8,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
-import { newEntry, newForm } from "../../src/site/life.ts";
-import { ONE } from "../../src/site/panel/life/words.ts";
+import { ENTRY_KINDS, newEntry, newForm } from "../../src/site/life.ts";
 import { siteToRun } from "../helpers/site.ts";
 
 const BUILD_MS = 300_000;
@@ -37,7 +36,7 @@ describe("a new draft of every kind", { tags: ["regression"] }, () => {
     "leaves the build passing, with no page, card or list item for any draft",
     { timeout: BUILD_MS },
     () => {
-      const made = Object.keys(ONE).map((kind) => {
+      const made = ENTRY_KINDS.map(({ name: kind }) => {
         const form = newForm(content, kind);
         const facts: Record<string, unknown> = { ...form.suggests };
         for (const key of form.asks) {
