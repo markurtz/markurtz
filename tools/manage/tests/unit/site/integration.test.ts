@@ -135,12 +135,15 @@ describe("the integration", { tags: ["smoke"] }, () => {
     heard["change"]?.(join(CONTENT, "lab/recipes/biscuits/recipe.cook"));
     expect(invalidateAll).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledWith({ type: "full-reload", path: "*" });
+    // A recipe's page document too: the site reads the recipes' folders itself.
+    heard["change"]?.(join(CONTENT, "lab/recipes/biscuits/page.yaml"));
+    expect(invalidateAll).toHaveBeenCalledTimes(2);
     await setup({
       server: { ...server, environments: undefined },
       toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },
     });
     heard["add"]?.(join(CONTENT, "lab/projects/bench/guide.cook"));
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(3);
   });
 
   test("hands the dev server's HTTP server over before it answers, when there is one", async () => {
