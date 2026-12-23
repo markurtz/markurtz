@@ -119,6 +119,8 @@ const open = (over: Partial<PanelProps> = {}, container?: HTMLElement) => {
 
 const region = (): HTMLElement => screen.getByRole("region", { name: "Site manager" });
 const status = (): HTMLElement => screen.getByRole("status");
+/** The foot's own status, beside any a screen has. */
+const footStatus = (): HTMLElement => region().querySelector(".status") as HTMLElement;
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
@@ -711,5 +713,56 @@ describe("screens Settings lists, and screens that ask for Wide", { tags: ["smok
     fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
     await screen.findByRole("heading", { name: "Antarctica" });
     expect(region().style.width).toBe("400px");
+  });
+});
+
+describe("a page the site can't draw", { tags: ["smoke"] }, () => {
+  test("is said in the foot and marked on the row being edited, until the site draws it", async () => {
+    serve(PAGE);
+    let tell: ((problem: string | undefined) => void) | undefined;
+    const stop = vi.fn<() => void>();
+    const { view } = open({
+      onProblem: (h) => {
+        tell = h;
+        return stop;
+      },
+    });
+    await screen.findByRole("heading", { name: "Antarctica" });
+    fireEvent.click(screen.getByRole("button", { name: /^Section/ }));
+    await screen.findByRole("heading", { name: "Section" });
+    act(() => tell?.("gear: no such saw"));
+    expect(footStatus().textContent).toContain("(gear: no such saw)");
+    expect(footStatus().dataset["status"]).toBe("refused");
+    fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
+    await screen.findByRole("heading", { name: "Antarctica" });
+    const marked = region().querySelectorAll(".row[data-failed]");
+    expect([...marked].map((r) => r.textContent)).toEqual([expect.stringContaining("Gear")]);
+    act(() => tell?.(undefined));
+    expect(region().querySelector(".row[data-failed]")).toBeNull();
+    expect(footStatus().dataset["status"]).toBe("idle");
+    view.unmount();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+});
+
+/** A row's editor of one field. */
+const Words = () => createElement("input", { "aria-label": "Words" });
+
+describe("the heading", { tags: ["smoke"] }, () => {
+  test("never takes the focus from a field being typed in", async () => {
+    // A row whose kind changes as it's read again, so its screen's heading is drawn anew.
+    editRows(["note", "text"], Words);
+    const site = serve({ ...PAGE, rows: [{ id: "body.0", kind: "note", text: "Hi" }] });
+    sessionStorage.setItem(
+      "manage:place",
+      JSON.stringify({ address: "/a/", screen: { name: "row", row: "body.0" } }),
+    );
+    const { change } = open();
+    const words = await screen.findByRole("textbox", { name: "Words" });
+    words.focus();
+    site.page = { ...PAGE, rows: [{ id: "body.0", kind: "text", text: "Hi" }] };
+    change("a/page.yaml");
+    await screen.findByRole("heading", { name: "Text" });
+    expect(document.activeElement).toBe(words);
   });
 });

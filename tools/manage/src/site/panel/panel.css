@@ -221,6 +221,11 @@
   background: var(--color-surface-hover);
 }
 
+/* A row the site's checks refuse, since a write. */
+.row[data-failed] {
+  box-shadow: inset 3px 0 0 var(--color-warning);
+}
+
 .row-name {
   font-weight: 600;
 }
@@ -296,7 +301,8 @@
 }
 
 .status[data-status="failed"],
-.status[data-status="clash"] {
+.status[data-status="clash"],
+.status[data-status="refused"] {
   color: var(--color-warning);
 }
 

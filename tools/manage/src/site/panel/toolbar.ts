@@ -5,7 +5,8 @@
  * The Site manager's dev toolbar app. Astro gives it a shadow root of its own (so the site's styles
  * and the panel's can't touch each other) and a channel to the dev server. The Site manager button
  * on Astro's toolbar, or ⌥E anywhere on the site, opens and closes the panel; it opens again on the
- * next page the site shows, and Escape steps back a screen before it closes the panel.
+ * next page the site shows, and Escape steps back a screen before it closes the panel. While the
+ * panel is open, it holds the site's reload after a write (hold.ts, mount.tsx).
  *
  * @module
  */
@@ -21,6 +22,7 @@ export default defineToolbarApp({
     mounted = mount(canvas, {
       toggle: (state) => app.toggleState({ state }),
       listen: (heard) => server.on<{ file: string }>(CHANGED_EVENT, (data) => heard(data.file)),
+      reload: () => location.reload(),
     });
     app.onToggled(({ state }) => mounted?.toggled(state));
     mounted.start();

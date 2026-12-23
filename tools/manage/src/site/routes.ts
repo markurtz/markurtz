@@ -4,8 +4,9 @@
 /**
  * The panel's routes, under /api/site: the page an address shows (with its failed checks), every
  * page for Search, the write-at-once edits, the files beside them (site.yaml's settings and labels,
- * a page's Cooklang), Changes and its Undo, Publish and how its pull request stands, and a page's
- * History. A write over a file that changed since the panel read it is refused with 409 and the
+ * a page's Cooklang), Changes and its Undo, Publish and how its pull request stands, a page's
+ * History, and whether the site still draws a page. A write over a file that changed since the panel
+ * read it is refused with 409 and the
  * page as it is now, so the panel can show the clash and keep what was typed; an Undo over a
  * changed file is refused with 409 too.
  *
@@ -49,6 +50,7 @@ import {
   standingOf,
 } from "./publish.ts";
 import { stagedIn, stageFile } from "./stage.ts";
+import type { Check } from "./integration.ts";
 
 /** What the routes need; everything but the content folder has its usual default. */
 export interface SiteContext {
@@ -64,6 +66,8 @@ export interface SiteContext {
   readonly staged: string;
   /** The panel's save log. */
   readonly saves: string;
+  /** Draws a page in the site's dev server, to say whether the site still can. */
+  readonly check?: Check;
 }
 
 /** A key's path in a page document. */
@@ -125,6 +129,9 @@ export const siteApiOf = (ctx: SiteContext) => {
       .get("/pages", (c) => c.json(pagesIn(ctx.content)))
       // The names other pages keep, which a field picks from: Toolkit's gear, by key.
       .get("/names", (c) => c.json({ toolkit: toolkitNamesIn(ctx.content) }))
+      .get("/check", checked("query", z.object({ address: z.string().min(1) })), async (c) =>
+        c.json(ctx.check ? await ctx.check(c.req.valid("query").address) : { ok: true }),
+      )
       .get("/settings", (c) => c.json(siteFileIn(ctx.content)))
       .put(
         "/settings",
