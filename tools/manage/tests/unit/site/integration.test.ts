@@ -105,13 +105,11 @@ describe("the integration", { tags: ["smoke"] }, () => {
     ]);
   });
 
-  test("hands the dev server's HTTP server over before it answers, when there is one", async () => {
-    const ready = vi.fn<NonNullable<Manager["ready"]>>(async () => undefined);
+  test("puts the client Worker's addresses first once the dev server listens", async () => {
     const integration = siteManager({
       handle: vi.fn<Manager["handle"]>(),
       mediaBase: "/m/",
       content: CONTENT,
-      ready,
     });
     const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
     const watcher = { on: () => watcher };
@@ -128,17 +126,22 @@ describe("the integration", { tags: ["smoke"] }, () => {
       },
     };
     await setup({ server, toolbar: { send: vi.fn<(event: string, data: unknown) => void>() } });
-    expect(ready).toHaveBeenCalledWith(server.httpServer);
     // The Worker's addresses go in front only once Astro has put its own there.
     expect(stack).toEqual(["astro"]);
     heard["listening"]?.();
     expect(stack).toHaveLength(2);
     expect(stack[1]).toBe("astro");
+    // With no HTTP server, they go first at once.
+    const bare = {
+      ...server,
+      middlewares: { use: vi.fn<(f: unknown) => void>(), stack: ["astro"] },
+    };
     await setup({
-      server: { ...server, httpServer: null },
+      server: { ...bare, httpServer: null },
       toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },
     });
-    expect(ready).toHaveBeenCalledOnce();
+    expect(bare.middlewares.stack).toHaveLength(2);
+    expect(bare.middlewares.stack[1]).toBe("astro");
   });
 
   test("knows its own addresses", () => {

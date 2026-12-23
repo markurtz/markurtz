@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * An album's page document in the site: reading it for the Page view, and writing the edits made
- * there into it. The document is Mark's own file, in its short form (page.yaml's `body` rows), so
+ * An album's page document in the site: reading it, and writing the layout edits waiting for it
+ * into it. The document is Mark's own file, in its short form (page.yaml's `body` rows), so
  * a write changes only what the edits changed: a row the edits left as it was keeps its comments
  * and how it was written. A write is refused when the file changed since the edits were made, or when the page it
  * would make fails the build's checks.
@@ -42,7 +42,7 @@ import { InputError } from "../../shared/job.ts";
 import { siteDir } from "../../shared/site.ts";
 import { applyEdit, EMPTY, type Editable, type PageDraft, replay } from "./edits.ts";
 
-/** An album's page as the Page view reads it. */
+/** An album's page as it is read. */
 export interface PageRead {
   /** A page document in the site, or none for an item without one (a talk, a paper). */
   readonly kind: "page" | "none";

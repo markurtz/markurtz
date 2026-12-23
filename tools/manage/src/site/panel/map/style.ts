@@ -3,7 +3,7 @@
 
 /**
  * The map's look, after the site's Studio map: the page's own background, faint country shapes
- * with hairline borders, the parts with pictures tinted teal, and ink count pins ringed in teal
+ * with hairline borders, and ink count pins ringed in teal
  * that merge until zoomed. Everything the map needs to draw is in the base style, from the app
  * itself, so the map draws with no network. Street detail (water, roads, buildings and names,
  * from OpenFreeMap's free tiles) is laid on top once it loads, fading in past city level for
@@ -83,12 +83,6 @@ const fadeIn = (from: number, to = 1): ["interpolate", ["linear"], ["zoom"], ...
 /** An empty set of map features, for a source filled later. */
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
-/** The pins' sources and layers, each kind drawn as its own image (see images.ts). */
-export const PIN_LAYERS = ["clusters", "counts", "points", "chosen", "dragging"] as const;
-
-/** The zoom past which the location history's points show as dots on its line. */
-export const TRACK_DOTS_FROM = 8;
-
 /** A layer of pins, each drawn as the image its data names, none hidden by another. */
 const pinLayer = (
   id: string,
@@ -120,12 +114,9 @@ const pinLayer = (
   paint: { "text-color": c.ink, "text-halo-color": c.bg, "text-halo-width": 1.5 },
 });
 
-/** The location history's layers. */
-export const TRACK_LAYERS = ["track-line", "track-points", "on-track"] as const;
-
 /**
- * The map's base style: the background, the site's country outlines, the location history and
- * the pins, all from the app, so it draws with no network. The glyphs (for cluster counts) are
+ * The map's base style: the background, the country outlines, the location history and the
+ * pins, all from the app, so it draws with no network. The glyphs (for cluster counts) are
  * the only thing fetched; without them the clusters show as sized circles.
  */
 export const mapStyle = (c: MapColors): StyleSpecification => ({
@@ -133,13 +124,9 @@ export const mapStyle = (c: MapColors): StyleSpecification => ({
   glyphs: GLYPHS,
   sources: {
     countries: { type: "geojson", data: EMPTY },
-    visited: { type: "geojson", data: EMPTY },
     track: { type: "geojson", data: EMPTY },
-    "track-points": { type: "geojson", data: EMPTY },
-    "on-track": { type: "geojson", data: EMPTY },
     pins: { type: "geojson", data: EMPTY, cluster: true, clusterRadius: 40, clusterMaxZoom: 14 },
     chosen: { type: "geojson", data: EMPTY },
-    dragging: { type: "geojson", data: EMPTY },
   },
   layers: [
     { id: "bg", type: "background", paint: { "background-color": c.bg } },
@@ -148,12 +135,6 @@ export const mapStyle = (c: MapColors): StyleSpecification => ({
       type: "fill",
       source: "countries",
       paint: { "fill-color": c.ink, "fill-opacity": 0.05 },
-    },
-    {
-      id: "visited",
-      type: "fill",
-      source: "visited",
-      paint: { "fill-color": c.teal, "fill-opacity": 0.11 },
     },
     {
       id: "borders",
@@ -167,30 +148,6 @@ export const mapStyle = (c: MapColors): StyleSpecification => ({
       source: "track",
       layout: { "line-join": "round", "line-cap": "round" },
       paint: { "line-color": c.amber, "line-width": 2, "line-opacity": 0.85 },
-    },
-    {
-      id: "track-points",
-      type: "circle",
-      source: "track-points",
-      // Zoomed out the dots would run together: the line alone shows the way.
-      minzoom: TRACK_DOTS_FROM,
-      paint: {
-        "circle-color": c.bg,
-        "circle-stroke-color": c.amber,
-        "circle-stroke-width": 1.5,
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], TRACK_DOTS_FROM, 2, 14, 4],
-      },
-    },
-    {
-      id: "on-track",
-      type: "circle",
-      source: "on-track",
-      paint: {
-        "circle-color": c.amber,
-        "circle-stroke-color": c.bg,
-        "circle-stroke-width": 1.5,
-        "circle-radius": 4.5,
-      },
     },
     {
       id: "clusters",
@@ -219,7 +176,6 @@ export const mapStyle = (c: MapColors): StyleSpecification => ({
     },
     pinLayer("points", "pins", c, ["!", ["has", "point_count"]]),
     pinLayer("chosen", "chosen", c),
-    { ...pinLayer("dragging", "dragging", c), paint: { "icon-opacity": 0.8 } },
   ],
 });
 

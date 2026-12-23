@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// An album's page document: read for the Page view, and written by a Sync with the edits made
+// An album's page document: read, and written by a Sync with the edits made
 // there, keeping Mark's own comments, ids and formatting; refused when the file changed since or
 // the page it makes fails the build's checks.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

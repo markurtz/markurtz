@@ -128,23 +128,10 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
     expect(ownPage({}, PORT)).toBe(true);
   });
 
-  test("serves the page through Vite, or nothing without it", async () => {
-    expect((await ask("/")).status).toBe(404);
-    const writeHead = vi.fn<(code: number) => { end: () => void }>(() => ({
-      end: vi.fn<() => void>(),
-    }));
-    const setHeader = vi.fn<(name: string, value: string) => void>();
-    const page = vi.fn<(req: unknown, res: unknown, next: () => void) => void>((_req, _res, next) =>
-      next(),
-    );
-    ctx = { ...ctx, page };
-    const req = new Request(`http://127.0.0.1:${PORT}/`, {
-      headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
-    });
-    await appOf(ctx).fetch(req, { incoming: {}, outgoing: { writeHead, setHeader } });
-    expect(page).toHaveBeenCalled();
-    expect(setHeader).toHaveBeenCalledWith("X-Frame-Options", "DENY");
-    expect(writeHead).toHaveBeenCalledWith(404);
+  test("answers nothing but its API and the way in", async () => {
+    const res = await ask("/");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
   });
 });
 

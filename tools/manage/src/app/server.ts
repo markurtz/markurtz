@@ -20,12 +20,10 @@
 import { execFile } from "node:child_process";
 import { createReadStream, statSync } from "node:fs";
 import { promisify } from "node:util";
-import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, sep } from "node:path";
 import { Readable } from "node:stream";
 import { timingSafeEqual } from "node:crypto";
 import type { HttpBindings } from "@hono/node-server";
-import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
 import { Hono, type MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
@@ -86,8 +84,6 @@ export interface AppContext {
   readonly thumbs?: Partial<Omit<ThumbSources, "records">>;
   /** Client galleries shown on the dev site as a client sees them: the Worker and its links. */
   readonly preview?: Preview;
-  /** Serves the page: Vite's middleware. */
-  readonly page?: (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
 }
 
 /** Whether two secrets match, in constant time. */
@@ -185,7 +181,7 @@ export const ownPage = (headers: Readonly<Record<string, string>>, port: number)
   );
 };
 
-/** Headers every answer carries, the page's too. */
+/** Headers every answer carries. */
 export const SAFE_HEADERS: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
@@ -328,7 +324,7 @@ export const workerOf = (ctx: AppContext) =>
 /** The API's type, for the page's client. */
 export type Api = ReturnType<typeof apiOf>;
 
-/** The app: the guard, the API under /api, the way in at /start, and the media window. */
+/** The app: the guard, the API under /api, and the way in at /start. */
 export const appOf = (ctx: AppContext) =>
   new Hono<{ Bindings: HttpBindings }>()
     .use(guard(ctx))
@@ -338,13 +334,4 @@ export const appOf = (ctx: AppContext) =>
     .onError((error, c) =>
       c.json({ error: error.message }, error instanceof InputError ? 400 : 500),
     )
-    .all("*", (c) => {
-      const { page } = ctx;
-      if (!page || !c.env?.incoming) return c.text("Not found", 404);
-      for (const [name, value] of Object.entries(SAFE_HEADERS))
-        c.env.outgoing.setHeader(name, value);
-      page(c.env.incoming, c.env.outgoing, () => {
-        c.env.outgoing.writeHead(404).end("Not found");
-      });
-      return RESPONSE_ALREADY_SENT;
-    });
+    .all("*", (c) => c.text("Not found", 404));

@@ -9,7 +9,7 @@
  * (each with Copy and Revoke, and a new one), and Delete. New gallery makes one from a folder.
  *
  * Everything that changes the client bucket or a link is looked at first and runs only as shown,
- * through the routes the media window used; deleting a gallery asks for its address typed out.
+ * through the tool's own routes; deleting a gallery asks for its address typed out.
  *
  * @module
  */
@@ -192,6 +192,64 @@ export const linkLine = (l: LinkRow): string =>
   ]
     .filter(Boolean)
     .join(" · ");
+
+/**
+ * Layout edits made for a gallery before the panel laid it out: they wait beside the settings,
+ * and its next Send writes them into gallery.yaml. Listed so none waits unseen, each Discard
+ * behind its own confirm.
+ */
+const Waiting = ({ path }: { readonly path: string }) => {
+  const page = useRead(
+    () =>
+      media<{ draft?: { edits: readonly { title: string }[] } }>(
+        `/page?${new URLSearchParams({ id: path })}`,
+        undefined,
+      ),
+    path,
+  );
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const edits = page.value?.draft?.edits;
+  if (!edits?.length) return null;
+  return (
+    <section className="cl-details" aria-label={W.waiting}>
+      <h3 className="live-head">{W.waiting}</h3>
+      <p>{W.waitingSays(edits.length)}</p>
+      <ul className="checks" aria-label={W.waiting}>
+        {edits.map((e, i) => (
+          // oxlint-disable-next-line react/no-array-index-key -- the same title can come twice
+          <li key={i}>{e.title}</li>
+        ))}
+      </ul>
+      {asking ? (
+        <Ask
+          says={W.discardSays(edits.length)}
+          label={W.discard}
+          danger
+          busy={busy}
+          onNo={() => setAsking(false)}
+          onYes={() => {
+            setBusy(true);
+            setError(undefined);
+            media<unknown>("/page/draft", { album: path, draft: null }, "PUT")
+              .then(() => {
+                setAsking(false);
+                page.again();
+              })
+              .catch((e: unknown) => setError((e as Error).message))
+              .finally(() => setBusy(false));
+          }}
+        />
+      ) : (
+        <button type="button" className="action" onClick={() => setAsking(true)}>
+          {W.discard}
+        </button>
+      )}
+      {error ? <p role="alert">{error}</p> : null}
+    </section>
+  );
+};
 
 /** A gallery's links: each with its state, Copy and Revoke, and a new one. */
 const Links = ({ id }: { readonly id: string }) => {
@@ -489,6 +547,7 @@ const One = ({
           </>
         ) : null}
       </section>
+      <Waiting path={path} />
       {row.empty ? null : <Links id={id} />}
       {said ? <output>{said}</output> : null}
       <section className="cl-delete" aria-label={W.delete}>

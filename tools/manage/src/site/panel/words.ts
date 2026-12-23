@@ -308,6 +308,12 @@ export const PICTURE_WORDS = {
 
 /** The Client galleries row's words. */
 export const CLIENT_WORDS = {
+  waiting: "Layout edits waiting",
+  waitingSays: (n: number): string =>
+    `${n} ${n === 1 ? "edit" : "edits"} to this gallery's layout, made earlier, ${n === 1 ? "waits" : "wait"} here. The next Send writes ${n === 1 ? "it" : "them"} into gallery.yaml.`,
+  discard: "Discard them",
+  discardSays: (n: number): string =>
+    `Discard ${n === 1 ? "this edit" : `these ${n} edits`}? The gallery keeps its layout as gallery.yaml has it. This can't be undone.`,
   galleries: "Client galleries",
   reading: "Reading…",
   unread: (why: string): string => `The client galleries can't be read: ${why}`,

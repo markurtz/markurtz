@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The Page view's routes and the Sync that writes their edits: an album's page and the edits
+// The layout edits' routes and the Sync that writes their edits: an album's page and the edits
 // waiting for it, kept in pages.json beside the settings; a Sync lists them, writes them into
 // page.yaml (with no folder attached too) and forgets them, or says why it can't.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -92,7 +92,7 @@ interface State {
 
 const page = (): string => readFileSync(join(site, "src/content", ANT, "page.yaml"), "utf8");
 
-describe("the Page view's routes", { tags: ["smoke"] }, () => {
+describe("the layout edits' routes", { tags: ["smoke"] }, () => {
   test("a site page is read, but laid out in the panel: no edits wait for it here", async () => {
     const read = await call<State>(`/page?id=${ANT}`);
     expect(read.page).toMatchObject({ kind: "page", file: `src/content/${ANT}/page.yaml` });

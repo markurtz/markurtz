@@ -7,8 +7,7 @@
  * command shows no Site manager. In a dev server it:
  *
  * - adds one dev toolbar app, Site manager, whose panel (panel/) runs in the toolbar's shadow root;
- * - answers the tool's own addresses, `/_manage/...` (its API, the staged media and the media
- *   window), ahead of the site's pages, and the client Worker's (`/clients/api/`, `/s/<token>`),
+ * - answers the tool's own addresses, `/_manage/...` (its API and the staged media), ahead of the site's pages, and the client Worker's (`/clients/api/`, `/s/<token>`),
  *   so a client gallery shows on the dev site as a client sees it;
  * - points the site's media base at `/_manage/media/`, so staged pictures show at once;
  * - tells the panel when a content file changes, over the toolbar's channel to the dev server.
@@ -18,7 +17,7 @@
  * @module
  */
 
-import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { relative, sep } from "node:path";
 import { icon } from "@markurtz/icons";
 import type { AstroIntegration } from "astro";
@@ -48,11 +47,6 @@ export interface Manager {
   readonly mediaBase: string;
   /** The site's content folder, to tell the panel of changes in it. */
   readonly content: string;
-  /**
-   * The dev server is starting on this HTTP server: the media window's own Vite takes its socket on
-   * it, on the window's own path.
-   */
-  readonly ready?: (http: Server) => Promise<void>;
 }
 
 /** Whether a request is for one of the tool's own addresses. */
@@ -100,8 +94,6 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
       });
     },
     "astro:server:setup": async ({ server, toolbar }) => {
-      // Astro's dev server is a plain HTTP one, never HTTP/2.
-      if (server.httpServer) await manager.ready?.(server.httpServer as Server);
       server.middlewares.use((req, res, next) => {
         if (isOwn(req.url)) manager.handle(req, res);
         else next();

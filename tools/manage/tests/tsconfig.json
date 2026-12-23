@@ -1,21 +1,10 @@
 {
   "extends": "../../../tsconfig.json",
-  // The app's page and its tests run in the browser (jsdom in the tests), not in Node.
+  // The panel and its tests run in the browser (jsdom in the tests), not in Node.
   "compilerOptions": {
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "types": ["node", "vitest/globals", "vite/client"]
   },
-  "include": [
-    "unit/page",
-    "unit/site/panel",
-    "helpers/page.ts",
-    "helpers/window.ts",
-    "helpers/albums.ts",
-    "helpers/places.ts",
-    "helpers/maps.ts",
-    "helpers/changes.ts",
-    "../src/page",
-    "../src/site/panel"
-  ]
+  "include": ["unit/site/panel", "helpers/maps.ts", "../src/site/panel"]
 }

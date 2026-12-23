@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The Page view's routes: an album's page document as it is, with the edits waiting for it, and
- * keeping those edits. They live in `pages.json` beside the local settings (git-ignored with them),
+ * The routes of a client gallery's layout edits: its page document as it is, with the edits
+ * waiting for it, and discarding them. They live in `pages.json` beside the local settings (git-ignored with them),
  * by album, until a Sync writes them into the page or Mark discards them.
  *
  * @module

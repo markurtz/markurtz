@@ -70,6 +70,8 @@ interface Tool {
   links: LinkRow[];
   write: "ok" | "clash" | "refuse";
   picked: string[];
+  /** Layout edits waiting from before the panel laid galleries out. */
+  draft?: { base: string; edits: { title: string; op: string }[] };
   fail: Set<string>;
   calls: { at: string; body?: unknown }[];
 }
@@ -110,6 +112,11 @@ beforeEach(() => {
         return Response.json({ albums: tool.albums, problems: tool.problems });
       case "GET /clients/details":
         return Response.json(tool.details);
+      case "GET /page":
+        return Response.json({ page: {}, ...(tool.draft ? { draft: tool.draft } : {}) });
+      case "PUT /page/draft":
+        delete tool.draft;
+        return Response.json({ page: {} });
       case "PUT /clients/details":
         if (tool.write === "clash") return Response.json(tool.details, { status: 409 });
         if (tool.write === "refuse")
@@ -357,6 +364,56 @@ describe("its details", { tags: ["smoke"] }, () => {
     draw();
     await openGallery();
     expect(await screen.findByText("GET /clients/details refused")).toBeTruthy();
+  });
+});
+
+describe("layout edits waiting", { tags: ["smoke"] }, () => {
+  test("are listed for the next Send, and discarded only on confirm", async () => {
+    tool.draft = {
+      base: "b",
+      edits: [
+        { title: "Add a section", op: "add-section" },
+        { title: "Add a section", op: "add-section" },
+      ],
+    };
+    draw();
+    const gallery = await openGallery();
+    const part = await within(gallery).findByRole("region", { name: "Layout edits waiting" });
+    expect(part.textContent).toContain("2 edits to this gallery's layout, made earlier, wait here");
+    expect(within(part).getAllByRole("listitem")).toHaveLength(2);
+    fireEvent.click(within(part).getByRole("button", { name: "Discard them" }));
+    expect(part.textContent).toContain("Discard these 2 edits?");
+    fireEvent.click(within(part).getByRole("button", { name: "Keep it" }));
+    expect(heard("PUT /page/draft")).toHaveLength(0);
+    tool.fail.add("PUT /page/draft");
+    fireEvent.click(within(part).getByRole("button", { name: "Discard them" }));
+    fireEvent.click(
+      within(part).getAllByRole("button", { name: "Discard them" }).at(-1) as HTMLElement,
+    );
+    expect((await within(part).findByRole("alert")).textContent).toContain("refused");
+    tool.fail.clear();
+    fireEvent.click(
+      within(part).getAllByRole("button", { name: "Discard them" }).at(-1) as HTMLElement,
+    );
+    await waitFor(() =>
+      expect(within(gallery).queryByRole("region", { name: "Layout edits waiting" })).toBeNull(),
+    );
+    expect(heard("PUT /page/draft")[0]?.body).toEqual({
+      album: "studio/clients/alex-sam",
+      draft: null,
+    });
+  });
+
+  test("one edit is said as one", async () => {
+    tool.draft = { base: "b", edits: [{ title: "Intro", op: "intro" }] };
+    draw();
+    const gallery = await openGallery();
+    const part = await within(gallery).findByRole("region", { name: "Layout edits waiting" });
+    expect(part.textContent).toContain(
+      "1 edit to this gallery's layout, made earlier, waits here. The next Send writes it",
+    );
+    fireEvent.click(within(part).getByRole("button", { name: "Discard them" }));
+    expect(part.textContent).toContain("Discard this edit?");
   });
 });
 
