@@ -34,8 +34,8 @@ import {
   ITEM_KINDS,
   ITEMS,
   CONTENT_DIR,
+  folderOfRecord,
   pathOfFolder,
-  RECORD_NAME,
   type MediaRecord,
   type RecordFile,
 } from "@markurtz/media-contract/records";
@@ -144,8 +144,8 @@ export const keysAt = (git: Git, ref: string): Set<string> | undefined => {
   // `media/<page path>.yaml`, and its files stay on the host while that release may be live.
   const records = listed.split("\n").flatMap((f) => {
     const at = f.slice(dir.length + 1);
-    if (at.endsWith(`/${RECORD_NAME}`))
-      return [{ f, path: pathOfFolder(at.slice(0, -RECORD_NAME.length - 1)) }];
+    const folder = folderOfRecord(at);
+    if (folder !== undefined) return [{ f, path: pathOfFolder(folder) }];
     return at.startsWith(OLD_RECORDS) && at.endsWith(".yaml")
       ? [{ f, path: at.slice(OLD_RECORDS.length, -".yaml".length) }]
       : [];

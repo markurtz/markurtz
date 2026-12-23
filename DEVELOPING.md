@@ -164,6 +164,12 @@ A Worker's domain or routes can only be made once wrangler has deployed it, so `
 2. **The client Worker**, per environment: deploy it (`pnpm --dir apps/api exec wrangler deploy --env dev`, or `--env ""` for production), set its secret, and add the environment to `enable_client_routes`.
 3. **Production's site** is on, since the cut-over from GitHub Pages ([Moving the domain from GitHub Pages](#moving-the-domain-from-github-pages)).
 
+## Edit pages
+
+Every page is a folder under `apps/web/src/content/` named by its address, with its words and facts in `page.yaml`, such as `lab/projects/coffee-table/page.yaml` for `/lab/projects/coffee-table/`; a recipe or build guide adds its Cooklang file beside it. The label lists (a project's types, a talk's tags, the media tags) with the filters built from them, and the weights, are in `apps/web/src/content/site.yaml`. `apps/web/src/content/README.md` lists every kind of page and what each key takes.
+
+Run `manage` to edit them on the site itself: open a page and press ⌥E. Each pause in typing writes the file at once, and a value the site would refuse is held in its field with the reason. Settings, in the panel's menu, renames or merges a label across every page and filter that uses it, and sets the weights. Gear is picked from Toolkit's names, so add a new piece on Toolkit's page first. The [Site manager's README](tools/manage/README.md) has the details. Commit the files in a content pull request ([Content goes live without a release](#content-goes-live-without-a-release)).
+
 ## Photos and films
 
 Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`. The originals stay on your machine. Each item that has files (an album, a Lab project, a recipe, a talk, a paper or a hosted post) has a record, `media.yaml` in its page folder `apps/web/src/content/<page path>/`, such as `studio/albums/antarctica/media.yaml`: its numbered files, their sizes and facts, and the history of every run. The site reads its pictures and films from the records, and you commit them. The [Site manager](tools/manage/README.md) keeps them: it fixes the facts inside your files, makes items and changes their records, and sends pictures, films, PDFs and downloads up. Each job shows what it would change before it changes anything. How each job works, and what each kind of file becomes, is in its README.
@@ -196,9 +202,9 @@ A file's number is its folder on the media host and never changes: `studio/album
 
 A draft item, or a draft file, is left off every page, search, the sitemap and feeds. A talk shows its slides and a paper links its PDF once a sync has sent them; a Lab project lists its PDFs and other files under Downloads.
 
-Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. Pictures the site itself uses (the avatar, a talk's cover, the coming-soon placeholder) are listed in `apps/web/src/content/photos.yaml`.
+Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. The pictures the site itself uses, such as the portrait, are Home's: add them in the Site manager on Home's Pictures, like any page's, and the first of Home's covers is the portrait Home and About show. Until one is set there is no portrait. The coming-soon placeholder is a drawing in the site's code. A picture starts with the license of its page's kind: an album's, project's, recipe's or experiment's photos are CC BY-NC 4.0, and the site's own pictures, a talk's and a post's are all rights reserved.
 
-The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. Pull request and local builds never call the media host: their pages still show the real photos, but the link previews use the placeholder.
+The deploy build checks that every recorded file is on the media host, fails if one is missing, and crops each photo's link preview from it. CI's build makes the same check (`MEDIA_CHECK=1`), so a pull request whose records name a file that isn't uploaded yet fails before it merges; run `MEDIA_CHECK=1 mise run build --block web` to check by hand. Local builds never call the media host, and no build but the deploy's crops previews from it: their pages still show the real photos, but the link previews use the placeholder.
 
 ### Tag photos in Lightroom
 
@@ -206,7 +212,7 @@ Tags say who is in a photo, what it shows and which scene it belongs to.
 
 1. In Lightroom, make three top-level keywords: **Who** (people and pets, such as `Who > Smith family > Ana` or `Who > Pets > Rex`), **What** (what it shows, wild animals included, such as `What > Animals > Birds > Penguin`) and **Scene** (a trip's theme or a part of the day, such as `Scene > Wildlife` or `Scene > Reception > First dance`). Nest them as deep as you like: a tag is its full path under its group, and every level counts, so `Birds` finds every bird and `Smith family` every Smith. A level in square brackets, such as `Who > [Clients] > Smith wedding`, only organizes Lightroom's list: it never leaves the files, so that tag is `Smith wedding`.
 2. Names Lightroom's face recognition gave show in the Site manager: the right panel adds a picture's as Who tags, and Tools, Faces tags every picture a face is in at once, after you check each one in the review.
-3. Each tag needs to be in its list under `media` in `apps/web/src/content/labels.yaml`, by its path (`Animals|Birds|Penguin`). Tagging files and syncing add a new tag to its list for you. Renaming, merging and retiring a tag, or a whole level of tags, changes it in every record and in the lists.
+3. Each tag needs to be in its list under `labels.media` in `apps/web/src/content/site.yaml`, by its path (`Animals|Birds|Penguin`). Tagging files and syncing add a new tag to its list for you. Renaming, merging and retiring a tag, or a whole level of tags, changes it in every record and in the lists.
 
 Tags are public: the pages show them, and a tag on enough photos to be one of Studio's filters opens the site search for it. To keep someone private, leave them untagged. A public picture or film that names a person under Who (pets aside) needs a model release: set **Model Release Status** in Lightroom's IPTC Extension panel to Unlimited or Not Applicable. A Limited release may not cover the site, so it doesn't count. Syncing and the site build refuse a named person with no release, even with gaps allowed.
 
@@ -215,7 +221,7 @@ Tags are public: the pages show them, and a tag on enough photos to be one of St
 1. **In Lightroom,** rate and label as you like, and export JPEGs with Metadata set to **All Metadata** (sync reads the stars, color label and keywords, and the RAW's sidecar where the export lacks them).
 2. **In the Site manager** (`manage`), attach the export folder to its album, run Fill in for times, zones and places, and add alt text, captions and tags. Every edit is collected first and written to the files only when you accept its review.
 3. **Sync**, looking at the plan first: what each file's outcome is, what stays and why, new tags and gear. A picture with no time, zone, place or alt text holds its album back, and only pictures that pass the select rule go (3 stars or more and never keyworded `private`, unless the album or folder says otherwise).
-4. **Commit the record**, with `labels.yaml` and `toolkit.yaml` when the run adds tags or gear, in a content pull request ([Content goes live without a release](#content-goes-live-without-a-release)). markurtz.com shows the pictures once it merges.
+4. **Commit the record**, with `site.yaml` and `toolkit/page.yaml` when the run adds tags or gear, in a content pull request ([Content goes live without a release](#content-goes-live-without-a-release)). markurtz.com shows the pictures once it merges.
 
 A picture's web copies carry what the site shows, and nothing else: no GPS, serial numbers, owner's name, edit history, face regions or street lines (the README lists exactly what goes). PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it. A Lab project's downloads save as files rather than open in the browser: a response header rule on `media.markurtz.com` (`infra/storage.tf`) sends them with `Content-Disposition: attachment`, as browsers ignore the site's `download` attribute for a file on another address. Papers' and talks' PDFs still open in the browser.
 
@@ -358,7 +364,7 @@ Running the workflow by hand with `version` (such as `1.0.0` or `0.3.0-rc.1`) fo
 
 ## How publishing works
 
-Code and content go live in different ways. Content is `apps/web/src/content/` and `apps/web/src/assets/photos/`: the words, records and photos. Code is everything else, the content's schema included. markurtz.com always runs the newest release's code with the content on `main`.
+Code and content go live in different ways. Content is `apps/web/src/content/`: the words and the records of the photos and files on the media host. Code is everything else, the content's schema included. markurtz.com always runs the newest release's code with the content on `main`.
 
 1. A pull request runs CI. A change to content alone runs at the smoke level: the content checks, the build, and the smoke pages. A pull request that changes content also builds it with the newest release's code, and its PR report says whether the content goes live on merge or waits for a release. That never blocks the merge. Its build is a downloadable artifact on the run.
 2. Merging it to `main` runs `main.yml`: every block at the regression level, then `deploy.yml`, which deploys `main` to `dev.markurtz.com`. When the merge changed content, it then deploys markurtz.com too: the newest release's code with the merged content.
@@ -375,7 +381,7 @@ Push the branch, then open its pull request with auto-merge on, and it merges an
 gh pr create --editor && gh pr merge --auto --squash
 ```
 
-A content pull request changes nothing outside the two content folders; `Title and template` fails a `content:` title on any other file. Content waits, and markurtz.com keeps what it has, when the content has a held fact (`⟦…⟧` or `[confirm …]`), or when it doesn't build with the released code, such as a new field that only `main`'s code knows. One open issue, **Content waiting on a release**, then says why and lists the files. A release in the meantime still goes out: its code goes live with the content that is live, and the client Worker only ever deploys together with the site. The next content merge, release or Sunday redeploy tries again, as does a rerun of the deploy, and the issue closes itself once the content goes live. A build that fails with the content that is live too fails the run instead, since then the code or the tools are at fault. Each deploy that puts content live notes the content's commit on its GitHub deployment (`Live content <sha>`), and what is live is read from those notes alone, so a deploy whose content waited never counts as live, nor does a note left by a deploy off `main`. A deploy that can't read those notes, even after trying again, stops rather than guess what is live. After each deploy, the live check opens the home page and each page whose content changed, and fails the run if one doesn't answer with its title.
+A content pull request changes nothing outside the content folder; `Title and template` fails a `content:` title on any other file. Content waits, and markurtz.com keeps what it has, when the content has a held fact (`⟦…⟧` or `[confirm …]`), or when it doesn't build with the released code, such as a new field that only `main`'s code knows. One open issue, **Content waiting on a release**, then says why and lists the files. A release in the meantime still goes out: its code goes live with the content that is live, and the client Worker only ever deploys together with the site. The next content merge, release or Sunday redeploy tries again, as does a rerun of the deploy, and the issue closes itself once the content goes live. A build that fails with the content that is live too fails the run instead, since then the code or the tools are at fault. Each deploy that puts content live notes the content's commit on its GitHub deployment (`Live content <sha>`), and what is live is read from those notes alone, so a deploy whose content waited never counts as live, nor does a note left by a deploy off `main`. A deploy that can't read those notes, even after trying again, stops rather than guess what is live. After each deploy, the live check opens the home page and each page whose content changed, and fails the run if one doesn't answer with its title.
 
 ### Take content back
 
@@ -395,8 +401,8 @@ To see what was live at a deploy, take its release tag's code and its commit's c
 
 ```bash
 git worktree add /tmp/live vX.Y.Z && cd /tmp/live
-rm -rf apps/web/src/content apps/web/src/assets/photos
-git archive abc1234 -- apps/web/src/content apps/web/src/assets/photos | tar -x
+rm -rf apps/web/src/content
+git archive abc1234 -- apps/web/src/content | tar -x
 mise run serve
 ```
 

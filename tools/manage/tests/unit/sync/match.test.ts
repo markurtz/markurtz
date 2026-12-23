@@ -120,6 +120,30 @@ describe("diffItem", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("a few files added by hand leave the record's others alone: none is missing", () => {
+    const one = recordSchema.parse({
+      kind: "talk",
+      next: 3,
+      files: [file(1, "a.jpg", "1"), file(2, "b.jpg", "2")],
+    });
+    const on = {
+      version: () => "0000aaaa",
+      entry: (_c: unknown, before: RecordFile) => before,
+      hosted: () => true,
+    };
+    expect(diffItem(PATH, one, [pic("c.jpg", "3")], on).steps.map((s) => s.outcome)).toEqual([
+      "missing",
+      "missing",
+      "new",
+    ]);
+    expect(
+      diffItem(PATH, one, [pic("c.jpg", "3")], { ...on, added: true }).steps.map((s) => [
+        s.n,
+        s.outcome,
+      ]),
+    ).toEqual([[3, "new"]]);
+  });
+
   test("copies made a new way are made again, and one record file matches one picture", () => {
     const one = recordSchema.parse({ kind: "album", next: 2, files: [file(1, "a.jpg", "1")] });
     const diff = diffItem(PATH, one, [pic("a.jpg", "1"), pic("b.jpg", "1")], {

@@ -77,7 +77,6 @@ const issuesOf = (c: Collections): { file: string; issues: readonly string[] } =
 describe("collectionPath", { tags: ["sanity"] }, () => {
   test.each([
     ["software", "src/content/software/"],
-    ["photos", "src/content/photos.yaml"],
     ["studio", "src/content/studio/albums/"],
     ["projects", "src/content/lab/projects/"],
   ] as const)("%s is at %s", (name, path) => {
@@ -400,7 +399,7 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     expect(album({}, { files: [buildRecordFile({ n: 1 })] })?.places).toBeUndefined();
   });
 
-  test("a record's pictures and films join the media list, with the site's own photos", () => {
+  test("a record's pictures and films join the media list, with the coming-soon drawing", () => {
     const c = work(
       {},
       {
@@ -426,8 +425,20 @@ describe("items take their pictures from their media records", { tags: ["sanity"
       duration: "0:30",
     });
     expect(c.media.films.find((m) => m.key === `${ALBUM}/02`)).not.toHaveProperty("widths");
-    expect(c.media.images.some((m) => m.key === "site/avatar")).toBe(true);
+    expect(c.media.images.find((m) => m.key === COMING_SOON)).toMatchObject({ placeholder: true });
     expect(c.records.get(ALBUM)?.files).toHaveLength(2);
+  });
+
+  test("Home's record holds the site's own pictures, by Home's key", () => {
+    const c = assemble(
+      collections({
+        media: [
+          ...REAL.media,
+          { id: "home", data: buildRecord({ kind: "home", files: [buildRecordFile({ n: 1 })] }) },
+        ],
+      }),
+    );
+    expect(c.media.images.find((m) => m.key === "home/01")).toMatchObject({ version: "0123abcd" });
   });
 
   test("a draft record leaves its album or project out, and keeps the record apart", () => {
@@ -496,7 +507,17 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     const id = `blog/posts/${hosted?.data.slug}`;
     const c = assemble(
       collections({
-        media: [...REAL.media.filter((e) => e.id !== id), draft(id, "post")],
+        // Its own files kept, so only the draft mark differs.
+        media: [
+          ...REAL.media.filter((e) => e.id !== id),
+          {
+            id,
+            data: {
+              ...(REAL.media.find((e) => e.id === id)?.data ?? buildRecord({ kind: "post" })),
+              draft: true,
+            },
+          },
+        ],
       }),
     );
     expect(c.posts.some((p) => p.slug === hosted?.data.slug)).toBe(false);
@@ -620,7 +641,12 @@ describe("PDFs and downloads come from the media records", { tags: ["sanity"] },
           },
           {
             id: "professional/speaking/what-survives-compression",
-            data: buildRecord({ kind: "talk", next: 2, files: [doc(1, "deck.pdf")] }),
+            // Its picture, 2, as its page names it.
+            data: buildRecord({
+              kind: "talk",
+              next: 3,
+              files: [doc(1, "deck.pdf"), buildRecordFile({ n: 2 })],
+            }),
           },
         ],
       }),
@@ -684,7 +710,11 @@ describe("PDFs and downloads come from the media records", { tags: ["sanity"] },
           media: REAL.media.filter((e) => e.data.kind !== "talk"),
         }),
       ).issues,
-    ).toEqual([expect.stringContaining("what-survives-compression: a talk needs a video (yt)")]);
+    ).toEqual([
+      // Its record gone, its picture goes too.
+      "what-survives-compression: img 2: its media.yaml has no picture 2",
+      expect.stringContaining("what-survives-compression: a talk needs a video (yt)"),
+    ]);
   });
 });
 

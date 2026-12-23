@@ -4,7 +4,7 @@
 // The text helpers (escaping and slugs as properties), image and film addresses,
 // and each page's relative links.
 import * as fc from "fast-check";
-import { describe, expect, onTestFinished, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { MEDIA_BASE } from "../../../src/lib/config";
 import {
   dims,
@@ -15,7 +15,6 @@ import {
   longDate,
   posterFilm,
   posterKey,
-  repoPhoto,
   month,
   pageContext,
   plain,
@@ -24,13 +23,12 @@ import {
 } from "../../../src/lib/html";
 import { markHeld } from "../../../src/lib/held";
 import { YT_THUMB_SIZE } from "../../../src/lib/youtube";
-import { content, imageByKey } from "../../../src/lib/content";
-import { localPhoto } from "../../../src/lib/assets";
+import { content } from "../../../src/lib/content";
 import { buildFilm, withMedia } from "../../helpers/builders";
 
 /** A real photo on the media host, and a placeholder, from the site's own media list. */
 const REAL = content.media.images.find(
-  (i) => !i.placeholder && !localPhoto(i.key) && i.widths.length > 1,
+  (i) => !i.placeholder && i.widths.length > 1,
 ) as (typeof content.media.images)[number] & { version: string };
 const PLACEHOLDER = content.media.images.find(
   (i) => i.placeholder,
@@ -115,23 +113,6 @@ describe("imgAttrs", { tags: ["sanity"] }, () => {
     expect(imgAttrs(ctx, PLACEHOLDER.key).srcset).toBeUndefined();
     expect(imgAttrs(ctx, YT)).toMatchObject({ srcset: undefined, ...YT_THUMB_SIZE });
   });
-
-  test("a photo kept in the repo that photos.yaml marks a placeholder is the placeholder everywhere", () => {
-    const avatar = imageByKey("site/avatar") as { placeholder?: boolean };
-    avatar.placeholder = true;
-    onTestFinished(() => void delete avatar.placeholder);
-    const a = imgAttrs(ctx, "site/avatar");
-    expect(a.src).toBe(ctx.src("site/avatar"));
-    expect(a.src).not.toMatch(/avatar/);
-    expect(repoPhoto("site/avatar")).toBeUndefined();
-  });
-
-  test("a photo kept in the repo is its imported file at its own size", () => {
-    const a = imgAttrs(ctx, "site/avatar");
-    expect(a.src).toMatch(/avatar(\.[\w-]+)?\.webp/);
-    expect(a.srcset).toBeUndefined();
-    expect(a.width).toBeGreaterThan(0);
-  });
 });
 
 describe("pageContext", { tags: ["smoke"] }, () => {
@@ -163,11 +144,10 @@ describe("pageContext", { tags: ["smoke"] }, () => {
     }
   });
 
-  test("a placeholder photo shows its drawing, and a local photo its imported file", () => {
+  test("a placeholder photo shows its drawing", () => {
     const ctx = pageContext("studio/");
     expect(ctx.src("site/coming-soon")).toMatch(/album(\.[\w-]+)?\.svg/);
     expect(ctx.src("lab/projects/coffee-table/01")).toMatch(/build(\.[\w-]+)?\.svg/);
-    expect(ctx.src("site/avatar")).toMatch(/avatar(\.[\w-]+)?\.webp/);
   });
 
   test("a real photo is its largest file, and a YouTube key its thumbnail", () => {
@@ -215,12 +195,11 @@ describe("pageContext", { tags: ["smoke"] }, () => {
       width: 1920,
       height: 1080,
     });
-    expect(repoPhoto(key)).toBeUndefined();
     expect(posterFilm("studio/x/film")).toBeUndefined();
     expect(() => dims("studio/none-poster")).toThrow(/studio\/none-poster/);
   });
 
-  test("throws on an image or film that no record or photos.yaml has", () => {
+  test("throws on an image or film that no record has", () => {
     const ctx = pageContext("");
     expect(() => ctx.src("no-such-photo")).toThrow(/no-such-photo/);
     expect(() => ctx.film("no-such-film")).toThrow(/no-such-film/);

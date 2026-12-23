@@ -51,7 +51,8 @@ const host = ({ hides = false } = {}) => {
     reload: vi.fn<() => void>(),
     says: (file) => act(() => heard.forEach((fn) => fn(file))),
   };
-  const shadow = document.createElement("div").attachShadow({ mode: "open" });
+  // In Astro's toolbar, as on the site: the page redrawn in place leaves it be.
+  const shadow = document.createElement("astro-dev-toolbar").attachShadow({ mode: "open" });
   document.body.append(shadow.host);
   mounted = mount(shadow, h);
   all.push(mounted);
@@ -67,14 +68,25 @@ const press = (init: KeyboardEventInit): boolean =>
 const key = (init: KeyboardEventInit): KeyboardEvent => new KeyboardEvent("keydown", init);
 
 let reads = 0;
+/** How many times the page itself was served, to be redrawn in place. */
+let served = 0;
 /** What the page check answers. */
 let drawn: PageCheck = { ok: true };
 
 beforeEach(() => {
   reads = 0;
+  served = 0;
   drawn = { ok: true };
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
-  vi.stubGlobal("fetch", async (url: string) => {
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    // The site's page itself, redrawn in place.
+    if (new Headers(init?.headers).get("accept") === "text/html") {
+      served += 1;
+      return new Response(
+        `<title>Drawn ${served}</title><main data-astro-source-loc="1:1">drawn ${served}</main>`,
+        { headers: { "Content-Type": "text/html" } },
+      );
+    }
     if (url.includes("/changes"))
       return Response.json({ changes: [], failed: [], warnings: [], staged: 0 });
     if (url.includes("/check")) return Response.json(drawn);
@@ -395,11 +407,25 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
       if (found.length < 2) throw new Error("not drawn");
       return found;
     });
+    const main = document.createElement("main");
+    main.textContent = "as served";
+    document.body.prepend(main);
+    // The page as served is kept as the field is first typed in.
     fields[1]?.focus();
+    await waitFor(() => expect(served).toBe(1));
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     try {
       expect(mounted.holdReload()).toBe(true);
       await vi.advanceTimersByTimeAsync(IDLE_MS * 3);
+      expect(h.reload).not.toHaveBeenCalled();
+      // The page is redrawn in place instead, the field still being typed in.
+      await vi.waitFor(() => expect(main.textContent).toBe("drawn 2"));
+      expect(document.title).toBe("Drawn 2");
+      expect(shadow.activeElement).toBe(fields[1]);
+      // A write while it waits: redrawn again at the next pause.
+      expect(mounted.holdReload()).toBe(true);
+      await vi.advanceTimersByTimeAsync(IDLE_MS * 2);
+      await vi.waitFor(() => expect(main.textContent).toBe("drawn 3"));
       expect(h.reload).not.toHaveBeenCalled();
       // From field to field, still typing.
       fields[0]?.focus();

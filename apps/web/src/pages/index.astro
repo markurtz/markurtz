@@ -13,7 +13,7 @@ import Section from "../components/Section.astro";
 import { useTranslations } from "../i18n/utils";
 import Base from "../layouts/Base.astro";
 import { fill, homePicks, type HomeKind } from "../lib/cards";
-import { pageCopy, workBySlug } from "../lib/content";
+import { pageCopy, portrait, workBySlug } from "../lib/content";
 import { HOME_CARD } from "@markurtz/content/rows";
 import { homeSections } from "../lib/content/parts";
 import { pageContext } from "../lib/html";
@@ -24,6 +24,7 @@ const ctx = pageContext("");
 Astro.locals.ctx = ctx;
 const t = useTranslations();
 const copy = pageCopy("home");
+const face = portrait();
 const sections = homeSections(copy.parts, copy.file);
 
 /** A section's cards: the kind they show as, and the entries by the key each card is named by. */
@@ -51,9 +52,11 @@ const homeCards = (cards: (typeof sections)[number]["cards"]) => {
           <Held text={copy.lede} />
         </p>
       </div>
-      <figure class="portrait">
-        <Img key="site/avatar" priority sizes="320px" />
-      </figure>
+      {face ? (
+        <figure class="portrait">
+          <Img key={face} priority sizes="320px" />
+        </figure>
+      ) : null}
     </div>
     <div class="frame">
       <ul class="stats" role="list">

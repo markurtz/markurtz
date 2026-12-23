@@ -46,18 +46,19 @@ describe("staging", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("one file goes into a page's record by number, its copies staged and stripped", async () => {
     const d = scratch();
     const file = await photo(d, "hall.jpg", FACTS, { width: 1200, height: 800 });
-    expect(await stageFile(TALK, file)).toEqual({ n: 2, gaps: ["place"] });
-    const entry = readRecord(TALK)?.files.find((f) => f.n === 2);
+    // The talk has its slides (1) and its picture (2) already; a talk's picture needs no place.
+    expect(await stageFile(TALK, file)).toEqual({ n: 3, gaps: [] });
+    const entry = readRecord(TALK)?.files.find((f) => f.n === 3);
     expect(entry).toMatchObject({ kind: "image", name: "hall.jpg", alt: "A lecture hall" });
     const keys = await stagedIn(staged);
     expect(keys.length).toBeGreaterThan(0);
-    expect(keys.every((k) => k.startsWith(`${TALK}/02/`))).toBe(true);
+    expect(keys.every((k) => k.startsWith(`${TALK}/03/`))).toBe(true);
     // Nothing went to the host.
     expect(existsSync(join(site, "public/media", TALK))).toBe(false);
     const tags = tagsOf(join(staged, keys[0] as string), "-a");
     expect(Object.keys(tags).join(" ")).not.toMatch(/GPS|Serial/);
     // Staged again, the same file is the same number.
-    expect((await stageFile(TALK, file)).n).toBe(2);
+    expect((await stageFile(TALK, file)).n).toBe(3);
   });
 
   test("a file a page doesn't take, or one that can't go, is refused", async () => {
@@ -79,7 +80,7 @@ describe("staging", { tags: ["sanity"], timeout: 60_000 }, () => {
     await stageFile(TALK, pdf(slides, "slides.pdf"));
     const keys = await stagedIn(staged);
     expect(keys.some((k) => k.startsWith(`${ANT}/01/`))).toBe(true);
-    expect(keys.some((k) => k.startsWith(`${TALK}/02/`) && k.endsWith("/slides.pdf"))).toBe(true);
+    expect(keys.some((k) => k.startsWith(`${TALK}/03/`) && k.endsWith("/slides.pdf"))).toBe(true);
     expect(existsSync(join(site, "public/media"))).toBe(false);
 
     const host = hostFromEnv();

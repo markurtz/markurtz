@@ -7,14 +7,21 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { PageLink, StagedFile } from "../../../../../src/site/panel/api.ts";
-import { Field, PagesContext, StageContext } from "../../../../../src/site/panel/fields/Field.tsx";
+import {
+  Field,
+  NamesContext,
+  PagesContext,
+  StageContext,
+} from "../../../../../src/site/panel/fields/Field.tsx";
 import type { FieldSpec } from "../../../../../src/site/panel/fields/spec.ts";
 import { PAUSE_MS } from "../../../../../src/site/panel/fields/typed.tsx";
 
 const PAGES: PageLink[] = [
   { address: "/", title: "Home" },
-  { address: "/lab/projects/bench/", title: "Bench" },
-  { address: "/lab/projects/stool/", title: "Stool" },
+  { address: "/lab/projects/bench/", title: "Bench", kind: "project" },
+  { address: "/lab/projects/stool/", title: "Stool", kind: "project" },
+  { address: "/about/", title: "About", kind: "about" },
+  { address: "/x/", title: "X" },
 ];
 
 /** Draws a field, with every page to pick from, and keeps what it hands on. */
@@ -215,7 +222,8 @@ describe("pages picked by title", { tags: ["smoke"] }, () => {
   test("show by title, and are found by title or address, Home and the picked left out", () => {
     const { onChange } = draw({ type: "pages", label: "Built" }, ["/lab/projects/bench", "/gone/"]);
     expect(screen.getByText("Bench")).toBeTruthy();
-    expect(screen.getAllByText("/gone/")).toHaveLength(2);
+    expect(screen.getAllByText("/gone/")).toHaveLength(1);
+    expect(screen.getByText("No page has this address: remove it.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add a page" }));
     const find = screen.getByRole("searchbox", { name: "Find a page by title" });
     expect(document.activeElement).toBe(find);
@@ -224,7 +232,7 @@ describe("pages picked by title", { tags: ["smoke"] }, () => {
       within(list)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Stool/lab/projects/stool/"]);
+    ).toEqual(["Stool/lab/projects/stool/", "About/about/", "X/x/"]);
     fireEvent.change(find, { target: { value: "zzz" } });
     expect(screen.getByText("No page matches.")).toBeTruthy();
     fireEvent.change(find, { target: { value: "stool" } });
@@ -259,9 +267,78 @@ describe("pages picked by title", { tags: ["smoke"] }, () => {
         onChange,
       }),
     );
-    expect(screen.getAllByText("/a/")).toHaveLength(2);
+    expect(screen.getAllByText("/a/")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Add a page" }));
     expect(screen.queryByText("No page matches.")).toBeNull();
+  });
+});
+
+describe("pages of some kinds, and names from Toolkit", { tags: ["smoke"] }, () => {
+  test("a field that takes some kinds offers only their pages, and marks any other", () => {
+    draw({ type: "pages", label: "Built", kinds: ["project"] }, ["/about"]);
+    expect(screen.getByText("/about")).toBeTruthy();
+    expect(screen.getByText("The site can't list this page here: remove it.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add a page" }));
+    expect(
+      within(screen.getByRole("list", { name: "Find a page by title" }))
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Bench/lab/projects/bench/", "Stool/lab/projects/stool/"]);
+  });
+
+  test("names are picked from Toolkit's, each once, by any of its names", () => {
+    const onChange = vi.fn<(next: unknown) => void>();
+    const toolkit = new Map([
+      ["kreg jig", "Kreg Jig"],
+      ["kreg 720", "Kreg Jig"],
+      ["track saw", "Track saw"],
+    ]);
+    render(
+      createElement(
+        NamesContext.Provider,
+        { value: new Map([["toolkit", toolkit]]) },
+        createElement(Field, {
+          spec: {
+            id: "facts.gear",
+            path: ["facts", "gear"],
+            label: "Gear",
+            required: false,
+            type: "names",
+            names: "toolkit",
+          },
+          value: ["Kreg 720", "Saw"],
+          onChange,
+        }),
+      ),
+    );
+    expect(screen.getByText("Kreg 720")).toBeTruthy();
+    expect(screen.getAllByText(/^Toolkit has no such name, so/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Add from Toolkit" }));
+    const list = screen.getByRole("list", { name: "Find on Toolkit" });
+    expect(
+      within(list)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Kreg Jig", "Track saw"]);
+    fireEvent.click(within(list).getByRole("button", { name: "Track saw" }));
+    expect(onChange).toHaveBeenLastCalledWith(["Kreg 720", "Saw", "Track saw"]);
+  });
+
+  test("names not read yet, or from a list no page keeps, offer nothing and say nothing", () => {
+    const spec: FieldSpec = {
+      id: "facts.gear",
+      path: ["facts", "gear"],
+      label: "Gear",
+      required: false,
+      type: "names",
+    };
+    const onChange = vi.fn<(next: unknown) => void>();
+    render(createElement(Field, { spec, value: undefined, onChange }));
+    fireEvent.click(screen.getByRole("button", { name: "Add from Toolkit" }));
+    expect(
+      within(screen.getByRole("list", { name: "Find on Toolkit" })).queryAllByRole("button"),
+    ).toHaveLength(0);
+    expect(screen.queryByText(/Toolkit has no such name/)).toBeNull();
   });
 });
 
@@ -467,10 +544,10 @@ describe("a picture", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
 
-  test("of the site's own is typed by name; with nothing to stage there is no drop zone", () => {
-    const onChange = drawn("site/avatar");
-    type(screen.getByLabelText("Or a site picture by name"), "site/hall");
-    expect(onChange).toHaveBeenLastCalledWith("site/hall");
+  test("of the site's own is typed by its key; with nothing to stage there is no drop zone", () => {
+    const onChange = drawn("home/01");
+    type(screen.getByLabelText("Or a site picture by its key, such as home/01"), "home/02");
+    expect(onChange).toHaveBeenLastCalledWith("home/02");
     expect(screen.queryByText(/Drop a picture/)).toBeNull();
   });
 

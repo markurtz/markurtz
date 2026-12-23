@@ -66,6 +66,14 @@ const productionRoot = (): boolean =>
 export const DEPLOY_BUILD: boolean = productionRoot() && env("FETCH_METRICS") === "1";
 
 /**
+ * Whether the build checks that every real file the records name is on the media host, and fails
+ * if one isn't: the deploy build always does, and CI's build does with MEDIA_CHECK=1, so a pull
+ * request that names a file not uploaded yet fails before it merges. It previews nothing from the
+ * host, so its pages are the same as any other build's.
+ */
+export const MEDIA_CHECK: boolean = DEPLOY_BUILD || env("MEDIA_CHECK") === "1";
+
+/**
  * The Cloudflare Web Analytics token for page counts, or empty. The beacon loads only in
  * the production build: a token is set (the deploy passes the CF_ANALYTICS_TOKEN repository
  * variable), the build is the release's rather than a preview, and it isn't the dev server.

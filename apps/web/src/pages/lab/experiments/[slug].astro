@@ -62,7 +62,7 @@ const result = e.result ? await md(e.result) : "";
         <Fragment set:html={setup} />
         <h2>{t("experiment.result")}</h2>
         {result ? <Fragment set:html={result} /> : <p>{t("experiment.running")}</p>}
-        <PostBody path={record} folder={e.slug} layout={e.layout} />
+        <PostBody path={record} layout={e.layout} />
       </div>
     </section>
   </article>

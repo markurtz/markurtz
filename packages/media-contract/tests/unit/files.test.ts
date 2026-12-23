@@ -43,6 +43,7 @@ describe("media addresses", { tags: ["sanity"] }, () => {
 
   test("a key sits under a section folder", () => {
     expect(MEDIA_KEY.test("studio/antarctica/01")).toBe(true);
+    expect(MEDIA_KEY.test("home/01")).toBe(true);
     expect(MEDIA_KEY.test("antarctica-1")).toBe(false);
     expect(MEDIA_KEY.test("studio/Antarctica/01")).toBe(false);
   });

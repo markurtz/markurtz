@@ -40,8 +40,8 @@ describe("the catalog", { tags: ["sanity"] }, () => {
     });
     setItem("studio/albums/antarctica", { numbers: [1], tags: "penguin" });
     switchItem("studio/albums/antarctica", true, [2]);
-    // With the talk's and the paper's records the site needs.
-    expect(listItems()).toHaveLength(4);
+    // With the records the site needs: the talk's and the paper's, Home's and the post's.
+    expect(listItems()).toHaveLength(6);
 
     const c = readContent(join(site, "src/content"));
     const album = c.studio.find((a) => a.slug === "patagonia");

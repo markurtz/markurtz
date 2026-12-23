@@ -6,7 +6,7 @@
 // site would refuse held with the site's reason, the rest written at once.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
@@ -20,6 +20,7 @@ vi.mock("../../../../../src/site/panel/api.ts", async (real) => ({
   ...(await real<typeof api>()),
   readSettings: vi.fn<typeof api.readSettings>(),
   readPages: vi.fn<typeof api.readPages>(),
+  readNames: vi.fn<typeof api.readNames>(),
   readPage: vi.fn<typeof api.readPage>(),
   writePage: vi.fn<typeof api.writePage>(),
   stagePicture: vi.fn<typeof api.stagePicture>(),
@@ -63,6 +64,12 @@ const props = (page: api.PageView = TALK): EditorProps => ({
 beforeEach(() => {
   vi.mocked(api.readSettings).mockResolvedValue({ raw: RAW, stamp: "x" });
   vi.mocked(api.readPages).mockResolvedValue([{ address: "/", title: "Home" }]);
+  vi.mocked(api.readNames).mockResolvedValue(
+    new Map([
+      ["toolkit", new Map([["kreg jig", "Kreg Jig"]])],
+      ["pictures", new Map([["home/01", "home/01"]])],
+    ]),
+  );
 });
 
 afterEach(() => {
@@ -169,15 +176,76 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
 
   test("a line added stays in the form unwritten until it is filled in", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const p = props(PROJECT);
+    const p = props({
+      ...TALK,
+      kind: "experience",
+      doc: { title: "A", date: 2015, order: 1, facts: { titles: ["Engineer"], bullets: ["Led"] } },
+    });
     render(createElement(Facts, p));
-    fireEvent.click(await screen.findByRole("button", { name: "Add a line" }));
-    const line = screen.getByLabelText<HTMLInputElement>("Gear, line 2");
+    const what = await screen.findByRole("group", { name: /^What I did/ });
+    fireEvent.click(within(what).getByRole("button", { name: "Add a line" }));
+    const line = screen.getByLabelText<HTMLInputElement>("What I did, line 2");
     expect(screen.queryByText(/Not saved/)).toBeNull();
     expect(p.save).not.toHaveBeenCalled();
-    fireEvent.change(line, { target: { value: " drill " } });
+    fireEvent.change(line, { target: { value: " built " } });
     act(() => vi.advanceTimersByTime(PAUSE_MS));
-    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "gear"], value: ["saw", "drill"] }]);
+    expect(p.save).toHaveBeenLastCalledWith([
+      { path: ["facts", "bullets"], value: ["Led", "built"] },
+    ]);
+  });
+
+  test("gear is picked from Toolkit's names, and one Toolkit lacks is marked to take out", async () => {
+    const p = props(PROJECT);
+    render(createElement(Facts, p));
+    expect(
+      await screen.findByText("Toolkit has no such name, so the site can't build: remove it."),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add from Toolkit" }));
+    const list = screen.getByRole("list", { name: "Find on Toolkit" });
+    fireEvent.click(within(list).getByRole("button", { name: "Kreg Jig" }));
+    expect(p.save).toHaveBeenLastCalledWith([
+      { path: ["facts", "gear"], value: ["saw", "Kreg Jig"] },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Add from Toolkit" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Festool" } });
+    expect(
+      screen.getByText("Toolkit has no such name. Add it on Toolkit's page first."),
+    ).toBeTruthy();
+  });
+
+  test("a plans number the page's own files don't show is held, not written", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props({ ...PROJECT, files: [1, 3] });
+    render(createElement(Facts, p));
+    const plans = await screen.findByLabelText<HTMLInputElement>(/^Plans/);
+    expect(screen.getByRole("alert").textContent).toBe(
+      "This page has no file 2 the site shows: add it under Pictures, or give a web address.",
+    );
+    fireEvent.change(plans, { target: { value: "4" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(/^Not saved: This page has no file 4/);
+    fireEvent.change(plans, { target: { value: "3" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "design"], value: { plans: 3 } }]);
+    expect(screen.queryByText(/Not saved/)).toBeNull();
+  });
+
+  test("a site picture's key no picture has is held, not written", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props();
+    render(createElement(Facts, p));
+    const key = await screen.findByLabelText<HTMLInputElement>(/^Or a site picture/);
+    expect(key.list?.querySelectorAll("option")).toHaveLength(1);
+    fireEvent.change(key, { target: { value: "home/0" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Not saved: No picture the site shows has the key home/0: drop one in, or pick a key from the list.",
+    );
+    fireEvent.change(key, { target: { value: "home/01" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "img"], value: "home/01" }]);
   });
 
   test("Markdown is written as typed", async () => {
