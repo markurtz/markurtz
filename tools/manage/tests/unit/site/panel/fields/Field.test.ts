@@ -277,7 +277,7 @@ describe("links by label", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith({
       Paper: "https://a.b",
       Slides: 2,
-      "Link 3": "https://",
+      "Link 3": "",
     });
   });
 

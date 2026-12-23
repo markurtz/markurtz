@@ -20,6 +20,14 @@ import { valuesOf, type Site } from "./site.ts";
 
 const text = z.string().trim().min(1);
 const url = z.url({ protocol: /^https?$/ });
+/** A YouTube video's id: the 11 letters, digits, `-` or `_` after `v=` in its address. */
+const video = z
+  .string()
+  .trim()
+  .regex(/^[\w-]{11}$/, {
+    error: "a YouTube video's id: the 11 characters after v= in its address",
+  });
+
 /** Where an entry sits in its list. */
 const order = z.number().int().positive();
 /** A page's address inside the site, such as /professional/software/guidellm. */
@@ -316,7 +324,7 @@ export const KINDS: readonly Kind[] = [
       priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
       tags: z.array(label("talks.kind")).min(1),
       venue: text,
-      yt: text.optional(),
+      yt: video.optional(),
       /** Its picture when there's no recording yet: a site picture, such as site/avatar. */
       img: text.optional(),
       event: url.optional(),
@@ -341,7 +349,7 @@ export const KINDS: readonly Kind[] = [
         order,
         summary: text,
         tags: z.array(label("projects.tag")).default([]),
-        yt: text.optional(),
+        yt: video.optional(),
         type: label("projects.type"),
         gear: z.array(text).default([]),
         build: z
@@ -428,7 +436,7 @@ export const KINDS: readonly Kind[] = [
       lenses: text.optional(),
       editor: text,
       manyTrips: z.literal(true).optional(),
-      yt: text.optional(),
+      yt: video.optional(),
     }),
   }),
   kind({

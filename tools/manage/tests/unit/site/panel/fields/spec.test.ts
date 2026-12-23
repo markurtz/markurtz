@@ -53,10 +53,10 @@ describe("a facts form", { tags: ["smoke"] }, () => {
       type: "label",
       labels: "software.kind",
       choices: [
-        { value: "library", words: "library" },
-        { value: "tool", words: "tool" },
-        { value: "app", words: "app" },
-        { value: "models", words: "models" },
+        { value: "library", words: "Libraries" },
+        { value: "tool", words: "Tools" },
+        { value: "app", words: "Apps" },
+        { value: "models", words: "Models" },
       ],
     });
     expect(shape("experience")).toEqual(
@@ -64,6 +64,13 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     );
     expect(shape("research")).toContain("facts.links:links");
     expect(shape("colophon")).toContain("facts.faces:rows!");
+  });
+
+  test("says what a date takes as the kind's rule does", () => {
+    const date = (kind: string) =>
+      specsOf(kindNamed(kind), SITE).find((f) => f.id === "date")?.help;
+    expect(date("project")).toBe("A year, such as 2024");
+    expect(date("talk")).toBe("A year or a month, such as 2024 or 2024-10");
   });
 
   test("holds a group's own fields, named by the hints every kind shares", () => {

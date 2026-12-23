@@ -253,6 +253,21 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("a YouTube video is named by its id", () => {
+    const project = {
+      title: "Stool",
+      summary: "A stool.",
+      date: 2024,
+      order: 1,
+      tags: [],
+      facts: { type: "woodworking", design: { plans: 2 }, yt: " npcT5VO6YOA " },
+    };
+    expect(problems("project", project)).toEqual([]);
+    expect(problems("project", { ...project, facts: { ...project.facts, yt: "abc" } })).toEqual([
+      "facts.yt: a YouTube video's id: the 11 characters after v= in its address",
+    ]);
+  });
+
   test("a recipe, an experiment, an album and Home", () => {
     expect(
       problems("recipe", {

@@ -83,7 +83,10 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
     render(createElement(Facts, p));
     fireEvent.change(await screen.findByLabelText(/^Organization/), { target: { value: "washu" } });
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "org"], value: "washu" }]);
-    fireEvent.change(screen.getByLabelText(/^The event link is/), { target: { value: "" } });
+    const eventKind = screen.getByLabelText(/^The event link is/);
+    fireEvent.change(eventKind, { target: { value: "event" } });
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "eventKind"], value: "event" }]);
+    fireEvent.change(eventKind, { target: { value: "" } });
     fireEvent.submit(screen.getByLabelText(/^Venue/).closest("form") as HTMLFormElement);
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "eventKind"], value: undefined }]);
   });
@@ -145,6 +148,68 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
     fail.reject(new Error("late"));
     await Promise.resolve();
     expect(screen.queryByText("late")).toBeNull();
+  });
+});
+
+describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
+  const PROJECT: api.PageView = {
+    ...TALK,
+    address: "/lab/projects/stool/",
+    kind: "project",
+    doc: {
+      title: "Stool",
+      summary: "A stool.",
+      date: 2024,
+      order: 1,
+      tags: [],
+      facts: { type: "woodworking", gear: ["saw"], design: { plans: 2 } },
+    },
+  };
+
+  test("a line added stays in the form unwritten until it is filled in", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props(PROJECT);
+    render(createElement(Facts, p));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a line" }));
+    const line = screen.getByLabelText<HTMLInputElement>("Gear, line 2");
+    expect(screen.queryByText(/Not saved/)).toBeNull();
+    expect(p.save).not.toHaveBeenCalled();
+    fireEvent.change(line, { target: { value: " drill " } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "gear"], value: ["saw", "drill"] }]);
+  });
+
+  test("Markdown is written as typed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props({ ...TALK, kind: "experiment", doc: { title: "E", facts: {} } });
+    render(createElement(Facts, p));
+    fireEvent.change(await screen.findByLabelText(/^Setup/), {
+      target: { value: "Tried *it*.  " },
+    });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "setup"], value: "Tried *it*.  " }]);
+  });
+
+  test("a link added stays unwritten until it has an address, and words are trimmed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props({
+      ...TALK,
+      kind: "research",
+      doc: {
+        title: "P",
+        date: 2020,
+        order: 1,
+        tags: ["Paper"],
+        facts: { venue: "V", links: { Paper: "https://a.b" } },
+      },
+    });
+    render(createElement(Facts, p));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a link" }));
+    expect(p.save).not.toHaveBeenCalled();
+    expect(screen.getByLabelText<HTMLInputElement>("Label, Links, line 2").value).toBe("Link 2");
+    fireEvent.change(screen.getByLabelText(/^Venue/), { target: { value: "  NeurIPS " } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "venue"], value: "NeurIPS" }]);
   });
 });
 

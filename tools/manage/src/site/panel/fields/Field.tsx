@@ -338,7 +338,7 @@ const Links = ({ spec, value, onChange }: FieldProps) => {
       <button
         type="button"
         className="add"
-        onClick={() => write([...pairs, [`Link ${pairs.length + 1}`, "https://"]])}
+        onClick={() => write([...pairs, [`Link ${pairs.length + 1}`, ""]])}
       >
         <Icon name="plus" /> {FIELD_WORDS.addLink}
       </button>

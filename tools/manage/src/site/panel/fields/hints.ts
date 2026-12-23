@@ -24,7 +24,8 @@ export interface Hint {
 /** The hints, by kind and then by key (`build.status` for a group's own key). */
 export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
   "*": {
-    date: { label: "Date", help: "A year, a month or a day: 2024, 2024-10 or 2024-10-03." },
+    // Its help is what the kind's rule takes: a year alone, a month, or a day.
+    date: { label: "Date" },
     until: { label: "Until", help: "When it ended, for a span. Leave it empty for one date." },
     tags: { label: "Tags" },
     org: { label: "Organization" },
