@@ -62,12 +62,11 @@ export const initDownloads = (root: ParentNode = document): void => {
     if (go) {
       go.hidden = false;
       go.addEventListener("click", () => {
-        // A second press while the files are still starting would start each one twice.
-        if (go.disabled) return;
         const links = $$<HTMLAnchorElement>("[data-dl-file]", box);
         const live = $<HTMLElement>("[data-dl-live]", box);
         if (live) live.textContent = uiText("lab.downloading", { n: links.length });
         box.open = false;
+        // Off while the files start: a second press would start each one twice.
         go.disabled = true;
         void downloadAll(links).finally(() => (go.disabled = false));
       });

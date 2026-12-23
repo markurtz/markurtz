@@ -297,12 +297,12 @@ export const initViewer = (): void => {
     // A picture in an article's words, not already a link: on its own.
     const pic = a ? null : closest<HTMLImageElement>(e, PROSE_PIC);
     // A gallery's link that shows (one a filter or a hidden tab holds back opens on its own).
-    const at = a && gallery ? visible(gallery).indexOf(a) : -1;
-    if (a && gallery && at >= 0) {
+    const place = a && gallery ? visible(gallery).indexOf(a) : -1;
+    if (a && gallery && place >= 0) {
       // Only a gallery's own film comes before its tiles; a film tile is one of them.
       const offset = gallery.dataset["film"] ? 1 : 0;
       e.preventDefault();
-      open(setOf(gallery), at + offset, gallery.dataset["caption"] as string, offset);
+      open(setOf(gallery), place + offset, gallery.dataset["caption"] as string, offset);
     } else if (a) {
       e.preventDefault();
       open([itemOf(a)], 0, a.dataset["caption"] ?? "");
