@@ -532,14 +532,17 @@ const mediaOf = (
   };
 };
 
-/** A project with its picture. */
-/** A file of a record by its number, as a download's address; none when the record lacks it. */
+/**
+ * A file a record shows by its number, as a download's address; none when the record lacks it or
+ * keeps it a draft, which may not be on the media host.
+ */
 const fileHref = (
   records: ReadonlyMap<string, MediaRecord>,
   path: string,
   n: number,
 ): string | undefined => {
-  const f = records.get(path)?.files.find((file) => file.n === n);
+  const record = records.get(path);
+  const f = record && shownFiles(record).find((file) => file.n === n);
   return f && new URL(downloadFile(fileKey(path, f.n), f.version, f.name), mediaHost()).href;
 };
 
@@ -551,18 +554,26 @@ const withPlans = (w: ProjectRecord, records: ReadonlyMap<string, MediaRecord>):
   return href ? { ...w, design: { ...w.design, plans: href } } : w;
 };
 
-/** A project's plans that name a file its media record doesn't have. */
+/**
+ * A project's plans that name a file its media record doesn't show: one it lacks, or a draft, as a
+ * guide's step photo must be one its page shows.
+ */
 const plansIssues = (
   projects: readonly ProjectRecord[],
   records: ReadonlyMap<string, MediaRecord>,
 ): string[] =>
   projects.flatMap((w) => {
     const plans = w.design?.plans;
-    return typeof plans === "number" && !fileHref(records, itemPath("project", w.slug), plans)
-      ? [`${w.slug}: design.plans: its media.yaml has no file ${plans}`]
-      : [];
+    if (typeof plans !== "number") return [];
+    const path = itemPath("project", w.slug);
+    if (fileHref(records, path, plans)) return [];
+    const drafted = records.get(path)?.files.some((f) => f.n === plans && f.draft);
+    return [
+      `${w.slug}: design.plans: ${drafted ? `file ${plans} of its media.yaml is a draft` : `its media.yaml has no file ${plans}`}`,
+    ];
   });
 
+/** A project with its picture. */
 const withCover = (
   w: ProjectRecord,
   records: ReadonlyMap<string, MediaRecord>,
