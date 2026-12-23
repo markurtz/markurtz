@@ -345,7 +345,9 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     // A file that can't be matched line for line with its own form is written the app's way.
     writeFileSync(post, "facts: {section: lab,\n  sub: projects}\ntitle: Mine\n");
     editFacts(post, { title: "Yours" });
-    expect(readFileSync(post, "utf8")).toBe("facts: {section: lab, sub: projects}\ntitle: Yours\n");
+    expect(readFileSync(post, "utf8")).toBe(
+      "facts: { section: lab, sub: projects }\ntitle: Yours\n",
+    );
     writeFileSync(post, "# a comment\ntitle: Yours\n");
     writeFileSync(join(c, "blog/posts/2026-12-my-post/chart.png"), "png");
     const moved = renameItemFile(
