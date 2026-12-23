@@ -89,6 +89,8 @@ export const modelOf = (
  * @param kinds The kinds it holds, by the name {@link kindNamed} knows.
  * @param site The settings.
  * @param yaml How to read YAML: Astro's way, where an unquoted day is a date, when given.
+ * @param failed When given, a page that fails its check is handed to it and left out, rather
+ *   than failing the whole kind: the dev server's way, so one bad page costs only that page.
  */
 export const readFolders = (
   root: string,
@@ -96,28 +98,49 @@ export const readFolders = (
   kinds: readonly string[],
   site: Site,
   yaml: (text: string) => unknown = (t) => parse(t),
+  failed?: (error: ContentError, id: string) => void,
 ): ReadFolder[] => {
   const at = join(root, dir);
   if (!existsSync(at)) return [];
   return readdirSync(at)
     .filter((f) => !f.startsWith("_") && existsSync(join(at, f, PAGE_NAME)))
     .toSorted()
-    .flatMap((id) => {
-      const file = `${root}/${dir}/${id}/${PAGE_NAME}`;
-      let raw: unknown;
+    .flatMap((id): ReadFolder[] => {
+      if (!failed) return readFolder(root, dir, kinds, site, yaml, id);
       try {
-        raw = yaml(readFileSync(join(at, id, PAGE_NAME), "utf8"));
+        return readFolder(root, dir, kinds, site, yaml, id);
       } catch (error) {
-        // The YAML parser throws only Errors.
-        throw new ContentError(file, [(error as Error).message]);
+        if (!(error instanceof ContentError)) throw error;
+        failed(error, id);
+        return [];
       }
-      const facts = (raw as { facts?: Record<string, unknown> } | null)?.facts ?? {};
-      // Posts here and elsewhere share a folder: one with a source was published elsewhere.
-      const name = dir === KIND_DIRS.post ? ("source" in facts ? "external" : "post") : kinds[0];
-      if (name === undefined || !kinds.includes(name)) return [];
-      const kind = kindNamed(name);
-      return [{ id, file, kind, page: modelOf(file, raw, kind, site) }];
     });
+};
+
+/** One page folder of a kind's folder, read and checked; none when it holds another kind. */
+const readFolder = (
+  root: string,
+  dir: string,
+  kinds: readonly string[],
+  site: Site,
+  yaml: (text: string) => unknown,
+  id: string,
+): ReadFolder[] => {
+  const at = join(root, dir);
+  const file = `${root}/${dir}/${id}/${PAGE_NAME}`;
+  let raw: unknown;
+  try {
+    raw = yaml(readFileSync(join(at, id, PAGE_NAME), "utf8"));
+  } catch (error) {
+    // The YAML parser throws only Errors.
+    throw new ContentError(file, [(error as Error).message]);
+  }
+  const facts = (raw as { facts?: Record<string, unknown> } | null)?.facts ?? {};
+  // Posts here and elsewhere share a folder: one with a source was published elsewhere.
+  const name = dir === KIND_DIRS.post ? ("source" in facts ? "external" : "post") : kinds[0];
+  if (name === undefined || !kinds.includes(name)) return [];
+  const kind = kindNamed(name);
+  return [{ id, file, kind, page: modelOf(file, raw, kind, site) }];
 };
 
 /** Keys left out when they have no value. */

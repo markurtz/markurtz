@@ -143,8 +143,25 @@ export class ContentError extends Error {
 
 /** Throws when a collection's checks found problems. */
 const fail = (name: RecordCollection | DocumentCollection, issues: string[]): void => {
-  if (issues.length) throw new ContentError(collectionPath(name), issues);
+  if (issues.length) raise(new ContentError(collectionPath(name), issues), name);
 };
+
+/** Where {@link assemble} hands its problems instead of throwing them, while it is given one. */
+let reporting: Report | undefined;
+
+/** Throws a problem, or hands it on while {@link assemble} was given somewhere to report it. */
+const raise = (error: ContentError, collection?: string): void => {
+  if (!reporting) throw error;
+  reporting(error, collection);
+};
+
+/**
+ * Takes the problems {@link assemble} finds, in place of throwing the first: the dev server's way.
+ *
+ * @param error The problem, its file and its lines.
+ * @param collection The collection its lines name entries of, when they do.
+ */
+export type Report = (error: ContentError, collection?: string) => void;
 
 /**
  * Where external posts live, one file each (`<yyyy-mm>-<slug>.yaml`). A hosted post is a folder
@@ -230,9 +247,20 @@ const site = (): Site => {
  * record or its page document, leaves its item out of every page.
  *
  * @param c Every collection, checked against its schema.
+ * @param report Where to hand each problem instead of throwing it, so the dev server keeps serving.
  * @returns The content pages read.
  */
-export const assemble = (c: Collections): Content => {
+export const assemble = (c: Collections, report?: Report): Content => {
+  reporting = report;
+  try {
+    return assembled(c);
+  } finally {
+    reporting = undefined;
+  }
+};
+
+/** {@link assemble}'s work. */
+const assembled = (c: Collections): Content => {
   const drafts = new Set([
     ...c.media.filter((e) => e.data.draft).map((e) => e.id),
     ...(c.pages ?? []).filter((p) => p.draft).map((p) => p.path),
@@ -358,7 +386,7 @@ export const assemble = (c: Collections): Content => {
 
 /** Throws when the media records' checks found problems. */
 const failMedia = (issues: string[]): void => {
-  if (issues.length) throw new ContentError(MEDIA_RECORDS, issues);
+  if (issues.length) raise(new ContentError(MEDIA_RECORDS, issues));
 };
 
 /**

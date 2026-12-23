@@ -26,11 +26,15 @@ import { CONTENT_DIR, documentEntry, DOCUMENT_SCHEMAS, readLabels } from "./lib/
 import {
   accessibilityOf,
   copyOf,
+  OWN_PAGES,
   ownLookups,
   readOwnPage,
-  readOwnPages,
   toolkitOf,
+  type OwnLookups,
+  type OwnPageName,
 } from "./lib/content/static";
+import { pageOfFolder, setIssues } from "./lib/content/dev-issues";
+import { ContentError } from "./lib/content/load";
 import { PAGE_DIRS } from "./lib/content/pages";
 import {
   pageDocOf,
@@ -42,28 +46,95 @@ import {
   type ReadFolder,
 } from "./lib/content/short";
 import { labelsSchema, pageSchema, schemasFor } from "./lib/content/schema";
+import type { Site } from "@markurtz/content/site";
 
 const schemas = schemasFor(readLabels());
 
 /**
- * Loads a collection from page folders, and loads it again when a file of the content folder
- * changes, so the dev site follows every edit.
+ * A run's page problems on the dev server: each page that fails its check is logged and left out,
+ * its last good version kept, and its problem held for the page it costs. None in a build, which
+ * stops at the first.
  */
-const folders = (name: string, load: (context: LoaderContext) => Promise<void>): Loader => ({
+interface Failures {
+  /** Takes one page's problem: its folder's name and the page that shows it. */
+  readonly failed: (error: ContentError, id: string, page: string) => void;
+  /** The folders' names that failed this run, whose last good version stays. */
+  readonly ids: ReadonlySet<string>;
+}
+
+type Load = (context: LoaderContext, failures?: Failures) => Promise<void>;
+
+/**
+ * Loads a collection from page folders, and loads it again when a file of the content folder
+ * changes, so the dev server follows every edit. On the dev server (the only one with a watcher)
+ * a page that fails its check costs only that page, and a fixed file brings it back.
+ */
+const folders = (name: string, load: Load): Loader => ({
   name,
   load: async (context) => {
-    // The dev server (the only one with a watcher) keeps serving when a page fails its check, so
-    // a half-typed edit never takes it down; a build still fails.
     const { watcher } = context;
-    if (watcher) await load(context).catch((error: unknown) => context.logger.error(String(error)));
-    else await load(context);
+    const run = async (): Promise<void> => {
+      if (!watcher) return load(context);
+      const found = new Map<string, ContentError>();
+      const ids = new Set<string>();
+      const failed = (error: ContentError, id: string, page: string): void => {
+        context.logger.error(String(error));
+        ids.add(id);
+        found.set(page, error);
+      };
+      try {
+        await load(context, { failed, ids });
+      } catch (error) {
+        // A file mid-edit can fail to read as a whole: say so and keep what was loaded.
+        context.logger.error(String(error));
+      }
+      setIssues(name, found);
+    };
+    await run();
     watcher?.on("all", (_event, path) => {
       if (!resolve(path).startsWith(resolve(CONTENT_DIR))) return;
-      // A file mid-edit can fail to read: say so and keep the dev server running.
-      load(context).catch((error: unknown) => context.logger.error(String(error)));
+      void run();
     });
   },
 });
+
+/**
+ * Puts a run's entries in a collection's store: the entries read, and, on the dev server, the last
+ * good version of each page that failed this run.
+ */
+const replaceAll = (
+  store: LoaderContext["store"],
+  entries: readonly Parameters<LoaderContext["store"]["set"]>[0][],
+  failures?: Failures,
+): void => {
+  const read = new Set(entries.map((e) => e.id));
+  for (const id of store.keys()) if (!read.has(id) && !failures?.ids.has(id)) store.delete(id);
+  for (const entry of entries) store.set(entry);
+};
+
+/** Hands a folder's problem on with the page it costs, while the dev server gave somewhere to. */
+const folderFailed = (dir: string, own: boolean, failures?: Failures) =>
+  (failures &&
+    ((error: ContentError, id: string) =>
+      failures.failed(error, id, pageOfFolder(`${dir}/${id}`, own)))) ||
+  undefined;
+
+/** The site's own pages, read; on the dev server, one that fails is handed on and left out. */
+const ownPages = (site: Site, lookups: OwnLookups, failures?: Failures) =>
+  (Object.keys(OWN_PAGES) as OwnPageName[]).flatMap((name) => {
+    const page = () => {
+      const read = readOwnPage(CONTENT_DIR, name, site);
+      return [{ read, copy: copyOf(read, site, lookups) }];
+    };
+    if (!failures) return page();
+    try {
+      return page();
+    } catch (error) {
+      if (!(error instanceof ContentError)) throw error;
+      failures.failed(error, `en/${name}`, pageOfFolder(OWN_PAGES[name].folder, true));
+      return [];
+    }
+  });
 
 /**
  * A record collection, one page folder per record: each its page's model, which its kind's schema
@@ -71,9 +142,16 @@ const folders = (name: string, load: (context: LoaderContext) => Promise<void>):
  */
 const records = (name: FolderCollection) =>
   defineCollection({
-    loader: folders(`${name}-pages`, async ({ store, parseData, generateDigest }) => {
+    loader: folders(`${name}-pages`, async ({ store, parseData, generateDigest }, failures) => {
       const { dir, kinds, only } = RECORD_FOLDERS[name];
-      const read = readFolders(CONTENT_DIR, dir, kinds, readSiteFile(CONTENT_DIR)).filter(only);
+      const read = readFolders(
+        CONTENT_DIR,
+        dir,
+        kinds,
+        readSiteFile(CONTENT_DIR),
+        undefined,
+        folderFailed(dir, false, failures),
+      ).filter(only);
       const entries = await Promise.all(
         read.map(async (folder: ReadFolder) => {
           const data = recordOf(folder);
@@ -85,8 +163,7 @@ const records = (name: FolderCollection) =>
           };
         }),
       );
-      store.clear();
-      for (const entry of entries) store.set(entry);
+      replaceAll(store, entries, failures);
     }),
   });
 
@@ -98,8 +175,15 @@ const pages = (dir: string, kind: string, schema: z.ZodType) =>
   defineCollection({
     loader: folders(
       `${kind}-pages`,
-      async ({ store, parseData, renderMarkdown, generateDigest }) => {
-        const read = readFolders(CONTENT_DIR, dir, [kind], readSiteFile(CONTENT_DIR));
+      async ({ store, parseData, renderMarkdown, generateDigest }, failures) => {
+        const read = readFolders(
+          CONTENT_DIR,
+          dir,
+          [kind],
+          readSiteFile(CONTENT_DIR),
+          undefined,
+          folderFailed(dir, true, failures),
+        );
         const entries = await Promise.all(
           read.map(async (folder) => {
             const doc = pageDocOf(folder);
@@ -119,8 +203,7 @@ const pages = (dir: string, kind: string, schema: z.ZodType) =>
             return entry;
           }),
         );
-        store.clear();
-        for (const entry of entries) store.set(entry);
+        replaceAll(store, entries, failures);
       },
     ),
     schema,
@@ -194,31 +277,32 @@ export const collections = {
    * pages, each from its page.yaml, with its prose rendered by the site's processor.
    */
   pages: defineCollection({
-    loader: folders("own-pages", async ({ store, parseData, renderMarkdown, generateDigest }) => {
-      const site = readSiteFile(CONTENT_DIR);
-      const lookups = ownLookups(CONTENT_DIR, site);
-      const entries = await Promise.all(
-        readOwnPages(CONTENT_DIR, site).map(async (read) => {
-          const { data: copy, body } = copyOf(read, site, lookups);
-          const id = `en/${read.name}`;
-          const entry: Parameters<typeof store.set>[0] = {
-            id,
-            data: await parseData({ id, data: copy, filePath: read.file }),
-            filePath: read.file,
-            digest: generateDigest({ copy, body }),
-          };
-          if (body) {
-            entry.body = body;
-            entry.rendered = await renderMarkdown(body, {
-              fileURL: pathToFileURL(resolve(read.file)),
-            });
-          }
-          return entry;
-        }),
-      );
-      store.clear();
-      for (const entry of entries) store.set(entry);
-    }),
+    loader: folders(
+      "own-pages",
+      async ({ store, parseData, renderMarkdown, generateDigest }, failures) => {
+        const site = readSiteFile(CONTENT_DIR);
+        const lookups = ownLookups(CONTENT_DIR, site);
+        const entries = await Promise.all(
+          ownPages(site, lookups, failures).map(async ({ read, copy: { data: copy, body } }) => {
+            const id = `en/${read.name}`;
+            const entry: Parameters<typeof store.set>[0] = {
+              id,
+              data: await parseData({ id, data: copy, filePath: read.file }),
+              filePath: read.file,
+              digest: generateDigest({ copy, body }),
+            };
+            if (body) {
+              entry.body = body;
+              entry.rendered = await renderMarkdown(body, {
+                fileURL: pathToFileURL(resolve(read.file)),
+              });
+            }
+            return entry;
+          }),
+        );
+        replaceAll(store, entries, failures);
+      },
+    ),
     schema: pageSchema,
   }),
 };

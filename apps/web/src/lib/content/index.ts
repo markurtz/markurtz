@@ -14,6 +14,7 @@ import { pathOfFolder } from "@markurtz/media-contract/records";
 import type { PageLayout } from "@markurtz/content/schema";
 import { CONTENT_DIR } from "./files";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
+import { reportByPage } from "./dev-issues";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";
 import { readGuides, type Guide } from "./guides";
 import { readRecipes, readWeights, withPhotos } from "./recipes";
@@ -61,30 +62,34 @@ const hostedDocs = (await getCollection("hosted")).map(({ id, data }) => ({
 }));
 
 /** Every collection, put together and checked. */
-export const content = assemble({
-  roles: await entries("roles"),
-  education: await entries("education"),
-  software: await entries("software"),
-  research: await entries("research"),
-  talks: await entries("talks"),
-  // A project's slug is its folder's name, and its intro holds its words.
-  projects: projectDocs.map(({ id, data }) => ({ id, data: projectRecord(id, data) })),
-  studio: albumRecords(albumDocs),
-  posts: mergePosts(
-    (await entries("posts")) as Entry<ExternalPost>[],
-    hostedDocs.map(({ id, data }) => ({ id, data: hostedPost(data) })),
-  ),
-  labels: await document("labels"),
-  toolkit: await document("toolkit"),
-  accessibility: await document("accessibility"),
-  photos: await document("photos"),
-  media: await entries("media"),
-  pages: [
-    ...pagesOf(PAGE_DIRS.albums, albumDocs),
-    ...pagesOf(PAGE_DIRS.projects, projectDocs),
-    ...pagesOf(PAGE_DIRS.posts, hostedDocs),
-  ],
-} as Collections);
+export const content = assemble(
+  {
+    roles: await entries("roles"),
+    education: await entries("education"),
+    software: await entries("software"),
+    research: await entries("research"),
+    talks: await entries("talks"),
+    // A project's slug is its folder's name, and its intro holds its words.
+    projects: projectDocs.map(({ id, data }) => ({ id, data: projectRecord(id, data) })),
+    studio: albumRecords(albumDocs),
+    posts: mergePosts(
+      (await entries("posts")) as Entry<ExternalPost>[],
+      hostedDocs.map(({ id, data }) => ({ id, data: hostedPost(data) })),
+    ),
+    labels: await document("labels"),
+    toolkit: await document("toolkit"),
+    accessibility: await document("accessibility"),
+    photos: await document("photos"),
+    media: await entries("media"),
+    pages: [
+      ...pagesOf(PAGE_DIRS.albums, albumDocs),
+      ...pagesOf(PAGE_DIRS.projects, projectDocs),
+      ...pagesOf(PAGE_DIRS.posts, hostedDocs),
+    ],
+  } as Collections,
+  // The dev server keeps serving, each problem held for the page it costs; a build stops.
+  import.meta.env.DEV ? reportByPage("assemble") : undefined,
+);
 
 /** Each page document's layout, by its page path (`studio/albums/antarctica`). */
 const LAYOUTS = new Map<string, PageLayout>(

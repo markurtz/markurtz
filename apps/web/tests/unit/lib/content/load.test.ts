@@ -270,6 +270,26 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
     expect(found.issues).toEqual([expect.stringMatching(issue)]);
   });
 
+  test("given somewhere to report, every problem is handed on with its collection, and none thrown", () => {
+    const found: [string, string | undefined, readonly string[]][] = [];
+    const c = assemble(
+      collections({
+        roles: REAL.roles.map((r, i) =>
+          i === 0 ? { ...r, data: { ...r.data, built: ["/professional/speaking/nowhere"] } } : r,
+        ),
+        ...record("studio/albums/nowhere"),
+      }),
+      (error, collection) => found.push([error.file, collection, error.issues]),
+    );
+    expect(c.roles.length).toBe(REAL.roles.length);
+    expect(found).toEqual([
+      ["src/content/", undefined, [expect.stringMatching(/no album "nowhere"$/)]],
+      ["src/content/roles/", "roles", [expect.stringMatching(/: no talk "nowhere"$/)]],
+    ]);
+    // Without one, the first problem throws again.
+    expect(() => assemble(collections(record("studio/albums/nowhere")))).toThrow(ContentError);
+  });
+
   test("a file named apart from its id, and two records with one order, fail", () => {
     const [first, second] = REAL.software;
     expect(
