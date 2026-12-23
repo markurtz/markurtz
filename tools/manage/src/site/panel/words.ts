@@ -379,6 +379,8 @@ export const CLIENT_WORDS = {
   saving: "Writing…",
   written: "Written to gallery.yaml.",
   layoutMoved: "gallery.yaml changed outside the Site manager. Here it is as it is now.",
+  unmatchedUnread: (why: string): string =>
+    `The photos can't be read to check each section has one now (${why}). Send checks them itself.`,
   unmatchedHead: "Send stops until a photo matches each of these:",
   unmatched: (section: string, group: string, value: string): string =>
     group === "places"

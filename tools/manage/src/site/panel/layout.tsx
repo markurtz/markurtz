@@ -375,6 +375,7 @@ const Unmatched = ({
   readonly stamp: string;
 }) => {
   const [carried, setCarried] = useState<Carried>();
+  const [unread, setUnread] = useState<string>();
   useEffect(() => {
     if (!needs.length) return undefined;
     let live = true;
@@ -383,15 +384,22 @@ const Unmatched = ({
       undefined,
       MEDIA_API,
     )
-      .then((got) => live && setCarried(carriedOf(got.pictures)))
-      // Photos that can't be read now are checked by Send itself.
-      .catch(() => undefined);
+      .then((got) => {
+        if (!live) return undefined;
+        setUnread(undefined);
+        setCarried(carriedOf(got.pictures));
+        return undefined;
+      })
+      // Photos that can't be read now are checked by Send itself; this says why they weren't here.
+      .catch((e: unknown) => live && setUnread((e as Error).message));
     return () => {
       live = false;
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again after each write
   }, [path, stamp, needs.length]);
   const missed = carried ? unmatchedOf(needs, carried) : [];
+  if (unread !== undefined && needs.length)
+    return <p className="quiet">{W.unmatchedUnread(unread)}</p>;
   if (!missed.length) return null;
   return (
     <div className="cl-unmatched">
