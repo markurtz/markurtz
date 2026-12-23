@@ -638,7 +638,11 @@ describe("a picture named by number", { tags: ["regression"] }, () => {
     expect(
       issuesOf(
         collections({
-          posts: REAL.posts.map((e) => (e === hosted ? { ...e, data: { ...e.data, img: 9 } } : e)),
+          posts: REAL.posts.map((e) =>
+            e === hosted
+              ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 9 }) })
+              : e,
+          ),
         }),
       ).issues,
     ).toEqual([`${hosted.id}: no image "blog/posts/${hosted.data.slug}/09"`]);
