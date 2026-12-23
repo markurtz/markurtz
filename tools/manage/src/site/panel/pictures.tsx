@@ -77,12 +77,16 @@ export const nameOf = (p: Picture): string =>
 /** Whether a picture is off the page: its file is on its folder's skip list. */
 const isOff = (p: Picture): boolean => p.outOf === "skip";
 
-/** What a picture's tile says of it, in words, most pressing first. */
-export const statesOf = (p: Picture, covers: readonly number[]): string[] => [
+/**
+ * What a picture's tile says of it, in words, most pressing first.
+ *
+ * @param wantsAlt Whether its page asks for alt text: a client gallery's photos go without.
+ */
+export const statesOf = (p: Picture, covers: readonly number[], wantsAlt = true): string[] => [
   ...(isOff(p) ? [W.off] : []),
   ...(p.mark ? [W.mark[p.mark]] : []),
   ...(p.cloud?.draft ? [W.draft] : []),
-  ...(!p.facts.alt ? [W.noAlt] : []),
+  ...(wantsAlt && !p.facts.alt ? [W.noAlt] : []),
   ...(p.where === "local" && !p.mark ? [W.here] : []),
   ...(p.where === "cloud" ? [W.cloudOnly] : []),
   ...(numberOf(p) !== undefined && covers.includes(numberOf(p) as number) ? [W.cover] : []),
@@ -570,6 +574,7 @@ export const useScreen = (onBack: () => void): RefObject<HTMLHeadingElement | nu
 const Details = ({
   picture,
   covers,
+  wantsAlt,
   onBack,
   onFiles,
   onCover,
@@ -578,6 +583,8 @@ const Details = ({
 }: {
   readonly picture: Picture;
   readonly covers: readonly number[];
+  /** Whether its page asks for alt text: a client gallery's photos go without. */
+  readonly wantsAlt: boolean;
   readonly onBack: () => void;
   readonly onFiles: (title: string, edit: Omit<FileEdit, "files">) => void;
   /** Sets the page's covers; none for a client gallery, whose cover is in gallery.yaml. */
@@ -616,7 +623,7 @@ const Details = ({
       ) : (
         <Thumb picture={picture} className="pic-big" />
       )}
-      <p className="quiet">{[name, ...statesOf(picture, covers)].join(" · ")}</p>
+      <p className="quiet">{[name, ...statesOf(picture, covers, wantsAlt)].join(" · ")}</p>
       {files.length ? null : (
         <p className="quiet">{galleryOnly ? W.onGalleryOnly : W.onSiteOnly}</p>
       )}
@@ -1443,6 +1450,8 @@ export const Pictures = ({ page, row, save, inner }: EditorProps) => (
 export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner }: GridProps) => {
   const { media: got, error, again } = usePictures(album, stamp);
   const kept = useKept(album);
+  // A client gallery's photos go without alt text: none is asked for there.
+  const wantsAlt = !album.startsWith(GALLERIES);
   const { view, said, held } = kept;
   const [filter, setFilter] = useState<Filter>("all");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -1615,7 +1624,7 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner
         <Stage
           album={album}
           send={send}
-          noAlt={pictures.filter((p) => p.mark !== undefined && !p.facts.alt).length}
+          noAlt={wantsAlt ? pictures.filter((p) => p.mark !== undefined && !p.facts.alt).length : 0}
           onBack={toGrid("stage")}
           onDone={(words) => {
             say(words);
@@ -1645,6 +1654,7 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner
           <Details
             picture={picture}
             covers={covers}
+            wantsAlt={wantsAlt}
             busy={busy}
             onBack={toGrid(picture.id)}
             onFiles={onFiles([picture.id])}
@@ -1714,7 +1724,7 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner
         {waitingBar}
         <fieldset className="pic-filters">
           <legend>{W.show}</legend>
-          {FILTERS.map((f) => (
+          {FILTERS.filter((f) => wantsAlt || f !== "alt").map((f) => (
             <button
               key={f}
               type="button"
@@ -1742,7 +1752,7 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner
           <ul className="pic-grid">
             {shown.map((p) => {
               const name = nameOf(p);
-              const states = statesOf(p, covers);
+              const states = statesOf(p, covers, wantsAlt);
               return (
                 <li key={p.id} className="pic-tile" data-off={isOff(p) ? true : undefined}>
                   <button

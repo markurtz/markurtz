@@ -21,6 +21,7 @@ import {
   coversWith,
   forgetKept,
   heldAfter,
+  PictureGrid,
   heldOfWaiting,
   Pictures,
   skipped,
@@ -319,6 +320,23 @@ describe("the grid", { tags: ["smoke"] }, () => {
     expect(albumOf("blog/posts/2023-03-a-post")).toBe("blog/posts/a-post");
     expect(albumOf(ALBUM)).toBe(ALBUM);
     expect(albumOf("")).toBe("home");
+  });
+});
+
+describe("a client gallery's grid", { tags: ["smoke"] }, () => {
+  test("asks for no alt text: no tile, filter or picture says it's missing", async () => {
+    render(
+      createElement(PictureGrid, {
+        album: "studio/clients/lee",
+        stamp: "s",
+        covers: [],
+        send: true,
+      }),
+    );
+    expect(await screen.findByRole("button", { name: "b.jpg, New" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^No alt text/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "b.jpg, New" }));
+    expect(await screen.findByText("b.jpg · New")).toBeTruthy();
   });
 });
 
