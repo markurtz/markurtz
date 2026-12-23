@@ -74,7 +74,18 @@ export const LIVE_WORDS = {
   held: "Held marks",
   clashes: "Changed on main too",
   clashesWait:
-    "Main changed these since this checkout last took it. Bring main in (git pull), then Publish.",
+    "Main changed these since this copy last took it. Bring this copy up to date, then Publish.",
+  behind: (n: number): string =>
+    `Main has moved on by ${n} ${n === 1 ? "commit" : "commits"} since this copy took it.`,
+  catchUp: "Bring this copy up to date",
+  catchingUp: "Bringing this copy up to date…",
+  caughtUp: "This copy is up to date with main.",
+  onBranch: (branch: string): string =>
+    `This copy is ${branch ? `on ${branch}, not main` : "on no branch"}, so it was left as it is. Switch to main to bring it up to date.`,
+  ahead:
+    "Main here has commits GitHub's main doesn't, so this copy was left as it is. Push them or open a pull request first.",
+  differs:
+    "These files differ here from main, so nothing was changed. Publish them or Undo them in Changes, then bring this copy up to date:",
   unmerged: (why: string): string => `It won't merge itself: ${why}. Merge it on GitHub.`,
   heldWarn: "These go live as they are. They don't stop Publish.",
   settings: "Settings",
@@ -83,6 +94,14 @@ export const LIVE_WORDS = {
   undoAll: "Undo all",
   undoAllAsk: "Put every page back as it is live? This can't be undone here.",
   keep: "Keep my changes",
+  undoing: "Putting it back…",
+  pageNew: "new page",
+  pageGone: "taken off the site",
+  footReading: "reading",
+  footChecking: "checking",
+  footFailed: "checks failed",
+  footMerging: "merged, deploying",
+  footPr: (n: number, words: string): string => `pull request #${n} ${words}`,
   moved: "A file changed since it was read. Here it is as it is now.",
   added: "added",
   changed: "changed",
