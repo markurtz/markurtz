@@ -2,9 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The pins as images the map draws: a known place a solid ink dot ringed in teal, an estimated
- * one hollow with a dashed ring, one moved and not saved ringed in the unsaved edits blue; a
- * selected pin is larger and filled teal. Each is drawn here pixel by pixel, so the map needs no
+ * The pins as images the map draws: a known place a solid ink dot ringed in teal, one moved and
+ * not saved ringed in the unsaved edits blue; a selected pin is larger and filled teal. Each is drawn here pixel by pixel, so the map needs no
  * canvas or network for them, at twice the size for sharp screens.
  *
  * @module
@@ -13,10 +12,10 @@
 import type { MapColors } from "./style.ts";
 
 /** How a pin's place is known. */
-export type PinKind = "known" | "estimated" | "moved";
+export type PinKind = "known" | "moved";
 
 /** The pin kinds, in the legend's order. */
-export const PIN_KINDS: readonly PinKind[] = ["known", "estimated", "moved"];
+export const PIN_KINDS: readonly PinKind[] = ["known", "moved"];
 
 /** The pixels drawn for each pixel the screen shows. */
 export const PIXEL_RATIO = 2;
@@ -39,10 +38,6 @@ export const rgbOf = (hex: string): [number, number, number] => [
   Number.parseInt(hex.slice(5, 7), 16),
 ];
 
-/** Dashes around a ring: how many, and the share of each that is drawn. */
-const DASHES = 8;
-const DASH_ON = 0.55;
-
 /**
  * A pin's image: a disc with a ring, its edges smoothed by sampling each pixel four times.
  *
@@ -55,11 +50,9 @@ export const pinImage = (kind: PinKind, picked: boolean, c: MapColors): PinImage
   const radius = picked ? 9 : 7;
   const ring = kind === "moved" ? 3 : 2;
   const size = (radius + 2) * 2 * PIXEL_RATIO;
-  const fill = picked ? c.teal : kind === "estimated" ? undefined : c.ink;
+  const fill = picked ? c.teal : c.ink;
   const stroke = kind === "moved" ? c.blue : picked ? c.bg : c.teal;
-  const dashed = kind === "estimated";
-  const fillRgb = fill ? rgbOf(fill) : rgbOf(c.teal);
-  const fillAlpha = fill ? 1 : 0.22;
+  const fillRgb = rgbOf(fill);
   const strokeRgb = rgbOf(stroke);
   const data = new Uint8Array(size * size * 4);
   const middle = size / 2;
@@ -83,12 +76,11 @@ export const pinImage = (kind: PinKind, picked: boolean, c: MapColors): PinImage
           fillHits += 1;
           continue;
         }
-        const turn = (Math.atan2(dy, dx) / (2 * Math.PI) + 1) * DASHES;
-        if (!dashed || turn % 1 < DASH_ON) ringHits += 1;
+        ringHits += 1;
       }
       const at = (y * size + x) * 4;
       const ringA = ringHits / 4;
-      const fillA = (fillHits / 4) * fillAlpha;
+      const fillA = fillHits / 4;
       const alpha = ringA + fillA;
       if (!alpha) continue;
       for (let k = 0; k < 3; k += 1)

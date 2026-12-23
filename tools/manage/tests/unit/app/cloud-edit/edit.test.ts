@@ -21,7 +21,6 @@ import {
   placeFromEnv,
   planCloud,
   restampArgs,
-  stampAgain,
   stampedVersion,
   writeCloud,
   type CloudPlace,
@@ -450,22 +449,6 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect(stopped).toMatchObject({ written: 1, stamped: 0, unstamped: ["1"] });
     expect(stopped.failed[0]).toMatch(/: stopped before it was stamped$/);
     expect(readRecord(ANT)?.files[0]?.title).toBe("y");
-    // Stamped again once the copy is mended: the file takes its new version.
-    await sharp({ create: { width: 8, height: 8, channels: 3, background: "#fff" } })
-      .webp()
-      .toFile(copy);
-    const fixed = await stampAgain(ANT, ["1"], place);
-    expect(fixed).toMatchObject({ written: 1, stamped: 1, failed: [], unstamped: [] });
-    const now = readRecord(ANT)?.files[0] as RecordFile;
-    expect(now.version).not.toBe(v[1]);
-    expect(tagsOf(join(media, imageFile(`${ANT}/01`, now.version, 480)), "-XMP-dc:Title")).toEqual(
-      expect.objectContaining({ "XMP-dc:Title": "y" }),
-    );
-    // Nothing named stamps nothing; an album with no record is refused.
-    expect(await stampAgain(ANT, [], place)).toMatchObject({ written: 0, stamped: 0 });
-    await expect(stampAgain("studio/albums/none", [], place)).rejects.toThrow(
-      "studio/albums/none isn't on the site yet",
-    );
   });
 
   test("moves a film's poster with its stamped copies, and leaves a file whose copies say no less", async () => {
@@ -499,13 +482,14 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
       `${posterFile(`${ANT}/03`, v[3] as string)}: it isn't on the host`,
     ]);
     writeFileSync(join(media, posterFile(`${ANT}/03`, v[3] as string)), "poster");
-    const done = await stampAgain(ANT, ["3"], place);
+    const berg = await planCloud(ANT, [edit(["3"], { set: { title: "Berg" } })], place);
+    const done = await writeCloud(berg, place);
     expect(done).toMatchObject({ written: 1, stamped: 1, unstamped: [] });
     const now = readRecord(ANT)?.files[1] as RecordFile;
     expect(readFileSync(join(media, posterFile(`${ANT}/03`, now.version)), "utf8")).toBe("poster");
     expect(
       tagsOf(join(media, filmFile(`${ANT}/03`, now.version, 1080)), "-XMP-dc:Title"),
-    ).toMatchObject({ "XMP-dc:Title": "Ice" });
+    ).toMatchObject({ "XMP-dc:Title": "Berg" });
     // Stopped once the film's copy is up but before its poster moved: the record keeps the
     // version whose poster is there.
     const stop = new AbortController();
@@ -554,12 +538,6 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
       `${ANT}'s record changed while its copies were stamped: preview it again`,
     );
     expect(readRecord(ANT)?.files[0]?.title).toBeUndefined();
-    // Stamping again checks the same.
-    await trip();
-    await expect(stampAgain(ANT, ["1"], busy)).rejects.toThrow(
-      `${ANT}'s record changed while its copies were stamped: stamp them again`,
-    );
-    expect(readRecord(ANT)?.files[0]?.version).toBe("0123abcd");
   });
 
   test("leaves a record file as it was when its facts go round unchanged", async () => {

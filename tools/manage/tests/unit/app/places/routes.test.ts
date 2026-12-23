@@ -165,22 +165,6 @@ describe("the places routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
   });
 
-  test("the location history, from the location history file when one is named", async () => {
-    const from = Date.UTC(2024, 11, 24, 12);
-    const to = Date.UTC(2024, 11, 24, 15);
-    expect((await ask(`/places/history?from=${from}&to=${to}`)).json).toEqual({
-      timeline: false,
-      stays: [],
-      zones: [],
-      left: 0,
-    });
-    settings([join(FIXTURES, "track.gpx")]);
-    const { json } = await ask(`/places/history?from=${from}&to=${to}`);
-    expect(json["timeline"]).toBe(true);
-    expect(json["stays"]).toEqual([expect.objectContaining({ town: "Ushuaia" })]);
-    expect((await ask(`/places/history?from=${to}&to=${from}`)).status).toBe(400);
-  });
-
   test("the location history as a path, and whether a Timeline file is named", async () => {
     const from = Date.UTC(2024, 11, 24, 12);
     const to = Date.UTC(2024, 11, 24, 15);

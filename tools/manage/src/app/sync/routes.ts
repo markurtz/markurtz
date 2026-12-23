@@ -23,7 +23,7 @@ import { readWaiting } from "../cloud-edit/waiting.ts";
 import { readDrafts } from "../page/drafts.ts";
 import { readLocal } from "../albums/local.ts";
 import { type AppContext, checked } from "../server.ts";
-import { deleteAlbum, newAlbum, renameAlbum, setDetails, switchAlbum } from "./albums.ts";
+import { deleteAlbum, newAlbum, setDetails } from "./albums.ts";
 import { keeperOf } from "./keep.ts";
 import { planAlbum, runAlbum } from "./plan.ts";
 
@@ -126,49 +126,6 @@ export const syncApiOf = (ctx: AppContext) => {
           },
         );
         return c.json({ ...head, made: found });
-      },
-    )
-    .post(
-      "/albums/rename",
-      checked(
-        "json",
-        z.strictObject({
-          id: z.string().min(1),
-          title: z.string().optional(),
-          name: z.string().optional(),
-        }),
-      ),
-      async (c) => {
-        const { id: album, ...asked } = c.req.valid("json");
-        const { found, ...head } = await preview(
-          c.req.raw.signal,
-          `Rename ${album}`,
-          async (job) => renameAlbum(album, asked, ctx.localFile, job),
-          async (job) => {
-            const changed = renameAlbum(album, asked, ctx.localFile, job);
-            told();
-            return changed;
-          },
-        );
-        return c.json({ ...head, changed: found });
-      },
-    )
-    .post(
-      "/albums/switch",
-      checked("json", z.strictObject({ id: z.string().min(1), draft: z.boolean() })),
-      async (c) => {
-        const { id: album, draft } = c.req.valid("json");
-        const { found, ...head } = await preview(
-          c.req.raw.signal,
-          `${draft ? "Make a draft of" : "Put live"} ${album}`,
-          async (job) => switchAlbum(album, draft, job),
-          async (job) => {
-            const changed = switchAlbum(album, draft, job);
-            told();
-            return changed;
-          },
-        );
-        return c.json({ ...head, changed: found });
       },
     )
     .post(

@@ -3,7 +3,7 @@
 
 // The cloud edit routes: preview, run by the preview's id, the album's history and undo, the
 // changes waiting to be written back, and arranging an album's pictures.
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -11,7 +11,7 @@ import { imageFile } from "@markurtz/media-contract/files";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import type { Change } from "../../../../src/app/albums/types.ts";
-import { logWrite } from "../../../../src/app/history/log.ts";
+import { logTo, logWrite } from "../../../../src/app/history/log.ts";
 import type { CloudPlan } from "../../../../src/app/cloud-edit/edit.ts";
 import {
   addWaiting,
@@ -246,129 +246,39 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     expect((await ask(`/cloud-edit/undo/${files?.id}`, {})).json.error).toBe(
       "Words wrote files: undo it there",
     );
-    const cover = await ask("/cloud-edit/arrange", { album: ANT, cover: "2" });
-    const set = await ask(`/cloud-edit/${cover.json.id}/run`, {});
-    expect(set.json).toMatchObject({ title: `Cover of ${ANT}`, written: 1 });
-    expect(forgot).toBeGreaterThan(0);
-    const arranged = (await history()).json[0];
+    // A site edit logged with nothing to put back, as an older run kept them.
+    const kept = logTo(local, [ANT], {
+      title: `Cover of ${ANT}`,
+      files: 0,
+      kind: "cloud",
+      undo: [],
+      wrote: [],
+    });
+    const arranged = (await history()).json.find((h: { id: string }) => h.id === kept?.id);
     expect(arranged).toMatchObject({ kind: "cloud", undoable: false });
     expect((await ask(`/cloud-edit/undo/${arranged.id}`, {})).json.error).toBe(
-      `Cover of ${ANT} can't be undone: arrange it again`,
+      `Cover of ${ANT} can't be undone: it kept nothing to put back`,
     );
     expect((await ask("/cloud-edit/preview", { album: ANT, changes: [] })).status).toBe(400);
     // Only the latest previews are kept.
-    const first = await ask("/cloud-edit/arrange", { album: ANT, cover: "1" });
+    const look = { album: ANT, changes: [edit(["1"], { title: "Seal" })] };
+    const first = await ask("/cloud-edit/preview", look);
     for (let i = 0; i < KEEP_PREVIEWS; i++)
       // oxlint-disable-next-line no-await-in-loop -- one preview after another
-      await ask("/cloud-edit/arrange", { album: ANT, cover: "1" });
+      await ask("/cloud-edit/preview", look);
     expect((await ask(`/cloud-edit/${first.json.id}/run`, {})).json.error).toBe(
       "that preview is gone: preview it again",
     );
   });
 
   test("a run that fails or is stopped part-way still reads client galleries afresh", async () => {
-    const cover = await ask("/cloud-edit/arrange", { album: ANT, cover: "2" });
-    stopped();
-    expect((await ask(`/cloud-edit/${cover.json.id}/run`, {})).status).toBe(500);
-    expect(forgot).toBe(1);
     const preview = await ask("/cloud-edit/preview", {
       album: ANT,
       changes: [edit(["1"], { alt: "A seal" })],
     });
     stopped();
     expect((await ask(`/cloud-edit/${preview.json.id}/run`, {})).status).toBe(500);
-    expect(forgot).toBe(2);
-  });
-
-  test("arranges: the cover, the order, and removing", async () => {
-    const run = async (body: unknown): Promise<any> => {
-      const look = await ask("/cloud-edit/arrange", body);
-      expect(look.status).toBe(200);
-      await ask(`/cloud-edit/${look.json.id}/run`, {});
-      return look.json;
-    };
-    expect((await run({ album: ANT, cover: "2" })).notes).toEqual(["cover 02"]);
-    expect(coversOf(ANT)).toEqual([2]);
-    await run({ album: ANT, order: ["2", "1"] });
-    expect(readRecord(ANT)?.list).toEqual([2, 1]);
-    // Moving one to an end keeps the rest as the site shows them, drafts in their place.
-    await run({ album: ANT, move: { entries: ["1"], to: "first" } });
-    expect(readRecord(ANT)?.list).toEqual([1, 2]);
-    await run({ album: ANT, move: { entries: ["1"], to: "last" } });
-    expect(readRecord(ANT)?.list).toEqual([2, 1]);
-    expect(
-      (
-        await ask("/cloud-edit/arrange", {
-          album: "studio/albums/none",
-          move: { entries: ["1"], to: "last" },
-        })
-      ).json.error,
-    ).toBe("studio/albums/none has no record");
-    // Published or Draft is the album's: no picture is set live or draft from here.
-    expect(
-      (await ask("/cloud-edit/arrange", { album: ANT, draft: { entries: ["1"], draft: true } }))
-        .status,
-    ).toBe(400);
-    expect((await ask("/cloud-edit/arrange", { album: ANT, remove: ["1", "2"] })).json.title).toBe(
-      `Remove 2 pictures from ${ANT}`,
-    );
-    // A page that shows a picture keeps it until the page lets it go.
-    const pageFile = join(site, "src/content", ANT, "page.yaml");
-    const was = readFileSync(pageFile, "utf8");
-    writeFileSync(pageFile, `${was}  - note: By the first.\n    id: by\n    after: 1\n`);
-    expect((await ask("/cloud-edit/arrange", { album: ANT, remove: ["1"] })).json.error).toBe(
-      `src/content/${ANT}/page.yaml: block "by" sits by file 1, which this removal takes away. Take it off the page first`,
-    );
-    writeFileSync(pageFile, was);
-    expect((await run({ album: ANT, remove: ["1"] })).notes).toEqual(["remove 1"]);
-    expect(readRecord(ANT)?.files.map((f) => f.n)).toEqual([2]);
-    expect((await ask("/cloud-edit/arrange", { album: ANT })).json.error).toBe(
-      "change one thing at a time: cover, order or removal",
-    );
-    expect((await ask("/cloud-edit/arrange", { album: ANT, cover: "x" })).json.error).toBe(
-      "x is no file number",
-    );
-    expect(
-      (await ask("/cloud-edit/arrange", { album: "studio/clients/lee", cover: "a" })).json.error,
-    ).toBe("a client gallery's cover and order are set on its page");
-    // Removal names a file by its number, never its name; the names only say it.
-    expect(
-      (await ask("/cloud-edit/arrange", { album: ANT, remove: ["IMG_0002.jpg"] })).status,
-    ).toBe(400);
-    const named = await ask("/cloud-edit/arrange", {
-      album: ANT,
-      remove: ["2"],
-      names: ["IMG_0002.jpg"],
-    });
-    expect(named.json).toMatchObject({
-      title: `Remove IMG_0002.jpg from ${ANT}`,
-      notes: ["remove IMG_0002.jpg"],
-    });
-    // An arrangement refuses a record changed since its preview.
-    const cover = await ask("/cloud-edit/arrange", { album: ANT, cover: "2" });
-    putRecord(site, ANT, { kind: "album", next: 3, files: [imageEntry(2, { widths: [480] })] });
-    expect((await ask(`/cloud-edit/${cover.json.id}/run`, {})).json.error).toBe(
-      `${ANT}'s record changed since the preview: preview it again`,
-    );
-  });
-
-  test("stamps again the copies an edit couldn't", async () => {
-    rmSync(join(site, "public/media", imageFile(`${ANT}/02`, "0123abcd", 480)));
-    const look = await ask("/cloud-edit/preview", {
-      album: ANT,
-      changes: [edit(["2"], { title: "Ice" })],
-    });
-    const ran = (await ask(`/cloud-edit/${look.json.id}/run`, {})).json;
-    expect(ran.unstamped).toEqual(["2"]);
-    const again = await ask("/cloud-edit/stamp", { album: ANT, entries: ran.unstamped });
-    expect(again.json).toMatchObject({
-      title: `Stamp again: ${ANT}`,
-      written: 0,
-      unstamped: ["2"],
-    });
-    expect(again.json.failed[0]).toMatch(/: it isn't on the host$/);
-    // Naming no file would stamp a whole album: it is refused.
-    expect((await ask("/cloud-edit/stamp", { album: ANT, entries: [] })).status).toBe(400);
+    expect(forgot).toBe(1);
   });
 
   test("with Dev on, leaves a public album alone: it has no dev host", async () => {
@@ -376,8 +286,6 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     try {
       const asks = [
         ask("/cloud-edit/preview", { album: ANT, changes: [edit(["2"], { title: "Ice" })] }),
-        ask("/cloud-edit/arrange", { album: ANT, cover: "2" }),
-        ask("/cloud-edit/stamp", { album: ANT, entries: ["2"] }),
       ];
       for (const refused of await Promise.all(asks)) {
         expect(refused.status).toBe(400);

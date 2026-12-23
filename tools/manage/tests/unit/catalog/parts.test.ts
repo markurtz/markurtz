@@ -39,7 +39,7 @@ import {
   withRun,
 } from "../../../src/catalog/records.ts";
 import { joinTags } from "../../../src/catalog/set.ts";
-import { fold, lookAlike, tagCounts, tagOf, tagText } from "../../../src/catalog/tags.ts";
+import { tagCounts, tagOf, tagText } from "../../../src/catalog/tags.ts";
 import { siteDir } from "../../../src/shared/site.ts";
 import { parseRule, ruleText } from "../../../src/sync/select.ts";
 import { imageEntry, siteCopy } from "../../helpers/site.ts";
@@ -177,23 +177,11 @@ describe("names and dates", { tags: ["smoke"] }, () => {
 });
 
 describe("tags", { tags: ["smoke"] }, () => {
-  test("typed tags and near-identical ones", () => {
+  test("typed tags", () => {
     expect(tagOf("penguin")).toEqual({ group: "what", name: "penguin" });
     expect(tagOf("  Who | Mark Kurtz ")).toEqual({ group: "who", name: "Mark Kurtz" });
     expect(() => tagOf("what|")).toThrow("is not a tag");
     expect(tagText({ group: "scene", name: "ice" })).toBe("scene|ice");
-    expect(fold("Sea-Lions")).toBe("sealion");
-    expect(fold("boxes")).toBe("box");
-    expect(lookAlike("penguin", "Penguins")).toBe(true);
-    expect(lookAlike("penguin", "puffin")).toBe(false);
-    expect(lookAlike("glacier", "glaciar")).toBe(true);
-    expect(lookAlike("kayak", "kayaks2")).toBe(false);
-    expect(lookAlike("iceberg", "icebergs")).toBe(true);
-    expect(lookAlike("seal", "teal")).toBe(true);
-    expect(lookAlike("ice", "ace")).toBe(false);
-    expect(lookAlike("mountain", "mountains peak")).toBe(false);
-    expect(lookAlike("elephant", "elephnt")).toBe(true);
-    expect(lookAlike("elephnt", "elephant")).toBe(true);
   });
 
   test("counts carry the list's spelling", () => {
