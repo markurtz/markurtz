@@ -93,8 +93,7 @@ export interface MadeAlbum {
  * Where a new client gallery's title goes: its first folder's gallery.yaml, unless that already
  * names one (Mark's own word stays).
  */
-const titleFile = (folder: string | undefined): string | undefined => {
-  if (folder === undefined) return undefined;
+const titleFile = (folder: string): string | undefined => {
   const file = join(folder, GALLERY_YAML);
   if (!existsSync(file)) return file;
   const value: unknown = openFacts(file).toJS();
@@ -146,7 +145,8 @@ export const newAlbum = async (
         "a client gallery is made from a folder: add the folder its photos are in",
       );
     next = attachable(local, path, folders);
-    titled = titleFile(folders[0]?.path);
+    // A client gallery has a folder, checked above.
+    titled = titleFile((folders[0] as { path: string }).path);
   } else {
     const item = {
       kind: asked.kind,
