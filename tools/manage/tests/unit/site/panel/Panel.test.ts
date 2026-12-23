@@ -139,8 +139,8 @@ describe("the page's list", { tags: ["smoke"] }, () => {
     ).getAllByRole("button");
     expect(rows.map((r) => r.textContent)).toEqual([
       "DetailsAntarctica",
-      "Pictures2",
       "SectionGear",
+      "Pictures2",
     ]);
     expect(region().style.width).toBe("400px");
   });

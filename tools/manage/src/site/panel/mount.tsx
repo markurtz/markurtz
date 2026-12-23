@@ -19,6 +19,8 @@ import { Details } from "./Details.tsx";
 import { editRows } from "./registry.ts";
 import { Facts } from "./fields/Facts.tsx";
 import { Cook } from "./cook/Cook.tsx";
+import { registerStructure } from "./structure/index.ts";
+import structureStyles from "./structure/structure.css?inline";
 import { keepOpen, readOpen } from "./state.ts";
 
 /** The channel's event for a changed content file (the integration's CHANGED). */
@@ -68,10 +70,11 @@ const openerOf = (doc: Document): HTMLElement | undefined => {
 editRows(["details"], Details);
 editRows(["facts"], Facts);
 editRows(["cook"], Cook);
+registerStructure();
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
-  sheet.textContent = `${scoped(tokens)}\n${styles}\n${fieldStyles}`;
+  sheet.textContent = `${scoped(tokens)}\n${styles}\n${fieldStyles}\n${structureStyles}`;
   canvas.append(sheet);
   const box = doc.createElement("div");
   box.className = "manage";

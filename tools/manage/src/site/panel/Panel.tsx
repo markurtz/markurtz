@@ -33,7 +33,11 @@ import {
   readPages,
   writePage,
 } from "./api.ts";
-import { Outline, showOnSite, targetOf } from "./outline.tsx";
+import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
+import { EntryScreen } from "./structure/EntryScreen.tsx";
+import { entryOf } from "./structure/EntryList.tsx";
+import { PageRows } from "./structure/PageRows.tsx";
+import { WideContext } from "./structure/wide.ts";
 import { type EditorProps, editorOf } from "./registry.ts";
 import {
   backOf,
@@ -185,24 +189,6 @@ const Heading = ({ text, focus = true }: { readonly text: string; readonly focus
   <FocusedHeading key={text} text={text} focus={focus} />
 );
 
-/** A row of the page's list; the one stepped back from takes the focus again. */
-const RowButton = ({
-  focus,
-  onClick,
-  children,
-}: {
-  readonly focus: boolean;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) => {
-  const ref = useFocusOnDraw<HTMLButtonElement>(focus);
-  return (
-    <button type="button" className="row" ref={ref} onClick={onClick}>
-      {children}
-    </button>
-  );
-};
-
 /** The way back to the page's list. */
 const Back = ({ to, onBack }: { readonly to: string; readonly onBack: () => void }) => (
   <button type="button" className="back" onClick={onBack} aria-label={`${WORDS.back} to ${to}`}>
@@ -304,6 +290,18 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
     keepSize(next);
     setSize(next);
   };
+  // A screen that needs room (the Table) takes the wide size while it shows, then gives it back.
+  const wideBefore = useRef<boolean>(undefined);
+  const askWide = useCallback((on: boolean): void => {
+    setSize((was) => {
+      if (on && wideBefore.current === undefined) wideBefore.current = was.wide;
+      const wide = on ? true : (wideBefore.current ?? was.wide);
+      if (!on) wideBefore.current = undefined;
+      const next = { ...was, wide };
+      keepSize(next);
+      return next;
+    });
+  }, []);
 
   // The page, read again when its document or media record changes outside a write of the panel's.
   const latest = useRef<PageView | NoPage>(undefined);
@@ -368,11 +366,21 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const asked = place.screen;
   const row =
     asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : undefined;
+  // A card-only entry of a list page, whose details open from its row.
+  const entry = asked.name === "row" && page?.file ? entryOf(asked.row) : undefined;
   // A row gone from the page (taken out in another place) shows the list.
-  const gone = asked.name === "row" && page?.file !== undefined && !row;
+  const gone = asked.name === "row" && page?.file !== undefined && !row && entry === undefined;
   const screen: Screen = useMemo(() => (gone ? { name: "page" } : asked), [gone, asked]);
   // Found again with each read of the page: the site may have drawn it anew.
-  const target = useMemo(() => (row ? targetOf(row) : null), [row]);
+  const target = useMemo(
+    () =>
+      row
+        ? targetOf(row)
+        : entry !== undefined
+          ? cardOf({ folder: entry, address: `/${entry}` })
+          : null,
+    [row, entry],
+  );
   useEffect(() => {
     if (target) showOnSite(target);
   }, [target]);
@@ -409,37 +417,38 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
           <p className="quiet">{WORDS.nothing}</p>
         </>
       );
+    if (entry !== undefined)
+      return (
+        <>
+          <Back to={title} onBack={() => go({ name: "page" })} />
+          <EntryScreen folder={entry} typing={typing} onTyping={onTyping} />
+        </>
+      );
     if (row)
       return (
         <>
           <Back to={title} onBack={() => go({ name: "page" })} />
           <Heading text={rowWords(row).name} />
-          <RowEditor page={page} row={row} save={save} typing={typing} onTyping={onTyping} />
+          <RowEditor
+            page={page}
+            row={row}
+            save={save}
+            typing={typing}
+            onTyping={onTyping}
+            go={go}
+          />
         </>
       );
     return (
       <>
         <Heading text={title} focus={cameFrom === undefined && !fromSearch} />
-        <ul className="rows" aria-label={WORDS.rows}>
-          {page.rows.map((r) => {
-            const words = rowWords(r);
-            return (
-              <li key={r.id}>
-                <RowButton focus={r.id === cameFrom} onClick={() => go({ name: "row", row: r.id })}>
-                  <span className="row-name">{words.name}</span>
-                  {words.detail ? <span className="row-detail">{words.detail}</span> : null}
-                  <Icon name="arrow-right" />
-                </RowButton>
-              </li>
-            );
-          })}
-        </ul>
+        <PageRows page={page} cameFrom={cameFrom} go={go} save={save} />
       </>
     );
   })();
 
   return (
-    <>
+    <WideContext value={askWide}>
       <Outline target={target} />
       <section className="panel" aria-label={WORDS.name} style={{ width }}>
         <Edge
@@ -493,6 +502,6 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
           </output>
         </footer>
       </section>
-    </>
+    </WideContext>
   );
 };

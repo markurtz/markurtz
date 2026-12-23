@@ -75,13 +75,16 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
       { id: "body.0", kind: "text", text: "Forty-foot swells." },
       { id: "body.1", kind: "section", text: "The Drake Passage", anchor: "the-drake-passage" },
       { id: "body.2", kind: "section", text: "Port Lockroy", anchor: "neko" },
-      { id: "body.3", kind: "media", text: "", count: 3 },
-      { id: "body.4", kind: "cards", text: "software" },
-      { id: "body.5", kind: "cards", text: "", count: 2 },
-      { id: "body.6", kind: "note", text: "Take the patch" },
-      { id: "body.7", kind: "cook", text: "guide" },
-      { id: "body.8", kind: "place", text: "page" },
-      { id: "body.9", kind: "gear", text: "Cameras" },
+      ...[
+        { id: "body.3", kind: "media", text: "", count: 3 },
+        { id: "body.4", kind: "cards", text: "software" },
+        { id: "body.5", kind: "cards", text: "", count: 2 },
+        { id: "body.6", kind: "note", text: "Take the patch" },
+        { id: "body.7", kind: "cook", text: "guide" },
+        { id: "body.8", kind: "place", text: "page" },
+        { id: "body.9", kind: "gear", text: "Cameras" },
+        // Each row after a section sits under it, and shows as it on the site.
+      ].map((r) => ({ ...r, under: "body.2", anchor: "neko" })),
       { id: "pictures", kind: "pictures", text: "", count: 2 },
     ]);
   });

@@ -11,7 +11,7 @@
 
 import type { ComponentType } from "react";
 import type { Edit, PageView, Row } from "./api.ts";
-import type { Typing } from "./state.ts";
+import type { Screen, Typing } from "./state.ts";
 
 /** What a row's editor is given. */
 export interface EditorProps {
@@ -23,6 +23,8 @@ export interface EditorProps {
   readonly typing: Typing | undefined;
   /** Keeps the field being typed in, across a reload. */
   readonly onTyping: (typing: Typing | undefined) => void;
+  /** Steps to another screen: the row's new place after it moves, the list after it goes. */
+  readonly go?: (screen: Screen) => void;
 }
 
 /** The editor for each kind of row. */

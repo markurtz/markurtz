@@ -12,13 +12,40 @@
 import { useEffect, useState } from "react";
 import type { Row } from "./api.ts";
 
-/** The element a row is drawn as on the site, if the page shows it. */
-export const targetOf = (row: Row, doc: Document = document): HTMLElement | null =>
-  row.kind === "details"
-    ? (doc.querySelector<HTMLElement>("main h1") ?? doc.querySelector<HTMLElement>("h1"))
-    : row.anchor
-      ? doc.getElementById(row.anchor)
-      : null;
+/** A heading's region: the section it names, if there is one, else the heading itself. */
+const regionOf = (el: HTMLElement): HTMLElement =>
+  /^H[1-6]$/.test(el.tagName) ? (el.closest<HTMLElement>("section") ?? el) : el;
+
+/**
+ * The element a row is drawn as on the site, if the page shows it: the page's title for Details,
+ * else the element with the row's id (a section's jump link; Home's headings end in `-h`), as the
+ * whole section a heading names.
+ */
+export const targetOf = (row: Row, doc: Document = document): HTMLElement | null => {
+  if (row.kind === "details")
+    return doc.querySelector<HTMLElement>("main h1") ?? doc.querySelector<HTMLElement>("h1");
+  if (!row.anchor) return null;
+  const el = doc.getElementById(row.anchor) ?? doc.getElementById(`${row.anchor}-h`);
+  return el ? regionOf(el) : null;
+};
+
+/**
+ * An entry's card on a list page: the card with the entry's slug as its id, or the card that links
+ * to its page.
+ */
+export const cardOf = (
+  entry: { readonly folder: string; readonly address: string },
+  doc: Document = document,
+): HTMLElement | null => {
+  const slug = entry.folder.split("/").at(-1) ?? "";
+  const byId = slug ? doc.getElementById(slug) : null;
+  if (byId) return byId;
+  const link = [...doc.querySelectorAll<HTMLAnchorElement>("main a[href]")].find((a) => {
+    const path = new URL(a.href, doc.baseURI).pathname.replace(/\/$/, "");
+    return path === entry.address;
+  });
+  return link ? (link.closest<HTMLElement>("li, article") ?? link) : null;
+};
 
 /** Whether the person asked for less motion. */
 export const reducedMotion = (): boolean =>

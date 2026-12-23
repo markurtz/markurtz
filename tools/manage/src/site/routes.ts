@@ -13,6 +13,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
 import { readCook, writeCook } from "./cook.ts";
+import { entriesApiOf } from "./entries.ts";
 import { writeSettings } from "./settings.ts";
 import { pagesIn, readPage, siteFileIn, StaleError, writePage } from "./document.ts";
 
@@ -103,4 +104,5 @@ export const siteApiOf = (ctx: SiteContext) =>
           return c.json({ error: error.message, page: readPage(ctx.content, address) }, 409);
         }
       },
-    );
+    )
+    .route("/", entriesApiOf(ctx));

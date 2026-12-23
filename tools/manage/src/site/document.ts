@@ -146,15 +146,18 @@ export const rowOf = (row: unknown, n: number): Row | undefined => {
   }
 };
 
-/** The body's rows, each after a section marked as under it. */
+/** The body's rows, each after a section marked as under it and shown as it on the site. */
 const underOf = (rows: readonly Row[]): Row[] => {
-  let section: string | undefined;
+  let section: Row | undefined;
   return rows.map((row) => {
     if (row.kind === "section") {
-      section = row.id;
+      section = row;
       return row;
     }
-    return section ? { ...row, under: section } : row;
+    if (!section) return row;
+    // A row with no element of its own is shown as the section it sits in.
+    const anchor = row.anchor ?? section.anchor;
+    return { ...row, under: section.id, ...(anchor !== undefined && { anchor }) };
   });
 };
 
