@@ -37,7 +37,7 @@ const place = about.place;
   <Icon name="note" />
   {t("about.open")}
 </button>
-<dialog class="about" id={id} aria-labelledby={`${id}-h`} data-about>
+<dialog class="about" id={id} aria-labelledby={`${id}-h`} closedby="any" data-about>
   <div class="about-head">
     <h2 class="h3" id={`${id}-h`}>
       {t(film ? "about.titleFilm" : "about.title")}

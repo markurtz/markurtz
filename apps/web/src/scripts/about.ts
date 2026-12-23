@@ -12,12 +12,14 @@
 import { $, $$ } from "./dom";
 
 /**
- * Wires a panel's close button and the click beside it.
+ * Wires a panel's close button, and the click beside it where the browser doesn't do that itself.
  *
  * @param dlg The panel.
  */
 export const wireAbout = (dlg: HTMLDialogElement): void => {
   $("[data-about-close]", dlg)?.addEventListener("click", () => dlg.close());
+  // A click beside the panel closes it by itself where the browser has closedby="any".
+  if ("closedBy" in HTMLDialogElement.prototype) return;
   dlg.addEventListener("click", (e) => {
     // A click on the backdrop lands on the dialog itself, and so does one on the panel's own empty
     // space below its words: only a click outside the panel's box closes it.
