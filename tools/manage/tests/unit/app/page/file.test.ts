@@ -267,6 +267,18 @@ facts:
 `);
   });
 
+  test("a key the page hadn't goes to its place among the others", () => {
+    writeFileSync(file, BARE);
+    writePage(
+      ANT,
+      { base: stamp(), edits: [{ op: "top", title: "Covers", covers: [2, 1] }] },
+      RECORD,
+    );
+    const text = readFileSync(file, "utf8");
+    expect(text).toMatch(/covers:\s*\[\s*2,\s*1\s*\]/);
+    expect(text.indexOf("covers")).toBeLessThan(text.indexOf("facts:"));
+  });
+
   test("a page with no sections or blocks gets its first ones", () => {
     writeFileSync(file, BARE);
     writePage(
