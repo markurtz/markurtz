@@ -330,6 +330,8 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
   const inPanel = (): boolean => box.contains(canvas.activeElement);
   let opener: HTMLElement | undefined;
 
+  const close = (): void => host.toggle(false);
+
   const toggled = (state: boolean): void => {
     open = state;
     keepOpen(state);
@@ -351,10 +353,10 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
     root ??= createRoot(box);
     root.render(
       <StrictMode>
-        <Boundary onClose={() => host.toggle(false)}>
+        <Boundary onClose={close}>
           <Panel
             address={location.pathname}
-            onClose={() => host.toggle(false)}
+            onClose={close}
             onChanged={onChanged}
             onKeys={onKeys}
             onProblem={onProblem}
