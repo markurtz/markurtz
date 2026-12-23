@@ -266,6 +266,14 @@ export const GalleryPage = ({
             onTyping={setTyping}
             go={go}
           />
+          {row.kind === "section" ? (
+            // A section's own screen says too when no photo meets its rule.
+            <Unmatched
+              path={path}
+              needs={(layout.needs ?? []).filter((n) => n.section === row.text)}
+              stamp={layout.stamp}
+            />
+          ) : null}
         </>
       ) : (
         <>

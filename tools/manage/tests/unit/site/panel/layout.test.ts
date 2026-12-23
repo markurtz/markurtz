@@ -140,6 +140,8 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     add("Section", "Title", "Cake");
     await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- section: Cake"));
     expect(readFileSync(file, "utf8")).toMatch(/scene:\s+- Cake/);
+    // Its own screen says at once that no photo has its tag yet.
+    expect(await screen.findByText(/^Cake: no photo has the scene tag “Cake” yet\./)).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Back to the page" }));
     // No photo has the tag yet: said at once, as Send would stop on it.
     expect(await screen.findByText(/^Cake: no photo has the scene tag “Cake” yet\./)).toBeTruthy();
