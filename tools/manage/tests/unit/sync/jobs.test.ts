@@ -819,10 +819,10 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     expect(files[0]).toMatchObject({ lens: "RF100-500mm F4.5-7.1 L IS USM" });
     const after = content(site, "toolkit/page.yaml");
     expect(after).toContain("EOS R50 V, EOS R6 Mark II]\n");
-    // The longer APS-C list breaks over lines as the repo's formatter breaks it; every line the
+    // The longer APS-C list stays on its line, as the repo's formatter keeps it; every line the
     // new gear didn't touch stays as it was, and the file passes the format check.
     expect(after).toContain(
-      "APS-C:\n        [RF-S18-150mm F3.5-6.3 IS STM, RF-S18-45mm F4.5-6.3 IS STM, RF-S10-18mm F4.5-6.3 IS STM]\n",
+      "APS-C: [RF-S18-150mm F3.5-6.3 IS STM, RF-S18-45mm F4.5-6.3 IS STM, RF-S10-18mm F4.5-6.3 IS STM]\n",
     );
     expect(untouched(after)).toEqual(untouched(toolkit));
     expect(formatYaml("page.yaml", after)).toBe(after);

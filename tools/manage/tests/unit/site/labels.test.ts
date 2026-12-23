@@ -101,7 +101,7 @@ describe("a label renamed", { tags: ["smoke"] }, () => {
     expect(read(at, "professional/software/a")).toBe("title: A\nfacts:\n  kind: utility\n");
     const site = readFileSync(join(at, "site.yaml"), "utf8");
     expect(site).toContain("    # What it is.\n    kind: [library, utility]\n");
-    expect(site).toContain("values: { library: Libraries, utility: Tools }");
+    expect(site).toContain("values: {library: Libraries, utility: Tools}");
     expect(now.lists[0]?.values.map((v) => v.value)).toEqual(["library", "utility"]);
   });
 
@@ -115,7 +115,7 @@ describe("a label renamed", { tags: ["smoke"] }, () => {
     expect(read(at, "lab/projects/bench")).toContain("tags: [furniture]\n");
     const site = readFileSync(join(at, "site.yaml"), "utf8");
     expect(site).toContain("tag: [furniture, rig]");
-    expect(site).toContain("tag: { name: Tag, values: [furniture] }");
+    expect(site).toContain("tag: {name: Tag, values: [furniture]}");
     const merged = changeLabel(at, stampOf(site), "software.kind", { from: "tool", to: "library" });
     expect(merged.lists[0]?.values).toEqual([
       {
@@ -124,14 +124,14 @@ describe("a label renamed", { tags: ["smoke"] }, () => {
         pages: ["/professional/software/a/", "/professional/software/b/"],
       },
     ]);
-    expect(readFileSync(join(at, "site.yaml"), "utf8")).toContain("values: { library: Libraries }");
+    expect(readFileSync(join(at, "site.yaml"), "utf8")).toContain("values: {library: Libraries}");
   });
 
   test("keeps the words a list gives it", () => {
     const at = content();
     changeLabel(at, stampOf(SITE), "recipes.group", { from: "beef", to: "cattle" });
     expect(readFileSync(join(at, "site.yaml"), "utf8")).toContain(
-      "group: { chicken: Chicken, cattle: Beef }",
+      "group: {chicken: Chicken, cattle: Beef}",
     );
     expect(read(at, "lab/recipes/stew")).toContain("group: cattle");
   });
@@ -191,7 +191,7 @@ describe("a label added or taken out", { tags: ["smoke"] }, () => {
       "title: B\nfacts:\n  kind: tool\n",
     );
     changeLabel(at, stampOf(one), "software.kind", { drop: "library" });
-    expect(readFileSync(join(at, "site.yaml"), "utf8")).toContain("values: { tool: Tools }");
+    expect(readFileSync(join(at, "site.yaml"), "utf8")).toContain("values: {tool: Tools}");
   });
 
   test("says how many pages still use it", () => {
