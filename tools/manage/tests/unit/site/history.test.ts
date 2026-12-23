@@ -13,20 +13,30 @@ import { git, PREFIX, scratchRepo, write } from "../../helpers/repo.ts";
 const log = () => join(mkdtempSync(join(tmpdir(), "manage-saves-")), "history", "saves.jsonl");
 
 describe("a page's History", { tags: ["smoke"] }, () => {
+  test("a save logged by its keys, as an older Site manager wrote it, reads in the forms' words", () => {
+    const saves = saveLog(log());
+    saves.add("lab/projects/table", ["facts.gear", "summary", "Text"]);
+    saves.add("lab/projects/table", ["facts.gear", "Gear"]);
+    expect(saves.of("lab/projects/table").map((h) => h.what)).toEqual([
+      "Gear",
+      "Gear, Summary, Text",
+    ]);
+  });
+
   test("saves of the same fields close together are one line; others stand apart", () => {
     const file = log();
     const saves = saveLog(file);
     expect(saves.of("about")).toEqual([]);
-    saves.add("about", ["title"], new Date("2026-12-23T10:00:00Z"));
-    saves.add("about", ["title"], new Date("2026-12-23T10:03:00Z"));
-    saves.add("home", ["summary"], new Date("2026-12-23T10:04:00Z"));
-    saves.add("about", ["summary"], new Date("2026-12-23T10:05:00Z"));
-    saves.add("about", ["summary"], new Date("2026-12-23T10:20:00Z"));
+    saves.add("about", ["Title"], new Date("2026-12-23T10:00:00Z"));
+    saves.add("about", ["Title"], new Date("2026-12-23T10:03:00Z"));
+    saves.add("home", ["Summary"], new Date("2026-12-23T10:04:00Z"));
+    saves.add("about", ["Summary"], new Date("2026-12-23T10:05:00Z"));
+    saves.add("about", ["Summary"], new Date("2026-12-23T10:20:00Z"));
     writeFileSync(file, "not json\n", { flag: "a" });
     expect(saves.of("about")).toEqual([
-      { at: "2026-12-23T10:20:00.000Z", kind: "save", what: "summary", folder: "about" },
-      { at: "2026-12-23T10:05:00.000Z", kind: "save", what: "summary", folder: "about" },
-      { at: "2026-12-23T10:03:00.000Z", kind: "save", what: "title", folder: "about" },
+      { at: "2026-12-23T10:20:00.000Z", kind: "save", what: "Summary", folder: "about" },
+      { at: "2026-12-23T10:05:00.000Z", kind: "save", what: "Summary", folder: "about" },
+      { at: "2026-12-23T10:03:00.000Z", kind: "save", what: "Title", folder: "about" },
     ]);
     // A Publish is on the History of each page it took, and in the whole log.
     saves.published(
@@ -47,7 +57,7 @@ describe("a page's History", { tags: ["smoke"] }, () => {
     expect([...saves.ours("apps/web/src/content/about/page.yaml")]).toEqual(["b1"]);
     expect(saves.ours("apps/web/src/content/page.yaml").size).toBe(0);
     expect(saves.of("home")).toEqual([
-      { at: "2026-12-23T10:04:00.000Z", kind: "save", what: "summary", folder: "home" },
+      { at: "2026-12-23T10:04:00.000Z", kind: "save", what: "Summary", folder: "home" },
     ]);
     expect(saves.all().map((h) => [h.kind, h.folder, h.at.slice(11, 16)])).toEqual([
       ["publish", undefined, "11:00"],
@@ -71,11 +81,11 @@ describe("a page's History", { tags: ["smoke"] }, () => {
     write(repo.content, { "about/sub/page.yaml": "title: Under, changed\n" });
     git(repo.root, "commit", "--quiet", "-am", "content: change the page under About");
     const saves = saveLog(log());
-    saves.add("about", ["title"], new Date("2099-01-01T00:00:00Z"));
+    saves.add("about", ["Title"], new Date("2099-01-01T00:00:00Z"));
     const ctx = { run: repo.run, content: repo.content, prefix: PREFIX };
     const found = await historyOf(ctx, saves, "about");
     expect(found.map((h) => [h.kind, h.what])).toEqual([
-      ["save", "title"],
+      ["save", "Title"],
       ["commit", "start"],
       ["sync", "media sync about"],
     ]);

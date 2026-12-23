@@ -14,7 +14,9 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { parse } from "yaml";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
+import { kindAt } from "@markurtz/content/kinds";
 import { must, type Runner } from "./git.ts";
+import { fieldName } from "./names.ts";
 
 /** One line of a page's History. */
 export interface Happened {
@@ -70,6 +72,15 @@ const linesOf = (file: string): Logged[] =>
         })
     : [];
 
+/**
+ * A saved field in the forms' words. Saves are logged by those words; a line logged by its key
+ * in page.yaml (`facts.gear`, as an older Site manager wrote them) is read into them.
+ */
+const wordsOf = (folder: string, field: string): string =>
+  /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*$/.test(field)
+    ? fieldName(kindAt(folder)?.name, field.split("."))
+    : field;
+
 /** The lines as History shows them, newest first: close saves of the same fields of a page joined. */
 const happenedOf = (lines: readonly Logged[]): Happened[] => {
   const out: Happened[] = [];
@@ -79,7 +90,7 @@ const happenedOf = (lines: readonly Logged[]): Happened[] => {
       out.push({ at: l.at, kind: "publish", what: l.title, url: l.url });
       continue;
     }
-    const fields = l.fields.join(", ");
+    const fields = [...new Set(l.fields.map((f) => wordsOf(l.folder, f)))].join(", ");
     const was = last.get(l.folder);
     if (was && was.fields === fields && Date.parse(l.at) - Date.parse(was.at) < JOIN_MS)
       out[was.n] = { at: l.at, kind: "save", what: fields, folder: l.folder };
