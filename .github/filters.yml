@@ -52,7 +52,7 @@ manage:
   - "packages/tokens/**"
   - "apps/web/src/lib/content/**"
   - "apps/web/src/content/**"
-  - "apps/api/wrangler.jsonc"
+  - "apps/api/**"
   - "tsconfig.json"
   - ".config/coverage.toml"
 packages:
