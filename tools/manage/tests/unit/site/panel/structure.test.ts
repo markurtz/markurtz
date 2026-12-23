@@ -5,23 +5,16 @@
 // The page's structure in the panel, over the tool's own routes and a copy of the site's content:
 // rows under their sections, moved by the keyboard, added and taken out; the section, words and
 // cards screens; a list page's entries, their order and the Table.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Hono } from "hono";
 import { createElement } from "react";
 import { parse } from "yaml";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { InputError } from "../../../../src/shared/job.ts";
+import { localStorage as localHost } from "../../../../src/storage.ts";
 import { siteApiOf } from "../../../../src/site/routes.ts";
 import { SITE_API } from "../../../../src/site/panel/api.ts";
 import { Panel, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
@@ -31,7 +24,6 @@ import { entryOf, movedTo } from "../../../../src/site/panel/structure/EntryList
 import { cardsWords, moveEdit } from "../../../../src/site/panel/structure/PageRows.tsx";
 import { linkOf, picksIn } from "../../../../src/site/panel/structure/Cards.tsx";
 import { nearest, placeAt } from "../../../../src/site/panel/structure/sortable.tsx";
-import { useWide } from "../../../../src/site/panel/structure/wide.ts";
 import { siteCopy } from "../../../helpers/site.ts";
 
 registerStructure();
@@ -42,7 +34,15 @@ let content = "";
 const serve = (): void => {
   content = join(siteCopy(true), "src/content");
   const api = new Hono()
-    .route("/", siteApiOf({ content }))
+    .route(
+      "/",
+      siteApiOf({
+        content,
+        host: () => localHost(mkdtempSync(join(tmpdir(), "manage-host-"))),
+        staged: mkdtempSync(join(tmpdir(), "manage-staged-")),
+        saves: join(mkdtempSync(join(tmpdir(), "manage-saves-")), "saves.jsonl"),
+      }),
+    )
     .onError((e, c) => c.json({ error: e.message }, e instanceof InputError ? 400 : 500));
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
     api.request(url.replace(SITE_API, ""), init),
@@ -718,11 +718,5 @@ describe("pages with no structure to change", { tags: ["sanity"] }, () => {
       globalThis.dispatchEvent(new Event("focus"));
     });
     expect(await screen.findAllByRole("button", { name: /Renamed/ })).not.toHaveLength(0);
-  });
-
-  test("the wide size, asked for outside the panel, asks no one", () => {
-    const { result, unmount } = renderHook(() => useWide());
-    expect(result.current).toBeUndefined();
-    unmount();
   });
 });

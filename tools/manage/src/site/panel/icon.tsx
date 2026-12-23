@@ -2,15 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * A glyph of the site's icon set, decorative: the control it sits in carries its name.
+ * An icon from the brand's set, as the panel draws it.
  *
  * @module
  */
 
 import { icon } from "@markurtz/icons";
 
+/** One of the brand's icons, decorative: the button or line it sits in carries the name. */
 export const Icon = ({ name, flip }: { readonly name: string; readonly flip?: boolean }) => (
-  // The library's own markup: its glyphs, decorative here, the button carries the name.
+  // The library's own markup: its glyphs.
   <span
     className={flip ? "icon-box flip" : "icon-box"}
     aria-hidden="true"

@@ -16,6 +16,8 @@ import styles from "./panel.css?inline";
 import fieldStyles from "./fields/fields.css?inline";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
+import { addLive } from "./live.tsx";
+import { Pictures } from "./pictures.tsx";
 import { editRows } from "./registry.ts";
 import { Facts } from "./fields/Facts.tsx";
 import { Cook } from "./cook/Cook.tsx";
@@ -66,11 +68,13 @@ const openerOf = (doc: Document): HTMLElement | undefined => {
     : undefined;
 };
 
-// Every part's editor, registered once.
+// Every part's editor, and the live side's foot and screens, registered once.
 editRows(["details"], Details);
 editRows(["facts"], Facts);
 editRows(["cook"], Cook);
+editRows(["pictures"], Pictures);
 registerStructure();
+addLive();
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");

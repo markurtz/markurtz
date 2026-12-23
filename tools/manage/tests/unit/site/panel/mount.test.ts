@@ -68,6 +68,9 @@ beforeEach(() => {
   reads = 0;
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
   vi.stubGlobal("fetch", async (url: string) => {
+    if (url.includes("/changes"))
+      return Response.json({ changes: [], failed: [], warnings: [], staged: 0 });
+    // The page's reads, counted.
     reads += 1;
     return Response.json(url.includes("/pages") ? [] : PAGE);
   });

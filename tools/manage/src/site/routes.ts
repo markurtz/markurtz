@@ -2,107 +2,330 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The panel's routes, under /api/site: the page an address shows, every page for Search, and the
- * write-at-once edits. A write over a file that changed since the panel read it is refused with
- * 409 and the page as it is now, so the panel can show the clash and keep what was typed.
+ * The panel's routes, under /api/site: the page an address shows (with its failed checks), every
+ * page for Search, the write-at-once edits, Changes and its Undo, Publish and how its pull request
+ * stands, and a page's History. A write over a file that changed since the panel read it is
+ * refused with 409 and the page as it is now, so the panel can show the clash and keep what was
+ * typed; an Undo over a changed file is refused with 409 too.
  *
  * @module
  */
 
-import { Hono } from "hono";
+import { relative, resolve, sep } from "node:path";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
 import { readCook, writeCook } from "./cook.ts";
 import { entriesApiOf } from "./entries.ts";
 import { writeSettings } from "./settings.ts";
-import { pagesIn, readPage, siteFileIn, StaleError, writePage } from "./document.ts";
+import { InputError } from "../shared/job.ts";
+import type { Storage } from "../storage.ts";
+import { catchUp } from "./catchup.ts";
+import { changesOf, undoField, undoFile } from "./changes.ts";
+import {
+  pageChecks,
+  pageFolders,
+  pagesIn,
+  readPage,
+  shownAt,
+  siteFileIn,
+  StaleError,
+  writePage,
+} from "./document.ts";
+import { needsOf } from "./needs.ts";
+import { must, runnerIn, RunError, type Runner } from "./git.ts";
+import { activityOf, historyOf, saveLog } from "./history.ts";
+import {
+  MAIN,
+  planPublish,
+  publish,
+  type PublishContext,
+  type Published,
+  standingOf,
+} from "./publish.ts";
+import { stagedIn } from "./stage.ts";
 
-/** What the routes need. */
+/** What the routes need; everything but the content folder has its usual default. */
 export interface SiteContext {
   /** The site's content folder. */
   readonly content: string;
+  /** Runs git and gh in the repository (a stand-in in tests). */
+  readonly run?: Runner;
+  /** The repository's root: two folders above the site's. */
+  readonly root?: string;
+  /** The host Publish uploads to: the one .env names, read when Publish runs. */
+  readonly host: () => Storage;
+  /** The staging folder. */
+  readonly staged: string;
+  /** The panel's save log. */
+  readonly saves: string;
 }
 
 /** A key's path in a page document. */
 const keyPath = z.array(z.union([z.string().min(1), z.number().int().min(0)])).min(1);
 
-export const siteApiOf = (ctx: SiteContext) =>
-  new Hono()
-    .get("/page", checked("query", z.object({ address: z.string().min(1) })), (c) =>
-      c.json(readPage(ctx.content, c.req.valid("query").address)),
-    )
-    .get("/pages", (c) => c.json(pagesIn(ctx.content)))
-    .get("/settings", (c) => c.json(siteFileIn(ctx.content)))
-    .put(
-      "/settings",
-      checked(
-        "json",
-        z.strictObject({
-          stamp: z.string().min(1),
-          edits: z.array(z.strictObject({ path: keyPath, value: z.unknown().optional() })).min(1),
-        }),
-      ),
-      (c) => {
-        const { stamp, edits } = c.req.valid("json");
-        try {
-          return c.json(writeSettings(ctx.content, stamp, edits));
-        } catch (error) {
-          if (!(error instanceof StaleError)) throw error;
-          return c.json({ error: error.message, settings: siteFileIn(ctx.content) }, 409);
-        }
-      },
-    )
-    .get("/cook", checked("query", z.object({ address: z.string().min(1) })), (c) =>
-      c.json(readCook(ctx.content, c.req.valid("query").address)),
-    )
-    .put(
-      "/cook",
-      checked(
-        "json",
-        z.strictObject({
-          address: z.string().min(1),
-          stamp: z.string().min(1),
-          text: z.string().max(200_000),
-        }),
-      ),
-      (c) => {
-        const { address, stamp, text } = c.req.valid("json");
-        try {
-          return c.json(writeCook(ctx.content, address, stamp, text));
-        } catch (error) {
-          if (!(error instanceof StaleError)) throw error;
-          return c.json({ error: error.message, cook: readCook(ctx.content, address) }, 409);
-        }
-      },
-    )
-    .put(
-      "/page",
-      checked(
-        "json",
-        z.strictObject({
-          address: z.string().min(1),
-          stamp: z.string().min(1),
-          edits: z
-            .array(
-              z.strictObject({
-                path: keyPath,
-                value: z.unknown().optional(),
-                insert: z.array(z.unknown()).min(1).optional(),
-                moveTo: z.number().int().min(0).optional(),
-                count: z.number().int().min(1).optional(),
-              }),
-            )
-            .min(1),
-        }),
-      ),
-      (c) => {
-        const { address, stamp, edits } = c.req.valid("json");
-        try {
-          return c.json(writePage(ctx.content, address, stamp, edits));
-        } catch (error) {
-          if (!(error instanceof StaleError)) throw error;
-          return c.json({ error: error.message, page: readPage(ctx.content, address) }, 409);
-        }
-      },
-    )
-    .route("/", entriesApiOf(ctx));
+/** Where Publish stands while it runs, and how it ended. */
+export type Publishing =
+  | { readonly state: "idle" }
+  | { readonly state: "running"; readonly step: string }
+  | { readonly state: "done"; readonly published: Published }
+  | { readonly state: "failed"; readonly message: string };
+
+/** The folder of a page.yaml, from the content folder: `` for Home's. */
+const folderOfDoc = (file: string): string => file.split("/").slice(0, -1).join("/");
+
+/** What a run of git or gh answers, or a 502 saying why it failed. */
+const answered = async <T>(c: Context, work: () => Promise<T>) => {
+  try {
+    return c.json(await work());
+  } catch (error) {
+    if (error instanceof RunError) return c.json({ error: error.message }, 502);
+    throw error;
+  }
+};
+
+/** Whether a write was refused because the file changed since it was read. */
+const stale = (error: unknown): error is StaleError => error instanceof StaleError;
+
+export const siteApiOf = (ctx: SiteContext) => {
+  const all = (): string[] => pageFolders(ctx.content);
+  const root = ctx.root ?? resolve(ctx.content, "../../../..");
+  const saves = saveLog(ctx.saves);
+  const site: PublishContext = {
+    run: ctx.run ?? runnerIn(root),
+    root,
+    content: ctx.content,
+    prefix: relative(root, ctx.content).split(sep).join("/"),
+    get host() {
+      return ctx.host();
+    },
+    staged: ctx.staged,
+    checks: (folder) => pageChecks(ctx.content, folder, all()),
+    ours: saves.ours,
+  };
+  let publishing: Publishing = { state: "idle" };
+  /** For each pull request, the last step main was fetched for: merged, then live. */
+  const fetchedFor = new Map<number, "merged" | "live">();
+  return (
+    new Hono()
+      .get("/page", checked("query", z.object({ address: z.string().min(1) })), (c) =>
+        c.json(readPage(ctx.content, c.req.valid("query").address)),
+      )
+      .get("/pages", (c) => c.json(pagesIn(ctx.content)))
+      .get("/settings", (c) => c.json(siteFileIn(ctx.content)))
+      .put(
+        "/settings",
+        checked(
+          "json",
+          z.strictObject({
+            stamp: z.string().min(1),
+            edits: z.array(z.strictObject({ path: keyPath, value: z.unknown().optional() })).min(1),
+          }),
+        ),
+        (c) => {
+          const { stamp, edits } = c.req.valid("json");
+          try {
+            return c.json(writeSettings(ctx.content, stamp, edits));
+          } catch (error) {
+            if (!(error instanceof StaleError)) throw error;
+            return c.json({ error: error.message, settings: siteFileIn(ctx.content) }, 409);
+          }
+        },
+      )
+      .get("/cook", checked("query", z.object({ address: z.string().min(1) })), (c) =>
+        c.json(readCook(ctx.content, c.req.valid("query").address)),
+      )
+      .put(
+        "/cook",
+        checked(
+          "json",
+          z.strictObject({
+            address: z.string().min(1),
+            stamp: z.string().min(1),
+            text: z.string().max(200_000),
+          }),
+        ),
+        (c) => {
+          const { address, stamp, text } = c.req.valid("json");
+          try {
+            return c.json(writeCook(ctx.content, address, stamp, text));
+          } catch (error) {
+            if (!(error instanceof StaleError)) throw error;
+            return c.json({ error: error.message, cook: readCook(ctx.content, address) }, 409);
+          }
+        },
+      )
+      .put(
+        "/page",
+        checked(
+          "json",
+          z.strictObject({
+            address: z.string().min(1),
+            stamp: z.string().min(1),
+            edits: z
+              .array(
+                z.strictObject({
+                  path: keyPath,
+                  value: z.unknown().optional(),
+                  insert: z.array(z.unknown()).min(1).optional(),
+                  moveTo: z.number().int().min(0).optional(),
+                  count: z.number().int().min(1).optional(),
+                }),
+              )
+              .min(1),
+          }),
+        ),
+        (c) => {
+          const { address, stamp, edits } = c.req.valid("json");
+          try {
+            const page = writePage(ctx.content, address, stamp, edits);
+            saves.add(page.folder, [
+              ...new Set(edits.map((e) => e.path.filter((p) => typeof p === "string").join("."))),
+            ]);
+            return c.json(page);
+          } catch (error) {
+            if (!stale(error)) throw error;
+            return c.json({ error: error.message, page: readPage(ctx.content, address) }, 409);
+          }
+        },
+      )
+      .get("/changes", async (c) => {
+        const plan = await planPublish(site, all);
+        return c.json({ ...plan, staged: (await stagedIn(site.staged)).length });
+      })
+      .post(
+        "/changes/undo",
+        checked(
+          "json",
+          z.strictObject({
+            file: z.string().min(1),
+            stamp: z.string().min(1).optional(),
+            path: z.array(z.string().min(1)).min(1).optional(),
+          }),
+        ),
+        async (c) => {
+          const { file, stamp, path } = c.req.valid("json");
+          try {
+            if (path) {
+              if (!stamp) throw new InputError("a field's undo needs the file's stamp");
+              await undoField(site, file, stamp, path);
+            } else await undoFile(site, file, stamp);
+          } catch (error) {
+            if (!stale(error)) throw error;
+            return c.json({ error: error.message }, 409);
+          }
+          return c.json(await changesOf(site));
+        },
+      )
+      .post(
+        "/changes/undo-all",
+        checked(
+          "json",
+          z.strictObject({
+            files: z
+              .array(z.strictObject({ file: z.string().min(1), stamp: z.string().optional() }))
+              .min(1),
+          }),
+        ),
+        async (c) => {
+          // Every file is checked first, so a clash leaves every file as it was.
+          const now = new Map(
+            (await changesOf(site)).flatMap((p) => p.files.map((f) => [f.file, f.stamp] as const)),
+          );
+          const { files } = c.req.valid("json");
+          const moved = files.filter((f) => !now.has(f.file) || now.get(f.file) !== f.stamp);
+          if (moved.length)
+            return c.json(
+              { error: `${moved.map((f) => f.file).join(", ")} changed since Changes was read` },
+              409,
+            );
+          for (const f of files)
+            // oxlint-disable-next-line no-await-in-loop -- one file at a time
+            await undoFile(site, f.file, f.stamp);
+          return c.json(await changesOf(site));
+        },
+      )
+      .get("/publish", (c) => c.json(publishing))
+      .post(
+        "/publish",
+        checked(
+          "json",
+          z.strictObject({
+            // The files Changes showed, at the versions it showed: Publish sends these or nothing.
+            files: z
+              .array(
+                z.strictObject({ file: z.string().min(1), stamp: z.string().min(1).optional() }),
+              )
+              .optional(),
+          }),
+        ),
+        (c) => {
+          if (publishing.state === "running")
+            return c.json({ error: "Publish is already running" }, 409);
+          publishing = { state: "running", step: "Checking" };
+          void publish(
+            site,
+            all,
+            {
+              by: "site manager: publish",
+              progress: (done, total, label) => {
+                publishing = {
+                  state: "running",
+                  step: total ? `Uploading ${done} of ${total}` : label,
+                };
+              },
+            },
+            c.req.valid("json").files,
+          ).then(
+            (published) => {
+              publishing = { state: "done", published };
+              saves.published(published.folders, published.title, published.url, published.blobs);
+              return publishing;
+            },
+            // Publish throws only errors of its own and git's, each with words to show.
+            (error: Error) => {
+              publishing = { state: "failed", message: error.message };
+            },
+          );
+          return c.json(publishing, 202);
+        },
+      )
+      .get("/published/:number", async (c) => {
+        const number = Number(c.req.param("number"));
+        if (!Number.isInteger(number) || number < 1)
+          throw new InputError("a pull request's number");
+        return answered(c, async () => {
+          const standing = await standingOf(site, number);
+          // Merged: what differs from live is read against the new main, fetched once for it, and
+          // again once it is live. One that fails is no matter: Publish fetches main before it runs.
+          const step =
+            standing.state === "merged" ? (standing.live ? "live" : "merged") : undefined;
+          if (step && fetchedFor.get(number) !== step) {
+            fetchedFor.set(number, step);
+            await Promise.allSettled([must(site.run, "git", ["fetch", "--quiet", "origin", MAIN])]);
+          }
+          return standing;
+        });
+      })
+      // Bringing this copy up to date with main: where it stands, then the button's run.
+      .get("/catch-up", (c) => answered(c, () => catchUp(site)))
+      .post("/catch-up", (c) => answered(c, () => catchUp(site, { write: true, fetch: true })))
+      .get("/needs", (c) => c.json(needsOf(ctx.content, all())))
+      .get("/activity", (c) => {
+        const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
+        return c.json(
+          activityOf(ctx.content, saves, all()).map((h) => {
+            if (h.folder === undefined) return h;
+            const address = shownAt(h.folder);
+            return Object.assign({}, h, { address, title: titles.get(address) ?? address });
+          }),
+        );
+      })
+      .get("/history", checked("query", z.object({ address: z.string().min(1) })), async (c) => {
+        const page = readPage(ctx.content, c.req.valid("query").address);
+        if (page.file === undefined) return c.json([]);
+        return c.json(await historyOf(site, saves, folderOfDoc(page.file)));
+      })
+      .route("/", entriesApiOf(ctx))
+  );
+};

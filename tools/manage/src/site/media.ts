@@ -14,17 +14,13 @@
  */
 
 import { createReadStream, statSync } from "node:fs";
-import { extname, join, resolve } from "node:path";
+import { extname, join } from "node:path";
 import { Readable } from "node:stream";
 import { Hono } from "hono";
-import { LOCAL_DIR } from "../app/albums/local.ts";
 import { REAL_BASE } from "../shared/site.ts";
 
 /** The media host when PUBLIC_MEDIA_BASE doesn't name one: the site's own (siteConfig.media). */
 export const MEDIA_HOST = "https://media.markurtz.com/";
-
-/** Where staged web copies wait for Publish, by their key on the media host. */
-export const STAGED_DIR = resolve(LOCAL_DIR, "staged");
 
 /** Where the dev site asks for its media: the tool's own address. */
 export const localBase = (port: number): string => `http://127.0.0.1:${port}/_manage/media/`;
@@ -49,7 +45,7 @@ export const pointAtLocal = (port: number, env: NodeJS.ProcessEnv = process.env)
 };
 
 /** A file's type, by its extension, for the copies the site shows. */
-const TYPES: Readonly<Record<string, string>> = {
+export const TYPES: Readonly<Record<string, string>> = {
   avif: "image/avif",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -59,6 +55,10 @@ const TYPES: Readonly<Record<string, string>> = {
   png: "image/png",
   webp: "image/webp",
 };
+
+/** A file's type by its extension; any other is plain bytes. */
+export const typeOf = (file: string): string =>
+  TYPES[extname(file).slice(1).toLowerCase()] ?? "application/octet-stream";
 
 /** A key's parts, if every one is a plain name: none empty, hidden or climbing out. */
 export const partsOf = (key: string): string[] | undefined => {
@@ -91,7 +91,7 @@ export const mediaApiOf = (ctx: MediaContext) =>
     const size = statSync(file, { throwIfNoEntry: false });
     if (!size?.isFile()) return c.redirect(`${ctx.host}${parts.join("/")}`, 302);
     return c.body(Readable.toWeb(createReadStream(file)) as ReadableStream, 200, {
-      "Content-Type": TYPES[extname(file).slice(1).toLowerCase()] ?? "application/octet-stream",
+      "Content-Type": typeOf(file),
       "Content-Length": String(size.size),
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",

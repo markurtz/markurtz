@@ -20,6 +20,8 @@ import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
 import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
 import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
+import { ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
+import { checksOf, type Failed } from "./checks.ts";
 import { specsOf } from "./panel/fields/spec.ts";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
@@ -50,6 +52,8 @@ export interface Row {
   readonly anchor?: string;
   /** The row of the section it sits under (`body.<n>`), for a row of the body after a section. */
   readonly under?: string;
+  /** For Pictures: the page's covers, by file number, first first. */
+  readonly covers?: readonly number[];
 }
 
 /** The page an address shows, as the panel lists it. */
@@ -68,7 +72,11 @@ export interface PageView {
   readonly kind?: string;
   /** The document as page.yaml holds it, for the forms that edit its facts. */
   readonly doc: Readonly<Record<string, unknown>>;
+  /** The checks that fail on the page, each on the row it marks; none when every one passes. */
+  readonly failed?: readonly Failed[];
 }
+
+export type { Failed } from "./checks.ts";
 
 /** An address with no page document: nothing to edit there. */
 export interface NoPage {
@@ -313,6 +321,72 @@ const pageFolder = (content: string, address: string): string | undefined => {
   return path === undefined ? undefined : folderOf(path, pageFolders(content));
 };
 
+/** The rows the panel lists for a page document: Details, its body's rows, then its Pictures. */
+const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): Row[] => {
+  const title = typeof doc["title"] === "string" ? doc["title"] : "";
+  const body = Array.isArray(doc["body"]) ? doc["body"] : [];
+  // A page whose kind takes pictures has Pictures before its first: Add pictures starts there.
+  const item = parseItemPath(pathOfFolder(folder))?.kind;
+  const pictures =
+    picturesIn(join(content, folder)) ??
+    (item && item !== "gallery" && ITEMS[item].takes.includes("image") ? 0 : undefined);
+  const covers = Array.isArray(doc["covers"])
+    ? doc["covers"].filter((n): n is number => Number.isInteger(n))
+    : [];
+  const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
+  const facts = kind !== undefined && specsOf(kind, siteIn(content)).length > 0;
+  // A recipe's or a guide's Cooklang file shows first unless a cook row places it.
+  const cook =
+    kind?.cook !== undefined &&
+    !body.some((r) => isRecord(r) && "cook" in r) &&
+    existsSync(join(content, folder, `${kind.cook}.cook`))
+      ? [{ id: "cook", kind: "cook", text: kind.cook } as const]
+      : [];
+  return [
+    { id: "details", kind: "details", text: title },
+    ...(facts ? [{ id: "facts", kind: "facts", text: "" } as const] : []),
+    ...cook,
+    ...underOf(body.flatMap((r, n) => rowOf(r, n) ?? [])),
+    ...(pictures === undefined
+      ? []
+      : [{ id: "pictures", kind: "pictures", text: "", count: pictures, covers } as const]),
+  ];
+};
+
+/** A page's checks, each on a row the panel lists: one about another goes on Details. */
+const checksOn = (
+  content: string,
+  folder: string,
+  rows: readonly Row[],
+  folders: readonly string[] = pageFolders(content),
+): Failed[] => {
+  const listed = new Set(rows.map((r) => r.id));
+  return checksOf(content, folder, folders).map((f): Failed =>
+    listed.has(f.row) ? f : Object.assign({}, f, { row: "details" }),
+  );
+};
+
+/**
+ * A page's checks, as its panel shows them: each on a row it lists. A page whose file doesn't read
+ * has only Details.
+ */
+export const pageChecks = (
+  content: string,
+  folder: string,
+  folders: readonly string[] = pageFolders(content),
+): Failed[] => {
+  let doc: Record<string, unknown> = {};
+  try {
+    const data: unknown = parseDocument(
+      readFileSync(join(content, pageFileOf(folder)), "utf8"),
+    ).toJS();
+    if (isRecord(data)) doc = data;
+  } catch {
+    // Its YAML check says why.
+  }
+  return checksOn(content, folder, rowsIn(content, folder, doc), folders);
+};
+
 /** The page an address shows, read from the content folder. */
 export const readPage = (content: string, address: string): PageView | NoPage => {
   const folder = pageFolder(content, address);
@@ -323,26 +397,9 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
   const data: unknown = parsed(text, file).toJS();
   const doc = isRecord(data) ? data : {};
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
-  const body = Array.isArray(doc["body"]) ? doc["body"] : [];
-  const pictures = picturesIn(join(content, folder));
   const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
-  const facts = kind !== undefined && specsOf(kind, siteIn(content)).length > 0;
-  // A recipe's or a guide's Cooklang file shows first unless a cook row places it.
-  const cook =
-    kind?.cook !== undefined &&
-    !body.some((r) => isRecord(r) && "cook" in r) &&
-    existsSync(join(content, folder, `${kind.cook}.cook`))
-      ? [{ id: "cook", kind: "cook", text: kind.cook } as const]
-      : [];
-  const rows: Row[] = [
-    { id: "details", kind: "details", text: title },
-    ...(facts ? [{ id: "facts", kind: "facts", text: "" } as const] : []),
-    ...cook,
-    ...underOf(body.flatMap((r, n) => rowOf(r, n) ?? [])),
-    ...(pictures === undefined
-      ? []
-      : [{ id: "pictures", kind: "pictures", text: "", count: pictures } as const]),
-  ];
+  const rows = rowsIn(content, folder, doc);
+  const failed = checksOn(content, folder, rows);
   return {
     address,
     folder,
@@ -353,6 +410,7 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
     rows,
     ...(kind && { kind: kind.name }),
     doc,
+    ...(failed.length ? { failed } : {}),
   };
 };
 

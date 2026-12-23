@@ -8,12 +8,23 @@
  * @module
  */
 
+import type { PageChanges } from "../changes.ts";
 import type { Edit, NoPage, PageLink, PageView } from "../document.ts";
+import type { Happened } from "../history.ts";
+import type { PublishPlan, Standing } from "../publish.ts";
+import type { Publishing } from "../routes.ts";
 
 export type { Edit, NoPage, PageLink, PageView, Row } from "../document.ts";
+export type { FieldChange, FileChange, PageChanges } from "../changes.ts";
+export type { Need } from "../needs.ts";
+export type { PageCheck, Published, Standing } from "../publish.ts";
+export type { Publishing } from "../routes.ts";
 
 /** Where the panel's routes are. */
 export const SITE_API = "/_manage/api/site";
+
+/** Where the tool's media routes are: albums, pictures, edits, Stage. */
+export const MEDIA_API = "/_manage/api";
 
 /** What a write gave back: the page as it is now, or the file changed since it was read. */
 export type Wrote =
@@ -123,3 +134,99 @@ export const writeCook = (address: string, stamp: string, text: string) =>
 /** Writes changes into site.yaml, over the version read as `stamp`. */
 export const writeSettings = (stamp: string, edits: readonly Edit[]) =>
   put<SiteFile>("settings", { stamp, edits }, "settings");
+
+/** Changes: what differs from live, the checks in the way, the held marks, the staged pictures. */
+export type ChangesView = PublishPlan & { readonly staged: number };
+
+/** A JSON call's answer, or its reason as an error; the panel's routes unless `base` says. */
+export const readJson = async <T>(
+  path: string,
+  init?: RequestInit,
+  base: string = SITE_API,
+): Promise<T> => {
+  const res = await fetch(`${base}${path}`, {
+    ...init,
+    ...(init?.body === undefined ? {} : { headers: { "Content-Type": "application/json" } }),
+  });
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as T;
+};
+
+/** What differs from live, and what stands in Publish's way. */
+export const readChanges = (): Promise<ChangesView> => readJson<ChangesView>("/changes");
+
+/**
+ * Puts a field, or a whole file, back as live has it, over the version read as `stamp`. The
+ * answer is what differs now, or undefined when the file changed since (Changes reads again).
+ */
+export const undoChange = async (
+  file: string,
+  stamp: string | undefined,
+  path?: readonly (string | number)[],
+): Promise<readonly PageChanges[] | undefined> => {
+  const res = await fetch(`${SITE_API}/changes/undo`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ file, ...(stamp ? { stamp } : {}), ...(path ? { path } : {}) }),
+  });
+  if (res.status === 409) return undefined;
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as PageChanges[];
+};
+
+/** Puts every file back as live has it; undefined when one changed since it was read. */
+export const undoAll = async (
+  files: readonly { file: string; stamp?: string }[],
+): Promise<readonly PageChanges[] | undefined> => {
+  const res = await fetch(`${SITE_API}/changes/undo-all`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ files }),
+  });
+  if (res.status === 409) return undefined;
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as PageChanges[];
+};
+
+/** Where Publish stands. */
+export const readPublishing = (): Promise<Publishing> => readJson<Publishing>("/publish");
+
+/** Starts Publish; it runs on in the tool, and readPublishing follows it. */
+export const startPublish = (
+  files: readonly { file: string; stamp?: string }[],
+): Promise<Publishing> =>
+  readJson<Publishing>("/publish", { method: "POST", body: JSON.stringify({ files }) });
+
+/** Where a published pull request stands: its checks, its merge, live. */
+export const readPublished = (n: number): Promise<Standing> =>
+  readJson<Standing>(`/published/${n}`);
+
+/** Where this copy stands against main, or what bringing it up to date did. */
+export type CatchUp =
+  | { readonly state: "current" }
+  | { readonly state: "behind" | "done"; readonly commits: number }
+  | ({ readonly state: "refused"; readonly commits: number } & (
+      | { readonly why: "branch"; readonly branch: string }
+      | { readonly why: "ahead" }
+      | { readonly why: "differs"; readonly files: readonly string[] }
+    ));
+
+/** Where this copy stands against main, as last fetched. */
+export const readCatchUp = (): Promise<CatchUp> => readJson<CatchUp>("/catch-up");
+
+/** Brings this copy up to date with main, when it safely can. */
+export const startCatchUp = (): Promise<CatchUp> =>
+  readJson<CatchUp>("/catch-up", { method: "POST", body: "{}" });
+
+/** A line of History or Activity; Activity's name their page. */
+export type Happening = Happened & { readonly address?: string; readonly title?: string };
+
+/** Where the page's History is read, newest first. */
+export const historyPath = (address: string): string =>
+  `/history?${new URLSearchParams({ address })}`;
+
+/** Where what happened across the site is read, newest first. */
+export const ACTIVITY = "/activity";
+
+/** Where what needs a person across the site is read. */
+export const NEEDS = "/needs";

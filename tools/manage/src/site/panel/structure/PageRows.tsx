@@ -11,7 +11,7 @@
  * @module
  */
 
-import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
+import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef } from "react";
 import { kindNamed, type Kind } from "@markurtz/content/kinds";
 import {
   formOf,
@@ -26,6 +26,7 @@ import {
 } from "@markurtz/content/rows";
 import { Icon } from "../icon.tsx";
 import type { Edit, PageView, Row } from "../api.ts";
+import { ChecksContext } from "../registry.ts";
 import type { Screen } from "../state.ts";
 import { rowWords, WORDS } from "../words.ts";
 import { AddRow } from "./AddRow.tsx";
@@ -68,26 +69,41 @@ const Grip = () => (
 
 /** A row's button: it steps to the row's screen; the one stepped back from takes the focus. */
 const RowButton = ({
+  row,
   focus,
   onClick,
   onKeyDown,
   children,
 }: {
+  /** The row's id: one a check fails on is marked amber. */
+  readonly row: string;
   readonly focus: boolean;
   readonly onClick: () => void;
   readonly onKeyDown?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
   readonly children: ReactNode;
 }) => {
   const ref = useRef<HTMLButtonElement>(null);
+  const failed = useFails(row);
   useLayoutEffect(() => {
     if (focus) ref.current?.focus({ preventScroll: true });
   }, [focus]);
   return (
-    <button type="button" className="row" ref={ref} onClick={onClick} onKeyDown={onKeyDown}>
+    <button
+      type="button"
+      className="row"
+      ref={ref}
+      onClick={onClick}
+      onKeyDown={onKeyDown}
+      {...(failed ? { "data-failed": "" } : {})}
+    >
       {children}
     </button>
   );
 };
+
+/** Whether a check fails on the row (a held mark only warns, and isn't marked on the list). */
+const useFails = (row: string): boolean =>
+  useContext(ChecksContext).some((f) => f.row === row && !f.warn);
 
 /** What a run of cards holds, in words: "3 talks, picked", "Every one of the projects". */
 export const cardsWords = (data: unknown): string | undefined => {
@@ -116,6 +132,7 @@ const RowText = ({ row, data }: { readonly row: Row; readonly data?: unknown }) 
   return (
     <>
       <span className="row-name">{words.name}</span>
+      {useFails(row.id) ? <span className="row-fails">{WORDS.checkFails}</span> : null}
       {words.detail ? <span className="row-detail">{words.detail}</span> : <span />}
       <Icon name="arrow-right" />
     </>
@@ -161,7 +178,11 @@ export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
     <li key={r.id} className="row-item">
       <div className="row-line">
         <span className="grip-space" />
-        <RowButton focus={r.id === cameFrom} onClick={() => go({ name: "row", row: r.id })}>
+        <RowButton
+          row={r.id}
+          focus={r.id === cameFrom}
+          onClick={() => go({ name: "row", row: r.id })}
+        >
           <RowText row={r} />
         </RowButton>
       </div>
@@ -200,6 +221,7 @@ export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
                   <span className="grip-space" />
                 )}
                 <RowButton
+                  row={row.id}
                   focus={row.id === cameFrom}
                   onClick={() => go({ name: "row", row: row.id })}
                   {...(moves && { onKeyDown: sort.rowKeys(n) })}

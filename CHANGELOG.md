@@ -38,6 +38,11 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager lists a page's rows in order, each under its section, and moves them by drag or the keyboard (Space to pick up, the arrow keys, Space to put down; Alt with an arrow moves at once), a section with its rows. "Add a row" offers only the rows the page takes, a row comes out after one more click, and each section, text, note and cards row has its own screen: a section's title (and its dates and places on an album), words with a small Markdown toolbar, the marks held to confirm, a tip or a width on an entry's page
 - Home's cards in the Site manager: hand-picked cards reorder, come off and are added from a picker that searches by title and marks drafts and addresses no page has, with the words on a door's card and the "see all" link; a run of every entry of a kind can say how many, or be picked by hand from what it shows
 - a list page in the Site manager shows its entries in the site's order: dragging one writes each entry's `order`, and a Table edits titles, dates, labels, pins and drafts across many entries
+- the Site manager's foot has Changes and Publish. Changes lists what differs from the live site, page by page, with the checks that fail and the held marks, and Undo or Undo all for each field and file. Publish uploads the staged pictures, sends the changed content files as a `content:` pull request that merges itself once its checks pass, and follows it until it is live. It never touches code, `main` or the checked-out branch
+- Site manager checks run after each write: a failing row is marked, Changes counts it, and Publish waits until none fail. A file changed on `main` and here as well also holds Publish
+- after a Publish merges, "Bring this copy up to date" moves the checkout to `main` in one step. It only does so when every file `main` changed matches here or is untouched; otherwise it changes nothing and says which files differ
+- the Site manager's menu has Needs you (failing checks, held marks and draft pictures across the site), History (a page's saves, publishes and commits) and Activity
+- a page's pictures in the Site manager panel: a grid with each picture's state and filters, and a picture's alt text, caption, tags, place, covers and Take off the page. Several pictures can be picked for one edit. Add pictures lists the attached folders, and Stage shows what it adds, leaves out and changes before it makes the web copies. Edits to the photo files wait for Save edits, which shows each change first
 
 ### Changed
 
@@ -52,6 +57,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the content guide (`apps/web/src/content/README.md`) is written from the kind registry: each kind's folder, the page document, the body rows, each kind's facts and the settings
 - **Breaking:** the `media` command's subcommands are gone; the media app does that work (`media` starts it) (#122)
 - **Breaking:** the media app is the Site manager: it lives in `tools/manage` as `@markurtz/manage`, starts with `manage` (`media` is gone), and its block and commit scope are `manage`
+- Sync stages a site page's pictures on this machine instead of uploading them; Publish uploads them. Client galleries still go straight to the client bucket. A site page's layout is written at once, and only a client gallery's waits for its Sync
 - **Breaking:** the Site manager opens on the site rather than its own page: its address is `/_manage/start`, the media window moved to `/_manage/`, and `--hot` is gone (the dev server redraws as files change)
 - **Breaking:** a folder's settings moved from `.media.yaml` to the app's own settings, and "Local only" folders are gone: the app writes any old ones to `.local/moved.txt` and shows them in the album overview
 - **Breaking:** the media app's earlier change history is not carried over, and the folder-wide fixes of tags, words and formats are gone
