@@ -152,6 +152,58 @@ const rows = z.array(z.array(text).min(1)).min(1);
 /** A role's or a school's title: its words, with its own dates when there was more than one. */
 const title = z.union([text, z.strictObject({ title: text, when: text.optional() })]);
 
+/** A role, or a school (`school: true`), on Professional's timeline. */
+export const EXPERIENCE = kind({
+  name: "experience",
+  folder: "professional/experience/<slug>",
+  shape: written,
+  media: false,
+  page: false,
+  facts: () => ({
+    date: yearOnly,
+    until: yearOnly.optional(),
+    order,
+    /** A school, listed under Education. */
+    school: z.literal(true).optional(),
+    /** Each title held there, newest first. */
+    titles: z.array(title).min(1),
+    /** What I did there, one line each. */
+    bullets: z.array(text).optional(),
+    /** What I made there, by address. */
+    built: z.array(address).optional(),
+  }),
+  refine: (p) =>
+    p["school"] && p["bullets"] ? "a school lists what was built there, not bullets" : undefined,
+});
+
+/** A post published elsewhere: a link to it, with the blog's own posts. */
+export const EXTERNAL = kind({
+  name: "external",
+  folder: "blog/posts/<slug>",
+  shape: written,
+  media: false,
+  page: false,
+  nouns: { noun: "posts", label: "Posts" },
+  facts: (label) => ({
+    date: dayOrMonth,
+    until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
+    section: label("posts.section"),
+    sub: label("posts.sub"),
+    /** Where it was published, such as a company blog. */
+    source: text,
+    url: url.optional(),
+    /** No copy is left online: listed with no link and an Archived label. */
+    archived: z.literal(true).optional(),
+    img: text.optional(),
+    read: z.number().int().positive().optional(),
+    list: z.enum(["explainers", "notes"]).optional(),
+  }),
+  refine: (p) =>
+    Boolean(p["url"]) === Boolean(p["archived"])
+      ? "a post elsewhere needs a url, or archived: true (and no url) when no copy is online"
+      : undefined,
+});
+
 /** Software: a repository, or work with no repository of its own. */
 export const SOFTWARE = kind({
   name: "software",
@@ -309,28 +361,7 @@ export const KINDS: readonly Kind[] = [
   ),
   own("not found", "404", undefined, { heading: true }),
   own("link expired", "link-expired", undefined, { heading: true }),
-  kind({
-    name: "experience",
-    folder: "professional/experience/<slug>",
-    shape: written,
-    media: false,
-    page: false,
-    facts: () => ({
-      date: yearOnly,
-      until: yearOnly.optional(),
-      order,
-      /** A school, listed under Education. */
-      school: z.literal(true).optional(),
-      /** Each title held there, newest first. */
-      titles: z.array(title).min(1),
-      /** What I did there, one line each. */
-      bullets: z.array(text).optional(),
-      /** What I made there, by address. */
-      built: z.array(address).optional(),
-    }),
-    refine: (p) =>
-      p["school"] && p["bullets"] ? "a school lists what was built there, not bullets" : undefined,
-  }),
+  EXPERIENCE,
   SOFTWARE,
   RESEARCH,
   TALK,
@@ -462,32 +493,7 @@ export const KINDS: readonly Kind[] = [
       "first ran": text.optional(),
     }),
   }),
-  kind({
-    name: "external",
-    folder: "blog/posts/<slug>",
-    shape: written,
-    media: false,
-    page: false,
-    nouns: { noun: "posts", label: "Posts" },
-    facts: (label) => ({
-      date: dayOrMonth,
-      until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
-      section: label("posts.section"),
-      sub: label("posts.sub"),
-      /** Where it was published, such as a company blog. */
-      source: text,
-      url: url.optional(),
-      /** No copy is left online: listed with no link and an Archived label. */
-      archived: z.literal(true).optional(),
-      img: text.optional(),
-      read: z.number().int().positive().optional(),
-      list: z.enum(["explainers", "notes"]).optional(),
-    }),
-    refine: (p) =>
-      Boolean(p["url"]) === Boolean(p["archived"])
-        ? "a post elsewhere needs a url, or archived: true (and no url) when no copy is online"
-        : undefined,
-  }),
+  EXTERNAL,
 ];
 
 /** A kind by its name. */

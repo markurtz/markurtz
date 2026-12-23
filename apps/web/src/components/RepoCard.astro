@@ -32,7 +32,7 @@ const { repo: r, withId = true } = Astro.props;
 const t = useTranslations();
 /** Who it's under: a closed project's role's name (Mueller Prost), not its owner's id. */
 const { owner, name } = repoName(r);
-const who = (r.closed && content.roles.find((o) => o.id === r.org)?.org) || owner;
+const who = (r.closed && content.roles.find((o) => o.id === r.org)?.title) || owner;
 ---
 
 <RowCard

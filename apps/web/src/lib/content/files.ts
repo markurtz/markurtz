@@ -54,7 +54,6 @@ import {
   readFolders,
   readSiteFile,
   RECORD_FOLDERS,
-  isModel,
   recordOf,
   siteRaw,
   type FolderCollection,
@@ -214,9 +213,7 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
       .filter(only)
       .map((folder) => ({
         id: folder.id,
-        data: isModel(name)
-          ? recordOf(name, folder)
-          : check(folder.file, recordOf(name, folder), schemas[name]),
+        data: recordOf(folder),
       }));
   };
   const own = {

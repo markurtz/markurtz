@@ -33,7 +33,7 @@ import {
 import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { logoOf } from "./assets";
-import { paperLinks, repoName, yearOf } from "./entries";
+import { builtOf, paperLinks, repoName, yearOf } from "./entries";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
 import type { HomeKind } from "./content/picked.ts";
@@ -426,47 +426,46 @@ export const stripPosts = (section: string, sub = ""): string[] => {
 };
 
 /** A role's or school's highlights as compact cards, from its `built` list: six at most. */
-export const builtCards = (
-  ctx: PageContext,
-  list: readonly { kind: "software" | "research" | "talk" | "project"; id: string }[] = [],
-): CompactCard[] =>
-  list.slice(0, 6).map(({ kind, id }) => {
-    if (kind === "software") {
-      const r = repoById(id);
+export const builtCards = (ctx: PageContext, addresses: readonly string[] = []): CompactCard[] =>
+  builtOf(addresses)
+    .slice(0, 6)
+    .map(({ kind, id }) => {
+      if (kind === "software") {
+        const r = repoById(id);
+        return {
+          href: ctx.href(`professional/software/#${r.id}`),
+          eye: t("role.software"),
+          title: repoName(r).name,
+          iconName: "code",
+          logo: logoOf(r.id) === "none" ? undefined : r.id,
+        };
+      }
+      if (kind === "research") {
+        const p = paperById(id);
+        return {
+          href: ctx.href(`professional/research/#${p.id}`),
+          eye: venueOf(p) || p.kind,
+          title: plain(p.title),
+          iconName: "file",
+        };
+      }
+      if (kind === "project") {
+        const w = projectBySlug(id);
+        return {
+          href: ctx.href(`lab/projects/${w.slug}/`),
+          eye: t("role.project"),
+          title: projectField(w, "title"),
+          iconName: "hammer",
+        };
+      }
+      const k = talkById(id);
       return {
-        href: ctx.href(`professional/software/#${r.id}`),
-        eye: t("role.software"),
-        title: repoName(r).name,
-        iconName: "code",
-        logo: logoOf(r.id) === "none" ? undefined : r.id,
+        href: ctx.href(`professional/speaking/#${k.id}`),
+        eye: k.venue,
+        title: k.title,
+        iconName: "mic",
       };
-    }
-    if (kind === "research") {
-      const p = paperById(id);
-      return {
-        href: ctx.href(`professional/research/#${p.id}`),
-        eye: venueOf(p) || p.kind,
-        title: plain(p.title),
-        iconName: "file",
-      };
-    }
-    if (kind === "project") {
-      const w = projectBySlug(id);
-      return {
-        href: ctx.href(`lab/projects/${w.slug}/`),
-        eye: t("role.project"),
-        title: projectField(w, "title"),
-        iconName: "hammer",
-      };
-    }
-    const k = talkById(id);
-    return {
-      href: ctx.href(`professional/speaking/#${k.id}`),
-      eye: k.venue,
-      title: k.title,
-      iconName: "mic",
-    };
-  });
+    });
 
 /** The year a role or school starts. */
-export const startYear = (r: { when: string }): number => Number(/\d{4}/.exec(r.when)?.[0] ?? 0);
+export const startYear = (r: { readonly date: string }): number => yearOf(r.date);

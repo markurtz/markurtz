@@ -37,7 +37,6 @@ import {
   readFolders,
   readSiteFile,
   RECORD_FOLDERS,
-  isModel,
   recordOf,
   type FolderCollection,
   type ReadFolder,
@@ -66,7 +65,10 @@ const folders = (name: string, load: (context: LoaderContext) => Promise<void>):
   },
 });
 
-/** A record collection, one page folder per record, in the shape its records have. */
+/**
+ * A record collection, one page folder per record: each its page's model, which its kind's schema
+ * checked as it was read.
+ */
 const records = (name: FolderCollection) =>
   defineCollection({
     loader: folders(`${name}-pages`, async ({ store, parseData, generateDigest }) => {
@@ -74,7 +76,7 @@ const records = (name: FolderCollection) =>
       const read = readFolders(CONTENT_DIR, dir, kinds, readSiteFile(CONTENT_DIR)).filter(only);
       const entries = await Promise.all(
         read.map(async (folder: ReadFolder) => {
-          const data = recordOf(name, folder);
+          const data = recordOf(folder);
           return {
             id: folder.id,
             data: await parseData({ id: folder.id, data, filePath: folder.file }),
@@ -86,8 +88,6 @@ const records = (name: FolderCollection) =>
       store.clear();
       for (const entry of entries) store.set(entry);
     }),
-    // A kind read as its model was checked by its kind's schema as it was read.
-    ...(isModel(name) ? {} : { schema: schemas[name] }),
   });
 
 /**

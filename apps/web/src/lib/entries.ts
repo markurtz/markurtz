@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * What the cards of software, papers and talks show that their pages say in other words: a
- * year from a date, a repository's owner and name, a paper's links elsewhere.
+ * What the cards and timelines show that pages say in other words: a year from a date, a
+ * repository's owner and name, a paper's links elsewhere, a role's dates and what was built there.
  *
  * @module
  */
@@ -35,3 +35,40 @@ export const paperLinks = (p: {
   Object.entries(p.links ?? {}).flatMap(([label, url]) =>
     typeof url === "string" ? [{ label, url }] : [],
   );
+
+/** A role's or a school's dates, as shown: `2019–2025`, or `2025–now` while it goes on. */
+export const roleWhen = (r: {
+  readonly date: string;
+  readonly until?: string | undefined;
+}): string => `${r.date}–${r.until ?? "now"}`;
+
+/** A role's or a school's titles, each with its own dates when it has them. */
+export const roleTitles = (
+  titles: readonly (string | { readonly title: string; readonly when?: string | undefined })[],
+): { readonly title: string; readonly when?: string | undefined }[] =>
+  titles.map((t) => (typeof t === "string" ? { title: t } : t));
+
+/** The kinds a role's `built` can name, by the folder their addresses are in. */
+const BUILT = {
+  "professional/software": "software",
+  "professional/research": "research",
+  "professional/speaking": "talk",
+  "lab/projects": "project",
+} as const;
+
+/** A kind a role's `built` names. */
+export type BuiltKind = (typeof BUILT)[keyof typeof BUILT];
+
+/**
+ * What a role or a school names as made there, by kind and id; an address in no such folder
+ * has no kind, for its check to name.
+ */
+export const builtOf = (
+  built: readonly string[] = [],
+): { readonly path: string; readonly kind?: BuiltKind; readonly id: string }[] =>
+  built.map((path) => {
+    const at = path.replace(/^\/|\/$/g, "").split("/");
+    const id = at.pop() as string;
+    const kind = (BUILT as Readonly<Record<string, BuiltKind>>)[at.join("/")];
+    return kind ? { path, kind, id } : { path, id };
+  });

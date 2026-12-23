@@ -12,7 +12,14 @@
 import { z } from "zod";
 import { preview, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 import { pageSchema as pageDoc } from "@markurtz/content/schema";
-import { RESEARCH, SOFTWARE, TALK, type ModelOf } from "@markurtz/content/kinds";
+import {
+  EXPERIENCE,
+  EXTERNAL,
+  RESEARCH,
+  SOFTWARE,
+  TALK,
+  type ModelOf,
+} from "@markurtz/content/kinds";
 
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
@@ -81,35 +88,8 @@ const url = z.url({ protocol: /^https?$/ });
 const order = z.number().int().positive();
 
 /** One title, with its own dates when the role had more than one. */
-const titleSchema = z.strictObject({ title: text, when: text.optional() });
-
 /** The schemas that check labels, built from the labels file: one record each. */
 export const schemasFor = (labels: Labels) => {
-  /** Records made in a role or at a school, by kind and id (a Lab project by its slug). */
-  const built = z
-    .array(z.strictObject({ kind: z.enum(["software", "research", "talk", "project"]), id: text }))
-    .optional();
-  const role = z.strictObject({
-    order,
-    id: text,
-    org: text,
-    when: text,
-    titles: z.array(titleSchema).min(1),
-    /** What I did there, one line each, under the role on the timeline. */
-    bullets: z.array(text).optional(),
-    /** Records made there, by kind and id, shown as cards under the role. */
-    built,
-  });
-  const school = z.strictObject({
-    order,
-    /** Its org label: the records filed under it fill its "All ..." links. */
-    id: text.optional(),
-    org: text,
-    when: text,
-    titles: z.array(titleSchema).min(1),
-    /** Records made there, by kind and id (a Lab project by its slug), shown as cards under the school. */
-    built,
-  });
   const status = oneOf(labels.projects.badge, "project status").optional();
   const link = z.strictObject({ label: text, url }).optional();
   /**
@@ -221,30 +201,6 @@ export const schemasFor = (labels: Labels) => {
     manyTrips: z.literal(true).optional(),
     yt: text.optional(),
   });
-  /** An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. */
-  const post = z
-    .strictObject({
-      title: text,
-      date: isoDate,
-      section: oneOf(labels.posts.section, "post section"),
-      sub: oneOf(labels.posts.sub, "post sub-section"),
-      /** Where it was published, such as a company blog. */
-      source: text,
-      url: url.optional(),
-      /** No copy is left online: the post is listed with no link and an Archived label. */
-      archived: z.boolean().optional(),
-      /** Only the month is known: the date shows as "Mar 2021". */
-      monthOnly: z.boolean().optional(),
-      pin: z.boolean().optional(),
-      excerpt: text.optional(),
-      img: text.optional(),
-      read: z.number().int().positive().optional(),
-      /** Blog's other lists: a visual guide (explainers) or a short thing learned (notes). */
-      list: z.enum(["explainers", "notes"]).optional(),
-    })
-    .refine((p) => Boolean(p.url) !== Boolean(p.archived), {
-      error: "an external post needs a url, or archived: true (and no url) when no copy is online",
-    });
   /**
    * A hosted post's page document (`blog/posts/<yyyy-mm>-<slug>/page.yaml`, its words its body's
    * rows): the shared page keys (title, summary for the blog list and the feeds,
@@ -271,11 +227,8 @@ export const schemasFor = (labels: Labels) => {
   });
   return {
     hosted,
-    roles: role,
-    education: school,
     projects: project,
     studio: work,
-    posts: post,
   };
 };
 
@@ -473,10 +426,10 @@ export const pageSchema = z.strictObject({
 export type PageCopy = z.infer<typeof pageSchema>;
 
 type Schemas = ReturnType<typeof schemasFor>;
-/** One role in the experience timeline. */
-export type Role = z.infer<Schemas["roles"]>;
-/** One school. */
-export type School = z.infer<Schemas["education"]>;
+/** One role on the experience timeline, as its page's model holds it, by its folder's name. */
+export type Role = ModelOf<typeof EXPERIENCE> & { readonly id: string };
+/** One school: the same kind as a role, with `school: true`. */
+export type School = Role;
 /** One piece of software, as its page's model holds it, by its folder's name. */
 export type Repo = ModelOf<typeof SOFTWARE> & { readonly id: string };
 /** One paper or patent, as its page's model holds it. */
@@ -617,14 +570,16 @@ export type Work = WorkRecord & {
   /** Its film: its key and length. */
   readonly film?: { readonly key: string; readonly dur: string } | undefined;
 };
-/** An external post's file. */
-export type ExternalPost = z.infer<Schemas["posts"]>;
+/** A post published elsewhere, as its page's model holds it. */
+export type ExternalPost = ModelOf<typeof EXTERNAL>;
 
 /**
  * One post, hosted or external, in the merged list: newest first, with its place as its order. A
  * hosted post has its slug and no source or url.
  */
-export type Post = Omit<ExternalPost, "source" | "url"> & {
+export type Post = Omit<ExternalPost, "source" | "url" | "archived"> & {
+  /** Only the month is known: the date, the first of that month, shows as "Mar 2021". */
+  readonly monthOnly?: boolean;
   readonly source?: string | undefined;
   readonly url?: string | undefined;
   readonly archived?: boolean | undefined;
@@ -643,7 +598,7 @@ export interface HostedPost {
   readonly lang: "en";
   readonly section: string;
   readonly sub: string;
-  readonly excerpt?: string | undefined;
+  readonly summary?: string | undefined;
   readonly img?: string | undefined;
   readonly read?: number | undefined;
   readonly pin?: boolean | undefined;

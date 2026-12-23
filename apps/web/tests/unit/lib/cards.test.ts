@@ -63,9 +63,9 @@ describe("cap, talkKind and startYear", { tags: ["sanity"] }, () => {
     expect(talkKind({ tags })).toBe(kind);
   });
 
-  test("the first letter goes up, and a role with no year starts at 0", () => {
+  test("the first letter goes up, and a role starts in its date's year", () => {
     expect(cap("builds")).toBe("Builds");
-    expect([startYear({ when: "2019 to now" }), startYear({ when: "soon" })]).toEqual([2019, 0]);
+    expect(startYear({ date: "2019" })).toBe(2019);
   });
 });
 
@@ -338,8 +338,8 @@ describe("homeCard", { tags: ["sanity"] }, () => {
       tag: { text: post?.source },
     });
     const built = cards.builtCards(ctx, [
-      { kind: "software", id: repo?.id ?? "" },
-      { kind: "talk", id: talk?.id ?? "" },
+      `/professional/software/${repo?.id ?? ""}`,
+      `/professional/speaking/${talk?.id ?? ""}`,
     ]);
     expect(built.map((c) => c.iconName)).toEqual(["code", "mic"]);
   });
@@ -377,7 +377,7 @@ describe("stripPosts and builtCards", { tags: ["sanity"] }, () => {
       () => import("../../../src/lib/cards"),
     );
     expect(cards.builtCards(ctx)).toEqual([]);
-    expect(cards.builtCards(ctx, [{ kind: "research", id: "no-venue" }])[0]?.eye).toBe("Patent");
+    expect(cards.builtCards(ctx, ["/professional/research/no-venue"])[0]?.eye).toBe("Patent");
   });
 });
 

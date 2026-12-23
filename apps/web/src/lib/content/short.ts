@@ -124,83 +124,6 @@ export const readFolders = (
 const defined = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
-/** What `built` points at today: a kind and an id, by the address's folder. */
-const BUILT_KINDS: Readonly<Record<string, string>> = {
-  [KIND_DIRS.software]: "software",
-  [KIND_DIRS.research]: "research",
-  [KIND_DIRS.talk]: "talk",
-  [KIND_DIRS.project]: "project",
-};
-
-/** A role's or a school's `built`, by kind and id. */
-const builtOf = (file: string, built: unknown): { kind: string; id: string }[] | undefined =>
-  Array.isArray(built)
-    ? built.map((path: string) => {
-        const at = path.slice(1).split("/");
-        const id = at.pop() as string;
-        const kind = BUILT_KINDS[at.join("/")];
-        if (!kind)
-          throw new ContentError(file, [
-            `facts.built: ${path} is no software, paper, talk or project`,
-          ]);
-        return { kind, id };
-      })
-    : undefined;
-
-/** A role's or a school's dates, as shown: `2019–2025`, or `2025–now` while it goes on. */
-const whenOf = (p: Record<string, unknown>): string =>
-  `${String(p["date"])}–${p["until"] === undefined ? "now" : String(p["until"])}`;
-
-/** A role's or a school's titles, each with its own dates when it has them. */
-const titlesOf = (titles: unknown): { title: string; when?: string }[] =>
-  (titles as (string | { title: string; when?: string })[]).map((t) =>
-    typeof t === "string" ? { title: t } : t,
-  );
-
-/**
- * The record kinds whose pages the site still reads in its records' older shape: a role or school
- * and a post published elsewhere. The site's schemas (`schema.ts`) check the result too.
- */
-const RECORD_OF = {
-  roles: ({ id, file, page: p }: ReadFolder) =>
-    defined({
-      order: p["order"],
-      id,
-      org: p["title"],
-      when: whenOf(p),
-      titles: titlesOf(p["titles"]),
-      bullets: p["bullets"],
-      built: builtOf(file, p["built"]),
-    }),
-  education: ({ id, file, page: p }: ReadFolder) =>
-    defined({
-      order: p["order"],
-      id,
-      org: p["title"],
-      when: whenOf(p),
-      titles: titlesOf(p["titles"]),
-      built: builtOf(file, p["built"]),
-    }),
-  posts: ({ page: p }: ReadFolder) => {
-    const date = String(p["date"]);
-    return defined({
-      title: p["title"],
-      date: date.length === 7 ? `${date}-01` : date,
-      section: p["section"],
-      sub: p["sub"],
-      source: p["source"],
-      url: p["url"],
-      archived: p["archived"],
-      monthOnly: date.length === 7 ? true : undefined,
-      pin: p["pin"],
-      excerpt: p["summary"],
-      img: p["img"],
-      read: p["read"],
-      list: p["list"],
-    });
-  },
-} as const;
-
 /** The record collections that read from page folders, and the kinds and folders they read. */
 export const RECORD_FOLDERS = {
   roles: {
@@ -226,17 +149,11 @@ export const RECORD_FOLDERS = {
 /** A record collection that reads from page folders. */
 export type FolderCollection = keyof typeof RECORD_FOLDERS;
 
-/** A record collection the site reads as its kind's model, checked by the kind's schema alone. */
-export const isModel = (
-  name: FolderCollection,
-): name is Exclude<FolderCollection, keyof typeof RECORD_OF> => !(name in RECORD_OF);
-
-/**
- * One record of a collection: its page as the model holds it, with its folder's name as its id;
- * a role, a school or a post elsewhere in its older shape.
- */
-export const recordOf = (name: FolderCollection, folder: ReadFolder): Record<string, unknown> =>
-  isModel(name) ? { ...folder.page, id: folder.id } : RECORD_OF[name](folder);
+/** One record of a collection: its page as the model holds it, with its folder's name as its id. */
+export const recordOf = (folder: ReadFolder): Record<string, unknown> => ({
+  ...folder.page,
+  id: folder.id,
+});
 
 /**
  * A page document of a kind with a page of its own (an album, a project, a recipe, a hosted post),

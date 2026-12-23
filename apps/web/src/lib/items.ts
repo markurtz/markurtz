@@ -120,7 +120,7 @@ export const roleFilters = (ids: readonly string[]): Filter[] =>
   [...new Set(ids)].map((id): Filter => [
     "role",
     id,
-    [...content.roles, ...content.education].find((r) => r.id === id)?.org ?? t("filter.ownWork"),
+    [...content.roles, ...content.education].find((r) => r.id === id)?.title ?? t("filter.ownWork"),
   ]);
 
 /** The kind facet value of software that isn't open source. */
