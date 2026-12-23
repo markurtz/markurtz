@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The app's cache: answers kept by a file's size and time, and an exiftool that answers from it.
-import { existsSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CACHE_DIR, CachedExifTool, Caches, stampOf } from "../../../src/app/cache.ts";
@@ -35,6 +35,37 @@ describe("the cache", { tags: ["smoke"] }, () => {
     await again.answer(file, "ask", work);
     expect(work).toHaveBeenCalledTimes(2);
     again.close();
+  });
+
+  test("keeps so many folders open, closing the one used longest ago, and forgets files gone", async () => {
+    const [a, b, c] = [scratch(), scratch(), scratch()].map((d) => join(d, "f.txt"));
+    for (const f of [a, b, c]) writeFileSync(f as string, "x");
+    const caches = new Caches(2);
+    const first = caches.of(a as string);
+    caches.of(b as string);
+    expect(caches.of(a as string) === first).toBe(true);
+    // Used in turn a, b, c: a is the one used longest ago, so it closes, and b stays open.
+    const bOpen = caches.of(b as string);
+    caches.of(c as string);
+    expect(caches.of(b as string) === bOpen).toBe(true);
+    expect(caches.of(a as string) === first).toBe(false);
+    caches.close();
+    // A file taken from its folder: its answers go when the folder's cache next opens.
+    const d = scratch();
+    const kept = join(d, "kept.txt");
+    const goes = join(d, "goes.txt");
+    writeFileSync(kept, "k");
+    writeFileSync(goes, "g");
+    const one = new Caches();
+    const stamp = stampOf(goes) as NonNullable<ReturnType<typeof stampOf>>;
+    one.of(goes).put(goes, "ask", stamp, 1);
+    one.of(kept).put(kept, "ask", stampOf(kept) as typeof stamp, 2);
+    one.close();
+    rmSync(goes);
+    const two = new Caches();
+    expect(two.of(goes).get(goes, "ask", stamp)).toBeUndefined();
+    expect(two.of(kept).get(kept, "ask", stampOf(kept) as typeof stamp)).toBe(2);
+    two.close();
   });
 
   test("asks every time about a file that is gone", async () => {
