@@ -67,6 +67,7 @@
   --color-accent-fill: var(--palette-teal-600);
   --color-success: var(--palette-green-600);
   --color-warning: var(--palette-amber-700);
+  --color-on-warning: var(--palette-white);
   --color-danger: var(--palette-red-600);
   --font-display: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-body: "Source Serif 4 Variable", "Source Serif 4", Georgia, "Times New Roman", serif;
@@ -133,6 +134,7 @@
     --color-accent-fill: var(--palette-teal-400);
     --color-success: var(--palette-green-300);
     --color-warning: var(--palette-amber-300);
+    --color-on-warning: var(--palette-navy-950);
     --color-danger: var(--palette-red-300);
     --shadow-overlay: 0 12px 32px color-mix(in srgb, var(--palette-black) 50%, transparent);
     color-scheme: dark;
@@ -158,6 +160,7 @@
   --color-accent-fill: var(--palette-teal-400);
   --color-success: var(--palette-green-300);
   --color-warning: var(--palette-amber-300);
+  --color-on-warning: var(--palette-navy-950);
   --color-danger: var(--palette-red-300);
   --shadow-overlay: 0 12px 32px color-mix(in srgb, var(--palette-black) 50%, transparent);
   color-scheme: dark;
