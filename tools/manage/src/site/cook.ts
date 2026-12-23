@@ -11,12 +11,11 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { kindAt } from "@markurtz/content/kinds";
+import { folderOf, kindAt } from "@markurtz/content/kinds";
+import { parseDocument } from "yaml";
 import { InputError } from "../shared/job.ts";
 import { writeWhole } from "../shared/yaml.ts";
 import { pageFolders, pathOf, StaleError, stampOf } from "./document.ts";
-import { folderOf } from "@markurtz/content/kinds";
-import { parseDocument } from "yaml";
 
 /** A page's Cooklang file, as the panel edits it. */
 export interface CookFile {

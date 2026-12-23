@@ -15,6 +15,7 @@ export const WORDS = {
   search: "Search",
   searchLabel: "Go to a page",
   searchNone: "No page matches.",
+  menu: "Menu",
   wide: "Wide",
   close: "Close",
   resize: "Panel width",
@@ -31,6 +32,8 @@ export const WORDS = {
   summary: "Summary",
   summaryHelp: "One line: under the title, on its card, in search results and link previews.",
   noFields: "This part is edited in a later version of the panel.",
+  checkFails: "Check fails",
+  checks: "Checks on this part",
 } as const;
 
 /** A row's name, by what it is. */
@@ -55,3 +58,219 @@ export const rowWords = (row: Row): { name: string; detail: string } => {
   if (row.count !== undefined) return { name, detail: row.count === 1 ? "1" : String(row.count) };
   return { name, detail: row.text };
 };
+
+/** The words of Checks, Changes, Publish, Needs you, History and Activity. */
+export const LIVE_WORDS = {
+  changes: "Changes",
+  publish: "Publish",
+  needs: "Needs you",
+  history: "History",
+  activity: "Activity",
+  reading: "Reading…",
+  unreadable: "Couldn't read it",
+  none: "Nothing differs from what's live.",
+  failing: (n: number): string => (n === 1 ? "1 check fails" : `${n} checks fail`),
+  failingWait: "Publish waits until these pass.",
+  held: "Held marks",
+  clashes: "Changed on main too",
+  clashesWait:
+    "Main changed these since this copy last took it. Bring this copy up to date, then Publish.",
+  behind: (n: number): string =>
+    `Main has moved on by ${n} ${n === 1 ? "commit" : "commits"} since this copy took it.`,
+  catchUp: "Bring this copy up to date",
+  catchingUp: "Bringing this copy up to date…",
+  caughtUp: "This copy is up to date with main.",
+  onBranch: (branch: string): string =>
+    `This copy is ${branch ? `on ${branch}, not main` : "on no branch"}, so it was left as it is. Switch to main to bring it up to date.`,
+  ahead:
+    "Main here has commits GitHub's main doesn't, so this copy was left as it is. Push them or open a pull request first.",
+  differs:
+    "These files differ here from main, so nothing was changed. Publish them or Undo them in Changes, then bring this copy up to date:",
+  unmerged: (why: string): string => `It won't merge itself: ${why}. Merge it on GitHub.`,
+  heldWarn: "These go live as they are. They don't stop Publish.",
+  settings: "Settings",
+  undo: "Undo",
+  undoOf: (what: string, where: string): string => `Undo ${what} on ${where}`,
+  undoAll: "Undo all",
+  undoAllAsk: "Put every page back as it is live? This can't be undone here.",
+  keep: "Keep my changes",
+  undoing: "Putting it back…",
+  pageNew: "new page",
+  pageGone: "taken off the site",
+  footReading: "reading",
+  footChecking: "checking",
+  footFailed: "checks failed",
+  footMerging: "merged, deploying",
+  footPr: (n: number, words: string): string => `pull request #${n} ${words}`,
+  moved: "A file changed since it was read. Here it is as it is now.",
+  added: "added",
+  changed: "changed",
+  removed: "removed",
+  rowsMoved: (r: { added: number; changed: number; removed: number }): string =>
+    [
+      r.added ? `${r.added} added` : "",
+      r.changed ? `${r.changed} changed` : "",
+      r.removed ? `${r.removed} removed` : "",
+    ]
+      .filter(Boolean)
+      .join(", "),
+  goLive: (n: number): string => (n === 1 ? "Publish 1 page" : `Publish ${n} pages`),
+  goLiveSettings: "Publish",
+  pagesGo: "These go live:",
+  staged: (n: number): string =>
+    n === 1 ? "1 staged picture uploads first." : `${n} staged pictures upload first.`,
+  steps:
+    "Publish uploads the staged pictures, then opens a pull request of the content files alone, which merges itself once its checks pass.",
+  running: "Publishing…",
+  failedRun: "Publish stopped",
+  tryAgain: "Try again",
+  opened: (n: number): string => `Pull request #${n} opened`,
+  addedTo: (n: number): string => `Added to pull request #${n}`,
+  lost: (pages: readonly string[]): string =>
+    `Staged copies no record names now were dropped, from ${pages.join(", ")}.`,
+  checking: (passed: number, running: number): string =>
+    `Checks: ${passed} passed, ${running} still running`,
+  checksFailed: (names: readonly string[]): string =>
+    `These checks failed: ${names.join(", ")}. Fix it, then Publish again.`,
+  merging: "Merged. Waiting for the deploy…",
+  live: "Live",
+  closed: "The pull request was closed without merging.",
+  done: "Done",
+  noNeeds: "Nothing needs you.",
+  needKinds: { failed: "Check fails", held: "Held mark", draft: "Draft picture" },
+  noHistory: "Nothing has happened to this page yet.",
+  noActivity: "Nothing has happened yet.",
+  happened: {
+    save: "Saved",
+    sync: "Synced",
+    commit: "Committed",
+    publish: "Published",
+  },
+} as const;
+
+/** The Pictures row's words. */
+export const PICTURE_WORDS = {
+  pictures: "Pictures",
+  reading: "Reading the pictures…",
+  unread: (why: string): string => `The pictures can't be read: ${why}`,
+  none: "No pictures yet. Add pictures attaches a folder of yours.",
+  noneShown: "None shown. Show all to see every picture.",
+  show: "Show",
+  filter: {
+    all: "All",
+    alt: "No alt text",
+    draft: "Drafts",
+    waiting: "Waiting for Stage",
+    off: "Off the page",
+  },
+  mark: { new: "New", changed: "Changed", leaving: "Leaving" },
+  off: "Off the page",
+  draft: "Draft",
+  noAlt: "No alt text",
+  here: "On this machine only",
+  cloudOnly: "Its folder isn't attached",
+  cover: "Cover",
+  pick: (name: string): string => `Pick ${name}`,
+  picked: (n: number): string => `${n} picked`,
+  altAll: "Alt text for all",
+  tagAll: "Add a tag to all",
+  apply: "Apply",
+  unpick: "Unpick all",
+  altAllDone: (n: number): string => `Alt text for ${n} pictures`,
+  addPictures: "Add pictures",
+  addHow:
+    "The folders on this machine whose pictures join this page. Stage makes their web copies; Detach leaves the files where they are.",
+  folders: "Folders attached",
+  noFolders: "No folder is attached yet.",
+  detach: "Detach",
+  detachOf: (path: string): string => `Detach ${path}`,
+  attached: "Folder attached. Stage makes its pictures' web copies.",
+  detached: (path: string): string => `${path} detached. Its pictures leave at the next Stage.`,
+  pickFolder: "Pick a folder",
+  stage: "Stage",
+  stageN: (n: number): string => `Stage ${n}`,
+  looking: "Looking at what Stage would do…",
+  stageSays: (c: { add: number; change: number; off: number }): string =>
+    c.add + c.change + c.off === 0
+      ? "Nothing new to stage."
+      : [
+          c.add ? `${c.add} to add` : "",
+          c.change ? `${c.change} to change` : "",
+          c.off ? `${c.off} to take off` : "",
+        ]
+          .filter(Boolean)
+          .join(", ") + ".",
+  leftOut: (n: number, rule: string): string =>
+    `${n} ${n === 1 ? "picture stays" : "pictures stay"} off: the page takes ${rule}.`,
+  stageThen: "The copies are made on this machine. Publish uploads them.",
+  stageNow: "Stage now",
+  staging: "Staging…",
+  staged: "Staged. Publish uploads the copies.",
+  stagedSays: (c: { add: number; change: number; off: number }, drafts: number): string =>
+    `Staged: ${[
+      c.add ? `${c.add} added` : "",
+      c.change ? `${c.change} changed` : "",
+      c.off ? `${c.off} taken off` : "",
+    ]
+      .filter(Boolean)
+      .join(
+        ", ",
+      )}${drafts ? `, ${drafts} as ${drafts === 1 ? "a draft" : "drafts"}` : ""}. Publish uploads the copies.`,
+  heldOut: (n: number): string =>
+    `${n} ${n === 1 ? "picture is" : "pictures are"} left out of this Stage:`,
+  asDrafts: "Stage them anyway, as drafts the site doesn't show until they have alt text",
+  besides: "Stage also changes:",
+  newTags: (tags: readonly string[]): string =>
+    `New tags join the site's labels: ${tags.join(", ")}`,
+  newGear: (gear: string): string => `Gear: ${gear}`,
+  pageFacts: (facts: readonly string[]): string => `This page's facts: ${facts.join(", ")}`,
+  saveEdits: "Save edits",
+  waitingEdits: (n: number): string =>
+    `${n} ${n === 1 ? "edit waits" : "edits wait"} to be written into the photo files.`,
+  heldEdit: (title: string): string => `${title}: waiting for Save edits.`,
+  discard: "Discard edits",
+  discarded: "Edits discarded. The photo files are as they were.",
+  editsOf: (n: number): string => `${n} edits to pictures`,
+  saveSays: (files: number): string =>
+    `These go into ${files} photo ${files === 1 ? "file" : "files"}:`,
+  saveThen: "They're written into your original files. Stage then carries them to the page.",
+  writeN: (files: number): string => `Write into ${files} ${files === 1 ? "file" : "files"}`,
+  saving: "Writing…",
+  savedSays: (files: number): string =>
+    `Written into ${files} photo ${files === 1 ? "file" : "files"}. Stage carries them to the page.`,
+  nothing: "nothing",
+  back: "Back to pictures",
+  detailsOf: (name: string): string => `Picture ${name}`,
+  alt: "Alt text",
+  caption: "Caption",
+  altOf: (name: string): string => `Alt text of ${name}`,
+  captionOf: (name: string): string => `Caption of ${name}`,
+  attachToEdit: "Attach its folder (Add pictures) to change its words.",
+  tags: "Tags",
+  noTags: "No tags.",
+  group: { who: "Who", what: "What", scene: "Scene" },
+  tagGroup: "Tag group",
+  newTag: "New tag",
+  add: "Add",
+  remove: "Remove",
+  removeTag: (tag: string): string => `Remove tag ${tag}`,
+  tagAdded: (tag: string): string => `Tag ${tag} added`,
+  tagRemoved: (tag: string): string => `Tag ${tag} removed`,
+  place: "Place",
+  noPlace: "No place.",
+  map: "Open on a map",
+  setCover: "Set as cover",
+  makeCover: "Make it the only cover",
+  addCover: "Add to the cover slideshow",
+  firstCover: "Show it first",
+  unCover: "Take off as cover",
+  offSlideshow: "Take out of the cover slideshow",
+  coverSet: "Cover set.",
+  coverOff: "Taken off the covers.",
+  takeOff: "Take off the page",
+  putBack: "Put back on the page",
+  tookOff: (name: string): string => `${name} goes at the next Stage.`,
+  putBackDone: (name: string): string => `${name} comes back at the next Stage.`,
+  offline: (folders: readonly string[]): string =>
+    `Not here now: ${folders.join(", ")}. Plug the drive in to see its pictures.`,
+} as const;

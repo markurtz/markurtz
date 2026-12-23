@@ -90,15 +90,10 @@ interface State {
   draft?: PageDraft;
 }
 
-interface SyncPreview {
-  id: string;
-  sync: { page?: { file: string; edits: string[]; refused?: string }; send: unknown[] };
-}
-
 const page = (): string => readFileSync(join(site, "src/content", ANT, "page.yaml"), "utf8");
 
 describe("the Page view's routes", { tags: ["smoke"] }, () => {
-  test("an album's page with its waiting edits, kept and forgotten", async () => {
+  test("a site page is read, but laid out in the panel: no edits wait for it here", async () => {
     const read = await call<State>(`/page?id=${ANT}`);
     expect(read.page).toMatchObject({ kind: "page", file: `src/content/${ANT}/page.yaml` });
     expect(read).not.toHaveProperty("draft");
@@ -106,10 +101,9 @@ describe("the Page view's routes", { tags: ["smoke"] }, () => {
       base: read.page.stamp,
       edits: [{ op: "intro", title: "Intro", text: "New words." }],
     };
-    const kept = await call<State>("/page/draft", { album: ANT, draft }, "PUT");
-    expect(kept.draft).toEqual(draft);
-    expect(readDrafts(local)).toEqual({ [ANT]: draft });
-    expect((await call<State>(`/page?id=${ANT}`)).draft).toEqual(draft);
+    await expect(call("/page/draft", { album: ANT, draft }, "PUT")).rejects.toThrow(
+      `${ANT} is laid out in the Site manager's panel, on its page`,
+    );
     const gone = await call<State>("/page/draft", { album: ANT, draft: null }, "PUT");
     expect(gone).not.toHaveProperty("draft");
     expect(readDrafts(local)).toEqual({});
@@ -118,8 +112,11 @@ describe("the Page view's routes", { tags: ["smoke"] }, () => {
   test("refused: edits for an item with no page, edits that aren't right, a broken file", async () => {
     const draft = { base: "s", edits: [{ op: "intro", title: "Intro", text: "x" }] };
     await expect(call("/page/draft", { album: TALK, draft }, "PUT")).rejects.toThrow(
-      `${TALK} has no page to lay out`,
+      "laid out in the Site manager's panel",
     );
+    await expect(
+      call("/page/draft", { album: "studio/clients/kim", draft }, "PUT"),
+    ).rejects.toThrow("studio/clients/kim has no page to lay out");
     await expect(
       call("/page/draft", { album: ANT, draft: { base: "s", edits: [{ op: "nope" }] } }, "PUT"),
     ).rejects.toThrow("edits.0");
@@ -173,51 +170,18 @@ describe("a client gallery's page", { tags: ["smoke"] }, () => {
 });
 
 describe("a Sync writes the page's edits", { tags: ["smoke"], timeout: 60_000 }, () => {
-  test("with no folder attached: listed, written, forgotten", async () => {
+  test("edits a site page kept from before are not written: the panel writes a page at once", async () => {
     const { page: read } = await call<State>(`/page?id=${ANT}`);
     const draft: PageDraft = {
       base: read.stamp,
-      edits: [
-        { op: "top", title: "Covers: 2, 1", covers: [2, 1] },
-        {
-          op: "add-block",
-          title: "Note before file 3",
-          block: { id: "note-1", type: "note", text: "Hi.", at: { before: 3 } },
-        },
-      ],
+      edits: [{ op: "top", title: "Covers: 2, 1", covers: [2, 1] }],
     };
-    await call("/page/draft", { album: ANT, draft }, "PUT");
-    const shown = await call<SyncPreview>("/album-sync/preview", { album: ANT });
-    expect(shown.sync.page).toEqual({
-      file: `src/content/${ANT}/page.yaml`,
-      edits: ["Covers: 2, 1", "Note before file 3"],
-    });
-    expect(shown.sync.send).toEqual([]);
-    const done = await call<{ done: { page: { written: boolean } } }>(`/cloud/${shown.id}/run`, {});
-    expect(done.done.page.written).toBe(true);
-    expect(page()).toContain("covers: [2, 1]");
-    expect(page()).toContain("  - note: Hi.\n    id: note-1\n    before: 3\n");
-    expect(readDrafts(local)).toEqual({});
-    expect(await call("/awaiting")).toEqual([ANT]);
-  });
-
-  test("a page changed since the edits: the Sync says so and leaves it", async () => {
-    const { page: read } = await call<State>(`/page?id=${ANT}`);
-    const draft: PageDraft = {
-      base: read.stamp,
-      edits: [{ op: "intro", title: "Intro", text: "Mine." }],
-    };
-    await call("/page/draft", { album: ANT, draft }, "PUT");
-    writeFileSync(
-      join(site, "src/content", ANT, "page.yaml"),
-      page().replace(/^ {2}- text: .*$/m, "  - text: Changed by hand."),
-    );
-    const shown = await call<SyncPreview>("/album-sync/preview", { album: ANT });
-    expect(shown.sync.page?.refused).toContain("changed since these page edits were made");
+    writeFileSync(draftsFile(local), JSON.stringify({ [ANT]: draft }));
     const before = page();
-    await call(`/cloud/${shown.id}/run`, {});
+    await expect(call("/album-sync/preview", { album: ANT })).rejects.toThrow(
+      "has no folder attached",
+    );
     expect(page()).toBe(before);
-    expect(readDrafts(local)).toEqual({ [ANT]: draft });
   });
 
   test("with no edits and no folder, there is nothing to sync", async () => {

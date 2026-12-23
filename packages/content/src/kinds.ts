@@ -20,6 +20,18 @@ import { valuesOf, type Site } from "./site.ts";
 
 const text = z.string().trim().min(1);
 const url = z.url({ protocol: /^https?$/ });
+/** A YouTube video's id: the 11 letters, digits, `-` or `_` after `v=` in its address. */
+const video = z
+  .string()
+  .trim()
+  .regex(/^[\w-]{11}$/, {
+    error: "a YouTube video's id: the 11 characters after v= in its address",
+  });
+
+/** One picture: a file of the page's own by its number in media.yaml, or a site picture by name. */
+const onePicture = z
+  .union([z.number().int().positive(), text])
+  .meta({ "x-takes": "a file of the page's own by number, or a site picture such as site/avatar" });
 /** Where an entry sits in its list. */
 const order = z.number().int().positive();
 /** A page's address inside the site, such as /professional/software/guidellm. */
@@ -279,9 +291,9 @@ export const TALK = kind({
     priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     tags: z.array(label("talks.kind")).min(1),
     venue: text,
-    yt: text.optional(),
-    /** Its picture when there's no recording yet: a site picture, such as site/avatar. */
-    img: text.optional(),
+    yt: video.optional(),
+    /** Its picture when there's no recording yet. */
+    img: onePicture.optional(),
     event: url.optional(),
     /** What the event link is: an event page (the default), a session, an episode or a post. */
     eventKind: z.enum(["event", "session", "episode", "post"]).optional(),
@@ -306,7 +318,7 @@ export const PROJECT = kind({
       order,
       summary: text,
       tags: z.array(label("projects.tag")).default([]),
-      yt: text.optional(),
+      yt: video.optional(),
       type: label("projects.type"),
       gear: z.array(text).default([]),
       build: z
@@ -358,7 +370,7 @@ export const ALBUM = kind({
     lenses: text.optional(),
     editor: text,
     manyTrips: z.literal(true).optional(),
-    yt: text.optional(),
+    yt: video.optional(),
   }),
 });
 
@@ -375,7 +387,7 @@ export const POST = kind({
     until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
     section: label("posts.section"),
     sub: label("posts.sub"),
-    img: text.optional(),
+    img: onePicture.optional(),
     read: z.number().int().positive().optional(),
     list: z.enum(["explainers", "notes"]).optional(),
     /**

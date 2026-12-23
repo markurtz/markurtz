@@ -193,8 +193,11 @@ export type Paper = ModelOf<typeof RESEARCH> & {
   readonly pdf?: string | undefined;
 };
 /** One talk, as its page's model holds it. */
-export type Talk = ModelOf<typeof TALK> & {
-  readonly id: string;
+export type TalkIn = ModelOf<typeof TALK> & { readonly id: string };
+/** One talk as the pages read it: its picture by its key. */
+export type Talk = Omit<TalkIn, "img"> & {
+  /** Its picture's key: a file of its own, or a picture of the site's own. */
+  readonly img?: string | undefined;
   /** Its slides' address on the media host, from its media record. */
   readonly slides?: string | undefined;
 };
@@ -342,6 +345,8 @@ export type Post = Omit<ExternalPost, "source" | "url" | "archived"> & {
   readonly order: number;
   readonly firstRan?: HostedPost["firstRan"];
 };
+/** One post as read, before its picture's number becomes its key. */
+export type PostIn = Omit<Post, "img"> & { readonly img?: number | string | undefined };
 
 /** A hosted post's front matter. */
 export type HostedPage = ModelOf<typeof POST>;
@@ -352,7 +357,8 @@ export interface HostedPost {
   readonly section: string;
   readonly sub: string;
   readonly summary?: string | undefined;
-  readonly img?: string | undefined;
+  /** Its picture: a file of its own by number, until assembled into its key. */
+  readonly img?: number | string | undefined;
   readonly read?: number | undefined;
   readonly pin?: boolean | undefined;
   readonly list?: "explainers" | "notes" | undefined;

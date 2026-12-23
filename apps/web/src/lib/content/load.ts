@@ -26,6 +26,7 @@ import type {
   ExternalPost,
   HostedPost,
   Post,
+  PostIn,
   Project,
   ProjectRecord,
   RecordCollection,
@@ -33,6 +34,7 @@ import type {
   Role,
   School,
   Talk,
+  TalkIn,
   Toolkit,
   Work,
   WorkPlace,
@@ -67,10 +69,10 @@ export interface Collections {
   readonly education: readonly Entry<School>[];
   readonly software: readonly Entry<Repo>[];
   readonly research: readonly Entry<Paper>[];
-  readonly talks: readonly Entry<Talk>[];
+  readonly talks: readonly Entry<TalkIn>[];
   readonly projects: readonly Entry<ProjectRecord>[];
   readonly studio: readonly Entry<WorkRecord>[];
-  readonly posts: readonly Entry<Post>[];
+  readonly posts: readonly Entry<PostIn>[];
   readonly labels: Labels;
   readonly toolkit: Toolkit;
   readonly accessibility: Accessibility;
@@ -286,7 +288,11 @@ const assembled = (c: Collections): Content => {
     }),
     talks: ordered("talks", c.talks, (r) => r.id).map((k) => {
       const slides = downloadsOf(records, "talk", k.id).find((d) => d.kind === "pdf");
-      return slides ? Object.assign({}, k, { slides: slides.href }) : k;
+      // Its picture by its key, and its slides' address from its media record.
+      return Object.assign({}, k, {
+        img: pictureKey(records, itemPath("talk", k.id), k.img),
+        ...(slides && { slides: slides.href }),
+      }) as Talk;
     }),
     projects: projects
       .map((w) => withCover(withPlans(w, records), records))
@@ -297,9 +303,9 @@ const assembled = (c: Collections): Content => {
         );
       }),
     studio: studio.map((w) => withMedia(w, records.get(itemPath("album", w.slug)))),
-    posts: ordered("posts", c.posts).filter(
-      (p) => !(p.hosted && p.slug && drafts.has(itemPath("post", p.slug))),
-    ),
+    posts: ordered("posts", c.posts)
+      .filter((p) => !(p.hosted && p.slug && drafts.has(itemPath("post", p.slug))))
+      .map(postPicture(records)),
     toolkit: c.toolkit,
     accessibility: c.accessibility,
     media,
@@ -366,12 +372,30 @@ const assembled = (c: Collections): Content => {
       badVideo(slug, yt),
     ),
   ]);
-  fail("posts", postIssues(c.posts, images));
+  fail("posts", [
+    ...postIssues(
+      c.posts.map((e) => ({ ...e, data: postPicture(content.records)(e.data) })),
+      images,
+    ),
+    // A hosted post's own picture by number: its record has it (a draft post has no record here).
+    ...c.posts
+      .filter((e) => e.data.slug && !drafts.has(itemPath("post", e.data.slug)))
+      .flatMap((e) =>
+        lackedPicture(content.records, itemPath("post", e.data.slug ?? ""), e.data.img).map(
+          (m) => `${e.id}: ${m}`,
+        ),
+      ),
+  ]);
   fail(
     "studio",
     content.studio.flatMap((w) => badVideo(w.slug, w.yt)),
   );
   fail("talks", [
+    ...c.talks.flatMap((e) =>
+      lackedPicture(content.records, itemPath("talk", e.data.id), e.data.img).map(
+        (m) => `${e.data.id}: ${m}`,
+      ),
+    ),
     ...content.talks
       .filter((k) => k.yt !== undefined && !ytThumb(`yt-${k.yt}`))
       .map((k) => `${k.id}: "${k.yt}" is not a YouTube video id`),
@@ -492,6 +516,38 @@ const placeholder = (key: string): Image => ({
   height: 534,
   widths: [800],
 });
+
+/** A picture named in facts as its key: a file of the item's own by number, or a site picture. */
+/**
+ * A picture named in facts as its key: a site picture as named, or a file of the item's own by
+ * number. A file still a draft (no alt text yet) is no picture yet, so the card shows its own.
+ */
+const pictureKey = (
+  records: ReadonlyMap<string, MediaRecord>,
+  path: string,
+  img: number | string | undefined,
+): string | undefined => {
+  if (typeof img !== "number") return img;
+  const file = records.get(path)?.files.find((f) => f.n === img);
+  return file && !file.draft && file.kind === "image" ? fileKey(path, img) : undefined;
+};
+
+/** Why a picture named by number can't be one: its media record has no picture by it. */
+const lackedPicture = (
+  records: ReadonlyMap<string, MediaRecord>,
+  path: string,
+  img: number | string | undefined,
+): string[] =>
+  typeof img === "number" &&
+  !records.get(path)?.files.some((f) => f.n === img && f.kind === "image")
+    ? [`img ${img}: its media.yaml has no picture ${img}`]
+    : [];
+
+/** A post with its picture by its key: a hosted post's own file by number becomes its key. */
+const postPicture =
+  (records: ReadonlyMap<string, MediaRecord>) =>
+  (p: PostIn): Post =>
+    Object.assign({}, p, { img: pictureKey(records, itemPath("post", p.slug ?? ""), p.img) });
 
 /** A project's picture: its record's cover, its video's thumbnail, or its placeholder drawing. */
 const projectImage = (

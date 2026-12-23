@@ -43,12 +43,13 @@ import { timelineApiOf } from "./timeline.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { syncApiOf } from "./sync/routes.ts";
 import { cloudEditApiOf } from "./cloud-edit/routes.ts";
-import { known, type Local, readLocal } from "./albums/local.ts";
+import { keptBeside, known, type Local, readLocal } from "./albums/local.ts";
 import type { ThumbSources } from "./albums/thumbs.ts";
 import type { Scanner } from "./scan.ts";
 import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
 import { contentDir } from "../shared/site.ts";
 import { siteApiOf } from "../site/routes.ts";
+import { hostFromEnv } from "../storage.ts";
 
 /** The cookie the launch key lives in. */
 export const KEY_COOKIE = "media_key";
@@ -279,7 +280,10 @@ const apiOf = (ctx: AppContext) =>
     .route("/", changesApiOf(ctx))
     .route("/", pageApiOf(ctx))
     .route("/", timelineApiOf(ctx))
-    .route("/site", siteApiOf({ content: contentDir() }))
+    .route(
+      "/site",
+      siteApiOf({ content: contentDir(), host: hostFromEnv, ...keptBeside(ctx.localFile) }),
+    )
     .get("/events", (c) =>
       streamSSE(c, async (stream) => {
         const send = (news: News): void => {

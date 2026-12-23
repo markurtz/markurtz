@@ -180,7 +180,7 @@ const readIngredient = (
       : (amount[1] as string).replace(/\s*(?:–|to)\s*/, "-");
     line = line.slice(amount[0].length);
   }
-  const unitWord = /^([A-Za-z]+)\.?\s+/.exec(line);
+  const unitWord = /^([A-Za-z]+)\.?(?:\s+|$)/.exec(line);
   let unit = "";
   if (unitWord && UNITS[(unitWord[1] as string).toLowerCase()]) {
     unit = UNITS[(unitWord[1] as string).toLowerCase()] as string;
@@ -206,6 +206,15 @@ const evalFraction = (f: string): number => {
 const asCook = (i: { name: string; amount: string; unit: string; note: string }): string => {
   const inside = i.amount ? (i.unit ? `${i.amount}%${i.unit}` : i.amount) : "";
   return `@${i.name}{${inside}}${i.note ? `(${i.note})` : ""}`;
+};
+
+/** Where a step first names an ingredient outside the marks already in it, or -1. */
+const plainAt = (step: string, name: string): number => {
+  const lower = step.toLowerCase();
+  const marks = [...step.matchAll(MARK)].map((m) => [m.index, m.index + m[0].length] as const);
+  for (let at = lower.indexOf(name); at >= 0; at = lower.indexOf(name, at + 1))
+    if (!marks.some(([from, to]) => at >= from && at < to)) return at;
+  return -1;
 };
 
 /** Headings a pasted recipe's parts start with. */
@@ -246,8 +255,8 @@ export const importRecipe = (pasted: string): string => {
     let out = step;
     found.forEach((ing, n) => {
       if (used.has(n) || !ing.name) return;
-      const at = out.toLowerCase().indexOf(ing.name);
-      if (at < 0 || /[@#~]$/.test(out.slice(0, at))) return;
+      const at = plainAt(out, ing.name);
+      if (at < 0) return;
       used.add(n);
       out = `${out.slice(0, at)}${asCook(ing)}${out.slice(at + ing.name.length)}`;
     });

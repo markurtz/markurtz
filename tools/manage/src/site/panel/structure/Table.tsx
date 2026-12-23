@@ -16,10 +16,10 @@ import { readSite, type Site } from "@markurtz/content/site";
 import { type Edit, readSettings, writePage } from "../api.ts";
 import { type FieldSpec, specsOf, valueAt } from "../fields/spec.ts";
 import { Typed } from "../fields/typed.tsx";
+import { useWide } from "../registry.ts";
 import type { Screen } from "../state.ts";
 import type { Entry } from "./api.ts";
 import { entryRow, Marks, useEntries } from "./EntryList.tsx";
-import { useWide } from "./wide.ts";
 import { STRUCTURE } from "./words.ts";
 
 /** The kind's facts a table shows as columns: its labels, at most four. */

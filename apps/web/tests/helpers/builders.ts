@@ -55,7 +55,8 @@ const modelOf = <K extends Kind>(kind: K, page: Record<string, unknown>): ModelO
 
 /** A talk with a recording. */
 export const buildTalk = (overrides: Partial<Talk> = {}): Talk => ({
-  ...modelOf(TALK, {
+  // A built talk names no picture, so its model is the talk as pages read it.
+  ...(modelOf(TALK, {
     order: 1,
     title: "A talk",
     venue: "A venue",
@@ -63,7 +64,7 @@ export const buildTalk = (overrides: Partial<Talk> = {}): Talk => ({
     yt: "abcdefghijk",
     tags: ["talk"],
     org: "red-hat",
-  }),
+  }) as Omit<Talk, "id">),
   id: "a-talk",
   ...overrides,
 });

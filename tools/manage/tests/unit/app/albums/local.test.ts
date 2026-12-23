@@ -14,6 +14,7 @@ import {
   isIn,
   known,
   realOf,
+  keptBeside,
   LOCAL_FILE,
   readLocal,
   REPORT_FILE,
@@ -40,6 +41,11 @@ describe("the file", { tags: ["smoke"] }, () => {
     expect(LOCAL_FILE).toMatch(/tools\/manage\/\.local\/settings\.yaml$/);
     expect(readLocal(join(scratch(), "none.yaml"))).toEqual(EMPTY);
     expect(stampOf(join(scratch(), "none.yaml"))).toBe("none");
+    // The staged copies and the save log go with the settings in use.
+    expect(keptBeside("/a/b/settings.yaml")).toEqual({
+      staged: "/a/b/staged",
+      saves: "/a/b/history/saves.jsonl",
+    });
   });
 
   test("is written checked, and refuses a change made from an old read", () => {

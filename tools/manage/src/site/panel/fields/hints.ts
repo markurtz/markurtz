@@ -24,7 +24,8 @@ export interface Hint {
 /** The hints, by kind and then by key (`build.status` for a group's own key). */
 export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
   "*": {
-    date: { label: "Date", help: "A year, a month or a day: 2024, 2024-10 or 2024-10-03." },
+    // Its help is what the kind's rule takes: a year alone, a month, or a day.
+    date: { label: "Date" },
     until: { label: "Until", help: "When it ended, for a span. Leave it empty for one date." },
     tags: { label: "Tags" },
     org: { label: "Organization" },
@@ -34,6 +35,8 @@ export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
     status: { label: "Status" },
     kind: { label: "Kind" },
     url: { label: "Link" },
+    "link.label": { label: "Link words" },
+    "link.url": { label: "Web address" },
     read: { label: "Minutes to read" },
     section: { label: "Section" },
     sub: { label: "Subsection" },
@@ -61,7 +64,7 @@ export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
     result: { label: "What came of it" },
   },
   talk: {
-    img: { label: "Picture", help: "Shown until there is a recording." },
+    img: { label: "Picture", help: "Shown until there is a recording.", type: "picture" },
     event: { label: "Event link" },
     eventKind: { label: "The event link is" },
   },
@@ -109,7 +112,7 @@ export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
     manyTrips: { label: "Several trips" },
   },
   post: {
-    img: { label: "Picture" },
+    img: { label: "Picture", type: "picture" },
     "first ran": {
       label: "First ran",
       help: "Where it first ran, as a Markdown link: [Medium](https://…).",
