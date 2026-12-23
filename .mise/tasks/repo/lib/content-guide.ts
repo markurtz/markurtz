@@ -37,9 +37,6 @@ export const GUIDE = "apps/web/src/content/README.md";
 /** Where the key comments are read from. */
 export const KINDS_FILE = "packages/content/src/kinds.ts";
 
-/** Where the site pictures' field comments are read from. */
-export const SCHEMA_FILE = "apps/web/src/lib/content/schema.ts";
-
 /** A JSON Schema node, as much of it as the guide reads. */
 interface Node {
   readonly type?: string | readonly string[];
@@ -60,21 +57,13 @@ interface Node {
   readonly "x-takes"?: string;
 }
 
-/** What each key means: `owner.key` → its comment, where the owner is a variable or a kind. */
+/** What each key means: `kind.key` → its comment. */
 export interface FieldDocs {
   readonly byVariable: ReadonlyMap<string, string>;
-  /** The doc comment above each schema variable itself. */
-  readonly variables: ReadonlyMap<string, string>;
 }
 
 /** A doc comment on one line. */
 const flat = (text: string): string => text.replace(/\s+/g, " ").trim();
-
-/** The first sentence of a doc comment, on one line. */
-const firstSentence = (text: string): string => {
-  const line = flat(text);
-  return /^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line;
-};
 
 /** The JSDoc text above a node, joined. */
 const commentOf = (node: ts.Node): string =>
@@ -88,31 +77,6 @@ const commentOf = (node: ts.Node): string =>
 /** A property's name, written plainly or in quotes (`"first ran"`). */
 const nameOf = (name: ts.PropertyName): string | undefined =>
   ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : undefined;
-
-/**
- * The doc comment above each field in a schema's source, keyed by the variable it sits in.
- */
-export const fieldDocs = (source: string, file = SCHEMA_FILE): FieldDocs => {
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
-  const byVariable = new Map<string, string>();
-  const variables = new Map<string, string>();
-  const visit = (node: ts.Node, variable: string): void => {
-    const inside =
-      ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) ? node.name.text : variable;
-    if (inside !== variable && ts.isVariableDeclaration(node)) {
-      const comment = commentOf(node.parent.parent);
-      if (comment) variables.set(inside, firstSentence(comment));
-    }
-    if (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) {
-      const comment = commentOf(node);
-      const field = nameOf(node.name);
-      if (comment && field) byVariable.set(`${inside}.${field}`, flat(comment));
-    }
-    ts.forEachChild(node, (child) => visit(child, inside));
-  };
-  visit(parsed, "");
-  return { byVariable, variables };
-};
 
 /** The kind a registry call defines: `kind({ name: "talk", … })` or `own("toolkit", …)`. */
 const kindCalled = (node: ts.Node): string | undefined => {
@@ -144,7 +108,7 @@ export const kindDocs = (source: string): FieldDocs => {
     ts.forEachChild(node, (child) => visit(child, inside));
   };
   visit(parsed, "");
-  return { byVariable, variables: new Map() };
+  return { byVariable };
 };
 
 /**
