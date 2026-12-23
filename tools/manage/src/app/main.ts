@@ -2,27 +2,29 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Starts the Site manager: `manage [--dev] [--port <n>] [--no-open] [--hot]`. It serves the app on
- * 127.0.0.1, prints the address with this launch's key, and opens it in the browser. `--hot`
- * reloads the page as its code is edited (working on the app itself); without it no update is
- * sent.
+ * Starts the Site manager: `manage [--dev] [--port <n>] [--no-open]`. It starts the site's own dev
+ * server on 127.0.0.1 with the Site manager's integration (src/site/), prints the address with this
+ * launch's key, and opens it in the browser. The dev server redraws the site as its files change,
+ * the panel's code included.
  *
  * @module
  */
 
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import type { Server } from "node:http";
 import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { createServer } from "node:http";
-import { getRequestListener } from "@hono/node-server";
+import { getRequestListener, type HttpBindings } from "@hono/node-server";
+import { dev } from "astro";
+import { Hono } from "hono";
 import react from "@vitejs/plugin-react";
 import { createServer as createVite, searchForWorkspaceRoot } from "vite";
 import { Gazetteer } from "../meta/places.ts";
 import { fileHash } from "../sync/make/file.ts";
 import { probe } from "../sync/make/video.ts";
-import { busyWords, claimPort, thisMachine } from "./busy.ts";
+import { claimPort, thisMachine } from "./busy.ts";
 import { CachedExifTool, Caches } from "./cache.ts";
 import { Jobs } from "./jobs.ts";
 import { foldersOf, LOCAL_FILE, readLocal } from "./albums/local.ts";
@@ -30,6 +32,9 @@ import { ENV_FILE, moveOldSettings, OLD_FILE } from "./albums/migrate.ts";
 import { appOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
 import { watchFolders } from "./watch.ts";
+import { contentDir, siteDir } from "../shared/site.ts";
+import { BASE, siteManager } from "../site/integration.ts";
+import { localBase, mediaApiOf, pointAtLocal, STAGED_DIR } from "../site/media.ts";
 
 /** Files Vite never serves: its own list, and the app's local settings and caches. */
 export const VITE_DENY = [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.local/**"];
@@ -46,8 +51,6 @@ export interface Launch {
   readonly dev: boolean;
   readonly port: number;
   readonly open: boolean;
-  /** Whether the page reloads as its code changes. */
-  readonly hot: boolean;
 }
 
 /**
@@ -62,14 +65,13 @@ export const launchOf = (args: readonly string[]): Launch => {
       dev: { type: "boolean", default: false },
       port: { type: "string", default: String(PORT) },
       "no-open": { type: "boolean", default: false },
-      hot: { type: "boolean", default: false },
     },
     strict: true,
   });
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1 || port > 65_535)
     throw new Error(`--port takes a port number, not "${values.port}"`);
-  return { dev: values.dev, port, open: !values["no-open"], hot: values.hot };
+  return { dev: values.dev, port, open: !values["no-open"] };
 };
 
 /* v8 ignore start -- the launch itself; its parts are tested on their own */
@@ -106,27 +108,29 @@ const main = async (): Promise<void> => {
       () => jobs.tell({ type: "library" }),
     );
   let unwatch = watching(foldersOf(readLocal(localFile)));
-  const server = createServer();
+  // The media window, at /_manage/, until its parts move into the panel.
   const root = resolve(import.meta.dirname, "../page");
-  const vite = await createVite({
-    configFile: false,
-    root,
-    appType: "spa",
-    logLevel: "warn",
-    plugins: [react()],
-    // No other site's page may read it, nor files the app keeps to itself.
-    server: {
-      middlewareMode: true,
-      // The page's socket is on the app's own port, and Vite takes a browser on it only with the
-      // token it puts in the page, which only the app's own page with the key can read. It sends
-      // updates only with --hot.
-      hmr: launch.hot,
-      ws: { server },
-      host: "127.0.0.1",
-      cors: false,
-      fs: { strict: true, allow: [searchForWorkspaceRoot(root)], deny: VITE_DENY },
-    },
-  });
+  const windowOf = (http: Server) =>
+    createVite({
+      configFile: false,
+      root,
+      base: `${BASE}/`,
+      appType: "spa",
+      logLevel: "warn",
+      plugins: [react()],
+      // No other site's page may read it, nor files the app keeps to itself. Its socket is on the
+      // site's own port, at /_manage/, and Vite takes a browser on it only with the token it puts in
+      // the page, which only the window with the launch's cookie can read. It sends no updates.
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: { server: http },
+        host: "127.0.0.1",
+        cors: false,
+        fs: { strict: true, allow: [searchForWorkspaceRoot(root)], deny: VITE_DENY },
+      },
+    });
+  let window: Awaited<ReturnType<typeof windowOf>> | undefined;
   const app = appOf({
     key,
     port: launch.port,
@@ -149,25 +153,39 @@ const main = async (): Promise<void> => {
       unwatch();
       unwatch = watching(foldersOf(local));
     },
-    page: vite.middlewares,
+    page: (req, res, next) => (window ? window.middlewares(req, res, next) : next()),
   });
-  server.on("request", getRequestListener(app.fetch));
-  // Taken in the moment since the check: the same words, not a stack trace.
-  server.once("error", (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EADDRINUSE") throw error;
-    console.log(busyWords(launch.port, "other", launch.port + 1));
-    process.exit(1);
+  // The dev site's pictures and downloads come through the tool; uploads still go to the real host.
+  const host = pointAtLocal(launch.port);
+  const routes = new Hono<{ Bindings: HttpBindings }>()
+    .route(`${BASE}/media`, mediaApiOf({ port: launch.port, staged: STAGED_DIR, host }))
+    .route(BASE, app);
+  // The site's own dev server, from the site's folder (its content loaders read paths from there),
+  // with the Site manager's integration over its astro.config.
+  process.chdir(siteDir());
+  const site = await dev({
+    root: siteDir(),
+    logLevel: "warn",
+    server: { host: "127.0.0.1", port: launch.port },
+    integrations: [
+      siteManager({
+        handle: getRequestListener(routes.fetch),
+        mediaBase: localBase(launch.port),
+        content: contentDir(),
+        ready: async (http) => {
+          window = await windowOf(http);
+        },
+      }),
+    ],
   });
-  server.listen(launch.port, "127.0.0.1", () => {
-    const url = `http://127.0.0.1:${launch.port}/?key=${key}`;
-    console.log(`The media app${launch.dev ? " (dev)" : ""} is at ${url}\nStop it with Ctrl-C.`);
-    if (launch.open)
-      execFile(process.platform === "darwin" ? "open" : "xdg-open", [url], () => undefined);
-  });
+  const url = `http://127.0.0.1:${launch.port}${BASE}/start?key=${key}`;
+  console.log(`The Site manager${launch.dev ? " (dev)" : ""} is at ${url}\nStop it with Ctrl-C.`);
+  if (launch.open)
+    execFile(process.platform === "darwin" ? "open" : "xdg-open", [url], () => undefined);
   const stop = async (): Promise<void> => {
     unwatch();
-    server.close();
-    await vite.close();
+    await site.stop();
+    await window?.close();
     await tool.close();
     caches.close();
     process.exit(0);
@@ -177,4 +195,3 @@ const main = async (): Promise<void> => {
 };
 
 if (import.meta.main) await main();
-/* v8 ignore stop */

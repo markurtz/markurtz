@@ -4,6 +4,8 @@
   "include": ["src", "tests", "*.ts"],
   "exclude": [
     "src/page",
+    "src/site/panel",
+    "tests/unit/site/panel",
     "tests/unit/page",
     "tests/helpers/page.ts",
     "tests/helpers/window.ts",

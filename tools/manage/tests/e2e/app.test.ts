@@ -10,17 +10,16 @@
 // switcher and looks at its Sync, which sends nothing. It stays on this machine: local
 // folders only, and the map's tiles are refused. It runs with the e2e project, in CI too
 // (`mise run test --block manage --e2e`).
-import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import { createServer } from "node:net";
+import type { ChildProcess } from "node:child_process";
+import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Browser, chromium, type Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { saveLocal } from "../../src/app/albums/local.ts";
 import { CAMERA, photo, scratch, tagsOf } from "../helpers/media.ts";
-import { siteCopy } from "../helpers/site.ts";
+import { launch } from "../helpers/launch.ts";
+import { siteToRun } from "../helpers/site.ts";
 
-const MANAGE = join(import.meta.dirname, "../../bin/manage");
 const START_MS = 60_000;
 const ALT = "XMP-iptcCore:AltTextAccessibility";
 /** An album with a folder but no record yet: its Sync can only say so. */
@@ -52,39 +51,11 @@ const openBlocked = async (page: Page, name: string): Promise<void> => {
     .click();
 };
 
-/** A port nothing is listening on. */
-const freePort = (): Promise<number> =>
-  new Promise((done, fail) => {
-    const probe = createServer();
-    probe.once("error", fail);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as { port: number };
-      probe.close(() => done(port));
-    });
-  });
-
-/** Starts `manage` and gives the address it prints, key and all. */
-const start = (env: NodeJS.ProcessEnv, port: number): Promise<[ChildProcess, string]> =>
-  new Promise((done, fail) => {
-    const app = spawn(MANAGE, ["--no-open", "--port", String(port)], {
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let said = "";
-    const hear = (chunk: Buffer): void => {
-      said += chunk.toString();
-      const url = /http:\/\/127\.0\.0\.1:\d+\/\?key=\S+/.exec(said)?.[0];
-      if (url) done([app, url]);
-    };
-    app.stdout.on("data", hear);
-    app.stderr.on("data", hear);
-    app.once("exit", (code) => fail(new Error(`manage stopped (${code}): ${said}`)));
-  });
-
 describe("the media app", { tags: ["sanity"] }, () => {
   let app: ChildProcess | undefined;
   let browser: Browser | undefined;
   let url = "";
+  let site = "";
   let file = "";
   let bare = "";
 
@@ -125,17 +96,24 @@ describe("the media app", { tags: ["sanity"] }, () => {
       },
       settings,
     );
-    [app, url] = await start(
-      // A copy of the site with no records: nothing has been sent to any item yet.
-      { ...process.env, MEDIA_DRIVER: "", MEDIA_LOCAL: settings, MEDIA_SITE: siteCopy() },
-      await freePort(),
-    );
+    // A copy of the site with no Studio records: nothing has been sent to any album yet.
+    site = siteToRun();
+    const launched = await launch({
+      ...process.env,
+      MEDIA_DRIVER: "",
+      MEDIA_LOCAL: settings,
+      MEDIA_SITE: site,
+    });
+    app = launched.app;
+    // The media window, through the way in, which trades the key for the launch's cookie.
+    url = launched.window;
     browser = await chromium.launch();
   }, START_MS);
 
   afterAll(async () => {
     await browser?.close();
     app?.kill("SIGTERM");
+    if (site) rmSync(site, { recursive: true, force: true });
   });
 
   test("collects alt text, writes it through the review, then undoes it from the history", async () => {

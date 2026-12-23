@@ -6,17 +6,16 @@
 // text block next to a picture, dragged beside another, and two covers as a slideshow. The Sync
 // button then counts the page edits alone, its preview lists them, and confirming writes them into
 // the album's page.yaml. It stays on this machine and runs with the e2e project.
-import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
-import { createServer } from "node:net";
+import type { ChildProcess } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { saveLocal } from "../../src/app/albums/local.ts";
 import { CAMERA, photo, scratch } from "../helpers/media.ts";
-import { siteCopy } from "../helpers/site.ts";
+import { launch } from "../helpers/launch.ts";
+import { siteToRun } from "../helpers/site.ts";
 
-const MANAGE = join(import.meta.dirname, "../../bin/manage");
 const START_MS = 60_000;
 const TRIP = "studio/albums/antarctica";
 const TRIP_TITLE = "Silence at the Bottom of the World";
@@ -33,35 +32,6 @@ const good = (when: string, scene: string) => ({
   "XMP-dc:Creator": "Mark Kurtz",
   "XMP-lr:HierarchicalSubject": `Scene|${scene}`,
 });
-
-/** A port nothing is listening on. */
-const freePort = (): Promise<number> =>
-  new Promise((done, fail) => {
-    const probe = createServer();
-    probe.once("error", fail);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as { port: number };
-      probe.close(() => done(port));
-    });
-  });
-
-/** Starts `manage` and gives the address it prints, key and all. */
-const start = (env: NodeJS.ProcessEnv, port: number): Promise<[ChildProcess, string]> =>
-  new Promise((done, fail) => {
-    const app = spawn(MANAGE, ["--no-open", "--port", String(port)], {
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let said = "";
-    const hear = (chunk: Buffer): void => {
-      said += chunk.toString();
-      const url = /http:\/\/127\.0\.0\.1:\d+\/\?key=\S+/.exec(said)?.[0];
-      if (url) done([app, url]);
-    };
-    app.stdout.on("data", hear);
-    app.stderr.on("data", hear);
-    app.once("exit", (code) => fail(new Error(`manage exited (${code}): ${said}`)));
-  });
 
 /** Opens an album from the switcher, found by its name: it opens by itself while none is open. */
 const openAlbum = async (page: Page, name: string): Promise<void> => {
@@ -101,17 +71,22 @@ describe("the Page view", { tags: ["sanity"] }, () => {
       { albums: { [TRIP]: [{ path: folder, select: "every file", skip: [] }] }, timeline: [] },
       settings,
     );
-    site = siteCopy();
-    [app, url] = await start(
-      { ...process.env, MEDIA_DRIVER: "", MEDIA_LOCAL: settings, MEDIA_SITE: site },
-      await freePort(),
-    );
+    site = siteToRun();
+    const launched = await launch({
+      ...process.env,
+      MEDIA_DRIVER: "",
+      MEDIA_LOCAL: settings,
+      MEDIA_SITE: site,
+    });
+    app = launched.app;
+    url = launched.window;
     browser = await chromium.launch();
   }, START_MS);
 
   afterAll(async () => {
     await browser?.close();
     app?.kill("SIGTERM");
+    if (site) rmSync(site, { recursive: true, force: true });
   });
 
   test("lays out the page: a section from the filter, a block by a picture, dragged, covers; Sync writes page.yaml", async () => {

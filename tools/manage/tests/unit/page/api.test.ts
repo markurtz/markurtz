@@ -21,10 +21,12 @@ import { fakeBrowser, tidyPage } from "../../helpers/page.ts";
 
 describe("addresses", { tags: ["smoke"] }, () => {
   test("carry the file or the cloud copy in the query", () => {
-    expect(thumbUrl("/pics/a b.jpg", "thumb")).toBe("/api/thumb?file=%2Fpics%2Fa+b.jpg&size=thumb");
-    expect(filmUrl("/pics/clip.mov")).toBe("/api/film?file=%2Fpics%2Fclip.mov");
+    expect(thumbUrl("/pics/a b.jpg", "thumb")).toBe(
+      "/_manage/api/thumb?file=%2Fpics%2Fa+b.jpg&size=thumb",
+    );
+    expect(filmUrl("/pics/clip.mov")).toBe("/_manage/api/film?file=%2Fpics%2Fclip.mov");
     expect(cloudThumbUrl({ album: "studio/albums/x", entry: "3" })).toBe(
-      "/api/albums/thumb?album=studio%2Falbums%2Fx&entry=3",
+      "/_manage/api/albums/thumb?album=studio%2Falbums%2Fx&entry=3",
     );
   });
 });
@@ -65,7 +67,7 @@ describe("answer", { tags: ["smoke"] }, () => {
 
   test("turns a plain-text refusal into an error, not a parse failure", async () => {
     await expect(answer(reply(false, "Forbidden\n"))).rejects.toThrow(/^Forbidden$/);
-    await expect(answer(reply(false, ""))).rejects.toThrow("the media app failed");
+    await expect(answer(reply(false, ""))).rejects.toThrow("the Site manager failed");
     await expect(answer(reply(true, "<html>"))).rejects.toThrow("answered something unreadable");
   });
 });

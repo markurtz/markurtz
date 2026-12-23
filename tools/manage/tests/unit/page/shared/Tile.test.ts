@@ -25,9 +25,9 @@ describe("a tile", { tags: ["smoke"] }, () => {
   });
 
   test("its thumbnail: the local file's, else the cloud's, and none for a plain file", () => {
-    expect(pictureThumb(a)).toMatch(/^\/api\/thumb\?file=%2Fpics%2Ftrip%2Fa\.jpg/);
+    expect(pictureThumb(a)).toMatch(/^\/_manage\/api\/thumb\?file=%2Fpics%2Ftrip%2Fa\.jpg/);
     const cloud = cloudPicture(4);
-    expect(pictureThumb(cloud, "preview")).toContain("/api/albums/thumb?");
+    expect(pictureThumb(cloud, "preview")).toContain("/_manage/api/albums/thumb?");
     expect(pictureThumb({ ...cloud, cloud: { ...cloud.cloud!, kind: "file" } })).toBeUndefined();
   });
 

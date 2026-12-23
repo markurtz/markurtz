@@ -13,11 +13,11 @@ import { execFile } from "node:child_process";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline/promises";
 
-/** Who holds a port: nobody, an earlier launch of the media app, or some other program. */
-export type Holder = "free" | "media" | "other";
+/** Who holds a port: nobody, an earlier launch of the Site manager, or some other program. */
+export type Holder = "free" | "manage" | "other";
 
 /** What the app's server says to a browser with no key: how a launch knows an earlier one. */
-const MEDIA_ANSWER = /media app/;
+const MANAGE_ANSWER = /Site manager/;
 
 /** How long an earlier launch has to answer the keyless call, in ms. */
 export const ANSWER_MS = 2000;
@@ -39,11 +39,11 @@ export const holderOf = async (
   if (await free(port)) return "free";
   try {
     // A program that takes the call and never answers is another program, not a wait.
-    const answer = await get(`http://127.0.0.1:${port}/`, {
+    const answer = await get(`http://127.0.0.1:${port}/_manage/`, {
       redirect: "manual",
       signal: AbortSignal.timeout(ANSWER_MS),
     });
-    return MEDIA_ANSWER.test(await answer.text()) ? "media" : "other";
+    return MANAGE_ANSWER.test(await answer.text()) ? "manage" : "other";
   } catch {
     return "other";
   }
@@ -64,8 +64,8 @@ export const listenersOn = (port: number): Promise<number[]> =>
 
 /** The words for a taken port, with a free one to start on instead. */
 export const busyWords = (port: number, holder: Exclude<Holder, "free">, next: number): string =>
-  holder === "media"
-    ? `The media app is already running on port ${port}. Its open tab still works, or stop it with Ctrl-C where it started.`
+  holder === "manage"
+    ? `The Site manager is already running on port ${port}. Its open tab still works, or stop it with Ctrl-C where it started.`
     : `Port ${port} is in use. Start on another port: manage --port ${next}`;
 
 /** How many ports after a taken one are tried for a free one to name. */
@@ -121,7 +121,7 @@ export const claimPort = async (port: number, machine: Machine): Promise<boolean
     return false;
   }
   const answer = await machine.ask(
-    `The media app is already running on port ${port}. Stop it and start again here? [y/N] `,
+    `The Site manager is already running on port ${port}. Stop it and start again here? [y/N] `,
   );
   if (!/^y(es)?$/i.test(answer.trim())) {
     machine.say("Left it running. Its open tab still works.");

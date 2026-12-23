@@ -77,7 +77,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
       "true",
     );
     fireEvent.click(within(tabs).getByRole("tab", { name: "Web copy" }));
-    expect(shown()).toContain("/api/albums/thumb");
+    expect(shown()).toContain("/_manage/api/albums/thumb");
     // A copy that won't load shows the placeholder, named, in place of a broken picture.
     fireEvent.error(document.querySelector(".single-picture img") as HTMLImageElement);
     expect(
@@ -314,7 +314,7 @@ describe("a picture's faces", { tags: ["sanity"] }, () => {
     act(() => store.openAlbum(ANT));
     act(() => store.setView("single"));
     const film = await waitFor(() => single().querySelector("video") as HTMLVideoElement);
-    expect(film.getAttribute("src")).toBe("/api/film?file=%2Fpics%2Ftrip%2Fclip.mp4");
+    expect(film.getAttribute("src")).toBe("/_manage/api/film?file=%2Fpics%2Ftrip%2Fclip.mp4");
     expect(film.getAttribute("poster")).toContain("clip.mp4");
   });
 

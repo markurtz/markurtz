@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Where the site's content lives: the items' files and their media records. The media app
+ * Where the site's content lives: the items' files and their media records. The Site manager
  * edits them in this repo; Mark reviews and commits the change, and the site updates on its next
  * deploy. `MEDIA_SITE` names another site folder, for the tests.
  *
@@ -17,3 +17,9 @@ export const siteDir = (): string =>
 
 /** The site's content folder. */
 export const contentDir = (): string => join(siteDir(), "src/content");
+
+/**
+ * Where the real media host's base is kept while the dev site's PUBLIC_MEDIA_BASE points at the
+ * Site manager: the jobs that upload read it from here.
+ */
+export const REAL_BASE = "MANAGE_MEDIA_BASE";

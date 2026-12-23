@@ -17,7 +17,7 @@ import { dirname, join, relative } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
-import { siteDir } from "./shared/site.ts";
+import { REAL_BASE, siteDir } from "./shared/site.ts";
 
 /** What a file holds: bytes in memory, or a file on disk, which is streamed and never read whole. */
 export type Body = Uint8Array | { readonly path: string };
@@ -399,6 +399,7 @@ export const storageFromEnv = (
     bucket: need("R2_BUCKET"),
     accessKeyId: need("R2_ACCESS_KEY_ID"),
     secretAccessKey: need("R2_SECRET_ACCESS_KEY"),
-    publicUrl: need("PUBLIC_MEDIA_BASE"),
+    // While the Site manager runs, the dev site's base points at it; the real one is kept aside.
+    publicUrl: env[REAL_BASE] || need("PUBLIC_MEDIA_BASE"),
   });
 };

@@ -1,0 +1,308 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * The panel in the brand's own terms, as the media window sets them: the site's tokens (scoped to
+ * .manage), Inter for what it says and Geist Mono for labels, teal for what is picked or working,
+ * hairline lines and the shared spacing scale. It floats at the right edge, clear of Astro's
+ * toolbar at the foot of the window, and the site behind it works as it does for visitors.
+ */
+
+.manage {
+  --text-sm: 0.75rem;
+  --text-md: 0.85rem;
+  --text-lg: 1rem;
+  --panel-gap: var(--space-3);
+
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  line-height: 1.4;
+}
+
+.manage *,
+.manage *::before,
+.manage *::after {
+  box-sizing: border-box;
+}
+
+/* Astro's toolbar draws its canvases in no stacking order of their own, so the panel and its
+   outline take the toolbar's own layer, over the site's sticky header and pop-overs. */
+.panel {
+  position: fixed;
+  z-index: 2000000002;
+  /* Below the site's own header (its menu and theme switch stay in reach), measured as it opens. */
+  top: calc(var(--site-top, 0px) + var(--panel-gap));
+  right: var(--panel-gap);
+  /* Clear of Astro's toolbar, which sits along the foot of the window. */
+  bottom: calc(var(--space-9) + var(--space-3));
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-width: 0;
+  max-width: calc(100vw - 2 * var(--panel-gap));
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+}
+
+/* The edge to drag: a thin strip along the panel's left side, a line when held or focused. */
+.edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--space-1));
+  width: var(--space-2);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.edge:hover::after,
+.edge:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: var(--space-3) calc(var(--space-1) - 1px);
+  border-left: 2px solid var(--color-mark);
+}
+
+.edge:focus-visible {
+  outline: none;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.names {
+  min-width: 0;
+}
+
+.page-name {
+  overflow: hidden;
+  margin: 0;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.head-tools {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.icon-box {
+  display: inline-flex;
+}
+
+.icon-box svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.tool,
+.back,
+.row,
+.links a {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tool {
+  display: inline-grid;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.tool:hover {
+  background: var(--color-surface-hover);
+}
+
+.tool[aria-pressed="true"] {
+  color: var(--color-link);
+  background: var(--color-surface-sunken);
+}
+
+.manage :focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow: hidden auto;
+  padding: var(--space-4);
+}
+
+.screen-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.screen-title:focus {
+  outline: none;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  color: var(--color-link);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.rows,
+.links {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row,
+.links a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--target);
+  padding: var(--space-2);
+  text-align: start;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.links a {
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+
+.row:hover,
+.links a:hover {
+  background: var(--color-surface-hover);
+}
+
+.row-name {
+  font-weight: 600;
+}
+
+.row-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row .icon-box {
+  color: var(--color-ink-muted);
+}
+
+.quiet {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.fields {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field input,
+.field textarea,
+.search-box {
+  width: 100%;
+  padding: var(--space-2);
+  color: var(--color-ink);
+  font: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field-help {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.foot {
+  min-height: var(--target);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+
+.status {
+  display: block;
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.status[data-status="failed"],
+.status[data-status="clash"] {
+  color: var(--color-warning);
+}
+
+/* Around the part of the site being edited: it takes no clicks. */
+.outline {
+  position: fixed;
+  z-index: 2000000001;
+  border: 2px solid var(--color-mark);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tool,
+  .row,
+  .links a {
+    transition: background var(--duration-fast) var(--ease-out);
+  }
+}

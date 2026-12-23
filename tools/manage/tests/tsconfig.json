@@ -8,11 +8,13 @@
   },
   "include": [
     "unit/page",
+    "unit/site/panel",
     "helpers/page.ts",
     "helpers/window.ts",
     "helpers/albums.ts",
     "helpers/places.ts",
     "helpers/changes.ts",
-    "../src/page"
+    "../src/page",
+    "../src/site/panel"
   ]
 }

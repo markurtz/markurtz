@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The page the site shows, as the panel lists it, and edits written into its page.yaml at once.
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import {
+  anchorOf,
+  pagesIn,
+  picturesIn,
+  readPage,
+  rowOf,
+  StaleError,
+  stampOf,
+  writePage,
+} from "../../../src/site/document.ts";
+import { InputError } from "../../../src/shared/job.ts";
+import { scratch } from "../../helpers/media.ts";
+
+/** A content folder holding these files, by path. */
+const content = (files: Record<string, string>): string => {
+  const dir = scratch();
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return dir;
+};
+
+const ALBUM = `# The trip, by hand.
+title: The Drake
+summary: Rough seas.   # a note
+date: 2024-12-23
+tags: [photo, travel]
+body:
+  - text: |
+      Forty-foot swells.
+
+      The second night was calm.
+  - section: The Drake Passage
+    from: 2024-12-24
+  - section: Port Lockroy
+    id: neko
+  - media: [1, 2, 3]
+  - cards: software
+  - cards: [/a, /b]
+  - note: "# Take the patch"
+  - cook: guide
+  - place: page
+  - gear: Cameras
+  - plain words
+  - unknown: 1
+`;
+
+describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
+  test("is Details, each body row in order, then Pictures", () => {
+    const dir = content({
+      "studio/albums/drake/page.yaml": ALBUM,
+      "studio/albums/drake/media.yaml": "files:\n  - n: 1\n  - n: 2\n",
+    });
+    const page = readPage(dir, "/studio/albums/drake/");
+    expect(page).toMatchObject({
+      address: "/studio/albums/drake/",
+      folder: "studio/albums/drake",
+      file: "studio/albums/drake/page.yaml",
+      stamp: stampOf(ALBUM),
+      title: "The Drake",
+      summary: "Rough seas.",
+    });
+    expect(page.file && page.rows).toEqual([
+      { id: "details", kind: "details", text: "The Drake" },
+      { id: "body.0", kind: "text", text: "Forty-foot swells." },
+      { id: "body.1", kind: "section", text: "The Drake Passage", anchor: "the-drake-passage" },
+      { id: "body.2", kind: "section", text: "Port Lockroy", anchor: "neko" },
+      { id: "body.3", kind: "media", text: "", count: 3 },
+      { id: "body.4", kind: "cards", text: "software" },
+      { id: "body.5", kind: "cards", text: "", count: 2 },
+      { id: "body.6", kind: "note", text: "Take the patch" },
+      { id: "body.7", kind: "cook", text: "guide" },
+      { id: "body.8", kind: "place", text: "page" },
+      { id: "body.9", kind: "gear", text: "Cameras" },
+      { id: "pictures", kind: "pictures", text: "", count: 2 },
+    ]);
+  });
+
+  test("a page with nothing but a title has Details only; an address with no page has nothing", () => {
+    const dir = content({ "page.yaml": "title: Mark Kurtz\n", "about/page.yaml": "- not a map\n" });
+    expect(readPage(dir, "/")).toMatchObject({
+      title: "Mark Kurtz",
+      summary: "",
+      rows: [{ id: "details" }],
+    });
+    expect(readPage(dir, "/about/")).toMatchObject({
+      title: "",
+      rows: [{ id: "details", text: "" }],
+    });
+    expect(readPage(dir, "/nowhere/")).toEqual({ address: "/nowhere/", file: undefined });
+    expect(readPage(dir, "/.git/")).toEqual({ address: "/.git/", file: undefined });
+  });
+
+  test("a document that doesn't parse says where", () => {
+    const dir = content({ "about/page.yaml": "title: [\n" });
+    expect(() => readPage(dir, "/about/")).toThrow(InputError);
+    expect(() => readPage(dir, "/about/")).toThrow(/^about\/page\.yaml: /);
+  });
+
+  test("rows: an id of their own, cut-short text, and things that aren't rows", () => {
+    expect(rowOf({ media: [1], id: "pics" }, 0)).toEqual({
+      id: "body.0",
+      kind: "media",
+      text: "",
+      count: 1,
+      anchor: "pics",
+    });
+    expect(rowOf({ cards: "talks", id: "talks" }, 1)).toMatchObject({ anchor: "talks" });
+    expect(rowOf({ text: "x", id: "t" }, 2)).toMatchObject({ anchor: "t" });
+    expect(rowOf({ section: null }, 3)).toEqual({
+      id: "body.3",
+      kind: "section",
+      text: "",
+      anchor: "",
+    });
+    expect(rowOf({ cards: null }, 4)).toEqual({ id: "body.4", kind: "cards", text: "" });
+    expect(rowOf({ text: 3 }, 5)).toEqual({ id: "body.5", kind: "text", text: "" });
+    expect(rowOf({ text: "\n\n" }, 6)).toMatchObject({ text: "" });
+    expect(rowOf({ text: "a".repeat(100) }, 7)?.text).toBe(`${"a".repeat(79)}…`);
+    expect(rowOf("words", 8)).toBeUndefined();
+    expect(rowOf(["text"], 9)).toBeUndefined();
+  });
+
+  test("a section's jump link is its title, plain", () => {
+    expect(anchorOf("Port Lockroy, Day 2")).toBe("port-lockroy-day-2");
+    expect(anchorOf("  Café — Île!  ")).toBe("cafe-ile");
+  });
+
+  test("pictures come from the media record; none without one", () => {
+    const dir = content({ "a/media.yaml": "kind: album\n", "b/media.yaml": "files: []\n" });
+    expect(picturesIn(join(dir, "a"))).toBe(0);
+    expect(picturesIn(join(dir, "b"))).toBe(0);
+    expect(picturesIn(join(dir, "c"))).toBeUndefined();
+  });
+});
+
+describe("writing at once", { tags: ["smoke"] }, () => {
+  test("changes only the keys it names and keeps every other line as written", () => {
+    const dir = content({ "studio/albums/drake/page.yaml": ALBUM });
+    const file = join(dir, "studio/albums/drake/page.yaml");
+    const page = writePage(dir, "/studio/albums/drake/", stampOf(ALBUM), [
+      { path: ["title"], value: "The Drake Passage" },
+      { path: ["body", 1, "section"], value: "Crossing" },
+    ]);
+    const text = readFileSync(file, "utf8");
+    expect(text).toBe(
+      ALBUM.replace("title: The Drake\n", "title: The Drake Passage\n").replace(
+        "- section: The Drake Passage",
+        "- section: Crossing",
+      ),
+    );
+    expect(page).toMatchObject({ title: "The Drake Passage", stamp: stampOf(text) });
+  });
+
+  test("an empty value takes the key out; the same value writes nothing", () => {
+    const dir = content({ "about/page.yaml": "title: About\nsummary: Hi.\n" });
+    const file = join(dir, "about/page.yaml");
+    const first = writePage(dir, "/about/", stampOf("title: About\nsummary: Hi.\n"), [
+      { path: ["summary"], value: "" },
+    ]);
+    expect(readFileSync(file, "utf8")).toBe("title: About\n");
+    writePage(dir, "/about/", first.stamp, [
+      { path: ["summary"] },
+      { path: ["draft"], value: null },
+    ]);
+    expect(readFileSync(file, "utf8")).toBe("title: About\n");
+  });
+
+  test("refuses a file changed since it was read, a page with no document, and a title taken away", () => {
+    const dir = content({ "about/page.yaml": "title: About\n", "list/page.yaml": "- a\n" });
+    expect(() => writePage(dir, "/about/", "old", [{ path: ["title"], value: "x" }])).toThrow(
+      StaleError,
+    );
+    const stamp = stampOf("title: About\n");
+    expect(() => writePage(dir, "/about/", stamp, [{ path: ["title"], value: " " }])).toThrow(
+      "a page needs a title",
+    );
+    expect(() => writePage(dir, "/about/", stamp, [{ path: ["title"] }])).toThrow(
+      "a page needs a title",
+    );
+    expect(() => writePage(dir, "/about/", stamp, [{ path: [], value: 1 }])).toThrow(
+      "names no key",
+    );
+    expect(() => writePage(dir, "/about/", stamp, [{ path: ["layout"], value: "x" }])).toThrow(
+      "a page document has no layout",
+    );
+    expect(() => writePage(dir, "/about/", stamp, [{ path: [0], value: "x" }])).toThrow(
+      "a page document has no 0",
+    );
+    expect(() => writePage(dir, "/none/", stamp, [{ path: ["title"], value: "x" }])).toThrow(
+      "has no page.yaml",
+    );
+    expect(() => writePage(dir, "/.x/", stamp, [{ path: ["title"], value: "x" }])).toThrow(
+      "has no page.yaml",
+    );
+    expect(() =>
+      writePage(dir, "/list/", stampOf("- a\n"), [{ path: ["title"], value: "x" }]),
+    ).toThrow("isn't a page document");
+    expect(readFileSync(join(dir, "about/page.yaml"), "utf8")).toBe("title: About\n");
+  });
+});
+
+describe("a hosted post and a template", { tags: ["smoke"] }, () => {
+  test("a post is read and written at the address the site shows; a template is no page", () => {
+    const dir = content({
+      "blog/posts/2023-03-a-post/page.yaml": "title: A post\n",
+      "blog/posts/_example/page.yaml": "title: A template\n",
+    });
+    const post = readPage(dir, "/blog/a-post/");
+    expect(post.file).toBe("blog/posts/2023-03-a-post/page.yaml");
+    writePage(dir, "/blog/a-post/", stampOf("title: A post\n"), [
+      { path: ["summary"], value: "Hi." },
+    ]);
+    expect(readFileSync(join(dir, "blog/posts/2023-03-a-post/page.yaml"), "utf8")).toBe(
+      "title: A post\nsummary: Hi.\n",
+    );
+    // Written whole, by a rename: nothing half-written is left beside it.
+    expect(readdirSync(join(dir, "blog/posts/2023-03-a-post"))).toEqual(["page.yaml"]);
+    expect(readPage(dir, "/blog/_example/").file).toBeUndefined();
+    expect(
+      readPage(content({ "a/page.yaml": "title: A\n" }), "/blog/a-post/").file,
+    ).toBeUndefined();
+  });
+});
+
+describe("every page, for Search", { tags: ["sanity"] }, () => {
+  test("lists Home first, then by address, by title or else folder, skipping hidden folders and templates", () => {
+    const dir = content({
+      "page.yaml": "title: Mark Kurtz\n",
+      "studio/page.yaml": "title: Studio\n",
+      "studio/albums/antarctica/page.yaml": "title: Silence\n",
+      "about/page.yaml": "summary: no title\n",
+      "blog/posts/2023-03-a-post/page.yaml": "title: A post\n",
+      "blog/posts/_example/page.yaml": "title: A template\n",
+      ".hidden/page.yaml": "title: Hidden\n",
+      "labels/none.yaml": "x: 1\n",
+    });
+    expect(pagesIn(dir)).toEqual([
+      { address: "/", title: "Mark Kurtz" },
+      { address: "/about/", title: "about" },
+      { address: "/blog/a-post/", title: "A post" },
+      { address: "/studio/", title: "Studio" },
+      { address: "/studio/albums/antarctica/", title: "Silence" },
+    ]);
+    const bare = content({ "x/page.yaml": "title: X\n" });
+    expect(pagesIn(bare)).toEqual([{ address: "/x/", title: "X" }]);
+  });
+});

@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
+
+// The panel's frame: its screens, Back, Search, its width, its writes and their states.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { Panel, type PanelKeys, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
+import type { Edit, NoPage, PageView } from "../../../../src/site/panel/api.ts";
+import { Details } from "../../../../src/site/panel/Details.tsx";
+import { editRows } from "../../../../src/site/panel/registry.ts";
+import { MIN_WIDTH, STEP } from "../../../../src/site/panel/state.ts";
+
+const PAGE: PageView = {
+  address: "/a/",
+  folder: "a",
+  file: "a/page.yaml",
+  stamp: "s1",
+  title: "Antarctica",
+  summary: "Ice.",
+  rows: [
+    { id: "details", kind: "details", text: "Antarctica" },
+    { id: "pictures", kind: "pictures", text: "", count: 2 },
+    { id: "body.0", kind: "section", text: "Gear", anchor: "gear" },
+  ],
+};
+
+/** The site's API as the panel sees it: one page, every page, and writes. */
+interface Site {
+  page: PageView | NoPage;
+  reads: number;
+  writes: { stamp: string; edits: Edit[] }[];
+  /** How the next write answers: as written, a clash, refused, or not at all. */
+  next: "ok" | "clash" | "refuse" | "throw";
+  pagesFail: boolean;
+  readFail: string | undefined;
+}
+
+const serve = (start: PageView | NoPage): Site => {
+  const site: Site = {
+    page: start,
+    reads: 0,
+    writes: [],
+    next: "ok",
+    pagesFail: false,
+    readFail: undefined,
+  };
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.includes("/pages")) {
+      if (site.pagesFail) return Response.json({ error: "no" }, { status: 500 });
+      return Response.json([
+        { address: "/", title: "Home" },
+        { address: "/a/", title: "Antarctica" },
+        { address: "/studio/", title: "Studio" },
+      ]);
+    }
+    if (init?.method === "PUT") {
+      const body = JSON.parse(String(init.body)) as { stamp: string; edits: Edit[] };
+      site.writes.push(body);
+      const now = site.next;
+      site.next = "ok";
+      if (now === "throw") throw new Error("offline");
+      if (now === "refuse")
+        return Response.json({ error: "a page needs a title" }, { status: 400 });
+      if (now === "clash")
+        return Response.json({ error: "changed", page: site.page }, { status: 409 });
+      const was = site.page as PageView;
+      const title = body.edits.find((e) => e.path[0] === "title")?.value;
+      site.page = {
+        ...was,
+        stamp: `${was.stamp}+`,
+        title: typeof title === "string" ? title : was.title,
+      };
+      return Response.json(site.page);
+    }
+    site.reads += 1;
+    if (site.readFail) return Response.json({ error: site.readFail }, { status: 400 });
+    return Response.json(site.page);
+  });
+  return site;
+};
+
+/** The panel, with a channel the test speaks on. */
+const open = (over: Partial<PanelProps> = {}) => {
+  const heard: ((file: string) => void)[] = [];
+  // What the panel handed the toolbar's keys, as they'd call it.
+  let given: PanelKeys | undefined;
+  const keys = {
+    back: (): boolean => given?.back() ?? false,
+    search: (): void => given?.search(),
+    get given() {
+      return given;
+    },
+  };
+  const props: PanelProps = {
+    address: "/a/",
+    onClose: vi.fn<() => void>(),
+    onChanged: (h) => {
+      heard.push(h);
+      return () => heard.splice(heard.indexOf(h), 1);
+    },
+    onKeys: (k) => {
+      given = k;
+    },
+    ...over,
+  };
+  const view = render(createElement(Panel, props));
+  return { view, props, keys, change: (file: string) => act(() => heard.forEach((h) => h(file))) };
+};
+
+const region = (): HTMLElement => screen.getByRole("region", { name: "Site manager" });
+const status = (): HTMLElement => screen.getByRole("status");
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
+  Element.prototype.setPointerCapture = vi.fn<Element["setPointerCapture"]>();
+  vi.stubGlobal("innerWidth", 1440);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  sessionStorage.clear();
+  document.body.replaceChildren();
+});
+
+describe("the page's list", { tags: ["smoke"] }, () => {
+  test("names the page and lists what can change, with the heading focused", async () => {
+    serve(PAGE);
+    open();
+    expect(screen.getByText("Reading the page…")).toBeTruthy();
+    const heading = await screen.findByRole("heading", { name: "Antarctica" });
+    expect(document.activeElement).toBe(heading);
+    expect(region().querySelector(".page-name")?.textContent).toBe("Antarctica");
+    const rows = within(
+      screen.getByRole("list", { name: "What can change on this page" }),
+    ).getAllByRole("button");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "DetailsAntarctica",
+      "Pictures2",
+      "SectionGear",
+    ]);
+    expect(region().style.width).toBe("400px");
+  });
+
+  test("a page with no file says nothing here can change; a failed read says why", async () => {
+    serve({ address: "/x/", file: undefined });
+    const { view } = open({ address: "/x/" });
+    expect(await screen.findByText("Nothing on this page can be edited here.")).toBeTruthy();
+    view.unmount();
+    const site = serve(PAGE);
+    site.readFail = "bad address";
+    open();
+    expect(await screen.findByText("Couldn't read this page: bad address")).toBeTruthy();
+  });
+
+  test("a failure that isn't an Error still reads", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject("down"));
+    open();
+    expect(await screen.findByText("Couldn't read this page: down")).toBeTruthy();
+  });
+
+  test("a page with no title is named by its file", async () => {
+    serve({ ...PAGE, title: "" });
+    open();
+    expect(await screen.findByRole("heading", { name: "a/page.yaml" })).toBeTruthy();
+  });
+});
+
+describe("stepping into a row and back", { tags: ["smoke"] }, () => {
+  test("a row opens its editor, outlined on the site; Back and Escape return", async () => {
+    editRows(["details"], Details);
+    const site = serve(PAGE);
+    document.body.insertAdjacentHTML("afterbegin", `<main><h1>On the site</h1></main>`);
+    const { keys } = open();
+    fireEvent.click(await screen.findByRole("button", { name: /Details/ }));
+    expect(await screen.findByRole("heading", { name: "Details" })).toBeTruthy();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(document.querySelector(".outline")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "South" } });
+    expect(JSON.parse(sessionStorage.getItem("manage:place") ?? "{}").typing).toMatchObject({
+      field: "title",
+      unsaved: "South",
+    });
+    // Back writes the words typed inside the pause, and the row stepped back from takes the focus.
+    fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
+    expect(await screen.findByRole("heading", { name: "South" })).toBeTruthy();
+    expect(site.writes.map((w) => w.edits)).toEqual([[{ path: ["title"], value: "South" }]]);
+    expect(document.activeElement?.textContent).toMatch(/^Details/);
+    fireEvent.click(screen.getByRole("button", { name: /Gear/ }));
+    expect(
+      await screen.findByText("This part is edited in a later version of the panel."),
+    ).toBeTruthy();
+    let back = false;
+    act(() => {
+      back = keys.back();
+    });
+    expect(back).toBe(true);
+    expect(await screen.findByRole("heading", { name: "South" })).toBeTruthy();
+    expect(document.activeElement?.textContent).toMatch(/^Section/);
+    expect(keys.back()).toBe(false);
+  });
+
+  test("a row taken out of the page elsewhere steps back to the list", async () => {
+    const site = serve(PAGE);
+    const { change } = open();
+    fireEvent.click(await screen.findByRole("button", { name: /Gear/ }));
+    await screen.findByRole("heading", { name: "Section" });
+    site.page = { ...PAGE, rows: PAGE.rows.slice(0, 2) };
+    change("a/page.yaml");
+    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+  });
+
+  test("hands the keys over while drawn and takes them back as it goes", async () => {
+    serve(PAGE);
+    const { view, keys } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    expect(keys.given).toBeDefined();
+    view.unmount();
+    expect(keys.given).toBeUndefined();
+  });
+
+  test("the screen is kept for a reload of the same page", async () => {
+    serve(PAGE);
+    const first = open();
+    fireEvent.click(await screen.findByRole("button", { name: /Pictures/ }));
+    await screen.findByRole("heading", { name: "Pictures" });
+    first.view.unmount();
+    open();
+    expect(await screen.findByRole("heading", { name: "Pictures" })).toBeTruthy();
+  });
+});
+
+describe("Search", { tags: ["smoke"] }, () => {
+  test("lists every page, narrows as it's typed, and says when none match", async () => {
+    serve(PAGE);
+    const { keys } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    act(() => keys.search());
+    expect(await screen.findByRole("heading", { name: "Go to a page" })).toBeTruthy();
+    // Search is for typing: its box has the focus.
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Go to a page" }));
+    const links = await screen.findAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/", "/a/", "/studio/"]);
+    const box = screen.getByRole("searchbox", { name: "Go to a page" });
+    fireEvent.change(box, { target: { value: "STUD" } });
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Studio/studio/"]);
+    fireEvent.change(box, { target: { value: "/a/" } });
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    fireEvent.change(box, { target: { value: "zzz" } });
+    expect(screen.getByText("No page matches.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
+    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+  });
+
+  test("opens from the head, and a failed list reads as none", async () => {
+    const site = serve(PAGE);
+    site.pagesFail = true;
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByText("No page matches.")).toBeTruthy();
+  });
+
+  test("works on a page with no file too", async () => {
+    serve({ address: "/x/", file: undefined });
+    sessionStorage.setItem(
+      "manage:place",
+      JSON.stringify({ address: "/x/", screen: { name: "search" } }),
+    );
+    open({ address: "/x/" });
+    expect(await screen.findByRole("button", { name: "Back to Site manager" })).toBeTruthy();
+  });
+});
+
+describe("the head and the edge", { tags: ["smoke"] }, () => {
+  test("Close closes; Wide widens to half the window and back", async () => {
+    serve(PAGE);
+    const { props } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(props.onClose).toHaveBeenCalled();
+    const wide = screen.getByRole("button", { name: "Wide" });
+    expect(wide.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(wide);
+    expect(wide.getAttribute("aria-pressed")).toBe("true");
+    expect(region().style.width).toBe("720px");
+    expect(JSON.parse(localStorage.getItem("manage:panel") ?? "{}")).toEqual({
+      width: 400,
+      wide: true,
+    });
+  });
+
+  test("the edge is a separator the arrow keys, Home, End and a drag move", async () => {
+    serve(PAGE);
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    const edge = screen.getByRole("separator", { name: "Panel width" });
+    expect(edge.getAttribute("aria-valuemax")).toBe("1200");
+    fireEvent.keyDown(edge, { key: "ArrowLeft" });
+    expect(edge.getAttribute("aria-valuenow")).toBe(String(400 + STEP));
+    fireEvent.keyDown(edge, { key: "ArrowRight" });
+    fireEvent.keyDown(edge, { key: "ArrowRight" });
+    expect(edge.getAttribute("aria-valuenow")).toBe(String(400 - STEP));
+    fireEvent.keyDown(edge, { key: "Home" });
+    expect(edge.getAttribute("aria-valuenow")).toBe(String(MIN_WIDTH));
+    fireEvent.keyDown(edge, { key: "End" });
+    expect(edge.getAttribute("aria-valuenow")).toBe("1200");
+    fireEvent.keyDown(edge, { key: "a" });
+    expect(edge.getAttribute("aria-valuenow")).toBe("1200");
+    fireEvent.pointerMove(edge, { clientX: 500 });
+    fireEvent.pointerDown(edge, { clientX: 500, pointerId: 1 });
+    fireEvent.pointerMove(edge, { clientX: 900 });
+    expect(edge.getAttribute("aria-valuenow")).toBe("800");
+    fireEvent.pointerUp(edge);
+    fireEvent.pointerMove(edge, { clientX: 100 });
+    expect(edge.getAttribute("aria-valuenow")).toBe("800");
+  });
+
+  test("follows the window's width", async () => {
+    serve(PAGE);
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    vi.stubGlobal("innerWidth", 500);
+    act(() => {
+      globalThis.dispatchEvent(new Event("resize"));
+    });
+    expect(screen.getByRole("separator").getAttribute("aria-valuemax")).toBe(String(MIN_WIDTH));
+  });
+});
+
+/** The panel on a row whose editor hands the test its way to write. */
+const editor = async () => {
+  const site = serve(PAGE);
+  let save: ((edits: readonly Edit[]) => void) | undefined;
+  editRows(["pictures"], (p) => {
+    save = p.save;
+    return createElement("p", null, "editor");
+  });
+  const panel = open();
+  fireEvent.click(await screen.findByRole("button", { name: /Pictures/ }));
+  await screen.findByText("editor");
+  return { site, panel, save: (edits: readonly Edit[]) => act(() => save?.(edits)) };
+};
+
+describe("writes", { tags: ["smoke"] }, () => {
+  test("go one after another, each over the last one's version, and say so", async () => {
+    const { site, save } = await editor();
+    save([{ path: ["title"], value: "One" }]);
+    save([{ path: ["title"], value: "Two" }]);
+    await waitFor(() => expect(site.writes).toHaveLength(2));
+    expect(site.writes.map((w) => w.stamp)).toEqual(["s1", "s1+"]);
+    await waitFor(() => expect(status().textContent).toBe("Saved"));
+    expect(status().dataset["status"]).toBe("saved");
+  });
+
+  test("a clash takes the file's page and says so; a refusal or a lost call says why", async () => {
+    const { site, save } = await editor();
+    site.next = "clash";
+    save([]);
+    await waitFor(() => expect(status().dataset["status"]).toBe("clash"));
+    expect(status().textContent).toContain("The file changed outside the Site manager");
+    site.next = "refuse";
+    save([]);
+    await waitFor(() => expect(status().textContent).toBe("Couldn't save: a page needs a title"));
+    site.next = "throw";
+    save([]);
+    await waitFor(() => expect(status().textContent).toBe("Couldn't save: offline"));
+  });
+
+  test("a thrown non-Error still reads, and the foot shows Saving… meanwhile", async () => {
+    const { save } = await editor();
+    let free: (() => void) | undefined;
+    vi.stubGlobal("fetch", () => new Promise((_, no) => (free = () => no("gone"))));
+    save([]);
+    await waitFor(() => expect(status().textContent).toBe("Saving…"));
+    await act(async () => free?.());
+    await waitFor(() => expect(status().textContent).toBe("Couldn't save: gone"));
+  });
+
+  test("a page that lost its file isn't written", async () => {
+    const { site, panel, save } = await editor();
+    site.page = { address: "/a/", file: undefined };
+    panel.change("a/page.yaml");
+    await screen.findByText("Nothing on this page can be edited here.");
+    save([]);
+    await act(async () => undefined);
+    expect(site.writes).toHaveLength(0);
+  });
+});
+
+describe("changes made elsewhere", { tags: ["smoke"] }, () => {
+  test("its page file or media record reads the page again; other files don't", async () => {
+    const site = serve(PAGE);
+    const { change } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    const reads = site.reads;
+    change("b/page.yaml");
+    expect(site.reads).toBe(reads);
+    site.page = { ...PAGE, title: "South" };
+    change("a/page.yaml");
+    expect(await screen.findByRole("heading", { name: "South" })).toBeTruthy();
+    change("a/media.yaml");
+    await waitFor(() => expect(site.reads).toBe(reads + 2));
+  });
+
+  test("on Home its media record is the content folder's; a page with no file reads on any change", async () => {
+    const site = serve({ ...PAGE, address: "/", folder: "", file: "page.yaml" });
+    const first = open({ address: "/" });
+    await screen.findByRole("heading", { name: "Antarctica" });
+    const reads = site.reads;
+    first.change("media.yaml");
+    await waitFor(() => expect(site.reads).toBe(reads + 1));
+    first.view.unmount();
+    site.page = { address: "/x/", file: undefined };
+    const second = open({ address: "/x/" });
+    await screen.findByText("Nothing on this page can be edited here.");
+    const now = site.reads;
+    second.change("anything.yaml");
+    await waitFor(() => expect(site.reads).toBe(now + 1));
+  });
+});

@@ -45,7 +45,7 @@ export type { Collected, KeptMark, Stamped, Verdict } from "../app/changes/types
 export { SECTIONS } from "../app/albums/types.ts";
 
 /** The API, typed from the server's routes. */
-export const api = hc<Api>("/api");
+export const api = hc<Api>("/_manage/api");
 
 /** A body's JSON, or undefined when it is plain text or none. */
 const jsonOf = (text: string): unknown => {
@@ -67,12 +67,12 @@ export const answer = async <T>(
   const text = await res.text();
   const body = jsonOf(text);
   if (res.ok) {
-    if (body === undefined) throw new Error("the media app answered something unreadable");
+    if (body === undefined) throw new Error("the Site manager answered something unreadable");
     return body as T;
   }
   const said = (body as { error?: unknown } | undefined)?.error;
   throw new Error(
-    typeof said === "string" ? said : text.trim().slice(0, 200) || "the media app failed",
+    typeof said === "string" ? said : text.trim().slice(0, 200) || "the Site manager failed",
   );
 };
 
@@ -127,14 +127,15 @@ export const useSetDev = () => {
 
 /** Where a file's thumbnail or preview is. */
 export const thumbUrl = (file: string, size: Size): string =>
-  `/api/thumb?${new URLSearchParams({ file, size })}`;
+  `/_manage/api/thumb?${new URLSearchParams({ file, size })}`;
 
 /** Where a local film plays from, a part at a time. */
-export const filmUrl = (file: string): string => `/api/film?${new URLSearchParams({ file })}`;
+export const filmUrl = (file: string): string =>
+  `/_manage/api/film?${new URLSearchParams({ file })}`;
 
 /** Where a picture only the cloud has keeps its thumbnail. */
 export const cloudThumbUrl = (ref: CloudRef): string =>
-  `/api/albums/thumb?${new URLSearchParams({ album: ref.album, entry: ref.entry })}`;
+  `/_manage/api/albums/thumb?${new URLSearchParams({ album: ref.album, entry: ref.entry })}`;
 
 /**
  * Listens to the server's news: keeps the job list, and rereads albums when their folders or the
@@ -159,7 +160,7 @@ export const useNews = (): readonly JobView[] => {
       if (query.state.fetchStatus === "fetching" || !late.delete(query.queryHash)) return;
       void queries.invalidateQueries({ queryKey: query.queryKey, exact: true });
     });
-    const events = new EventSource("/api/events");
+    const events = new EventSource("/_manage/api/events");
     const hear = (e: MessageEvent<string>): void => {
       const news = JSON.parse(e.data) as News;
       if (news.type === "job")
