@@ -368,7 +368,7 @@ const PAGE_FILES = new Set(["index", "page", "media", "body", "recipe", "guide"]
 /**
  * The built pages a content change shows on: each page whose folder is named after a changed
  * file, or after the page folder a page's own file is in (its `page.yaml`, `media.yaml`,
- * `body.md`, `recipe.cook` or `guide.cook`; a hosted post's folder without its `yyyy-mm-` start), with its
+ * `recipe.cook` or `guide.cook`; a hosted post's folder without its `yyyy-mm-` start), with its
  * title, so the live check can ask for each. A file that no longer exists shows on none.
  * It is a spot check, by folder name alone: a common name can match unrelated pages too, and a
  * change that names no page (a photo under assets/photos, a shared list) matches none, so the
