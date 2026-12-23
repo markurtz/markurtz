@@ -9,8 +9,8 @@
  * @module
  */
 
-import { pageIssues } from "@markurtz/page-format/checks";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import { pageIssues } from "@markurtz/content/checks";
+import type { PageLayout } from "@markurtz/content/schema";
 import { fill } from "./cards";
 import {
   content,

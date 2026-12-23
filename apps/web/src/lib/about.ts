@@ -10,8 +10,8 @@
  */
 
 import { shownFiles, tagLeaf, TAG_GROUPS, type TagGroup } from "@markurtz/media-contract/records";
-import { sectionOf } from "@markurtz/page-format/compose";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import { sectionOf } from "@markurtz/content/compose";
+import type { PageLayout } from "@markurtz/content/schema";
 import { content } from "./content";
 import { pageItems } from "./page-items";
 import { photoDetails } from "./studio";

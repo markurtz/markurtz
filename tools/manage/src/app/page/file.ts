@@ -15,18 +15,25 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { Document, isMap, isPair, isScalar, isSeq, type YAMLMap, type YAMLSeq } from "yaml";
-import { pageIssues } from "@markurtz/page-format/checks";
-import { galleryPageSchema } from "@markurtz/page-format/schema";
-import { factKeys, kindSchema, type Kind } from "@markurtz/page-format/kinds";
+import { pageIssues } from "@markurtz/content/checks";
+import { galleryPageSchema } from "@markurtz/content/schema";
+import { factKeys, kindSchema, type Kind } from "@markurtz/content/kinds";
 import {
   problemsOf,
   readPage as readShort,
   ROW_WORDS,
   writePage as writeShort,
   type ModelPage,
-} from "@markurtz/page-format/short";
+} from "@markurtz/content/short";
 import { hasCovers, PAGE_NAME, type MediaRecord } from "@markurtz/media-contract/records";
-import { itemFileOf, openFacts, pageKindOf, saveFacts, setFact } from "../../catalog/items.ts";
+import {
+  inOrder,
+  itemFileOf,
+  openFacts,
+  pageKindOf,
+  saveFacts,
+  setFact,
+} from "../../catalog/items.ts";
 import { labelChecks } from "../../catalog/labels.ts";
 import { itemOf, quoteAmbiguous } from "../../catalog/records.ts";
 import { folderTitle } from "../../catalog/new.ts";
@@ -330,10 +337,13 @@ const mergeShort = (doc: Document, kind: Kind, next: Record<string, unknown>): v
     const rows = next[key];
     if (key === "body" && Array.isArray(rows) && !isSeq(body)) {
       doc.set(key, doc.createNode(rows.map((row: Record<string, unknown>) => newRow(doc, row))));
+      inOrder(doc, key);
       continue;
     }
     if (key !== "body" || !isSeq(body) || !Array.isArray(rows)) {
       setNew(doc, doc, [key], next[key] ?? null);
+      // A key the page didn't have goes to its place among the others.
+      if (!(key in was) && next[key] !== undefined) inOrder(doc, key);
       continue;
     }
     const oldRows = was[key] as Record<string, unknown>[];

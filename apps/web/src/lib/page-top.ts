@@ -10,7 +10,7 @@
  */
 
 import { fileKey, shownFiles } from "@markurtz/media-contract/records";
-import type { ItemRef, Layout } from "@markurtz/page-format/schema";
+import type { ItemRef, Layout } from "@markurtz/content/schema";
 import { content } from "./content";
 
 /**

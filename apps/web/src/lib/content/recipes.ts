@@ -20,10 +20,10 @@ import { z } from "zod";
 
 import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
 import { layoutIssues, layoutOf, type PageOf } from "./pages.ts";
-import { yearOf } from "@markurtz/page-format/dates";
-import { kindNamed } from "@markurtz/page-format/kinds";
-import { pageSchema } from "@markurtz/page-format/schema";
-import { problemsOf, readPage } from "@markurtz/page-format/short";
+import { yearOf } from "@markurtz/content/dates";
+import { kindNamed } from "@markurtz/content/kinds";
+import { pageSchema } from "@markurtz/content/schema";
+import { problemsOf, readPage } from "@markurtz/content/short";
 import { coverFile, fileKey, itemPath, parseItemPath } from "@markurtz/media-contract/records";
 import type { Labels } from "./schema.ts";
 import { duration, unitOf, type Amount } from "../recipe-units.ts";

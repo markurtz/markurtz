@@ -10,8 +10,8 @@
  * @module
  */
 
-import { sectionOf, unmatched } from "@markurtz/page-format/compose";
-import type { ItemRef } from "@markurtz/page-format/schema";
+import { sectionOf, unmatched } from "@markurtz/content/compose";
+import type { ItemRef } from "@markurtz/content/schema";
 import { useMemo } from "react";
 import { IconButton } from "../../shared/Tip.tsx";
 import { useStore } from "../../store/store.ts";

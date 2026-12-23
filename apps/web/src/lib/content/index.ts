@@ -11,7 +11,7 @@
 import { getCollection } from "astro:content";
 import { join } from "node:path";
 import { pathOfFolder } from "@markurtz/media-contract/records";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import type { PageLayout } from "@markurtz/content/schema";
 import { CONTENT_DIR } from "./files";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";

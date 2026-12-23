@@ -10,8 +10,8 @@
  * @module
  */
 
-import type { At, Block, ItemRef, Rule, Section, Width } from "@markurtz/page-format/schema";
-import { LOOKS } from "@markurtz/page-format/schema";
+import type { At, Block, ItemRef, Rule, Section, Width } from "@markurtz/content/schema";
+import { LOOKS } from "@markurtz/content/schema";
 import {
   cloneElement,
   type FormEvent,

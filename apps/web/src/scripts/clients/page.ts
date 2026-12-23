@@ -9,7 +9,7 @@
  */
 
 import { $, $$ } from "../dom";
-import type { Sort } from "@markurtz/page-format/compose";
+import type { Sort } from "@markurtz/content/compose";
 import { noFilters, type Filters } from "./filter";
 import type { Session } from "./session";
 

@@ -3,18 +3,39 @@ SPDX-License-Identifier: CC-BY-4.0
 SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 -->
 
-# @markurtz/page-format
+# @markurtz/content
 
-One page format for albums, client galleries, projects, recipes and posts: what a page document (`page.yaml`, or the page inside a client gallery's `gallery.json`) may hold, how a page is laid out for one view, and the checks a page must pass. The site's build, the browser (the toolbar and the client portal) and the media app's preview all use it, so they lay a page out the same way. It is private to this repository.
+The site's content format: every kind of page and where it lives, the `page.yaml` each page is written in, the settings in `site.yaml`, how a page is laid out for one view, and the checks a page must pass. The site's build, the browser (the toolbar and the client portal) and the Site manager all use it, so they read, write and lay a page out the same way. It is private to this repository. What each file holds, key by key, is in `apps/web/src/content/README.md`, which is written from it.
 
 ```ts
-import { pageSchema } from "@markurtz/page-format/schema";
-import { compose } from "@markurtz/page-format/compose";
-import { pageIssues, readGalleryPage } from "@markurtz/page-format/checks";
-import { galleryItem, pageForPhotos } from "@markurtz/page-format/gallery";
+import { kindAt, kindSchema, KINDS } from "@markurtz/content/kinds";
+import { readPage, writePage } from "@markurtz/content/short";
+import { readSite } from "@markurtz/content/site";
+import { pageSchema } from "@markurtz/content/schema";
+import { compose } from "@markurtz/content/compose";
+import { pageIssues, readGalleryPage } from "@markurtz/content/checks";
+import { galleryItem, pageForPhotos } from "@markurtz/content/gallery";
 ```
 
-## The page document
+## Kinds and addresses
+
+`KINDS` lists every kind of page: Home, each page of its own (Professional, the list pages, About, Toolkit and the rest), and each kind of entry (software, a paper, a talk, a project, a recipe, an album, a post). A kind names its folder, how its pages are laid out, its default top, its Cooklang file, whether it has media, whether its entries are pages or cards only, what it calls its entries, and its own keys with their rules. The site and the Site manager both work from it, so a kind is defined once.
+
+There is one rule for addresses: a page's folder is its address. `professional/software/guidellm/page.yaml` is /professional/software/guidellm, `about/page.yaml` is /about, and the `page.yaml` at the top of the content folder is Home. The only exception is a hosted post, whose folder keeps the month it ran in front of its slug (`blog/posts/2023-03-<slug>`) and is shown at `/blog/<slug>`. `kindAt(folder)` names the kind a folder holds, `addressOf(folder)` the address it's shown at, and `folderOf(address, folders)` the folder an address shows. There are no redirects or second names.
+
+## The short form
+
+A `page.yaml` is written in a short form: the shared keys (`title`, then `summary`, `date`, `until`, `tags`, `draft`, `pin`, `priority`, `order`), then `top` (one word), `covers` (picture numbers), `facts` (the kind's own keys) and `body`, one ordered list of rows that each start with their word: `section`, `text`, `note`, `media`, `place`, `cards`, `gear` or `cook`. Rows need no ids; a block's id comes from its section or its first words, and one written by hand is kept.
+
+`readPage(raw, shape)` reads the short form into the model below (sections and blocks), which `compose()`, the checks and the site work from, and names every problem at its row. `writePage(model, shape, doc)` writes the model back into the file's YAML document, keeping comments, the order written and any row it didn't change. A read then a write of an unchanged page is the file as it was.
+
+## Settings
+
+`site.yaml` holds what pages share. `labels` are the only values a kind's labelled keys may take, by kind and list; a list written as `value: words` gives the words pages show. `filters` are each list page's filter groups, by the kind it lists: a group's heading, how a chosen value reads as a chip, and its values with their words. `weights` are grams in one US cup, for recipes. `readSite(raw)` reads it and `labelsFrom(site)` makes the label checks a kind's schema takes.
+
+`labels` and `filters` are two lists on purpose: a filter group may offer values that aren't labels (with slides, with plans) and words of its own (Mains for `main`). A value's words are written in one of the two, never both, so they can't drift. A filter value that is a label names it by its value, so renaming or merging a label must update the filter values that use it in the same change; the Site manager's Settings does both together.
+
+## The model a page is read into
 
 | Key                                                                     | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | :---------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -28,7 +49,7 @@ import { galleryItem, pageForPhotos } from "@markurtz/page-format/gallery";
 
 A rule's `from` or `to` may be a day (`2024-12-28`, the whole day) or a time (`2024-12-28T09:30`). Write a time at exactly midnight with no seconds, or in quotes: an unquoted `2024-12-28T00:00:00` reads as the whole day.
 
-In a written page, blocks with no `at` lead the page, so they come before any block placed in a section. In a page laid out by time with no pictures, a section has nothing to place it, so blocks at its start or end don't show; the media app flags the section as matching nothing.
+In a written page, blocks with no `at` lead the page, so they come before any block placed in a section. In a page laid out by time with no pictures, a section has nothing to place it, so blocks at its start or end don't show; the Site manager flags the section as matching nothing.
 
 ## Laying a page out
 
@@ -51,4 +72,7 @@ Plain functions that run in a browser, a Worker and Node alike, with zod for the
 | `src/checks.ts`  | The checks beyond the schema: items the media record has, tags the pictures carry, site links |
 | `src/gallery.ts` | A client gallery's photos for compose(), and its page as a share sees it                      |
 | `src/dates.ts`   | A page's dates: a year, a month or a day                                                      |
+| `src/kinds.ts`   | Every kind of page: its folder, layout, own keys and nouns; a folder's kind and address       |
+| `src/short.ts`   | The short form of page.yaml: read into the model, written back keeping the file's comments    |
+| `src/site.ts`    | `site.yaml`: labels, filter groups and recipe weights                                         |
 | `tests/`         | Each file's tests                                                                             |

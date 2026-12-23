@@ -13,7 +13,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { Gallery } from "@markurtz/media-contract/gallery";
 import { type MediaRecord, shownFiles } from "@markurtz/media-contract/records";
-import { firstDay, yearOf as dateYear } from "@markurtz/page-format/dates";
+import { firstDay, yearOf as dateYear } from "@markurtz/content/dates";
 import { type ItemFile, itemFileOf, readFacts } from "../../catalog/items.ts";
 import { labelValues } from "../../catalog/labels.ts";
 import { itemOf } from "../../catalog/records.ts";

@@ -168,12 +168,9 @@ describe("the Page view", { tags: ["sanity"] }, () => {
     await column.getByRole("button", { name: "Up to date" }).waitFor({ timeout: 30_000 });
 
     const written = readFileSync(join(site, "src/content", TRIP, "page.yaml"), "utf8");
-    expect(written).toContain("covers: [1, 3]");
+    expect(written).toContain("priority: 3\ncovers: [1, 3]\nfacts:\n");
     expect(written).toContain(
-      "sections:\n  - id: on-the-water\n    title: On the water\n    rule:\n      scene: [Kayaking]\n",
-    );
-    expect(written).toContain(
-      "blocks:\n  - id: ice-in-the-harbor\n    type: text\n    at: {after: 2}\n    text: Ice in the **harbor**.\n",
+      "  - text: Ice in the **harbor**.\n    id: ice-in-the-harbor\n    after: 2\n  - section: On the water\n    scene: [Kayaking]\n",
     );
     // What was written by hand stays as it was.
     expect(written).toContain("title: Silence at the Bottom of the World\n");

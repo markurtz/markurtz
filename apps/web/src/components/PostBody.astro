@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A hosted post's words, laid out as written (src/lib/post-body.ts): the blocks before its first
+// A hosted post's words, laid out as written (its page.yaml's body): the blocks before its first
 // section, then each section under its heading with its own blocks, in the order compose() gives
 // a written page. Text blocks read as prose, notes stand aside, and a media block is a figure of
 // the post's own photos and films with its line under them. No toolbar, rail or sort: a post reads
 // top to bottom. A picture kept beside the post (`./chart.png`) shows as the site's Markdown
 // shows it.
 import { Image } from "astro:assets";
-import type { Block, PageLayout } from "@markurtz/page-format/schema";
+import type { Block, PageLayout } from "@markurtz/content/schema";
 import { content } from "../lib/content";
 import { md } from "../lib/md";
 import { pageItems } from "../lib/page-items";

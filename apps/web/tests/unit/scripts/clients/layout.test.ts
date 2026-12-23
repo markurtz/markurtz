@@ -5,7 +5,7 @@
 // sorts, filters thinning what is tied to photos, the top's layouts and covers, the welcome note,
 // place blocks, and the Map tab.
 import type { Gallery } from "@markurtz/media-contract/gallery";
-import { galleryPageSchema } from "@markurtz/page-format/schema";
+import { galleryPageSchema } from "@markurtz/content/schema";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { drawBlockMaps, resetOutlines } from "../../../../src/scripts/clients/map";
 import { sizeBlocks } from "../../../../src/scripts/page-grid";

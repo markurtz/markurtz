@@ -44,8 +44,8 @@ import {
   type Print,
   type Town,
 } from "@markurtz/media-contract/gallery";
-import { readGalleryPage } from "@markurtz/page-format/checks";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import { readGalleryPage } from "@markurtz/content/checks";
+import type { PageLayout } from "@markurtz/content/schema";
 import { levelsOf, publicPaths, tagTop } from "@markurtz/media-contract/tags";
 import { GALLERY_ID } from "@markurtz/media-contract/token";
 import { TAG_GROUPS, type Outcome } from "@markurtz/media-contract/records";

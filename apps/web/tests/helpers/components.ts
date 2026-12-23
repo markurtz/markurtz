@@ -16,7 +16,9 @@ import { SAMPLE_FILES, SAMPLE_LAYOUT } from "./page-sample";
 import { WORLD } from "../../src/lib/map";
 import { PLACE_COUNTRIES } from "./places";
 import { toolbarWords } from "../../src/lib/page-toolbar";
-import { bodyLayout } from "../../src/lib/post-body";
+import { kindNamed } from "@markurtz/content/kinds";
+import { readPage } from "@markurtz/content/short";
+import type { PageLayout } from "@markurtz/content/schema";
 
 /** A component's file name, such as `Btn.astro`. */
 export type ComponentName = string;
@@ -258,9 +260,17 @@ export const SAMPLES: Readonly<Record<ComponentName, Sample>> = {
     props: {
       path: "blog/posts/sample-post",
       folder: "2023-03-2022-state-of-competitive-ml-the-downfall-of-tensorflow",
-      layout: bodyLayout(
-        "The *opening* words.\n\n![A chart](./pytorch-vs-tensorflow.png)\n\n## A part\n\n![Kayaks](3, 4)\n\nMore.",
-      ),
+      layout: readPage(
+        {
+          body: [
+            { text: "The *opening* words.\n\n![A chart](./pytorch-vs-tensorflow.png)" },
+            { section: "A part" },
+            { media: [3, 4], caption: "Kayaks" },
+            { text: "More." },
+          ],
+        },
+        kindNamed("post").shape,
+      ).page as unknown as PageLayout,
     },
   },
   "PageToolbar.astro": {

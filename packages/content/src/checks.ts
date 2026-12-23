@@ -7,7 +7,7 @@
  * carry, and each link to the site goes to a page that exists; no page links to the dev site,
  * and a client gallery's page links nowhere in the public site either. A problem fails the build; each
  * line names the section or block it is in. A section whose rule takes no picture is only
- * flagged, in the media app ({@link unmatched}).
+ * flagged, in the Site manager ({@link unmatched}).
  *
  * @module
  */

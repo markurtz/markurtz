@@ -39,8 +39,8 @@ import {
   RECORD_NAME,
   recordSchema,
 } from "@markurtz/media-contract/records";
-import { albumRecords, BODY_NAME, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
-import { SITE_NAME } from "@markurtz/page-format/site";
+import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
+import { SITE_NAME } from "@markurtz/content/site";
 import {
   accessibilityOf,
   copyOf,
@@ -163,15 +163,11 @@ export const readPageDocs = <T>(root: string, dir: string, schema: z.ZodType): E
 /** The hosted posts' folders: every `blog/posts/<folder>/` with a page.yaml but the `_` templates. */
 export const hostedFolders = (root = CONTENT_DIR): string[] => pageFolders(root, PAGE_DIRS.posts);
 
-/** Every hosted post's page document, checked, and its words (`body.md`), by folder. */
+/** Every hosted post's page document, checked, by folder. */
 export const readHosted = (
   root = CONTENT_DIR,
   schema: z.ZodType = schemasFor(readLabels(root)).hosted,
-): (Entry<HostedPage> & { body: string })[] =>
-  readPageDocs<HostedPage>(root, PAGE_DIRS.posts, schema).map(({ id, data }) => {
-    const body = join(root, PAGE_DIRS.posts, id, BODY_NAME);
-    return { id, data, body: existsSync(body) ? readFileSync(body, "utf8") : "" };
-  });
+): Entry<HostedPage>[] => readPageDocs<HostedPage>(root, PAGE_DIRS.posts, schema);
 
 export { POSTS_DIR };
 

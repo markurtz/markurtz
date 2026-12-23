@@ -4,7 +4,7 @@
 // What a laid-out page's rail rows say: a day, the days a section spans, a part, and how many
 // photos and films each shows.
 import { describe, expect, test } from "vitest";
-import type { Cell, Row } from "@markurtz/page-format/compose";
+import type { Cell, Row } from "@markurtz/content/compose";
 import { railLabel, railSub, type RailWords } from "../../../src/lib/page-rows";
 
 const WORDS: RailWords = {

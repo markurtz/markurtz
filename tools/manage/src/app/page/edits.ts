@@ -19,7 +19,7 @@ import type {
   PageLayout,
   Section,
   Width,
-} from "@markurtz/page-format/schema";
+} from "@markurtz/content/schema";
 
 /** A page's layout as the Page view edits it. */
 export type Editable = PageLayout;

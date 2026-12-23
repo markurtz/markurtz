@@ -11,7 +11,7 @@
  */
 
 import { existsSync } from "node:fs";
-import type { Section } from "@markurtz/page-format/schema";
+import type { Section } from "@markurtz/content/schema";
 import {
   fileNumber,
   PAGE_NAME,

@@ -20,9 +20,9 @@ import {
   type Cell,
   type ComposeItem,
   type Row,
-} from "@markurtz/page-format/compose";
-import { galleryItem } from "@markurtz/page-format/gallery";
-import type { Block, GalleryPage } from "@markurtz/page-format/schema";
+} from "@markurtz/content/compose";
+import { galleryItem } from "@markurtz/content/gallery";
+import type { Block, GalleryPage } from "@markurtz/content/schema";
 import { gridClass, ratioClass } from "../../lib/ratio";
 import { $, $$, reducedMotion } from "../dom";
 import { sizeBlocks } from "../page-grid";

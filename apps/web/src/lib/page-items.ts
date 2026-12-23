@@ -11,7 +11,7 @@
 
 import { fileKey, shownFiles, type MediaRecord } from "@markurtz/media-contract/records";
 import { allLevels, publicPaths, tagLeaf, TAG_GROUPS } from "@markurtz/media-contract/tags";
-import type { ComposeItem } from "@markurtz/page-format/compose";
+import type { ComposeItem } from "@markurtz/content/compose";
 
 /** One picture or film of a page, laid out by compose() and drawn by the page. */
 export interface PageItem extends ComposeItem {

@@ -31,7 +31,7 @@ import {
   readOwnPages,
   toolkitOf,
 } from "./lib/content/static";
-import { BODY_NAME, PAGE_DIRS } from "./lib/content/pages";
+import { PAGE_DIRS } from "./lib/content/pages";
 import {
   pageDocOf,
   readFolders,
@@ -183,15 +183,6 @@ export const collections = {
   }),
   /** Hosted posts' page documents, by folder. */
   hosted: pages(PAGE_DIRS.posts, "post", schemas.hosted),
-  /** Hosted posts' words (`body.md`, Markdown with no front matter), by folder. */
-  bodies: defineCollection({
-    loader: glob({
-      pattern: `[!_]*/${BODY_NAME}`,
-      base: `./${CONTENT_DIR}/${PAGE_DIRS.posts}`,
-      generateId: ({ entry }) => entry.split("/")[0] ?? entry,
-    }),
-    schema: z.strictObject({}),
-  }),
   /**
    * The site's own pages' words, by `<lang>/<page>`: Home, the section and list pages and the plain
    * pages, each from its page.yaml, with its prose rendered by the site's processor.

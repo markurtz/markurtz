@@ -11,7 +11,7 @@
  * @module
  */
 
-import { compose, type Filters } from "@markurtz/page-format/compose";
+import { compose, type Filters } from "@markurtz/content/compose";
 import { useMemo, useState } from "react";
 import { EMPTY } from "../../../app/page/edits.ts";
 import { Empty } from "../../shared/Empty.tsx";

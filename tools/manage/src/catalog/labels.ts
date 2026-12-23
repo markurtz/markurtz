@@ -12,8 +12,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMap, isSeq, parse, parseDocument, type Document } from "yaml";
 import { TAG_GROUPS, type TagGroup } from "@markurtz/media-contract/records";
-import { labelsFrom, type LabelOf } from "@markurtz/page-format/kinds";
-import { readSite, type Site, SITE_NAME, valuesOf } from "@markurtz/page-format/site";
+import { labelsFrom, type LabelOf } from "@markurtz/content/kinds";
+import { readSite, type Site, SITE_NAME, valuesOf } from "@markurtz/content/site";
 import { contentDir } from "../shared/site.ts";
 import { quoteAmbiguous } from "./records.ts";
 

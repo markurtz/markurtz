@@ -4,7 +4,7 @@
 /**
  * One page laid out for one view: which pictures, films, sections and blocks show, in which rows
  * and in what order. The site's build, the browser (the toolbar and the client portal) and the
- * media app's preview all lay pages out with {@link compose}, so they agree.
+ * Site manager's preview all lay pages out with {@link compose}, so they agree.
  *
  * A page laid out by time shows rows on a rail: one per day (an album, a project) or per part of
  * the day (a client gallery), and one per section, placed by what it holds. A section's pictures
@@ -205,7 +205,7 @@ export const sectionOf = (
 };
 
 /**
- * The sections whose rules take no item at all, which the media app flags. Only a page laid out
+ * The sections whose rules take no item at all, which the Site manager flags. Only a page laid out
  * by time has rules.
  */
 export const unmatched = (layout: PageLayout, items: readonly ComposeItem[]): string[] => {

@@ -5,7 +5,7 @@
 // days in two towns, with tags, and a layout with a section, words, a note and a place, for the
 // tests of the page's timeline, its blocks and its toolbar.
 import type { MediaRecord, RecordFile } from "@markurtz/media-contract/records";
-import { layoutShape, type PageLayout } from "@markurtz/page-format/schema";
+import { layoutShape, type PageLayout } from "@markurtz/content/schema";
 import { onTestFinished } from "vitest";
 import { z } from "zod";
 import { content } from "../../src/lib/content";

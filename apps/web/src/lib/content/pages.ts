@@ -10,9 +10,9 @@
  */
 
 import { type MediaRecord, pathOfFolder } from "@markurtz/media-contract/records";
-import { pageIssues } from "@markurtz/page-format/checks";
-import { firstDay, yearOf } from "@markurtz/page-format/dates";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import { pageIssues } from "@markurtz/content/checks";
+import { firstDay, yearOf } from "@markurtz/content/dates";
+import type { PageLayout } from "@markurtz/content/schema";
 import { spanText } from "../dates.ts";
 import type { Entry } from "./load.ts";
 import type {
@@ -23,9 +23,6 @@ import type {
   ProjectRecord,
   WorkRecord,
 } from "./schema.ts";
-
-/** A hosted post's words, beside its page document. */
-export const BODY_NAME = "body.md";
 
 /** Where each kind of page keeps its folders, inside the content folder. */
 export const PAGE_DIRS = {

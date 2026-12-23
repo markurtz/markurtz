@@ -52,7 +52,7 @@ interface Shared {
 }
 const { collections, pages, overrides } = shared;
 
-type Name = keyof typeof collections | "pages" | "hosted" | "bodies";
+type Name = keyof typeof collections | "pages" | "hosted";
 
 /** Collections a test put in place of the repo's own. */
 export { overrides };
@@ -68,7 +68,6 @@ const realCollection = (name: Name) => {
   if (name === "pages") return pages;
   // Albums, projects and hosted posts are their page documents, as Astro's collections hold them.
   if (name === "hosted") return readHosted(CONTENT);
-  if (name === "bodies") return readHosted(CONTENT).map(({ id, body }) => ({ id, data: {}, body }));
   if (name === "projects") return readProjects(CONTENT);
   if (name === "studio")
     return readPageDocs(CONTENT, PAGE_DIRS.albums, schemasFor(readLabels(CONTENT)).studio);

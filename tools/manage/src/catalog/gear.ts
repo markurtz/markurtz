@@ -16,7 +16,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Document, isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
 import { gearId, gearKey, gearName } from "@markurtz/media-contract/gear";
-import { headingId } from "@markurtz/page-format/short";
+import { headingId } from "@markurtz/content/short";
 import { andList } from "../shared/words.ts";
 import { contentDir } from "../shared/site.ts";
 

@@ -11,7 +11,7 @@
  * @module
  */
 
-import { FACETS, valuesOf, type ComposeItem, type Facet } from "@markurtz/page-format/compose";
+import { FACETS, valuesOf, type ComposeItem, type Facet } from "@markurtz/content/compose";
 import { tagLeaf } from "@markurtz/media-contract/tags";
 
 /** One facet's tags, as the toolbar lists them. */

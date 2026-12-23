@@ -4,7 +4,7 @@
 // The Page view's model: which pictures the page shows and by which ids, the filter's choices and
 // counts, the rule a filter makes, and the words for rules, days, spans, blocks and places.
 import { describe, expect, test } from "vitest";
-import type { Block } from "@markurtz/page-format/schema";
+import type { Block } from "@markurtz/content/schema";
 import type { Picture } from "../../../../../src/page/api.ts";
 import {
   anyOn,

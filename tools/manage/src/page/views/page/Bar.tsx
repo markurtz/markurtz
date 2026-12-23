@@ -10,7 +10,7 @@
  * @module
  */
 
-import { FACETS, type Sort } from "@markurtz/page-format/compose";
+import { FACETS, type Sort } from "@markurtz/content/compose";
 import { type ReactNode, useMemo } from "react";
 import { countText } from "../../shared/Progress.tsx";
 import { DIVIDER, MenuButton } from "../../shared/Menu.tsx";

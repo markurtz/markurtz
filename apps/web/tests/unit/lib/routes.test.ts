@@ -7,7 +7,7 @@ import { albumEntry, buildHostedEntry, filmRecord, projectEntry } from "../../he
 import { withRecords } from "../../helpers/content";
 import { withPlaces } from "../../helpers/places";
 import { content } from "../../../src/lib/content";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import type { PageLayout } from "@markurtz/content/schema";
 import { checkLinks, linkIssues, publicPaths, routeMeta, routes } from "../../../src/lib/routes";
 import { itemPath, studioItemsOf } from "../../../src/lib/studio";
 

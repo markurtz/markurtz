@@ -9,8 +9,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@markurtz/content": "workspace:*",
     "@markurtz/media-contract": "workspace:*",
-    "@markurtz/page-format": "workspace:*",
     "hono": "catalog:"
   },
   "devDependencies": {

@@ -11,8 +11,8 @@
  * @module
  */
 
-import { type Cell, type ComposeItem, type Row } from "@markurtz/page-format/compose";
-import type { At, Block, ItemRef, Width } from "@markurtz/page-format/schema";
+import { type Cell, type ComposeItem, type Row } from "@markurtz/content/compose";
+import type { At, Block, ItemRef, Width } from "@markurtz/content/schema";
 import { type DragEvent, useState } from "react";
 import { blocksOf } from "../../../app/page/edits.ts";
 import type { Picture } from "../../api.ts";

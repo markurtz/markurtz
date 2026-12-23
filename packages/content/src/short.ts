@@ -67,7 +67,7 @@ export const SHARED_KEYS = [
 ] as const;
 
 /** The keys of a page's short form besides the shared ones, in the order a page writes them. */
-const PAGE_KEYS = ["top", "covers", "facts", "body"] as const;
+export const PAGE_KEYS = ["top", "covers", "facts", "body"] as const;
 
 /** The parts of a section's rule, written on its row. */
 const RULE_KEYS = ["from", "to", "places", "who", "what", "scene", "camera", "kind", "items"];
@@ -76,7 +76,7 @@ const RULE_KEYS = ["from", "to", "places", "who", "what", "scene", "camera", "ki
 const PLACING_KEYS = ["id", "width", "after", "before", "time", "end"];
 
 /** The keys each kind of row takes besides its word. */
-const ROW_KEYS: Readonly<Record<RowWord, readonly string[]>> = {
+export const ROW_KEYS: Readonly<Record<RowWord, readonly string[]>> = {
   section: ["id", ...RULE_KEYS],
   text: PLACING_KEYS,
   note: PLACING_KEYS,

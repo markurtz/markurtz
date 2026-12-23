@@ -3,7 +3,7 @@
 
 // A block in a page's grid: words, a note, and a place in each of its five looks.
 import { describe, expect, test } from "vitest";
-import type { Block } from "@markurtz/page-format/schema";
+import type { Block } from "@markurtz/content/schema";
 import { mountSample } from "../../helpers/components";
 import { pageItems } from "../../../src/lib/page-items";
 import { SAMPLE_LAYOUT, SAMPLE_PATH, SAMPLE_RECORD } from "../../helpers/page-sample";

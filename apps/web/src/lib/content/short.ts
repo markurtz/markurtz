@@ -3,7 +3,7 @@
 
 /**
  * Every page folder of the content folder, read: its `page.yaml` in the short form, read into the
- * model by `@markurtz/page-format/short`, checked by its kind's schema (`@markurtz/page-format/kinds`),
+ * model by `@markurtz/content/short`, checked by its kind's schema (`@markurtz/content/kinds`),
  * and given to the site in the shape its pages read (`schema.ts`). The content collections
  * (`src/content.config.ts`) and the code that runs outside Astro (`files.ts`) both read through
  * here, so they see the same pages.
@@ -15,9 +15,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { PAGE_NAME } from "@markurtz/media-contract/records";
-import { kindNamed, kindSchema, labelsFrom, type Kind } from "@markurtz/page-format/kinds";
-import { problemsOf, readPage } from "@markurtz/page-format/short";
-import { readSite, SITE_NAME, type Site } from "@markurtz/page-format/site";
+import { kindNamed, kindSchema, labelsFrom, type Kind } from "@markurtz/content/kinds";
+import { problemsOf, readPage } from "@markurtz/content/short";
+import { readSite, SITE_NAME, type Site } from "@markurtz/content/site";
 import { ContentError } from "./load.ts";
 
 /** Where each kind keeps its folders, inside the content folder. */

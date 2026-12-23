@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { isMap, isSeq, type Document, parseDocument } from "yaml";
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
-import { addressOf, folderOf } from "@markurtz/page-format/kinds";
+import { addressOf, folderOf } from "@markurtz/content/kinds";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
 export const WORDS = [

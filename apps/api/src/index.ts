@@ -36,9 +36,9 @@ import {
   viewOf,
   type Gallery,
 } from "@markurtz/media-contract/gallery";
-import { readGalleryPage } from "@markurtz/page-format/checks";
-import { pageForPhotos } from "@markurtz/page-format/gallery";
-import type { GalleryPage } from "@markurtz/page-format/schema";
+import { readGalleryPage } from "@markurtz/content/checks";
+import { pageForPhotos } from "@markurtz/content/gallery";
+import type { GalleryPage } from "@markurtz/content/schema";
 import {
   importSecret,
   LINK_ID,

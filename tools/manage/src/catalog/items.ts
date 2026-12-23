@@ -36,8 +36,8 @@ import {
   PAGE_NAME,
   SLUG,
 } from "@markurtz/media-contract/records";
-import { factKeys, type Kind, kindAt } from "@markurtz/page-format/kinds";
-import { type ModelPage, readPage, SHARED_KEYS, writePage } from "@markurtz/page-format/short";
+import { factKeys, type Kind, kindAt } from "@markurtz/content/kinds";
+import { type ModelPage, readPage, SHARED_KEYS, writePage } from "@markurtz/content/short";
 import { labelChecks } from "./labels.ts";
 import { emptyRecord, itemOf, quoteAmbiguous, type Item } from "./records.ts";
 import { contentDir } from "../shared/site.ts";
@@ -275,14 +275,20 @@ const rank = ({ key }: { key: unknown }): number => {
   return at < 0 ? KEY_ORDER.length : at;
 };
 
-/** Moves a key added at the end of a page document to its place among the others. */
-const inOrder = (doc: Document): void => {
+/**
+ * Moves a key added to a page document to its place among the others: by default the last one,
+ * where a new key is added.
+ */
+export const inOrder = (doc: Document, key?: string): void => {
   const map = doc.contents as YAMLMap;
-  const last = map.items.at(-1) as (typeof map.items)[number];
-  const to = map.items.findIndex((p) => rank(p) > rank(last));
-  if (to < 0 || to === map.items.length - 1) return;
-  map.items.pop();
-  map.items.splice(to, 0, last);
+  const from =
+    key === undefined
+      ? map.items.length - 1
+      : map.items.findIndex((p) => String(isScalar(p.key) ? p.key.value : p.key) === key);
+  const moved = map.items[from] as (typeof map.items)[number];
+  map.items.splice(from, 1);
+  const to = map.items.findIndex((p) => rank(p) > rank(moved));
+  map.items.splice(to < 0 ? map.items.length : to, 0, moved);
 };
 
 /** Sets a page's intro, its first text row: a new one goes in first, null takes it out. */

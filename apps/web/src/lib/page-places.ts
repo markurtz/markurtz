@@ -9,8 +9,8 @@
  * @module
  */
 
-import { sectionOf } from "@markurtz/page-format/compose";
-import type { Block, PageLayout } from "@markurtz/page-format/schema";
+import { sectionOf } from "@markurtz/content/compose";
+import type { Block, PageLayout } from "@markurtz/content/schema";
 import type { PageItem } from "./page-items";
 
 /** One place a block shows. */

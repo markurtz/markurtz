@@ -7,7 +7,7 @@
 // at once as a draft for the next Sync.
 import { act, createEvent, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { Block, PageLayout } from "@markurtz/page-format/schema";
+import type { Block, PageLayout } from "@markurtz/content/schema";
 import type { PageDraft, PageEdit } from "../../../../../src/app/page/edits.ts";
 import type { PageState } from "../../../../../src/app/page/routes.ts";
 import type { Picture } from "../../../../../src/page/api.ts";

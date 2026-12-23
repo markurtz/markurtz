@@ -25,7 +25,7 @@ const PROJECTS: Record<string, string[]> = {
   infra: ["apply", "build", "clean", "format", "lint", "plan", "scan", "setup", "test"],
   "packages/icons": PACKAGE,
   "packages/media-contract": PACKAGE,
-  "packages/page-format": PACKAGE,
+  "packages/content": PACKAGE,
   "packages/testing": PACKAGE,
   "packages/tokens": PACKAGE,
   tests: ["clean", "format", "lint", "scan", "setup", "test"],

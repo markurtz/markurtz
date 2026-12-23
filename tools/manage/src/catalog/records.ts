@@ -174,7 +174,7 @@ export const recordText = (path: string, r: MediaRecord): string => {
       r[k],
     ]),
   );
-  return `# ${path}: its files and history, written by the media app.\n${quoteAmbiguous(new Document(ordered)).toString({ lineWidth: 0 })}`;
+  return `# ${path}: its files and history, written by the Site manager.\n${quoteAmbiguous(new Document(ordered)).toString({ lineWidth: 0 })}`;
 };
 
 /** Writes one item's record, checked first. */

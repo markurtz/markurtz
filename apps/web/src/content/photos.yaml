@@ -1,6 +1,6 @@
 # The site's own pictures, kept in the repo in src/assets/photos/: each one's size, alt text and
 # license. A placeholder has no file: it shows its drawing from src/assets/placeholders/. Every other
-# picture and film belongs to an item and is in its record under media/.
+# picture and film belongs to a page and is in the media.yaml beside its page.yaml.
 images:
   - key: site/talk-what-survives-compression
     width: 1100

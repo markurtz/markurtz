@@ -11,7 +11,7 @@
  * @module
  */
 
-import type { ItemRef, Layout } from "@markurtz/page-format/schema";
+import type { ItemRef, Layout } from "@markurtz/content/schema";
 import { useEffect, useState } from "react";
 import type { Picture } from "../../api.ts";
 import { Thumb } from "../../shared/Tile.tsx";

@@ -55,7 +55,7 @@ SPDX-FileCopyrightText = "Copyright Mark Kurtz"
 SPDX-License-Identifier = "LicenseRef-AllRightsReserved"
 
 [[annotations]]
-# The brand: page art, the mark (kept with the icons, for the site and the media app), icons, favicons, link-preview banners and the portrait,
+# The brand: page art, the mark (kept with the icons, for the site and the Site manager), icons, favicons, link-preview banners and the portrait,
 # all rights reserved. The code that renders them, including the art runtime in
 # apps/web/src/scripts/art, is Apache-2.0.
 path = [

@@ -248,8 +248,8 @@ export const addressSchema = z
   .string()
   .regex(ADDRESS, "a page's address, such as /professional/software/guidellm or /");
 
-/** A label's value, or several, that a cards block narrows by. */
-const whereValue = z.union([text, z.array(text).min(1)]);
+/** A label's value, or several, that a cards block narrows by; or whether a yes-or-no fact is set. */
+const whereValue = z.union([text, z.array(text).min(1), z.boolean()]);
 
 /**
  * A run of other pages as the site's cards: picked by hand (`pick`, in order, each with its own
@@ -522,7 +522,7 @@ export const pageSchema = <T extends z.ZodRawShape>(own: T) =>
 
 /**
  * Any page document, its own keys left as they are: for tools that edit only the shared keys
- * and the layout, such as the media app, and keep the rest as written.
+ * and the layout, such as the Site manager, and keep the rest as written.
  */
 export const anyPageSchema = z
   .looseObject({ ...sharedShape, ...layoutShape })

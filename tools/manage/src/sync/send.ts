@@ -63,7 +63,7 @@ import { pool } from "../shared/pool.ts";
 import { existing, withExifTool, withScratch } from "../shared/run.ts";
 import { clientFromEnv, readJson } from "../shared/client.ts";
 import { storageFromEnv, type Storage } from "../storage.ts";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import type { PageLayout } from "@markurtz/content/schema";
 import { type GalleryPlan, planGallery, sendGallery, type GalleryResult } from "./gallery.ts";
 import { MADE_FILE } from "./make/file.ts";
 import {

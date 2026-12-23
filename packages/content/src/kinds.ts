@@ -28,26 +28,39 @@ const address = z
   .regex(
     /^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*)?$/,
     "an address, such as /professional/software/guidellm",
-  );
+  )
+  .meta({ "x-takes": "a page's address, such as /professional/software/guidellm" });
 /** A year alone: an entry dated by its year. */
 const yearOnly = z.preprocess(
   (v) => (typeof v === "number" ? String(v) : v),
-  z.string().regex(/^\d{4}$/, "a year, such as 2024"),
+  z
+    .string()
+    .regex(/^\d{4}$/, "a year, such as 2024")
+    .meta({ "x-takes": "a year, such as 2024" }),
 );
 /** A year or a month: `2024` or `2024-10`. */
 const yearOrMonth = z.preprocess(
   (v) => (typeof v === "number" ? String(v) : v),
-  z.string().regex(/^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/, "a year or a month, such as 2024 or 2024-10"),
+  z
+    .string()
+    .regex(/^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/, "a year or a month, such as 2024 or 2024-10")
+    .meta({ "x-takes": "a year or a month, such as 2024 or 2024-10" }),
 );
 /** One day, as YAML may give it (a Date for an unquoted day). */
 const oneDay = z.preprocess(
   (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v) : v),
-  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "one day, such as 2025-06-20"),
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "one day, such as 2025-06-20")
+    .meta({ "x-takes": "one day, such as 2025-06-20" }),
 );
 /** A day or a month, for a post whose day isn't known. */
 const dayOrMonth = z.preprocess(
   (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v),
-  z.string().regex(/^\d{4}-\d{2}(?:-\d{2})?$/, "a day, or a month when the day isn't known"),
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}(?:-\d{2})?$/, "a day, or a month when the day isn't known")
+    .meta({ "x-takes": "a day, or a month when the day isn't known" }),
 );
 
 /** What a kind calls its entries, for its list and its cards. */
@@ -223,6 +236,7 @@ export const KINDS: readonly Kind[] = [
       repo: z
         .string()
         .regex(/^[\w.-]+\/[\w.-]+$/, "a GitHub repository, such as vllm-project/guidellm")
+        .meta({ "x-takes": "a GitHub repository, such as vllm-project/guidellm" })
         .optional(),
       /** For one with no repository of its own: the account it was made under, shown before its title. */
       owner: text.optional(),

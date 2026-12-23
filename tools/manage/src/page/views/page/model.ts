@@ -18,8 +18,8 @@ import {
   passes,
   sectionOf,
   valuesOf,
-} from "@markurtz/page-format/compose";
-import type { At, Block, ItemRef, Rule } from "@markurtz/page-format/schema";
+} from "@markurtz/content/compose";
+import type { At, Block, ItemRef, Rule } from "@markurtz/content/schema";
 import type { Picture } from "../../api.ts";
 import type { Editable } from "../../../app/page/edits.ts";
 import { typeOf } from "../../filters/attention.ts";

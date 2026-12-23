@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 import { render, renderRoute, routesOf, type Route } from "../../../../../helpers/pages";
 import { withPlaces } from "../../../../../helpers/places";
 import { pageLayouts, type Work } from "../../../../../../src/lib/content";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import type { PageLayout } from "@markurtz/content/schema";
 
 const FILE = "studio/albums/[slug]/index.astro";
 

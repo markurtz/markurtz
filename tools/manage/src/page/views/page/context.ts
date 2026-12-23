@@ -10,8 +10,8 @@
  */
 
 import { createContext, useContext } from "react";
-import type { Composed, Filters, Sort } from "@markurtz/page-format/compose";
-import type { At, Block, Rule, Section } from "@markurtz/page-format/schema";
+import type { Composed, Filters, Sort } from "@markurtz/content/compose";
+import type { At, Block, Rule, Section } from "@markurtz/content/schema";
 import type { PageItems } from "./model.ts";
 import type { PageDoc } from "./state.ts";
 

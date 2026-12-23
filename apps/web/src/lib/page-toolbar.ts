@@ -9,7 +9,7 @@
  * @module
  */
 
-import type { ComposeItem, Facet } from "@markurtz/page-format/compose";
+import type { ComposeItem, Facet } from "@markurtz/content/compose";
 import { useTranslations } from "../i18n/utils";
 import { facetsOf } from "./page-facets";
 

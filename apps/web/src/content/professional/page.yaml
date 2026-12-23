@@ -3,5 +3,9 @@ summary: AI and machine learning research, the open-source tools that run it, an
 body:
   - section: Experience
     id: exp
+  - cards: experience
+    where: { school: false }
   - section: Education
     id: edu
+  - cards: experience
+    where: { school: true }

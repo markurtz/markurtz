@@ -11,8 +11,8 @@
  * @module
  */
 
-import { compose, type ComposeItem, type Row } from "@markurtz/page-format/compose";
-import type { PageLayout } from "@markurtz/page-format/schema";
+import { compose, type ComposeItem, type Row } from "@markurtz/content/compose";
+import type { PageLayout } from "@markurtz/content/schema";
 import { railLabel, railSub, type RailWords } from "../lib/page-rows";
 import { $, $$ } from "./dom";
 import { sizeBlocks } from "./page-grid";

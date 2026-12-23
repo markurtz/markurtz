@@ -11,7 +11,7 @@
 
 import { z } from "zod";
 import { preview, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
-import { pageSchema as pageDoc } from "@markurtz/page-format/schema";
+import { pageSchema as pageDoc } from "@markurtz/content/schema";
 
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
@@ -333,8 +333,8 @@ export const schemasFor = (labels: Labels) => {
       error: "an external post needs a url, or archived: true (and no url) when no copy is online",
     });
   /**
-   * A hosted post's page document (`blog/posts/<yyyy-mm>-<slug>/page.yaml`, its words in
-   * `body.md` beside it): the shared page keys (title, summary for the blog list and the feeds,
+   * A hosted post's page document (`blog/posts/<yyyy-mm>-<slug>/page.yaml`, its words its body's
+   * rows): the shared page keys (title, summary for the blog list and the feeds,
    * date, pin), these keys, and its layout, written in order.
    */
   const hosted = pageDoc({

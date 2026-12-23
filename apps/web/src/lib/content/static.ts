@@ -16,8 +16,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { PAGE_NAME } from "@markurtz/media-contract/records";
-import { kindNamed } from "@markurtz/page-format/kinds";
-import type { Site } from "@markurtz/page-format/site";
+import { kindNamed } from "@markurtz/content/kinds";
+import type { Site } from "@markurtz/content/site";
 import { defaultLang, ui } from "../../i18n/ui.ts";
 import type { Accessibility, PageCopy, Toolkit } from "./schema.ts";
 import { modelOf } from "./short.ts";
@@ -93,6 +93,7 @@ interface Block {
   readonly pick?: readonly { readonly path: string; readonly text?: string }[];
   readonly from?: string;
   readonly filters?: readonly string[];
+  readonly where?: Readonly<Record<string, unknown>>;
   readonly more?: string;
   readonly name?: string;
   readonly summary?: string;
@@ -226,6 +227,9 @@ export const copyOf = (
         if (more) copy.more = more;
       }
     } else if (b.type === "cards" && b.from) {
+      // A list of every entry of a kind counts them in its kind's words.
+      const nouns = b.where === undefined ? kindNamed(b.from).nouns : undefined;
+      for (const [key, word] of Object.entries(nouns ?? {})) strings[key] = word;
       const groups = site.filters.get(b.from);
       for (const param of b.filters ?? []) {
         const group = groups?.get(param);

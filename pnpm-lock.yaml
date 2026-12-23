@@ -388,9 +388,9 @@ importers:
       '@markurtz/media-contract':
         specifier: workspace:*
         version: link:../../packages/media-contract
-      '@markurtz/page-format':
+      '@markurtz/content':
         specifier: workspace:*
-        version: link:../../packages/page-format
+        version: link:../../packages/content
       hono:
         specifier: 'catalog:'
         version: 4.13.27
@@ -428,9 +428,9 @@ importers:
       '@markurtz/media-contract':
         specifier: workspace:*
         version: link:../../packages/media-contract
-      '@markurtz/page-format':
+      '@markurtz/content':
         specifier: workspace:*
-        version: link:../../packages/page-format
+        version: link:../../packages/content
       '@markurtz/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
@@ -554,7 +554,7 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.3.0)(msw@3.0.11(@types/node@26.6.12)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
 
-  packages/page-format:
+  packages/content:
     dependencies:
       '@markurtz/media-contract':
         specifier: workspace:*
@@ -638,9 +638,9 @@ importers:
       '@markurtz/media-contract':
         specifier: workspace:*
         version: link:../../packages/media-contract
-      '@markurtz/page-format':
+      '@markurtz/content':
         specifier: workspace:*
-        version: link:../../packages/page-format
+        version: link:../../packages/content
       '@markurtz/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens

@@ -8,6 +8,7 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
+  CONTENT_DIR,
   DOCUMENT_SCHEMAS,
   documentEntry,
   hostedFolders,
@@ -19,6 +20,7 @@ import {
   readRecords,
 } from "../../../../src/lib/content/files";
 import { ContentError } from "../../../../src/lib/content/load";
+import { readFolders, readSiteFile } from "../../../../src/lib/content/short";
 import { tempDir } from "@markurtz/testing/fs";
 import { buildHostedEntry } from "../../../helpers/builders";
 
@@ -72,24 +74,24 @@ describe("hostedFolders", { tags: ["sanity"] }, () => {
       mkdirSync(dir, { recursive: true });
     writeFileSync(
       join(post, "page.yaml"),
-      "title: A post\ndate: 2026-02-01\nfacts:\n  section: professional\n  sub: software\n",
+      "title: A post\ndate: 2026-02-01\nfacts:\n  section: professional\n  sub: software\nbody:\n  - text: Hello.\n",
     );
-    writeFileSync(join(post, "body.md"), "Hello.\n");
     writeFileSync(join(posts, "_template", "page.yaml"), "{}\n");
     const folders = hostedFolders(root);
     expect(folders).toContain("2026-02-a-post");
     expect(folders.filter((f) => f.startsWith("_") || f === "2026-03-empty")).toEqual([]);
-    expect(readHosted(root).find((p) => p.id === "2026-02-a-post")).toEqual({
-      ...buildHostedEntry("2026-02-a-post"),
-      body: "Hello.\n",
-    });
+    expect(readHosted(root).find((p) => p.id === "2026-02-a-post")).toEqual(
+      buildHostedEntry("2026-02-a-post", {
+        blocks: [{ id: "words-b1", type: "text", text: "Hello." }],
+      }),
+    );
     expect(readContent(root).posts.find((p) => p.hosted && p.slug === "a-post")).toMatchObject({
       slug: "a-post",
       order: 1,
     });
   });
 
-  test("a post with no body.md has no words; a content folder with no blog/posts/ has no hosted posts", () => {
+  test("a post with no body has no words; a content folder with no blog/posts/ has no hosted posts", () => {
     const root = copy();
     const post = join(root, "blog", "posts", "2026-02-a-post");
     mkdirSync(post, { recursive: true });
@@ -97,7 +99,7 @@ describe("hostedFolders", { tags: ["sanity"] }, () => {
       join(post, "page.yaml"),
       "title: A post\ndate: 2026-02-01\nfacts:\n  section: professional\n  sub: software\n",
     );
-    expect(readHosted(root).find((p) => p.id === "2026-02-a-post")?.body).toBe("");
+    expect(readHosted(root).find((p) => p.id === "2026-02-a-post")?.data.blocks).toEqual([]);
     rmSync(join(root, "blog"), { recursive: true });
     expect(hostedFolders(root)).toEqual([]);
   });
@@ -115,5 +117,13 @@ describe("readContent", { tags: ["smoke"] }, () => {
     expect(c.software.length).toBeGreaterThan(0);
     expect(c.site.name).toBeTruthy();
     expect(readPages().some((p) => p.id === "en/about")).toBe(true);
+  });
+});
+
+describe("readFolders", { tags: ["sanity"] }, () => {
+  test("a kind's folder the content folder doesn't have holds no pages", () => {
+    expect(readFolders(CONTENT_DIR, "nowhere", ["software"], readSiteFile(CONTENT_DIR))).toEqual(
+      [],
+    );
   });
 });

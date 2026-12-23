@@ -24,7 +24,7 @@ import {
   ruleSchema,
   sectionSchema,
   widthSchema,
-} from "@markurtz/page-format/schema";
+} from "@markurtz/content/schema";
 import { InputError } from "../../shared/job.ts";
 import { writeWhole } from "../albums/local.ts";
 import { type AppContext, checked } from "../server.ts";
