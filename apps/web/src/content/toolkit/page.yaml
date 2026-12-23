@@ -15,14 +15,12 @@ body:
     groups:
       Canon bodies: [EOS R5 Mark II, EOS R8 Mark II, EOS R50 V]
       Action and 360:
-        [
-          Insta360 X4,
-          Insta360 X5,
-          Insta360 X6,
-          Insta360 GO 3S,
-          Insta360 GO Ultra,
-          Insta360 Luna Ultra,
-        ]
+        - Insta360 X4
+        - Insta360 X5
+        - Insta360 X6
+        - Insta360 GO 3S
+        - Insta360 GO Ultra
+        - Insta360 Luna Ultra
       Carry and store:
         - Memory: SanDisk SD and microSD, Lexar CFexpress where the camera takes it.
         - Spider Holster: Camera clip and hand strap for quick attach, detach and carrying.
@@ -32,17 +30,17 @@ body:
     groups:
       Wide: [RF16-28mm F2.8 IS STM]
       Standard:
-        [
-          RF24-50mm F4.5-6.3 IS STM,
-          RF24-105mm F2.8 L IS USM Z,
-          RF24-105mm F4-7.1 IS STM,
-          RF24-240mm F4-6.3 IS USM,
-          RF28-70mm F2.8 IS STM,
-          RF50mm F1.8 STM,
-          RF70-200mm F2.8 L IS USM,
-        ]
+        - RF24-50mm F4.5-6.3 IS STM
+        - RF24-105mm F2.8 L IS USM Z
+        - RF24-105mm F4-7.1 IS STM
+        - RF24-240mm F4-6.3 IS USM
+        - RF28-70mm F2.8 IS STM
+        - RF50mm F1.8 STM
+        - RF70-200mm F2.8 L IS USM
       Telephoto:
-        [RF100-400mm F5.6-8 IS USM, RF100-500mm F4.5-7.1 L IS USM, RF200-800mm F6.3-9 IS USM]
+        - RF100-400mm F5.6-8 IS USM
+        - RF100-500mm F4.5-7.1 L IS USM
+        - RF200-800mm F6.3-9 IS USM
       APS-C: [RF-S18-150mm F3.5-6.3 IS STM, RF-S18-45mm F4.5-6.3 IS STM]
   - gear: Editing and prints
     summary: From Lightroom to the photo printer.

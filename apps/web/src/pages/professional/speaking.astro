@@ -21,6 +21,7 @@ const filters = (copy.rows?.["filters"] ?? []) as unknown as readonly Filter[];
 <Base>
   <ListPage
     copy={copy}
+    kind="talk"
     items={talkItems(wordsOf(filters, "kind"))}
     more={roleFilters(content.talks.map((k) => k.org))}
     own={KIND_SORT}

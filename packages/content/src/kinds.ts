@@ -102,6 +102,13 @@ export interface Kind {
   readonly facts: (label: LabelOf) => z.ZodRawShape;
   /** A rule across its keys, beyond each key's own. */
   readonly refine?: (page: Record<string, unknown>) => string | undefined;
+  /** Whether its first row is a section whose title its top shows in place of the page's title. */
+  readonly heading?: true;
+  /**
+   * The parts a page of its own draws from its facts or the site's code, in order: each goes under
+   * a section of its body written with nothing under it, the first such section the first part.
+   */
+  readonly slots?: readonly string[];
 }
 
 /** A kind, its fields filled. */
@@ -122,7 +129,12 @@ const pageKeys = { date: z.undefined({ error: "a page of its own takes no date" 
  * A page of its own, at one address: a section or list page, or a plain page. Its words are its
  * title, summary and body rows; any keys of its own are written under facts.
  */
-const own = (name: string, folder: string, facts: (label: LabelOf) => z.ZodRawShape = () => ({})) =>
+const own = (
+  name: string,
+  folder: string,
+  facts: (label: LabelOf) => z.ZodRawShape = () => ({}),
+  layout: Pick<Kind, "heading" | "slots"> = {},
+) =>
   kind({
     name,
     folder,
@@ -131,6 +143,7 @@ const own = (name: string, folder: string, facts: (label: LabelOf) => z.ZodRawSh
     media: false,
     page: true,
     facts: (label) => ({ ...pageKeys, ...facts(label) }),
+    ...layout,
   });
 
 /** Rows of words, such as a table's, one list per row. */
@@ -165,39 +178,52 @@ export const KINDS: readonly Kind[] = [
   own("blog", "blog"),
   own("explainers", "blog/explainers"),
   own("notes", "blog/notes"),
-  own("about", "about"),
+  // Where else to find me: the site's profile links.
+  own("about", "about", undefined, { heading: true, slots: ["find"] }),
   own("toolkit", "toolkit", () => ({
     /** When the list was last brought up to date, shown under the title. */
     updated: text,
   })),
-  own("colophon", "colophon", () => ({
-    /** The typefaces: each one's token, its name and what it sets. */
-    faces: rows,
-    /** The colors: each one's name and its value. */
-    swatches: rows,
-    /** What the site is built with: what it does, the tool, its icon and its address. */
-    build: rows,
-  })),
+  own(
+    "colophon",
+    "colophon",
+    () => ({
+      /** The typefaces: each one's token, its name and what it sets. */
+      faces: rows,
+      /** The colors: each one's name and its value. */
+      swatches: rows,
+      /** What the site is built with: what it does, the tool, its icon and its address. */
+      build: rows,
+    }),
+    // The typefaces and colors, then what the site is built with.
+    { heading: true, slots: ["type", "build"] },
+  ),
   own("privacy", "privacy", () => ({
     /** What the site keeps: each thing, why, and for how long. */
     collected: rows,
   })),
-  own("accessibility", "accessibility", () => ({
-    /** When the statement was last reviewed, shown under the title. */
-    reviewed: text,
-    /** The standard the site aims for. */
-    target: text,
-    /** How the site is tested, one line each. */
-    testing: z.array(text).min(1),
-    /** What is known not to work yet, one line each. */
-    limitations: z.array(text),
-    /** How to report a problem. */
-    report: text,
-    /** The report button's words. */
-    issue: text,
-  })),
-  own("not found", "404"),
-  own("link expired", "link-expired"),
+  own(
+    "accessibility",
+    "accessibility",
+    () => ({
+      /** When the statement was last reviewed, shown under the title. */
+      reviewed: text,
+      /** The standard the site aims for. */
+      target: text,
+      /** How the site is tested, one line each. */
+      testing: z.array(text).min(1),
+      /** What is known not to work yet, one line each. */
+      limitations: z.array(text),
+      /** How to report a problem. */
+      report: text,
+      /** The report button's words. */
+      issue: text,
+    }),
+    // Each of the statement's facts, under its own heading.
+    { slots: ["target", "testing", "limitations", "report"] },
+  ),
+  own("not found", "404", undefined, { heading: true }),
+  own("link expired", "link-expired", undefined, { heading: true }),
   kind({
     name: "experience",
     folder: "professional/experience/<slug>",

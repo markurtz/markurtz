@@ -497,12 +497,41 @@ const pageCard = z.strictObject({
   count: text.optional(),
 });
 
-/** A section's heading, its intro and its "see all" link's words. */
-const sectionCopy = z.strictObject({
-  title: text,
-  intro: text.optional(),
-  more: text.optional(),
-});
+/** The heading of a part a plain page draws itself. */
+const sectionCopy = z.strictObject({ title: text });
+
+/** A "see all" link: where it goes and its words. */
+const moreLink = z.tuple([z.string(), text]);
+
+/**
+ * One row of one of the site's own pages, in the order its page.yaml writes them: a section's
+ * heading, words in Markdown, cards for pages of their own (`pages`), hand-picked entries of one
+ * kind (`picks`, by the key its cards are named by), or every entry of a kind (`list`), narrowed
+ * to `only` (its folders' names) and cut to `limit`.
+ */
+const pagePart = z.discriminatedUnion("row", [
+  z.strictObject({ row: z.literal("section"), id: text, title: text }),
+  z.strictObject({ row: z.literal("text"), text: z.string(), more: moreLink.optional() }),
+  z.strictObject({ row: z.literal("pages"), cards: z.array(pageCard).min(1) }),
+  z.strictObject({
+    row: z.literal("picks"),
+    kind: z.enum(["software", "talk", "paper", "project", "studio", "post"]),
+    keys: z.array(text).min(1),
+    more: moreLink.optional(),
+  }),
+  z.strictObject({
+    row: z.literal("list"),
+    kind: text,
+    /** The labels it narrows by, as written, for a page that narrows its list itself. */
+    where: z.record(z.string(), z.unknown()).optional(),
+    only: z.array(text).optional(),
+    limit: z.number().int().positive().optional(),
+    more: moreLink.optional(),
+  }),
+]);
+
+/** One row of one of the site's own pages. */
+export type PagePart = z.infer<typeof pagePart>;
 
 /**
  * One of the site's own pages' words as its page code reads them, from its page.yaml (see
@@ -518,16 +547,14 @@ export const pageSchema = z.strictObject({
   meta: text.optional(),
   /** The button under the header. */
   action: text.optional(),
-  /** Cards that open other pages, in order. */
-  cards: z.array(pageCard).optional(),
-  /** Each section's heading, by section. */
+  /** The headings of the parts a plain page draws itself, by its kind's slot. */
   sections: z.record(z.string(), sectionCopy).optional(),
-  /** The records a section shows, by section: ids, slugs or post titles. */
-  picks: z.record(z.string(), z.array(text)).optional(),
   /** Rows of words, such as a table's, by name. */
   rows: z.record(z.string(), z.array(z.array(z.string()))).optional(),
   /** Any other short copy, by name. */
   strings: z.record(z.string(), z.string()).optional(),
+  /** Its rows, in the order written. */
+  parts: z.array(pagePart).default([]),
 });
 
 /** One page's words. */

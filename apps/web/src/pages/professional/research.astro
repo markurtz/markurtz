@@ -20,6 +20,7 @@ const copy = pageCopy("research");
 <Base>
   <ListPage
     copy={copy}
+    kind="research"
     items={researchItems()}
     more={roleFilters(content.research.map((p) => p.org))}
     own={CITED_SORT}

@@ -5,10 +5,8 @@
 // Studio, one page for public and client work: Studio's tabs, a client's own galleries (drawn in the
 // browser from what it saved, so the page holds nothing private), then the public albums in a
 // timeline fitted to each album's priority, then the camera gear.
-import Held from "../../components/Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import ListPage from "../../components/ListPage.astro";
-import Section from "../../components/Section.astro";
 import SectionTabs from "../../components/SectionTabs.astro";
 import { useTranslations } from "../../i18n/utils";
 import Base from "../../layouts/Base.astro";
@@ -24,7 +22,6 @@ import { fill } from "../../lib/cards";
 const ctx = pageContext("studio/");
 Astro.locals.ctx = ctx;
 const copy = pageCopy("studio");
-const kit = copy.sections?.["kit"];
 const s = copy.strings ?? {};
 const t = useTranslations();
 const regions = wordsOf((copy.rows?.["filters"] ?? []) as unknown as readonly Filter[], "region");
@@ -42,6 +39,7 @@ const albumAttrs = (w: Work): Record<string, string> => {
   <ListPage
     ownPages
     copy={copy}
+    kind="album"
     items={studioItems(content.studio, regions)}
     own={PLACE_SORT}
     icon="camera"
@@ -159,16 +157,6 @@ const albumAttrs = (w: Work): Record<string, string> => {
         {s["clientsLine"]}
       </p>
     </div>
-    <Section
-      id="kit-h"
-      title={kit?.title ?? ""}
-      cls="section--tint"
-      more={[ctx.href("toolkit/#photography"), kit?.more ?? ""]}
-    >
-      <p class="lede">
-        <Held text={kit?.intro} />
-      </p>
-    </Section>
   </ListPage>
 </Base>
 

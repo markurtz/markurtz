@@ -2,7 +2,6 @@ title: About
 summary: By day I help AI run on less. The rest of the time I'm building furniture or chasing light somewhere far from home.
 body:
   - section: Hi, I'm Mark.
-    id: heading
   - text: |-
       I work in AI and machine learning: the research behind it and the open-source tools that run it.
 
@@ -12,4 +11,3 @@ body:
 
       Outside of work, I build furniture, design and 3D-print parts for around the house, cook and travel to take photos. The Lab and Studio pages have the results.
   - section: Find me elsewhere
-    id: find
