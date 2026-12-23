@@ -15,7 +15,7 @@ import { Hono } from "hono";
 import { join } from "node:path";
 import { parseDocument } from "yaml";
 import { z } from "zod";
-import { kindAt, kindNamed } from "@markurtz/content/kinds";
+import { kindAt, kindNamed, KINDS } from "@markurtz/content/kinds";
 import { checked } from "../app/server.ts";
 import { InputError } from "../shared/job.ts";
 import { pageFileOf, pageFolders, pageWrite, shownAt, StaleError, stampOf } from "./document.ts";
@@ -123,7 +123,8 @@ export const readEntries = (
   kinds: readonly string[],
   where?: Readonly<Record<string, unknown>>,
 ): Entries => {
-  for (const k of kinds) kindNamed(k);
+  for (const k of kinds)
+    if (!KINDS.some((kind) => kind.name === k)) throw new InputError(`no kind "${k}"`);
   const ordered = kinds.length > 0 && kinds.every(isOrdered);
   const entries = entriesIn(content, kinds)
     .filter((e) => matches(e, where))
