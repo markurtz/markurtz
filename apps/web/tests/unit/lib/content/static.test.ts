@@ -218,6 +218,25 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
     expect(copy("toolkit").data.meta).toBe("Updated {updated}");
   });
 
+  test("Home names a picked or listed post by the key its cards go by: hosted by slug", () => {
+    const hosted = "2023-03-2022-state-of-competitive-ml-the-downfall-of-tensorflow";
+    const elsewhere = "2024-08-llm-compressor-is-here-faster-inference-with-vllm";
+    const root = withPage(
+      "",
+      `title: Home\nbody:\n  - section: Words\n  - cards: [/blog/posts/${hosted}, /blog/posts/${elsewhere}]\n  - section: All\n  - cards: post\n    where: { section: professional }\n`,
+    );
+    const parts = copyOf(readOwnPage(root, "home", readSiteFile(root)), site, lookups).data.parts;
+    const picks = parts.find((p) => p.row === "picks");
+    expect(picks?.row === "picks" && picks.keys).toEqual([
+      "2022-state-of-competitive-ml-the-downfall-of-tensorflow",
+      "LLM Compressor is here: Faster inference with vLLM",
+    ]);
+    const list = parts.find((p) => p.row === "list");
+    expect(list?.row === "list" && list.only).toContain(
+      "2022-state-of-competitive-ml-the-downfall-of-tensorflow",
+    );
+  });
+
   test("a door to a page outside the menus is named by its key, and Home's door by its own", () => {
     const root = withPage("", "title: Home\nbody:\n  - section: Doors\n  - cards: [/s, /]\n");
     const read = readOwnPage(root, "home", readSiteFile(root));
@@ -307,7 +326,7 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
     );
     const bad = withPage("about", "title: [\n");
     expect(errorOf(() => readOwnPage(bad, "about", site)).file).toMatch(/about\/page\.yaml$/);
-    expect(errorOf(() => lookups.postTitle("1999-01-nowhere")).message).toMatch(/no such post/);
+    expect(errorOf(() => lookups.postKey("1999-01-nowhere")).message).toMatch(/no such post/);
   });
 });
 

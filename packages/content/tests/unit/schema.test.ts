@@ -99,6 +99,14 @@ describe("a page document", { tags: ["smoke"] }, () => {
     expect(problems(album, { title: "A", date: "2024-05", until: "2024-04", region: "x" })).toEqual(
       ["until: until is before date"],
     );
+    // Mixed precision: a span is backwards only when its last day is before its first.
+    const span = (date: string, until: string) =>
+      problems(album, { title: "A", date, until, region: "x" });
+    expect(span("2024-06", "2024")).toEqual([]);
+    expect(span("2024-06-15", "2024-06")).toEqual([]);
+    expect(span("2024", "2024-03")).toEqual([]);
+    expect(span("2024", "2023-12")).toEqual(["until: until is before date"]);
+    expect(span("2024-06", "2023")).toEqual(["until: until is before date"]);
   });
 
   test("ids are short names the layout doesn't use itself", () => {
@@ -309,7 +317,18 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
   });
 });
 
+/** A client gallery page's problems with one section of this title. */
+const titled = (title: string) =>
+  problems(galleryPageSchema, { sections: [{ id: "s", title, rule: { from: "2024-01-01" } }] });
+
 describe("other readers of a page document", { tags: ["sanity"] }, () => {
+  test("a client gallery's section takes no title of spaces alone", () => {
+    expect(titled("Day one")).toEqual([]);
+    expect(titled("   ")).toEqual([
+      "sections.0.title: Too small: expected string to have >=1 characters",
+    ]);
+  });
+
   test("any page keeps its type's keys as they are, and still checks the layout", () => {
     expect(anyPageSchema.parse({ title: "A", date: "2024", region: "x" })).toMatchObject({
       region: "x",

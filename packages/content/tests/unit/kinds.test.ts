@@ -16,7 +16,7 @@ import {
   labelsFrom,
   slugOf,
 } from "../../src/kinds";
-import { ITEMS } from "@markurtz/media-contract/records";
+import { ITEMS, type ItemKind } from "@markurtz/media-contract/records";
 import { readPage } from "../../src/short";
 import { readSite } from "../../src/site";
 
@@ -43,6 +43,16 @@ const problems = (name: string, raw: unknown): string[] => {
   const r = kindSchema(kind, label).safeParse(page);
   return r.success ? [] : r.error.issues.map((i) => `${where(i.path).join(".")}: ${i.message}`);
 };
+
+describe("which kinds take pictures and files", { tags: ["sanity"] }, () => {
+  test("a kind has media where the media records let its items take files; experiments don't yet", () => {
+    const items = KINDS.filter((k) => k.name in ITEMS);
+    expect(items.map((k) => k.name)).toContain("experiment");
+    for (const k of items)
+      expect([k.name, k.media]).toEqual([k.name, ITEMS[k.name as ItemKind].takes.length > 0]);
+    expect(kindNamed("experiment").media).toBe(false);
+  });
+});
 
 describe("ADDRESS_LISTS", { tags: ["sanity"] }, () => {
   test("holds every facts key whose items are pages' addresses, whatever kind of page they take", () => {

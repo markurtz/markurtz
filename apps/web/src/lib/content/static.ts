@@ -23,7 +23,7 @@ import type { Site } from "@markurtz/content/site";
 import { defaultLang, ui } from "../../i18n/ui.ts";
 import type { Accessibility, PageCopy, PagePart, Toolkit } from "./schema.ts";
 import { KIND_DIRS, modelOf, readFolders } from "./short.ts";
-import { ContentError } from "./load.ts";
+import { ContentError, hostedSlug } from "./load.ts";
 import { DRAFTS_SHOWN, draftFolders, namesDraft } from "./drafts.ts";
 
 /** One of the site's own pages: its folder and its kind. */
@@ -184,11 +184,11 @@ export interface OwnEntry {
 }
 
 /**
- * What the site reads of other pages: a post's title by its folder, each kind's entries, and the
+ * What the site reads of other pages: the key a post's cards go by, by its folder, each kind's entries, and the
  * drafts a build leaves out, by folder (none on the dev site).
  */
 export interface OwnLookups {
-  readonly postTitle: (folder: string) => string;
+  readonly postKey: (folder: string) => string;
   readonly entries: (kind: string) => readonly OwnEntry[];
   readonly drafts?: ReadonlySet<string>;
 }
@@ -207,7 +207,7 @@ export const ownLookups = (
 ): OwnLookups => {
   const read = new Map<string, readonly OwnEntry[]>();
   return {
-    postTitle: postTitles(root, KIND_DIRS.post),
+    postKey: postKeys(root, KIND_DIRS.post),
     drafts: showDrafts ? new Set() : draftFolders(root),
     entries: (kind) => {
       const dir = KIND_DIRS[kind as keyof typeof KIND_DIRS];
@@ -243,10 +243,13 @@ const moreOf = (text: string | undefined): [string, string] | undefined => {
   return [hash === undefined ? path : `${path}#${hash}`, link[1] as string];
 };
 
-/** A hand-picked card's key, as Home's rows read it: a post's title, any other entry's slug. */
+/**
+ * A hand-picked card's key, as Home's rows read it: a hosted post's slug, a post elsewhere's title,
+ * any other entry's slug.
+ */
 const pickKey = (path: string, lookups: OwnLookups): string => {
   const slug = path.split("/").at(-1) as string;
-  return path.startsWith("/blog/posts/") ? lookups.postTitle(slug) : slug;
+  return path.startsWith("/blog/posts/") ? lookups.postKey(slug) : slug;
 };
 
 /**
@@ -401,13 +404,18 @@ export const copyOf = (
   return { data: data as PageCopy, body: prose.join("\n\n") };
 };
 
-/** A post's title by its folder, read from its page.yaml. */
-export const postTitles =
+/**
+ * The key a post's cards go by, from its folder: a post hosted here by its slug (its folder's name
+ * without the month), one published elsewhere by its title, read from its page.yaml.
+ */
+export const postKeys =
   (root: string, dir: string) =>
   (folder: string): string => {
     const file = join(root, dir, folder, PAGE_NAME);
     if (!existsSync(file)) throw new ContentError(file, ["no such post"]);
-    return String((parse(readFileSync(file, "utf8")) as { title: unknown }).title);
+    const page = parse(readFileSync(file, "utf8")) as { title: unknown; facts?: unknown };
+    const facts = page.facts && typeof page.facts === "object" ? page.facts : {};
+    return "source" in facts ? String(page.title) : hostedSlug(folder);
   };
 
 /** A gear item as Toolkit reads it. */

@@ -500,6 +500,23 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     expect(c.posts.some((p) => p.slug === hosted?.data.slug)).toBe(false);
     expect(c.posts.length).toBe(REAL.posts.length - 1);
     for (const path of drafted) expect(c.drafts.has(path)).toBe(true);
+    // Its record goes nowhere a build writes: no media check, no redirect.
+    expect(c.records.has("studio/albums/antarctica")).toBe(false);
+    expect(c.media.images.some((m) => m.key.startsWith("studio/albums/antarctica/"))).toBe(false);
+  });
+
+  test("a draft page's layout is checked on the dev site, not in a build", () => {
+    const pages = [
+      {
+        path: "studio/albums/antarctica",
+        layout: page({ top: { covers: [999] } }),
+        draft: true as const,
+      },
+    ];
+    expect(() => assemble(collections({ pages }))).not.toThrow();
+    expect(() => assemble(collections({ pages }), undefined, true)).toThrow(
+      /antarctica\/page\.yaml: top\.covers: media\.yaml has no item 999/,
+    );
   });
 
   test("a hosted post's draft media record leaves the post out too", () => {
