@@ -14,7 +14,7 @@
  */
 
 import { z } from "zod";
-import { pageSchema, type Layout } from "./schema.ts";
+import { ID, pageSchema, type Layout } from "./schema.ts";
 import { SHARED_KEYS, type PageShape } from "./short.ts";
 import { valuesOf, type Site } from "./site.ts";
 
@@ -583,10 +583,11 @@ export const kindAt = (
   if (single) return single;
   const found = KINDS.filter((k) => {
     const base = k.folder.replace(/\/<slug>$/, "");
+    // A slug is a name of its own: never `.`, `..` or another folder's path.
     return (
       k.folder.endsWith("/<slug>") &&
       at.startsWith(`${base}/`) &&
-      !at.slice(base.length + 1).includes("/")
+      ID.test(at.slice(base.length + 1))
     );
   });
   if (found.length > 1)

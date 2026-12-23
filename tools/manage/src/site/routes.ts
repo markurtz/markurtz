@@ -301,7 +301,9 @@ export const siteApiOf = (ctx: SiteContext) => {
       // One picture dropped on its place on a page (a talk's, a post's): staged into the page's
       // media, its number and what it lacks given back for the page's facts to name it by.
       .post("/stage", async (c) => {
-        const form = await c.req.parseBody();
+        const form = await c.req.parseBody().catch(() => {
+          throw new InputError("a picture to stage comes as a form, with the page's address");
+        });
         const { address, file } = form;
         if (typeof address !== "string" || !(file instanceof File) || !file.name)
           throw new InputError("a picture to stage needs the page's address and its file");

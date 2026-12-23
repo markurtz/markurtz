@@ -12,14 +12,26 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { renameSync, writeFileSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import {
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 
 /** The repo's YAML formatter settings. */
 const CONFIG = resolve(import.meta.dirname, "../../../../.config/yamlfmt.yaml");
 
 /** How long one file may take to format before the write is refused. */
 const WAIT_MS = 10_000;
+
+/** How much text the formatter may give back: a picture record runs to megabytes. */
+export const FORMAT_MAX_BYTES = 64 * 1024 * 1024;
 
 /**
  * YAML text laid out as the repo's formatter lays it out.
@@ -40,12 +52,14 @@ export const formatYaml = (
     input: text,
     encoding: "utf8",
     timeout: wait,
+    maxBuffer: FORMAT_MAX_BYTES,
   });
   const file = basename(name);
   const code = (run.error as NodeJS.ErrnoException | undefined)?.code;
   if (code === "ENOENT")
     throw new Error(`couldn't format ${file}: ${program} isn't installed; run mise install`);
   if (code === "ETIMEDOUT") throw new Error(`formatting ${file} took over ${wait} ms`);
+  if (run.error) throw new Error(`couldn't format ${file}: ${run.error.message}`);
   if (run.status !== 0) {
     const why = run.stderr.trim().split("\n")[0] || `it stopped with ${run.status}`;
     throw new Error(`couldn't format ${file}: ${why}`);
@@ -53,11 +67,31 @@ export const formatYaml = (
   return run.stdout;
 };
 
-/** Writes a file whole or not at all: the dev server's watcher never reads a half-written file. */
-export const writeWhole = (file: string, text: string): void => {
-  const next = `${file}.writing`;
-  writeFileSync(next, text);
-  renameSync(next, file);
+/** The end of a file's name while it is being written: the site's loader passes these by. */
+export const WRITING = ".writing";
+
+/**
+ * Writes a file whole or not at all. The text goes to a file of its own beside it, named for this
+ * write alone (two writes of one file never share one), flushed to the disk, then moved over the
+ * file in one step: the dev server's watcher never reads a half-written file, and a crash leaves
+ * the file as it was. Its folder is made if it isn't there.
+ */
+export const writeWhole = (file: string, data: string | Uint8Array): void => {
+  mkdirSync(dirname(file), { recursive: true });
+  const next = `${file}.${process.pid}-${randomUUID()}${WRITING}`;
+  try {
+    const fd = openSync(next, "w");
+    try {
+      writeFileSync(fd, data);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(next, file);
+  } catch (error) {
+    rmSync(next, { force: true });
+    throw error;
+  }
 };
 
 /**
