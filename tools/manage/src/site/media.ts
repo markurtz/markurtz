@@ -49,7 +49,7 @@ export const pointAtLocal = (port: number, env: NodeJS.ProcessEnv = process.env)
 };
 
 /** A file's type, by its extension, for the copies the site shows. */
-const TYPES: Readonly<Record<string, string>> = {
+export const TYPES: Readonly<Record<string, string>> = {
   avif: "image/avif",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -59,6 +59,10 @@ const TYPES: Readonly<Record<string, string>> = {
   png: "image/png",
   webp: "image/webp",
 };
+
+/** A file's type by its extension; any other is plain bytes. */
+export const typeOf = (file: string): string =>
+  TYPES[extname(file).slice(1).toLowerCase()] ?? "application/octet-stream";
 
 /** A key's parts, if every one is a plain name: none empty, hidden or climbing out. */
 export const partsOf = (key: string): string[] | undefined => {
@@ -91,7 +95,7 @@ export const mediaApiOf = (ctx: MediaContext) =>
     const size = statSync(file, { throwIfNoEntry: false });
     if (!size?.isFile()) return c.redirect(`${ctx.host}${parts.join("/")}`, 302);
     return c.body(Readable.toWeb(createReadStream(file)) as ReadableStream, 200, {
-      "Content-Type": TYPES[extname(file).slice(1).toLowerCase()] ?? "application/octet-stream",
+      "Content-Type": typeOf(file),
       "Content-Length": String(size.size),
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",

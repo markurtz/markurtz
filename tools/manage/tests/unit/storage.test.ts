@@ -3,9 +3,9 @@
 
 // The storage drivers syncs and the catalog work through.
 // @vitest-environment node
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
   ATTEMPTS,
@@ -15,6 +15,8 @@ import {
   unescapeXml,
   r2Storage,
   signS3,
+  hostFromEnv,
+  stagedStorage,
   storageFromEnv,
   type Storage,
 } from "../../src/storage";
@@ -417,5 +419,45 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
 
   test("XML's five escapes are undone", () => {
     expect(unescapeXml("a&amp;b&lt;c&gt;d&quot;e&apos;f&amp;lt;")).toBe(`a&b<c>d"e'f&lt;`);
+  });
+});
+
+describe("staged copies", { tags: ["smoke"] }, () => {
+  test("go into the staging folder and read from it first, then the host", async () => {
+    const here = mkdtempSync(join(tmpdir(), "staged-"));
+    const there = mkdtempSync(join(tmpdir(), "host-"));
+    const host = localStorage(there, "https://m.test/");
+    await host.put("a/on-host.webp", new TextEncoder().encode("host"), "image/webp");
+    await host.put("a/both.webp", new TextEncoder().encode("old"), "image/webp");
+    const s = stagedStorage(localStorage(here), host);
+    expect(s.name).toBe(`local (${there}), staged in local (${here})`);
+    await s.put("a/both.webp", new TextEncoder().encode("new"), "image/webp");
+    await s.put("a/new.webp", new TextEncoder().encode("staged"), "image/webp");
+    expect(existsSync(join(there, "a/new.webp"))).toBe(false);
+    expect(await s.read("a/both.webp")).toBe("new");
+    expect(await s.read("a/on-host.webp")).toBe("host");
+    expect(await s.read("a/none.webp")).toBeUndefined();
+    expect(new TextDecoder().decode(await s.bytes("a/new.webp"))).toBe("staged");
+    expect(new TextDecoder().decode(await s.bytes("a/on-host.webp"))).toBe("host");
+    expect(await s.has("a/new.webp")).toBe(true);
+    expect(await s.has("a/on-host.webp")).toBe(true);
+    expect(await s.has("a/none.webp")).toBe(false);
+    const out = join(here, "..", `${basename(here)}-saved`);
+    expect(await s.save("a/new.webp", out)).toBe(true);
+    expect(readFileSync(out, "utf8")).toBe("staged");
+    expect(await s.save("a/on-host.webp", out)).toBe(true);
+    expect(readFileSync(out, "utf8")).toBe("host");
+    expect(await s.save("a/none.webp", out)).toBe(false);
+    expect(await s.list("a/")).toEqual(["a/both.webp", "a/new.webp", "a/on-host.webp"]);
+    expect(s.url("a/new.webp")).toBe("https://m.test/a/new.webp");
+    await s.delete("a/both.webp");
+    expect(await host.has("a/both.webp")).toBe(false);
+    expect(await localStorage(here).has("a/both.webp")).toBe(false);
+  });
+
+  test("the environment stages over its host while the Site manager runs", () => {
+    const here = mkdtempSync(join(tmpdir(), "staged-"));
+    expect(storageFromEnv({ MEDIA_STAGED: here }).name).toMatch(/^local .*, staged in local/);
+    expect(hostFromEnv({ MEDIA_STAGED: here }).name).toMatch(/^local \([^,]*\)$/);
   });
 });
