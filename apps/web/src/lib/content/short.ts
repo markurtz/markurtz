@@ -143,10 +143,6 @@ const readFolder = (
   return [{ id, file, kind, page: modelOf(file, raw, kind, site) }];
 };
 
-/** Keys left out when they have no value. */
-const defined = (o: Record<string, unknown>): Record<string, unknown> =>
-  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
-
 /** The record collections that read from page folders, and the kinds and folders they read. */
 export const RECORD_FOLDERS = {
   roles: {
@@ -177,23 +173,3 @@ export const recordOf = (folder: ReadFolder): Record<string, unknown> => ({
   ...folder.page,
   id: folder.id,
 });
-
-/**
- * A page document of a kind with a page of its own (an album, a project, a recipe, a hosted post),
- * in the model's keys: the hosted post's first ran back in the keys its page reads.
- */
-export const pageDocOf = ({ kind, page }: ReadFolder): Record<string, unknown> => {
-  if (kind.name !== "post") return page;
-  const { "first ran": firstRan, ...rest } = page;
-  if (typeof firstRan !== "string") return { ...rest, lang: "en" };
-  const link = /^\[([^\]]+)\]\((\S+)\)$/.exec(firstRan);
-  return {
-    ...rest,
-    lang: "en",
-    firstRan: defined({
-      source: link ? link[1] : firstRan,
-      date: page["date"],
-      url: link ? link[2] : undefined,
-    }),
-  };
-};

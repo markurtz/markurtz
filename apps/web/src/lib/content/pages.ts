@@ -156,7 +156,6 @@ export const projectRecord = (slug: string, p: ProjectPage): ProjectRecord => ({
 export const hostedPost = (p: HostedPage): HostedPost => ({
   title: p.title,
   date: p.date,
-  lang: p.lang,
   section: p.section,
   sub: p.sub,
   ...(p.summary && { summary: p.summary }),
@@ -164,5 +163,13 @@ export const hostedPost = (p: HostedPage): HostedPost => ({
   ...(p.read && { read: p.read }),
   ...(p.pin && { pin: true }),
   ...(p.list && { list: p.list }),
-  ...(p.firstRan && { firstRan: p.firstRan }),
+  ...(p["first ran"] && { firstRan: firstRanOf(p["first ran"], p.date) }),
 });
+
+/** Where a post first ran, from its Markdown link (`[Medium](https://…)`) or the name alone. */
+const firstRanOf = (written: string, date: string): NonNullable<HostedPost["firstRan"]> => {
+  const link = /^\[([^\]]+)\]\((\S+)\)$/.exec(written);
+  return link
+    ? { source: link[1] as string, date, url: link[2] as string }
+    : { source: written, date };
+};
