@@ -35,7 +35,7 @@ import {
 import { GALLERY, galleryKind } from "../../clients/kind.ts";
 import { Icon } from "../icon.tsx";
 import type { Edit, PageView, Row } from "../api.ts";
-import { ChecksContext } from "../registry.ts";
+import { ChecksContext, type MakeEdits } from "../registry.ts";
 import type { Screen } from "../state.ts";
 import { rowWords, WORDS } from "../words.ts";
 import { AddRow } from "./AddRow.tsx";
@@ -102,6 +102,59 @@ export const moveEdit = (body: readonly unknown[], n: number, to: number): Edit 
   count: spanOf(body, n),
   moveTo: landingOf(body, n, to),
 });
+
+/** Writes edits made from the page as the writes before left it, or else from the page shown. */
+export const savingBy =
+  (
+    page: PageView,
+    save: (edits: readonly Edit[]) => void,
+    saveBy: ((make: MakeEdits) => void) | undefined,
+  ) =>
+  (make: MakeEdits): void => {
+    if (saveBy) {
+      saveBy(make);
+      return;
+    }
+    const edits = make(page);
+    if (edits?.length) save(edits);
+  };
+
+/** Whether two rows (or bodies) say the same. */
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Where row `n` of the body shown is in the body now (after writes the panel hadn't drawn yet):
+ * the same row, the one nearest its old place; none when it's gone.
+ */
+export const rowNow = (
+  shown: readonly unknown[],
+  n: number,
+  now: readonly unknown[],
+): number | undefined => {
+  let best: number | undefined;
+  now.forEach((r, i) => {
+    if (same(r, shown[n]) && (best === undefined || Math.abs(i - n) < Math.abs(best - n))) best = i;
+  });
+  return best;
+};
+
+/**
+ * The move of row `n` to place `to`, both as the body shown has them, made against the body now:
+ * the same row, before the same row (or last); none when either is gone, or it moves nowhere.
+ */
+export const moveNow = (
+  shown: readonly unknown[],
+  n: number,
+  to: number,
+  now: readonly unknown[],
+): Edit | undefined => {
+  if (same(shown, now)) return moveEdit(now, n, to);
+  const from = rowNow(shown, n, now);
+  const at = to >= shown.length ? now.length : rowNow(shown, to, now);
+  if (from === undefined || at === undefined || at === from || at === from + spanOf(now, from))
+    return undefined;
+  return moveEdit(now, from, at);
+};
 
 /** Six dots: what to hold to drag a row. */
 const Grip = () => (
@@ -203,9 +256,12 @@ export interface PageRowsProps {
   readonly cameFrom: string | undefined;
   readonly go: (screen: Screen) => void;
   readonly save: (edits: readonly Edit[]) => void;
+  /** Writes edits made from the page as the writes before them left it (see EditorProps). */
+  readonly saveBy?: (make: MakeEdits) => void;
 }
 
-export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
+export const PageRows = ({ page, cameFrom, go, save, saveBy }: PageRowsProps) => {
+  const saveNow = savingBy(page, save, saveBy);
   const body = bodyOf(page);
   const kind = kindOfPage(page);
   const form = kind ? formOf(kind) : "entry";
@@ -227,11 +283,12 @@ export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
     count: body.length,
     placesOf: (n) => (kind ? placesOf(kind, body, n) : []),
     nameOf,
-    onMove: (n, to) => {
-      const edit = moveEdit(body, n, to);
-      keepGrip(page.address, edit.moveTo as number);
-      save([edit]);
-    },
+    onMove: (n, to) =>
+      saveNow((now) => {
+        const edit = moveNow(body, n, to, bodyOf(now));
+        if (edit) keepGrip(page.address, edit.moveTo as number);
+        return edit && [edit];
+      }),
   });
   // The moved row's grip takes the focus again where it lands: as the write answers, and again
   // once the site's reload after it draws the panel anew. The focus going on to another part of
@@ -241,7 +298,9 @@ export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
     const props = sort.gripProps(n);
     return Object.assign({}, props, {
       onBlur: (e: FocusEvent<HTMLButtonElement>): void => {
-        if (e.relatedTarget) dropGrip();
+        // Its own grip, at its new place, taking the focus keeps it.
+        const to = e.relatedTarget;
+        if (to instanceof Element && !to.hasAttribute("data-grip")) dropGrip();
         props.onBlur();
       },
     });

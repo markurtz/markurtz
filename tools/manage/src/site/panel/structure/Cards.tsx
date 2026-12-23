@@ -16,12 +16,12 @@ import { kindAt, kindNamed } from "@markurtz/content/kinds";
 import { formOf, isDoor, listedKinds, pickedOf, PICKED } from "@markurtz/content/rows";
 import { readSite, type Site } from "@markurtz/content/site";
 import { Icon } from "../icon.tsx";
-import { type PageLink, readPages, readSettings } from "../api.ts";
+import { type PageLink, type PageView, readPages, readSettings } from "../api.ts";
 import type { EditorProps } from "../registry.ts";
 import { Typed, TypingContext } from "../fields/typed.tsx";
 import type { Entry } from "./api.ts";
 import { useEntries } from "./EntryList.tsx";
-import { bodyIndex, kindOfPage } from "./PageRows.tsx";
+import { bodyIndex, bodyOf, kindOfPage, savingBy } from "./PageRows.tsx";
 import { RowActions, rowData } from "./editors.tsx";
 import { Said, useSortable } from "./sortable.tsx";
 import { Table } from "./Table.tsx";
@@ -48,6 +48,12 @@ export const picksIn = (value: unknown): Pick[] =>
           : [{ path, ...(typeof words === "string" && words && { words }) }];
       })
     : [];
+
+/** The cards of body row `n` as the page has them now: their addresses. */
+const picksNow = (page: PageView, n: number): string[] => {
+  const row = bodyOf(page)[n];
+  return picksIn(isRecord(row) ? row["cards"] : undefined).map((p) => p.path);
+};
 
 /** A "see all" link's words and address, from its Markdown. */
 export const linkOf = (more: unknown): { words: string; address: string } => {
@@ -167,6 +173,7 @@ const Picks = (
   props: EditorProps & { readonly n: number; readonly data: Record<string, unknown> },
 ) => {
   const { n, data, save } = props;
+  const saveNow = savingBy(props.page, save, props.saveBy);
   const picks = picksIn(data["cards"]);
   const doors = picks.length > 0 && picks.every((p) => isDoor(p.path));
   const found = useFound(kindsFor(picks));
@@ -181,7 +188,15 @@ const Picks = (
         (to) => to !== i && to !== i + 1,
       ),
     nameOf: (i) => all.get(picks[i]?.path ?? "")?.title ?? picks[i]?.path ?? "",
-    onMove: (i, to) => save([{ path: ["body", n, "cards", i], moveTo: to > i ? to - 1 : to }]),
+    // By card, against the cards as the writes before left them.
+    onMove: (i, to) =>
+      saveNow((now) => {
+        const at = picksNow(now, n);
+        const from = at.indexOf(picks[i]?.path ?? "");
+        const before = to < picks.length ? at.indexOf(picks[to]?.path ?? "") : at.length;
+        if (from < 0 || before < 0 || before === from || before === from + 1) return undefined;
+        return [{ path: ["body", n, "cards", from], moveTo: before > from ? before - 1 : before }];
+      }),
   });
   const more = linkOf(data["more"]);
   const writeMore = (words: string, address: string): void =>
@@ -243,7 +258,12 @@ const Picks = (
                     aria-label={STRUCTURE.takeOff(title)}
                     title={STRUCTURE.takeOff(title)}
                     disabled={picks.length === 1}
-                    onClick={() => save([{ path: ["body", n, "cards", i] }])}
+                    onClick={() =>
+                      saveNow((now) => {
+                        const at = picksNow(now, n).indexOf(p.path);
+                        return at < 0 ? undefined : [{ path: ["body", n, "cards", at] }];
+                      })
+                    }
                   >
                     <Icon name="x" />
                   </button>
@@ -264,7 +284,11 @@ const Picks = (
       <Picker
         found={pool}
         picked={new Set(picks.map((p) => p.path))}
-        onPick={(path) => save([{ path: ["body", n, "cards", picks.length], insert: [path] }])}
+        onPick={(path) =>
+          saveNow((now) => [
+            { path: ["body", n, "cards", picksNow(now, n).length], insert: [path] },
+          ])
+        }
       />
       {doors ? null : <MoreLink more={more} write={writeMore} />}
     </>

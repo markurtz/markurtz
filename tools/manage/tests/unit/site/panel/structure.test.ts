@@ -16,16 +16,20 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { InputError } from "../../../../src/shared/job.ts";
 import { localStorage as localHost } from "../../../../src/storage.ts";
 import { siteApiOf } from "../../../../src/site/routes.ts";
-import { SITE_API } from "../../../../src/site/panel/api.ts";
+import { type PageView, SITE_API } from "../../../../src/site/panel/api.ts";
 import { Panel, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
 import { heldIn, marked, settle } from "../../../../src/site/panel/structure/editors.tsx";
 import { entryOf, movedTo } from "../../../../src/site/panel/structure/EntryList.tsx";
 import {
+  bodyOf,
   cardsWords,
   dropGrip,
   keepGrip,
   moveEdit,
+  moveNow,
+  rowNow,
+  savingBy,
   takeGrip,
 } from "../../../../src/site/panel/structure/PageRows.tsx";
 import { linkOf, picksIn } from "../../../../src/site/panel/structure/Cards.tsx";
@@ -113,6 +117,23 @@ afterEach(() => {
 });
 
 describe("helpers", { tags: ["smoke"] }, () => {
+  test("an edit by place, made against the body the writes before left", () => {
+    const shown = [{ section: "A" }, { text: "a" }, { section: "B" }, { section: "C" }];
+    const now = [{ section: "B" }, { section: "A" }, { text: "a" }, { section: "C" }];
+    // C last: it is still last; A after C: past the end now.
+    expect(moveNow(shown, 3, 4, now)).toBeUndefined();
+    expect(moveNow(shown, 0, 4, now)).toEqual({ path: ["body", 1], count: 2, moveTo: 2 });
+    expect(moveNow(shown, 0, 2, shown)).toEqual(moveEdit(shown, 0, 2));
+    expect(moveNow(shown, 0, 3, [{ section: "C" }])).toBeUndefined();
+    expect(rowNow(shown, 1, [{ text: "a" }, { text: "x" }, { text: "a" }])).toBe(0);
+    // Without the frame's own, they are made from the page shown, and none writes nothing.
+    const save = vi.fn<(edits: readonly unknown[]) => void>();
+    const page = { doc: { body: shown } } as unknown as PageView;
+    savingBy(page, save, undefined)((p) => [{ path: ["body", bodyOf(p).length], insert: [{}] }]);
+    savingBy(page, save, undefined)(() => undefined);
+    expect(save.mock.calls).toEqual([[[{ path: ["body", 4], insert: [{}] }]]]);
+  });
+
   test("a moved row's grip is kept for its page, for a moment, until the list is left", () => {
     keepGrip("/", 3, 1000);
     expect(takeGrip("/about/", 1000)).toBeUndefined();
@@ -236,6 +257,42 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     expect(takeGrip("/")).toBeUndefined();
   });
 
+  test("Alt with an arrow, twice with the write answered between: two moves, one grip", async () => {
+    open("/");
+    const grip = (await rows()).getByRole("button", { name: "Move Captured on the road" });
+    key(grip, "ArrowUp", { altKey: true });
+    await waitFor(() => expect(sections().at(-2)).toBe("Captured on the road"));
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Captured on the road"),
+    );
+    key(document.activeElement as HTMLElement, "ArrowUp", { altKey: true });
+    await waitFor(() => expect(sections().at(-3)).toBe("Captured on the road"));
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Captured on the road"),
+    );
+    // The focus going from one grip to another keeps the one kept; to any other part, it goes.
+    const other = screen.getByRole("button", { name: "Move Shared on stage" });
+    fireEvent.blur(document.activeElement as HTMLElement, { relatedTarget: other });
+    expect(takeGrip("/")).toBeDefined();
+  });
+
+  test("moves faster than the writes: each moves the row it names", async () => {
+    open("/");
+    const list = await rows();
+    const grip = list.getByRole("button", { name: "Move Written between projects" });
+    // Up twice before the first write answers: the second asks for a place the first already
+    // took it past, so it writes nothing, and no other section moves in its stead.
+    key(grip, "ArrowUp", { altKey: true });
+    key(grip, "ArrowUp", { altKey: true });
+    await waitFor(() => expect(sections().at(-2)).toBe("Written between projects"));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(sections().slice(-3)).toEqual([
+      "Made in the lab",
+      "Written between projects",
+      "Captured on the road",
+    ]);
+  });
+
   test("Alt with an arrow moves a section at once; a row that stays has no grip", async () => {
     open("/");
     const list = await rows();
@@ -320,6 +377,32 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(body()[5]?.["more"]).toBe("[All the software](/professional)"));
     fireEvent.change(screen.getByLabelText("Words"), { target: { value: "" } });
     await waitFor(() => expect(body()[5]?.["more"]).toBeUndefined());
+  });
+
+  test("clicks faster than the writes: each lands on the cards the one before left", async () => {
+    open("/");
+    fireEvent.click(
+      (await rows()).getAllByRole("button", { name: /3 projects/ })[0] as HTMLElement,
+    );
+    const search = await screen.findByRole("searchbox", { name: "Add a card" });
+    fireEvent.change(search, { target: { value: "git-versioned" } });
+    const add = await screen.findByRole("button", { name: /^git-versioned/ });
+    // Taken off, then added and moved, all before the first write answers: the cards as shown
+    // are still three.
+    fireEvent.click(screen.getByRole("button", { name: "Take llm-compressor off" }));
+    fireEvent.click(add);
+    key(screen.getByRole("button", { name: "Move speculators" }), "ArrowUp", { altKey: true });
+    // The same card twice, and moved once gone: each finds it gone and writes nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Take llm-compressor off" }));
+    key(screen.getByRole("button", { name: "Move llm-compressor" }), "ArrowDown", { altKey: true });
+    await waitFor(() =>
+      expect(cardsAt(5)).toEqual([
+        "/professional/software/speculators",
+        "/professional/software/guidellm",
+        "/professional/software/git-versioned",
+      ]),
+    );
+    expect(screen.queryByText(/past the end/)).toBeNull();
   });
 
   test("a draft and an address no page has are marked; doors take their own words", async () => {

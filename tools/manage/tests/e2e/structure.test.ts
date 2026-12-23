@@ -158,6 +158,28 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
       await expect
         .poll(() => page.evaluate<string | null | undefined>(FOCUSED_IN_PANEL), { timeout: 10_000 })
         .toBe("Move Shared on stage");
+      // And it moves again from there: Alt with an arrow key, back below "Built in the open".
+      const sectionsNow = () =>
+        bodyOf(home)
+          .filter((r) => "section" in r)
+          .map((r) => r["section"]);
+      await page.keyboard.press("Alt+ArrowDown");
+      await expect
+        .poll(() => sectionsNow().slice(1, 3), { timeout: 10_000 })
+        .toEqual(["Built in the open", "Shared on stage"]);
+      await expect
+        .poll(
+          () =>
+            page
+              .locator("main h2")
+              .allTextContents()
+              .then((all) => all.indexOf("Shared on stage") > all.indexOf("Built in the open")),
+          { timeout: 20_000 },
+        )
+        .toBe(true);
+      await expect
+        .poll(() => page.evaluate<string | null | undefined>(FOCUSED_IN_PANEL), { timeout: 10_000 })
+        .toBe("Move Shared on stage");
 
       // + Add a row: a section of albums, the newest three.
       await panel.getByRole("button", { name: "Add a row" }).click();
