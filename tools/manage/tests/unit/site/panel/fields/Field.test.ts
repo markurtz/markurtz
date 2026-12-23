@@ -345,13 +345,17 @@ describe("pages of some kinds, and names from Toolkit", { tags: ["smoke"] }, () 
     };
     const mark = `manage.refocus:${location.pathname}:facts.gear`;
     sessionStorage.setItem(mark, String(Date.now()));
-    const first = render(createElement(Field, { spec, value: undefined, onChange: vi.fn() }));
+    const first = render(
+      createElement(Field, { spec, value: undefined, onChange: vi.fn<(next: unknown) => void>() }),
+    );
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add from Toolkit" }));
     // Once only: it was taken.
     expect(sessionStorage.getItem(mark)).toBeNull();
     first.unmount();
     sessionStorage.setItem(mark, String(Date.now() - 60_000));
-    render(createElement(Field, { spec, value: undefined, onChange: vi.fn() }));
+    render(
+      createElement(Field, { spec, value: undefined, onChange: vi.fn<(next: unknown) => void>() }),
+    );
     expect(document.activeElement).toBe(document.body);
   });
 
