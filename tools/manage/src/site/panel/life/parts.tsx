@@ -207,7 +207,10 @@ const Rename = ({ life }: { readonly life: Life }) => {
   if (life.fixed) return <p className="quiet">{`${LIFE.rename}: ${life.fixed}.`}</p>;
   const check = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
+    // Each try's answer replaces the last one's: nothing of it stays while this one is asked.
     setNote(undefined);
+    setProblem(undefined);
+    setPlan(undefined);
     const got = await planRename(life.address, slug.trim());
     setPlan(got.ok ? got.value : undefined);
     setProblem(got.ok ? undefined : failure(got));

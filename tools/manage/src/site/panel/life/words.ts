@@ -44,7 +44,7 @@ export const LIFE = {
   changed: "A file changed since this was shown. Here is what it changes now.",
   failed: "Couldn't do it",
   makeNew: (one: string): string => `New ${one}`,
-  newHelp: "Made as a draft from its title. Fill in the rest on its page.",
+  newHelp: "Made as a draft from what this asks. Fill in the rest on its page.",
   newTitle: "Title",
   newSlug: "Slug",
   newSlugHelp: "Left empty, it is made from the title.",
