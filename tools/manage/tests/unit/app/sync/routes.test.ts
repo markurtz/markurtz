@@ -13,7 +13,7 @@ import { Jobs, type News } from "../../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { addWaiting } from "../../../../src/app/cloud-edit/waiting.ts";
-import { keepDraft } from "../../../../src/app/page/routes.ts";
+import { keepDraft, readDrafts } from "../../../../src/app/page/routes.ts";
 import { itemFileOf, readFacts } from "../../../../src/catalog/items.ts";
 import { itemOf, readRecord, writeRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
@@ -545,6 +545,15 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await call(app, `/cloud/${checked.id}/run`, {});
     expect(readFileSync(json, "utf8")).toContain("Checked.");
     expect(await call(app, "/awaiting")).toEqual([]);
+    // Its page alone, with no photo to send, is written into gallery.yaml and stops waiting.
+    const again = await call<{ page: { stamp: string } }>(app, `/page?id=${LEE}`);
+    keepDraft(local, LEE, {
+      base: again.page.stamp,
+      edits: [{ op: "intro", title: "Intro", text: "Again." }],
+    });
+    const alone = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
+    await call(app, `/cloud/${alone.id}/run`, {});
+    expect(readDrafts(local)).toEqual({});
 
     // A page that shows a photo the Sync takes away stops it, so nothing leaves.
     writeFileSync(
