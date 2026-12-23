@@ -311,6 +311,20 @@ describe("hosted posts", { tags: ["sanity"] }, () => {
 });
 
 describe("images and public/", { tags: ["sanity"] }, () => {
+  test("a media record that fails its schema names its file and key", () => {
+    const error = errorOf(
+      readWith("media.yaml", (data) => ({ ...(data as object), next: "soon" })),
+    );
+    expect(error.file).toMatch(/\/media\.yaml$/);
+    expect(error.message).toMatch(/next/);
+  });
+
+  test("a media record that isn't YAML fails, naming it", () => {
+    const root = copyOf();
+    writeFileSync(join(root, "media.yaml"), "files: [\n");
+    expect(errorOf(() => readContent(root)).file).toMatch(/media\.yaml$/);
+  });
+
   test("every real image has alt text and a license", () => {
     for (const m of [...content.media.images, ...content.media.films].filter((i) => !i.placeholder))
       expect([m.key, Boolean(m.alt && m.license)]).toEqual([m.key, true]);

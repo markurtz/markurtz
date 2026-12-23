@@ -120,7 +120,10 @@ describe("a missing media file", { tags: ["sanity"] }, () => {
 
 describe("preview sources", { tags: ["sanity"] }, () => {
   const placeholderPhoto = content.media.images.find((i) => i.placeholder)?.key ?? "";
-  const real = content.media.images.find((i) => !i.placeholder);
+  // A real photo with more than one size as wide as the preview.
+  const real = content.media.images.find(
+    (i) => !i.placeholder && i.widths.filter((w) => w >= OG.width).length > 1,
+  );
 
   test("every page's preview key is listed once, sorted", () => {
     const keys = ogKeys();
