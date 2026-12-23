@@ -81,8 +81,22 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
       { id: "body.7", kind: "cook", text: "guide" },
       { id: "body.8", kind: "place", text: "page" },
       { id: "body.9", kind: "gear", text: "Cameras" },
-      { id: "pictures", kind: "pictures", text: "", count: 2 },
+      { id: "pictures", kind: "pictures", text: "", count: 2, covers: [] },
     ]);
+  });
+
+  test("Pictures carries the covers; a page whose kind takes pictures has it before its first", () => {
+    const dir = content({
+      "studio/albums/fresh/page.yaml": "title: Fresh\ncovers: [3, 1, x]\n",
+      "professional/research/a-paper/page.yaml": "title: A paper\n",
+      "studio/clients/lee/page.yaml": "title: Lee\n",
+    });
+    expect(readPage(dir, "/studio/albums/fresh/")).toMatchObject({
+      rows: [{ id: "details" }, { id: "pictures", count: 0, covers: [3, 1] }],
+    });
+    expect(readPage(dir, "/professional/research/a-paper/")).toMatchObject({
+      rows: [{ id: "details" }],
+    });
   });
 
   test("a page with nothing but a title has Details only; an address with no page has nothing", () => {

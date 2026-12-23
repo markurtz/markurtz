@@ -23,6 +23,9 @@ export type { Publishing } from "../routes.ts";
 /** Where the panel's routes are. */
 export const SITE_API = "/_manage/api/site";
 
+/** Where the tool's media routes are: albums, pictures, edits, Stage. */
+export const MEDIA_API = "/_manage/api";
+
 /** What a write gave back: the page as it is now, or the file changed since it was read. */
 export type Wrote =
   | { readonly ok: true; readonly page: PageView }
@@ -77,9 +80,13 @@ export const writePage = async (
 /** Changes: what differs from live, the checks in the way, the held marks, the staged pictures. */
 export type ChangesView = PublishPlan & { readonly staged: number };
 
-/** A JSON call's answer, or its reason as an error. */
-export const readJson = async <T>(path: string, init?: RequestInit): Promise<T> => {
-  const res = await fetch(`${SITE_API}${path}`, {
+/** A JSON call's answer, or its reason as an error; the panel's routes unless `base` says. */
+export const readJson = async <T>(
+  path: string,
+  init?: RequestInit,
+  base: string = SITE_API,
+): Promise<T> => {
+  const res = await fetch(`${base}${path}`, {
     ...init,
     ...(init?.body === undefined ? {} : { headers: { "Content-Type": "application/json" } }),
   });

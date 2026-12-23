@@ -573,3 +573,188 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* Pictures: the grid, its filters, a picture's details. */
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pics,
+.pic-one,
+.pic-add,
+.pic-stage,
+.pic-picked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pic-one > .action:first-child,
+.pic-add > .action:first-child,
+.pic-stage > .action:first-child,
+.pic-picked > .action:last-child,
+.pic-stage > .action[data-primary],
+.pic-add > .action[data-primary] {
+  justify-self: start;
+}
+
+.pic-bar,
+.pic-actions,
+.pic-add-tag {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.pic-add-tag input {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.pic-add-tag select,
+.pic-add-tag input {
+  min-height: var(--target);
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-ink);
+  font: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.pic-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pic-filters legend {
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+}
+
+.chip {
+  min-height: var(--target);
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+  color: var(--color-on-accent);
+  background: var(--color-accent-fill);
+  border-color: var(--color-accent-fill);
+}
+
+.pic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pic-tile {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pic-tile[data-off] img {
+  opacity: 0.45;
+}
+
+.pic-open {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  background: var(--color-surface-hover);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.pic-thumb,
+.pic-big {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-position: center;
+  background-size: cover;
+}
+
+.pic-thumb img,
+.pic-big img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pic-big img {
+  object-fit: contain;
+}
+
+.pic-states {
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pic-pick {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  display: grid;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  cursor: pointer;
+}
+
+.pic-pick input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+}
+
+.pic-big {
+  aspect-ratio: 3 / 2;
+  max-height: 14rem;
+  overflow: hidden;
+  background-color: var(--color-surface-hover);
+  border-radius: var(--radius-sm);
+}
+
+.pic-tags,
+.pic-place {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pic-place p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

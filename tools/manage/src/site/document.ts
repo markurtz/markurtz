@@ -19,6 +19,7 @@ import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
 import { addressOf, folderOf } from "@markurtz/content/kinds";
+import { ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
 import { checksOf, type Failed } from "./checks.ts";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
@@ -47,6 +48,8 @@ export interface Row {
   readonly count?: number;
   /** The id of the element on the site the row is drawn as, to outline and scroll to. */
   readonly anchor?: string;
+  /** For Pictures: the page's covers, by file number, first first. */
+  readonly covers?: readonly number[];
 }
 
 /** The page an address shows, as the panel lists it. */
@@ -248,13 +251,20 @@ const pageFolder = (content: string, address: string): string | undefined => {
 const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): Row[] => {
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
   const body = Array.isArray(doc["body"]) ? doc["body"] : [];
-  const pictures = picturesIn(join(content, folder));
+  // A page whose kind takes pictures has Pictures before its first: Add pictures starts there.
+  const kind = parseItemPath(pathOfFolder(folder))?.kind;
+  const pictures =
+    picturesIn(join(content, folder)) ??
+    (kind && kind !== "gallery" && ITEMS[kind].takes.includes("image") ? 0 : undefined);
+  const covers = Array.isArray(doc["covers"])
+    ? doc["covers"].filter((n): n is number => Number.isInteger(n))
+    : [];
   return [
     { id: "details", kind: "details", text: title },
     ...body.flatMap((r, n) => rowOf(r, n) ?? []),
     ...(pictures === undefined
       ? []
-      : [{ id: "pictures", kind: "pictures", text: "", count: pictures } as const]),
+      : [{ id: "pictures", kind: "pictures", text: "", count: pictures, covers } as const]),
   ];
 };
 
