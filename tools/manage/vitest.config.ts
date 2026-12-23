@@ -12,5 +12,9 @@ import { mergeConfig } from "vitest/config";
 // such as the client galleries' test, says so itself.
 export default mergeConfig(packageConfig([], { e2e: true, repoRoot: true }), {
   plugins: [react()],
-  test: { env: { MEDIA_DRIVER: "" }, coverage: { include: ["src/**/*.tsx"] } },
+  test: {
+    env: { MEDIA_DRIVER: "" },
+    setupFiles: ["tests/helpers/console-guard.ts"],
+    coverage: { include: ["src/**/*.tsx"] },
+  },
 });
