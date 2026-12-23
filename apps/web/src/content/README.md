@@ -163,7 +163,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `priority` | no | `1` or `2` or `3` | How large its card is in its list: 1 (the default), 2 or 3. |
 | `tags` | yes | a list of one of the talks.kind labels | What it's about: its filters on the site. |
 | `venue` | yes | text | Where it was published or given. |
-| `yt` | no | text | Its YouTube video's id. |
+| `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |
 | `img` | no | text | Its picture when there's no recording yet: a site picture, such as site/avatar. |
 | `event` | no | an https address | The event's page. |
 | `eventKind` | no | `event`, `session`, `episode`, `post` | What the event link is: an event page (the default), a session, an episode or a post. |
@@ -177,7 +177,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `summary` | yes | text | One line on it, under its title, on its card and in its link preview. |
 | `tags` | no | a list of one of the projects.tag labels | What it's about: its filters on the site. |
-| `yt` | no | text | Its YouTube video's id. |
+| `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |
 | `type` | yes | one of the projects.type labels | What kind of project it is. |
 | `gear` | no | a list of text | The tools it uses, by their names on Toolkit. |
 | `build` | no | fields: `status`, `materials`, `time`, `dims`, `cost`, `link` | The part of a project that was built: its badge, materials, time, size, cost and a link. |
@@ -220,7 +220,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `lenses` | no | text | The lenses used. |
 | `editor` | yes | text | What it was edited in. |
 | `manyTrips` | no | `true` | Made over more than one trip. |
-| `yt` | no | text | Its YouTube video's id. |
+| `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |
 
 ### post
 
