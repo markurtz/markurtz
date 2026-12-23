@@ -26,6 +26,7 @@ import type {
   ExternalPost,
   HostedPost,
   Post,
+  PostIn,
   Project,
   ProjectRecord,
   RecordCollection,
@@ -33,6 +34,7 @@ import type {
   Role,
   School,
   Talk,
+  TalkIn,
   Toolkit,
   Work,
   WorkPlace,
@@ -67,10 +69,10 @@ export interface Collections {
   readonly education: readonly Entry<School>[];
   readonly software: readonly Entry<Repo>[];
   readonly research: readonly Entry<Paper>[];
-  readonly talks: readonly Entry<Talk>[];
+  readonly talks: readonly Entry<TalkIn>[];
   readonly projects: readonly Entry<ProjectRecord>[];
   readonly studio: readonly Entry<WorkRecord>[];
-  readonly posts: readonly Entry<Post>[];
+  readonly posts: readonly Entry<PostIn>[];
   readonly labels: Labels;
   readonly toolkit: Toolkit;
   readonly accessibility: Accessibility;
@@ -286,7 +288,11 @@ const assembled = (c: Collections): Content => {
     }),
     talks: ordered("talks", c.talks, (r) => r.id).map((k) => {
       const slides = downloadsOf(records, "talk", k.id).find((d) => d.kind === "pdf");
-      return slides ? Object.assign({}, k, { slides: slides.href }) : k;
+      // Its picture by its key, and its slides' address from its media record.
+      return Object.assign({}, k, {
+        img: pictureKey(itemPath("talk", k.id), k.img),
+        ...(slides && { slides: slides.href }),
+      }) as Talk;
     }),
     projects: projects
       .map((w) => withCover(w, records))
@@ -297,9 +303,9 @@ const assembled = (c: Collections): Content => {
         );
       }),
     studio: studio.map((w) => withMedia(w, records.get(itemPath("album", w.slug)))),
-    posts: ordered("posts", c.posts).filter(
-      (p) => !(p.hosted && p.slug && drafts.has(itemPath("post", p.slug))),
-    ),
+    posts: ordered("posts", c.posts)
+      .filter((p) => !(p.hosted && p.slug && drafts.has(itemPath("post", p.slug))))
+      .map(postPicture),
     toolkit: c.toolkit,
     accessibility: c.accessibility,
     media,
@@ -365,7 +371,13 @@ const assembled = (c: Collections): Content => {
       badVideo(slug, yt),
     ),
   ]);
-  fail("posts", postIssues(c.posts, images));
+  fail(
+    "posts",
+    postIssues(
+      c.posts.map((e) => ({ ...e, data: postPicture(e.data) })),
+      images,
+    ),
+  );
   fail(
     "studio",
     content.studio.flatMap((w) => badVideo(w.slug, w.yt)),
@@ -491,6 +503,14 @@ const placeholder = (key: string): Image => ({
   height: 534,
   widths: [800],
 });
+
+/** A picture named in facts as its key: a file of the item's own by number, or a site picture. */
+const pictureKey = (path: string, img: number | string | undefined): string | undefined =>
+  typeof img === "number" ? fileKey(path, img) : img;
+
+/** A post with its picture by its key: a hosted post's own file by number becomes its key. */
+const postPicture = (p: PostIn): Post =>
+  Object.assign({}, p, { img: pictureKey(itemPath("post", p.slug ?? ""), p.img) });
 
 /** A project's picture: its record's cover, its video's thumbnail, or its placeholder drawing. */
 const projectImage = (

@@ -20,6 +20,10 @@ import { valuesOf, type Site } from "./site.ts";
 
 const text = z.string().trim().min(1);
 const url = z.url({ protocol: /^https?$/ });
+/** One picture: a file of the page's own by its number in media.yaml, or a site picture by name. */
+const onePicture = z
+  .union([z.number().int().positive(), text])
+  .meta({ "x-takes": "a file of the page's own by number, or a site picture such as site/avatar" });
 /** Where an entry sits in its list. */
 const order = z.number().int().positive();
 /** A page's address inside the site, such as /professional/software/guidellm. */
@@ -280,8 +284,8 @@ export const TALK = kind({
     tags: z.array(label("talks.kind")).min(1),
     venue: text,
     yt: text.optional(),
-    /** Its picture when there's no recording yet: a site picture, such as site/avatar. */
-    img: text.optional(),
+    /** Its picture when there's no recording yet. */
+    img: onePicture.optional(),
     event: url.optional(),
     /** What the event link is: an event page (the default), a session, an episode or a post. */
     eventKind: z.enum(["event", "session", "episode", "post"]).optional(),
@@ -375,7 +379,7 @@ export const POST = kind({
     until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
     section: label("posts.section"),
     sub: label("posts.sub"),
-    img: text.optional(),
+    img: onePicture.optional(),
     read: z.number().int().positive().optional(),
     list: z.enum(["explainers", "notes"]).optional(),
     /**

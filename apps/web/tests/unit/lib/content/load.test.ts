@@ -614,6 +614,37 @@ describe("PDFs and downloads come from the media records", { tags: ["sanity"] },
   });
 });
 
+describe("a picture named by number", { tags: ["regression"] }, () => {
+  test("is a talk's own file, by its key; a site picture stays as named", () => {
+    const talk = REAL.talks[0] as (typeof REAL.talks)[number];
+    const site = REAL.talks[1] as (typeof REAL.talks)[number];
+    const c = assemble(
+      collections({
+        talks: [
+          { ...talk, data: { ...talk.data, img: 1 } },
+          { ...site, data: { ...site.data, img: "site/avatar" } },
+          ...REAL.talks.slice(2),
+        ],
+      }),
+    );
+    expect(c.talks.find((k) => k.id === talk.data.id)?.img).toBe(
+      `professional/speaking/${talk.data.id}/01`,
+    );
+    expect(c.talks.find((k) => k.id === site.data.id)?.img).toBe("site/avatar");
+  });
+
+  test("is a hosted post's own file, checked like any picture it names", () => {
+    const hosted = REAL.posts.find((e) => e.data.hosted) as (typeof REAL.posts)[number];
+    expect(
+      issuesOf(
+        collections({
+          posts: REAL.posts.map((e) => (e === hosted ? { ...e, data: { ...e.data, img: 9 } } : e)),
+        }),
+      ).issues,
+    ).toEqual([`${hosted.id}: no image "blog/posts/${hosted.data.slug}/09"`]);
+  });
+});
+
 const external = (id: string, date: string): Entry<ExternalPost> => ({
   id,
   data: {

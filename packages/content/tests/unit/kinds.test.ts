@@ -286,6 +286,20 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("a talk's picture is a file of its own by number, or a site picture by name", () => {
+    const talk = (img: unknown) =>
+      problems("talk", {
+        title: "A talk",
+        date: 2024,
+        order: 1,
+        tags: ["talk"],
+        facts: { venue: "Ames", org: "red-hat", event: "https://a.test/", img },
+      });
+    expect(talk(2)).toEqual([]);
+    expect(talk("site/avatar")).toEqual([]);
+    expect(talk(0)).not.toEqual([]);
+  });
+
   test("a post here is dated one day; a post elsewhere needs its link or archived", () => {
     const post = {
       title: "A post",
