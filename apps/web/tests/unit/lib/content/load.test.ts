@@ -416,6 +416,31 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     expect(c.records.has("studio/albums/antarctica")).toBe(false);
   });
 
+  test("the dev site keeps a draft record's album and its record", () => {
+    const c = assemble(
+      collections({
+        media: [
+          ...REAL.media.filter((e) => e.id !== "studio/albums/antarctica"),
+          draft("studio/albums/antarctica", "album"),
+        ],
+      }),
+      true,
+    );
+    expect(c.studio.some((s) => s.slug === "antarctica")).toBe(true);
+    expect([...c.drafts]).toEqual([]);
+    expect(c.records.has("studio/albums/antarctica")).toBe(true);
+  });
+
+  test("a draft the collections left out at load takes its record with it", () => {
+    const c = assemble(
+      collections({
+        studio: REAL.studio.filter((s) => s.data.slug !== "antarctica"),
+        drafts: ["studio/albums/antarctica"],
+      }),
+    );
+    expect([...c.drafts]).toContain("studio/albums/antarctica");
+  });
+
   test("a draft page document leaves its album, project or hosted post out", () => {
     const hosted = REAL.posts.find((p) => p.data.hosted && p.data.slug);
     const drafted = new Set([
