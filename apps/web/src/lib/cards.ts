@@ -32,6 +32,8 @@ import {
 } from "./content";
 import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./card-art";
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
+import { logoOf } from "./assets";
+import { builtOf, paperLinks, repoName, yearOf } from "./entries";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
 import type { HomeCard as HomeCardKind } from "@markurtz/content/rows";
@@ -67,13 +69,8 @@ export const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice
 export const sectionName = (section: string): string => t(`nav.${section}` as UiKey);
 
 /** A talk's date line: "Oct 2025" when its month is known, else its year. */
-export const talkWhen = (k: {
-  readonly year: number;
-  readonly month?: number | undefined;
-}): string =>
-  k.month === undefined
-    ? String(k.year)
-    : month(`${k.year}-${String(k.month).padStart(2, "0")}-01`);
+export const talkWhen = (k: { readonly date: string }): string =>
+  k.date.length === 4 ? k.date : month(`${k.date}-01`);
 
 /** A talk's kind as its card names it: Talk, Lecture, Webinar or Podcast. */
 export const talkKind = (k: { readonly tags: readonly string[] }): string =>
@@ -86,18 +83,17 @@ export const eventLabel = (k: {
 
 /** Where a software card links: its repository on GitHub, or its own page when it isn't open source. */
 export const repoUrl = (r: {
-  readonly owner: string;
-  readonly name: string;
+  readonly repo?: string | undefined;
   readonly url?: string | undefined;
-}): string => r.url ?? `https://github.com/${r.owner}/${r.name}`;
+}): string => r.url ?? `https://github.com/${r.repo ?? ""}`;
 
 /** Where a research entry's card goes: its PDF on the media host, else its first link off-site. */
 export const researchLink = (p: {
   readonly pdf?: string | undefined;
-  readonly links: readonly { readonly url: string }[];
+  readonly links?: Readonly<Record<string, string | number>> | undefined;
 }): { href: string; external: boolean } | undefined => {
   if (p.pdf) return { href: p.pdf, external: false };
-  const url = p.links[0]?.url;
+  const url = paperLinks(p)[0]?.url;
   return url === undefined ? undefined : { href: url, external: true };
 };
 
@@ -224,7 +220,7 @@ export const projectSmall = (ctx: PageContext, w: Project): SmallCard => ({
 
 /** A paper's citation, for the Cite button: a guess keeps its words, a missing fact is left out. */
 export const citation = (p: Paper): string =>
-  unmark(`${plain(p.authors)}. ${plain(p.title)}. ${p.venue}, ${p.year}.`);
+  unmark(`${plain(p.authors)}. ${plain(p.title)}. ${p.venue}, ${yearOf(p.date)}.`);
 
 /** A recipe's card line: its total time, then what it serves or makes. */
 export const recipeFactsLine = (r: Recipe): string =>
@@ -339,15 +335,15 @@ export const homeCard = (ctx: PageContext, kind: HomeKind, key: string, i: numbe
   switch (kind) {
     case "software": {
       const r = repoById(key);
+      const logo = logoOf(r.id);
+      const { owner, name } = repoName(r);
       return {
         href: ctx.href(`professional/software/#${r.id}`),
         media:
-          r.logo === "none"
-            ? { cover: placeholder("software", i) }
-            : { ...cover("software"), logo: r.logo },
+          logo === "none" ? { cover: placeholder("software", i) } : { ...cover("software"), logo },
         tag: r.lang ? { text: r.lang } : undefined,
-        eye: `${r.owner} · ${r.role}`,
-        title: r.name,
+        eye: `${owner} · ${r.role}`,
+        title: name,
       };
     }
     case "talk": {
@@ -431,47 +427,46 @@ export const stripPosts = (section: string, sub = ""): string[] => {
 };
 
 /** A role's or school's highlights as compact cards, from its `built` list: six at most. */
-export const builtCards = (
-  ctx: PageContext,
-  list: readonly { kind: "software" | "research" | "talk" | "project"; id: string }[] = [],
-): CompactCard[] =>
-  list.slice(0, 6).map(({ kind, id }) => {
-    if (kind === "software") {
-      const r = repoById(id);
+export const builtCards = (ctx: PageContext, addresses: readonly string[] = []): CompactCard[] =>
+  builtOf(addresses)
+    .slice(0, 6)
+    .map(({ kind, id }) => {
+      if (kind === "software") {
+        const r = repoById(id);
+        return {
+          href: ctx.href(`professional/software/#${r.id}`),
+          eye: t("role.software"),
+          title: repoName(r).name,
+          iconName: "code",
+          logo: logoOf(r.id) === "none" ? undefined : r.id,
+        };
+      }
+      if (kind === "research") {
+        const p = paperById(id);
+        return {
+          href: ctx.href(`professional/research/#${p.id}`),
+          eye: venueOf(p) || p.kind,
+          title: plain(p.title),
+          iconName: "file",
+        };
+      }
+      if (kind === "project") {
+        const w = projectBySlug(id);
+        return {
+          href: ctx.href(`lab/projects/${w.slug}/`),
+          eye: t("role.project"),
+          title: projectField(w, "title"),
+          iconName: "hammer",
+        };
+      }
+      const k = talkById(id);
       return {
-        href: ctx.href(`professional/software/#${r.id}`),
-        eye: t("role.software"),
-        title: r.name,
-        iconName: "code",
-        logo: r.logo === "none" ? undefined : r.logo,
+        href: ctx.href(`professional/speaking/#${k.id}`),
+        eye: k.venue,
+        title: k.title,
+        iconName: "mic",
       };
-    }
-    if (kind === "research") {
-      const p = paperById(id);
-      return {
-        href: ctx.href(`professional/research/#${p.id}`),
-        eye: venueOf(p) || p.kind,
-        title: plain(p.title),
-        iconName: "file",
-      };
-    }
-    if (kind === "project") {
-      const w = projectBySlug(id);
-      return {
-        href: ctx.href(`lab/projects/${w.slug}/`),
-        eye: t("role.project"),
-        title: projectField(w, "title"),
-        iconName: "hammer",
-      };
-    }
-    const k = talkById(id);
-    return {
-      href: ctx.href(`professional/speaking/#${k.id}`),
-      eye: k.venue,
-      title: k.title,
-      iconName: "mic",
-    };
-  });
+    });
 
 /** The year a role or school starts. */
-export const startYear = (r: { when: string }): number => Number(/\d{4}/.exec(r.when)?.[0] ?? 0);
+export const startYear = (r: { readonly date: string }): number => yearOf(r.date);

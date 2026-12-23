@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The dev server's content problems, by the address of the page each costs. A build stops at the
+ * first one; the dev server keeps serving, so one bad page costs only the page it belongs to: that
+ * page answers with its problem (src/middleware.ts), and every other page draws as usual. The
+ * content loaders and the step that puts the collections together each keep their own list, and
+ * replace it on every run, so a fixed file clears its problem.
+ *
+ * @module
+ */
+
+import { ContentError, type Report } from "./load.ts";
+
+/** Shared by the content loaders and the pages, which the dev server runs as separate modules. */
+const KEY = Symbol.for("markurtz.content.dev-issues");
+
+type Lists = Map<string, ReadonlyMap<string, ContentError>>;
+
+const lists = (): Lists => {
+  const held = globalThis as { [KEY]?: Lists };
+  held[KEY] ??= new Map();
+  return held[KEY];
+};
+
+/** An address without the slash at its end, so `/blog/` and `/blog` are one page. */
+const trimmed = (path: string): string => (path.length > 1 ? path.replace(/\/+$/, "") : path);
+
+/**
+ * Replaces one source's problems: a loader's, or the collections' checks as a whole.
+ *
+ * @param source Who found them, such as `software-pages`.
+ * @param issues Each problem by the address of the page it costs, without a slash at its end;
+ *   kept as given, so the source can add to it as it finds more.
+ */
+export const setIssues = (source: string, issues: ReadonlyMap<string, ContentError>): void => {
+  lists().set(source, issues);
+};
+
+/** The problem that costs the page at an address, if there is one. */
+export const issueAt = (path: string): ContentError | undefined => {
+  const at = trimmed(path);
+  for (const issues of lists().values()) {
+    const found = issues.get(at);
+    if (found) return found;
+  }
+  return undefined;
+};
+
+/**
+ * The page that shows a content folder: its own page, or, for an entry with no page of its own,
+ * the list that shows it (a role is on Professional, a post elsewhere on the blog).
+ *
+ * @param folder The folder inside the content folder, such as `lab/projects/coffee-table`.
+ * @param own Whether entries of its kind have pages of their own.
+ */
+export const pageOfFolder = (folder: string, own: boolean): string => {
+  const post = /^blog\/posts\/(?:\d{4}-\d{2}-)?(.+)$/.exec(folder);
+  if (post) return own ? `/blog/${post[1] as string}` : "/blog";
+  if (own) return `/${folder}`;
+  const list = folder.split("/").slice(0, -1).join("/");
+  return list === "professional/experience" ? "/professional" : `/${list}`;
+};
+
+/** Where each collection's entries live, and whether they have pages of their own. */
+const COLLECTION_DIRS: Readonly<Record<string, readonly [dir: string, own: boolean]>> = {
+  roles: ["professional/experience", false],
+  education: ["professional/experience", false],
+  software: ["professional/software", false],
+  research: ["professional/research", false],
+  talks: ["professional/speaking", false],
+  projects: ["lab/projects", true],
+  studio: ["studio/albums", true],
+  // A post's own problems name its page.yaml or media.yaml; one named by id is on the blog's list.
+  posts: ["blog/posts", false],
+};
+
+/**
+ * Sorts the collections' problems by the page each costs, from the names their lines start with:
+ * an item's media.yaml or page.yaml (`studio/albums/antarctica/media.yaml: …`), else an entry's
+ * id in its collection (`coffee-table: …`). A line that names neither costs no page: it is only
+ * logged.
+ *
+ * @param file The file or folder the problems were found in.
+ * @param collection The collection, when the lines name its entries.
+ * @param lines One line per problem.
+ */
+export const byPage = (
+  file: string,
+  collection: string | undefined,
+  lines: readonly string[],
+): Map<string, ContentError> => {
+  const pages = new Map<string, string[]>();
+  for (const line of lines) {
+    const name = line.slice(0, Math.max(0, line.indexOf(": ")));
+    const item = /^(.+)\/(?:media|page)\.yaml$/.exec(name)?.[1];
+    const dir = collection === undefined ? undefined : COLLECTION_DIRS[collection];
+    const page =
+      item !== undefined
+        ? pageOfFolder(item, true)
+        : dir && name !== ""
+          ? pageOfFolder(`${dir[0]}/${name}`, dir[1])
+          : undefined;
+    if (page !== undefined) pages.set(page, [...(pages.get(page) ?? []), line]);
+  }
+  return new Map([...pages].map(([page, found]) => [page, new ContentError(file, found)]));
+};
+
+/**
+ * Somewhere for the collections' checks to hand their problems (assemble's `report`): each is
+ * logged and held for the page it costs, replacing what this source held before.
+ *
+ * @param source Who finds them, such as `assemble`.
+ */
+export const reportByPage = (source: string): Report => {
+  const found = new Map<string, ContentError>();
+  setIssues(source, found);
+  return (error, collection) => {
+    console.error(String(error));
+    for (const [page, e] of byPage(error.file, collection, error.issues)) {
+      const held = found.get(page);
+      found.set(page, held ? new ContentError(held.file, [...held.issues, ...e.issues]) : e);
+    }
+  };
+};

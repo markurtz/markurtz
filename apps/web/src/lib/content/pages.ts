@@ -4,7 +4,7 @@
 /**
  * Albums', projects' and hosted posts' page documents (`page.yaml` in each page's folder) as the
  * pages read them: an album's dates as shown and its place in Studio's list, a project's summary
- * and year, a post's summary as its excerpt.
+ * and year, a post's keys as the blog lists them.
  *
  * @module
  */
@@ -159,7 +159,7 @@ export const hostedPost = (p: HostedPage): HostedPost => ({
   lang: p.lang,
   section: p.section,
   sub: p.sub,
-  ...(p.summary && { excerpt: p.summary }),
+  ...(p.summary && { summary: p.summary }),
   ...(p.img && { img: p.img }),
   ...(p.read && { read: p.read }),
   ...(p.pin && { pin: true }),

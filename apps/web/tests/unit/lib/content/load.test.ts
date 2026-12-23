@@ -144,11 +144,21 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
       "a role's highlight that doesn't exist",
       {
         roles: REAL.roles.map((r, i) =>
-          i === 0 ? { ...r, data: { ...r.data, built: [{ kind: "talk", id: "nowhere" }] } } : r,
+          i === 0 ? { ...r, data: { ...r.data, built: ["/professional/speaking/nowhere"] } } : r,
         ),
       },
       "src/content/roles/",
       /: no talk "nowhere"$/,
+    ],
+    [
+      "a role's highlight in no folder of software, papers, talks or projects",
+      {
+        roles: REAL.roles.map((r, i) =>
+          i === 0 ? { ...r, data: { ...r.data, built: ["/studio/albums/antarctica"] } } : r,
+        ),
+      },
+      "src/content/roles/",
+      /: facts\.built: \/studio\/albums\/antarctica is no software, paper, talk or project$/,
     ],
     [
       "a project's gear that Toolkit doesn't list",
@@ -258,6 +268,26 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
     const found = issuesOf(collections(overrides));
     expect(found.file).toBe(file);
     expect(found.issues).toEqual([expect.stringMatching(issue)]);
+  });
+
+  test("given somewhere to report, every problem is handed on with its collection, and none thrown", () => {
+    const found: [string, string | undefined, readonly string[]][] = [];
+    const c = assemble(
+      collections({
+        roles: REAL.roles.map((r, i) =>
+          i === 0 ? { ...r, data: { ...r.data, built: ["/professional/speaking/nowhere"] } } : r,
+        ),
+        ...record("studio/albums/nowhere"),
+      }),
+      (error, collection) => found.push([error.file, collection, error.issues]),
+    );
+    expect(c.roles.length).toBe(REAL.roles.length);
+    expect(found).toEqual([
+      ["src/content/", undefined, [expect.stringMatching(/no album "nowhere"$/)]],
+      ["src/content/roles/", "roles", [expect.stringMatching(/: no talk "nowhere"$/)]],
+    ]);
+    // Without one, the first problem throws again.
+    expect(() => assemble(collections(record("studio/albums/nowhere")))).toThrow(ContentError);
   });
 
   test("a file named apart from its id, and two records with one order, fail", () => {
