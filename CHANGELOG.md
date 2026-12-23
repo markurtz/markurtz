@@ -62,6 +62,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- the Site manager no longer has routes for the old media window that nothing used: changes, cloud arrange and stamp, location history stays, album rename and switch, and the catalog list and history
 - **Breaking:** the media window and its Page view are gone; their work is in the Site manager's panel
 - **Breaking:** a client gallery's `gallery.yaml` lays out its page in the short form every `page.yaml` uses (`flow`, `top`, `covers` and `body` rows), edited on the gallery's Page screen with the page's own rows. One in the old form, or with layout edits still waiting from the Page view, is shown as converting leaves it and changes only when Convert is pressed, which keeps `gallery.old.yaml` and `pages.old.json` beside them and keeps the new file only if it lays out the very same page. A Send refuses while old edits wait; galleries already sent stay as they are for their clients
 - the GitHub profile README is two lines: who I am, the projects I created (the pinned software, in its order) and what I'm working on now, then markurtz.com. Its writing, talks and links lists are gone
@@ -88,6 +89,15 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a client gallery shown on the dev site runs its share pages, subset shares and share Delete as the client portal does
+- Save edits keeps what didn't write, lists each file that failed and why, and lists the facts the photo files disagree on, instead of dropping them as written
+- clearing a page's last cover takes `covers` out of its `page.yaml` instead of writing an empty list
+- the Places map draws country outlines when they arrive before its style has loaded
+- a fact set to nothing in Save edits clears it from the photo files
+- a client gallery's pictures ask for no alt text, as a gallery shows none
+- a Sync that takes photos off a gallery also takes them off its cover, parts, deliveries, page and places, and stops with the reason when its page can't be read
+- Enter while an input method is composing no longer adds a tag
+- a gallery's page says when its photos can't be read to check its sections, instead of showing nothing
 - repo-wide review fixes before 0.5.0: client API caching, film ranges and limits; Cloudflare zone security settings in code; contrast of the design tokens; workflow scripts linted; setup runs pnpm once; stopping `mise run serve` stops every server
 - saving a folder's settings refuses when its file changed since the preview (#128)
 - a project's downloads from the media host save as files instead of opening in the tab
