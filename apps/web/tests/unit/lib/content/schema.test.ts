@@ -478,7 +478,9 @@ describe("field rules", { tags: ["sanity"] }, () => {
       /retired/,
     );
     // As written, both are fine.
-    expect(modelOf("page.yaml", readStudio(), ALBUM, site)["title"]).toBe("Silence at the Bottom of the World");
+    expect(modelOf("page.yaml", readStudio(), ALBUM, site)["title"]).toBe(
+      "Silence at the Bottom of the World",
+    );
     expect(modelOf("page.yaml", readProject(), PROJECT, site)["title"]).toBeTruthy();
   });
 });
