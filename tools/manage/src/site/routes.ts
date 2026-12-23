@@ -36,7 +36,17 @@ export const siteApiOf = (ctx: SiteContext) =>
         z.strictObject({
           address: z.string().min(1),
           stamp: z.string().min(1),
-          edits: z.array(z.strictObject({ path: keyPath, value: z.unknown().optional() })).min(1),
+          edits: z
+            .array(
+              z.strictObject({
+                path: keyPath,
+                value: z.unknown().optional(),
+                insert: z.array(z.unknown()).min(1).optional(),
+                moveTo: z.number().int().min(0).optional(),
+                count: z.number().int().min(1).optional(),
+              }),
+            )
+            .min(1),
         }),
       ),
       (c) => {

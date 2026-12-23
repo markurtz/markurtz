@@ -18,7 +18,7 @@ import { isMap, isScalar, isSeq, type Document, parseDocument, type YAMLMap } fr
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
-import { addressOf, folderOf } from "@markurtz/content/kinds";
+import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
 export const WORDS = [
@@ -43,9 +43,11 @@ export interface Row {
   /** What the row says, in a line: a title, a text's first line, a list's kind. */
   readonly text: string;
   /** How many: pictures on the page, or a media row's or a cards row's entries. */
-  readonly count?: number;
+  readonly count?: number | undefined;
   /** The id of the element on the site the row is drawn as, to outline and scroll to. */
   readonly anchor?: string;
+  /** The row of the section it sits under (`body.<n>`), for a row of the body after a section. */
+  readonly under?: string;
 }
 
 /** The page an address shows, as the panel lists it. */
@@ -60,6 +62,10 @@ export interface PageView {
   readonly title: string;
   readonly summary: string;
   readonly rows: readonly Row[];
+  /** Its kind's name, such as `talk` or `home`; none for a folder the registry doesn't know. */
+  readonly kind?: string;
+  /** Its document as read, as plain data. */
+  readonly doc?: Readonly<Record<string, unknown>>;
 }
 
 /** An address with no page document: nothing to edit there. */
@@ -68,10 +74,20 @@ export interface NoPage {
   readonly file: undefined;
 }
 
-/** One change: a key's path in the document, and its new value (undefined takes the key out). */
+/**
+ * One change to a page's document, by a key's path in it:
+ * - `value`: the key's new value; undefined takes it out (and `count` items of a list from there).
+ * - `insert`: new items put into the list before the item the path names (its length: at the end).
+ * - `moveTo`: moves `count` items of a list, from the item the path names, so the first is at this
+ *   index once they are moved. Moved and kept items keep their comments.
+ */
 export interface Edit {
   readonly path: readonly (string | number)[];
   readonly value?: unknown;
+  readonly insert?: readonly unknown[] | undefined;
+  readonly moveTo?: number | undefined;
+  /** How many items of a list a move or a removal takes: 1 when left out. */
+  readonly count?: number | undefined;
 }
 
 /** A write refused because the file changed since it was read. */
@@ -128,6 +144,25 @@ export const rowOf = (row: unknown, n: number): Row | undefined => {
   }
 };
 
+/** A page's kind, by its folder and its facts. */
+const kindName = (folder: string, doc: Record<string, unknown>): { kind?: string } => {
+  const facts = isRecord(doc["facts"]) ? doc["facts"] : {};
+  const kind = kindAt(folder, facts);
+  return kind ? { kind: kind.name } : {};
+};
+
+/** The body's rows, each after a section marked as under it. */
+const underOf = (rows: readonly Row[]): Row[] => {
+  let section: string | undefined;
+  return rows.map((row) => {
+    if (row.kind === "section") {
+      section = row.id;
+      return row;
+    }
+    return section ? { ...row, under: section } : row;
+  });
+};
+
 /** How many files a page's media record lists; undefined for a page with none. */
 export const picturesIn = (folder: string): number | undefined => {
   const file = join(folder, "media.yaml");
@@ -172,6 +207,37 @@ const nodeFor = (doc: Document, at: readonly (string | number)[], value: unknown
   if (isSeq(node))
     node.flow = isSeq(old) ? Boolean(old.flow) : value.every((v) => typeof v !== "object");
   return node;
+};
+
+/**
+ * Inserts, moves or takes out items of a list in place, so every item kept keeps its own node and
+ * the comments on it.
+ *
+ * @throws InputError when the path names no item of a list, or the move or count runs off its end.
+ */
+const listEdit = (doc: Document, edit: Edit): void => {
+  const at = edit.path.slice(0, -1);
+  const n = edit.path.at(-1);
+  const name = edit.path.join(".");
+  if (typeof n !== "number") throw new InputError(`${name} names no item of a list`);
+  if (edit.insert !== undefined) {
+    if (!doc.hasIn(at)) doc.setIn(at, doc.createNode([]));
+    const list = doc.getIn(at, true);
+    if (!isSeq(list)) throw new InputError(`${at.join(".")} isn't a list`);
+    if (n > list.items.length) throw new InputError(`${name} is past the end of its list`);
+    list.items.splice(n, 0, ...edit.insert.map((v) => doc.createNode(v)));
+    return;
+  }
+  const list = doc.getIn(at, true);
+  if (!isSeq(list)) throw new InputError(`${at.join(".")} isn't a list`);
+  const count = edit.count ?? 1;
+  if (!Number.isInteger(count) || count < 1 || n + count > list.items.length)
+    throw new InputError(`${name} has no ${count === 1 ? "item" : `${count} items`} to change`);
+  const taken = list.items.splice(n, count);
+  if (edit.moveTo === undefined) return;
+  if (!Number.isInteger(edit.moveTo) || edit.moveTo < 0 || edit.moveTo > list.items.length)
+    throw new InputError(`${name} can't move to ${edit.moveTo}`);
+  list.items.splice(edit.moveTo, 0, ...taken);
 };
 
 /** A map key's name. */
@@ -253,7 +319,7 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
   const pictures = picturesIn(join(content, folder));
   const rows: Row[] = [
     { id: "details", kind: "details", text: title },
-    ...body.flatMap((r, n) => rowOf(r, n) ?? []),
+    ...underOf(body.flatMap((r, n) => rowOf(r, n) ?? [])),
     ...(pictures === undefined
       ? []
       : [{ id: "pictures", kind: "pictures", text: "", count: pictures } as const]),
@@ -266,6 +332,8 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
     title,
     summary: typeof doc["summary"] === "string" ? doc["summary"] : "",
     rows,
+    ...kindName(folder, doc),
+    doc,
   };
 };
 
@@ -292,14 +360,22 @@ export const writePage = (
   const doc = parsed(was, file as string);
   if (!isMap(doc.contents)) throw new InputError(`${file} isn't a page document`);
   const had = new Set(doc.contents.items.map((p) => keyOf(p.key)));
-  for (const { path: at, value } of edits) {
+  for (const edit of edits) {
+    const at = edit.path;
     if (at.length === 0) throw new InputError("a change names no key");
     if (typeof at[0] !== "string" || !PAGE_KEYS.has(at[0]))
       throw new InputError(`a page document has no ${String(at[0])}`);
-    if (at[0] === "title" && at.length === 1 && (typeof value !== "string" || !value.trim()))
+    if (edit.insert !== undefined || edit.moveTo !== undefined || (edit.count ?? 1) !== 1)
+      listEdit(doc, edit);
+    else if (
+      at[0] === "title" &&
+      at.length === 1 &&
+      (typeof edit.value !== "string" || !edit.value.trim())
+    )
       throw new InputError("a page needs a title");
-    if (value === undefined || value === null || value === "") doc.deleteIn(at);
-    else doc.setIn(at, nodeFor(doc, at, value));
+    else if (edit.value === undefined || edit.value === null || edit.value === "")
+      doc.deleteIn(at);
+    else doc.setIn(at, nodeFor(doc, at, edit.value));
   }
   // A key the page didn't have goes where the format writes it, not at the end.
   for (const key of PAGE_KEYS) if (!had.has(key)) placeKey(doc.contents, key);
