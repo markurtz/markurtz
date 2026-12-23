@@ -31,9 +31,7 @@
       "files": [
         "apps/web/**",
         "packages/icons/**",
-        "tools/manage/src/page/**",
         "tools/manage/src/site/panel/**",
-        "tools/manage/tests/unit/page/**",
         "tools/manage/tests/unit/site/panel/**"
       ],
       "env": {
