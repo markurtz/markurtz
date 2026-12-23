@@ -174,6 +174,16 @@ describe("checks", { tags: ["smoke"] }, () => {
       row: "pictures",
       message: "media.yaml holds SerialNumber: take it out",
     });
+    // Words that name one are words: only a key is refused.
+    put({
+      "studio/albums/drake/page.yaml":
+        "title: The Drake\nsummary: 'Set it like the serial: 9600 baud, at lat: 0'\nbody:\n  - text: 'gps: off'\n",
+      "studio/albums/drake/media.yaml": "files:\n  - n: 1\n    exif: [{ LensSerialNumber: 9 }]\n",
+    });
+    const words = checksOf(content, "studio/albums/drake", FOLDERS);
+    expect(words.filter((f) => f.message.includes("take it out"))).toEqual([
+      { row: "pictures", message: "media.yaml holds LensSerialNumber: take it out" },
+    ]);
     put({ "studio/albums/drake/media.yaml": "files: [\n" });
     expect(checksOf(content, "studio/albums/drake", FOLDERS)).toContainEqual({
       row: "pictures",

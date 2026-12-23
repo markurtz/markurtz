@@ -10,8 +10,16 @@
  * @module
  */
 
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  type CatchUp,
   type ChangesView,
   type FieldChange,
   type FileChange,
@@ -23,11 +31,13 @@ import {
   ACTIVITY,
   historyPath,
   NEEDS,
+  readCatchUp,
   readChanges,
   readJson,
   readPublished,
   readPublishing,
   type Standing,
+  startCatchUp,
   startPublish,
   undoAll,
   undoChange,
@@ -98,8 +108,94 @@ const useChanges = (changed: number): Shared => {
 export const countOf = (changes: readonly PageChanges[]): number =>
   changes.reduce((n, p) => n + p.files.reduce((m, f) => m + (f.fields?.length || 1), 0), 0);
 
+/**
+ * The pull request Publish opened or added to last, followed until it is live or closed, whatever
+ * screen shows: the foot says where it stands, and Changes reads again once it merged (the tool
+ * fetches main then). Failed checks can be run again, so a failure is followed on too.
+ */
+interface Following {
+  readonly number: number;
+  readonly standing?: Standing;
+}
+
+let following: Following | undefined;
+const followers = new Set<() => void>();
+let followTimer: ReturnType<typeof setTimeout> | undefined;
+let lookedForRun = false;
+
+/** Whether a pull request moves no more: live, or closed. */
+const ended = (s: Standing | undefined): boolean =>
+  s !== undefined && (s.state === "closed" || (s.state === "merged" && s.live));
+
+/** Asks where the followed pull request stands, and again until it ends. */
+const askFollowed = async (n: number): Promise<void> => {
+  const now = await readPublished(n).catch(() => undefined);
+  if (following?.number !== n) return;
+  if (now) {
+    const merged = following.standing?.state === "merged";
+    following = { number: n, standing: now };
+    if (now.state === "merged" && !merged) void askChanges(-Date.now());
+    for (const f of followers) f();
+  }
+  if (!ended(now)) followTimer = setTimeout(() => void askFollowed(n), CHECKS_MS);
+};
+
+/** Follows a pull request, in place of any followed before. */
+export const follow = (number: number): void => {
+  if (following?.number === number) return;
+  clearTimeout(followTimer);
+  following = { number };
+  for (const f of followers) f();
+  void askFollowed(number);
+};
+
+/** Forgets the pull request followed, as a test starts afresh. */
+export const forgetFollowing = (): void => {
+  clearTimeout(followTimer);
+  following = undefined;
+  lookedForRun = false;
+};
+
+/** The pull request followed; at first, the one the tool's last Publish made, if it has one. */
+const useFollowing = (): Following | undefined => {
+  useEffect(() => {
+    if (lookedForRun) return;
+    lookedForRun = true;
+    readPublishing()
+      .then((run) => {
+        if (run.state === "done" && following === undefined) follow(run.published.number);
+        return undefined;
+      })
+      .catch(() => undefined);
+  }, []);
+  return useSyncExternalStore(
+    (heard) => {
+      followers.add(heard);
+      return () => followers.delete(heard);
+    },
+    () => following,
+  );
+};
+
 /** A page's name in Changes: its title, Home's, or the settings. */
 const nameOf = (p: PageChanges): string => (p.folder === undefined ? W.settings : p.title);
+
+/** Whether Publish brings a page in or takes it away: its page.yaml added or removed. */
+const comingOf = (p: PageChanges): string | undefined => {
+  const how = p.files.find((f) => f.file === `${p.folder}/page.yaml`)?.how;
+  return how === "added" ? W.pageNew : how === "removed" ? W.pageGone : undefined;
+};
+
+/** A page's name, and whether it is new or going, in a list or a heading. */
+const Named = ({ page }: { page: PageChanges }) => {
+  const coming = comingOf(page);
+  return (
+    <>
+      {nameOf(page)}
+      {coming ? <span className="quiet">{` · ${coming}`}</span> : null}
+    </>
+  );
+};
 
 /**
  * Opens a place: a screen of the page the panel shows, or another page's, which the site goes to
@@ -146,8 +242,75 @@ const CheckList = ({
 );
 
 /** The checks in Publish's way, files main changed too, and held marks, as Changes and Publish show them. */
+/** What a refusal to bring this copy up to date says, and the files it names. */
+const refusalOf = (now: Extract<CatchUp, { state: "refused" }>): ReactNode => {
+  if (now.why === "branch") return <p className="quiet">{W.onBranch(now.branch)}</p>;
+  if (now.why === "ahead") return <p className="quiet">{W.ahead}</p>;
+  return (
+    <>
+      <p className="quiet">{W.differs}</p>
+      <ul className="checks" aria-label={W.differs}>
+        {now.files.map((f) => (
+          <li key={f}>{f}</li>
+        ))}
+      </ul>
+    </>
+  );
+};
+
+/**
+ * Bringing this copy up to date once main moved on (a Publish merged): asked again whenever
+ * Changes is, offered as one button, and never run by itself.
+ */
+const CatchingUp = ({ view }: { readonly view: ChangesView }) => {
+  const [now, setNow] = useState<CatchUp>();
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string>();
+  useEffect(() => {
+    readCatchUp()
+      .then(setNow)
+      .catch(() => setNow(undefined));
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- asked again with Changes
+  }, [view]);
+  const go = async (): Promise<void> => {
+    setBusy(true);
+    setSaid(undefined);
+    try {
+      const done = await startCatchUp();
+      setNow(done);
+      if (done.state === "done") {
+        setSaid(W.caughtUp);
+        void askChanges(-Date.now());
+      }
+    } catch (e) {
+      setSaid(`${W.unreadable}: ${(e as Error).message}`);
+    }
+    setBusy(false);
+  };
+  const behind = now && now.state !== "current" && now.state !== "done" && now.commits > 0;
+  return (
+    <>
+      <output className="live-said" aria-live="polite">
+        {busy ? W.catchingUp : (said ?? "")}
+      </output>
+      {behind ? (
+        <section className="live-part">
+          <h3 className="live-head">{W.behind(now.commits)}</h3>
+          {now.state === "refused" ? refusalOf(now) : null}
+          <div className="live-actions">
+            <button type="button" className="action" disabled={busy} onClick={() => void go()}>
+              {W.catchUp}
+            </button>
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+};
+
 const Checks = ({ props, view }: { readonly props: ToolProps; readonly view: ChangesView }) => (
   <>
+    <CatchingUp view={view} />
     {view.clashes.length ? (
       <section className="live-part">
         <h3 className="live-head">{W.clashes}</h3>
@@ -189,8 +352,31 @@ const ChangesScreen = (props: ToolProps) => {
   const [moved, setMoved] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const ask = useRef<HTMLFieldSetElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  // The question in view, its safe answer focused.
+  useEffect(() => {
+    if (!confirming) return;
+    ask.current?.scrollIntoView?.({ block: "nearest" });
+    keep.current?.focus();
+  }, [confirming]);
   if (!view) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
+  /** Leaves the question: back to Undo all. */
+  const cancel = (): void => {
+    setConfirming(false);
+    setTimeout(() => opener.current?.focus(), 0);
+  };
+  /** Escape answers the question with Keep: the screen stays. */
+  const escape = (e: KeyboardEvent<HTMLButtonElement>): void => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    cancel();
+  };
   const undo = async (file: FileChange, path?: readonly string[]): Promise<void> => {
+    setBusy(true);
     try {
       const after = await undoChange(file.file, file.stamp, path);
       setMoved(after === undefined);
@@ -200,9 +386,11 @@ const ChangesScreen = (props: ToolProps) => {
       setFailed((e as Error).message);
     }
     await askChanges(-Date.now());
+    setBusy(false);
   };
   const all = async (): Promise<void> => {
     setConfirming(false);
+    setBusy(true);
     try {
       const after = await undoAll(
         view.changes.flatMap((p) =>
@@ -216,11 +404,12 @@ const ChangesScreen = (props: ToolProps) => {
       setFailed((e as Error).message);
     }
     await askChanges(-Date.now());
+    setBusy(false);
   };
   return (
     <>
       <output className="live-said" aria-live="polite">
-        {moved ? W.moved : failed ? `${W.unreadable}: ${failed}` : ""}
+        {busy ? W.undoing : moved ? W.moved : failed ? `${W.unreadable}: ${failed}` : ""}
       </output>
       {view.changes.length === 0 ? <p className="quiet">{W.none}</p> : null}
       <Checks props={props} view={view} />
@@ -233,10 +422,10 @@ const ChangesScreen = (props: ToolProps) => {
                 className="live-link"
                 onClick={() => openAt(props, p.address as string, { name: "page" })}
               >
-                {nameOf(p)}
+                <Named page={p} />
               </button>
             ) : (
-              nameOf(p)
+              <Named page={p} />
             )}
           </h3>
           <ul className="live-list" aria-label={nameOf(p)}>
@@ -248,6 +437,7 @@ const ChangesScreen = (props: ToolProps) => {
                       <button
                         type="button"
                         className="action"
+                        disabled={busy}
                         aria-label={W.undoOf(field.path.join("."), nameOf(p))}
                         onClick={() => void undo(f, field.path)}
                       >
@@ -261,6 +451,7 @@ const ChangesScreen = (props: ToolProps) => {
                       <button
                         type="button"
                         className="action"
+                        disabled={busy}
                         aria-label={W.undoOf(f.file.split("/").at(-1) as string, nameOf(p))}
                         onClick={() => void undo(f)}
                       >
@@ -274,20 +465,38 @@ const ChangesScreen = (props: ToolProps) => {
       ))}
       {view.changes.length ? (
         confirming ? (
-          <fieldset className="live-ask">
+          <fieldset className="live-ask" ref={ask}>
             <legend>{W.undoAllAsk}</legend>
             <div className="live-actions">
-              <button type="button" className="action" data-danger="" onClick={() => void all()}>
+              <button
+                type="button"
+                className="action"
+                data-danger=""
+                onKeyDown={escape}
+                onClick={() => void all()}
+              >
                 {W.undoAll}
               </button>
-              <button type="button" className="action" onClick={() => setConfirming(false)}>
+              <button
+                type="button"
+                className="action"
+                ref={keep}
+                onKeyDown={escape}
+                onClick={cancel}
+              >
                 {W.keep}
               </button>
             </div>
           </fieldset>
         ) : (
           <div className="live-actions">
-            <button type="button" className="action" onClick={() => setConfirming(true)}>
+            <button
+              type="button"
+              className="action"
+              ref={opener}
+              disabled={busy}
+              onClick={() => setConfirming(true)}
+            >
               {W.undoAll}
             </button>
           </div>
@@ -311,17 +520,13 @@ const standingWords = (s: Standing): string => {
   }
 };
 
-/** Whether a pull request has stopped moving: live, failed or closed. */
-const settled = (s: Standing | undefined): boolean =>
-  s !== undefined &&
-  (s.state === "failed" || s.state === "closed" || (s.state === "merged" && s.live));
-
 /** Publish: what goes live and what stands in the way, then its run, then its pull request. */
 const PublishScreen = (props: ToolProps) => {
   const { view, error } = useChanges(props.changed);
   const [run, setRun] = useState<Publishing>();
-  const [standing, setStanding] = useState<Standing>();
   const [unread, setUnread] = useState<string>();
+  const followed = useFollowing();
+  const result = useRef<HTMLAnchorElement>(null);
 
   // The run, asked after while it runs: it goes on in the tool if the panel closes. Asked again only
   // as the run's state moves.
@@ -337,7 +542,10 @@ const PublishScreen = (props: ToolProps) => {
       if (!live || !now) return;
       setRun(now);
       if (now.state === "running") timer = setTimeout(() => void ask(), RUN_MS);
-      else if (now.state === "done") void askChanges(-Date.now());
+      else if (now.state === "done") {
+        follow(now.published.number);
+        void askChanges(-Date.now());
+      }
     };
     if (state === undefined || state === "running") void ask();
     return () => {
@@ -346,26 +554,14 @@ const PublishScreen = (props: ToolProps) => {
     };
   }, [state]);
 
-  // Its pull request, asked after until it is live, failed or closed.
+  // The run's result, focused once it shows: the button pressed is gone.
   const number = run?.state === "done" ? run.published.number : undefined;
   useEffect(() => {
-    if (number === undefined) return undefined;
-    let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const ask = async (): Promise<void> => {
-      const now = await readPublished(number).catch(() => undefined);
-      if (live && now) setStanding(now);
-      if (live && !settled(now)) timer = setTimeout(() => void ask(), CHECKS_MS);
-    };
-    void ask();
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
+    if (number !== undefined) result.current?.focus();
   }, [number]);
+  const standing = followed?.number === number ? followed?.standing : undefined;
 
   const go = async (): Promise<void> => {
-    setStanding(undefined);
     // Exactly what this screen shows, at these versions: the tool refuses if they moved.
     const files = (view?.changes ?? []).flatMap((p) =>
       p.files.map((f) => ({ file: f.file, ...(f.stamp ? { stamp: f.stamp } : {}) })),
@@ -390,7 +586,13 @@ const PublishScreen = (props: ToolProps) => {
     return (
       <>
         <p>
-          <a className="live-link" href={p.url} target="_blank" rel="noopener noreferrer">
+          <a
+            className="live-link"
+            href={p.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            ref={result}
+          >
             {p.opened ? W.opened(p.number) : W.addedTo(p.number)}
             <Icon name="arrow-up-right" />
           </a>
@@ -428,7 +630,7 @@ const PublishScreen = (props: ToolProps) => {
           <ul className="live-list" aria-label={W.pagesGo}>
             {view.changes.map((p) => (
               <li className="live-line" key={p.folder ?? ""}>
-                {nameOf(p)}
+                <Named page={p} />
               </li>
             ))}
           </ul>
@@ -453,20 +655,23 @@ const PublishScreen = (props: ToolProps) => {
 
 /** Changes, at the foot: how many, and how many checks fail. */
 const ChangesPart = (props: ToolProps) => {
-  const { view } = useChanges(props.changed);
+  const { view, error } = useChanges(props.changed);
+  // The tool refused or can't read: nothing to count or publish; the screen says why.
+  if (error && !view) return null;
   const n = view ? countOf(view.changes) : 0;
   const failing = view?.failed.length ?? 0;
   return (
     <button
       type="button"
       className="action"
-      aria-label={[`${W.changes}: ${n}`, failing ? W.failing(failing) : ""]
+      aria-busy={view ? undefined : true}
+      aria-label={[`${W.changes}: ${view ? n : W.reading}`, failing ? W.failing(failing) : ""]
         .filter(Boolean)
         .join(", ")}
       onClick={() => props.go({ name: "tool", tool: "changes" })}
     >
       <span>{W.changes}</span>
-      <span className="count">{n}</span>
+      <span className="count">{view ? n : "…"}</span>
       {failing ? (
         <span className="count" data-failed="">
           {failing}
@@ -476,17 +681,43 @@ const ChangesPart = (props: ToolProps) => {
   );
 };
 
-/** Publish, at the foot. */
-const PublishPart = (props: ToolProps) => (
-  <button
-    type="button"
-    className="action"
-    data-primary=""
-    onClick={() => props.go({ name: "tool", tool: "publish" })}
-  >
-    {W.publish}
-  </button>
-);
+/** A followed pull request in a word or two, for the foot. */
+const footWords = (s: Standing | undefined): string | undefined => {
+  if (s === undefined) return W.footReading;
+  if (s.state === "checking") return W.footChecking;
+  if (s.state === "failed") return W.footFailed;
+  if (s.state === "merged" && !s.live) return W.footMerging;
+  return undefined;
+};
+
+/** Publish, at the foot, with where its pull request stands until it is live. */
+const PublishPart = (props: ToolProps) => {
+  const followed = useFollowing();
+  const { view, error } = useChanges(props.changed);
+  if (error && !view) return null;
+  const words = followed ? footWords(followed.standing) : undefined;
+  return (
+    <button
+      type="button"
+      className="action"
+      data-primary=""
+      aria-label={
+        words ? `${W.publish}, ${W.footPr(followed?.number as number, words)}` : undefined
+      }
+      onClick={() => props.go({ name: "tool", tool: "publish" })}
+    >
+      {W.publish}
+      {words ? (
+        <span
+          className="count"
+          data-failed={followed?.standing?.state === "failed" ? "" : undefined}
+        >
+          {`#${followed?.number as number} ${words}`}
+        </span>
+      ) : null}
+    </button>
+  );
+};
 
 /** A list read from the tool at a path, again whenever the panel writes or hears a change. */
 const useRead = <T,>(path: string, changed: number) => {
