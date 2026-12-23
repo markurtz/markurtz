@@ -136,7 +136,8 @@ describe("exiftool", { tags: ["sanity"] }, () => {
     );
     const tools = new ExifTools(once, 2);
     const lanes = [tools as ExifTool, ...(tools as unknown as { more: ExifTool[] }).more];
-    await expect.poll(() => lanes.filter((l) => l.stopped).length).toBe(1);
+    // Starting exiftool can take seconds on a busy CI runner.
+    await expect.poll(() => lanes.filter((l) => l.stopped).length, { timeout: 10_000 }).toBe(1);
     expect((await tools.run(["-ver"])).out).toMatch(/^\d+\.\d+/);
     expect((await tools.run(["-ver"])).out).toMatch(/^\d+\.\d+/);
     // Both answered by the running one: the stopped one waits until it is needed.

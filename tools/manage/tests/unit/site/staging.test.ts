@@ -12,7 +12,7 @@ import { readRecord } from "../../../src/catalog/records.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { stagedIn, stageFile, uploadStaged } from "../../../src/site/stage.ts";
 import { hostFromEnv } from "../../../src/storage.ts";
-import { pdf, photo, raw, scratch, tagsOf } from "../../helpers/media.ts";
+import { fakePdftoppm, pdf, photo, raw, scratch, tagsOf } from "../../helpers/media.ts";
 import { putRecord, siteCopy } from "../../helpers/site.ts";
 import { syncNow } from "../../helpers/sync.ts";
 
@@ -77,6 +77,8 @@ describe("staging", { tags: ["sanity"], timeout: 60_000 }, () => {
     putRecord(site, ANT, { kind: "album" });
     await syncNow([d], { to: ANT, select: "every file" });
     const slides = scratch();
+    // Its cover is drawn by a stand-in, so the test runs where poppler isn't installed (CI).
+    vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
     await stageFile(TALK, pdf(slides, "slides.pdf"));
     const keys = await stagedIn(staged);
     expect(keys.some((k) => k.startsWith(`${ANT}/01/`))).toBe(true);
