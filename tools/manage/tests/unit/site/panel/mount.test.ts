@@ -6,8 +6,6 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
-  APP_ID,
-  buttonOf,
   CHANGED_EVENT,
   type Host,
   isSearchKey,
@@ -15,7 +13,7 @@ import {
   mount,
   scoped,
 } from "../../../../src/site/panel/mount.tsx";
-import { APP_ID as INTEGRATION_ID, CHANGED } from "../../../../src/site/integration.ts";
+import { CHANGED } from "../../../../src/site/integration.ts";
 
 const PAGE = {
   address: "/",
@@ -101,8 +99,6 @@ describe("the keys", { tags: ["smoke"] }, () => {
       ".manage { --a: 1 } .manage[data-theme='dark'] {}",
     );
     expect(CHANGED_EVENT).toBe(CHANGED);
-    expect(APP_ID).toBe(INTEGRATION_ID);
-    expect(buttonOf(document)).toBeNull();
   });
 });
 
@@ -144,48 +140,30 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     expect(again.host.toggle).toHaveBeenCalledWith(true);
   });
 
-  test("starts below the site's header, and gives the focus back to the toolbar's button as it closes", async () => {
+  test("starts below the site's header", () => {
     const header = document.createElement("header");
     header.getBoundingClientRect = () => ({ bottom: 68.6 }) as DOMRect;
     document.body.append(header);
-    const toolbar = document.createElement("astro-dev-toolbar");
-    const button = document.createElement("button");
-    button.dataset["appId"] = APP_ID;
-    toolbar.attachShadow({ mode: "open" }).append(button);
-    document.body.append(toolbar);
-    expect(buttonOf(document)).toBe(button);
     const { host: h, shadow } = host();
     h.toggle(true);
     const box = shadow.querySelector<HTMLElement>(".manage");
     expect(box?.style.getPropertyValue("--site-top")).toBe("69px");
-    const heading = await waitFor(() => {
-      const found = shadow.querySelector<HTMLElement>("h2");
-      if (!found) throw new Error("not drawn");
-      return found;
-    });
-    heading.focus();
-    h.toggle(false);
-    expect(toolbar.shadowRoot?.activeElement).toBe(button);
-    // Closed from elsewhere (focus outside the panel), the focus stays where it is.
-    h.toggle(true);
-    button.blur();
-    h.toggle(false);
-    expect(toolbar.shadowRoot?.activeElement).toBeNull();
     // With no header, it starts at the top.
     header.remove();
+    h.toggle(false);
     h.toggle(true);
     expect(box?.style.getPropertyValue("--site-top")).toBe("0px");
   });
 
-  test("gives the focus back to the toolbar's button even though Astro hides the panel first", async () => {
-    const toolbar = document.createElement("astro-dev-toolbar");
-    const button = document.createElement("button");
-    button.dataset["appId"] = APP_ID;
-    toolbar.attachShadow({ mode: "open" }).append(button);
-    document.body.append(toolbar);
+  test("gives the focus back to what had it on the page, though Astro hides the panel first", async () => {
+    const link = document.createElement("a");
+    link.href = "/a/";
+    const field = document.createElement("input");
+    document.body.append(link, field);
     const { host: h, shadow } = host({ hides: true });
-    const focusIn = async (): Promise<void> => {
-      button.blur();
+    const focusIn = async (from?: HTMLElement): Promise<void> => {
+      if (from) from.focus();
+      else link.blur();
       h.toggle(true);
       const heading = await waitFor(() => {
         const found = shadow.querySelector<HTMLElement>("h2");
@@ -195,31 +173,40 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
       heading.focus();
       expect(shadow.activeElement).toBe(heading);
     };
-    const backOnButton = (): void => expect(toolbar.shadowRoot?.activeElement).toBe(button);
+    const backOnLink = (): void => expect(document.activeElement).toBe(link);
     // ⌥E
-    await focusIn();
+    await focusIn(link);
     press({ altKey: true, code: "KeyE" });
-    backOnButton();
+    backOnLink();
     // Escape on the first screen
-    await focusIn();
+    await focusIn(link);
     press({ key: "Escape" });
-    backOnButton();
+    backOnLink();
     // Close in the head
-    await focusIn();
+    await focusIn(link);
     act(() => shadow.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click());
-    backOnButton();
-    // Closed from elsewhere, the focus stays where it is.
+    backOnLink();
+    // Opened with nothing on the page focused (or a link gone since), the focus isn't moved.
     await focusIn();
-    button.focus();
     h.toggle(false);
-    backOnButton();
-    await focusIn();
-    const field = document.createElement("input");
-    document.body.append(field);
+    expect(document.activeElement).toBe(document.body);
+    await focusIn(link);
+    link.remove();
+    h.toggle(false);
+    expect(document.activeElement).toBe(document.body);
+    document.body.append(link);
+    // Closed from elsewhere, the focus stays where it is.
+    await focusIn(link);
     field.focus();
     h.toggle(false);
     expect(document.activeElement).toBe(field);
-    expect(toolbar.shadowRoot?.activeElement).toBeNull();
+    // Opened from Astro's toolbar, which hides itself once no app is open: not given back there.
+    const toolbar = document.createElement("astro-dev-toolbar");
+    toolbar.tabIndex = 0;
+    document.body.append(toolbar);
+    await focusIn(toolbar);
+    h.toggle(false);
+    expect(document.activeElement).toBe(document.body);
     // Escape on a later screen steps back, and Astro keeps it open.
     await focusIn();
     press({ metaKey: true, key: "k" });

@@ -19,9 +19,8 @@ const START_MS = 90_000;
 const ALBUM = "/studio/albums/antarctica/";
 const TITLE = "Silence at the Bottom of the World";
 
-/** The app whose toolbar button has the focus, if one has. Run in the page. */
-const FOCUSED_APP =
-  "document.activeElement?.shadowRoot?.activeElement?.closest('[data-app-id]')?.dataset.appId";
+/** Where the link that has the focus on the page goes, if one has. Run in the page. */
+const FOCUSED_LINK = "document.activeElement?.getAttribute('href')";
 
 /** The label of what has the focus in the panel, in the Site manager's canvas. Run in the page. */
 const FOCUSED_IN_PANEL =
@@ -80,6 +79,10 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
         await panel.waitFor({ timeout: 5000 }).catch(() => undefined);
         await open(tries - 1);
       };
+      // Opened from a link on the page, which takes the focus back as the panel closes.
+      const from = page.locator("header a[href]").first();
+      const fromHref = await from.getAttribute("href");
+      await from.focus();
       await open(5);
       const heading = panel.getByRole("heading", { level: 2 });
       await expect.poll(() => heading.textContent()).toBe(TITLE);
@@ -107,19 +110,23 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
         .toContain("summary: Penguins, kayaks and ice.");
       await page.keyboard.press("Escape");
       await expect.poll(() => panel.isVisible()).toBe(false);
-      // The focus goes back to the toolbar's Site manager button, not to the page.
-      await expect.poll(() => page.evaluate<string | undefined>(FOCUSED_APP)).toBe("site-manager");
+      // The focus goes back to the link it was opened from, and stays there once Astro's toolbar
+      // has settled.
+      await page.waitForTimeout(300);
+      expect(await page.evaluate<string | null | undefined>(FOCUSED_LINK)).toBe(fromHref);
 
       // In the open panel, ⌘K opens Search (closed, it's the site's own), which goes to another
       // album; the panel opens there too.
       await page.keyboard.press("Alt+KeyE");
       await expect.poll(() => panel.isVisible()).toBe(true);
+      await expect.poll(() => heading.textContent()).toContain(TITLE);
       // Escape from Search goes back to the Search button it came from.
       await page.keyboard.press("Control+KeyK");
+      const search = panel.getByRole("searchbox", { name: "Go to a page" });
+      await search.waitFor();
       await page.keyboard.press("Escape");
       await expect.poll(() => page.evaluate<string | undefined>(FOCUSED_IN_PANEL)).toBe("Search");
       await page.keyboard.press("Control+KeyK");
-      const search = panel.getByRole("searchbox", { name: "Go to a page" });
       await search.fill("solar");
       await panel.getByRole("link", { name: /^Chasing Solar Maximum/ }).click();
       await page.waitForURL(`${base}/studio/albums/iceland-2025/`);
