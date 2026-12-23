@@ -79,8 +79,8 @@ describe("names and dates", { tags: ["sanity"] }, () => {
   });
 
   test.each([
-    [{ year: 2025 }, "2025"],
-    [{ year: 2025, month: 10 }, "Oct 2025"],
+    [{ date: "2025" }, "2025"],
+    [{ date: "2025-10" }, "Oct 2025"],
   ])("a talk dated %j is %s", (k, when) => {
     expect(talkWhen(k)).toBe(when);
   });
@@ -88,18 +88,18 @@ describe("names and dates", { tags: ["sanity"] }, () => {
 
 describe("repoUrl, researchLink, venueOf and citation", { tags: ["sanity"] }, () => {
   test("a repo is on GitHub unless it has its own page", () => {
-    expect(repoUrl({ owner: "o", name: "n" })).toBe("https://github.com/o/n");
-    expect(repoUrl({ owner: "o", name: "n", url: "https://x.test/" })).toBe("https://x.test/");
+    expect(repoUrl({ repo: "o/n" })).toBe("https://github.com/o/n");
+    expect(repoUrl({ repo: "o/n", url: "https://x.test/" })).toBe("https://x.test/");
   });
 
   test("a paper's card goes to its PDF on the media host, else its first link off-site", () => {
-    expect(researchLink({ links: [] })).toBeUndefined();
-    expect(researchLink({ links: [{ url: "https://arxiv.org/x" }] })).toEqual({
+    expect(researchLink({})).toBeUndefined();
+    expect(researchLink({ links: { PDF: 3, arXiv: "https://arxiv.org/x" } })).toEqual({
       href: "https://arxiv.org/x",
       external: true,
     });
     expect(
-      researchLink({ pdf: "https://m.test/a/01/v/a.pdf", links: [{ url: "https://arxiv.org/x" }] }),
+      researchLink({ pdf: "https://m.test/a/01/v/a.pdf", links: { arXiv: "https://arxiv.org/x" } }),
     ).toEqual({ href: "https://m.test/a/01/v/a.pdf", external: false });
   });
 
@@ -134,7 +134,7 @@ describe("repoUrl, researchLink, venueOf and citation", { tags: ["sanity"] }, ()
         authors: "**M. Kurtz**, A. B",
         title: `**Sparse** ${held} ⟦nets⟧`,
         venue: "⟦ICML⟧",
-        year: 2020,
+        date: "2020",
       } as Parameters<typeof citation>[0]),
     ).toBe("M. Kurtz, A. B. Sparse nets. ICML, 2020.");
   });

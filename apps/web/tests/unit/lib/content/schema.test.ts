@@ -23,7 +23,7 @@ import * as fc from "fast-check";
 import { readLabels } from "../../../../src/lib/content/files";
 import { photosSchema, schemasFor } from "../../../../src/lib/content/schema";
 import { readSiteFile } from "../../../../src/lib/content/short";
-import { buildPost, buildRepo } from "../../../helpers/builders";
+import { buildPost } from "../../../helpers/builders";
 
 const copies: string[] = [];
 afterEach(() => {
@@ -423,16 +423,6 @@ describe("field rules", { tags: ["sanity"] }, () => {
   });
 
   test.each([
-    [1989, false],
-    [1990, true],
-    [2100, true],
-    [2101, false],
-    [2020.5, false],
-  ])("a year of %d passes: %s", (year, ok) => {
-    expect(schemas.software.safeParse({ ...buildRepo(), year }).success).toBe(ok);
-  });
-
-  test.each([
     ["a bad key", { key: "Studio/A B" }, "key"],
     ["an item's key", { key: "studio/albums/antarctica/01" }, "key"],
     [
@@ -501,9 +491,9 @@ const readStudio = (): Record<string, unknown> =>
 
 describe("labels and settings", { tags: ["sanity"] }, () => {
   test("a record with a label the site's lists don't have is refused, naming site.yaml", () => {
-    const result = schemasFor(readLabels()).software.safeParse(buildRepo({ kind: "nope" }));
+    const result = schemasFor(readLabels()).posts.safeParse(buildPost({ section: "nope" }));
     expect(result.error?.issues[0]?.message).toBe(
-      `unknown software kind label "nope"; add it to site.yaml's labels`,
+      `unknown post section label "nope"; add it to site.yaml's labels`,
     );
   });
 

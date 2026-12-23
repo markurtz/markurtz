@@ -37,7 +37,8 @@ import {
   readFolders,
   readSiteFile,
   RECORD_FOLDERS,
-  RECORD_OF,
+  isModel,
+  recordOf,
   type FolderCollection,
   type ReadFolder,
 } from "./lib/content/short";
@@ -52,8 +53,12 @@ const schemas = schemasFor(readLabels());
 const folders = (name: string, load: (context: LoaderContext) => Promise<void>): Loader => ({
   name,
   load: async (context) => {
-    await load(context);
-    context.watcher?.on("all", (_event, path) => {
+    // The dev server (the only one with a watcher) keeps serving when a page fails its check, so
+    // a half-typed edit never takes it down; a build still fails.
+    const { watcher } = context;
+    if (watcher) await load(context).catch((error: unknown) => context.logger.error(String(error)));
+    else await load(context);
+    watcher?.on("all", (_event, path) => {
       if (!resolve(path).startsWith(resolve(CONTENT_DIR))) return;
       // A file mid-edit can fail to read: say so and keep the dev server running.
       load(context).catch((error: unknown) => context.logger.error(String(error)));
@@ -69,7 +74,7 @@ const records = (name: FolderCollection) =>
       const read = readFolders(CONTENT_DIR, dir, kinds, readSiteFile(CONTENT_DIR)).filter(only);
       const entries = await Promise.all(
         read.map(async (folder: ReadFolder) => {
-          const data = RECORD_OF[name](folder);
+          const data = recordOf(name, folder);
           return {
             id: folder.id,
             data: await parseData({ id: folder.id, data, filePath: folder.file }),
@@ -81,7 +86,8 @@ const records = (name: FolderCollection) =>
       store.clear();
       for (const entry of entries) store.set(entry);
     }),
-    schema: schemas[name],
+    // A kind read as its model was checked by its kind's schema as it was read.
+    ...(isModel(name) ? {} : { schema: schemas[name] }),
   });
 
 /**

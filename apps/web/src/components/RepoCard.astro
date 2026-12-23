@@ -8,8 +8,10 @@ import Held from "./Held.astro";
 import LogoTile from "./LogoTile.astro";
 import RowCard from "./RowCard.astro";
 import { useTranslations } from "../i18n/utils";
+import { logoOf } from "../lib/assets";
 import { fill, repoUrl } from "../lib/cards";
 import { content, type Repo } from "../lib/content";
+import { repoName, yearOf } from "../lib/entries";
 import { slug } from "../lib/html";
 
 interface Props {
@@ -29,18 +31,19 @@ const LANG: Record<string, string> = {
 const { repo: r, withId = true } = Astro.props;
 const t = useTranslations();
 /** Who it's under: a closed project's role's name (Mueller Prost), not its owner's id. */
-const who = (r.closed && content.roles.find((o) => o.id === r.org)?.org) || r.owner;
+const { owner, name } = repoName(r);
+const who = (r.closed && content.roles.find((o) => o.id === r.org)?.org) || owner;
 ---
 
 <RowCard
   cls={r.closed ? "repo repo--closed" : "repo"}
   id={withId ? r.id : undefined}
-  title={r.name}
-  titleLead={`${r.owner}/`}
+  title={name}
+  titleLead={`${owner}/`}
   href={r.closed && !r.url ? undefined : repoUrl(r)}
   external
 >
-  <LogoTile slot="logo" logo={r.closed ? "none" : r.logo} icon={r.closed ? "lock" : "book"} />
+  <LogoTile slot="logo" logo={r.closed ? "none" : logoOf(r.id)} icon={r.closed ? "lock" : "book"} />
   <Fragment slot="top">
     <span class="row-eye">
       {who} · {r.closed ? t("repo.closedBadge") : r.role}
@@ -52,9 +55,9 @@ const who = (r.closed && content.roles.find((o) => o.id === r.org)?.org) || r.ow
       </span>
     )}
     <span class={`status status--${slug(r.status)}`}>{r.status}</span>
-    <span>{fill("repo.since", { year: r.year })}</span>
+    <span>{fill("repo.since", { year: yearOf(r.date) })}</span>
   </Fragment>
   <p class="row-desc" slot="desc">
-    <Held text={r.desc} />
+    <Held text={r.summary} />
   </p>
 </RowCard>

@@ -120,9 +120,6 @@ export const readFolders = (
     });
 };
 
-/** A year from its date, as the records read it. */
-const year = (date: unknown): number => Number(String(date).slice(0, 4));
-
 /** Keys left out when they have no value. */
 const defined = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -160,16 +157,11 @@ const titlesOf = (titles: unknown): { title: string; when?: string }[] =>
     typeof t === "string" ? { title: t } : t,
   );
 
-/** Whether a software entry has its logo: `src/assets/logos/<slug>-ink.svg`. */
-const hasLogo = (slug: string): boolean =>
-  existsSync(new URL(`../../assets/logos/${slug}-ink.svg`, import.meta.url));
-
 /**
- * Each record kind's pages in the shape its collection's records have: a role or school, a
- * repository, a paper, a talk and a post published elsewhere. The site's schemas (`schema.ts`)
- * check the result too.
+ * The record kinds whose pages the site still reads in its records' older shape: a role or school
+ * and a post published elsewhere. The site's schemas (`schema.ts`) check the result too.
  */
-export const RECORD_OF = {
+const RECORD_OF = {
   roles: ({ id, file, page: p }: ReadFolder) =>
     defined({
       order: p["order"],
@@ -189,66 +181,6 @@ export const RECORD_OF = {
       titles: titlesOf(p["titles"]),
       built: builtOf(file, p["built"]),
     }),
-  software: ({ id, page: p }: ReadFolder) => {
-    return defined({
-      order: p["order"],
-      id,
-      // A repository's card shows it as owner/name; one with none, its owner and title.
-      owner: typeof p["repo"] === "string" ? p["repo"].split("/")[0] : p["owner"],
-      name: typeof p["repo"] === "string" ? p["repo"].split("/")[1] : p["title"],
-      desc: p["summary"],
-      kind: p["kind"],
-      role: p["role"],
-      lang: p["lang"],
-      year: year(p["date"]),
-      status: p["status"],
-      stars: p["stars"],
-      tags: p["tags"],
-      org: p["org"],
-      size: p["priority"] === 2 ? "f" : "s",
-      pin: p["pin"],
-      closed: p["closed"],
-      url: p["url"],
-      logo: hasLogo(id) ? id : "none",
-    });
-  },
-  research: ({ id, page: p }: ReadFolder) =>
-    defined({
-      order: p["order"],
-      id,
-      kind: p["kind"],
-      pin: p["pin"],
-      title: p["title"],
-      authors: p["authors"],
-      venue: p["venue"],
-      year: year(p["date"]),
-      cites: p["cites"],
-      // A file of its own, by number, comes from its media record, which leads the links already.
-      links: Object.entries((p["links"] ?? {}) as Record<string, string | number>).flatMap(
-        ([label, url]) => (typeof url === "string" ? [{ label, url }] : []),
-      ),
-      tags: p["tags"],
-      org: p["org"],
-      result: p["result"],
-    }),
-  talks: ({ id, page: p }: ReadFolder) => {
-    const date = String(p["date"]);
-    return defined({
-      order: p["order"],
-      id,
-      priority: p["priority"],
-      title: p["title"],
-      venue: p["venue"],
-      year: year(date),
-      month: date.length > 4 ? Number(date.slice(5, 7)) : undefined,
-      yt: p["yt"],
-      img: p["img"],
-      event: p["event"],
-      eventKind: p["eventKind"],
-      tags: p["tags"],
-      org: p["org"],
-    });
-  },
   posts: ({ page: p }: ReadFolder) => {
     const date = String(p["date"]);
     return defined({
@@ -293,6 +225,18 @@ export const RECORD_FOLDERS = {
 
 /** A record collection that reads from page folders. */
 export type FolderCollection = keyof typeof RECORD_FOLDERS;
+
+/** A record collection the site reads as its kind's model, checked by the kind's schema alone. */
+export const isModel = (
+  name: FolderCollection,
+): name is Exclude<FolderCollection, keyof typeof RECORD_OF> => !(name in RECORD_OF);
+
+/**
+ * One record of a collection: its page as the model holds it, with its folder's name as its id;
+ * a role, a school or a post elsewhere in its older shape.
+ */
+export const recordOf = (name: FolderCollection, folder: ReadFolder): Record<string, unknown> =>
+  isModel(name) ? { ...folder.page, id: folder.id } : RECORD_OF[name](folder);
 
 /**
  * A page document of a kind with a page of its own (an album, a project, a recipe, a hosted post),

@@ -12,6 +12,7 @@ import { useTranslations } from "../i18n/utils";
 import { ownPicture, placeholder, placeholderTurns, projectSet } from "./card-art";
 import { fillIn } from "./cards";
 import { content, labProjects, type Post, type Project, type Recipe, type Work } from "./content";
+import { yearOf, repoName } from "./entries";
 import { plain } from "./html";
 import type { Filter, ListItem, OwnSort, SortKey } from "./list";
 import { citesOf, compact, starsOf } from "./metrics";
@@ -127,25 +128,28 @@ export const NOT_PUBLIC = "not-public";
 
 /** Software as list items; closed-source projects share one time group at the end. */
 export const softwareItems = (): ListItem[] => {
-  const closed = content.software.filter((r) => r.closed).map((r) => r.year);
+  const closed = content.software.filter((r) => r.closed).map((r) => yearOf(r.date));
   /** The closed-source group's heading: its years, such as 2015 or 2015–2016. */
   const closedYears = closed.length
     ? [...new Set([Math.min(...closed), Math.max(...closed)])].join("–")
     : "";
-  return content.software.map((r) => ({
-    card: { kind: "repo", repo: r },
-    year: r.year,
-    name: r.name,
-    text: `${r.owner} ${r.name} ${r.desc} ${r.lang ?? ""} ${r.tags.join(" ")}`,
-    facets: {
-      status: [r.status],
-      kind: r.closed ? [r.kind, NOT_PUBLIC] : [r.kind],
-      role: [r.org],
-      ...(r.lang && { lang: [r.lang] }),
-    },
-    ...(r.closed && { time: { group: 0, label: closedYears } }),
-    own: byCount(starsOf(r) ?? 0, STAR_BANDS, t("sort.starBand"), t("sort.starFew")),
-  }));
+  return content.software.map((r) => {
+    const { owner, name } = repoName(r);
+    return {
+      card: { kind: "repo", repo: r },
+      year: yearOf(r.date),
+      name,
+      text: `${owner} ${name} ${r.summary} ${r.lang ?? ""} ${r.tags.join(" ")}`,
+      facets: {
+        status: [r.status],
+        kind: r.closed ? [r.kind, NOT_PUBLIC] : [r.kind],
+        role: [r.org],
+        ...(r.lang && { lang: [r.lang] }),
+      },
+      ...(r.closed && { time: { group: 0, label: closedYears } }),
+      own: byCount(starsOf(r) ?? 0, STAR_BANDS, t("sort.starBand"), t("sort.starFew")),
+    } satisfies ListItem;
+  });
 };
 
 /** Research kinds for the filters: patents, student reports, preprints (arXiv) and conference papers. */
@@ -162,7 +166,7 @@ const rsKind = (p: { kind: string; venue: string }): string =>
 export const researchItems = (): ListItem[] =>
   content.research.map((p) => ({
     card: { kind: "paper", paper: p },
-    year: p.year,
+    year: yearOf(p.date),
     name: plain(p.title),
     text: `${plain(p.title)} ${plain(p.authors)} ${p.venue} ${p.tags.join(" ")}`,
     facets: { kind: [rsKind(p)], topic: p.tags, role: [p.org] },
@@ -177,7 +181,7 @@ export const researchItems = (): ListItem[] =>
 export const talkItems = (kinds: Words = {}): ListItem[] =>
   content.talks.map((k, i) => ({
     card: { kind: "talk", talk: k },
-    year: k.year,
+    year: yearOf(k.date),
     name: k.title,
     text: `${k.title} ${k.venue} ${k.tags.join(" ")}`,
     facets: { kind: k.tags, role: [k.org], ...(k.slides ? { slides: ["with-slides"] } : {}) },

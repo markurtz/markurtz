@@ -54,7 +54,8 @@ import {
   readFolders,
   readSiteFile,
   RECORD_FOLDERS,
-  RECORD_OF,
+  isModel,
+  recordOf,
   siteRaw,
   type FolderCollection,
 } from "./short.ts";
@@ -206,13 +207,16 @@ export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
 export const readCollections = (root = CONTENT_DIR): Collections => {
   const schemas = schemasFor(readLabels(root));
   const site = readSiteFile(root);
-  const records = (name: RecordCollection): Entry<unknown>[] => {
-    const { dir, kinds, only } = RECORD_FOLDERS[name as FolderCollection];
+  const records = (collection: RecordCollection): Entry<unknown>[] => {
+    const name = collection as FolderCollection;
+    const { dir, kinds, only } = RECORD_FOLDERS[name];
     return readFolders(root, dir, kinds, site)
       .filter(only)
       .map((folder) => ({
         id: folder.id,
-        data: check(folder.file, RECORD_OF[name as FolderCollection](folder), schemas[name]),
+        data: isModel(name)
+          ? recordOf(name, folder)
+          : check(folder.file, recordOf(name, folder), schemas[name]),
       }));
   };
   const own = {
