@@ -28,7 +28,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - personal-use terms for client photos, on a page beside the client portal that each gallery links to; every file a client gets carries the terms and its copyright mark
 - the footer's license line names what each page holds: code and writing everywhere, and photos, films or YouTube thumbnails only where a page shows them
 - schools list what was made there, and a closed project with no link shows Not public
-- one page format for albums, projects, recipes, hosted posts and client galleries: a page's top, intro, sections and blocks (text, notes, places and runs of photos) in its `page.yaml`, or a client gallery's `gallery.yaml`, laid out by time or as written, with a toolbar to search, filter and sort. The media app's Page view edits it with a live preview
+- one page format for albums, projects, recipes, hosted posts and client galleries: a page's top, intro, sections and blocks (text, notes, places and runs of photos) in its `page.yaml`, or a client gallery's `gallery.yaml`, laid out by time or as written, with a toolbar to search, filter and sort. The Site manager's panel lays it out
 - Lab projects can carry a build guide (`guide.cook`): its materials, tools and steps, with a photo for each step
 - a recipe's page switches between the recipe and its photos
 - a photo's or film's About panel: its caption, tags, place, gear and how it was taken, from its own page or the photo viewer
@@ -38,10 +38,16 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager's foot has Changes and Publish. Changes lists what differs from the live site, page by page, with the checks that fail and the held marks, and Undo or Undo all for each field and file. Publish uploads the staged pictures, sends the changed content files as a `content:` pull request that merges itself once its checks pass, and follows it until it is live. It never touches code, `main` or the checked-out branch
 - Site manager checks run after each write: a failing row is marked, Changes counts it, and Publish waits until none fail. A file changed on `main` and here as well also holds Publish
 - after a Publish merges, "Bring this copy up to date" moves the checkout to `main` in one step. It only does so when every file `main` changed matches here or is untouched; otherwise it changes nothing and says which files differ
+- client galleries in the Site manager's panel, on the Clients page: New gallery, and for each one Show on the site (the real client portal inside the dev site, reading only, with a link that works for that launch alone), Photos and Send, Details written into `gallery.yaml`, Links (new, copy, revoke) and Delete, which asks for the gallery's address typed out
+- Places and times in the panel, on its wide size: an album's pictures on a map and in a table, a place by town or point, a time shift or zone, and places filled from the location history, each held for Save edits; Settings lists the location history files
+- Save edits also writes pictures only the site has: a client gallery's at once, and a public album's into its record, with their stamped copies staged for Publish
+- Settings in the panel: Writes go to (Production or Dev), Storage (Verify uploads, Delete old copies and Repair site data, each looked at first, Production only), Faces (tag every picture a face is in, picked a picture at a time) and Tags (rename, merge or retire a tag across the attached folders and the site's records, and who has a model release)
 - the Site manager's menu has Needs you (failing checks, held marks and draft pictures across the site), History (a page's saves, publishes and commits) and Activity
 - a page's pictures in the Site manager panel: a grid with each picture's state and filters, and a picture's alt text, caption, tags, place, covers and Take off the page. Several pictures can be picked for one edit. Add pictures lists the attached folders, and Stage shows what it adds, leaves out and changes before it makes the web copies. Edits to the photo files wait for Save edits, which shows each change first
 
 ### Changed
+
+- **Breaking:** the media window and its Page view are gone; their work is in the Site manager's panel. A client gallery's layout edits still waiting from the Page view are listed on its screen, and its next Send writes them
 
 - the GitHub profile README is two lines: who I am, the projects I created (the pinned software, in its order) and what I'm working on now, then markurtz.com. Its writing, talks and links lists are gone
 - **Breaking:** every album, project, recipe and hosted post is a folder of its own, holding its `page.yaml` (its facts and how its page is laid out) and its media record as `media.yaml`; recipes keep their steps in `recipe.cook`. Records left `src/content/media/`, a page's covers moved from its record to its `page.yaml`, dates are `date` and `until`, and the page checks stop the build when a page names a picture, tag, place or camera its record doesn't have
@@ -54,7 +60,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - **Breaking:** the `media` command's subcommands are gone; the media app does that work (`media` starts it) (#122)
 - **Breaking:** the media app is the Site manager: it lives in `tools/manage` as `@markurtz/manage`, starts with `manage` (`media` is gone), and its block and commit scope are `manage`
 - Sync stages a site page's pictures on this machine instead of uploading them; Publish uploads them. Client galleries still go straight to the client bucket. A site page's layout is written at once, and only a client gallery's waits for its Sync
-- **Breaking:** the Site manager opens on the site rather than its own page: its address is `/_manage/start`, the media window moved to `/_manage/`, and `--hot` is gone (the dev server redraws as files change)
+- **Breaking:** the Site manager opens on the site rather than its own page: its address is `/_manage/start`, and `--hot` is gone (the dev server redraws as files change)
 - **Breaking:** a folder's settings moved from `.media.yaml` to the app's own settings, and "Local only" folders are gone: the app writes any old ones to `.local/moved.txt` and shows them in the album overview
 - **Breaking:** the media app's earlier change history is not carried over, and the folder-wide fixes of tags, words and formats are gone
 - markurtz.com runs the newest release's code, from that release's own config, with the content on main: a merge that changes content alone goes live by itself, with no release, and code waits for a release. Content that the released code can't build, or that still has a held fact, waits with one "Content waiting on a release" issue
