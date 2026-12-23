@@ -62,9 +62,12 @@ export const DARK: MapColors = {
   blue: "#8fb0e0",
 };
 
-/** The colors for the theme the window shows now. */
-export const colorsNow = (): MapColors =>
-  globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? DARK : LIGHT;
+/** The colors for the theme shown now: the site's own switch, else the system's. */
+export const colorsNow = (): MapColors => {
+  const set = globalThis.document?.documentElement.dataset["theme"];
+  if (set) return set === "dark" ? DARK : LIGHT;
+  return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? DARK : LIGHT;
+};
 
 /** An opacity that fades in over two zoom levels from `from`. */
 const fadeIn = (from: number, to = 1): ["interpolate", ["linear"], ["zoom"], ...number[]] => [

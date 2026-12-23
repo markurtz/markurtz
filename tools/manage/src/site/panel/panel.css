@@ -884,3 +884,116 @@
   align-items: center;
   margin: 0;
 }
+
+/* Places and times: the map and the table side by side once the panel is Wide enough. */
+.pl,
+.pl-tools,
+.pl-tools form,
+.pl-fill {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pl {
+  container-type: inline-size;
+}
+
+.pl > .action:first-child {
+  justify-self: start;
+}
+
+.pl-map-box {
+  height: 22rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.pl-table {
+  max-height: 22rem;
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.pl-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.pl-table th,
+.pl-table td {
+  padding: var(--space-1) var(--space-2);
+  text-align: start;
+  border-bottom: 1px solid var(--color-line);
+  overflow-wrap: anywhere;
+}
+
+.pl-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--color-surface);
+}
+
+.pl-table tbody th {
+  font-weight: 500;
+}
+
+.pl-table tr[aria-selected="true"] {
+  background: var(--color-surface-hover);
+}
+
+.pl-tools > * {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.pl-keep {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@container (min-width: 52rem) {
+  .pl-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Settings' Location history. */
+.lh,
+.lh-typed {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.lh-files {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lh-files li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.lh-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.pl-fill > .action,
+.pl-tools form > .action {
+  justify-self: start;
+}

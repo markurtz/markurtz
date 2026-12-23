@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Places and times' sums: where and when each picture is, and the edits a place, a shift, a zone
+// or a fill makes, waiting for Save edits.
+import { describe, expect, test } from "vitest";
+import type { Picture } from "../../../../../src/app/albums/types.ts";
+import {
+  fileName,
+  fillEdits,
+  movedOf,
+  opText,
+  parsePoint,
+  placeEdits,
+  placeText,
+  spanOf,
+  spotOf,
+  timeEdits,
+  timeText,
+  townSet,
+  townText,
+} from "../../../../../src/site/panel/places/model.ts";
+
+/** A picture with files here, and these facts. */
+const pic = (name: string, facts: Record<string, unknown> = {}): Picture =>
+  ({
+    id: `/p/${name}`,
+    where: "local",
+    facts,
+    stack: { files: [{ file: `/p/${name}` }, { file: `/p/${name}.xmp` }] },
+  }) as unknown as Picture;
+
+/** A picture only in the cloud. */
+const cloud = (name: string, facts: Record<string, unknown> = {}): Picture =>
+  ({ id: `a#${name}`, where: "cloud", facts, cloud: { name } }) as unknown as Picture;
+
+describe("where and when a picture is", { tags: ["smoke"] }, () => {
+  test("from its facts, a waiting edit's text read as numbers", () => {
+    const s = spotOf(
+      pic("a.jpg", { lat: "-54.8", lon: -68.3, taken: "2024-12-24 10:00:00.50", zone: "-03:00" }),
+    );
+    expect(s).toMatchObject({
+      name: "a.jpg",
+      files: ["/p/a.jpg", "/p/a.jpg.xmp"],
+      lat: -54.8,
+      lon: -68.3,
+      taken: "2024-12-24 10:00:00",
+      zone: "-03:00",
+    });
+    expect(spotOf(pic("b.jpg", { lat: "", lon: 1 }))).not.toHaveProperty("lat");
+    expect(spotOf(pic("c.jpg", { taken: "2024:12:24 10:00:00+01:00" })).zone).toBe("+01:00");
+    expect(spotOf(cloud("d.jpg")).files).toEqual([]);
+    expect(fileName(cloud("e.jpg"))).toBe("e.jpg");
+    expect(fileName({ id: "a#7", facts: {} } as unknown as Picture)).toBe("a#7");
+  });
+
+  test("in words", () => {
+    expect(placeText(spotOf(pic("a", { town: "Ushuaia", country: "Argentina" })))).toBe(
+      "Ushuaia, Argentina",
+    );
+    expect(placeText(spotOf(pic("a", { lat: 1.23456, lon: 2 })))).toBe("1.2346, 2.0000");
+    expect(placeText(spotOf(pic("a")))).toBe("No place");
+    expect(timeText(spotOf(pic("a", { taken: "2024-12-24 10:00:00", zone: "-03:00" })))).toBe(
+      "2024-12-24 10:00:00 -03:00",
+    );
+    expect(timeText(spotOf(pic("a", { taken: "2024-12-24 10:00:00" })))).toBe(
+      "2024-12-24 10:00:00",
+    );
+    expect(timeText(spotOf(pic("a")))).toBe("No time");
+  });
+});
+
+describe("a place", { tags: ["smoke"] }, () => {
+  test("typed as a point, or not", () => {
+    expect(parsePoint(" -54.8, -68.3 ")).toEqual({ lat: -54.8, lon: -68.3 });
+    expect(parsePoint("10 20")).toEqual({ lat: 10, lon: 20 });
+    expect(parsePoint("Ushuaia")).toBeUndefined();
+    expect(parsePoint("95, 0")).toBeUndefined();
+  });
+
+  test("sets every place fact it names and clears the rest", () => {
+    expect(townSet({ lat: 1, lon: 2, town: "X", state: "" })).toEqual({
+      set: { lat: "1", lon: "2", town: "X" },
+      clear: ["state", "country", "countryCode"],
+    });
+    expect(townText({ town: "Ushuaia", country: "Argentina" })).toBe("Ushuaia, Argentina");
+    expect(townText({ lat: 1, lon: 2 })).toBe("1, 2");
+    expect(townText({})).toBe("0, 0");
+  });
+
+  test("as one edit for all the pictures with files here", () => {
+    const town = { lat: 1, lon: 2, town: "X", state: "S", country: "C", countryCode: "CC" };
+    expect(placeEdits([spotOf(cloud("c"))], town)).toEqual([]);
+    const [edit] = placeEdits([spotOf(pic("a")), spotOf(cloud("c"))], town);
+    expect(edit?.title).toBe("Place X, S, C: 1 picture");
+    expect(edit?.edit.files).toEqual(["/p/a", "/p/a.xmp"]);
+    expect(edit?.edit).not.toHaveProperty("clear");
+    expect(placeEdits([spotOf(pic("a")), spotOf(pic("b"))], { lat: 1, lon: 2 })[0]).toMatchObject({
+      title: "Place 1, 2: 2 pictures",
+      edit: { clear: ["town", "state", "country", "countryCode"] },
+    });
+  });
+});
+
+describe("a time", { tags: ["smoke"] }, () => {
+  const at = spotOf(pic("a", { taken: "2024-12-24 10:00:00", zone: "-03:00" }));
+  const bare = spotOf(pic("b", { taken: "2024-12-24 10:00:00" }));
+
+  test("shifted, or given a zone keeping the moment or the clock reading", () => {
+    expect(movedOf(spotOf(pic("n")), { kind: "shift", ms: 1 })).toBeUndefined();
+    expect(movedOf(at, { kind: "shift", ms: 3_600_000 })).toEqual({ taken: "2024-12-24 11:00:00" });
+    expect(movedOf(at, { kind: "zone", zone: "+01:00", keep: "moment" })).toEqual({
+      taken: "2024-12-24 14:00:00",
+      zone: "+01:00",
+    });
+    expect(movedOf(at, { kind: "zone", zone: "Europe/Paris", keep: "clock" })).toEqual({
+      taken: "2024-12-24 10:00:00",
+      zone: "+01:00",
+    });
+    // With no zone yet the moment isn't known: the clock reading stays.
+    expect(movedOf(bare, { kind: "zone", zone: "+01:00", keep: "moment" })).toEqual({
+      taken: "2024-12-24 10:00:00",
+      zone: "+01:00",
+    });
+    expect(movedOf(at, { kind: "zone", zone: "-03:00", keep: "clock" })).toBeUndefined();
+    expect(movedOf(at, { kind: "zone", zone: "Nowhere/Else", keep: "clock" })).toBeUndefined();
+  });
+
+  test("in words, and as one edit a picture", () => {
+    expect(opText({ kind: "shift", ms: -1_800_000 })).toBe("Time -30m");
+    expect(opText({ kind: "zone", zone: "+01:00", keep: "clock" })).toBe(
+      "Zone +01:00, keeping the clock reading",
+    );
+    expect(opText({ kind: "zone", zone: "+01:00", keep: "moment" })).toBe(
+      "Zone +01:00, keeping the moment",
+    );
+    expect(
+      timeEdits([at, bare, spotOf(cloud("c", { taken: "2024-12-24 10:00:00" }))], {
+        kind: "shift",
+        ms: 60_000,
+      }),
+    ).toEqual([
+      {
+        title: "Time +1m: a",
+        edit: { files: ["/p/a", "/p/a.xmp"], set: { taken: "2024-12-24 10:01:00" } },
+      },
+      {
+        title: "Time +1m: b",
+        edit: { files: ["/p/b", "/p/b.xmp"], set: { taken: "2024-12-24 10:01:00" } },
+      },
+    ]);
+    expect(timeEdits([at], { kind: "zone", zone: "+01:00", keep: "clock" })[0]?.edit.set).toEqual({
+      zone: "+01:00",
+    });
+    expect(timeEdits([at], { kind: "shift", ms: 0 })).toEqual([]);
+  });
+
+  test("the days the pictures cover, with half a day either side", () => {
+    expect(spanOf([spotOf(pic("n"))])).toBeUndefined();
+    const half = 12 * 3_600_000;
+    expect(spanOf([at, bare])).toEqual({
+      from: Date.UTC(2024, 11, 24, 10) - half,
+      to: Date.UTC(2024, 11, 24, 13) + half,
+    });
+  });
+});
+
+describe("a fill's suggestions", { tags: ["smoke"] }, () => {
+  test("one edit a picture, with why; none for a picture it doesn't know or an empty one", () => {
+    const spots = [spotOf(pic("a")), spotOf(pic("b"))];
+    expect(
+      fillEdits(spots, [
+        { target: 0, set: { lat: "1", lon: "2" }, reasons: ["Timeline", "neighbor"] },
+        { target: 1, set: {}, reasons: [] },
+        { target: 5, set: { lat: "1" }, reasons: [] },
+      ]),
+    ).toEqual([
+      {
+        title: "Place for a (Timeline, neighbor)",
+        edit: { files: ["/p/a", "/p/a.xmp"], set: { lat: "1", lon: "2" } },
+      },
+    ]);
+  });
+});

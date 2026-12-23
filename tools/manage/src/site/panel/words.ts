@@ -383,3 +383,83 @@ export const CLIENT_WORDS = {
     `Makes ${path} from ${folders.join(", ")}. Nothing goes to the client bucket until its first Send.`,
   makeIt: "Make it",
 } as const;
+
+/** Places and times, a page's pictures on a map and in a table, and the location history. */
+export const PLACE_WORDS = {
+  open: "Places and times",
+  heading: "Places and times",
+  back: "Back to pictures",
+  map: "Map of the pictures with a place",
+  mapHelp: "Pick pictures on the map or in the table below.",
+  noMap: "The map can't be drawn here (this browser has no WebGL). The table still works.",
+  table: "Pictures, their times and places",
+  picture: "Picture",
+  time: "Time",
+  place: "Place",
+  pickAll: "Pick every picture",
+  pickOne: (name: string): string => `Pick ${name}`,
+  picked: (n: number, all: number): string =>
+    n ? `${n} of ${all} picked` : "Pick pictures to change their place or time.",
+  cloudOnly: (n: number): string =>
+    `${n} ${n === 1 ? "picture is" : "pictures are"} only in the cloud: attach ${n === 1 ? "its folder" : "their folders"} (Add pictures) to change ${n === 1 ? "it" : "them"} here.`,
+  noPlace: "No place",
+  noTime: "No time",
+  history: "Show my location history",
+  historyNone: "No location history yet: add a Timeline export in Settings, Location history.",
+  historyEmpty: "Your location history has nothing in these pictures' days.",
+  historyUnread: (why: readonly string[]): string =>
+    `Some location history can't be read: ${why.join("; ")}`,
+  setPlace: "Place",
+  placeHelp: "A town, or a point as lat, lon.",
+  find: "Find",
+  notFound: (q: string): string => `No town called ${q}.`,
+  putHere: (n: number): string => `Put ${n === 1 ? "it" : `these ${n}`} here`,
+  fill: "Fill places from my location history",
+  filling: "Looking…",
+  fillSays: (n: number, gaps: number): string =>
+    `${n ? `${n} ${n === 1 ? "place found" : "places found"}` : "No places found"}${gaps ? `; ${gaps} left with none` : ""}.`,
+  keepFound: (n: number): string => `Keep ${n === 1 ? "it" : `these ${n}`}`,
+  shift: "Shift the time by",
+  shiftHelp: "Such as +1h, -30m or +1d2h.",
+  shiftIt: "Shift",
+  badShift: "Write a shift such as +1h or -30m.",
+  zone: "Time zone",
+  zoneHelp: "An offset such as +02:00, or a zone such as Europe/Paris.",
+  keepMoment: "keeping the moment",
+  keepClock: "keeping the clock reading",
+  keepMomentHelp: "Keep the moment (the clock reading moves)",
+  keepClockHelp: "Keep the clock reading (the moment moves)",
+  setZone: "Set the zone",
+  badZone: "Write an offset such as +02:00 or a zone name such as Europe/Paris.",
+  fromPlace: "Zone from each picture's place",
+  noChange: "Nothing changes: the pictures already have that.",
+  held: (n: number): string =>
+    `${n} ${n === 1 ? "edit waits" : "edits wait"} for Save edits on the Pictures row.`,
+  placeSet: (town: string, n: number): string =>
+    `Place ${town}: ${n} ${n === 1 ? "picture" : "pictures"}`,
+  shifted: (by: string): string => `Time ${by}`,
+  zoned: (zone: string, keep: string): string => `Zone ${zone}, ${keep}`,
+  filled: (name: string, why: string): string => `Place for ${name} (${why})`,
+  zonedFromPlace: (zone: string, keep: string): string => `Zone from place ${zone}, ${keep}`,
+} as const;
+
+/** Settings' Location history: the Timeline exports and GPX files places and times read. */
+export const HISTORY_WORDS = {
+  name: "Location history",
+  says: "A Google Maps Timeline export or a GPX file. It suggests places and time zones for pictures without GPS, and draws your path on the map. It stays on this machine.",
+  reading: "Reading the files…",
+  none: "No files yet.",
+  files: "Location history files",
+  unread: (why: string): string => `Can't be read: ${why}`,
+  covers: (from: string, to: string, points: number): string =>
+    `${from === to ? from : `${from} to ${to}`} · ${points.toLocaleString("en-US")} ${points === 1 ? "point" : "points"}`,
+  replace: "Replace…",
+  replaceOf: (name: string): string => `Replace ${name}`,
+  remove: "Remove",
+  removeOf: (name: string): string => `Remove ${name}`,
+  choose: "Choose a file…",
+  another: "Add another file…",
+  path: "File path",
+  pathHelp: "Paste the file's full path.",
+  add: "Add file",
+} as const;

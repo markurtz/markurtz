@@ -12,13 +12,16 @@
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import tokens from "@markurtz/tokens/tokens.css?inline";
+import maps from "maplibre-gl/dist/maplibre-gl.css?inline";
 import styles from "./panel.css?inline";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
 import { addLive } from "./live.tsx";
 import { Pictures } from "./pictures.tsx";
 import { Galleries } from "./clients.tsx";
-import { editRows } from "./registry.ts";
+import { LocationHistory } from "./places/History.tsx";
+import { addScreen, editRows } from "./registry.ts";
+import { HISTORY_WORDS } from "./words.ts";
 import { keepOpen, readOpen } from "./state.ts";
 
 /** The channel's event for a changed content file (the integration's CHANGED). */
@@ -69,10 +72,19 @@ editRows(["details"], Details);
 editRows(["pictures"], Pictures);
 editRows(["galleries"], Galleries);
 addLive();
+// The library's own screens, listed in Settings.
+addScreen({
+  id: "location-history",
+  name: HISTORY_WORDS.name,
+  order: 10,
+  menu: false,
+  settings: true,
+  Screen: LocationHistory,
+});
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
-  sheet.textContent = `${scoped(tokens)}\n${styles}`;
+  sheet.textContent = `${scoped(tokens)}\n${maps}\n${styles}`;
   canvas.append(sheet);
   const box = doc.createElement("div");
   box.className = "manage";

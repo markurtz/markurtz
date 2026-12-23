@@ -11,6 +11,7 @@
     "tests/helpers/window.ts",
     "tests/helpers/albums.ts",
     "tests/helpers/places.ts",
+    "tests/helpers/maps.ts",
     "tests/helpers/changes.ts"
   ]
 }

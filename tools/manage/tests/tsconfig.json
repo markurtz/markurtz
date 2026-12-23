@@ -13,6 +13,7 @@
     "helpers/window.ts",
     "helpers/albums.ts",
     "helpers/places.ts",
+    "helpers/maps.ts",
     "helpers/changes.ts",
     "../src/page",
     "../src/site/panel"

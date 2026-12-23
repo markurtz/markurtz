@@ -35,7 +35,8 @@ import type { Local } from "../../app/albums/local.ts";
 import type { AlbumSync } from "../../app/sync/plan.ts";
 import { MEDIA_API, readJson } from "./api.ts";
 import type { EditorProps } from "./registry.ts";
-import { PICTURE_WORDS as W } from "./words.ts";
+import { Places } from "./places/Places.tsx";
+import { PICTURE_WORDS as W, PLACE_WORDS } from "./words.ts";
 
 /** What the grid shows. */
 export type Filter = "all" | "alt" | "draft" | "waiting" | "off";
@@ -49,10 +50,11 @@ type View =
   | { readonly name: "one"; readonly id: string }
   | { readonly name: "add" }
   | { readonly name: "stage" }
-  | { readonly name: "save" };
+  | { readonly name: "save" }
+  | { readonly name: "places" };
 
 /** A media route's answer, or its reason as an error. */
-const media = <T,>(path: string, body?: unknown, method = "POST"): Promise<T> =>
+export const media = <T,>(path: string, body?: unknown, method = "POST"): Promise<T> =>
   readJson<T>(
     path,
     body === undefined ? undefined : { method, body: JSON.stringify(body) },
@@ -276,7 +278,7 @@ export const skipped = (
 };
 
 /** Changes the local settings, over the version read. */
-const changeLocal = async (change: (local: Local) => Local): Promise<void> => {
+export const changeLocal = async (change: (local: Local) => Local): Promise<void> => {
   const { local, stamp } = await media<{ local: Local; stamp: string }>("/local", undefined);
   await media<unknown>("/local", { local: change(local), stamp }, "PUT");
 };
@@ -459,7 +461,7 @@ const Place = ({ picture }: { readonly picture: Picture }) => {
  * A screen of the row: its heading takes the focus as it opens, and Escape inside it steps back
  * to the grid, never reaching the panel (which would leave Pictures).
  */
-const useScreen = (onBack: () => void): RefObject<HTMLHeadingElement | null> => {
+export const useScreen = (onBack: () => void): RefObject<HTMLHeadingElement | null> => {
   const heading = useRef<HTMLHeadingElement>(null);
   const back = useRef(onBack);
   useEffect(() => {
@@ -1141,6 +1143,17 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false }: Gri
   );
 
   const body = (() => {
+    if (view.name === "places")
+      return (
+        <Places
+          pictures={got?.pictures ?? []}
+          held={held}
+          onBack={toGrid("places")}
+          onHold={(edits, words) =>
+            keep(album, (k) => ({ ...k, held: [...k.held, ...edits], said: words }))
+          }
+        />
+      );
     if (view.name === "add")
       return (
         <Add
@@ -1227,6 +1240,14 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false }: Gri
             onClick={() => open({ name: "add" })}
           >
             {W.addPictures}
+          </button>
+          <button
+            type="button"
+            className="action"
+            data-focus="places"
+            onClick={() => open({ name: "places" })}
+          >
+            {PLACE_WORDS.open}
           </button>
           <button
             type="button"

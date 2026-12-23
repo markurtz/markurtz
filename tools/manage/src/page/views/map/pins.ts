@@ -10,7 +10,7 @@
  */
 
 import type { Laid } from "../../places/model.ts";
-import { imageName, type PinKind } from "./images.ts";
+import { imageName, type PinKind } from "../../../site/panel/map/images.ts";
 
 /** A pin: a picture's place, how it is known, and for an estimate, the edit and why. */
 export interface Pin {

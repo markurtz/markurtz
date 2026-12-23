@@ -25,7 +25,7 @@ import {
   STREETS,
   streetLayers,
   TILES,
-} from "../../../../../src/page/views/map/style.ts";
+} from "../../../../../src/site/panel/map/style.ts";
 import { picture, stack } from "../../../../helpers/page.ts";
 
 const at = (name: string, lat?: number, lon?: number): Picture => {
@@ -174,6 +174,14 @@ describe("the map's data", { tags: ["smoke"] }, () => {
     expect(colorsNow()).toBe(LIGHT);
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("dark") }));
     expect(colorsNow()).toBe(DARK);
+    // The site's own switch wins over the system's.
+    const dataset: Record<string, string> = { theme: "light" };
+    vi.stubGlobal("document", { documentElement: { dataset } });
+    expect(colorsNow()).toBe(LIGHT);
+    dataset["theme"] = "dark";
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    expect(colorsNow()).toBe(DARK);
+    vi.unstubAllGlobals();
     const style = mapStyle(DARK);
     expect(style.layers.map((l) => l.id)).toEqual([
       "bg",

@@ -46,7 +46,13 @@ import { useShell } from "../../shell/context.ts";
 import { nameOf, useMedia, usePicked, useShown } from "../../store/media.ts";
 import { useStore } from "../../store/store.ts";
 import { HistoryControl, type PathAnswer, usePath } from "./History.tsx";
-import { imageName, PIN_KINDS, type PinKind, pinImages, PIXEL_RATIO } from "./images.ts";
+import {
+  imageName,
+  PIN_KINDS,
+  type PinKind,
+  pinImages,
+  PIXEL_RATIO,
+} from "../../../site/panel/map/images.ts";
 import {
   type DatesOf,
   type Days,
@@ -67,7 +73,7 @@ import {
   stacksOf,
   visitedOf,
 } from "./pins.ts";
-import { colorsNow, mapStyle, STREETS, streetLayers } from "./style.ts";
+import { colorsNow, mapStyle, STREETS, streetLayers } from "../../../site/panel/map/style.ts";
 import "./map.css";
 
 // The map's drawing runs in a worker. Its own way of naming the worker's file adds a version

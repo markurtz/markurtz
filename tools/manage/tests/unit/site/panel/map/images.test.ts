@@ -11,8 +11,8 @@ import {
   pinImages,
   PIXEL_RATIO,
   rgbOf,
-} from "../../../../../src/page/views/map/images.ts";
-import { LIGHT } from "../../../../../src/page/views/map/style.ts";
+} from "../../../../../src/site/panel/map/images.ts";
+import { LIGHT } from "../../../../../src/site/panel/map/style.ts";
 
 /** A pixel's red, green, blue and alpha. */
 const pixel = (image: ReturnType<typeof pinImage>, x: number, y: number): number[] => {

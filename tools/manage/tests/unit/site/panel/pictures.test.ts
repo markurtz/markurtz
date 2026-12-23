@@ -505,6 +505,30 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("Places and times", { tags: ["smoke"] }, () => {
+  test("a place given there waits for Save edits with the rest; Back returns to the grid", async () => {
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Places and times" }));
+    await focused("heading", "Places and times");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pick b.jpg" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Place" }), {
+      target: { value: "-54.8, -68.3" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Put it here" }));
+    expect(
+      await screen.findByText("1 edit waits for Save edits on the Pictures row."),
+    ).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "b.jpg" }).closest("tr")?.textContent).toContain(
+      "-54.8000, -68.3000",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    await focused("button", "Places and times");
+    expect(screen.getByText("1 edit waits to be written into the photo files.")).toBeTruthy();
+  });
+});
+
 describe("several picked", { tags: ["smoke"] }, () => {
   test("one alt text or tag for all waits for Save edits; unpicked", async () => {
     draw();
