@@ -100,15 +100,6 @@
     animation: none;
   }
 }
-/* What the router reads out after a switch: for assistive technology only */
-.astro-route-announcer {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 
 /* ---------- list template ---------- */
 /* One toolbar row: search takes the room, then Sort and Filters; on a phone search takes a row and
