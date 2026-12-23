@@ -63,13 +63,6 @@ export const EXCEPTIONS: readonly { prefix: string; license: string; reason: str
     reason:
       "sharp's Windows builds of the same library: build time and the local Site manager only",
   },
-  {
-    // A dev dependency, so --prod never lists it; kept so this list matches the dependency
-    // review's, which reads every dependency.
-    prefix: "sentry",
-    license: "FSL-1.1-Apache-2.0",
-    reason: "reached through Lighthouse, a dev-only audit tool; never shipped in the site",
-  },
 ];
 
 /** pnpm's JSON: packages grouped by license expression. */
