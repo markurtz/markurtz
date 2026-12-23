@@ -11,6 +11,7 @@ import {
   footOf,
   menuOf,
   screenOf,
+  settingsOf,
 } from "../../../../src/site/panel/registry.ts";
 
 /** An editor that draws nothing. */
@@ -37,5 +38,15 @@ describe("the head's menu and the foot", { tags: ["smoke"] }, () => {
     addFoot({ id: "y", order: 2, Part: Editor });
     addFoot({ id: "x", order: 1, Part: Editor });
     expect(footOf().map((f) => f.id)).toEqual(["x", "y"]);
+  });
+});
+
+describe("the screens Settings lists", { tags: ["smoke"] }, () => {
+  test("only those marked, by order then name", () => {
+    addScreen({ id: "s2", name: "Tags", order: 6, menu: false, settings: true, Screen: Editor });
+    addScreen({ id: "s1", name: "Places", order: 5, menu: false, settings: true, Screen: Editor });
+    addScreen({ id: "s3", name: "Faces", order: 6, menu: false, settings: true, Screen: Editor });
+    expect(settingsOf().map((s) => s.name)).toEqual(["Places", "Faces", "Tags"]);
+    expect(menuOf().some((s) => s.id === "s1")).toBe(false);
   });
 });

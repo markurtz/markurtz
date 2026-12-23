@@ -9,7 +9,7 @@
  * @module
  */
 
-import { type ComponentType, createContext, useContext } from "react";
+import { type ComponentType, createContext, useContext, useEffect } from "react";
 import type { Failed } from "../document.ts";
 import type { Edit, PageView, Row } from "./api.ts";
 import type { Screen, Typing } from "./state.ts";
@@ -61,8 +61,13 @@ export interface ToolScreen {
   readonly name: string;
   /** Where it sits in the menu: lowest first. */
   readonly order: number;
-  /** False for a screen only a part of the foot opens, such as Changes. */
+  /** False for a screen only a part of the foot or another screen opens, such as Changes. */
   readonly menu?: boolean;
+  /**
+   * True for a screen Settings lists, one row each after its own (set `menu: false` too): its Back
+   * returns to Settings, so the panel stays two steps deep.
+   */
+  readonly settings?: boolean;
   readonly Screen: ComponentType<ToolProps>;
 }
 
@@ -83,6 +88,15 @@ export const menuOf = (): ToolScreen[] =>
     .filter((s) => s.menu !== false)
     .toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 
+/** The screens Settings lists, in order. */
+export const settingsOf = (): ToolScreen[] =>
+  [...screens.values()]
+    .filter((s) => s.settings === true)
+    .toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+
+/** The id of the Settings screen, which the screens it lists step back to. */
+export const SETTINGS = "settings";
+
 /** A part of the foot, beside the save status, such as Changes and Publish. */
 export interface FootPart {
   readonly id: string;
@@ -102,6 +116,19 @@ export const addFoot = (part: FootPart): void => {
 export const footOf = (): FootPart[] => [...feet.values()].toSorted((a, b) => a.order - b.order);
 
 export type { Failed } from "../document.ts";
+
+/**
+ * Asks for the panel's Wide size while the screen that calls it is drawn, as a map or a table
+ * does: leaving the screen gives back the width the panel had. The Wide button still wins: a
+ * press while a screen asks is kept as the panel's own size.
+ */
+export const WideContext = createContext<() => () => void>(() => () => undefined);
+
+/** Shows the panel Wide while the calling screen is drawn and `on` holds. */
+export const useWide = (on = true): void => {
+  const ask = useContext(WideContext);
+  useEffect(() => (on ? ask() : undefined), [ask, on]);
+};
 
 /** The checks that fail on the page the panel shows, as the frame hands them down. */
 export const ChecksContext = createContext<readonly Failed[]>([]);
