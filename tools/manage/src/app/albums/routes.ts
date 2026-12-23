@@ -14,7 +14,8 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { galleriesIn } from "../../catalog/links.ts";
 import { allItems } from "../../catalog/items.ts";
-import { readableRecords } from "../../catalog/records.ts";
+import { itemOf, readableRecords } from "../../catalog/records.ts";
+import { defaultRule, ruleText } from "../../sync/select.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
@@ -78,6 +79,19 @@ export const albumApiOf = (ctx: AppContext) => {
     ctx.envFile === undefined ? undefined : waitingMove(ctx.envFile, ctx.localFile);
   return new Hono()
     .get("/albums", async (c) => c.json(await listAlbums(readLocal(ctx.localFile), await cloud())))
+    .get("/albums/rule", checked("query", id), (c) => {
+      const album = c.req.valid("query").id;
+      // A client gallery takes every photo of its folders: only an item's record has a rule.
+      if (itemOf(album).kind === "gallery") return c.json({ gallery: true });
+      const record = readableRecords().records.find((r) => r.path === album)?.record;
+      // A page's first Stage makes its record: until then it takes the site's default.
+      return c.json({
+        gallery: false,
+        recorded: record !== undefined,
+        site: ruleText(defaultRule()),
+        ...(record?.select === undefined ? {} : { select: record.select }),
+      });
+    })
     .get("/albums/tree", checked("query", z.object({ path: z.string().min(1) })), (c) => {
       const local = readLocal(ctx.localFile);
       const { path } = c.req.valid("query");

@@ -12,6 +12,7 @@ import type { HistoryEntry } from "../../../../src/app/cloud-edit/routes.ts";
 import type { PageView } from "../../../../src/site/panel/api.ts";
 import { addLive } from "../../../../src/site/panel/live.tsx";
 import { screenOf, type ToolProps } from "../../../../src/site/panel/registry.ts";
+import { factWords } from "../../../../src/site/panel/words.ts";
 
 const ALBUM = "studio/albums/drake";
 
@@ -134,8 +135,8 @@ describe("Undo", { tags: ["sanity"] }, () => {
     fireEvent.click(undo);
     const look = await screen.findByText("Puts back 2 fields:");
     expect(calls.filter((c) => c.at === "POST /log/e3/undo")).toHaveLength(1);
-    expect(screen.getByText("a.jpg · alt: Pack ice → Ice")).toBeTruthy();
-    expect(screen.getByText("b.jpg · caption: x → nothing")).toBeTruthy();
+    expect(screen.getByText("Alt text of a.jpg: Pack ice → Ice")).toBeTruthy();
+    expect(screen.getByText("Caption of b.jpg: x → nothing")).toBeTruthy();
     expect(screen.getByText("1 field has changed since, so it stays as it is.")).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(look.parentElement));
     // Keep it: the look closes and the focus is back on Undo.
@@ -162,7 +163,7 @@ describe("Undo", { tags: ["sanity"] }, () => {
     draw();
     await screen.findByText("Alt text for c.jpg");
     fireEvent.click(screen.getByRole("button", { name: "Undo Alt text for c.jpg" }));
-    expect(await screen.findByText("c.jpg · alt: Sea → nothing")).toBeTruthy();
+    expect(await screen.findByText("Alt text of c.jpg: Sea → nothing")).toBeTruthy();
     expect(screen.queryByText(/changed since/)).toBeNull();
     refuse.add("POST /cloud-edit/c1/run");
     fireEvent.click(screen.getByRole("button", { name: "Undo 1 field" }));
@@ -188,5 +189,12 @@ describe("Undo", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo Words for 2 pictures" }));
     expect((await screen.findByRole("alert")).textContent).toBe("POST /log/e3/undo refused");
     await act(async () => undefined);
+  });
+});
+
+describe("a fact in words", { tags: ["smoke"] }, () => {
+  test("by its name, or its own name when it has none", () => {
+    expect(factWords("alt")).toBe("Alt text");
+    expect(factWords("lens")).toBe("lens");
   });
 });

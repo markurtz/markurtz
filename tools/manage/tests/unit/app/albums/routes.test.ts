@@ -129,6 +129,22 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
       files: 1,
     });
     expect((await ask("/albums/tree?path=/etc")).status).toBe(400);
+    // The page's Include rule: its record's, with the site's default it takes when it sets none.
+    expect(await json(`/albums/rule?id=${ANT}`)).toEqual({
+      gallery: false,
+      recorded: true,
+      site: "3+ stars, not private",
+    });
+    putRecord(site, ANT, { kind: "album", select: "4+ stars" });
+    expect(await json(`/albums/rule?id=${ANT}`)).toMatchObject({ select: "4+ stars" });
+    // A page with no record yet takes the site's default until its first Stage.
+    expect(await json("/albums/rule?id=studio/albums/nowhere")).toEqual({
+      gallery: false,
+      recorded: false,
+      site: "3+ stars, not private",
+    });
+    // A client gallery takes every photo: it has no rule.
+    expect(await json("/albums/rule?id=studio/clients/lee-party")).toEqual({ gallery: true });
     // A folder is no album: only items are read.
     expect((await ask("/albums/media?id=/etc")).status).toBe(400);
     expect((await ask("/albums/media")).status).toBe(400);
