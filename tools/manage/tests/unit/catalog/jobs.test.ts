@@ -344,10 +344,10 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     antarctica();
     putRecord(site, "lab/recipes/chili", { kind: "recipe" });
     putRecord(site, "lab/experiments/a", { kind: "experiment" });
-    putRecord(site, "lab/experiments/d", { kind: "experiment", next: 2, files: [imageEntry(1)] });
+    putRecord(site, "professional/speaking/d", { kind: "talk", next: 2, files: [imageEntry(1)] });
     const cases: [string, Parameters<typeof setItem>[1], string][] = [
       [ANT, {}, "say what to change"],
-      ["lab/experiments/d", { cover: 1 }, "has no page document to hold its cover"],
+      ["professional/speaking/d", { cover: 1 }, "has no page document to hold its cover"],
       ["lab/projects/none", { title: "x" }, "lab/projects/none has no record"],
       [ANT, { numbers: [9], alt: "x" }, "has no file 9: its files are 01 02 03 04"],
       ["lab/experiments/a", { numbers: [1] }, "its files are none yet"],

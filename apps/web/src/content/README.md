@@ -15,7 +15,7 @@ Every word, entry and photo the site shows lives here. Each page is a folder hol
 | `src/content/professional/speaking/<slug>/page.yaml` | its card, which opens as details | `media.yaml` | A talk, on the Speaking page: a card only. |
 | `src/content/lab/projects/<slug>/page.yaml` | `/lab/projects/<slug>` | `guide.cook`, `media.yaml` | A Lab project: a build, a design or code, or more than one of them. |
 | `src/content/lab/recipes/<slug>/page.yaml` | `/lab/recipes/<slug>` | `recipe.cook`, `media.yaml` | A recipe: its page and its Cooklang file. |
-| `src/content/lab/experiments/<slug>/page.yaml` | `/lab/experiments/<slug>` | `media.yaml` | An experiment: what I wanted to know, what I tried and what happened. |
+| `src/content/lab/experiments/<slug>/page.yaml` | `/lab/experiments/<slug>` | nothing else | An experiment: what I wanted to know, what I tried and what happened. |
 | `src/content/studio/albums/<slug>/page.yaml` | `/studio/albums/<slug>` | `media.yaml` | A photo album: one trip or place, its story, its photos and its film. |
 | `src/content/blog/posts/<yyyy-mm>-<slug>/page.yaml` | `/blog/<slug>` | `media.yaml` | A post the site hosts: its words are its body rows. |
 | `src/content/blog/posts/<yyyy-mm>-<slug>/page.yaml` | its card, which opens as details | nothing else | A post published elsewhere, listed on the Blog page with a link to it: a folder like a hosted post's, with `source` in its facts and no body. |
