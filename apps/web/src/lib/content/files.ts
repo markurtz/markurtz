@@ -22,7 +22,6 @@ import {
   type PageCopy,
   DOCUMENTS,
   labelsSchema,
-  photosSchema,
   RECORDS,
   type DocumentCollection,
   type Labels,
@@ -30,9 +29,9 @@ import {
   type RecordCollection,
 } from "./schema.ts";
 import {
+  folderOfRecord,
   PAGE_NAME,
   pathOfFolder,
-  RECORD_NAME,
   recordSchema,
 } from "@markurtz/media-contract/records";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
@@ -66,7 +65,7 @@ import {
 /** The content folder, relative to the repo. */
 export const CONTENT_DIR = "src/content";
 
-/** The parser for a single-document file, such as `toolkit.yaml`: one entry, named after the file. */
+/** The parser for a single-document file, such as `site.yaml`: one entry, named after the file. */
 export const documentEntry =
   (name: DocumentCollection) =>
   (text: string): Record<string, Record<string, unknown>> => ({
@@ -79,7 +78,6 @@ export const documentEntry =
  */
 export const DOCUMENT_SCHEMAS = {
   labels: labelsSchema,
-  photos: photosSchema,
 } as const satisfies Partial<Record<DocumentCollection, z.ZodType>>;
 
 /** The labels (site.yaml's `labels`), which the record schemas are built from. */
@@ -180,13 +178,20 @@ export const readAlbums = (root = CONTENT_DIR) =>
 /** Every item's media record, checked, by its page path (`studio/albums/antarctica`). */
 export const readRecords = (root = CONTENT_DIR): Entry<MediaRecord>[] =>
   readdirSync(root, { recursive: true, encoding: "utf8" })
-    .filter((f) => f.split(sep).join("/").endsWith(`/${RECORD_NAME}`))
     .map((f) => f.split(sep).join("/"))
     .toSorted()
-    .map((f) => ({
-      id: pathOfFolder(f.slice(0, -RECORD_NAME.length - 1)),
-      data: check(`${root}/${f}`, yamlOf(join(root, f), true), recordSchema),
-    }));
+    .flatMap((f) => {
+      // Home's is at the top of the content folder; every other is in its page's folder.
+      const folder = folderOfRecord(f);
+      return folder === undefined
+        ? []
+        : [
+            {
+              id: pathOfFolder(folder),
+              data: check(`${root}/${f}`, yamlOf(join(root, f), true), recordSchema),
+            },
+          ];
+    });
 
 /**
  * Reads and checks every collection.
@@ -217,9 +222,7 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
         ? readLabels(root)
         : name === "toolkit"
           ? toolkitOf(own.toolkit)
-          : name === "accessibility"
-            ? accessibilityOf(own.accessibility)
-            : check(`${root}/${name}.yaml`, yamlOf(join(root, `${name}.yaml`)), photosSchema),
+          : accessibilityOf(own.accessibility),
     ]),
   );
   const albums = readPageDocs<AlbumPage>(root, PAGE_DIRS.albums);

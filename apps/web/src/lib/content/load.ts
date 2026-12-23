@@ -22,7 +22,6 @@ import type {
   Media,
   MediaRecord,
   Paper,
-  Photos,
   ExternalPost,
   HostedPost,
   Post,
@@ -76,7 +75,6 @@ export interface Collections {
   readonly labels: Labels;
   readonly toolkit: Toolkit;
   readonly accessibility: Accessibility;
-  readonly photos: Photos;
   /** Each item's media record, by its page path. */
   readonly media: readonly Entry<MediaRecord>[];
   /** Albums', projects' and hosted posts' layouts, for the page checks; none when left out. */
@@ -106,7 +104,7 @@ export interface Content {
   readonly posts: readonly Post[];
   readonly toolkit: Toolkit;
   readonly accessibility: Accessibility;
-  /** Every picture and film the pages show: the site's own photos and the live items' files. */
+  /** Every picture and film the pages show: the live items' files (Home's are the site's own). */
   readonly media: Media;
   /** Each live item's media record, by its page path. Drafts are left out. */
   readonly records: ReadonlyMap<string, MediaRecord>;
@@ -276,7 +274,7 @@ const assembled = (c: Collections): Content => {
   const projects = ordered("projects", c.projects, (r) => r.slug).filter(
     (w) => !drafts.has(itemPath("project", w.slug)),
   );
-  const media = mediaOf(c.photos, records, projects);
+  const media = mediaOf(records, projects);
   const content: Content = {
     site: site(),
     roles: ordered("roles", c.roles, (r) => r.id),
@@ -517,9 +515,8 @@ const placeholder = (key: string): Image => ({
   widths: [800],
 });
 
-/** A picture named in facts as its key: a file of the item's own by number, or a site picture. */
 /**
- * A picture named in facts as its key: a site picture as named, or a file of the item's own by
+ * A picture named in facts as its key: a site picture (one of Home's) as named, or a file of the item's own by
  * number. A file still a draft (no alt text yet) is no picture yet, so the card shows its own.
  */
 const pictureKey = (
@@ -562,11 +559,11 @@ const projectImage = (
 };
 
 /**
- * Every picture and film the pages show: the site's own photos, each live item's shown files, and
- * the placeholder drawing of each project with no picture yet.
+ * Every picture and film the pages show: each live item's shown files (Home's are the site's own,
+ * such as the portrait), the coming-soon drawing an album with nothing yet shows, and the
+ * placeholder drawing of each project with no picture yet.
  */
 const mediaOf = (
-  photos: Photos,
   records: ReadonlyMap<string, MediaRecord>,
   projects: readonly ProjectRecord[],
 ): Media => {
@@ -580,7 +577,7 @@ const mediaOf = (
     .map((w) => placeholder(projectImage(w, records)));
   return {
     images: [
-      ...photos.images,
+      { ...placeholder(COMING_SOON), height: 533 },
       ...files.filter(({ f }) => f.kind === "image").map(({ path, f }) => imageOf(path, f)),
       ...placeholders,
     ],

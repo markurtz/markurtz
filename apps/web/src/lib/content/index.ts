@@ -79,7 +79,6 @@ export const content = assemble(
     labels: await document("labels"),
     toolkit: await document("toolkit"),
     accessibility: await document("accessibility"),
-    photos: await document("photos"),
     media: await entries("media"),
     pages: [
       ...pagesOf(PAGE_DIRS.albums, albumDocs),
@@ -218,6 +217,15 @@ export const imageByKey: (key: string) => Image = index(
   (m) => m.key,
   "image",
 );
+
+/**
+ * Home's portrait, which Home and About show: Home's first cover, a picture in its own media. None
+ * until one is set; a cover that names no picture stops the build.
+ */
+export const portrait = (): string | undefined => {
+  const key = pageCopy("home").cover;
+  return key === undefined ? undefined : imageByKey(key).key;
+};
 
 /** Posts newest first. */
 export const postsByDate: readonly Post[] = [...content.posts].toSorted((a, b) =>

@@ -311,9 +311,9 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("a talk's picture is a file of its own by number, or a site picture by name", () => {
+  test("a talk's picture is a file of its own by number, or a site picture by key", () => {
     expect(talkWith(2)).toEqual([]);
-    expect(talkWith("site/avatar")).toEqual([]);
+    expect(talkWith("home/01")).toEqual([]);
     expect(talkWith(0)).not.toEqual([]);
   });
 

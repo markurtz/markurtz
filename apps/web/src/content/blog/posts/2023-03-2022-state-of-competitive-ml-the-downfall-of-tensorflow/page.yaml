@@ -7,11 +7,9 @@ facts:
   read: 5
   first ran: "[Medium](https://medium.com/@markurtz/2022-state-of-competitive-ml-the-downfall-of-tensorflow-e2577c499a4d)"
 body:
+  - media: [1]
+    caption: Percent of winning solutions using PyTorch vs. TensorFlow, from the 2022 State of Competitive Machine Learning.
   - text: |-
-      ![A stacked bar chart of the share of winning solutions using PyTorch or TensorFlow: PyTorch 72% in 2020, 77% in 2021 and 96% in 2022, with TensorFlow the rest.](./pytorch-vs-tensorflow.png)
-
-      _Percent of winning solutions using PyTorch vs. TensorFlow, from the 2022 State of Competitive Machine Learning._
-
       The [2022 State of Competitive Machine Learning](https://mlcontests.com/state-of-competitive-machine-learning-2022/) was released recently, and in it, the authors highlight the core trends across the past year. In their words, "2022 was a big year for competitive machine learning, with a total prize pool of more than $5m across all platforms". Not only this, but the trends they uncover for the ML tools and platforms are an excellent metric for uncovering the preferences and familiarity of practitioners across the community that defines trends within industry and research.
 
       Perhaps the most striking trend from the 2022 State of Competitive Machine Learning report was how far TensorFlow has fallen. Without question, it dominated the Deep Learning industry, research, and community several years ago. It has just 4% of the share in active competition submissions, something [TensorFlow owned just 5 years ago](https://conferences.oreilly.com/strata/strata-ca-2018/public/schedule/detail/64793.html). Why is this, though?

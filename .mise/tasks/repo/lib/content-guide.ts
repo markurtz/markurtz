@@ -15,7 +15,6 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { z } from "zod";
-import { DOCUMENT_SCHEMAS } from "../../../../apps/web/src/lib/content/files.ts";
 import {
   addressOf,
   factKeys,
@@ -177,7 +176,7 @@ export const SHARED: Readonly<Record<string, string>> = {
   status: "Where it stands, shown as a badge.",
   url: "Where it lives.",
   yt: "Its YouTube video's id.",
-  img: "Its card's picture: a site picture in photos.yaml, such as site/avatar.",
+  img: "Its card's picture, by its key, such as home/01 for one of Home's.",
   event: "The event's page.",
   type: "What kind of project it is.",
   gear: "The tools it uses, by their names on Toolkit.",
@@ -201,11 +200,6 @@ export const SHARED: Readonly<Record<string, string>> = {
   sub: "The topic it's listed under.",
   read: "Minutes to read; 4 when it isn't given.",
   list: "The blog list it also shows in: `explainers` or `notes`.",
-  key: "Its key, such as site/avatar: the picture is src/assets/photos/<name>.webp.",
-  width: "Its width in pixels.",
-  height: "Its height in pixels.",
-  widths: "The widths it's stored at.",
-  placeholder: "No file yet: its drawing is shown instead.",
 };
 
 /** What each kind's folders hold. */
@@ -304,9 +298,6 @@ export const fieldRows = (node: Node, docs: FieldDocs, variables: readonly strin
 const table = (rows: readonly string[]): string =>
   ["| Key | Required | Takes | What it is |", "|---|---|---|---|", ...rows].join("\n");
 
-/** The record a schema describes: its item for a list, or itself. */
-const recordOf = (node: Node): Node => (node.type === "array" && node.items ? node.items : node);
-
 /** Where a kind's page document is, inside the content folder. */
 const fileOf = (k: Kind): string =>
   `src/content/${k.folder ? `${k.folder.replace(/^blog\/posts\/<slug>/, "blog/posts/<yyyy-mm>-<slug>")}/` : ""}page.yaml`;
@@ -394,10 +385,9 @@ export const WALKTHROUGHS: readonly string[] = [
  * The guide's Markdown.
  *
  * @param kinds The kind registry's source text, for the key comments.
- * @param schema The site schema's source text, for the site pictures' field comments.
  * @param site The settings in `site.yaml`.
  */
-export const contentGuide = (kinds: string, schema: string, site: Site): string => {
+export const contentGuide = (kinds: string, site: Site): string => {
   const docs = kindDocs(kinds);
   const label = labelsFrom(site);
   const out: string[] = [
@@ -416,7 +406,6 @@ export const contentGuide = (kinds: string, schema: string, site: Site): string 
         `| \`${fileOf(k)}\` | ${shownAt(k)} | ${besides(k)} | ${cell(KIND_WORDS[k.name] ?? "")} |`,
     ),
     "| `src/content/site.yaml` | | | The settings pages share: the labels, each list page's filter groups and the recipe weights (Settings, below). |",
-    "| `src/content/photos.yaml` | | | The site's own pictures kept in the repo, such as the avatar: each one's size, alt text and license (photos.yaml, below). |",
     "",
     "A hosted post's folder keeps the month it ran in front of its slug, and the site leaves the month out of its address. A post published elsewhere sits beside them, told apart by the `source` in its facts.",
     "",
@@ -465,16 +454,6 @@ export const contentGuide = (kinds: string, schema: string, site: Site): string 
     const rows = fieldRows(node, docs, [k.name]);
     out.push("", `### ${k.name}`, "", rows.length ? table(rows) : "No keys of its own.");
   }
-  const photos = jsonOf(DOCUMENT_SCHEMAS.photos);
-  const photoDocs = fieldDocs(schema);
-  out.push(
-    "",
-    "### photos.yaml",
-    "",
-    "Each of `images`:",
-    "",
-    table(fieldRows(recordOf(photos.properties?.["images"] ?? {}), photoDocs, ["photosSchema"])),
-  );
   out.push(
     "",
     "## Settings",
@@ -514,17 +493,13 @@ export const contentGuide = (kinds: string, schema: string, site: Site): string 
     "",
     "## Media and tags",
     "",
-    "Each page with photos, films or files has a media record beside its page document, `media.yaml`, such as `studio/albums/antarctica/media.yaml`. It lists the page's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. Pages use the files by number: a picture in a `media` row or `covers`, a paper's PDF in its `links`. The Site manager keeps the records (tools/manage/README.md); edit one by hand only to fix a typo. A file's tags come from site.yaml's `media` lists. The site's own pictures, such as the avatar, are in `photos.yaml`. DEVELOPING.md has the steps.",
+    "Each page with photos, films or files has a media record beside its page document, `media.yaml`, such as `studio/albums/antarctica/media.yaml`. It lists the page's files by number, which is also their folder on the media host (`studio/albums/antarctica/01`), with each one's sizes, facts, alt text and tags, and every run that changed it. Pages use the files by number: a picture in a `media` row or `covers`, a paper's PDF in its `links`. The Site manager keeps the records (tools/manage/README.md); edit one by hand only to fix a typo. A file's tags come from site.yaml's `media` lists. The site's own pictures, such as the portrait, are Home's: `media.yaml` at the top of the content folder, its first cover the portrait Home and About show. DEVELOPING.md has the steps.",
     ...WALKTHROUGHS,
     "",
   );
   return out.join("\n");
 };
 
-/** The guide for the repo's own registry, schema and settings. */
+/** The guide for the repo's own registry and settings. */
 export const repoGuide = (site: Site, root = "."): string =>
-  contentGuide(
-    readFileSync(`${root}/${KINDS_FILE}`, "utf8"),
-    readFileSync(`${root}/${SCHEMA_FILE}`, "utf8"),
-    site,
-  );
+  contentGuide(readFileSync(`${root}/${KINDS_FILE}`, "utf8"), site);

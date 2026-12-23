@@ -1,17 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Art and photos kept in the repo.
-import { existsSync } from "node:fs";
+// Art kept in the repo.
 import { describe, expect, test } from "vitest";
-import {
-  artImage,
-  localPhoto,
-  localPhotoFile,
-  LOGO_BOX,
-  logoFit,
-  logoImage,
-} from "../../../src/lib/assets";
+import { artImage, LOGO_BOX, logoFit, logoImage } from "../../../src/lib/assets";
 
 describe("artImage", { tags: ["sanity"] }, () => {
   test("art is its imported file, and missing art stops the build, naming the file", () => {
@@ -70,14 +62,5 @@ describe("the art that ships", { tags: ["sanity"] }, () => {
     for (const name of ["blog", "software", "speaking"])
       expect(artImage("covers", name)).toBeTruthy();
     for (const name of ["404", "link-expired"]) expect(artImage("edge", name)).toBeTruthy();
-  });
-});
-
-describe("localPhoto and localPhotoFile", { tags: ["sanity"] }, () => {
-  test("a site/ photo is its file in src/assets/photos, and any other key has none", () => {
-    expect(localPhoto("site/avatar")?.width).toBeGreaterThan(0);
-    expect(existsSync(localPhotoFile("site/avatar") ?? "")).toBe(true);
-    expect(localPhoto("studio/albums/antarctica/01")).toBeUndefined();
-    expect(localPhotoFile("studio/albums/antarctica/01")).toBeUndefined();
   });
 });

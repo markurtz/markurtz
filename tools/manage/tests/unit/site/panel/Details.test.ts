@@ -78,20 +78,19 @@ describe("the Details fields", { tags: ["smoke"] }, () => {
     expect(title.value).toBe("Mine");
   });
 
-  test("come back where the reload left them, writing words not written yet", () => {
+  test("come back after the reload with words not written yet, and write them", () => {
     const p = props({ typing: { field: "summary", start: 1, end: 2, unsaved: "Ice!" } });
     render(createElement(Details, p));
     const summary = screen.getByLabelText<HTMLTextAreaElement>("Summary");
-    expect(document.activeElement).toBe(summary);
-    expect([summary.selectionStart, summary.selectionEnd]).toEqual([1, 2]);
     expect(summary.value).toBe("Ice!");
     expect(p.save).toHaveBeenCalledWith([{ path: ["summary"], value: "Ice!" }]);
+    // The focus and the caret are the panel's to put back, if the field had them as the page went.
+    expect(document.activeElement).not.toBe(summary);
   });
 
-  test("written words come back focused without writing again", () => {
+  test("written words come back without writing again", () => {
     const p = props({ typing: { field: "title", start: 0, end: 0 } });
     render(createElement(Details, p));
-    expect(document.activeElement).toBe(screen.getByLabelText("Title"));
     expect(p.save).not.toHaveBeenCalled();
   });
 

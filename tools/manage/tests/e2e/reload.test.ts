@@ -20,6 +20,8 @@ const START_MS = 90_000;
 const PROJECT = "/lab/projects/coffee-table/";
 const PROJECT_FILE = "src/content/lab/projects/coffee-table/page.yaml";
 const ALBUM = "/studio/albums/antarctica/";
+const RECIPE = "/lab/recipes/biscuits/";
+const RECIPE_FILE = "src/content/lab/recipes/biscuits/page.yaml";
 const ALBUM_FILE = "src/content/studio/albums/antarctica/page.yaml";
 
 /** The panel's canvas, in Astro's toolbar. Run in the page. */
@@ -31,6 +33,10 @@ const FOCUSED_FIELD = `(() => {
   const at = ${CANVAS}?.activeElement;
   return at && 'selectionStart' in at ? { name: at.name, start: at.selectionStart, end: at.selectionEnd } : null;
 })()`;
+
+/** Whether the site's page shows these words, outside the panel. Run in the page. */
+const SHOWS = (words: string): string =>
+  `document.querySelector("main")?.textContent?.includes(${JSON.stringify(words)}) ?? false`;
 
 /** Marks this page, to tell when the site has reloaded it. Run in the page. */
 const MARK = "window.__notReloaded = true";
@@ -58,13 +64,22 @@ const typeThrough = async (page: Page, file: string): Promise<string> => {
     .poll(() => readFileSync(file, "utf8"), { timeout: 15_000 })
     .toContain(`summary: ${want}\n`);
   expect(await summary.inputValue()).toBe(want);
+  // The site follows each pause in place: no reload, the focus and caret where they were.
+  await expect.poll(() => page.evaluate(SHOWS("aa bb cc dd")), { timeout: 15_000 }).toBe(true);
   expect(await page.evaluate<boolean>(MARKED)).toBe(true);
+  expect(await page.evaluate(FOCUSED_FIELD)).toEqual({
+    name: "summary",
+    start: want.length,
+    end: want.length,
+  });
   // Leaving the field (here for the page) lets the site follow; the panel comes back as it was.
   await page.locator("main h1").first().click();
   await expect.poll(() => page.evaluate<boolean>(MARKED), { timeout: 15_000 }).toBe(false);
   await expect
     .poll(() => panel.getByRole("textbox", { name: "Summary" }).inputValue(), { timeout: 15_000 })
     .toBe(want);
+  // The field was left: the focus isn't put back in it.
+  expect(await page.evaluate(FOCUSED_FIELD)).toBeNull();
   return want;
 };
 
@@ -150,6 +165,29 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
       const after = await typeAcross(page, join(site, PROJECT_FILE));
       await page.close();
       expect(after).toBe(`${typed} ee`);
+    },
+  );
+
+  test(
+    "on a recipe, which the site reads outside its collections, the page follows too",
+    {
+      timeout: 120_000,
+    },
+    async () => {
+      const page = await opened(RECIPE);
+      const panel = page.getByRole("region", { name: "Site manager" });
+      await panel.getByRole("button", { name: /^Details/ }).click();
+      const title = panel.getByRole("textbox", { name: "Title" });
+      await title.focus();
+      await page.keyboard.press("End");
+      await page.evaluate(MARK);
+      await page.keyboard.type(" Deluxe", { delay: 40 });
+      await expect
+        .poll(() => page.evaluate(SHOWS("Biscuits Deluxe")), { timeout: 15_000 })
+        .toBe(true);
+      expect(await page.evaluate<boolean>(MARKED)).toBe(true);
+      await page.close();
+      expect(readFileSync(join(site, RECIPE_FILE), "utf8")).toContain("title: Biscuits Deluxe\n");
     },
   );
 

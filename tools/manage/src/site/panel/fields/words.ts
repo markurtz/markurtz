@@ -20,6 +20,12 @@ export const FIELD_WORDS = {
   addPage: "Add a page",
   findPage: "Find a page by title",
   noPage: "No page matches.",
+  noSuchPage: "No page has this address: remove it.",
+  notOfKind: "The site can't list this page here: remove it.",
+  addName: "Add from Toolkit",
+  findName: "Find on Toolkit",
+  noName: "Toolkit has no such name. Add it on Toolkit's page first.",
+  notOnToolkit: "Toolkit has no such name, so the site can't build: remove it.",
   addLink: "Add a link",
   linkLabel: "Label",
   linkTo: "Web address or file number",
@@ -34,7 +40,7 @@ export const FIELD_WORDS = {
   loading: "Reading the settings…",
   dropPicture: "Drop a picture here, or choose one",
   staging: "Staging the picture…",
-  sitePicture: "Or a site picture by name",
+  sitePicture: "Or a site picture by its key, such as home/01",
   noAlt: "It has no alt text yet, so it waits off the page: add it under Pictures.",
 } as const;
 
@@ -51,6 +57,14 @@ export const removeOne = (name: string): string => `Remove ${name.toLowerCase()}
 
 /** "Line 2 of What I did", for a list's own controls. */
 export const itemName = (list: string, n: number): string => `${list}, line ${n + 1}`;
+
+/** A file named by number that the site can't show. */
+export const noFileWords = (n: number): string =>
+  `This page has no file ${n} the site shows: add it under Pictures, or give a web address.`;
+
+/** A site picture named by a key no picture the site shows has. */
+export const noPictureWords = (key: string): string =>
+  `No picture the site shows has the key ${key}: drop one in, or pick a key from the list.`;
 
 /** A required field left empty. */
 export const neededWords = (label: string): string => `${label} is needed.`;
