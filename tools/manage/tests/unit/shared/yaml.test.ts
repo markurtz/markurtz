@@ -70,6 +70,19 @@ describe("formatYaml with a long file", { tags: ["sanity"] }, () => {
       expect(() => formatYaml("media.yaml", unread, 10_000, quitter)).toThrow(
         "couldn't format media.yaml: bad flag -conf",
       );
+    // One killed partway has printed only part of the file: none of it is taken.
+    const killed = join(scratch(), "killed");
+    writeFileSync(killed, "#!/bin/sh\nprintf partial\nkill -9 $$\n");
+    chmodSync(killed, 0o755);
+    for (const input of ["a: 1\n", unread])
+      expect(() => formatYaml("page.yaml", input, 10_000, killed)).toThrow(
+        "couldn't format page.yaml: it was stopped by SIGKILL",
+      );
+    // One that ends well but left its input unread is refused too.
+    const deaf = join(scratch(), "deaf");
+    writeFileSync(deaf, "#!/bin/sh\nprintf 'a: 1'\n");
+    chmodSync(deaf, 0o755);
+    expect(() => formatYaml("page.yaml", unread, 10_000, deaf)).toThrow(/EPIPE/);
     const talker = join(scratch(), "talker");
     writeFileSync(talker, "#!/bin/sh\nexec yes\n");
     chmodSync(talker, 0o755);
