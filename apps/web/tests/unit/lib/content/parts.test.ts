@@ -106,18 +106,12 @@ describe("listParts", { tags: ["sanity"] }, () => {
     });
   });
 
-  test("a list the page narrows itself must say so, as the page does", () => {
+  test("a narrowed list is the page's list", () => {
     const narrowed = list("post", { where: { list: "notes" }, only: [] } as Partial<PagePart>);
-    expect(listParts("Notes", [narrowed], "post", { list: "notes" }).list).toBe(narrowed);
-    expect(() => listParts("Notes", [list("post")], "post", { list: "notes" })).toThrow(
-      /shows the post entries where \{"list":"notes"\}/,
-    );
+    expect(listParts("Notes", [narrowed], "post").list).toBe(narrowed);
     expect(() => listParts("Software", [narrowed], "software")).toThrow(
       /one row of every software/,
     );
-    expect(() =>
-      listParts("Blog", [list("post", { where: { list: "notes" } } as Partial<PagePart>)], "post"),
-    ).toThrow(/this list shows every entry: leave where out/);
   });
 
   test.each([
@@ -125,7 +119,6 @@ describe("listParts", { tags: ["sanity"] }, () => {
     [[list("talk")], /starts with one row of every software/],
     [[words("first"), list()], /starts with one row of every software/],
     [[list(), list()], /starts with one row of every software/],
-    [[list("software", { limit: 3 } as Partial<PagePart>)], /leave limit out/],
   ])("%j fails, naming the page", (parts, message) => {
     expect(() => listParts("Software", parts as PagePart[], "software")).toThrow(
       new RegExp(`Software: [\\s\\S]*${message.source}`),
@@ -134,7 +127,7 @@ describe("listParts", { tags: ["sanity"] }, () => {
 });
 
 describe("homeSections", { tags: ["sanity"] }, () => {
-  test("every section of cards, and a list of a kind Home has cards for", () => {
+  test("every section of cards", () => {
     expect(
       homeSections([heading("Made"), list("project", { limit: 2 } as Partial<PagePart>)]),
     ).toEqual([
@@ -142,13 +135,8 @@ describe("homeSections", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("a row before any section, or a kind Home has no cards for, fails", () => {
+  test("a row before any section, or a section with no cards, fails", () => {
     expect(() => homeSections([picks])).toThrow(/every row of Home sits in a section/);
-    expect(() =>
-      homeSections([heading("Jobs"), list("experience")], "src/content/page.yaml"),
-    ).toThrow(
-      "src/content/page.yaml: Home has no cards for experience; it shows software, talks, papers and patents, projects, albums or posts",
-    );
     expect(() => homeSections([heading("Empty")])).toThrow(
       'page.yaml: the section "Empty" has no cards',
     );

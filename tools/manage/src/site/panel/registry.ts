@@ -24,6 +24,8 @@ export interface EditorProps {
   readonly typing: Typing | undefined;
   /** Keeps the field being typed in, across a reload. */
   readonly onTyping: (typing: Typing | undefined) => void;
+  /** Steps to another screen: the row's new place after it moves, the list after it goes. */
+  readonly go?: (screen: Screen) => void;
 }
 
 /** The editor for each kind of row. */

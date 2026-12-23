@@ -1,0 +1,643 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * One field of a facts form, drawn as its spec says: words typed in, a menu of labels, tag chips,
+ * a switch, a growing list, pages picked by title, links by label, a group, titles with their
+ * dates, or a table. Each hands its whole new value on; words typed are handed on after a pause.
+ *
+ * @module
+ */
+
+import { createContext, type ReactNode, useContext, useId, useMemo, useState } from "react";
+import { Icon } from "../icon.tsx";
+import type { PageLink } from "../api.ts";
+import type { FieldSpec } from "./spec.ts";
+import { Typed } from "./typed.tsx";
+import { addOne, FIELD_WORDS, itemName, removeOne } from "./words.ts";
+
+/** Every page, for picking pages by title. */
+export const PagesContext = createContext<readonly PageLink[] | undefined>(undefined);
+
+export interface FieldProps {
+  readonly spec: FieldSpec;
+  readonly value: unknown;
+  /** Hands on the field's whole new value; undefined takes it out. */
+  readonly onChange: (next: unknown) => void;
+  /** Why the site refuses the value, if it does. */
+  readonly error?: string | undefined;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const asText = (v: unknown): string =>
+  v === undefined || v === null ? "" : typeof v === "string" ? v : String(v);
+const asList = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** A whole number where the words are one, for keys that take a file's number or words. */
+const numberOr = (words: string): string | number =>
+  /^[1-9]\d*$/.test(words.trim()) ? Number(words.trim()) : words;
+
+/**
+ * What typed words write: a year alone as a number (`date: 2019`, as page.yaml writes it), a file's
+ * number where the key takes one, and words otherwise.
+ */
+const typedValue = (spec: FieldSpec, words: string): unknown => {
+  if (spec.type === "date" && /^\d{4}$/.test(words.trim())) return Number(words.trim());
+  if (spec.id.endsWith(".plans")) return numberOr(words);
+  return words;
+};
+
+/** A list with an item moved one place. */
+const moved = <T,>(list: readonly T[], from: number, by: -1 | 1): T[] => {
+  const to = from + by;
+  if (to < 0 || to >= list.length) return [...list];
+  const next = [...list];
+  [next[from], next[to]] = [next[to] as T, next[from] as T];
+  return next;
+};
+
+/** Move up, Move down and Remove for one item of a list. */
+const ItemTools = ({
+  name,
+  n,
+  count,
+  onMove,
+  onRemove,
+}: {
+  readonly name: string;
+  readonly n: number;
+  readonly count: number;
+  readonly onMove: (by: -1 | 1) => void;
+  readonly onRemove: () => void;
+}) => (
+  <span className="item-tools">
+    <button
+      type="button"
+      className="tool small"
+      aria-label={`${FIELD_WORDS.up}: ${name}`}
+      title={FIELD_WORDS.up}
+      disabled={n === 0}
+      onClick={() => onMove(-1)}
+    >
+      <Icon name="chevron-down" flip />
+    </button>
+    <button
+      type="button"
+      className="tool small"
+      aria-label={`${FIELD_WORDS.down}: ${name}`}
+      title={FIELD_WORDS.down}
+      disabled={n === count - 1}
+      onClick={() => onMove(1)}
+    >
+      <Icon name="chevron-down" />
+    </button>
+    <button
+      type="button"
+      className="tool small"
+      aria-label={`${FIELD_WORDS.remove}: ${name}`}
+      title={FIELD_WORDS.remove}
+      onClick={onRemove}
+    >
+      <Icon name="x" />
+    </button>
+  </span>
+);
+
+/** A field's frame: its name, the control, what it takes and why it was refused. */
+const Frame = ({
+  spec,
+  id,
+  error,
+  group,
+  children,
+}: {
+  readonly spec: FieldSpec;
+  readonly id: string;
+  readonly error?: string | undefined;
+  /** A set of controls (chips, a list), named by a legend rather than a label. */
+  readonly group?: boolean;
+  readonly children: ReactNode;
+}) => {
+  const described = [spec.help ? `${id}-help` : "", error ? `${id}-error` : ""]
+    .filter(Boolean)
+    .join(" ");
+  const name = (
+    <>
+      {spec.label}
+      {spec.required ? null : <span className="field-optional"> {FIELD_WORDS.optional}</span>}
+    </>
+  );
+  const notes = (
+    <>
+      {spec.help ? (
+        <p className="field-help" id={`${id}-help`}>
+          {spec.help}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="field-error" id={`${id}-error`} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+  if (group)
+    return (
+      <fieldset
+        className="field"
+        data-invalid={error ? true : undefined}
+        aria-describedby={described || undefined}
+      >
+        <legend>{name}</legend>
+        {children}
+        {notes}
+      </fieldset>
+    );
+  return (
+    <div className="field" data-invalid={error ? true : undefined}>
+      <label htmlFor={id}>{name}</label>
+      {children}
+      {notes}
+    </div>
+  );
+};
+
+/** The attributes every control takes: its id, what describes it and whether it is refused. */
+const controlProps = (spec: FieldSpec, id: string, error: string | undefined) => {
+  const described = [spec.help ? `${id}-help` : "", error ? `${id}-error` : ""]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    id,
+    "aria-invalid": error ? true : undefined,
+    "aria-required": spec.required || undefined,
+    ...(described && { "aria-describedby": described }),
+  } as const;
+};
+
+/** A growing list of lines. */
+const Lines = ({ spec, value, onChange }: FieldProps) => {
+  const items = asList(value).map(asText);
+  return (
+    <>
+      <ol className="items">
+        {items.map((item, n) => (
+          // Lines have no key of their own; their place in the list is what the file holds.
+          // oxlint-disable-next-line react/no-array-index-key
+          <li key={n} className="item">
+            <Typed
+              field={`${spec.id}.${n}`}
+              aria-label={itemName(spec.label, n)}
+              value={item}
+              commit={(words) => onChange(items.map((x, i) => (i === n ? words : x)))}
+            />
+            <ItemTools
+              name={itemName(spec.label, n)}
+              n={n}
+              count={items.length}
+              onMove={(by) => onChange(moved(items, n, by))}
+              onRemove={() => onChange(items.filter((_, i) => i !== n))}
+            />
+          </li>
+        ))}
+      </ol>
+      <button type="button" className="add" onClick={() => onChange([...items, ""])}>
+        <Icon name="plus" /> {FIELD_WORDS.addLine}
+      </button>
+    </>
+  );
+};
+
+/** Pages picked by title, in order, with a search to add one. */
+const Pages = ({ value, onChange }: FieldProps) => {
+  const pages = useContext(PagesContext);
+  const picked = asList(value).map(asText);
+  const [finding, setFinding] = useState(false);
+  const [query, setQuery] = useState("");
+  const titleOf = (address: string): string =>
+    pages?.find((p) => p.address.replace(/\/$/, "") === address.replace(/\/$/, ""))?.title ??
+    address;
+  const found = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const taken = new Set(picked.map((a) => a.replace(/\/$/, "")));
+    return (pages ?? [])
+      .filter((p) => p.address !== "/" && !taken.has(p.address.replace(/\/$/, "")))
+      .filter((p) => !q || `${p.title} ${p.address}`.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [pages, picked, query]);
+  const listId = useId();
+  return (
+    <>
+      <ol className="items">
+        {picked.map((address, n) => (
+          <li key={address} className="item">
+            <span className="item-name">
+              <span className="row-name">{titleOf(address)}</span>
+              <span className="row-detail">{address}</span>
+            </span>
+            <ItemTools
+              name={titleOf(address)}
+              n={n}
+              count={picked.length}
+              onMove={(by) => onChange(moved(picked, n, by))}
+              onRemove={() => onChange(picked.filter((_, i) => i !== n))}
+            />
+          </li>
+        ))}
+      </ol>
+      {finding ? (
+        <div className="finder">
+          <input
+            type="search"
+            className="search-box"
+            aria-label={FIELD_WORDS.findPage}
+            aria-controls={listId}
+            placeholder={FIELD_WORDS.findPage}
+            // The finder opens on a press of Add a page, so it takes the focus at once.
+            // oxlint-disable-next-line jsx-a11y/no-autofocus
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                e.nativeEvent.stopImmediatePropagation();
+                setFinding(false);
+              }
+            }}
+          />
+          <ul className="links" id={listId} aria-label={FIELD_WORDS.findPage}>
+            {found.map((p) => (
+              <li key={p.address}>
+                <button
+                  type="button"
+                  className="pick"
+                  onClick={() => {
+                    onChange([...picked, p.address.replace(/(.)\/$/, "$1")]);
+                    setQuery("");
+                    setFinding(false);
+                  }}
+                >
+                  <span className="row-name">{p.title}</span>
+                  <span className="row-detail">{p.address}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {pages && found.length === 0 ? <p className="quiet">{FIELD_WORDS.noPage}</p> : null}
+        </div>
+      ) : (
+        <button type="button" className="add" onClick={() => setFinding(true)}>
+          <Icon name="plus" /> {FIELD_WORDS.addPage}
+        </button>
+      )}
+    </>
+  );
+};
+
+/** Links by label: each a web address, or a file of the page's own by its number. */
+const Links = ({ spec, value, onChange }: FieldProps) => {
+  const pairs = Object.entries(isRecord(value) ? value : {}).map(([k, v]) => [k, asText(v)]);
+  const write = (next: string[][]): void =>
+    onChange(Object.fromEntries(next.map(([k, v]) => [k, numberOr(v ?? "")])));
+  return (
+    <>
+      <ol className="items">
+        {pairs.map(([label = "", to = ""], n) => (
+          // oxlint-disable-next-line react/no-array-index-key
+          <li key={n} className="item pair">
+            <Typed
+              field={`${spec.id}.${n}.label`}
+              aria-label={`${FIELD_WORDS.linkLabel}, ${itemName(spec.label, n)}`}
+              placeholder={FIELD_WORDS.linkLabel}
+              value={label}
+              commit={(words) => write(pairs.map((p, i) => (i === n ? [words, to] : p)))}
+            />
+            <Typed
+              field={`${spec.id}.${n}.to`}
+              aria-label={`${FIELD_WORDS.linkTo}, ${itemName(spec.label, n)}`}
+              placeholder={FIELD_WORDS.linkTo}
+              value={to}
+              commit={(words) => write(pairs.map((p, i) => (i === n ? [label, words] : p)))}
+            />
+            <ItemTools
+              name={label || itemName(spec.label, n)}
+              n={n}
+              count={pairs.length}
+              onMove={(by) => write(moved(pairs, n, by))}
+              onRemove={() => write(pairs.filter((_, i) => i !== n))}
+            />
+          </li>
+        ))}
+      </ol>
+      <button
+        type="button"
+        className="add"
+        onClick={() => write([...pairs, [`Link ${pairs.length + 1}`, "https://"]])}
+      >
+        <Icon name="plus" /> {FIELD_WORDS.addLink}
+      </button>
+    </>
+  );
+};
+
+/** Titles held, each with its own dates when there was more than one. */
+const Titles = ({ spec, value, onChange }: FieldProps) => {
+  const items = asList(value).map((t) =>
+    isRecord(t)
+      ? { title: asText(t["title"]), when: asText(t["when"]) }
+      : { title: asText(t), when: "" },
+  );
+  const write = (next: { title: string; when: string }[]): void =>
+    onChange(next.map((t) => (t.when.trim() ? { title: t.title, when: t.when } : t.title)));
+  return (
+    <>
+      <ol className="items">
+        {items.map((t, n) => (
+          // oxlint-disable-next-line react/no-array-index-key
+          <li key={n} className="item pair">
+            <Typed
+              field={`${spec.id}.${n}.title`}
+              aria-label={`${FIELD_WORDS.titleWords}, ${itemName(spec.label, n)}`}
+              placeholder={FIELD_WORDS.titleWords}
+              value={t.title}
+              commit={(words) => write(items.map((x, i) => (i === n ? { ...x, title: words } : x)))}
+            />
+            <Typed
+              field={`${spec.id}.${n}.when`}
+              aria-label={`${FIELD_WORDS.titleWhen}, ${itemName(spec.label, n)}`}
+              placeholder={FIELD_WORDS.titleWhen}
+              value={t.when}
+              commit={(words) => write(items.map((x, i) => (i === n ? { ...x, when: words } : x)))}
+            />
+            <ItemTools
+              name={t.title || itemName(spec.label, n)}
+              n={n}
+              count={items.length}
+              onMove={(by) => write(moved(items, n, by))}
+              onRemove={() => write(items.filter((_, i) => i !== n))}
+            />
+          </li>
+        ))}
+      </ol>
+      <button
+        type="button"
+        className="add"
+        onClick={() => write([...items, { title: "", when: "" }])}
+      >
+        <Icon name="plus" /> {FIELD_WORDS.addTitle}
+      </button>
+    </>
+  );
+};
+
+/** A table: rows of cells, as many cells a row as the first row has. */
+const Rows = ({ spec, value, onChange }: FieldProps) => {
+  const rows = asList(value).map((r) => asList(r).map(asText));
+  const width = Math.max(1, rows[0]?.length ?? 1);
+  return (
+    <>
+      <ol className="items">
+        {rows.map((row, n) => (
+          // oxlint-disable-next-line react/no-array-index-key
+          <li key={n} className="item cells" style={{ "--cells": width } as React.CSSProperties}>
+            {Array.from({ length: width }, (_, c) => (
+              <Typed
+                // oxlint-disable-next-line react/no-array-index-key
+                key={c}
+                field={`${spec.id}.${n}.${c}`}
+                aria-label={`${FIELD_WORDS.cell} ${c + 1}, ${itemName(spec.label, n)}`}
+                value={row[c] ?? ""}
+                commit={(words) =>
+                  onChange(
+                    rows.map((r, i) =>
+                      i === n
+                        ? Array.from({ length: width }, (_cell, j) =>
+                            j === c ? words : (r[j] ?? ""),
+                          )
+                        : r,
+                    ),
+                  )
+                }
+              />
+            ))}
+            <ItemTools
+              name={row[0] || itemName(spec.label, n)}
+              n={n}
+              count={rows.length}
+              onMove={(by) => onChange(moved(rows, n, by))}
+              onRemove={() => onChange(rows.filter((_, i) => i !== n))}
+            />
+          </li>
+        ))}
+      </ol>
+      <button
+        type="button"
+        className="add"
+        onClick={() => onChange([...rows, Array.from({ length: width }, () => "")])}
+      >
+        <Icon name="plus" /> {FIELD_WORDS.addRow}
+      </button>
+    </>
+  );
+};
+
+/** A group of fields under one key: there or not. */
+const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, string> }) => {
+  const { spec, value, onChange, errors } = props;
+  const own = isRecord(value) ? value : undefined;
+  if (!own)
+    return (
+      <div className="field">
+        <button type="button" className="add" onClick={() => onChange({})}>
+          <Icon name="plus" /> {addOne(spec.label)}
+        </button>
+      </div>
+    );
+  return (
+    <fieldset className="field group">
+      <legend>{spec.label}</legend>
+      {(spec.fields ?? []).map((f) => {
+        const key = f.path.at(-1) as string;
+        return (
+          <Field
+            key={f.id}
+            spec={f}
+            value={own[key]}
+            error={errors?.get(f.id)}
+            onChange={(next) => {
+              const empty =
+                next === undefined || next === "" || (Array.isArray(next) && next.length === 0);
+              const { [key]: _, ...rest } = own;
+              onChange(empty ? rest : { ...own, [key]: next });
+            }}
+          />
+        );
+      })}
+      {props.error ? (
+        <p className="field-error" role="alert">
+          {props.error}
+        </p>
+      ) : null}
+      <button type="button" className="add quiet-button" onClick={() => onChange(undefined)}>
+        <Icon name="x" /> {removeOne(spec.label)}
+      </button>
+    </fieldset>
+  );
+};
+
+/** One field, drawn as its spec says. */
+export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string, string> }) => {
+  const { spec, value, onChange, error } = props;
+  const id = useId();
+  const control = controlProps(spec, id, error);
+  switch (spec.type) {
+    case "text":
+    case "link":
+    case "date":
+    case "markdown":
+      return (
+        <Frame spec={spec} id={id} error={error}>
+          <Typed
+            {...control}
+            field={spec.id}
+            value={asText(value)}
+            rows={spec.type === "markdown" ? 4 : undefined}
+            inputMode={spec.type === "link" ? "url" : undefined}
+            commit={(words) => onChange(typedValue(spec, words))}
+          />
+        </Frame>
+      );
+    case "number":
+      return (
+        <Frame spec={spec} id={id} error={error}>
+          <Typed
+            {...control}
+            field={spec.id}
+            inputMode={spec.whole ? "numeric" : "decimal"}
+            value={asText(value)}
+            commit={(words) => {
+              const n = Number(words.trim());
+              onChange(words.trim() === "" ? undefined : Number.isFinite(n) ? n : words);
+            }}
+          />
+        </Frame>
+      );
+    case "label":
+    case "choice":
+      return (
+        <Frame spec={spec} id={id} error={error}>
+          <select
+            {...control}
+            value={asText(value)}
+            onChange={(e) => onChange(e.target.value || undefined)}
+          >
+            {spec.required && value !== undefined ? null : (
+              <option value="">{FIELD_WORDS.none}</option>
+            )}
+            {(spec.choices ?? []).map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.words}
+              </option>
+            ))}
+            {value !== undefined &&
+            asText(value) &&
+            !(spec.choices ?? []).some((c) => c.value === asText(value)) ? (
+              <option value={asText(value)}>{asText(value)}</option>
+            ) : null}
+          </select>
+        </Frame>
+      );
+    case "labels": {
+      const on = new Set(asList(value).map(asText));
+      const order = (spec.choices ?? []).map((c) => c.value);
+      return (
+        <Frame spec={spec} id={id} error={error} group>
+          <div className="chips">
+            {(spec.choices ?? []).map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                className="chip"
+                aria-pressed={on.has(c.value)}
+                onClick={() => {
+                  const next = new Set(on);
+                  if (next.has(c.value)) next.delete(c.value);
+                  else next.add(c.value);
+                  // In the list's own order, any value it doesn't know kept at the end.
+                  onChange([
+                    ...order.filter((v) => next.has(v)),
+                    ...[...next].filter((v) => !order.includes(v)),
+                  ]);
+                }}
+              >
+                {c.words}
+              </button>
+            ))}
+          </div>
+        </Frame>
+      );
+    }
+    case "switch":
+      return (
+        <div className="field switch" data-invalid={error ? true : undefined}>
+          <label htmlFor={id}>
+            <input
+              {...control}
+              type="checkbox"
+              role="switch"
+              aria-checked={value === true}
+              checked={value === true}
+              onChange={(e) => onChange(e.target.checked ? true : undefined)}
+            />
+            {spec.label}
+          </label>
+          {spec.help ? (
+            <p className="field-help" id={`${id}-help`}>
+              {spec.help}
+            </p>
+          ) : null}
+          {error ? (
+            <p className="field-error" id={`${id}-error`} role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      );
+    case "list":
+      return (
+        <Frame spec={spec} id={id} error={error} group>
+          <Lines {...props} />
+        </Frame>
+      );
+    case "pages":
+      return (
+        <Frame spec={spec} id={id} error={error} group>
+          <Pages {...props} />
+        </Frame>
+      );
+    case "links":
+      return (
+        <Frame spec={spec} id={id} error={error} group>
+          <Links {...props} />
+        </Frame>
+      );
+    case "titles":
+      return (
+        <Frame spec={spec} id={id} error={error} group>
+          <Titles {...props} />
+        </Frame>
+      );
+    case "rows":
+      return (
+        <Frame spec={spec} id={id} error={error} group>
+          <Rows {...props} />
+        </Frame>
+      );
+    case "group":
+      return <Group {...props} />;
+    default:
+      return null;
+  }
+};

@@ -39,6 +39,7 @@ export const WORDS = {
 /** A row's name, by what it is. */
 export const KIND_WORDS: Readonly<Record<Row["kind"], string>> = {
   details: "Details",
+  facts: "Facts",
   pictures: "Pictures",
   galleries: "Client galleries",
   section: "Section",

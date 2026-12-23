@@ -18,9 +18,11 @@ import { isMap, isScalar, isSeq, type Document, parseDocument, type YAMLMap } fr
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
-import { addressOf, folderOf } from "@markurtz/content/kinds";
+import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
+import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
 import { ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
 import { checksOf, type Failed } from "./checks.ts";
+import { specsOf } from "./panel/fields/spec.ts";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
 export const WORDS = [
@@ -44,13 +46,15 @@ export interface Row {
    * or `body.<n>` for the nth row of the body.
    */
   readonly id: string;
-  readonly kind: "details" | "pictures" | "galleries" | Word;
+  readonly kind: "details" | "facts" | "pictures" | "galleries" | Word;
   /** What the row says, in a line: a title, a text's first line, a list's kind. */
   readonly text: string;
   /** How many: pictures on the page, or a media row's or a cards row's entries. */
-  readonly count?: number;
+  readonly count?: number | undefined;
   /** The id of the element on the site the row is drawn as, to outline and scroll to. */
   readonly anchor?: string;
+  /** The row of the section it sits under (`body.<n>`), for a row of the body after a section. */
+  readonly under?: string;
   /** For Pictures: the page's covers, by file number, first first. */
   readonly covers?: readonly number[];
 }
@@ -67,6 +71,10 @@ export interface PageView {
   readonly title: string;
   readonly summary: string;
   readonly rows: readonly Row[];
+  /** Its kind, by name, such as `talk`; none for a folder no kind holds. */
+  readonly kind?: string;
+  /** The document as page.yaml holds it, for the forms that edit its facts. */
+  readonly doc: Readonly<Record<string, unknown>>;
   /** The checks that fail on the page, each on the row it marks; none when every one passes. */
   readonly failed?: readonly Failed[];
 }
@@ -79,10 +87,20 @@ export interface NoPage {
   readonly file: undefined;
 }
 
-/** One change: a key's path in the document, and its new value (undefined takes the key out). */
+/**
+ * One change to a page's document, by a key's path in it:
+ * - `value`: the key's new value; undefined takes it out (and `count` items of a list from there).
+ * - `insert`: new items put into the list before the item the path names (its length: at the end).
+ * - `moveTo`: moves `count` items of a list, from the item the path names, so the first is at this
+ *   index once they are moved. Moved and kept items keep their comments.
+ */
 export interface Edit {
   readonly path: readonly (string | number)[];
   readonly value?: unknown;
+  readonly insert?: readonly unknown[] | undefined;
+  readonly moveTo?: number | undefined;
+  /** How many items of a list a move or a removal takes: 1 when left out. */
+  readonly count?: number | undefined;
 }
 
 /** A write refused because the file changed since it was read. */
@@ -139,6 +157,21 @@ export const rowOf = (row: unknown, n: number): Row | undefined => {
   }
 };
 
+/** The body's rows, each after a section marked as under it and shown as it on the site. */
+const underOf = (rows: readonly Row[]): Row[] => {
+  let section: Row | undefined;
+  return rows.map((row) => {
+    if (row.kind === "section") {
+      section = row;
+      return row;
+    }
+    if (!section) return row;
+    // A row with no element of its own is shown as the section it sits in.
+    const anchor = row.anchor ?? section.anchor;
+    return { ...row, under: section.id, ...(anchor !== undefined && { anchor }) };
+  });
+};
+
 /** How many files a page's media record lists; undefined for a page with none. */
 export const picturesIn = (folder: string): number | undefined => {
   const file = join(folder, "media.yaml");
@@ -185,6 +218,37 @@ const nodeFor = (doc: Document, at: readonly (string | number)[], value: unknown
   return node;
 };
 
+/**
+ * Inserts, moves or takes out items of a list in place, so every item kept keeps its own node and
+ * the comments on it.
+ *
+ * @throws InputError when the path names no item of a list, or the move or count runs off its end.
+ */
+const listEdit = (doc: Document, edit: Edit): void => {
+  const at = edit.path.slice(0, -1);
+  const n = edit.path.at(-1);
+  const name = edit.path.join(".");
+  if (typeof n !== "number") throw new InputError(`${name} names no item of a list`);
+  if (edit.insert !== undefined) {
+    if (!doc.hasIn(at)) doc.setIn(at, doc.createNode([]));
+    const list = doc.getIn(at, true);
+    if (!isSeq(list)) throw new InputError(`${at.join(".")} isn't a list`);
+    if (n > list.items.length) throw new InputError(`${name} is past the end of its list`);
+    list.items.splice(n, 0, ...edit.insert.map((v) => doc.createNode(v)));
+    return;
+  }
+  const list = doc.getIn(at, true);
+  if (!isSeq(list)) throw new InputError(`${at.join(".")} isn't a list`);
+  const count = edit.count ?? 1;
+  if (!Number.isInteger(count) || count < 1 || n + count > list.items.length)
+    throw new InputError(`${name} has no ${count === 1 ? "item" : `${count} items`} to change`);
+  const taken = list.items.splice(n, count);
+  if (edit.moveTo === undefined) return;
+  if (!Number.isInteger(edit.moveTo) || edit.moveTo < 0 || edit.moveTo > list.items.length)
+    throw new InputError(`${name} can't move to ${edit.moveTo}`);
+  list.items.splice(edit.moveTo, 0, ...taken);
+};
+
 /** A map key's name. */
 const keyOf = (key: unknown): unknown => (isScalar(key) ? key.value : key);
 
@@ -198,6 +262,16 @@ const placeKey = (map: YAMLMap, key: string): void => {
   const to = map.items.findIndex((p) => order.indexOf(String(keyOf(p.key))) > rank);
   map.items.splice(to < 0 ? map.items.length : to, 0, pair as (typeof map.items)[number]);
 };
+
+/** The settings of a content folder, as written: for Settings and the forms' label lists. */
+export const siteFileIn = (content: string): { raw: unknown; stamp: string } => {
+  const file = join(content, SITE_NAME);
+  const text = existsSync(file) ? readFileSync(file, "utf8") : "labels: {}\n";
+  return { raw: parsed(text, SITE_NAME).toJS(), stamp: stampOf(text) };
+};
+
+/** The settings of a content folder, read. */
+export const siteIn = (content: string): Site => readSite(siteFileIn(content).raw);
 
 /** The name of every page's document. */
 const PAGE_FILE = "page.yaml";
@@ -258,18 +332,29 @@ const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): 
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
   const body = Array.isArray(doc["body"]) ? doc["body"] : [];
   // A page whose kind takes pictures has Pictures before its first: Add pictures starts there.
-  const kind = parseItemPath(pathOfFolder(folder))?.kind;
+  const item = parseItemPath(pathOfFolder(folder))?.kind;
   const pictures =
     picturesIn(join(content, folder)) ??
-    (kind && kind !== "gallery" && ITEMS[kind].takes.includes("image") ? 0 : undefined);
+    (item && item !== "gallery" && ITEMS[item].takes.includes("image") ? 0 : undefined);
   const covers = Array.isArray(doc["covers"])
     ? doc["covers"].filter((n): n is number => Number.isInteger(n))
     : [];
+  const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
+  const facts = kind !== undefined && specsOf(kind, siteIn(content)).length > 0;
+  // A recipe's or a guide's Cooklang file shows first unless a cook row places it.
+  const cook =
+    kind?.cook !== undefined &&
+    !body.some((r) => isRecord(r) && "cook" in r) &&
+    existsSync(join(content, folder, `${kind.cook}.cook`))
+      ? [{ id: "cook", kind: "cook", text: kind.cook } as const]
+      : [];
   return [
     { id: "details", kind: "details", text: title },
+    ...(facts ? [{ id: "facts", kind: "facts", text: "" } as const] : []),
     // The Clients page holds every client gallery: they live outside the repo, beside it.
     ...(folder === CLIENTS ? [{ id: "galleries", kind: "galleries", text: "" } as const] : []),
-    ...body.flatMap((r, n) => rowOf(r, n) ?? []),
+    ...cook,
+    ...underOf(body.flatMap((r, n) => rowOf(r, n) ?? [])),
     ...(pictures === undefined
       ? []
       : [{ id: "pictures", kind: "pictures", text: "", count: pictures, covers } as const]),
@@ -320,6 +405,7 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
   const data: unknown = parsed(text, file).toJS();
   const doc = isRecord(data) ? data : {};
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
+  const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
   const rows = rowsIn(content, folder, doc);
   const failed = checksOn(content, folder, rows);
   return {
@@ -330,6 +416,8 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
     title,
     summary: typeof doc["summary"] === "string" ? doc["summary"] : "",
     rows,
+    ...(kind && { kind: kind.name }),
+    doc,
     ...(failed.length ? { failed } : {}),
   };
 };
@@ -357,14 +445,21 @@ export const writePage = (
   const doc = parsed(was, file as string);
   if (!isMap(doc.contents)) throw new InputError(`${file} isn't a page document`);
   const had = new Set(doc.contents.items.map((p) => keyOf(p.key)));
-  for (const { path: at, value } of edits) {
+  for (const edit of edits) {
+    const at = edit.path;
     if (at.length === 0) throw new InputError("a change names no key");
     if (typeof at[0] !== "string" || !PAGE_KEYS.has(at[0]))
       throw new InputError(`a page document has no ${String(at[0])}`);
-    if (at[0] === "title" && at.length === 1 && (typeof value !== "string" || !value.trim()))
+    if (edit.insert !== undefined || edit.moveTo !== undefined || (edit.count ?? 1) !== 1)
+      listEdit(doc, edit);
+    else if (
+      at[0] === "title" &&
+      at.length === 1 &&
+      (typeof edit.value !== "string" || !edit.value.trim())
+    )
       throw new InputError("a page needs a title");
-    if (value === undefined || value === null || value === "") doc.deleteIn(at);
-    else doc.setIn(at, nodeFor(doc, at, value));
+    else if (edit.value === undefined || edit.value === null || edit.value === "") doc.deleteIn(at);
+    else doc.setIn(at, nodeFor(doc, at, edit.value));
   }
   // A key the page didn't have goes where the format writes it, not at the end.
   for (const key of PAGE_KEYS) if (!had.has(key)) placeKey(doc.contents, key);

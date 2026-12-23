@@ -14,16 +14,21 @@ import { createRoot, type Root } from "react-dom/client";
 import tokens from "@markurtz/tokens/tokens.css?inline";
 import maps from "maplibre-gl/dist/maplibre-gl.css?inline";
 import styles from "./panel.css?inline";
+import fieldStyles from "./fields/fields.css?inline";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
 import { addLive } from "./live.tsx";
 import { Pictures } from "./pictures.tsx";
 import { Galleries } from "./clients.tsx";
 import { LocationHistory } from "./places/History.tsx";
-import { addScreen, editRows } from "./registry.ts";
 import { Faces, Tags } from "./library.tsx";
 import { Storage, WritesTo } from "./upkeep.tsx";
 import { HISTORY_WORDS, LIBRARY_WORDS, UPKEEP_WORDS } from "./words.ts";
+import { addScreen, editRows } from "./registry.ts";
+import { Facts } from "./fields/Facts.tsx";
+import { Cook } from "./cook/Cook.tsx";
+import { registerStructure } from "./structure/index.ts";
+import structureStyles from "./structure/structure.css?inline";
 import { keepOpen, readOpen } from "./state.ts";
 
 /** The channel's event for a changed content file (the integration's CHANGED). */
@@ -71,8 +76,11 @@ const openerOf = (doc: Document): HTMLElement | undefined => {
 
 // Every part's editor, and the live side's foot and screens, registered once.
 editRows(["details"], Details);
+editRows(["facts"], Facts);
+editRows(["cook"], Cook);
 editRows(["pictures"], Pictures);
 editRows(["galleries"], Galleries);
+registerStructure();
 addLive();
 // The library's own screens, listed in Settings.
 addScreen({
@@ -118,7 +126,7 @@ addScreen({
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
-  sheet.textContent = `${scoped(tokens)}\n${maps}\n${styles}`;
+  sheet.textContent = `${scoped(tokens)}\n${maps}\n${styles}\n${fieldStyles}\n${structureStyles}`;
   canvas.append(sheet);
   const box = doc.createElement("div");
   box.className = "manage";

@@ -15,7 +15,6 @@ import {
   createElement,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode,
   type RefObject,
   useCallback,
   useContext,
@@ -35,7 +34,10 @@ import {
   writePage,
 } from "./api.ts";
 import { Icon } from "./icon.tsx";
-import { Outline, showOnSite, targetOf } from "./outline.tsx";
+import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
+import { EntryScreen } from "./structure/EntryScreen.tsx";
+import { entryOf } from "./structure/EntryList.tsx";
+import { PageRows } from "./structure/PageRows.tsx";
 import {
   ChecksContext,
   type EditorProps,
@@ -192,33 +194,6 @@ const FocusedHeading = ({ text, focus }: { readonly text: string; readonly focus
 const Heading = ({ text, focus = true }: { readonly text: string; readonly focus?: boolean }) => (
   <FocusedHeading key={text} text={text} focus={focus} />
 );
-
-/** A row of the page's list; the one stepped back from takes the focus again. */
-const RowButton = ({
-  focus,
-  failed = false,
-  onClick,
-  children,
-}: {
-  readonly focus: boolean;
-  /** A check fails on it: it is marked amber. */
-  readonly failed?: boolean;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) => {
-  const ref = useFocusOnDraw<HTMLButtonElement>(focus);
-  return (
-    <button
-      type="button"
-      className="row"
-      ref={ref}
-      onClick={onClick}
-      {...(failed ? { "data-failed": "" } : {})}
-    >
-      {children}
-    </button>
-  );
-};
 
 /**
  * Why a row's checks fail, on its screen: each in amber, Publish waits for it; a held mark only
@@ -553,13 +528,24 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
     () => (toSettings ? { name: "tool", tool: SETTINGS } : { name: "page" }),
     [toSettings],
   );
+  // A card-only entry of a list page, whose details open from its row.
+  const entry = asked.name === "row" && page?.file ? entryOf(asked.row) : undefined;
   // A row gone from the page (taken out in another place) shows the list, as does a screen no
   // part offers.
   const gone =
-    (asked.name === "row" && page?.file !== undefined && !row) || (asked.name === "tool" && !tool);
+    (asked.name === "row" && page?.file !== undefined && !row && entry === undefined) ||
+    (asked.name === "tool" && !tool);
   const screen: Screen = useMemo(() => (gone ? { name: "page" } : asked), [gone, asked]);
   // Found again with each read of the page: the site may have drawn it anew.
-  const target = useMemo(() => (row ? targetOf(row) : null), [row]);
+  const target = useMemo(
+    () =>
+      row
+        ? targetOf(row)
+        : entry !== undefined
+          ? cardOf({ folder: entry, address: `/${entry}` })
+          : null,
+    [row, entry],
+  );
   useEffect(() => {
     if (target) showOnSite(target);
   }, [target]);
@@ -590,10 +576,6 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const title = page?.file ? page.title || page.file : WORDS.name;
   const typing = place.typing;
 
-  // The rows a check fails on, marked on the list.
-  const failing = new Set(
-    (page?.file ? (page.failed ?? []) : []).filter((f) => !f.warn).map((f) => f.row),
-  );
   const body = (() => {
     if (unread) return <p className="quiet">{`${WORDS.unread}: ${unread}`}</p>;
     if (!page) return <p className="quiet">{WORDS.loading}</p>;
@@ -622,38 +604,33 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
           <p className="quiet">{WORDS.nothing}</p>
         </>
       );
+    if (entry !== undefined)
+      return (
+        <>
+          <Back to={title} onBack={() => go({ name: "page" })} />
+          <EntryScreen folder={entry} typing={typing} onTyping={onTyping} />
+        </>
+      );
     if (row)
       return (
         <>
           <Back to={title} onBack={() => go({ name: "page" })} />
           <Heading text={rowWords(row).name} />
           <RowChecks row={row.id} />
-          <RowEditor page={page} row={row} save={save} typing={typing} onTyping={onTyping} />
+          <RowEditor
+            page={page}
+            row={row}
+            save={save}
+            typing={typing}
+            onTyping={onTyping}
+            go={go}
+          />
         </>
       );
     return (
       <>
         <Heading text={title} focus={cameFrom === undefined && backTo === undefined} />
-        <ul className="rows" aria-label={WORDS.rows}>
-          {page.rows.map((r) => {
-            const words = rowWords(r);
-            const fails = failing.has(r.id);
-            return (
-              <li key={r.id}>
-                <RowButton
-                  focus={r.id === cameFrom}
-                  failed={fails}
-                  onClick={() => go({ name: "row", row: r.id })}
-                >
-                  <span className="row-name">{words.name}</span>
-                  {fails ? <span className="row-fails">{WORDS.checkFails}</span> : null}
-                  {words.detail ? <span className="row-detail">{words.detail}</span> : null}
-                  <Icon name="arrow-right" />
-                </RowButton>
-              </li>
-            );
-          })}
-        </ul>
+        <PageRows page={page} cameFrom={cameFrom} go={go} save={save} />
       </>
     );
   })();
