@@ -63,9 +63,12 @@ export interface Pointer {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** A Markdown link: `[words](address)` or `[words](address "title")`, its words and its address. */
+/**
+ * A Markdown link: `[words](address)` or `[words](address "title")`, its words and its address.
+ * Its words are bounded, so a line of many `[` costs linear time, not quadratic.
+ */
 const LINK =
-  /\[((?:[^\]\\]|\\.)*)\]\(\s*(<?)([^)\s>]+)(>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*)\)/g;
+  /\[((?:[^\]\\]|\\.){0,1000})\]\(\s*(<?)([^)\s>]+)(>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*)\)/g;
 /** A reference's definition: `[more]: /address`. */
 const REFERENCE = /^( {0,3}\[[^\]]+\]:\s*<?)([^\s>]+)/gm;
 /** An HTML link's address: `href="/address"`. */
@@ -73,9 +76,10 @@ const HREF = /(\bhref\s*=\s*["'])([^"']+)(["'])/gi;
 
 /**
  * A recipe named in Cooklang: `@./slug` with any of Cooklang's marks between them (`@?./slug` is
- * optional), followed by its amount in braces.
+ * optional), followed by its amount in braces. The marks are bounded, so a long run of them costs
+ * linear time, not quadratic.
  */
-const COOK = /@([@&?+-]*)\.\/([a-z0-9]+(?:-[a-z0-9]+)*)\{([^}]*)\}/g;
+const COOK = /@([@&?+-]{0,8})\.\/([a-z0-9]+(?:-[a-z0-9]+)*)\{([^}]*)\}/g;
 
 /** An address's page, from the root: without the site's full address, its `#part` or `?query`. */
 const pageOf = (written: string): string =>

@@ -78,9 +78,12 @@ export const siteSplit = (href: string): readonly [origin: string, path: string]
   if (href.startsWith("/") && !href.startsWith("//")) return ["", href];
   const host = hostOf(href);
   if (host === undefined || !SITE_HOSTS.has(host)) return undefined;
-  // A link with a host starts with `//` or a scheme and `//`, so this always matches.
-  const at = /^((?:https?:)?\/\/[^/?#]*)(.*)$/i.exec(href) as RegExpExecArray;
-  return [at[1] as string, at[2] || "/"];
+  // A link with a host starts with `//` or a scheme and `//`: its origin runs to the first `/`, `?`
+  // or `#` after that.
+  const after = href.indexOf("//") + 2;
+  const rest = href.slice(after).search(/[/?#]/);
+  const cut = rest < 0 ? href.length : after + rest;
+  return [href.slice(0, cut), href.slice(cut) || "/"];
 };
 
 /** Whether a link goes to the dev site. */
