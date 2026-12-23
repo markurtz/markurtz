@@ -69,7 +69,6 @@ export { TAG_GROUPS, tagLeaf, type TagGroup } from "@markurtz/media-contract/tag
 /** The parsed labels file. */
 export type Labels = z.infer<typeof labelsSchema>;
 
-
 /** A card that opens another page: a door on Home. */
 export type PageCard = {
   readonly name: string;
