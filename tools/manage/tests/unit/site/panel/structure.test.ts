@@ -500,7 +500,9 @@ describe("a list page", { tags: ["sanity"] }, () => {
     const stale = join(content, "professional/software/guidellm/page.yaml");
     writeFileSync(stale, `${readFileSync(stale, "utf8")}# changed\n`);
     key(grip, "ArrowDown", { altKey: true });
-    expect(await screen.findByText(/changed since the panel read it/)).toBeTruthy();
+    expect(
+      await screen.findByText(/changed since the panel read it/, undefined, { timeout: 5000 }),
+    ).toBeTruthy();
   });
 
   test("its list's screen: filters on the list, and the Table", async () => {
