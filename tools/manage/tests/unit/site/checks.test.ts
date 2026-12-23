@@ -191,6 +191,27 @@ describe("checks", { tags: ["smoke"] }, () => {
     });
   });
 
+  test("gear by Toolkit's names, as the site reads them; any name with no Toolkit page", () => {
+    put({
+      "lab/projects/table/page.yaml":
+        "title: Table\nfacts:\n  gear: [DeWalt DW735X thickness planer, No such saw]\n",
+    });
+    const gear = () =>
+      checksOf(content, "lab/projects/table", ["lab/projects/table"]).filter((f) =>
+        f.message.startsWith("gear:"),
+      );
+    // No Toolkit page here: nothing to read the names against.
+    expect(gear()).toEqual([]);
+    mkdirSync(join(content, "toolkit"));
+    cpSync(join(SITE, "src/content/toolkit/page.yaml"), join(content, "toolkit/page.yaml"));
+    expect(gear()).toEqual([
+      {
+        row: rowAt(["facts", "gear", 1]),
+        message: `gear: "No such saw" isn't in Toolkit; use its name there`,
+      },
+    ]);
+  });
+
   test("a recipe's steps use recipes beside it", () => {
     const recipes = ["lab/recipes/stew", "lab/recipes/biscuits"];
     put({

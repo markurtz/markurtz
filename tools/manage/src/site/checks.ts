@@ -21,7 +21,9 @@ import { pageIssues } from "@markurtz/content/checks";
 import { addressOf, kindAt, kindSchema } from "@markurtz/content/kinds";
 import { readPage } from "@markurtz/content/short";
 import { type MediaRecord, RECORD_NAME } from "@markurtz/media-contract/records";
+import { gearKey } from "@markurtz/media-contract/gear";
 import { labelChecks } from "../catalog/labels.ts";
+import { toolkitNamesIn } from "../catalog/gear.ts";
 
 /** A check that fails on a page, or a held mark that warns: the panel's row it marks and why. */
 export interface Failed {
@@ -194,6 +196,19 @@ export const checksOf = (content: string, folder: string, folders: readonly stri
         out.push({ row: issue.startsWith("top.covers") ? "pictures" : rowAt(at), message: issue });
       }
     }
+  }
+
+  // Its gear by Toolkit's names, as the site reads them: a name Toolkit lacks stops its page.
+  const facts = isRecord(doc["facts"]) ? doc["facts"] : {};
+  if (Array.isArray(facts["gear"]) && folder !== "toolkit") {
+    const known = new Map(toolkitNamesIn(content));
+    if (known.size)
+      for (const [i, name] of facts["gear"].entries())
+        if (typeof name === "string" && !known.has(gearKey(name)))
+          out.push({
+            row: rowAt(["facts", "gear", i]),
+            message: `gear: "${name}" isn't in Toolkit; use its name there`,
+          });
   }
 
   const exists = pageCheck(folders);
