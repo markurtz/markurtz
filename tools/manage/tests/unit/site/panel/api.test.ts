@@ -5,7 +5,9 @@
 // The panel's calls to the tool, on the site's own address.
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
+  changeLabel,
   readCook,
+  readLabels,
   readPage,
   readPages,
   readSettings,
@@ -106,5 +108,20 @@ describe("the settings and Cooklang calls", { tags: ["smoke"] }, () => {
     });
     answer(400, { error: "no place" });
     expect(await writeSettings("s", [])).toEqual({ ok: false, clash: false, message: "no place" });
+  });
+});
+
+describe("the labels calls", { tags: ["smoke"] }, () => {
+  test("read the labels and change one, or say why not", async () => {
+    answer(200, { lists: [], stamp: "s" });
+    expect(await readLabels()).toEqual({ lists: [], stamp: "s" });
+    answer(500, { error: "down" });
+    await expect(readLabels()).rejects.toThrow("down");
+    const calls = answer(200, { lists: [], stamp: "t", changed: 2 });
+    expect(await changeLabel("s", "a.b", { from: "x", to: "y" })).toEqual({
+      ok: true,
+      file: { lists: [], stamp: "t", changed: 2 },
+    });
+    expect(calls[0]?.[0]).toBe(`${SITE_API}/labels`);
   });
 });

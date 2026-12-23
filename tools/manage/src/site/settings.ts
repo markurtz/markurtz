@@ -12,12 +12,34 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isMap, parseDocument } from "yaml";
+import { type Document, isMap, parseDocument } from "yaml";
 import { readSite, SITE_NAME } from "@markurtz/content/site";
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
 import { type Edit, nodeFor, siteFileIn, StaleError, stampOf } from "./document.ts";
+
+/**
+ * Writes site.yaml as a changed document of the version `was`, refusing a result the site wouldn't
+ * read.
+ *
+ * @throws InputError for a result the site refuses.
+ */
+export const writeSiteDoc = (content: string, was: string, doc: Document): void => {
+  const file = join(content, SITE_NAME);
+  try {
+    readSite(doc.toJS());
+  } catch (error) {
+    throw new InputError(
+      `${SITE_NAME} would be refused: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
+    );
+  }
+  const now = formatYaml(
+    file,
+    keepLines(was, doc.toString({ lineWidth: 0, flowCollectionPadding: false })),
+  );
+  if (now !== was) writeWhole(file, now);
+};
 
 /** The keys of site.yaml an edit may change. */
 const SITE_KEYS = new Set(["labels", "filters", "weights"]);
@@ -45,17 +67,6 @@ export const writeSettings = (
     if (value === undefined || value === null || value === "") doc.deleteIn(path);
     else doc.setIn(path, nodeFor(doc, path, value));
   }
-  try {
-    readSite(doc.toJS());
-  } catch (error) {
-    throw new InputError(
-      `${SITE_NAME} would be refused: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
-    );
-  }
-  const now = formatYaml(
-    file,
-    keepLines(was, doc.toString({ lineWidth: 0, flowCollectionPadding: false })),
-  );
-  if (now !== was) writeWhole(file, now);
+  writeSiteDoc(content, was, doc);
   return siteFileIn(content);
 };

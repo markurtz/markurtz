@@ -123,3 +123,33 @@ export const writeCook = (address: string, stamp: string, text: string) =>
 /** Writes changes into site.yaml, over the version read as `stamp`. */
 export const writeSettings = (stamp: string, edits: readonly Edit[]) =>
   put<SiteFile>("settings", { stamp, edits }, "settings");
+
+/** One value of a list of labels, with the pages that use it. */
+export interface LabelValue {
+  readonly value: string;
+  readonly words: string;
+  readonly pages: readonly string[];
+}
+
+/** Every list of labels, and the version of site.yaml they were read from. */
+export interface Labels {
+  readonly lists: readonly { readonly list: string; readonly values: readonly LabelValue[] }[];
+  readonly stamp: string;
+}
+
+/** A change to one list: a value added, renamed or merged into another, or taken out. */
+export type LabelChange =
+  | { readonly add: string }
+  | { readonly from: string; readonly to: string }
+  | { readonly drop: string };
+
+/** Every list of labels, with the pages that use each value. */
+export const readLabels = async (): Promise<Labels> => {
+  const res = await fetch(`${SITE_API}/labels`);
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as Labels;
+};
+
+/** Changes one list, and for a rename or merge every page and filter that uses the value. */
+export const changeLabel = (stamp: string, list: string, change: LabelChange) =>
+  put<Labels & { readonly changed: number }>("labels", { stamp, list, change }, "labels");

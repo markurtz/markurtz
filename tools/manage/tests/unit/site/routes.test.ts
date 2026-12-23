@@ -168,3 +168,46 @@ describe("the settings and Cooklang routes", { tags: ["smoke"] }, () => {
     expect((await call("/cook")).status).toBe(400);
   });
 });
+
+describe("the labels routes", { tags: ["smoke"] }, () => {
+  const SITE = "labels:\n  software:\n    kind: [library, tool]\n";
+
+  beforeEach(() => {
+    writeFileSync(join(site, "src/content/site.yaml"), SITE);
+    mkdirSync(join(site, "src/content/professional/software/a"), { recursive: true });
+    writeFileSync(
+      join(site, "src/content/professional/software/a/page.yaml"),
+      "title: A\nfacts:\n  kind: tool\n",
+    );
+  });
+
+  test("list the labels with their pages, and rename one across them over the version read", async () => {
+    const read = (await (await call("/labels")).json()) as { stamp: string };
+    expect(read).toMatchObject({
+      lists: [
+        {
+          list: "software.kind",
+          values: [{ value: "library" }, { value: "tool", pages: ["/professional/software/a/"] }],
+        },
+      ],
+      stamp: stampOf(SITE),
+    });
+    const body = JSON.stringify({
+      stamp: read.stamp,
+      list: "software.kind",
+      change: { from: "tool", to: "app" },
+    });
+    const wrote = await call("/labels", { method: "PUT", body });
+    expect(await wrote.json()).toMatchObject({ changed: 1 });
+    const stale = await call("/labels", { method: "PUT", body });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ labels: { lists: [{ list: "software.kind" }] } });
+    const now = (await (await call("/labels")).json()) as { stamp: string };
+    const used = await call("/labels", {
+      method: "PUT",
+      body: JSON.stringify({ stamp: now.stamp, list: "software.kind", change: { drop: "app" } }),
+    });
+    expect(used.status).toBe(400);
+    expect(await used.json()).toEqual({ error: "app is on 1 page" });
+  });
+});

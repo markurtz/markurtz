@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The panel's routes, under /api/site: the page an address shows, every page for Search, and the
- * write-at-once edits. A write over a file that changed since the panel read it is refused with
+ * The panel's routes, under /api/site: the page an address shows, every page for Search, the
+ * write-at-once edits, and the files beside them (site.yaml's settings and labels, a page's
+ * Cooklang). A write over a file that changed since the panel read it is refused with
  * 409 and the page as it is now, so the panel can show the clash and keep what was typed.
  *
  * @module
@@ -13,6 +14,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
 import { readCook, writeCook } from "./cook.ts";
+import { changeLabel, labelsIn } from "./labels.ts";
 import { writeSettings } from "./settings.ts";
 import { pagesIn, readPage, siteFileIn, StaleError, writePage } from "./document.ts";
 
@@ -48,6 +50,31 @@ export const siteApiOf = (ctx: SiteContext) =>
         } catch (error) {
           if (!(error instanceof StaleError)) throw error;
           return c.json({ error: error.message, settings: siteFileIn(ctx.content) }, 409);
+        }
+      },
+    )
+    .get("/labels", (c) => c.json(labelsIn(ctx.content)))
+    .put(
+      "/labels",
+      checked(
+        "json",
+        z.strictObject({
+          stamp: z.string().min(1),
+          list: z.string().min(1),
+          change: z.union([
+            z.strictObject({ add: z.string().max(200) }),
+            z.strictObject({ from: z.string().min(1), to: z.string().max(200) }),
+            z.strictObject({ drop: z.string().min(1) }),
+          ]),
+        }),
+      ),
+      (c) => {
+        const { stamp, list, change } = c.req.valid("json");
+        try {
+          return c.json(changeLabel(ctx.content, stamp, list, change));
+        } catch (error) {
+          if (!(error instanceof StaleError)) throw error;
+          return c.json({ error: error.message, labels: labelsIn(ctx.content) }, 409);
         }
       },
     )
