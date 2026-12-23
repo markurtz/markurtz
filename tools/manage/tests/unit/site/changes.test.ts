@@ -59,9 +59,9 @@ describe("what differs from live", { tags: ["smoke"] }, () => {
     const found = await changesOf(ctxOf(repo));
     expect(found.map((p) => [p.folder, p.title, p.address])).toEqual([
       ["", "Mark Kurtz", "/"],
-      ["about", "About", "/about"],
-      ["lab/recipes/biscuits", "Biscuits", "/lab/recipes/biscuits"],
-      ["professional/speaking/a-talk", "A talk", "/professional/speaking/a-talk"],
+      ["about", "About", "/about/"],
+      ["lab/recipes/biscuits", "Biscuits", "/lab/recipes/biscuits/"],
+      ["professional/speaking/a-talk", "A talk", "/professional/speaking/a-talk/"],
       [undefined, "Settings", undefined],
     ]);
     const [home, about, biscuits, talk, settings] = found;

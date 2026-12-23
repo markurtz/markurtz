@@ -18,11 +18,20 @@ import { checked } from "../app/server.ts";
 import { InputError } from "../shared/job.ts";
 import type { Storage } from "../storage.ts";
 import { changesOf, undoField, undoFile } from "./changes.ts";
-import { checksOf } from "./checks.ts";
-import { pageFolders, pagesIn, readPage, StaleError, writePage } from "./document.ts";
-import { runnerIn, RunError, type Runner } from "./git.ts";
-import { historyOf, saveLog } from "./history.ts";
 import {
+  pageChecks,
+  pageFolders,
+  pagesIn,
+  readPage,
+  shownAt,
+  StaleError,
+  writePage,
+} from "./document.ts";
+import { needsOf } from "./needs.ts";
+import { must, runnerIn, RunError, type Runner } from "./git.ts";
+import { activityOf, historyOf, saveLog } from "./history.ts";
+import {
+  MAIN,
   planPublish,
   publish,
   type PublishContext,
@@ -51,7 +60,7 @@ export interface SiteContext {
 const keyPath = z.array(z.union([z.string().min(1), z.number().int().min(0)])).min(1);
 
 /** Where Publish stands while it runs, and how it ended. */
-type Publishing =
+export type Publishing =
   | { readonly state: "idle" }
   | { readonly state: "running"; readonly step: string }
   | { readonly state: "done"; readonly published: Published }
@@ -75,7 +84,7 @@ export const siteApiOf = (ctx: SiteContext) => {
       return ctx.host();
     },
     staged: ctx.staged,
-    checks: (folder) => checksOf(ctx.content, folder, all()),
+    checks: (folder) => pageChecks(ctx.content, folder, all()),
   };
   const saves = saveLog(ctx.saves);
   let publishing: Publishing = { state: "idle" };
@@ -177,6 +186,7 @@ export const siteApiOf = (ctx: SiteContext) => {
       }).then(
         (published) => {
           publishing = { state: "done", published };
+          saves.published(published.folders, published.title, published.url);
           return publishing;
         },
         // Publish throws only errors of its own and git's, each with words to show.
@@ -190,11 +200,27 @@ export const siteApiOf = (ctx: SiteContext) => {
       const number = Number(c.req.param("number"));
       if (!Number.isInteger(number) || number < 1) throw new InputError("a pull request's number");
       try {
-        return c.json(await standingOf(site, number));
+        const standing = await standingOf(site, number);
+        // Live now: what differs from live is read against the new main.
+        if (standing.state === "merged" && standing.live)
+          // One that fails is no matter here: Publish fetches main again before it runs.
+          await Promise.allSettled([must(site.run, "git", ["fetch", "--quiet", "origin", MAIN])]);
+        return c.json(standing);
       } catch (error) {
         if (error instanceof RunError) return c.json({ error: error.message }, 502);
         throw error;
       }
+    })
+    .get("/needs", (c) => c.json(needsOf(ctx.content, all())))
+    .get("/activity", (c) => {
+      const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
+      return c.json(
+        activityOf(ctx.content, saves, all()).map((h) => {
+          if (h.folder === undefined) return h;
+          const address = shownAt(h.folder);
+          return Object.assign({}, h, { address, title: titles.get(address) ?? address });
+        }),
+      );
     })
     .get("/history", checked("query", z.object({ address: z.string().min(1) })), async (c) => {
       const page = readPage(ctx.content, c.req.valid("query").address);

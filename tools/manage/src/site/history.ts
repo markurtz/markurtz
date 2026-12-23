@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * A page's History, newest first, read only: the panel's saves (kept beside the local settings,
- * never committed), its media record's runs (each Sync), and what git says about its files, so
- * changes from before the Site manager show too.
+ * A page's History, newest first, read only: the panel's saves and publishes (kept beside the
+ * local settings, never committed), its media record's runs (each Sync), and what git says about
+ * its files, so changes from before the Site manager show too. Activity is the same log across the
+ * site: every page's saves and syncs, and each Publish.
  *
  * @module
  */
@@ -19,9 +20,13 @@ import { must, type Runner } from "./git.ts";
 export interface Happened {
   /** When, as an ISO time. */
   readonly at: string;
-  readonly kind: "save" | "sync" | "commit";
-  /** What happened: the fields saved, a run's command, a commit's subject. */
+  readonly kind: "save" | "sync" | "commit" | "publish";
+  /** What happened: the fields saved, a run's command, a commit's subject, a pull request's title. */
   readonly what: string;
+  /** The page's folder, in Activity. */
+  readonly folder?: string;
+  /** A publish's pull request. */
+  readonly url?: string;
   /** Who: a commit's author. */
   readonly who?: string;
   /** A commit's short id. */
@@ -37,47 +42,75 @@ export const KEEP = 50;
 /** Saves closer together than this, of the same fields, are one line. */
 const JOIN_MS = 5 * 60_000;
 
-/** One save, as the log keeps it. */
-interface Save {
-  readonly at: string;
-  readonly folder: string;
-  readonly fields: readonly string[];
-}
+/** One line of the log: a save of a page's fields, or a Publish of some pages. */
+type Logged =
+  | { readonly at: string; readonly folder: string; readonly fields: readonly string[] }
+  | {
+      readonly at: string;
+      readonly kind: "publish";
+      readonly folders: readonly string[];
+      readonly title: string;
+      readonly url: string;
+    };
 
-/** The panel's saves: one line of JSON for each, in the order they were made. */
-export const saveLog = (file: string) => ({
-  /** Notes a save of these fields of a page. */
-  add: (folder: string, fields: readonly string[], at: Date = new Date()): void => {
-    mkdirSync(dirname(file), { recursive: true });
-    appendFileSync(file, `${JSON.stringify({ at: at.toISOString(), folder, fields })}\n`);
-  },
-  /** A page's saves, newest first, those of the same fields close together joined. */
-  of: (folder: string): Happened[] => {
-    if (!existsSync(file)) return [];
-    const saves = readFileSync(file, "utf8")
-      .split("\n")
-      .flatMap((line): Save[] => {
-        try {
-          const s = JSON.parse(line) as Save;
-          return s.folder === folder ? [s] : [];
-        } catch {
-          return [];
-        }
-      });
-    const out: Happened[] = [];
-    let last: Save | undefined;
-    for (const s of saves) {
-      const joined =
-        last !== undefined &&
-        last.fields.join() === s.fields.join() &&
-        Date.parse(s.at) - Date.parse(last.at) < JOIN_MS;
-      if (joined) out.pop();
-      out.push({ at: s.at, kind: "save", what: s.fields.join(", ") });
-      last = s;
+/** The log's lines, oldest first; a line it can't read is left out. */
+const linesOf = (file: string): Logged[] =>
+  existsSync(file)
+    ? readFileSync(file, "utf8")
+        .split("\n")
+        .flatMap((line): Logged[] => {
+          try {
+            const l = JSON.parse(line) as Logged;
+            return typeof l.at === "string" ? [l] : [];
+          } catch {
+            return [];
+          }
+        })
+    : [];
+
+/** The lines as History shows them, newest first: close saves of the same fields of a page joined. */
+const happenedOf = (lines: readonly Logged[]): Happened[] => {
+  const out: Happened[] = [];
+  const last = new Map<string, { at: string; fields: string; n: number }>();
+  for (const l of lines) {
+    if ("kind" in l) {
+      out.push({ at: l.at, kind: "publish", what: l.title, url: l.url });
+      continue;
     }
-    return out.toReversed().slice(0, KEEP);
-  },
-});
+    const fields = l.fields.join(", ");
+    const was = last.get(l.folder);
+    if (was && was.fields === fields && Date.parse(l.at) - Date.parse(was.at) < JOIN_MS)
+      out[was.n] = { at: l.at, kind: "save", what: fields, folder: l.folder };
+    else out.push({ at: l.at, kind: "save", what: fields, folder: l.folder });
+    last.set(l.folder, { at: l.at, fields, n: out.length - 1 });
+  }
+  return out.toReversed();
+};
+
+/** The panel's log of saves and publishes: one line of JSON for each, in the order they were made. */
+export const saveLog = (file: string) => {
+  const append = (line: Logged): void => {
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, `${JSON.stringify(line)}\n`);
+  };
+  return {
+    /** Notes a save of these fields of a page. */
+    add: (folder: string, fields: readonly string[], at: Date = new Date()): void =>
+      append({ at: at.toISOString(), folder, fields }),
+    /** Notes a Publish of these pages. */
+    published: (folders: readonly string[], title: string, url: string, at: Date = new Date()) =>
+      append({ at: at.toISOString(), kind: "publish", folders, title, url }),
+    /** A page's saves and the publishes that took it, newest first. */
+    of: (folder: string): Happened[] =>
+      happenedOf(
+        linesOf(file).filter((l) =>
+          "kind" in l ? l.folders.includes(folder) : l.folder === folder,
+        ),
+      ).slice(0, KEEP),
+    /** Every save and publish, newest first. */
+    all: (): Happened[] => happenedOf(linesOf(file)).slice(0, KEEP),
+  };
+};
 
 /** A page's media record's runs. */
 const runsOf = (content: string, folder: string): Happened[] => {
@@ -126,3 +159,18 @@ export const historyOf = async (
     ...runsOf(ctx.content, folder),
     ...(await commitsOf(ctx.run, ctx.prefix, folder)),
   ].toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
+
+/** What happened across the site, newest first: every page's saves and syncs, and each Publish. */
+export const activityOf = (
+  content: string,
+  saves: ReturnType<typeof saveLog>,
+  folders: readonly string[],
+): Happened[] =>
+  [
+    ...saves.all(),
+    ...folders.flatMap((folder) =>
+      runsOf(content, folder).map((h) => Object.assign({}, h, { folder })),
+    ),
+  ]
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, KEEP);

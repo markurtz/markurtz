@@ -88,7 +88,7 @@ const serve = (start: PageView | NoPage): Site => {
 };
 
 /** The panel, with a channel the test speaks on. */
-const open = (over: Partial<PanelProps> = {}) => {
+const open = (over: Partial<PanelProps> = {}, container?: HTMLElement) => {
   const heard: ((file: string) => void)[] = [];
   // What the panel handed the toolbar's keys, as they'd call it.
   let given: PanelKeys | undefined;
@@ -111,7 +111,7 @@ const open = (over: Partial<PanelProps> = {}) => {
     },
     ...over,
   };
-  const view = render(createElement(Panel, props));
+  const view = render(createElement(Panel, props), container ? { container } : {});
   return { view, props, keys, change: (file: string) => act(() => heard.forEach((h) => h(file))) };
 };
 
@@ -567,6 +567,7 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
       ...PAGE,
       failed: [
         { row: "details", message: "a page needs a title" },
+        { row: "details", message: "a held mark", warn: true },
         { row: "body.0", message: "other" },
       ],
     });
@@ -574,8 +575,51 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     await screen.findByRole("heading", { name: "Antarctica" });
     const foot = region().querySelector(".foot-parts");
     expect(foot?.textContent).toBe("first Antarcticasecond");
-    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
-    expect(await screen.findByText("a page needs a title")).toBeTruthy();
+    // A row a check fails on is marked on the list; one with only a held mark isn't.
+    const details = screen.getByRole("button", { name: /Details/ });
+    expect(details.hasAttribute("data-failed")).toBe(true);
+    expect(details.textContent).toContain("Check fails");
+    fireEvent.click(details);
+    // Its screen lists why, a held mark apart; its editor reads them too.
+    const checks = await screen.findByRole("list", { name: "Checks on this part" });
+    expect(
+      [...checks.querySelectorAll("li")].map((l) => [l.textContent, l.hasAttribute("data-warn")]),
+    ).toEqual([
+      ["a page needs a title", false],
+      ["a held mark", true],
+    ]);
+    expect(screen.getByText("a page needs a title|a held mark")).toBeTruthy();
     editRows(["details"], Details);
+  });
+
+  test("in a shadow root, as on the site, Back gives the focus to the part of the foot that opened", async () => {
+    addScreen({ id: "opened", name: "Opened", order: 9, menu: false, Screen: Shows });
+    addFoot({
+      id: "opener",
+      order: 3,
+      Part: ({ go }) =>
+        createElement(
+          "button",
+          { type: "button", onClick: () => go({ name: "tool", tool: "opened" }) },
+          "Open it",
+        ),
+    });
+    serve(PAGE);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const box = document.createElement("div");
+    host.attachShadow({ mode: "open" }).append(box);
+    const { keys } = open({}, box);
+    const inside = within(box);
+    await inside.findByRole("heading", { name: "Antarctica" });
+    const button = inside.getByRole("button", { name: "Open it" });
+    button.focus();
+    fireEvent.click(button);
+    await inside.findByRole("heading", { name: "Opened" });
+    act(() => {
+      keys.back();
+    });
+    await inside.findByRole("heading", { name: "Antarctica" });
+    expect(host.shadowRoot?.activeElement).toBe(inside.getByRole("button", { name: "Open it" }));
   });
 });

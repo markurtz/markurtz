@@ -1,0 +1,504 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
+
+// The panel's live side, over a stand-in tool: Changes and Publish at the foot, Changes with Undo
+// and Undo all, Publish from what goes live to its pull request being live, and Needs you,
+// History and Activity, each opening its place.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { ChangesView, Publishing, Standing } from "../../../../src/site/panel/api.ts";
+import { addLive, askChanges, countOf, forgetChanges } from "../../../../src/site/panel/live.tsx";
+import { footOf, menuOf, screenOf, type ToolProps } from "../../../../src/site/panel/registry.ts";
+import { readPlace } from "../../../../src/site/panel/state.ts";
+
+addLive();
+
+const TALK = "/professional/speaking/a-talk/";
+
+const VIEW: ChangesView = {
+  changes: [
+    {
+      folder: "about",
+      address: "/about/",
+      title: "About me",
+      files: [
+        {
+          file: "about/page.yaml",
+          how: "changed",
+          stamp: "s1",
+          fields: [
+            { path: ["title"], how: "changed" },
+            { path: ["body"], how: "changed", rows: { added: 1, changed: 0, removed: 2 } },
+            { path: ["body"], how: "changed", rows: { added: 0, changed: 0, removed: 0 } },
+          ],
+        },
+        { file: "about/media.yaml", how: "added", stamp: "s2" },
+      ],
+    },
+    { folder: undefined, title: "site.yaml", files: [{ file: "site.yaml", how: "removed" }] },
+  ],
+  failed: [
+    {
+      row: "details",
+      message: "facts.org: unknown",
+      page: "professional/speaking/a-talk",
+      address: TALK,
+      title: "A talk",
+    },
+  ],
+  warnings: [
+    {
+      row: "body.0",
+      message: "line 2: ⟦x⟧ is held",
+      warn: true,
+      page: "about",
+      address: "/about/",
+      title: "About me",
+    },
+  ],
+  staged: 2,
+};
+
+/** The stand-in tool: each route's answer, and the calls it heard. */
+interface Tool {
+  changes: ChangesView | { error: string };
+  undo: number;
+  publishing: Publishing[];
+  standing: Standing[];
+  calls: string[];
+  bodies: unknown[];
+}
+let tool: Tool;
+const assigned: string[] = [];
+
+beforeEach(() => {
+  forgetChanges();
+  tool = {
+    changes: VIEW,
+    undo: 200,
+    publishing: [{ state: "idle" }],
+    standing: [],
+    calls: [],
+    bodies: [],
+  };
+  vi.stubGlobal("location", { ...globalThis.location, assign: (a: string) => assigned.push(a) });
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const path = url.replace("/_manage/api/site", "");
+    tool.calls.push(`${init?.method ?? "GET"} ${path}`);
+    if (init?.body) tool.bodies.push(JSON.parse(String(init.body)));
+    if (path === "/changes")
+      return "error" in tool.changes
+        ? Response.json(tool.changes, { status: 500 })
+        : Response.json(tool.changes);
+    if (path.startsWith("/changes/undo"))
+      return tool.undo === 200
+        ? Response.json([])
+        : Response.json({ error: "moved" }, { status: tool.undo });
+    if (path === "/publish") {
+      const now =
+        tool.publishing.length > 1 ? (tool.publishing.shift() as Publishing) : tool.publishing[0];
+      return Response.json(now, { status: init?.method === "POST" ? 202 : 200 });
+    }
+    if (path.startsWith("/published/")) {
+      const now = tool.standing.length > 1 ? tool.standing.shift() : tool.standing[0];
+      return now ? Response.json(now) : Response.json({ error: "gh failed" }, { status: 502 });
+    }
+    if (path === "/needs")
+      return Response.json([
+        {
+          address: TALK,
+          title: "A talk",
+          row: "details",
+          message: "facts.org: unknown",
+          kind: "failed",
+        },
+        {
+          address: "/about/",
+          title: "About me",
+          row: "pictures",
+          message: "a.jpg waits as a draft",
+          kind: "draft",
+        },
+      ]);
+    if (path.startsWith("/history"))
+      return Response.json([
+        {
+          at: "2026-12-23T01:00:00Z",
+          kind: "commit",
+          what: "content: start",
+          who: "Mark Kurtz",
+          commit: "abc1234",
+        },
+        {
+          at: "2026-12-22T01:00:00Z",
+          kind: "publish",
+          what: "content: update About",
+          url: "https://github.com/x/y/pull/3",
+        },
+      ]);
+    if (path === "/activity")
+      return Response.json([
+        {
+          at: "2026-12-23T02:00:00Z",
+          kind: "save",
+          what: "title",
+          folder: "about",
+          address: "/about/",
+          title: "About me",
+        },
+        {
+          at: "2026-12-23T01:00:00Z",
+          kind: "publish",
+          what: "content: update About",
+          url: "https://x/pull/3",
+        },
+      ]);
+    return Response.json({ error: "no route" }, { status: 404 });
+  });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+  assigned.length = 0;
+});
+
+/** Draws a registered screen or foot part as the panel would, at /about/. */
+const draw = (id: string, foot = false) => {
+  const go = vi.fn<ToolProps["go"]>();
+  const Shown = foot
+    ? (footOf().find((p) => p.id === id)?.Part as NonNullable<ReturnType<typeof footOf>[0]>["Part"])
+    : (screenOf(id)?.Screen as NonNullable<ReturnType<typeof screenOf>>["Screen"]);
+  const props = { address: "/about/", page: undefined, go, changed: 0 };
+  const view = render(createElement(Shown, props));
+  return { go, view, props };
+};
+
+describe("the foot", { tags: ["smoke"] }, () => {
+  test("Changes says how many and how many checks fail; Publish opens its screen", async () => {
+    expect(menuOf().map((s) => s.name)).toEqual(["Needs you", "History", "Activity"]);
+    expect(countOf(VIEW.changes)).toBe(5);
+    const { go } = draw("changes", true);
+    const button = await screen.findByRole("button", { name: "Changes: 5, 1 check fails" });
+    fireEvent.click(button);
+    expect(go).toHaveBeenCalledWith({ name: "tool", tool: "changes" });
+    cleanup();
+    tool.changes = { ...VIEW, failed: [] };
+    forgetChanges();
+    draw("changes", true);
+    expect(await screen.findByRole("button", { name: "Changes: 5" })).toBeTruthy();
+    const publish = draw("publish", true);
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(publish.go).toHaveBeenCalledWith({ name: "tool", tool: "publish" });
+  });
+
+  test("two parts asking at once read Changes once", async () => {
+    await Promise.all([askChanges(7), askChanges(7)]);
+    expect(tool.calls.filter((c) => c === "GET /changes")).toHaveLength(1);
+  });
+});
+
+describe("Changes", { tags: ["smoke"] }, () => {
+  test("lists checks, held marks and each page's fields and files, each undone", async () => {
+    draw("changes");
+    expect(await screen.findByText("1 check fails")).toBeTruthy();
+    expect(screen.getByText("Held marks")).toBeTruthy();
+    expect(screen.getByText("title changed")).toBeTruthy();
+    expect(screen.getByText("body 1 added, 2 removed")).toBeTruthy();
+    expect(screen.getByText("body changed")).toBeTruthy();
+    expect(screen.getByText("media.yaml added")).toBeTruthy();
+    expect(screen.getByText("site.yaml removed")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Undo title on About me" }));
+    await waitFor(() =>
+      expect(tool.bodies.at(-1)).toEqual({ file: "about/page.yaml", stamp: "s1", path: ["title"] }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Undo site.yaml on Settings" }));
+    await waitFor(() => expect(tool.bodies.at(-1)).toEqual({ file: "site.yaml" }));
+    // A file changed since: said, and Changes read again.
+    tool.undo = 409;
+    fireEvent.click(screen.getByRole("button", { name: "Undo media.yaml on About me" }));
+    expect(await screen.findByText(/changed since it was read/)).toBeTruthy();
+    tool.undo = 500;
+    fireEvent.click(screen.getByRole("button", { name: "Undo media.yaml on About me" }));
+    expect(await screen.findByText("Couldn't read it: moved")).toBeTruthy();
+  });
+
+  test("Undo all asks first; Keep leaves everything", async () => {
+    draw("changes");
+    fireEvent.click(await screen.findByRole("button", { name: "Undo all" }));
+    const ask = screen.getByRole("group", { name: /Put every page back/ });
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep my changes" }));
+    expect(screen.queryByRole("group")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
+    fireEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Undo all" }));
+    await waitFor(() =>
+      expect(tool.bodies.at(-1)).toEqual({
+        files: [
+          { file: "about/page.yaml", stamp: "s1" },
+          { file: "about/media.yaml", stamp: "s2" },
+          { file: "site.yaml" },
+        ],
+      }),
+    );
+    tool.undo = 409;
+    fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
+    fireEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Undo all" }));
+    expect(await screen.findByText(/changed since it was read/)).toBeTruthy();
+    tool.undo = 500;
+    fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
+    fireEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Undo all" }));
+    expect(await screen.findByText("Couldn't read it: moved")).toBeTruthy();
+  });
+
+  test("a check opens its row on its page; a page's name opens it; this page's opens here", async () => {
+    const { go } = draw("changes");
+    fireEvent.click(await screen.findByRole("button", { name: /A talk/ }));
+    expect(assigned).toEqual([TALK]);
+    expect(readPlace(TALK).screen).toEqual({ name: "row", row: "details" });
+    fireEvent.click(screen.getByRole("button", { name: /line 2/ }));
+    expect(go).toHaveBeenCalledWith({ name: "row", row: "body.0" });
+    fireEvent.click(screen.getByRole("button", { name: "About me" }));
+    expect(go).toHaveBeenLastCalledWith({ name: "page" });
+  });
+
+  test("nothing changed, and Changes that can't be read", async () => {
+    tool.changes = { changes: [], failed: [], warnings: [], staged: 0 };
+    draw("changes");
+    expect(await screen.findByText("Nothing differs from what's live.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo all" })).toBeNull();
+    cleanup();
+    forgetChanges();
+    tool.changes = {} as ChangesView;
+    draw("changes");
+    expect(await screen.findByText("Couldn't read it: Changes gave no list")).toBeTruthy();
+    cleanup();
+    forgetChanges();
+    tool.changes = { error: "git broke" };
+    draw("changes");
+    expect(await screen.findByText("Couldn't read it: git broke")).toBeTruthy();
+    cleanup();
+    draw("publish");
+    expect(await screen.findByText("Couldn't read it: git broke")).toBeTruthy();
+  });
+});
+
+describe("Publish", { tags: ["smoke"] }, () => {
+  test("waits on a failing check; nothing to publish; Settings alone", async () => {
+    draw("publish");
+    const button = await screen.findByRole("button", { name: "Publish 1 page" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("2 staged pictures upload first.")).toBeTruthy();
+    cleanup();
+    forgetChanges();
+    tool.changes = { changes: [], failed: [], warnings: [], staged: 0 };
+    draw("publish");
+    expect(await screen.findByText("Nothing differs from what's live.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    cleanup();
+    forgetChanges();
+    tool.changes = {
+      changes: [VIEW.changes[1] as ChangesView["changes"][0]],
+      failed: [],
+      warnings: [],
+      staged: 1,
+    };
+    draw("publish");
+    expect(await screen.findByText("1 staged picture uploads first.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  test("runs, then follows its pull request until it is live", async () => {
+    tool.changes = { ...VIEW, failed: [] };
+    const done: Publishing = {
+      state: "done",
+      published: {
+        branch: "content/2026-12-23",
+        number: 42,
+        url: "https://github.com/x/y/pull/42",
+        title: "content: update About me",
+        folders: ["about"],
+        opened: true,
+        uploaded: { sent: [], dropped: ["gone/01/a.webp"], lost: ["gone"] },
+        files: [],
+      },
+    };
+    const { go } = draw("publish");
+    tool.publishing = [
+      { state: "running", step: "Checking" },
+      { state: "running", step: "Uploading 1 of 2" },
+      done,
+    ];
+    tool.standing = [
+      { state: "checking", passed: 3, running: 2 },
+      { state: "merged", live: false },
+      { state: "merged", live: true },
+    ];
+    fireEvent.click(await screen.findByRole("button", { name: "Publish 1 page" }));
+    expect(await screen.findByText(/^Publishing… /)).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    const link = await screen.findByRole("link", { name: "Pull request #42 opened" });
+    expect(link.getAttribute("href")).toBe("https://github.com/x/y/pull/42");
+    expect(screen.getByText(/dropped, from gone/)).toBeTruthy();
+    expect(await screen.findByText("Checks: 3 passed, 2 still running")).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(await screen.findByText("Merged. Waiting for the deploy…")).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    const live = await screen.findByText("Live");
+    expect(live.hasAttribute("data-live")).toBe(true);
+    const asked = tool.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(tool.calls.length).toBe(asked);
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(go).toHaveBeenCalledWith({ name: "page" });
+  });
+
+  test("a run already done shows its pull request; added to, failed checks, closed", async () => {
+    tool.publishing = [
+      {
+        state: "done",
+        published: {
+          branch: "content/2026-12-23",
+          number: 7,
+          url: "https://x/pull/7",
+          title: "t",
+          folders: [],
+          opened: false,
+          uploaded: { sent: [], dropped: [], lost: [] },
+          files: [],
+        },
+      },
+    ];
+    tool.standing = [{ state: "failed", failed: ["Site", "Links"] }];
+    draw("publish");
+    expect(await screen.findByRole("link", { name: "Added to pull request #7" })).toBeTruthy();
+    expect(await screen.findByText(/These checks failed: Site, Links/)).toBeTruthy();
+    cleanup();
+    tool.standing = [{ state: "closed" }];
+    draw("publish");
+    expect(await screen.findByText(/closed without merging/)).toBeTruthy();
+    cleanup();
+    // gh can't say: asked again later.
+    tool.standing = [];
+    draw("publish");
+    expect(await screen.findByText("Reading…")).toBeTruthy();
+  });
+
+  test("closed before the tool answers, it sets nothing; no staged pictures, none said", async () => {
+    tool.changes = { ...VIEW, failed: [], staged: 0 };
+    draw("publish");
+    cleanup();
+    draw("publish");
+    expect(await screen.findByRole("button", { name: "Publish 1 page" })).toBeTruthy();
+    expect(screen.queryByText(/upload first/)).toBeNull();
+    cleanup();
+    tool.publishing = [
+      {
+        state: "done",
+        published: {
+          branch: "b",
+          number: 9,
+          url: "https://x/pull/9",
+          title: "t",
+          folders: [],
+          opened: true,
+          uploaded: { sent: [], dropped: [], lost: [] },
+          files: [],
+        },
+      },
+    ];
+    tool.standing = [{ state: "checking", passed: 0, running: 1 }];
+    draw("publish");
+    await screen.findByRole("link", { name: "Pull request #9 opened" });
+    cleanup();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    vi.stubGlobal("fetch", async () => Response.json({ error: "gone" }, { status: 500 }));
+    draw("publish");
+    cleanup();
+    await act(() => vi.advanceTimersByTimeAsync(10));
+  });
+
+  test("a run that stopped says why; one refused to start too; the tool not reached", async () => {
+    tool.changes = { ...VIEW, failed: [] };
+    tool.publishing = [{ state: "failed", message: "gh isn't signed in" }];
+    draw("publish");
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Publish stopped: gh isn't signed in",
+    );
+    cleanup();
+    // Refused as it starts: said as a stopped run.
+    tool.publishing = [{ state: "idle" }];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? Response.json({ error: "Publish is already running" }, { status: 409 })
+        : real(url, init),
+    );
+    draw("publish");
+    fireEvent.click(await screen.findByRole("button", { name: "Publish 1 page" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Publish stopped: Publish is already running",
+    );
+    cleanup();
+    vi.stubGlobal("fetch", async () => Response.json({ error: "no tool" }, { status: 500 }));
+    draw("publish");
+    expect(await screen.findByText("Couldn't read it: no tool")).toBeTruthy();
+  });
+});
+
+describe("the menu's screens", { tags: ["smoke"] }, () => {
+  test("Needs you, page by page, each opening its place", async () => {
+    const { go } = draw("needs");
+    expect(await screen.findByRole("heading", { name: "A talk" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Draft picture/ }));
+    expect(go).toHaveBeenCalledWith({ name: "row", row: "pictures" });
+    fireEvent.click(screen.getByRole("button", { name: /Check fails/ }));
+    expect(assigned).toEqual([TALK]);
+  });
+
+  test("History and Activity, newest first; Activity opens each page", async () => {
+    draw("history");
+    expect(await screen.findByText("content: start")).toBeTruthy();
+    expect(document.body.textContent).toContain(" · Mark Kurtz");
+    expect(screen.getByRole("link", { name: "content: update About" }).getAttribute("href")).toBe(
+      "https://github.com/x/y/pull/3",
+    );
+    cleanup();
+    const { go } = draw("activity");
+    fireEvent.click(await screen.findByRole("button", { name: "About me" }));
+    expect(go).toHaveBeenCalledWith({ name: "page" });
+    expect(screen.getByText("Published")).toBeTruthy();
+  });
+
+  test("empty, and unread", async () => {
+    vi.stubGlobal("fetch", async () => Response.json([]));
+    draw("needs");
+    expect(await screen.findByText("Nothing needs you.")).toBeTruthy();
+    cleanup();
+    draw("history");
+    expect(await screen.findByText(/Nothing has happened to this page/)).toBeTruthy();
+    cleanup();
+    draw("activity");
+    expect(await screen.findByText("Nothing has happened yet.")).toBeTruthy();
+    cleanup();
+    vi.stubGlobal("fetch", async () => Response.json({ error: "down" }, { status: 500 }));
+    draw("needs");
+    expect(await screen.findByText("Couldn't read it: down")).toBeTruthy();
+    cleanup();
+    draw("history");
+    expect(await screen.findByText("Couldn't read it: down")).toBeTruthy();
+    cleanup();
+    draw("activity");
+    expect(await screen.findByText("Couldn't read it: down")).toBeTruthy();
+  });
+});

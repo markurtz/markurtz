@@ -15,6 +15,7 @@ import tokens from "@markurtz/tokens/tokens.css?inline";
 import styles from "./panel.css?inline";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
+import { addLive } from "./live.tsx";
 import { editRows } from "./registry.ts";
 import { keepOpen, readOpen } from "./state.ts";
 
@@ -61,8 +62,9 @@ const openerOf = (doc: Document): HTMLElement | undefined => {
     : undefined;
 };
 
-// Every part's editor, registered once.
+// Every part's editor, and the live side's foot and screens, registered once.
 editRows(["details"], Details);
+addLive();
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");

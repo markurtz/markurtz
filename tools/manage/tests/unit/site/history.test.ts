@@ -24,9 +24,33 @@ describe("a page's History", { tags: ["smoke"] }, () => {
     saves.add("about", ["summary"], new Date("2026-12-23T10:20:00Z"));
     writeFileSync(file, "not json\n", { flag: "a" });
     expect(saves.of("about")).toEqual([
-      { at: "2026-12-23T10:20:00.000Z", kind: "save", what: "summary" },
-      { at: "2026-12-23T10:05:00.000Z", kind: "save", what: "summary" },
-      { at: "2026-12-23T10:03:00.000Z", kind: "save", what: "title" },
+      { at: "2026-12-23T10:20:00.000Z", kind: "save", what: "summary", folder: "about" },
+      { at: "2026-12-23T10:05:00.000Z", kind: "save", what: "summary", folder: "about" },
+      { at: "2026-12-23T10:03:00.000Z", kind: "save", what: "title", folder: "about" },
+    ]);
+    // A Publish is on the History of each page it took, and in the whole log.
+    saves.published(
+      ["about", "lab"],
+      "content: update About",
+      "https://x/pull/3",
+      new Date("2026-12-23T11:00:00Z"),
+    );
+    const publish = {
+      at: "2026-12-23T11:00:00.000Z",
+      kind: "publish",
+      what: "content: update About",
+      url: "https://x/pull/3",
+    };
+    expect(saves.of("about")[0]).toEqual(publish);
+    expect(saves.of("home")).toEqual([
+      { at: "2026-12-23T10:04:00.000Z", kind: "save", what: "summary", folder: "home" },
+    ]);
+    expect(saves.all().map((h) => [h.kind, h.folder, h.at.slice(11, 16)])).toEqual([
+      ["publish", undefined, "11:00"],
+      ["save", "about", "10:20"],
+      ["save", "about", "10:05"],
+      ["save", "home", "10:04"],
+      ["save", "about", "10:03"],
     ]);
   });
 

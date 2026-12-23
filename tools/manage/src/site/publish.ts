@@ -26,6 +26,7 @@ import { InputError, type Job } from "../shared/job.ts";
 import type { Storage } from "../storage.ts";
 import { changesOf, type ChangesContext, LIVE, type PageChanges } from "./changes.ts";
 import type { Failed } from "./checks.ts";
+import { pagesIn, shownAt } from "./document.ts";
 import { must, RunError } from "./git.ts";
 import { type Uploaded, uploadStaged } from "./stage.ts";
 
@@ -49,13 +50,20 @@ export interface PublishContext extends ChangesContext {
   readonly now?: () => Date;
 }
 
+/** A check on a page: its folder, and the address that opens it. */
+export type PageCheck = Failed & {
+  readonly page: string;
+  readonly address: string;
+  readonly title: string;
+};
+
 /** What would go live, and what stands in the way. */
 export interface PublishPlan {
   readonly changes: readonly PageChanges[];
   /** Checks that fail on the changed pages: Publish refuses while there is one. */
-  readonly failed: readonly (Failed & { readonly page: string })[];
+  readonly failed: readonly PageCheck[];
   /** Held marks on the changed pages: only a warning. */
-  readonly warnings: readonly (Failed & { readonly page: string })[];
+  readonly warnings: readonly PageCheck[];
 }
 
 /** What Publish did. */
@@ -63,6 +71,9 @@ export interface Published {
   readonly branch: string;
   readonly number: number;
   readonly url: string;
+  /** Its title, and the pages it took (their folders; Settings is none). */
+  readonly title: string;
+  readonly folders: readonly string[];
   /** Whether it opened the pull request, or added to the day's one still open. */
   readonly opened: boolean;
   readonly uploaded: Uploaded;
@@ -79,9 +90,14 @@ export const planPublish = async (ctx: PublishContext, all: () => readonly strin
     : changes.flatMap((p) =>
         p.folder !== undefined && p.files.some((f) => f.how !== "removed") ? [p.folder] : [],
       );
-  const found = pages.flatMap((folder) =>
-    ctx.checks(folder).map((f) => Object.assign({}, f, { page: folder })),
-  );
+  const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
+  const found = pages.flatMap((folder) => {
+    const address = shownAt(folder);
+    const title = titles.get(address) ?? address;
+    return ctx
+      .checks(folder)
+      .map((f): PageCheck => Object.assign({}, f, { page: folder, address, title }));
+  });
   return {
     changes,
     failed: found.filter((f) => !f.warn),
@@ -237,7 +253,7 @@ export const publish = async (
   if (plan.changes.length === 0) throw new InputError("nothing differs from what's live");
   if (plan.failed.length)
     throw new InputError(
-      `fix ${plan.failed.length === 1 ? "this check" : `these ${plan.failed.length} checks`} first: ${plan.failed.map((f) => `${f.page || "Home"}: ${f.message}`).join("; ")}`,
+      `fix ${plan.failed.length === 1 ? "this check" : `these ${plan.failed.length} checks`} first: ${plan.failed.map((f) => `${f.title}: ${f.message}`).join("; ")}`,
     );
   await must(ctx.run, "gh", ["auth", "status"]).catch(() => {
     throw new RunError("gh isn't signed in to GitHub here: run gh auth login, then Publish again");
@@ -278,6 +294,8 @@ export const publish = async (
     branch,
     number: opened.number,
     url: opened.url,
+    title,
+    folders: plan.changes.flatMap((p) => (p.folder === undefined ? [] : [p.folder])),
     opened: pr === undefined,
     uploaded,
     files: files.map((f) => f.path),

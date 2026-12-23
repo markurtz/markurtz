@@ -49,6 +49,8 @@ export interface ToolProps {
   readonly page: PageView | undefined;
   /** Steps to another screen of the panel. */
   readonly go: (screen: Screen) => void;
+  /** Counts each write the panel made and each content file heard changing: read again on it. */
+  readonly changed: number;
 }
 
 /** A screen the head's menu opens, such as History or Settings. */
@@ -59,6 +61,8 @@ export interface ToolScreen {
   readonly name: string;
   /** Where it sits in the menu: lowest first. */
   readonly order: number;
+  /** False for a screen only a part of the foot opens, such as Changes. */
+  readonly menu?: boolean;
   readonly Screen: ComponentType<ToolProps>;
 }
 
@@ -75,7 +79,9 @@ export const screenOf = (id: string): ToolScreen | undefined => screens.get(id);
 
 /** The head's menu, in order. */
 export const menuOf = (): ToolScreen[] =>
-  [...screens.values()].toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  [...screens.values()]
+    .filter((s) => s.menu !== false)
+    .toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 
 /** A part of the foot, beside the save status, such as Changes and Publish. */
 export interface FootPart {

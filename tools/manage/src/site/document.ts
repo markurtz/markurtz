@@ -216,6 +216,54 @@ const pageFolder = (content: string, address: string): string | undefined => {
   return path === undefined ? undefined : folderOf(path, pageFolders(content));
 };
 
+/** The rows the panel lists for a page document: Details, its body's rows, then its Pictures. */
+const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): Row[] => {
+  const title = typeof doc["title"] === "string" ? doc["title"] : "";
+  const body = Array.isArray(doc["body"]) ? doc["body"] : [];
+  const pictures = picturesIn(join(content, folder));
+  return [
+    { id: "details", kind: "details", text: title },
+    ...body.flatMap((r, n) => rowOf(r, n) ?? []),
+    ...(pictures === undefined
+      ? []
+      : [{ id: "pictures", kind: "pictures", text: "", count: pictures } as const]),
+  ];
+};
+
+/** A page's checks, each on a row the panel lists: one about another goes on Details. */
+const checksOn = (
+  content: string,
+  folder: string,
+  rows: readonly Row[],
+  folders: readonly string[] = pageFolders(content),
+): Failed[] => {
+  const listed = new Set(rows.map((r) => r.id));
+  return checksOf(content, folder, folders).map((f): Failed =>
+    listed.has(f.row) ? f : Object.assign({}, f, { row: "details" }),
+  );
+};
+
+/**
+ * A page's checks, as its panel shows them: each on a row it lists. A page whose file doesn't read
+ * has only Details.
+ */
+export const pageChecks = (
+  content: string,
+  folder: string,
+  folders: readonly string[] = pageFolders(content),
+): Failed[] => {
+  let doc: Record<string, unknown> = {};
+  try {
+    const data: unknown = parseDocument(
+      readFileSync(join(content, pageFileOf(folder)), "utf8"),
+    ).toJS();
+    if (isRecord(data)) doc = data;
+  } catch {
+    // Its YAML check says why.
+  }
+  return checksOn(content, folder, rowsIn(content, folder, doc), folders);
+};
+
 /** The page an address shows, read from the content folder. */
 export const readPage = (content: string, address: string): PageView | NoPage => {
   const folder = pageFolder(content, address);
@@ -226,20 +274,8 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
   const data: unknown = parsed(text, file).toJS();
   const doc = isRecord(data) ? data : {};
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
-  const body = Array.isArray(doc["body"]) ? doc["body"] : [];
-  const pictures = picturesIn(join(content, folder));
-  const rows: Row[] = [
-    { id: "details", kind: "details", text: title },
-    ...body.flatMap((r, n) => rowOf(r, n) ?? []),
-    ...(pictures === undefined
-      ? []
-      : [{ id: "pictures", kind: "pictures", text: "", count: pictures } as const]),
-  ];
-  // Each failed check on its row; one about a row the panel doesn't list goes on Details.
-  const listed = new Set(rows.map((r) => r.id));
-  const failed = checksOf(content, folder, pageFolders(content)).map((f): Failed =>
-    listed.has(f.row) ? f : Object.assign({}, f, { row: "details" }),
-  );
+  const rows = rowsIn(content, folder, doc);
+  const failed = checksOn(content, folder, rows);
   return {
     address,
     folder,

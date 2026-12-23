@@ -150,13 +150,42 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
       published: { number: 9, branch: expect.stringMatching(/^content\//) },
     });
     expect((await call("/published/9")).body).toEqual({ state: "closed" });
+    // Merged and live: main is fetched, so Changes reads against it.
+    repo.answer((args) => {
+      if (args[1] === "view")
+        return { out: JSON.stringify({ state: "MERGED", mergeCommit: { oid: "abc" } }) };
+      if (String(args[1]).includes("/statuses"))
+        return { out: JSON.stringify([{ description: "Live content abc" }]) };
+      if (args[0] === "api") return { out: JSON.stringify([{ id: 1 }]) };
+      return undefined;
+    });
+    const fetched = repo.calls.filter((c) => c === "git fetch --quiet").length;
+    expect((await call("/published/9")).body).toEqual({ state: "merged", live: true });
+    expect(repo.calls.filter((c) => c === "git fetch --quiet").length).toBe(fetched + 1);
     expect((await call("/published/x")).status).toBe(400);
     repo.answer(() => ({ code: 1, err: "HTTP 502" }));
     expect((await call("/published/9")).status).toBe(502);
     repo.answer(() => ({ out: "not json" }));
     expect((await call("/published/9")).status).toBe(500);
     const history = (await call("/history?address=/about/")).body as unknown as { kind: string }[];
-    expect(history.map((h) => h.kind)).toEqual(["commit"]);
+    expect(history.map((h) => h.kind)).toEqual(["publish", "commit"]);
+    // Activity: that Publish and the talk's record's runs; Needs you: nothing here.
+    // A save of a page since taken away keeps its address as its name.
+    writeFileSync(
+      saves,
+      `${JSON.stringify({ at: "2020-01-01T00:00:00Z", folder: "gone", fields: ["title"] })}\n`,
+      { flag: "a" },
+    );
+    write(repo.content, {
+      [`${TALK}/media.yaml`]: `${RECORD(1).replace("runs: []\n", "")}runs:\n  - at: '2021-01-01T00:00:00Z'\n    command: media sync\n`,
+    });
+    const activity = (await call("/activity")).body as unknown as Record<string, string>[];
+    expect(activity.map((h) => [h["kind"], h["title"]])).toEqual([
+      ["publish", undefined],
+      ["sync", "A talk"],
+      ["save", "/gone/"],
+    ]);
+    expect((await call("/needs")).body).toEqual([]);
     expect((await call("/history?address=/nowhere/")).body).toEqual([]);
   });
 });

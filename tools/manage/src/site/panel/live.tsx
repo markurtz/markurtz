@@ -1,0 +1,597 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The panel's live side: Changes and Publish at the foot, and Needs you, History and Activity in
+ * the head's menu. Changes lists what differs from live by page and field, each with Undo, and
+ * the checks in the way; Publish says what goes live, runs, and follows its pull request until it
+ * is live. Each reads again after every write the panel makes and each file heard changing.
+ *
+ * @module
+ */
+
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  type ChangesView,
+  type FieldChange,
+  type FileChange,
+  type Happening,
+  type Need,
+  type PageChanges,
+  type PageCheck,
+  type Publishing,
+  ACTIVITY,
+  historyPath,
+  NEEDS,
+  readChanges,
+  readJson,
+  readPublished,
+  readPublishing,
+  type Standing,
+  startPublish,
+  undoAll,
+  undoChange,
+} from "./api.ts";
+import { Icon } from "./icon.tsx";
+import { addFoot, addScreen, type ToolProps } from "./registry.ts";
+import { keepPlace, type Screen } from "./state.ts";
+import { LIVE_WORDS as W } from "./words.ts";
+
+/** How long Publish's run is asked after, and its pull request's checks. */
+export const RUN_MS = 1000;
+export const CHECKS_MS = 5000;
+
+/** Changes as the foot and its screens share it: read once for each write or change heard. */
+interface Shared {
+  readonly view?: ChangesView;
+  readonly error?: string;
+}
+
+let shared: Shared = {};
+const hearers = new Set<() => void>();
+let asking: { key: number; done: Promise<void> } | undefined;
+let pending = false;
+
+/** Reads Changes again, once for each key however many parts ask. */
+export const askChanges = (key: number): Promise<void> => {
+  if (asking?.key === key && pending) return asking.done;
+  pending = true;
+  const done = readChanges()
+    .then((view) => {
+      if (!Array.isArray(view.changes)) throw new Error("Changes gave no list");
+      shared = { view };
+      return undefined;
+    })
+    .catch((e: Error) => {
+      shared = { ...shared, error: e.message };
+    });
+  const settled = done.finally(() => {
+    pending = false;
+    for (const h of hearers) h();
+  });
+  asking = { key, done: settled };
+  return settled;
+};
+
+/** Forgets what was read, as a test starts afresh. */
+export const forgetChanges = (): void => {
+  shared = {};
+  asking = undefined;
+  pending = false;
+};
+
+/** Changes, read again whenever `changed` moves. */
+const useChanges = (changed: number): Shared => {
+  useEffect(() => {
+    void askChanges(changed);
+  }, [changed]);
+  return useSyncExternalStore(
+    (heard) => {
+      hearers.add(heard);
+      return () => hearers.delete(heard);
+    },
+    () => shared,
+  );
+};
+
+/** How many fields and files differ. */
+export const countOf = (changes: readonly PageChanges[]): number =>
+  changes.reduce((n, p) => n + p.files.reduce((m, f) => m + (f.fields?.length || 1), 0), 0);
+
+/** A page's name in Changes: its title, Home's, or the settings. */
+const nameOf = (p: PageChanges): string => (p.folder === undefined ? W.settings : p.title);
+
+/**
+ * Opens a place: a screen of the page the panel shows, or another page's, which the site goes to
+ * with the panel kept on that screen.
+ */
+const openAt = (props: ToolProps, address: string, screen: Screen): void => {
+  if (address === props.address) return props.go(screen);
+  keepPlace({ address, screen });
+  globalThis.location.assign(address);
+  return undefined;
+};
+
+/** A time, as this machine says it. */
+const when = (at: string): string =>
+  new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
+    new Date(at),
+  );
+
+/** A list of checks, each opening its row. */
+const CheckList = ({
+  props,
+  checks,
+  label,
+}: {
+  readonly props: ToolProps;
+  readonly checks: readonly PageCheck[];
+  readonly label: string;
+}) => (
+  <ul className="live-list" aria-label={label}>
+    {checks.map((f) => (
+      <li key={`${f.address} ${f.row} ${f.message}`}>
+        <button
+          type="button"
+          className="live-item"
+          data-warn={f.warn ? "" : undefined}
+          onClick={() => openAt(props, f.address, { name: "row", row: f.row })}
+        >
+          <span className="row-name">{f.title}</span>
+          <span className="live-detail">{f.message}</span>
+        </button>
+      </li>
+    ))}
+  </ul>
+);
+
+/** The checks in Publish's way, and the held marks, as Changes and Publish show them. */
+const Checks = ({ props, view }: { readonly props: ToolProps; readonly view: ChangesView }) => (
+  <>
+    {view.failed.length ? (
+      <section className="live-part" data-failed="">
+        <h3 className="live-head">{W.failing(view.failed.length)}</h3>
+        <p className="quiet">{W.failingWait}</p>
+        <CheckList props={props} checks={view.failed} label={W.failing(view.failed.length)} />
+      </section>
+    ) : null}
+    {view.warnings.length ? (
+      <section className="live-part">
+        <h3 className="live-head">{W.held}</h3>
+        <p className="quiet">{W.heldWarn}</p>
+        <CheckList props={props} checks={view.warnings} label={W.held} />
+      </section>
+    ) : null}
+  </>
+);
+
+/** How a field or file moved, in words. */
+const howWords = (how: FieldChange["how"]): string => W[how];
+
+/** A field's line in Changes. */
+const fieldWords = (f: FieldChange): string =>
+  `${f.path.join(".")} ${f.rows ? W.rowsMoved(f.rows) || W.changed : howWords(f.how)}`;
+
+/** Changes: what differs from live, by page and field, each with Undo, then Undo all. */
+const ChangesScreen = (props: ToolProps) => {
+  const { view, error } = useChanges(props.changed);
+  const [moved, setMoved] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  if (!view) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
+  const undo = async (file: FileChange, path?: readonly string[]): Promise<void> => {
+    try {
+      const after = await undoChange(file.file, file.stamp, path);
+      setMoved(after === undefined);
+      setFailed(undefined);
+    } catch (e) {
+      setMoved(false);
+      setFailed((e as Error).message);
+    }
+    await askChanges(-Date.now());
+  };
+  const all = async (): Promise<void> => {
+    setConfirming(false);
+    try {
+      const after = await undoAll(
+        view.changes.flatMap((p) =>
+          p.files.map((f) => ({ file: f.file, ...(f.stamp ? { stamp: f.stamp } : {}) })),
+        ),
+      );
+      setMoved(after === undefined);
+      setFailed(undefined);
+    } catch (e) {
+      setMoved(false);
+      setFailed((e as Error).message);
+    }
+    await askChanges(-Date.now());
+  };
+  return (
+    <>
+      <output className="live-said" aria-live="polite">
+        {moved ? W.moved : failed ? `${W.unreadable}: ${failed}` : ""}
+      </output>
+      {view.changes.length === 0 ? <p className="quiet">{W.none}</p> : null}
+      <Checks props={props} view={view} />
+      {view.changes.map((p) => (
+        <section className="live-part" key={p.folder ?? ""}>
+          <h3 className="live-head">
+            {p.address ? (
+              <button
+                type="button"
+                className="live-link"
+                onClick={() => openAt(props, p.address as string, { name: "page" })}
+              >
+                {nameOf(p)}
+              </button>
+            ) : (
+              nameOf(p)
+            )}
+          </h3>
+          <ul className="live-list" aria-label={nameOf(p)}>
+            {p.files.flatMap((f) =>
+              f.fields?.length
+                ? f.fields.map((field) => (
+                    <li className="live-line" key={`${f.file} ${field.path.join(".")}`}>
+                      <span>{fieldWords(field)}</span>
+                      <button
+                        type="button"
+                        className="action"
+                        aria-label={W.undoOf(field.path.join("."), nameOf(p))}
+                        onClick={() => void undo(f, field.path)}
+                      >
+                        {W.undo}
+                      </button>
+                    </li>
+                  ))
+                : [
+                    <li className="live-line" key={f.file}>
+                      <span>{`${f.file.split("/").at(-1) as string} ${howWords(f.how)}`}</span>
+                      <button
+                        type="button"
+                        className="action"
+                        aria-label={W.undoOf(f.file.split("/").at(-1) as string, nameOf(p))}
+                        onClick={() => void undo(f)}
+                      >
+                        {W.undo}
+                      </button>
+                    </li>,
+                  ],
+            )}
+          </ul>
+        </section>
+      ))}
+      {view.changes.length ? (
+        confirming ? (
+          <fieldset className="live-ask">
+            <legend>{W.undoAllAsk}</legend>
+            <div className="live-actions">
+              <button type="button" className="action" data-danger="" onClick={() => void all()}>
+                {W.undoAll}
+              </button>
+              <button type="button" className="action" onClick={() => setConfirming(false)}>
+                {W.keep}
+              </button>
+            </div>
+          </fieldset>
+        ) : (
+          <div className="live-actions">
+            <button type="button" className="action" onClick={() => setConfirming(true)}>
+              {W.undoAll}
+            </button>
+          </div>
+        )
+      ) : null}
+    </>
+  );
+};
+
+/** Where a pull request stands, in words. */
+const standingWords = (s: Standing): string => {
+  switch (s.state) {
+    case "checking":
+      return W.checking(s.passed, s.running);
+    case "failed":
+      return W.checksFailed(s.failed);
+    case "merged":
+      return s.live ? W.live : W.merging;
+    default:
+      return W.closed;
+  }
+};
+
+/** Whether a pull request has stopped moving: live, failed or closed. */
+const settled = (s: Standing | undefined): boolean =>
+  s !== undefined &&
+  (s.state === "failed" || s.state === "closed" || (s.state === "merged" && s.live));
+
+/** Publish: what goes live and what stands in the way, then its run, then its pull request. */
+const PublishScreen = (props: ToolProps) => {
+  const { view, error } = useChanges(props.changed);
+  const [run, setRun] = useState<Publishing>();
+  const [standing, setStanding] = useState<Standing>();
+  const [unread, setUnread] = useState<string>();
+
+  // The run, asked after while it runs: it goes on in the tool if the panel closes. Asked again only
+  // as the run's state moves.
+  const state = run?.state;
+  useEffect(() => {
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async (): Promise<void> => {
+      const now = await readPublishing().catch((e: Error) => {
+        if (live) setUnread(e.message);
+        return undefined;
+      });
+      if (!live || !now) return;
+      setRun(now);
+      if (now.state === "running") timer = setTimeout(() => void ask(), RUN_MS);
+      else if (now.state === "done") void askChanges(-Date.now());
+    };
+    if (state === undefined || state === "running") void ask();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [state]);
+
+  // Its pull request, asked after until it is live, failed or closed.
+  const number = run?.state === "done" ? run.published.number : undefined;
+  useEffect(() => {
+    if (number === undefined) return undefined;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async (): Promise<void> => {
+      const now = await readPublished(number).catch(() => undefined);
+      if (live && now) setStanding(now);
+      if (live && !settled(now)) timer = setTimeout(() => void ask(), CHECKS_MS);
+    };
+    void ask();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [number]);
+
+  const go = async (): Promise<void> => {
+    setStanding(undefined);
+    setRun(
+      await startPublish().catch((e: Error): Publishing => ({
+        state: "failed",
+        message: e.message,
+      })),
+    );
+  };
+
+  if (unread) return <p className="quiet">{`${W.unreadable}: ${unread}`}</p>;
+  if (run?.state === "running")
+    return (
+      <output className="live-said" aria-live="polite">
+        {`${W.running} ${run.step}`}
+      </output>
+    );
+  if (run?.state === "done") {
+    const p = run.published;
+    return (
+      <>
+        <p>
+          <a className="live-link" href={p.url} target="_blank" rel="noopener noreferrer">
+            {p.opened ? W.opened(p.number) : W.addedTo(p.number)}
+            <Icon name="arrow-up-right" />
+          </a>
+        </p>
+        {p.uploaded.lost.length ? <p className="quiet">{W.lost(p.uploaded.lost)}</p> : null}
+        <output
+          className="live-said"
+          aria-live="polite"
+          data-live={standing?.state === "merged" && standing.live ? "" : undefined}
+        >
+          {standing ? standingWords(standing) : W.reading}
+        </output>
+        <div className="live-actions">
+          <button type="button" className="action" onClick={() => props.go({ name: "page" })}>
+            {W.done}
+          </button>
+        </div>
+      </>
+    );
+  }
+  if (!view) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
+  const pages = view.changes.filter((p) => p.folder !== undefined);
+  const blocked = view.changes.length === 0 || view.failed.length > 0;
+  return (
+    <>
+      {run?.state === "failed" ? (
+        <p className="live-said" role="alert">{`${W.failedRun}: ${run.message}`}</p>
+      ) : null}
+      {view.changes.length === 0 ? <p className="quiet">{W.none}</p> : null}
+      <Checks props={props} view={view} />
+      {view.changes.length ? (
+        <section className="live-part">
+          <h3 className="live-head">{W.pagesGo}</h3>
+          <ul className="live-list" aria-label={W.pagesGo}>
+            {view.changes.map((p) => (
+              <li className="live-line" key={p.folder ?? ""}>
+                {nameOf(p)}
+              </li>
+            ))}
+          </ul>
+          {view.staged ? <p className="quiet">{W.staged(view.staged)}</p> : null}
+          <p className="quiet">{W.steps}</p>
+        </section>
+      ) : null}
+      <div className="live-actions">
+        <button
+          type="button"
+          className="action"
+          data-primary=""
+          disabled={blocked}
+          onClick={() => void go()}
+        >
+          {pages.length ? W.goLive(pages.length) : W.goLiveSettings}
+        </button>
+      </div>
+    </>
+  );
+};
+
+/** Changes, at the foot: how many, and how many checks fail. */
+const ChangesPart = (props: ToolProps) => {
+  const { view } = useChanges(props.changed);
+  const n = view ? countOf(view.changes) : 0;
+  const failing = view?.failed.length ?? 0;
+  return (
+    <button
+      type="button"
+      className="action"
+      aria-label={[`${W.changes}: ${n}`, failing ? W.failing(failing) : ""]
+        .filter(Boolean)
+        .join(", ")}
+      onClick={() => props.go({ name: "tool", tool: "changes" })}
+    >
+      <span>{W.changes}</span>
+      <span className="count">{n}</span>
+      {failing ? (
+        <span className="count" data-failed="">
+          {failing}
+        </span>
+      ) : null}
+    </button>
+  );
+};
+
+/** Publish, at the foot. */
+const PublishPart = (props: ToolProps) => (
+  <button
+    type="button"
+    className="action"
+    data-primary=""
+    onClick={() => props.go({ name: "tool", tool: "publish" })}
+  >
+    {W.publish}
+  </button>
+);
+
+/** A list read from the tool at a path, again whenever the panel writes or hears a change. */
+const useRead = <T,>(path: string, changed: number) => {
+  const [got, setGot] = useState<{ value?: T; error?: string }>({});
+  useEffect(() => {
+    let live = true;
+    readJson<T>(path).then(
+      (value) => live && setGot({ value }),
+      (e: Error) => live && setGot({ error: e.message }),
+    );
+    return () => {
+      live = false;
+    };
+    // Read again for each write or change heard, which `changed` counts.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- as above
+  }, [path, changed]);
+  return got;
+};
+
+/** Needs you: failing checks, held marks and draft pictures across the site, page by page. */
+const NeedsScreen = (props: ToolProps) => {
+  const { value, error } = useRead<Need[]>(NEEDS, props.changed);
+  if (!value) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
+  if (value.length === 0) return <p className="quiet">{W.noNeeds}</p>;
+  const pages = [...new Set(value.map((n) => n.address))];
+  return (
+    <>
+      {pages.map((address) => {
+        const here = value.filter((n) => n.address === address);
+        const title = (here[0] as Need).title;
+        return (
+          <section className="live-part" key={address}>
+            <h3 className="live-head">{title}</h3>
+            <ul className="live-list" aria-label={title}>
+              {here.map((n) => (
+                <li key={`${n.kind} ${n.row} ${n.message}`}>
+                  <button
+                    type="button"
+                    className="live-item"
+                    data-warn={n.kind === "failed" ? undefined : ""}
+                    onClick={() => openAt(props, n.address, { name: "row", row: n.row })}
+                  >
+                    <span className="row-name">{W.needKinds[n.kind]}</span>
+                    <span className="live-detail">{n.message}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </>
+  );
+};
+
+/** One line of History or Activity. */
+const Line = ({ h, children }: { readonly h: Happening; readonly children?: ReactNode }) => (
+  <li className="live-happened">
+    <span className="row-name">{W.happened[h.kind]}</span>
+    <time className="live-detail" dateTime={h.at}>
+      {when(h.at)}
+    </time>
+    {children}
+    <span className="live-what">
+      {h.url ? (
+        <a className="live-link" href={h.url} target="_blank" rel="noopener noreferrer">
+          {h.what}
+        </a>
+      ) : (
+        h.what
+      )}
+      {h.who ? <span className="live-detail">{` · ${h.who}`}</span> : null}
+    </span>
+  </li>
+);
+
+/** The page's History: its saves, syncs, publishes and commits, newest first. */
+const HistoryScreen = (props: ToolProps) => {
+  const { value, error } = useRead<Happening[]>(historyPath(props.address), props.changed);
+  if (!value) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
+  if (value.length === 0) return <p className="quiet">{W.noHistory}</p>;
+  return (
+    <ul className="live-list" aria-label={W.history}>
+      {value.map((h) => (
+        <Line key={`${h.at} ${h.kind} ${h.what}`} h={h} />
+      ))}
+    </ul>
+  );
+};
+
+/** Activity: what happened across the site, newest first, each opening its page. */
+const ActivityScreen = (props: ToolProps) => {
+  const { value, error } = useRead<Happening[]>(ACTIVITY, props.changed);
+  if (!value) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
+  if (value.length === 0) return <p className="quiet">{W.noActivity}</p>;
+  return (
+    <ul className="live-list" aria-label={W.activity}>
+      {value.map((h) => (
+        <Line key={`${h.at} ${h.kind} ${h.what} ${h.folder ?? ""}`} h={h}>
+          {h.address ? (
+            <button
+              type="button"
+              className="live-link"
+              onClick={() => openAt(props, h.address as string, { name: "page" })}
+            >
+              {h.title}
+            </button>
+          ) : null}
+        </Line>
+      ))}
+    </ul>
+  );
+};
+
+/** Puts Changes and Publish in the foot and Needs you, History and Activity in the menu. */
+export const addLive = (): void => {
+  addFoot({ id: "changes", order: 1, Part: ChangesPart });
+  addFoot({ id: "publish", order: 2, Part: PublishPart });
+  addScreen({ id: "changes", name: W.changes, order: 0, menu: false, Screen: ChangesScreen });
+  addScreen({ id: "publish", name: W.publish, order: 0, menu: false, Screen: PublishScreen });
+  addScreen({ id: "needs", name: W.needs, order: 1, Screen: NeedsScreen });
+  addScreen({ id: "history", name: W.history, order: 2, Screen: HistoryScreen });
+  addScreen({ id: "activity", name: W.activity, order: 3, Screen: ActivityScreen });
+};

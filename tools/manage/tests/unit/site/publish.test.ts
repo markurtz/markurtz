@@ -106,6 +106,8 @@ describe("publish", { tags: ["smoke"] }, () => {
       branch: "content/2026-12-23",
       number: 7,
       url: "https://github.com/markurtz/markurtz/pull/7",
+      title: expect.stringMatching(/^content: update /),
+      folders: expect.arrayContaining(["", TALK]),
       opened: true,
       uploaded: {
         sent: [`${TALK}/01/480-0a1b2c30.webp`],
@@ -198,12 +200,13 @@ describe("publish", { tags: ["smoke"] }, () => {
       { row: "details", message: "line 1: ⟦me⟧ is held", warn: true },
     ];
     const plan = await planPublish(ctxOf(), all);
-    expect(plan.failed).toEqual([{ row: "details", message: "summary: needed", page: "about" }]);
+    const at = { page: "about", address: "/about/", title: "About ⟦me⟧" };
+    expect(plan.failed).toEqual([{ row: "details", message: "summary: needed", ...at }]);
     expect(plan.warnings).toEqual([
-      { row: "details", message: "line 1: ⟦me⟧ is held", warn: true, page: "about" },
+      { row: "details", message: "line 1: ⟦me⟧ is held", warn: true, ...at },
     ]);
     await expect(publish(ctxOf(), all)).rejects.toThrow(
-      /fix this check first: about: summary: needed/,
+      /fix this check first: About ⟦me⟧: summary: needed/,
     );
     expect(await stagedIn(staged)).toHaveLength(1);
     expect(repo.calls.some((c) => c.startsWith("git push"))).toBe(false);

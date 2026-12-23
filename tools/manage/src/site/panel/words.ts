@@ -32,6 +32,8 @@ export const WORDS = {
   summary: "Summary",
   summaryHelp: "One line: under the title, on its card, in search results and link previews.",
   noFields: "This part is edited in a later version of the panel.",
+  checkFails: "Check fails",
+  checks: "Checks on this part",
 } as const;
 
 /** A row's name, by what it is. */
@@ -55,3 +57,69 @@ export const rowWords = (row: Row): { name: string; detail: string } => {
   if (row.count !== undefined) return { name, detail: row.count === 1 ? "1" : String(row.count) };
   return { name, detail: row.text };
 };
+
+/** The words of Checks, Changes, Publish, Needs you, History and Activity. */
+export const LIVE_WORDS = {
+  changes: "Changes",
+  publish: "Publish",
+  needs: "Needs you",
+  history: "History",
+  activity: "Activity",
+  reading: "Reading…",
+  unreadable: "Couldn't read it",
+  none: "Nothing differs from what's live.",
+  failing: (n: number): string => (n === 1 ? "1 check fails" : `${n} checks fail`),
+  failingWait: "Publish waits until these pass.",
+  held: "Held marks",
+  heldWarn: "These go live as they are. They don't stop Publish.",
+  settings: "Settings",
+  undo: "Undo",
+  undoOf: (what: string, where: string): string => `Undo ${what} on ${where}`,
+  undoAll: "Undo all",
+  undoAllAsk: "Put every page back as it is live? This can't be undone here.",
+  keep: "Keep my changes",
+  moved: "A file changed since it was read. Here it is as it is now.",
+  added: "added",
+  changed: "changed",
+  removed: "removed",
+  rowsMoved: (r: { added: number; changed: number; removed: number }): string =>
+    [
+      r.added ? `${r.added} added` : "",
+      r.changed ? `${r.changed} changed` : "",
+      r.removed ? `${r.removed} removed` : "",
+    ]
+      .filter(Boolean)
+      .join(", "),
+  goLive: (n: number): string => (n === 1 ? "Publish 1 page" : `Publish ${n} pages`),
+  goLiveSettings: "Publish",
+  pagesGo: "These go live:",
+  staged: (n: number): string =>
+    n === 1 ? "1 staged picture uploads first." : `${n} staged pictures upload first.`,
+  steps:
+    "Publish uploads the staged pictures, then opens a pull request of the content files alone, which merges itself once its checks pass.",
+  running: "Publishing…",
+  failedRun: "Publish stopped",
+  tryAgain: "Try again",
+  opened: (n: number): string => `Pull request #${n} opened`,
+  addedTo: (n: number): string => `Added to pull request #${n}`,
+  lost: (pages: readonly string[]): string =>
+    `Staged copies no record names now were dropped, from ${pages.join(", ")}.`,
+  checking: (passed: number, running: number): string =>
+    `Checks: ${passed} passed, ${running} still running`,
+  checksFailed: (names: readonly string[]): string =>
+    `These checks failed: ${names.join(", ")}. Fix it, then Publish again.`,
+  merging: "Merged. Waiting for the deploy…",
+  live: "Live",
+  closed: "The pull request was closed without merging.",
+  done: "Done",
+  noNeeds: "Nothing needs you.",
+  needKinds: { failed: "Check fails", held: "Held mark", draft: "Draft picture" },
+  noHistory: "Nothing has happened to this page yet.",
+  noActivity: "Nothing has happened yet.",
+  happened: {
+    save: "Saved",
+    sync: "Synced",
+    commit: "Committed",
+    publish: "Published",
+  },
+} as const;

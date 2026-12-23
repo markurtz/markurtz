@@ -20,7 +20,7 @@ import { parse } from "yaml";
 import { addressOf } from "@markurtz/content/kinds";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { InputError } from "../shared/job.ts";
-import { pageFolders, StaleError, stampOf, writePage } from "./document.ts";
+import { pageFolders, shownAt, StaleError, stampOf, writePage } from "./document.ts";
 import { must, type Runner } from "./git.ts";
 
 /** What live is: the site's main branch, as last fetched. */
@@ -230,7 +230,7 @@ export const changesOf = async (ctx: ChangesContext): Promise<PageChanges[]> => 
         ? { folder, title: "Settings", files }
         : {
             folder,
-            address: addressOf(folder),
+            address: shownAt(folder),
             title: titleOf(
               docs.get(folder) ?? readYaml(readIf(join(ctx.content, folder, "page.yaml"))),
               folder,
