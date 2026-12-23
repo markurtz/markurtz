@@ -51,6 +51,7 @@ export const SYNC: AlbumSync = {
       unreleased: { "e.jpg": ["Ana"] },
       newTags: ["what|Ice"],
       newGear: ["Canon EOS R8"],
+      albumFacts: {},
       blocked: "release",
     },
     {

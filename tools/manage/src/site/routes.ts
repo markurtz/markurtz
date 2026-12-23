@@ -15,7 +15,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve, sep } from "node:path";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
 import { readCook, writeCook } from "./cook.ts";
@@ -23,6 +23,7 @@ import { changeLabel, labelsIn } from "./labels.ts";
 import { writeSettings } from "./settings.ts";
 import { InputError } from "../shared/job.ts";
 import type { Storage } from "../storage.ts";
+import { catchUp } from "./catchup.ts";
 import { changesOf, undoField, undoFile } from "./changes.ts";
 import {
   pageChecks,
@@ -76,6 +77,16 @@ export type Publishing =
 /** The folder of a page.yaml, from the content folder: `` for Home's. */
 const folderOfDoc = (file: string): string => file.split("/").slice(0, -1).join("/");
 
+/** What a run of git or gh answers, or a 502 saying why it failed. */
+const answered = async <T>(c: Context, work: () => Promise<T>) => {
+  try {
+    return c.json(await work());
+  } catch (error) {
+    if (error instanceof RunError) return c.json({ error: error.message }, 502);
+    throw error;
+  }
+};
+
 /** Whether a write was refused because the file changed since it was read. */
 /** Why a dropped picture can't go on its page, in the person's words. */
 const dropRefusal = (name: string, why: string): string =>
@@ -102,6 +113,8 @@ export const siteApiOf = (ctx: SiteContext) => {
     ours: saves.ours,
   };
   let publishing: Publishing = { state: "idle" };
+  /** For each pull request, the last step main was fetched for: merged, then live. */
+  const fetchedFor = new Map<number, "merged" | "live">();
   return (
     new Hono()
       .get("/page", checked("query", z.object({ address: z.string().min(1) })), (c) =>
@@ -327,18 +340,22 @@ export const siteApiOf = (ctx: SiteContext) => {
         const number = Number(c.req.param("number"));
         if (!Number.isInteger(number) || number < 1)
           throw new InputError("a pull request's number");
-        try {
+        return answered(c, async () => {
           const standing = await standingOf(site, number);
-          // Live now: what differs from live is read against the new main.
-          if (standing.state === "merged" && standing.live)
-            // One that fails is no matter here: Publish fetches main again before it runs.
+          // Merged: what differs from live is read against the new main, fetched once for it, and
+          // again once it is live. One that fails is no matter: Publish fetches main before it runs.
+          const step =
+            standing.state === "merged" ? (standing.live ? "live" : "merged") : undefined;
+          if (step && fetchedFor.get(number) !== step) {
+            fetchedFor.set(number, step);
             await Promise.allSettled([must(site.run, "git", ["fetch", "--quiet", "origin", MAIN])]);
-          return c.json(standing);
-        } catch (error) {
-          if (error instanceof RunError) return c.json({ error: error.message }, 502);
-          throw error;
-        }
+          }
+          return standing;
+        });
       })
+      // Bringing this copy up to date with main: where it stands, then the button's run.
+      .get("/catch-up", (c) => answered(c, () => catchUp(site)))
+      .post("/catch-up", (c) => answered(c, () => catchUp(site, { write: true, fetch: true })))
       .get("/needs", (c) => c.json(needsOf(ctx.content, all())))
       .get("/activity", (c) => {
         const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));

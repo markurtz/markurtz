@@ -12,7 +12,7 @@ import { stampOf } from "../../../src/site/document.ts";
 import { siteApiOf } from "../../../src/site/routes.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { localStorage } from "../../../src/storage.ts";
-import { RECORD, type Repo, scratchRepo, TALK, write } from "../../helpers/repo.ts";
+import { git, RECORD, type Repo, scratchRepo, TALK, write } from "../../helpers/repo.ts";
 
 const START = {
   "page.yaml": "title: Mark Kurtz\nsummary: Hi.\n",
@@ -124,6 +124,17 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
     expect(readFileSync(join(repo.content, "page.yaml"), "utf8")).toBe(START["page.yaml"]);
   });
 
+  test("where this copy stands against main, and the button that brings it up to date", async () => {
+    expect((await call("/catch-up")).body).toEqual({ state: "current" });
+    expect((await call("/catch-up", {})).body).toEqual({ state: "current" });
+    git(repo.root, "remote", "set-url", "origin", join(tmpdir(), "no-such-origin.git"));
+    const refused = await call("/catch-up", {});
+    expect(refused.status).toBe(502);
+    expect(refused.body["error"]).toMatch(/git fetch/);
+    git(repo.root, "update-ref", "-d", "refs/remotes/origin/main");
+    expect((await call("/catch-up")).status).toBe(502);
+  });
+
   test("Publish runs once at a time and says how it ended; a pull request's standing; History", async () => {
     expect((await call("/publish")).body).toEqual({ state: "idle" });
     expect((await call("/publish", { files: [{ file: "" }] })).status).toBe(400);
@@ -157,18 +168,26 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
       published: { number: 9, branch: expect.stringMatching(/^content\//) },
     });
     expect((await call("/published/9")).body).toEqual({ state: "closed" });
-    // Merged and live: main is fetched, so Changes reads against it.
-    repo.answer((args) => {
-      if (args[1] === "view")
-        return { out: JSON.stringify({ state: "MERGED", mergeCommit: { oid: "abc1234" } }) };
-      if (String(args[1]).includes("/statuses"))
-        return { out: JSON.stringify([{ description: "Live content abc1234" }]) };
-      if (args[0] === "api") return { out: JSON.stringify([{ id: 1 }]) };
-      return undefined;
-    });
-    const fetched = repo.calls.filter((c) => c === "git fetch --quiet").length;
+    // Merged: main is fetched once, so Changes reads against it; once more when it is live.
+    const fetches = () => repo.calls.filter((c) => c === "git fetch --quiet").length;
+    const fetched = fetches();
+    const answering = (live: boolean) =>
+      repo.answer((args) => {
+        if (args[1] === "view")
+          return { out: JSON.stringify({ state: "MERGED", mergeCommit: { oid: "abc1234" } }) };
+        if (String(args[1]).includes("/statuses"))
+          return { out: JSON.stringify(live ? [{ description: "Live content abc1234" }] : []) };
+        if (args[0] === "api") return { out: JSON.stringify([{ id: 1 }]) };
+        return undefined;
+      });
+    answering(false);
+    expect((await call("/published/9")).body).toEqual({ state: "merged", live: false });
+    expect((await call("/published/9")).body).toEqual({ state: "merged", live: false });
+    expect(fetches()).toBe(fetched + 1);
+    answering(true);
     expect((await call("/published/9")).body).toEqual({ state: "merged", live: true });
-    expect(repo.calls.filter((c) => c === "git fetch --quiet").length).toBe(fetched + 1);
+    expect((await call("/published/9")).body).toEqual({ state: "merged", live: true });
+    expect(fetches()).toBe(fetched + 2);
     expect((await call("/published/x")).status).toBe(400);
     repo.answer(() => ({ code: 1, err: "HTTP 502" }));
     expect((await call("/published/9")).status).toBe(502);

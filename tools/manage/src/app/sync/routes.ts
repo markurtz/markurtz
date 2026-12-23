@@ -77,7 +77,10 @@ export const syncApiOf = (ctx: AppContext) => {
       ),
       async (c) => {
         const { album, ...asked } = c.req.valid("json");
-        const page = readDrafts(ctx.localFile)[album];
+        // Only a client gallery's layout waits for its Sync; a site page's is written at once.
+        const page = album.startsWith("studio/clients/")
+          ? readDrafts(ctx.localFile)[album]
+          : undefined;
         const input = {
           ...asked,
           waiting: readWaiting(ctx.localFile, album),
@@ -96,11 +99,10 @@ export const syncApiOf = (ctx: AppContext) => {
           (job) => planAlbum(ctx.scanner, local, album, side, input, job),
           async (job, planned, begin) => {
             // Written, the page's edits are in it now, so they wait no more.
-            const done = await runAlbum(planned, { ...job, begin }, () => {
-              keepDraft(ctx.localFile, album, null);
-              // A client gallery's page is in its folder, not this repo: no deploy waits on it.
-              if (!album.startsWith("studio/clients/")) awaiting.add(album);
-            });
+            // Only a client gallery's page waits here, and it lives in its folder, not this repo.
+            const done = await runAlbum(planned, { ...job, begin }, () =>
+              keepDraft(ctx.localFile, album, null),
+            );
             for (const [i, p] of (planned.plan?.items ?? []).entries())
               if (p.kind === "item" && (done.sent[i] as ItemResult).written) awaiting.add(p.path);
             if (done.removed?.written && !album.startsWith("studio/clients/")) awaiting.add(album);

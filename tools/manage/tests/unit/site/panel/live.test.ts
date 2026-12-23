@@ -8,8 +8,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { ChangesView, Publishing, Standing } from "../../../../src/site/panel/api.ts";
-import { addLive, askChanges, countOf, forgetChanges } from "../../../../src/site/panel/live.tsx";
+import type { CatchUp, ChangesView, Publishing, Standing } from "../../../../src/site/panel/api.ts";
+import {
+  addLive,
+  askChanges,
+  countOf,
+  follow,
+  forgetChanges,
+  forgetFollowing,
+} from "../../../../src/site/panel/live.tsx";
 import { footOf, menuOf, screenOf, type ToolProps } from "../../../../src/site/panel/registry.ts";
 import { readPlace } from "../../../../src/site/panel/state.ts";
 
@@ -68,6 +75,8 @@ interface Tool {
   undo: number;
   publishing: Publishing[];
   standing: Standing[];
+  catching: CatchUp | undefined;
+  caught: CatchUp | undefined;
   calls: string[];
   bodies: unknown[];
 }
@@ -76,11 +85,14 @@ const assigned: string[] = [];
 
 beforeEach(() => {
   forgetChanges();
+  forgetFollowing();
   tool = {
     changes: VIEW,
     undo: 200,
     publishing: [{ state: "idle" }],
     standing: [],
+    catching: { state: "current" },
+    caught: undefined,
     calls: [],
     bodies: [],
   };
@@ -101,6 +113,12 @@ beforeEach(() => {
       const now =
         tool.publishing.length > 1 ? (tool.publishing.shift() as Publishing) : tool.publishing[0];
       return Response.json(now, { status: init?.method === "POST" ? 202 : 200 });
+    }
+    if (path === "/catch-up") {
+      const now = init?.method === "POST" ? tool.caught : tool.catching;
+      return now
+        ? Response.json(now)
+        : Response.json({ error: "git fetch failed" }, { status: 502 });
     }
     if (path.startsWith("/published/")) {
       const now = tool.standing.length > 1 ? tool.standing.shift() : tool.standing[0];
@@ -169,6 +187,9 @@ afterEach(() => {
   assigned.length = 0;
 });
 
+/** Waits until an undo is done: its buttons answer again. */
+const idle = () => waitFor(() => expect(screen.queryByText("Putting it back…")).toBeNull());
+
 /** Draws a registered screen or foot part as the panel would, at /about/. */
 const draw = (id: string, foot = false) => {
   const go = vi.fn<ToolProps["go"]>();
@@ -185,6 +206,10 @@ describe("the foot", { tags: ["smoke"] }, () => {
     expect(menuOf().map((s) => s.name)).toEqual(["Needs you", "History", "Activity"]);
     expect(countOf(VIEW.changes)).toBe(5);
     const { go } = draw("changes", true);
+    // Until Changes is read, the foot says so rather than 0.
+    const reading = screen.getByRole("button", { name: "Changes: Reading…" });
+    expect(reading.getAttribute("aria-busy")).toBe("true");
+    expect(reading.textContent).toContain("…");
     const button = await screen.findByRole("button", { name: "Changes: 5, 1 check fails" });
     fireEvent.click(button);
     expect(go).toHaveBeenCalledWith({ name: "tool", tool: "changes" });
@@ -198,6 +223,118 @@ describe("the foot", { tags: ["smoke"] }, () => {
     expect(publish.go).toHaveBeenCalledWith({ name: "tool", tool: "publish" });
   });
 
+  test("Publish says where its pull request stands until it is live, on any screen", async () => {
+    tool.publishing = [
+      {
+        state: "done",
+        published: {
+          branch: "content/2026-12-23",
+          number: 9,
+          url: "https://x/pull/9",
+          title: "t",
+          folders: [],
+          opened: true,
+          uploaded: { sent: [], dropped: [], lost: [] },
+          files: [],
+          blobs: {},
+        },
+      },
+    ];
+    tool.standing = [
+      { state: "checking", passed: 1, running: 1 },
+      { state: "failed", failed: ["Site"] },
+      { state: "merged", live: false },
+      { state: "merged", live: true },
+    ];
+    draw("publish", true);
+    // The tool's last Publish is followed from the start; at first its standing is unread.
+    expect(
+      await screen.findByRole("button", { name: "Publish, pull request #9 checking" }),
+    ).toBeTruthy();
+    // A failure is followed on: checks can be run again.
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    const failed = await screen.findByRole("button", {
+      name: "Publish, pull request #9 checks failed",
+    });
+    expect(failed.querySelector("[data-failed]")).toBeTruthy();
+    const read = tool.calls.filter((c) => c === "GET /changes").length;
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(
+      await screen.findByRole("button", { name: "Publish, pull request #9 merged, deploying" }),
+    ).toBeTruthy();
+    // Merged: Changes is read again, against the new main.
+    await waitFor(() =>
+      expect(tool.calls.filter((c) => c === "GET /changes").length).toBeGreaterThan(read),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+    const asked = tool.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(tool.calls.length).toBe(asked);
+  });
+
+  test("a pull request followed shows reading until gh answers; a new one takes its place", async () => {
+    tool.publishing = [{ state: "idle" }];
+    follow(3);
+    follow(3);
+    draw("publish", true);
+    expect(screen.getByRole("button", { name: "Publish, pull request #3 reading" })).toBeTruthy();
+    tool.standing = [{ state: "closed" }];
+    act(() => follow(4));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+  });
+
+  test("the tool can't say what it last published: nothing is followed", async () => {
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/publish")) throw new Error("offline");
+      return answer(url, init);
+    });
+    draw("publish", true);
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole("button", { name: "Publish" })).toBeTruthy();
+  });
+
+  test("a tool that refuses (a wrong key) offers no Changes or Publish", async () => {
+    tool.changes = { error: "Forbidden" };
+    draw("changes", true);
+    draw("publish", true);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Changes/ })).toBeNull());
+    expect(screen.queryByRole("button", { name: /Publish/ })).toBeNull();
+  });
+
+  test("Publish names the pages it brings in and takes away", async () => {
+    tool.changes = {
+      ...VIEW,
+      failed: [],
+      changes: [
+        {
+          folder: "fresh",
+          address: "/fresh/",
+          title: "Fresh",
+          files: [{ file: "fresh/page.yaml", how: "added" }],
+        },
+        {
+          folder: "old",
+          address: "/old/",
+          title: "Old",
+          files: [{ file: "old/page.yaml", how: "removed" }],
+        },
+        ...VIEW.changes,
+      ],
+    };
+    draw("publish");
+    const list = await screen.findByRole("list", { name: "These go live:" });
+    expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "Fresh · new page",
+      "Old · taken off the site",
+      "About me",
+      "Settings",
+    ]);
+  });
+
   test("two parts asking at once read Changes once", async () => {
     await Promise.all([askChanges(7), askChanges(7)]);
     expect(tool.calls.filter((c) => c === "GET /changes")).toHaveLength(1);
@@ -205,6 +342,73 @@ describe("the foot", { tags: ["smoke"] }, () => {
 });
 
 describe("Changes", { tags: ["smoke"] }, () => {
+  test("offers to bring this copy up to date once main moved on, and does it on the press", async () => {
+    tool.catching = { state: "behind", commits: 2 };
+    tool.caught = { state: "done", commits: 2 };
+    draw("changes");
+    expect(
+      await screen.findByRole("heading", { name: /Main has moved on by 2 commits/ }),
+    ).toBeTruthy();
+    const read = tool.calls.filter((c) => c === "GET /changes").length;
+    tool.catching = { state: "current" };
+    fireEvent.click(screen.getByRole("button", { name: "Bring this copy up to date" }));
+    expect(screen.getByText("Bringing this copy up to date…")).toBeTruthy();
+    expect(await screen.findByText("This copy is up to date with main.")).toBeTruthy();
+    expect(tool.calls).toContain("POST /catch-up");
+    // Done, focus is on what was said, not lost with the button.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByText("This copy is up to date with main.")),
+    );
+    await waitFor(() =>
+      expect(tool.calls.filter((c) => c === "GET /changes").length).toBeGreaterThan(read),
+    );
+    await waitFor(() => expect(screen.queryByRole("heading", { name: /moved on/ })).toBeNull());
+  });
+
+  test("says why this copy was left as it is, and what to do", async () => {
+    tool.catching = { state: "behind", commits: 1 };
+    tool.caught = {
+      state: "refused",
+      commits: 1,
+      why: "differs",
+      files: ["apps/web/src/content/about/page.yaml"],
+    };
+    draw("changes");
+    expect(await screen.findByRole("heading", { name: /moved on by 1 commit since/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bring this copy up to date" }));
+    const files = await screen.findByRole("list", { name: /These files differ here from main/ });
+    expect(files.textContent).toBe("apps/web/src/content/about/page.yaml");
+    // Left as it is, the button stays, and focus is back on it.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Bring this copy up to date" }),
+      ),
+    );
+    tool.caught = { state: "refused", commits: 1, why: "branch", branch: "feat/words" };
+    fireEvent.click(screen.getByRole("button", { name: "Bring this copy up to date" }));
+    expect(await screen.findByText(/on feat\/words, not main/)).toBeTruthy();
+    tool.caught = { state: "refused", commits: 1, why: "branch", branch: "" };
+    fireEvent.click(screen.getByRole("button", { name: "Bring this copy up to date" }));
+    expect(await screen.findByText(/is on no branch/)).toBeTruthy();
+    tool.caught = { state: "refused", commits: 1, why: "ahead" };
+    fireEvent.click(screen.getByRole("button", { name: "Bring this copy up to date" }));
+    expect(await screen.findByText(/commits GitHub's main doesn't/)).toBeTruthy();
+    tool.caught = undefined;
+    fireEvent.click(screen.getByRole("button", { name: "Bring this copy up to date" }));
+    expect(await screen.findByText("Couldn't read it: git fetch failed")).toBeTruthy();
+    // Ahead with nothing to take: nothing offered; nor when git can't say.
+    tool.caught = { state: "refused", commits: 0, why: "ahead" };
+    fireEvent.click(screen.getByRole("button", { name: "Bring this copy up to date" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Bring this copy up to date" })).toBeNull(),
+    );
+    cleanup();
+    tool.catching = undefined;
+    draw("changes");
+    expect(await screen.findByText("1 check fails")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Bring this copy up to date" })).toBeNull();
+  });
+
   test("lists checks, held marks and each page's fields and files, each undone", async () => {
     draw("changes");
     expect(await screen.findByText("1 check fails")).toBeTruthy();
@@ -216,16 +420,26 @@ describe("Changes", { tags: ["smoke"] }, () => {
     expect(screen.getByText("site.yaml removed")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Undo title on About me" }));
+    expect(screen.getByText("Putting it back…")).toBeTruthy();
     await waitFor(() =>
       expect(tool.bodies.at(-1)).toEqual({ file: "about/page.yaml", stamp: "s1", path: ["title"] }),
+    );
+    await idle();
+    // Done, focus is on the Undo now in its place, not lost with the one pressed.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Undo title on About me" }),
+      ),
     );
     fireEvent.click(screen.getByRole("button", { name: "Undo site.yaml on Settings" }));
     await waitFor(() => expect(tool.bodies.at(-1)).toEqual({ file: "site.yaml" }));
     // A file changed since: said, and Changes read again.
     tool.undo = 409;
+    await idle();
     fireEvent.click(screen.getByRole("button", { name: "Undo media.yaml on About me" }));
     expect(await screen.findByText(/changed since it was read/)).toBeTruthy();
     tool.undo = 500;
+    await idle();
     fireEvent.click(screen.getByRole("button", { name: "Undo media.yaml on About me" }));
     expect(await screen.findByText("Couldn't read it: moved")).toBeTruthy();
   });
@@ -234,7 +448,23 @@ describe("Changes", { tags: ["smoke"] }, () => {
     draw("changes");
     fireEvent.click(await screen.findByRole("button", { name: "Undo all" }));
     const ask = screen.getByRole("group", { name: /Put every page back/ });
-    fireEvent.click(within(ask).getByRole("button", { name: "Keep my changes" }));
+    // Its safe answer is focused; Keep, or Escape, closes the question only, back on Undo all.
+    const keep = within(ask).getByRole("button", { name: "Keep my changes" });
+    await waitFor(() => expect(document.activeElement).toBe(keep));
+    fireEvent.keyDown(within(ask).getByRole("button", { name: "Undo all" }), { key: "Tab" });
+    expect(screen.getByRole("group")).toBeTruthy();
+    const outer = vi.fn<(e: Event) => void>();
+    document.body.addEventListener("keydown", outer);
+    fireEvent.keyDown(keep, { key: "Escape" });
+    document.body.removeEventListener("keydown", outer);
+    expect(outer).not.toHaveBeenCalled();
+    expect(screen.queryByRole("group")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
+    fireEvent.click(
+      within(screen.getByRole("group")).getByRole("button", { name: "Keep my changes" }),
+    );
     expect(screen.queryByRole("group")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
     fireEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Undo all" }));
@@ -247,11 +477,20 @@ describe("Changes", { tags: ["smoke"] }, () => {
         ],
       }),
     );
+    // Busy until Changes is read again: said, and Undo all waits.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Undo all" }).hasAttribute("disabled")).toBe(false),
+    );
+    // Done, focus is on what was said.
+    expect(document.activeElement?.tagName).toBe("OUTPUT");
     tool.undo = 409;
     fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
     fireEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Undo all" }));
     expect(await screen.findByText(/changed since it was read/)).toBeTruthy();
     tool.undo = 500;
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Undo all" }).hasAttribute("disabled")).toBe(false),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
     fireEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Undo all" }));
     expect(await screen.findByText("Couldn't read it: moved")).toBeTruthy();
@@ -317,14 +556,14 @@ describe("Publish", { tags: ["smoke"] }, () => {
     expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
       false,
     );
-    // A file main changed too waits for git pull.
+    // A file main changed too waits for this copy to be brought up to date.
     cleanup();
     forgetChanges();
     tool.changes = { ...(tool.changes as ChangesView), clashes: ["site.yaml"] };
     draw("publish");
     const clash = await screen.findByRole("list", { name: "Changed on main too" });
     expect(clash.textContent).toBe("site.yaml");
-    expect(screen.getByText(/Bring main in \(git pull\)/)).toBeTruthy();
+    expect(screen.getByText(/Bring this copy up to date, then Publish/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -406,11 +645,13 @@ describe("Publish", { tags: ["smoke"] }, () => {
     expect(await screen.findByText(/These checks failed: Site, Links/)).toBeTruthy();
     cleanup();
     tool.standing = [{ state: "closed" }];
+    forgetFollowing();
     draw("publish");
     expect(await screen.findByText(/closed without merging/)).toBeTruthy();
     cleanup();
     // gh can't say: asked again later.
     tool.standing = [];
+    forgetFollowing();
     draw("publish");
     expect(await screen.findByText("Reading…")).toBeTruthy();
   });

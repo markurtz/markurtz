@@ -242,6 +242,23 @@ export const startPublish = (
 export const readPublished = (n: number): Promise<Standing> =>
   readJson<Standing>(`/published/${n}`);
 
+/** Where this copy stands against main, or what bringing it up to date did. */
+export type CatchUp =
+  | { readonly state: "current" }
+  | { readonly state: "behind" | "done"; readonly commits: number }
+  | ({ readonly state: "refused"; readonly commits: number } & (
+      | { readonly why: "branch"; readonly branch: string }
+      | { readonly why: "ahead" }
+      | { readonly why: "differs"; readonly files: readonly string[] }
+    ));
+
+/** Where this copy stands against main, as last fetched. */
+export const readCatchUp = (): Promise<CatchUp> => readJson<CatchUp>("/catch-up");
+
+/** Brings this copy up to date with main, when it safely can. */
+export const startCatchUp = (): Promise<CatchUp> =>
+  readJson<CatchUp>("/catch-up", { method: "POST", body: "{}" });
+
 /** A line of History or Activity; Activity's name their page. */
 export type Happening = Happened & { readonly address?: string; readonly title?: string };
 

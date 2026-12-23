@@ -32,8 +32,25 @@ export interface Failed {
 }
 
 /** A key that holds a GPS position or a serial number, as the site's own check finds one. */
-export const PRIVATE_KEY =
-  /(?:^|[\s{,])["']?(gps\w*|lat(?:itude)?|lon(?:gitude)?|lng|\w*serial\w*)["']?\s*:/im;
+export const PRIVATE_KEY = /^(?:gps\w*|lat(?:itude)?|lon(?:gitude)?|lng|\w*serial\w*)$/i;
+
+/** The first key, at any depth of a parsed file, that holds a GPS position or a serial number. */
+export const privateKeyIn = (value: unknown): string | undefined => {
+  if (Array.isArray(value)) {
+    for (const v of value) {
+      const found = privateKeyIn(v);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (!isRecord(value)) return undefined;
+  for (const [key, v] of Object.entries(value)) {
+    if (PRIVATE_KEY.test(key)) return key;
+    const found = privateKeyIn(v);
+    if (found) return found;
+  }
+  return undefined;
+};
 
 /** A held mark, as the release finds one: a guess, a fact to confirm, a `tbd:` or a guessed flag. */
 export const HELD = /⟦[^⟧\n]*⟧|\[confirm[^\]\n]*\]|^\s*tbd:|^\s*guessed:\s*true\b/gm;
@@ -137,9 +154,9 @@ export const checksOf = (content: string, folder: string, folders: readonly stri
   }
 
   // No GPS position or serial number in either file.
-  const secret = PRIVATE_KEY.exec(text)?.[1];
+  const secret = privateKeyIn(raw);
   if (secret) out.push({ row: "details", message: `page.yaml holds ${secret}: take it out` });
-  const hidden = recordText === undefined ? undefined : PRIVATE_KEY.exec(recordText)?.[1];
+  const hidden = privateKeyIn(record);
   if (hidden) out.push({ row: "pictures", message: `media.yaml holds ${hidden}: take it out` });
 
   const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
