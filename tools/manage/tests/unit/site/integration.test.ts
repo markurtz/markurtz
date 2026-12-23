@@ -3,16 +3,24 @@
 
 // The Site manager's Astro integration: in a dev server, one toolbar app, the tool's own addresses
 // ahead of the site's, the media base at the tool, and news of changed content; in a build, nothing.
+import type { Server } from "node:http";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
+import { HOLD_SCRIPT } from "../../../src/site/keys.ts";
 import {
   APP_ID,
   BASE,
+  type Channel,
   CHANGED,
+  catcherOf,
+  checkerOf,
   ICON,
   isOwn,
+  originOf,
   PANEL_DIR,
+  pageUrl,
   panelJsx,
+  problemOf,
   type Manager,
   siteManager,
 } from "../../../src/site/integration.ts";
@@ -29,14 +37,16 @@ const run = (command: "dev" | "build") => {
   });
   const addDevToolbarApp = vi.fn<(app: unknown) => void>();
   const updateConfig = vi.fn<(config: unknown) => void>();
+  const injectScript = vi.fn<(stage: string, code: string) => void>();
   const setup = integration.hooks["astro:config:setup"] as (o: unknown) => void;
-  setup({ command, addDevToolbarApp, updateConfig });
-  return { integration, handle, addDevToolbarApp, updateConfig };
+  setup({ command, addDevToolbarApp, injectScript, updateConfig });
+  return { integration, handle, addDevToolbarApp, injectScript, updateConfig };
 };
 
 describe("the integration", { tags: ["smoke"] }, () => {
   test("adds one toolbar app and the panel's build settings in a dev server", () => {
-    const { addDevToolbarApp, updateConfig } = run("dev");
+    const { addDevToolbarApp, injectScript, updateConfig } = run("dev");
+    expect(injectScript).toHaveBeenCalledWith("head-inline", HOLD_SCRIPT);
     expect(addDevToolbarApp).toHaveBeenCalledWith({
       id: APP_ID,
       name: "Site manager",
@@ -56,7 +66,8 @@ describe("the integration", { tags: ["smoke"] }, () => {
   });
 
   test("does nothing in a build", () => {
-    const { addDevToolbarApp, updateConfig } = run("build");
+    const { addDevToolbarApp, injectScript, updateConfig } = run("build");
+    expect(injectScript).not.toHaveBeenCalled();
     expect(addDevToolbarApp).not.toHaveBeenCalled();
     expect(updateConfig).not.toHaveBeenCalled();
   });
@@ -66,6 +77,7 @@ describe("the integration", { tags: ["smoke"] }, () => {
     type Use = (req: { url?: string }, res: object, next: () => void) => void;
     const uses: Use[] = [];
     const stack: { route: string; handle: Use }[] = [];
+    const ws = { send: vi.fn<(p: unknown) => void>() };
     const heard: Record<string, (file: string) => void> = {};
     const watcher = {
       on: (event: string, f: (file: string) => void) => {
@@ -76,7 +88,7 @@ describe("the integration", { tags: ["smoke"] }, () => {
     const send = vi.fn<(event: string, data: unknown) => void>();
     const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
     await setup({
-      server: { middlewares: { use: (f: Use) => uses.push(f), stack }, watcher },
+      server: { middlewares: { use: (f: Use) => uses.push(f), stack }, watcher, ws },
       toolbar: { send },
     });
     const next = vi.fn<() => void>();
@@ -115,7 +127,9 @@ describe("the integration", { tags: ["smoke"] }, () => {
       },
     };
     const invalidateAll = vi.fn<() => void>();
-    const ws = { send: vi.fn<(payload: unknown) => void>() };
+    // What reaches the browser: the channel's own send, which the page check wraps.
+    const send = vi.fn<(payload: unknown) => void>();
+    const ws = { send };
     const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
     const server = {
       middlewares: { use: vi.fn<(f: unknown) => void>(), stack: [] },
@@ -125,16 +139,16 @@ describe("the integration", { tags: ["smoke"] }, () => {
     };
     await setup({ server, toolbar: { send: vi.fn<(event: string, data: unknown) => void>() } });
     heard["change"]?.(join(CONTENT, "about/page.yaml"));
-    expect(ws.send).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
     heard["change"]?.(join(CONTENT, "lab/recipes/biscuits/recipe.cook"));
     expect(invalidateAll).toHaveBeenCalledOnce();
-    expect(ws.send).toHaveBeenCalledWith({ type: "full-reload", path: "*" });
+    expect(send).toHaveBeenCalledWith({ type: "full-reload", path: "*" });
     await setup({
       server: { ...server, environments: undefined },
       toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },
     });
     heard["add"]?.(join(CONTENT, "lab/projects/bench/guide.cook"));
-    expect(ws.send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   test("puts the client Worker's addresses first once the dev server listens", async () => {
@@ -156,6 +170,7 @@ describe("the integration", { tags: ["smoke"] }, () => {
           heard[event] = f;
         },
       },
+      ws: { send: vi.fn<(p: unknown) => void>() },
     };
     await setup({ server, toolbar: { send: vi.fn<(event: string, data: unknown) => void>() } });
     // The Worker's addresses go in front only once Astro has put its own there.
@@ -197,5 +212,145 @@ describe("the integration", { tags: ["smoke"] }, () => {
     expect(out?.code).toContain('from "react/jsx-runtime"');
     expect(out?.map).toBeDefined();
     expect(plugin.enforce).toBe("pre");
+  });
+});
+
+/** A channel as Vite's, recording what reaches the browser. */
+const channel = () => {
+  const sent: unknown[][] = [];
+  const ch: Channel = {
+    send: (...args: unknown[]) => {
+      sent.push(args);
+    },
+  };
+  return { ch, sent };
+};
+
+/**
+ * A dev server of four pages: one drawn, one failing with an error after, one failing quiet, one
+ * failing with its problem on the page.
+ */
+const site = (ch: Channel): typeof fetch =>
+  (async (url: URL) => {
+    if (url.pathname === "/broken/") {
+      setTimeout(
+        () =>
+          ch.send({
+            type: "error",
+            err: {
+              message: "coffee-table: gear: &quot;No such saw&quot;\n  isn&#39;t in Toolkit",
+            },
+          }),
+        20,
+      );
+      return new Response("<title>ContentError</title>", { status: 500 });
+    }
+    if (url.pathname === "/quiet/") return new Response(null, { status: 500 });
+    if (url.pathname === "/told/")
+      return new Response("<pre>gear: &quot;No such saw&quot; isn&#39;t in Toolkit</pre>", {
+        status: 500,
+      });
+    if (url.pathname === "/down/") throw new TypeError("fetch failed");
+    return new Response("<p>ok</p>");
+  }) as typeof fetch;
+
+describe("the page check", { tags: ["smoke"] }, () => {
+  test("holds the dev server's errors back from the browser only while it catches", () => {
+    const { ch, sent } = channel();
+    const catcher = catcherOf(ch);
+    const heard: string[] = [];
+    ch.send({ type: "error", err: { message: "before" } });
+    const stop = catcher.catch((m) => heard.push(m));
+    ch.send({ type: "error", err: { message: "during" } });
+    ch.send({ type: "full-reload", path: "*" });
+    ch.send({ type: "error", err: "no message" });
+    ch.send("manage:changed", { file: "a" });
+    ch.send(null);
+    stop();
+    ch.send({ type: "error", err: { message: "after" } });
+    expect(heard).toEqual(["during"]);
+    expect(sent).toEqual([
+      [{ type: "error", err: { message: "before" } }],
+      [{ type: "full-reload", path: "*" }],
+      [{ type: "error", err: "no message" }],
+      ["manage:changed", { file: "a" }],
+      [null],
+      [{ type: "error", err: { message: "after" } }],
+    ]);
+  });
+
+  test("says whether the site draws a page, in the site's words when not, one page at a time", async () => {
+    const { ch, sent } = channel();
+    const check = checkerOf(catcherOf(ch), () => "http://127.0.0.1:5", 200, site(ch));
+    const [ok, broken, quiet, told] = await Promise.all([
+      check("/fine/"),
+      check("/broken/"),
+      check("/quiet/"),
+      check("/told/"),
+    ]);
+    expect(ok).toEqual({ ok: true });
+    expect(broken).toEqual({
+      ok: false,
+      problem: `coffee-table: gear: "No such saw" isn't in Toolkit`,
+    });
+    expect(quiet).toEqual({ ok: false, problem: "/quiet/ answered 500" });
+    expect(told).toEqual({ ok: false, problem: `gear: "No such saw" isn't in Toolkit` });
+    // The overlay's error never reached the browser.
+    await new Promise((done) => setTimeout(done, 50));
+    expect(sent).toEqual([]);
+  });
+
+  test("asks only the site's own pages", async () => {
+    const { ch } = channel();
+    const check = checkerOf(catcherOf(ch), () => "http://127.0.0.1:5", 200, site(ch));
+    const away = ["//evil.example/", "/\\evil.example/", "https://evil.example/", "x"];
+    expect(await Promise.all(away.map(check))).toEqual(
+      away.map((address) => ({ ok: false, problem: `${address} is no page of the site` })),
+    );
+    expect(pageUrl("/a/?b=1", "http://127.0.0.1:5")?.href).toBe("http://127.0.0.1:5/a/?b=1");
+    // A dev server that can't be reached fails the check's call, and the next check still runs.
+    await expect(check("/down/")).rejects.toThrow("fetch failed");
+    expect(await check("/b/")).toEqual({ ok: true });
+  });
+
+  test("knows the dev server's address, and reads the site's message as words", () => {
+    expect(originOf(null)).toBe("http://127.0.0.1");
+    expect(originOf({ address: () => "/tmp/pipe" } as unknown as Server)).toBe("http://127.0.0.1");
+    expect(originOf({ address: () => ({ port: 4321 }) } as unknown as Server)).toBe(
+      "http://127.0.0.1:4321",
+    );
+    expect(problemOf("  a &lt;b&gt; &amp; c\n\n d  ")).toBe("a <b> & c d");
+    expect(problemOf("x".repeat(500))).toHaveLength(400);
+  });
+
+  test("is handed over once the dev server is up, its channel caught", async () => {
+    const onCheck = vi.fn<NonNullable<Manager["onCheck"]>>();
+    const integration = siteManager({
+      handle: vi.fn<Manager["handle"]>(),
+      mediaBase: "/m/",
+      content: CONTENT,
+      onCheck,
+    });
+    const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
+    const watcher = { on: () => watcher };
+    const browser = vi.fn<(p: unknown) => void>();
+    const hot = { send: browser };
+    await setup({
+      server: {
+        middlewares: { use: vi.fn<(f: unknown) => void>(), stack: [] },
+        watcher,
+        httpServer: null,
+        ws: hot,
+      },
+      toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },
+    });
+    expect(onCheck).toHaveBeenCalledOnce();
+    expect(hot.send).not.toBe(browser);
+    hot.send({ type: "full-reload" });
+    expect(browser).toHaveBeenCalledWith({ type: "full-reload" });
+    await expect(onCheck.mock.calls[0]?.[0]("//x/")).resolves.toEqual({
+      ok: false,
+      problem: "//x/ is no page of the site",
+    });
   });
 });

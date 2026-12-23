@@ -45,6 +45,7 @@ import type { ThumbSources } from "./albums/thumbs.ts";
 import type { Scanner } from "./scan.ts";
 import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
 import { contentDir } from "../shared/site.ts";
+import type { Check } from "../site/integration.ts";
 import { siteApiOf } from "../site/routes.ts";
 import { hostFromEnv } from "../storage.ts";
 import { isWorkers, NotSent, type Preview } from "../site/clients/preview.ts";
@@ -83,6 +84,8 @@ export interface AppContext {
   readonly thumbs?: Partial<Omit<ThumbSources, "records">>;
   /** Client galleries shown on the dev site as a client sees them: the Worker and its links. */
   readonly preview?: Preview;
+  /** Whether the site still draws a page, from its dev server. */
+  readonly checkPage?: Check;
 }
 
 /** Whether two secrets match, in constant time. */
@@ -293,7 +296,12 @@ const apiOf = (ctx: AppContext) =>
     .route("/", clientsApiOf(ctx))
     .route(
       "/site",
-      siteApiOf({ content: contentDir(), host: hostFromEnv, ...keptBeside(ctx.localFile) }),
+      siteApiOf({
+        content: contentDir(),
+        host: hostFromEnv,
+        ...keptBeside(ctx.localFile),
+        ...(ctx.checkPage ? { check: ctx.checkPage } : {}),
+      }),
     )
     .get("/events", (c) =>
       streamSSE(c, async (stream) => {

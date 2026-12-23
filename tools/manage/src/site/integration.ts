@@ -10,19 +10,23 @@
  * - answers the tool's own addresses, `/_manage/...` (its API and the staged media), ahead of the site's pages, and the client Worker's (`/clients/api/`, `/s/<token>`),
  *   so a client gallery shows on the dev site as a client sees it;
  * - points the site's media base at `/_manage/media/`, so staged pictures show at once;
- * - tells the panel when a content file changes, over the toolbar's channel to the dev server.
+ * - tells the panel when a content file changes, over the toolbar's channel to the dev server;
+ * - checks for the panel that the site still draws a page, before the panel lets it reload, holding
+ *   the dev server's error back from the browser meanwhile;
+ * - holds the keys typed while a page reloads under the panel's typing (keys.ts).
  *
  * It does nothing in a build, so nothing of the tool can reach markurtz.com.
  *
  * @module
  */
 
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { relative, sep } from "node:path";
 import { icon } from "@markurtz/icons";
 import type { AstroIntegration } from "astro";
 import { type Plugin, transformWithOxc } from "vite";
 import { isWorkers } from "./clients/preview.ts";
+import { HOLD_SCRIPT } from "./keys.ts";
 
 /** The toolbar app's id, and the channel's event names. */
 export const APP_ID = "site-manager";
@@ -39,6 +43,30 @@ export const ICON = icon("pen");
 /** The panel's folder: the toolbar app and everything it draws. */
 export const PANEL_DIR = new URL("./panel/", import.meta.url).pathname;
 
+/** Whether the site draws a page, with the site's own words when it doesn't. */
+export type PageCheck = { readonly ok: true } | { readonly ok: false; readonly problem: string };
+
+/** Checks a page by its address. */
+export type Check = (address: string) => Promise<PageCheck>;
+
+/** How long a failed page's error may take to come, in ms (Astro sends it 200 ms after). */
+export const ERROR_WAIT_MS = 2000;
+
+/** The most of the site's message the panel shows. */
+const PROBLEM_CHARS = 400;
+
+/** The site's message as words: Vite escapes it for its overlay's HTML; one line, cut short. */
+export const problemOf = (message: string): string =>
+  message
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&")
+    .replaceAll(/\s+/g, " ")
+    .trim()
+    .slice(0, PROBLEM_CHARS);
+
 /** What the integration is given by `manage`. */
 export interface Manager {
   /** Answers one of the tool's own addresses. */
@@ -47,7 +75,107 @@ export interface Manager {
   readonly mediaBase: string;
   /** The site's content folder, to tell the panel of changes in it. */
   readonly content: string;
+  /** Takes the page check, once the dev server is up, for the tool's route. */
+  readonly onCheck?: (check: Check) => void;
 }
+
+/** The dev server's channel to the browser: Vite's own, whose sends can be held. */
+export interface Channel {
+  send(...args: unknown[]): void;
+}
+
+/** An error Vite sends to the browser, for its overlay. */
+const isError = (v: unknown): v is { type: "error"; err: { message: string } } => {
+  if (typeof v !== "object" || v === null) return false;
+  const { type, err } = v as { type?: unknown; err?: unknown };
+  return (
+    type === "error" &&
+    typeof err === "object" &&
+    err !== null &&
+    typeof (err as { message?: unknown }).message === "string"
+  );
+};
+
+/** Takes the errors the channel sends while it's catching, and sends the rest on. */
+export interface Catcher {
+  /** Hands each error to `heard` instead of the browser, until the call it gives back. */
+  readonly catch: (heard: (message: string) => void) => () => void;
+}
+
+export const catcherOf = (channel: Channel): Catcher => {
+  let heard: ((message: string) => void) | undefined;
+  const send = channel.send.bind(channel);
+  channel.send = (...args: unknown[]): void => {
+    const [payload] = args;
+    if (heard && isError(payload)) heard(payload.err.message);
+    else send(...args);
+  };
+  return {
+    catch: (h) => {
+      heard = h;
+      return () => {
+        heard = undefined;
+      };
+    },
+  };
+};
+
+/** The address on the dev server, or none when it would lead anywhere else. */
+export const pageUrl = (address: string, origin: string): URL | undefined => {
+  if (!address.startsWith("/")) return undefined;
+  const url = new URL(address, origin);
+  return url.origin === new URL(origin).origin ? url : undefined;
+};
+
+/**
+ * The page check: draws the page in the dev server, as a browser would ask for it. A page the site
+ * can't draw answers 500, and its error comes on the channel just after; it's caught, so no overlay
+ * opens, and its words are the problem. One check at a time.
+ */
+/** Where a failing page shows its problem, when it does. */
+const PROBLEM_SHOWN = /<pre[^>]*>([\s\S]*?)<\/pre>/u;
+
+export const checkerOf = (
+  catcher: Catcher,
+  origin: () => string,
+  waitMs: number = ERROR_WAIT_MS,
+  ask: typeof fetch = fetch,
+): Check => {
+  const one = async (address: string): Promise<PageCheck> => {
+    let problem: string | undefined;
+    const caught = Promise.withResolvers<void>();
+    const stop = catcher.catch((message) => {
+      problem ??= problemOf(message);
+      caught.resolve();
+    });
+    try {
+      const url = pageUrl(address, origin());
+      if (!url) return { ok: false, problem: `${address} is no page of the site` };
+      const res = await ask(url, { headers: { accept: "text/html" } });
+      const body = await res.text();
+      if (res.status < 500) return { ok: true };
+      // A page that says its own problem, before the site's routes run.
+      const shown = PROBLEM_SHOWN.exec(body)?.[1];
+      if (shown) return { ok: false, problem: problemOf(shown) };
+      await Promise.race([caught.promise, new Promise((done) => setTimeout(done, waitMs))]);
+      return { ok: false, problem: problem ?? `${address} answered ${res.status}` };
+    } finally {
+      stop();
+    }
+  };
+  let queue: Promise<unknown> = Promise.resolve();
+  return (address) => {
+    const run = queue.then(() => one(address));
+    queue = run.catch(() => undefined);
+    return run;
+  };
+};
+
+/** The dev server's own address, for a check to ask it. */
+export const originOf = (http: Server | null | undefined): string => {
+  const at = http?.address();
+  return typeof at === "object" && at ? `http://127.0.0.1:${at.port}` : "http://127.0.0.1";
+};
 
 /** Whether a request is for one of the tool's own addresses. */
 export const isOwn = (url: string | undefined): boolean =>
@@ -71,12 +199,17 @@ export const panelJsx = (dir: string = PANEL_DIR): Plugin => ({
   },
 });
 
+/** The page's own script that holds the site's reloads for the panel, from before it starts. */
+export const HOLD_RELOADS = `import ${JSON.stringify(`${PANEL_DIR}hold.ts`)};`;
+
 /** The integration, for the site's dev server. */
 export const siteManager = (manager: Manager): AstroIntegration => ({
   name: "@markurtz/manage",
   hooks: {
-    "astro:config:setup": ({ command, addDevToolbarApp, updateConfig }) => {
+    "astro:config:setup": ({ command, addDevToolbarApp, injectScript, updateConfig }) => {
       if (command !== "dev") return;
+      injectScript("head-inline", HOLD_SCRIPT);
+      injectScript("page", HOLD_RELOADS);
       addDevToolbarApp({
         id: APP_ID,
         name: "Site manager",
@@ -94,6 +227,9 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
       });
     },
     "astro:server:setup": async ({ server, toolbar }) => {
+      // The browser's channel: the client environment's, which is this one.
+      const catcher = catcherOf(server.ws);
+      manager.onCheck?.(checkerOf(catcher, () => originOf(server.httpServer as Server | null)));
       server.middlewares.use((req, res, next) => {
         if (isOwn(req.url)) manager.handle(req, res);
         else next();

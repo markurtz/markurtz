@@ -117,6 +117,13 @@ const useFails = (row: string): boolean =>
 export const cardsWords = (data: unknown): string | undefined => {
   const value = isRecord(data) ? data["cards"] : undefined;
   if (typeof value === "string") {
+    // Professional's lists are each of roles or of schools, which the kind has no nouns for.
+    if (value === "experience")
+      return STRUCTURE.every(
+        isRecord(data) && isRecord(data["where"]) && data["where"]["school"] === true
+          ? STRUCTURE.schools
+          : STRUCTURE.roles,
+      );
     try {
       return STRUCTURE.every(kindNamed(value).nouns?.noun ?? value);
     } catch {
@@ -125,8 +132,13 @@ export const cardsWords = (data: unknown): string | undefined => {
   }
   const picks = picksOf(data) ?? [];
   if (picks.length === 0) return undefined;
+  if (picks.every((p) => isDoor(p))) return STRUCTURE.picks(picks.length, STRUCTURE.pages);
   const group = pickedOf(picks[0] as string);
-  const noun = picks.every((p) => isDoor(p)) ? "pages" : (group?.words ?? "pages");
+  const nouns = group ? kindNamed(group.kinds[0] as string).nouns : undefined;
+  const noun =
+    (picks.length === 1 ? (nouns?.one ?? nouns?.noun) : nouns?.noun) ??
+    group?.words ??
+    STRUCTURE.pages;
   return STRUCTURE.picks(picks.length, noun);
 };
 

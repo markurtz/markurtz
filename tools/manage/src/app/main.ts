@@ -29,7 +29,7 @@ import { type AppContext, appOf, workerOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
 import { watchFolders } from "./watch.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
-import { BASE, siteManager } from "../site/integration.ts";
+import { BASE, type Check, siteManager } from "../site/integration.ts";
 import { localBase, mediaApiOf, pointAtLocal } from "../site/media.ts";
 import { STAGED_ENV } from "../storage.ts";
 import { clientFromEnv } from "../shared/client.ts";
@@ -104,6 +104,8 @@ const main = async (): Promise<void> => {
       () => jobs.tell({ type: "library" }),
     );
   let unwatch = watching(foldersOf(readLocal(localFile)));
+  // The site's page check, once its dev server is up.
+  let check: Check | undefined;
   const ctx: AppContext = {
     key,
     port: launch.port,
@@ -132,6 +134,7 @@ const main = async (): Promise<void> => {
       storage: () => readingOf(clientFromEnv(mode.dev).storage),
       site: (path) => fetch(`http://127.0.0.1:${launch.port}${path}`),
     }),
+    checkPage: async (address) => (check ? check(address) : { ok: true }),
   };
   const app = appOf(ctx);
   // The dev site's pictures and downloads come through the tool. A Sync stages its copies here,
@@ -155,6 +158,9 @@ const main = async (): Promise<void> => {
         handle: getRequestListener(routes.fetch),
         mediaBase: localBase(launch.port),
         content: contentDir(),
+        onCheck: (given) => {
+          check = given;
+        },
       }),
     ],
   });

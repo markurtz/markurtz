@@ -9,6 +9,7 @@ const mounted = {
   toggled: vi.fn<(open: boolean) => void>(),
   start: vi.fn<() => void>(),
   closing: vi.fn<() => boolean>(() => false),
+  holdReload: vi.fn<() => boolean>(() => true),
 };
 const mount = vi.fn<(canvas: unknown, host: unknown) => typeof mounted>(() => mounted);
 vi.mock("../../../../src/site/panel/mount.tsx", () => ({ CHANGED_EVENT: "manage:changed", mount }));
@@ -47,7 +48,13 @@ describe("the toolbar app", { tags: ["smoke"] }, () => {
     const host = mount.mock.calls[0]?.[1] as {
       toggle: (s: boolean) => void;
       listen: (h: (f: string) => void) => void;
+      reload: () => void;
     };
+    const reload = vi.fn<() => void>();
+    vi.stubGlobal("location", { reload });
+    host.reload();
+    expect(reload).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
     host.toggle(true);
     expect(toggleState).toHaveBeenCalledWith({ state: true });
     const files: string[] = [];

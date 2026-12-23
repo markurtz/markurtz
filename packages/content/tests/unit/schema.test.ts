@@ -8,6 +8,7 @@ import {
   anyPageSchema,
   blockSchema,
   daySchema,
+  gearBlockSchema,
   galleryPageSchema,
   idSchema,
   pageSchema,
@@ -110,6 +111,15 @@ describe("a page document", { tags: ["smoke"] }, () => {
   });
 });
 
+/** A run of gear with this many groups. */
+const run = (groups: number) => ({
+  id: "g",
+  type: "gear",
+  name: "Cameras",
+  summary: "What I shoot with.",
+  groups: Array.from({ length: groups }, (_, i) => ({ name: `G${i}`, items: [{ name: "x" }] })),
+});
+
 describe("sections and blocks", { tags: ["sanity"] }, () => {
   const base = { title: "A", date: "2024", region: "x" };
   /** The problems of a page with one hand-added place, with no pin, drawn in this look. */
@@ -120,6 +130,13 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
         { id: "p", type: "place", places: [{ name: "Port Lockroy" }], look, at: { after: 1 } },
       ],
     });
+
+  test("a run of gear has at most five groups, as Toolkit draws them", () => {
+    expect(problems(gearBlockSchema, run(5))).toEqual([]);
+    expect(problems(gearBlockSchema, run(6))).toEqual([
+      "groups: Too big: expected array to have <=5 items",
+    ]);
+  });
 
   test("a rule needs a part; times and days both read", () => {
     expect(

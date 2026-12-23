@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   changeLabel,
+  checkPage,
   readCook,
   readLabels,
   readPage,
@@ -76,6 +77,18 @@ describe("the panel's calls", { tags: ["smoke"] }, () => {
       clash: false,
       message: "a page needs a title",
     });
+  });
+
+  test("ask whether the site draws a page; a failed call says nothing against it", async () => {
+    const calls = answer(200, { ok: false, problem: "no" });
+    expect(await checkPage("/a/")).toEqual({ ok: false, problem: "no" });
+    expect(calls[0]?.[0]).toBe(`${SITE_API}/check?address=%2Fa%2F`);
+    answer(500, { error: "down" });
+    expect(await checkPage("/a/")).toEqual({ ok: true });
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("offline");
+    });
+    expect(await checkPage("/a/")).toEqual({ ok: true });
   });
 });
 

@@ -15,18 +15,15 @@ import { parse } from "yaml";
 import type { z } from "zod";
 
 import {
-  pageSchema,
   type AlbumPage,
   type ExternalPost,
   type HostedPage,
   type ProjectPage,
   type PageCopy,
-  accessibilitySchema,
   DOCUMENTS,
   labelsSchema,
   photosSchema,
   RECORDS,
-  toolkitSchema,
   type DocumentCollection,
   type Labels,
   type MediaRecord,
@@ -76,13 +73,14 @@ export const documentEntry =
     [name]: parse(text) as Record<string, unknown>,
   });
 
-/** The schema of each single-document collection. */
+/**
+ * The schema of each single-document collection that is a settings file. Toolkit's and the
+ * accessibility statement's are their pages, which their kinds check as they are read.
+ */
 export const DOCUMENT_SCHEMAS = {
   labels: labelsSchema,
-  toolkit: toolkitSchema,
-  accessibility: accessibilitySchema,
   photos: photosSchema,
-} as const satisfies Record<DocumentCollection, z.ZodType>;
+} as const satisfies Partial<Record<DocumentCollection, z.ZodType>>;
 
 /** The labels (site.yaml's `labels`), which the record schemas are built from. */
 export const readLabels = (root = CONTENT_DIR): Labels =>
@@ -218,14 +216,10 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
       name === "labels"
         ? readLabels(root)
         : name === "toolkit"
-          ? check(own.toolkit.file, toolkitOf(own.toolkit), toolkitSchema)
+          ? toolkitOf(own.toolkit)
           : name === "accessibility"
-            ? check(own.accessibility.file, accessibilityOf(own.accessibility), accessibilitySchema)
-            : check(
-                `${root}/${name}.yaml`,
-                yamlOf(join(root, `${name}.yaml`)),
-                DOCUMENT_SCHEMAS[name],
-              ),
+            ? accessibilityOf(own.accessibility)
+            : check(`${root}/${name}.yaml`, yamlOf(join(root, `${name}.yaml`)), photosSchema),
     ]),
   );
   const albums = readPageDocs<AlbumPage>(root, PAGE_DIRS.albums);
@@ -268,7 +262,7 @@ export const readPages = (root = CONTENT_DIR): { id: string; data: PageCopy; bod
   const lookups = ownLookups(root, site);
   return readOwnPages(root, site).map((read) => {
     const { data, body } = copyOf(read, site, lookups);
-    return { id: `en/${read.name}`, data: check(read.file, data, pageSchema), body };
+    return { id: `en/${read.name}`, data, body };
   });
 };
 
