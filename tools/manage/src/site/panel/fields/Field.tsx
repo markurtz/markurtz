@@ -20,13 +20,35 @@ import {
   useState,
 } from "react";
 import { Icon } from "../icon.tsx";
-import type { PageLink } from "../api.ts";
+import type { PageLink, StagedFile } from "../api.ts";
 import type { FieldSpec } from "./spec.ts";
 import { Typed } from "./typed.tsx";
-import { addOne, FIELD_WORDS, itemName, removeOne } from "./words.ts";
+import { addOne, FIELD_WORDS, itemName, lacksWords, pictureWords, removeOne } from "./words.ts";
 
 /** Every page, for picking pages by title. */
 export const PagesContext = createContext<readonly PageLink[] | undefined>(undefined);
+
+/** Stages a picture dropped on a field into a page's own media; none where nothing can take it. */
+export interface Stager {
+  /** The page's address, which keeps what a dropped picture lacks across the page's reloads. */
+  readonly address: string;
+  readonly stage: (file: File) => Promise<StagedFile>;
+}
+
+export const StageContext = createContext<Stager | undefined>(undefined);
+
+/** Where what a picture dropped on a field lacks is kept until the field names another. */
+const droppedKey = (address: string, field: string): string => `manage.dropped:${address}:${field}`;
+
+/** What the picture a field names lacked when it was dropped, if this tab dropped it. */
+const lackedOf = (key: string | undefined, n: unknown): readonly string[] => {
+  if (key === undefined || typeof n !== "number") return [];
+  const kept = JSON.parse(sessionStorage.getItem(key) ?? "{}") as {
+    n?: number;
+    gaps?: string[];
+  };
+  return kept.n === n && Array.isArray(kept.gaps) ? kept.gaps : [];
+};
 
 export interface FieldProps {
   readonly spec: FieldSpec;
@@ -219,6 +241,89 @@ export const AddButton = ({
     >
       {children}
     </button>
+  );
+};
+
+/** How a picture's drop went. */
+type Dropped =
+  | { readonly state: "staging" }
+  | { readonly state: "staged"; readonly gaps: readonly string[] }
+  | { readonly state: "failed"; readonly message: string };
+
+/**
+ * One picture: a file of the page's own by number, dropped here or chosen, staged at once into the
+ * page's media; or a site picture by its name. What a staged picture lacks is said under it.
+ */
+const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly control: object }) => {
+  const stager = useContext(StageContext);
+  const key = stager && droppedKey(stager.address, spec.id);
+  const [dropped, setDropped] = useState<Dropped>();
+  const [over, setOver] = useState(false);
+  const take = async (file: File | undefined): Promise<void> => {
+    if (!file || !stager || key === undefined) return;
+    setDropped({ state: "staging" });
+    try {
+      const { n, gaps } = await stager.stage(file);
+      // Staging changes the page's media, and the site may draw the page again: kept for then.
+      sessionStorage.setItem(key, JSON.stringify({ n, gaps }));
+      setDropped({ state: "staged", gaps });
+      onChange(n);
+    } catch (e) {
+      setDropped({ state: "failed", message: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  const gaps = dropped?.state === "staged" ? dropped.gaps : lackedOf(key, value);
+  const others = gaps.filter((g) => g !== "alt text");
+  return (
+    <>
+      {typeof value === "number" ? (
+        <div className="item picture-own">
+          <span>{pictureWords(value)}</span>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`${FIELD_WORDS.remove}: ${pictureWords(value)}`}
+            onClick={() => onChange(undefined)}
+          >
+            <Icon name="x" />
+          </button>
+        </div>
+      ) : (
+        <Typed
+          {...control}
+          field={spec.id}
+          aria-label={FIELD_WORDS.sitePicture}
+          placeholder={FIELD_WORDS.sitePicture}
+          value={asText(value)}
+          commit={(words) => onChange(typedValue(spec, words))}
+        />
+      )}
+      {stager ? (
+        // A file dropped on the zone lands on its file box, which lies over the whole of it.
+        <label className="drop" data-over={over || undefined}>
+          <Icon name="plus" /> {FIELD_WORDS.dropPicture}
+          <input
+            type="file"
+            accept="image/*"
+            className="drop-box"
+            onDragEnter={() => setOver(true)}
+            onDragLeave={() => setOver(false)}
+            onDrop={() => setOver(false)}
+            onChange={(e) => void take(e.currentTarget.files?.[0])}
+          />
+        </label>
+      ) : null}
+      <output className="field-help">
+        {dropped?.state === "staging" ? FIELD_WORDS.staging : null}
+        {gaps.includes("alt text") ? FIELD_WORDS.noAlt : null}
+        {others.length ? ` ${lacksWords(others)}` : null}
+      </output>
+      {dropped?.state === "failed" ? (
+        <p className="field-error" role="alert">
+          {dropped.message}
+        </p>
+      ) : null}
+    </>
   );
 };
 
@@ -672,6 +777,12 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
       return (
         <Frame spec={spec} id={id} error={error} group>
           <Rows {...props} />
+        </Frame>
+      );
+    case "picture":
+      return (
+        <Frame spec={spec} id={id} error={error} group>
+          <Picture {...props} control={control} />
         </Frame>
       );
     case "group":

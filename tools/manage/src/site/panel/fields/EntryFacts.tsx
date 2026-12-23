@@ -21,12 +21,13 @@ import {
   readPage,
   readPages,
   readSettings,
+  stagePicture,
   writePage,
 } from "../api.ts";
 import type { Typing } from "../state.ts";
 import { WORDS } from "../words.ts";
 import { FactsForm } from "./Facts.tsx";
-import { PagesContext } from "./Field.tsx";
+import { PagesContext, StageContext } from "./Field.tsx";
 import { specsOf } from "./spec.ts";
 import { TypingContext } from "./typed.tsx";
 import { FIELD_WORDS } from "./words.ts";
@@ -102,6 +103,10 @@ export const EntryFacts = ({
     () => ({ typing, onTyping: onTyping ?? (() => undefined) }),
     [typing, onTyping],
   );
+  const stager = useMemo(
+    () => ({ address: address, stage: (file: File) => stagePicture(address, file) }),
+    [address],
+  );
   if (!page || !site)
     return (
       <p className="quiet">{typeof saved === "object" ? sayOf(saved) : FIELD_WORDS.loading}</p>
@@ -111,7 +116,9 @@ export const EntryFacts = ({
   return (
     <TypingContext.Provider value={typingState}>
       <PagesContext.Provider value={pages}>
-        <FactsForm fields={fields} site={site} kind={page.kind} doc={page.doc} save={save} />
+        <StageContext.Provider value={stager}>
+          <FactsForm fields={fields} site={site} kind={page.kind} doc={page.doc} save={save} />
+        </StageContext.Provider>
         <output className="status" data-status={typeof saved === "object" ? "failed" : saved}>
           {sayOf(saved)}
         </output>

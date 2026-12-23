@@ -64,7 +64,7 @@ export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
     result: { label: "What came of it" },
   },
   talk: {
-    img: { label: "Picture", help: "Shown until there is a recording." },
+    img: { label: "Picture", help: "Shown until there is a recording.", type: "picture" },
     event: { label: "Event link" },
     eventKind: { label: "The event link is" },
   },
@@ -112,7 +112,7 @@ export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
     manyTrips: { label: "Several trips" },
   },
   post: {
-    img: { label: "Picture" },
+    img: { label: "Picture", type: "picture" },
     "first ran": {
       label: "First ran",
       help: "Where it first ran, as a Markdown link: [Medium](https://…).",

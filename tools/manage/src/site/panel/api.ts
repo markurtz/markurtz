@@ -13,12 +13,14 @@ import type { Edit, NoPage, PageLink, PageView } from "../document.ts";
 import type { Happened } from "../history.ts";
 import type { PublishPlan, Standing } from "../publish.ts";
 import type { Publishing } from "../routes.ts";
+import type { StagedFile } from "../stage.ts";
 
 export type { Edit, NoPage, PageLink, PageView, Row } from "../document.ts";
 export type { FieldChange, FileChange, PageChanges } from "../changes.ts";
 export type { Need } from "../needs.ts";
 export type { PageCheck, Published, Standing } from "../publish.ts";
 export type { Publishing } from "../routes.ts";
+export type { StagedFile } from "../stage.ts";
 
 /** Where the panel's routes are. */
 export const SITE_API = "/_manage/api/site";
@@ -104,6 +106,16 @@ export const readCook = async (address: string): Promise<CookFile> => {
   const res = await fetch(`${SITE_API}/cook?${new URLSearchParams({ address })}`);
   if (!res.ok) throw new Error(await reasonOf(res));
   return (await res.json()) as CookFile;
+};
+
+/** Stages one picture dropped on a page's place into the page's media. */
+export const stagePicture = async (address: string, file: File): Promise<StagedFile> => {
+  const form = new FormData();
+  form.set("address", address);
+  form.set("file", file);
+  const res = await fetch(`${SITE_API}/stage`, { method: "POST", body: form });
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as StagedFile;
 };
 
 /** What a write of a file other than page.yaml gave back: the file now, or a clash. */

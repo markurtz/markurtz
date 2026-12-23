@@ -6,8 +6,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { PageLink } from "../../../../../src/site/panel/api.ts";
-import { Field, PagesContext } from "../../../../../src/site/panel/fields/Field.tsx";
+import type { PageLink, StagedFile } from "../../../../../src/site/panel/api.ts";
+import { Field, PagesContext, StageContext } from "../../../../../src/site/panel/fields/Field.tsx";
 import type { FieldSpec } from "../../../../../src/site/panel/fields/spec.ts";
 import { PAUSE_MS } from "../../../../../src/site/panel/fields/typed.tsx";
 
@@ -435,5 +435,97 @@ describe("an Add button", { tags: ["regression"] }, () => {
     render(createElement(Held, { spec, start }));
     fireEvent.click(screen.getByRole("button", { name: add }));
     expect(document.activeElement).toBe(screen.getByLabelText(box));
+  });
+});
+
+describe("a picture", { tags: ["smoke"] }, () => {
+  const SPEC: FieldSpec = {
+    id: "facts.img",
+    path: ["facts", "img"],
+    label: "Picture",
+    required: false,
+    type: "picture",
+  };
+
+  /** Draws the field with a stand-in for staging, which answers as the test says. */
+  const drawn = (value: unknown, stage?: (file: File) => Promise<StagedFile>) => {
+    const onChange = vi.fn<(next: unknown) => void>();
+    render(
+      createElement(
+        StageContext.Provider,
+        { value: stage && { address: "/talks/a/", stage } },
+        createElement(Field, { spec: SPEC, value, onChange }),
+      ),
+    );
+    return onChange;
+  };
+
+  test("of the page's own shows its number, taken off by Remove", () => {
+    const onChange = drawn(2);
+    expect(screen.getByText("Picture 2 of this page's own")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Picture 2 of this page's own" }));
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+
+  test("of the site's own is typed by name; with nothing to stage there is no drop zone", () => {
+    const onChange = drawn("site/avatar");
+    type(screen.getByLabelText("Or a site picture by name"), "site/hall");
+    expect(onChange).toHaveBeenLastCalledWith("site/hall");
+    expect(screen.queryByText(/Drop a picture/)).toBeNull();
+  });
+
+  test("dropped is staged and named by its number, saying what it lacks", async () => {
+    const staged = Promise.withResolvers<StagedFile>();
+    const stage = vi.fn<(file: File) => Promise<StagedFile>>(() => staged.promise);
+    const onChange = drawn(undefined, stage);
+    const box = screen.getByLabelText(/Drop a picture here/);
+    const zone = box.closest("label") as HTMLElement;
+    const file = new File(["x"], "hall.jpg", { type: "image/jpeg" });
+    fireEvent.dragEnter(box);
+    expect(zone.dataset["over"]).toBe("true");
+    fireEvent.dragLeave(box);
+    expect(zone.dataset["over"]).toBeUndefined();
+    fireEvent.dragEnter(box);
+    fireEvent.drop(box);
+    expect(zone.dataset["over"]).toBeUndefined();
+    fireEvent.change(box, { target: { files: [file] } });
+    expect(stage).toHaveBeenCalledWith(file);
+    expect(screen.getByRole("status").textContent).toBe("Staging the picture…");
+    await act(async () => staged.resolve({ n: 3, gaps: ["alt text", "place"] }));
+    expect(onChange).toHaveBeenLastCalledWith(3);
+    const lacks =
+      "It has no alt text yet, so it waits off the page: add it under Pictures. It has no place yet.";
+    expect(screen.getByRole("status").textContent).toBe(lacks);
+    // Drawn again, as after the page reloads, it still says so while the field names it.
+    cleanup();
+    drawn(3, stage);
+    expect(screen.getByRole("status").textContent).toBe(lacks);
+    cleanup();
+    drawn(4, stage);
+    expect(screen.getByRole("status").textContent).toBe("");
+    cleanup();
+    sessionStorage.setItem("manage.dropped:/talks/a/:facts.img", "{}");
+    drawn(3, stage);
+    expect(screen.getByRole("status").textContent).toBe("");
+    sessionStorage.clear();
+  });
+
+  test("chosen is staged too; one refused says why, and nothing dropped does nothing", async () => {
+    const stage = vi.fn<(file: File) => Promise<StagedFile>>();
+    stage.mockRejectedValueOnce(new Error("hall.cr3 can't go on talk/a"));
+    stage.mockRejectedValueOnce("odd");
+    const onChange = drawn(undefined, stage);
+    const input = screen.getByLabelText(/Drop a picture here/);
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [new File(["x"], "hall.cr3")] } });
+    });
+    expect(screen.getByRole("alert").textContent).toBe("hall.cr3 can't go on talk/a");
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [new File(["x"], "b.jpg")] } });
+    });
+    expect(screen.getByRole("alert").textContent).toBe("odd");
+    fireEvent.change(input, { target: { files: [] } });
+    expect(stage).toHaveBeenCalledTimes(2);
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

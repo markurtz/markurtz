@@ -22,6 +22,7 @@ vi.mock("../../../../../src/site/panel/api.ts", async (real) => ({
   readPages: vi.fn<typeof api.readPages>(),
   readPage: vi.fn<typeof api.readPage>(),
   writePage: vi.fn<typeof api.writePage>(),
+  stagePicture: vi.fn<typeof api.stagePicture>(),
 }));
 
 const RAW = parse(
@@ -282,5 +283,25 @@ describe("an entry's facts from its list", { tags: ["smoke"] }, () => {
     fail.reject(new Error("late"));
     await Promise.resolve();
     expect(api.writePage).not.toHaveBeenCalled();
+  });
+});
+
+describe("a picture dropped on the facts", { tags: ["smoke"] }, () => {
+  test("is staged into the page's own media, on the Facts row and from a list", async () => {
+    vi.mocked(api.stagePicture).mockResolvedValue({ n: 2, gaps: [] });
+    vi.mocked(api.readPage).mockResolvedValue(TALK);
+    const file = new File(["x"], "hall.jpg");
+    render(createElement(Facts, props()));
+    fireEvent.change(await screen.findByLabelText(/Drop a picture/), {
+      target: { files: [file] },
+    });
+    expect(api.stagePicture).toHaveBeenLastCalledWith(TALK.address, file);
+    cleanup();
+    render(createElement(EntryFacts, { address: "/professional/speaking/other/" }));
+    fireEvent.change(await screen.findByLabelText(/Drop a picture/), {
+      target: { files: [file] },
+    });
+    expect(api.stagePicture).toHaveBeenLastCalledWith("/professional/speaking/other/", file);
+    await screen.findByText("Picture 2 of this page's own");
   });
 });

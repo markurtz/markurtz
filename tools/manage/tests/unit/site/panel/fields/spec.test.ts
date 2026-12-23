@@ -41,7 +41,7 @@ describe("a facts form", { tags: ["smoke"] }, () => {
       "tags:labels!",
       "facts.venue:text!",
       "facts.yt:text",
-      "facts.img:text",
+      "facts.img:picture",
       "facts.event:link",
       "facts.eventKind:choice",
       "facts.org:label!",

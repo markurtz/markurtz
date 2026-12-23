@@ -50,7 +50,9 @@ export type FieldType =
   /** Titles held, each with its own dates when there was more than one. */
   | "titles"
   /** A table: rows of cells. */
-  | "rows";
+  | "rows"
+  /** One picture: a file of the page's own by number, dropped in, or a site picture by name. */
+  | "picture";
 
 /** One choice of a menu or a chip. */
 export interface Choice {

@@ -12,8 +12,14 @@ import { appOf, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { stampOf } from "../../../src/site/document.ts";
+import * as stage from "../../../src/site/stage.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { scratch } from "../../helpers/media.ts";
+
+vi.mock("../../../src/site/stage.ts", async (real) => ({
+  ...(await real<typeof stage>()),
+  stageFile: vi.fn<typeof stage.stageFile>(),
+}));
 
 const KEY = "launch-key";
 const PORT = 5197;
@@ -209,5 +215,38 @@ describe("the labels routes", { tags: ["smoke"] }, () => {
     });
     expect(used.status).toBe(400);
     expect(await used.json()).toEqual({ error: "app is on 1 page" });
+  });
+});
+
+/** Sends a dropped picture as the panel does: a form with the page's address and the file. */
+const drop = (fields: Record<string, string | File>) => {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  return app.request("/api/site/stage", {
+    method: "POST",
+    body: form,
+    headers: {
+      host: `127.0.0.1:${PORT}`,
+      cookie: `${KEY_COOKIE}=${KEY}`,
+      "sec-fetch-site": "same-origin",
+    },
+  });
+};
+
+describe("the stage route", { tags: ["smoke"] }, () => {
+  test("stages a dropped picture into the page's media, by the page's folder", async () => {
+    vi.mocked(stage.stageFile).mockImplementationOnce(async (folder, file) => {
+      expect(folder).toBe("about");
+      expect(readFileSync(file, "utf8")).toBe("jpeg");
+      expect(file).toMatch(/hall\.jpg$/u);
+      return { n: 2, gaps: ["alt text"] };
+    });
+    const res = await drop({ address: "/about/", file: new File(["jpeg"], "hall.jpg") });
+    expect(await res.json()).toEqual({ n: 2, gaps: ["alt text"] });
+  });
+
+  test("is refused with no file, or for an address with no page", async () => {
+    expect((await drop({ address: "/about/" })).status).toBe(400);
+    expect((await drop({ address: "/nowhere/", file: new File(["x"], "a.jpg") })).status).toBe(400);
   });
 });

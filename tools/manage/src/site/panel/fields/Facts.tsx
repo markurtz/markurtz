@@ -13,9 +13,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { kindNamed } from "@markurtz/content/kinds";
 import { readSite, type Site } from "@markurtz/content/site";
-import { type PageLink, readPages, readSettings } from "../api.ts";
+import { type PageLink, readPages, readSettings, stagePicture } from "../api.ts";
 import type { EditorProps } from "../registry.ts";
-import { Field, PagesContext } from "./Field.tsx";
+import { Field, PagesContext, StageContext } from "./Field.tsx";
 import { checkFacts, type FieldSpec, type Short, specsOf, valueAt, withValue } from "./spec.ts";
 import { TypingContext } from "./typed.tsx";
 import { FIELD_WORDS, neededWords } from "./words.ts";
@@ -159,6 +159,10 @@ export const FactsForm = ({
 export const Facts = ({ page, save, typing, onTyping }: EditorProps) => {
   const { site, pages, error } = useFormData();
   const typingState = useMemo(() => ({ typing, onTyping }), [typing, onTyping]);
+  const stager = useMemo(
+    () => ({ address: page.address, stage: (file: File) => stagePicture(page.address, file) }),
+    [page.address],
+  );
   if (error) return <p className="quiet">{error}</p>;
   if (!site) return <p className="quiet">{FIELD_WORDS.loading}</p>;
   const kind = page.kind;
@@ -167,7 +171,9 @@ export const Facts = ({ page, save, typing, onTyping }: EditorProps) => {
   return (
     <TypingContext.Provider value={typingState}>
       <PagesContext.Provider value={pages}>
-        <FactsForm fields={fields} site={site} kind={kind} doc={page.doc} save={save} />
+        <StageContext.Provider value={stager}>
+          <FactsForm fields={fields} site={site} kind={kind} doc={page.doc} save={save} />
+        </StageContext.Provider>
       </PagesContext.Provider>
     </TypingContext.Provider>
   );

@@ -12,7 +12,9 @@
  * @module
  */
 
-import { relative, resolve, sep } from "node:path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
@@ -43,7 +45,7 @@ import {
   type Published,
   standingOf,
 } from "./publish.ts";
-import { stagedIn } from "./stage.ts";
+import { stagedIn, stageFile } from "./stage.ts";
 
 /** What the routes need; everything but the content folder has its usual default. */
 export interface SiteContext {
@@ -94,231 +96,254 @@ export const siteApiOf = (ctx: SiteContext) => {
     ours: saves.ours,
   };
   let publishing: Publishing = { state: "idle" };
-  return new Hono()
-    .get("/page", checked("query", z.object({ address: z.string().min(1) })), (c) =>
-      c.json(readPage(ctx.content, c.req.valid("query").address)),
-    )
-    .get("/pages", (c) => c.json(pagesIn(ctx.content)))
-    .get("/settings", (c) => c.json(siteFileIn(ctx.content)))
-    .put(
-      "/settings",
-      checked(
-        "json",
-        z.strictObject({
-          stamp: z.string().min(1),
-          edits: z.array(z.strictObject({ path: keyPath, value: z.unknown().optional() })).min(1),
-        }),
-      ),
-      (c) => {
-        const { stamp, edits } = c.req.valid("json");
+  return (
+    new Hono()
+      .get("/page", checked("query", z.object({ address: z.string().min(1) })), (c) =>
+        c.json(readPage(ctx.content, c.req.valid("query").address)),
+      )
+      .get("/pages", (c) => c.json(pagesIn(ctx.content)))
+      .get("/settings", (c) => c.json(siteFileIn(ctx.content)))
+      .put(
+        "/settings",
+        checked(
+          "json",
+          z.strictObject({
+            stamp: z.string().min(1),
+            edits: z.array(z.strictObject({ path: keyPath, value: z.unknown().optional() })).min(1),
+          }),
+        ),
+        (c) => {
+          const { stamp, edits } = c.req.valid("json");
+          try {
+            return c.json(writeSettings(ctx.content, stamp, edits));
+          } catch (error) {
+            if (!(error instanceof StaleError)) throw error;
+            return c.json({ error: error.message, settings: siteFileIn(ctx.content) }, 409);
+          }
+        },
+      )
+      .get("/labels", (c) => c.json(labelsIn(ctx.content)))
+      .put(
+        "/labels",
+        checked(
+          "json",
+          z.strictObject({
+            stamp: z.string().min(1),
+            list: z.string().min(1),
+            change: z.union([
+              z.strictObject({ add: z.string().max(200) }),
+              z.strictObject({ from: z.string().min(1), to: z.string().max(200) }),
+              z.strictObject({ drop: z.string().min(1) }),
+            ]),
+          }),
+        ),
+        (c) => {
+          const { stamp, list, change } = c.req.valid("json");
+          try {
+            return c.json(changeLabel(ctx.content, stamp, list, change));
+          } catch (error) {
+            if (!(error instanceof StaleError)) throw error;
+            return c.json({ error: error.message, labels: labelsIn(ctx.content) }, 409);
+          }
+        },
+      )
+      // One picture dropped on its place on a page (a talk's, a post's): staged into the page's
+      // media, its number and what it lacks given back for the page's facts to name it by.
+      .post("/stage", async (c) => {
+        const form = await c.req.parseBody();
+        const { address, file } = form;
+        if (typeof address !== "string" || !(file instanceof File) || !file.name)
+          throw new InputError("a picture to stage needs the page's address and its file");
+        const page = readPage(ctx.content, address);
+        if (page.file === undefined) throw new InputError(`${address} has no page.yaml`);
+        const dir = mkdtempSync(join(tmpdir(), "manage-drop-"));
         try {
-          return c.json(writeSettings(ctx.content, stamp, edits));
-        } catch (error) {
-          if (!(error instanceof StaleError)) throw error;
-          return c.json({ error: error.message, settings: siteFileIn(ctx.content) }, 409);
+          const at = join(dir, basename(file.name));
+          writeFileSync(at, new Uint8Array(await file.arrayBuffer()));
+          return c.json(await stageFile(folderOfDoc(page.file), at));
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
         }
-      },
-    )
-    .get("/labels", (c) => c.json(labelsIn(ctx.content)))
-    .put(
-      "/labels",
-      checked(
-        "json",
-        z.strictObject({
-          stamp: z.string().min(1),
-          list: z.string().min(1),
-          change: z.union([
-            z.strictObject({ add: z.string().max(200) }),
-            z.strictObject({ from: z.string().min(1), to: z.string().max(200) }),
-            z.strictObject({ drop: z.string().min(1) }),
-          ]),
-        }),
-      ),
-      (c) => {
-        const { stamp, list, change } = c.req.valid("json");
-        try {
-          return c.json(changeLabel(ctx.content, stamp, list, change));
-        } catch (error) {
-          if (!(error instanceof StaleError)) throw error;
-          return c.json({ error: error.message, labels: labelsIn(ctx.content) }, 409);
-        }
-      },
-    )
-    .get("/cook", checked("query", z.object({ address: z.string().min(1) })), (c) =>
-      c.json(readCook(ctx.content, c.req.valid("query").address)),
-    )
-    .put(
-      "/cook",
-      checked(
-        "json",
-        z.strictObject({
-          address: z.string().min(1),
-          stamp: z.string().min(1),
-          text: z.string().max(200_000),
-        }),
-      ),
-      (c) => {
-        const { address, stamp, text } = c.req.valid("json");
-        try {
-          return c.json(writeCook(ctx.content, address, stamp, text));
-        } catch (error) {
-          if (!(error instanceof StaleError)) throw error;
-          return c.json({ error: error.message, cook: readCook(ctx.content, address) }, 409);
-        }
-      },
-    )
-    .put(
-      "/page",
-      checked(
-        "json",
-        z.strictObject({
-          address: z.string().min(1),
-          stamp: z.string().min(1),
-          edits: z.array(z.strictObject({ path: keyPath, value: z.unknown().optional() })).min(1),
-        }),
-      ),
-      (c) => {
-        const { address, stamp, edits } = c.req.valid("json");
-        try {
-          const page = writePage(ctx.content, address, stamp, edits);
-          saves.add(page.folder, [
-            ...new Set(edits.map((e) => e.path.filter((p) => typeof p === "string").join("."))),
-          ]);
-          return c.json(page);
-        } catch (error) {
-          if (!stale(error)) throw error;
-          return c.json({ error: error.message, page: readPage(ctx.content, address) }, 409);
-        }
-      },
-    )
-    .get("/changes", async (c) => {
-      const plan = await planPublish(site, all);
-      return c.json({ ...plan, staged: (await stagedIn(site.staged)).length });
-    })
-    .post(
-      "/changes/undo",
-      checked(
-        "json",
-        z.strictObject({
-          file: z.string().min(1),
-          stamp: z.string().min(1).optional(),
-          path: z.array(z.string().min(1)).min(1).optional(),
-        }),
-      ),
-      async (c) => {
-        const { file, stamp, path } = c.req.valid("json");
-        try {
-          if (path) {
-            if (!stamp) throw new InputError("a field's undo needs the file's stamp");
-            await undoField(site, file, stamp, path);
-          } else await undoFile(site, file, stamp);
-        } catch (error) {
-          if (!stale(error)) throw error;
-          return c.json({ error: error.message }, 409);
-        }
-        return c.json(await changesOf(site));
-      },
-    )
-    .post(
-      "/changes/undo-all",
-      checked(
-        "json",
-        z.strictObject({
-          files: z
-            .array(z.strictObject({ file: z.string().min(1), stamp: z.string().optional() }))
-            .min(1),
-        }),
-      ),
-      async (c) => {
-        // Every file is checked first, so a clash leaves every file as it was.
-        const now = new Map(
-          (await changesOf(site)).flatMap((p) => p.files.map((f) => [f.file, f.stamp] as const)),
-        );
-        const { files } = c.req.valid("json");
-        const moved = files.filter((f) => !now.has(f.file) || now.get(f.file) !== f.stamp);
-        if (moved.length)
-          return c.json(
-            { error: `${moved.map((f) => f.file).join(", ")} changed since Changes was read` },
-            409,
+      })
+      .get("/cook", checked("query", z.object({ address: z.string().min(1) })), (c) =>
+        c.json(readCook(ctx.content, c.req.valid("query").address)),
+      )
+      .put(
+        "/cook",
+        checked(
+          "json",
+          z.strictObject({
+            address: z.string().min(1),
+            stamp: z.string().min(1),
+            text: z.string().max(200_000),
+          }),
+        ),
+        (c) => {
+          const { address, stamp, text } = c.req.valid("json");
+          try {
+            return c.json(writeCook(ctx.content, address, stamp, text));
+          } catch (error) {
+            if (!(error instanceof StaleError)) throw error;
+            return c.json({ error: error.message, cook: readCook(ctx.content, address) }, 409);
+          }
+        },
+      )
+      .put(
+        "/page",
+        checked(
+          "json",
+          z.strictObject({
+            address: z.string().min(1),
+            stamp: z.string().min(1),
+            edits: z.array(z.strictObject({ path: keyPath, value: z.unknown().optional() })).min(1),
+          }),
+        ),
+        (c) => {
+          const { address, stamp, edits } = c.req.valid("json");
+          try {
+            const page = writePage(ctx.content, address, stamp, edits);
+            saves.add(page.folder, [
+              ...new Set(edits.map((e) => e.path.filter((p) => typeof p === "string").join("."))),
+            ]);
+            return c.json(page);
+          } catch (error) {
+            if (!stale(error)) throw error;
+            return c.json({ error: error.message, page: readPage(ctx.content, address) }, 409);
+          }
+        },
+      )
+      .get("/changes", async (c) => {
+        const plan = await planPublish(site, all);
+        return c.json({ ...plan, staged: (await stagedIn(site.staged)).length });
+      })
+      .post(
+        "/changes/undo",
+        checked(
+          "json",
+          z.strictObject({
+            file: z.string().min(1),
+            stamp: z.string().min(1).optional(),
+            path: z.array(z.string().min(1)).min(1).optional(),
+          }),
+        ),
+        async (c) => {
+          const { file, stamp, path } = c.req.valid("json");
+          try {
+            if (path) {
+              if (!stamp) throw new InputError("a field's undo needs the file's stamp");
+              await undoField(site, file, stamp, path);
+            } else await undoFile(site, file, stamp);
+          } catch (error) {
+            if (!stale(error)) throw error;
+            return c.json({ error: error.message }, 409);
+          }
+          return c.json(await changesOf(site));
+        },
+      )
+      .post(
+        "/changes/undo-all",
+        checked(
+          "json",
+          z.strictObject({
+            files: z
+              .array(z.strictObject({ file: z.string().min(1), stamp: z.string().optional() }))
+              .min(1),
+          }),
+        ),
+        async (c) => {
+          // Every file is checked first, so a clash leaves every file as it was.
+          const now = new Map(
+            (await changesOf(site)).flatMap((p) => p.files.map((f) => [f.file, f.stamp] as const)),
           );
-        for (const f of files)
-          // oxlint-disable-next-line no-await-in-loop -- one file at a time
-          await undoFile(site, f.file, f.stamp);
-        return c.json(await changesOf(site));
-      },
-    )
-    .get("/publish", (c) => c.json(publishing))
-    .post(
-      "/publish",
-      checked(
-        "json",
-        z.strictObject({
-          // The files Changes showed, at the versions it showed: Publish sends these or nothing.
-          files: z
-            .array(z.strictObject({ file: z.string().min(1), stamp: z.string().min(1).optional() }))
-            .optional(),
-        }),
-      ),
-      (c) => {
-        if (publishing.state === "running")
-          return c.json({ error: "Publish is already running" }, 409);
-        publishing = { state: "running", step: "Checking" };
-        void publish(
-          site,
-          all,
-          {
-            by: "site manager: publish",
-            progress: (done, total, label) => {
-              publishing = {
-                state: "running",
-                step: total ? `Uploading ${done} of ${total}` : label,
-              };
+          const { files } = c.req.valid("json");
+          const moved = files.filter((f) => !now.has(f.file) || now.get(f.file) !== f.stamp);
+          if (moved.length)
+            return c.json(
+              { error: `${moved.map((f) => f.file).join(", ")} changed since Changes was read` },
+              409,
+            );
+          for (const f of files)
+            // oxlint-disable-next-line no-await-in-loop -- one file at a time
+            await undoFile(site, f.file, f.stamp);
+          return c.json(await changesOf(site));
+        },
+      )
+      .get("/publish", (c) => c.json(publishing))
+      .post(
+        "/publish",
+        checked(
+          "json",
+          z.strictObject({
+            // The files Changes showed, at the versions it showed: Publish sends these or nothing.
+            files: z
+              .array(
+                z.strictObject({ file: z.string().min(1), stamp: z.string().min(1).optional() }),
+              )
+              .optional(),
+          }),
+        ),
+        (c) => {
+          if (publishing.state === "running")
+            return c.json({ error: "Publish is already running" }, 409);
+          publishing = { state: "running", step: "Checking" };
+          void publish(
+            site,
+            all,
+            {
+              by: "site manager: publish",
+              progress: (done, total, label) => {
+                publishing = {
+                  state: "running",
+                  step: total ? `Uploading ${done} of ${total}` : label,
+                };
+              },
             },
-          },
-          c.req.valid("json").files,
-        ).then(
-          (published) => {
-            publishing = { state: "done", published };
-            saves.published(published.folders, published.title, published.url, published.blobs);
-            return publishing;
-          },
-          // Publish throws only errors of its own and git's, each with words to show.
-          (error: Error) => {
-            publishing = { state: "failed", message: error.message };
-          },
+            c.req.valid("json").files,
+          ).then(
+            (published) => {
+              publishing = { state: "done", published };
+              saves.published(published.folders, published.title, published.url, published.blobs);
+              return publishing;
+            },
+            // Publish throws only errors of its own and git's, each with words to show.
+            (error: Error) => {
+              publishing = { state: "failed", message: error.message };
+            },
+          );
+          return c.json(publishing, 202);
+        },
+      )
+      .get("/published/:number", async (c) => {
+        const number = Number(c.req.param("number"));
+        if (!Number.isInteger(number) || number < 1)
+          throw new InputError("a pull request's number");
+        try {
+          const standing = await standingOf(site, number);
+          // Live now: what differs from live is read against the new main.
+          if (standing.state === "merged" && standing.live)
+            // One that fails is no matter here: Publish fetches main again before it runs.
+            await Promise.allSettled([must(site.run, "git", ["fetch", "--quiet", "origin", MAIN])]);
+          return c.json(standing);
+        } catch (error) {
+          if (error instanceof RunError) return c.json({ error: error.message }, 502);
+          throw error;
+        }
+      })
+      .get("/needs", (c) => c.json(needsOf(ctx.content, all())))
+      .get("/activity", (c) => {
+        const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
+        return c.json(
+          activityOf(ctx.content, saves, all()).map((h) => {
+            if (h.folder === undefined) return h;
+            const address = shownAt(h.folder);
+            return Object.assign({}, h, { address, title: titles.get(address) ?? address });
+          }),
         );
-        return c.json(publishing, 202);
-      },
-    )
-    .get("/published/:number", async (c) => {
-      const number = Number(c.req.param("number"));
-      if (!Number.isInteger(number) || number < 1) throw new InputError("a pull request's number");
-      try {
-        const standing = await standingOf(site, number);
-        // Live now: what differs from live is read against the new main.
-        if (standing.state === "merged" && standing.live)
-          // One that fails is no matter here: Publish fetches main again before it runs.
-          await Promise.allSettled([must(site.run, "git", ["fetch", "--quiet", "origin", MAIN])]);
-        return c.json(standing);
-      } catch (error) {
-        if (error instanceof RunError) return c.json({ error: error.message }, 502);
-        throw error;
-      }
-    })
-    .get("/needs", (c) => c.json(needsOf(ctx.content, all())))
-    .get("/activity", (c) => {
-      const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
-      return c.json(
-        activityOf(ctx.content, saves, all()).map((h) => {
-          if (h.folder === undefined) return h;
-          const address = shownAt(h.folder);
-          return Object.assign({}, h, { address, title: titles.get(address) ?? address });
-        }),
-      );
-    })
-    .get("/history", checked("query", z.object({ address: z.string().min(1) })), async (c) => {
-      const page = readPage(ctx.content, c.req.valid("query").address);
-      if (page.file === undefined) return c.json([]);
-      return c.json(await historyOf(site, saves, folderOfDoc(page.file)));
-    });
+      })
+      .get("/history", checked("query", z.object({ address: z.string().min(1) })), async (c) => {
+        const page = readPage(ctx.content, c.req.valid("query").address);
+        if (page.file === undefined) return c.json([]);
+        return c.json(await historyOf(site, saves, folderOfDoc(page.file)));
+      })
+  );
 };

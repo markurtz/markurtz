@@ -12,6 +12,7 @@ import {
   readPages,
   readSettings,
   SITE_API,
+  stagePicture,
   writeCook,
   writePage,
   writeSettings,
@@ -123,5 +124,19 @@ describe("the labels calls", { tags: ["smoke"] }, () => {
       file: { lists: [], stamp: "t", changed: 2 },
     });
     expect(calls[0]?.[0]).toBe(`${SITE_API}/labels`);
+  });
+});
+
+describe("the stage call", { tags: ["smoke"] }, () => {
+  test("sends the page's address and the file, and says why not", async () => {
+    const calls = answer(200, { n: 3, gaps: [] });
+    const file = new File(["x"], "a.jpg");
+    expect(await stagePicture("/a/", file)).toEqual({ n: 3, gaps: [] });
+    expect(calls[0]?.[0]).toBe(`${SITE_API}/stage`);
+    const body = calls[0]?.[1]?.body as FormData;
+    expect(body.get("address")).toBe("/a/");
+    expect((body.get("file") as File).name).toBe("a.jpg");
+    answer(400, { error: "a.jpg can't go on talk/a" });
+    await expect(stagePicture("/a/", file)).rejects.toThrow("can't go on");
   });
 });
