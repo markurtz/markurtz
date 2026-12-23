@@ -18,10 +18,13 @@
  * @module
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
+  closeSync,
   existsSync,
+  fsyncSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -313,8 +316,12 @@ const writeChange = (
   });
   const beside = placed.map(({ at, text }, i) => ({
     // Each file is first written beside where it is now: one inside a folder that moves moves
-    // with it, and nothing is in place until every file is written.
-    next: join(content, `${[...writes.keys()][i] as string}.writing`),
+    // with it, and nothing is in place until every file is written. The name is this write's
+    // own, so a second write at the same time never shares it.
+    next: join(
+      content,
+      `${[...writes.keys()][i] as string}.${process.pid}-${randomUUID()}.writing`,
+    ),
     at,
     text: at.endsWith(".yaml") && typeof text === "string" ? formatYaml(at, text) : text,
   }));
@@ -322,8 +329,14 @@ const writeChange = (
   try {
     for (const { next, text } of beside) {
       mkdirSync(dirname(next), { recursive: true });
-      writeFileSync(next, text);
+      const fd = openSync(next, "w");
       written.push(next);
+      try {
+        writeFileSync(fd, text);
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
     }
     if (move?.to !== undefined) {
       mkdirSync(dirname(join(content, move.to)), { recursive: true });

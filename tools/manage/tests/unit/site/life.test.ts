@@ -260,6 +260,15 @@ describe("rename", { tags: ["sanity"] }, () => {
     expect(existsSync(join(dir, "professional/software/guidellm/page.yaml"))).toBe(true);
   });
 
+  test("leaves alone a file another write has under way beside the same page", () => {
+    const dir = content();
+    const plan = renamePlan(dir, "/professional/software/guidellm/", "guide-llm");
+    writeFileSync(join(dir, "page.yaml.writing"), "another write");
+    renameEntry(dir, "/professional/software/guidellm/", "guide-llm", plan.stamp);
+    expect(readIn(dir, "page.yaml.writing")).toBe("another write");
+    expect(readdirSync(dir).filter((f) => f.endsWith(".writing"))).toEqual(["page.yaml.writing"]);
+  });
+
   test("changes nothing over a file that changed since the plan", () => {
     const dir = content();
     const plan = renamePlan(dir, "/professional/software/guidellm/", "guide-llm");
