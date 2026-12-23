@@ -6,11 +6,23 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { stampOf } from "../../../src/site/document.ts";
 import { entriesApiOf, isOrdered, readEntries, writeOrder } from "../../../src/site/entries.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { scratch } from "../../helpers/media.ts";
+
+// A write that fails as it is written, for the folder named here.
+const failing = vi.hoisted(() => ({ at: "" }));
+vi.mock("../../../src/shared/yaml.ts", async (actual) => {
+  const real = await actual<typeof import("../../../src/shared/yaml.ts")>();
+  return Object.assign({}, real, {
+    writeWhole: (path: string, text: string) => {
+      if (failing.at && path.includes(failing.at)) throw new Error("the disk is full");
+      real.writeWhole(path, text);
+    },
+  });
+});
 
 /** A content folder holding these files, by path. */
 const content = (files: Record<string, string>): string => {
@@ -24,6 +36,12 @@ const content = (files: Record<string, string>): string => {
 
 const software = (title: string, order?: number, more = ""): string =>
   `title: ${title}\nsummary: Words.\ndate: 2024\n${order === undefined ? "" : `order: ${order}\n`}${more}facts:\n  owner: me\n`;
+
+/** Each folder's stamp, as the panel read it. */
+const stamps = (dir: string, folders: readonly string[]): Record<string, string> =>
+  Object.fromEntries(
+    folders.map((f) => [f, stampOf(readFileSync(join(dir, f, "page.yaml"), "utf8"))]),
+  );
 
 const SITE = {
   "professional/software/page.yaml": "title: Software\nbody:\n  - cards: software\n",
@@ -91,15 +109,16 @@ describe("a list's new order", { tags: ["sanity"] }, () => {
     const file = (slug: string) => join(dir, `professional/software/${slug}/page.yaml`);
     const before = readFileSync(file("c"), "utf8");
     // b (1) and a (2) swap; c, with no order, takes no place and is made whole with them.
-    expect(writeOrder(dir, ["professional/software/a", "professional/software/b"], {})).toBe(2);
+    const two = ["professional/software/a", "professional/software/b"];
+    expect(writeOrder(dir, two, stamps(dir, two))).toBe(2);
     expect(readFileSync(file("a"), "utf8")).toMatch(/^order: 1$/m);
     expect(readFileSync(file("b"), "utf8")).toMatch(/^order: 2$/m);
     expect(readFileSync(file("c"), "utf8")).toBe(before);
     // The same order again writes nothing.
-    expect(writeOrder(dir, ["professional/software/a", "professional/software/b"], {})).toBe(0);
+    expect(writeOrder(dir, two, stamps(dir, two))).toBe(0);
     // A place held twice, or none, is made whole: 1, 2, 3.
     const all = ["c", "a", "b"].map((s) => `professional/software/${s}`);
-    expect(writeOrder(dir, all, {})).toBe(3);
+    expect(writeOrder(dir, all, stamps(dir, all))).toBe(3);
     expect(readEntries(dir, ["software"]).entries.map((e) => e.title)).toEqual(["C", "A", "B"]);
   });
 
@@ -107,17 +126,59 @@ describe("a list's new order", { tags: ["sanity"] }, () => {
     const dir = content(SITE);
     const a = "professional/software/a";
     expect(() => writeOrder(dir, [a, a], {})).toThrow(InputError);
-    expect(() => writeOrder(dir, ["professional/software/x"], {})).toThrow(/has no page\.yaml/);
-    expect(() => writeOrder(dir, ["blog/posts/2024-01-02-new"], {})).toThrow(
-      /isn't listed by its order/,
+    expect(() => writeOrder(dir, ["professional/software/x"], {})).toThrow(
+      /isn't a page of the site/,
     );
-    expect(() => writeOrder(dir, ["blog/posts/2022-01-01-gone"], {})).toThrow(
-      /isn't listed by its order/,
-    );
+    const post = ["blog/posts/2024-01-02-new"];
+    expect(() => writeOrder(dir, post, stamps(dir, post))).toThrow(/isn't listed by its order/);
+    const gone = ["blog/posts/2022-01-01-gone"];
+    expect(() => writeOrder(dir, gone, stamps(dir, gone))).toThrow(/isn't listed by its order/);
+    // Every folder needs the stamp the panel read it at.
+    expect(() => writeOrder(dir, [a], {})).toThrow(/has no stamp/);
     expect(() => writeOrder(dir, [a], { [a]: "old" })).toThrow(/changed since the panel read it/);
     const text = readFileSync(join(dir, a, "page.yaml"), "utf8");
     // Its place is its own already.
     expect(writeOrder(dir, [a], { [a]: stampOf(text) })).toBe(0);
+  });
+});
+
+describe("an order that names what isn't an entry", { tags: ["sanity"] }, () => {
+  test("a folder outside the list, or a path that climbs out of it, writes nothing", () => {
+    const dir = content(SITE);
+    const own = readFileSync(join(dir, "professional/software/page.yaml"), "utf8");
+    for (const folder of [
+      "professional/software/..",
+      "professional/software/.",
+      "professional/software/a/..",
+      "professional/software/../software/a",
+      "../outside",
+    ]) {
+      expect(() =>
+        writeOrder(dir, [folder, "professional/software/a"], {
+          [folder]: stampOf(own),
+          "professional/software/a": "x",
+        }),
+      ).toThrow(InputError);
+    }
+    expect(readFileSync(join(dir, "professional/software/page.yaml"), "utf8")).toBe(own);
+  });
+
+  test("a refusal partway writes nothing; a write that fails puts the ones before it back", () => {
+    const dir = content(SITE);
+    const all = ["c", "a", "b"].map((s) => `professional/software/${s}`);
+    const before = all.map((f) => readFileSync(join(dir, f, "page.yaml"), "utf8"));
+    // The last one changed since: the first two aren't written either.
+    expect(() =>
+      writeOrder(dir, all, Object.assign(stamps(dir, all), { [all[2] as string]: "old" })),
+    ).toThrow(/changed since/);
+    expect(all.map((f) => readFileSync(join(dir, f, "page.yaml"), "utf8"))).toEqual(before);
+    failing.at = "software/b/";
+    try {
+      expect(() => writeOrder(dir, all, stamps(dir, all))).toThrow(/the disk is full/);
+    } finally {
+      failing.at = "";
+    }
+    expect(all.map((f) => readFileSync(join(dir, f, "page.yaml"), "utf8"))).toEqual(before);
   });
 });
 
@@ -141,9 +202,11 @@ describe("the entries' routes", { tags: ["sanity"] }, () => {
       api.request("/entries/order", { method: "PUT", headers: json, body: JSON.stringify(body) });
     const a = "professional/software/a";
     const b = "professional/software/b";
-    const wrote = await put({ folders: [a, b], stamps: {} });
+    const wrote = await put({ folders: [a, b], stamps: stamps(dir, [a, b]) });
     expect(await wrote.json()).toEqual({ wrote: 2 });
     expect((await put({ folders: [a], stamps: { [a]: "old" } })).status).toBe(409);
     expect((await put({ folders: [a, a], stamps: {} })).status).toBe(400);
+    expect((await put({ folders: [a], stamps: {} })).status).toBe(400);
+    expect((await put({ folders: ["professional/software/.."], stamps: {} })).status).toBe(400);
   });
 });

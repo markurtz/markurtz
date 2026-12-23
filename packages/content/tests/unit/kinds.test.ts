@@ -55,6 +55,15 @@ describe("kindAt", { tags: ["smoke"] }, () => {
     expect(kindAt("")?.name).toBe("home");
     expect(kindAt("lab/recipes")?.name).toBe("recipes list");
     expect(kindAt("about")?.name).toBe("about");
+    // A slug is a name of its own: never the folder above, itself, or a template.
+    for (const at of [
+      "professional/software/..",
+      "professional/software/.",
+      "professional/software/Guide LLM",
+      "professional/software/-x",
+      "blog/posts/_example",
+    ])
+      expect(kindAt(at)).toBeUndefined();
     expect(kindAt("lab/recipes/a/b")).toBeUndefined();
     expect(kindAt("nowhere")).toBeUndefined();
   });
