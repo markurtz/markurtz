@@ -23,11 +23,12 @@
 import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { join, posix } from "node:path";
 import { parse } from "yaml";
-import { addressOf } from "@markurtz/content/kinds";
+import { addressOf, kindAt } from "@markurtz/content/kinds";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import { InputError } from "../shared/job.ts";
 import { pageFolders, shownAt, StaleError, stampOf, writePage } from "./document.ts";
 import { must, type Runner } from "./git.ts";
+import { fieldName, rowNames } from "./names.ts";
 
 /** What live is: the site's main branch, as last fetched. */
 export const LIVE = "origin/main";
@@ -36,6 +37,8 @@ export const LIVE = "origin/main";
 export interface FieldChange {
   /** The key: `["title"]`, `["facts", "venue"]` or `["body"]`. */
   readonly path: readonly string[];
+  /** Its name as the forms say it: Title, Venue, or the body rows' kinds, such as Text. */
+  readonly name: string;
   readonly how: "added" | "changed" | "removed";
   /** For the body: how many of its rows were added, changed and removed. */
   readonly rows?: { readonly added: number; readonly changed: number; readonly removed: number };
@@ -82,36 +85,49 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 /** Whether two values read the same. */
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+/** The rows each side has that the other doesn't, by the longest run of rows the two share in order. */
+const unshared = (
+  was: readonly unknown[],
+  now: readonly unknown[],
+): { gone: unknown[]; come: unknown[] } => {
+  const a = was.map((r) => JSON.stringify(r));
+  const b = now.map((r) => JSON.stringify(r));
+  const most = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+  const at = (i: number, j: number): number => (most[i] as Uint32Array)[j] as number;
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      (most[i] as Uint32Array)[j] =
+        a[i] === b[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+  const gone: unknown[] = [];
+  const come: unknown[] = [];
+  let [i, j] = [0, 0];
+  while (i < a.length || j < b.length)
+    if (i < a.length && j < b.length && a[i] === b[j]) [i, j] = [i + 1, j + 1];
+    else if (j >= b.length || (i < a.length && at(i + 1, j) >= at(i, j + 1))) gone.push(was[i++]);
+    else come.push(now[j++]);
+  return { gone, come };
+};
+
 /** How a body's rows differ, by the longest run of rows the two share in order. */
 export const rowsDiffer = (
   was: readonly unknown[],
   now: readonly unknown[],
 ): { added: number; changed: number; removed: number } => {
-  const a = was.map((r) => JSON.stringify(r));
-  const b = now.map((r) => JSON.stringify(r));
-  const most = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      (most[i] as Uint32Array)[j] =
-        a[i] === b[j]
-          ? ((most[i + 1] as Uint32Array)[j + 1] as number) + 1
-          : Math.max(
-              (most[i + 1] as Uint32Array)[j] as number,
-              (most[i] as Uint32Array)[j + 1] as number,
-            );
-  const kept = (most[0] as Uint32Array)[0] as number;
-  const gone = a.length - kept;
-  const come = b.length - kept;
-  const changed = Math.min(gone, come);
-  return { added: come - changed, changed, removed: gone - changed };
+  const { gone, come } = unshared(was, now);
+  const changed = Math.min(gone.length, come.length);
+  return { added: come.length - changed, changed, removed: gone.length - changed };
 };
 
 /** How a value moved from one side to the other. */
 const howMoved = (x: unknown, y: unknown): FieldChange["how"] =>
   x === undefined ? "added" : y === undefined ? "removed" : "changed";
 
-/** The fields of a page document that differ: each shared key, each fact, and the body. */
-export const fieldsDiffer = (was: unknown, now: unknown): FieldChange[] => {
+/**
+ * The fields of a page document that differ: each shared key, each fact, and the body.
+ *
+ * @param kind The page's kind, for its fields' names in its forms.
+ */
+export const fieldsDiffer = (was: unknown, now: unknown, kind?: string): FieldChange[] => {
   const a = isRecord(was) ? was : {};
   const b = isRecord(now) ? now : {};
   const out: FieldChange[] = [];
@@ -122,14 +138,23 @@ export const fieldsDiffer = (was: unknown, now: unknown): FieldChange[] => {
       const fb = isRecord(b[key]) ? b[key] : {};
       for (const fact of new Set([...Object.keys(fb), ...Object.keys(fa)]))
         if (!same(fa[fact], fb[fact]))
-          out.push({ path: [key, fact], how: howMoved(fa[fact], fb[fact]) });
+          out.push({
+            path: [key, fact],
+            name: fieldName(kind, [key, fact]),
+            how: howMoved(fa[fact], fb[fact]),
+          });
     } else if (key === "body") {
-      const rows = rowsDiffer(
-        Array.isArray(a[key]) ? a[key] : [],
-        Array.isArray(b[key]) ? b[key] : [],
-      );
-      out.push({ path: [key], how: howMoved(a[key], b[key]), rows });
-    } else out.push({ path: [key], how: howMoved(a[key], b[key]) });
+      const [ra, rb] = [Array.isArray(a[key]) ? a[key] : [], Array.isArray(b[key]) ? b[key] : []];
+      const rows = rowsDiffer(ra, rb);
+      const { gone, come } = unshared(ra, rb);
+      const names = rowNames([...come, ...gone]);
+      out.push({
+        path: [key],
+        name: names.length ? names.join(", ") : fieldName(kind, [key]),
+        how: howMoved(a[key], b[key]),
+        rows,
+      });
+    } else out.push({ path: [key], name: fieldName(kind, [key]), how: howMoved(a[key], b[key]) });
   }
   return out;
 };
@@ -262,7 +287,11 @@ export const changesOf = async (ctx: ChangesContext): Promise<PageChanges[]> => 
       // oxlint-disable-next-line no-await-in-loop -- one git show per changed page, in turn
       const was = how === "added" ? undefined : await liveText(ctx, file);
       docs.set(folder, readYaml(text) ?? readYaml(was));
-      const fields = how === "changed" ? fieldsDiffer(readYaml(was), readYaml(text)) : undefined;
+      const doc = readYaml(text) ?? readYaml(was);
+      const facts = isRecord(doc) && isRecord(doc["facts"]) ? doc["facts"] : {};
+      const kind = kindAt(folder, facts)?.name;
+      const fields =
+        how === "changed" ? fieldsDiffer(readYaml(was), readYaml(text), kind) : undefined;
       pages.set(folder, [...(pages.get(folder) ?? []), fields ? { ...change, fields } : change]);
     } else pages.set(folder, [...(pages.get(folder) ?? []), change]);
   }

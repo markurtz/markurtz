@@ -535,9 +535,6 @@ const Details = ({
   };
   return (
     <section className="pic-one" aria-labelledby={hid}>
-      <button type="button" className="action" onClick={onBack}>
-        {W.back}
-      </button>
       <h3 id={hid} className="live-head pic-name" tabIndex={-1} ref={heading}>
         {W.detailsOf(name)}
       </h3>
@@ -743,9 +740,6 @@ const Add = ({
   const hid = useId();
   return (
     <section className="pic-add" aria-labelledby={hid}>
-      <button type="button" className="action" onClick={onBack}>
-        {W.back}
-      </button>
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>
         {W.addPictures}
       </h3>
@@ -873,9 +867,6 @@ const Stage = ({
   const besides = look && "sync" in look ? besidesOf(look.sync) : [];
   return (
     <section className="pic-stage" aria-labelledby={hid} aria-busy={busy || look === undefined}>
-      <button type="button" className="action" onClick={onBack}>
-        {W.back}
-      </button>
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>
         {send ? W.send : W.stage}
       </h3>
@@ -1084,9 +1075,6 @@ const Save = ({
   const nothing = !shown?.files?.changes.length && !onSite;
   return (
     <section className="pic-stage" aria-labelledby={hid} aria-busy={busy || look === undefined}>
-      <button type="button" className="action" onClick={onBack}>
-        {W.back}
-      </button>
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>
         {W.saveEdits}
       </h3>
@@ -1148,11 +1136,17 @@ export interface GridProps {
   readonly onCover?: (covers: number[]) => void;
   /** A client gallery's: Stage is Send, straight to the client bucket. */
   readonly send?: boolean;
+  /**
+   * Tells the panel a screen of the grid's own is open, so its Back steps back to the grid. With
+   * none, each such screen has its own Back to the grid.
+   */
+  readonly inner?: EditorProps["inner"];
 }
 
 /** The Pictures row's editor. */
-export const Pictures = ({ page, row, save }: EditorProps) => (
+export const Pictures = ({ page, row, save, inner }: EditorProps) => (
   <PictureGrid
+    {...(inner ? { inner } : {})}
     album={albumOf(page.folder)}
     stamp={page.stamp}
     covers={row.covers ?? []}
@@ -1161,7 +1155,7 @@ export const Pictures = ({ page, row, save }: EditorProps) => (
 );
 
 /** A page's pictures, or a client gallery's: the grid and the screens it steps into. */
-export const PictureGrid = ({ album, stamp, covers, onCover, send = false }: GridProps) => {
+export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner }: GridProps) => {
   const { media: got, error, again } = usePictures(album, stamp);
   const kept = useKept(album);
   const { view, said, held } = kept;
@@ -1178,12 +1172,24 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false }: Gri
     (words: string | undefined) => keep(album, (k) => ({ ...k, said: words })),
     [album],
   );
-  const open = (next: View, from?: string): void => {
-    if (next.name === "grid") backTo.current = from;
-    // A screen opened starts with nothing said; back on the grid, the last word stays.
-    keep(album, (k) => ({ ...k, view: next, said: next.name === "grid" ? k.said : undefined }));
-  };
+  const open = useCallback(
+    (next: View, from?: string): void => {
+      if (next.name === "grid") backTo.current = from;
+      // A screen opened starts with nothing said; back on the grid, the last word stays.
+      keep(album, (k) => ({ ...k, view: next, said: next.name === "grid" ? k.said : undefined }));
+    },
+    [album],
+  );
   const toGrid = (from: string) => () => open({ name: "grid" }, from);
+  // On a screen of its own, the panel's Back steps back to the grid, which takes the focus again
+  // where it was.
+  const from = view.name === "one" ? view.id : view.name;
+  useEffect(() => {
+    inner?.(
+      from === "grid" ? undefined : { to: W.pictures, back: () => open({ name: "grid" }, from) },
+    );
+  }, [from, inner, open]);
+  useEffect(() => () => inner?.(undefined), [inner]);
 
   // Back on the grid, the focus goes to what was opened from it.
   useEffect(() => {
@@ -1348,6 +1354,11 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false }: Gri
   if (body)
     return (
       <div ref={root} className="pic-root">
+        {inner ? null : (
+          <button type="button" className="action" onClick={() => open({ name: "grid" }, from)}>
+            {W.back}
+          </button>
+        )}
         {view.name === "save" ? null : waitingBar}
         {body}
         {saidLine}

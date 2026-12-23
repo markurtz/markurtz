@@ -26,6 +26,19 @@ export interface EditorProps {
   readonly onTyping: (typing: Typing | undefined) => void;
   /** Steps to another screen: the row's new place after it moves, the list after it goes. */
   readonly go?: (screen: Screen) => void;
+  /**
+   * Says the row's editor shows one of its own screens: the panel's Back (and Escape) then steps
+   * back to the editor's first screen, named `to`, instead of to the page. Undefined on that first
+   * screen.
+   */
+  readonly inner?: (back: InnerBack | undefined) => void;
+}
+
+/** Where the panel's Back goes from a screen inside a row's editor. */
+export interface InnerBack {
+  /** What it goes back to, as Back's name says: "Back to Pictures". */
+  readonly to: string;
+  readonly back: () => void;
 }
 
 /** The editor for each kind of row. */

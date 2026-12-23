@@ -7,11 +7,12 @@
 // (nothing goes into a photo file before it), Add pictures and Stage; where the focus goes, and
 // what outlasts the site's reloads.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AlbumMedia, Picture } from "../../../../src/app/albums/types.ts";
 import type { Local } from "../../../../src/app/albums/local.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
+import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import { PICTURE_WORDS as PICTURE } from "../../../../src/site/panel/words.ts";
 import {
   albumOf,
@@ -166,10 +167,30 @@ const PAGE = { address: `/${ALBUM}/`, folder: ALBUM, stamp: "p1" } as PageView;
 const draw = (covers: number[] = [1], page: PageView = PAGE) => {
   const save = vi.fn<(edits: readonly unknown[]) => void>();
   const row: Row = { id: "pictures", kind: "pictures", text: "", count: 4, covers };
-  render(
-    createElement(Pictures, { page, row, save, typing: undefined, onTyping: () => undefined }),
-  );
+  render(createElement(Framed, { page, row, save }));
   return { save };
+};
+
+/** The row's editor as the panel draws it: the panel's one Back steps out of its own screens. */
+const Framed = (props: Pick<EditorProps, "page" | "row" | "save">) => {
+  const [inner, setInner] = useState<InnerBack>();
+  return createElement(
+    "div",
+    null,
+    inner
+      ? createElement(
+          "button",
+          { type: "button", "aria-label": `Back to ${inner.to}`, onClick: inner.back },
+          "Back",
+        )
+      : null,
+    createElement(Pictures, {
+      ...props,
+      typing: undefined,
+      onTyping: () => undefined,
+      inner: setInner,
+    }),
+  );
 };
 
 /** What the tool heard at a route, last first. */
@@ -350,7 +371,7 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "a.jpg, Cover" }));
     fireEvent.change(screen.getByLabelText("Alt text"), { target: { value: "x" } });
     fireEvent.blur(screen.getByLabelText("Alt text"));
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     await focused("button", "a.jpg, Cover");
     tool.changes = [
       { file: "/f/a.jpg", field: "who", from: ["Ana"], to: [] },
@@ -360,7 +381,7 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("a.jpg · who: Ana → nothing")).toBeTruthy();
     expect(screen.getByText("a.jpg · caption: nothing → nothing")).toBeTruthy();
     expect(heard("POST /edits")[0]?.body).toMatchObject({ title: "Alt text of a.jpg" });
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     await focused("button", "Save edits");
     // Nothing to write: the button waits; the preview or the write refused, it says why.
     tool.changes = [];
@@ -378,11 +399,11 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
     fireEvent.click(await screen.findByRole("button", { name: "Write into 1 file" }));
     expect((await screen.findByRole("alert")).textContent).toBe("POST /previews/e1/write refused");
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     tool.fail.add("POST /edits");
     fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
     expect((await screen.findByRole("alert")).textContent).toBe("POST /edits refused");
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     // Discard: the files stay as they were; the focus goes to Add pictures.
     fireEvent.click(await screen.findByRole("button", { name: "Discard edits" }));
     expect(screen.getByText("Edits discarded. The photo files are as they were.")).toBeTruthy();
@@ -449,7 +470,7 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     });
     expect(await screen.findByText("b.jpg goes at the next Stage.")).toBeTruthy();
     expect(document.activeElement).toBe(button);
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     fireEvent.click(await screen.findByRole("button", { name: /^d\.jpg/ }));
     fireEvent.click(screen.getByRole("button", { name: "Put back on the page" }));
     await waitFor(() => expect(heard("PUT /local")).toHaveLength(2));
@@ -529,7 +550,7 @@ describe("a picture only the site has", { tags: ["smoke"] }, () => {
     fireEvent.change(within(one).getByLabelText("Caption"), { target: { value: " " } });
     fireEvent.blur(within(one).getByLabelText("Caption"));
     expect((within(one).getByLabelText("Alt text") as HTMLTextAreaElement).value).toBe("Ice");
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
     expect(await screen.findByText("c.jpg · alt: nothing → Ice")).toBeTruthy();
     // Nothing for the files: no file preview is asked for.
@@ -570,11 +591,11 @@ describe("a picture only the site has", { tags: ["smoke"] }, () => {
     );
     fireEvent.change(screen.getByLabelText("Alt text"), { target: { value: "Ice" } });
     fireEvent.blur(screen.getByLabelText("Alt text"));
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     fireEvent.click(await screen.findByRole("button", { name: "a.jpg, Cover" }));
     fireEvent.change(screen.getByLabelText("Alt text"), { target: { value: "Pack ice" } });
     fireEvent.blur(screen.getByLabelText("Alt text"));
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     fireEvent.click(await screen.findByRole("button", { name: "Save edits" }));
     fireEvent.click(
       await screen.findByRole("button", { name: "Write into 1 file and on the site for 1" }),
@@ -604,7 +625,7 @@ describe("Places and times", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("rowheader", { name: "b.jpg" }).closest("tr")?.textContent).toContain(
       "-54.8000, -68.3000",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     await focused("button", "Places and times");
     expect(screen.getByText("1 edit waits to be written into the photo files.")).toBeTruthy();
   });
@@ -650,7 +671,7 @@ describe("several picked", { tags: ["smoke"] }, () => {
     // The Put back of another reads the pictures again: a.jpg is gone, still picked.
     fireEvent.click(screen.getByRole("button", { name: /^d\.jpg/ }));
     fireEvent.click(screen.getByRole("button", { name: "Put back on the page" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to Pictures" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "a.jpg, Cover" })).toBeNull());
     const picked = screen.getByRole("region", { name: "1 picked" });
     fireEvent.change(within(picked).getByLabelText("Alt text for all"), { target: { value: "y" } });
@@ -710,7 +731,7 @@ describe("Add pictures and Stage", { tags: ["smoke"] }, () => {
     expect(heard("PUT /local")[0]?.body).toMatchObject({
       local: { albums: { "studio/albums/new": [{ path: "/new", skip: [] }] } },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     tool.fail.add("GET /local");
     fireEvent.click(await screen.findByRole("button", { name: "Add pictures" }));
     expect((await screen.findByRole("alert")).textContent).toBe("GET /local refused");
@@ -778,7 +799,7 @@ describe("Add pictures and Stage", { tags: ["smoke"] }, () => {
     expect((screen.getByRole("button", { name: "Stage now" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     // Several, as drafts: said so.
     tool.sync = SYNC({ send: [], update: [], remove: [{}] });
     tool.fail.add("POST /cloud/c1/run");
@@ -786,7 +807,7 @@ describe("Add pictures and Stage", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("1 to take off.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stage now" }));
     expect((await screen.findByRole("alert")).textContent).toBe("POST /cloud/c1/run refused");
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     tool.fail.add("POST /album-sync/preview");
     fireEvent.click(await screen.findByRole("button", { name: "Stage" }));
     expect((await screen.findByRole("alert")).textContent).toBe("POST /album-sync/preview refused");

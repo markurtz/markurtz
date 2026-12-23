@@ -53,6 +53,7 @@ import {
 } from "./life.ts";
 import { needsOf } from "./needs.ts";
 import { must, runnerIn, RunError, type Runner } from "./git.ts";
+import { editNames } from "./names.ts";
 import { activityOf, historyOf, saveLog } from "./history.ts";
 import {
   MAIN,
@@ -365,10 +366,11 @@ export const siteApiOf = (ctx: SiteContext) => {
         (c) => {
           const { address, stamp, edits } = c.req.valid("json");
           try {
+            // The rows as they were, so a row taken out is named by its kind.
+            const was = readPage(ctx.content, address);
             const page = writePage(ctx.content, address, stamp, edits);
-            saves.add(page.folder, [
-              ...new Set(edits.map((e) => e.path.filter((p) => typeof p === "string").join("."))),
-            ]);
+            const body = "doc" in was && Array.isArray(was.doc["body"]) ? was.doc["body"] : [];
+            saves.add(page.folder, editNames(page.kind, body, edits));
             return c.json(page);
           } catch (error) {
             if (!stale(error)) throw error;
