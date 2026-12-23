@@ -3,7 +3,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The dev server's page for a page whose content has a problem, at that page's own address: the
-// problem, naming its file, in the page's first <pre>. Added to the dev server alone
+// problem, naming its file, in the page's first <pre>, and a mark (meta content-problem) that
+// says the page is this one and not the page at its address. Added to the dev server alone
 // (problem-page.ts beside it); src/middleware.ts hands it the problem. It is the dev server's
 // own page, not one of the site's, so its few words are its own.
 Astro.response.status = 500;
@@ -15,6 +16,7 @@ const problem = Astro.locals.contentProblem?.message ?? "No content problem was 
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="content-problem" content="" />
     <title>Content problem</title>
   </head>
   <body>

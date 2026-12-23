@@ -20,6 +20,7 @@ describe("the content problem page", { tags: ["sanity"] }, () => {
     expect(res.status).toBe(500);
     const html = await res.text();
     expect(html).toContain("<title>Content problem</title>");
+    expect(html).toMatch(/<meta name="content-problem"/);
     expect(html).toMatch(
       /<pre>src\/content\/x\/page\.yaml is not valid:\n {2}- gear: &lt;saw&gt;<\/pre>/,
     );
