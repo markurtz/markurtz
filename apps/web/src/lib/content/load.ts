@@ -192,7 +192,7 @@ export const mergePosts = (
         ? { ...data, date: `${data.date}-01`, monthOnly: true, order: 0 }
         : { ...data, order: 0 }) as Post,
     })),
-    ...hosted.map(({ id, data: { lang: _lang, ...data } }) => ({
+    ...hosted.map(({ id, data }) => ({
       id,
       data: { ...data, hosted: true, slug: hostedSlug(id), order: 0 } as Post,
     })),
@@ -289,7 +289,7 @@ const assembled = (c: Collections): Content => {
       return slides ? Object.assign({}, k, { slides: slides.href }) : k;
     }),
     projects: projects
-      .map((w) => withCover(w, records))
+      .map((w) => withCover(withPlans(w, records), records))
       .flatMap((w) => {
         const downloads = downloadsOf(records, "project", w.slug);
         return projectViews(w).map((v) =>
@@ -359,6 +359,7 @@ const assembled = (c: Collections): Content => {
   const gear = gearIndex(content.toolkit);
   fail("projects", [
     ...c.projects.flatMap((e) => projectProse(e.data).issues),
+    ...plansIssues(projects, records),
     ...c.projects.flatMap((e) => gearIssues(gear, e.data.gear).map((m) => `${e.data.slug}: ${m}`)),
     // A project's views share its record, so its id is checked once.
     ...[...new Map(content.projects.map((w) => [w.slug, w.yt])).entries()].flatMap(([slug, yt]) =>
@@ -532,6 +533,36 @@ const mediaOf = (
 };
 
 /** A project with its picture. */
+/** A file of a record by its number, as a download's address; none when the record lacks it. */
+const fileHref = (
+  records: ReadonlyMap<string, MediaRecord>,
+  path: string,
+  n: number,
+): string | undefined => {
+  const f = records.get(path)?.files.find((file) => file.n === n);
+  return f && new URL(downloadFile(fileKey(path, f.n), f.version, f.name), mediaHost()).href;
+};
+
+/** A project whose plans are a file of its own, by number: that file's address on the media host. */
+const withPlans = (w: ProjectRecord, records: ReadonlyMap<string, MediaRecord>): ProjectRecord => {
+  const plans = w.design?.plans;
+  if (typeof plans !== "number") return w;
+  const href = fileHref(records, itemPath("project", w.slug), plans);
+  return href ? { ...w, design: { ...w.design, plans: href } } : w;
+};
+
+/** A project's plans that name a file its media record doesn't have. */
+const plansIssues = (
+  projects: readonly ProjectRecord[],
+  records: ReadonlyMap<string, MediaRecord>,
+): string[] =>
+  projects.flatMap((w) => {
+    const plans = w.design?.plans;
+    return typeof plans === "number" && !fileHref(records, itemPath("project", w.slug), plans)
+      ? [`${w.slug}: design.plans: its media.yaml has no file ${plans}`]
+      : [];
+  });
+
 const withCover = (
   w: ProjectRecord,
   records: ReadonlyMap<string, MediaRecord>,
@@ -647,8 +678,11 @@ const projectViews = (r: ProjectRecord & { readonly img: string }): Project[] =>
     const { link, status, ...rest } = block as typeof block & {
       link?: Project["ext"];
       status?: string;
+      plans?: string | number;
     };
-    return Object.assign({}, shared, rest, {
+    // Plans by number are a file's address by now (withPlans); one with no file fails its check.
+    if (typeof rest.plans === "number") delete rest.plans;
+    return Object.assign({}, shared, rest as Omit<typeof rest, "plans"> & { plans?: string }, {
       sub,
       views,
       badge: status,

@@ -20,9 +20,9 @@ import { content } from "../../../../src/lib/content";
 import { readContent, readPages } from "../../../../src/lib/content/files";
 import { COMING_SOON, ContentError } from "../../../../src/lib/content/load";
 import * as fc from "fast-check";
-import { readLabels } from "../../../../src/lib/content/files";
-import { photosSchema, schemasFor } from "../../../../src/lib/content/schema";
-import { readSiteFile } from "../../../../src/lib/content/short";
+import { photosSchema } from "../../../../src/lib/content/schema";
+import { modelOf, readSiteFile } from "../../../../src/lib/content/short";
+import { ALBUM, POST, PROJECT } from "@markurtz/content/kinds";
 
 const copies: string[] = [];
 afterEach(() => {
@@ -395,15 +395,21 @@ describe("images and public/", { tags: ["sanity"] }, () => {
 });
 
 describe("field rules", { tags: ["sanity"] }, () => {
-  const schemas = schemasFor(readLabels());
-  const post = (date: unknown) =>
-    schemas.hosted.safeParse({
-      title: "A post",
-      lang: "en",
-      section: "professional",
-      sub: "software",
-      date,
-    });
+  const site = readSiteFile("src/content");
+  /** A hosted post dated as given, read as the site reads it. */
+  const post = (date: unknown) => {
+    try {
+      const page = modelOf(
+        "page.yaml",
+        { title: "A post", date, facts: { section: "professional", sub: "software" } },
+        POST,
+        site,
+      );
+      return { success: true as const, data: page as { date: string } };
+    } catch {
+      return { success: false as const };
+    }
+  };
 
   test("a date YAML read as a Date comes back as YYYY-MM-DD (fast-check)", () => {
     fc.assert(
@@ -465,8 +471,15 @@ describe("field rules", { tags: ["sanity"] }, () => {
   });
 
   test("an album or project file that keeps retired photo numbers fails: records keep them", () => {
-    expect(schemas.studio.safeParse({ ...readStudio(), retired: [3] }).success).toBe(false);
-    expect(schemas.projects.safeParse({ ...readProject(), retired: [2] }).success).toBe(false);
+    expect(() => modelOf("page.yaml", { ...readStudio(), retired: [3] }, ALBUM, site)).toThrow(
+      /retired/,
+    );
+    expect(() => modelOf("page.yaml", { ...readProject(), retired: [2] }, PROJECT, site)).toThrow(
+      /retired/,
+    );
+    // As written, both are fine.
+    expect(modelOf("page.yaml", readStudio(), ALBUM, site)["title"]).toBe("Silence at the Bottom of the World");
+    expect(modelOf("page.yaml", readProject(), PROJECT, site)["title"]).toBeTruthy();
   });
 });
 
@@ -497,10 +510,15 @@ const readStudio = (): Record<string, unknown> =>
 
 describe("labels and settings", { tags: ["sanity"] }, () => {
   test("a record with a label the site's lists don't have is refused, naming site.yaml", () => {
-    const result = schemasFor(readLabels()).studio.safeParse({ ...readStudio(), region: "nope" });
-    expect(result.error?.issues[0]?.message).toBe(
-      `unknown studio region label "nope"; add it to site.yaml's labels`,
-    );
+    const studio = readStudio() as { facts: Record<string, unknown> };
+    expect(() =>
+      modelOf(
+        "page.yaml",
+        { ...studio, facts: { ...studio.facts, region: "nope" } },
+        ALBUM,
+        readSiteFile("src/content"),
+      ),
+    ).toThrow(`facts.region: unknown studio.region label "nope"; add it to site.yaml's labels`);
   });
 
   test("a site.yaml that isn't YAML fails, naming it", () => {
