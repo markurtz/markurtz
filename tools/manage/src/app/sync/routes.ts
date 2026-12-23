@@ -22,9 +22,9 @@ import { TAG_MODES } from "../../catalog/set.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { InputError } from "../../shared/job.ts";
 import { readWaiting } from "../cloud-edit/waiting.ts";
+import { readDrafts } from "../page/drafts.ts";
 import type { ItemResult } from "../../sync/send.ts";
 import { readLocal } from "../albums/local.ts";
-import { keepDraft, readDrafts } from "../page/routes.ts";
 import { type AppContext, checked } from "../server.ts";
 import { deleteAlbum, newAlbum, renameAlbum, setDetails, switchAlbum } from "./albums.ts";
 import { keeperOf } from "./keep.ts";
@@ -77,15 +77,13 @@ export const syncApiOf = (ctx: AppContext) => {
       ),
       async (c) => {
         const { album, ...asked } = c.req.valid("json");
-        // Only a client gallery's layout waits for its Sync; a site page's is written at once.
-        const page = album.startsWith("studio/clients/")
-          ? readDrafts(ctx.localFile)[album]
-          : undefined;
-        const input = {
-          ...asked,
-          waiting: readWaiting(ctx.localFile, album),
-          ...(page ? { page } : {}),
-        };
+        // Edits from the old media window lay a gallery's page out once it is converted: a Send
+        // before then would leave them out.
+        if (readDrafts(ctx.localFile)[album])
+          throw new InputError(
+            "layout edits from the old media window wait for this gallery: convert its page in the panel first",
+          );
+        const input = { ...asked, waiting: readWaiting(ctx.localFile, album) };
         const local = readLocal(ctx.localFile);
         const side = { records: allRecords(), gallery: ctx.scanner.gallery };
         const {
@@ -98,11 +96,7 @@ export const syncApiOf = (ctx: AppContext) => {
           `Sync ${album.slice(album.lastIndexOf("/") + 1)}`,
           (job) => planAlbum(ctx.scanner, local, album, side, input, job),
           async (job, planned, begin) => {
-            // Written, the page's edits are in it now, so they wait no more.
-            // Only a client gallery's page waits here, and it lives in its folder, not this repo.
-            const done = await runAlbum(planned, { ...job, begin }, () =>
-              keepDraft(ctx.localFile, album, null),
-            );
+            const done = await runAlbum(planned, { ...job, begin });
             for (const [i, p] of (planned.plan?.items ?? []).entries())
               if (p.kind === "item" && (done.sent[i] as ItemResult).written) awaiting.add(p.path);
             if (done.removed?.written && !album.startsWith("studio/clients/")) awaiting.add(album);

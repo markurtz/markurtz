@@ -13,7 +13,7 @@ import { Jobs, type News } from "../../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { addWaiting } from "../../../../src/app/cloud-edit/waiting.ts";
-import { keepDraft, readDrafts } from "../../../../src/app/page/routes.ts";
+import { keepDraft } from "../../../../src/app/page/drafts.ts";
 import { itemFileOf, readFacts } from "../../../../src/catalog/items.ts";
 import { itemOf, readRecord, writeRecord } from "../../../../src/catalog/records.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
@@ -516,49 +516,30 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const first = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
     await call(app, `/cloud/${first.id}/run`, {});
 
-    // Edits made over a gallery.yaml that has changed since are refused, and stay off the host.
+    // Edits from the old media window stop a Send until the page is converted, so none is lost.
     keepDraft(local, LEE, {
-      base: "stale",
-      edits: [{ op: "intro", title: "Intro", text: "Not checked." }],
+      base: "old",
+      edits: [{ op: "intro", title: "Intro", text: "Not sent." }],
     });
     await photo(party, "c.jpg", good("2024:12:28 11:00:00", { "XMP-xmp:Rating": 5 }), {
       color: "#333333",
     });
-    const stale = await call<SyncPreview & { sync: { page?: { refused?: string } } }>(
-      app,
-      "/album-sync/preview",
-      { album: LEE },
+    await expect(call(app, "/album-sync/preview", { album: LEE })).rejects.toThrow(
+      "convert its page in the panel first",
     );
-    expect(stale.sync.page?.refused).toContain("changed since these page edits were made");
-    await call(app, `/cloud/${stale.id}/run`, {});
-    expect(readFileSync(json, "utf8")).not.toContain("Not checked.");
-    // Checked, it goes up with the photos, and no deploy of this repo waits on it.
-    const { page } = await call<{ page: { stamp: string } }>(app, `/page?id=${LEE}`);
-    keepDraft(local, LEE, {
-      base: page.stamp,
-      edits: [{ op: "intro", title: "Intro", text: "Checked." }],
-    });
-    await photo(party, "d.jpg", good("2024:12:28 12:00:00", { "XMP-xmp:Rating": 5 }), {
-      color: "#444444",
-    });
+    expect(readFileSync(json, "utf8")).not.toContain("Not sent.");
+    keepDraft(local, LEE, null);
+    // Its page in gallery.yaml's short form goes up with the photos; no deploy waits on it.
+    writeFileSync(join(party, "gallery.yaml"), "body:\n  - text: Checked.\n");
     const checked = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
     await call(app, `/cloud/${checked.id}/run`, {});
     expect(readFileSync(json, "utf8")).toContain("Checked.");
     expect(await call(app, "/awaiting")).toEqual([]);
-    // Its page alone, with no photo to send, is written into gallery.yaml and stops waiting.
-    const again = await call<{ page: { stamp: string } }>(app, `/page?id=${LEE}`);
-    keepDraft(local, LEE, {
-      base: again.page.stamp,
-      edits: [{ op: "intro", title: "Intro", text: "Again." }],
-    });
-    const alone = await call<SyncPreview>(app, "/album-sync/preview", { album: LEE });
-    await call(app, `/cloud/${alone.id}/run`, {});
-    expect(readDrafts(local)).toEqual({});
 
     // A page that shows a photo the Sync takes away stops it, so nothing leaves.
     writeFileSync(
       join(party, "gallery.yaml"),
-      "flow: written\nblocks:\n  - id: run\n    type: media\n    items: [a]\n",
+      "flow: written\nbody:\n  - media: [a]\n    id: run\n",
     );
     settle({ [LEE]: [{ path: party, select: "5+ stars", skip: [] }] });
     const leaving = await call<SyncPreview & { sync: { page?: { leaving?: string[] } } }>(

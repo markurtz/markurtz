@@ -5,7 +5,7 @@
  * The Clients page's Client galleries row: every client gallery, and the screens it steps into.
  * A gallery opens its own screen: Show on the site (the dev site's client page, as a client sees
  * it, through a preview link that works only while the tool runs), its details (written into its
- * folder's gallery.yaml at once), its photos (Send puts them in the client bucket), its links
+ * folder's gallery.yaml at once), its page (laid out in rows, as a page of the site), its photos (Send puts them in the client bucket), its links
  * (each with Copy and Revoke, and a new one), and Delete. New gallery makes one from a folder.
  *
  * Everything that changes the client bucket or a link is looked at first and runs only as shown,
@@ -21,6 +21,7 @@ import type { LinkRow, NewLink } from "../../catalog/links.ts";
 import type { GalleryDetails } from "../clients/routes.ts";
 import type { Deleted, MadeAlbum } from "../../app/sync/albums.ts";
 import { MEDIA_API, readJson } from "./api.ts";
+import { GalleryPage, readLayout } from "./layout.tsx";
 import { PictureGrid } from "./pictures.tsx";
 import { CLIENT_WORDS as W } from "./words.ts";
 
@@ -29,6 +30,7 @@ type View =
   | { readonly name: "list" }
   | { readonly name: "one"; readonly id: string }
   | { readonly name: "photos"; readonly id: string; readonly title: string }
+  | { readonly name: "page"; readonly id: string; readonly title: string }
   | { readonly name: "new" };
 
 /** A client gallery's address, as the media routes name it. */
@@ -192,64 +194,6 @@ export const linkLine = (l: LinkRow): string =>
   ]
     .filter(Boolean)
     .join(" · ");
-
-/**
- * Layout edits made for a gallery before the panel laid it out: they wait beside the settings,
- * and its next Send writes them into gallery.yaml. Listed so none waits unseen, each Discard
- * behind its own confirm.
- */
-const Waiting = ({ path }: { readonly path: string }) => {
-  const page = useRead(
-    () =>
-      media<{ draft?: { edits: readonly { title: string }[] } }>(
-        `/page?${new URLSearchParams({ id: path })}`,
-        undefined,
-      ),
-    path,
-  );
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const edits = page.value?.draft?.edits;
-  if (!edits?.length) return null;
-  return (
-    <section className="cl-details" aria-label={W.waiting}>
-      <h3 className="live-head">{W.waiting}</h3>
-      <p>{W.waitingSays(edits.length)}</p>
-      <ul className="checks" aria-label={W.waiting}>
-        {edits.map((e, i) => (
-          // oxlint-disable-next-line react/no-array-index-key -- the same title can come twice
-          <li key={i}>{e.title}</li>
-        ))}
-      </ul>
-      {asking ? (
-        <Ask
-          says={W.discardSays(edits.length)}
-          label={W.discard}
-          danger
-          busy={busy}
-          onNo={() => setAsking(false)}
-          onYes={() => {
-            setBusy(true);
-            setError(undefined);
-            media<unknown>("/page/draft", { album: path, draft: null }, "PUT")
-              .then(() => {
-                setAsking(false);
-                page.again();
-              })
-              .catch((e: unknown) => setError((e as Error).message))
-              .finally(() => setBusy(false));
-          }}
-        />
-      ) : (
-        <button type="button" className="action" onClick={() => setAsking(true)}>
-          {W.discard}
-        </button>
-      )}
-      {error ? <p role="alert">{error}</p> : null}
-    </section>
-  );
-};
 
 /** A gallery's links: each with its state, Copy and Revoke, and a new one. */
 const Links = ({ id }: { readonly id: string }) => {
@@ -433,16 +377,35 @@ const Links = ({ id }: { readonly id: string }) => {
   );
 };
 
+/** A gallery's Page screen, once its page is read. */
+const Page = ({
+  id,
+  title,
+  onBack,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly onBack: () => void;
+}) => {
+  const path = pathOf(id);
+  const read = useRead(() => readLayout(path), path);
+  if (read.error) return <p role="alert">{W.unreadable(read.error)}</p>;
+  if (!read.value) return <p className="quiet">{W.reading}</p>;
+  return <GalleryPage path={path} title={title} first={read.value} onBack={onBack} />;
+};
+
 /** One gallery's screen: show it, its details, photos, links, and Delete. */
 const One = ({
   row,
   onBack,
   onPhotos,
+  onPage,
   onGone,
 }: {
   readonly row: AlbumRow | undefined;
   readonly onBack: () => void;
   readonly onPhotos: (title: string) => void;
+  readonly onPage: (title: string) => void;
   readonly onGone: () => void;
 }) => {
   const id = row?.id.slice(pathOf("").length) ?? "";
@@ -511,6 +474,9 @@ const One = ({
         <button type="button" className="action" onClick={() => onPhotos(title)}>
           {W.photos}
         </button>
+        <button type="button" className="action" onClick={() => onPage(title)}>
+          {W.layout}
+        </button>
       </div>
       {row.empty ? <p className="quiet">{W.sendFirst}</p> : <p className="quiet">{W.showHelp}</p>}
       <section className="cl-details" aria-label={W.details}>
@@ -547,7 +513,6 @@ const One = ({
           </>
         ) : null}
       </section>
-      <Waiting path={path} />
       {row.empty ? null : <Links id={id} />}
       {said ? <output>{said}</output> : null}
       <section className="cl-delete" aria-label={W.delete}>
@@ -733,6 +698,10 @@ export const Galleries = () => {
         <PictureGrid album={pathOf(view.id)} stamp={view.id} covers={[]} send />
       </section>
     );
+  if (view.name === "page")
+    return (
+      <Page id={view.id} title={view.title} onBack={() => setView({ name: "one", id: view.id })} />
+    );
   if (view.name === "one")
     return (
       <One
@@ -740,6 +709,7 @@ export const Galleries = () => {
         row={rowOf(view.id)}
         onBack={toList}
         onPhotos={(title) => setView({ name: "photos", id: view.id, title })}
+        onPage={(title) => setView({ name: "page", id: view.id, title })}
         onGone={() => {
           list.again();
           toList();

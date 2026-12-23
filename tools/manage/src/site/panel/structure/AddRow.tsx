@@ -65,6 +65,18 @@ export const choicesOf = (kind: Kind): readonly Choice[] => {
           rows: (_, words) => [{ text: words }],
         },
       ];
+    case "gallery":
+      // A gallery by time puts a section's photos by their Scene, its title.
+      return [
+        {
+          id: "section",
+          name: STRUCTURE.addSection,
+          asks: "title",
+          rows: (t) => [{ section: t, ...(kind.shape.flow === "time" && { scene: [t] }) }],
+        },
+        { id: "text", name: STRUCTURE.addText, asks: "words", rows: (_, w) => [{ text: w }] },
+        { id: "note", name: STRUCTURE.addNote, asks: "words", rows: (_, w) => [{ note: w }] },
+      ];
     case "entry":
       return [
         { id: "section", name: STRUCTURE.addSection, asks: "title", rows: (t) => [{ section: t }] },

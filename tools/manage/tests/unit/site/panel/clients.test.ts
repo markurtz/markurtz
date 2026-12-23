@@ -70,12 +70,22 @@ interface Tool {
   links: LinkRow[];
   write: "ok" | "clash" | "refuse";
   picked: string[];
-  /** Layout edits waiting from before the panel laid galleries out. */
-  draft?: { base: string; edits: { title: string; op: string }[] };
   fail: Set<string>;
   calls: { at: string; body?: unknown }[];
 }
 let tool: Tool;
+
+const GALLERY_PAGE: PageView = {
+  address: "studio/clients/alex-sam",
+  folder: "/p/alex-sam",
+  file: "/p/alex-sam/gallery.yaml",
+  stamp: "s1",
+  title: "Alex and Sam",
+  summary: "",
+  rows: [],
+  kind: "gallery",
+  doc: {},
+};
 
 const DETAILS: GalleryDetails = {
   gallery: "alex-sam",
@@ -112,11 +122,14 @@ beforeEach(() => {
         return Response.json({ albums: tool.albums, problems: tool.problems });
       case "GET /clients/details":
         return Response.json(tool.details);
-      case "GET /page":
-        return Response.json({ page: {}, ...(tool.draft ? { draft: tool.draft } : {}) });
-      case "PUT /page/draft":
-        delete tool.draft;
-        return Response.json({ page: {} });
+      case "GET /clients/layout":
+        return Response.json({
+          gallery: "alex-sam",
+          folder: "/p/alex-sam",
+          here: true,
+          stamp: "s1",
+          page: { ...GALLERY_PAGE, rows: [] },
+        });
       case "PUT /clients/details":
         if (tool.write === "clash") return Response.json(tool.details, { status: 409 });
         if (tool.write === "refuse")
@@ -367,53 +380,18 @@ describe("its details", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("layout edits waiting", { tags: ["smoke"] }, () => {
-  test("are listed for the next Send, and discarded only on confirm", async () => {
-    tool.draft = {
-      base: "b",
-      edits: [
-        { title: "Add a section", op: "add-section" },
-        { title: "Add a section", op: "add-section" },
-      ],
-    };
+describe("its page", { tags: ["smoke"] }, () => {
+  test("opens from the gallery, and goes back to it", async () => {
     draw();
     const gallery = await openGallery();
-    const part = await within(gallery).findByRole("region", { name: "Layout edits waiting" });
-    expect(part.textContent).toContain("2 edits to this gallery's layout, made earlier, wait here");
-    expect(within(part).getAllByRole("listitem")).toHaveLength(2);
-    fireEvent.click(within(part).getByRole("button", { name: "Discard them" }));
-    expect(part.textContent).toContain("Discard these 2 edits?");
-    fireEvent.click(within(part).getByRole("button", { name: "Keep it" }));
-    expect(heard("PUT /page/draft")).toHaveLength(0);
-    tool.fail.add("PUT /page/draft");
-    fireEvent.click(within(part).getByRole("button", { name: "Discard them" }));
-    fireEvent.click(
-      within(part).getAllByRole("button", { name: "Discard them" }).at(-1) as HTMLElement,
-    );
-    expect((await within(part).findByRole("alert")).textContent).toContain("refused");
-    tool.fail.clear();
-    fireEvent.click(
-      within(part).getAllByRole("button", { name: "Discard them" }).at(-1) as HTMLElement,
-    );
-    await waitFor(() =>
-      expect(within(gallery).queryByRole("region", { name: "Layout edits waiting" })).toBeNull(),
-    );
-    expect(heard("PUT /page/draft")[0]?.body).toEqual({
-      album: "studio/clients/alex-sam",
-      draft: null,
-    });
-  });
-
-  test("one edit is said as one", async () => {
-    tool.draft = { base: "b", edits: [{ title: "Intro", op: "intro" }] };
-    draw();
-    const gallery = await openGallery();
-    const part = await within(gallery).findByRole("region", { name: "Layout edits waiting" });
-    expect(part.textContent).toContain(
-      "1 edit to this gallery's layout, made earlier, waits here. The next Send writes it",
-    );
-    fireEvent.click(within(part).getByRole("button", { name: "Discard them" }));
-    expect(part.textContent).toContain("Discard this edit?");
+    fireEvent.click(within(gallery).getByRole("button", { name: "Page" }));
+    const page = await screen.findByRole("region", { name: "Page of Alex and Sam" });
+    expect(page.textContent).toContain("No rows yet");
+    fireEvent.click(within(page).getByRole("button", { name: "Back to Alex and Sam" }));
+    expect(await screen.findByRole("region", { name: "Client gallery Alex and Sam" })).toBeTruthy();
+    tool.fail.add("GET /clients/layout");
+    fireEvent.click(screen.getByRole("button", { name: "Page" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("refused");
   });
 });
 

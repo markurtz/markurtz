@@ -36,7 +36,6 @@ import type { Jobs, News } from "./jobs.ts";
 import { cloudApiOf } from "./cloud.ts";
 import { placesApiOf } from "./places/routes.ts";
 import { changesApiOf } from "./changes/routes.ts";
-import { pageApiOf } from "./page/routes.ts";
 import { timelineApiOf } from "./timeline.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { syncApiOf } from "./sync/routes.ts";
@@ -290,7 +289,6 @@ const apiOf = (ctx: AppContext) =>
     .route("/", syncApiOf(ctx))
     .route("/", cloudEditApiOf(ctx))
     .route("/", changesApiOf(ctx))
-    .route("/", pageApiOf(ctx))
     .route("/", timelineApiOf(ctx))
     .route("/", clientsApiOf(ctx))
     .route(

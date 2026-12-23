@@ -2,16 +2,15 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The routes of a client gallery's layout edits: its page document as it is, with the edits
- * waiting for it, and discarding them. They live in `pages.json` beside the local settings (git-ignored with them),
- * by album, until a Sync writes them into the page or Mark discards them.
+ * A client gallery's layout edits made in the media window, before galleries took the page
+ * format's short form: they wait in `pages.json` beside the local settings (git-ignored with
+ * them), by album, until the gallery's layout is converted, which lays them over it.
  *
  * @module
  */
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Hono } from "hono";
 import { z } from "zod";
 import {
   atSchema,
@@ -27,10 +26,9 @@ import {
 } from "@markurtz/content/schema";
 import { InputError } from "../../shared/job.ts";
 import { writeWhole } from "../albums/local.ts";
-import { type AppContext, checked } from "../server.ts";
 import type { PageDraft } from "./edits.ts";
 import { readLocal } from "../albums/local.ts";
-import { galleryFolderIn, type PageRead, readPage } from "./file.ts";
+import { galleryFolderIn } from "./file.ts";
 
 const title = z.string().min(1);
 const text = z.string().trim().min(1);
@@ -131,41 +129,6 @@ export const keepDraft = (localFile: string, album: string, draft: PageDraft | n
   writeWhole(draftsFile(localFile), `${JSON.stringify(all, undefined, 2)}\n`);
 };
 
-/** An album's page and the edits waiting for it. */
-export interface PageState {
-  readonly page: PageRead;
-  readonly draft?: PageDraft;
-}
-
 /** The folder a client gallery's gallery.yaml sits in, as {@link galleryFolderIn} picks it. */
 export const galleryFolder = (localFile: string, album: string): string | undefined =>
   galleryFolderIn(readLocal(localFile).albums[album]);
-
-/** The routes, by themselves, so the page's client knows their types. */
-export const pageApiOf = (ctx: AppContext) => {
-  const read = (album: string): PageRead => readPage(album, galleryFolder(ctx.localFile, album));
-  return new Hono()
-    .get("/page", checked("query", z.object({ id: z.string().min(1) })), (c) => {
-      const album = c.req.valid("query").id;
-      const draft = readDrafts(ctx.localFile)[album];
-      return c.json<PageState>({ page: read(album), ...(draft ? { draft } : {}) });
-    })
-    .put(
-      "/page/draft",
-      checked("json", z.strictObject({ album: z.string().min(1), draft: draftSchema.nullable() })),
-      (c) => {
-        const { album, draft } = c.req.valid("json");
-        // A site page is written by the Site manager's panel as it is edited; only a client
-        // gallery's layout waits here for its Sync.
-        if (draft && !album.startsWith("studio/clients/"))
-          throw new InputError(`${album} is laid out in the Site manager's panel, on its page`);
-        if (draft && read(album).kind === "none")
-          throw new InputError(`${album} has no page to lay out`);
-        keepDraft(ctx.localFile, album, draft as PageDraft | null);
-        return c.json<PageState>({
-          page: read(album),
-          ...(draft ? { draft: draft as PageDraft } : {}),
-        });
-      },
-    );
-};

@@ -309,12 +309,36 @@ export const PICTURE_WORDS = {
 
 /** The Client galleries row's words. */
 export const CLIENT_WORDS = {
-  waiting: "Layout edits waiting",
+  layout: "Page",
+  layoutOf: (title: string): string => `Page of ${title}`,
+  layoutHelp:
+    "How the gallery's page lays out its photos, in gallery.yaml. The client sees a change after the next Send.",
+  attachLayout: "Attach its folder (Photos, then Add pictures) to lay out its page.",
+  convertHead: "Convert this page",
+  convertLong:
+    "This gallery.yaml lays its page out the old way. Convert writes it in the form every page uses, so it can be edited here.",
   waitingSays: (n: number): string =>
-    `${n} ${n === 1 ? "edit" : "edits"} to this gallery's layout, made earlier, ${n === 1 ? "waits" : "wait"} here. The next Send writes ${n === 1 ? "it" : "them"} into gallery.yaml.`,
-  discard: "Discard them",
-  discardSays: (n: number): string =>
-    `Discard ${n === 1 ? "this edit" : `these ${n} edits`}? The gallery keeps its layout as gallery.yaml has it. This can't be undone.`,
+    `${n} ${n === 1 ? "edit" : "edits"} to this page, made in the old media window, ${n === 1 ? "waits" : "wait"} beside the settings. Convert makes ${n === 1 ? "it" : "them"} and writes the page.`,
+  waiting: "Edits waiting",
+  skipped: "Edits that no longer fit",
+  convertSays: (backups: readonly string[]): string =>
+    `Convert first keeps a copy of each file as it is: ${backups.join(" and ")}. Then it writes the new form, and keeps it only if it lays out the very same page.`,
+  asConverted: "The page as Convert leaves it:",
+  convert: "Convert",
+  cantConvert: (why: string): string =>
+    `This page can't be converted, so nothing is written: ${why}`,
+  converted: "Converted. The page can be edited here now.",
+  kept: (files: readonly string[]): string =>
+    `Copies of the files as they were before Convert: ${files.join(", ")}.`,
+  discard: "Discard the waiting edits",
+  discardSays: (n: number, backup: string): string =>
+    `Discard ${n === 1 ? "this edit" : `these ${n} edits`}? A copy of the file they wait in is kept at ${backup}. The page stays as gallery.yaml has it.`,
+  discarded: "Discarded. Their copy is kept beside the settings.",
+  noRows: "No rows yet: the page shows its photos by when they were taken.",
+  backToPage: "Back to the page",
+  saving: "Writing…",
+  written: "Written to gallery.yaml.",
+  layoutMoved: "gallery.yaml changed outside the Site manager. Here it is as it is now.",
   galleries: "Client galleries",
   reading: "Reading…",
   unread: (why: string): string => `The client galleries can't be read: ${why}`,

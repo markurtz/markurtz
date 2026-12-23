@@ -6,13 +6,12 @@
  * its folder's gallery.yaml (never in the repo) and carried up by its next Send. A preview link
  * shows it on the dev site as a client sees it.
  *
- * Each edit writes gallery.yaml at once, changing only the keys it names, over the version the
+ * Its page is edited as rows, as a page of the site is (see layout.ts). Each edit writes gallery.yaml at once, changing only the keys it names, over the version the
  * panel read: a file changed since is refused, and the panel reads it again.
  *
  * @module
  */
 
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Hono } from "hono";
@@ -22,8 +21,23 @@ import { openFacts, saveFacts } from "../../catalog/items.ts";
 import { galleryOf } from "../../catalog/links.ts";
 import { InputError } from "../../shared/job.ts";
 import { GALLERY_YAML, gallerySchema } from "../../sync/gallery.ts";
-import { galleryFolder } from "../../app/page/routes.ts";
+import { isLong } from "../../sync/gallery-page.ts";
+import { galleryFolder } from "../../app/page/drafts.ts";
 import { type AppContext, checked } from "../../app/server.ts";
+import { StaleError } from "../document.ts";
+import { convertLayout, discardWaiting, fileStamp, readLayout, writeLayout } from "./layout.ts";
+
+/** A key's path in gallery.yaml. */
+const keyPath = z.array(z.union([z.string().min(1), z.number().int().min(0)])).min(1);
+
+/** One change to a gallery's page, as the panel sends it: as a page's (see document.ts). */
+const editSchema = z.strictObject({
+  path: keyPath,
+  value: z.unknown().optional(),
+  insert: z.array(z.unknown()).min(1).optional(),
+  moveTo: z.number().int().min(0).optional(),
+  count: z.number().int().min(1).optional(),
+});
 
 /** The details of a gallery the panel edits, each optional in gallery.yaml. */
 export const DETAILS = ["title", "place", "date", "cover"] as const;
@@ -45,12 +59,6 @@ export interface GalleryDetails {
   readonly problem?: string;
 }
 
-/** A file's version: its text's hash, or `none` for no file. */
-const stampOf = (file: string): string =>
-  existsSync(file)
-    ? createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 16)
-    : "none";
-
 /** What gallery.yaml's rules refuse, each by the key it is about. */
 const issuesOf = (error: z.ZodError): string =>
   error.issues
@@ -64,7 +72,7 @@ export const readDetails = (localFile: string, path: string): GalleryDetails => 
   if (folder === undefined) return { gallery: id, here: false, stamp: "none" };
   const here = existsSync(folder);
   const file = join(folder, GALLERY_YAML);
-  const base = { gallery: id, folder, here, stamp: stampOf(file) };
+  const base = { gallery: id, folder, here, stamp: fileStamp(file) };
   if (!here || !existsSync(file)) return base;
   try {
     const value: unknown = openFacts(file).toJS();
@@ -118,8 +126,16 @@ export const writeDetails = (
     if (text) doc.set(key, text);
     else doc.delete(key);
   }
-  // Each key set makes the document a map, an empty file's too.
-  const checked = gallerySchema.safeParse(doc.toJS());
+  // Each key set makes the document a map, an empty file's too. A page laid out the long way is
+  // read as it is until it is converted, so only its details are checked here.
+  const raw = doc.toJS() as Record<string, unknown>;
+  const checked = isLong(raw)
+    ? gallerySchema
+        .pick({ title: true, place: true, date: true, cover: true })
+        .safeParse(
+          Object.fromEntries(DETAILS.flatMap((k) => (raw[k] === undefined ? [] : [[k, raw[k]]]))),
+        )
+    : gallerySchema.safeParse(raw);
   if (!checked.success) throw new InputError(issuesOf(checked.error));
   saveFacts(file, doc, was);
   return readDetails(localFile, path);
@@ -143,6 +159,49 @@ export const clientsApiOf = (ctx: AppContext) =>
           return c.json(writeDetails(ctx.localFile, path, stamp, set));
         } catch (e) {
           if (e instanceof Moved) return c.json(readDetails(ctx.localFile, path), 409);
+          throw e;
+        }
+      },
+    )
+    .get("/clients/layout", checked("query", z.object({ path: z.string().min(1) })), (c) =>
+      c.json(readLayout(ctx.localFile, c.req.valid("query").path)),
+    )
+    .post(
+      "/clients/layout/convert",
+      checked("json", z.strictObject({ path: z.string().min(1), stamp: z.string() })),
+      (c) => {
+        const { path, stamp } = c.req.valid("json");
+        try {
+          return c.json(convertLayout(ctx.localFile, path, stamp));
+        } catch (e) {
+          if (e instanceof StaleError)
+            return c.json({ error: e.message, layout: readLayout(ctx.localFile, path) }, 409);
+          throw e;
+        }
+      },
+    )
+    .post(
+      "/clients/layout/discard",
+      checked("json", z.strictObject({ path: z.string().min(1) })),
+      (c) => c.json(discardWaiting(ctx.localFile, c.req.valid("json").path)),
+    )
+    .put(
+      "/clients/layout",
+      checked(
+        "json",
+        z.strictObject({
+          path: z.string().min(1),
+          stamp: z.string(),
+          edits: z.array(editSchema).min(1),
+        }),
+      ),
+      (c) => {
+        const { path, stamp, edits } = c.req.valid("json");
+        try {
+          return c.json(writeLayout(ctx.localFile, path, stamp, edits));
+        } catch (e) {
+          if (e instanceof StaleError)
+            return c.json({ error: e.message, layout: readLayout(ctx.localFile, path) }, 409);
           throw e;
         }
       },

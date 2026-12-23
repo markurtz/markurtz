@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
+
+// A client gallery's Page screen over the tool's own routes and a gallery folder: its rows,
+// edited through the page's row screens and written into gallery.yaml at once; a page laid out
+// the old way, or with edits waiting, shown as Convert leaves it until Convert is pressed.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createElement } from "react";
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { EMPTY as NO_LOCAL, saveLocal } from "../../../../src/app/albums/local.ts";
+import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
+import { Jobs } from "../../../../src/app/jobs.ts";
+import { draftsFile, keepDraft } from "../../../../src/app/page/drafts.ts";
+import { appOf, KEY_COOKIE } from "../../../../src/app/server.ts";
+import { galleryReader } from "../../../../src/app/status.ts";
+import type { GalleryLayout } from "../../../../src/site/clients/layout.ts";
+import { GalleryPage, readLayout } from "../../../../src/site/panel/layout.tsx";
+import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
+import { Gazetteer } from "../../../../src/meta/places.ts";
+import { probe } from "../../../../src/sync/make/video.ts";
+import { scratch } from "../../../helpers/media.ts";
+
+registerStructure();
+
+const LEE = "studio/clients/lee";
+const KEY = "launch-key";
+const PORT = 5195;
+const caches = new Caches();
+const tool = new CachedExifTool(caches);
+
+let local = "";
+let folder = "";
+let file = "";
+/** Routes that answer with a failure, by method and path. */
+let failing = new Set<string>();
+
+const LONG =
+  "title: Lee wedding # theirs\nintro: Welcome!\nblocks:\n  - {id: hi, type: note, text: Hi., at: {after: p1}}\n";
+
+beforeEach(() => {
+  const d = scratch();
+  local = join(d, "settings.yaml");
+  folder = join(d, "Lee wedding");
+  file = join(folder, "gallery.yaml");
+  mkdirSync(folder);
+  saveLocal({ ...NO_LOCAL, albums: { [LEE]: [{ path: folder, skip: [] }] } }, local);
+  failing = new Set();
+  const app = appOf({
+    key: KEY,
+    port: PORT,
+    mode: { dev: false },
+    localFile: local,
+    jobs: new Jobs(() => ({ dev: false })),
+    scanner: { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) },
+  });
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    const path = url.replace("/_manage/api", "");
+    if (failing.has(`${init?.method ?? "GET"} ${path.split("?")[0]}`))
+      return Promise.resolve(new Response("oops", { status: 502, statusText: "Bad Gateway" }));
+    return app.request(`/api${path}`, {
+      ...init,
+      headers: {
+        ...(init?.headers as Record<string, string>),
+        host: `127.0.0.1:${PORT}`,
+        cookie: `${KEY_COOKIE}=${KEY}`,
+      },
+    });
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+afterAll(async () => {
+  await tool.close();
+  caches.close();
+});
+
+/** Draws the Page screen over the gallery as it is now; Back is heard. */
+const draw = async (): Promise<{ back: string[] }> => {
+  const heard = { back: [] as string[] };
+  const first: GalleryLayout = await readLayout(LEE);
+  render(
+    createElement(GalleryPage, {
+      path: LEE,
+      title: "Lee wedding",
+      first,
+      onBack: () => heard.back.push("back"),
+    }),
+  );
+  return heard;
+};
+
+const region = (): HTMLElement => screen.getByRole("region", { name: "Page of Lee wedding" });
+
+describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
+  test("its rows step to their screens, and each change is written into gallery.yaml", async () => {
+    writeFileSync(file, "title: Lee wedding # theirs\nbody:\n  - text: Welcome!\n");
+    const heard = await draw();
+    const rows = within(region()).getByRole("list", { name: "What can change on this page" });
+    fireEvent.click(within(rows).getByRole("button", { name: /^Text/ }));
+    const words = await screen.findByRole("textbox");
+    fireEvent.change(words, { target: { value: "Welcome, both!" } });
+    fireEvent.blur(words);
+    await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- text: Welcome, both!"));
+    expect(readFileSync(file, "utf8")).toContain("title: Lee wedding # theirs");
+    expect(await screen.findByText("Written to gallery.yaml.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to the page" }));
+    // The row stepped back from takes the focus.
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/Text/));
+    fireEvent.click(within(region()).getByRole("button", { name: "Back to Lee wedding" }));
+    expect(heard.back).toEqual(["back"]);
+  });
+
+  test("a file changed outside is read again; a write refused says why", async () => {
+    writeFileSync(file, "body:\n  - text: Welcome!\n");
+    await draw();
+    writeFileSync(file, "body:\n  - text: Changed outside.\n");
+    fireEvent.click(within(region()).getByRole("button", { name: /^Text/ }));
+    const words = await screen.findByRole("textbox");
+    fireEvent.change(words, { target: { value: "Mine." } });
+    fireEvent.blur(words);
+    expect(await screen.findByText(/changed outside the Site manager/)).toBeTruthy();
+    expect(readFileSync(file, "utf8")).toContain("Changed outside.");
+    failing.add("PUT /clients/layout");
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Again." } });
+    fireEvent.blur(screen.getByRole("textbox"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Bad Gateway");
+  });
+
+  test("an empty page says so, and a row with no screen of its own says that", async () => {
+    await draw();
+    expect(region().textContent).toContain("No rows yet");
+    cleanup();
+    writeFileSync(
+      file,
+      "flow: written\nbody:\n  - section: A\n  - place: { section: a }\n    id: map\n",
+    );
+    await draw();
+    fireEvent.click(within(region()).getByRole("button", { name: /^(Map|Place)/ }));
+    expect(
+      await screen.findByText("This part is edited in a later version of the panel."),
+    ).toBeTruthy();
+  });
+
+  test("with no folder, one unplugged, or a file that doesn't read, says so", async () => {
+    writeFileSync(file, "title: [unclosed\n");
+    await draw();
+    expect(within(region()).getByRole("alert").textContent).toContain("gallery.yaml can't be read");
+    cleanup();
+    saveLocal(
+      { ...NO_LOCAL, albums: { [LEE]: [{ path: join(folder, "gone"), skip: [] }] } },
+      local,
+    );
+    await draw();
+    expect(region().textContent).toContain("isn't plugged in");
+    cleanup();
+    saveLocal(NO_LOCAL, local);
+    await draw();
+    expect(region().textContent).toContain("Attach its folder");
+  });
+});
+
+describe("a page to convert", { tags: ["smoke"] }, () => {
+  test("is shown as Convert leaves it, with where the old file is kept; Convert writes it", async () => {
+    writeFileSync(file, LONG);
+    await draw();
+    const part = within(region()).getByRole("region", { name: "Convert this page" });
+    expect(part.textContent).toContain("lays its page out the old way");
+    expect(part.textContent).toContain(join(folder, "gallery.old.yaml"));
+    expect(region().textContent).toContain("The page as Convert leaves it:");
+    expect(within(region()).queryByRole("button", { name: /Add a row/ })).toBeNull();
+    expect(readFileSync(file, "utf8")).toBe(LONG);
+    fireEvent.click(within(part).getByRole("button", { name: "Convert" }));
+    expect(await screen.findByText("Converted. The page can be edited here now.")).toBeTruthy();
+    expect(readFileSync(join(folder, "gallery.old.yaml"), "utf8")).toBe(LONG);
+    expect(readFileSync(file, "utf8")).toContain("body:");
+    expect(region().textContent).toContain(
+      `Copies of the files as they were before Convert: ${join(folder, "gallery.old.yaml")}.`,
+    );
+    expect(within(region()).queryByRole("region", { name: "Convert this page" })).toBeNull();
+  });
+
+  test("lists the edits waiting and those that no longer fit; Discard asks first", async () => {
+    keepDraft(local, LEE, {
+      base: "old",
+      edits: [
+        { op: "intro", title: "Intro", text: "Hello." },
+        { op: "remove-section", title: "Gone section", id: "nope" },
+      ],
+    });
+    await draw();
+    const part = within(region()).getByRole("region", { name: "Convert this page" });
+    expect(part.textContent).toContain("2 edits to this page, made in the old media window, wait");
+    expect(within(part).getByRole("list", { name: "Edits waiting" }).textContent).toContain(
+      "Gone section",
+    );
+    expect(
+      within(part).getByRole("list", { name: "Edits that no longer fit" }).textContent,
+    ).toMatch(/^Gone section: /);
+    fireEvent.click(within(part).getByRole("button", { name: "Discard the waiting edits" }));
+    const ask = within(part).getByRole("group", { name: "Discard the waiting edits" });
+    expect(ask.textContent).toContain("Discard these 2 edits?");
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
+    expect(existsSync(draftsFile(local))).toBe(true);
+    fireEvent.click(within(part).getByRole("button", { name: "Discard the waiting edits" }));
+    fireEvent.click(
+      within(within(part).getByRole("group")).getByRole("button", {
+        name: "Discard the waiting edits",
+      }),
+    );
+    expect(
+      await screen.findByText("Discarded. Their copy is kept beside the settings."),
+    ).toBeTruthy();
+    expect(readFileSync(draftsFile(local), "utf8")).toBe("{}\n");
+  });
+
+  test("one edit is said as one; one that can't be converted says why, with no Convert", async () => {
+    keepDraft(local, LEE, { base: "old", edits: [{ op: "intro", title: "Intro", text: "Hi." }] });
+    await draw();
+    expect(region().textContent).toContain(
+      "1 edit to this page, made in the old media window, waits",
+    );
+    fireEvent.click(within(region()).getByRole("button", { name: "Discard the waiting edits" }));
+    expect(region().textContent).toContain("Discard this edit?");
+    cleanup();
+    keepDraft(local, LEE, null);
+    writeFileSync(
+      file,
+      "sections:\n  - id: a\n    rule: {scene: [A]}\nblocks:\n  - {id: n, type: note, text: x, at: {end: a}}\n  - {id: m, type: note, text: y, at: {after: p1}}\n",
+    );
+    await draw();
+    expect(within(region()).getByRole("alert").textContent).toContain(
+      "This page can't be converted, so nothing is written",
+    );
+    expect(within(region()).queryByRole("button", { name: "Convert" })).toBeNull();
+  });
+});

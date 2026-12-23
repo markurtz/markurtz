@@ -190,3 +190,19 @@ describe("bodyIssues", { tags: ["sanity"] }, () => {
     expect(bodyIssues(kindNamed(kind), rows, SITE).join("\n")).toContain(message);
   });
 });
+
+describe("a client gallery's page", { tags: ["sanity"] }, () => {
+  /** A gallery as the Site manager makes one: no kind of the site's own. */
+  const gallery = (flow: "time" | "written") =>
+    ({ ...kindNamed("album"), name: "gallery", shape: { flow, intro: true } }) as const;
+
+  test("takes sections and words, and runs of its pictures when laid out as written", () => {
+    expect(formOf(gallery("time"))).toBe("gallery");
+    const rows = [{ section: "Cake" }, { text: "Hi." }, { note: "Yes." }, { place: true }, "?"];
+    expect(bodyIssues(gallery("time"), rows)).toEqual([]);
+    expect(bodyIssues(gallery("written"), [...rows, { media: [1] }])).toEqual([]);
+    expect(bodyIssues(gallery("time"), [{ media: [1] }, { cards: [] }, { cards: "talk" }])).toEqual(
+      ["a gallery's page has no media rows", "a gallery's page has no cards rows"],
+    );
+  });
+});
