@@ -199,7 +199,7 @@ describe("pageContext", { tags: ["smoke"] }, () => {
     expect(() => dims("studio/none-poster")).toThrow(/studio\/none-poster/);
   });
 
-  test("throws on an image or film that no record or photos.yaml has", () => {
+  test("throws on an image or film that no record has", () => {
     const ctx = pageContext("");
     expect(() => ctx.src("no-such-photo")).toThrow(/no-such-photo/);
     expect(() => ctx.film("no-such-film")).toThrow(/no-such-film/);

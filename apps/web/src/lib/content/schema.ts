@@ -2,24 +2,28 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Zod schemas for every content collection in `src/content/`. `src/content.config.ts` gives them to
- * Astro, and `files.ts` reads the same files for the scripts and tests that run outside Astro. The
- * schemas that use labels are built from site.yaml's labels, so a record with an unknown label fails.
+ * The shapes the site's pages read content in. Every page is checked once, by its kind's schema in
+ * packages/content, as it is read (short.ts, static.ts): its types here are that kind's model. The
+ * one settings file, site.yaml's labels, keeps its schema here. `files.ts` reads
+ * the same files for the scripts and tests that run outside Astro.
  *
  * @module
  */
 
 import { z } from "zod";
 import type { MediaRecord, RecordFile } from "@markurtz/media-contract/records";
-import { pageSchema as pageDoc } from "@markurtz/content/schema";
 import {
+  ALBUM,
   EXPERIENCE,
   EXTERNAL,
+  POST,
+  PROJECT,
   RESEARCH,
   SOFTWARE,
   TALK,
   type ModelOf,
 } from "@markurtz/content/kinds";
+import type { GearItem } from "@markurtz/content/schema";
 
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
@@ -65,262 +69,20 @@ export { TAG_GROUPS, tagLeaf, type TagGroup } from "@markurtz/media-contract/tag
 /** The parsed labels file. */
 export type Labels = z.infer<typeof labelsSchema>;
 
-/** A label that must be one of a list from site.yaml's labels. */
-const oneOf = (list: readonly string[], what: string): z.ZodString =>
-  z
-    .string()
-    .refine((v) => list.includes(v), {
-      error: (issue) =>
-        `unknown ${what} label "${String(issue.input)}"; add it to site.yaml's labels`,
-    })
-    // Names the list in src/content/README.md.
-    .meta({ "x-labels": what });
-
-const text = z.string().min(1);
-/** A list item's priority in the timeline: 1 (the default), 2 or 3. */
-/** A date as YYYY-MM-DD. Astro reads YAML as 1.1, which turns a bare date into a Date: take it back. */
-const isoDate = z.preprocess(
-  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v),
-  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date as YYYY-MM-DD"),
-);
-const url = z.url({ protocol: /^https?$/ });
-/** Where a record sits in its list: pages show records in this order, not in file order. */
-const order = z.number().int().positive();
-
-/** One title, with its own dates when the role had more than one. */
-/** The schemas that check labels, built from the labels file: one record each. */
-export const schemasFor = (labels: Labels) => {
-  const status = oneOf(labels.projects.badge, "project status").optional();
-  const link = z.strictObject({ label: text, url }).optional();
-  /**
-   * A project's build: how I made it and what came of it. Its words are the file's body, not a
-   * field.
-   */
-  const buildView = z.strictObject({
-    /** Where it stands, shown as a badge; Done when it isn't given. */
-    status,
-    /** What it's made of, as shown, such as "SPF lumber, refinished". */
-    materials: text.optional(),
-    /** How long it took, as shown, such as "2 weekends". */
-    time: text.optional(),
-    /** Its size, as shown, such as "72 × 36 × 30 in". */
-    dims: text.optional(),
-    /** What it cost, as shown, such as "About $300". */
-    cost: text.optional(),
-    /** A result elsewhere, such as a video or a report: its button's label and address. */
-    link,
-  });
-  /** A project's design: plans or models to make it. */
-  const designView = z.strictObject({
-    /** Where the design stands, shown as a badge. */
-    status,
-    /** The plans: "soon" until the files are hosted, then where they are. */
-    plans: z.union([z.literal("soon"), url]).optional(),
-    /** What the files are, such as "PDF · 14 pages". */
-    files: text.optional(),
-    /** The design elsewhere, such as a model on Printables: its button's label and address. */
-    link,
-  });
-  /** A project's code. */
-  const codeView = z.strictObject({
-    /** Where the code stands, shown as a badge. */
-    status,
-    /** The code elsewhere, such as its repository: its button's label and address. */
-    link,
-  });
-  /**
-   * One Lab project's page document, `lab/projects/<slug>/page.yaml` for the page
-   * lab/projects/<slug>/: the shared page keys (title, summary, date as its year), these keys, and
-   * its layout, with its words in `intro`.
-   *
-   * Its build, design and code are its parts, each there when its block is, even as `{}`: its page
-   * leads with the first it has, in that order, and shows the others below. The intro before any
-   * `## ` heading is the first part's words, which the page heads with "How I built it", "The plans"
-   * or "The code"; each later part with words starts at its own heading, in part order, and no other
-   * `## ` heading may appear. The page puts each part's link and the plans after the words.
-   */
-  const project = pageDoc({
-    /** Where it sits in Lab's list. */
-    order,
-    /** One line on it, under the title and in its card. */
-    summary: text,
-    yt: text.optional(),
-    /** What kind of making it is, for the By type sort: woodworking, 3D printing, electronics. */
-    type: oneOf(labels.projects.type, "project type"),
-    tags: z.array(oneOf(labels.projects.tag, "project tag")),
-    /**
-     * What I made it with, by the gear's names in toolkit/page.yaml: its page links each to it there.
-     */
-    gear: z.array(text).default([]),
-    /**
-     * How I built it, its words in the intro: `status` (a project status label; Done when left
-     * out), `materials`, `time`, `dims` and `cost` (text, shown as written) and `link`
-     * (`label` and `url`, a button). `{}` for a build with no facts.
-     */
-    build: buildView.optional(),
-    /**
-     * Its plans or models: `status`, `plans` (`soon` until the files are hosted, then their
-     * address), `files` (text such as "PDF · 14 pages") and `link`.
-     */
-    design: designView.optional(),
-    /** Its code: `status` and `link`. */
-    code: codeView.optional(),
-    /**
-     * A photo for each step of its guide (`guide.cook`) that has one: the step's number, then the
-     * item's number in its media record, such as `3: 7`.
-     */
-    steps: z.record(z.string().regex(/^[1-9]\d*$/), z.number().int().positive()).optional(),
-  }).refine((w) => Boolean(w.build ?? w.design ?? w.code), {
-    error: "a project needs a build, a design or code",
-  });
-  /**
-   * One Studio album's page document, `studio/albums/<slug>/page.yaml`: the shared page keys
-   * (title, summary, date and until, priority, tags as the kinds of photos it holds), these keys,
-   * and its layout, with the trip in my words in `intro`. Its list sorts newest first by date.
-   */
-  const work = pageDoc({
-    /** One line on the trip, under the title. */
-    summary: text,
-    /** What kind of photos it holds. Kept for a filter; the site doesn't read it yet. */
-    tags: z.array(oneOf(labels.studio.kind, "studio kind")).min(1),
-    /** The part of the world, for the region filter. */
-    region: oneOf(labels.studio.region, "studio region"),
-    /** Where it was, in full. */
-    place: text,
-    /** A shorter place for cards, such as a country. */
-    area: text.optional(),
-    /** Its dates as shown, when date and until can't say them, such as "…, mostly weekends". */
-    when: text.optional(),
-    /** The camera, shown in the trip's facts. */
-    camera: text,
-    /** The lenses, shown in the trip's facts. */
-    lenses: text.optional(),
-    /** What the photos were edited in. */
-    editor: text,
-    /** An album of many trips: its description says "moments from {place}", not "my trip to". */
-    manyTrips: z.literal(true).optional(),
-    yt: text.optional(),
-  });
-  /**
-   * A hosted post's page document (`blog/posts/<yyyy-mm>-<slug>/page.yaml`, its words its body's
-   * rows): the shared page keys (title, summary for the blog list and the feeds,
-   * date, pin), these keys, and its layout, written in order.
-   */
-  const hosted = pageDoc({
-    /** One day: the feeds and the blog's order go by it (a year alone reads as a number). */
-    date: z.preprocess((v) => (typeof v === "number" ? String(v) : v), isoDate),
-    until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
-    flow: z.literal("written", { error: "a post is laid out as written" }).default("written"),
-    lang: z.literal("en"),
-    section: oneOf(labels.posts.section, "post section"),
-    sub: oneOf(labels.posts.sub, "post sub-section"),
-    /** A picture of the site's own (`site/<name>`) for its card and link previews. */
-    img: text.optional(),
-    read: z.number().int().positive().optional(),
-    /** Blog's other lists: a visual guide (explainers) or a short thing learned (notes). */
-    list: z.enum(["explainers", "notes"]).optional(),
-    /**
-     * Where a post brought over from elsewhere first ran: the post says so and links there. While
-     * `url` is set, search engines are pointed at the original; remove it if the original goes.
-     */
-    firstRan: z.strictObject({ source: text, date: isoDate, url: url.optional() }).optional(),
-  });
-  return {
-    hosted,
-    projects: project,
-    studio: work,
-  };
-};
-
-/** A link name inside a page: lower case, words joined by hyphens. */
-const anchor = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-
-/**
- * One thing in a toolkit group: its name, what it is or why I use it, and `exif`, other names its
- * photos give it (a phone's name for itself), so they find it here.
- */
-const toolkitItem = z.strictObject({
-  name: text,
-  why: text.optional(),
-  exif: z.array(text).optional(),
-});
-
-/**
- * Toolkit's gear, as its page reads it from `toolkit/page.yaml`: its three groups (its sections),
- * each a run of kinds (its gear rows) with their sub-groups, so new gear is a line in a sub-group.
- */
-export const toolkitSchema = z.strictObject({
-  updated: text,
-  /** Toolkit's groups, in order: each an `id`, a `name` and its run of cards. */
-  sections: z
-    .array(
-      z.strictObject({
-        /** The group's link, such as `workshop` for `toolkit/#workshop`. It never follows the name. */
-        id: anchor,
-        name: text,
-        cards: z
-          .array(
-            z.strictObject({
-              /** The kind's link, such as `lenses` for `toolkit/#lenses`. */
-              id: anchor,
-              name: text,
-              /** One line on what's inside, beside its name. */
-              summary: text,
-              /** Hidden kinds stay in the file but not on the page. */
-              hidden: z.literal(true).optional(),
-              /** Up to five sub-groups, each a small label over its chips. */
-              groups: z
-                .array(
-                  z.strictObject({
-                    name: text,
-                    /** Gear I no longer use: the kind's last sub-group, in a quieter style. */
-                    past: z.literal(true).optional(),
-                    items: z.array(toolkitItem).min(1),
-                  }),
-                )
-                .max(5),
-            }),
-          )
-          .min(1),
-      }),
-    )
-    .min(1),
-});
-
-/** The accessibility statement's words, from its page.yaml's summary and facts. */
-export const accessibilitySchema = z.strictObject({
-  /** When the statement was last reviewed, shown in the page's header line. */
-  reviewed: text,
-  /** The opening paragraph. */
-  lede: text,
-  /** The standard the site aims for. */
-  target: text,
-  /** How the site is tested, one line each. */
-  testing: z.array(text).min(1),
-  /** What is known not to work yet, one line each. */
-  limitations: z.array(text),
-  /** How to report a problem. */
-  report: text,
-  /** The report button's words. */
-  issue: text,
-});
 
 /** A card that opens another page: a door on Home. */
-const pageCard = z.strictObject({
-  name: text,
-  path: z.string(),
-  icon: text,
+export type PageCard = {
+  readonly name: string;
+  readonly path: string;
+  readonly icon: string;
   /** The door's page art. */
-  art: text.optional(),
-  desc: text,
-  count: text.optional(),
-});
-
-/** The heading of a part a plain page draws itself. */
-const sectionCopy = z.strictObject({ title: text });
+  readonly art?: string;
+  readonly desc: string;
+  readonly count?: string;
+};
 
 /** A "see all" link: where it goes and its words. */
-const moreLink = z.tuple([z.string(), text]);
+type MoreLink = readonly [string, string];
 
 /**
  * One row of one of the site's own pages, in the order its page.yaml writes them: a section's
@@ -328,62 +90,53 @@ const moreLink = z.tuple([z.string(), text]);
  * kind (`picks`, by the key its cards are named by), or every entry of a kind (`list`), narrowed
  * to `only` (its folders' names) and cut to `limit`.
  */
-const pagePart = z.discriminatedUnion("row", [
-  z.strictObject({ row: z.literal("section"), id: text, title: text }),
-  z.strictObject({ row: z.literal("text"), text: z.string(), more: moreLink.optional() }),
-  z.strictObject({ row: z.literal("pages"), cards: z.array(pageCard).min(1) }),
-  z.strictObject({
-    row: z.literal("picks"),
-    kind: z.enum(["software", "talk", "paper", "project", "studio", "post"]),
-    keys: z.array(text).min(1),
-    more: moreLink.optional(),
-  }),
-  z.strictObject({
-    row: z.literal("list"),
-    kind: text,
-    /** The labels it narrows by, as written, for a page that narrows its list itself. */
-    where: z.record(z.string(), z.unknown()).optional(),
-    only: z.array(text).optional(),
-    limit: z.number().int().positive().optional(),
-    more: moreLink.optional(),
-  }),
-]);
-
-/** One row of one of the site's own pages. */
-export type PagePart = z.infer<typeof pagePart>;
+export type PagePart =
+  | { readonly row: "section"; readonly id: string; readonly title: string }
+  | { readonly row: "text"; readonly text: string; readonly more?: MoreLink }
+  | { readonly row: "pages"; readonly cards: readonly PageCard[] }
+  | {
+      readonly row: "picks";
+      readonly kind: "software" | "talk" | "paper" | "project" | "studio" | "post";
+      readonly keys: readonly string[];
+      readonly more?: MoreLink;
+    }
+  | {
+      readonly row: "list";
+      readonly kind: string;
+      /** The labels it narrows by, as written, for a page that narrows its list itself. */
+      readonly where?: Readonly<Record<string, unknown>>;
+      readonly only?: readonly string[];
+      readonly limit?: number;
+      readonly more?: MoreLink;
+    };
 
 /**
- * One of the site's own pages' words as its page code reads them, from its page.yaml (see
- * static.ts): its head and header lines, its sections' words and picks, and its short copy.
+ * One of the site's own pages as its page code reads it, made from its page's model and the site's
+ * own words (see static.ts): its head and header lines, its rows and its short copy. Its kind's
+ * schema checks the page once, as it is read, so this is a shape, not a second schema.
  */
-export const pageSchema = z.strictObject({
-  title: text,
-  /** The page's description for search results and link previews. */
-  description: text.optional(),
+export type PageCopy = {
+  readonly title: string;
   /** The paragraph under the title. */
-  lede: text.optional(),
+  readonly lede?: string;
   /** The small line under the lede. */
-  meta: text.optional(),
+  readonly meta?: string;
   /** The button under the header. */
-  action: text.optional(),
+  readonly action?: string;
   /** The headings of the parts a plain page draws itself, by its kind's slot. */
-  sections: z.record(z.string(), sectionCopy).optional(),
+  readonly sections?: Readonly<Record<string, { readonly title: string }>>;
   /** Rows of words, such as a table's, by name. */
-  rows: z.record(z.string(), z.array(z.array(z.string()))).optional(),
+  readonly rows?: Readonly<Record<string, readonly (readonly string[])[]>>;
   /** Any other short copy, by name. */
-  strings: z.record(z.string(), z.string()).optional(),
+  readonly strings?: Readonly<Record<string, string>>;
   /** Its rows, in the order written. */
-  parts: z.array(pagePart).default([]),
+  readonly parts: readonly PagePart[];
   /** Its page.yaml, for messages about what its page can't draw. */
-  file: z.string().default("page.yaml"),
+  readonly file: string;
   /** Its first cover's key, a picture in its own media: Home's is the portrait. */
-  cover: text.optional(),
-});
+  readonly cover?: string;
+};
 
-/** One page's words. */
-export type PageCopy = z.infer<typeof pageSchema>;
-
-type Schemas = ReturnType<typeof schemasFor>;
 /** One role on the experience timeline, as its page's model holds it, by its folder's name. */
 export type Role = ModelOf<typeof EXPERIENCE> & { readonly id: string };
 /** One school: the same kind as a role, with `school: true`. */
@@ -397,13 +150,16 @@ export type Paper = ModelOf<typeof RESEARCH> & {
   readonly pdf?: string | undefined;
 };
 /** One talk, as its page's model holds it. */
-export type Talk = ModelOf<typeof TALK> & {
-  readonly id: string;
+export type TalkIn = ModelOf<typeof TALK> & { readonly id: string };
+/** One talk as the pages read it: its picture by its key. */
+export type Talk = Omit<TalkIn, "img"> & {
+  /** Its picture's key: a file of its own, or a picture of the site's own. */
+  readonly img?: string | undefined;
   /** Its slides' address on the media host, from its media record. */
   readonly slides?: string | undefined;
 };
 /** A Lab project file's front matter, checked. */
-export type ProjectPage = z.infer<Schemas["projects"]>;
+export type ProjectPage = ModelOf<typeof PROJECT>;
 /** A Lab project's facts as its pages read them, from its page document. */
 export interface ProjectFacts {
   readonly order: number;
@@ -481,7 +237,7 @@ export interface Download {
   readonly pages?: number | undefined;
 }
 /** One Studio album's file. */
-export type AlbumPage = z.infer<Schemas["studio"]>;
+export type AlbumPage = ModelOf<typeof ALBUM>;
 /** One Studio album's facts as its pages read them, from its page document. */
 export interface WorkRecord {
   /** Its place in Studio's list: newest first by date. */
@@ -546,27 +302,72 @@ export type Post = Omit<ExternalPost, "source" | "url" | "archived"> & {
   readonly order: number;
   readonly firstRan?: HostedPost["firstRan"];
 };
+/** One post as read, before its picture's number becomes its key. */
+export type PostIn = Omit<Post, "img"> & { readonly img?: number | string | undefined };
 
 /** A hosted post's front matter. */
-export type HostedPage = z.infer<Schemas["hosted"]>;
+export type HostedPage = ModelOf<typeof POST>;
 /** A hosted post's facts as the blog reads them, from its page document. */
 export interface HostedPost {
   readonly title: string;
   readonly date: string;
-  readonly lang: "en";
   readonly section: string;
   readonly sub: string;
   readonly summary?: string | undefined;
-  readonly img?: string | undefined;
+  /** Its picture: a file of its own by number, until assembled into its key. */
+  readonly img?: number | string | undefined;
   readonly read?: number | undefined;
   readonly pin?: boolean | undefined;
   readonly list?: "explainers" | "notes" | undefined;
-  readonly firstRan?: HostedPage["firstRan"];
+  /**
+   * Where a post brought over from elsewhere first ran, from its `first ran` link: the post says so
+   * and links there, and while it has a url, search engines are pointed at the original.
+   */
+  readonly firstRan?:
+    | { readonly source: string; readonly date: string; readonly url?: string | undefined }
+    | undefined;
 }
-/** The kit page. */
-export type Toolkit = z.infer<typeof toolkitSchema>;
-/** The accessibility statement. */
-export type Accessibility = z.infer<typeof accessibilitySchema>;
+/** One thing in a run of Toolkit's gear. */
+type ToolkitItem = GearItem;
+
+/**
+ * Toolkit's gear as its page reads it, from its page's gear rows: its groups (its sections), each a
+ * run of kinds (its gear rows) with their sub-groups, the gear I no longer use last.
+ */
+export type Toolkit = {
+  readonly updated: string;
+  readonly sections: readonly {
+    /** The group's link, such as `workshop` for `toolkit/#workshop`. */
+    readonly id: string;
+    readonly name: string;
+    readonly cards: {
+      /** The kind's link, such as `lenses` for `toolkit/#lenses`. */
+      readonly id: string;
+      readonly name: string;
+      /** One line on what's inside, beside its name. */
+      readonly summary: string;
+      /** Hidden kinds stay in the file but not on the page. */
+      hidden?: true;
+      readonly groups: readonly {
+        readonly name: string;
+        /** Gear I no longer use: the kind's last sub-group, in a quieter style. */
+        readonly past?: true;
+        readonly items: readonly ToolkitItem[];
+      }[];
+    }[];
+  }[];
+};
+
+/** The accessibility statement as its page reads it: its page's summary and its kind's facts. */
+export type Accessibility = {
+  readonly reviewed: string;
+  readonly lede: string;
+  readonly target: string;
+  readonly testing: readonly string[];
+  readonly limitations: readonly string[];
+  readonly report: string;
+  readonly issue: string;
+};
 export type { MediaRecord, RecordFile };
 
 /** One picture as pages show it: an item's file (Home's are the site's own), or a placeholder. */

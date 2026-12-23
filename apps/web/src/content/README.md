@@ -162,8 +162,8 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `priority` | no | `1` or `2` or `3` | How large its card is in its list: 1 (the default), 2 or 3. |
 | `tags` | yes | a list of one of the talks.kind labels | What it's about: its filters on the site. |
 | `venue` | yes | text | Where it was published or given. |
-| `yt` | no | text | Its YouTube video's id. |
-| `img` | no | text | Its picture when there's no recording yet, by its key, such as home/01 for one of Home's. |
+| `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |
+| `img` | no | a file of the page's own by number, or a site picture such as home/01 | Its picture when there's no recording yet. |
 | `event` | no | an https address | The event's page. |
 | `eventKind` | no | `event`, `session`, `episode`, `post` | What the event link is: an event page (the default), a session, an episode or a post. |
 | `org` | yes | one of the orgs labels | The organization it was for: one of the `orgs` labels. |
@@ -176,7 +176,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `summary` | yes | text | One line on it, under its title, on its card and in its link preview. |
 | `tags` | no | a list of one of the projects.tag labels | What it's about: its filters on the site. |
-| `yt` | no | text | Its YouTube video's id. |
+| `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |
 | `type` | yes | one of the projects.type labels | What kind of project it is. |
 | `gear` | no | a list of text | The tools it uses, by their names on Toolkit. |
 | `build` | no | fields: `status`, `materials`, `time`, `dims`, `cost`, `link` | The part of a project that was built: its badge, materials, time, size, cost and a link. |
@@ -219,7 +219,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `lenses` | no | text | The lenses used. |
 | `editor` | yes | text | What it was edited in. |
 | `manyTrips` | no | `true` | Made over more than one trip. |
-| `yt` | no | text | Its YouTube video's id. |
+| `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |
 
 ### post
 
@@ -228,7 +228,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `date` | yes | one day, such as 2025-06-20 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
 | `section` | yes | one of the posts.section labels | The blog section it's listed under. |
 | `sub` | yes | one of the posts.sub labels | The topic it's listed under. |
-| `img` | no | text | Its card's picture, by its key, such as home/01 for one of Home's. |
+| `img` | no | a file of the page's own by number, or a site picture such as home/01 | Its card's picture, by its key, such as home/01 for one of Home's. |
 | `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
 | `list` | no | `explainers`, `notes` | The blog list it also shows in: `explainers` or `notes`. |
 | `first ran` | no | text | Where it first ran, as a Markdown link (`[Medium](https://…)`), or the name alone when no copy is online: the post says so, and points search engines at the original. |

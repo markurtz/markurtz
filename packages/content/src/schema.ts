@@ -300,9 +300,10 @@ export const gearBlockSchema = z.strictObject({
   summary: text,
   /** Kept in the file, not shown on the page. */
   hidden: z.literal(true).optional(),
-  /** Its sub-groups, each a small label over its things; a hidden one may have none yet. */
+  /** Up to five sub-groups, each a small label over its things; a hidden one may have none yet. */
   groups: z
     .array(z.strictObject({ name: text, items: z.array(gearItemSchema).min(1) }))
+    .max(5)
     .default([]),
   past: z.array(gearItemSchema).min(1).optional(),
 });

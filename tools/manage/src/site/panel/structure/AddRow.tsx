@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * "+ Add a row", at the end of the page's list: the rows this page takes, each written with the
+ * words typed for it, so no file ever holds words nobody wrote. Home adds a section of one kind's
+ * cards, the newest three to start; a list page a section of words; a page of prose a section or
+ * words; an entry's own page a section, words, a note or a run of cards picked by hand, starting
+ * from its first pick. The new row goes at the end of the page, and the panel steps to it.
+ *
+ * @module
+ */
+
+import { useEffect, useId, useRef, useState } from "react";
+import type { Kind } from "@markurtz/content/kinds";
+import { addAt, formOf, PICKED } from "@markurtz/content/rows";
+import { Icon } from "../icon.tsx";
+import type { Edit, PageView } from "../api.ts";
+import type { Screen } from "../state.ts";
+import { Picker, useFound } from "./Cards.tsx";
+import { bodyOf } from "./PageRows.tsx";
+import { STRUCTURE } from "./words.ts";
+
+/** One kind of row the page takes, as the form offers it. */
+interface Choice {
+  readonly id: string;
+  readonly name: string;
+  /** What the form asks for: a title, words, both, or a first card to pick. */
+  readonly asks: "title" | "words" | "both" | "pick";
+  /** The rows it writes, from what was typed (or the address picked, as the words). */
+  readonly rows: (title: string, words: string) => unknown[];
+}
+
+/** The rows a page takes, by its form. */
+export const choicesOf = (kind: Kind): readonly Choice[] => {
+  switch (formOf(kind)) {
+    case "home":
+      return PICKED.map((p) => ({
+        id: p.kinds[0] as string,
+        name: STRUCTURE.addCardsOf(p.words),
+        asks: "title" as const,
+        rows: (title: string) => [{ section: title }, { cards: p.kinds[0], limit: 3 }],
+      }));
+    case "list":
+      return [
+        {
+          id: "words",
+          name: STRUCTURE.addWords,
+          asks: "both",
+          rows: (title, words) => [{ section: title }, { text: words }],
+        },
+      ];
+    case "prose":
+      return [
+        {
+          id: "section",
+          name: STRUCTURE.addSection,
+          asks: "both",
+          rows: (title, words) => [{ section: title }, ...(words ? [{ text: words }] : [])],
+        },
+        {
+          id: "text",
+          name: STRUCTURE.addText,
+          asks: "words",
+          rows: (_, words) => [{ text: words }],
+        },
+      ];
+    case "entry":
+      return [
+        { id: "section", name: STRUCTURE.addSection, asks: "title", rows: (t) => [{ section: t }] },
+        { id: "text", name: STRUCTURE.addText, asks: "words", rows: (_, w) => [{ text: w }] },
+        { id: "note", name: STRUCTURE.addNote, asks: "words", rows: (_, w) => [{ note: w }] },
+        { id: "cards", name: STRUCTURE.addCards, asks: "pick", rows: (_, p) => [{ cards: [p] }] },
+      ];
+    default:
+      return [];
+  }
+};
+
+/** Whether a choice has what it needs typed. */
+const ready = (choice: Choice, title: string, words: string): boolean =>
+  (choice.asks === "words" || choice.asks === "pick" || title.trim() !== "") &&
+  (choice.asks === "title" || choice.id === "section" || words.trim() !== "");
+
+/** Every kind a run of cards picks from. */
+const KINDS = PICKED.flatMap((p) => p.kinds);
+
+/** No card picked yet. */
+const NONE: ReadonlySet<string> = new Set();
+
+/** The first card of a new run: any entry Home shows, or a page of its own. */
+const FirstPick = ({ onPick }: { readonly onPick: (path: string) => void }) => {
+  const found = useFound(KINDS);
+  return <Picker found={[...found.doors, ...found.entries]} picked={NONE} onPick={onPick} />;
+};
+
+export const AddRow = ({
+  page,
+  kind,
+  save,
+  go,
+}: {
+  readonly page: PageView;
+  readonly kind: Kind;
+  readonly save: (edits: readonly Edit[]) => void;
+  readonly go: (screen: Screen) => void;
+}) => {
+  const choices = choicesOf(kind);
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState(0);
+  const [title, setTitle] = useState("");
+  const [words, setWords] = useState("");
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const choice = choices[Math.min(picked, choices.length - 1)];
+  const asks = choice?.asks;
+  // The form opens for typing: its first box takes the focus, and again when the choice changes.
+  useEffect(() => {
+    if (!open) return;
+    const box = form.current?.querySelector<HTMLElement>(
+      asks === "words" ? "textarea" : "input[type=text], input[type=search], textarea",
+    );
+    box?.focus({ preventScroll: true });
+  }, [open, asks]);
+  // Escape closes the form only, not the screen.
+  useEffect(() => {
+    const el = form.current;
+    if (!open || !el) return undefined;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      setTitle("");
+      setWords("");
+      button.current?.focus({ preventScroll: true });
+    };
+    el.addEventListener("keydown", onKey);
+    return () => el.removeEventListener("keydown", onKey);
+  }, [open]);
+  if (!choice) return null;
+  const close = (): void => {
+    setOpen(false);
+    setTitle("");
+    setWords("");
+    button.current?.focus({ preventScroll: true });
+  };
+  const add = (pick?: string): void => {
+    const at = addAt(kind, bodyOf(page));
+    const rows = choice.rows(title.trim(), pick ?? words.trim());
+    save([{ path: ["body", at], insert: rows }]);
+    setOpen(false);
+    setTitle("");
+    setWords("");
+    go({ name: "row", row: `body.${at}` });
+  };
+  return (
+    <div className="add-row">
+      <button
+        type="button"
+        className="pill"
+        ref={button}
+        aria-expanded={open}
+        aria-controls={`${id}-form`}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        <Icon name="plus" />
+        <span>{STRUCTURE.add}</span>
+      </button>
+      {open ? (
+        <form
+          ref={form}
+          className="add-form fields"
+          id={`${id}-form`}
+          aria-label={STRUCTURE.add}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready(choice, title, words)) add();
+          }}
+        >
+          {choices.length > 1 ? (
+            <fieldset className="field">
+              <legend>{STRUCTURE.add}</legend>
+              <div className="chips">
+                {choices.map((c, i) => (
+                  <label key={c.id} className="chip">
+                    <input
+                      type="radio"
+                      name={`${id}-kind`}
+                      checked={i === picked}
+                      onChange={() => setPicked(i)}
+                    />
+                    <span>{c.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+          {choice.asks === "pick" ? <FirstPick onPick={(path) => add(path)} /> : null}
+          {choice.asks === "title" || choice.asks === "both" ? (
+            <div className="field">
+              <label htmlFor={`${id}-title`}>{STRUCTURE.sectionTitle}</label>
+              <input
+                id={`${id}-title`}
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </div>
+          ) : null}
+          {choice.asks === "words" || choice.asks === "both" ? (
+            <div className="field">
+              <label htmlFor={`${id}-words`}>{STRUCTURE.words}</label>
+              <textarea
+                id={`${id}-words`}
+                rows={3}
+                value={words}
+                onChange={(e) => setWords(e.target.value)}
+              />
+            </div>
+          ) : null}
+          <div className="row-actions">
+            {choice.asks === "pick" ? null : (
+              <button
+                type="submit"
+                className="pill primary"
+                disabled={!ready(choice, title, words)}
+              >
+                {choice.name}
+              </button>
+            )}
+            <button type="button" className="pill" onClick={close}>
+              {STRUCTURE.cancel}
+            </button>
+          </div>
+        </form>
+      ) : null}
+    </div>
+  );
+};

@@ -20,6 +20,18 @@ import { valuesOf, type Site } from "./site.ts";
 
 const text = z.string().trim().min(1);
 const url = z.url({ protocol: /^https?$/ });
+/** A YouTube video's id: the 11 letters, digits, `-` or `_` after `v=` in its address. */
+const video = z
+  .string()
+  .trim()
+  .regex(/^[\w-]{11}$/, {
+    error: "a YouTube video's id: the 11 characters after v= in its address",
+  });
+
+/** One picture: a file of the page's own by its number in media.yaml, or a site picture by key. */
+const onePicture = z
+  .union([z.number().int().positive(), text])
+  .meta({ "x-takes": "a file of the page's own by number, or a site picture such as home/01" });
 /** Where an entry sits in its list. */
 const order = z.number().int().positive();
 /** A page's address inside the site, such as /professional/software/guidellm. */
@@ -279,13 +291,110 @@ export const TALK = kind({
     priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     tags: z.array(label("talks.kind")).min(1),
     venue: text,
-    yt: text.optional(),
-    /** Its picture when there's no recording yet, by its key, such as home/01 for one of Home's. */
-    img: text.optional(),
+    yt: video.optional(),
+    /** Its picture when there's no recording yet. */
+    img: onePicture.optional(),
     event: url.optional(),
     /** What the event link is: an event page (the default), a session, an episode or a post. */
     eventKind: z.enum(["event", "session", "episode", "post"]).optional(),
     org: label("orgs"),
+  }),
+});
+
+/** A Lab project: how I built it, its plans or its code. */
+export const PROJECT = kind({
+  name: "project",
+  folder: "lab/projects/<slug>",
+  shape: story,
+  cook: "guide",
+  media: true,
+  page: true,
+  nouns: { noun: "projects", one: "project" },
+  facts: (label) => {
+    const status = label("projects.badge").optional();
+    const link = z.strictObject({ label: text, url }).optional();
+    return {
+      date: yearOnly,
+      order,
+      summary: text,
+      tags: z.array(label("projects.tag")).default([]),
+      yt: video.optional(),
+      type: label("projects.type"),
+      gear: z.array(text).default([]),
+      build: z
+        .strictObject({
+          status,
+          materials: text.optional(),
+          time: text.optional(),
+          dims: text.optional(),
+          cost: text.optional(),
+          link,
+        })
+        .optional(),
+      design: z
+        .strictObject({
+          status,
+          plans: z.union([z.literal("soon"), url, z.number().int().positive()]).optional(),
+          files: text.optional(),
+          link,
+        })
+        .optional(),
+      code: z.strictObject({ status, link }).optional(),
+      steps: z.record(z.string().regex(/^[1-9]\d*$/), z.number().int().positive()).optional(),
+    };
+  },
+  refine: (p) =>
+    p["build"] || p["design"] || p["code"]
+      ? undefined
+      : "a project needs a build, a design or code",
+});
+
+/** A Studio album: a trip's pictures, laid out in time. */
+export const ALBUM = kind({
+  name: "album",
+  folder: "studio/albums/<slug>",
+  shape: { flow: "time", intro: true },
+  top: "behind",
+  media: true,
+  page: true,
+  nouns: { noun: "albums", label: "Albums" },
+  facts: (label) => ({
+    summary: text,
+    tags: z.array(label("studio.kind")).min(1),
+    region: label("studio.region"),
+    place: text,
+    area: text.optional(),
+    /** Its dates as shown, when date and until can't say them. */
+    when: text.optional(),
+    camera: text,
+    lenses: text.optional(),
+    editor: text,
+    manyTrips: z.literal(true).optional(),
+    yt: video.optional(),
+  }),
+});
+
+/** A post hosted here, its words its body's rows. */
+export const POST = kind({
+  name: "post",
+  folder: "blog/posts/<slug>",
+  shape: written,
+  media: true,
+  page: true,
+  nouns: { noun: "posts", label: "Posts" },
+  facts: (label) => ({
+    date: oneDay,
+    until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
+    section: label("posts.section"),
+    sub: label("posts.sub"),
+    img: onePicture.optional(),
+    read: z.number().int().positive().optional(),
+    list: z.enum(["explainers", "notes"]).optional(),
+    /**
+     * Where it first ran, as a Markdown link (`[Medium](https://…)`), or the name alone when no
+     * copy is online: the post says so, and points search engines at the original.
+     */
+    "first ran": text.optional(),
   }),
 });
 
@@ -365,52 +474,7 @@ export const KINDS: readonly Kind[] = [
   SOFTWARE,
   RESEARCH,
   TALK,
-  kind({
-    name: "project",
-    folder: "lab/projects/<slug>",
-    shape: story,
-    cook: "guide",
-    media: true,
-    page: true,
-    nouns: { noun: "projects", one: "project" },
-    facts: (label) => {
-      const status = label("projects.badge").optional();
-      const link = z.strictObject({ label: text, url }).optional();
-      return {
-        date: yearOnly,
-        order,
-        summary: text,
-        tags: z.array(label("projects.tag")).default([]),
-        yt: text.optional(),
-        type: label("projects.type"),
-        gear: z.array(text).default([]),
-        build: z
-          .strictObject({
-            status,
-            materials: text.optional(),
-            time: text.optional(),
-            dims: text.optional(),
-            cost: text.optional(),
-            link,
-          })
-          .optional(),
-        design: z
-          .strictObject({
-            status,
-            plans: z.union([z.literal("soon"), url, z.number().int().positive()]).optional(),
-            files: text.optional(),
-            link,
-          })
-          .optional(),
-        code: z.strictObject({ status, link }).optional(),
-        steps: z.record(z.string().regex(/^[1-9]\d*$/), z.number().int().positive()).optional(),
-      };
-    },
-    refine: (p) =>
-      p["build"] || p["design"] || p["code"]
-        ? undefined
-        : "a project needs a build, a design or code",
-  }),
+  PROJECT,
   kind({
     name: "recipe",
     folder: "lab/recipes/<slug>",
@@ -448,51 +512,8 @@ export const KINDS: readonly Kind[] = [
       related: z.array(address).optional(),
     }),
   }),
-  kind({
-    name: "album",
-    folder: "studio/albums/<slug>",
-    shape: { flow: "time", intro: true },
-    top: "behind",
-    media: true,
-    page: true,
-    nouns: { noun: "albums", label: "Albums" },
-    facts: (label) => ({
-      summary: text,
-      tags: z.array(label("studio.kind")).min(1),
-      region: label("studio.region"),
-      place: text,
-      area: text.optional(),
-      /** Its dates as shown, when date and until can't say them. */
-      when: text.optional(),
-      camera: text,
-      lenses: text.optional(),
-      editor: text,
-      manyTrips: z.literal(true).optional(),
-      yt: text.optional(),
-    }),
-  }),
-  kind({
-    name: "post",
-    folder: "blog/posts/<slug>",
-    shape: written,
-    media: true,
-    page: true,
-    nouns: { noun: "posts", label: "Posts" },
-    facts: (label) => ({
-      date: oneDay,
-      until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
-      section: label("posts.section"),
-      sub: label("posts.sub"),
-      img: text.optional(),
-      read: z.number().int().positive().optional(),
-      list: z.enum(["explainers", "notes"]).optional(),
-      /**
-       * Where it first ran, as a Markdown link (`[Medium](https://…)`), or the name alone when no
-       * copy is online: the post says so, and points search engines at the original.
-       */
-      "first ran": text.optional(),
-    }),
-  }),
+  ALBUM,
+  POST,
   EXTERNAL,
 ];
 

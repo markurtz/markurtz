@@ -4,13 +4,13 @@
 /**
  * The rows of one of the site's own pages (`PageCopy.parts`, in the order its page.yaml writes
  * them), grouped the way its page draws them: each section with what follows it, and the words
- * and cards a section on Home or a list page shows. A row a page has no place for fails the build,
- * naming the page, rather than vanishing.
+ * and cards a section on Home or a list page shows. What each page's body takes is checked as
+ * it is read (`bodyIssues`, which the Site manager follows too): a row a page has no place for
+ * fails the build, naming the page, rather than vanishing. These only draw what passed.
  *
  * @module
  */
 
-import { type HomeKind, PICKED_WORDS } from "./picked.ts";
 import type { PagePart } from "./schema.ts";
 
 /** One section of a page: its heading and the rows under it. */
@@ -85,16 +85,6 @@ export const cardsSection = (page: string, section: PartSection): CardsSection =
   };
 };
 
-/** The kind of Home card each kind of entry shows as. */
-export const HOME_KIND: Readonly<Record<string, HomeKind>> = {
-  software: "software",
-  talk: "talk",
-  research: "paper",
-  project: "project",
-  album: "studio",
-  post: "post",
-};
-
 /** A section of words, as a list page shows it under its list: one line, and a "see all". */
 export interface TextSection {
   readonly id: string;
@@ -137,37 +127,24 @@ export type ListPart = Extract<PagePart, { row: "list" }>;
  * @param page The page's page.yaml, for messages.
  * @param parts Its rows.
  * @param kind The kind it lists.
- * @param where What the page narrows its list by itself, if anything.
- * @throws When the page has no such list, narrows it some other way, or holds other rows.
+ * @throws When the page has no such list, or holds other rows.
  */
 export const listParts = (
   page: string,
   parts: readonly PagePart[],
   kind: string,
-  where?: Readonly<Record<string, unknown>>,
 ): { readonly list: ListPart; readonly sections: readonly TextSection[] } => {
   const { lead, sections } = groupParts(parts);
   const [list, ...rest] = lead;
-  const fail = (what: string): never => {
-    throw new Error(`${page}: ${what}`);
-  };
   if (list?.row !== "list" || list.kind !== kind || rest.length > 0)
-    return fail(
-      `a list page starts with one row of every ${kind} (cards: ${kind}), before any section`,
-    );
-  if (list.limit !== undefined) fail("a list page shows every entry: leave limit out");
-  if (JSON.stringify(list.where ?? {}) !== JSON.stringify(where ?? {}))
-    fail(
-      where
-        ? `this list shows the ${kind} entries where ${JSON.stringify(where)}, and its row must say so`
-        : "this list shows every entry: leave where out",
+    throw new Error(
+      `${page}: a list page starts with one row of every ${kind} (cards: ${kind}), before any section`,
     );
   return { list, sections: sections.map((s) => textSection(page, s)) };
 };
 
 /**
- * Home's sections: every row sits in a section of cards, and a list row names a kind Home has
- * cards for.
+ * Home's sections: every row sits in a section of cards.
  *
  * @param file Home's page.yaml, for messages.
  * @throws When a row comes before the first section, or a section can't be drawn.
@@ -179,14 +156,7 @@ export const homeSections = (
   const { lead, sections } = groupParts(parts);
   if (lead.length > 0)
     throw new Error(`${file}: every row of Home sits in a section, under its heading`);
-  return sections.map((section) => {
-    const cards = cardsSection(file, section);
-    if (cards.cards.row === "list" && !HOME_KIND[cards.cards.kind])
-      throw new Error(
-        `${file}: Home has no cards for ${cards.cards.kind}; it shows ${PICKED_WORDS}`,
-      );
-    return cards;
-  });
+  return sections.map((section) => cardsSection(file, section));
 };
 
 /**

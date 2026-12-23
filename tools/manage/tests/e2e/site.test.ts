@@ -132,6 +132,18 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
       await expect
         .poll(() => readFileSync(file, "utf8"), { timeout: 10_000 })
         .toContain("summary: Penguins, kayaks and ice.");
+      // The dev server redraws the page after each write, and the panel opens again as it was: the
+      // next steps wait for the redraw with the new words, or a reload could land on a click.
+      await expect
+        .poll(() => page.getByText("Penguins, kayaks and ice.").count(), { timeout: 20_000 })
+        .toBeGreaterThan(0);
+      await expect.poll(() => panel.isVisible(), { timeout: 30_000 }).toBe(true);
+      await page.waitForLoadState("networkidle");
+      // The page it was opened from is gone with the redraw: close, and open it from the link again.
+      await page.keyboard.press("Escape");
+      await expect.poll(() => panel.isVisible()).toBe(false);
+      await from.focus();
+      await open(5);
       await page.keyboard.press("Escape");
       await expect.poll(() => panel.isVisible()).toBe(false);
       // The focus goes back to the link it was opened from, and stays there once Astro's toolbar
