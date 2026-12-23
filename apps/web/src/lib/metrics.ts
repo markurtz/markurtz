@@ -74,7 +74,7 @@ const fetchStars = async (): Promise<Map<string, number>> => {
   const results = await Promise.allSettled(
     repos.map(async (r) => {
       const data = (await (
-        await get(`https://api.github.com/repos/${r.owner}/${r.name}`, headers)
+        await get(`https://api.github.com/repos/${r.repo ?? ""}`, headers)
       ).json()) as {
         stargazers_count?: number;
       };
@@ -86,7 +86,7 @@ const fetchStars = async (): Promise<Map<string, number>> => {
   );
   if (failed.length && failed.length === results.length) throw failed[0]?.why;
   for (const { repo, why } of failed)
-    console.warn(`metrics: stars of ${repo.owner}/${repo.name} not fetched (${String(why)})`);
+    console.warn(`metrics: stars of ${repo.repo ?? ""} not fetched (${String(why)})`);
   return new Map(
     results.flatMap((r, i) => (r.status === "fulfilled" ? [[(repos[i] as Repo).id, r.value]] : [])),
   );

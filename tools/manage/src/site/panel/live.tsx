@@ -266,6 +266,15 @@ const CatchingUp = ({ view }: { readonly view: ChangesView }) => {
   const [now, setNow] = useState<CatchUp>();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string>();
+  const told = useRef<HTMLOutputElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const landing = useRef(false);
+  // Done, focus goes to the button if it is still there, else to what was said.
+  useEffect(() => {
+    if (busy || !landing.current) return;
+    landing.current = false;
+    (button.current ?? told.current)?.focus();
+  });
   useEffect(() => {
     readCatchUp()
       .then(setNow)
@@ -285,12 +294,13 @@ const CatchingUp = ({ view }: { readonly view: ChangesView }) => {
     } catch (e) {
       setSaid(`${W.unreadable}: ${(e as Error).message}`);
     }
+    landing.current = true;
     setBusy(false);
   };
   const behind = now && now.state !== "current" && now.state !== "done" && now.commits > 0;
   return (
     <>
-      <output className="live-said" aria-live="polite">
+      <output className="live-said" aria-live="polite" tabIndex={-1} ref={told}>
         {busy ? W.catchingUp : (said ?? "")}
       </output>
       {behind ? (
@@ -298,7 +308,13 @@ const CatchingUp = ({ view }: { readonly view: ChangesView }) => {
           <h3 className="live-head">{W.behind(now.commits)}</h3>
           {now.state === "refused" ? refusalOf(now) : null}
           <div className="live-actions">
-            <button type="button" className="action" disabled={busy} onClick={() => void go()}>
+            <button
+              type="button"
+              className="action"
+              ref={button}
+              disabled={busy}
+              onClick={() => void go()}
+            >
               {W.catchUp}
             </button>
           </div>
@@ -356,6 +372,20 @@ const ChangesScreen = (props: ToolProps) => {
   const ask = useRef<HTMLFieldSetElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const said = useRef<HTMLOutputElement>(null);
+  /** Where focus lands once an undo is done: the Undo now in its place, or what is left. */
+  const land = useRef<number | "said" | undefined>(undefined);
+  useEffect(() => {
+    if (busy || land.current === undefined) return;
+    const at = land.current;
+    land.current = undefined;
+    const left = [
+      ...(root.current?.querySelectorAll<HTMLButtonElement>("button[data-undo]") ?? []),
+    ];
+    const to = at === "said" ? undefined : (left[Math.min(at, left.length - 1)] ?? opener.current);
+    (to ?? said.current)?.focus();
+  });
   // The question in view, its safe answer focused.
   useEffect(() => {
     if (!confirming) return;
@@ -375,7 +405,12 @@ const ChangesScreen = (props: ToolProps) => {
     e.stopPropagation();
     cancel();
   };
-  const undo = async (file: FileChange, path?: readonly string[]): Promise<void> => {
+  const undo = async (
+    from: HTMLButtonElement,
+    file: FileChange,
+    path?: readonly string[],
+  ): Promise<void> => {
+    const at = [...(root.current?.querySelectorAll("button[data-undo]") ?? [])].indexOf(from);
     setBusy(true);
     try {
       const after = await undoChange(file.file, file.stamp, path);
@@ -386,6 +421,7 @@ const ChangesScreen = (props: ToolProps) => {
       setFailed((e as Error).message);
     }
     await askChanges(-Date.now());
+    land.current = Math.max(at, 0);
     setBusy(false);
   };
   const all = async (): Promise<void> => {
@@ -404,11 +440,12 @@ const ChangesScreen = (props: ToolProps) => {
       setFailed((e as Error).message);
     }
     await askChanges(-Date.now());
+    land.current = "said";
     setBusy(false);
   };
   return (
-    <>
-      <output className="live-said" aria-live="polite">
+    <div ref={root}>
+      <output className="live-said" aria-live="polite" tabIndex={-1} ref={said}>
         {busy ? W.undoing : moved ? W.moved : failed ? `${W.unreadable}: ${failed}` : ""}
       </output>
       {view.changes.length === 0 ? <p className="quiet">{W.none}</p> : null}
@@ -438,8 +475,9 @@ const ChangesScreen = (props: ToolProps) => {
                         type="button"
                         className="action"
                         disabled={busy}
+                        data-undo=""
                         aria-label={W.undoOf(field.path.join("."), nameOf(p))}
-                        onClick={() => void undo(f, field.path)}
+                        onClick={(e) => void undo(e.currentTarget, f, field.path)}
                       >
                         {W.undo}
                       </button>
@@ -452,8 +490,9 @@ const ChangesScreen = (props: ToolProps) => {
                         type="button"
                         className="action"
                         disabled={busy}
+                        data-undo=""
                         aria-label={W.undoOf(f.file.split("/").at(-1) as string, nameOf(p))}
-                        onClick={() => void undo(f)}
+                        onClick={(e) => void undo(e.currentTarget, f)}
                       >
                         {W.undo}
                       </button>
@@ -502,7 +541,7 @@ const ChangesScreen = (props: ToolProps) => {
           </div>
         )
       ) : null}
-    </>
+    </div>
   );
 };
 
