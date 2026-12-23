@@ -23,6 +23,7 @@ const filters = (copy.rows?.["filters"] ?? []) as unknown as readonly Filter[];
 <Base>
   <ListPage
     copy={copy}
+    kind="project"
     items={projectItems(undefined, wordsOf(filters, "type"), s["soon"])}
     own={TYPE_SORT}
     icon="projects"

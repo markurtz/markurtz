@@ -28,7 +28,15 @@ const empty = list === "explainers" ? "blog.emptyExplainers" : "blog.emptyNotes"
 ---
 
 {posts.length > 0 ? (
-  <ListPage copy={copy} items={postItems(posts, topics)} own={TOPIC_SORT} view="rc" icon="blog">
+  <ListPage
+    copy={copy}
+    kind="post"
+    where={list === "posts" ? undefined : { list }}
+    items={postItems(posts, topics)}
+    own={TOPIC_SORT}
+    view="rc"
+    icon="blog"
+  >
     {Astro.slots.has("meta") && <slot name="meta" slot="meta" />}
     {Astro.slots.has("actions") && <slot name="actions" slot="actions" />}
     <SectionTabs slot="before" section="blog" />

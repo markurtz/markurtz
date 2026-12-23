@@ -10,11 +10,15 @@ import { useTranslations } from "../../../i18n/utils";
 import SectionTabs from "../../../components/SectionTabs.astro";
 import Base from "../../../layouts/Base.astro";
 import { pageCopy } from "../../../lib/content";
+import { listParts } from "../../../lib/content/parts";
 import { pageContext } from "../../../lib/html";
 
 const ctx = pageContext("lab/experiments/");
 Astro.locals.ctx = ctx;
 const copy = pageCopy("experiments");
+// No experiment yet, so the list row shows its empty line; a section of words fails the build.
+if (listParts(copy.file, copy.parts, "experiment").sections.length > 0)
+  throw new Error(`${copy.file}: the Experiments page shows its list alone for now`);
 const t = useTranslations();
 ---
 

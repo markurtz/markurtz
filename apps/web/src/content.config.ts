@@ -26,7 +26,7 @@ import { CONTENT_DIR, documentEntry, DOCUMENT_SCHEMAS, readLabels } from "./lib/
 import {
   accessibilityOf,
   copyOf,
-  postTitles,
+  ownLookups,
   readOwnPage,
   readOwnPages,
   toolkitOf,
@@ -190,7 +190,7 @@ export const collections = {
   pages: defineCollection({
     loader: folders("own-pages", async ({ store, parseData, renderMarkdown, generateDigest }) => {
       const site = readSiteFile(CONTENT_DIR);
-      const lookups = { postTitle: postTitles(CONTENT_DIR, PAGE_DIRS.posts) };
+      const lookups = ownLookups(CONTENT_DIR, site);
       const entries = await Promise.all(
         readOwnPages(CONTENT_DIR, site).map(async (read) => {
           const { data: copy, body } = copyOf(read, site, lookups);

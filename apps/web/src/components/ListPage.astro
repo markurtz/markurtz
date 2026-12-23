@@ -7,16 +7,23 @@
 // `filters` rows plus any it adds (Built at, from the items' roles); each filter group's heading
 // is its `filter-<param>` string, and how a chosen option reads as a chip its `chip-<param>`.
 import type { IconName } from "@markurtz/icons";
+import Held from "./Held.astro";
 import ListTemplate from "./ListTemplate.astro";
 import PageHeader from "./PageHeader.astro";
+import Section from "./Section.astro";
 import { useTranslations } from "../i18n/utils";
 import { fill } from "../lib/cards";
 import type { PageCopy } from "../lib/content";
+import { listParts } from "../lib/content/parts";
 import { unmark } from "../lib/html";
 import type { Filter, ListItem, OwnSort } from "../lib/list";
 
 interface Props {
   copy: PageCopy;
+  /** The kind it lists, as its page.yaml's list row names it. */
+  kind: string;
+  /** What the page narrows its list by itself, which its list row must say too. */
+  where?: Readonly<Record<string, unknown>> | undefined;
   items: readonly ListItem[];
   /** Filters before the page's own rows, such as Built at. */
   more?: readonly Filter[];
@@ -34,6 +41,8 @@ interface Props {
 
 const {
   copy,
+  kind,
+  where,
   items,
   more = [],
   own,
@@ -44,7 +53,10 @@ const {
   icon,
 } = Astro.props;
 const t = useTranslations();
+const { ctx } = Astro.locals;
 const s = copy.strings ?? {};
+// Sections of words follow the list, each with its line and its "see all".
+const { sections } = listParts(copy.file, copy.parts, kind, where);
 const filters = [...more, ...((copy.rows?.["filters"] ?? []) as unknown as readonly Filter[])];
 /** The page's strings whose names start with `prefix`, by the rest of their names. */
 const byParam = (prefix: string): Record<string, string> =>
@@ -85,3 +97,17 @@ const byParam = (prefix: string): Record<string, string> =>
   </div>
 </section>
 <slot />
+{sections.map((section) => (
+  <Section
+    id={`${section.id}-h`}
+    title={section.title}
+    cls="section--tint"
+    more={section.more && [ctx.href(section.more[0]), section.more[1]]}
+  >
+    {section.intro && (
+      <p class="lede">
+        <Held text={section.intro} />
+      </p>
+    )}
+  </Section>
+))}

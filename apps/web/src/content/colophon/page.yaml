@@ -19,11 +19,8 @@ facts:
     - [Search by, Pagefind, search, https://pagefind.app]
 body:
   - section: How this site is made
-    id: heading
   - section: Type and color
-    id: type
   - section: Build
-    id: build
   - section: Licenses
   - text: |-
       The code behind this site is open source under the [Apache License 2.0](https://github.com/markurtz/markurtz/blob/main/LICENSE), and so are the code snippets in posts. Its documentation is licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

@@ -20,6 +20,7 @@ const copy = pageCopy("software");
 <Base>
   <ListPage
     copy={copy}
+    kind="software"
     items={softwareItems()}
     more={roleFilters(content.software.map((r) => r.org))}
     own={STARS_SORT}

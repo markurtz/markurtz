@@ -14,6 +14,7 @@ import { useTranslations } from "../i18n/utils";
 import Base from "../layouts/Base.astro";
 import { fill, homePicks, type HomeKind } from "../lib/cards";
 import { pageCopy, workBySlug } from "../lib/content";
+import { HOME_KIND, homeSections } from "../lib/content/parts";
 import { pageContext } from "../lib/html";
 import { homeStats } from "../lib/metrics";
 import { photosFirst } from "../lib/studio";
@@ -22,17 +23,22 @@ const ctx = pageContext("");
 Astro.locals.ctx = ctx;
 const t = useTranslations();
 const copy = pageCopy("home");
-const sections = copy.sections ?? {};
-const doors = sections["doors"];
-/** Each row: its section, the kind of card, where "see all" goes and whether it is tinted. */
-const ROWS: readonly (readonly [string, HomeKind, string, boolean])[] = [
-  ["built", "software", "professional/software/", true],
-  ["stage", "talk", "professional/speaking/", false],
-  ["pub", "paper", "professional/research/", true],
-  ["made", "project", "lab/projects/", false],
-  ["road", "studio", "studio/", true],
-  ["bench", "post", "blog/", false],
-];
+const sections = homeSections(copy.parts, copy.file);
+
+/** A section's cards: the kind they show as, and the entries by the key each card is named by. */
+const homeCards = (cards: (typeof sections)[number]["cards"]) => {
+  if (cards.row === "pages") return undefined;
+  // homeSections checked that Home has cards for a list's kind.
+  const kind = cards.row === "picks" ? cards.kind : (HOME_KIND[cards.kind] as HomeKind);
+  const only = cards.row === "list" && cards.only ? new Set(cards.only) : undefined;
+  const keys =
+    cards.row === "picks"
+      ? homePicks(kind, cards.keys, 3, copy.file)
+      : homePicks(kind, undefined, only ? Number.MAX_SAFE_INTEGER : (cards.limit ?? 3))
+          .filter((key) => !only || only.has(key))
+          .slice(0, cards.limit ?? 3);
+  return { kind, keys: kind === "studio" ? photosFirst(keys, workBySlug) : keys };
+};
 ---
 
 <Base>
@@ -62,57 +68,61 @@ const ROWS: readonly (readonly [string, HomeKind, string, boolean])[] = [
     </div>
   </section>
 
-  <section class="section" aria-labelledby="doors-h">
-    <div class="frame">
-      <div class="section-h">
-        <div>
-          <h2 class="h2" id="doors-h">
-            {doors?.title}
-          </h2>
-          <p class="section-intro">{doors?.intro}</p>
-        </div>
-      </div>
-      <ul class="doors" role="list">
-        {(copy.cards ?? []).map(({ name, path, art, desc, icon }) => (
-          <li class="door door--art">
-            <ArtPic kind="heroes" name={art ?? ""} width={1920} height={660} cls="pos-right" lazy />
-            <div class="door-body">
-              <span class="door-icon">
-                <Icon name={iconName(icon)} />
-              </span>
-              <h3 class="door-title">
-                <a class="stretch" href={ctx.href(path)}>
-                  {name}
-                </a>
-              </h3>
-              <p>
-                <Held text={desc} />
-              </p>
-              <span class="door-go" aria-hidden="true">
-                {t("card.explore")} <Icon name="arrow-right" />
-              </span>
+  {sections.map((section, i) => {
+    const cards = homeCards(section.cards);
+    return section.cards.row === "pages" ? (
+      <section class="section" aria-labelledby={`${section.id}-h`}>
+        <div class="frame">
+          <div class="section-h">
+            <div>
+              <h2 class="h2" id={`${section.id}-h`}>
+                {section.title}
+              </h2>
+              <p class="section-intro">{section.intro}</p>
             </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  </section>
-  {ROWS.map(([key, kind, to, tint]) => (
-    <Section
-      id={`${key}-h`}
-      title={sections[key]?.title ?? ""}
-      intro={sections[key]?.intro}
-      cls={tint ? "section--tint" : ""}
-      more={[ctx.href(to), sections[key]?.more ?? ""]}
-    >
-      <HomeRow
-        kind={kind}
-        keys={
-          kind === "studio"
-            ? photosFirst(homePicks(kind, copy.picks?.[key]), workBySlug)
-            : homePicks(kind, copy.picks?.[key])
-        }
-      />
-    </Section>
-  ))}
+          </div>
+          <ul class="doors" role="list">
+            {section.cards.cards.map(({ name, path, art, desc, icon }) => (
+              <li class="door door--art">
+                <ArtPic
+                  kind="heroes"
+                  name={art ?? ""}
+                  width={1920}
+                  height={660}
+                  cls="pos-right"
+                  lazy
+                />
+                <div class="door-body">
+                  <span class="door-icon">
+                    <Icon name={iconName(icon)} />
+                  </span>
+                  <h3 class="door-title">
+                    <a class="stretch" href={ctx.href(path)}>
+                      {name}
+                    </a>
+                  </h3>
+                  <p>
+                    <Held text={desc} />
+                  </p>
+                  <span class="door-go" aria-hidden="true">
+                    {t("card.explore")} <Icon name="arrow-right" />
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    ) : (
+      <Section
+        id={`${section.id}-h`}
+        title={section.title}
+        intro={section.intro}
+        cls={i % 2 === 1 ? "section--tint" : ""}
+        more={section.more && [ctx.href(section.more[0]), section.more[1]]}
+      >
+        {cards && <HomeRow kind={cards.kind} keys={cards.keys} />}
+      </Section>
+    );
+  })}
 </Base>
