@@ -90,11 +90,6 @@ interface State {
   draft?: PageDraft;
 }
 
-interface SyncPreview {
-  id: string;
-  sync: { page?: { file: string; edits: string[]; refused?: string }; send: unknown[] };
-}
-
 const page = (): string => readFileSync(join(site, "src/content", ANT, "page.yaml"), "utf8");
 
 describe("the Page view's routes", { tags: ["smoke"] }, () => {
