@@ -537,6 +537,32 @@ const doc = (n: number, name: string, more: Record<string, unknown> = {}) =>
     ...more,
   });
 
+/**
+ * The real collections, with coffee-table's plans as file n of a record holding files 1 and 2, and
+ * file 3 kept a draft.
+ */
+const planned = (n: number) =>
+  collections({
+    projects: REAL.projects.map((e) =>
+      e.id === "coffee-table" ? { ...e, data: { ...e.data, design: { plans: n } } } : e,
+    ),
+    media: [
+      ...REAL.media,
+      {
+        id: "lab/projects/coffee-table",
+        data: buildRecord({
+          kind: "project",
+          next: 4,
+          files: [
+            buildRecordFile({ n: 1 }),
+            doc(2, "plans.pdf"),
+            doc(3, "next.pdf", { draft: true }),
+          ],
+        }),
+      },
+    ],
+  });
+
 describe("PDFs and downloads come from the media records", { tags: ["sanity"] }, () => {
   test("a project lists its PDFs and files; a paper and a talk take their first PDF", () => {
     const c = assemble(
@@ -601,6 +627,28 @@ describe("PDFs and downloads come from the media records", { tags: ["sanity"] },
     expect(c.talks.find((k) => k.id === "what-survives-compression")?.slides).toMatch(
       /\/professional\/speaking\/what-survives-compression\/01\/0123abcd\/deck\.pdf$/,
     );
+  });
+
+  test("a project's plans by number are that file of its record; one it lacks or drafts fails", () => {
+    const design = assemble(planned(2)).projects.find(
+      (w) => w.slug === "coffee-table" && w.sub === "designs",
+    );
+    expect(design?.plans).toBe(
+      "https://media.markurtz.com/lab/projects/coffee-table/02/0123abcd/plans.pdf",
+    );
+    expect(issuesOf(planned(7)).issues).toEqual([
+      "coffee-table: design.plans: its media.yaml has no file 7",
+    ]);
+    const report: string[] = [];
+    const shown = assemble(planned(7), (e) => report.push(...e.issues)).projects.find(
+      (w) => w.slug === "coffee-table" && w.sub === "designs",
+    );
+    expect(shown?.plans).toBeUndefined();
+    expect(report).toEqual(["coffee-table: design.plans: its media.yaml has no file 7"]);
+    // A draft may not be on the media host yet.
+    expect(issuesOf(planned(3)).issues).toEqual([
+      "coffee-table: design.plans: file 3 of its media.yaml is a draft",
+    ]);
   });
 
   test("a talk with no recording, event page or slides fails", () => {

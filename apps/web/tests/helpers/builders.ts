@@ -9,6 +9,7 @@ import { onTestFinished } from "vitest";
 import { z } from "zod";
 import {
   kindSchema,
+  POST,
   RESEARCH,
   SOFTWARE,
   TALK,
@@ -48,9 +49,9 @@ export const buildContent = (overrides: Partial<Content> = {}): Content => ({
   ...overrides,
 });
 
-/** A page of a kind as its schema gives it, any label taken. */
+/** A page of a kind as the site reads it (laid out its kind's way), any label taken. */
 const modelOf = <K extends Kind>(kind: K, page: Record<string, unknown>): ModelOf<K> =>
-  kindSchema(kind, () => z.string()).parse(page) as ModelOf<K>;
+  kindSchema(kind, () => z.string()).parse({ flow: kind.shape.flow, ...page }) as ModelOf<K>;
 
 /** A talk with a recording. */
 export const buildTalk = (overrides: Partial<Talk> = {}): Talk => ({
@@ -155,14 +156,12 @@ export const buildHostedEntry = (
 ): { id: string; data: HostedPage } => ({
   id,
   data: {
-    title: "A post",
-    date: "2026-02-01",
-    lang: "en",
-    section: "professional",
-    sub: "software",
-    flow: "written",
-    sections: [],
-    blocks: [],
+    ...modelOf(POST, {
+      title: "A post",
+      date: "2026-02-01",
+      section: "professional",
+      sub: "software",
+    }),
     ...overrides,
   } as HostedPage,
 });
