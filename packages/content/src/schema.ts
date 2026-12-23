@@ -500,7 +500,9 @@ const layoutIssues = (
           "a run of media is for a page laid out as written; a page laid out by time shows every picture already",
       });
   });
-  if (doc.date && doc.until && firstDay(doc.until) < firstDay(doc.date))
+  // A span is backwards only when it ends before it starts: a year until a month in it, or a month
+  // until the year it's in, still holds days.
+  if (doc.date && doc.until && lastDay(doc.until) < firstDay(doc.date))
     ctx.addIssue({ code: "custom", path: ["until"], message: "until is before date" });
 };
 
