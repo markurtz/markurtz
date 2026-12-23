@@ -3,7 +3,7 @@
 
 // The media host as the dev site sees it: staged copies from this machine, the rest sent on to the
 // real host, at 127.0.0.1 only.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { Hono } from "hono";
@@ -59,6 +59,8 @@ describe("the dev site's media", { tags: ["smoke"] }, () => {
     expect(await res.text()).toBe("webp");
     expect(res.headers.get("content-type")).toBe("image/webp");
     expect(res.headers.get("cache-control")).toBe("no-store");
+    // The site's own pages may show it; no other site may load it.
+    expect(res.headers.get("cross-origin-resource-policy")).toBe("same-origin");
     expect(
       (await get("/_manage/media/studio/albums/x/01/Plans.PDF")).headers.get("content-type"),
     ).toBe("application/pdf");
@@ -84,8 +86,31 @@ describe("the dev site's media", { tags: ["smoke"] }, () => {
     expect((await get("/_manage/media/a/.secret")).status).toBe(404);
     expect((await get("/_manage/media/a//b")).status).toBe(404);
     expect((await get("/_manage/media/a/%2e%2e%2f..%2fb")).status).toBe(404);
+    // A broken escape is a bad request, not a crash.
+    expect((await get("/_manage/media/a/%E0%A4%A")).status).toBe(400);
     expect(partsOf("a/b")).toEqual(["a", "b"]);
     expect(partsOf("a\\b")).toBeUndefined();
+  });
+
+  test("a link in the staging folder to a file outside it is not served", async () => {
+    const outside = join(scratch(), "secret.webp");
+    writeFileSync(outside, "secret");
+    const staged = scratch();
+    mkdirSync(join(staged, "a"));
+    symlinkSync(outside, join(staged, "a", "x.webp"));
+    const app = new Hono().route(
+      "/_manage/media",
+      mediaApiOf({ port: PORT, staged, host: "https://media.example/" }),
+    );
+    const res = await app.request("/_manage/media/a/x.webp", {
+      headers: { host: `127.0.0.1:${PORT}` },
+    });
+    expect(res.status).toBe(404);
+  });
+
+  test("a redirect to the real host escapes each part of the key", async () => {
+    const res = await get("/_manage/media/studio/a%20b/%3Fq.webp");
+    expect(res.headers.get("location")).toBe("https://media.example/studio/a%20b/%3Fq.webp");
   });
 
   test("the real host is .env's, with its slash, else the site's", () => {

@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The panel's last guard: a screen that throws while drawing leaves the panel saying why, with a
+ * way to start it again and to close it, instead of a blank drawer.
+ *
+ * @module
+ */
+
+import { Component, Fragment, type ReactNode } from "react";
+import { WORDS } from "./words.ts";
+
+interface Props {
+  readonly children?: ReactNode;
+  readonly onClose: () => void;
+}
+
+interface State {
+  readonly error: Error | undefined;
+  /** Bumped by Start again, so the panel draws afresh rather than from where it broke. */
+  readonly run: number;
+}
+
+export class Boundary extends Component<Props, State> {
+  override state: State = { error: undefined, run: 0 };
+
+  static getDerivedStateFromError(error: unknown): Partial<State> {
+    return { error: error instanceof Error ? error : new Error(String(error)) };
+  }
+
+  override render(): ReactNode {
+    const { error, run } = this.state;
+    if (!error) return <Fragment key={run}>{this.props.children}</Fragment>;
+    return (
+      <section className="panel" aria-label={WORDS.name}>
+        <div className="screen">
+          <p role="alert">{WORDS.broke(error.message)}</p>
+          <button
+            type="button"
+            className="action"
+            onClick={() => this.setState({ error: undefined, run: run + 1 })}
+          >
+            {WORDS.restart}
+          </button>
+          <button type="button" className="action" onClick={this.props.onClose}>
+            {WORDS.close}
+          </button>
+        </div>
+      </section>
+    );
+  }
+}

@@ -227,6 +227,21 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
           define: { "import.meta.env.PUBLIC_MEDIA_BASE": JSON.stringify(manager.mediaBase) },
           // The panel's packages are found at start, not on its first open (which would reload).
           optimizeDeps: { entries: [`${PANEL_DIR}toolbar.ts`] },
+          server: {
+            // No other site open in the browser may read the dev server's answers.
+            cors: false,
+            // Vite's own list, and the tool's settings and client store, which sit in the repo.
+            fs: {
+              deny: [
+                ".env",
+                ".env.*",
+                "*.{crt,pem}",
+                "**/.git/**",
+                "**/.local/**",
+                "**/.clients/**",
+              ],
+            },
+          },
         },
       });
     },

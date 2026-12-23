@@ -13,8 +13,8 @@
  * @module
  */
 
-import { createReadStream, statSync } from "node:fs";
-import { extname, join } from "node:path";
+import { createReadStream, realpathSync, statSync } from "node:fs";
+import { extname, join, sep } from "node:path";
 import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { REAL_BASE } from "../shared/site.ts";
@@ -68,6 +68,9 @@ export const partsOf = (key: string): string[] | undefined => {
     : undefined;
 };
 
+/** Whether a real path is inside the folder. */
+const within = (folder: string, file: string): boolean => file.startsWith(folder + sep);
+
 /** What the media routes need. */
 export interface MediaContext {
   readonly port: number;
@@ -84,16 +87,26 @@ export const mediaApiOf = (ctx: MediaContext) =>
     if (host !== `127.0.0.1:${ctx.port}` && host !== `localhost:${ctx.port}`)
       return c.text("The Site manager answers only at 127.0.0.1.", 403);
     const path = new URL(c.req.url).pathname;
-    const key = decodeURIComponent(path.slice(path.indexOf("/media/") + "/media/".length));
+    let key: string;
+    try {
+      key = decodeURIComponent(path.slice(path.indexOf("/media/") + "/media/".length));
+    } catch {
+      return c.text("Bad address", 400);
+    }
     const parts = partsOf(key);
     if (!parts) return c.text("Not found", 404);
     const file = join(ctx.staged, ...parts);
     const size = statSync(file, { throwIfNoEntry: false });
-    if (!size?.isFile()) return c.redirect(`${ctx.host}${parts.join("/")}`, 302);
+    if (!size?.isFile())
+      return c.redirect(`${ctx.host}${parts.map(encodeURIComponent).join("/")}`, 302);
+    // A link in the staging folder is served only if it stays inside it.
+    if (!within(realpathSync(ctx.staged), realpathSync(file))) return c.text("Not found", 404);
     return c.body(Readable.toWeb(createReadStream(file)) as ReadableStream, 200, {
       "Content-Type": typeOf(file),
       "Content-Length": String(size.size),
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
+      // The dev site's pages show it; no other site may load it.
+      "Cross-Origin-Resource-Policy": "same-origin",
     });
   });

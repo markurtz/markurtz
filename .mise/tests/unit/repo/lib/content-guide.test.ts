@@ -8,7 +8,6 @@
 import { describe, expect, test } from "vitest";
 import {
   contentGuide,
-  fieldDocs,
   fieldRows,
   KIND_WORDS,
   KINDS_FILE,
@@ -31,23 +30,13 @@ import { repoFile } from "@markurtz/testing/fs";
 /** The site's settings, read from the root. */
 const SITE = readSiteFile("apps/web/src/content");
 
-const SOURCE = `
-/** The thing. Its second sentence. */
-const thing = z.strictObject({
-  /** Its name. */
-  name: text,
-  /** Its size.
-   * Over two lines. */
-  size: z.number(),
-  plain: text,
-  /** Its odd name. */
-  "odd name": text,
-});
-const other = z.strictObject({
-  /** Another name. */
-  name: text,
-});
-`;
+/** Key comments, as kindDocs finds them. */
+const DOCS = {
+  byVariable: new Map([
+    ["thing.name", "Its name."],
+    ["other.name", "Another name."],
+  ]),
+};
 
 const REGISTRY = `
 const own = (name, folder, facts) => kind({ name, folder, facts });
@@ -76,23 +65,6 @@ describe("the guide's words on the shared keys", { tags: ["sanity"] }, () => {
   test("top names the words page.yaml takes for it, and no other", () => {
     const named = [...(SHARED["top"] ?? "").matchAll(/`([a-z]+)`/g)].map((m) => m[1]);
     expect(named.toSorted()).toEqual([...TOP_WORDS].toSorted());
-  });
-});
-
-describe("fieldDocs", { tags: ["sanity"] }, () => {
-  const docs = fieldDocs(SOURCE);
-
-  test("keys each field's whole comment, on one line, by the variable it sits in", () => {
-    expect(docs.byVariable.get("thing.name")).toBe("Its name.");
-    expect(docs.byVariable.get("thing.size")).toBe("Its size. Over two lines.");
-    expect(docs.byVariable.get("thing.odd name")).toBe("Its odd name.");
-    expect(docs.byVariable.get("other.name")).toBe("Another name.");
-    expect(docs.byVariable.has("thing.plain")).toBe(false);
-  });
-
-  test("keeps the first sentence of each variable's own comment", () => {
-    expect(docs.variables.get("thing")).toBe("The thing.");
-    expect(docs.variables.has("other")).toBe(false);
   });
 });
 
@@ -150,37 +122,7 @@ describe("kindOf", { tags: ["sanity"] }, () => {
 });
 
 describe("fieldRows", { tags: ["sanity"] }, () => {
-  const docs = fieldDocs(SOURCE);
-
-  test("one row per field: required, its kind, and its comment, else the shared meaning", () => {
-    const node = {
-      type: "object",
-      required: ["name"],
-      properties: { name: { type: "string" }, order: { type: "integer" }, odd: {} },
-    };
-    expect(fieldRows(node, docs, ["nothing", "thing"])).toEqual([
-      "| `name` | yes | text | Its name. |",
-      `| \`order\` | no | a whole number | ${SHARED["order"]} |`,
-      "| `odd` | no | any value |  |",
-    ]);
-  });
-
-  test("a field that must be left out has no row", () => {
-    expect(fieldRows({ properties: { a: { type: "string" }, b: { not: {} } } }, docs, [])).toEqual([
-      "| `a` | no | text |  |",
-    ]);
-  });
-
-  test("an object with no fields has no rows, and pipes in a cell are escaped", () => {
-    expect(fieldRows({}, docs, [])).toEqual([]);
-    expect(fieldRows({ properties: { a: { const: "x|y" } } }, docs, [])).toEqual([
-      "| `a` | no | `x\\|y` |  |",
-    ]);
-  });
-});
-
-describe("fieldRows", { tags: ["sanity"] }, () => {
-  const docs = fieldDocs(SOURCE);
+  const docs = DOCS;
 
   test("one row per field: required, its kind, and its comment, else the shared meaning", () => {
     const node = {

@@ -15,7 +15,6 @@
     "@markurtz/icons": "workspace:*",
     "@markurtz/media-contract": "workspace:*",
     "@markurtz/tokens": "workspace:*",
-    "@vitejs/plugin-react": "catalog:",
     "astro": "catalog:",
     "hono": "catalog:",
     "maplibre-gl": "catalog:",
@@ -35,6 +34,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "jsdom": "catalog:",
     "vitest": "catalog:"
