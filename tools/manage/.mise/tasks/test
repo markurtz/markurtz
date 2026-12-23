@@ -33,8 +33,15 @@ fi
 # makes, opens, revokes and removes a sample gallery on the dev bucket: by hand only, since the
 # dev keys stay on this machine, so CI never runs it.
 if [ "$E2E" = "true" ]; then
-	step "chromium" playwright_install chromium
-	step "e2e app ($LEVEL)" vitest_run "$TAGS" --project e2e --exclude tests/e2e/gallery.test.ts
+	APP=(--project e2e --exclude tests/e2e/gallery.test.ts)
+	# The tests the level picks, one per line: none, and Chromium isn't worth installing.
+	LISTED=$(pnpm exec vitest list "${APP[@]}" ${TAGS:+--tagsFilter "$TAGS"} 2>/dev/null || true)
+	if [ -z "$LISTED" ]; then
+		echo "-- manage: no end-to-end test is at the $LEVEL level, so Chromium isn't installed"
+	else
+		step "chromium" playwright_install chromium
+		step "e2e app ($LEVEL)" vitest_run "$TAGS" "${APP[@]}"
+	fi
 	if [ -n "${CI:-}" ]; then
 		echo "-- manage: the client galleries' end to end runs by hand only, never in CI"
 	elif [ "${MEDIA_E2E:-}" = "1" ]; then
