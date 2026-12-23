@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * Cooklang as the recipe editor needs it: the text cut into the parts it colors (the facts at the
+ * top, ingredients, cookware, timers, notes and comments), the ingredients the metric switch
+ * can't weigh, and a recipe pasted from notes or a web page turned into Cooklang to tidy.
+ *
+ * Plain functions: they run in the browser as the recipe is typed.
+ *
+ * @module
+ */
+
+/** What a part of the text is. */
+export type Part = "plain" | "facts" | "ingredient" | "cookware" | "timer" | "note" | "comment";
+
+/** One part of the text, in order: the parts put together are the text. */
+export interface Token {
+  readonly part: Part;
+  readonly text: string;
+}
+
+/** An ingredient, cookware or timer: `@name{amount%unit}`, a one-word `@salt`, or `~{5%minutes}`. */
+const MARK =
+  /([@#~])(?:\?)?(?:\.\/)?((?:[^\s@#~{}]+(?: [^\s@#~{}]+)*)?)\{([^}\n]*)\}|([@#])(?:\?)?([^\s@#~{}.,;:!()]+)/g;
+
+/** Cuts one line, outside the facts, into its parts. */
+const lineTokens = (line: string): Token[] => {
+  if (line.startsWith(">")) return [{ part: "note", text: line }];
+  const out: Token[] = [];
+  const comment = line.indexOf("--");
+  const body = comment < 0 ? line : line.slice(0, comment);
+  let at = 0;
+  for (const m of body.matchAll(MARK)) {
+    if (m.index > at) out.push({ part: "plain", text: body.slice(at, m.index) });
+    const sign = m[1] ?? m[4];
+    out.push({
+      part: sign === "@" ? "ingredient" : sign === "#" ? "cookware" : "timer",
+      text: m[0],
+    });
+    at = m.index + m[0].length;
+  }
+  if (at < body.length) out.push({ part: "plain", text: body.slice(at) });
+  if (comment >= 0) out.push({ part: "comment", text: line.slice(comment) });
+  return out;
+};
+
+/** The text cut into the parts the editor colors. */
+export const tokens = (text: string): Token[] => {
+  const lines = text.split("\n");
+  const out: Token[] = [];
+  let i = 0;
+  // The facts between the first two --- lines.
+  if (lines[0] === "---") {
+    const end = lines.indexOf("---", 1);
+    if (end > 0) {
+      out.push({ part: "facts", text: `${lines.slice(0, end + 1).join("\n")}` });
+      i = end + 1;
+      if (i < lines.length) out.push({ part: "plain", text: "\n" });
+    }
+  }
+  for (; i < lines.length; i++) {
+    out.push(...lineTokens(lines[i] as string));
+    if (i < lines.length - 1) out.push({ part: "plain", text: "\n" });
+  }
+  return out;
+};
+
+/** One ingredient with an amount, as the recipe writes it. */
+export interface Ingredient {
+  readonly name: string;
+  readonly amount: string;
+  readonly unit: string;
+}
+
+/** The ingredients the recipe gives an amount and a unit, in order, each once. */
+export const ingredients = (text: string): Ingredient[] => {
+  const found = new Map<string, Ingredient>();
+  for (const t of tokens(text)) {
+    if (t.part !== "ingredient") continue;
+    const m = /^@\??(?:\.\/)?(.+?)\{([^%}]*)%?([^}]*)\}$/.exec(t.text);
+    if (!m) continue;
+    const name = (m[1] as string).trim();
+    if (!found.has(name))
+      found.set(name, { name, amount: (m[2] as string).trim(), unit: (m[3] as string).trim() });
+  }
+  return [...found.values()];
+};
+
+/** The grams in a cup the recipe gives itself, in its facts' `weights`. */
+export const ownWeights = (text: string): Readonly<Record<string, number>> => {
+  const facts = tokens(text).find((t) => t.part === "facts")?.text ?? "";
+  const out: Record<string, number> = {};
+  const lines = facts.split("\n");
+  const start = lines.findIndex((l) => /^weights:\s*$/.test(l));
+  if (start < 0) return out;
+  for (const line of lines.slice(start + 1)) {
+    const m = /^\s+(.+?):\s*([\d.]+)\s*$/.exec(line);
+    if (!m) break;
+    out[m[1] as string] = Number(m[2]);
+  }
+  return out;
+};
+
+/** Units the metric switch measures a cup in: without grams for it, it shows milliliters. */
+const CUPS = new Set(["cup", "cups", "c"]);
+
+/**
+ * The ingredients measured in cups that the metric switch can't weigh: neither the recipe nor
+ * site.yaml's weights give their grams in a cup, so they show in milliliters.
+ */
+export const unweighed = (text: string, shared: Readonly<Record<string, number>>): Ingredient[] => {
+  const own = ownWeights(text);
+  return ingredients(text).filter(
+    (i) =>
+      CUPS.has(i.unit.toLowerCase()) && own[i.name] === undefined && shared[i.name] === undefined,
+  );
+};
+
+/** Units a pasted ingredient line may start with, as Cooklang writes them. */
+const UNITS: Readonly<Record<string, string>> = {
+  cup: "cups",
+  cups: "cups",
+  c: "cups",
+  tablespoon: "tbsp",
+  tablespoons: "tbsp",
+  tbsp: "tbsp",
+  tbs: "tbsp",
+  teaspoon: "tsp",
+  teaspoons: "tsp",
+  tsp: "tsp",
+  ounce: "oz",
+  ounces: "oz",
+  oz: "oz",
+  pound: "lb",
+  pounds: "lb",
+  lb: "lb",
+  lbs: "lb",
+  gram: "g",
+  grams: "g",
+  g: "g",
+  kg: "kg",
+  ml: "ml",
+  l: "l",
+  clove: "cloves",
+  cloves: "cloves",
+  can: "cans",
+  cans: "cans",
+  pinch: "pinch",
+  stick: "sticks",
+  sticks: "sticks",
+};
+
+/** Fractions written as one character, as numbers Cooklang reads. */
+const VULGAR: Readonly<Record<string, string>> = {
+  "½": "1/2",
+  "⅓": "1/3",
+  "⅔": "2/3",
+  "¼": "1/4",
+  "¾": "3/4",
+  "⅛": "1/8",
+};
+
+/** One pasted ingredient line read: its amount, unit, name and any note after a comma. */
+const readIngredient = (
+  raw: string,
+): { name: string; amount: string; unit: string; note: string } => {
+  let line = raw
+    .replace(/^[\s*•·\-–]+|^\d+[.)]\s+/, "")
+    .replace(/[½⅓⅔¼¾⅛]/g, (c) => ` ${VULGAR[c] ?? c}`)
+    .trim();
+  const amount = /^(\d+(?:[./]\d+)?(?:\s+\d+\/\d+)?(?:\s*(?:-|–|to)\s*\d+(?:[./]\d+)?)?)\s*/.exec(
+    line,
+  );
+  let qty = "";
+  if (amount) {
+    const [whole, part] = (amount[1] as string).split(/\s+(?=\d+\/)/);
+    qty = part
+      ? `${Number(whole) + evalFraction(part)}`
+      : (amount[1] as string).replace(/\s*(?:–|to)\s*/, "-");
+    line = line.slice(amount[0].length);
+  }
+  const unitWord = /^([A-Za-z]+)\.?\s+/.exec(line);
+  let unit = "";
+  if (unitWord && UNITS[(unitWord[1] as string).toLowerCase()]) {
+    unit = UNITS[(unitWord[1] as string).toLowerCase()] as string;
+    line = line.slice(unitWord[0].length);
+  }
+  line = line.replace(/^of\s+/, "");
+  const [name = "", ...rest] = line.split(/,\s*|\s+\(/);
+  return {
+    name: name.replace(/[()]/g, "").trim().toLowerCase(),
+    amount: qty,
+    unit,
+    note: rest.join(", ").replace(/\)$/, "").trim(),
+  };
+};
+
+/** A fraction's value: 1/2 is 0.5. */
+const evalFraction = (f: string): number => {
+  const [a, b] = f.split("/").map(Number);
+  return b ? (a as number) / b : (a as number);
+};
+
+/** An ingredient as Cooklang writes it. */
+const asCook = (i: { name: string; amount: string; unit: string; note: string }): string => {
+  const inside = i.amount ? (i.unit ? `${i.amount}%${i.unit}` : i.amount) : "";
+  return `@${i.name}{${inside}}${i.note ? `(${i.note})` : ""}`;
+};
+
+/** Headings a pasted recipe's parts start with. */
+const INGREDIENTS = /^\s*(?:#+\s*)?ingredients\s*:?\s*$/i;
+const STEPS = /^\s*(?:#+\s*)?(?:instructions|directions|method|steps|preparation)\s*:?\s*$/i;
+const SERVES = /(?:serves|servings|yield|makes)\s*:?\s*(\d+)/i;
+
+/**
+ * A recipe pasted from notes or a web page, as Cooklang to tidy: its servings as a fact, then each
+ * step with its ingredients marked where the step names them. Ingredients no step names are given
+ * in a first step, so none is lost.
+ *
+ * @param pasted The recipe as copied: an Ingredients list and steps, with or without headings.
+ */
+export const importRecipe = (pasted: string): string => {
+  const lines = pasted.replace(/\r\n?/g, "\n").split("\n");
+  const serves = SERVES.exec(pasted)?.[1];
+  // With headings, what comes before them is the recipe's name and the like, not a step.
+  const headed = lines.some((l) => INGREDIENTS.test(l) || STEPS.test(l));
+  let part: "start" | "ingredients" | "steps" = "start";
+  const found: ReturnType<typeof readIngredient>[] = [];
+  const steps: string[] = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (INGREDIENTS.test(line)) part = "ingredients";
+    else if (STEPS.test(line)) part = "steps";
+    else if (!line || SERVES.test(line)) continue;
+    else if (part === "ingredients") found.push(readIngredient(line));
+    else if (part === "steps") steps.push(line.replace(/^(?:step\s*)?\d+[.):]\s*/i, ""));
+    else if (headed) continue;
+    // With no headings: a line that starts with an amount is an ingredient, any other a step.
+    else if (/^[\s*•·\-–]*(?:\d|[½⅓⅔¼¾⅛])/.test(line) && !/^\d+[.)]\s+[A-Z]/.test(line))
+      found.push(readIngredient(line));
+    else steps.push(line.replace(/^\d+[.)]\s*/, ""));
+  }
+  const used = new Set<number>();
+  const marked = steps.map((step) => {
+    let out = step;
+    found.forEach((ing, n) => {
+      if (used.has(n) || !ing.name) return;
+      const at = out.toLowerCase().indexOf(ing.name);
+      if (at < 0 || /[@#~]$/.test(out.slice(0, at))) return;
+      used.add(n);
+      out = `${out.slice(0, at)}${asCook(ing)}${out.slice(at + ing.name.length)}`;
+    });
+    return out;
+  });
+  const rest = found.filter((ing, n) => !used.has(n) && ing.name);
+  const first = rest.length ? [`Gather ${rest.map(asCook).join(", ")}.`] : [];
+  const facts = serves ? `---\nservings: ${serves}\n---\n\n` : "";
+  return `${facts}${[...first, ...marked].join("\n\n")}\n`;
+};

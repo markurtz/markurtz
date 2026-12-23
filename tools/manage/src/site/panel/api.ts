@@ -65,3 +65,61 @@ export const writePage = async (
   }
   return { ok: false, clash: false, message: await reasonOf(res) };
 };
+
+/** site.yaml as written, and its version. */
+export interface SiteFile {
+  readonly raw: unknown;
+  readonly stamp: string;
+}
+
+/** The settings, for Settings and the forms' label lists. */
+export const readSettings = async (): Promise<SiteFile> => {
+  const res = await fetch(`${SITE_API}/settings`);
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as SiteFile;
+};
+
+/** A page's Cooklang file, as the panel edits it. */
+export interface CookFile {
+  readonly address: string;
+  readonly file: string;
+  readonly which: "recipe" | "guide";
+  readonly text: string;
+  readonly stamp: string;
+}
+
+/** The Cooklang file of the page an address shows. */
+export const readCook = async (address: string): Promise<CookFile> => {
+  const res = await fetch(`${SITE_API}/cook?${new URLSearchParams({ address })}`);
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as CookFile;
+};
+
+/** What a write of a file other than page.yaml gave back: the file now, or a clash. */
+export type WroteFile<T> =
+  | { readonly ok: true; readonly file: T }
+  | { readonly ok: false; readonly clash: boolean; readonly message: string; readonly file?: T };
+
+/** Sends a write, and reads what came back. */
+const put = async <T>(path: string, body: unknown, clashKey: string): Promise<WroteFile<T>> => {
+  const res = await fetch(`${SITE_API}/${path}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    keepalive: true,
+  });
+  if (res.ok) return { ok: true, file: (await res.json()) as T };
+  if (res.status === 409) {
+    const got = (await res.json()) as Record<string, unknown>;
+    return { ok: false, clash: true, message: String(got["error"]), file: got[clashKey] as T };
+  }
+  return { ok: false, clash: false, message: await reasonOf(res) };
+};
+
+/** Writes the Cooklang file, over the version read as `stamp`. */
+export const writeCook = (address: string, stamp: string, text: string) =>
+  put<CookFile>("cook", { address, stamp, text }, "cook");
+
+/** Writes changes into site.yaml, over the version read as `stamp`. */
+export const writeSettings = (stamp: string, edits: readonly Edit[]) =>
+  put<SiteFile>("settings", { stamp, edits }, "settings");

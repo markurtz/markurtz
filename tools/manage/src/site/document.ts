@@ -18,7 +18,9 @@ import { isMap, isScalar, isSeq, type Document, parseDocument, type YAMLMap } fr
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
-import { addressOf, folderOf } from "@markurtz/content/kinds";
+import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
+import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
+import { specsOf } from "./panel/fields/spec.ts";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
 export const WORDS = [
@@ -39,7 +41,7 @@ export type Word = (typeof WORDS)[number];
 export interface Row {
   /** Stable for the page: `details`, `pictures`, or `body.<n>` for the nth row of the body. */
   readonly id: string;
-  readonly kind: "details" | "pictures" | Word;
+  readonly kind: "details" | "facts" | "pictures" | Word;
   /** What the row says, in a line: a title, a text's first line, a list's kind. */
   readonly text: string;
   /** How many: pictures on the page, or a media row's or a cards row's entries. */
@@ -60,6 +62,10 @@ export interface PageView {
   readonly title: string;
   readonly summary: string;
   readonly rows: readonly Row[];
+  /** Its kind, by name, such as `talk`; none for a folder no kind holds. */
+  readonly kind?: string;
+  /** The document as page.yaml holds it, for the forms that edit its facts. */
+  readonly doc: Readonly<Record<string, unknown>>;
 }
 
 /** An address with no page document: nothing to edit there. */
@@ -188,6 +194,16 @@ const placeKey = (map: YAMLMap, key: string): void => {
   map.items.splice(to < 0 ? map.items.length : to, 0, pair as (typeof map.items)[number]);
 };
 
+/** The settings of a content folder, as written: for Settings and the forms' label lists. */
+export const siteFileIn = (content: string): { raw: unknown; stamp: string } => {
+  const file = join(content, SITE_NAME);
+  const text = existsSync(file) ? readFileSync(file, "utf8") : "labels: {}\n";
+  return { raw: parsed(text, SITE_NAME).toJS(), stamp: stampOf(text) };
+};
+
+/** The settings of a content folder, read. */
+export const siteIn = (content: string): Site => readSite(siteFileIn(content).raw);
+
 /** The name of every page's document. */
 const PAGE_FILE = "page.yaml";
 
@@ -251,8 +267,19 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
   const body = Array.isArray(doc["body"]) ? doc["body"] : [];
   const pictures = picturesIn(join(content, folder));
+  const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
+  const facts = kind !== undefined && specsOf(kind, siteIn(content)).length > 0;
+  // A recipe's or a guide's Cooklang file shows first unless a cook row places it.
+  const cook =
+    kind?.cook !== undefined &&
+    !body.some((r) => isRecord(r) && "cook" in r) &&
+    existsSync(join(content, folder, `${kind.cook}.cook`))
+      ? [{ id: "cook", kind: "cook", text: kind.cook } as const]
+      : [];
   const rows: Row[] = [
     { id: "details", kind: "details", text: title },
+    ...(facts ? [{ id: "facts", kind: "facts", text: "" } as const] : []),
+    ...cook,
     ...body.flatMap((r, n) => rowOf(r, n) ?? []),
     ...(pictures === undefined
       ? []
@@ -266,6 +293,8 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
     title,
     summary: typeof doc["summary"] === "string" ? doc["summary"] : "",
     rows,
+    ...(kind && { kind: kind.name }),
+    doc,
   };
 };
 
