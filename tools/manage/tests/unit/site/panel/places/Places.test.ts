@@ -232,7 +232,7 @@ describe("the map and the table", { tags: ["smoke"] }, () => {
     await waitFor(() =>
       expect(tool.calls.some((c) => c.at === "GET /places/countries")).toBe(true),
     );
-    await new Promise((r) => setTimeout(r, 0));
+    await act(() => new Promise((r) => setTimeout(r, 0)));
     expect(early.sources["countries"]?.setData).not.toHaveBeenCalled();
     act(() => early.fire("load"));
     await waitFor(() => expect(early.sources["countries"]?.setData).toHaveBeenCalled());
@@ -241,6 +241,11 @@ describe("the map and the table", { tags: ["smoke"] }, () => {
     tool.fail.add("GET /places/countries");
     draw();
     expect(seen.maps).toHaveLength(1);
+    // The refusal comes back before the test ends.
+    await waitFor(() =>
+      expect(tool.calls.filter((c) => c.at === "GET /places/countries")).toHaveLength(3),
+    );
+    await act(() => new Promise((r) => setTimeout(r, 0)));
   });
 });
 
