@@ -13,6 +13,8 @@ import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import tokens from "@markurtz/tokens/tokens.css?inline";
 import styles from "./panel.css?inline";
+import lifeStyles from "./life/life.css?inline";
+import { registerLife } from "./life/index.ts";
 import { Panel, type PanelKeys } from "./Panel.tsx";
 import { Details } from "./Details.tsx";
 import { editRows } from "./registry.ts";
@@ -63,10 +65,11 @@ const openerOf = (doc: Document): HTMLElement | undefined => {
 
 // Every part's editor, registered once.
 editRows(["details"], Details);
+registerLife();
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
-  sheet.textContent = `${scoped(tokens)}\n${styles}`;
+  sheet.textContent = `${scoped(tokens)}\n${styles}\n${lifeStyles}`;
   canvas.append(sheet);
   const box = doc.createElement("div");
   box.className = "manage";

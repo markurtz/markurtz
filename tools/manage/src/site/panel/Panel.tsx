@@ -34,7 +34,17 @@ import {
   writePage,
 } from "./api.ts";
 import { Outline, showOnSite, targetOf } from "./outline.tsx";
-import { ChecksContext, type EditorProps, editorOf, footOf, menuOf, screenOf } from "./registry.ts";
+import {
+  ChecksContext,
+  type EditorProps,
+  editorOf,
+  footOf,
+  listPartsOf,
+  menuOf,
+  rowToolsOf,
+  screenOf,
+  searchPartsOf,
+} from "./registry.ts";
 import {
   backOf,
   keepPlace,
@@ -215,7 +225,15 @@ const Back = ({ to, onBack }: { readonly to: string; readonly onBack: () => void
 );
 
 /** Search: every page, by title or address, each a link the site goes to. */
-const Search = ({ onBack, title }: { readonly onBack: () => void; readonly title: string }) => {
+const Search = ({
+  onBack,
+  title,
+  go,
+}: {
+  readonly onBack: () => void;
+  readonly title: string;
+  readonly go: (screen: Screen) => void;
+}) => {
   const [pages, setPages] = useState<PageLink[]>();
   const [query, setQuery] = useState("");
   // Search is for typing: its box takes the focus.
@@ -258,6 +276,9 @@ const Search = ({ onBack, title }: { readonly onBack: () => void; readonly title
           </li>
         ))}
       </ul>
+      {searchPartsOf().map(({ id, Part }) => (
+        <Part key={id} query={query.trim()} go={go} />
+      ))}
     </>
   );
 };
@@ -510,7 +531,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
     if (unread) return <p className="quiet">{`${WORDS.unread}: ${unread}`}</p>;
     if (!page) return <p className="quiet">{WORDS.loading}</p>;
     if (screen.name === "search")
-      return <Search title={title} onBack={() => go({ name: "page" })} />;
+      return <Search title={title} go={go} onBack={() => go({ name: "page" })} />;
     if (tool)
       return (
         <>
@@ -532,11 +553,17 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
           <Back to={title} onBack={() => go({ name: "page" })} />
           <Heading text={rowWords(row).name} />
           <RowEditor page={page} row={row} save={save} typing={typing} onTyping={onTyping} />
+          {rowToolsOf(row.kind).map(({ id, Part }) => (
+            <Part key={id} page={page} row={row} save={save} typing={typing} onTyping={onTyping} />
+          ))}
         </>
       );
     return (
       <>
         <Heading text={title} focus={cameFrom === undefined && !fromSearch} />
+        {listPartsOf().map(({ id, Part }) => (
+          <Part key={id} address={address} page={page} go={go} />
+        ))}
         <ul className="rows" aria-label={WORDS.rows}>
           {page.rows.map((r) => {
             const words = rowWords(r);

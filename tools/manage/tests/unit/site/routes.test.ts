@@ -103,3 +103,89 @@ describe("the panel's routes", { tags: ["smoke"] }, () => {
     );
   });
 });
+
+/** A content folder with a recipe list, two recipes, one using the other, and the settings. */
+/** Writes a file of the content folder. */
+const at = (file: string, text: string): void => {
+  mkdirSync(join(site, "src/content", file, ".."), { recursive: true });
+  writeFileSync(join(site, "src/content", file), text);
+};
+
+const recipes = (): void => {
+  at("site.yaml", "labels:\n  recipes:\n    course: [main, bread]\n");
+  at("lab/recipes/page.yaml", "title: Recipes\nbody:\n  - cards: recipe\n");
+  at("lab/recipes/rolls/page.yaml", "title: Rolls\nfacts:\n  course: bread\n");
+  at("lab/recipes/rolls/recipe.cook", "Mix @flour{2%cups}.\n");
+  at("lab/recipes/chili/page.yaml", "title: Chili\nfacts:\n  course: main\n");
+  at("lab/recipes/chili/recipe.cook", "Serve with @./rolls{2}.\n");
+};
+const post = (path: string, body: unknown) =>
+  call(path, { method: "POST", body: JSON.stringify(body) });
+const json = async (res: Response | Promise<Response>): Promise<unknown> => (await res).json();
+
+describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
+  test("say what a page's life holds, and what + New asks", async () => {
+    recipes();
+    expect(await json(call("/life?address=%2Flab%2Frecipes%2Frolls%2F"))).toMatchObject({
+      kind: "recipe",
+      usedBy: [{ address: "/lab/recipes/chili/", form: "cook" }],
+    });
+    expect(await json(call("/new?kind=recipe"))).toMatchObject({ asks: ["course"] });
+    expect((await call("/life?address=%2Fnowhere%2F")).status).toBe(400);
+  });
+
+  test("make and copy an entry, and copy a row", async () => {
+    recipes();
+    expect(
+      await json(post("/new", { kind: "recipe", title: "Buns", facts: { course: "bread" } })),
+    ).toMatchObject({ ok: true, address: "/lab/recipes/buns/" });
+    expect(
+      await json(post("/duplicate", { address: "/lab/recipes/chili/", title: "Chili, hot" })),
+    ).toMatchObject({ ok: true, address: "/lab/recipes/chili-hot/" });
+    const list = "title: Recipes\nbody:\n  - cards: recipe\n";
+    const row = await post("/row/duplicate", {
+      address: "/lab/recipes/",
+      stamp: stampOf(list),
+      row: 0,
+    });
+    expect(row.status).toBe(200);
+    const stale = await post("/row/duplicate", {
+      address: "/lab/recipes/",
+      stamp: stampOf(list),
+      row: 0,
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ page: { title: "Recipes" } });
+  });
+
+  test("rename and delete after their plans, and refuse a plan a file changed under", async () => {
+    recipes();
+    const plan = (await json(call("/rename?address=%2Flab%2Frecipes%2Frolls%2F&slug=buns"))) as {
+      stamp: string;
+    };
+    writeFileSync(join(site, "src/content/lab/recipes/chili/recipe.cook"), "Serve @./rolls{}.\n");
+    const stale = await post("/rename", {
+      address: "/lab/recipes/rolls/",
+      slug: "buns",
+      stamp: plan.stamp,
+    });
+    expect(stale.status).toBe(409);
+    const now = ((await stale.json()) as { plan: { stamp: string } }).plan;
+    expect(
+      (await post("/rename", { address: "/lab/recipes/rolls/", slug: "buns", stamp: now.stamp }))
+        .status,
+    ).toBe(200);
+    expect(readFileSync(join(site, "src/content/lab/recipes/chili/recipe.cook"), "utf8")).toBe(
+      "Serve @./buns{}.\n",
+    );
+    const gone = (await json(call("/delete?address=%2Flab%2Frecipes%2Fbuns%2F"))) as {
+      stamp: string;
+    };
+    expect((await post("/delete", { address: "/lab/recipes/buns/", stamp: "old" })).status).toBe(
+      409,
+    );
+    expect(
+      await json(post("/delete", { address: "/lab/recipes/buns/", stamp: gone.stamp })),
+    ).toMatchObject({ next: "/lab/recipes/" });
+  });
+});

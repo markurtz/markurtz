@@ -9,7 +9,7 @@
  */
 
 import { type ChangeEvent, useCallback, useEffect, useId, useRef, useState } from "react";
-import type { EditorProps } from "./registry.ts";
+import { detailsPartsOf, type EditorProps } from "./registry.ts";
 import type { Typing } from "./state.ts";
 import { WORDS } from "./words.ts";
 
@@ -121,25 +121,33 @@ const TopField = ({
   );
 };
 
-export const Details = ({ page, save, typing, onTyping }: EditorProps) => (
-  <div className="fields">
-    <TopField
-      name="title"
-      label={WORDS.title}
-      value={page.title}
-      save={save}
-      typing={typing}
-      onTyping={onTyping}
-    />
-    <TopField
-      name="summary"
-      label={WORDS.summary}
-      help={WORDS.summaryHelp}
-      value={page.summary}
-      multiline
-      save={save}
-      typing={typing}
-      onTyping={onTyping}
-    />
-  </div>
-);
+export const Details = (props: EditorProps) => {
+  const { page, save, typing, onTyping } = props;
+  return (
+    <>
+      <div className="fields">
+        <TopField
+          name="title"
+          label={WORDS.title}
+          value={page.title}
+          save={save}
+          typing={typing}
+          onTyping={onTyping}
+        />
+        <TopField
+          name="summary"
+          label={WORDS.summary}
+          help={WORDS.summaryHelp}
+          value={page.summary}
+          multiline
+          save={save}
+          typing={typing}
+          onTyping={onTyping}
+        />
+      </div>
+      {detailsPartsOf().map(({ id, Part }) => (
+        <Part key={id} {...props} />
+      ))}
+    </>
+  );
+};

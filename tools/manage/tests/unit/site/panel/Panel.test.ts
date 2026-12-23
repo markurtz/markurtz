@@ -53,6 +53,8 @@ const serve = (start: PageView | NoPage): Site => {
     readFail: undefined,
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    // What a page's life holds is read beside the page: its own tests are in life/.
+    if (url.includes("/life?")) return Response.json({ draft: false, makes: [], usedBy: [] });
     if (url.includes("/pages")) {
       if (site.pagesFail) return Response.json({ error: "no" }, { status: 500 });
       return Response.json([
