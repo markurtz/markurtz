@@ -632,6 +632,7 @@ const Big = () => {
   useWide(on);
   return createElement("button", { type: "button", onClick: () => setOn(!on) }, "Ask");
 };
+/** A Settings screen that opens Places. */
 const Lists = ({ go }: ToolProps) =>
   createElement(
     "button",
@@ -640,6 +641,13 @@ const Lists = ({ go }: ToolProps) =>
   );
 
 describe("screens Settings lists, and screens that ask for Wide", { tags: ["smoke"] }, () => {
+  test("a screen drawn outside the panel asks no one", () => {
+    render(createElement(Big));
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
+  });
+
   test("a screen Settings lists steps back to Settings, by Back and by Escape", async () => {
     addScreen({ id: "settings", name: "Settings", order: 4, Screen: Lists });
     addScreen({ id: "places", name: "Places", order: 5, menu: false, settings: true, Screen: Big });

@@ -417,8 +417,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   // Screens asking for Wide now (a map, a table), and the Wide button's press while one asks.
   const [asking, setAsking] = useState(0);
   const [pressed, setPressed] = useState<boolean>();
-  const askWide = useCallback((on: boolean): (() => void) => {
-    if (!on) return () => undefined;
+  const askWide = useCallback((): (() => void) => {
     setAsking((n) => n + 1);
     return () => {
       setAsking((n) => n - 1);
