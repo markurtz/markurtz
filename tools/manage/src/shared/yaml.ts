@@ -77,6 +77,19 @@ const start = (): Formatter => {
 };
 
 /**
+ * The formatter's answer, once its flag says it is sent: a message from another thread can reach
+ * this port a moment after the flag, so it is looked for again until the call's wait is up.
+ */
+const answerOn = (port: MessagePort, flag: Int32Array, until: number): unknown => {
+  for (;;) {
+    const got = receiveMessageOnPort(port);
+    if (got || Date.now() >= until) return got?.message;
+    /* v8 ignore next -- only when the message trails its flag, a moment's race on a busy machine */
+    Atomics.wait(flag, 0, 1, 1);
+  }
+};
+
+/**
  * YAML text laid out as the repo's formatter lays it out.
  *
  * @param name The file's name, which tells the formatter it is YAML.
@@ -89,12 +102,14 @@ export const formatYaml = (name: string, text: string, wait = WAIT_MS): string =
   const { port, flag } = formatter;
   Atomics.store(flag, 0, 0);
   port.postMessage({ name: basename(name), text });
+  // One wait in all: for the signal, then for the answer that may trail it.
+  const until = Date.now() + wait;
   if (Atomics.wait(flag, 0, 0, wait) === "timed-out") {
     // Its answer would come to the next call: that one starts a formatter of its own.
     formatter = undefined;
     throw new Error(`formatting ${basename(name)} took over ${wait} ms`);
   }
-  const answer = receiveMessageOnPort(port)?.message as
+  const answer = answerOn(port, flag, until) as
     | { code: string; error?: undefined }
     | { error: string }
     | undefined;

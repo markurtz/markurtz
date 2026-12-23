@@ -281,7 +281,7 @@ const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly con
           <span>{pictureWords(value)}</span>
           <button
             type="button"
-            className="icon-button"
+            className="tool small"
             aria-label={`${FIELD_WORDS.remove}: ${pictureWords(value)}`}
             onClick={() => onChange(undefined)}
           >
