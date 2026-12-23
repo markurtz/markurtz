@@ -36,6 +36,7 @@ import {
 } from "@markurtz/media-contract/records";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
 import { draftPaths } from "./drafts.ts";
+import { dirOf } from "@markurtz/content/kinds";
 import { SITE_NAME } from "@markurtz/content/site";
 import {
   accessibilityOf,
@@ -141,12 +142,9 @@ export const pageFolders = (root: string, dir: string): string[] => {
 };
 
 /** The kind each page folder holds, by its folder. */
-const KIND_OF_DIR: Readonly<Record<string, string>> = {
-  [PAGE_DIRS.albums]: "album",
-  [PAGE_DIRS.projects]: "project",
-  [PAGE_DIRS.recipes]: "recipe",
-  [PAGE_DIRS.posts]: "post",
-};
+const KIND_OF_DIR: Readonly<Record<string, string>> = Object.fromEntries(
+  ["album", "project", "recipe", "post"].map((kind) => [dirOf(kind), kind]),
+);
 
 /** Every page document of a kind, checked, by its folder's name, as its content collection holds them. */
 export const readPageDocs = <T>(root: string, dir: string): Entry<T>[] =>

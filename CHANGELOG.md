@@ -93,6 +93,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a project's downloads from the media host save as files instead of opening in the tab
 - Professional: job lines for every role, five projects that aren't public, Tango in C#, the WashU reports under WashU, four talks that weren't mine removed, the Edge AI panel credit, and the LinkedIn and GitHub buttons open in the same tab
 - client gallery downloads, originals, print files and films go out without GPS, camera serials or a TIFF's text fields; place stays at town level, and photos sent before are sent again clean. Content checks refuse a GPS position or serial number in any content file
+- the Site manager's list order writes only that list's own entries, each checked against the stamp it was read at, and writes none of them if one fails
+- the Site manager writes each file through a temporary file of its own, flushed to disk, so a crash or two writes at once never leave half a file
+- the Site manager formats long YAML files, such as a large album's record, instead of failing past 1 MB
+- the Site manager answers a request it can't read with a plain refusal instead of a server error
 
 ## [0.4.0] - 2026-12-17
 
