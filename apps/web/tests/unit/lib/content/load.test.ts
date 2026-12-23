@@ -615,25 +615,56 @@ describe("PDFs and downloads come from the media records", { tags: ["sanity"] },
 });
 
 describe("a picture named by number", { tags: ["regression"] }, () => {
-  test("is a talk's own file, by its key; a site picture stays as named", () => {
-    const talk = REAL.talks[0] as (typeof REAL.talks)[number];
-    const site = REAL.talks[1] as (typeof REAL.talks)[number];
+  test("is a talk's own shown file by its key; a draft is no picture yet; a site picture stays", () => {
+    const [one, two, three] = REAL.talks.filter((e) => e.data.yt) as [
+      (typeof REAL.talks)[number],
+      (typeof REAL.talks)[number],
+      (typeof REAL.talks)[number],
+    ];
+    const path = (k: typeof one) => `professional/speaking/${k.data.id}`;
     const c = assemble(
       collections({
-        talks: [
-          { ...talk, data: { ...talk.data, img: 1 } },
-          { ...site, data: { ...site.data, img: "site/avatar" } },
-          ...REAL.talks.slice(2),
+        talks: REAL.talks.map((e) =>
+          e === one
+            ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 1 }) })
+            : e === two
+              ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 2 }) })
+              : e === three
+                ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: "site/avatar" }) })
+                : e,
+        ),
+        media: [
+          ...REAL.media.filter((e) => e.id !== path(one) && e.id !== path(two)),
+          {
+            id: path(one),
+            data: buildRecord({ kind: "talk", files: [buildRecordFile({ n: 1 })] }),
+          },
+          {
+            id: path(two),
+            data: buildRecord({ kind: "talk", files: [buildRecordFile({ n: 2, draft: true })] }),
+          },
         ],
       }),
     );
-    expect(c.talks.find((k) => k.id === talk.data.id)?.img).toBe(
-      `professional/speaking/${talk.data.id}/01`,
-    );
-    expect(c.talks.find((k) => k.id === site.data.id)?.img).toBe("site/avatar");
+    expect(c.talks.find((k) => k.id === one.data.id)?.img).toBe(`${path(one)}/01`);
+    expect(c.talks.find((k) => k.id === two.data.id)?.img).toBeUndefined();
+    expect(c.talks.find((k) => k.id === three.data.id)?.img).toBe("site/avatar");
   });
 
-  test("is a hosted post's own file, checked like any picture it names", () => {
+  test("a talk's number its record lacks fails, naming the talk", () => {
+    const talk = REAL.talks.find((e) => e.data.yt) as (typeof REAL.talks)[number];
+    expect(
+      issuesOf(
+        collections({
+          talks: REAL.talks.map((e) =>
+            e === talk ? Object.assign({}, e, { data: Object.assign({}, e.data, { img: 3 }) }) : e,
+          ),
+        }),
+      ).issues,
+    ).toEqual([`${talk.data.id}: img 3: its media.yaml has no picture 3`]);
+  });
+
+  test("a hosted post's number its record lacks fails, naming the post", () => {
     const hosted = REAL.posts.find((e) => e.data.hosted) as (typeof REAL.posts)[number];
     expect(
       issuesOf(
@@ -645,7 +676,7 @@ describe("a picture named by number", { tags: ["regression"] }, () => {
           ),
         }),
       ).issues,
-    ).toEqual([`${hosted.id}: no image "blog/posts/${hosted.data.slug}/09"`]);
+    ).toEqual([`${hosted.id}: img 9: its media.yaml has no picture 9`]);
   });
 });
 

@@ -6,21 +6,21 @@ Every word, entry and photo the site shows lives here. Each page is a folder hol
 
 ## Folders
 
-| Where | Shown at | Beside page.yaml | What it holds |
-|---|---|---|---|
-| `src/content/page.yaml` | `/` | `media.yaml` | Home: its top and its sections of cards. |
-| `src/content/professional/experience/<slug>/page.yaml` | its card, which opens as details | nothing else | A job or a school, on the Professional page: a card only. |
-| `src/content/professional/software/<slug>/page.yaml` | its card, which opens as details | nothing else | An open-source project I lead or work on, on the Software page: a card only. |
-| `src/content/professional/research/<slug>/page.yaml` | its card, which opens as details | `media.yaml` | A paper or patent, on the Research page: a card only. |
-| `src/content/professional/speaking/<slug>/page.yaml` | its card, which opens as details | `media.yaml` | A talk, on the Speaking page: a card only. |
-| `src/content/lab/projects/<slug>/page.yaml` | `/lab/projects/<slug>` | `guide.cook`, `media.yaml` | A Lab project: a build, a design or code, or more than one of them. |
-| `src/content/lab/recipes/<slug>/page.yaml` | `/lab/recipes/<slug>` | `recipe.cook`, `media.yaml` | A recipe: its page and its Cooklang file. |
-| `src/content/lab/experiments/<slug>/page.yaml` | `/lab/experiments/<slug>` | `media.yaml` | An experiment: what I wanted to know, what I tried and what happened. |
-| `src/content/studio/albums/<slug>/page.yaml` | `/studio/albums/<slug>` | `media.yaml` | A photo album: one trip or place, its story, its photos and its film. |
-| `src/content/blog/posts/<yyyy-mm>-<slug>/page.yaml` | `/blog/<slug>` | `media.yaml` | A post the site hosts: its words are its body rows. |
-| `src/content/blog/posts/<yyyy-mm>-<slug>/page.yaml` | its card, which opens as details | nothing else | A post published elsewhere, listed on the Blog page with a link to it: a folder like a hosted post's, with `source` in its facts and no body. |
-| `src/content/site.yaml` | | | The settings pages share: the labels, each list page's filter groups and the recipe weights (Settings, below). |
-| `src/content/photos.yaml` | | | The site's own pictures kept in the repo, such as the avatar: each one's size, alt text and license (photos.yaml, below). |
+| Where                                                  | Shown at                         | Beside page.yaml            | What it holds                                                                                                                                 |
+| ------------------------------------------------------ | -------------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/content/page.yaml`                                | `/`                              | `media.yaml`                | Home: its top and its sections of cards.                                                                                                      |
+| `src/content/professional/experience/<slug>/page.yaml` | its card, which opens as details | nothing else                | A job or a school, on the Professional page: a card only.                                                                                     |
+| `src/content/professional/software/<slug>/page.yaml`   | its card, which opens as details | nothing else                | An open-source project I lead or work on, on the Software page: a card only.                                                                  |
+| `src/content/professional/research/<slug>/page.yaml`   | its card, which opens as details | `media.yaml`                | A paper or patent, on the Research page: a card only.                                                                                         |
+| `src/content/professional/speaking/<slug>/page.yaml`   | its card, which opens as details | `media.yaml`                | A talk, on the Speaking page: a card only.                                                                                                    |
+| `src/content/lab/projects/<slug>/page.yaml`            | `/lab/projects/<slug>`           | `guide.cook`, `media.yaml`  | A Lab project: a build, a design or code, or more than one of them.                                                                           |
+| `src/content/lab/recipes/<slug>/page.yaml`             | `/lab/recipes/<slug>`            | `recipe.cook`, `media.yaml` | A recipe: its page and its Cooklang file.                                                                                                     |
+| `src/content/lab/experiments/<slug>/page.yaml`         | `/lab/experiments/<slug>`        | `media.yaml`                | An experiment: what I wanted to know, what I tried and what happened.                                                                         |
+| `src/content/studio/albums/<slug>/page.yaml`           | `/studio/albums/<slug>`          | `media.yaml`                | A photo album: one trip or place, its story, its photos and its film.                                                                         |
+| `src/content/blog/posts/<yyyy-mm>-<slug>/page.yaml`    | `/blog/<slug>`                   | `media.yaml`                | A post the site hosts: its words are its body rows.                                                                                           |
+| `src/content/blog/posts/<yyyy-mm>-<slug>/page.yaml`    | its card, which opens as details | nothing else                | A post published elsewhere, listed on the Blog page with a link to it: a folder like a hosted post's, with `source` in its facts and no body. |
+| `src/content/site.yaml`                                |                                  |                             | The settings pages share: the labels, each list page's filter groups and the recipe weights (Settings, below).                                |
+| `src/content/photos.yaml`                              |                                  |                             | The site's own pictures kept in the repo, such as the avatar: each one's size, alt text and license (photos.yaml, below).                     |
 
 A hosted post's folder keeps the month it ran in front of its slug, and the site leaves the month out of its address. A post published elsewhere sits beside them, told apart by the `source` in its facts.
 
@@ -30,45 +30,45 @@ The site's other pages have a folder of their own each, with nothing beside `pag
 
 A fact that isn't settled yet is marked, never guessed silently. Preview builds show the marks, and markurtz.com never does: content with one waits instead of going live (`node .github/scripts/release.mjs held --content` lists them), and a release stops while any is left in code (`node .github/scripts/release.mjs held`).
 
-| Mark | Means | Shown as |
-|---|---|---|
-| `⟦text⟧` | a guess: the words are shown, to be confirmed | the words, underlined in amber |
-| `[confirm what]` | a missing fact | a small amber tag |
+| Mark             | Means                                         | Shown as                       |
+| ---------------- | --------------------------------------------- | ------------------------------ |
+| `⟦text⟧`         | a guess: the words are shown, to be confirmed | the words, underlined in amber |
+| `[confirm what]` | a missing fact                                | a small amber tag              |
 
 ## The page document
 
 Every `page.yaml` takes these keys, in this order. A kind may narrow one (a post's `date` is a day) or need one (a software entry's `summary`); its own keys go under `facts`.
 
-| Key | What it is |
-|---|---|
-| `title` | Its title, as shown. The only key every page needs. |
-| `summary` | One line on it, under its title, on its card and in its link preview. |
-| `date` | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `until` | When it ended, for a span, written like date. |
-| `tags` | What it's about: its filters on the site. |
-| `draft` | Left out of every page while set. |
-| `pin` | Shown first, with a pin, in its list. |
-| `priority` | How large its card is in its list: 1 (the default), 2 or 3. |
-| `order` | Where it sits in its list; lists show entries in this order. |
-| `top` | How its page opens: `behind` (the cover fills the top), `film`, `side`, `plain` or `art` (the page's drawing). Each kind has its own default. |
-| `covers` | The pictures its top shows, by their numbers in its media.yaml. The first is its card's picture and its link preview; more cross-fade in turn. |
-| `facts` | Its kind's own keys (Facts by kind, below). |
-| `body` | Its page, top to bottom: one row per section, text, note, picture run, place, cards, gear list or Cooklang file (Body rows, below). |
+| Key        | What it is                                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`    | Its title, as shown. The only key every page needs.                                                                                            |
+| `summary`  | One line on it, under its title, on its card and in its link preview.                                                                          |
+| `date`     | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD.                                                                                            |
+| `until`    | When it ended, for a span, written like date.                                                                                                  |
+| `tags`     | What it's about: its filters on the site.                                                                                                      |
+| `draft`    | Left out of every page while set.                                                                                                              |
+| `pin`      | Shown first, with a pin, in its list.                                                                                                          |
+| `priority` | How large its card is in its list: 1 (the default), 2 or 3.                                                                                    |
+| `order`    | Where it sits in its list; lists show entries in this order.                                                                                   |
+| `top`      | How its page opens: `behind` (the cover fills the top), `film`, `side`, `plain` or `art` (the page's drawing). Each kind has its own default.  |
+| `covers`   | The pictures its top shows, by their numbers in its media.yaml. The first is its card's picture and its link preview; more cross-fade in turn. |
+| `facts`    | Its kind's own keys (Facts by kind, below).                                                                                                    |
+| `body`     | Its page, top to bottom: one row per section, text, note, picture run, place, cards, gear list or Cooklang file (Body rows, below).            |
 
 ## Body rows
 
 `body` is one list, top to bottom. Each row starts with the word that says what it is, and the row's words or its list follow that word: `- text: Some words.`, `- section: On the water`, `- cards: software`. Every row but a section's may also take an `id`, a `width` (1 to 3, 3 by default) and where it sits on a page laid out by time: `after` or `before` a picture, at a `time`, or at its section's `end`.
 
-| Row | Its other keys | What it is |
-|---|---|---|
-| `section` | `from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`, `items` | Starts a section, with its title as the row's words. On a page laid out by time it takes the pictures its rule matches (`from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`, `items`; every part given must match). |
-| `text` | none | Words, in Markdown. On an album, project or recipe the first text row is the page's intro, under its top. |
-| `note` | none | A note, in Markdown, set apart from the words. |
-| `media` | `caption` | Pictures or films, by their numbers in media.yaml (`media: [3, 4]`), with an optional `caption`. |
-| `place` | `look` | A place on a map: `page`, `nearby`, a section, or places named by hand, with a `look` (`line`, `route-line`, `map-card`, `route-map` or `text-card`). |
-| `cards` | `more`, `filters`, `where`, `limit` | A run of other pages as cards: addresses picked by hand, each with its own line when it's worded differently from that page's summary, or a kind's name for every entry of it, narrowed by `where`, cut by `limit` and filtered by the `filters` groups named in site.yaml. `more` is a link under them, in Markdown. |
-| `gear` | `summary`, `hidden`, `groups`, `past` | A list of gear, by group, with a `summary` and what I used to have (`past`); `hidden` names gear kept off the page. |
-| `cook` | none | Where the Cooklang file beside page.yaml shows (`recipe` or `guide`); without a cook row it shows first. |
+| Row       | Its other keys                                                            | What it is                                                                                                                                                                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `section` | `from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`, `items` | Starts a section, with its title as the row's words. On a page laid out by time it takes the pictures its rule matches (`from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`, `items`; every part given must match).                                                                                      |
+| `text`    | none                                                                      | Words, in Markdown. On an album, project or recipe the first text row is the page's intro, under its top.                                                                                                                                                                                                             |
+| `note`    | none                                                                      | A note, in Markdown, set apart from the words.                                                                                                                                                                                                                                                                        |
+| `media`   | `caption`                                                                 | Pictures or films, by their numbers in media.yaml (`media: [3, 4]`), with an optional `caption`.                                                                                                                                                                                                                      |
+| `place`   | `look`                                                                    | A place on a map: `page`, `nearby`, a section, or places named by hand, with a `look` (`line`, `route-line`, `map-card`, `route-map` or `text-card`).                                                                                                                                                                 |
+| `cards`   | `more`, `filters`, `where`, `limit`                                       | A run of other pages as cards: addresses picked by hand, each with its own line when it's worded differently from that page's summary, or a kind's name for every entry of it, narrowed by `where`, cut by `limit` and filtered by the `filters` groups named in site.yaml. `more` is a link under them, in Markdown. |
+| `gear`    | `summary`, `hidden`, `groups`, `past`                                     | A list of gear, by group, with a `summary` and what I used to have (`past`); `hidden` names gear kept off the page.                                                                                                                                                                                                   |
+| `cook`    | none                                                                      | Where the Cooklang file beside page.yaml shows (`recipe` or `guide`); without a cook row it shows first.                                                                                                                                                                                                              |
 
 ## Facts by kind
 
@@ -76,194 +76,194 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 
 ### toolkit
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `updated` | yes | text | When the list was last brought up to date, shown under the title. |
+| Key       | Required | Takes | What it is                                                        |
+| --------- | -------- | ----- | ----------------------------------------------------------------- |
+| `updated` | yes      | text  | When the list was last brought up to date, shown under the title. |
 
 ### colophon
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `faces` | yes | a list of a list of text | The typefaces: each one's token, its name and what it sets. |
-| `swatches` | yes | a list of a list of text | The colors: each one's name and its value. |
-| `build` | yes | a list of a list of text | What the site is built with: what it does, the tool, its icon and its address. |
+| Key        | Required | Takes                    | What it is                                                                     |
+| ---------- | -------- | ------------------------ | ------------------------------------------------------------------------------ |
+| `faces`    | yes      | a list of a list of text | The typefaces: each one's token, its name and what it sets.                    |
+| `swatches` | yes      | a list of a list of text | The colors: each one's name and its value.                                     |
+| `build`    | yes      | a list of a list of text | What the site is built with: what it does, the tool, its icon and its address. |
 
 ### privacy
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `collected` | yes | a list of a list of text | What the site keeps: each thing, why, and for how long. |
+| Key         | Required | Takes                    | What it is                                              |
+| ----------- | -------- | ------------------------ | ------------------------------------------------------- |
+| `collected` | yes      | a list of a list of text | What the site keeps: each thing, why, and for how long. |
 
 ### accessibility
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `reviewed` | yes | text | When the statement was last reviewed, shown under the title. |
-| `target` | yes | text | The standard the site aims for. |
-| `testing` | yes | a list of text | How the site is tested, one line each. |
-| `limitations` | yes | a list of text | What is known not to work yet, one line each. |
-| `report` | yes | text | How to report a problem. |
-| `issue` | yes | text | The report button's words. |
+| Key           | Required | Takes          | What it is                                                   |
+| ------------- | -------- | -------------- | ------------------------------------------------------------ |
+| `reviewed`    | yes      | text           | When the statement was last reviewed, shown under the title. |
+| `target`      | yes      | text           | The standard the site aims for.                              |
+| `testing`     | yes      | a list of text | How the site is tested, one line each.                       |
+| `limitations` | yes      | a list of text | What is known not to work yet, one line each.                |
+| `report`      | yes      | text           | How to report a problem.                                     |
+| `issue`       | yes      | text           | The report button's words.                                   |
 
 ### experience
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `until` | no | a year, such as 2024 | When it ended, for a span, written like date. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
-| `school` | no | `true` | A school, listed under Education. |
-| `titles` | yes | a list of text or fields: `title`, `when` | Each title held there, newest first. |
-| `bullets` | no | a list of text | What I did there, one line each. |
-| `built` | no | a list of a page's address, such as /professional/software/guidellm | What I made there, by address. |
+| Key       | Required | Takes                                                               | What it is                                                   |
+| --------- | -------- | ------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `date`    | yes      | a year, such as 2024                                                | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD.          |
+| `until`   | no       | a year, such as 2024                                                | When it ended, for a span, written like date.                |
+| `order`   | yes      | a whole number                                                      | Where it sits in its list; lists show entries in this order. |
+| `school`  | no       | `true`                                                              | A school, listed under Education.                            |
+| `titles`  | yes      | a list of text or fields: `title`, `when`                           | Each title held there, newest first.                         |
+| `bullets` | no       | a list of text                                                      | What I did there, one line each.                             |
+| `built`   | no       | a list of a page's address, such as /professional/software/guidellm | What I made there, by address.                               |
 
 ### software
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
-| `summary` | yes | text | One line on it, under its title, on its card and in its link preview. |
-| `tags` | no | a list of text | What it's about: its filters on the site. |
-| `priority` | no | `1` or `2` | How large its card is in its list: 1 (the default), 2 or 3. |
-| `repo` | no | a GitHub repository, such as vllm-project/guidellm | Its repository on GitHub, `owner/name`: the card shows and links it. |
-| `owner` | no | text | For one with no repository of its own: the account it was made under, shown before its title. |
-| `kind` | yes | one of the software.kind labels | What kind of entry it is. |
-| `role` | yes | one of the software.role labels | What I was on it. |
-| `lang` | no | one of the software.lang labels | Its main language. |
-| `status` | yes | one of the software.status labels | Where it stands, shown as a badge. |
-| `stars` | no | a whole number | Its GitHub stars, saved for builds that don't fetch them. |
-| `org` | yes | one of the orgs labels | The organization it was for: one of the `orgs` labels. |
-| `closed` | no | `true` | Not open source: the card links to `url`, or nowhere. |
-| `url` | no | an https address | Where it lives. |
+| Key        | Required | Takes                                              | What it is                                                                                    |
+| ---------- | -------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `date`     | yes      | a year, such as 2024                               | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD.                                           |
+| `order`    | yes      | a whole number                                     | Where it sits in its list; lists show entries in this order.                                  |
+| `summary`  | yes      | text                                               | One line on it, under its title, on its card and in its link preview.                         |
+| `tags`     | no       | a list of text                                     | What it's about: its filters on the site.                                                     |
+| `priority` | no       | `1` or `2`                                         | How large its card is in its list: 1 (the default), 2 or 3.                                   |
+| `repo`     | no       | a GitHub repository, such as vllm-project/guidellm | Its repository on GitHub, `owner/name`: the card shows and links it.                          |
+| `owner`    | no       | text                                               | For one with no repository of its own: the account it was made under, shown before its title. |
+| `kind`     | yes      | one of the software.kind labels                    | What kind of entry it is.                                                                     |
+| `role`     | yes      | one of the software.role labels                    | What I was on it.                                                                             |
+| `lang`     | no       | one of the software.lang labels                    | Its main language.                                                                            |
+| `status`   | yes      | one of the software.status labels                  | Where it stands, shown as a badge.                                                            |
+| `stars`    | no       | a whole number                                     | Its GitHub stars, saved for builds that don't fetch them.                                     |
+| `org`      | yes      | one of the orgs labels                             | The organization it was for: one of the `orgs` labels.                                        |
+| `closed`   | no       | `true`                                             | Not open source: the card links to `url`, or nowhere.                                         |
+| `url`      | no       | an https address                                   | Where it lives.                                                                               |
 
 ### research
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
-| `summary` | no | text | One line on it, under its title, on its card and in its link preview. |
-| `tags` | no | a list of one of the research.topic labels | What it's about: its filters on the site. |
-| `kind` | yes | one of the research.kind labels | What kind of entry it is. |
-| `authors` | yes | text | Its authors, as printed. |
-| `venue` | yes | text | Where it was published or given. |
-| `cites` | no | a whole number | Its Google Scholar citations, saved. |
-| `org` | yes | one of the orgs labels | The organization it was for: one of the `orgs` labels. |
-| `links` | no | named values | Its links elsewhere by label, or a file of its own by number in media.yaml. |
-| `result` | no | text | One line on what came of it. |
+| Key       | Required | Takes                                      | What it is                                                                  |
+| --------- | -------- | ------------------------------------------ | --------------------------------------------------------------------------- |
+| `date`    | yes      | a year, such as 2024                       | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD.                         |
+| `order`   | yes      | a whole number                             | Where it sits in its list; lists show entries in this order.                |
+| `summary` | no       | text                                       | One line on it, under its title, on its card and in its link preview.       |
+| `tags`    | no       | a list of one of the research.topic labels | What it's about: its filters on the site.                                   |
+| `kind`    | yes      | one of the research.kind labels            | What kind of entry it is.                                                   |
+| `authors` | yes      | text                                       | Its authors, as printed.                                                    |
+| `venue`   | yes      | text                                       | Where it was published or given.                                            |
+| `cites`   | no       | a whole number                             | Its Google Scholar citations, saved.                                        |
+| `org`     | yes      | one of the orgs labels                     | The organization it was for: one of the `orgs` labels.                      |
+| `links`   | no       | named values                               | Its links elsewhere by label, or a file of its own by number in media.yaml. |
+| `result`  | no       | text                                       | One line on what came of it.                                                |
 
 ### talk
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `date` | yes | a year or a month, such as 2024 or 2024-10 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
-| `summary` | no | text | One line on it, under its title, on its card and in its link preview. |
-| `priority` | no | `1` or `2` or `3` | How large its card is in its list: 1 (the default), 2 or 3. |
-| `tags` | yes | a list of one of the talks.kind labels | What it's about: its filters on the site. |
-| `venue` | yes | text | Where it was published or given. |
-| `yt` | no | text | Its YouTube video's id. |
-| `img` | no | a file of the page's own by number, or a site picture such as site/avatar | Its picture when there's no recording yet. |
-| `event` | no | an https address | The event's page. |
-| `eventKind` | no | `event`, `session`, `episode`, `post` | What the event link is: an event page (the default), a session, an episode or a post. |
-| `org` | yes | one of the orgs labels | The organization it was for: one of the `orgs` labels. |
+| Key         | Required | Takes                                                                     | What it is                                                                            |
+| ----------- | -------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `date`      | yes      | a year or a month, such as 2024 or 2024-10                                | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD.                                   |
+| `order`     | yes      | a whole number                                                            | Where it sits in its list; lists show entries in this order.                          |
+| `summary`   | no       | text                                                                      | One line on it, under its title, on its card and in its link preview.                 |
+| `priority`  | no       | `1` or `2` or `3`                                                         | How large its card is in its list: 1 (the default), 2 or 3.                           |
+| `tags`      | yes      | a list of one of the talks.kind labels                                    | What it's about: its filters on the site.                                             |
+| `venue`     | yes      | text                                                                      | Where it was published or given.                                                      |
+| `yt`        | no       | text                                                                      | Its YouTube video's id.                                                               |
+| `img`       | no       | a file of the page's own by number, or a site picture such as site/avatar | Its picture when there's no recording yet.                                            |
+| `event`     | no       | an https address                                                          | The event's page.                                                                     |
+| `eventKind` | no       | `event`, `session`, `episode`, `post`                                     | What the event link is: an event page (the default), a session, an episode or a post. |
+| `org`       | yes      | one of the orgs labels                                                    | The organization it was for: one of the `orgs` labels.                                |
 
 ### project
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
-| `summary` | yes | text | One line on it, under its title, on its card and in its link preview. |
-| `tags` | no | a list of one of the projects.tag labels | What it's about: its filters on the site. |
-| `yt` | no | text | Its YouTube video's id. |
-| `type` | yes | one of the projects.type labels | What kind of project it is. |
-| `gear` | no | a list of text | The tools it uses, by their names on Toolkit. |
-| `build` | no | fields: `status`, `materials`, `time`, `dims`, `cost`, `link` | The part of a project that was built: its badge, materials, time, size, cost and a link. |
-| `design` | no | fields: `status`, `plans`, `files`, `link` | The part of a project that is a design: its badge, its plans (`soon`, an address or a file by number in media.yaml), its files and a link. |
-| `code` | no | fields: `status`, `link` | The part of a project that is code: its badge and a link. |
-| `steps` | no | named values | A photo for a guide step: the step's number, then the photo's number in media.yaml (`3: 7`). |
+| Key       | Required | Takes                                                         | What it is                                                                                                                                 |
+| --------- | -------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `date`    | yes      | a year, such as 2024                                          | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD.                                                                                        |
+| `order`   | yes      | a whole number                                                | Where it sits in its list; lists show entries in this order.                                                                               |
+| `summary` | yes      | text                                                          | One line on it, under its title, on its card and in its link preview.                                                                      |
+| `tags`    | no       | a list of one of the projects.tag labels                      | What it's about: its filters on the site.                                                                                                  |
+| `yt`      | no       | text                                                          | Its YouTube video's id.                                                                                                                    |
+| `type`    | yes      | one of the projects.type labels                               | What kind of project it is.                                                                                                                |
+| `gear`    | no       | a list of text                                                | The tools it uses, by their names on Toolkit.                                                                                              |
+| `build`   | no       | fields: `status`, `materials`, `time`, `dims`, `cost`, `link` | The part of a project that was built: its badge, materials, time, size, cost and a link.                                                   |
+| `design`  | no       | fields: `status`, `plans`, `files`, `link`                    | The part of a project that is a design: its badge, its plans (`soon`, an address or a file by number in media.yaml), its files and a link. |
+| `code`    | no       | fields: `status`, `link`                                      | The part of a project that is code: its badge and a link.                                                                                  |
+| `steps`   | no       | named values                                                  | A photo for a guide step: the step's number, then the photo's number in media.yaml (`3: 7`).                                               |
 
 ### recipe
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `course` | yes | one of the recipes.course labels | The course it's listed under on Recipes. |
-| `group` | no | one of the recipes.group labels | A smaller heading within its course, such as chicken. |
-| `tags` | no | a list of one of the recipes.tag labels | What it's about: its filters on the site. |
-| `video` | no | text | Its video's id. |
-| `gear` | no | a list of text | The tools it uses, by their names on Toolkit. |
+| Key      | Required | Takes                                   | What it is                                            |
+| -------- | -------- | --------------------------------------- | ----------------------------------------------------- |
+| `course` | yes      | one of the recipes.course labels        | The course it's listed under on Recipes.              |
+| `group`  | no       | one of the recipes.group labels         | A smaller heading within its course, such as chicken. |
+| `tags`   | no       | a list of one of the recipes.tag labels | What it's about: its filters on the site.             |
+| `video`  | no       | text                                    | Its video's id.                                       |
+| `gear`   | no       | a list of text                          | The tools it uses, by their names on Toolkit.         |
 
 ### experiment
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `tags` | no | a list of one of the experiments.tag labels | What it's about: its filters on the site. |
-| `status` | yes | one of the experiments.status labels | Where it stands, shown as a badge. |
-| `question` | yes | text | One line: what I wanted to know. |
-| `setup` | yes | text | What I tried, in Markdown. |
-| `result` | no | text | What happened, in Markdown. |
-| `related` | no | a list of a page's address, such as /professional/software/guidellm | Pages it goes with, by address. |
+| Key        | Required | Takes                                                               | What it is                                |
+| ---------- | -------- | ------------------------------------------------------------------- | ----------------------------------------- |
+| `tags`     | no       | a list of one of the experiments.tag labels                         | What it's about: its filters on the site. |
+| `status`   | yes      | one of the experiments.status labels                                | Where it stands, shown as a badge.        |
+| `question` | yes      | text                                                                | One line: what I wanted to know.          |
+| `setup`    | yes      | text                                                                | What I tried, in Markdown.                |
+| `result`   | no       | text                                                                | What happened, in Markdown.               |
+| `related`  | no       | a list of a page's address, such as /professional/software/guidellm | Pages it goes with, by address.           |
 
 ### album
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `summary` | yes | text | One line on it, under its title, on its card and in its link preview. |
-| `tags` | yes | a list of one of the studio.kind labels | What it's about: its filters on the site. |
-| `region` | yes | one of the studio.region labels | The part of the world it's in. |
-| `place` | yes | text | Where it was, as shown. |
-| `area` | no | text | The area within the place, as shown. |
-| `when` | no | text | Its dates as shown, when date and until can't say them. |
-| `camera` | yes | text | The camera it was shot on. |
-| `lenses` | no | text | The lenses used. |
-| `editor` | yes | text | What it was edited in. |
-| `manyTrips` | no | `true` | Made over more than one trip. |
-| `yt` | no | text | Its YouTube video's id. |
+| Key         | Required | Takes                                   | What it is                                                            |
+| ----------- | -------- | --------------------------------------- | --------------------------------------------------------------------- |
+| `summary`   | yes      | text                                    | One line on it, under its title, on its card and in its link preview. |
+| `tags`      | yes      | a list of one of the studio.kind labels | What it's about: its filters on the site.                             |
+| `region`    | yes      | one of the studio.region labels         | The part of the world it's in.                                        |
+| `place`     | yes      | text                                    | Where it was, as shown.                                               |
+| `area`      | no       | text                                    | The area within the place, as shown.                                  |
+| `when`      | no       | text                                    | Its dates as shown, when date and until can't say them.               |
+| `camera`    | yes      | text                                    | The camera it was shot on.                                            |
+| `lenses`    | no       | text                                    | The lenses used.                                                      |
+| `editor`    | yes      | text                                    | What it was edited in.                                                |
+| `manyTrips` | no       | `true`                                  | Made over more than one trip.                                         |
+| `yt`        | no       | text                                    | Its YouTube video's id.                                               |
 
 ### post
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `date` | yes | one day, such as 2025-06-20 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `section` | yes | one of the posts.section labels | The blog section it's listed under. |
-| `sub` | yes | one of the posts.sub labels | The topic it's listed under. |
-| `img` | no | a file of the page's own by number, or a site picture such as site/avatar | Its card's picture: a site picture in photos.yaml, such as site/avatar. |
-| `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
-| `list` | no | `explainers`, `notes` | The blog list it also shows in: `explainers` or `notes`. |
-| `first ran` | no | text | Where it first ran, as a Markdown link (`[Medium](https://…)`), or the name alone when no copy is online: the post says so, and points search engines at the original. |
+| Key         | Required | Takes                                                                     | What it is                                                                                                                                                             |
+| ----------- | -------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `date`      | yes      | one day, such as 2025-06-20                                               | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD.                                                                                                                    |
+| `section`   | yes      | one of the posts.section labels                                           | The blog section it's listed under.                                                                                                                                    |
+| `sub`       | yes      | one of the posts.sub labels                                               | The topic it's listed under.                                                                                                                                           |
+| `img`       | no       | a file of the page's own by number, or a site picture such as site/avatar | Its card's picture: a site picture in photos.yaml, such as site/avatar.                                                                                                |
+| `read`      | no       | a whole number                                                            | Minutes to read; 4 when it isn't given.                                                                                                                                |
+| `list`      | no       | `explainers`, `notes`                                                     | The blog list it also shows in: `explainers` or `notes`.                                                                                                               |
+| `first ran` | no       | text                                                                      | Where it first ran, as a Markdown link (`[Medium](https://…)`), or the name alone when no copy is online: the post says so, and points search engines at the original. |
 
 ### external
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `date` | yes | a day, or a month when the day isn't known | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `section` | yes | one of the posts.section labels | The blog section it's listed under. |
-| `sub` | yes | one of the posts.sub labels | The topic it's listed under. |
-| `source` | yes | text | Where it was published, such as a company blog. |
-| `url` | no | an https address | Where it lives. |
-| `archived` | no | `true` | No copy is left online: listed with no link and an Archived label. |
-| `img` | no | text | Its card's picture: a site picture in photos.yaml, such as site/avatar. |
-| `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
-| `list` | no | `explainers`, `notes` | The blog list it also shows in: `explainers` or `notes`. |
+| Key        | Required | Takes                                      | What it is                                                              |
+| ---------- | -------- | ------------------------------------------ | ----------------------------------------------------------------------- |
+| `date`     | yes      | a day, or a month when the day isn't known | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD.                     |
+| `section`  | yes      | one of the posts.section labels            | The blog section it's listed under.                                     |
+| `sub`      | yes      | one of the posts.sub labels                | The topic it's listed under.                                            |
+| `source`   | yes      | text                                       | Where it was published, such as a company blog.                         |
+| `url`      | no       | an https address                           | Where it lives.                                                         |
+| `archived` | no       | `true`                                     | No copy is left online: listed with no link and an Archived label.      |
+| `img`      | no       | text                                       | Its card's picture: a site picture in photos.yaml, such as site/avatar. |
+| `read`     | no       | a whole number                             | Minutes to read; 4 when it isn't given.                                 |
+| `list`     | no       | `explainers`, `notes`                      | The blog list it also shows in: `explainers` or `notes`.                |
 
 ### photos.yaml
 
 Each of `images`:
 
-| Key | Required | Takes | What it is |
-|---|---|---|---|
-| `key` | yes | text matching `^site\/[a-z0-9]+(?:-[a-z0-9]+)*$` | Its key, such as site/avatar: the picture is src/assets/photos/<name>.webp. |
-| `width` | yes | a whole number | Its width in pixels. |
-| `height` | yes | a whole number | Its height in pixels. |
-| `widths` | yes | a list of a whole number | The widths it's stored at. |
-| `placeholder` | no | `true` | No file yet: its drawing is shown instead. |
-| `preview` | no | text matching `^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$` | The blurred preview pages show while the photo loads. |
-| `alt` | no | text | What it shows, for people who cannot see it. A page may give its own. |
-| `credit` | no | text | Who made it. |
-| `license` | no | text | Its license, such as "All rights reserved". |
-| `caption` | no | text | A line shown under it where a page shows captions. |
+| Key           | Required | Takes                                                          | What it is                                                                  |
+| ------------- | -------- | -------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `key`         | yes      | text matching `^site\/[a-z0-9]+(?:-[a-z0-9]+)*$`               | Its key, such as site/avatar: the picture is src/assets/photos/<name>.webp. |
+| `width`       | yes      | a whole number                                                 | Its width in pixels.                                                        |
+| `height`      | yes      | a whole number                                                 | Its height in pixels.                                                       |
+| `widths`      | yes      | a list of a whole number                                       | The widths it's stored at.                                                  |
+| `placeholder` | no       | `true`                                                         | No file yet: its drawing is shown instead.                                  |
+| `preview`     | no       | text matching `^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$` | The blurred preview pages show while the photo loads.                       |
+| `alt`         | no       | text                                                           | What it shows, for people who cannot see it. A page may give its own.       |
+| `credit`      | no       | text                                                           | Who made it.                                                                |
+| `license`     | no       | text                                                           | Its license, such as "All rights reserved".                                 |
+| `caption`     | no       | text                                                           | A line shown under it where a page shows captions.                          |
 
 ## Settings
 
@@ -273,31 +273,31 @@ Each of `images`:
 
 A key that takes a label must use one from `labels`. Add a label there first; any other value fails the build. A list written as `value: words` gives the words pages show for each value.
 
-| List | Labels |
-|---|---|
-| `orgs` | red-hat, neural-magic, burst, aisle411, answers, mueller-prost, washu, fontbonne, personal |
-| `software.kind` | library, tool, app, models |
-| `software.status` | Active, In progress, Archived, Retired |
-| `software.lang` | Python, Rust, Java, C#, PHP, TypeScript, VB.NET |
-| `software.role` | Creator, Co-creator, Lead |
-| `research.kind` | Paper, Patent, Report |
-| `research.topic` | quantization, speculative decoding, sparsity, pruning |
-| `talks.kind` | talk, lecture, webinar, podcast |
-| `projects.sub` | builds, designs, code |
-| `projects.type` | woodworking, 3d-printing, electronics |
-| `projects.tag` | furniture, time-lapse, video, storage, open format, plans, 3d printing, rig |
-| `projects.badge` | In progress, Coming soon, Done (for now) |
-| `studio.region` | Polar, Europe, Americas, Africa and Middle East |
-| `studio.kind` | photo, travel, video |
-| `recipes.course` | main, side, salad, bread, starter, sauce, breakfast, dessert, drink |
-| `recipes.group` | chicken (Chicken), beef (Beef), turkey (Turkey), pork (Pork), fish (Fish), pasta (Pasta), vegetarian (Vegetarian), flatbread (Flatbreads), potatoes (Potatoes), vegetables (Vegetables) |
-| `recipes.tag` | weeknight, make-ahead, grill, smoker, one-pan, thanksgiving |
-| `recipes.diet` | vegetarian, vegan, gluten-free, dairy-free, nut-free |
-| `posts.section` | professional, lab, studio |
-| `posts.sub` | software, research, projects, recipes, experiments, travel |
-| `media.who` | none yet |
-| `media.what` | none yet |
-| `media.scene` | none yet |
+| List              | Labels                                                                                                                                                                                  |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `orgs`            | red-hat, neural-magic, burst, aisle411, answers, mueller-prost, washu, fontbonne, personal                                                                                              |
+| `software.kind`   | library, tool, app, models                                                                                                                                                              |
+| `software.status` | Active, In progress, Archived, Retired                                                                                                                                                  |
+| `software.lang`   | Python, Rust, Java, C#, PHP, TypeScript, VB.NET                                                                                                                                         |
+| `software.role`   | Creator, Co-creator, Lead                                                                                                                                                               |
+| `research.kind`   | Paper, Patent, Report                                                                                                                                                                   |
+| `research.topic`  | quantization, speculative decoding, sparsity, pruning                                                                                                                                   |
+| `talks.kind`      | talk, lecture, webinar, podcast                                                                                                                                                         |
+| `projects.sub`    | builds, designs, code                                                                                                                                                                   |
+| `projects.type`   | woodworking, 3d-printing, electronics                                                                                                                                                   |
+| `projects.tag`    | furniture, time-lapse, video, storage, open format, plans, 3d printing, rig                                                                                                             |
+| `projects.badge`  | In progress, Coming soon, Done (for now)                                                                                                                                                |
+| `studio.region`   | Polar, Europe, Americas, Africa and Middle East                                                                                                                                         |
+| `studio.kind`     | photo, travel, video                                                                                                                                                                    |
+| `recipes.course`  | main, side, salad, bread, starter, sauce, breakfast, dessert, drink                                                                                                                     |
+| `recipes.group`   | chicken (Chicken), beef (Beef), turkey (Turkey), pork (Pork), fish (Fish), pasta (Pasta), vegetarian (Vegetarian), flatbread (Flatbreads), potatoes (Potatoes), vegetables (Vegetables) |
+| `recipes.tag`     | weeknight, make-ahead, grill, smoker, one-pan, thanksgiving                                                                                                                             |
+| `recipes.diet`    | vegetarian, vegan, gluten-free, dairy-free, nut-free                                                                                                                                    |
+| `posts.section`   | professional, lab, studio                                                                                                                                                               |
+| `posts.sub`       | software, research, projects, recipes, experiments, travel                                                                                                                              |
+| `media.who`       | none yet                                                                                                                                                                                |
+| `media.what`      | none yet                                                                                                                                                                                |
+| `media.scene`     | none yet                                                                                                                                                                                |
 
 ### Filters
 
@@ -305,28 +305,28 @@ Each list page's filter groups, by the kind it lists: the group's name in the pa
 
 A filter value is often a label, but its words are written only here, never in `labels` as well, so the two lists can't disagree. Renaming or merging a label (in the Site manager's Settings, or by hand) must update the filter values that use it in the same change.
 
-| Kind | Group | Heading | Values |
-|---|---|---|---|
-| `software` | `role` | Built at | from the entries |
-| `software` | `lang` | Language | Python, TypeScript, Java, C#, PHP, VB.NET |
-| `software` | `status` | Status | Active, Archived, Retired |
-| `software` | `kind` | Kind | library (Libraries), tool (Tools), app (Apps), models (Models), not-public (Not public) |
-| `research` | `role` | Written at | from the entries |
-| `research` | `kind` | Kind | conference (Published), preprint (Preprints), patent (Patents), report (Reports) |
-| `research` | `topic` | Topic | quantization (Quantization), speculative decoding (Speculative decoding), sparsity (Sparsity), pruning (Pruning) |
-| `talk` | `role` | Given at | from the entries |
-| `talk` | `kind` | Kind | talk (Talks), webinar (Webinars), lecture (Lectures), podcast (Podcasts) |
-| `talk` | `slides` | Slides | with-slides (With slides) |
-| `project` | `type` | Type | woodworking (Woodworking), 3d-printing (3D printing), electronics (Electronics) |
-| `project` | `status` | Status | In progress |
-| `project` | `plans` | Plans | with-plans (With plans) |
-| `project` | `tag` | Has | video (Video) |
-| `recipe` | `course` | Course | main (Mains), side (Sides), salad (Salads), bread (Breads), starter (Starters), sauce (Sauces), breakfast (Breakfast), dessert (Desserts), drink (Drinks) |
-| `recipe` | `tag` | Cooking | weeknight (Weeknight), make-ahead (Make ahead), one-pan (One pan), grill (Grill), smoker (Smoker), thanksgiving (Thanksgiving) |
-| `recipe` | `diet` | Diet | vegetarian (Vegetarian), vegan (Vegan), gluten-free (Gluten-free), dairy-free (Dairy-free), nut-free (Nut-free) |
-| `album` | `region` | Region | Polar, Europe, Americas, Africa and Middle East |
-| `post` | `section` | Section | professional (Professional), lab (Lab), studio (Studio) |
-| `post` | `sub` | Topic | software (Software), research (Research), projects (Projects), recipes (Recipes), experiments (Experiments), travel (Travel) |
+| Kind       | Group     | Heading    | Values                                                                                                                                                    |
+| ---------- | --------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `software` | `role`    | Built at   | from the entries                                                                                                                                          |
+| `software` | `lang`    | Language   | Python, TypeScript, Java, C#, PHP, VB.NET                                                                                                                 |
+| `software` | `status`  | Status     | Active, Archived, Retired                                                                                                                                 |
+| `software` | `kind`    | Kind       | library (Libraries), tool (Tools), app (Apps), models (Models), not-public (Not public)                                                                   |
+| `research` | `role`    | Written at | from the entries                                                                                                                                          |
+| `research` | `kind`    | Kind       | conference (Published), preprint (Preprints), patent (Patents), report (Reports)                                                                          |
+| `research` | `topic`   | Topic      | quantization (Quantization), speculative decoding (Speculative decoding), sparsity (Sparsity), pruning (Pruning)                                          |
+| `talk`     | `role`    | Given at   | from the entries                                                                                                                                          |
+| `talk`     | `kind`    | Kind       | talk (Talks), webinar (Webinars), lecture (Lectures), podcast (Podcasts)                                                                                  |
+| `talk`     | `slides`  | Slides     | with-slides (With slides)                                                                                                                                 |
+| `project`  | `type`    | Type       | woodworking (Woodworking), 3d-printing (3D printing), electronics (Electronics)                                                                           |
+| `project`  | `status`  | Status     | In progress                                                                                                                                               |
+| `project`  | `plans`   | Plans      | with-plans (With plans)                                                                                                                                   |
+| `project`  | `tag`     | Has        | video (Video)                                                                                                                                             |
+| `recipe`   | `course`  | Course     | main (Mains), side (Sides), salad (Salads), bread (Breads), starter (Starters), sauce (Sauces), breakfast (Breakfast), dessert (Desserts), drink (Drinks) |
+| `recipe`   | `tag`     | Cooking    | weeknight (Weeknight), make-ahead (Make ahead), one-pan (One pan), grill (Grill), smoker (Smoker), thanksgiving (Thanksgiving)                            |
+| `recipe`   | `diet`    | Diet       | vegetarian (Vegetarian), vegan (Vegan), gluten-free (Gluten-free), dairy-free (Dairy-free), nut-free (Nut-free)                                           |
+| `album`    | `region`  | Region     | Polar, Europe, Americas, Africa and Middle East                                                                                                           |
+| `post`     | `section` | Section    | professional (Professional), lab (Lab), studio (Studio)                                                                                                   |
+| `post`     | `sub`     | Topic      | software (Software), research (Research), projects (Projects), recipes (Recipes), experiments (Experiments), travel (Travel)                              |
 
 ### Weights
 
