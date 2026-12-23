@@ -24,7 +24,7 @@ block:api:
       - any-glob-to-any-file:
           - "apps/api/**"
           - "packages/media-contract/**"
-          - "packages/page-format/**"
+          - "packages/content/**"
           - "packages/testing/**"
           - "tsconfig.json"
           - ".config/coverage.toml"
@@ -42,7 +42,7 @@ block:manage:
           - "tools/manage/**"
           - "packages/icons/**"
           - "packages/media-contract/**"
-          - "packages/page-format/**"
+          - "packages/content/**"
           - "packages/testing/**"
           - "packages/tokens/**"
           - "apps/web/src/lib/content/**"
