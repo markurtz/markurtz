@@ -28,6 +28,7 @@ import {
 } from "../../../src/lib/items";
 import { CARD_ART, ownPicture, projectSet } from "../../../src/lib/card-art";
 import { buildPost } from "../../helpers/builders";
+import { repoName } from "../../../src/lib/entries";
 
 describe("softwareItems", { tags: ["sanity"] }, () => {
   test("one item per repo; a closed one is also not public, in its own time group at the end", () => {
@@ -35,7 +36,7 @@ describe("softwareItems", { tags: ["sanity"] }, () => {
     expect(items).toHaveLength(content.software.length);
     content.software.forEach((r, i) => {
       expect(items[i]?.facets["kind"]).toEqual(r.closed ? [r.kind, NOT_PUBLIC] : [r.kind]);
-      expect(items[i]?.text).toContain(r.name);
+      expect(items[i]?.text).toContain(repoName(r).name);
       expect(items[i]?.time?.group).toBe(r.closed ? 0 : undefined);
       expect(items[i]?.own?.label).toMatch(/stars$/);
     });
@@ -109,10 +110,9 @@ describe("researchItems", { tags: ["sanity"] }, () => {
             id: "extra",
             title: "Extra",
             authors: "M. Kurtz",
-            year: 2020,
+            date: "2020",
             tags: [],
             org: "red-hat",
-            links: [],
             order: 9001,
             ...fields,
           },

@@ -129,7 +129,7 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
     const broken = repos.at(0);
     const m = await fresh([
       http.get("https://api.github.com/repos/:owner/:name", ({ params }) =>
-        params["name"] === broken?.name
+        `${String(params["owner"])}/${String(params["name"])}` === broken?.repo
           ? new HttpResponse(null, { status: 500 })
           : HttpResponse.json({ stargazers_count: 100_000 }),
       ),
@@ -140,9 +140,7 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
     expect(m.starsOf(broken as (typeof repos)[number])).toBe(broken?.stars);
     expect(m.starsOf(repos.at(1) as (typeof repos)[number])).toBe(100_000);
     expect(printed.warn).toContainEqual(
-      expect.stringMatching(
-        new RegExp(`^metrics: stars of ${broken?.owner}/${broken?.name} not fetched`),
-      ),
+      expect.stringMatching(new RegExp(`^metrics: stars of ${broken?.repo ?? ""} not fetched`)),
     );
   });
 
@@ -151,7 +149,7 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
     const broken = content.software.find((r) => !r.closed && !r.url);
     const m = await fresh([
       http.get("https://api.github.com/repos/:owner/:name", ({ params }) =>
-        params["name"] === broken?.name
+        `${String(params["owner"])}/${String(params["name"])}` === broken?.repo
           ? new HttpResponse(null, { status: 500 })
           : HttpResponse.json({ stargazers_count: 1 }),
       ),

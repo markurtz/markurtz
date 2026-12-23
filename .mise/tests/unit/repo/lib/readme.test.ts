@@ -52,9 +52,9 @@ describe("blocks", { tags: ["sanity"] }, () => {
   test("names only the pinned software, in its order, each linked to GitHub", () => {
     const content = buildContent({
       software: [
-        buildRepo({ pin: true, name: "first" }),
-        buildRepo({ name: "not" }),
-        buildRepo({ pin: true, owner: "org", name: "second" }),
+        buildRepo({ pin: true, title: "first", repo: "someone/first" }),
+        buildRepo({ title: "not", repo: "someone/not" }),
+        buildRepo({ pin: true, title: "second", repo: "org/second" }),
       ],
     });
     expect(blocks(content)["featured"]).toBe(
@@ -63,9 +63,9 @@ describe("blocks", { tags: ["sanity"] }, () => {
   });
 
   test("stops when nothing is pinned, since the sentence names it", () => {
-    expect(() => blocks(buildContent({ software: [buildRepo({ name: "not" })] }))).toThrow(
-      "README.md names the pinned software, and none is pinned",
-    );
+    expect(() =>
+      blocks(buildContent({ software: [buildRepo({ title: "not", repo: "someone/not" })] })),
+    ).toThrow("README.md names the pinned software, and none is pinned");
   });
 });
 

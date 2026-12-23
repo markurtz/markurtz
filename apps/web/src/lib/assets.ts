@@ -112,6 +112,13 @@ export const logoImage = (name: string): Logo | undefined => {
   return accent ? { ink, color: accent, accent: true } : { ink, color: find("color") };
 };
 
+/**
+ * A piece of software's logo, by its folder's name: `src/assets/logos/<id>-ink.svg` and its other
+ * files, or `none` when it has none.
+ */
+export const logoOf = (id: string): string =>
+  Object.keys(LOGOS).some((p) => p.endsWith(`/${id}-ink.svg`)) ? id : "none";
+
 /** A number to two decimals, for SVG attributes. */
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
