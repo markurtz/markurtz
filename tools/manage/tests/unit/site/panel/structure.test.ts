@@ -341,6 +341,26 @@ describe("a list page", { tags: ["sanity"] }, () => {
     expect(await screen.findByRole("list", { name: "software" })).toBeTruthy();
   });
 
+  test("a card-only entry's screen: its card's title and summary, kept over a write beside it", async () => {
+    open("/professional/software/");
+    const list = within(await screen.findByRole("list", { name: "software" }));
+    fireEvent.click(list.getByRole("button", { name: /^guidellm/ }));
+    const folder = "professional/software/guidellm";
+    const summary = await screen.findByLabelText("Summary");
+    fireEvent.change(summary, { target: { value: "Benchmarks." } });
+    await waitFor(() => expect(doc(folder)["summary"]).toBe("Benchmarks."));
+    // Its facts wrote the file meanwhile: the title still lands.
+    const file = join(content, folder, "page.yaml");
+    writeFileSync(file, `${readFileSync(file, "utf8")}# changed\n`);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "GuideLLM" } });
+    await waitFor(() => expect(doc(folder)["title"]).toBe("GuideLLM"));
+    // A write that can't be sent leaves the file as it was.
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Gone" } });
+    await new Promise((r) => setTimeout(r, 700));
+    expect(doc(folder)["title"]).toBe("GuideLLM");
+  });
+
   test("a failed write of the order says why, and reads them again", async () => {
     open("/professional/software/");
     const list = within(await screen.findByRole("list", { name: "software" }));
