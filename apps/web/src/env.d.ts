@@ -11,5 +11,7 @@ declare namespace App {
     logoTiles?: number;
     /** How many Share menus the page has, so each menu gets an id of its own. */
     shareIds?: number;
+    /** On the dev server, the content problem that costs this page, which its problem page shows. */
+    contentProblem?: Error;
   }
 }

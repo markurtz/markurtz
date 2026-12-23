@@ -8,6 +8,7 @@ import { iconGallery, iconSprite } from "@markurtz/icons/integration";
 import { defineConfig } from "astro/config";
 import { satteri } from "@astrojs/markdown-satteri";
 import { MARKDOWN } from "./src/lib/markdown.ts";
+import { problemPage } from "./src/integrations/problem-page.ts";
 import { searchIndex } from "./src/integrations/search.ts";
 import { siteConfig } from "./src/site.config.ts";
 
@@ -26,7 +27,7 @@ export default defineConfig({
   // English only, at today's addresses; a second language adds a locale and pages under /<lang>/.
   i18n: { defaultLocale: "en", locales: ["en"], routing: { prefixDefaultLocale: false } },
   // The icon sprite and gallery, and the search index built after the pages.
-  integrations: [iconSprite(), iconGallery(), searchIndex()],
+  integrations: [iconSprite(), iconGallery(), searchIndex(), problemPage()],
   // Page prose and posts keep their words exactly as written: straight quotes stay straight.
   // Code blocks stay plain, styled by the site's CSS: the highlighter's colors are inline
   // style attributes, which the Content-Security-Policy (style-src 'self') refuses.

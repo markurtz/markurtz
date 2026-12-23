@@ -176,9 +176,10 @@ describe("PageTimeline", { tags: ["sanity"] }, () => {
 
 describe("the album sample the end-to-end tests show", { tags: ["sanity"] }, () => {
   test("its HTML is the sample album's top, toolbar, timeline and a photo's About", async () => {
-    // The real albums have too few photos for sections, filters or a slideshow, so
-    // tests/e2e/page-format.spec.ts shows this sample in Antarctica's place. Rewrite it with
-    // `vitest run -u` when these components change.
+    // The real albums have too few photos for sections, filters or a slideshow, so the browser
+    // tests (apps/web/tests/e2e/page-format.spec.ts) show this snapshot, tests/fixtures/
+    // page-sample.snap, in Antarctica's place. Rewrite it with `vitest run -u` when these
+    // components change.
     const path = "studio/albums/antarctica";
     withSampleRecord(path);
     const at = `${path}/`;

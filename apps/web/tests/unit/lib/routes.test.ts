@@ -121,4 +121,12 @@ describe("links in pages' words", { tags: ["sanity"] }, () => {
     expect(() => checkLinks([layout("")])).toThrow(/lab\/nope\/ goes to no page/);
     expect(() => checkLinks([])).not.toThrow();
   });
+
+  test("on the dev server a broken link is handed on, naming its page document", () => {
+    const handed: string[][] = [];
+    checkLinks([layout("")], undefined, (error) => handed.push([...error.issues]));
+    expect(handed).toEqual([
+      ['studio/albums/x/page.yaml: block "b": the link /lab/nope/ goes to no page of the site'],
+    ]);
+  });
 });
