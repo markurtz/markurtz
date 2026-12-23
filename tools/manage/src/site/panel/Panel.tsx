@@ -37,7 +37,7 @@ import { Icon } from "./icon.tsx";
 import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
 import { EntryScreen } from "./structure/EntryScreen.tsx";
 import { entryOf } from "./structure/EntryList.tsx";
-import { PageRows } from "./structure/PageRows.tsx";
+import { PageRows, takeGrip } from "./structure/PageRows.tsx";
 import {
   ChecksContext,
   type EditorProps,
@@ -659,7 +659,13 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       );
     return (
       <>
-        <Heading text={title} focus={cameFrom === undefined && backTo === undefined} />
+        {/* A row just moved keeps the focus on its grip, which PageRows puts back. */}
+        <Heading
+          text={title}
+          focus={
+            cameFrom === undefined && backTo === undefined && takeGrip(page.address) === undefined
+          }
+        />
         <PageRows page={page} cameFrom={cameFrom} go={go} save={save} />
       </>
     );
