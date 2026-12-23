@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
+import { FIELD_KEY } from "../../../../src/site/keys.ts";
 import {
   HELD_PATH,
   HOLD_HOOK,
@@ -57,4 +59,30 @@ describe("the site's reload, held", { tags: ["smoke"] }, () => {
     expect(reload()).toBe("*");
     expect(takeOwed(page)).toBe(false);
   });
+
+  test("by default, before the panel starts, only for a field it will put back on this page", () => {
+    const { hot, reload } = channel();
+    const page: Record<string, unknown> = {};
+    holdReloads(hot, page);
+    expect(reload()).toBe("*");
+    sessionStorage.setItem("manage:open", "true");
+    expect(reload()).toBe("*");
+    const place = {
+      address: location.pathname,
+      name: "Summary",
+      index: 0,
+      value: "",
+      start: 0,
+      end: 0,
+      lines: true,
+      scroll: 0,
+    };
+    sessionStorage.setItem(FIELD_KEY, JSON.stringify({ ...place, at: Date.now() }));
+    expect(reload()).toBe(HELD_PATH);
+    expect(takeOwed(page)).toBe(true);
+  });
+});
+
+afterEach(() => {
+  sessionStorage.clear();
 });
