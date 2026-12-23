@@ -620,7 +620,10 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     vi.stubEnv("MEDIA_CLIENT_DIR", client);
     vi.stubEnv("CI", "");
     const own = placeFromEnv(tool, false);
-    expect(own.media().name).toContain("local");
     expect(own.client().name).toContain("local");
+    // A public picture's copies are written nowhere but the staging folder, for Publish.
+    expect(() => own.media()).toThrow("none is set");
+    vi.stubEnv("MEDIA_STAGED", client);
+    expect(own.media().name).toContain(`staged in local (${client})`);
   });
 });

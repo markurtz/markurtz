@@ -37,7 +37,7 @@ import { clientFromEnv, readJson, writeJson } from "../../shared/client.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import { byOf, InputError, type Job } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
-import { storageFromEnv, type Storage } from "../../storage.ts";
+import { STAGED_ENV, storageFromEnv, type Storage } from "../../storage.ts";
 import { resorted } from "../../sync/gallery.ts";
 import { sharedArgs, versionFor } from "../../sync/make/image.ts";
 import { publishedMore, publishedOf } from "../../sync/send.ts";
@@ -92,10 +92,18 @@ export interface CloudPlace {
 
 /**
  * The cloud's place, as .env names it. Public pictures have one host, so only the client bucket
- * follows Dev; work on a public album is refused with Dev on before it gets here.
+ * follows Dev; work on a public album is refused with Dev on before it gets here. What the site
+ * shows goes out only through Publish, so a public picture's stamped copies wait in the staging
+ * folder (see {@link STAGED_ENV}): without one, nothing is written.
  */
 export const placeFromEnv = (tool: ExifTool, dev: boolean): CloudPlace => ({
-  media: () => storageFromEnv(),
+  media: () => {
+    if (!process.env[STAGED_ENV])
+      throw new InputError(
+        "a public picture's copies wait in the staging folder for Publish, and none is set: start the Site manager with manage",
+      );
+    return storageFromEnv();
+  },
   client: () => clientFromEnv(dev).storage,
   tool,
 });

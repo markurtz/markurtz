@@ -21,7 +21,8 @@ import { Pictures } from "./pictures.tsx";
 import { Galleries } from "./clients.tsx";
 import { LocationHistory } from "./places/History.tsx";
 import { addScreen, editRows } from "./registry.ts";
-import { HISTORY_WORDS } from "./words.ts";
+import { Storage, WritesTo } from "./upkeep.tsx";
+import { HISTORY_WORDS, UPKEEP_WORDS } from "./words.ts";
 import { keepOpen, readOpen } from "./state.ts";
 
 /** The channel's event for a changed content file (the integration's CHANGED). */
@@ -80,6 +81,22 @@ addScreen({
   menu: false,
   settings: true,
   Screen: LocationHistory,
+});
+addScreen({
+  id: "writes-to",
+  name: UPKEEP_WORDS.writesName,
+  order: 11,
+  menu: false,
+  settings: true,
+  Screen: WritesTo,
+});
+addScreen({
+  id: "storage",
+  name: UPKEEP_WORDS.storageName,
+  order: 12,
+  menu: false,
+  settings: true,
+  Screen: Storage,
 });
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {

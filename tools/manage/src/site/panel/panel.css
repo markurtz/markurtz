@@ -997,3 +997,25 @@
 .pl-tools form > .action {
   justify-self: start;
 }
+
+/* Settings' Writes go to and Storage. */
+.up,
+.up-action {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.up-action {
+  justify-items: start;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.up-action > .cl-ask {
+  justify-self: stretch;
+}
+
+.up .checks li {
+  overflow-wrap: anywhere;
+}

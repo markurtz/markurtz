@@ -1107,7 +1107,7 @@ const Save = ({
               )),
             )}
           </ul>
-          <p className="quiet">{W.saveOnSiteThen}</p>
+          <p className="quiet">{W.saveOnSiteThen(album.startsWith(GALLERIES))}</p>
         </>
       ) : null}
       {shown ? (

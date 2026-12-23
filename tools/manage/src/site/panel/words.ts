@@ -259,8 +259,10 @@ export const PICTURE_WORDS = {
   nothing: "nothing",
   saveOnSite: (n: number): string =>
     `On the site, for ${n} ${n === 1 ? "picture" : "pictures"} with no folder here:`,
-  saveOnSiteThen:
-    "They're written on the site at once, and into the pictures' own files once their folders are attached.",
+  saveOnSiteThen: (gallery: boolean): string =>
+    gallery
+      ? "The client sees them on their link at once. They go into the photos' own files once their folders are attached."
+      : "The dev site shows them at once, and they go out with Publish. They go into the pictures' own files once their folders are attached.",
   writeBoth: (files: number, site: number): string =>
     `${files ? `Write into ${files} ${files === 1 ? "file" : "files"} and` : "Write"} on the site for ${site}`,
   savedBoth: (files: number, site: number): string =>
@@ -272,7 +274,7 @@ export const PICTURE_WORDS = {
   altOf: (name: string): string => `Alt text of ${name}`,
   captionOf: (name: string): string => `Caption of ${name}`,
   onSiteOnly:
-    "Only the site has this picture: Save edits writes on the site, and into its files once its folder is attached.",
+    "Only the site has this picture: Save edits stages its words for Publish, and writes them into its files once its folder is attached.",
   onGalleryOnly:
     "Only the client gallery has this photo: it keeps tags, the town and the time. Attach its folder (Add pictures) for its words.",
   tags: "Tags",
@@ -473,4 +475,46 @@ export const HISTORY_WORDS = {
   path: "File path",
   pathHelp: "Paste the file's full path.",
   add: "Add file",
+} as const;
+
+/** Counted words: "1 file", "2 files". */
+const many = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
+
+/** Settings' Writes go to and Storage, the media hosts' upkeep. */
+export const UPKEEP_WORDS = {
+  writesName: "Writes go to",
+  production: "Production",
+  dev: "Dev",
+  writesHelp: "Dev sends Sync and site edits to the dev site, to try them out.",
+  storageName: "Storage",
+  storageSays:
+    "The site's file storage, for every album at once. Each looks first and changes nothing until you confirm.",
+  productionOnly: "Production only. Switch to Production to use these.",
+  look: "Look",
+  keep: "Keep them",
+  close: "Close",
+  check: "Verify uploads",
+  checkHelp: "Checks every album's files are in storage, and lists missing and leftover files.",
+  checked: (items: number, host: string, missing: number, strays: number): string =>
+    `Checked ${many(items, "item")} on ${host}: ${many(missing, "file")} missing, ${many(strays, "leftover file")}.`,
+  missing: "Missing",
+  strays: "Leftover files",
+  cantUndo: "Deleting removes them from the site's storage. It can't be undone.",
+  deleteStrays: (n: number): string => `Delete ${many(n, "leftover file")}`,
+  straysDeleted: "Leftover files deleted.",
+  clean: "Delete old copies",
+  cleanHelp: "Deletes old picture copies the live site hasn't used in 30 days.",
+  old: (n: number): string =>
+    n
+      ? `${many(n, "old copy", "old copies")} unused for 30 days. Deleting can't be undone.`
+      : "No old copies to delete.",
+  deleteOld: (n: number): string => `Delete ${many(n, "copy", "copies")}`,
+  oldDeleted: "Old copies deleted.",
+  fill: "Repair site data",
+  fillHelp: "Rebuilds missing previews, map pins and licenses in every album's site record.",
+  toAdd: "To add",
+  writesRecords: "Writes to the site records.",
+  nothingToRepair: "Nothing to repair.",
+  repair: (n: number): string => `Repair ${many(n, "item")}`,
+  repaired: "Site data fixed.",
 } as const;

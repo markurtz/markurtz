@@ -3,7 +3,7 @@
 
 // The cloud edit routes: preview, run by the preview's id, the album's history and undo, the
 // changes waiting to be written back, and arranging an album's pictures.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -45,6 +45,8 @@ const tool = new CachedExifTool(caches);
 
 let site = "";
 let local = "";
+/** Where the tool stages web copies for Publish. */
+let staged = "";
 let ctx: AppContext;
 let app: ReturnType<typeof appOf>;
 /** How often a run dropped the cache of client galleries. */
@@ -55,6 +57,8 @@ beforeEach(async () => {
   vi.stubEnv("MEDIA_SITE", site);
   vi.stubEnv("MEDIA_DRIVER", "");
   vi.stubEnv("MEDIA_CLIENT_DIR", scratch());
+  staged = scratch();
+  vi.stubEnv("MEDIA_STAGED", staged);
   vi.stubEnv("CI", "");
   const d = scratch();
   const trip = join(d, "trip");
@@ -147,6 +151,11 @@ describe("cloud edit routes", { tags: ["smoke"], timeout: 30_000 }, () => {
     });
     const ran = await ask(`/cloud-edit/${preview.json.id}/run`, {});
     expect(ran.json).toMatchObject({ written: 1, stamped: 1, failed: [] });
+    // The stamped copy waits in the staging folder for Publish: the host is left as it was.
+    const copies = (dir: string) =>
+      readdirSync(join(dir, ANT), { recursive: true }).filter((f) => String(f).endsWith(".webp"));
+    expect(copies(staged)).toHaveLength(1);
+    expect(copies(join(site, "public/media"))).toHaveLength(2);
     // A client gallery could be what changed: the cached galleries are read again.
     expect(forgot).toBe(1);
     expect(readRecord(ANT)?.files[0]?.alt).toBe("A seal");
