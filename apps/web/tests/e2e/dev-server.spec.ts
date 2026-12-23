@@ -4,11 +4,28 @@
 // The dev server (mise run serve) styles its pages. Vite serves styles there as inline style
 // elements, which the built pages' CSP would block, so a page from the dev server has no CSP
 // (src/lib/config.ts DEV_SERVER). The other browser tests read the built site.
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DEV_PORT, devServer, expect, test } from "../helpers/e2e";
 
 /** A project page whose words a test may break for a while. */
 const PAGE = new URL("../../src/content/lab/projects/coffee-table/page.yaml", import.meta.url);
+
+/**
+ * The page's own words, kept outside the repository while the test has them broken (Playwright
+ * empties its own results folder as it starts): a run stopped before it could put them back (a
+ * kill, say) leaves them here, and the next run puts them back before anything else.
+ */
+const KEPT = join(tmpdir(), "markurtz-dev-server-coffee-table.page.yaml");
+
+/** Puts back the words a stopped run left broken, if one did. */
+const putBack = async (): Promise<void> => {
+  const kept = await readFile(KEPT, "utf8").catch(() => undefined);
+  if (kept === undefined) return;
+  await writeFile(PAGE, kept);
+  await rm(KEPT);
+};
 
 // Until the server starts there is nothing to stop.
 const nothing = (): void => undefined;
@@ -43,7 +60,9 @@ test.describe("the dev server", { tag: ["@sanity"] }, () => {
     request,
   }) => {
     const at = (path: string) => request.get(`http://127.0.0.1:${DEV_PORT}${path}`);
+    await putBack();
     const written = await readFile(PAGE, "utf8");
+    await writeFile(KEPT, written);
     try {
       await writeFile(
         PAGE,
@@ -60,7 +79,7 @@ test.describe("the dev server", { tag: ["@sanity"] }, () => {
       const answers = await Promise.all(others.map(async (path) => (await at(path)).status()));
       expect(answers).toEqual(others.map(() => 200));
     } finally {
-      await writeFile(PAGE, written);
+      await putBack();
     }
     await expect
       .poll(async () => (await at("/lab/projects/coffee-table/")).status(), { timeout: 30_000 })

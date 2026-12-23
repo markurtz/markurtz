@@ -18,11 +18,16 @@ describe("Logo", { tags: ["sanity"] }, () => {
   });
 
   test("a one-color logo and a project marked none show nothing", async () => {
-    const found = await Promise.all(
-      ["guidellm", "none"].map(async (name) =>
-        (await mountSample("Logo.astro", { name })).querySelector("svg"),
-      ),
-    );
-    expect(found).toEqual([null, null]);
+    // One at a time: each mount fills the same page.
+    expect(
+      (await mountSample("Logo.astro", { name: "deepsparse" })).querySelector("svg"),
+    ).toBeNull();
+    expect((await mountSample("Logo.astro", { name: "none" })).querySelector("svg")).toBeNull();
+  });
+
+  test("a logo with an accent lays only its colored parts over the ink", async () => {
+    const el = (await mountSample("Logo.astro", { name: "guidellm" })).querySelector("svg");
+    expect(el?.getAttribute("class")).toBe("logo logo--accent");
+    expect(el?.querySelector("image")?.getAttribute("href")).toMatch(/guidellm-accent/);
   });
 });

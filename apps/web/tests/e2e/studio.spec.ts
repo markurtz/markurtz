@@ -3,7 +3,7 @@
 
 // Studio in a real browser: Your galleries hold their space from the first paint, and a photo
 // opened over its album has its own address, which Back and closing leave as they found it.
-import { expect, offlineMedia, test } from "../helpers/e2e";
+import { expect, test } from "../helpers/e2e";
 
 /** A gallery as the client page saves it on this browser. */
 const SAVED = [
@@ -31,7 +31,6 @@ const shift = (): Promise<number> =>
 
 test.describe("Studio", { tag: "@sanity" }, () => {
   test("with nothing saved, shows only the one line for clients", async ({ page }) => {
-    await offlineMedia(page);
     await page.goto("./studio/");
     await expect(page.locator("[data-saved-list] [data-gallery]")).toHaveCount(0);
     await expect(page.locator("[data-saved-gals]")).toBeHidden();
@@ -41,7 +40,6 @@ test.describe("Studio", { tag: "@sanity" }, () => {
   test("a saved gallery shows above the public albums with almost no layout shift", async ({
     page,
   }) => {
-    await offlineMedia(page);
     await page.addInitScript((saved) => {
       localStorage.setItem("clients.galleries", saved);
     }, JSON.stringify(SAVED));
@@ -53,7 +51,6 @@ test.describe("Studio", { tag: "@sanity" }, () => {
   test("a photo opened over its album has its own address; Back closes it where it was", async ({
     page,
   }) => {
-    await offlineMedia(page);
     await page.goto("./studio/albums/antarctica/");
     const album = page.url();
     await page.locator("[data-lightbox]").first().click();
