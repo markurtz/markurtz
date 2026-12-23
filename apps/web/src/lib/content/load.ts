@@ -53,6 +53,7 @@ import {
   type RecordFile,
 } from "@markurtz/media-contract/records";
 import { downloadFile } from "@markurtz/media-contract/files";
+import { DRAFTS_SHOWN } from "./drafts.ts";
 
 /** One record and the id its file gives it. */
 export interface Entry<T> {
@@ -78,6 +79,11 @@ export interface Collections {
   readonly media: readonly Entry<MediaRecord>[];
   /** Albums', projects' and hosted posts' layouts, for the page checks; none when left out. */
   readonly pages?: readonly PageOf[];
+  /**
+   * The page paths of drafts the collections left out (a build reads no draft), of every kind:
+   * their media records are left out with them.
+   */
+  readonly drafts?: readonly string[];
 }
 
 /** The site's identity with its English words, as the pages read it. */
@@ -225,13 +231,22 @@ const site = (): Site => {
  * @param c Every collection, checked against its schema.
  * @returns The content pages read.
  */
-export const assemble = (c: Collections): Content => {
-  const drafts = new Set([
-    ...c.media.filter((e) => e.data.draft).map((e) => e.id),
-    ...(c.pages ?? []).filter((p) => p.draft).map((p) => p.path),
-  ]);
-  const records = new Map(c.media.filter((e) => !e.data.draft).map((e) => [e.id, e.data]));
-  failMedia(recordIssues(c));
+export const assemble = (c: Collections, showDrafts: boolean = DRAFTS_SHOWN): Content => {
+  // The dev site shows drafts; a build leaves them out.
+  const drafts = new Set(
+    showDrafts
+      ? []
+      : [
+          ...c.media.filter((e) => e.data.draft).map((e) => e.id),
+          ...(c.pages ?? []).filter((p) => p.draft).map((p) => p.path),
+          ...(c.drafts ?? []),
+        ],
+  );
+  const records = new Map(
+    c.media.filter((e) => showDrafts || !e.data.draft).map((e) => [e.id, e.data]),
+  );
+  // A draft left out at load has no page for its record to belong to.
+  failMedia(recordIssues({ ...c, media: c.media.filter((e) => !drafts.has(e.id)) }));
   failMedia(layoutIssues(c.pages ?? [], new Map(c.media.map((e) => [e.id, e.data]))));
   const studio = ordered("studio", c.studio, (r) => r.slug).filter(
     (w) => !drafts.has(itemPath("album", w.slug)),

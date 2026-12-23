@@ -40,6 +40,7 @@ import {
   recordSchema,
 } from "@markurtz/media-contract/records";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
+import { draftPaths } from "./drafts.ts";
 import { SITE_NAME } from "@markurtz/content/site";
 import {
   accessibilityOf,
@@ -261,6 +262,7 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
       ...pagesOf(PAGE_DIRS.projects, projects),
       ...pagesOf(PAGE_DIRS.posts, hosted),
     ],
+    drafts: draftPaths(root),
   };
 };
 

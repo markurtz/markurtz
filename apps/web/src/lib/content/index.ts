@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { pathOfFolder } from "@markurtz/media-contract/records";
 import type { PageLayout } from "@markurtz/content/schema";
 import { CONTENT_DIR } from "./files";
+import { draftPaths } from "./drafts";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
 import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";
 import { readGuides, type Guide } from "./guides";
@@ -84,6 +85,7 @@ export const content = assemble({
     ...pagesOf(PAGE_DIRS.projects, projectDocs),
     ...pagesOf(PAGE_DIRS.posts, hostedDocs),
   ],
+  drafts: draftPaths(CONTENT_DIR),
 } as Collections);
 
 /** Each page document's layout, by its page path (`studio/albums/antarctica`). */

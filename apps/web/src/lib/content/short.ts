@@ -19,6 +19,7 @@ import { kindNamed, kindSchema, labelsFrom, type Kind } from "@markurtz/content/
 import { problemsOf, readPage } from "@markurtz/content/short";
 import { readSite, SITE_NAME, type Site } from "@markurtz/content/site";
 import { ContentError } from "./load.ts";
+import { DRAFTS_SHOWN, draftFolders, namesDraft } from "./drafts.ts";
 
 /** Where each kind keeps its folders, inside the content folder. */
 export const KIND_DIRS = {
@@ -89,6 +90,8 @@ export const modelOf = (
  * @param kinds The kinds it holds, by the name {@link kindNamed} knows.
  * @param site The settings.
  * @param yaml How to read YAML: Astro's way, where an unquoted day is a date, when given.
+ * @param drafts Whether drafts are read: on the dev site. Left out, a draft isn't read at all, and
+ *   a list of addresses (a role's built, an experiment's related) leaves out any that names one.
  */
 export const readFolders = (
   root: string,
@@ -96,9 +99,11 @@ export const readFolders = (
   kinds: readonly string[],
   site: Site,
   yaml: (text: string) => unknown = (t) => parse(t),
+  drafts: boolean = DRAFTS_SHOWN,
 ): ReadFolder[] => {
   const at = join(root, dir);
   if (!existsSync(at)) return [];
+  const hidden = drafts ? new Set<string>() : draftFolders(root);
   return readdirSync(at)
     .filter((f) => !f.startsWith("_") && existsSync(join(at, f, PAGE_NAME)))
     .toSorted()
@@ -111,13 +116,32 @@ export const readFolders = (
         // The YAML parser throws only Errors.
         throw new ContentError(file, [(error as Error).message]);
       }
+      if (hidden.has(`${dir}/${id}`)) return [];
       const facts = (raw as { facts?: Record<string, unknown> } | null)?.facts ?? {};
       // Posts here and elsewhere share a folder: one with a source was published elsewhere.
       const name = dir === KIND_DIRS.post ? ("source" in facts ? "external" : "post") : kinds[0];
       if (name === undefined || !kinds.includes(name)) return [];
       const kind = kindNamed(name);
-      return [{ id, file, kind, page: modelOf(file, raw, kind, site) }];
+      return [{ id, file, kind, page: withoutDrafts(modelOf(file, raw, kind, site), hidden) }];
     });
+};
+
+/** The keys whose items are addresses: a role's built list, an experiment's related list. */
+const ADDRESS_LISTS = ["built", "related"] as const;
+
+/** A page with no address in its lists that names a draft: a build skips them. */
+const withoutDrafts = (
+  page: Record<string, unknown>,
+  hidden: ReadonlySet<string>,
+): Record<string, unknown> => {
+  if (hidden.size === 0) return page;
+  const out = { ...page };
+  for (const key of ADDRESS_LISTS) {
+    const list = page[key];
+    if (Array.isArray(list))
+      out[key] = list.filter((a) => typeof a !== "string" || !namesDraft(a, hidden));
+  }
+  return out;
 };
 
 /** A year from its date, as the records read it. */

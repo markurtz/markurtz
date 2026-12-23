@@ -19,6 +19,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 
 import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
+import { DRAFTS_SHOWN } from "./drafts.ts";
 import { layoutIssues, layoutOf, type PageOf } from "./pages.ts";
 import { yearOf } from "@markurtz/content/dates";
 import { kindNamed } from "@markurtz/content/kinds";
@@ -491,7 +492,10 @@ export const readWeights = (root: string): Record<string, number> => {
 export const withPhotos = (
   list: readonly Recipe[],
   content: Pick<Content, "records" | "drafts">,
+  showDrafts: boolean = DRAFTS_SHOWN,
 ): Recipe[] => {
+  // The dev site shows a draft recipe; a build leaves it out.
+  const hides = (r: Recipe): boolean => Boolean(r.draft) && !showDrafts;
   const slugs = new Set(list.map((r) => r.slug));
   const stray = [...content.records.keys(), ...content.drafts].filter((path) => {
     const at = parseItemPath(path);
@@ -507,14 +511,14 @@ export const withPhotos = (
   // A draft's record isn't among those given, and its page doesn't show.
   const pages = list.flatMap((r) => {
     const path = itemPath("recipe", r.slug);
-    return r.layout && !r.draft && !content.drafts.has(path) ? [{ path, layout: r.layout }] : [];
+    return r.layout && !hides(r) && !content.drafts.has(path) ? [{ path, layout: r.layout }] : [];
   });
   const issues = layoutIssues(pages, new Map(content.records));
   if (issues.length) throw new ContentError(MEDIA_RECORDS, issues);
   const out: Recipe[] = [];
   for (const r of list) {
     const path = itemPath("recipe", r.slug);
-    if (r.draft || content.drafts.has(path)) continue;
+    if (hides(r) || content.drafts.has(path)) continue;
     const record = content.records.get(path);
     const cover = record && coverFile(record, r.covers);
     out.push(cover ? { ...r, image: fileKey(path, cover.n) } : r);
