@@ -12,6 +12,7 @@ import { appOf, KEY_COOKIE } from "../../../src/app/server.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { Gazetteer } from "../../../src/meta/places.ts";
 import { stampOf } from "../../../src/site/document.ts";
+import { InputError } from "../../../src/shared/job.ts";
 import * as stage from "../../../src/site/stage.ts";
 import { probe } from "../../../src/sync/make/video.ts";
 import { scratch } from "../../helpers/media.ts";
@@ -243,6 +244,25 @@ describe("the stage route", { tags: ["smoke"] }, () => {
     });
     const res = await drop({ address: "/about/", file: new File(["jpeg"], "hall.jpg") });
     expect(await res.json()).toEqual({ n: 2, gaps: ["alt text"] });
+  });
+
+  test("says why a picture can't go in the person's words", async () => {
+    vi.mocked(stage.stageFile)
+      .mockRejectedValueOnce(
+        new InputError("/tmp/manage-drop-x1/fake.jpg: exiftool found no pixels to fingerprint"),
+      )
+      .mockRejectedValueOnce(
+        new InputError("/tmp/manage-drop-x2/a.pdf can't go on professional/speaking/a"),
+      )
+      .mockRejectedValueOnce(new Error("disk"));
+    const sent = (name: string) => drop({ address: "/about/", file: new File(["x"], name) });
+    expect(await (await sent("fake.jpg")).json()).toEqual({
+      error: "fake.jpg isn't a picture the site can show: it could not be read as one.",
+    });
+    expect(await (await sent("a.pdf")).json()).toEqual({
+      error: "a.pdf can't go on professional/speaking/a",
+    });
+    expect((await sent("b.jpg")).status).toBe(500);
   });
 
   test("is refused with no file, or for an address with no page", async () => {

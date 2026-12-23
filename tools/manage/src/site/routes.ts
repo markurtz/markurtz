@@ -77,6 +77,12 @@ export type Publishing =
 const folderOfDoc = (file: string): string => file.split("/").slice(0, -1).join("/");
 
 /** Whether a write was refused because the file changed since it was read. */
+/** Why a dropped picture can't go on its page, in the person's words. */
+const dropRefusal = (name: string, why: string): string =>
+  /exiftool|fingerprint|pixels/iu.test(why)
+    ? `${name} isn't a picture the site can show: it could not be read as one.`
+    : why.replaceAll(/\/\S*\/manage-drop-[^/]+\//gu, "");
+
 const stale = (error: unknown): error is StaleError => error instanceof StaleError;
 
 export const siteApiOf = (ctx: SiteContext) => {
@@ -161,6 +167,10 @@ export const siteApiOf = (ctx: SiteContext) => {
           const at = join(dir, basename(file.name));
           writeFileSync(at, new Uint8Array(await file.arrayBuffer()));
           return c.json(await stageFile(folderOfDoc(page.file), at));
+        } catch (error) {
+          // Said of the file the person dropped, not of the copy here or the tools that read it.
+          if (!(error instanceof InputError)) throw error;
+          throw new InputError(dropRefusal(file.name, error.message));
         } finally {
           rmSync(dir, { recursive: true, force: true });
         }
