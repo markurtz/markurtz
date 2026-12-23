@@ -481,7 +481,17 @@ describe("items take their pictures from their media records", { tags: ["sanity"
     const id = `blog/posts/${hosted?.data.slug}`;
     const c = assemble(
       collections({
-        media: [...REAL.media.filter((e) => e.id !== id), draft(id, "post")],
+        // Its own files kept, so only the draft mark differs.
+        media: [
+          ...REAL.media.filter((e) => e.id !== id),
+          {
+            id,
+            data: {
+              ...(REAL.media.find((e) => e.id === id)?.data ?? buildRecord({ kind: "post" })),
+              draft: true,
+            },
+          },
+        ],
       }),
     );
     expect(c.posts.some((p) => p.slug === hosted?.data.slug)).toBe(false);

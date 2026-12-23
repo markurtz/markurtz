@@ -1,6 +1,27 @@
 # home: its files and history, written by the Site manager.
 kind: home
 select: every file
-next: 1
-files: []
-runs: []
+next: 2
+files:
+  - n: 1
+    kind: image
+    name: avatar.webp
+    fingerprint: 526eb134d808279ef3dbc3ee9707ad7cf2e55e722613eaa7bbd78bbba4513e1d
+    version: 3c2b7008
+    width: 400
+    height: 400
+    widths:
+      - 400
+    alt: Mark Kurtz
+    creator: Mark Kurtz
+    license: All rights reserved
+    preview: data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAAAwAgCdASoQABAAAsBMJbACdAEVVW5eZPy3igD++LhurF+Y3M/vUrbEVKKa5EdQ7Vc+JcdWwJIe2iJgqU70KbTL2QKfEVzAthBG17DEGt0mBKdzjxLBpXL+wo9Ltq/8zBMbZco0le3H4wJwtzqAAA==
+runs:
+  - at: "2026-12-23T05:35:08Z"
+    command: "media app: sync"
+    counts:
+      new: 1
+    files:
+      "01": new
+    notes:
+      - "sent with gaps: avatar.webp"
