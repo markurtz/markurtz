@@ -336,6 +336,9 @@ describe("a client gallery's grid", { tags: ["smoke"] }, () => {
     expect(screen.queryByRole("button", { name: /^No alt text/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "b.jpg, New" }));
     expect(await screen.findByText("b.jpg · New")).toBeTruthy();
+    // Its details have no Alt text field; the caption stays.
+    expect(screen.queryByLabelText("Alt text")).toBeNull();
+    expect(screen.getByLabelText("Caption")).toBeTruthy();
   });
 });
 

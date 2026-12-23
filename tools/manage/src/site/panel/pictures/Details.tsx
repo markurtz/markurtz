@@ -280,12 +280,14 @@ export const Details = ({
       )}
       {galleryOnly ? null : (
         <>
-          <Field
-            label={W.alt}
-            rows={2}
-            value={picture.facts.alt ?? ""}
-            onSave={(v) => onFiles(W.altOf(name), textEdit([], "alt", v))}
-          />
+          {wantsAlt ? (
+            <Field
+              label={W.alt}
+              rows={2}
+              value={picture.facts.alt ?? ""}
+              onSave={(v) => onFiles(W.altOf(name), textEdit([], "alt", v))}
+            />
+          ) : null}
           <Field
             label={W.caption}
             rows={3}
