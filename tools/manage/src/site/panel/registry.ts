@@ -9,7 +9,7 @@
  * @module
  */
 
-import { type ComponentType, createContext, useContext } from "react";
+import { type ComponentType, createContext, useContext, useEffect } from "react";
 import type { Failed } from "../document.ts";
 import type { Edit, PageView, Row } from "./api.ts";
 import type { Screen, Typing } from "./state.ts";
@@ -24,6 +24,8 @@ export interface EditorProps {
   readonly typing: Typing | undefined;
   /** Keeps the field being typed in, across a reload. */
   readonly onTyping: (typing: Typing | undefined) => void;
+  /** Steps to another screen: the row's new place after it moves, the list after it goes. */
+  readonly go?: (screen: Screen) => void;
 }
 
 /** The editor for each kind of row. */
@@ -49,6 +51,8 @@ export interface ToolProps {
   readonly page: PageView | undefined;
   /** Steps to another screen of the panel. */
   readonly go: (screen: Screen) => void;
+  /** Counts each write the panel made and each content file heard changing: read again on it. */
+  readonly changed: number;
 }
 
 /** A screen the head's menu opens, such as History or Settings. */
@@ -59,9 +63,14 @@ export interface ToolScreen {
   readonly name: string;
   /** Where it sits in the menu: lowest first. */
   readonly order: number;
+  /** False for a screen only a part of the foot or another screen opens, such as Changes. */
+  readonly menu?: boolean;
+  /**
+   * True for a screen Settings lists, one row each after its own (set `menu: false` too): its Back
+   * returns to Settings, so the panel stays two steps deep.
+   */
+  readonly settings?: boolean;
   readonly Screen: ComponentType<ToolProps>;
-  /** Left out of the menu: a screen another part opens, such as + New's. */
-  readonly hidden?: true;
 }
 
 /** The screens of the head's menu, by id. */
@@ -78,8 +87,17 @@ export const screenOf = (id: string): ToolScreen | undefined => screens.get(id);
 /** The head's menu, in order. */
 export const menuOf = (): ToolScreen[] =>
   [...screens.values()]
-    .filter((s) => !s.hidden)
+    .filter((s) => s.menu !== false)
     .toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+
+/** The screens Settings lists, in order. */
+export const settingsOf = (): ToolScreen[] =>
+  [...screens.values()]
+    .filter((s) => s.settings === true)
+    .toSorted((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+
+/** The id of the Settings screen, which the screens it lists step back to. */
+export const SETTINGS = "settings";
 
 /** A part of the foot, beside the save status, such as Changes and Publish. */
 export interface FootPart {
@@ -149,6 +167,19 @@ export const addSearchPart = searches.add;
 export const searchPartsOf = searches.list;
 
 export type { Failed } from "../document.ts";
+
+/**
+ * Asks for the panel's Wide size while the screen that calls it is drawn, as a map or a table
+ * does: leaving the screen gives back the width the panel had. The Wide button still wins: a
+ * press while a screen asks is kept as the panel's own size.
+ */
+export const WideContext = createContext<() => () => void>(() => () => undefined);
+
+/** Shows the panel Wide while the calling screen is drawn and `on` holds. */
+export const useWide = (on = true): void => {
+  const ask = useContext(WideContext);
+  useEffect(() => (on ? ask() : undefined), [ask, on]);
+};
 
 /** The checks that fail on the page the panel shows, as the frame hands them down. */
 export const ChecksContext = createContext<readonly Failed[]>([]);

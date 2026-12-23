@@ -4,7 +4,7 @@
 
 // The panel's frame: its screens, Back, Search, its width, its writes and their states.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Panel, type PanelKeys, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import type { Edit, NoPage, PageView } from "../../../../src/site/panel/api.ts";
@@ -17,6 +17,7 @@ import {
   editRows,
   type ToolProps,
   useRowChecks,
+  useWide,
 } from "../../../../src/site/panel/registry.ts";
 import { MIN_WIDTH, STEP } from "../../../../src/site/panel/state.ts";
 
@@ -27,6 +28,7 @@ const PAGE: PageView = {
   stamp: "s1",
   title: "Antarctica",
   summary: "Ice.",
+  doc: {},
   rows: [
     { id: "details", kind: "details", text: "Antarctica" },
     { id: "pictures", kind: "pictures", text: "", count: 2 },
@@ -92,7 +94,7 @@ const serve = (start: PageView | NoPage): Site => {
 };
 
 /** The panel, with a channel the test speaks on. */
-const open = (over: Partial<PanelProps> = {}) => {
+const open = (over: Partial<PanelProps> = {}, container?: HTMLElement) => {
   const heard: ((file: string) => void)[] = [];
   // What the panel handed the toolbar's keys, as they'd call it.
   let given: PanelKeys | undefined;
@@ -115,7 +117,7 @@ const open = (over: Partial<PanelProps> = {}) => {
     },
     ...over,
   };
-  const view = render(createElement(Panel, props));
+  const view = render(createElement(Panel, props), container ? { container } : {});
   return { view, props, keys, change: (file: string) => act(() => heard.forEach((h) => h(file))) };
 };
 
@@ -149,8 +151,8 @@ describe("the page's list", { tags: ["smoke"] }, () => {
     ).getAllByRole("button");
     expect(rows.map((r) => r.textContent)).toEqual([
       "DetailsAntarctica",
-      "Pictures2",
       "SectionGear",
+      "Pictures2",
     ]);
     expect(region().style.width).toBe("400px");
   });
@@ -529,10 +531,13 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     });
     expect(back).toBe(true);
     expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    // Back from a menu screen, the Menu button that opened it takes the focus again.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "History" }));
     fireEvent.click(await screen.findByRole("button", { name: "Back to Antarctica" }));
     expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "History" }));
     fireEvent.click(await screen.findByRole("button", { name: "Done" }));
@@ -605,6 +610,7 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
       ...PAGE,
       failed: [
         { row: "details", message: "a page needs a title" },
+        { row: "details", message: "a held mark", warn: true },
         { row: "body.0", message: "other" },
       ],
     });
@@ -612,8 +618,139 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     await screen.findByRole("heading", { name: "Antarctica" });
     const foot = region().querySelector(".foot-parts");
     expect(foot?.textContent).toBe("first Antarcticasecond");
-    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
-    expect(await screen.findByText("a page needs a title")).toBeTruthy();
+    // A row a check fails on is marked on the list; one with only a held mark isn't.
+    const details = screen.getByRole("button", { name: /Details/ });
+    expect(details.hasAttribute("data-failed")).toBe(true);
+    expect(details.textContent).toContain("Check fails");
+    fireEvent.click(details);
+    // Its screen lists why, a held mark apart; its editor reads them too.
+    const checks = await screen.findByRole("list", { name: "Checks on this part" });
+    expect(
+      [...checks.querySelectorAll("li")].map((l) => [l.textContent, l.hasAttribute("data-warn")]),
+    ).toEqual([
+      ["a page needs a title", false],
+      ["a held mark", true],
+    ]);
+    expect(screen.getByText("a page needs a title|a held mark")).toBeTruthy();
     editRows(["details"], Details);
+  });
+
+  test("in a shadow root, as on the site, Back gives the focus to the part of the foot that opened", async () => {
+    addScreen({ id: "opened", name: "Opened", order: 9, menu: false, Screen: Shows });
+    addFoot({
+      id: "opener",
+      order: 3,
+      Part: ({ go }) =>
+        createElement(
+          "button",
+          { type: "button", onClick: () => go({ name: "tool", tool: "opened" }) },
+          "Open it",
+        ),
+    });
+    serve(PAGE);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const box = document.createElement("div");
+    host.attachShadow({ mode: "open" }).append(box);
+    const { keys } = open({}, box);
+    const inside = within(box);
+    await inside.findByRole("heading", { name: "Antarctica" });
+    const button = inside.getByRole("button", { name: "Open it" });
+    button.focus();
+    fireEvent.click(button);
+    await inside.findByRole("heading", { name: "Opened" });
+    act(() => {
+      keys.back();
+    });
+    await inside.findByRole("heading", { name: "Antarctica" });
+    expect(host.shadowRoot?.activeElement).toBe(inside.getByRole("button", { name: "Open it" }));
+  });
+});
+
+/** A screen that asks for Wide while `on` holds, with a switch to stop asking. */
+const Big = () => {
+  const [on, setOn] = useState(true);
+  useWide(on);
+  return createElement("button", { type: "button", onClick: () => setOn(!on) }, "Ask");
+};
+/** A Settings screen that opens Places. */
+const Lists = ({ go }: ToolProps) =>
+  createElement(
+    "button",
+    { type: "button", onClick: () => go({ name: "tool", tool: "places" }) },
+    "Places",
+  );
+
+describe("screens Settings lists, and screens that ask for Wide", { tags: ["smoke"] }, () => {
+  test("a screen drawn outside the panel asks no one", () => {
+    render(createElement(Big));
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
+  });
+
+  test("a screen Settings lists steps back to Settings, by Back and by Escape", async () => {
+    addScreen({ id: "settings", name: "Settings", order: 4, Screen: Lists });
+    addScreen({ id: "places", name: "Places", order: 5, menu: false, settings: true, Screen: Big });
+    serve(PAGE);
+    const { keys } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(screen.queryByRole("menuitem", { name: "Places" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Places" }));
+    expect(await screen.findByRole("heading", { name: "Places" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Settings" }));
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Places" }));
+    await screen.findByRole("heading", { name: "Places" });
+    act(() => {
+      keys.back();
+    });
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+    act(() => {
+      keys.back();
+    });
+    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+  });
+
+  test("with no Settings screen, a screen it would list steps back to the page", async () => {
+    addScreen({ id: "settings", name: "Settings", order: 4, menu: false, Screen: Lists });
+    addScreen({ id: "alone", name: "Alone", order: 6, settings: true, Screen: Shows });
+    serve(PAGE);
+    sessionStorage.setItem(
+      "manage:place",
+      JSON.stringify({ address: "/a/", screen: { name: "tool", tool: "alone" } }),
+    );
+    open();
+    expect(await screen.findByRole("button", { name: "Back to Settings" })).toBeTruthy();
+  });
+
+  test("Wide while a screen asks, the width it had after; the Wide button wins", async () => {
+    addScreen({ id: "big", name: "Big", order: 7, Screen: Big });
+    serve(PAGE);
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    expect(region().style.width).toBe("400px");
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Big" }));
+    await screen.findByRole("heading", { name: "Big" });
+    expect(region().style.width).toBe("720px");
+    const wide = screen.getByRole("button", { name: "Wide" });
+    expect(wide.getAttribute("aria-pressed")).toBe("true");
+    // Nothing is kept for an ask.
+    expect(localStorage.getItem("manage:panel")).toBeNull();
+    // Pressed while the screen asks: narrow, and kept as the panel's own size.
+    fireEvent.click(wide);
+    expect(region().style.width).toBe("400px");
+    expect(JSON.parse(localStorage.getItem("manage:panel") ?? "{}").wide).toBe(false);
+    // The screen stops asking, then asks again: the press is forgotten with the ask.
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(region().style.width).toBe("400px");
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(region().style.width).toBe("720px");
+    fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
+    await screen.findByRole("heading", { name: "Antarctica" });
+    expect(region().style.width).toBe("400px");
   });
 });

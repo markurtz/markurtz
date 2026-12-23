@@ -1,0 +1,379 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * The page's structure in the panel: rows under their section set in a step, a grip at each row
+ * that moves, a teal line where a lifted row will land, "+ Add a row" at the list's end, the
+ * entries of a list page under its row, and the Table. Chips that are radio buttons or checkboxes
+ * fill while on, as the facts form's chips do.
+ */
+
+.row-item {
+  position: relative;
+  list-style: none;
+}
+
+.row-line {
+  display: grid;
+  grid-template-columns: var(--space-6) minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.row-item.under > .row-line {
+  padding-left: var(--space-4);
+}
+
+/* A section's heading reads as one: a hairline over it, past the first. */
+.row-item:not(.under) + .row-item:not(.under),
+.row-item.under + .row-item:not(.under) {
+  border-top: 1px solid var(--color-line);
+}
+
+.grip,
+.grip-space {
+  display: inline-grid;
+  place-items: center;
+  width: var(--space-6);
+  min-height: var(--target);
+}
+
+.grip {
+  padding: 0;
+  color: var(--color-ink-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  touch-action: none;
+}
+
+.grip:hover,
+.grip[aria-pressed="true"] {
+  color: var(--color-ink);
+  background: var(--color-surface-hover);
+}
+
+.grip[aria-pressed="true"] {
+  cursor: grabbing;
+  outline: 2px solid var(--color-mark);
+}
+
+.grip-dots {
+  width: 8px;
+  height: 14px;
+  fill: currentcolor;
+}
+
+.row-item[data-lifted] > .row-line {
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
+/* Where the lifted row will land: a line over the row it goes before, or at the end. */
+.row-item[data-drop]::before,
+.row-item.drop-end::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: 0;
+  left: 0;
+  border-top: 3px solid var(--color-mark);
+  border-radius: 2px;
+}
+
+.row-item.drop-end {
+  height: var(--space-1);
+}
+
+.said,
+.said-help,
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pill {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: var(--target);
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 600;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.pill:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pill.primary {
+  color: var(--color-on-accent);
+  background: var(--color-accent-fill);
+  border-color: var(--color-accent-fill);
+}
+
+.pill.danger {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.add-row {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.add-row > .pill {
+  justify-self: start;
+  color: var(--color-link);
+  border-style: dashed;
+}
+
+.add-form {
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+/* The groups of buttons are fieldsets, named for screen readers, and draw no box of their own. */
+fieldset.row-actions,
+fieldset.held {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset.confirm {
+  min-width: 0;
+  margin: 0;
+}
+
+.row-actions,
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.confirm {
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-sm);
+}
+
+.confirm p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Chips that are radio buttons or checkboxes: the input hidden, the chip filled while on. */
+label.chip {
+  display: inline-flex;
+  align-items: center;
+}
+
+label.chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+label.chip:has(input:checked) {
+  color: var(--color-on-selected);
+  background: var(--color-selected);
+  border-color: var(--color-selected);
+}
+
+label.chip:has(input:focus-visible) {
+  outline: 2px solid var(--color-mark);
+  outline-offset: 2px;
+}
+
+.switch {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.switch input {
+  accent-color: var(--color-mark);
+}
+
+.md-tools {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.md-tools .tool {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.held {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.held-mark {
+  color: inherit;
+  background: none;
+  text-decoration: underline wavy var(--color-warning);
+}
+
+.tag {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  padding: 0 var(--space-1);
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.tag.draft {
+  color: var(--color-ink);
+  border-style: dashed;
+}
+
+.tag.missing {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.row-marks {
+  display: inline-flex;
+  gap: var(--space-1);
+  justify-self: end;
+}
+
+.entries {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2) var(--space-6);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--color-line);
+}
+
+.entries-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.entries-head .quiet {
+  font-size: var(--text-sm);
+}
+
+.entry-rows .row {
+  color: inherit;
+  text-decoration: none;
+}
+
+.pick-rows .row-line {
+  grid-template-columns: var(--space-6) minmax(0, 1fr) auto;
+}
+
+.pick-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+  padding: var(--space-2) 0;
+  overflow-wrap: anywhere;
+}
+
+.door-words {
+  margin: 0 0 var(--space-2) var(--space-6);
+}
+
+.picker .rows {
+  max-height: 40vh;
+  overflow-y: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.picker .row[aria-pressed="true"] {
+  color: var(--color-ink-muted);
+  cursor: default;
+}
+
+.row-summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+.table-box {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.table-scroll {
+  max-height: 60vh;
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.entries-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.entries-table th,
+.entries-table td {
+  padding: var(--space-1) var(--space-2);
+  text-align: start;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.entries-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  background: var(--color-surface-raised);
+}
+
+.entries-table tbody th {
+  font-weight: 400;
+}
+
+.entries-table input[type="text"],
+.entries-table select {
+  width: 100%;
+  min-width: 6em;
+  min-height: 28px;
+  font: inherit;
+}
+
+.cell-title {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 14em;
+}

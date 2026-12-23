@@ -122,6 +122,7 @@ const PAGE: PageView = {
   folder: "lab/recipes",
   file: "lab/recipes/page.yaml",
   stamp: "s1",
+  doc: {},
   title: "Recipes",
   summary: "",
   rows: [],

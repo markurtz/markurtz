@@ -54,6 +54,23 @@ export const LOCAL_DIR = resolve(import.meta.dirname, "../../../.local");
 /** The local settings file. */
 export const LOCAL_FILE = resolve(LOCAL_DIR, "settings.yaml");
 
+/** What the app keeps on this machine beside its settings. */
+export interface Kept {
+  /** The staged web copies that wait for Publish, by their keys on the media host. */
+  readonly staged: string;
+  /** The log of the panel's saves, for each page's History. */
+  readonly saves: string;
+}
+
+/**
+ * Where the app keeps its staged copies and its save log: beside the settings in use, so a run
+ * with settings of its own (a test's) stages there and never into the queue Publish uploads from.
+ */
+export const keptBeside = (settings: string): Kept => ({
+  staged: join(dirname(settings), "staged"),
+  saves: join(dirname(settings), "history", "saves.jsonl"),
+});
+
 /** A folder attached to an album: its path and its route there, less the item. */
 const attachedSchema = z.strictObject({
   path: z.string().min(1),

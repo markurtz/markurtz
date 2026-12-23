@@ -7,6 +7,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
+  cardOf,
   Outline,
   reducedMotion,
   showOnSite,
@@ -29,6 +30,23 @@ describe("a row on the site", { tags: ["smoke"] }, () => {
     expect(targetOf({ id: "pictures", kind: "pictures", text: "" })).toBeNull();
     document.body.innerHTML = `<h1 id="only">Only</h1>`;
     expect(targetOf({ id: "details", kind: "details", text: "" })?.id).toBe("only");
+  });
+
+  test("a heading stands for its section; Home's headings end in -h", () => {
+    document.body.innerHTML = `<section id="s"><h2 id="built-h">Built</h2></section><p id="lone">x</p>`;
+    expect(targetOf({ id: "body.1", kind: "section", text: "", anchor: "built" })?.id).toBe("s");
+    expect(targetOf({ id: "body.2", kind: "text", text: "", anchor: "lone" })?.id).toBe("lone");
+    expect(targetOf({ id: "body.3", kind: "text", text: "", anchor: "none" })).toBeNull();
+  });
+
+  test("an entry's card: by its slug, else by the link to its page, else nothing", () => {
+    document.body.innerHTML = `<main><article id="guidellm">G</article><ul><li id="card"><a href="/blog/a/">A</a></li></ul><a id="bare" href="/blog/b">B</a></main>`;
+    expect(cardOf({ folder: "professional/software/guidellm", address: "/x" })?.id).toBe(
+      "guidellm",
+    );
+    expect(cardOf({ folder: "blog/posts/a", address: "/blog/a" })?.id).toBe("card");
+    expect(cardOf({ folder: "blog/posts/b", address: "/blog/b" })?.id).toBe("bare");
+    expect(cardOf({ folder: "", address: "/nowhere" })).toBeNull();
   });
 
   test("scrolls there smoothly, or at once for less motion", () => {

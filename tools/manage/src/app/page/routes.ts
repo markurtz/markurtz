@@ -155,6 +155,10 @@ export const pageApiOf = (ctx: AppContext) => {
       checked("json", z.strictObject({ album: z.string().min(1), draft: draftSchema.nullable() })),
       (c) => {
         const { album, draft } = c.req.valid("json");
+        // A site page is written by the Site manager's panel as it is edited; only a client
+        // gallery's layout waits here for its Sync.
+        if (draft && !album.startsWith("studio/clients/"))
+          throw new InputError(`${album} is laid out in the Site manager's panel, on its page`);
         if (draft && read(album).kind === "none")
           throw new InputError(`${album} has no page to lay out`);
         keepDraft(ctx.localFile, album, draft as PageDraft | null);

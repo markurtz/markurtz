@@ -16,7 +16,6 @@
 
 import { defineCollection } from "astro:content";
 import type { Loader, LoaderContext } from "astro/loaders";
-import { z } from "zod";
 import { pathOfFolder, RECORD_NAME, recordSchema } from "@markurtz/media-contract/records";
 import { file, glob } from "astro/loaders";
 import { readdirSync, statSync } from "node:fs";
@@ -38,7 +37,6 @@ import { pageOfFolder, setIssues } from "./lib/content/dev-issues";
 import { ContentError } from "./lib/content/load";
 import { PAGE_DIRS } from "./lib/content/pages";
 import {
-  pageDocOf,
   readFolders,
   readSiteFile,
   RECORD_FOLDERS,
@@ -46,10 +44,8 @@ import {
   type FolderCollection,
   type ReadFolder,
 } from "./lib/content/short";
-import { labelsSchema, pageSchema, schemasFor } from "./lib/content/schema";
+import { labelsSchema, pageSchema } from "./lib/content/schema";
 import type { Site } from "@markurtz/content/site";
-
-const schemas = schemasFor(readLabels());
 
 /**
  * A run's page problems on the dev server: each page that fails its check is logged and left out,
@@ -172,7 +168,7 @@ const records = (name: FolderCollection) =>
  * A kind's page documents, `<dir>/<folder>/page.yaml`, by folder; `_` folders are templates. A page's
  * `intro` is Markdown: it is the entry's body, rendered by the site's processor, so `render()` shows it.
  */
-const pages = (dir: string, kind: string, schema: z.ZodType) =>
+const pages = (dir: string, kind: string) =>
   defineCollection({
     loader: folders(
       `${kind}-pages`,
@@ -187,7 +183,7 @@ const pages = (dir: string, kind: string, schema: z.ZodType) =>
         );
         const entries = await Promise.all(
           read.map(async (folder) => {
-            const doc = pageDocOf(folder);
+            const doc = folder.page;
             const data = await parseData({ id: folder.id, data: doc, filePath: folder.file });
             const intro = typeof data.intro === "string" ? data.intro : undefined;
             const fileURL = pathToFileURL(resolve(folder.file));
@@ -207,7 +203,6 @@ const pages = (dir: string, kind: string, schema: z.ZodType) =>
         replaceAll(store, entries, failures);
       },
     ),
-    schema,
   });
 
 /** A collection holding one document, named after its file. */
@@ -254,9 +249,9 @@ export const collections = {
   research: records("research"),
   talks: records("talks"),
   /** Lab's projects' page documents, by slug. */
-  projects: pages(PAGE_DIRS.projects, "project", schemas.projects),
+  projects: pages(PAGE_DIRS.projects, "project"),
   /** Studio's albums' page documents, by slug. */
-  studio: pages(PAGE_DIRS.albums, "album", schemas.studio),
+  studio: pages(PAGE_DIRS.albums, "album"),
   posts: records("posts"),
   /** The labels, from site.yaml. */
   labels: defineCollection({
@@ -303,7 +298,7 @@ export const collections = {
     schema: recordSchema,
   }),
   /** Hosted posts' page documents, by folder. */
-  hosted: pages(PAGE_DIRS.posts, "post", schemas.hosted),
+  hosted: pages(PAGE_DIRS.posts, "post"),
   /**
    * The site's own pages' words, by `<lang>/<page>`: Home, the section and list pages and the plain
    * pages, each from its page.yaml, with its prose rendered by the site's processor.

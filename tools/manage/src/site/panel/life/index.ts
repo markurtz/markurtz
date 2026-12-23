@@ -32,7 +32,7 @@ export const registerLife = (): void => {
       id: newScreen(kind),
       name: LIFE.makeNew(one),
       order: 1000,
-      hidden: true,
+      menu: false,
       Screen: newScreenFor(kind),
     });
 };

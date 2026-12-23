@@ -67,6 +67,7 @@ const itemView = (p: ItemPlan) => ({
   unreleased: p.unreleased,
   newTags: p.newTags,
   newGear: p.newGear,
+  albumFacts: p.albumFacts,
   ...(p.blocked ? { blocked: p.blocked } : {}),
 });
 

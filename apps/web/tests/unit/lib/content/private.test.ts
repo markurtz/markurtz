@@ -8,14 +8,27 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, test } from "vitest";
+import { parse } from "yaml";
 import { tempDir } from "@markurtz/testing/fs";
 
 /**
- * A key that holds a GPS position or a serial number, in YAML, JSON or front matter (a post's
- * prose and code may name one freely).
+ * A key that holds a GPS position or a serial number, at any depth of a YAML or JSON file or a
+ * Markdown file's front matter. Words may name one freely: a page's words, and a post's prose
+ * and code.
  */
-const PRIVATE_KEY =
-  /(?:^|[\s{,])["']?(gps\w*|lat(?:itude)?|lon(?:gitude)?|lng|\w*serial\w*)["']?\s*:/im;
+const PRIVATE_KEY = /^(?:gps\w*|lat(?:itude)?|lon(?:gitude)?|lng|\w*serial\w*)$/i;
+
+/** The first private key in parsed data. */
+const privateKeyIn = (value: unknown): string | undefined => {
+  if (Array.isArray(value)) return value.map(privateKeyIn).find(Boolean);
+  if (value === null || typeof value !== "object") return undefined;
+  for (const [key, v] of Object.entries(value)) {
+    if (PRIVATE_KEY.test(key)) return key;
+    const found = privateKeyIn(v);
+    if (found) return found;
+  }
+  return undefined;
+};
 
 /** The files under a folder that hold text. */
 const textFiles = (dir: string): string[] =>
@@ -33,8 +46,8 @@ const dataOf = (file: string): string => {
 /** Each file with a private key, and the key. */
 const privateKeys = (dir: string): string[] =>
   textFiles(dir).flatMap((file) => {
-    const found = PRIVATE_KEY.exec(dataOf(file));
-    return found ? [`${relative(dir, file)}: ${found[1]}`] : [];
+    const found = privateKeyIn(parse(dataOf(file)));
+    return found ? [`${relative(dir, file)}: ${found}`] : [];
   });
 
 describe("content keeps no GPS position or serial number", { tags: ["smoke"] }, () => {
@@ -53,6 +66,7 @@ describe("content keeps no GPS position or serial number", { tags: ["smoke"] }, 
       "posts/p/index.mdx":
         "---\ntitle: P\n---\n\nThe serial: port, at lat: 0.\n```yaml\ngps: 1\n```\n",
       "posts/q.md": "No front matter.\nserial: 1\n",
+      "words/page.yaml": "summary: 'Set it like the serial: 9600 baud, at lat: 0'\n",
     });
     expect(privateKeys(dir).toSorted()).toEqual([
       "a.yaml: GPSLatitude",

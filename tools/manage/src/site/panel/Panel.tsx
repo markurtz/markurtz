@@ -15,15 +15,15 @@ import {
   createElement,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode,
+  type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { icon } from "@markurtz/icons";
 import {
   type Edit,
   type NoPage,
@@ -33,7 +33,11 @@ import {
   readPages,
   writePage,
 } from "./api.ts";
-import { Outline, showOnSite, targetOf } from "./outline.tsx";
+import { Icon } from "./icon.tsx";
+import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
+import { EntryScreen } from "./structure/EntryScreen.tsx";
+import { entryOf } from "./structure/EntryList.tsx";
+import { PageRows } from "./structure/PageRows.tsx";
 import {
   ChecksContext,
   type EditorProps,
@@ -44,6 +48,8 @@ import {
   rowToolsOf,
   screenOf,
   searchPartsOf,
+  SETTINGS,
+  WideContext,
 } from "./registry.ts";
 import {
   backOf,
@@ -85,12 +91,6 @@ export interface PanelKeys {
   /** Opens Search. */
   readonly search: () => void;
 }
-
-/** An icon from the brand's set, as the panel draws it. */
-const Icon = ({ name }: { readonly name: string }) => (
-  // The library's own markup: its glyphs, decorative here, the button carries the name.
-  <span className="icon-box" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icon(name) }} />
-);
 
 /** No checks failing. */
 const NO_FAILS: NonNullable<PageView["failed"]> = [];
@@ -198,21 +198,21 @@ const Heading = ({ text, focus = true }: { readonly text: string; readonly focus
   <FocusedHeading key={text} text={text} focus={focus} />
 );
 
-/** A row of the page's list; the one stepped back from takes the focus again. */
-const RowButton = ({
-  focus,
-  onClick,
-  children,
-}: {
-  readonly focus: boolean;
-  readonly onClick: () => void;
-  readonly children: ReactNode;
-}) => {
-  const ref = useFocusOnDraw<HTMLButtonElement>(focus);
+/**
+ * Why a row's checks fail, on its screen: each in amber, Publish waits for it; a held mark only
+ * warns.
+ */
+const RowChecks = ({ row }: { readonly row: string }) => {
+  const checks = useContext(ChecksContext).filter((f) => f.row === row);
+  if (checks.length === 0) return null;
   return (
-    <button type="button" className="row" ref={ref} onClick={onClick}>
-      {children}
-    </button>
+    <ul className="checks" aria-label={WORDS.checks}>
+      {checks.map((f) => (
+        <li key={`${f.warn ? "held" : "fails"} ${f.message}`} data-warn={f.warn ? "" : undefined}>
+          {f.message}
+        </li>
+      ))}
+    </ul>
   );
 };
 
@@ -288,10 +288,16 @@ const Search = ({
  * focused (↑ the last); the arrows, Home and End move between items, Escape or Tab closes it, and
  * Escape gives the focus back to the button.
  */
-const HeadMenu = ({ onPick }: { readonly onPick: (id: string) => void }) => {
+const HeadMenu = ({
+  onPick,
+  button,
+}: {
+  readonly onPick: (id: string) => void;
+  /** The menu's button, which takes the focus again back from one of its screens. */
+  readonly button: RefObject<HTMLButtonElement | null>;
+}) => {
   const items = menuOf();
   const [open, setOpen] = useState<"first" | "last">();
-  const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
     if (!open) return;
@@ -311,7 +317,7 @@ const HeadMenu = ({ onPick }: { readonly onPick: (id: string) => void }) => {
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
-  }, [open]);
+  }, [open, button]);
   if (items.length === 0) return null;
   const close = (focus: boolean): void => {
     setOpen(undefined);
@@ -397,20 +403,52 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const [unread, setUnread] = useState<string>();
   const [place, setPlace] = useState<Place>(() => readPlace(address));
   const [size, setSize] = useState<Size>(readSize);
+  // Screens asking for Wide now (a map, a table), and the Wide button's press while one asks.
+  const [asking, setAsking] = useState(0);
+  const [pressed, setPressed] = useState<boolean>();
+  const askWide = useCallback((): (() => void) => {
+    setAsking((n) => n + 1);
+    return () => {
+      setAsking((n) => n - 1);
+    };
+  }, []);
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the press holds only while a screen asks
+    if (asking === 0) setPressed(undefined);
+  }, [asking]);
+  const wide = pressed ?? (size.wide || asking > 0);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  // Each write made and each content file heard changing, for the screens that read again on it.
+  const [changed, setChanged] = useState(0);
   const view = useViewWidth();
-  const width = shownWidth(size, view);
+  const width = shownWidth({ ...size, wide }, view);
 
   // The row stepped back from, whose button takes the focus again on the list.
   const [cameFrom, setCameFrom] = useState<string>();
-  // Back from Search, the head's Search button takes the focus again.
-  const [fromSearch, setFromSearch] = useState(false);
+  // Back from Search or a menu screen, the head's button that opened it takes the focus again.
+  const [backTo, setBackTo] = useState<"search" | "opener">();
   const searchButton = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  // What opened a tool's screen (the Menu button, a part of the foot), to take the focus back.
+  const [opener, setOpener] = useState<HTMLElement>();
   const go = useCallback(
     (next: Screen): void => {
       const was = place.screen;
+      if (next.name === "tool" && was.name !== "tool") {
+        let at = document.activeElement;
+        while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+        setOpener(at instanceof HTMLElement ? at : undefined);
+      }
       setCameFrom(was.name === "row" && next.name === "page" ? was.row : undefined);
-      setFromSearch(was.name === "search" && next.name === "page");
+      setBackTo(
+        next.name !== "page"
+          ? undefined
+          : was.name === "search"
+            ? "search"
+            : was.name === "tool"
+              ? "opener"
+              : undefined,
+      );
       const now = { address, screen: next };
       keepPlace(now);
       setPlace(now);
@@ -455,6 +493,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   useEffect(
     () =>
       onChanged((file) => {
+        setChanged((n) => n + 1);
         const now = latest.current;
         if (now?.file === undefined) return void read();
         const folder = now.folder ? `${now.folder}/` : "";
@@ -478,6 +517,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
             latest.current = wrote.page;
             setPage(wrote.page);
             setStatus({ kind: "saved" });
+            setChanged((n) => n + 1);
           } else if (wrote.clash) {
             latest.current = wrote.page;
             setPage(wrote.page);
@@ -496,32 +536,55 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const row =
     asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : undefined;
   const tool = asked.name === "tool" ? screenOf(asked.tool) : undefined;
+  // A screen Settings lists steps back to Settings; any other to the page's list.
+  const toSettings = tool?.settings === true && screenOf(SETTINGS) !== undefined;
+  const toolBack: Screen = useMemo(
+    () => (toSettings ? { name: "tool", tool: SETTINGS } : { name: "page" }),
+    [toSettings],
+  );
+  // A card-only entry of a list page, whose details open from its row.
+  const entry = asked.name === "row" && page?.file ? entryOf(asked.row) : undefined;
   // A row gone from the page (taken out in another place) shows the list, as does a screen no
   // part offers.
   const gone =
-    (asked.name === "row" && page?.file !== undefined && !row) || (asked.name === "tool" && !tool);
+    (asked.name === "row" && page?.file !== undefined && !row && entry === undefined) ||
+    (asked.name === "tool" && !tool);
   const screen: Screen = useMemo(() => (gone ? { name: "page" } : asked), [gone, asked]);
   // Found again with each read of the page: the site may have drawn it anew.
-  const target = useMemo(() => (row ? targetOf(row) : null), [row]);
+  const target = useMemo(
+    () =>
+      row
+        ? targetOf(row)
+        : entry !== undefined
+          ? cardOf({ folder: entry, address: `/${entry}` })
+          : null,
+    [row, entry],
+  );
   useEffect(() => {
     if (target) showOnSite(target);
   }, [target]);
 
   useLayoutEffect(() => {
-    if (fromSearch && screen.name === "page") searchButton.current?.focus({ preventScroll: true });
-  }, [fromSearch, screen.name]);
+    if (backTo && screen.name === "page")
+      (backTo === "search"
+        ? searchButton.current
+        : opener?.isConnected
+          ? opener
+          : menuButton.current
+      )?.focus({ preventScroll: true });
+  }, [backTo, screen.name, opener]);
 
   // Escape steps back a screen; ⌘K opens Search.
   useEffect(() => {
     onKeys({
       back: () => {
-        const back = backOf(screen);
+        const back = screen.name === "tool" ? toolBack : backOf(screen);
         if (back) go(back);
         return back !== undefined;
       },
       search: () => go({ name: "search" }),
     });
-  }, [onKeys, screen, go]);
+  }, [onKeys, screen, go, toolBack]);
   useEffect(() => () => onKeys(undefined), [onKeys]);
 
   const title = page?.file ? page.title || page.file : WORDS.name;
@@ -535,9 +598,17 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
     if (tool)
       return (
         <>
-          <Back to={title} onBack={() => go({ name: "page" })} />
+          <Back
+            to={toolBack.name === "tool" ? (screenOf(SETTINGS)?.name ?? title) : title}
+            onBack={() => go(toolBack)}
+          />
           <Heading text={tool.name} />
-          {createElement(tool.Screen, { address, page: page.file ? page : undefined, go })}
+          {createElement(tool.Screen, {
+            address,
+            page: page.file ? page : undefined,
+            go,
+            changed,
+          })}
         </>
       );
     if (!page.file)
@@ -547,12 +618,27 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
           <p className="quiet">{WORDS.nothing}</p>
         </>
       );
+    if (entry !== undefined)
+      return (
+        <>
+          <Back to={title} onBack={() => go({ name: "page" })} />
+          <EntryScreen folder={entry} typing={typing} onTyping={onTyping} />
+        </>
+      );
     if (row)
       return (
         <>
           <Back to={title} onBack={() => go({ name: "page" })} />
           <Heading text={rowWords(row).name} />
-          <RowEditor page={page} row={row} save={save} typing={typing} onTyping={onTyping} />
+          <RowChecks row={row.id} />
+          <RowEditor
+            page={page}
+            row={row}
+            save={save}
+            typing={typing}
+            onTyping={onTyping}
+            go={go}
+          />
           {rowToolsOf(row.kind).map(({ id, Part }) => (
             <Part key={id} page={page} row={row} save={save} typing={typing} onTyping={onTyping} />
           ))}
@@ -560,24 +646,11 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
       );
     return (
       <>
-        <Heading text={title} focus={cameFrom === undefined && !fromSearch} />
+        <Heading text={title} focus={cameFrom === undefined && backTo === undefined} />
         {listPartsOf().map(({ id, Part }) => (
-          <Part key={id} address={address} page={page} go={go} />
+          <Part key={id} address={address} page={page} go={go} changed={changed} />
         ))}
-        <ul className="rows" aria-label={WORDS.rows}>
-          {page.rows.map((r) => {
-            const words = rowWords(r);
-            return (
-              <li key={r.id}>
-                <RowButton focus={r.id === cameFrom} onClick={() => go({ name: "row", row: r.id })}>
-                  <span className="row-name">{words.name}</span>
-                  {words.detail ? <span className="row-detail">{words.detail}</span> : null}
-                  <Icon name="arrow-right" />
-                </RowButton>
-              </li>
-            );
-          })}
-        </ul>
+        <PageRows page={page} cameFrom={cameFrom} go={go} save={save} />
       </>
     );
   })();
@@ -585,73 +658,78 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const feet = footOf();
   const shown = page?.file ? page : undefined;
   return (
-    <ChecksContext value={shown?.failed ?? NO_FAILS}>
-      <Outline target={target} />
-      <section className="panel" aria-label={WORDS.name} style={{ width }}>
-        <Edge
-          width={width}
-          max={maxWidth(view)}
-          onWidth={(w) => resize({ width: w, wide: false })}
-        />
-        <header className="head">
-          <div className="names">
-            <p className="brand">{WORDS.name}</p>
-            {page?.file ? <p className="page-name">{title}</p> : null}
-          </div>
-          <div className="head-tools">
-            <button
-              type="button"
-              className="tool"
-              ref={searchButton}
-              aria-label={WORDS.search}
-              title={`${WORDS.search} (⌘K)`}
-              onClick={() => go({ name: "search" })}
-            >
-              <Icon name="search" />
-            </button>
-            <HeadMenu onPick={(id) => go({ name: "tool", tool: id })} />
-            <button
-              type="button"
-              className="tool"
-              aria-label={WORDS.wide}
-              aria-pressed={size.wide}
-              title={WORDS.wide}
-              onClick={() => resize({ ...size, wide: !size.wide })}
-            >
-              <Icon name="monitor" />
-            </button>
-            <button
-              type="button"
-              className="tool"
-              aria-label={WORDS.close}
-              title={`${WORDS.close} (⌥E)`}
-              onClick={onClose}
-            >
-              <Icon name="x" />
-            </button>
-          </div>
-        </header>
-        {/* A screen of its own each time, so a new one opens at its top, its Back in view. */}
-        <div
-          className="screen"
-          data-screen={screen.name}
-          key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
-        >
-          {body}
-        </div>
-        <footer className="foot">
-          <output className="status" data-status={status.kind}>
-            {statusWords(status)}
-          </output>
-          {feet.length > 0 ? (
-            <div className="foot-parts">
-              {feet.map(({ id, Part }) => (
-                <Part key={id} address={address} page={shown} go={go} />
-              ))}
+    <WideContext value={askWide}>
+      <ChecksContext value={shown?.failed ?? NO_FAILS}>
+        <Outline target={target} />
+        <section className="panel" aria-label={WORDS.name} style={{ width }}>
+          <Edge
+            width={width}
+            max={maxWidth(view)}
+            onWidth={(w) => resize({ width: w, wide: false })}
+          />
+          <header className="head">
+            <div className="names">
+              <p className="brand">{WORDS.name}</p>
+              {page?.file ? <p className="page-name">{title}</p> : null}
             </div>
-          ) : null}
-        </footer>
-      </section>
-    </ChecksContext>
+            <div className="head-tools">
+              <button
+                type="button"
+                className="tool"
+                ref={searchButton}
+                aria-label={WORDS.search}
+                title={`${WORDS.search} (⌘K)`}
+                onClick={() => go({ name: "search" })}
+              >
+                <Icon name="search" />
+              </button>
+              <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
+              <button
+                type="button"
+                className="tool"
+                aria-label={WORDS.wide}
+                aria-pressed={wide}
+                title={WORDS.wide}
+                onClick={() => {
+                  if (asking > 0) setPressed(!wide);
+                  resize({ ...size, wide: !wide });
+                }}
+              >
+                <Icon name="monitor" />
+              </button>
+              <button
+                type="button"
+                className="tool"
+                aria-label={WORDS.close}
+                title={`${WORDS.close} (⌥E)`}
+                onClick={onClose}
+              >
+                <Icon name="x" />
+              </button>
+            </div>
+          </header>
+          {/* A screen of its own each time, so a new one opens at its top, its Back in view. */}
+          <div
+            className="screen"
+            data-screen={screen.name}
+            key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
+          >
+            {body}
+          </div>
+          <footer className="foot">
+            <output className="status" data-status={status.kind}>
+              {statusWords(status)}
+            </output>
+            {feet.length > 0 ? (
+              <div className="foot-parts">
+                {feet.map(({ id, Part }) => (
+                  <Part key={id} address={address} page={shown} go={go} changed={changed} />
+                ))}
+              </div>
+            ) : null}
+          </footer>
+        </section>
+      </ChecksContext>
+    </WideContext>
   );
 };

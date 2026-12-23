@@ -14,6 +14,7 @@
     "./schema": "./src/schema.ts",
     "./pointers": "./src/pointers.ts",
     "./short": "./src/short.ts",
+    "./rows": "./src/rows.ts",
     "./site": "./src/site.ts"
   },
   "dependencies": {

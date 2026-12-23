@@ -26,6 +26,7 @@ import type {
   ExternalPost,
   HostedPost,
   Post,
+  PostIn,
   Project,
   ProjectRecord,
   RecordCollection,
@@ -33,6 +34,7 @@ import type {
   Role,
   School,
   Talk,
+  TalkIn,
   Toolkit,
   Work,
   WorkPlace,
@@ -68,10 +70,10 @@ export interface Collections {
   readonly education: readonly Entry<School>[];
   readonly software: readonly Entry<Repo>[];
   readonly research: readonly Entry<Paper>[];
-  readonly talks: readonly Entry<Talk>[];
+  readonly talks: readonly Entry<TalkIn>[];
   readonly projects: readonly Entry<ProjectRecord>[];
   readonly studio: readonly Entry<WorkRecord>[];
-  readonly posts: readonly Entry<Post>[];
+  readonly posts: readonly Entry<PostIn>[];
   readonly labels: Labels;
   readonly toolkit: Toolkit;
   readonly accessibility: Accessibility;
@@ -198,7 +200,7 @@ export const mergePosts = (
         ? { ...data, date: `${data.date}-01`, monthOnly: true, order: 0 }
         : { ...data, order: 0 }) as Post,
     })),
-    ...hosted.map(({ id, data: { lang: _lang, ...data } }) => ({
+    ...hosted.map(({ id, data }) => ({
       id,
       data: { ...data, hosted: true, slug: hostedSlug(id), order: 0 } as Post,
     })),
@@ -306,10 +308,14 @@ const assembled = (c: Collections, showDrafts: boolean): Content => {
     }),
     talks: ordered("talks", c.talks, (r) => r.id).map((k) => {
       const slides = downloadsOf(records, "talk", k.id).find((d) => d.kind === "pdf");
-      return slides ? Object.assign({}, k, { slides: slides.href }) : k;
+      // Its picture by its key, and its slides' address from its media record.
+      return Object.assign({}, k, {
+        img: pictureKey(records, itemPath("talk", k.id), k.img),
+        ...(slides && { slides: slides.href }),
+      }) as Talk;
     }),
     projects: projects
-      .map((w) => withCover(w, records))
+      .map((w) => withCover(withPlans(w, records), records))
       .flatMap((w) => {
         const downloads = downloadsOf(records, "project", w.slug);
         return projectViews(w).map((v) =>
@@ -317,9 +323,9 @@ const assembled = (c: Collections, showDrafts: boolean): Content => {
         );
       }),
     studio: studio.map((w) => withMedia(w, records.get(itemPath("album", w.slug)))),
-    posts: ordered("posts", c.posts).filter(
-      (p) => !(p.hosted && p.slug && drafts.has(itemPath("post", p.slug))),
-    ),
+    posts: ordered("posts", c.posts)
+      .filter((p) => !(p.hosted && p.slug && drafts.has(itemPath("post", p.slug))))
+      .map(postPicture(records)),
     toolkit: c.toolkit,
     accessibility: c.accessibility,
     media,
@@ -379,18 +385,37 @@ const assembled = (c: Collections, showDrafts: boolean): Content => {
   const gear = gearIndex(content.toolkit);
   fail("projects", [
     ...c.projects.flatMap((e) => projectProse(e.data).issues),
+    ...plansIssues(projects, records),
     ...c.projects.flatMap((e) => gearIssues(gear, e.data.gear).map((m) => `${e.data.slug}: ${m}`)),
     // A project's views share its record, so its id is checked once.
     ...[...new Map(content.projects.map((w) => [w.slug, w.yt])).entries()].flatMap(([slug, yt]) =>
       badVideo(slug, yt),
     ),
   ]);
-  fail("posts", postIssues(c.posts, images));
+  fail("posts", [
+    ...postIssues(
+      c.posts.map((e) => ({ ...e, data: postPicture(content.records)(e.data) })),
+      images,
+    ),
+    // A hosted post's own picture by number: its record has it (a draft post has no record here).
+    ...c.posts
+      .filter((e) => e.data.slug && !drafts.has(itemPath("post", e.data.slug)))
+      .flatMap((e) =>
+        lackedPicture(content.records, itemPath("post", e.data.slug ?? ""), e.data.img).map(
+          (m) => `${e.id}: ${m}`,
+        ),
+      ),
+  ]);
   fail(
     "studio",
     content.studio.flatMap((w) => badVideo(w.slug, w.yt)),
   );
   fail("talks", [
+    ...c.talks.flatMap((e) =>
+      lackedPicture(content.records, itemPath("talk", e.data.id), e.data.img).map(
+        (m) => `${e.data.id}: ${m}`,
+      ),
+    ),
     ...content.talks
       .filter((k) => k.yt !== undefined && !ytThumb(`yt-${k.yt}`))
       .map((k) => `${k.id}: "${k.yt}" is not a YouTube video id`),
@@ -512,6 +537,38 @@ const placeholder = (key: string): Image => ({
   widths: [800],
 });
 
+/** A picture named in facts as its key: a file of the item's own by number, or a site picture. */
+/**
+ * A picture named in facts as its key: a site picture as named, or a file of the item's own by
+ * number. A file still a draft (no alt text yet) is no picture yet, so the card shows its own.
+ */
+const pictureKey = (
+  records: ReadonlyMap<string, MediaRecord>,
+  path: string,
+  img: number | string | undefined,
+): string | undefined => {
+  if (typeof img !== "number") return img;
+  const file = records.get(path)?.files.find((f) => f.n === img);
+  return file && !file.draft && file.kind === "image" ? fileKey(path, img) : undefined;
+};
+
+/** Why a picture named by number can't be one: its media record has no picture by it. */
+const lackedPicture = (
+  records: ReadonlyMap<string, MediaRecord>,
+  path: string,
+  img: number | string | undefined,
+): string[] =>
+  typeof img === "number" &&
+  !records.get(path)?.files.some((f) => f.n === img && f.kind === "image")
+    ? [`img ${img}: its media.yaml has no picture ${img}`]
+    : [];
+
+/** A post with its picture by its key: a hosted post's own file by number becomes its key. */
+const postPicture =
+  (records: ReadonlyMap<string, MediaRecord>) =>
+  (p: PostIn): Post =>
+    Object.assign({}, p, { img: pictureKey(records, itemPath("post", p.slug ?? ""), p.img) });
+
 /** A project's picture: its record's cover, its video's thumbnail, or its placeholder drawing. */
 const projectImage = (
   w: Pick<ProjectRecord, "slug" | "yt" | "covers">,
@@ -550,6 +607,47 @@ const mediaOf = (
     films: files.filter(({ f }) => f.kind === "video").map(({ path, f }) => filmOf(path, f)),
   };
 };
+
+/**
+ * A file a record shows by its number, as a download's address; none when the record lacks it or
+ * keeps it a draft, which may not be on the media host.
+ */
+const fileHref = (
+  records: ReadonlyMap<string, MediaRecord>,
+  path: string,
+  n: number,
+): string | undefined => {
+  const record = records.get(path);
+  const f = record && shownFiles(record).find((file) => file.n === n);
+  return f && new URL(downloadFile(fileKey(path, f.n), f.version, f.name), mediaHost()).href;
+};
+
+/** A project whose plans are a file of its own, by number: that file's address on the media host. */
+const withPlans = (w: ProjectRecord, records: ReadonlyMap<string, MediaRecord>): ProjectRecord => {
+  const plans = w.design?.plans;
+  if (typeof plans !== "number") return w;
+  const href = fileHref(records, itemPath("project", w.slug), plans);
+  return href ? { ...w, design: { ...w.design, plans: href } } : w;
+};
+
+/**
+ * A project's plans that name a file its media record doesn't show: one it lacks, or a draft, as a
+ * guide's step photo must be one its page shows.
+ */
+const plansIssues = (
+  projects: readonly ProjectRecord[],
+  records: ReadonlyMap<string, MediaRecord>,
+): string[] =>
+  projects.flatMap((w) => {
+    const plans = w.design?.plans;
+    if (typeof plans !== "number") return [];
+    const path = itemPath("project", w.slug);
+    if (fileHref(records, path, plans)) return [];
+    const drafted = records.get(path)?.files.some((f) => f.n === plans && f.draft);
+    return [
+      `${w.slug}: design.plans: ${drafted ? `file ${plans} of its media.yaml is a draft` : `its media.yaml has no file ${plans}`}`,
+    ];
+  });
 
 /** A project with its picture. */
 const withCover = (
@@ -667,8 +765,11 @@ const projectViews = (r: ProjectRecord & { readonly img: string }): Project[] =>
     const { link, status, ...rest } = block as typeof block & {
       link?: Project["ext"];
       status?: string;
+      plans?: string | number;
     };
-    return Object.assign({}, shared, rest, {
+    // Plans by number are a file's address by now (withPlans); one with no file fails its check.
+    if (typeof rest.plans === "number") delete rest.plans;
+    return Object.assign({}, shared, rest as Omit<typeof rest, "plans"> & { plans?: string }, {
       sub,
       views,
       badge: status,
