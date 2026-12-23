@@ -11,7 +11,15 @@
  * @module
  */
 
-import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  type FocusEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { kindNamed, type Kind } from "@markurtz/content/kinds";
 import {
   formOf,
@@ -49,6 +57,36 @@ export const bodyOf = (page: PageView): readonly unknown[] => {
 /** A page's kind: the tool names only kinds the registry has; none for a folder no kind holds. */
 export const kindOfPage = (page: PageView): Kind | undefined =>
   page.kind ? kindNamed(page.kind) : undefined;
+
+/** Where the moved row's grip is kept across the site's reload. */
+const GRIP_KEY = "manage:grip";
+
+/** How long a kept grip waits for its page to draw again (ms). */
+const GRIP_MS = 30_000;
+
+/** Keeps where a row moved to, for its grip to take the focus there. */
+export const keepGrip = (address: string, at: number, now = Date.now()): void =>
+  sessionStorage.setItem(GRIP_KEY, JSON.stringify({ address, at, now }));
+
+/** No grip kept: the list was left, or the row's focus is no longer wanted. */
+export const dropGrip = (): void => sessionStorage.removeItem(GRIP_KEY);
+
+/** Where a row of this page moved to, if one did a moment ago. */
+export const takeGrip = (address: string, now = Date.now()): number | undefined => {
+  const raw = sessionStorage.getItem(GRIP_KEY);
+  if (raw === null) return undefined;
+  let kept: unknown;
+  try {
+    kept = JSON.parse(raw);
+  } catch {
+    kept = undefined;
+  }
+  if (!isRecord(kept) || kept["address"] !== address) return undefined;
+  const at = kept["at"];
+  return typeof at === "number" && typeof kept["now"] === "number" && now - kept["now"] < GRIP_MS
+    ? at
+    : undefined;
+};
 
 /** The edit that moves body row `n` (with a section's rows) to a place. */
 export const moveEdit = (body: readonly unknown[], n: number, to: number): Edit => ({
@@ -181,8 +219,32 @@ export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
     count: body.length,
     placesOf: (n) => (kind ? placesOf(kind, body, n) : []),
     nameOf,
-    onMove: (n, to) => save([moveEdit(body, n, to)]),
+    onMove: (n, to) => {
+      const edit = moveEdit(body, n, to);
+      keepGrip(page.address, edit.moveTo as number);
+      save([edit]);
+    },
   });
+  // The moved row's grip takes the focus again where it lands: as the write answers, and again
+  // once the site's reload after it draws the panel anew. The focus going on to another part of
+  // the page forgets it; the panel taken down for the reload (no part after it) keeps it.
+  const rowList = useRef<HTMLUListElement>(null);
+  const grip = (n: number) => {
+    const props = sort.gripProps(n);
+    return Object.assign({}, props, {
+      onBlur: (e: FocusEvent<HTMLButtonElement>): void => {
+        if (e.relatedTarget) dropGrip();
+        props.onBlur();
+      },
+    });
+  };
+  useEffect(() => {
+    const at = takeGrip(page.address);
+    if (at === undefined) return;
+    rowList.current
+      ?.querySelector<HTMLElement>(`[data-grip="${at}"]`)
+      ?.focus({ preventScroll: true });
+  }, [page]);
 
   const before = page.rows.filter((r) => bodyIndex(r.id) === undefined && r.kind !== "pictures");
   const after = page.rows.filter((r) => r.kind === "pictures");
@@ -203,7 +265,7 @@ export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
 
   return (
     <>
-      <ul className="rows" aria-label={WORDS.rows}>
+      <ul className="rows" aria-label={WORDS.rows} ref={rowList}>
         {before.map(plain)}
         {listed.map(({ row, n }) => {
           const moves = kind !== undefined && rulesOf(kind, body, n).moves;
@@ -225,7 +287,8 @@ export const PageRows = ({ page, cameFrom, go, save }: PageRowsProps) => {
                     className="grip"
                     aria-label={STRUCTURE.move(name)}
                     aria-describedby="manage-move-help"
-                    {...sort.gripProps(n)}
+                    data-grip={n}
+                    {...grip(n)}
                   >
                     <Grip />
                   </button>
