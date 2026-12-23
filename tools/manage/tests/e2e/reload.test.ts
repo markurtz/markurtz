@@ -10,7 +10,7 @@
 import type { ChildProcess } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, chromium, type Page } from "@playwright/test";
+import { type Browser, chromium, type Locator, type Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { launch } from "../helpers/launch.ts";
 import { scratch } from "../helpers/media.ts";
@@ -42,13 +42,29 @@ const SHOWS = (words: string): string =>
 const MARK = "window.__notReloaded = true";
 const MARKED = "window.__notReloaded === true";
 
+/** What a text box or text area has, named here: these tests type without the browser's types. */
+interface TextField {
+  readonly value: string;
+  setSelectionRange(start: number, end: number): void;
+}
+
+/**
+ * Puts the caret at the end of a field, the same on every system: End moves it on Linux and
+ * Windows, but not on a Mac, where it only scrolls.
+ */
+const caretAtEnd = (field: Locator): Promise<void> =>
+  field.evaluate((el) => {
+    const text = el as unknown as TextField;
+    text.setSelectionRange(text.value.length, text.value.length);
+  });
+
 /** Types into Summary with pauses about as long as the panel waits, then leaves the field. */
 const typeThrough = async (page: Page, file: string): Promise<string> => {
   const panel = page.getByRole("region", { name: "Site manager" });
   await panel.getByRole("button", { name: /^Details/ }).click();
   const summary = panel.getByRole("textbox", { name: "Summary" });
   await summary.focus();
-  await page.keyboard.press("End");
+  await caretAtEnd(summary);
   const was = await summary.inputValue();
   await page.evaluate(MARK);
   // Each pause writes the words; the page waits while the field has the focus, so no key is lost.
@@ -88,7 +104,7 @@ const typeAcross = async (page: Page, file: string): Promise<string> => {
   const panel = page.getByRole("region", { name: "Site manager" });
   const summary = panel.getByRole("textbox", { name: "Summary" });
   await summary.focus();
-  await page.keyboard.press("End");
+  await caretAtEnd(summary);
   const was = await summary.inputValue();
   await Promise.all([page.waitForEvent("domcontentloaded"), page.evaluate("location.reload()")]);
   await page.keyboard.type(" ee", { delay: 40 });
@@ -179,7 +195,7 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
       await panel.getByRole("button", { name: /^Details/ }).click();
       const title = panel.getByRole("textbox", { name: "Title" });
       await title.focus();
-      await page.keyboard.press("End");
+      await caretAtEnd(title);
       await page.evaluate(MARK);
       // The page's art, drawn from the title and set moving by the site's script, stays as drawn.
       const KEEP_ART =
