@@ -85,6 +85,7 @@ export const siteApiOf = (ctx: SiteContext) => {
     },
     staged: ctx.staged,
     checks: (folder) => pageChecks(ctx.content, folder, all()),
+    ours: (path) => saves.ours(path),
   };
   const saves = saveLog(ctx.saves);
   let publishing: Publishing = { state: "idle" };
@@ -174,28 +175,48 @@ export const siteApiOf = (ctx: SiteContext) => {
       },
     )
     .get("/publish", (c) => c.json(publishing))
-    .post("/publish", (c) => {
-      if (publishing.state === "running")
-        return c.json({ error: "Publish is already running" }, 409);
-      publishing = { state: "running", step: "Checking" };
-      void publish(site, all, {
-        by: "site manager: publish",
-        progress: (done, total) => {
-          publishing = { state: "running", step: `Uploading ${done} of ${total}` };
-        },
-      }).then(
-        (published) => {
-          publishing = { state: "done", published };
-          saves.published(published.folders, published.title, published.url);
-          return publishing;
-        },
-        // Publish throws only errors of its own and git's, each with words to show.
-        (error: Error) => {
-          publishing = { state: "failed", message: error.message };
-        },
-      );
-      return c.json(publishing, 202);
-    })
+    .post(
+      "/publish",
+      checked(
+        "json",
+        z.strictObject({
+          // The files Changes showed, at the versions it showed: Publish sends these or nothing.
+          files: z
+            .array(z.strictObject({ file: z.string().min(1), stamp: z.string().min(1).optional() }))
+            .optional(),
+        }),
+      ),
+      (c) => {
+        if (publishing.state === "running")
+          return c.json({ error: "Publish is already running" }, 409);
+        publishing = { state: "running", step: "Checking" };
+        void publish(
+          site,
+          all,
+          {
+            by: "site manager: publish",
+            progress: (done, total, label) => {
+              publishing = {
+                state: "running",
+                step: total ? `Uploading ${done} of ${total}` : label,
+              };
+            },
+          },
+          c.req.valid("json").files,
+        ).then(
+          (published) => {
+            publishing = { state: "done", published };
+            saves.published(published.folders, published.title, published.url, published.blobs);
+            return publishing;
+          },
+          // Publish throws only errors of its own and git's, each with words to show.
+          (error: Error) => {
+            publishing = { state: "failed", message: error.message };
+          },
+        );
+        return c.json(publishing, 202);
+      },
+    )
     .get("/published/:number", async (c) => {
       const number = Number(c.req.param("number"));
       if (!Number.isInteger(number) || number < 1) throw new InputError("a pull request's number");

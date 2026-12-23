@@ -145,9 +145,20 @@ const CheckList = ({
   </ul>
 );
 
-/** The checks in Publish's way, and the held marks, as Changes and Publish show them. */
+/** The checks in Publish's way, files main changed too, and held marks, as Changes and Publish show them. */
 const Checks = ({ props, view }: { readonly props: ToolProps; readonly view: ChangesView }) => (
   <>
+    {view.clashes.length ? (
+      <section className="live-part">
+        <h3 className="live-head">{W.clashes}</h3>
+        <p className="quiet">{W.clashesWait}</p>
+        <ul className="checks" aria-label={W.clashes}>
+          {view.clashes.map((f) => (
+            <li key={f}>{f}</li>
+          ))}
+        </ul>
+      </section>
+    ) : null}
     {view.failed.length ? (
       <section className="live-part" data-failed="">
         <h3 className="live-head">{W.failing(view.failed.length)}</h3>
@@ -355,8 +366,12 @@ const PublishScreen = (props: ToolProps) => {
 
   const go = async (): Promise<void> => {
     setStanding(undefined);
+    // Exactly what this screen shows, at these versions: the tool refuses if they moved.
+    const files = (view?.changes ?? []).flatMap((p) =>
+      p.files.map((f) => ({ file: f.file, ...(f.stamp ? { stamp: f.stamp } : {}) })),
+    );
     setRun(
-      await startPublish().catch((e: Error): Publishing => ({
+      await startPublish(files).catch((e: Error): Publishing => ({
         state: "failed",
         message: e.message,
       })),
@@ -381,6 +396,7 @@ const PublishScreen = (props: ToolProps) => {
           </a>
         </p>
         {p.uploaded.lost.length ? <p className="quiet">{W.lost(p.uploaded.lost)}</p> : null}
+        {p.unmerged ? <p className="quiet">{W.unmerged(p.unmerged)}</p> : null}
         <output
           className="live-said"
           aria-live="polite"
@@ -398,7 +414,7 @@ const PublishScreen = (props: ToolProps) => {
   }
   if (!view) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
   const pages = view.changes.filter((p) => p.folder !== undefined);
-  const blocked = view.changes.length === 0 || view.failed.length > 0;
+  const blocked = view.changes.length === 0 || view.failed.length > 0 || view.clashes.length > 0;
   return (
     <>
       {run?.state === "failed" ? (

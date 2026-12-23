@@ -51,6 +51,8 @@ type Logged =
       readonly folders: readonly string[];
       readonly title: string;
       readonly url: string;
+      /** Each file's version as sent, by its path from the repository's root. */
+      readonly blobs?: Readonly<Record<string, string>>;
     };
 
 /** The log's lines, oldest first; a line it can't read is left out. */
@@ -97,9 +99,19 @@ export const saveLog = (file: string) => {
     /** Notes a save of these fields of a page. */
     add: (folder: string, fields: readonly string[], at: Date = new Date()): void =>
       append({ at: at.toISOString(), folder, fields }),
-    /** Notes a Publish of these pages. */
-    published: (folders: readonly string[], title: string, url: string, at: Date = new Date()) =>
-      append({ at: at.toISOString(), kind: "publish", folders, title, url }),
+    /** Notes a Publish of these pages, and the versions of the files it sent. */
+    published: (
+      folders: readonly string[],
+      title: string,
+      url: string,
+      blobs: Readonly<Record<string, string>> = {},
+      at: Date = new Date(),
+    ) => append({ at: at.toISOString(), kind: "publish", folders, title, url, blobs }),
+    /** The versions of a file, by its path from the repository's root, this machine published. */
+    ours: (path: string): ReadonlySet<string> =>
+      new Set(
+        linesOf(file).flatMap((l) => ("kind" in l && l.blobs?.[path] ? [l.blobs[path]] : [])),
+      ),
     /** A page's saves and the publishes that took it, newest first. */
     of: (folder: string): Happened[] =>
       happenedOf(

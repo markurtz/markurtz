@@ -127,8 +127,10 @@ export const undoAll = async (
 export const readPublishing = (): Promise<Publishing> => readJson<Publishing>("/publish");
 
 /** Starts Publish; it runs on in the tool, and readPublishing follows it. */
-export const startPublish = (): Promise<Publishing> =>
-  readJson<Publishing>("/publish", { method: "POST", body: "{}" });
+export const startPublish = (
+  files: readonly { file: string; stamp?: string }[],
+): Promise<Publishing> =>
+  readJson<Publishing>("/publish", { method: "POST", body: JSON.stringify({ files }) });
 
 /** Where a published pull request stands: its checks, its merge, live. */
 export const readPublished = (n: number): Promise<Standing> =>

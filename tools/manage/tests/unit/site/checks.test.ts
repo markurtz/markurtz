@@ -181,6 +181,30 @@ describe("checks", { tags: ["smoke"] }, () => {
     });
   });
 
+  test("a recipe's steps use recipes beside it", () => {
+    const recipes = ["lab/recipes/stew", "lab/recipes/biscuits"];
+    put({
+      "lab/recipes/stew/page.yaml": "title: Stew\nbody:\n  - text: Warm.\n  - cook: Steps\n",
+      "lab/recipes/stew/recipe.cook":
+        "Serve with @./biscuits{2} and @./no-such{}.\nAdd @salt{1%tsp} and @./biscuits{}.\n",
+    });
+    const found = checksOf(content, "lab/recipes/stew", recipes).filter((f) =>
+      f.message.startsWith("recipe.cook"),
+    );
+    expect(found).toEqual([
+      { row: "body.1", message: "recipe.cook: @./no-such is no recipe beside this one" },
+    ]);
+    put({ "lab/recipes/stew/page.yaml": "title: Stew\n" });
+    expect(
+      checksOf(content, "lab/recipes/stew", ["lab/recipes/stew"]).filter((f) =>
+        f.message.startsWith("recipe.cook"),
+      ),
+    ).toEqual([
+      { row: "details", message: "recipe.cook: @./biscuits is no recipe beside this one" },
+      { row: "details", message: "recipe.cook: @./no-such is no recipe beside this one" },
+    ]);
+  });
+
   test("held marks warn, by line", () => {
     put({
       "about/page.yaml":

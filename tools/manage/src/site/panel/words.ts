@@ -71,6 +71,10 @@ export const LIVE_WORDS = {
   failing: (n: number): string => (n === 1 ? "1 check fails" : `${n} checks fail`),
   failingWait: "Publish waits until these pass.",
   held: "Held marks",
+  clashes: "Changed on main too",
+  clashesWait:
+    "Main changed these since this checkout last took it. Bring main in (git pull), then Publish.",
+  unmerged: (why: string): string => `It won't merge itself: ${why}. Merge it on GitHub.`,
   heldWarn: "These go live as they are. They don't stop Publish.",
   settings: "Settings",
   undo: "Undo",

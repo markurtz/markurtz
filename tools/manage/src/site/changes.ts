@@ -2,10 +2,16 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Changes: everything in the content folder that differs from what's live, by page and field.
- * Live is the site's main branch as this repository last fetched it (`origin/main`): a content
- * change merged there goes live in minutes. Files on this machine are compared with it, whatever
- * branch is checked out and whatever git's index holds, and new files count too.
+ * Changes: everything in the content folder changed on this machine that differs from what's
+ * live, by page and field. Live is the site's main branch as this repository last fetched it
+ * (`origin/main`): a content change merged there goes live in minutes.
+ *
+ * A file counts as changed here when it differs from where this checkout and main last met (their
+ * merge base), so a page that another pull request changed on main since is left as main has it,
+ * never put back. A file changed both here and on main is a clash, which Publish refuses until
+ * this checkout is brought up to date; main's version of a file this machine published itself
+ * doesn't count as a change on main. Each side is compared by content, whatever branch is checked
+ * out and whatever git's index holds.
  *
  * Undo puts one field back as live has it, keeping every other line as written; Undo for a file
  * puts the whole file back byte for byte (or takes away a file live doesn't have). Each is refused
@@ -14,7 +20,7 @@
  * @module
  */
 
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { join, posix } from "node:path";
 import { parse } from "yaml";
 import { addressOf } from "@markurtz/content/kinds";
@@ -44,6 +50,8 @@ export interface FileChange {
   readonly stamp?: string;
   /** A page.yaml's fields that differ, when both sides read. */
   readonly fields?: readonly FieldChange[];
+  /** Changed on main too since this checkout last met it: Publish waits for an update. */
+  readonly clash?: true;
 }
 
 /** One page's changes, or the settings' (no folder). */
@@ -64,6 +72,8 @@ export interface ChangesContext {
   readonly content: string;
   /** The content folder from the repository's root: `apps/web/src/content`. */
   readonly prefix: string;
+  /** The versions (blobs) of a file, by its path from the root, this machine has published. */
+  readonly ours?: (path: string) => ReadonlySet<string>;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -158,37 +168,68 @@ const folderOfFile = (file: string, folders: ReadonlySet<string>, gone: Readonly
 const titleOf = (doc: unknown, folder: string): string =>
   isRecord(doc) && typeof doc["title"] === "string" ? doc["title"] : folder || "Home";
 
-/** The content folder's files that differ from live, each with how. */
-const filesDiffer = async (ctx: ChangesContext): Promise<Map<string, FileChange["how"]>> => {
-  await must(ctx.run, "git", ["rev-parse", "--verify", "--quiet", `${LIVE}^{commit}`]).catch(() => {
-    throw new InputError(`this repository has no ${LIVE} yet: fetch it, then look again`);
-  });
-  const strip = (p: string): string => p.slice(ctx.prefix.length + 1);
-  const diff = await must(ctx.run, "git", [
-    "diff",
-    "--name-status",
-    "-z",
-    "--no-renames",
-    LIVE,
-    "--",
-    ctx.prefix,
-  ]);
-  const found = new Map<string, FileChange["how"]>();
-  const parts = diff.split("\0").filter(Boolean);
-  for (let i = 0; i + 1 < parts.length; i += 2) {
-    const status = parts[i] as string;
-    const how = status === "A" ? "added" : status === "D" ? "removed" : "changed";
-    found.set(strip(parts[i + 1] as string), how);
-  }
-  const fresh = await must(ctx.run, "git", [
+/** A commit's files under the content folder, each with its blob. */
+const treeOf = async (ctx: ChangesContext, rev: string): Promise<Map<string, string>> => {
+  const out = await must(ctx.run, "git", ["ls-tree", "-r", "-z", rev, "--", ctx.prefix]);
+  return new Map(
+    out
+      .split("\0")
+      .filter(Boolean)
+      .map((line) => {
+        const [meta, path] = line.split("\t") as [string, string];
+        return [path, meta.split(" ")[2] as string];
+      }),
+  );
+};
+
+/** The content folder's files here, tracked or new (ignored ones left out), each with its blob. */
+const filesHere = async (ctx: ChangesContext): Promise<Map<string, string>> => {
+  const listed = await must(ctx.run, "git", [
     "ls-files",
     "-z",
+    "--cached",
     "--others",
     "--exclude-standard",
     "--",
     ctx.prefix,
   ]);
-  for (const f of fresh.split("\0").filter(Boolean)) found.set(strip(f), "added");
+  const root = ctx.content.slice(0, ctx.content.length - ctx.prefix.length);
+  const paths = [...new Set(listed.split("\0").filter(Boolean))].filter((p) =>
+    existsSync(join(root, p)),
+  );
+  if (paths.length === 0) return new Map();
+  const blobs = await must(ctx.run, "git", ["hash-object", "--stdin-paths"], {
+    input: `${paths.join("\n")}\n`,
+  });
+  const found = blobs.split("\n").filter(Boolean);
+  return new Map(paths.map((p, i) => [p, found[i] as string]));
+};
+
+/** The content folder's files changed here that differ from live, each with how. */
+const filesDiffer = async (
+  ctx: ChangesContext,
+): Promise<Map<string, { how: FileChange["how"]; clash: boolean }>> => {
+  await must(ctx.run, "git", ["rev-parse", "--verify", "--quiet", `${LIVE}^{commit}`]).catch(() => {
+    throw new InputError(`this repository has no ${LIVE} yet: fetch it, then look again`);
+  });
+  // Where this checkout and main last met; main itself when they never did.
+  const met = await ctx.run("git", ["merge-base", "HEAD", LIVE]);
+  const [live, was, here] = await Promise.all([
+    treeOf(ctx, LIVE),
+    met.code === 0 ? treeOf(ctx, met.out.trim()) : treeOf(ctx, LIVE),
+    filesHere(ctx),
+  ]);
+  const found = new Map<string, { how: FileChange["how"]; clash: boolean }>();
+  for (const path of new Set([...live.keys(), ...was.keys(), ...here.keys()])) {
+    const [h, m, b] = [here.get(path), live.get(path), was.get(path)];
+    // The same as live, or not changed here: nothing to publish.
+    if (h === m || h === b) continue;
+    const mainMoved = m !== b && !(m !== undefined && ctx.ours?.(path).has(m));
+    found.set(path.slice(ctx.prefix.length + 1), {
+      how: m === undefined ? "added" : h === undefined ? "removed" : "changed",
+      clash: mainMoved,
+    });
+  }
   return found;
 };
 
@@ -199,7 +240,7 @@ export const changesOf = async (ctx: ChangesContext): Promise<PageChanges[]> => 
   // A page taken away still has its folder in live: its page.yaml names it.
   const gone = new Set(
     [...found]
-      .filter(([f, how]) => how === "removed" && posix.basename(f) === "page.yaml")
+      .filter(([f, { how }]) => how === "removed" && posix.basename(f) === "page.yaml")
       .map(([f]) => {
         const d = posix.dirname(f);
         return d === "." ? "" : d;
@@ -207,13 +248,14 @@ export const changesOf = async (ctx: ChangesContext): Promise<PageChanges[]> => 
   );
   const pages = new Map<string | undefined, FileChange[]>();
   const docs = new Map<string, unknown>();
-  for (const [file, how] of [...found].toSorted(([a], [b]) => a.localeCompare(b))) {
+  for (const [file, { how, clash }] of [...found].toSorted(([a], [b]) => a.localeCompare(b))) {
     const here = join(ctx.content, file);
     const text = how === "removed" || !existsSync(here) ? undefined : readFileSync(here, "utf8");
     const change: FileChange = {
       file,
       how,
       ...(text === undefined ? {} : { stamp: stampOf(text) }),
+      ...(clash ? { clash: true as const } : {}),
     };
     const folder = folderOfFile(file, folders, gone);
     if (posix.basename(file) === "page.yaml" && folder !== undefined) {
@@ -295,6 +337,12 @@ export const undoFile = async (
   checkStamp(ctx, file, stamp);
   if ((await liveText(ctx, file)) === undefined) {
     rmSync(join(ctx.content, file), { force: true });
+    // Its folders, emptied, go too: up to the content folder.
+    for (let at = posix.dirname(file); at !== "."; at = posix.dirname(at)) {
+      const dir = join(ctx.content, at);
+      if (!existsSync(dir) || readdirSync(dir).length > 0) break;
+      rmdirSync(dir);
+    }
     return;
   }
   await must(ctx.run, "git", [

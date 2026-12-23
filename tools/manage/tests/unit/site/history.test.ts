@@ -33,6 +33,7 @@ describe("a page's History", { tags: ["smoke"] }, () => {
       ["about", "lab"],
       "content: update About",
       "https://x/pull/3",
+      { "apps/web/src/content/about/page.yaml": "b1" },
       new Date("2026-12-23T11:00:00Z"),
     );
     const publish = {
