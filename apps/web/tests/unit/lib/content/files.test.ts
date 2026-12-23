@@ -7,6 +7,7 @@
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { parse } from "yaml";
 import {
   CONTENT_DIR,
   DOCUMENT_SCHEMAS,
@@ -120,7 +121,54 @@ describe("readContent", { tags: ["smoke"] }, () => {
   });
 });
 
+/** Reads YAML, but gives guidellm's page a status label site.yaml doesn't have. */
+const badGuidellm = (text: string): unknown =>
+  text.startsWith("title: guidellm\n")
+    ? { title: "guidellm", facts: { status: "Nope" } }
+    : parse(text);
+
 describe("readFolders", { tags: ["sanity"] }, () => {
+  test("given somewhere to hand them, a page that fails is handed on and left out", () => {
+    const failed: [string, string][] = [];
+    const read = readFolders(
+      CONTENT_DIR,
+      "professional/software",
+      ["software"],
+      readSiteFile(CONTENT_DIR),
+      badGuidellm,
+      (error, id) => failed.push([id, error.file]),
+    );
+    expect(failed).toEqual([
+      ["guidellm", `${CONTENT_DIR}/professional/software/guidellm/page.yaml`],
+    ]);
+    expect(read.map((f) => f.id)).not.toContain("guidellm");
+    expect(read.length).toBeGreaterThan(0);
+    // Without, the page fails the kind.
+    expect(() =>
+      readFolders(
+        CONTENT_DIR,
+        "professional/software",
+        ["software"],
+        readSiteFile(CONTENT_DIR),
+        badGuidellm,
+      ),
+    ).toThrow(ContentError);
+  });
+
+  test("a problem other than the content's own is never swallowed", () => {
+    // No kind is named "nowhere": a bug in the caller, not in the page.
+    expect(() =>
+      readFolders(
+        CONTENT_DIR,
+        "professional/software",
+        ["nowhere"],
+        readSiteFile(CONTENT_DIR),
+        undefined,
+        () => undefined,
+      ),
+    ).toThrow('no kind "nowhere"');
+  });
+
   test("a kind's folder the content folder doesn't have holds no pages", () => {
     expect(readFolders(CONTENT_DIR, "nowhere", ["software"], readSiteFile(CONTENT_DIR))).toEqual(
       [],

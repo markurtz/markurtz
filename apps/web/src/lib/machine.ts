@@ -29,9 +29,9 @@ const link = (p: Post): string => permalink(p) ?? absolute("blog/");
 const idOf = (p: Post): string =>
   permalink(p) ?? `tag:${new URL(SITE_URL).hostname},${p.date}:${slug(p.title)}`;
 
-/** A post's excerpt as plain text, if it has one. */
+/** A post's summary as plain text, if it has one. */
 const summary = (p: Post): string | undefined =>
-  p.excerpt === undefined ? undefined : unmark(plain(p.excerpt));
+  p.summary === undefined ? undefined : unmark(plain(p.summary));
 
 /** A post's section and sub-section, as the feeds' category. */
 const category = (p: Post): string => `${p.section}/${p.sub}`;

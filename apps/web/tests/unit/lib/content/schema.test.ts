@@ -23,7 +23,6 @@ import * as fc from "fast-check";
 import { readLabels } from "../../../../src/lib/content/files";
 import { photosSchema, schemasFor } from "../../../../src/lib/content/schema";
 import { readSiteFile } from "../../../../src/lib/content/short";
-import { buildPost, buildRepo } from "../../../helpers/builders";
 
 const copies: string[] = [];
 afterEach(() => {
@@ -397,7 +396,14 @@ describe("images and public/", { tags: ["sanity"] }, () => {
 
 describe("field rules", { tags: ["sanity"] }, () => {
   const schemas = schemasFor(readLabels());
-  const post = (date: unknown) => schemas.posts.safeParse({ ...buildPost(), date });
+  const post = (date: unknown) =>
+    schemas.hosted.safeParse({
+      title: "A post",
+      lang: "en",
+      section: "professional",
+      sub: "software",
+      date,
+    });
 
   test("a date YAML read as a Date comes back as YYYY-MM-DD (fast-check)", () => {
     fc.assert(
@@ -420,16 +426,6 @@ describe("field rules", { tags: ["sanity"] }, () => {
         },
       ),
     );
-  });
-
-  test.each([
-    [1989, false],
-    [1990, true],
-    [2100, true],
-    [2101, false],
-    [2020.5, false],
-  ])("a year of %d passes: %s", (year, ok) => {
-    expect(schemas.software.safeParse({ ...buildRepo(), year }).success).toBe(ok);
   });
 
   test.each([
@@ -501,9 +497,9 @@ const readStudio = (): Record<string, unknown> =>
 
 describe("labels and settings", { tags: ["sanity"] }, () => {
   test("a record with a label the site's lists don't have is refused, naming site.yaml", () => {
-    const result = schemasFor(readLabels()).software.safeParse(buildRepo({ kind: "nope" }));
+    const result = schemasFor(readLabels()).studio.safeParse({ ...readStudio(), region: "nope" });
     expect(result.error?.issues[0]?.message).toBe(
-      `unknown software kind label "nope"; add it to site.yaml's labels`,
+      `unknown studio region label "nope"; add it to site.yaml's labels`,
     );
   });
 

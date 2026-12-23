@@ -155,7 +155,7 @@ export const routes: readonly PageMeta[] = [
     .map((p): PageMeta => ({
       path: `blog/${p.slug}/`,
       title: p.title,
-      description: p.excerpt,
+      description: p.summary,
       current: "blog/",
       image: p.img ?? "",
       canonical: p.firstRan?.url,

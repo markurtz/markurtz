@@ -76,8 +76,8 @@ export interface Nouns {
 /** A label check, for a fact that takes one of a list in site.yaml. */
 export type LabelOf = (path: string) => z.ZodString;
 
-/** One kind of page. */
-export interface Kind {
+/** One kind of page, its own keys' shape `F`. */
+export interface Kind<F extends z.ZodRawShape = z.ZodRawShape> {
   readonly name: string;
   /**
    * Its folders, by address: `professional/software/<slug>` for a folder of entries, or one
@@ -99,7 +99,7 @@ export interface Kind {
    * Its own keys, written under facts, and any shared key it narrows (a post's date is a day), with
    * their rules. A list of labels comes from site.yaml.
    */
-  readonly facts: (label: LabelOf) => z.ZodRawShape;
+  readonly facts: (label: LabelOf) => F;
   /** A rule across its keys, beyond each key's own. */
   readonly refine?: (page: Record<string, unknown>) => string | undefined;
   /** Whether its first row is a section whose title its top shows in place of the page's title. */
@@ -112,7 +112,7 @@ export interface Kind {
 }
 
 /** A kind, its fields filled. */
-const kind = (k: Kind): Kind => k;
+const kind = <F extends z.ZodRawShape>(k: Kind<F>): Kind<F> => k;
 
 /** Laid out as written, words first. */
 const written: PageShape = { flow: "written", intro: false };
@@ -151,6 +151,143 @@ const rows = z.array(z.array(text).min(1)).min(1);
 
 /** A role's or a school's title: its words, with its own dates when there was more than one. */
 const title = z.union([text, z.strictObject({ title: text, when: text.optional() })]);
+
+/** A role, or a school (`school: true`), on Professional's timeline. */
+export const EXPERIENCE = kind({
+  name: "experience",
+  folder: "professional/experience/<slug>",
+  shape: written,
+  media: false,
+  page: false,
+  facts: () => ({
+    date: yearOnly,
+    until: yearOnly.optional(),
+    order,
+    /** A school, listed under Education. */
+    school: z.literal(true).optional(),
+    /** Each title held there, newest first. */
+    titles: z.array(title).min(1),
+    /** What I did there, one line each. */
+    bullets: z.array(text).optional(),
+    /** What I made there, by address. */
+    built: z.array(address).optional(),
+  }),
+  refine: (p) =>
+    p["school"] && p["bullets"] ? "a school lists what was built there, not bullets" : undefined,
+});
+
+/** A post published elsewhere: a link to it, with the blog's own posts. */
+export const EXTERNAL = kind({
+  name: "external",
+  folder: "blog/posts/<slug>",
+  shape: written,
+  media: false,
+  page: false,
+  nouns: { noun: "posts", label: "Posts" },
+  facts: (label) => ({
+    date: dayOrMonth,
+    until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
+    section: label("posts.section"),
+    sub: label("posts.sub"),
+    /** Where it was published, such as a company blog. */
+    source: text,
+    url: url.optional(),
+    /** No copy is left online: listed with no link and an Archived label. */
+    archived: z.literal(true).optional(),
+    img: text.optional(),
+    read: z.number().int().positive().optional(),
+    list: z.enum(["explainers", "notes"]).optional(),
+  }),
+  refine: (p) =>
+    Boolean(p["url"]) === Boolean(p["archived"])
+      ? "a post elsewhere needs a url, or archived: true (and no url) when no copy is online"
+      : undefined,
+});
+
+/** Software: a repository, or work with no repository of its own. */
+export const SOFTWARE = kind({
+  name: "software",
+  folder: "professional/software/<slug>",
+  shape: written,
+  media: false,
+  page: false,
+  nouns: { noun: "projects", label: "Projects" },
+  facts: (label) => ({
+    ...entryKeys,
+    summary: text,
+    tags: z.array(text).default([]),
+    priority: z.union([z.literal(1), z.literal(2)]).optional(),
+    /** Its repository on GitHub, `owner/name`: the card shows and links it. */
+    repo: z
+      .string()
+      .regex(/^[\w.-]+\/[\w.-]+$/, "a GitHub repository, such as vllm-project/guidellm")
+      .meta({ "x-takes": "a GitHub repository, such as vllm-project/guidellm" })
+      .optional(),
+    /** For one with no repository of its own: the account it was made under, shown before its title. */
+    owner: text.optional(),
+    kind: label("software.kind"),
+    role: label("software.role"),
+    lang: label("software.lang").optional(),
+    status: label("software.status"),
+    stars: z.number().int().nonnegative().optional(),
+    org: label("orgs"),
+    /** Not open source: the card links to `url`, or nowhere. */
+    closed: z.literal(true).optional(),
+    url: url.optional(),
+  }),
+  refine: (p) =>
+    Boolean(p["repo"]) === Boolean(p["owner"])
+      ? "software has a repo (owner/name on GitHub), or an owner when it has no repository"
+      : undefined,
+});
+
+/** A paper or a patent. */
+export const RESEARCH = kind({
+  name: "research",
+  folder: "professional/research/<slug>",
+  shape: written,
+  media: true,
+  page: false,
+  nouns: { noun: "papers and patents", one: "paper or patent", label: "Papers and patents" },
+  facts: (label) => ({
+    ...entryKeys,
+    tags: z.array(label("research.topic")).default([]),
+    kind: label("research.kind"),
+    /** Its authors, as printed. */
+    authors: text,
+    venue: text,
+    cites: z.number().int().nonnegative().optional(),
+    org: label("orgs"),
+    /** Its links elsewhere by label, or a file of its own by number in media.yaml. */
+    links: z.record(text, z.union([url, z.number().int().positive()])).optional(),
+    /** One line on what came of it. */
+    result: text.optional(),
+  }),
+});
+
+/** A talk. */
+export const TALK = kind({
+  name: "talk",
+  folder: "professional/speaking/<slug>",
+  shape: written,
+  media: true,
+  page: false,
+  nouns: { noun: "talks", label: "Talks" },
+  facts: (label) => ({
+    ...entryKeys,
+    date: yearOrMonth,
+    priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+    tags: z.array(label("talks.kind")).min(1),
+    venue: text,
+    yt: text.optional(),
+    /** Its picture when there's no recording yet: a site picture, such as site/avatar. */
+    img: text.optional(),
+    event: url.optional(),
+    /** What the event link is: an event page (the default), a session, an episode or a post. */
+    eventKind: z.enum(["event", "session", "episode", "post"]).optional(),
+    org: label("orgs"),
+  }),
+});
 
 /**
  * Every kind, in the order the Site manager lists them.
@@ -224,107 +361,10 @@ export const KINDS: readonly Kind[] = [
   ),
   own("not found", "404", undefined, { heading: true }),
   own("link expired", "link-expired", undefined, { heading: true }),
-  kind({
-    name: "experience",
-    folder: "professional/experience/<slug>",
-    shape: written,
-    media: false,
-    page: false,
-    facts: () => ({
-      date: yearOnly,
-      until: yearOnly.optional(),
-      order,
-      /** A school, listed under Education. */
-      school: z.literal(true).optional(),
-      /** Each title held there, newest first. */
-      titles: z.array(title).min(1),
-      /** What I did there, one line each. */
-      bullets: z.array(text).optional(),
-      /** What I made there, by address. */
-      built: z.array(address).optional(),
-    }),
-    refine: (p) =>
-      p["school"] && p["bullets"] ? "a school lists what was built there, not bullets" : undefined,
-  }),
-  kind({
-    name: "software",
-    folder: "professional/software/<slug>",
-    shape: written,
-    media: false,
-    page: false,
-    nouns: { noun: "projects", label: "Projects" },
-    facts: (label) => ({
-      ...entryKeys,
-      summary: text,
-      tags: z.array(text).default([]),
-      priority: z.union([z.literal(1), z.literal(2)]).optional(),
-      /** Its repository on GitHub, `owner/name`: the card shows and links it. */
-      repo: z
-        .string()
-        .regex(/^[\w.-]+\/[\w.-]+$/, "a GitHub repository, such as vllm-project/guidellm")
-        .meta({ "x-takes": "a GitHub repository, such as vllm-project/guidellm" })
-        .optional(),
-      /** For one with no repository of its own: the account it was made under, shown before its title. */
-      owner: text.optional(),
-      kind: label("software.kind"),
-      role: label("software.role"),
-      lang: label("software.lang").optional(),
-      status: label("software.status"),
-      stars: z.number().int().nonnegative().optional(),
-      org: label("orgs"),
-      /** Not open source: the card links to `url`, or nowhere. */
-      closed: z.literal(true).optional(),
-      url: url.optional(),
-    }),
-    refine: (p) =>
-      Boolean(p["repo"]) === Boolean(p["owner"])
-        ? "software has a repo (owner/name on GitHub), or an owner when it has no repository"
-        : undefined,
-  }),
-  kind({
-    name: "research",
-    folder: "professional/research/<slug>",
-    shape: written,
-    media: true,
-    page: false,
-    nouns: { noun: "papers and patents", one: "paper or patent", label: "Papers and patents" },
-    facts: (label) => ({
-      ...entryKeys,
-      tags: z.array(label("research.topic")).default([]),
-      kind: label("research.kind"),
-      /** Its authors, as printed. */
-      authors: text,
-      venue: text,
-      cites: z.number().int().nonnegative().optional(),
-      org: label("orgs"),
-      /** Its links elsewhere by label, or a file of its own by number in media.yaml. */
-      links: z.record(text, z.union([url, z.number().int().positive()])).optional(),
-      /** One line on what came of it. */
-      result: text.optional(),
-    }),
-  }),
-  kind({
-    name: "talk",
-    folder: "professional/speaking/<slug>",
-    shape: written,
-    media: true,
-    page: false,
-    nouns: { noun: "talks", label: "Talks" },
-    facts: (label) => ({
-      ...entryKeys,
-      date: yearOrMonth,
-      priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
-      tags: z.array(label("talks.kind")).min(1),
-      venue: text,
-      yt: text.optional(),
-      /** Its picture when there's no recording yet: a site picture, such as site/avatar. */
-      img: text.optional(),
-      event: url.optional(),
-      /** What the event link is: an event page (the default), a session, an episode or a post. */
-      eventKind: z.enum(["event", "session", "episode", "post"]).optional(),
-      org: label("orgs"),
-    }),
-  }),
+  EXPERIENCE,
+  SOFTWARE,
+  RESEARCH,
+  TALK,
   kind({
     name: "project",
     folder: "lab/projects/<slug>",
@@ -453,32 +493,7 @@ export const KINDS: readonly Kind[] = [
       "first ran": text.optional(),
     }),
   }),
-  kind({
-    name: "external",
-    folder: "blog/posts/<slug>",
-    shape: written,
-    media: false,
-    page: false,
-    nouns: { noun: "posts", label: "Posts" },
-    facts: (label) => ({
-      date: dayOrMonth,
-      until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
-      section: label("posts.section"),
-      sub: label("posts.sub"),
-      /** Where it was published, such as a company blog. */
-      source: text,
-      url: url.optional(),
-      /** No copy is left online: listed with no link and an Archived label. */
-      archived: z.literal(true).optional(),
-      img: text.optional(),
-      read: z.number().int().positive().optional(),
-      list: z.enum(["explainers", "notes"]).optional(),
-    }),
-    refine: (p) =>
-      Boolean(p["url"]) === Boolean(p["archived"])
-        ? "a post elsewhere needs a url, or archived: true (and no url) when no copy is online"
-        : undefined,
-  }),
+  EXTERNAL,
 ];
 
 /** What a kind's facts say of a label, for reading their shape alone: any words. */
@@ -567,11 +582,16 @@ export const labelsFrom =
  * @param k The kind.
  * @param label The label check, from site.yaml.
  */
-export const kindSchema = (k: Kind, label: LabelOf) =>
+export const kindSchema = <F extends z.ZodRawShape>(k: Kind<F>, label: LabelOf) =>
   pageSchema(k.facts(label)).superRefine((page, ctx) => {
     const problem = k.refine?.(page as Record<string, unknown>);
     if (problem) ctx.addIssue({ code: "custom", message: problem });
   });
+
+/** A page of a kind, as the model holds it once its schema has checked it. */
+export type ModelOf<K extends Kind> = z.output<
+  ReturnType<typeof kindSchema<ReturnType<K["facts"]>>>
+>;
 
 /** The keys a kind's own facts hold, as page.yaml writes them under facts. */
 export const factKeys = (k: Kind, label: LabelOf): string[] => {

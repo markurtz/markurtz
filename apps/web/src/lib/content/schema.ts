@@ -12,6 +12,14 @@
 import { z } from "zod";
 import { preview, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 import { pageSchema as pageDoc } from "@markurtz/content/schema";
+import {
+  EXPERIENCE,
+  EXTERNAL,
+  RESEARCH,
+  SOFTWARE,
+  TALK,
+  type ModelOf,
+} from "@markurtz/content/kinds";
 
 /** The labels file: the only values filters may narrow by. */
 export const labelsSchema = z.strictObject({
@@ -72,8 +80,6 @@ const oneOf = (list: readonly string[], what: string): z.ZodString =>
 
 const text = z.string().min(1);
 /** A list item's priority in the timeline: 1 (the default), 2 or 3. */
-const priority = z.union([z.literal(1), z.literal(2), z.literal(3)]);
-const year = z.number().int().min(1990).max(2100);
 /** A date as YYYY-MM-DD. Astro reads YAML as 1.1, which turns a bare date into a Date: take it back. */
 const isoDate = z.preprocess(
   (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v),
@@ -84,121 +90,8 @@ const url = z.url({ protocol: /^https?$/ });
 const order = z.number().int().positive();
 
 /** One title, with its own dates when the role had more than one. */
-const titleSchema = z.strictObject({ title: text, when: text.optional() });
-
 /** The schemas that check labels, built from the labels file: one record each. */
 export const schemasFor = (labels: Labels) => {
-  const org = oneOf(labels.orgs, "org");
-  /** Records made in a role or at a school, by kind and id (a Lab project by its slug). */
-  const built = z
-    .array(z.strictObject({ kind: z.enum(["software", "research", "talk", "project"]), id: text }))
-    .optional();
-  const role = z.strictObject({
-    order,
-    id: text,
-    org: text,
-    when: text,
-    titles: z.array(titleSchema).min(1),
-    /** What I did there, one line each, under the role on the timeline. */
-    bullets: z.array(text).optional(),
-    /** Records made there, by kind and id, shown as cards under the role. */
-    built,
-  });
-  const school = z.strictObject({
-    order,
-    /** Its org label: the records filed under it fill its "All ..." links. */
-    id: text.optional(),
-    org: text,
-    when: text,
-    titles: z.array(titleSchema).min(1),
-    /** Records made there, by kind and id (a Lab project by its slug), shown as cards under the school. */
-    built,
-  });
-  const software = z.strictObject({
-    order,
-    id: text,
-    /** The GitHub account it lives under: the card links to `github.com/<owner>/<name>`. */
-    owner: text,
-    /** The repository's name on GitHub. */
-    name: text,
-    desc: text,
-    kind: oneOf(labels.software.kind, "software kind"),
-    /** My part in it, such as Creator or Lead. */
-    role: oneOf(labels.software.role, "software role"),
-    /** Its main language. Left out for a project that isn't code, such as model releases. */
-    lang: oneOf(labels.software.lang, "language").optional(),
-    year,
-    status: oneOf(labels.software.status, "software status"),
-    /**
-     * Its GitHub stars when last counted, for the Most stars sort; a deploy fetches the current
-     * count. Left out for a project not on GitHub.
-     */
-    stars: z.number().int().nonnegative().optional(),
-    tags: z.array(text),
-    org,
-    /** Its card's size, `f` or `s`. Kept for the card grid; the site doesn't read it yet. */
-    size: z.enum(["f", "s"]),
-    pin: z.boolean().optional(),
-    /**
-     * Not open source: the card says "Not public" and links to `url` instead of GitHub, or to
-     * nothing when it has no `url`.
-     */
-    closed: z.boolean().optional(),
-    url: url.optional(),
-    /**
-     * Its logo: the name of its files in `src/assets/logos/`, `<logo>-ink.svg` (its shape in
-     * currentColor) and, for a logo with more than one color, `<logo>-color.svg`. `none` for a
-     * project without one.
-     */
-    logo: text,
-  });
-  const research = z.strictObject({
-    order,
-    id: text,
-    kind: oneOf(labels.research.kind, "research kind"),
-    pin: z.boolean().optional(),
-    title: text,
-    /** Its authors, as printed. */
-    authors: text,
-    venue: text,
-    year,
-    /** Its citations when Google Scholar has no count for it. */
-    cites: z.number().int().nonnegative().optional(),
-    /**
-     * Its paper, code and other links elsewhere, each with a label. A PDF the site hosts comes
-     * from its media record (a PDF synced to the paper) and leads them.
-     */
-    links: z.array(z.strictObject({ label: text, url })),
-    tags: z.array(oneOf(labels.research.topic, "research topic")),
-    org,
-    /** One line on what came of it. Kept for later; the site doesn't show it yet. */
-    result: text.optional(),
-  });
-  /**
-   * A talk: its recording (`yt`), its event page (`event`), or both. Its slides come from its media
-   * record (a PDF synced to the talk); a talk with none of the three is refused.
-   */
-  const talk = z.strictObject({
-    order,
-    id: text,
-    /** How large its card is in the timeline: 3 a whole row, 2 half or two thirds, 1 (the default) a third or half. */
-    priority: priority.optional(),
-    title: text,
-    venue: text,
-    year,
-    /** The month, 1 to 12, when it is known: the card shows "Oct 2025" instead of "2025". */
-    month: z.number().int().min(1).max(12).optional(),
-    yt: text.optional(),
-    /** Its picture when there's no recording yet, by key: a site picture in photos.yaml, such as site/avatar. */
-    img: text.optional(),
-    /** Its event page. */
-    event: url.optional(),
-    /** What the event link is, for its label: an event page (the default), a session page, an
-     * episode page or an event post. */
-    eventKind: z.enum(["event", "session", "episode", "post"]).optional(),
-    tags: z.array(oneOf(labels.talks.kind, "talk kind")).min(1),
-    org,
-  });
   const status = oneOf(labels.projects.badge, "project status").optional();
   const link = z.strictObject({ label: text, url }).optional();
   /**
@@ -310,30 +203,6 @@ export const schemasFor = (labels: Labels) => {
     manyTrips: z.literal(true).optional(),
     yt: text.optional(),
   });
-  /** An external post's file (`src/content/posts/<yyyy-mm>-<slug>.yaml`): a link to the original. */
-  const post = z
-    .strictObject({
-      title: text,
-      date: isoDate,
-      section: oneOf(labels.posts.section, "post section"),
-      sub: oneOf(labels.posts.sub, "post sub-section"),
-      /** Where it was published, such as a company blog. */
-      source: text,
-      url: url.optional(),
-      /** No copy is left online: the post is listed with no link and an Archived label. */
-      archived: z.boolean().optional(),
-      /** Only the month is known: the date shows as "Mar 2021". */
-      monthOnly: z.boolean().optional(),
-      pin: z.boolean().optional(),
-      excerpt: text.optional(),
-      img: text.optional(),
-      read: z.number().int().positive().optional(),
-      /** Blog's other lists: a visual guide (explainers) or a short thing learned (notes). */
-      list: z.enum(["explainers", "notes"]).optional(),
-    })
-    .refine((p) => Boolean(p.url) !== Boolean(p.archived), {
-      error: "an external post needs a url, or archived: true (and no url) when no copy is online",
-    });
   /**
    * A hosted post's page document (`blog/posts/<yyyy-mm>-<slug>/page.yaml`, its words its body's
    * rows): the shared page keys (title, summary for the blog list and the feeds,
@@ -360,14 +229,8 @@ export const schemasFor = (labels: Labels) => {
   });
   return {
     hosted,
-    roles: role,
-    education: school,
-    software,
-    research,
-    talks: talk,
     projects: project,
     studio: work,
-    posts: post,
   };
 };
 
@@ -566,19 +429,21 @@ export const pageSchema = z.strictObject({
 export type PageCopy = z.infer<typeof pageSchema>;
 
 type Schemas = ReturnType<typeof schemasFor>;
-/** One role in the experience timeline. */
-export type Role = z.infer<Schemas["roles"]>;
-/** One school. */
-export type School = z.infer<Schemas["education"]>;
-/** One repository. */
-export type Repo = z.infer<Schemas["software"]>;
-/** One paper or patent. */
-export type Paper = z.infer<Schemas["research"]> & {
+/** One role on the experience timeline, as its page's model holds it, by its folder's name. */
+export type Role = ModelOf<typeof EXPERIENCE> & { readonly id: string };
+/** One school: the same kind as a role, with `school: true`. */
+export type School = Role;
+/** One piece of software, as its page's model holds it, by its folder's name. */
+export type Repo = ModelOf<typeof SOFTWARE> & { readonly id: string };
+/** One paper or patent, as its page's model holds it. */
+export type Paper = ModelOf<typeof RESEARCH> & {
+  readonly id: string;
   /** Its PDF's address on the media host, from its media record. */
   readonly pdf?: string | undefined;
 };
-/** One recorded talk. */
-export type Talk = z.infer<Schemas["talks"]> & {
+/** One talk, as its page's model holds it. */
+export type Talk = ModelOf<typeof TALK> & {
+  readonly id: string;
   /** Its slides' address on the media host, from its media record. */
   readonly slides?: string | undefined;
 };
@@ -708,14 +573,16 @@ export type Work = WorkRecord & {
   /** Its film: its key and length. */
   readonly film?: { readonly key: string; readonly dur: string } | undefined;
 };
-/** An external post's file. */
-export type ExternalPost = z.infer<Schemas["posts"]>;
+/** A post published elsewhere, as its page's model holds it. */
+export type ExternalPost = ModelOf<typeof EXTERNAL>;
 
 /**
  * One post, hosted or external, in the merged list: newest first, with its place as its order. A
  * hosted post has its slug and no source or url.
  */
-export type Post = Omit<ExternalPost, "source" | "url"> & {
+export type Post = Omit<ExternalPost, "source" | "url" | "archived"> & {
+  /** Only the month is known: the date, the first of that month, shows as "Mar 2021". */
+  readonly monthOnly?: boolean;
   readonly source?: string | undefined;
   readonly url?: string | undefined;
   readonly archived?: boolean | undefined;
@@ -734,7 +601,7 @@ export interface HostedPost {
   readonly lang: "en";
   readonly section: string;
   readonly sub: string;
-  readonly excerpt?: string | undefined;
+  readonly summary?: string | undefined;
   readonly img?: string | undefined;
   readonly read?: number | undefined;
   readonly pin?: boolean | undefined;

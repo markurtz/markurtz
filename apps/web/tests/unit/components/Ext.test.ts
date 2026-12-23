@@ -8,6 +8,7 @@ import { mountSample } from "../../helpers/components";
 import { renderRoute } from "../../helpers/pages";
 import { useTranslations } from "../../../src/i18n/utils";
 import { content } from "../../../src/lib/content";
+import { paperLinks } from "../../../src/lib/entries";
 
 const t = useTranslations();
 
@@ -45,7 +46,7 @@ describe("every outside link carries the mark", { tags: ["sanity"] }, () => {
     [
       "a paper hosted elsewhere",
       "ResearchEntry.astro",
-      { paper: content.research.find((p) => p.links.some((l) => /^https?:/.test(l.url))) },
+      { paper: content.research.find((p) => paperLinks(p).some((l) => /^https?:/.test(l.url))) },
     ],
     [
       "a post on another site",

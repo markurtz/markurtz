@@ -42,6 +42,7 @@ import { unreleased } from "@markurtz/media-contract/tags";
 import { TAG_GROUPS, PROJECT_VIEWS, type ProjectView } from "./schema.ts";
 import { gearIndex, gearIssues } from "../toolkit.ts";
 import { ytThumb } from "../youtube.ts";
+import { builtOf } from "../entries.ts";
 import { layoutIssues, type PageOf } from "./pages.ts";
 import {
   fileKey,
@@ -148,8 +149,25 @@ export class ContentError extends Error {
 
 /** Throws when a collection's checks found problems. */
 const fail = (name: RecordCollection | DocumentCollection, issues: string[]): void => {
-  if (issues.length) throw new ContentError(collectionPath(name), issues);
+  if (issues.length) raise(new ContentError(collectionPath(name), issues), name);
 };
+
+/** Where {@link assemble} hands its problems instead of throwing them, while it is given one. */
+let reporting: Report | undefined;
+
+/** Throws a problem, or hands it on while {@link assemble} was given somewhere to report it. */
+const raise = (error: ContentError, collection?: string): void => {
+  if (!reporting) throw error;
+  reporting(error, collection);
+};
+
+/**
+ * Takes the problems {@link assemble} finds, in place of throwing the first: the dev server's way.
+ *
+ * @param error The problem, its file and its lines.
+ * @param collection The collection its lines name entries of, when they do.
+ */
+export type Report = (error: ContentError, collection?: string) => void;
 
 /**
  * Where external posts live, one file each (`<yyyy-mm>-<slug>.yaml`). A hosted post is a folder
@@ -173,7 +191,13 @@ export const mergePosts = (
   hosted: readonly Entry<HostedPost>[],
 ): Entry<Post>[] =>
   [
-    ...external.map(({ id, data }) => ({ id, data: { ...data, order: 0 } as Post })),
+    // A post known only by its month is listed on the first of it.
+    ...external.map(({ id, data }) => ({
+      id,
+      data: (data.date.length === 7
+        ? { ...data, date: `${data.date}-01`, monthOnly: true, order: 0 }
+        : { ...data, order: 0 }) as Post,
+    })),
     ...hosted.map(({ id, data: { lang: _lang, ...data } }) => ({
       id,
       data: { ...data, hosted: true, slug: hostedSlug(id), order: 0 } as Post,
@@ -229,9 +253,25 @@ const site = (): Site => {
  * record or its page document, leaves its item out of every page.
  *
  * @param c Every collection, checked against its schema.
+ * @param report Where to hand each problem instead of throwing it, so the dev server keeps serving.
+ * @param showDrafts Whether drafts show: on the dev site.
  * @returns The content pages read.
  */
-export const assemble = (c: Collections, showDrafts: boolean = DRAFTS_SHOWN): Content => {
+export const assemble = (
+  c: Collections,
+  report?: Report,
+  showDrafts: boolean = DRAFTS_SHOWN,
+): Content => {
+  reporting = report;
+  try {
+    return assembled(c, showDrafts);
+  } finally {
+    reporting = undefined;
+  }
+};
+
+/** {@link assemble}'s work. */
+const assembled = (c: Collections, showDrafts: boolean): Content => {
   // The dev site shows drafts; a build leaves them out.
   const drafts = new Set(
     showDrafts
@@ -326,9 +366,13 @@ export const assemble = (c: Collections, showDrafts: boolean = DRAFTS_SHOWN): Co
   };
   const builtIssues = (list: readonly (Role | School)[]): string[] =>
     list.flatMap((r) =>
-      (r.built ?? [])
-        .filter((b) => !ids[b.kind].has(b.id))
-        .map((b) => `${r.id ?? r.org}: no ${b.kind} "${b.id}"`),
+      builtOf(r.built).flatMap((b) =>
+        b.kind === undefined
+          ? [`${r.id}: facts.built: ${b.path} is no software, paper, talk or project`]
+          : ids[b.kind].has(b.id)
+            ? []
+            : [`${r.id}: no ${b.kind} "${b.id}"`],
+      ),
     );
   fail("roles", builtIssues(content.roles));
   fail("education", builtIssues(content.education));
@@ -362,7 +406,7 @@ export const assemble = (c: Collections, showDrafts: boolean = DRAFTS_SHOWN): Co
 
 /** Throws when the media records' checks found problems. */
 const failMedia = (issues: string[]): void => {
-  if (issues.length) throw new ContentError(MEDIA_RECORDS, issues);
+  if (issues.length) raise(new ContentError(MEDIA_RECORDS, issues));
 };
 
 /**

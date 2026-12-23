@@ -11,7 +11,7 @@
 import { useTranslations } from "../i18n/utils";
 import { builtCards, type SmallCard } from "./cards";
 import { ContentError, type Experiment } from "./content";
-import { BUILT_KINDS } from "./content/short";
+import { builtOf } from "./entries";
 import type { DetailChip } from "./details";
 import type { PageContext } from "./html";
 import { routes } from "./routes";
@@ -46,11 +46,9 @@ export const relatedCards = (
 ): SmallCard[] =>
   e.related.map((address) => {
     const [path = "", hash] = address.slice(1).split("#");
-    const at = path.split("/").filter(Boolean);
-    const id = at.pop() ?? "";
-    const kind = BUILT_KINDS[at.join("/")];
-    if (kind) {
-      const [card] = builtCards(ctx, [{ kind: kind as "software", id }]);
+    const [built] = builtOf([`/${path}`]);
+    if (built?.kind) {
+      const [card] = builtCards(ctx, [built.path]);
       if (card) return { href: card.href, eye: card.eye, title: card.title };
     }
     const route = routes.find((r) => r.path === (path ? `${path.replace(/\/$/, "")}/` : ""));

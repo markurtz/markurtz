@@ -32,7 +32,7 @@ afterEach(forgetDrafts);
 
 /** One kind's folders, read as a build does or, shown, as the dev site does. */
 const read = (root: string, dir: string, kind: string, shown?: boolean) =>
-  readFolders(root, dir, [kind], readSiteFile(root), undefined, shown);
+  readFolders(root, dir, [kind], readSiteFile(root), undefined, undefined, shown);
 
 describe("draftFolders", { tags: ["sanity"] }, () => {
   test("tests run as a build: drafts are left out", () => {
