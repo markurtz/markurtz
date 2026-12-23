@@ -226,6 +226,18 @@ describe("the map and the table", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(m.sources["countries"]?.setData).toHaveBeenCalled());
     cleanup();
     forgetMaps();
+    // Outlines read before the map has loaded its style are drawn once it has.
+    draw();
+    const early = seen.maps[0] as FakeMap;
+    await waitFor(() =>
+      expect(tool.calls.some((c) => c.at === "GET /places/countries")).toBe(true),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(early.sources["countries"]?.setData).not.toHaveBeenCalled();
+    act(() => early.fire("load"));
+    await waitFor(() => expect(early.sources["countries"]?.setData).toHaveBeenCalled());
+    cleanup();
+    forgetMaps();
     tool.fail.add("GET /places/countries");
     draw();
     expect(seen.maps).toHaveLength(1);
