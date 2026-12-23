@@ -298,7 +298,9 @@ export const PageRows = ({ page, cameFrom, go, save, saveBy }: PageRowsProps) =>
     const props = sort.gripProps(n);
     return Object.assign({}, props, {
       onBlur: (e: FocusEvent<HTMLButtonElement>): void => {
-        if (e.relatedTarget) dropGrip();
+        // Its own grip, at its new place, taking the focus keeps it.
+        const to = e.relatedTarget;
+        if (to instanceof Element && !to.hasAttribute("data-grip")) dropGrip();
         props.onBlur();
       },
     });

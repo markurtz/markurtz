@@ -257,6 +257,25 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     expect(takeGrip("/")).toBeUndefined();
   });
 
+  test("Alt with an arrow, twice with the write answered between: two moves, one grip", async () => {
+    open("/");
+    const grip = (await rows()).getByRole("button", { name: "Move Captured on the road" });
+    key(grip, "ArrowUp", { altKey: true });
+    await waitFor(() => expect(sections().at(-2)).toBe("Captured on the road"));
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Captured on the road"),
+    );
+    key(document.activeElement as HTMLElement, "ArrowUp", { altKey: true });
+    await waitFor(() => expect(sections().at(-3)).toBe("Captured on the road"));
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Captured on the road"),
+    );
+    // The focus going from one grip to another keeps the one kept; to any other part, it goes.
+    const other = screen.getByRole("button", { name: "Move Shared on stage" });
+    fireEvent.blur(document.activeElement as HTMLElement, { relatedTarget: other });
+    expect(takeGrip("/")).toBeDefined();
+  });
+
   test("moves faster than the writes: each moves the row it names", async () => {
     open("/");
     const list = await rows();
