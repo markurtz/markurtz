@@ -33,7 +33,7 @@ import { appOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
 import { watchFolders } from "./watch.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
-import { BASE, siteManager } from "../site/integration.ts";
+import { BASE, type Check, siteManager } from "../site/integration.ts";
 import { localBase, mediaApiOf, pointAtLocal } from "../site/media.ts";
 import { STAGED_ENV } from "../storage.ts";
 
@@ -132,6 +132,8 @@ const main = async (): Promise<void> => {
       },
     });
   let window: Awaited<ReturnType<typeof windowOf>> | undefined;
+  // The site's page check, once its dev server is up.
+  let check: Check | undefined;
   const app = appOf({
     key,
     port: launch.port,
@@ -155,6 +157,7 @@ const main = async (): Promise<void> => {
       unwatch = watching(foldersOf(local));
     },
     page: (req, res, next) => (window ? window.middlewares(req, res, next) : next()),
+    checkPage: async (address) => (check ? check(address) : { ok: true }),
   });
   // The dev site's pictures and downloads come through the tool. A Sync stages its copies here,
   // and Publish uploads them to the real host.
@@ -178,6 +181,9 @@ const main = async (): Promise<void> => {
         content: contentDir(),
         ready: async (http) => {
           window = await windowOf(http);
+        },
+        onCheck: (given) => {
+          check = given;
         },
       }),
     ],

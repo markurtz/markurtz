@@ -6,6 +6,7 @@
     "src/page",
     "src/site/panel",
     "tests/unit/site/panel",
+    "tests/unit/site/keys.test.ts",
     "tests/unit/page",
     "tests/helpers/page.ts",
     "tests/helpers/window.ts",

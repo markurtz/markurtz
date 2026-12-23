@@ -48,6 +48,7 @@ import {
   SETTINGS,
   WideContext,
 } from "./registry.ts";
+import { isField } from "./reload.ts";
 import {
   backOf,
   keepPlace,
@@ -79,6 +80,11 @@ export interface PanelProps {
    * takes it back (undefined) as the panel goes.
    */
   readonly onKeys: (keys: PanelKeys | undefined) => void;
+  /**
+   * Hears why the site can't draw the page since a write (undefined once it can); gives the way to
+   * stop.
+   */
+  readonly onProblem?: (heard: (problem: string | undefined) => void) => () => void;
 }
 
 /** What the toolbar's keys ask of the panel. */
@@ -172,7 +178,11 @@ const Edge = ({
 const useFocusOnDraw = <T extends HTMLElement>(focus: boolean) => {
   const ref = useRef<T>(null);
   useLayoutEffect(() => {
-    if (focus) ref.current?.focus({ preventScroll: true });
+    // Never from a field being typed in: its words come first.
+    const root = ref.current?.getRootNode();
+    const typing =
+      root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
+    if (focus && !isField(typing)) ref.current?.focus({ preventScroll: true });
   }, [focus]);
   return ref;
 };
@@ -384,7 +394,7 @@ const RowEditor = (props: EditorProps) => {
   return editor ? createElement(editor, props) : <p className="quiet">{WORDS.noFields}</p>;
 };
 
-export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
+export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelProps) => {
   const [page, setPage] = useState<PageView | NoPage>();
   const [unread, setUnread] = useState<string>();
   const [place, setPlace] = useState<Place>(() => readPlace(address));
@@ -417,6 +427,20 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const menuButton = useRef<HTMLButtonElement>(null);
   // What opened a tool's screen (the Menu button, a part of the foot), to take the focus back.
   const [opener, setOpener] = useState<HTMLElement>();
+
+  // Why the site can't draw the page, on the row being edited as it was written (else Details).
+  const [problem, setProblem] = useState<{ readonly text: string; readonly row: string }>();
+  const editing = useRef("details");
+  useEffect(() => {
+    editing.current = place.screen.name === "row" ? place.screen.row : "details";
+  }, [place.screen]);
+  useEffect(
+    () =>
+      onProblem?.((text) =>
+        setProblem(text === undefined ? undefined : { text, row: editing.current }),
+      ),
+    [onProblem],
+  );
   const go = useCallback(
     (next: Screen): void => {
       const was = place.screen;
@@ -576,6 +600,12 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const title = page?.file ? page.title || page.file : WORDS.name;
   const typing = place.typing;
 
+  // The checks failing on the page: the page's own checks, and the row the site
+  // couldn't draw the page after.
+  const failed: NonNullable<PageView["failed"]> = [
+    ...(page?.file ? (page.failed ?? NO_FAILS) : NO_FAILS),
+    ...(problem ? [{ row: problem.row, message: WORDS.refused(problem.text) }] : []),
+  ];
   const body = (() => {
     if (unread) return <p className="quiet">{`${WORDS.unread}: ${unread}`}</p>;
     if (!page) return <p className="quiet">{WORDS.loading}</p>;
@@ -639,7 +669,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const shown = page?.file ? page : undefined;
   return (
     <WideContext value={askWide}>
-      <ChecksContext value={shown?.failed ?? NO_FAILS}>
+      <ChecksContext value={failed}>
         <Outline target={target} />
         <section className="panel" aria-label={WORDS.name} style={{ width }}>
           <Edge
@@ -692,9 +722,15 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
             {body}
           </div>
           <footer className="foot">
-            <output className="status" data-status={status.kind}>
-              {statusWords(status)}
-            </output>
+            {problem ? (
+              <output className="status" data-status="refused">
+                {WORDS.refused(problem.text)}
+              </output>
+            ) : (
+              <output className="status" data-status={status.kind}>
+                {statusWords(status)}
+              </output>
+            )}
             {feet.length > 0 ? (
               <div className="foot-parts">
                 {feet.map(({ id, Part }) => (

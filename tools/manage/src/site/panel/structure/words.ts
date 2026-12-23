@@ -89,6 +89,9 @@ export const STRUCTURE = {
   // A list page's entries.
   picks: (n: number, noun: string): string => `${n} ${noun}`,
   every: (noun: string): string => `Every one of the ${noun}`,
+  roles: "roles",
+  schools: "schools",
+  pages: "pages",
   orderHelp: "Drag to set their order. Listed newest first, the site keeps it within each year.",
   byDate: "Listed newest first, by date.",
   openPage: (title: string): string => `Go to ${title}`,

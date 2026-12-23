@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The panel across the site's reloads, end to end on a copy of the site in its own dev server. A
+// write redraws the page with a reload, on a project and on an album: while a field has the focus
+// the page waits, every word reaches the file, and leaving the field lets the page follow. Keys
+// typed while the page reloads anyway are held and typed into the field once it is back.
+// A value the site's own checks refuse leaves the page as it was and the panel open, saying why,
+// and the page follows again once the value is put right.
+import type { ChildProcess } from "node:child_process";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Browser, chromium, type Page } from "@playwright/test";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { launch } from "../helpers/launch.ts";
+import { scratch } from "../helpers/media.ts";
+import { siteToRun } from "../helpers/site.ts";
+
+const START_MS = 90_000;
+const PROJECT = "/lab/projects/coffee-table/";
+const PROJECT_FILE = "src/content/lab/projects/coffee-table/page.yaml";
+const ALBUM = "/studio/albums/antarctica/";
+const ALBUM_FILE = "src/content/studio/albums/antarctica/page.yaml";
+
+/** The panel's canvas, in Astro's toolbar. Run in the page. */
+const CANVAS =
+  "document.querySelector('astro-dev-toolbar')?.shadowRoot?.querySelector('astro-dev-toolbar-app-canvas[data-app-id=\"site-manager\"]')?.shadowRoot";
+
+/** The focused field in the panel: its name and caret. Run in the page. */
+const FOCUSED_FIELD = `(() => {
+  const at = ${CANVAS}?.activeElement;
+  return at && 'selectionStart' in at ? { name: at.name, start: at.selectionStart, end: at.selectionEnd } : null;
+})()`;
+
+/** Marks this page, to tell when the site has reloaded it. Run in the page. */
+const MARK = "window.__notReloaded = true";
+const MARKED = "window.__notReloaded === true";
+
+/** Types into Summary with pauses about as long as the panel waits, then leaves the field. */
+const typeThrough = async (page: Page, file: string): Promise<string> => {
+  const panel = page.getByRole("region", { name: "Site manager" });
+  await panel.getByRole("button", { name: /^Details/ }).click();
+  const summary = panel.getByRole("textbox", { name: "Summary" });
+  await summary.focus();
+  await page.keyboard.press("End");
+  const was = await summary.inputValue();
+  await page.evaluate(MARK);
+  // Each pause writes the words; the page waits while the field has the focus, so no key is lost.
+  await page.keyboard.type(" aa", { delay: 40 });
+  await page.waitForTimeout(1100);
+  await page.keyboard.type(" bb", { delay: 40 });
+  await page.waitForTimeout(950);
+  await page.keyboard.type(" cc", { delay: 40 });
+  await page.waitForTimeout(1200);
+  await page.keyboard.type(" dd", { delay: 40 });
+  const want = `${was} aa bb cc dd`;
+  await expect
+    .poll(() => readFileSync(file, "utf8"), { timeout: 15_000 })
+    .toContain(`summary: ${want}\n`);
+  expect(await summary.inputValue()).toBe(want);
+  expect(await page.evaluate<boolean>(MARKED)).toBe(true);
+  // Leaving the field (here for the page) lets the site follow; the panel comes back as it was.
+  await page.locator("main h1").first().click();
+  await expect.poll(() => page.evaluate<boolean>(MARKED), { timeout: 15_000 }).toBe(false);
+  await expect
+    .poll(() => panel.getByRole("textbox", { name: "Summary" }).inputValue(), { timeout: 15_000 })
+    .toBe(want);
+  return want;
+};
+
+/** Reloads the page while Summary has the focus and types as it comes back: the keys are held. */
+const typeAcross = async (page: Page, file: string): Promise<string> => {
+  const panel = page.getByRole("region", { name: "Site manager" });
+  const summary = panel.getByRole("textbox", { name: "Summary" });
+  await summary.focus();
+  await page.keyboard.press("End");
+  const was = await summary.inputValue();
+  await Promise.all([page.waitForEvent("domcontentloaded"), page.evaluate("location.reload()")]);
+  await page.keyboard.type(" ee", { delay: 40 });
+  await expect
+    .poll(() => panel.getByRole("textbox", { name: "Summary" }).inputValue(), { timeout: 15_000 })
+    .toBe(`${was} ee`);
+  await expect
+    .poll(() => page.evaluate(FOCUSED_FIELD), { timeout: 10_000 })
+    .toEqual({ name: "summary", start: was.length + 3, end: was.length + 3 });
+  await expect
+    .poll(() => readFileSync(file, "utf8"), { timeout: 15_000 })
+    .toContain(`summary: ${was} ee\n`);
+  return `${was} ee`;
+};
+
+describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
+  let app: ChildProcess | undefined;
+  let browser: Browser | undefined;
+  let site = "";
+  let base = "";
+  let start = "";
+
+  beforeAll(async () => {
+    const settings = join(scratch(), "settings.yaml");
+    writeFileSync(settings, "albums: {}\ntimeline: []\n");
+    site = siteToRun();
+    const launched = await launch({
+      ...process.env,
+      MEDIA_DRIVER: "",
+      MEDIA_LOCAL: settings,
+      MEDIA_SITE: site,
+    });
+    ({ app, start } = launched);
+    base = launched.site;
+    browser = await chromium.launch();
+  }, START_MS);
+
+  afterAll(async () => {
+    await browser?.close();
+    app?.kill("SIGTERM");
+    if (site) rmSync(site, { recursive: true, force: true });
+  });
+
+  /** A page of the site with the panel open on it. */
+  const opened = async (address: string): Promise<Page> => {
+    if (!browser) throw new Error("no browser");
+    const page = await browser.newPage();
+    await page.goto(start);
+    await page.waitForURL(`${base}/`);
+    await page.goto(`${base}${address}`);
+    await page
+      .locator('[data-app-id="site-manager"]')
+      .first()
+      .waitFor({ state: "attached", timeout: 60_000 });
+    const panel = page.getByRole("region", { name: "Site manager" });
+    const open = async (tries: number): Promise<void> => {
+      if (tries === 0 || (await panel.isVisible())) return;
+      await page.keyboard.press("Alt+KeyE");
+      await panel.waitFor({ timeout: 5000 }).catch(() => undefined);
+      await open(tries - 1);
+    };
+    await open(5);
+    return page;
+  };
+
+  test(
+    "on a project, every word typed reaches the file, and the page follows the field",
+    {
+      timeout: 120_000,
+    },
+    async () => {
+      const page = await opened(PROJECT);
+      const typed = await typeThrough(page, join(site, PROJECT_FILE));
+      const after = await typeAcross(page, join(site, PROJECT_FILE));
+      await page.close();
+      expect(after).toBe(`${typed} ee`);
+    },
+  );
+
+  test("on an album, the same", { timeout: 120_000 }, async () => {
+    const page = await opened(ALBUM);
+    const typed = await typeThrough(page, join(site, ALBUM_FILE));
+    await page.close();
+    expect(readFileSync(join(site, ALBUM_FILE), "utf8")).toContain(`summary: ${typed}\n`);
+  });
+
+  test(
+    "a value the site refuses leaves the page and the panel up, saying why",
+    {
+      timeout: 120_000,
+    },
+    async () => {
+      const page = await opened(PROJECT);
+      const panel = page.getByRole("region", { name: "Site manager" });
+      await panel.getByRole("button", { name: /^Details/ }).click();
+      await panel.getByRole("textbox", { name: "Title" }).waitFor();
+      const faults: string[] = [];
+      page.on("pageerror", (e) => faults.push(e.message));
+      const write = async (value?: readonly string[]): Promise<void> => {
+        const read = await page.request.get(
+          `${base}/_manage/api/site/page?${new URLSearchParams({ address: PROJECT })}`,
+        );
+        const { stamp } = (await read.json()) as { stamp: string };
+        const wrote = await page.request.put(`${base}/_manage/api/site/page`, {
+          data: { address: PROJECT, stamp, edits: [{ path: ["facts", "gear"], value }] },
+        });
+        expect(wrote.status()).toBe(200);
+      };
+      await page.evaluate(MARK);
+      await write(["No such saw"]);
+      await expect
+        .poll(() => panel.getByRole("status").textContent(), { timeout: 15_000 })
+        .toContain(`"No such saw" isn't in Toolkit`);
+      // Not reloaded onto the error page: the page and the panel are as they were.
+      expect(await page.evaluate<boolean>(MARKED)).toBe(true);
+      expect(await page.getByRole("heading", { level: 1 }).textContent()).toContain("Coffee table");
+      expect(await panel.getByRole("textbox", { name: "Title" }).isVisible()).toBe(true);
+      expect(await page.locator("vite-error-overlay").count()).toBe(0);
+      // Put right, the page follows again.
+      await write(undefined);
+      await expect.poll(() => page.evaluate<boolean>(`${MARKED}`), { timeout: 15_000 }).toBe(false);
+      await expect.poll(() => panel.getByRole("status").textContent()).not.toContain("Toolkit");
+      expect(faults).toEqual([]);
+      await page.close();
+    },
+  );
+});
