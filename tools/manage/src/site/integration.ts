@@ -103,9 +103,25 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
       // Astro's dev server is a plain HTTP one, never HTTP/2.
       if (server.httpServer) await manager.ready?.(server.httpServer as Server);
       server.middlewares.use((req, res, next) => {
-        if (isOwn(req.url) || isWorkers(req.url)) manager.handle(req, res);
+        if (isOwn(req.url)) manager.handle(req, res);
         else next();
       });
+      // The client Worker's addresses go first, ahead of Astro's own: with the site's
+      // trailingSlash "always", Astro answers 404 to /clients/api/session itself. Astro puts its
+      // own in front once the dev server is made, so these go in front of them as it starts
+      // listening.
+      const workers = {
+        route: "",
+        handle: (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
+          if (isWorkers(req.url)) manager.handle(req, res);
+          else next();
+        },
+      };
+      const first = (): void => {
+        server.middlewares.stack.unshift(workers);
+      };
+      if (server.httpServer) server.httpServer.once("listening", first);
+      else first();
       const tell = (file: string): void => {
         if (file.startsWith(manager.content + sep))
           toolbar.send(CHANGED, { file: relative(manager.content, file).split(sep).join("/") });

@@ -63,7 +63,9 @@ describe("the integration", { tags: ["smoke"] }, () => {
 
   test("answers the tool's own addresses ahead of the site's, and tells the panel of changed content", async () => {
     const { integration, handle } = run("dev");
-    const uses: ((req: { url?: string }, res: object, next: () => void) => void)[] = [];
+    type Use = (req: { url?: string }, res: object, next: () => void) => void;
+    const uses: Use[] = [];
+    const stack: { route: string; handle: Use }[] = [];
     const heard: Record<string, (file: string) => void> = {};
     const watcher = {
       on: (event: string, f: (file: string) => void) => {
@@ -74,19 +76,25 @@ describe("the integration", { tags: ["smoke"] }, () => {
     const send = vi.fn<(event: string, data: unknown) => void>();
     const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
     await setup({
-      server: { middlewares: { use: (f: (typeof uses)[0]) => uses.push(f) }, watcher },
+      server: { middlewares: { use: (f: Use) => uses.push(f), stack }, watcher },
       toolbar: { send },
     });
     const next = vi.fn<() => void>();
     const res = {};
     uses[0]?.({ url: `${BASE}/api/site/page` }, res, next);
     expect(handle).toHaveBeenCalledWith({ url: `${BASE}/api/site/page` }, res);
-    uses[0]?.({ url: "/clients/api/session" }, res, next);
-    expect(handle).toHaveBeenCalledWith({ url: "/clients/api/session" }, res);
     uses[0]?.({ url: "/studio/" }, res, next);
+    expect(next).toHaveBeenCalledOnce();
+    // The client Worker's addresses go first of all, ahead of the site's.
+    const workers = stack[0]?.handle;
+    workers?.({ url: "/clients/api/session" }, res, next);
+    expect(handle).toHaveBeenCalledWith({ url: "/clients/api/session" }, res);
+    workers?.({ url: "/s/abc" }, res, next);
+    expect(handle).toHaveBeenCalledWith({ url: "/s/abc" }, res);
     // The share page's shell is the site's own.
-    uses[0]?.({ url: "/s/" }, res, next);
-    expect(next).toHaveBeenCalledTimes(2);
+    workers?.({ url: "/s/" }, res, next);
+    workers?.({ url: `${BASE}/api/site/page` }, res, next);
+    expect(next).toHaveBeenCalledTimes(3);
     heard["change"]?.(join(CONTENT, "about/page.yaml"));
     heard["add"]?.(join(CONTENT, "lab/x/media.yaml"));
     heard["unlink"]?.("/repo/apps/web/src/pages/index.astro");
@@ -107,13 +115,25 @@ describe("the integration", { tags: ["smoke"] }, () => {
     });
     const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
     const watcher = { on: () => watcher };
+    const stack: unknown[] = ["astro"];
+    const heard: Record<string, () => void> = {};
     const server = {
-      middlewares: { use: vi.fn<(f: unknown) => void>() },
+      middlewares: { use: vi.fn<(f: unknown) => void>(), stack },
       watcher,
-      httpServer: { listening: true },
+      httpServer: {
+        listening: true,
+        once: (event: string, f: () => void) => {
+          heard[event] = f;
+        },
+      },
     };
     await setup({ server, toolbar: { send: vi.fn<(event: string, data: unknown) => void>() } });
     expect(ready).toHaveBeenCalledWith(server.httpServer);
+    // The Worker's addresses go in front only once Astro has put its own there.
+    expect(stack).toEqual(["astro"]);
+    heard["listening"]?.();
+    expect(stack).toHaveLength(2);
+    expect(stack[1]).toBe("astro");
     await setup({
       server: { ...server, httpServer: null },
       toolbar: { send: vi.fn<(event: string, data: unknown) => void>() },

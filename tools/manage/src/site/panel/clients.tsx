@@ -22,14 +22,13 @@ import type { GalleryDetails } from "../clients/routes.ts";
 import type { Deleted, MadeAlbum } from "../../app/sync/albums.ts";
 import { MEDIA_API, readJson } from "./api.ts";
 import { PictureGrid } from "./pictures.tsx";
-import type { EditorProps } from "./registry.ts";
 import { CLIENT_WORDS as W } from "./words.ts";
 
 /** Where the row stands: every gallery, one, its photos, or a new one. */
 type View =
   | { readonly name: "list" }
   | { readonly name: "one"; readonly id: string }
-  | { readonly name: "photos"; readonly id: string }
+  | { readonly name: "photos"; readonly id: string; readonly title: string }
   | { readonly name: "new" };
 
 /** A client gallery's address, as the media routes name it. */
@@ -40,6 +39,12 @@ export const SHOWN_KEY = "manage:gallery";
 
 /** The client page's address on the site. */
 export const CLIENT_PAGE = "/studio/clients/";
+
+/** Takes the site to an address: the preview link's, to show a gallery there. */
+export const site = {
+  /* v8 ignore next -- the browser's own navigation, which jsdom doesn't do */
+  show: (url: string): void => location.assign(url),
+};
 
 /** A media route's answer, or its reason as an error. */
 const media = <T,>(path: string, body?: unknown, method = "POST"): Promise<T> =>
@@ -88,12 +93,14 @@ const Field = ({
   label,
   value,
   type = "text",
+  placeholder,
   disabled,
   onSave,
 }: {
   readonly label: string;
   readonly value: string;
   readonly type?: string;
+  readonly placeholder?: string;
   readonly disabled?: boolean;
   readonly onSave: (value: string) => void;
 }) => {
@@ -111,6 +118,7 @@ const Field = ({
         id={id}
         type={type}
         value={text}
+        placeholder={placeholder}
         disabled={disabled}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => {
@@ -291,6 +299,7 @@ const Links = ({ id }: { readonly id: string }) => {
               await run(ask.look.id);
               setAsk(undefined);
               setSaid(W.revoked);
+              setMade(undefined);
               links.again();
             })
           }
@@ -375,7 +384,7 @@ const One = ({
 }: {
   readonly row: AlbumRow | undefined;
   readonly onBack: () => void;
-  readonly onPhotos: () => void;
+  readonly onPhotos: (title: string) => void;
   readonly onGone: () => void;
 }) => {
   const id = row?.id.slice(pathOf("").length) ?? "";
@@ -398,14 +407,12 @@ const One = ({
       setBusy(false);
     }
   };
-  const write = (key: "title" | "place" | "date", value: string): void => {
-    const now = details.value;
-    if (!now) return;
+  const write = (stamp: string, key: "title" | "place" | "date", value: string): void => {
     void doing(async () => {
       const res = await fetch(`${MEDIA_API}/clients/details`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path, stamp: now.stamp, set: { [key]: value } }),
+        body: JSON.stringify({ path, stamp, set: { [key]: value } }),
       });
       if (res.status === 409) setSaid(W.detailsMoved);
       else if (!res.ok) setSaid(((await res.json()) as { error: string }).error);
@@ -435,13 +442,13 @@ const One = ({
             void doing(async () => {
               const { url } = await media<{ url: string }>("/clients/preview", { gallery: id });
               sessionStorage.setItem(SHOWN_KEY, id);
-              location.assign(url);
+              site.show(url);
             })
           }
         >
           {W.show}
         </button>
-        <button type="button" className="action" onClick={onPhotos}>
+        <button type="button" className="action" onClick={() => onPhotos(row.title)}>
           {W.photos}
         </button>
       </div>
@@ -459,21 +466,22 @@ const One = ({
             <Field
               label={W.title}
               value={d.title ?? ""}
+              placeholder={row.title}
               disabled={!editable || busy}
-              onSave={(v) => write("title", v)}
+              onSave={(v) => write(d.stamp, "title", v)}
             />
             <Field
               label={W.place}
               value={d.place ?? ""}
               disabled={!editable || busy}
-              onSave={(v) => write("place", v)}
+              onSave={(v) => write(d.stamp, "place", v)}
             />
             <Field
               label={W.date}
               type="date"
               value={d.date ?? ""}
               disabled={!editable || busy}
-              onSave={(v) => write("date", v)}
+              onSave={(v) => write(d.stamp, "date", v)}
             />
             <p className="field-help">{W.detailsHelp}</p>
           </>
@@ -551,7 +559,7 @@ const New = ({
           kind: "gallery",
           title,
           ...(name.trim() ? { name: name.trim() } : {}),
-          ...(folder ? { folders: [{ path: folder }] } : {}),
+          folders: [{ path: folder as string }],
         }),
       );
     });
@@ -623,7 +631,7 @@ const New = ({
 };
 
 /** The Client galleries row's editor. */
-export const Galleries = (_: EditorProps) => {
+export const Galleries = () => {
   const list = useRead(() => media<AlbumList>("/albums", undefined), "galleries");
   const [view, setView] = useState<View>(() => {
     const shown = shownGallery();
@@ -650,7 +658,7 @@ export const Galleries = (_: EditorProps) => {
     );
   if (view.name === "photos")
     return (
-      <section className="cl-photos" aria-label={W.photosOf(rowOf(view.id)?.title ?? view.id)}>
+      <section className="cl-photos" aria-label={W.photosOf(view.title)}>
         <button
           type="button"
           className="action"
@@ -659,15 +667,9 @@ export const Galleries = (_: EditorProps) => {
             setView({ name: "one", id: view.id });
           }}
         >
-          {W.backTo(rowOf(view.id)?.title ?? view.id)}
+          {W.backTo(view.title)}
         </button>
-        <PictureGrid
-          album={pathOf(view.id)}
-          stamp={view.id}
-          covers={[]}
-          onCover={() => undefined}
-          send
-        />
+        <PictureGrid album={pathOf(view.id)} stamp={view.id} covers={[]} send />
       </section>
     );
   if (view.name === "one")
@@ -676,7 +678,7 @@ export const Galleries = (_: EditorProps) => {
         key={view.id}
         row={rowOf(view.id)}
         onBack={toList}
-        onPhotos={() => setView({ name: "photos", id: view.id })}
+        onPhotos={(title) => setView({ name: "photos", id: view.id, title })}
         onGone={() => {
           list.again();
           toList();

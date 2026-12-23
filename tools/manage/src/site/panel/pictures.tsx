@@ -352,7 +352,7 @@ const Details = ({
   readonly covers: readonly number[];
   readonly onBack: () => void;
   readonly onFiles: (title: string, edit: Omit<FileEdit, "files">) => void;
-  readonly onCover: (n: number) => void;
+  readonly onCover: ((n: number) => void) | undefined;
   readonly onOff: (off: boolean) => void;
   readonly busy: boolean;
 }) => {
@@ -386,7 +386,7 @@ const Details = ({
       )}
       <Place picture={picture} />
       <div className="pic-actions">
-        {n !== undefined ? (
+        {n !== undefined && onCover ? (
           <button
             type="button"
             className="action"
@@ -623,8 +623,8 @@ export interface GridProps {
   readonly stamp: string;
   /** The page's covers, by file number, first first. */
   readonly covers: readonly number[];
-  /** Makes a picture the page's cover. */
-  readonly onCover: (n: number) => void;
+  /** Makes a picture the page's cover; none for a client gallery, whose cover is in gallery.yaml. */
+  readonly onCover?: (n: number) => void;
   /** A client gallery's: Stage is Send, straight to the client bucket. */
   readonly send?: boolean;
 }

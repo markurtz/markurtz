@@ -758,3 +758,94 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* The Clients page's client galleries: the list, one gallery, its links, and a new one. */
+.cl-galleries,
+.cl-one,
+.cl-new,
+.cl-new form,
+.cl-photos,
+.cl-details,
+.cl-links,
+.cl-form,
+.cl-ask,
+.cl-delete {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.cl-one > .action:first-child,
+.cl-new > .action:first-child,
+.cl-photos > .action:first-child,
+.cl-form > .action,
+.cl-delete > .action {
+  justify-self: start;
+}
+
+.cl-details,
+.cl-links,
+.cl-delete {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.cl-ask {
+  padding: var(--space-3);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.cl-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cl-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.cl-link > .row-detail,
+.cl-link > .pic-actions {
+  grid-column: 1 / -1;
+}
+
+.cl-link[data-state="revoked"] > .row-name,
+.cl-link[data-state="expired"] > .row-name {
+  color: var(--color-ink-muted);
+}
+
+.cl-link .chip {
+  min-height: 0;
+  cursor: default;
+}
+
+.cl-link .chip[data-state="live"] {
+  color: var(--color-on-accent);
+  background: var(--color-accent-fill);
+  border-color: var(--color-accent-fill);
+}
+
+.cl-check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.cl-made {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}

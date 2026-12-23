@@ -127,7 +127,7 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
     );
 
   test("a preview link opens the gallery and its photos, and writes nothing", async () => {
-    const { p, writes, deletes } = await preview();
+    const { p, writes, deletes, site } = await preview();
     const url = await p.link(GALLERY.id);
     expect(url).toMatch(/^\/studio\/clients\/#[\w-]+\.[\w-]+$/);
     const res = await session(p, url.slice(url.indexOf("#") + 1));
@@ -155,7 +155,13 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
         body: JSON.stringify({ photos: ["p1"], download: false }),
       }),
     );
-    expect(share.status).toBeLessThan(500);
+    expect(share.status).toBe(201);
+    // Its page asks the dev site for the share page's shell.
+    const { url: shared } = (await share.json()) as { url: string };
+    const page = await p.answer(new Request(`http://127.0.0.1:5180${shared}`));
+    expect(site).toHaveBeenCalledWith("/s/");
+    // The stand-in site has no shell to give.
+    expect(page.status).toBe(503);
     expect(writes).not.toHaveBeenCalled();
     expect(deletes).not.toHaveBeenCalled();
   });

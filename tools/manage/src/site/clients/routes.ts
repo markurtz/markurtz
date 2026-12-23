@@ -51,6 +51,12 @@ const stampOf = (file: string): string =>
     ? createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 16)
     : "none";
 
+/** What gallery.yaml's rules refuse, each by the key it is about. */
+const issuesOf = (error: z.ZodError): string =>
+  error.issues
+    .map((issue) => `${issue.path.join(".") || GALLERY_YAML}: ${issue.message}`)
+    .join("; ");
+
 /** A gallery's details, from its folder's gallery.yaml. */
 export const readDetails = (localFile: string, path: string): GalleryDetails => {
   const { path: album, id } = galleryOf(path);
@@ -66,7 +72,7 @@ export const readDetails = (localFile: string, path: string): GalleryDetails => 
       .partial()
       .passthrough()
       .safeParse(value ?? {});
-    if (!read.success) return { ...base, problem: read.error.issues[0]?.message ?? "unreadable" };
+    if (!read.success) return { ...base, problem: issuesOf(read.error) };
     const facts = Object.fromEntries(
       DETAILS.flatMap((k) => (typeof read.data[k] === "string" ? [[k, read.data[k]]] : [])),
     );
@@ -112,11 +118,9 @@ export const writeDetails = (
     if (text) doc.set(key, text);
     else doc.delete(key);
   }
-  const checked = gallerySchema.safeParse(doc.toJS() ?? {});
-  if (!checked.success) {
-    const issue = checked.error.issues[0];
-    throw new InputError(`${issue?.path.join(".") || "gallery.yaml"}: ${issue?.message ?? ""}`);
-  }
+  // Each key set makes the document a map, an empty file's too.
+  const checked = gallerySchema.safeParse(doc.toJS());
+  if (!checked.success) throw new InputError(issuesOf(checked.error));
   saveFacts(file, doc, was);
   return readDetails(localFile, path);
 };
