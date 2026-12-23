@@ -581,6 +581,8 @@ body:
       "cards",
       "section",
       "cards",
+      // Home holds the site's own pictures.
+      "pictures",
     ]);
   });
 });

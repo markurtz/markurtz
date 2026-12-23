@@ -533,12 +533,15 @@ const bare = (schema: z.ZodType): z.ZodType =>
     ? bare(schema.unwrap() as z.ZodType)
     : schema;
 
+/** Every schema of a page's address: the plain one and those that say what kind of page it takes. */
+const ADDRESSES: ReadonlySet<z.ZodType> = new Set([address, madeThere]);
+
 /** The keys under facts, in any kind, whose items are addresses: a role's built, an experiment's related. */
 export const ADDRESS_LISTS: ReadonlySet<string> = new Set(
   KINDS.flatMap((k) =>
     Object.entries(k.facts(ANY_LABEL)).flatMap(([key, schema]) => {
       const list = bare(schema as z.ZodType);
-      return list instanceof z.ZodArray && list.element === address ? [key] : [];
+      return list instanceof z.ZodArray && ADDRESSES.has(list.element as z.ZodType) ? [key] : [];
     }),
   ),
 );
