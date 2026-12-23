@@ -184,11 +184,10 @@ export const FactsForm = ({
 
   return (
     <form className="fields" onSubmit={(e) => e.preventDefault()} noValidate>
-      {errors.get("") ? (
+      {/* A rule broken in the file is said at the top; one a change would break, at that field. */}
+      {errors.get("") && ![...held.values()].some((h) => h.whole) ? (
         <p className="field-error" role="alert">
-          {[...held.values()].some((h) => h.whole)
-            ? `${FIELD_WORDS.refused} ${errors.get("")}`
-            : errors.get("")}
+          {errors.get("")}
         </p>
       ) : null}
       {fields.map((spec) => {
@@ -198,7 +197,7 @@ export const FactsForm = ({
         const error =
           spec.required && isEmpty(valueAt(checked, spec.path)) && (refused || errors.has(spec.id))
             ? neededWords(spec.label)
-            : errors.get(spec.id);
+            : (errors.get(spec.id) ?? (held.get(spec.id)?.whole ? errors.get("") : undefined));
         return (
           <Field
             key={spec.id}
