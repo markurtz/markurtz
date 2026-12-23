@@ -8,7 +8,8 @@
 // (problem-page.ts beside it); src/middleware.ts hands it the problem. It is the dev server's
 // own page, not one of the site's, so its few words are its own.
 Astro.response.status = 500;
-const problem = Astro.locals.contentProblem?.message ?? "No content problem was handed to this page.";
+const problem =
+  Astro.locals.contentProblem?.message ?? "No content problem was handed to this page.";
 ---
 
 <!doctype html>
