@@ -214,11 +214,17 @@ const Ask = ({
 }) => {
   const id = useId();
   const [text, setText] = useState("");
-  // The question in view, with its field to type in, or its safe answer, focused.
-  const field = useFocused<HTMLInputElement>();
-  const keep = useFocused<HTMLButtonElement>();
+  // The whole question in view, its buttons too, with its field to type in, or its safe answer,
+  // focused.
+  const box = useRef<HTMLFieldSetElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    box.current?.scrollIntoView?.({ block: "nearest" });
+    (field.current ?? keep.current)?.focus({ preventScroll: true });
+  }, []);
   return (
-    <fieldset className="cl-ask" aria-labelledby={`${id}-says`}>
+    <fieldset className="cl-ask" aria-labelledby={`${id}-says`} ref={box}>
       <p id={`${id}-says`}>{says}</p>
       {typed === undefined ? null : (
         <div className="field">
@@ -243,13 +249,7 @@ const Ask = ({
         >
           {label}
         </button>
-        <button
-          type="button"
-          className="action"
-          disabled={busy}
-          onClick={onNo}
-          ref={typed === undefined ? keep : undefined}
-        >
+        <button type="button" className="action" disabled={busy} onClick={onNo} ref={keep}>
           {W.keep}
         </button>
       </div>

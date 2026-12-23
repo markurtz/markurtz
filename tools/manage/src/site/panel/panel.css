@@ -913,14 +913,14 @@
 }
 
 .pl-map-box {
-  height: clamp(12rem, 32vh, 22rem);
+  height: clamp(11rem, 26vh, 22rem);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
 .pl-table {
-  max-height: clamp(12rem, 32vh, 22rem);
+  max-height: clamp(11rem, 26vh, 22rem);
   overflow: auto;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
@@ -937,7 +937,8 @@
   padding: var(--space-1) var(--space-2);
   text-align: start;
   border-bottom: 1px solid var(--color-line);
-  overflow-wrap: anywhere;
+  /* A file name breaks only when it can't fit whole. */
+  overflow-wrap: break-word;
 }
 
 .pl-table thead th {
@@ -967,8 +968,13 @@
   border: 0;
 }
 
+@container (min-width: 40rem) {
+  .pl-look {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @container (min-width: 52rem) {
-  .pl-look,
   .pl-tools {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
