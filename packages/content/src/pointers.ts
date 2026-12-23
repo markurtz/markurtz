@@ -65,10 +65,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 
 /**
  * A Markdown link: `[words](address)` or `[words](address "title")`, its words and its address.
- * Its words are bounded, so a line of many `[` costs linear time, not quadratic.
+ * Each part is bounded, so a line of many `[` or `](` costs linear time, not quadratic.
  */
 const LINK =
-  /\[((?:[^\]\\]|\\.){0,1000})\]\(\s*(<?)([^)\s>]+)(>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*)\)/g;
+  /\[((?:[^\]\\]|\\.){0,1000})\]\(\s{0,40}(<?)([^)\s>]{1,2000})(>?(?:\s{1,40}(?:"[^"]{0,500}"|'[^']{0,500}'|\([^)]{0,500}\)))?\s{0,40})\)/g;
 /** A reference's definition: `[more]: /address`. */
 const REFERENCE = /^( {0,3}\[[^\]]+\]:\s*<?)([^\s>]+)/gm;
 /** An HTML link's address: `href="/address"`. */
@@ -76,10 +76,10 @@ const HREF = /(\bhref\s*=\s*["'])([^"']+)(["'])/gi;
 
 /**
  * A recipe named in Cooklang: `@./slug` with any of Cooklang's marks between them (`@?./slug` is
- * optional), followed by its amount in braces. The marks are bounded, so a long run of them costs
- * linear time, not quadratic.
+ * optional), followed by its amount in braces. Marks and amount are bounded, so a long run of them
+ * costs linear time, not quadratic.
  */
-const COOK = /@([@&?+-]{0,8})\.\/([a-z0-9]+(?:-[a-z0-9]+)*)\{([^}]*)\}/g;
+const COOK = /@([@&?+-]{0,8})\.\/([a-z0-9]+(?:-[a-z0-9]+)*)\{([^}]{0,200})\}/g;
 
 /** An address's page, from the root: without the site's full address, its `#part` or `?query`. */
 const pageOf = (written: string): string =>
