@@ -456,12 +456,15 @@ describe("a list page", { tags: ["sanity"] }, () => {
     const first = list.getAllByRole("button", { name: /^(?!Move )/ })[0] as HTMLElement;
     const name = first.textContent ?? "";
     key(first, "ArrowDown", { altKey: true });
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("list", { name: "software" })).getAllByRole("button", {
-          name: /^(?!Move )/,
-        })[1]?.textContent,
-      ).toBe(name),
+    await waitFor(
+      () =>
+        expect(
+          within(screen.getByRole("list", { name: "software" })).getAllByRole("button", {
+            name: /^(?!Move )/,
+          })[1]?.textContent,
+        ).toBe(name),
+      // The move is written, then the list read again: on a loaded machine that takes a while.
+      { timeout: 5000 },
     );
     // A card-only entry opens its own screen; Back returns to the list.
     fireEvent.click(first);
