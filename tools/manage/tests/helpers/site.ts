@@ -105,3 +105,13 @@ export const putRecord = (site: string, path: string, record: Record<string, unk
 /** A file in the scratch site's content, as text. */
 export const content = (site: string, file: string): string =>
   readFileSync(join(site, "src/content", file), "utf8");
+
+/**
+ * How the end-to-end tests start Chromium: kept on this machine. Every other host goes through a
+ * proxy that isn't there (Chromium never proxies this machine's own addresses), so the dev site's
+ * pictures from the media host and a talk's video stills fail at once, as offline, rather than
+ * reach the internet, which CI's firewall shuts on main.
+ */
+export const OFFLINE: { args: string[] } = {
+  args: ["--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1;localhost"],
+};
