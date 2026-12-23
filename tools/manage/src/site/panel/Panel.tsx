@@ -34,7 +34,7 @@ import {
   writePage,
 } from "./api.ts";
 import { Outline, showOnSite, targetOf } from "./outline.tsx";
-import { type EditorProps, editorOf } from "./registry.ts";
+import { ChecksContext, type EditorProps, editorOf, footOf, menuOf, screenOf } from "./registry.ts";
 import {
   backOf,
   keepPlace,
@@ -81,6 +81,9 @@ const Icon = ({ name }: { readonly name: string }) => (
   // The library's own markup: its glyphs, decorative here, the button carries the name.
   <span className="icon-box" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icon(name) }} />
 );
+
+/** No checks failing. */
+const NO_FAILS: NonNullable<PageView["failed"]> = [];
 
 /** What the foot says of the last write. */
 const statusWords = (status: Status): string => {
@@ -259,6 +262,109 @@ const Search = ({ onBack, title }: { readonly onBack: () => void; readonly title
   );
 };
 
+/**
+ * The head's menu: a WAI-ARIA menu button. It opens on click, Enter, Space or ↓ with its first item
+ * focused (↑ the last); the arrows, Home and End move between items, Escape or Tab closes it, and
+ * Escape gives the focus back to the button.
+ */
+const HeadMenu = ({ onPick }: { readonly onPick: (id: string) => void }) => {
+  const items = menuOf();
+  const [open, setOpen] = useState<"first" | "last">();
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const all = list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]");
+    (open === "first" ? all?.[0] : all?.[all.length - 1])?.focus({ preventScroll: true });
+  }, [open]);
+  useEffect(() => {
+    if (!open) return undefined;
+    // A press anywhere else closes it; the panel is in a shadow root, so its path is asked.
+    const away = (e: Event): void => {
+      const path = e.composedPath();
+      if (
+        !path.includes(list.current as EventTarget) &&
+        !path.includes(button.current as EventTarget)
+      )
+        setOpen(undefined);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [open]);
+  if (items.length === 0) return null;
+  const close = (focus: boolean): void => {
+    setOpen(undefined);
+    if (focus) button.current?.focus({ preventScroll: true });
+  };
+  const moveIn = (e: KeyboardEvent<HTMLUListElement>): void => {
+    const all = [...(list.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
+    const at = all.indexOf(e.target as HTMLButtonElement);
+    const to: Record<string, number> = {
+      ArrowDown: (at + 1) % all.length,
+      ArrowUp: (at - 1 + all.length) % all.length,
+      Home: 0,
+      End: all.length - 1,
+    };
+    if (e.key in to) all[to[e.key] as number]?.focus({ preventScroll: true });
+    else if (e.key === "Escape") close(true);
+    else if (e.key === "Tab") close(false);
+    else return;
+    if (e.key !== "Tab") e.preventDefault();
+    // Escape here closes the menu only: the panel's own Escape (a step back) never hears it.
+    e.stopPropagation();
+  };
+  return (
+    <div className="menu-box">
+      <button
+        type="button"
+        className="tool"
+        ref={button}
+        id="manage-menu-button"
+        aria-label={WORDS.menu}
+        title={WORDS.menu}
+        aria-haspopup="menu"
+        aria-expanded={open !== undefined}
+        aria-controls="manage-menu"
+        onClick={() => (open ? close(false) : setOpen("first"))}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setOpen(e.key === "ArrowDown" ? "first" : "last");
+          }
+        }}
+      >
+        <Icon name="menu" />
+      </button>
+      {open ? (
+        <ul
+          className="menu"
+          id="manage-menu"
+          role="menu"
+          aria-labelledby="manage-menu-button"
+          ref={list}
+          onKeyDown={moveIn}
+        >
+          {items.map((item) => (
+            <li key={item.id} role="none">
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  setOpen(undefined);
+                  onPick(item.id);
+                }}
+              >
+                {item.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+};
+
 /** The row's editor, as its part registered it, or word that it has none yet. */
 const RowEditor = (props: EditorProps) => {
   const editor = editorOf(props.row.kind);
@@ -368,8 +474,11 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   const asked = place.screen;
   const row =
     asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : undefined;
-  // A row gone from the page (taken out in another place) shows the list.
-  const gone = asked.name === "row" && page?.file !== undefined && !row;
+  const tool = asked.name === "tool" ? screenOf(asked.tool) : undefined;
+  // A row gone from the page (taken out in another place) shows the list, as does a screen no
+  // part offers.
+  const gone =
+    (asked.name === "row" && page?.file !== undefined && !row) || (asked.name === "tool" && !tool);
   const screen: Screen = useMemo(() => (gone ? { name: "page" } : asked), [gone, asked]);
   // Found again with each read of the page: the site may have drawn it anew.
   const target = useMemo(() => (row ? targetOf(row) : null), [row]);
@@ -402,6 +511,14 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
     if (!page) return <p className="quiet">{WORDS.loading}</p>;
     if (screen.name === "search")
       return <Search title={title} onBack={() => go({ name: "page" })} />;
+    if (tool)
+      return (
+        <>
+          <Back to={title} onBack={() => go({ name: "page" })} />
+          <Heading text={tool.name} />
+          {createElement(tool.Screen, { address, page: page.file ? page : undefined, go })}
+        </>
+      );
     if (!page.file)
       return (
         <>
@@ -438,8 +555,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
     );
   })();
 
+  const feet = footOf();
+  const shown = page?.file ? page : undefined;
   return (
-    <>
+    <ChecksContext value={shown?.failed ?? NO_FAILS}>
       <Outline target={target} />
       <section className="panel" aria-label={WORDS.name} style={{ width }}>
         <Edge
@@ -463,6 +582,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
             >
               <Icon name="search" />
             </button>
+            <HeadMenu onPick={(id) => go({ name: "tool", tool: id })} />
             <button
               type="button"
               className="tool"
@@ -491,8 +611,15 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
           <output className="status" data-status={status.kind}>
             {statusWords(status)}
           </output>
+          {feet.length > 0 ? (
+            <div className="foot-parts">
+              {feet.map(({ id, Part }) => (
+                <Part key={id} address={address} page={shown} go={go} />
+              ))}
+            </div>
+          ) : null}
         </footer>
       </section>
-    </>
+    </ChecksContext>
   );
 };

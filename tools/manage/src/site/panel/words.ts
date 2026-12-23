@@ -15,6 +15,7 @@ export const WORDS = {
   search: "Search",
   searchLabel: "Go to a page",
   searchNone: "No page matches.",
+  menu: "Menu",
   wide: "Wide",
   close: "Close",
   resize: "Panel width",

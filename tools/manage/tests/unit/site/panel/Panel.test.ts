@@ -9,7 +9,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Panel, type PanelKeys, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import type { Edit, NoPage, PageView } from "../../../../src/site/panel/api.ts";
 import { Details } from "../../../../src/site/panel/Details.tsx";
-import { editRows } from "../../../../src/site/panel/registry.ts";
+import {
+  addFoot,
+  addScreen,
+  editRows,
+  type ToolProps,
+  useRowChecks,
+} from "../../../../src/site/panel/registry.ts";
 import { MIN_WIDTH, STEP } from "../../../../src/site/panel/state.ts";
 
 const PAGE: PageView = {
@@ -424,5 +430,149 @@ describe("changes made elsewhere", { tags: ["smoke"] }, () => {
     const now = site.reads;
     second.change("anything.yaml");
     await waitFor(() => expect(site.reads).toBe(now + 1));
+  });
+});
+
+/** A screen that says what it was given. */
+const Shows = ({ address, page, go }: ToolProps) =>
+  createElement(
+    "div",
+    null,
+    createElement("p", null, `at ${address} ${page?.title ?? "no page"}`),
+    createElement("button", { type: "button", onClick: () => go({ name: "page" }) }, "Done"),
+  );
+const Fails = () => createElement("p", null, useRowChecks("details").join("|") || "passes");
+
+/** Presses a key where the focus is. */
+const press = (key: string): void => {
+  fireEvent.keyDown(document.activeElement as Element, { key });
+};
+
+describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () => {
+  test("the menu opens on the first item, the arrows move, Escape gives back the focus", async () => {
+    addScreen({ id: "history", name: "History", order: 2, Screen: Shows });
+    addScreen({ id: "needs", name: "Needs you", order: 1, Screen: Shows });
+    serve(PAGE);
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    const button = screen.getByRole("button", { name: "Menu" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button);
+    const items = screen.getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Needs you", "History"]);
+    expect(document.activeElement).toBe(items[0]);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    press("ArrowDown");
+    expect(document.activeElement).toBe(items[1]);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(items[0]);
+    press("ArrowUp");
+    expect(document.activeElement).toBe(items[1]);
+    press("Home");
+    expect(document.activeElement).toBe(items[0]);
+    press("End");
+    expect(document.activeElement).toBe(items[1]);
+    press("x");
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true });
+    const heard = vi.fn<() => void>();
+    document.addEventListener("keydown", heard);
+    act(() => {
+      items[1]?.dispatchEvent(escape);
+    });
+    document.removeEventListener("keydown", heard);
+    // Escape closed the menu only: the panel's own Escape never heard it.
+    expect(heard).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+    // ↑ opens on the last item; Tab closes and leaves the focus to move on; a click shuts it too.
+    fireEvent.keyDown(button, { key: "ArrowUp" });
+    expect(document.activeElement?.textContent).toBe("History");
+    press("Tab");
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.keyDown(button, { key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe("Needs you");
+    fireEvent.keyDown(button, { key: "Enter" });
+    fireEvent.click(button);
+    expect(screen.queryByRole("menu")).toBeNull();
+    // A press outside it closes it; one inside doesn't.
+    fireEvent.click(button);
+    fireEvent.pointerDown(screen.getByRole("menu"));
+    expect(screen.queryByRole("menu")).not.toBeNull();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  test("an item opens its screen with Back; it is kept for a reload, and goes when unknown", async () => {
+    addScreen({ id: "history", name: "History", order: 2, Screen: Shows });
+    serve(PAGE);
+    const { view } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    const heading = await screen.findByRole("heading", { name: "History" });
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByText("at /a/ Antarctica")).toBeTruthy();
+    expect(JSON.parse(sessionStorage.getItem("manage:place") ?? "{}").screen).toEqual({
+      name: "tool",
+      tool: "history",
+    });
+    view.unmount();
+    const { keys } = open();
+    expect(await screen.findByRole("heading", { name: "History" })).toBeTruthy();
+    let back = false;
+    act(() => {
+      back = keys.back();
+    });
+    expect(back).toBe(true);
+    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to Antarctica" }));
+    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    cleanup();
+    sessionStorage.setItem(
+      "manage:place",
+      JSON.stringify({ address: "/a/", screen: { name: "tool", tool: "nothing" } }),
+    );
+    open();
+    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+  });
+
+  test("a screen opens on a page with no file, given no page", async () => {
+    addScreen({ id: "history", name: "History", order: 2, Screen: Shows });
+    serve({ address: "/x/", file: undefined });
+    open({ address: "/x/" });
+    await screen.findByText("Nothing on this page can be edited here.");
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    expect(await screen.findByText("at /x/ no page")).toBeTruthy();
+  });
+
+  test("the foot holds its parts beside the status; a row's screen reads its failed checks", async () => {
+    addFoot({ id: "b", order: 2, Part: () => createElement("span", null, "second") });
+    addFoot({
+      id: "a",
+      order: 1,
+      Part: ({ page }) => createElement("span", null, `first ${page?.title}`),
+    });
+    editRows(["details"], Fails);
+    serve({
+      ...PAGE,
+      failed: [
+        { row: "details", message: "a page needs a title" },
+        { row: "body.0", message: "other" },
+      ],
+    });
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    const foot = region().querySelector(".foot-parts");
+    expect(foot?.textContent).toBe("first Antarcticasecond");
+    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+    expect(await screen.findByText("a page needs a title")).toBeTruthy();
+    editRows(["details"], Details);
   });
 });

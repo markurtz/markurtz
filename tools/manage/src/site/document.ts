@@ -59,6 +59,14 @@ export interface PageView {
   readonly title: string;
   readonly summary: string;
   readonly rows: readonly Row[];
+  /** The checks that fail on the page, each on the row it marks; none when every one passes. */
+  readonly failed?: readonly Failed[];
+}
+
+/** A check that fails on a page: the row it marks (`details`, `pictures`, `body.<n>`) and why. */
+export interface Failed {
+  readonly row: string;
+  readonly message: string;
 }
 
 /** An address with no page document: nothing to edit there. */
