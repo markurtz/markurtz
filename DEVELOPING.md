@@ -90,7 +90,7 @@ Each app, package and tool keeps its own `package.json`, README, `.mise/`, `src/
 
 ## Environment
 
-mise loads a local `.env` (ignored by git) if you keep one. The media tools and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
+mise loads a local `.env` (ignored by git) if you keep one. The Site manager and the infra tasks read their own variables from it (see [Photos and films](#photos-and-films)). These variables change a run:
 
 | Variable                                                                     | What it does                                                                                                                                                                                                                                                                        |
 | :--------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -182,7 +182,7 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
 
 3. **Make a token for your two buckets only.** Create a second bucket, `markurtz-clients`, the same way but with no public address or domain: it stays private, for client galleries. Then in R2, open Manage API tokens and create an API token with **Object Read & Write**, applied to **`markurtz-media` and `markurtz-clients` only**. Copy the Access Key ID and the Secret Access Key (the secret is shown once), and the Account ID from the R2 overview.
 
-4. **Put the token in your `.env`, and nowhere else.** It never goes in GitHub or CI: uploads only run on your machine, and the media tools refuse to upload when `CI` is set.
+4. **Put the token in your `.env`, and nowhere else.** It never goes in GitHub or CI: uploads only run on your machine, and the Site manager refuses to upload when `CI` is set.
 
    ```bash
    MEDIA_DRIVER=r2
@@ -200,7 +200,7 @@ Photos and films live in a Cloudflare R2 bucket, served at `media.markurtz.com`.
 
 A file's number is its folder on the media host and never changes: `studio/albums/antarctica/01/1600-3fa9c2e1.webp`. The last part is the version, 8 characters of a hash of the picture's pixels and the way its files are made, so a re-edited photo has a new address and nothing needs a cache purge. A film is `<item>/<number>/video-1080p-<version>.mp4` (and `video-2160p-<version>.mp4` for a 4K one), with a poster `poster-<version>.jpg` beside it; the player plays the 4K copy on screens wider than 1920 pixels.
 
-A draft item, or a draft file, is left off every page, search, the sitemap and feeds. A talk shows its slides and a paper links its PDF once a sync has sent them; a Lab project lists its PDFs and other files under Downloads.
+A draft item, or a draft file, is left off every page, search, the sitemap and feeds. A talk shows its slides and a paper links its PDF once Publish has sent them; a Lab project lists its PDFs and other files under Downloads.
 
 Every picture needs alt text, a license and a blurred preview (a 16-pixel-wide WebP of under 600 bytes, shown behind the photo while it loads), and the content check fails without them. The pictures the site itself uses, such as the portrait, are Home's: add them in the Site manager on Home's Pictures, like any page's, and the first of Home's covers is the portrait Home and About show. Until one is set there is no portrait. The coming-soon placeholder is a drawing in the site's code. A picture starts with the license of its page's kind: an album's, project's, recipe's or experiment's photos are CC BY-NC 4.0, and the site's own pictures, a talk's and a post's are all rights reserved.
 
@@ -219,19 +219,19 @@ Tags are public: the pages show them, and a tag on enough photos to be one of St
 ### Send pictures, films and files
 
 1. **In Lightroom,** rate and label as you like, and export JPEGs with Metadata set to **All Metadata** (sync reads the stars, color label and keywords, and the RAW's sidecar where the export lacks them).
-2. **In the Site manager** (`manage`), attach the export folder to its album, run Fill in for times, zones and places, and add alt text, captions and tags. Every edit is collected first and written to the files only when you accept its review.
-3. **Sync**, looking at the plan first: what each file's outcome is, what stays and why, new tags and gear. A picture with no time, zone, place or alt text holds its album back, and only pictures that pass the select rule go (3 stars or more and never keyworded `private`, unless the album or folder says otherwise).
-4. **Commit the record**, with `site.yaml` and `toolkit/page.yaml` when the run adds tags or gear, in a content pull request ([Content goes live without a release](#content-goes-live-without-a-release)). markurtz.com shows the pictures once it merges.
+2. **In the Site manager** (`manage`), open the album's page, and in its Pictures row use Add pictures to attach the export folder. On the wide panel, fill in places and times from your location history, then add alt text, captions and tags. Edits wait until Save edits shows what changes in which file.
+3. **Stage**, looking at what it would do first: each picture's outcome, what stays and why, new tags and gear. Stage makes the web copies in the staging folder. A picture with no time, zone, place or alt text holds its album back, and only pictures that pass the select rule go (3 stars or more and never keyworded `private`, unless the album or folder says otherwise).
+4. **Publish** uploads the staged pictures, then opens a content pull request of the content files alone (the record, with `site.yaml` and `toolkit/page.yaml` when the run adds tags or gear), which merges itself once its checks pass ([Content goes live without a release](#content-goes-live-without-a-release)). markurtz.com shows the pictures once it merges.
 
 A picture's web copies carry what the site shows, and nothing else: no GPS, serial numbers, owner's name, edit history, face regions or street lines (the README lists exactly what goes). PDFs and downloads go up exactly as they are, so check a PDF's own author and details before sending it. A Lab project's downloads save as files rather than open in the browser: a response header rule on `media.markurtz.com` (`infra/storage.tf`) sends them with `Content-Disposition: attachment`, as browsers ignore the site's `download` attribute for a file on another address. Papers' and talks' PDFs still open in the browser.
 
 ### Keep the host tidy
 
-Tools in the Site manager's media window checks the host for files a record names but the host lacks and for stray files, and cleans up old copies once no content markurtz.com showed in the last 30 days used them. It reads those deploys from GitHub with `gh`, so sign in with `gh auth login` first; while it can't read them, it deletes nothing. Removing an item takes it away whole: its record and its own file in the site go, and its copies wait for a clean-up.
+In the Site manager's Settings, Storage has Verify uploads, which checks the host for files a record names but the host lacks and for stray files, and Delete old copies, which cleans up old copies once no content markurtz.com showed in the last 30 days used them. Each one shows what it would do first. It reads those deploys from GitHub with `gh`, so sign in with `gh auth login` first; while it can't read them, it deletes nothing. Removing an item takes it away whole: its record and its own file in the site go, and its copies wait for a clean-up.
 
 ## Client galleries
 
-A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with the media tools, which refuse to run in CI.
+A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that opens their gallery with the rights Mark gave it. From there they can share any photos, or the whole gallery, with links of their own. The client Worker in `apps/api/` checks every link on every request and serves the photos from the private bucket `markurtz-clients`; nothing about a client is ever in this repo. Galleries are run from your machine with the Site manager, which refuses to run in CI.
 
 ### Set up (once)
 
@@ -244,7 +244,7 @@ A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that ope
    env -u CLOUDFLARE_API_TOKEN pnpm --dir apps/api exec wrangler secret put SIGNING_SECRET --env dev
    ```
 
-   `env -u` drops the read-only plan token your `.env` gives a shell where mise is active: wrangler would use it over your `wrangler login` and refuse the write. The media tools drop it the same way when they call wrangler.
+   `env -u` drops the read-only plan token your `.env` gives a shell where mise is active: wrangler would use it over your `wrangler login` and refuse the write. The Site manager drops it the same way when it calls wrangler.
 
    ```bash
    CLIENT_SIGNING_SECRET=<production secret>
@@ -256,7 +256,7 @@ A client gets one link, `https://markurtz.com/studio/clients/#<token>`, that ope
 
 ### Deliver a gallery
 
-Galleries go through a sync to `studio/clients/<name>`, with `MEDIA_DRIVER=r2` in your `.env`; without it they go to a local folder (`tools/manage/.clients/`, or `MEDIA_CLIENT_DIR`), to try a run: the local client Worker (`mise run serve --block api`) keeps its own bucket, so a local gallery's link opens nothing. To see a gallery in the portal before a client does, send it to dev and open its link on dev.markurtz.com. A folder needs no more than its photos, tagged in Lightroom as for Studio ([Tag photos in Lightroom](#tag-photos-in-lightroom)): each photo's top-level Scene keyword is its part of the day, a heading on the gallery's timeline (`Scene > Ceremony > Vows` is in Ceremony), in the order the photos were taken. A new part starts wherever the Scene changes, so a Scene the day comes back to, such as a second round of dancing, gets a heading of its own. A photo with no Scene stays in the part before it; one with several goes by its most specific Scene, and on a tie stays in the part it's in. Organizing levels in square brackets are left out here too. Who, What and Scene, at every level, plus each photo's town, are the portal's filters, so `Who > Smith family` finds every Smith. The gallery is titled after the folder and dated by its first photo; for another title, a place or a cover, put a `gallery.yaml` beside the photos (git ignores the name everywhere):
+Galleries go to `studio/clients/<name>` through the Site manager's Clients page (New gallery, then Photos and Send), with `MEDIA_DRIVER=r2` in your `.env`; without it they go to a local folder (`tools/manage/.clients/`, or `MEDIA_CLIENT_DIR`), to try a run: the local client Worker (`mise run serve --block api`) keeps its own bucket, so a local gallery's link opens nothing. To see a gallery in the portal before a client does, send it to dev and open its link on dev.markurtz.com. A folder needs no more than its photos, tagged in Lightroom as for Studio ([Tag photos in Lightroom](#tag-photos-in-lightroom)): each photo's top-level Scene keyword is its part of the day, a heading on the gallery's timeline (`Scene > Ceremony > Vows` is in Ceremony), in the order the photos were taken. A new part starts wherever the Scene changes, so a Scene the day comes back to, such as a second round of dancing, gets a heading of its own. A photo with no Scene stays in the part before it; one with several goes by its most specific Scene, and on a tie stays in the part it's in. Organizing levels in square brackets are left out here too. Who, What and Scene, at every level, plus each photo's town, are the portal's filters, so `Who > Smith family` finds every Smith. The gallery is titled after the folder and dated by its first photo; for another title, a place or a cover, put a `gallery.yaml` beside the photos (git ignores the name everywhere):
 
 ```yaml
 title: Alex and Sam
@@ -265,20 +265,19 @@ date: 2026-06-14
 cover: DSC_0412.jpg # optional; the first photo otherwise
 ```
 
-Tags are never required: a gallery with none is one part, and a filter with nothing to choose is left out of the Filter menu. A client gallery is private, so it needs no model releases. Then sync the folder to `studio/clients/smith-wedding`, and make a client link to it.
+Tags are never required: a gallery with none is one part, and a filter with nothing to choose is left out of the Filter menu. A client gallery is private, so it needs no model releases. Then send the folder to `studio/clients/smith-wedding`, and make a client link to it in Links.
 
-Every photo in the folder goes unless the run or the folder's settings give a rule, as for any sync. Photos are matched by their pixels, so a run sends only what is new, re-edited or missing from the bucket, and a renamed photo keeps its place. New photos join a new dated delivery; photos already there keep theirs. A photo gone from the folder stays in the gallery: take it out by name, which deletes its files at once. A gallery takes pictures (JPEG, TIFF, PNG or WebP; export HEIC first) and films: a film goes up as a 1080p H.264 copy (and a 4K one for a film that big), with its grid, viewer and share sizes made from its poster frame, and the portal plays it in the viewer. Its original goes up for download and the zip with its pixels as they are and its other metadata cleared, so no GPS, serial number or owner goes; a photo also gets its Share and Screen JPEGs, and its print file when it has one (the Site manager's README has the details).
+Every photo in the folder goes unless the run or the folder's settings give a rule, as for an album. Photos are matched by their pixels, so a run sends only what is new, re-edited or missing from the bucket, and a renamed photo keeps its place. New photos join a new dated delivery; photos already there keep theirs. A photo gone from the folder stays in the gallery: take it out by name, which deletes its files at once. A gallery takes pictures (JPEG, TIFF, PNG or WebP; export HEIC first) and films: a film goes up as a 1080p H.264 copy (and a 4K one for a film that big), with its grid, viewer and share sizes made from its poster frame, and the portal plays it in the viewer. Its original goes up for download and the zip with its pixels as they are and its other metadata cleared, so no GPS, serial number or owner goes; a photo also gets its Share and Screen JPEGs, and its print file when it has one (the Site manager's README has the details).
 
-| Job                     | What it does                                                                                                                                                                                         |
-| :---------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sync to a gallery       | Sizes every new photo or film (grid, viewer and the 600×315 share crop; a film also gets its copies), uploads them with the originals, zips the gallery for "Download all" and writes `gallery.json` |
-| Make a client link      | A new client link: it can download originals and the zip or not, end after some days, and carry a note saying what it is for                                                                         |
-| List client links       | Every client link, live or not, and the shares each has made                                                                                                                                         |
-| Revoke a link           | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                                                               |
-| Remove a gallery        | Deletes its files and revokes its links                                                                                                                                                              |
-| Check a gallery's files | Lists photos whose files are missing from the bucket, and stray files, which it deletes when asked                                                                                                   |
+| In the panel         | What it does                                                                                                                                                                                         |
+| :------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Photos, then Send    | Sizes every new photo or film (grid, viewer and the 600×315 share crop; a film also gets its copies), uploads them with the originals, zips the gallery for "Download all" and writes `gallery.json` |
+| Links, then New link | A new client link: it can download originals and the zip or not, end after some days, and carry a note saying what it is for                                                                         |
+| Links                | Every client link, live or not, and the shares each has made                                                                                                                                         |
+| Revoke               | Turns a client or share link off for good, within a minute. Revoking a client link ends its shares too                                                                                               |
+| Delete               | Deletes its files and revokes its links, once its address is typed out                                                                                                                               |
 
-A gallery is named by its page path, `studio/clients/<name>`. Any of them can work on the dev bucket and secret instead, for sample galleries only.
+A gallery is named by its page path, `studio/clients/<name>`. With Writes go to set to Dev in Settings, each of them works on the dev bucket and secret instead, for sample galleries only.
 
 A zip over 4.9 GB is too big for one upload, so a gallery that large has no zip, and "Download all" downloads photo by photo. So does a gallery whose folder no longer has every photo.
 
