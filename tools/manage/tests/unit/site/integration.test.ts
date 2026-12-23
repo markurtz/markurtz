@@ -55,9 +55,19 @@ describe("the integration", { tags: ["smoke"] }, () => {
     });
     const config = updateConfig.mock.calls[0]?.[0] as {
       devToolbar: unknown;
-      vite: { define: unknown; optimizeDeps: { entries: unknown } };
+      vite: {
+        define: unknown;
+        optimizeDeps: { entries: unknown };
+        server: { cors: unknown; fs: { deny: string[] } };
+      };
     };
     expect(config.devToolbar).toEqual({ enabled: true });
+    // No other site in the browser may read the dev server, nor it serve .env or the tool's own
+    // settings and client store.
+    expect(config.vite.server.cors).toBe(false);
+    expect(config.vite.server.fs.deny).toEqual(
+      expect.arrayContaining([".env", ".env.*", "**/.git/**", "**/.local/**", "**/.clients/**"]),
+    );
     expect(config.vite.define).toEqual({
       "import.meta.env.PUBLIC_MEDIA_BASE": '"http://127.0.0.1:5180/_manage/media/"',
     });
