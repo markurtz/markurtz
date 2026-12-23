@@ -15,6 +15,7 @@ import { dirname, join, sep } from "node:path";
 import { Document, parse, visit, type Node } from "yaml";
 import {
   ITEM_KINDS,
+  ITEMS,
   parseItemPath,
   folderOfRecord,
   itemPath,
@@ -64,7 +65,7 @@ export const recordOf = (word: string): { item: Item; record: MediaRecord } => {
 };
 
 /** Where hosted posts' folders are, in the content folder. */
-const POSTS_DIR = "blog/posts";
+const POSTS_DIR = ITEMS.post.folder;
 
 /**
  * The folder in the content folder that holds an item's page document and record: its page path,

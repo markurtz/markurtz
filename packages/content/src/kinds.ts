@@ -14,7 +14,8 @@
  */
 
 import { z } from "zod";
-import { pageSchema, type Layout } from "./schema.ts";
+import { ITEMS } from "@markurtz/media-contract/records";
+import { ID, pageSchema, type Layout } from "./schema.ts";
 import { SHARED_KEYS, type PageShape } from "./short.ts";
 import { valuesOf, type Site } from "./site.ts";
 
@@ -198,7 +199,7 @@ export const EXPERIENCE = kind({
 /** A post published elsewhere: a link to it, with the blog's own posts. */
 export const EXTERNAL = kind({
   name: "external",
-  folder: "blog/posts/<slug>",
+  folder: `${ITEMS.post.folder}/<slug>`,
   shape: written,
   media: false,
   page: false,
@@ -263,7 +264,7 @@ export const SOFTWARE = kind({
 /** A paper or a patent. */
 export const RESEARCH = kind({
   name: "research",
-  folder: "professional/research/<slug>",
+  folder: `${ITEMS.paper.folder}/<slug>`,
   shape: written,
   media: true,
   page: false,
@@ -287,7 +288,7 @@ export const RESEARCH = kind({
 /** A talk. */
 export const TALK = kind({
   name: "talk",
-  folder: "professional/speaking/<slug>",
+  folder: `${ITEMS.talk.folder}/<slug>`,
   shape: written,
   media: true,
   page: false,
@@ -311,7 +312,7 @@ export const TALK = kind({
 /** A Lab project: how I built it, its plans or its code. */
 export const PROJECT = kind({
   name: "project",
-  folder: "lab/projects/<slug>",
+  folder: `${ITEMS.project.folder}/<slug>`,
   shape: story,
   cook: "guide",
   media: true,
@@ -359,7 +360,7 @@ export const PROJECT = kind({
 /** A Studio album: a trip's pictures, laid out in time. */
 export const ALBUM = kind({
   name: "album",
-  folder: "studio/albums/<slug>",
+  folder: `${ITEMS.album.folder}/<slug>`,
   shape: { flow: "time", intro: true },
   top: "behind",
   media: true,
@@ -384,7 +385,7 @@ export const ALBUM = kind({
 /** A post hosted here, its words its body's rows. */
 export const POST = kind({
   name: "post",
-  folder: "blog/posts/<slug>",
+  folder: `${ITEMS.post.folder}/<slug>`,
   shape: written,
   media: true,
   page: true,
@@ -405,6 +406,9 @@ export const POST = kind({
   }),
 });
 
+/** The folder a kind of entry keeps its entries' folders in: `professional/software`. */
+const dirIn = (k: Kind): string => k.folder.replace(/\/<slug>$/, "");
+
 /**
  * Every kind, in the order the Site manager lists them.
  */
@@ -419,15 +423,15 @@ export const KINDS: readonly Kind[] = [
     facts: () => pageKeys,
   }),
   own("professional", "professional"),
-  own("software list", "professional/software"),
-  own("research list", "professional/research"),
-  own("speaking list", "professional/speaking"),
-  own("projects list", "lab/projects"),
-  own("recipes list", "lab/recipes"),
-  own("experiments list", "lab/experiments"),
+  own("software list", dirIn(SOFTWARE)),
+  own("research list", dirIn(RESEARCH)),
+  own("speaking list", dirIn(TALK)),
+  own("projects list", dirIn(PROJECT)),
+  own("recipes list", ITEMS.recipe.folder),
+  own("experiments list", ITEMS.experiment.folder),
   own("studio", "studio"),
-  own("clients", "studio/clients"),
-  own("client terms", "studio/clients/terms"),
+  own("clients", ITEMS.gallery.folder),
+  own("client terms", `${ITEMS.gallery.folder}/terms`),
   own("blog", "blog"),
   own("explainers", "blog/explainers"),
   own("notes", "blog/notes"),
@@ -484,7 +488,7 @@ export const KINDS: readonly Kind[] = [
   PROJECT,
   kind({
     name: "recipe",
-    folder: "lab/recipes/<slug>",
+    folder: `${ITEMS.recipe.folder}/<slug>`,
     shape: story,
     top: "side",
     cook: "recipe",
@@ -501,7 +505,7 @@ export const KINDS: readonly Kind[] = [
   }),
   kind({
     name: "experiment",
-    folder: "lab/experiments/<slug>",
+    folder: `${ITEMS.experiment.folder}/<slug>`,
     shape: written,
     // No pictures or files until experiment pages show them (media-contract takes none either).
     media: false,
@@ -554,6 +558,13 @@ export const kindNamed = (name: string): Kind => {
   return found;
 };
 
+/**
+ * The folder a kind keeps its entries' folders in (`lab/recipes`), or its own page's folder.
+ *
+ * @param name The kind's name, such as `recipe`.
+ */
+export const dirOf = (name: string): string => dirIn(kindNamed(name));
+
 /** A folder's address without slashes at either end: `lab/recipes/biscuits`, or `` for Home. */
 const trim = (path: string): string => {
   let start = 0;
@@ -583,11 +594,12 @@ export const kindAt = (
   const single = pages.get(at) ?? KINDS.find((k) => k.folder === at && !k.folder.includes("<"));
   if (single) return single;
   const found = KINDS.filter((k) => {
-    const base = k.folder.replace(/\/<slug>$/, "");
+    const base = dirIn(k);
+    // A slug is a name of its own: never `.`, `..` or another folder's path.
     return (
       k.folder.endsWith("/<slug>") &&
       at.startsWith(`${base}/`) &&
-      !at.slice(base.length + 1).includes("/")
+      ID.test(at.slice(base.length + 1))
     );
   });
   if (found.length > 1)

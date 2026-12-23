@@ -49,6 +49,8 @@ export const PlaceMap = ({ pins, picked, path, onPick }: PlaceMapProps) => {
     pick.current = onPick;
   }, [onPick]);
   const [loaded, setLoaded] = useState(false);
+  // The country outlines, once read: drawn once the map has loaded its style, whichever is first.
+  const [countries, setCountries] = useState<unknown>();
   const [broken, setBroken] = useState(false);
   const fitted = useRef(false);
   const help = useId();
@@ -91,9 +93,9 @@ export const PlaceMap = ({ pins, picked, path, onPick }: PlaceMapProps) => {
     const sized = new ResizeObserver(() => m.resize());
     sized.observe(box.current as HTMLElement);
     void readJson<unknown>("/places/countries", undefined, MEDIA_API)
-      .then((countries) => {
-        if (!gone) (m.getSource("countries") as GeoJSONSource).setData(countries as never);
-        return countries;
+      .then((read) => {
+        if (!gone) setCountries(read);
+        return read;
       })
       // A map with no outlines still places pictures; streets still show.
       .catch(() => undefined);
@@ -102,8 +104,17 @@ export const PlaceMap = ({ pins, picked, path, onPick }: PlaceMapProps) => {
       sized.disconnect();
       m.remove();
       map.current = undefined;
+      // A map made again (React's strict mode makes each one twice) loads and fits anew.
+      fitted.current = false;
+      setLoaded(false);
     };
   }, []);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!loaded || !m || countries === undefined) return;
+    (m.getSource("countries") as GeoJSONSource).setData(countries as never);
+  }, [loaded, countries]);
 
   useEffect(() => {
     const m = map.current;

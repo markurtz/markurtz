@@ -6,8 +6,8 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { readContent } from "../../../../apps/web/src/lib/content/files.ts";
-import { listItems } from "../../src/catalog/list.ts";
 import { newItem } from "../../src/catalog/new.ts";
+import { allRecords } from "../../src/catalog/records.ts";
 import { setItem, switchItem } from "../../src/catalog/set.ts";
 import { picture, scratch } from "../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../helpers/site.ts";
@@ -41,7 +41,7 @@ describe("the catalog", { tags: ["sanity"] }, () => {
     setItem("studio/albums/antarctica", { numbers: [1], tags: "penguin" });
     switchItem("studio/albums/antarctica", true, [2]);
     // With the records the site needs: the talk's and the paper's, Home's and the post's.
-    expect(listItems()).toHaveLength(6);
+    expect(allRecords()).toHaveLength(6);
 
     const c = readContent(join(site, "src/content"));
     const album = c.studio.find((a) => a.slug === "patagonia");

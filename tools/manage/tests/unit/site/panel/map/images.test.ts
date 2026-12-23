@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The pins as images: drawn pixel by pixel, a solid disc for a known place, a hollow dashed ring
-// for an estimate, a blue ring for a move not saved, larger and teal when selected.
+// The pins as images: drawn pixel by pixel, a solid disc for a known place, a blue ring for a
+// move not saved, larger and teal when selected.
 import { describe, expect, test } from "vitest";
 import {
   imageName,
@@ -22,12 +22,10 @@ const pixel = (image: ReturnType<typeof pinImage>, x: number, y: number): number
 
 describe("the pin images", { tags: ["smoke"] }, () => {
   test("each kind, selected or not, by name", () => {
-    expect(PIN_KINDS).toEqual(["known", "estimated", "moved"]);
+    expect(PIN_KINDS).toEqual(["known", "moved"]);
     expect(pinImages(LIGHT).map(([name]) => name)).toEqual([
       "pin-known",
       "pin-known-picked",
-      "pin-estimated",
-      "pin-estimated-picked",
       "pin-moved",
       "pin-moved-picked",
     ]);
@@ -46,23 +44,9 @@ describe("the pin images", { tags: ["smoke"] }, () => {
     expect(pixel(image, 0, 0)).toEqual([0, 0, 0, 0]);
   });
 
-  test("an estimate is hollow and dashed; a move ringed in blue; a selected pin teal and larger", () => {
-    const estimate = pinImage("estimated", false, LIGHT);
-    const middle = estimate.width / 2;
-    expect(pixel(estimate, middle, middle)[3]).toBeLessThan(80);
-    const ring = Array.from({ length: 64 }, (_, i) => {
-      const turn = (i / 64) * 2 * Math.PI;
-      const r = 6 * PIXEL_RATIO;
-      return pixel(
-        estimate,
-        Math.floor(middle + Math.cos(turn) * r),
-        Math.floor(middle + Math.sin(turn) * r),
-      )[3] as number;
-    });
-    // Around the ring, dashes and gaps.
-    expect(ring.some((a) => a === 255)).toBe(true);
-    expect(ring.some((a) => a < 80)).toBe(true);
+  test("a move ringed in blue; a selected pin teal and larger", () => {
     const moved = pinImage("moved", false, LIGHT);
+    const middle = moved.width / 2;
     expect(pixel(moved, middle, middle - 7 * PIXEL_RATIO + 1)).toEqual([...rgbOf(LIGHT.blue), 255]);
     const picked = pinImage("known", true, LIGHT);
     expect(picked.width).toBe(22 * PIXEL_RATIO);

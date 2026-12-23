@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The tags on files: listed with how many files carry each and look-alike tags side by side, and
- * renamed, merged or retired in every record and in the site's lists, and nothing else.
+ * The tags on files: counted, and renamed, merged or retired in every record and in the site's
+ * lists, and nothing else.
  *
  * A tag is written `group|path`, such as `what|Animals|Birds|Penguin`; a plain name is a what.
  *
@@ -54,28 +54,6 @@ export const tagText = (t: Tag): string => `${t.group}|${t.name}`;
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
-/** A name folded for spotting near-identical tags: case, spaces, dashes and a plural s ignored. */
-export const fold = (name: string): string =>
-  name
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{N}]/gu, "")
-    .replace(/(?:es|s)$/, "");
-
-/** Whether two names are within one letter of each other (a change, an extra or a missing one). */
-const oneApart = (a: string, b: string): boolean => {
-  if (Math.abs(a.length - b.length) > 1 || a === b) return false;
-  let i = 0;
-  while (i < a.length && a[i] === b[i]) i++;
-  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
-  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
-};
-
-/** Whether two names in a group look like the same tag. */
-export const lookAlike = (a: string, b: string): boolean => {
-  const [x, y] = [fold(a), fold(b)];
-  return x === y || (Math.min(x.length, y.length) >= 4 && oneApart(x, y));
-};
-
 /** How many files carry each tag, by group; tags in the site's lists start at 0. */
 export const tagCounts = (
   records: readonly { record: MediaRecord }[],
@@ -92,34 +70,6 @@ export const tagCounts = (
           out[g].set(known, (out[g].get(known) ?? 0) + 1);
         }
   return out;
-};
-
-/** A tag in a list: how many files carry it, and the tags in its group that look like it. */
-export interface TagRow {
-  readonly tag: string;
-  readonly files: number;
-  readonly alike: readonly string[];
-}
-
-/**
- * The tags on files, by group, most used first, with look-alike tags side by side.
- *
- * @throws InputError for a group that isn't one.
- */
-export const listTags = (group?: string): Partial<Record<TagGroup, TagRow[]>> => {
-  if (group !== undefined && !TAG_GROUPS.some((g) => g === group))
-    throw new InputError(`no group "${group}": the groups are ${TAG_GROUPS.join(", ")}`);
-  const counts = tagCounts(allRecords(), readTagLists());
-  const result: Partial<Record<TagGroup, TagRow[]>> = {};
-  for (const g of TAG_GROUPS.filter((x) => group === undefined || x === group)) {
-    const tags = [...counts[g].entries()].toSorted(([a, x], [b, y]) => y - x || a.localeCompare(b));
-    result[g] = tags.map(([tag, files]) => ({
-      tag,
-      files,
-      alike: tags.map(([t]) => t).filter((t) => t !== tag && lookAlike(t, tag)),
-    }));
-  }
-  return result;
 };
 
 /**

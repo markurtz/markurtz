@@ -10,7 +10,7 @@
  */
 
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
-import { media } from "./pictures.tsx";
+import { media } from "./pictures/model.ts";
 import { LIBRARY_WORDS as W, PICTURE_WORDS } from "./words.ts";
 
 /** A tag group: the three a picture's tags go under. */

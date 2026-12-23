@@ -257,8 +257,12 @@ export const pagePart = (
   gone: ReadonlySet<string>,
   folder?: string,
 ): NonNullable<AlbumSync["page"]> | undefined => {
+  if (!gone.size) return undefined;
   const read = readPage(album, folder);
-  const leaving = leavingIn(read.layout, gone);
+  // A page that can't be read can't be checked: the Sync takes nothing away until it's fixed.
+  const leaving = read.problems.length
+    ? read.problems.map((p) => `it can't be read, so what it names can't be checked: ${p}`)
+    : leavingIn(read.layout, gone);
   return leaving.length ? { file: read.file ?? album, leaving } : undefined;
 };
 

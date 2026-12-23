@@ -23,7 +23,16 @@
 import { createHash, randomBytes } from "node:crypto";
 import { keys } from "@markurtz/media-contract/gallery";
 import { importSecret, newLinkId, signToken } from "@markurtz/media-contract/token";
+import type {
+  WorkerBucket,
+  WorkerEnv,
+  WorkerGetOptions,
+  WorkerKv,
+  WorkerKvKey,
+  WorkerObject,
+} from "@markurtz/api";
 import type { Storage } from "../../storage.ts";
+import { installRewriter } from "./rewriter.ts";
 
 /** How long a preview link lasts, in seconds: a day, and never past the tool's own run. */
 const PREVIEW_SECONDS = 86_400;
@@ -37,30 +46,14 @@ export const readingOf = (storage: Storage): Reading => ({
   bytes: (key) => storage.bytes(key),
 });
 
-/** A file as the Worker reads one from R2: what it is, and, unless a condition held, its body. */
-export interface BucketObject {
-  readonly key: string;
-  readonly size: number;
-  readonly etag: string;
-  readonly httpEtag: string;
-  readonly uploaded: Date;
-  readonly body?: ReadableStream<Uint8Array>;
-  readonly json?: () => Promise<unknown>;
-  readonly text?: () => Promise<string>;
-  readonly arrayBuffer?: () => Promise<ArrayBuffer>;
-}
+/** A file as the Worker reads one from R2. */
+export type BucketObject = WorkerObject;
 
-/** What the Worker asks of a read: a part of the file, or nothing when its etag is this one. */
-export interface GetOptions {
-  readonly range?: { readonly offset?: number; readonly length?: number; readonly suffix?: number };
-  readonly onlyIf?: { readonly etagDoesNotMatch?: string };
-}
+/** What the Worker asks of a read. */
+export type GetOptions = WorkerGetOptions;
 
 /** The Worker's PHOTOS binding, as the preview gives it: reads only. */
-export interface ReadOnlyBucket {
-  head(key: string): Promise<BucketObject | null>;
-  get(key: string, options?: GetOptions): Promise<BucketObject | null>;
-}
+export type ReadOnlyBucket = WorkerBucket;
 
 const bodyOf = (bytes: Uint8Array): ReadableStream<Uint8Array> =>
   new ReadableStream({
@@ -124,32 +117,51 @@ interface Entry {
   readonly metadata?: unknown;
 }
 
-/** The Worker's LINKS binding, kept in memory for one launch: the preview's shares. */
-export const memoryKv = () => {
+/** Whether a KV read asks for its value parsed. */
+const asJson = (options: unknown): boolean =>
+  options === "json" ||
+  (typeof options === "object" &&
+    options !== null &&
+    (options as { type?: unknown }).type === "json");
+
+/**
+ * The Worker's LINKS binding, kept in memory for one launch: the preview's shares. It answers
+ * each call the Worker makes as KV does: a value read as "json" comes parsed, and
+ * getWithMetadata gives both.
+ */
+export const memoryKv = (): WorkerKv & { delete(key: string): Promise<void> } => {
   const all = new Map<string, Entry>();
+  const valueOf = (key: string, options: unknown): unknown => {
+    const value = all.get(key)?.value;
+    if (value === undefined) return null;
+    return asJson(options) ? (JSON.parse(value) as unknown) : value;
+  };
+  const get = (key: string, options?: unknown): Promise<unknown> =>
+    Promise.resolve(valueOf(key, options));
   return {
-    get: (key: string): Promise<string | null> => Promise.resolve(all.get(key)?.value ?? null),
-    put: (key: string, value: string, options: { metadata?: unknown } = {}): Promise<void> => {
+    get: get as WorkerKv["get"],
+    getWithMetadata: (key, type) =>
+      Promise.resolve({ value: valueOf(key, type), metadata: all.get(key)?.metadata ?? null }),
+    put: (key, value, options = {}) => {
       all.set(
         key,
         options.metadata === undefined ? { value } : { value, metadata: options.metadata },
       );
       return Promise.resolve();
     },
-    delete: (key: string): Promise<void> => {
+    delete: (key) => {
       all.delete(key);
       return Promise.resolve();
     },
-    list: (options: { prefix?: string } = {}) =>
+    list: (options = {}) =>
       Promise.resolve({
         keys: [...all]
           .filter(([name]) => name.startsWith(options.prefix ?? ""))
           .toSorted(([a], [b]) => a.localeCompare(b))
-          .map(([name, e]) =>
-            Object.assign({ name }, e.metadata === undefined ? {} : { metadata: e.metadata }),
+          .map(([name, e]): WorkerKvKey =>
+            e.metadata === undefined ? { name } : { name, metadata: e.metadata },
           ),
         list_complete: true,
-        cacheStatus: null,
       }),
   };
 };
@@ -159,13 +171,17 @@ const NO_LIMIT = { limit: () => Promise.resolve({ success: true }) } as const;
 
 /** The client Worker's module, as the preview runs it. */
 export interface Worker {
-  readonly fetch: (request: Request, env: unknown) => Response | Promise<Response>;
+  readonly fetch: (request: Request, env: WorkerEnv) => Response | Promise<Response>;
 }
 
-/* v8 ignore start -- the real Worker, which the preview's own tests load by this name */
-/** Loads the client Worker's code. */
-export const loadWorker = async (): Promise<Worker> => (await import("@markurtz/api")).default;
-/* v8 ignore stop */
+/**
+ * Loads the client Worker's code, with the share page's HTML rewriter it finds in the Workers
+ * runtime put in place first.
+ */
+export const loadWorker = async (): Promise<Worker> => {
+  installRewriter();
+  return (await import("@markurtz/api")).default;
+};
 
 /** One launch's preview: its Worker, its secret, and the way to make a preview link. */
 export interface Preview {
@@ -196,11 +212,11 @@ export const previewOf = (options: PreviewOptions): Preview => {
   const now = options.now ?? Date.now;
   const kv = memoryKv();
   let worker: Promise<Worker> | undefined;
-  const env = () => ({
+  const env = (): WorkerEnv => ({
     PHOTOS: bucketOf(options.storage()),
     LINKS: kv,
     SIGNING_SECRET: secret,
-    SITE: { fetch: (url: URL | string) => options.site(new URL(url).pathname) },
+    SITE: { fetch: (url) => options.site(new URL(url).pathname) },
     LIMITER: NO_LIMIT,
     LINK_LIMITER: NO_LIMIT,
   });

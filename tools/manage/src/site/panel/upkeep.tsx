@@ -10,7 +10,7 @@
  */
 
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { media } from "./pictures.tsx";
+import { media } from "./pictures/model.ts";
 import { UPKEEP_WORDS as W } from "./words.ts";
 
 /** Production or Dev, as the tool holds it now. */

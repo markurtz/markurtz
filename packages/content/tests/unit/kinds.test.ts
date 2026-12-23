@@ -4,6 +4,7 @@
 // The kind registry: which kind a folder holds, each kind's rules, and addresses.
 import { describe, expect, test } from "vitest";
 import {
+  dirOf,
   ADDRESS_LISTS,
   addressOf,
   factKeys,
@@ -59,6 +60,32 @@ describe("ADDRESS_LISTS", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("dirOf", { tags: ["smoke"] }, () => {
+  test("names the folder a kind's entries sit in, or its own page's folder", () => {
+    expect(dirOf("software")).toBe("professional/software");
+    expect(dirOf("experience")).toBe("professional/experience");
+    expect(dirOf("software list")).toBe("professional/software");
+    expect(dirOf("client terms")).toBe("studio/clients/terms");
+    expect(dirOf("home")).toBe("");
+    expect(() => dirOf("nothing")).toThrow('no kind "nothing"');
+  });
+
+  test("a kind that holds pictures and files keeps them where the media records say", () => {
+    for (const [kind, item] of [
+      ["album", "album"],
+      ["project", "project"],
+      ["recipe", "recipe"],
+      ["experiment", "experiment"],
+      ["talk", "talk"],
+      ["research", "paper"],
+      ["post", "post"],
+      ["external", "post"],
+      ["clients", "gallery"],
+    ] as const)
+      expect([kind, dirOf(kind)]).toEqual([kind, ITEMS[item].folder]);
+  });
+});
+
 describe("kindAt", { tags: ["smoke"] }, () => {
   test("a folder of entries holds its kind; a page of its own holds its own kind", () => {
     expect(kindAt("professional/software/guidellm")?.name).toBe("software");
@@ -66,6 +93,15 @@ describe("kindAt", { tags: ["smoke"] }, () => {
     expect(kindAt("")?.name).toBe("home");
     expect(kindAt("lab/recipes")?.name).toBe("recipes list");
     expect(kindAt("about")?.name).toBe("about");
+    // A slug is a name of its own: never the folder above, itself, or a template.
+    for (const at of [
+      "professional/software/..",
+      "professional/software/.",
+      "professional/software/Guide LLM",
+      "professional/software/-x",
+      "blog/posts/_example",
+    ])
+      expect(kindAt(at)).toBeUndefined();
     expect(kindAt("lab/recipes/a/b")).toBeUndefined();
     expect(kindAt("nowhere")).toBeUndefined();
   });

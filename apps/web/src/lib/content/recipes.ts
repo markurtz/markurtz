@@ -22,7 +22,7 @@ import { ContentError, MEDIA_RECORDS, type Content } from "./load.ts";
 import { DRAFTS_SHOWN, draftFolders } from "./drafts.ts";
 import { layoutIssues, layoutOf, type PageOf } from "./pages.ts";
 import { yearOf } from "@markurtz/content/dates";
-import { kindNamed } from "@markurtz/content/kinds";
+import { dirOf, kindNamed } from "@markurtz/content/kinds";
 import { pageSchema } from "@markurtz/content/schema";
 import { problemsOf, readPage } from "@markurtz/content/short";
 import { coverFile, fileKey, itemPath, parseItemPath } from "@markurtz/media-contract/records";
@@ -31,7 +31,7 @@ import { duration, unitOf, type Amount } from "../recipe-units.ts";
 import { gearIssues, type Gear } from "../toolkit.ts";
 
 /** The recipes folder, inside the content folder: one folder per recipe. */
-export const RECIPES_DIR = "lab/recipes";
+export const RECIPES_DIR = dirOf("recipe");
 /** A recipe's Cooklang file, in its folder. */
 export const COOK_NAME = "recipe.cook";
 

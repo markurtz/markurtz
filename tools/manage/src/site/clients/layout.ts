@@ -18,7 +18,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import {
   Document,
@@ -35,6 +35,7 @@ import { headingId } from "@markurtz/content/short";
 import { openFacts, saveFacts } from "../../catalog/items.ts";
 import { galleryOf } from "../../catalog/links.ts";
 import { InputError } from "../../shared/job.ts";
+import { writeWhole } from "../../shared/yaml.ts";
 import { GALLERY_YAML, gallerySchema } from "../../sync/gallery.ts";
 import { convertedOf, isLong, layoutOf, sameLayout, shortOf } from "../../sync/gallery-page.ts";
 import { replay } from "../../app/page/edits.ts";
@@ -426,7 +427,7 @@ export const convertLayout = (localFile: string, path: string, stamp: string): G
   const back = layoutOf(openFacts(file).toJS() as Record<string, unknown>);
   /* v8 ignore start -- convertedOf read the very same keys back already: a guard on the writer */
   if (back.problems || !sameLayout(back.layout, layout)) {
-    if (was !== undefined) writeFileSync(file, was);
+    if (was !== undefined) writeWhole(file, was);
     throw new InputError(
       `it can't be converted: the file written lays out ${back.problems ? `no page (${back.problems.join("; ")})` : "a different page"}, so ${GALLERY_YAML} is as it was`,
     );
