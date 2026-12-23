@@ -14,6 +14,7 @@ export const SETTINGS_WORDS = {
   labelsHelp:
     "The only values pages may use, by list. Renaming one changes every page and filter that uses it; renaming it to one already in the list merges the two.",
   weights: "Weights",
+  more: "More settings",
   weightsHelp: "Grams in one US cup, for the metric switch on recipe pages.",
   ingredient: "Ingredient",
   grams: "Grams in a cup",

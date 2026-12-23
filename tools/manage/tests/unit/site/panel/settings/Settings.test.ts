@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as api from "../../../../../src/site/panel/api.ts";
+import { addScreen, type ToolProps } from "../../../../../src/site/panel/registry.ts";
 import { Settings } from "../../../../../src/site/panel/settings/Settings.tsx";
 
 vi.mock("../../../../../src/site/panel/api.ts", async (real) => ({
@@ -33,9 +34,14 @@ const LABELS: api.Labels = {
 };
 const SETTINGS: api.SiteFile = { raw: { labels: {}, weights: { flour: 120 } }, stamp: "s1" };
 
+const go = vi.fn<ToolProps["go"]>();
+
+/** A screen that draws nothing. */
+const Screen = () => null;
+
 /** Settings, read, with the software kinds open. */
 const open = async (drawn = false) => {
-  if (!drawn) render(createElement(Settings, { changed: 0 }));
+  if (!drawn) render(createElement(Settings, { changed: 0, go }));
   const list = await screen.findByRole("button", { name: /Software kind/ });
   expect(list.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(list);
@@ -55,7 +61,7 @@ afterEach(() => {
 
 describe("Settings' labels", { tags: ["smoke"] }, () => {
   test("say they are reading, then show each value with its pages", async () => {
-    render(createElement(Settings, { changed: 0 }));
+    render(createElement(Settings, { changed: 0, go }));
     expect(screen.getByText("Reading the settings…")).toBeTruthy();
     await open(true);
     expect(screen.getByText("2 pages")).toBeTruthy();
@@ -145,7 +151,7 @@ describe("Settings' labels", { tags: ["smoke"] }, () => {
 describe("Settings' weights", { tags: ["smoke"] }, () => {
   test("show grams by ingredient, and add and take one out", async () => {
     vi.mocked(api.writeSettings).mockResolvedValue({ ok: true, file: SETTINGS });
-    render(createElement(Settings, { changed: 0 }));
+    render(createElement(Settings, { changed: 0, go }));
     const table = await screen.findByRole("table");
     expect(within(table).getByRole("rowheader", { name: "flour" })).toBeTruthy();
     const name = screen.getByRole("textbox", { name: "New ingredient" });
@@ -178,7 +184,7 @@ describe("Settings' weights", { tags: ["smoke"] }, () => {
     vi.mocked(api.writeSettings)
       .mockResolvedValueOnce({ ok: false, clash: false, message: "no place" })
       .mockResolvedValueOnce({ ok: false, clash: true, message: "changed" });
-    render(createElement(Settings, { changed: 0 }));
+    render(createElement(Settings, { changed: 0, go }));
     const name = await screen.findByRole("textbox", { name: "New ingredient" });
     fireEvent.change(name, { target: { value: "oats" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Grams in a cup" }), {
@@ -195,23 +201,44 @@ describe("Settings' weights", { tags: ["smoke"] }, () => {
 describe("Settings read", { tags: ["smoke"] }, () => {
   test("say why they can't be, read again as the site changes, and nothing once gone", async () => {
     vi.mocked(api.readLabels).mockRejectedValueOnce(new Error("down"));
-    const view = render(createElement(Settings, { changed: 0 }));
+    const view = render(createElement(Settings, { changed: 0, go }));
     expect(await screen.findByText("down")).toBeTruthy();
     vi.mocked(api.readLabels).mockRejectedValueOnce("odd");
-    view.rerender(createElement(Settings, { changed: 1 }));
+    view.rerender(createElement(Settings, { changed: 1, go }));
     expect(await screen.findByText("odd")).toBeTruthy();
-    view.rerender(createElement(Settings, { changed: 2 }));
+    view.rerender(createElement(Settings, { changed: 2, go }));
     expect(await screen.findByText("Labels")).toBeTruthy();
     cleanup();
     const late = Promise.withResolvers<api.Labels>();
     vi.mocked(api.readLabels).mockReturnValueOnce(late.promise);
-    render(createElement(Settings, { changed: 0 })).unmount();
+    render(createElement(Settings, { changed: 0, go })).unmount();
     late.resolve(LABELS);
     const fail = Promise.withResolvers<api.Labels>();
     vi.mocked(api.readLabels).mockReturnValueOnce(fail.promise);
-    render(createElement(Settings, { changed: 0 })).unmount();
+    render(createElement(Settings, { changed: 0, go })).unmount();
     fail.reject(new Error("late"));
     await Promise.resolve();
     expect(screen.queryByText("late")).toBeNull();
+  });
+});
+
+describe("Settings' other screens", { tags: ["smoke"] }, () => {
+  test("list after its own, in order, each stepping to its screen", async () => {
+    addScreen({ id: "history", name: "History", order: 1, Screen });
+    addScreen({
+      id: "pages",
+      name: "Client pages",
+      order: 11,
+      menu: false,
+      settings: true,
+      Screen,
+    });
+    addScreen({ id: "library", name: "Library", order: 10, menu: false, settings: true, Screen });
+    render(createElement(Settings, { changed: 0, go }));
+    const more = await screen.findByRole("list", { name: "More settings" });
+    const rows = within(more).getAllByRole("button");
+    expect(rows.map((r) => r.textContent)).toEqual(["Library", "Client pages"]);
+    fireEvent.click(rows[1] as HTMLElement);
+    expect(go).toHaveBeenCalledWith({ name: "tool", tool: "pages" });
   });
 });

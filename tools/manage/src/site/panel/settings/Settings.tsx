@@ -5,7 +5,8 @@
  * Settings: site.yaml's labels and weights. Each list of labels opens to its values, each with the
  * pages that use it; a value is added, renamed or merged into another (every page and filter that
  * uses it changes with it), or taken out once no page uses it. Weights are grams in a cup by
- * ingredient, for recipes' metric switch.
+ * ingredient, for recipes' metric switch. Screens other parts mark for Settings list after these,
+ * one row each.
  *
  * @module
  */
@@ -21,6 +22,7 @@ import {
   writeSettings,
 } from "../api.ts";
 import { Icon } from "../icon.tsx";
+import { settingsOf, type ToolProps } from "../registry.ts";
 import { listName, pagesWords, renamedWords, SETTINGS_WORDS, valueControl } from "./words.ts";
 
 /** The message of anything thrown. */
@@ -265,7 +267,7 @@ const Weights = ({
 };
 
 /** The Settings screen. */
-export const Settings = ({ changed }: { readonly changed: number }) => {
+export const Settings = ({ changed, go }: Pick<ToolProps, "changed" | "go">) => {
   const [labels, setLabels] = useState<Labels>();
   const [settings, setSettings] = useState<SiteFile>();
   const [said, setSaid] = useState<{ text: string; failed: boolean }>();
@@ -331,6 +333,7 @@ export const Settings = ({ changed }: { readonly changed: number }) => {
     return false;
   };
 
+  const more = settingsOf();
   if (!labels || !settings) return <p className="quiet">{said?.text ?? SETTINGS_WORDS.loading}</p>;
   return (
     <div className="fields settings">
@@ -346,6 +349,22 @@ export const Settings = ({ changed }: { readonly changed: number }) => {
         </ul>
       </section>
       <Weights settings={settings} onWrite={onWeight} />
+      {more.length > 0 ? (
+        <ul className="rows" aria-label={SETTINGS_WORDS.more}>
+          {more.map((t) => (
+            <li key={t.id}>
+              <button
+                type="button"
+                className="row"
+                onClick={() => go({ name: "tool", tool: t.id })}
+              >
+                <span className="row-name">{t.name}</span>
+                <Icon name="arrow-right" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <output className="status" data-status={said?.failed ? "failed" : "saved"}>
         {said?.text}
       </output>
