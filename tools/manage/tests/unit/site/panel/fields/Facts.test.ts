@@ -248,6 +248,36 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "img"], value: "home/01" }]);
   });
 
+  test("a change that breaks a rule across the facts is held, with the rule's reason", async () => {
+    const p = props({ ...PROJECT, files: [2] });
+    render(createElement(Facts, p));
+    const design = await screen.findByRole("group", { name: /^Design/ });
+    fireEvent.click(within(design).getByRole("button", { name: /^Remove / }));
+    expect(p.save).not.toHaveBeenCalled();
+    // Said where the change was made, and the focus goes on to the Add that took Remove's place.
+    const add = screen.getByRole("button", { name: /^Add design/i });
+    expect(document.activeElement).toBe(add);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Not saved: a project needs a build, a design or code");
+    expect(add.getAttribute("aria-describedby")).toBe(alert.id);
+    // Another change is written: it doesn't break the rule.
+    fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "3d-printing" } });
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "type"], value: "3d-printing" }]);
+  });
+
+  test("a rule broken by hand is said, and other changes are still written", async () => {
+    const p = props({
+      ...PROJECT,
+      doc: { ...PROJECT.doc, facts: { type: "woodworking" } },
+    });
+    render(createElement(Facts, p));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "a project needs a build, a design or code",
+    );
+    fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "3d-printing" } });
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "type"], value: "3d-printing" }]);
+  });
+
   test("Markdown is written as typed", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const p = props({ ...TALK, kind: "experiment", doc: { title: "E", facts: {} } });

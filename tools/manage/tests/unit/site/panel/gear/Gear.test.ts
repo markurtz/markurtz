@@ -79,6 +79,9 @@ const live = (row: unknown = ROW) => {
   return p;
 };
 
+/** A group's fieldset, by its name. */
+const group = (name: string): HTMLElement => screen.getByRole("group", { name });
+
 /** Types into a box and waits out the pause. */
 const type = (box: HTMLElement, words: string): void => {
   fireEvent.change(box, { target: { value: words } });
@@ -209,6 +212,23 @@ describe("a gear row", { tags: ["smoke"] }, () => {
       "Not saved: A group needs at least one thing, unless the row is hidden.",
     ]);
     expect(p.save).not.toHaveBeenCalled();
+  });
+
+  test("keeps each group and thing in its own place when one before it is moved or taken out", () => {
+    live({ ...ROW, groups: { ...ROW.groups, Prints: ["Canon PRO-1000"] } });
+    const prints = group("Prints");
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Canon bodies" }));
+    // The file now holds the row without that group, and the panel draws the file's row.
+    expect(group("Prints")).toBe(prints);
+    fireEvent.click(screen.getByRole("button", { name: "Move up: Prints" }));
+    expect(group("Prints")).toBe(prints);
+    expect(prints.isConnected).toBe(true);
+    cleanup();
+
+    live();
+    const kept = screen.getByDisplayValue("EOS R8").closest("li");
+    fireEvent.click(screen.getByRole("button", { name: "Remove: EOS R5" }));
+    expect(screen.getByDisplayValue("EOS R8").closest("li")).toBe(kept);
   });
 
   test("holds a row the site would refuse, with the reason, and writes nothing", () => {
