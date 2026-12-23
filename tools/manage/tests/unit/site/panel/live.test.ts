@@ -459,8 +459,9 @@ describe("Changes", { tags: ["smoke"] }, () => {
     document.body.removeEventListener("keydown", outer);
     expect(outer).not.toHaveBeenCalled();
     expect(screen.queryByRole("group")).toBeNull();
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo all" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo all" })),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
     fireEvent.click(
       within(screen.getByRole("group")).getByRole("button", { name: "Keep my changes" }),

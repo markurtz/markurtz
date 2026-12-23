@@ -276,7 +276,9 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     fireEvent.blur(alt);
     expect(await screen.findByText("Alt text of a.jpg: waiting for Save edits.")).toBeTruthy();
     expect((alt as HTMLTextAreaElement).value).toBe("Pack ice");
-    expect(screen.getByText("1 edit waits to be written into the photo files.")).toBeTruthy();
+    expect(
+      await screen.findByText("1 edit waits to be written into the photo files."),
+    ).toBeTruthy();
     fireEvent.change(within(one).getByLabelText("Caption"), { target: { value: "  " } });
     fireEvent.blur(within(one).getByLabelText("Caption"));
     // Tags: one taken away (the focus waits in the field), one added by Enter or Add.
@@ -301,7 +303,9 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     // The site reloads: the picture stays open, its edits waiting.
     reload();
     expect(await screen.findByRole("region", { name: "Picture a.jpg" })).toBeTruthy();
-    expect(screen.getByText("4 edits wait to be written into the photo files.")).toBeTruthy();
+    expect(
+      await screen.findByText("4 edits wait to be written into the photo files."),
+    ).toBeTruthy();
     // Escape steps back to the grid, never out of Pictures; the focus is on the picture.
     const outer = vi.fn<(e: Event) => void>();
     document.addEventListener("keydown", outer);
@@ -314,6 +318,7 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Save edits" }));
     await focused("heading", "Save edits");
     expect(await screen.findByText("a.jpg · alt: Ice → Pack ice")).toBeTruthy();
+    await waitFor(() => expect(heard("POST /edits")).toHaveLength(1));
     expect(heard("POST /edits")[0]?.body).toEqual({
       title: "4 edits to pictures",
       edits: [

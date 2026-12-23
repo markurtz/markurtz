@@ -387,16 +387,22 @@ const ChangesScreen = (props: ToolProps) => {
     (to ?? said.current)?.focus();
   });
   // The question in view, its safe answer focused.
+  // Left by Keep or Escape: back on Undo all, once the question is gone.
+  const back = useRef(false);
   useEffect(() => {
-    if (!confirming) return;
+    if (!confirming) {
+      if (back.current) opener.current?.focus();
+      back.current = false;
+      return;
+    }
     ask.current?.scrollIntoView?.({ block: "nearest" });
     keep.current?.focus();
   }, [confirming]);
   if (!view) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
   /** Leaves the question: back to Undo all. */
   const cancel = (): void => {
+    back.current = true;
     setConfirming(false);
-    setTimeout(() => opener.current?.focus(), 0);
   };
   /** Escape answers the question with Keep: the screen stays. */
   const escape = (e: KeyboardEvent<HTMLButtonElement>): void => {
