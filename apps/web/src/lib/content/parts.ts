@@ -10,7 +10,7 @@
  * @module
  */
 
-import type { HomeKind } from "../cards.ts";
+import { type HomeKind, PICKED_WORDS } from "./picked.ts";
 import type { PagePart } from "./schema.ts";
 
 /** One section of a page: its heading and the rows under it. */
@@ -84,25 +84,6 @@ export const cardsSection = (page: string, section: PartSection): CardsSection =
     ...(more && { more }),
   };
 };
-
-/** The kind of Home card a hand-picked entry's address names, by the folder its kind keeps. */
-export const PICKED: readonly (readonly [folder: string, kind: HomeKind, words: string])[] = [
-  ["/professional/software/", "software", "software"],
-  ["/professional/speaking/", "talk", "talks"],
-  ["/professional/research/", "paper", "papers and patents"],
-  ["/lab/projects/", "project", "projects"],
-  ["/studio/albums/", "studio", "albums"],
-  ["/blog/posts/", "post", "posts"],
-];
-
-/** The kinds Home shows, in words: "software, talks, … or posts". */
-export const PICKED_WORDS = `${PICKED.slice(0, -1)
-  .map(([, , words]) => words)
-  .join(", ")} or ${PICKED.at(-1)?.[2] ?? ""}`;
-
-/** The Home card an entry's address shows as, if Home has one. */
-export const pickedKind = (address: string): HomeKind | undefined =>
-  PICKED.find(([folder]) => address.startsWith(folder))?.[1];
 
 /** The kind of Home card each kind of entry shows as. */
 export const HOME_KIND: Readonly<Record<string, HomeKind>> = {
