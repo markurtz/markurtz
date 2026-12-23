@@ -23,7 +23,19 @@ labels:
     kind: [photo, travel, video]
   recipes:
     course: [main, side, salad, bread, starter, sauce, breakfast, dessert, drink]
-    group: {chicken: Chicken, beef: Beef, turkey: Turkey, pork: Pork, fish: Fish, pasta: Pasta, vegetarian: Vegetarian, flatbread: Flatbreads, potatoes: Potatoes, vegetables: Vegetables}
+    group:
+      {
+        chicken: Chicken,
+        beef: Beef,
+        turkey: Turkey,
+        pork: Pork,
+        fish: Fish,
+        pasta: Pasta,
+        vegetarian: Vegetarian,
+        flatbread: Flatbreads,
+        potatoes: Potatoes,
+        vegetables: Vegetables,
+      }
     tag: [weeknight, make-ahead, grill, smoker, one-pan, thanksgiving]
     diet: [vegetarian, vegan, gluten-free, dairy-free, nut-free]
   posts:
@@ -43,32 +55,109 @@ filters:
   # reads as a chip, and the values it offers in order with their words. A list page's cards
   # row names the groups it shows.
   software:
-    role: {name: Built at, chip: "Built at {value}"}
-    lang: {name: Language, values: [Python, TypeScript, Java, C#, PHP, VB.NET]}
-    status: {name: Status, values: [Active, Archived, Retired]}
-    kind: {name: Kind, values: {library: Libraries, tool: Tools, app: Apps, models: Models, not-public: Not public}}
+    role: { name: Built at, chip: "Built at {value}" }
+    lang: { name: Language, values: [Python, TypeScript, Java, C#, PHP, VB.NET] }
+    status: { name: Status, values: [Active, Archived, Retired] }
+    kind:
+      {
+        name: Kind,
+        values:
+          { library: Libraries, tool: Tools, app: Apps, models: Models, not-public: Not public },
+      }
   research:
-    role: {name: Written at, chip: "Written at {value}"}
-    kind: {name: Kind, values: {conference: Published, preprint: Preprints, patent: Patents, report: Reports}}
-    topic: {name: Topic, values: {quantization: Quantization, speculative decoding: Speculative decoding, sparsity: Sparsity, pruning: Pruning}}
+    role: { name: Written at, chip: "Written at {value}" }
+    kind:
+      {
+        name: Kind,
+        values: { conference: Published, preprint: Preprints, patent: Patents, report: Reports },
+      }
+    topic:
+      {
+        name: Topic,
+        values:
+          {
+            quantization: Quantization,
+            speculative decoding: Speculative decoding,
+            sparsity: Sparsity,
+            pruning: Pruning,
+          },
+      }
   talk:
-    role: {name: Given at, chip: "Given at {value}"}
-    kind: {name: Kind, values: {talk: Talks, webinar: Webinars, lecture: Lectures, podcast: Podcasts}}
-    slides: {name: Slides, values: {with-slides: With slides}}
+    role: { name: Given at, chip: "Given at {value}" }
+    kind:
+      {
+        name: Kind,
+        values: { talk: Talks, webinar: Webinars, lecture: Lectures, podcast: Podcasts },
+      }
+    slides: { name: Slides, values: { with-slides: With slides } }
   project:
-    type: {name: Type, values: {woodworking: Woodworking, 3d-printing: 3D printing, electronics: Electronics}}
-    status: {name: Status, values: [In progress]}
-    plans: {name: Plans, values: {with-plans: With plans}}
-    tag: {name: Has, values: {video: Video}}
+    type:
+      {
+        name: Type,
+        values: { woodworking: Woodworking, 3d-printing: 3D printing, electronics: Electronics },
+      }
+    status: { name: Status, values: [In progress] }
+    plans: { name: Plans, values: { with-plans: With plans } }
+    tag: { name: Has, values: { video: Video } }
   recipe:
-    course: {name: Course, values: {main: Mains, side: Sides, salad: Salads, bread: Breads, starter: Starters, sauce: Sauces, breakfast: Breakfast, dessert: Desserts, drink: Drinks}}
-    tag: {name: Cooking, values: {weeknight: Weeknight, make-ahead: Make ahead, one-pan: One pan, grill: Grill, smoker: Smoker, thanksgiving: Thanksgiving}}
-    diet: {name: Diet, values: {vegetarian: Vegetarian, vegan: Vegan, gluten-free: Gluten-free, dairy-free: Dairy-free, nut-free: Nut-free}}
+    course:
+      {
+        name: Course,
+        values:
+          {
+            main: Mains,
+            side: Sides,
+            salad: Salads,
+            bread: Breads,
+            starter: Starters,
+            sauce: Sauces,
+            breakfast: Breakfast,
+            dessert: Desserts,
+            drink: Drinks,
+          },
+      }
+    tag:
+      {
+        name: Cooking,
+        values:
+          {
+            weeknight: Weeknight,
+            make-ahead: Make ahead,
+            one-pan: One pan,
+            grill: Grill,
+            smoker: Smoker,
+            thanksgiving: Thanksgiving,
+          },
+      }
+    diet:
+      {
+        name: Diet,
+        values:
+          {
+            vegetarian: Vegetarian,
+            vegan: Vegan,
+            gluten-free: Gluten-free,
+            dairy-free: Dairy-free,
+            nut-free: Nut-free,
+          },
+      }
   album:
-    region: {name: Region, values: [Polar, Europe, Americas, Africa and Middle East]}
+    region: { name: Region, values: [Polar, Europe, Americas, Africa and Middle East] }
   post:
-    section: {name: Section, values: {professional: Professional, lab: Lab, studio: Studio}}
-    sub: {name: Topic, values: {software: Software, research: Research, projects: Projects, recipes: Recipes, experiments: Experiments, travel: Travel}}
+    section: { name: Section, values: { professional: Professional, lab: Lab, studio: Studio } }
+    sub:
+      {
+        name: Topic,
+        values:
+          {
+            software: Software,
+            research: Research,
+            projects: Projects,
+            recipes: Recipes,
+            experiments: Experiments,
+            travel: Travel,
+          },
+      }
 weights:
   # A recipe can give its own weight in its facts, which wins. An ingredient in neither stays in
   # cups or turns into milliliters, never a guessed weight. Flour and sugars follow King Arthur's

@@ -147,8 +147,8 @@ const fail = (name: RecordCollection | DocumentCollection, issues: string[]): vo
 
 /**
  * Where external posts live, one file each (`<yyyy-mm>-<slug>.yaml`). A hosted post is a folder
- * under `blog/posts/` (`<yyyy-mm>-<slug>/page.yaml` and `body.md`); a folder starting with `_` is
- * a template.
+ * under `blog/posts/` (`<yyyy-mm>-<slug>/page.yaml`, its words its body rows); a folder starting
+ * with `_` is a template.
  */
 export const POSTS_DIR = "posts";
 
