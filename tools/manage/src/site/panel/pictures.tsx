@@ -227,6 +227,9 @@ const useKept = (album: string): Kept =>
     () => keptOf(album),
   );
 
+/** Whether an album's grid shows, rather than one of its screens (a picture, Send). */
+export const useOnGrid = (album: string): boolean => useKept(album).view.name === "grid";
+
 /** A picture's facts with the edits waiting applied, as its details show them. */
 export const withHeld = (p: Picture, held: readonly Held[]): Picture => {
   const files = new Set(p.stack?.files.map((f) => f.file) ?? []);

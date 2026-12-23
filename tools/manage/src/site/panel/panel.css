@@ -904,15 +904,23 @@
   justify-self: start;
 }
 
+.pl-look,
+.pl-where {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
 .pl-map-box {
-  height: 22rem;
+  height: clamp(12rem, 32vh, 22rem);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
 .pl-table {
-  max-height: 22rem;
+  max-height: clamp(12rem, 32vh, 22rem);
   overflow: auto;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
@@ -960,6 +968,7 @@
 }
 
 @container (min-width: 52rem) {
+  .pl-look,
   .pl-tools {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

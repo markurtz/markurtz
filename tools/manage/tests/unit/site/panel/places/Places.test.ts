@@ -114,7 +114,7 @@ afterEach(() => {
 });
 
 /** Draws the screen; what it held and whether it went back. */
-const draw = (held: Held[] = []) => {
+const draw = (held: Held[] = [], pictures: Picture[] = PICTURES) => {
   const onHold = vi.fn<(edits: readonly Held[], said: string) => void>();
   const onBack = vi.fn<() => void>();
   const ask = vi.fn<() => () => void>(() => () => undefined);
@@ -122,7 +122,7 @@ const draw = (held: Held[] = []) => {
     createElement(
       WideContext,
       { value: ask },
-      createElement(Places, { pictures: PICTURES, held, onHold, onBack }),
+      createElement(Places, { pictures, held, onHold, onBack }),
     ),
   );
   return { onHold, onBack, ask };
@@ -276,8 +276,15 @@ describe("a place", { tags: ["smoke"] }, () => {
     const find = screen.getByRole("button", { name: "Find" }) as HTMLButtonElement;
     expect(find.disabled).toBe(true);
     fireEvent.change(box, { target: { value: "Ushuaia" } });
+    find.focus();
+    fireEvent.click(find);
+    // Busy, Find keeps the focus and asks nothing more.
+    expect(find.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(find);
     fireEvent.click(find);
     expect(await screen.findByText("Ushuaia, Argentina")).toBeTruthy();
+    expect(tool.calls.filter((c) => c.at.startsWith("GET /places/town"))).toHaveLength(1);
+    expect(document.activeElement).toBe(find);
     const put = screen.getByRole("button", { name: "Put these 0 here" }) as HTMLButtonElement;
     expect(put.disabled).toBe(true);
     pick("b.jpg", "n.jpg");
@@ -301,6 +308,22 @@ describe("a place", { tags: ["smoke"] }, () => {
       ],
       "1 edit waits for Save edits on the Pictures row.",
     );
+  });
+
+  test("a place by name only has no pin, and the screen says so", async () => {
+    draw([], [...PICTURES, pic("t.jpg", { town: "Ushuaia", country: "Argentina" })]);
+    expect(
+      await screen.findByText(
+        "1 picture has a place by name only, with no point, so no pin: find its town below and put it there to pin it.",
+      ),
+    ).toBeTruthy();
+    cleanup();
+    draw([], [pic("t.jpg", { country: "Argentina" }), pic("u.jpg", { town: "Ushuaia" })]);
+    expect(await screen.findByText(/^2 pictures have a place by name only/)).toBeTruthy();
+    cleanup();
+    draw();
+    await screen.findByRole("checkbox", { name: "Show my location history" });
+    expect(screen.queryByText(/by name only/)).toBeNull();
   });
 
   test("a point keeps the point typed, with the nearest town's names; a name not found says so", async () => {

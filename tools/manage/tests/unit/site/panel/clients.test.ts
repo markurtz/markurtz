@@ -38,6 +38,7 @@ const LINKS: LinkRow[] = [
     id: "L1",
     download: true,
     made: "2026-12-01",
+    ends: "2026-12-15",
     state: "live",
     note: "For Alex",
     url: "https://markurtz.com/studio/clients/#a.b",
@@ -68,7 +69,7 @@ interface Tool {
   problems: string[];
   details: GalleryDetails;
   links: LinkRow[];
-  write: "ok" | "clash" | "refuse";
+  write: "ok" | "clash" | "refuse" | "text";
   picked: string[];
   fail: Set<string>;
   calls: { at: string; body?: unknown }[];
@@ -131,10 +132,17 @@ beforeEach(() => {
           page: { ...GALLERY_PAGE, rows: [] },
         });
       case "PUT /clients/details":
-        if (tool.write === "clash") return Response.json(tool.details, { status: 409 });
+        if (tool.write === "clash" || body?.["stamp"] !== tool.details.stamp)
+          return Response.json(tool.details, { status: 409 });
+        if (tool.write === "text")
+          return new Response("no", { status: 502, statusText: "Bad Gateway" });
         if (tool.write === "refuse")
           return Response.json({ error: "date: Invalid date" }, { status: 400 });
-        tool.details = { ...tool.details, stamp: "s2", ...(body?.["set"] as object) };
+        tool.details = {
+          ...tool.details,
+          stamp: `${tool.details.stamp}+`,
+          ...(body?.["set"] as object),
+        };
         return Response.json(tool.details);
       case "POST /clients/preview":
         return Response.json({ url: "/studio/clients/#p.q" });
@@ -355,6 +363,34 @@ describe("its details", { tags: ["smoke"] }, () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "X" } });
     fireEvent.blur(screen.getByLabelText("Title"));
     expect(await screen.findByText("date: Invalid date")).toBeTruthy();
+    tool.write = "text";
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Y" } });
+    fireEvent.blur(screen.getByLabelText("Title"));
+    expect(await screen.findByText("Bad Gateway")).toBeTruthy();
+  });
+
+  test("two written at once both land, in turn; what they say leaves the focus where it is", async () => {
+    draw();
+    await openGallery();
+    await screen.findByLabelText("Title");
+    // Typed and left by moving on, as Tab does.
+    const place = screen.getByLabelText("Place");
+    place.focus();
+    fireEvent.change(place, { target: { value: "Lakeside" } });
+    const date = screen.getByLabelText("Date");
+    date.focus();
+    fireEvent.change(date, { target: { value: "2026-06-14" } });
+    const title = screen.getByLabelText("Title");
+    title.focus();
+    await waitFor(() => expect(heard("PUT /clients/details")).toHaveLength(2));
+    expect(await screen.findByText(/Written to gallery.yaml/)).toBeTruthy();
+    // Newest first: the second went over the version the first left.
+    expect(heard("PUT /clients/details").map((h) => (h.body as { stamp: string }).stamp)).toEqual([
+      "s1+",
+      "s1",
+    ]);
+    expect(tool.details).toMatchObject({ place: "Lakeside", date: "2026-06-14" });
+    expect(document.activeElement).toBe(title);
   });
 
   test("no folder, a folder unplugged, or a file that doesn't read: nothing to type in", async () => {
@@ -406,36 +442,36 @@ describe("its links", { tags: ["smoke"] }, () => {
     const [live, revoked, unnamed] = within(list).getAllByRole("listitem");
     // A link with no note is named by its id.
     fireEvent.click(
-      within(unnamed as HTMLElement).getByRole("button", { name: "Revoke the link for L3" }),
+      within(unnamed as HTMLElement).getByRole("button", { name: "Revoke the link “L3”" }),
     );
     // Named by its id; looked at on the live bucket, so no word about dev.
-    const asked = await screen.findByRole("group", { name: /Revoke the link for L3\?/ });
+    const asked = await screen.findByRole("group", { name: /Revoke the link “L3”\?/ });
     expect(asked.textContent).not.toContain("dev bucket");
     // The question takes the focus on its safe answer; Keep it goes back to the links.
     expect(document.activeElement).toBe(within(asked).getByRole("button", { name: "Keep it" }));
     fireEvent.click(within(asked).getByRole("button", { name: "Keep it" }));
     await waitFor(() => expect(document.activeElement?.textContent).toBe("Links"));
     expect(live?.textContent).toContain("For Alex");
-    expect(live?.textContent).toContain("made 2026-12-01 · downloads · 1 share");
+    expect(live?.textContent).toContain("made 2026-12-01 · ends 2026-12-15 · downloads · 1 share");
     expect(revoked?.textContent).toContain("L2");
     expect(revoked?.textContent).toContain("Revoked");
     expect(within(revoked as HTMLElement).queryByRole("button")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Copy the link for For Alex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(LINKS[0]?.url));
     expect(await screen.findByText("Copied.")).toBeTruthy();
     writeText.mockRejectedValueOnce(new Error("no"));
-    fireEvent.click(screen.getByRole("button", { name: "Copy the link for For Alex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy the link “For Alex”" }));
     expect(await screen.findByText(/Couldn't copy/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Revoke the link for For Alex" }));
-    const ask = await screen.findByRole("group", { name: /Revoke the link for For Alex\?/ });
+    fireEvent.click(screen.getByRole("button", { name: "Revoke the link “For Alex”" }));
+    const ask = await screen.findByRole("group", { name: /Revoke the link “For Alex”\?/ });
     // It looked at the dev bucket: it says so.
     expect(ask.textContent).toContain("(On the dev bucket.)");
     fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
     expect(screen.queryByRole("group")).toBeNull();
     expect(heard("POST /cloud/c-revoke/run")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Revoke the link for For Alex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke the link “For Alex”" }));
     fireEvent.click(
-      within(await screen.findByRole("group")).getByRole("button", { name: "Revoke" }),
+      within(await screen.findByRole("group")).getByRole("button", { name: "Revoke it" }),
     );
     expect(await screen.findByText("Revoked.")).toBeTruthy();
     expect(document.activeElement?.textContent).toBe("Revoked.");
@@ -498,6 +534,10 @@ describe("its links", { tags: ["smoke"] }, () => {
 
   test("a line says when it was made, and what it allows", () => {
     expect(linkLine({ ...(LINKS[1] as LinkRow) })).toBe("made 2026-11-01 · view only");
+    expect(linkLine({ ...(LINKS[2] as LinkRow) })).toBe("made 2026-11-02 · no end · view only");
+    expect(linkLine({ ...(LINKS[2] as LinkRow), ends: "2026-11-09", state: "expired" })).toBe(
+      "made 2026-11-02 · ended 2026-11-09 · view only",
+    );
   });
 });
 
@@ -555,6 +595,8 @@ describe("its photos", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: /^p3\.jpg/ }));
     expect(await screen.findByRole("region", { name: "Picture p3.jpg" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Set as cover" })).toBeNull();
+    // One way back at a time: to the photos, not past them to the gallery.
+    expect(screen.queryByRole("button", { name: "Back to Alex and Sam" })).toBeNull();
     // Only the gallery has it: tags, the town and the time, and no words.
     expect(screen.getByText(/^Only the client gallery has this photo/)).toBeTruthy();
     expect(screen.queryByLabelText("Alt text")).toBeNull();

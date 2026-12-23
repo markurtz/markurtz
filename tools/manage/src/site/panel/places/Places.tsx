@@ -163,7 +163,7 @@ export const Places = ({ pictures, held, onHold, onBack }: PlacesProps) => {
   const find = (e: FormEvent): void => {
     e.preventDefault();
     const q = where.trim();
-    if (!q) return;
+    if (!q || busy) return;
     void doing(async () => {
       const point = parsePoint(q);
       const got = point
@@ -251,6 +251,10 @@ export const Places = ({ pictures, held, onHold, onBack }: PlacesProps) => {
       );
     });
 
+  // A place by name only, such as a town typed in another app, has no point to pin.
+  const unpinned = spots.filter(
+    (s) => s.lat === undefined && (s.town !== undefined || s.country !== undefined),
+  ).length;
   const cloudOnly = chosen.length - withFiles(chosen).length;
   const none = !withFiles(chosen).length || busy;
   return (
@@ -261,69 +265,74 @@ export const Places = ({ pictures, held, onHold, onBack }: PlacesProps) => {
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>
         {W.heading}
       </h3>
-      <PlaceMap
-        pins={pins}
-        picked={picked}
-        path={showPath ? (history?.points ?? []) : []}
-        onPick={toggle}
-      />
-      {history?.timeline === false ? (
-        <p className="quiet">{W.historyNone}</p>
-      ) : history ? (
-        <label className="pic-check">
-          <input
-            type="checkbox"
-            checked={showPath}
-            onChange={(e) => setShowPath(e.target.checked)}
+      <div className="pl-look">
+        <div className="pl-where">
+          <PlaceMap
+            pins={pins}
+            picked={picked}
+            path={showPath ? (history?.points ?? []) : []}
+            onPick={toggle}
           />
-          {W.history}
-        </label>
-      ) : null}
-      {showPath && history?.unread?.length ? (
-        <p className="quiet">{W.historyUnread(history.unread)}</p>
-      ) : showPath && history?.timeline && span && !history.points.length ? (
-        <p className="quiet">{W.historyEmpty}</p>
-      ) : null}
-      <div className="pl-table">
-        <table>
-          <caption className="vh">{W.table}</caption>
-          <thead>
-            <tr>
-              <th scope="col">
-                <input
-                  type="checkbox"
-                  aria-label={W.pickAll}
-                  checked={spots.length > 0 && picked.size === spots.length}
-                  onChange={(e) =>
-                    setPicked(
-                      e.target.checked ? new Set(spots.map((s) => s.picture.id)) : new Set(),
-                    )
-                  }
-                />
-              </th>
-              <th scope="col">{W.picture}</th>
-              <th scope="col">{W.time}</th>
-              <th scope="col">{W.place}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {spots.map((s) => (
-              <tr key={s.picture.id} aria-selected={picked.has(s.picture.id)}>
-                <td>
+          {unpinned ? <p className="quiet">{W.namedOnly(unpinned)}</p> : null}
+          {history?.timeline === false ? (
+            <p className="quiet">{W.historyNone}</p>
+          ) : history ? (
+            <label className="pic-check">
+              <input
+                type="checkbox"
+                checked={showPath}
+                onChange={(e) => setShowPath(e.target.checked)}
+              />
+              {W.history}
+            </label>
+          ) : null}
+          {showPath && history?.unread?.length ? (
+            <p className="quiet">{W.historyUnread(history.unread)}</p>
+          ) : showPath && history?.timeline && span && !history.points.length ? (
+            <p className="quiet">{W.historyEmpty}</p>
+          ) : null}
+        </div>
+        <div className="pl-table">
+          <table>
+            <caption className="vh">{W.table}</caption>
+            <thead>
+              <tr>
+                <th scope="col">
                   <input
                     type="checkbox"
-                    aria-label={W.pickOne(s.name)}
-                    checked={picked.has(s.picture.id)}
-                    onChange={() => toggle(s.picture.id)}
+                    aria-label={W.pickAll}
+                    checked={spots.length > 0 && picked.size === spots.length}
+                    onChange={(e) =>
+                      setPicked(
+                        e.target.checked ? new Set(spots.map((s) => s.picture.id)) : new Set(),
+                      )
+                    }
                   />
-                </td>
-                <th scope="row">{s.name}</th>
-                <td>{timeText(s)}</td>
-                <td>{placeText(s)}</td>
+                </th>
+                <th scope="col">{W.picture}</th>
+                <th scope="col">{W.time}</th>
+                <th scope="col">{W.place}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {spots.map((s) => (
+                <tr key={s.picture.id} aria-selected={picked.has(s.picture.id)}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={W.pickOne(s.name)}
+                      checked={picked.has(s.picture.id)}
+                      onChange={() => toggle(s.picture.id)}
+                    />
+                  </td>
+                  <th scope="row">{s.name}</th>
+                  <td>{timeText(s)}</td>
+                  <td>{placeText(s)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       <output>{W.picked(picked.size, spots.length)}</output>
       {cloudOnly ? <p className="quiet">{W.cloudOnly(cloudOnly)}</p> : null}
@@ -331,7 +340,12 @@ export const Places = ({ pictures, held, onHold, onBack }: PlacesProps) => {
         <form onSubmit={find} aria-label={W.setPlace}>
           <Box label={W.setPlace} help={W.placeHelp} value={where} onChange={setWhere} />
           <div className="pic-actions">
-            <button type="submit" className="action" disabled={busy || !where.trim()}>
+            <button
+              type="submit"
+              className="action"
+              aria-disabled={busy || undefined}
+              disabled={!where.trim()}
+            >
               {W.find}
             </button>
             {town ? (
@@ -346,7 +360,7 @@ export const Places = ({ pictures, held, onHold, onBack }: PlacesProps) => {
               </button>
             ) : null}
           </div>
-          {town ? <p className="quiet">{townText(town)}</p> : null}
+          {town ? <output className="quiet">{townText(town)}</output> : null}
         </form>
         {history?.timeline ? (
           <div className="pl-fill">

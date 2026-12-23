@@ -31,7 +31,7 @@ import type { GalleryDetails } from "../clients/routes.ts";
 import type { Deleted, MadeAlbum } from "../../app/sync/albums.ts";
 import { MEDIA_API, readJson } from "./api.ts";
 import { GalleryPage, readLayout } from "./layout.tsx";
-import { PictureGrid } from "./pictures.tsx";
+import { PictureGrid, useOnGrid } from "./pictures.tsx";
 import { CLIENT_WORDS as W } from "./words.ts";
 
 /** Where the row stands: every gallery, one, its photos, or a new one. */
@@ -261,6 +261,7 @@ const Ask = ({
 export const linkLine = (l: LinkRow): string =>
   [
     W.made(l.made),
+    l.state === "revoked" ? "" : l.ends ? W.ends(l.ends, l.state === "expired") : W.endless,
     l.download ? W.downloads : W.viewOnly,
     l.shares.length ? W.shares(l.shares.length) : "",
   ]
@@ -365,7 +366,7 @@ const Links = ({ id }: { readonly id: string }) => {
       {ask?.kind === "revoke" ? (
         <Ask
           says={`${W.revokeSays(ask.link.note ?? ask.link.id)}${ask.look.dev ? ` ${W.onDev}` : ""}`}
-          label={W.revoke}
+          label={W.revokeIt}
           danger
           busy={busy}
           onNo={() => {
@@ -508,18 +509,34 @@ const One = ({
       setBusy(false);
     }
   };
-  const write = (stamp: string, key: "title" | "place" | "date", value: string): void => {
-    void doing(async () => {
+  // Details are written one after another, each over the version the last one left, so a write
+  // made while another is on its way isn't lost; what they say doesn't take the focus from the
+  // next field.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const latest = useRef<string>(undefined);
+  const [wrote, setWrote] = useState<{ text: string; alert: boolean }>();
+  const write = (key: "title" | "place" | "date", value: string): void => {
+    const step = async (): Promise<void> => {
       const res = await fetch(`${MEDIA_API}/clients/details`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path, stamp, set: { [key]: value } }),
+        // Until a write answers, the version read is the one to write over.
+        body: JSON.stringify({
+          path,
+          stamp: latest.current ?? details.value?.stamp,
+          set: { [key]: value },
+        }),
       });
-      if (res.status === 409) setSaid(W.detailsMoved);
-      else if (!res.ok) setSaid(((await res.json()) as { error: string }).error);
-      else setSaid(W.detailsWritten);
+      const got = (await res.json().catch(() => ({}))) as Partial<GalleryDetails> & {
+        error?: string;
+      };
+      if (got.stamp !== undefined) latest.current = got.stamp;
+      if (res.status === 409) setWrote({ text: W.detailsMoved, alert: true });
+      else if (!res.ok) setWrote({ text: got.error ?? res.statusText, alert: true });
+      else setWrote({ text: W.detailsWritten, alert: false });
       details.again();
-    });
+    };
+    queue.current = queue.current.then(step, step);
   };
   if (!row) return <p className="quiet">{W.gone}</p>;
   const d = details.value;
@@ -574,22 +591,24 @@ const One = ({
               value={d.title ?? ""}
               placeholder={row.title}
               disabled={!editable || busy}
-              onSave={(v) => write(d.stamp, "title", v)}
+              onSave={(v) => write("title", v)}
             />
             <Field
               label={W.place}
               value={d.place ?? ""}
               disabled={!editable || busy}
-              onSave={(v) => write(d.stamp, "place", v)}
+              onSave={(v) => write("place", v)}
             />
             <Field
               label={W.date}
               type="date"
               value={d.date ?? ""}
               disabled={!editable || busy}
-              onSave={(v) => write(d.stamp, "date", v)}
+              onSave={(v) => write("date", v)}
             />
             <p className="field-help">{W.detailsHelp}</p>
+            {wrote?.alert ? <p role="alert">{wrote.text}</p> : null}
+            {wrote && !wrote.alert ? <output>{wrote.text}</output> : null}
           </>
         ) : null}
       </section>
@@ -755,11 +774,15 @@ const Photos = ({
   readonly onBack: () => void;
 }) => {
   const back = useFocused<HTMLButtonElement>();
+  // A picture or Send open has its own Back, to the photos: one way back at a time.
+  const onGrid = useOnGrid(pathOf(id));
   return (
     <section className="cl-photos" aria-label={W.photosOf(title)}>
-      <button type="button" className="action" ref={back} onClick={onBack}>
-        {W.backTo(title)}
-      </button>
+      {onGrid ? (
+        <button type="button" className="action" ref={back} onClick={onBack}>
+          {W.backTo(title)}
+        </button>
+      ) : null}
       <PictureGrid album={pathOf(id)} stamp={id} covers={[]} send />
     </section>
   );
