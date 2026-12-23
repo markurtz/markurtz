@@ -13,6 +13,7 @@
  */
 
 import { kindAt, type Kind } from "./kinds.ts";
+import type { Site } from "./site.ts";
 
 /** The words a body row starts with. */
 export const ROW_WORDS = [
@@ -57,6 +58,9 @@ export const LISTS: Readonly<
   notes: { kind: "post", where: { list: "notes" } },
 };
 
+/** The pages whose every section holds one list of a kind, and that kind. */
+const LISTED: Readonly<Record<string, string>> = { professional: "experience" };
+
 /** The plain pages whose words show. */
 const PROSE = new Set(["about", "colophon", "privacy", "client terms"]);
 
@@ -81,15 +85,29 @@ export const formOf = (kind: Kind): BodyForm => {
 export const PICKED: readonly {
   readonly folder: string;
   readonly kinds: readonly string[];
+  readonly card: HomeCard;
   readonly words: string;
 }[] = [
-  { folder: "/professional/software/", kinds: ["software"], words: "software" },
-  { folder: "/professional/speaking/", kinds: ["talk"], words: "talks" },
-  { folder: "/professional/research/", kinds: ["research"], words: "papers and patents" },
-  { folder: "/lab/projects/", kinds: ["project"], words: "projects" },
-  { folder: "/studio/albums/", kinds: ["album"], words: "albums" },
-  { folder: "/blog/posts/", kinds: ["post", "external"], words: "posts" },
+  { folder: "/professional/software/", kinds: ["software"], card: "software", words: "software" },
+  { folder: "/professional/speaking/", kinds: ["talk"], card: "talk", words: "talks" },
+  {
+    folder: "/professional/research/",
+    kinds: ["research"],
+    card: "paper",
+    words: "papers and patents",
+  },
+  { folder: "/lab/projects/", kinds: ["project"], card: "project", words: "projects" },
+  { folder: "/studio/albums/", kinds: ["album"], card: "studio", words: "albums" },
+  { folder: "/blog/posts/", kinds: ["post", "external"], card: "post", words: "posts" },
 ];
+
+/** The card the site draws for a picked kind's entry. */
+export type HomeCard = "software" | "talk" | "paper" | "project" | "studio" | "post";
+
+/** The card Home draws for each kind of entry it shows. */
+export const HOME_CARD: Readonly<Record<string, HomeCard>> = Object.fromEntries(
+  PICKED.map((p) => [p.kinds[0] as string, p.card]),
+);
 
 /** The kinds Home shows, in words: "software, talks, … or posts". */
 export const PICKED_WORDS = `${PICKED.slice(0, -1)
@@ -100,11 +118,8 @@ export const PICKED_WORDS = `${PICKED.slice(0, -1)
 export const pickedOf = (address: string): (typeof PICKED)[number] | undefined =>
   PICKED.find((p) => address.startsWith(p.folder));
 
-/** Whether an address names a page of its own (a door), not an entry. */
-export const isDoor = (address: string): boolean => {
-  const kind = kindAt(address);
-  return kind !== undefined && !kind.folder.includes("<slug>");
-};
+/** Whether an address names a page of its own (a door), not an entry of a kind. */
+export const isDoor = (address: string): boolean => !kindAt(address)?.folder.includes("<slug>");
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -235,7 +250,12 @@ export const placesOf = (kind: Kind, rows: readonly unknown[], n: number): numbe
   const floor = formOf(kind) === "list" || kind.heading ? 1 : 0;
   const section = wordOf(rows[n]) === "section";
   const all = section
-    ? [...runsOf(rows).filter((r) => r.section).map((r) => r.at), rows.length]
+    ? [
+        ...runsOf(rows)
+          .filter((r) => r.section)
+          .map((r) => r.at),
+        rows.length,
+      ]
     : Array.from({ length: rows.length + 1 }, (_, at) => at);
   // A row never goes under a section a page draws one of its parts under: it must stay empty.
   const slots = slotRows(kind, rows);
@@ -244,9 +264,7 @@ export const placesOf = (kind: Kind, rows: readonly unknown[], n: number): numbe
     while (head >= 0 && wordOf(rows[head]) !== "section") head -= 1;
     return head >= 0 && head !== n && slots.has(head);
   };
-  return all.filter(
-    (at) => at >= floor && at !== n && at !== n + span && (section || !inSlot(at)),
-  );
+  return all.filter((at) => at >= floor && at !== n && at !== n + span && (section || !inSlot(at)));
 };
 
 /**
@@ -263,3 +281,169 @@ export const addAt = (kind: Kind, rows: readonly unknown[]): number => {
 /** Where a run that starts at `n` and moves to `to` (a place from {@link placesOf}) starts after. */
 export const landingOf = (rows: readonly unknown[], n: number, to: number): number =>
   to > n ? to - spanOf(rows, n) : to;
+
+/** Whether every value of a `where` matches another's, key by key. */
+const sameWhere = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+
+/** A text row's words, if it is one. */
+const textOf = (row: unknown): unknown => (wordOf(row) === "text" ? valueOf(row) : undefined);
+
+/** Why a row can't be on a page of one of the fixed forms. */
+const elsewhere = (row: unknown): string =>
+  `a ${wordOf(row) ?? "row"} row has no place on this page`;
+
+/**
+ * Why a page's body doesn't fit its kind, one message per row that doesn't: what each form takes
+ * (see {@link BodyForm}). The site refuses to build a page with any, and the Site manager shows
+ * them on the rows. An entry's own page takes every row: its rows are checked by its schema alone.
+ *
+ * @param kind The page's kind.
+ * @param rows Its body, as written.
+ * @param site The settings, for each list's filter groups.
+ */
+export const bodyIssues = (kind: Kind, rows: readonly unknown[], site?: Site): string[] => {
+  const form = formOf(kind);
+  if (form === "entry") return [];
+  const issues: string[] = [];
+  const runs = runsOf(rows);
+  const lead = runs[0]?.section === false ? runs[0] : undefined;
+  const sections = runs.filter((r) => r.section);
+  const titleOf = (run: Run): string => {
+    const value = valueOf(rows[run.at]);
+    return typeof value === "string" ? value : "";
+  };
+  const under = (run: Run): unknown[] => rows.slice(run.at + 1, run.at + run.count);
+
+  // A hand-picked run takes entries of one kind Home shows, or pages of their own.
+  for (const row of rows) {
+    const picks = wordOf(row) === "cards" ? picksOf(row) : undefined;
+    if (!picks || picks.every(isDoor)) continue;
+    const groups = new Set(picks.map((p) => pickedOf(p)));
+    if (groups.size !== 1 || groups.has(undefined))
+      issues.push(
+        `a hand-picked run of cards takes entries of one kind Home shows: ${PICKED_WORDS}`,
+      );
+  }
+
+  // A section of cards: one line before its cards, the cards, and a link after.
+  const cardsSection = (run: Run): void => {
+    const title = titleOf(run);
+    let cards: unknown;
+    let intro = false;
+    let more = false;
+    for (const row of under(run)) {
+      const word = wordOf(row);
+      const text = textOf(row);
+      if (word === "cards") {
+        if (cards)
+          issues.push(
+            `the section "${title}" has two rows of cards; give the second a section of its own`,
+          );
+        cards = row;
+        const kindName = valueOf(row);
+        if (typeof kindName === "string" && !HOME_CARD[kindName])
+          issues.push(`Home has no cards for ${kindName}; it shows ${PICKED_WORDS}`);
+      } else if (word === "text" && isLink(text) && cards && !more) more = true;
+      else if (word === "text" && !isLink(text) && !cards && !intro) intro = true;
+      else if (word === "text")
+        issues.push(
+          `the section "${title}" holds words this page has no place for: one line before its cards, and a link after`,
+        );
+      else issues.push(elsewhere(row));
+    }
+    if (!cards) issues.push(`the section "${title}" has no cards`);
+  };
+
+  switch (form) {
+    case "home":
+      for (const row of lead ? rows.slice(0, lead.count) : [])
+        issues.push(
+          ["text", "cards"].includes(wordOf(row) ?? "")
+            ? "every row of Home sits in a section, under its heading"
+            : elsewhere(row),
+        );
+      sections.forEach(cardsSection);
+      break;
+    case "list": {
+      const { kind: listed, where } = LISTS[kind.name] as (typeof LISTS)[string];
+      const [list, ...rest] = lead ? rows.slice(0, lead.count) : [];
+      const named = isRecord(list) ? list : undefined;
+      if (wordOf(list) !== "cards" || named?.["cards"] !== listed || rest.length > 0)
+        issues.push(
+          `a list page starts with one row of every ${listed} (cards: ${listed}), before any section`,
+        );
+      else {
+        if (named?.["limit"] !== undefined)
+          issues.push("a list page shows every entry: leave limit out");
+        if (!sameWhere(named?.["where"], where))
+          issues.push(
+            where
+              ? `this list shows the ${listed} entries where ${JSON.stringify(where)}, and its row must say so`
+              : "this list shows every entry: leave where out",
+          );
+        const groups = site?.filters.get(listed);
+        const filters = named?.["filters"];
+        if (site && Array.isArray(filters))
+          for (const param of filters)
+            if (!groups?.has(String(param)))
+              issues.push(`no ${listed} filter "${String(param)}" in site.yaml`);
+      }
+      for (const run of sections) {
+        let intro = false;
+        let more = false;
+        for (const row of under(run)) {
+          const text = textOf(row);
+          if (wordOf(row) === "text" && isLink(text) && !more) more = true;
+          else if (wordOf(row) === "text" && !isLink(text) && !intro) intro = true;
+          else
+            issues.push(
+              `the section "${titleOf(run)}" holds more than this page shows: one line and a link`,
+            );
+        }
+      }
+      break;
+    }
+    case "lists": {
+      const listed = LISTED[kind.name] ?? "";
+      if (lead) issues.push(`each section of this page holds one ${listed} row`);
+      for (const run of sections) {
+        const [list, ...rest] = under(run);
+        if (rest.length > 0 || !isRecord(list) || list["cards"] !== listed)
+          issues.push(`each section of this page holds one ${listed} row ("${titleOf(run)}")`);
+      }
+      break;
+    }
+    default: {
+      // A page of its own: its heading, its words (prose only), and its parts' sections.
+      if (kind.heading && (sections.length === 0 || lead))
+        issues.push("this page's first row is a section: its heading, shown in place of its title");
+      const wordless = form === "parts";
+      const gear = kind.name === "toolkit";
+      for (const row of rows) {
+        const word = wordOf(row);
+        if (word === "section") continue;
+        if (word === "text") {
+          if (wordless)
+            issues.push("this page shows no words of its own: a text row has no place on it");
+        } else if (word === "cards" && kind.name === "not found" && picksOf(row)) continue;
+        else if (word === "gear" && gear) continue;
+        else issues.push(`${elsewhere(row)}, which shows words`);
+      }
+      const slots = slotRows(kind, rows);
+      for (const run of sections) {
+        if (kind.heading && run.at === 0) continue;
+        if (wordless && !gear && !slots.has(run.at))
+          issues.push(
+            `the section "${titleOf(run)}" has no place on this page, which shows its own parts alone`,
+          );
+      }
+      const missing = (kind.slots?.length ?? 0) - slots.size;
+      if (missing > 0)
+        issues.push(
+          `this page draws ${(kind.slots as readonly string[]).join(", ")}, each under a section with nothing written under it; ${missing} of them have none`,
+        );
+    }
+  }
+  return [...new Set(issues)];
+};

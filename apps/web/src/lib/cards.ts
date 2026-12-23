@@ -34,9 +34,10 @@ import { CARD_ART, ownPicture, placeholder, projectSet, researchSet } from "./ca
 import { month, plain, posterKey, unmark, type PageContext } from "./html";
 import { citesOf } from "./metrics";
 import { duration } from "./recipe-units";
-import type { HomeKind } from "./content/picked.ts";
+import type { HomeCard as HomeCardKind } from "@markurtz/content/rows";
 
-export type { HomeKind };
+/** The card Home draws for an entry. */
+export type HomeKind = HomeCardKind;
 
 const t = useTranslations();
 

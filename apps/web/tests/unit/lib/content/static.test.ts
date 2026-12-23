@@ -118,16 +118,21 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
       [
         "title: Home",
         "body:",
+        "  - section: Posts",
         "  - cards: post",
         "    where: { section: [lab, studio] }",
         "    more: '[All](/blog)'",
+        "  - section: Projects",
         "  - cards: project",
         "    where: { tags: furniture }",
         "",
       ].join("\n"),
     );
-    const [posts, projects] = copyOf(readOwnPage(root, "home", readSiteFile(root)), site, lookups)
-      .data.parts;
+    const [, posts, , projects] = copyOf(
+      readOwnPage(root, "home", readSiteFile(root)),
+      site,
+      lookups,
+    ).data.parts;
     expect(posts?.row === "list" && posts.more).toEqual(["blog/", "All"]);
     const shown = posts?.row === "list" ? (posts.only ?? []) : [];
     expect(shown.length).toBeGreaterThan(0);
@@ -140,10 +145,20 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
   test("a lone link in a text row is a see-all link, inside the site or out", () => {
     const root = withPage(
       "",
-      "title: Home\nbody:\n  - text: '[In](/toolkit#photography)'\n  - text: '[Out](https://example.com)'\n",
+      [
+        "title: Home",
+        "body:",
+        "  - section: In",
+        "  - cards: [/]",
+        "  - text: '[In](/toolkit#photography)'",
+        "  - section: Out",
+        "  - cards: [/]",
+        "  - text: '[Out](https://example.com)'",
+        "",
+      ].join("\n"),
     );
     const parts = copyOf(readOwnPage(root, "home", readSiteFile(root)), site, lookups).data.parts;
-    expect(parts.map((p) => p.row === "text" && p.more)).toEqual([
+    expect(parts.flatMap((p) => (p.row === "text" ? [p.more] : []))).toEqual([
       ["toolkit/#photography", "In"],
       ["https://example.com", "Out"],
     ]);
@@ -235,8 +250,7 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
       "professional/software",
       "title: Software\nbody:\n  - cards: software\n    filters: [colour]\n",
     );
-    const read = readOwnPage(root, "software", readSiteFile(root));
-    expect(errorOf(() => copyOf(read, site, lookups)).message).toMatch(
+    expect(errorOf(() => readOwnPage(root, "software", readSiteFile(root))).message).toMatch(
       /no software filter "colour" in site\.yaml/,
     );
   });
