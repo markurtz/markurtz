@@ -544,10 +544,10 @@ describe("a picture", { tags: ["smoke"] }, () => {
     expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
 
-  test("of the site's own is typed by name; with nothing to stage there is no drop zone", () => {
-    const onChange = drawn("site/avatar");
-    type(screen.getByLabelText("Or a site picture by name"), "site/hall");
-    expect(onChange).toHaveBeenLastCalledWith("site/hall");
+  test("of the site's own is typed by its key; with nothing to stage there is no drop zone", () => {
+    const onChange = drawn("home/01");
+    type(screen.getByLabelText("Or a site picture by its key, such as home/01"), "home/02");
+    expect(onChange).toHaveBeenLastCalledWith("home/02");
     expect(screen.queryByText(/Drop a picture/)).toBeNull();
   });
 

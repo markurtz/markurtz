@@ -10,7 +10,7 @@
  * @module
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { kindNamed } from "@markurtz/content/kinds";
 import { readSite, type Site } from "@markurtz/content/site";
 import { type PageLink, readNames, readPages, readSettings, stagePicture } from "../api.ts";
@@ -18,7 +18,7 @@ import type { EditorProps } from "../registry.ts";
 import { Field, NamesContext, PagesContext, StageContext } from "./Field.tsx";
 import { checkFacts, type FieldSpec, type Short, specsOf, valueAt, withValue } from "./spec.ts";
 import { TypingContext } from "./typed.tsx";
-import { FIELD_WORDS, neededWords, noFileWords } from "./words.ts";
+import { FIELD_WORDS, neededWords, noFileWords, noPictureWords } from "./words.ts";
 
 /** What a form reads once: the settings, every page, and the names other pages keep. */
 interface FormData {
@@ -83,22 +83,26 @@ const tidy = (spec: FieldSpec, value: unknown): unknown => {
 };
 
 /**
- * The fields, by id, that name a file by number the site can't show, with why: the page's
- * media.yaml has no such file, or only as a draft. A field takes a file's number where its words
- * become one; a group's own fields are looked in too.
+ * The fields, by id, that name a file the site can't show, with why: a file by a number the
+ * page's media.yaml lacks or keeps a draft (a field takes a number where its words become one), or
+ * a site picture by a key no shown picture has. A group's own fields are looked in too.
  */
 const fileProblems = (
   spec: FieldSpec,
   value: unknown,
   files: readonly number[] | undefined,
+  pictures: ReadonlyMap<string, string> | undefined,
 ): [string, string][] => {
   if (spec.type === "group" && isRecord(value))
     return (spec.fields ?? []).flatMap((f) =>
-      fileProblems(f, value[f.path.at(-1) as string], files),
+      fileProblems(f, value[f.path.at(-1) as string], files, pictures),
     );
-  return spec.type === "text" && typeof value === "number" && !(files ?? []).includes(value)
-    ? [[spec.id, noFileWords(value)]]
-    : [];
+  if (spec.type === "text" && typeof value === "number" && !(files ?? []).includes(value))
+    return [[spec.id, noFileWords(value)]];
+  // A site picture by its key: one the site shows, once the keys are read.
+  if (spec.type === "picture" && typeof value === "string" && pictures && !pictures.has(value))
+    return [[spec.id, noPictureWords(value)]];
+  return [];
 };
 
 /** A value held in the form: one the site refuses, or one with lines not filled in yet. */
@@ -127,6 +131,7 @@ export const FactsForm = ({
   readonly files?: readonly number[] | undefined;
   readonly save: EditorProps["save"];
 }) => {
+  const pictures = useContext(NamesContext)?.get("pictures");
   // Values held in the form, by field: shown as typed, and checked as they would be written.
   const [held, setHeld] = useState<ReadonlyMap<string, Held>>(new Map());
   const shown = useMemo(
@@ -141,18 +146,20 @@ export const FactsForm = ({
     const found = checkFacts(kindNamed(kind), site, checked);
     for (const spec of fields) {
       const refused = held.get(spec.id)?.refused === true;
-      for (const [id, problem] of fileProblems(spec, valueAt(checked, spec.path), files))
-        if (!found.has(id)) found.set(id, refused ? `${FIELD_WORDS.refused} ${problem}` : problem);
+      for (const [id, problem] of fileProblems(spec, valueAt(checked, spec.path), files, pictures))
+        // A group's own field says Not saved itself; the field held says it as it is drawn.
+        if (!found.has(id))
+          found.set(id, refused && id !== spec.id ? `${FIELD_WORDS.refused} ${problem}` : problem);
     }
     return found;
-  }, [kind, site, checked, fields, files, held]);
+  }, [kind, site, checked, fields, files, held, pictures]);
 
   const change = (spec: FieldSpec, value: unknown): void => {
     const written = tidy(spec, value);
     const problems = checkFacts(kindNamed(kind), site, withValue(checked, spec.path, written));
     const refused =
       Boolean(problems.get(spec.id)) ||
-      fileProblems(spec, written, files).length > 0 ||
+      fileProblems(spec, written, files, pictures).length > 0 ||
       (spec.required && isEmpty(written));
     setHeld((was) => {
       const now = new Map(was);

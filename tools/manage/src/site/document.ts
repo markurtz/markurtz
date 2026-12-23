@@ -20,7 +20,7 @@ import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
 import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
 import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
-import { ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
+import { fileKey, ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
 import { checksOf, type Failed } from "./checks.ts";
 import { specsOf } from "./panel/fields/spec.ts";
 
@@ -183,15 +183,27 @@ export const picturesIn = (folder: string): number | undefined => {
  * The numbers of the files a page folder's media.yaml shows on the site: those not drafts. None
  * when it has no media.yaml.
  */
-export const shownFilesIn = (folder: string): number[] | undefined => {
+export const shownFilesIn = (folder: string, kind?: string): number[] | undefined => {
   const file = join(folder, "media.yaml");
   if (!existsSync(file)) return undefined;
   const files: unknown = parseDocument(readFileSync(file, "utf8")).toJS()?.files;
   return (Array.isArray(files) ? files : [])
     .filter((f): f is Record<string, unknown> => isRecord(f) && f["draft"] !== true)
+    .filter((f) => kind === undefined || f["kind"] === kind)
     .map((f) => f["n"])
     .filter((n): n is number => Number.isInteger(n));
 };
+
+/**
+ * Every picture the site shows, by its key (`home/01`, `studio/albums/antarctica/03`): what a page
+ * may name as a picture of the site's.
+ */
+export const pictureKeysIn = (content: string): string[] =>
+  pageFolders(content).flatMap((folder) =>
+    (shownFilesIn(join(content, folder), "image") ?? []).map((n) =>
+      fileKey(pathOfFolder(folder), n),
+    ),
+  );
 
 /** A document that parses, or an error naming the file and its first fault. */
 const parsed = (text: string, file: string): Document => {

@@ -65,7 +65,10 @@ beforeEach(() => {
   vi.mocked(api.readSettings).mockResolvedValue({ raw: RAW, stamp: "x" });
   vi.mocked(api.readPages).mockResolvedValue([{ address: "/", title: "Home" }]);
   vi.mocked(api.readNames).mockResolvedValue(
-    new Map([["toolkit", new Map([["kreg jig", "Kreg Jig"]])]]),
+    new Map([
+      ["toolkit", new Map([["kreg jig", "Kreg Jig"]])],
+      ["pictures", new Map([["home/01", "home/01"]])],
+    ]),
   );
 });
 
@@ -226,6 +229,23 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     act(() => vi.advanceTimersByTime(PAUSE_MS));
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "design"], value: { plans: 3 } }]);
     expect(screen.queryByText(/Not saved/)).toBeNull();
+  });
+
+  test("a site picture's key no picture has is held, not written", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = props();
+    render(createElement(Facts, p));
+    const key = await screen.findByLabelText<HTMLInputElement>(/^Or a site picture/);
+    expect(key.list?.querySelectorAll("option")).toHaveLength(1);
+    fireEvent.change(key, { target: { value: "home/0" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Not saved: No picture the site shows has the key home/0: drop one in, or pick a key from the list.",
+    );
+    fireEvent.change(key, { target: { value: "home/01" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "img"], value: "home/01" }]);
   });
 
   test("Markdown is written as typed", async () => {

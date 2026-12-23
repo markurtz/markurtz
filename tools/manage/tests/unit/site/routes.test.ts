@@ -82,7 +82,7 @@ describe("the panel's routes", { tags: ["smoke"] }, () => {
     ]);
     expect((await call("/page")).status).toBe(400);
     // No Toolkit page here: it keeps no names.
-    expect(await (await call("/names")).json()).toEqual({ toolkit: [] });
+    expect(await (await call("/names")).json()).toEqual({ toolkit: [], pictures: [] });
   });
 
   test("write at once, refuse a stale stamp with the page as it is, and say why a write can't be", async () => {

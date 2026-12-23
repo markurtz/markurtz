@@ -9,6 +9,7 @@ import {
   anchorOf,
   pagesIn,
   picturesIn,
+  pictureKeysIn,
   shownFilesIn,
   readPage,
   rowOf,
@@ -170,6 +171,17 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
     expect(shownFilesIn(join(dir, "a"))).toEqual([1, 3]);
     expect(shownFilesIn(join(dir, "b"))).toEqual([]);
     expect(shownFilesIn(join(dir, "c"))).toBeUndefined();
+  });
+
+  test("the site's pictures are every page's shown pictures, by key", () => {
+    const dir = content({
+      "page.yaml": "title: Home\n",
+      "media.yaml": "files:\n  - { n: 1, kind: image }\n  - { n: 2, kind: image, draft: true }\n",
+      "lab/projects/a/page.yaml": "title: A\n",
+      "lab/projects/a/media.yaml": "files:\n  - { n: 1, kind: pdf }\n  - { n: 12, kind: image }\n",
+      "about/page.yaml": "title: About\n",
+    });
+    expect(pictureKeysIn(dir)).toEqual(["home/01", "lab/projects/a/12"]);
   });
 });
 

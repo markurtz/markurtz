@@ -262,6 +262,9 @@ type Dropped =
  */
 const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly control: object }) => {
   const stager = useContext(StageContext);
+  // The site's pictures, offered as their keys are typed.
+  const pictures = useContext(NamesContext)?.get("pictures");
+  const listId = useId();
   const key = stager && droppedKey(stager.address, spec.id);
   const [dropped, setDropped] = useState<Dropped>();
   const [over, setOver] = useState(false);
@@ -295,14 +298,24 @@ const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly con
           </button>
         </div>
       ) : (
-        <Typed
-          {...control}
-          field={spec.id}
-          aria-label={FIELD_WORDS.sitePicture}
-          placeholder={FIELD_WORDS.sitePicture}
-          value={asText(value)}
-          commit={(words) => onChange(typedValue(spec, words))}
-        />
+        <>
+          <Typed
+            {...control}
+            field={spec.id}
+            aria-label={FIELD_WORDS.sitePicture}
+            placeholder={FIELD_WORDS.sitePicture}
+            list={listId}
+            value={asText(value)}
+            commit={(words) => onChange(typedValue(spec, words))}
+          />
+          <datalist id={listId}>
+            {[...(pictures?.keys() ?? [])].map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </datalist>
+        </>
       )}
       {stager ? (
         // A file dropped on the zone lands on its file box, which lies over the whole of it.
