@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Toolkit: the gear from src/content/toolkit.yaml, in three groups of kinds, every tool a chip.
+// Toolkit: the gear from src/content/toolkit/page.yaml, in three groups of kinds, every tool a chip.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 import { pageCopy } from "../../../src/lib/content";

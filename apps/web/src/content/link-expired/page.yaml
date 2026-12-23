@@ -1,0 +1,5 @@
+title: Link expired
+summary: This link has been turned off. Ask whoever sent it to you for a new one.
+body:
+  - section: Gone, but not lost
+    id: heading

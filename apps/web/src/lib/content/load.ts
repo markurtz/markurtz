@@ -293,7 +293,7 @@ export const assemble = (c: Collections): Content => {
             .filter((t) => !c.labels.media[g].includes(t))
             .map(
               (t) =>
-                `${e.id}/media.yaml: file ${f.n} has an unknown ${g} tag "${t}"; add it to src/content/labels.yaml`,
+                `${e.id}/media.yaml: file ${f.n} has an unknown ${g} tag "${t}"; add it to site.yaml's labels`,
             ),
         ),
       ),

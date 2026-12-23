@@ -1,0 +1,5 @@
+title: Software
+summary: Libraries, tools and apps I've built, open source where I can.
+body:
+  - cards: software
+    filters: [role, lang, status, kind]

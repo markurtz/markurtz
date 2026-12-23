@@ -120,7 +120,7 @@ export const pageLayout = (path: string): PageLayout =>
 /** Every album's, project's and hosted post's layout, by page path. */
 export const pageLayouts = (): ReadonlyMap<string, PageLayout> => LAYOUTS;
 
-/** The labels filters narrow by (src/content/labels.yaml). */
+/** The labels filters narrow by (site.yaml's labels). */
 export const labels = (await document("labels")) as Labels;
 
 /** Every recipe, in course order, newest first in each (src/content/lab/recipes/). */
@@ -145,22 +145,22 @@ const GUIDES = readGuides(
  */
 export const guideOf = (slug: string): Guide | undefined => GUIDES.get(slug);
 
-/** Grams in a cup, by ingredient (src/content/weights.yaml). */
+/** Grams in a cup, by ingredient (site.yaml's weights). */
 export const weights = readWeights(CONTENT_DIR);
 
-/** Every page's words, by language and page, such as `en/about`. */
+/** The site's own pages' words, by language and page, such as `en/about`. */
 const PAGES = new Map((await getCollection("pages")).map(({ id, data }) => [id, data]));
 
 /**
- * One page's words.
+ * One of the site's own pages' words.
  *
- * @param page The page's file name in `src/content/pages/<lang>/`, such as `about`.
+ * @param page The page's name, such as `about` (`OWN_PAGES` in static.ts).
  * @param lang The language.
  * @returns The page's front matter, checked.
  */
 export const pageCopy = (page: string, lang: Lang = defaultLang): PageCopy => {
   const copy = PAGES.get(`${lang}/${page}`) ?? PAGES.get(`${defaultLang}/${page}`);
-  if (!copy) throw new Error(`No page copy: src/content/pages/${lang}/${page}.md`);
+  if (!copy) throw new Error(`"${page}" is none of the site's own pages`);
   return copy;
 };
 

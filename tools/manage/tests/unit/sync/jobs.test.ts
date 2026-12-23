@@ -786,7 +786,7 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
       color: "#454545",
     });
     putRecord(site, ANT, { kind: "album" });
-    const toolkit = content(site, "toolkit.yaml");
+    const toolkit = content(site, "toolkit/page.yaml");
     const CAMERAS = "EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro";
 
     const dry = only(await planSync([d], { to: ANT }, { dryRun: true }));
@@ -795,12 +795,12 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
         "EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)",
         "RF-S10-18mm F4.5-6.3 IS STM (added to Toolkit's Lenses › APS-C)",
         expect.stringContaining(
-          'Google Pixel 9 Pro (not on Toolkit: add {name: "Google Pixel 9 Pro"}',
+          'Google Pixel 9 Pro (not on Toolkit: add "Google Pixel 9 Pro" to a group',
         ),
       ]),
     );
     expect(dry.albumFacts).toMatchObject({ camera: CAMERAS });
-    expect(content(site, "toolkit.yaml")).toBe(toolkit);
+    expect(content(site, "toolkit/page.yaml")).toBe(toolkit);
 
     await syncNow([d], { to: ANT });
     const files = record(ANT).files;
@@ -811,14 +811,10 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
       "Google Pixel 9 Pro",
     ]);
     expect(files[0]).toMatchObject({ lens: "RF100-500mm F4.5-7.1 L IS USM" });
-    const after = content(site, "toolkit.yaml");
-    expect(after).toContain(
-      '              - {name: "EOS R50 V"}\n              - {name: "EOS R6 Mark II"}\n',
-    );
-    expect(after).toContain(
-      '              - {name: "RF-S18-45mm F4.5-6.3 IS STM"}\n              - {name: "RF-S10-18mm F4.5-6.3 IS STM"}\n',
-    );
-    expect(after.split("\n").length).toBe(toolkit.split("\n").length + 2);
+    const after = content(site, "toolkit/page.yaml");
+    expect(after).toContain("EOS R50 V, EOS R6 Mark II]\n");
+    expect(after).toContain("RF-S18-45mm F4.5-6.3 IS STM, RF-S10-18mm F4.5-6.3 IS STM]\n");
+    expect(after.split("\n").length).toBe(toolkit.split("\n").length);
     const album = (
       parse(content(site, "studio/albums/antarctica/page.yaml")) as {
         facts: Record<string, string>;
@@ -840,8 +836,8 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
 
     // Nothing to send, but Toolkit lost a camera and the album's fact was typed over: a run puts
     // both back.
-    const kit = join(site, "src/content/toolkit.yaml");
-    writeFileSync(kit, after.replace('              - {name: "EOS R6 Mark II"}\n', ""));
+    const kit = join(site, "src/content/toolkit/page.yaml");
+    writeFileSync(kit, after.replace(", EOS R6 Mark II]", "]"));
     const albumFile = join(site, "src/content/studio/albums/antarctica/page.yaml");
     writeFileSync(
       albumFile,
@@ -853,10 +849,10 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     const look = only(await planSync([d], { to: ANT }, { dryRun: true }));
     expect(look.newGear).toEqual(["EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)"]);
     expect(look.albumFacts).toEqual({ camera: CAMERAS });
-    expect(content(site, "toolkit.yaml")).not.toContain("EOS R6 Mark II");
+    expect(content(site, "toolkit/page.yaml")).not.toContain("EOS R6 Mark II");
     const fixed = await syncNow([d], { to: ANT });
     expect(fixed.results[0]).toMatchObject({ sent: 0, written: true });
-    expect(content(site, "toolkit.yaml")).toBe(after);
+    expect(content(site, "toolkit/page.yaml")).toBe(after);
     expect(record(ANT).runs[0]).toMatchObject({
       notes: [
         "new gear: EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)",

@@ -551,6 +551,26 @@ describe("writePage keeps order and writes no made-up ids", { tags: ["smoke"] },
   });
 });
 
+describe("writePage keeps hand ids", { tags: ["smoke"] }, () => {
+  test("a hand id of the reader's own shape is written again", () => {
+    const was = { body: [{ section: "Plan" }, { text: "x" }, { text: "y", id: "plan-b2" }] };
+    const { page } = readPage(was, written);
+    expect(writePage(page as ModelPage, written, [], was).body).toEqual(was.body);
+  });
+
+  test("a later row's hand id is reserved first, so earlier rows need none", () => {
+    const was = { body: [{ section: "Day" }, { section: "Day" }, { section: "Z", id: "day" }] };
+    const { page } = readPage(was, written);
+    expect(writePage(page as ModelPage, written, [], was).body).toEqual(was.body);
+    // With no old page, a section's id its title wouldn't give is a hand id too.
+    expect(writePage(page as ModelPage, written, []).body).toEqual(was.body);
+    const kept = { body: [{ section: "Day 1" }, { section: "Day 1" }] };
+    const read = readPage(kept, written).page as ModelPage;
+    expect(read.sections.map((x) => x.id)).toEqual(["section-day-1", "day-1-1"]);
+    expect(writePage(read, written, []).body).toEqual(kept.body);
+  });
+});
+
 describe("end: true", { tags: ["smoke"] }, () => {
   test("is refused where it would do nothing", () => {
     const messages = (body: unknown[], shape: typeof written) =>

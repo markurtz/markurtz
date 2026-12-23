@@ -100,7 +100,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
         files: [buildRecordFile({ tags: { what: ["unicorn"] } })],
       }),
       "src/content/",
-      /^studio\/albums\/antarctica\/media\.yaml: file 1 has an unknown what tag "unicorn"; add it to src\/content\/labels\.yaml$/,
+      /^studio\/albums\/antarctica\/media\.yaml: file 1 has an unknown what tag "unicorn"; add it to site\.yaml's labels$/,
     ],
     [
       "a person named with no model release",
@@ -158,7 +158,7 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
         ),
       },
       "src/content/lab/projects/",
-      /: gear: "A spoon" isn't in Toolkit; use its name there \(src\/content\/toolkit\.yaml\)$/,
+      /: gear: "A spoon" isn't in Toolkit; use its name there \(src\/content\/toolkit\/page\.yaml\)$/,
     ],
     [
       "a talk whose video id is not YouTube's",

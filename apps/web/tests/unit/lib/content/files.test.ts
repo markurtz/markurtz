@@ -17,7 +17,6 @@ import {
   readLabels,
   readPages,
   readRecords,
-  splitPage,
 } from "../../../../src/lib/content/files";
 import { ContentError } from "../../../../src/lib/content/load";
 import { tempDir } from "@markurtz/testing/fs";
@@ -53,8 +52,10 @@ describe("readLabels and readCollections", { tags: ["sanity"] }, () => {
 
   test("a document that is wrong as a whole names the file itself", () => {
     const root = copy();
-    writeFileSync(join(root, "toolkit.yaml"), "just text\n");
-    expect(() => readCollections(root)).toThrow(/toolkit\.yaml is not valid:\n {2}- the file: /);
+    writeFileSync(join(root, "toolkit", "page.yaml"), "just text\n");
+    expect(() => readCollections(root)).toThrow(
+      /toolkit\/page\.yaml is not valid:\n {2}- the file: /,
+    );
   });
 
   test("the labels are read and checked", () => {
@@ -105,27 +106,6 @@ describe("hostedFolders", { tags: ["sanity"] }, () => {
 describe("readRecords", { tags: ["sanity"] }, () => {
   test("a content folder with no media records has none", () => {
     expect(readRecords(tempDir())).toEqual([]);
-  });
-});
-
-describe("splitPage", { tags: ["sanity"] }, () => {
-  test.each([
-    ["---\ntitle: A\n---\nBody\n", { data: { title: "A" }, body: "Body\n" }],
-    ["---\ntitle: A\n---", { data: { title: "A" }, body: "" }],
-    ["---\r\ntitle: A\r\n---\r\nBody\r\n", { data: { title: "A" }, body: "Body\r\n" }],
-  ])("%j splits", (text, want) => {
-    expect(splitPage("a.md", text)).toEqual(want);
-  });
-
-  test.each([
-    [
-      "no front matter",
-      "Just text",
-      /a\.md is not valid:\n {2}- the file: no front matter between --- lines/,
-    ],
-    ["bad YAML", "---\ntitle: [\n---\n", /a\.md is not valid:\n {2}- /],
-  ])("%s names the file", (_name, text, message) => {
-    expect(() => splitPage("a.md", text)).toThrow(message);
   });
 });
 

@@ -2,14 +2,12 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The content collections. Albums, Lab's projects and hosted posts each have a folder named by
- * their page path (`studio/albums/<slug>/`, `lab/projects/<slug>/`, `blog/posts/<yyyy-mm>-<slug>/`)
- * holding their page document (`page.yaml`), their media record (`media.yaml`) and, for a hosted
- * post, its words (`body.md`). Other records are one YAML file each in `src/content/<collection>/`,
- * except the posts published elsewhere, one file each in `src/content/posts/`; the labels, kit,
- * accessibility statement and the site's own photos are single documents; each page's words are a
- * Markdown file in `src/content/pages/<lang>/`. A file that breaks its schema fails the build with
- * its name and key.
+ * The content collections. Every page is a folder at its address under `src/content/` holding its
+ * `page.yaml` (in the short form), and, where it has pictures or files, the `media.yaml` the media
+ * app writes: entries (`professional/software/<slug>/`, `studio/albums/<slug>/`, …), Home, the
+ * section and list pages and the plain pages alike. `site.yaml` holds the labels, the list pages'
+ * filter groups and the recipe weights; the site's own photos are one document. A file that breaks
+ * its schema fails the build with its name and key.
  *
  * @module
  */
@@ -24,13 +22,15 @@ import { file, glob } from "astro/loaders";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { CONTENT_DIR, documentEntry, DOCUMENT_SCHEMAS, readLabels } from "./lib/content/files";
 import {
-  CONTENT_DIR,
-  documentEntry,
-  DOCUMENT_SCHEMAS,
-  PAGES_DIR,
-  readLabels,
-} from "./lib/content/files";
+  accessibilityOf,
+  copyOf,
+  postTitles,
+  readOwnPage,
+  readOwnPages,
+  toolkitOf,
+} from "./lib/content/static";
 import { BODY_NAME, PAGE_DIRS } from "./lib/content/pages";
 import {
   pageDocOf,
@@ -41,12 +41,7 @@ import {
   type FolderCollection,
   type ReadFolder,
 } from "./lib/content/short";
-import {
-  labelsSchema,
-  pageSchema,
-  schemasFor,
-  type DocumentCollection,
-} from "./lib/content/schema";
+import { labelsSchema, pageSchema, schemasFor } from "./lib/content/schema";
 
 const schemas = schemasFor(readLabels());
 
@@ -126,7 +121,7 @@ const pages = (dir: string, kind: string, schema: z.ZodType) =>
   });
 
 /** A collection holding one document, named after its file. */
-const document = (name: Exclude<DocumentCollection, "labels">) =>
+const document = (name: "photos") =>
   defineCollection({
     loader: file(`${CONTENT_DIR}/${name}.yaml`, { parser: documentEntry(name) }),
     schema: DOCUMENT_SCHEMAS[name],
@@ -152,8 +147,30 @@ export const collections = {
     }),
     schema: labelsSchema,
   }),
-  toolkit: document("toolkit"),
-  accessibility: document("accessibility"),
+  /** Toolkit's gear, from its page's gear rows. */
+  toolkit: defineCollection({
+    loader: folders("toolkit-page", async ({ store, parseData }) => {
+      const read = readOwnPage(CONTENT_DIR, "toolkit", readSiteFile(CONTENT_DIR));
+      const data = await parseData({ id: "toolkit", data: toolkitOf(read), filePath: read.file });
+      store.clear();
+      store.set({ id: "toolkit", data, filePath: read.file });
+    }),
+    schema: DOCUMENT_SCHEMAS.toolkit,
+  }),
+  /** The accessibility statement, from its page's facts. */
+  accessibility: defineCollection({
+    loader: folders("accessibility-page", async ({ store, parseData }) => {
+      const read = readOwnPage(CONTENT_DIR, "accessibility", readSiteFile(CONTENT_DIR));
+      const data = await parseData({
+        id: "accessibility",
+        data: accessibilityOf(read),
+        filePath: read.file,
+      });
+      store.clear();
+      store.set({ id: "accessibility", data, filePath: read.file });
+    }),
+    schema: DOCUMENT_SCHEMAS.accessibility,
+  }),
   photos: document("photos"),
   /** Each item's media record, `<page folder>/media.yaml`, by its page path (`studio/albums/antarctica`). */
   media: defineCollection({
@@ -175,9 +192,36 @@ export const collections = {
     }),
     schema: z.strictObject({}),
   }),
-  /** Each page's words, one Markdown file per page in a folder per language. */
+  /**
+   * The site's own pages' words, by `<lang>/<page>`: Home, the section and list pages and the plain
+   * pages, each from its page.yaml, with its prose rendered by the site's processor.
+   */
   pages: defineCollection({
-    loader: glob({ pattern: "**/*.md", base: `./${CONTENT_DIR}/${PAGES_DIR}` }),
+    loader: folders("own-pages", async ({ store, parseData, renderMarkdown, generateDigest }) => {
+      const site = readSiteFile(CONTENT_DIR);
+      const lookups = { postTitle: postTitles(CONTENT_DIR, PAGE_DIRS.posts) };
+      const entries = await Promise.all(
+        readOwnPages(CONTENT_DIR, site).map(async (read) => {
+          const { data: copy, body } = copyOf(read, site, lookups);
+          const id = `en/${read.name}`;
+          const entry: Parameters<typeof store.set>[0] = {
+            id,
+            data: await parseData({ id, data: copy, filePath: read.file }),
+            filePath: read.file,
+            digest: generateDigest({ copy, body }),
+          };
+          if (body) {
+            entry.body = body;
+            entry.rendered = await renderMarkdown(body, {
+              fileURL: pathToFileURL(resolve(read.file)),
+            });
+          }
+          return entry;
+        }),
+      );
+      store.clear();
+      for (const entry of entries) store.set(entry);
+    }),
     schema: pageSchema,
   }),
 };

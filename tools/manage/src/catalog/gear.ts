@@ -2,20 +2,21 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The cameras and lenses Toolkit lists (src/content/toolkit.yaml), so a photo's record names its
- * gear as Toolkit does, and sync adds a camera or lens Toolkit doesn't list yet. A new Canon body
- * joins the Cameras card's group for its maker, an action camera the Action and 360 group, and a
- * Canon lens the Lenses group for its range: Wide (16 mm or wider), Telephoto (100 mm or longer at
- * its wide end), APS-C (RF-S and EF-S) or Standard. Gear with no such home, such as a phone, is only
- * listed, with the toolkit.yaml line to add by hand.
+ * The cameras and lenses Toolkit lists (the gear rows of src/content/toolkit/page.yaml), so a
+ * photo's record names its gear as Toolkit does, and sync adds a camera or lens Toolkit doesn't
+ * list yet. A new Canon body joins the Cameras row's group for its maker, an action camera the
+ * Action and 360 group, and a Canon lens the Lenses row's group for its range: Wide (16 mm or
+ * wider), Telephoto (100 mm or longer at its wide end), APS-C (RF-S and EF-S) or Standard. Gear with
+ * no such home, such as a phone, is only listed, with what to add by hand.
  *
  * @module
  */
 
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Document, isMap, isSeq, parseDocument, Scalar, type YAMLMap } from "yaml";
+import { Document, isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
 import { gearId, gearKey, gearName } from "@markurtz/media-contract/gear";
+import { headingId } from "@markurtz/page-format/short";
 import { andList } from "../shared/words.ts";
 import { contentDir } from "../shared/site.ts";
 
@@ -33,28 +34,47 @@ export interface NewGear {
   readonly to?: string | undefined;
 }
 
-const file = (): string => join(contentDir(), "toolkit.yaml");
+const file = (): string => join(contentDir(), "toolkit", "page.yaml");
 
-/** The toolkit file as a document, which keeps its comments and quotes when written back. */
+/** Toolkit's page as a document, which keeps its comments and quotes when written back. */
 const open = (): Document => parseDocument(readFileSync(file(), "utf8"));
 
-/** One item of a toolkit group, as the file holds it. */
+/** One item of a gear row, as Toolkit reads it. */
 interface ItemFacts {
   readonly name: string;
   readonly exif?: readonly string[];
 }
 
-/** A card of the toolkit file, as plain values. */
+/** A gear row of Toolkit's page, as plain values: its link, its name and its groups. */
 interface CardFacts {
   readonly id: string;
   readonly name: string;
   readonly groups: readonly { readonly name: string; readonly items: readonly ItemFacts[] }[];
 }
 
+/** An item as a gear row writes it: a name, `name: why`, or `name: { why, exif }`. */
+const itemOf = (item: unknown): ItemFacts => {
+  if (typeof item === "string") return { name: item };
+  const [name, about] = Object.entries(item as Record<string, unknown>)[0] as [string, unknown];
+  const exif = (about as { exif?: string[] } | null)?.exif;
+  return exif ? { name, exif } : { name };
+};
+
+/** A gear row's link: its own id, or one made from its name as a section's is. */
+const rowId = (row: Record<string, unknown>): string =>
+  typeof row["id"] === "string" ? row["id"] : headingId(String(row["gear"]));
+
 const cardsOf = (doc: Document): CardFacts[] =>
-  ((doc.toJS() as { sections?: { cards?: CardFacts[] }[] } | null)?.sections ?? []).flatMap(
-    (s) => s.cards ?? [],
-  );
+  ((doc.toJS() as { body?: Record<string, unknown>[] } | null)?.body ?? [])
+    .filter((row) => typeof row["gear"] === "string")
+    .map((row) => ({
+      id: rowId(row),
+      name: String(row["gear"]),
+      groups: [
+        ...Object.entries((row["groups"] ?? {}) as Record<string, unknown[]>),
+        ...(Array.isArray(row["past"]) ? [["past", row["past"]] as const] : []),
+      ].map(([name, items]) => ({ name, items: items.map(itemOf) })),
+    }));
 
 /**
  * Toolkit's names for its gear, by key: each item's name, and its `exif` names too.
@@ -183,25 +203,18 @@ export const homeOf = (
 const mapsIn = (node: unknown): YAMLMap[] =>
   isSeq(node) ? node.items.filter((n): n is YAMLMap => isMap(n)) : [];
 
-/** The items of a card's group, where the file has that card and group. */
+/** The items of a gear row's group, where the page has that row and group. */
 const groupItems = (doc: Document, card: string, group: string) => {
-  for (const s of mapsIn(doc.get("sections")))
-    for (const c of mapsIn(s.get("cards")))
-      if (c.get("id") === card)
-        for (const g of mapsIn(c.get("groups")))
-          if (g.get("name") === group) {
-            const items = g.get("items");
-            if (isSeq(items)) return items;
-          }
+  for (const row of mapsIn(doc.get("body")))
+    if (
+      typeof row.get("gear") === "string" &&
+      rowId(row.toJSON() as Record<string, unknown>) === card
+    ) {
+      const groups = row.get("groups");
+      const items = isMap(groups) ? groups.get(group) : undefined;
+      if (isSeq(items)) return items;
+    }
   return undefined;
-};
-
-/** A new item, written the way the file writes its others: `{name: "EOS R6 Mark II"}`. */
-const itemNode = (doc: Document, name: string) => {
-  const node = doc.createNode({ name }) as YAMLMap;
-  node.flow = true;
-  for (const pair of node.items) if (pair.value instanceof Scalar) pair.value.type = "QUOTE_DOUBLE";
-  return node;
 };
 
 const CARD_NAMES: Record<string, string> = { cameras: "Cameras", lenses: "Lenses" };
@@ -230,7 +243,7 @@ export const learnGear = (shots: readonly Shot[], dry: boolean): NewGear[] => {
       fresh.push({ name: shown });
       return;
     }
-    items.items.push(itemNode(doc, shown));
+    items.items.push(doc.createNode(shown));
     fresh.push({ name: shown, to: `${CARD_NAMES[home.card]} › ${home.group}` });
   };
   for (const s of shots) {
@@ -248,7 +261,7 @@ export const learnGear = (shots: readonly Shot[], dry: boolean): NewGear[] => {
 export const newGearText = (g: NewGear): string =>
   g.to
     ? `${g.name} (added to Toolkit's ${g.to})`
-    : `${g.name} (not on Toolkit: add {name: "${g.name}"} to its card, or its name as \`exif\` on the item it is)`;
+    : `${g.name} (not on Toolkit: add "${g.name}" to a group of its gear row, or its name as \`exif\` on the item it is)`;
 
 /** The names that come up, most used first, then in the order they came. */
 const byUse = (names: readonly (string | undefined)[]): string[] => {

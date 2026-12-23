@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Photo tags for page tests: two fixture albums added to the repo's own, their photos tagged
-// penguin (and one aurora), and labels.yaml listing those tags. The fixtures live only here; the
+// penguin (and one aurora), and site.yaml's labels listing those tags. The fixtures live only here; the
 // site's own photos carry no tags yet, so a built site shows nothing about tags.
 import { getCollection } from "./astro-content";
 import { albumEntry, buildRecord, buildRecordFile } from "./builders";

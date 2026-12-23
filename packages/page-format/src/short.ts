@@ -594,6 +594,16 @@ export const writePage = (
     first.row["id"] = first.id;
     first.keep = true;
   }
+  // Ids written by hand are written again first, so the reader reserves them before it makes any:
+  // the old page's own, and a section's that its title wouldn't give.
+  const hand = handIdsIn(was);
+  for (const r of rows)
+    if (
+      r.id !== undefined &&
+      !r.keep &&
+      (hand.has(r.id) || ("section" in r.row && !madeFrom(r.id, r.row["section"])))
+    )
+      r.row["id"] = r.id;
   const body = rows.map(({ row }) => row);
   const intro0 = shape.intro ? intro : undefined;
   // Ids: read the rows back and write the first id the reader makes another of, until none is
@@ -607,7 +617,8 @@ export const writePage = (
       if (i === 0 && typeof intro0 === "string") return false;
       const isSection = "section" in row;
       const made = isSection ? read.sections[s++]?.id : read.blocks[k++]?.id;
-      if (id === undefined || keep || (!isSection && POSITIONAL.test(id))) return false;
+      if (id === undefined || keep || "id" in row || (!isSection && POSITIONAL.test(id)))
+        return false;
       return made !== id;
     });
     if (!wrong) break;
@@ -615,6 +626,24 @@ export const writePage = (
   }
   if (body.length > 0) out["body"] = body;
   return out;
+};
+
+/** The ids a page as it was written gives its rows by hand. */
+const handIdsIn = (was: unknown): Set<string> => {
+  const body = isObject(was) && Array.isArray(was["body"]) ? (was["body"] as unknown[]) : [];
+  return new Set(
+    body.flatMap((row) => (isObject(row) && typeof row["id"] === "string" ? [row["id"]] : [])),
+  );
+};
+
+/** Whether a section's id is one the reader would make from its title: its words, or numbered. */
+const madeFrom = (id: string, title: unknown): boolean => {
+  const base = typeof title === "string" ? headingId(title) : "section";
+  // One the layout keeps took a word more: `section-day-1` is `day-1` made from Day.
+  const bare = id.startsWith("section-") && RESERVED.test(id.slice(8)) ? id.slice(8) : id;
+  return (
+    bare === base || (bare.startsWith(`${base}-`) && /^\d+$/.test(bare.slice(base.length + 1)))
+  );
 };
 
 /** A block's section, when it is placed at one of the section's edges. */

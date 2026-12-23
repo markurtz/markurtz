@@ -57,20 +57,20 @@ describe("where new gear goes", { tags: ["sanity"] }, () => {
 describe("Toolkit's names", { tags: ["sanity"] }, () => {
   test("a photo's name becomes Toolkit's, by its key or an exif name", () => {
     writeFileSync(
-      join(site, "src/content/toolkit.yaml"),
+      join(site, "src/content/toolkit/page.yaml"),
       [
-        "sections:",
-        "  - cards:",
-        "      - id: devices",
-        "        groups:",
-        "          - name: Every day",
-        "            items:",
-        '              - {name: "Pixel phone", exif: ["Google Pixel 9 Pro"]}',
-        "      - id: cameras",
-        "        groups:",
-        "          - name: Canon bodies",
-        "            items:",
-        '              - {name: "EOS R5 Mark II"}',
+        "title: Toolkit",
+        "body:",
+        "  - gear: Devices",
+        "    groups:",
+        "      Every day:",
+        "        - Pixel phone: { exif: [Google Pixel 9 Pro] }",
+        "        - Kindle: To read on the road.",
+        "  - gear: Bodies",
+        "    id: cameras",
+        "    groups:",
+        "      Canon bodies: [EOS R5 Mark II]",
+        "    past: [EOS R8]",
         "",
       ].join("\n"),
     );
@@ -80,6 +80,8 @@ describe("Toolkit's names", { tags: ["sanity"] }, () => {
     expect(nameFor(names, "Canon EOS R6m2")).toBe("EOS R6 Mark II");
     expect(recordName("Google Pixel 9 Pro")).toBe("Pixel phone");
     expect(recordName(undefined)).toBeUndefined();
+    expect(nameFor(names, "Kindle")).toBe("Kindle");
+    expect(nameFor(names, "EOS R8")).toBe("EOS R8");
     // A Canon card with no lenses group: a lens has a home by its range, but nowhere to go.
     expect(learnGear([{ lens: "RF50mm F1.8 STM" }], false)).toEqual([{ name: "RF50mm F1.8 STM" }]);
   });
@@ -103,7 +105,7 @@ describe("Toolkit's names", { tags: ["sanity"] }, () => {
   });
 
   test("new gear is added once, to its group, and nothing is written on a dry run", () => {
-    const before = content(site, "toolkit.yaml");
+    const before = content(site, "toolkit/page.yaml");
     const shots = [
       { camera: "Canon EOS R6m2", lens: "RF15-35mm F2.8 L IS USM" },
       { camera: "Canon EOS R6m2", lens: "RF15-35mm F2.8 L IS USM" },
@@ -115,10 +117,10 @@ describe("Toolkit's names", { tags: ["sanity"] }, () => {
       { name: "EOS R6 Mark II", to: "Cameras › Canon bodies" },
       { name: "RF15-35mm F2.8 L IS USM", to: "Lenses › Wide" },
     ]);
-    expect(content(site, "toolkit.yaml")).toBe(before);
+    expect(content(site, "toolkit/page.yaml")).toBe(before);
     expect(learnGear(shots, false)).toEqual(dry);
-    expect(content(site, "toolkit.yaml")).toContain(
-      '              - {name: "RF16-28mm F2.8 IS STM"}\n              - {name: "RF15-35mm F2.8 L IS USM"}\n',
+    expect(content(site, "toolkit/page.yaml")).toContain(
+      "      Wide: [RF16-28mm F2.8 IS STM, RF15-35mm F2.8 L IS USM]\n",
     );
     expect(recordName("Canon EOS R6m2")).toBe("EOS R6 Mark II");
     expect(learnGear(shots, false)).toEqual([]);
@@ -131,7 +133,7 @@ describe("Toolkit's names", { tags: ["sanity"] }, () => {
     expect(newGearText({ name: "EOS R6 Mark II", to: "Cameras › Canon bodies" })).toBe(
       "EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)",
     );
-    expect(newGearText({ name: "Pixel" })).toContain('add {name: "Pixel"} to its card');
+    expect(newGearText({ name: "Pixel" })).toContain('add "Pixel" to a group of its gear row');
   });
 });
 

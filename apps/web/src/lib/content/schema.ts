@@ -4,7 +4,7 @@
 /**
  * Zod schemas for every content collection in `src/content/`. `src/content.config.ts` gives them to
  * Astro, and `files.ts` reads the same files for the scripts and tests that run outside Astro. The
- * schemas that use labels are built from `labels.yaml`, so a record with an unknown label fails.
+ * schemas that use labels are built from site.yaml's labels, so a record with an unknown label fails.
  *
  * @module
  */
@@ -57,13 +57,13 @@ export { TAG_GROUPS, tagLeaf, type TagGroup } from "@markurtz/media-contract/tag
 /** The parsed labels file. */
 export type Labels = z.infer<typeof labelsSchema>;
 
-/** A label that must be one of a list from `labels.yaml`. */
+/** A label that must be one of a list from site.yaml's labels. */
 const oneOf = (list: readonly string[], what: string): z.ZodString =>
   z
     .string()
     .refine((v) => list.includes(v), {
       error: (issue) =>
-        `unknown ${what} label "${String(issue.input)}"; add it to src/content/labels.yaml`,
+        `unknown ${what} label "${String(issue.input)}"; add it to site.yaml's labels`,
     })
     // Names the list in src/content/README.md.
     .meta({ "x-labels": what });
@@ -256,7 +256,7 @@ export const schemasFor = (labels: Labels) => {
     type: oneOf(labels.projects.type, "project type"),
     tags: z.array(oneOf(labels.projects.tag, "project tag")),
     /**
-     * What I made it with, by the gear's names in toolkit.yaml: its page links each to it there.
+     * What I made it with, by the gear's names in toolkit/page.yaml: its page links each to it there.
      */
     gear: z.array(text).default([]),
     /**
@@ -383,8 +383,8 @@ const toolkitItem = z.strictObject({
 });
 
 /**
- * `toolkit.yaml`: Toolkit's three groups (sections), each a run of kinds (cards) with their
- * sub-groups. The page is built from this file alone, so new gear is a line in a sub-group.
+ * Toolkit's gear, as its page reads it from `toolkit/page.yaml`: its three groups (its sections),
+ * each a run of kinds (its gear rows) with their sub-groups, so new gear is a line in a sub-group.
  */
 export const toolkitSchema = z.strictObject({
   updated: text,
@@ -424,7 +424,7 @@ export const toolkitSchema = z.strictObject({
     .min(1),
 });
 
-/** `accessibility.yaml`: the accessibility statement's words. */
+/** The accessibility statement's words, from its page.yaml's summary and facts. */
 export const accessibilitySchema = z.strictObject({
   /** When the statement was last reviewed, shown in the page's header line. */
   reviewed: text,
@@ -505,8 +505,8 @@ const sectionCopy = z.strictObject({
 });
 
 /**
- * `src/content/pages/<lang>/<page>.md`: one page's words. The front matter holds the head and header
- * lines and the page's short copy; the body holds its prose, in Markdown.
+ * One of the site's own pages' words as its page code reads them, from its page.yaml (see
+ * static.ts): its head and header lines, its sections' words and picks, and its short copy.
  */
 export const pageSchema = z.strictObject({
   title: text,
@@ -599,7 +599,7 @@ export interface Project {
   readonly type: string;
   readonly tags: readonly string[];
   readonly priority?: 1 | 2 | 3 | undefined;
-  /** The gear it was made with, by its names in toolkit.yaml. */
+  /** The gear it was made with, by its names in toolkit/page.yaml. */
   readonly gear: readonly string[];
   readonly sub: ProjectView;
   readonly views: readonly ProjectView[];

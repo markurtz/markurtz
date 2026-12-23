@@ -72,7 +72,9 @@ export const readGuide = (
     ...unitIssues(ingredients),
     ...tools
       .filter((n) => !gear.has(gearKey(n)))
-      .map((n) => `#${n}: "${n}" isn't in Toolkit; use its name there (src/content/toolkit.yaml)`),
+      .map(
+        (n) => `#${n}: "${n}" isn't in Toolkit; use its name there (src/content/toolkit/page.yaml)`,
+      ),
   ];
   const guide: Guide = { materials: ingredients, sections, tools, notes, photos: {} };
   const steps = stepCount(guide);

@@ -1,0 +1,102 @@
+# Toolkit: the gear I use, by section (Photography, Workshop, Computing), each a run of gear rows.
+# Every item is one tool with its own address, so a project, recipe or album names it by its name.
+# A tool with a reason is written name: reason. A media sync names each photo's camera and lens
+# as this file does and adds one it doesn't list yet; exif lists the names a camera writes into
+# its photos where they differ from the item's. A hidden row stays in the file, off the page.
+
+title: Toolkit
+summary: What I reach for at the desk, in the shop and on the road.
+facts:
+  updated: December 2026
+body:
+  - section: Photography
+  - gear: Cameras
+    summary: Canon bodies, action cameras and how I carry them.
+    groups:
+      Canon bodies: [EOS R5 Mark II, EOS R8 Mark II, EOS R50 V]
+      Action and 360: [Insta360 X4, Insta360 X5, Insta360 X6, Insta360 GO 3S, Insta360 GO Ultra, Insta360 Luna Ultra]
+      Carry and store:
+        - Memory: SanDisk SD and microSD, Lexar CFexpress where the camera takes it.
+        - Spider Holster: Camera clip and hand strap for quick attach, detach and carrying.
+    past: [EOS R8, EOS 5D Mark II, GoPro]
+  - gear: Lenses
+    summary: Wide to telephoto, all Canon.
+    groups:
+      Wide: [RF16-28mm F2.8 IS STM]
+      Standard: [RF24-50mm F4.5-6.3 IS STM, RF24-105mm F2.8 L IS USM Z, RF24-105mm F4-7.1 IS STM, RF24-240mm F4-6.3 IS USM, RF28-70mm F2.8 IS STM, RF50mm F1.8 STM, RF70-200mm F2.8 L IS USM]
+      Telephoto: [RF100-400mm F5.6-8 IS USM, RF100-500mm F4.5-7.1 L IS USM, RF200-800mm F6.3-9 IS USM]
+      APS-C: [RF-S18-150mm F3.5-6.3 IS STM, RF-S18-45mm F4.5-6.3 IS STM]
+  - gear: Editing and prints
+    summary: From Lightroom to the photo printer.
+    groups:
+      Editing:
+        - Adobe Lightroom:
+            exif:
+              - Adobe Photoshop Lightroom Classic
+              - Adobe Photoshop Lightroom
+        - Adobe Photoshop
+        - Adobe Premiere Pro
+        - Insta360 Studio: To edit and export 360 footage for Adobe.
+      Prints:
+        - Epson EcoTank Photo ET-8550: Wide-format photo printer and scanner.
+    past: [GoPro Studio]
+  - section: Workshop
+  - gear: Woodworking
+    summary: Saws, sanders, hand tools and clean air.
+    groups:
+      Saws and machines:
+        - DeWalt power tools: Drills, saws, routers, sanders, joiners, planers, nail and screw guns, all on 20V and FLEXVOLT batteries.
+        - DeWalt DWE7491X table saw: 10-inch, 32½-inch rip capacity, on a scissor stand.
+        - DeWalt DWS780 miter saw: 12-inch double-bevel sliding compound saw with the XPS shadow line.
+        - DeWalt DW735X thickness planer: 13-inch, two-speed.
+        - WEN 10-inch spiral benchtop jointer: Extendable cast-iron table.
+        - Festool sanders
+      Hand tools:
+        - DeWalt hand tools
+        - DeWalt sockets
+        - REEKON tape measures
+        - REEKON miter saw measuring tool
+        - Spider Tool Holster: Quick-connect tool holsters, so drills and drivers clip on and off my belt.
+      Dust and air:
+        - DeWalt DXV06G wall-mounted shop vacs: 6-gallon wet/dry, paired with cyclone separators for dust collection.
+        - Air filtration I built myself: Custom filter housing and fan.
+    past: [Ryobi table saw, Ryobi miter saw, Ryobi circular saw, Ryobi drills, Ryobi sanders]
+  - gear: Metal and 3D printing
+    summary: A welder, a plasma cutter and three printers.
+    groups:
+      Metal:
+        - YESWELDER MIG-205DS PRO: 205A multiprocess welder (gas MIG, flux core, spool gun, lift TIG, stick).
+        - YESWELDER CUT-60DS PRO: 60A plasma cutter.
+      3D printing:
+        - Snapmaker U1: Four-toolhead toolchanger for multi-color, multi-material prints.
+        - Bambu Lab P1S
+        - Bambu Lab A1 mini
+  - gear: Kitchen
+    summary: What I cook with.
+    hidden: true
+  - section: Computing
+  - gear: Software
+    summary: What I write code with, and the AI I use.
+    groups:
+      Code: [Visual Studio Code, Google Antigravity, iTerm2]
+      AI: [Claude, Claude Code, Gemini]
+      Systems: [macOS, Ubuntu, Android, iOS, Chrome]
+  - gear: Computers
+    summary: A laptop, two AI machines and a home server.
+    groups:
+      Laptop:
+        - MacBook Pro 14-inch: M4 Max, 128 GB unified memory.
+      AI machines:
+        - GIGABYTE AI TOP ATOM: NVIDIA Blackwell (DGX OS), 128 GB, 4 TB. My desk AI supercomputer.
+        - GMKtec EVO-X2: Ryzen AI Max+ 395, 128 GB, 2 TB.
+      Server:
+        - ZimaCube NAS server: Six drive bays plus four NVMe slots, Intel i5-1235U, 64 GB DDR5, RTX PRO 2000 GPU, 10GbE and Thunderbolt 4, running Docker.
+  - gear: Devices
+    summary: Tablets, a headset and what I carry every day.
+    groups:
+      Tablets:
+        - iPad Pro 13-inch: M4, 1 TB.
+        - iPad mini: A20 Pro, 512 GB.
+      Headset:
+        - Apple Vision Pro: M5.
+      Every day: [Google Pixel 11 Pro XL, Pixel Watch 5, WHOOP]

@@ -22,6 +22,7 @@ import { COMING_SOON, ContentError } from "../../../../src/lib/content/load";
 import * as fc from "fast-check";
 import { readLabels } from "../../../../src/lib/content/files";
 import { photosSchema, schemasFor } from "../../../../src/lib/content/schema";
+import { readSiteFile } from "../../../../src/lib/content/short";
 import { buildPost, buildRepo } from "../../../helpers/builders";
 
 const copies: string[] = [];
@@ -242,20 +243,20 @@ describe("page files", { tags: ["sanity"] }, () => {
 
   test("an unknown key names the file and the key", () => {
     const root = copyOf();
-    const file = join(root, "pages/en/about.md");
+    const file = join(root, "about/page.yaml");
     writeFileSync(
       file,
       readFileSync(file, "utf8").replace("title: About", "title: About\nheadline: Hi"),
     );
     const error = errorOf(() => readPages(root));
-    expect(error.message).toContain("pages/en/about.md");
-    expect(error.message).toMatch(/headline/);
+    expect(error.message).toContain("about/page.yaml");
+    expect(error.message).toMatch(/headline: "headline" is not a page key/);
   });
 
-  test("a file without front matter says so", () => {
+  test("a page without its page.yaml says so", () => {
     const root = copyOf();
-    writeFileSync(join(root, "pages/en/about.md"), "Just prose.\n");
-    expect(errorOf(() => readPages(root)).message).toMatch(/front matter/);
+    rmSync(join(root, "about/page.yaml"));
+    expect(errorOf(() => readPages(root)).message).toMatch(/the page has no page\.yaml/);
   });
 });
 
@@ -497,3 +498,34 @@ const readStudio = (): Record<string, unknown> =>
     string,
     unknown
   >;
+
+describe("labels and settings", { tags: ["sanity"] }, () => {
+  test("a record with a label the site's lists don't have is refused, naming site.yaml", () => {
+    const result = schemasFor(readLabels()).software.safeParse(buildRepo({ kind: "nope" }));
+    expect(result.error?.issues[0]?.message).toBe(
+      `unknown software kind label "nope"; add it to site.yaml's labels`,
+    );
+  });
+
+  test("a site.yaml that isn't YAML fails, naming it", () => {
+    const root = copyOf();
+    writeFileSync(join(root, "site.yaml"), "labels: [\n");
+    expect(errorOf(() => readSiteFile(root)).file).toMatch(/site\.yaml$/);
+  });
+
+  test("a role that lists something it built at an address of no such kind fails", () => {
+    const read = readWith("professional/experience/red-hat/page.yaml", (data) => {
+      const page = data as { facts: Record<string, unknown> };
+      return { ...page, facts: { ...page.facts, built: ["/studio/albums/antarctica"] } };
+    });
+    expect(errorOf(read).message).toMatch(
+      /facts\.built: \/studio\/albums\/antarctica is no software, paper, talk or project/,
+    );
+  });
+
+  test("a photos.yaml that isn't YAML fails, naming it", () => {
+    const root = copyOf();
+    writeFileSync(join(root, "photos.yaml"), "images: [\n");
+    expect(errorOf(() => readContent(root)).file).toMatch(/photos\.yaml$/);
+  });
+});

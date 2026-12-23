@@ -1,0 +1,5 @@
+title: Projects
+summary: If I can't buy it, I build it.
+body:
+  - cards: project
+    filters: [type, status, plans, tag]

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// About: its prose from src/content/pages/en/about.md.
+// About: its prose from src/content/about/page.yaml.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../helpers/pages";
 import { siteConfig } from "../../../src/site.config";

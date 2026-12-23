@@ -86,6 +86,16 @@ describe("addresses", { tags: ["smoke"] }, () => {
   });
 });
 
+/** A software entry's problems, with these facts beside the ones every entry needs. */
+const entry = (facts: Record<string, unknown>) =>
+  problems("software", {
+    title: "x",
+    summary: "y",
+    date: 2024,
+    order: 1,
+    facts: { kind: "library", role: "Creator", status: "Active", org: "red-hat", ...facts },
+  });
+
 describe("kind schemas", { tags: ["sanity"] }, () => {
   test("every kind's facts are its own keys, not the shared ones", () => {
     expect(factKeys(kindNamed("software"), label)).toEqual([
@@ -193,14 +203,6 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
   });
 
   test("software has a repo on GitHub, or an owner when it has none", () => {
-    const entry = (facts: Record<string, unknown>) =>
-      problems("software", {
-        title: "x",
-        summary: "y",
-        date: 2024,
-        order: 1,
-        facts: { kind: "library", role: "Creator", status: "Active", org: "red-hat", ...facts },
-      });
     expect(entry({ repo: "vllm-project/guidellm" })).toEqual([]);
     expect(entry({ owner: "neuralmagic", closed: true })).toEqual([]);
     expect(entry({})).toHaveLength(1);

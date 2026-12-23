@@ -23,7 +23,7 @@ import { layoutIssues, layoutOf, type PageOf } from "./pages.ts";
 import { yearOf } from "@markurtz/page-format/dates";
 import { kindNamed } from "@markurtz/page-format/kinds";
 import { pageSchema } from "@markurtz/page-format/schema";
-import { readPage } from "@markurtz/page-format/short";
+import { problemsOf, readPage } from "@markurtz/page-format/short";
 import { coverFile, fileKey, itemPath, parseItemPath } from "@markurtz/media-contract/records";
 import type { Labels } from "./schema.ts";
 import { duration, unitOf, type Amount } from "../recipe-units.ts";
@@ -48,10 +48,10 @@ const time = text.transform((v, ctx) => {
   return minutes;
 });
 
-/** A string that must be one of the labels in labels.yaml. */
+/** A string that must be one of the labels in site.yaml. */
 const one = (list: readonly string[], what: string) =>
   z.string().refine((v) => list.includes(v), {
-    error: (i) => `unknown ${what} label "${String(i.input)}"; add it to src/content/labels.yaml`,
+    error: (i) => `unknown ${what} label "${String(i.input)}"; add it to site.yaml's labels`,
   });
 
 /** A recipe's page document: the shared keys, where it sits in the list, and its layout. */
@@ -62,7 +62,7 @@ export const recipePage = (labels: Labels) =>
     group: one(labels.recipes.group, "recipe group").optional(),
     tags: z.array(one(labels.recipes.tag, "recipe tag")).default([]),
     video: text.optional(),
-    /** The gear it's made with, by its names in toolkit.yaml: its page links to them there. */
+    /** The gear it's made with, by its names in toolkit/page.yaml: its page links to them there. */
     gear: z.array(text).default([]),
   });
 
@@ -341,19 +341,8 @@ export const readRecipe = (
   const file = `${folder}/${COOK_NAME}`;
   const short = readPage(parse(files.page) ?? {}, kindNamed("recipe").shape);
   const page = recipePage(labels).safeParse(short.page);
-  if (short.issues.length > 0)
-    throw new ContentError(
-      pageFile,
-      short.issues.map((i) => `${i.path.join(".") || "the file"}: ${i.message}`),
-    );
-  if (!page.success)
-    throw new ContentError(
-      pageFile,
-      issuesOf(
-        page.error.issues.map((i) => ({ ...i, path: short.where(i.path) })),
-        "page",
-      ),
-    );
+  const problems = problemsOf(short, page.success ? [] : page.error.issues);
+  if (problems.length > 0 || !page.success) throw new ContentError(pageFile, problems);
   const { facts, body } = split(file, files.cook);
   const checked = cookFacts(labels).safeParse(facts);
   if (!checked.success) throw new ContentError(file, issuesOf(checked.error.issues, "facts"));

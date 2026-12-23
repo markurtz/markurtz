@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// A page's prose from src/content/pages/<lang>/, and a clear error for a page with none.
+// One of the site's own pages' prose, and a clear error for a page that isn't one.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { renderComponent } from "../../helpers/render";
@@ -13,9 +13,9 @@ describe("Prose", { tags: ["sanity"] }, () => {
     expect(body.querySelector("p")).not.toBeNull();
   });
 
-  test("a page with no file says which file is missing", async () => {
+  test("a page that isn't one of the site's own says so", async () => {
     await expect(renderComponent(Prose, { page: "nowhere" })).rejects.toThrow(
-      "src/content/pages/en/nowhere.md",
+      `"nowhere" is none of the site's own pages`,
     );
   });
 });

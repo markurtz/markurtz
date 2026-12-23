@@ -42,6 +42,14 @@ import {
 import { albumRecords, BODY_NAME, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
 import { SITE_NAME } from "@markurtz/page-format/site";
 import {
+  accessibilityOf,
+  copyOf,
+  postTitles,
+  readOwnPage,
+  readOwnPages,
+  toolkitOf,
+} from "./static.ts";
+import {
   pageDocOf,
   readFolders,
   readSiteFile,
@@ -80,7 +88,27 @@ export const DOCUMENT_SCHEMAS = {
 
 /** The labels (site.yaml's `labels`), which the record schemas are built from. */
 export const readLabels = (root = CONTENT_DIR): Labels =>
-  check(`${root}/${SITE_NAME}`, siteRaw(root)["labels"], labelsSchema);
+  check(`${root}/${SITE_NAME}`, valuesOnly(siteRaw(root)["labels"]), labelsSchema);
+
+/** site.yaml's labels with each `value: words` list as its values, as the record schemas take them. */
+const valuesOnly = (labels: unknown): unknown =>
+  labels && typeof labels === "object" && !Array.isArray(labels)
+    ? Object.fromEntries(
+        Object.entries(labels).map(([kind, lists]) => [
+          kind,
+          lists && typeof lists === "object" && !Array.isArray(lists)
+            ? Object.fromEntries(
+                Object.entries(lists).map(([name, list]) => [
+                  name,
+                  list && typeof list === "object" && !Array.isArray(list)
+                    ? Object.keys(list)
+                    : list,
+                ]),
+              )
+            : lists,
+        ]),
+      )
+    : labels;
 
 /** Checks one value against a schema, or throws a ContentError naming the file and each key. */
 const check = <S extends z.ZodType>(file: string, data: unknown, schema: S): z.infer<S> => {
@@ -191,12 +219,24 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
         data: check(folder.file, RECORD_OF[name as FolderCollection](folder), schemas[name]),
       }));
   };
+  const own = {
+    toolkit: readOwnPage(root, "toolkit", site),
+    accessibility: readOwnPage(root, "accessibility", site),
+  };
   const documents = Object.fromEntries(
     DOCUMENTS.map((name) => [
       name,
       name === "labels"
         ? readLabels(root)
-        : check(`${root}/${name}.yaml`, yamlOf(join(root, `${name}.yaml`)), DOCUMENT_SCHEMAS[name]),
+        : name === "toolkit"
+          ? check(own.toolkit.file, toolkitOf(own.toolkit), toolkitSchema)
+          : name === "accessibility"
+            ? check(own.accessibility.file, accessibilityOf(own.accessibility), accessibilitySchema)
+            : check(
+                `${root}/${name}.yaml`,
+                yamlOf(join(root, `${name}.yaml`)),
+                DOCUMENT_SCHEMAS[name],
+              ),
     ]),
   );
   const albums = readPageDocs<AlbumPage>(root, PAGE_DIRS.albums, schemas.studio);
@@ -228,37 +268,20 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
   };
 };
 
-/** Where each language's page files live. */
-export const PAGES_DIR = "pages";
-
-/** A page file split into its front matter and its Markdown body; Windows line endings load too. */
-export const splitPage = (file: string, text: string): { data: unknown; body: string } => {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n)?([\s\S]*)$/.exec(text);
-  if (!m) throw new ContentError(file, ["the file: no front matter between --- lines"]);
-  try {
-    // Both groups always match, if only the empty string.
-    return { data: parse(m[1] as string), body: m[2] as string };
-  } catch (error) {
-    // The YAML parser throws only Errors.
-    throw new ContentError(file, [(error as Error).message]);
-  }
-};
-
 /**
- * Reads and checks every page file, for code that runs outside Astro.
+ * Reads and checks the site's own pages' words, for code that runs outside Astro.
  *
  * @param root The content folder.
- * @returns One entry per page, with its id (`en/about`), front matter and body.
+ * @returns One entry per page, with its id (`en/about`), its words and its prose in Markdown.
  */
-export const readPages = (root = CONTENT_DIR): { id: string; data: PageCopy; body: string }[] =>
-  readdirSync(join(root, PAGES_DIR), { recursive: true, encoding: "utf8" })
-    .filter((f) => f.endsWith(".md"))
-    .toSorted()
-    .map((f) => {
-      const file = `${root}/${PAGES_DIR}/${f}`;
-      const { data, body } = splitPage(file, readFileSync(join(root, PAGES_DIR, f), "utf8"));
-      return { id: f.replace(/\.md$/, ""), data: check(file, data, pageSchema), body };
-    });
+export const readPages = (root = CONTENT_DIR): { id: string; data: PageCopy; body: string }[] => {
+  const site = readSiteFile(root);
+  const lookups = { postTitle: postTitles(root, PAGE_DIRS.posts) };
+  return readOwnPages(root, site).map((read) => {
+    const { data, body } = copyOf(read, site, lookups);
+    return { id: `en/${read.name}`, data: check(read.file, data, pageSchema), body };
+  });
+};
 
 /** Every collection read and put together, as the site sees it. */
 export const readContent = (root = CONTENT_DIR): Content => assemble(readCollections(root));

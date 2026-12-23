@@ -38,7 +38,7 @@ describe("pageCopy", { tags: ["sanity"] }, () => {
   test("a page's words, English for a language without its own, and a missing page fails", () => {
     expect(pageCopy("about").title).toBeTruthy();
     expect(pageCopy("about", "xx" as never)).toEqual(pageCopy("about"));
-    expect(() => pageCopy("nowhere")).toThrow("No page copy: src/content/pages/en/nowhere.md");
+    expect(() => pageCopy("nowhere")).toThrow(`"nowhere" is none of the site's own pages`);
   });
 });
 
@@ -56,7 +56,7 @@ describe("hosted posts", { tags: ["sanity"] }, () => {
 });
 
 describe("labels and postsByDate", { tags: ["sanity"] }, () => {
-  test("the labels are src/content/labels.yaml, and posts run newest first", () => {
+  test("the labels are site.yaml's labels, and posts run newest first", () => {
     expect(labels.posts.section.length).toBeGreaterThan(0);
     const dates = postsByDate.map((p) => p.date);
     expect(dates).toEqual(dates.toSorted().toReversed());
