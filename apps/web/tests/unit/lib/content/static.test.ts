@@ -55,6 +55,14 @@ const errorOf = (read: () => unknown): ContentError => {
   throw new Error("expected a ContentError");
 };
 
+/** Home's page code, handed a page with this one row that no kind's checks have read. */
+const unchecked = (block: Record<string, unknown>) => () =>
+  copyOf(
+    { name: "home", file: "x/page.yaml", page: { title: "T", sections: [], blocks: [block] } },
+    site,
+    lookups,
+  );
+
 describe("the site's own pages", { tags: ["sanity"] }, () => {
   test("every one reads and checks", () => {
     expect(readOwnPages(CONTENT_DIR, site).map((p) => p.name)).toContain("home");
@@ -253,6 +261,16 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
     expect(errorOf(() => readOwnPage(root, "software", readSiteFile(root))).message).toMatch(
       /no software filter "colour" in site\.yaml/,
     );
+  });
+
+  test("its page code refuses a row it can't draw in a page read without its kind's checks", () => {
+    expect(errorOf(unchecked({ id: "b", type: "media" })).message).toMatch(
+      /x\/page\.yaml[\s\S]*body: a media row has no place on this page/,
+    );
+    expect(
+      errorOf(unchecked({ id: "b", type: "cards", pick: [{ path: "/lab/recipes/biscuits" }] }))
+        .message,
+    ).toMatch(/no picks/);
   });
 
   test("a missing page.yaml, bad YAML and a missing post say which file", () => {

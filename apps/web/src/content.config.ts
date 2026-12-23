@@ -43,7 +43,7 @@ import {
   type FolderCollection,
   type ReadFolder,
 } from "./lib/content/short";
-import { labelsSchema, pageSchema } from "./lib/content/schema";
+import { labelsSchema } from "./lib/content/schema";
 import type { Site } from "@markurtz/content/site";
 
 /**
@@ -239,7 +239,6 @@ export const collections = {
       store.clear();
       store.set({ id: "toolkit", data, filePath: read.file });
     }),
-    schema: DOCUMENT_SCHEMAS.toolkit,
   }),
   /** The accessibility statement, from its page's facts. */
   accessibility: defineCollection({
@@ -253,7 +252,6 @@ export const collections = {
       store.clear();
       store.set({ id: "accessibility", data, filePath: read.file });
     }),
-    schema: DOCUMENT_SCHEMAS.accessibility,
   }),
   photos: document("photos"),
   /** Each item's media record, `<page folder>/media.yaml`, by its page path (`studio/albums/antarctica`). */
@@ -298,6 +296,5 @@ export const collections = {
         replaceAll(store, entries, failures);
       },
     ),
-    schema: pageSchema,
   }),
 };
