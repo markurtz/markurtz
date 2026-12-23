@@ -14,17 +14,13 @@
  */
 
 import { createReadStream, statSync } from "node:fs";
-import { extname, join, resolve } from "node:path";
+import { extname, join } from "node:path";
 import { Readable } from "node:stream";
 import { Hono } from "hono";
-import { LOCAL_DIR } from "../app/albums/local.ts";
 import { REAL_BASE } from "../shared/site.ts";
 
 /** The media host when PUBLIC_MEDIA_BASE doesn't name one: the site's own (siteConfig.media). */
 export const MEDIA_HOST = "https://media.markurtz.com/";
-
-/** Where staged web copies wait for Publish, by their key on the media host. */
-export const STAGED_DIR = resolve(LOCAL_DIR, "staged");
 
 /** Where the dev site asks for its media: the tool's own address. */
 export const localBase = (port: number): string => `http://127.0.0.1:${port}/_manage/media/`;

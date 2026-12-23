@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// The panel's routes for Changes, Undo, Publish and History, on a scratch repository with a
+// stand-in gh: each answers as the panel reads it, and an Undo over a changed file is a 409.
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { Hono } from "hono";
+import { stampOf } from "../../../src/site/document.ts";
+import { siteApiOf } from "../../../src/site/routes.ts";
+import { InputError } from "../../../src/shared/job.ts";
+import { localStorage } from "../../../src/storage.ts";
+import { RECORD, type Repo, scratchRepo, TALK, write } from "../../helpers/repo.ts";
+
+const START = {
+  "page.yaml": "title: Mark Kurtz\nsummary: Hi.\n",
+  "site.yaml": "labels:\n  orgs: [mit]\n  talks:\n    kind: [talk]\n",
+  "about/page.yaml": "title: About\n",
+  [`${TALK}/page.yaml`]:
+    "title: A talk\ndate: 2026-10\ntags: [talk]\norder: 1\nfacts:\n  venue: A hall\n  org: mit\n",
+  [`${TALK}/media.yaml`]: RECORD(0),
+};
+
+let repo: Repo;
+let app: Hono;
+let saves: string;
+let staged: string;
+
+/** Calls a route as the panel does. */
+const call = async (path: string, body?: unknown) => {
+  const res = await app.request(`/api/site${path}`, {
+    method: body === undefined ? "GET" : path === "/page" ? "PUT" : "POST",
+    headers: { "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> & unknown[] };
+};
+
+beforeEach(() => {
+  repo = scratchRepo(START);
+  vi.stubEnv("MEDIA_SITE", join(repo.root, "apps/web"));
+  saves = join(mkdtempSync(join(tmpdir(), "manage-saves-")), "saves.jsonl");
+  staged = mkdtempSync(join(tmpdir(), "manage-staged-"));
+  app = new Hono()
+    .route(
+      "/api/site",
+      siteApiOf({
+        content: repo.content,
+        run: repo.run,
+        host: () => localStorage(mkdtempSync(join(tmpdir(), "manage-host-"))),
+        staged,
+        saves,
+      }),
+    )
+    .onError((error, c) =>
+      c.json({ error: error.message }, error instanceof InputError ? 400 : 500),
+    );
+  repo.answer((args) => {
+    if (args[1] === "list") return { out: "[]" };
+    if (args[1] === "create") return { out: "https://github.com/markurtz/markurtz/pull/9\n" };
+    if (args[1] === "view") return { out: JSON.stringify({ state: "CLOSED" }) };
+    return undefined;
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+/** Waits for Publish to end, asking as the panel does. */
+const settled = async (): Promise<Record<string, unknown>> => {
+  for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- asked until it ends
+    const now = (await call("/publish")).body;
+    if (now["state"] !== "running") return now;
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    await new Promise((r) => setTimeout(r, 20));
+  }
+};
+
+describe("the panel's live routes", { tags: ["smoke"] }, () => {
+  test("Changes lists what differs, with its checks and what's staged; Undo puts it back", async () => {
+    expect((await call("/changes")).body).toMatchObject({
+      changes: [],
+      failed: [],
+      warnings: [],
+      staged: 0,
+    });
+    // A write through the panel is noted for History.
+    const page = (await call("/page?address=/about/")).body as unknown as { stamp: string };
+    await call("/page", {
+      address: "/about/",
+      stamp: page.stamp,
+      edits: [{ path: ["title"], value: "About me" }],
+    });
+    const { body } = await call("/changes");
+    expect(body["changes"]).toMatchObject([
+      { folder: "about", files: [{ file: "about/page.yaml", how: "changed" }] },
+    ]);
+    const stamp = stampOf("title: About me\n");
+    expect(
+      (await call("/changes/undo", { file: "about/page.yaml", stamp: "old", path: ["title"] }))
+        .status,
+    ).toBe(409);
+    expect((await call("/changes/undo", { file: "about/page.yaml", path: ["title"] })).status).toBe(
+      400,
+    );
+    const undone = await call("/changes/undo", { file: "about/page.yaml", stamp, path: ["title"] });
+    expect(undone).toEqual({ status: 200, body: [] });
+    expect(readFileSync(join(repo.content, "about/page.yaml"), "utf8")).toBe("title: About\n");
+    write(repo.content, { "page.yaml": "title: Home\n", "lab/new/page.yaml": "title: New\n" });
+    expect(
+      (await call("/changes/undo", { file: "lab/new/page.yaml", stamp: stampOf("title: New\n") }))
+        .body,
+    ).toHaveLength(1);
+    // Undo all checks every file first: one changed since leaves them all.
+    const files = [{ file: "page.yaml", stamp: stampOf("title: Home\n") }];
+    expect(
+      (await call("/changes/undo-all", { files: [{ file: "page.yaml", stamp: "old" }] })).status,
+    ).toBe(409);
+    expect((await call("/changes/undo-all", { files })).body).toEqual([]);
+    expect(readFileSync(join(repo.content, "page.yaml"), "utf8")).toBe(START["page.yaml"]);
+  });
+
+  test("Publish runs once at a time and says how it ended; a pull request's standing; History", async () => {
+    expect((await call("/publish")).body).toEqual({ state: "idle" });
+    expect((await call("/publish", {})).status).toBe(202);
+    expect((await call("/publish", {})).status).toBe(409);
+    expect(await settled()).toEqual({
+      state: "failed",
+      message: "nothing differs from what's live",
+    });
+    // A picture staged for the talk goes up first, said as it goes.
+    write(repo.content, {
+      "about/page.yaml": "title: About me\n",
+      [`${TALK}/media.yaml`]: RECORD(1),
+    });
+    const key = `${TALK}/01/480-0a1b2c30.webp`;
+    mkdirSync(dirname(join(staged, key)), { recursive: true });
+    writeFileSync(join(staged, key), key);
+    // Settings changed too: every page is checked.
+    write(repo.content, { "site.yaml": `${START["site.yaml"]}  places: []\n` });
+    expect((await call("/changes")).body).toMatchObject({ staged: 1, failed: [] });
+    write(repo.content, { "site.yaml": START["site.yaml"] });
+    await call("/publish", {});
+    expect(await settled()).toMatchObject({
+      state: "done",
+      published: { number: 9, branch: expect.stringMatching(/^content\//) },
+    });
+    expect((await call("/published/9")).body).toEqual({ state: "closed" });
+    expect((await call("/published/x")).status).toBe(400);
+    repo.answer(() => ({ code: 1, err: "HTTP 502" }));
+    expect((await call("/published/9")).status).toBe(502);
+    repo.answer(() => ({ out: "not json" }));
+    expect((await call("/published/9")).status).toBe(500);
+    const history = (await call("/history?address=/about/")).body as unknown as { kind: string }[];
+    expect(history.map((h) => h.kind)).toEqual(["commit"]);
+    expect((await call("/history?address=/nowhere/")).body).toEqual([]);
+  });
+});

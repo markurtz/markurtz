@@ -2,14 +2,23 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Publish's upload: the staged copies the records name go to the host and leave the staging
-// folder; the rest are dropped; a failed copy stops the run and leaves what's left staged.
+// folder; the rest are dropped only once every send worked; a failed copy stops the run and leaves
+// what's left staged. One file staged on its place says its number, what it lacks, or why it can't go.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { MediaRecord } from "@markurtz/media-contract/records";
 import { localStorage, type Storage } from "../../../src/storage.ts";
-import { stagedIn, uploadStaged } from "../../../src/site/stage.ts";
+import { stagedIn, stageFile, uploadStaged } from "../../../src/site/stage.ts";
+import { planSync, sendSync } from "../../../src/sync/send.ts";
+
+// The Sync itself is tested with it; here only what stageFile makes of its plan.
+vi.mock(import("../../../src/sync/send.ts"), async (real) => ({
+  ...(await real()),
+  planSync: vi.fn<typeof planSync>(),
+  sendSync: vi.fn<typeof sendSync>(),
+}));
 
 /** A staging folder holding these keys, each with its own name as its bytes. */
 const staging = (keys: readonly string[]): string => {
@@ -55,7 +64,7 @@ describe("uploading what's staged", { tags: ["smoke"] }, () => {
     const done = await uploadStaged(dir, host, [record("studio/albums/a")], {
       progress: (_n, _of, label) => told.push(label),
     });
-    expect(done).toEqual({ sent: KEPT, dropped: [STRAY] });
+    expect(done).toEqual({ sent: KEPT, dropped: [STRAY], lost: ["studio/albums/gone"] });
     expect(told.toSorted()).toEqual(KEPT);
     for (const k of KEPT) expect(readFileSync(join(hostDir, k), "utf8")).toBe(k);
     expect(existsSync(join(hostDir, STRAY))).toBe(false);
@@ -66,13 +75,13 @@ describe("uploading what's staged", { tags: ["smoke"] }, () => {
     const dir = staging([...KEPT, STRAY]);
     const host = localStorage(mkdtempSync(join(tmpdir(), "manage-host-")));
     const done = await uploadStaged(dir, host, [record("studio/albums/a")], { dryRun: true });
-    expect(done).toEqual({ sent: KEPT, dropped: [STRAY] });
+    expect(done).toEqual({ sent: KEPT, dropped: [STRAY], lost: ["studio/albums/gone"] });
     expect(await stagedIn(dir)).toEqual([...KEPT, STRAY].toSorted());
     expect(await host.list()).toEqual([]);
   });
 
-  test("a copy that fails stops the run and stays staged with what wasn't sent", async () => {
-    const dir = staging(KEPT);
+  test("a copy that fails stops the run; what wasn't sent stays staged, and nothing is dropped", async () => {
+    const dir = staging([...KEPT, STRAY]);
     const hostDir = mkdtempSync(join(tmpdir(), "manage-host-"));
     const real = localStorage(hostDir);
     const host: Storage = {
@@ -83,14 +92,14 @@ describe("uploading what's staged", { tags: ["smoke"] }, () => {
       },
     };
     await expect(uploadStaged(dir, host, [record("studio/albums/a")])).rejects.toThrow(/503/);
-    expect(await stagedIn(dir)).toEqual([KEPT[1]]);
+    expect(await stagedIn(dir)).toEqual([KEPT[1], STRAY].toSorted());
     expect(await real.list()).toEqual([KEPT[0]]);
   });
 
   test("nothing staged sends nothing; a stopped run sends nothing more", async () => {
     const empty = staging([]);
     const host = localStorage(mkdtempSync(join(tmpdir(), "manage-host-")));
-    expect(await uploadStaged(empty, host, [])).toEqual({ sent: [], dropped: [] });
+    expect(await uploadStaged(empty, host, [])).toEqual({ sent: [], dropped: [], lost: [] });
     const dir = staging(KEPT);
     const stop = new AbortController();
     stop.abort();
@@ -98,5 +107,59 @@ describe("uploading what's staged", { tags: ["smoke"] }, () => {
       uploadStaged(dir, host, [record("studio/albums/a")], { signal: stop.signal }),
     ).rejects.toThrow(/abort/i);
     expect(await stagedIn(dir)).toEqual(KEPT);
+  });
+});
+
+/** A plan of one item, as planSync gives it, with these steps, gaps and reasons. */
+const planned = (item: object): Awaited<ReturnType<typeof planSync>> =>
+  ({ items: [item] }) as unknown as Awaited<ReturnType<typeof planSync>>;
+
+describe("staging one file on its place", { tags: ["smoke"] }, () => {
+  test("says its number and what it lacks, and sends it", async () => {
+    vi.mocked(planSync).mockResolvedValueOnce(
+      planned({
+        kind: "item",
+        steps: [{ name: "hall.jpg", n: 3 }],
+        kept: [],
+        held: [],
+        gaps: { "hall.jpg": ["alt text"] },
+      }),
+    );
+    expect(await stageFile("professional/speaking/a", "/x/hall.jpg")).toEqual({
+      n: 3,
+      gaps: ["alt text"],
+    });
+    expect(planSync).toHaveBeenLastCalledWith(
+      ["/x/hall.jpg"],
+      { to: "professional/speaking/a", select: "every file", allowGaps: true },
+      {},
+    );
+    expect(sendSync).toHaveBeenCalledTimes(1);
+    vi.mocked(planSync).mockResolvedValueOnce(
+      planned({ kind: "item", steps: [{ name: "b.jpg", n: 4 }], kept: [], held: [], gaps: {} }),
+    );
+    expect(await stageFile("professional/speaking/a", "/x/b.jpg")).toEqual({ n: 4, gaps: [] });
+  });
+
+  test("names why it can't go, and sends nothing", async () => {
+    vi.mocked(sendSync).mockClear();
+    vi.mocked(planSync).mockResolvedValueOnce(
+      planned({
+        kind: "item",
+        blocked: "release",
+        steps: [{ name: "p.jpg", n: 1 }],
+        kept: ["kept out by select.yaml"],
+        held: [{ why: ["no model release"] }],
+        gaps: {},
+      }),
+    );
+    await expect(stageFile("studio/albums/a", "/x/p.jpg")).rejects.toThrow(
+      "p.jpg can't go on studio/albums/a: kept out by select.yaml; no model release",
+    );
+    vi.mocked(planSync).mockResolvedValueOnce(planned({ kind: "new" }));
+    await expect(stageFile("studio/albums/a", "/x/p.jpg")).rejects.toThrow(
+      /^p\.jpg can't go on studio\/albums\/a$/,
+    );
+    expect(sendSync).not.toHaveBeenCalled();
   });
 });

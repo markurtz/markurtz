@@ -27,14 +27,14 @@ import { probe } from "../sync/make/video.ts";
 import { claimPort, thisMachine } from "./busy.ts";
 import { CachedExifTool, Caches } from "./cache.ts";
 import { Jobs } from "./jobs.ts";
-import { foldersOf, LOCAL_FILE, readLocal } from "./albums/local.ts";
+import { foldersOf, keptBeside, LOCAL_FILE, readLocal } from "./albums/local.ts";
 import { ENV_FILE, moveOldSettings, OLD_FILE } from "./albums/migrate.ts";
 import { appOf } from "./server.ts";
 import { galleryReader } from "./status.ts";
 import { watchFolders } from "./watch.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
 import { BASE, siteManager } from "../site/integration.ts";
-import { localBase, mediaApiOf, pointAtLocal, STAGED_DIR } from "../site/media.ts";
+import { localBase, mediaApiOf, pointAtLocal } from "../site/media.ts";
 import { STAGED_ENV } from "../storage.ts";
 
 /** Files Vite never serves: its own list, and the app's local settings and caches. */
@@ -159,9 +159,10 @@ const main = async (): Promise<void> => {
   // The dev site's pictures and downloads come through the tool. A Sync stages its copies here,
   // and Publish uploads them to the real host.
   const host = pointAtLocal(launch.port);
-  process.env[STAGED_ENV] = STAGED_DIR;
+  const { staged } = keptBeside(localFile);
+  process.env[STAGED_ENV] = staged;
   const routes = new Hono<{ Bindings: HttpBindings }>()
-    .route(`${BASE}/media`, mediaApiOf({ port: launch.port, staged: STAGED_DIR, host }))
+    .route(`${BASE}/media`, mediaApiOf({ port: launch.port, staged, host }))
     .route(BASE, app);
   // The site's own dev server, from the site's folder (its content loaders read paths from there),
   // with the Site manager's integration over its astro.config.

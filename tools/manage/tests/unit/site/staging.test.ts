@@ -46,8 +46,7 @@ describe("staging", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("one file goes into a page's record by number, its copies staged and stripped", async () => {
     const d = scratch();
     const file = await photo(d, "hall.jpg", FACTS, { width: 1200, height: 800 });
-    const n = await stageFile(TALK, file);
-    expect(n).toBe(2);
+    expect(await stageFile(TALK, file)).toEqual({ n: 2, gaps: ["place"] });
     const entry = readRecord(TALK)?.files.find((f) => f.n === 2);
     expect(entry).toMatchObject({ kind: "image", name: "hall.jpg", alt: "A lecture hall" });
     const keys = await stagedIn(staged);
@@ -58,7 +57,7 @@ describe("staging", { tags: ["sanity"], timeout: 60_000 }, () => {
     const tags = tagsOf(join(staged, keys[0] as string), "-a");
     expect(Object.keys(tags).join(" ")).not.toMatch(/GPS|Serial/);
     // Staged again, the same file is the same number.
-    expect(await stageFile(TALK, file)).toBe(2);
+    expect((await stageFile(TALK, file)).n).toBe(2);
   });
 
   test("a file a page doesn't take, or one that can't go, is refused", async () => {

@@ -16,6 +16,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -267,10 +268,16 @@ const Search = ({ onBack, title }: { readonly onBack: () => void; readonly title
  * focused (↑ the last); the arrows, Home and End move between items, Escape or Tab closes it, and
  * Escape gives the focus back to the button.
  */
-const HeadMenu = ({ onPick }: { readonly onPick: (id: string) => void }) => {
+const HeadMenu = ({
+  onPick,
+  button,
+}: {
+  readonly onPick: (id: string) => void;
+  /** The menu's button, which takes the focus again back from one of its screens. */
+  readonly button: RefObject<HTMLButtonElement | null>;
+}) => {
   const items = menuOf();
   const [open, setOpen] = useState<"first" | "last">();
-  const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
     if (!open) return;
@@ -290,7 +297,7 @@ const HeadMenu = ({ onPick }: { readonly onPick: (id: string) => void }) => {
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
-  }, [open]);
+  }, [open, button]);
   if (items.length === 0) return null;
   const close = (focus: boolean): void => {
     setOpen(undefined);
@@ -382,14 +389,23 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
 
   // The row stepped back from, whose button takes the focus again on the list.
   const [cameFrom, setCameFrom] = useState<string>();
-  // Back from Search, the head's Search button takes the focus again.
-  const [fromSearch, setFromSearch] = useState(false);
+  // Back from Search or a menu screen, the head's button that opened it takes the focus again.
+  const [backTo, setBackTo] = useState<"search" | "menu">();
   const searchButton = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const go = useCallback(
     (next: Screen): void => {
       const was = place.screen;
       setCameFrom(was.name === "row" && next.name === "page" ? was.row : undefined);
-      setFromSearch(was.name === "search" && next.name === "page");
+      setBackTo(
+        next.name !== "page"
+          ? undefined
+          : was.name === "search"
+            ? "search"
+            : was.name === "tool"
+              ? "menu"
+              : undefined,
+      );
       const now = { address, screen: next };
       keepPlace(now);
       setPlace(now);
@@ -487,8 +503,9 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
   }, [target]);
 
   useLayoutEffect(() => {
-    if (fromSearch && screen.name === "page") searchButton.current?.focus({ preventScroll: true });
-  }, [fromSearch, screen.name]);
+    if (backTo && screen.name === "page")
+      (backTo === "search" ? searchButton : menuButton).current?.focus({ preventScroll: true });
+  }, [backTo, screen.name]);
 
   // Escape steps back a screen; ⌘K opens Search.
   useEffect(() => {
@@ -536,7 +553,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
       );
     return (
       <>
-        <Heading text={title} focus={cameFrom === undefined && !fromSearch} />
+        <Heading text={title} focus={cameFrom === undefined && backTo === undefined} />
         <ul className="rows" aria-label={WORDS.rows}>
           {page.rows.map((r) => {
             const words = rowWords(r);
@@ -582,7 +599,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys }: PanelProps) => {
             >
               <Icon name="search" />
             </button>
-            <HeadMenu onPick={(id) => go({ name: "tool", tool: id })} />
+            <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
             <button
               type="button"
               className="tool"

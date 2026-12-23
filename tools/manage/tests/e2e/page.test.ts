@@ -7,16 +7,20 @@
 // button then counts the page edits alone, its preview lists them, and confirming writes them into
 // the album's page.yaml. It stays on this machine and runs with the e2e project.
 import type { ChildProcess } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { saveLocal } from "../../src/app/albums/local.ts";
+import { keptBeside, LOCAL_DIR, saveLocal } from "../../src/app/albums/local.ts";
 import { CAMERA, photo, scratch } from "../helpers/media.ts";
 import { launch } from "../helpers/launch.ts";
 import { siteToRun } from "../helpers/site.ts";
 
 const START_MS = 60_000;
+
+/** Every file under a folder, by its path from there: none when it isn't there. */
+const filesIn = (dir: string): string[] =>
+  existsSync(dir) ? readdirSync(dir, { recursive: true, encoding: "utf8" }).toSorted() : [];
 const TRIP = "studio/albums/antarctica";
 const TRIP_TITLE = "Silence at the Bottom of the World";
 
@@ -53,6 +57,10 @@ describe("the Page view", { tags: ["sanity"] }, () => {
   let url = "";
   let site = "";
 
+  let staged = "";
+  /** What waits in the repository's own staging folder before the run: the run adds nothing. */
+  let queued: string[] = [];
+
   beforeAll(async () => {
     const home = scratch();
     const folder = join(home, "trip");
@@ -71,6 +79,8 @@ describe("the Page view", { tags: ["sanity"] }, () => {
       { albums: { [TRIP]: [{ path: folder, select: "every file", skip: [] }] }, timeline: [] },
       settings,
     );
+    ({ staged } = keptBeside(settings));
+    queued = filesIn(keptBeside(join(LOCAL_DIR, "settings.yaml")).staged);
     site = siteToRun();
     const launched = await launch({
       ...process.env,
@@ -104,6 +114,9 @@ describe("the Page view", { tags: ["sanity"] }, () => {
     await sync.getByRole("button", { name: "Sync 3 pictures" }).click();
     await sync.waitFor({ state: "detached", timeout: 60_000 });
     await column.getByRole("button", { name: "Up to date" }).waitFor({ timeout: 30_000 });
+    // Staged beside the run's own settings, never into the queue the real Publish uploads from.
+    expect(filesIn(join(staged, TRIP))).toEqual(expect.arrayContaining(["01", "02", "03"]));
+    expect(filesIn(keptBeside(join(LOCAL_DIR, "settings.yaml")).staged)).toEqual(queued);
 
     await page.keyboard.press("Alt+Digit6");
     await page.getByRole("region", { name: "Top" }).waitFor();

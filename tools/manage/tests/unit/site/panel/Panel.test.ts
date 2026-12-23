@@ -525,10 +525,13 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     });
     expect(back).toBe(true);
     expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    // Back from a menu screen, the Menu button that opened it takes the focus again.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "History" }));
     fireEvent.click(await screen.findByRole("button", { name: "Back to Antarctica" }));
     expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "History" }));
     fireEvent.click(await screen.findByRole("button", { name: "Done" }));

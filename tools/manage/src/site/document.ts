@@ -18,6 +18,7 @@ import { isMap, isSeq, type Document, parseDocument } from "yaml";
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
 import { addressOf, folderOf } from "@markurtz/content/kinds";
+import { checksOf, type Failed } from "./checks.ts";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
 export const WORDS = [
@@ -63,11 +64,7 @@ export interface PageView {
   readonly failed?: readonly Failed[];
 }
 
-/** A check that fails on a page: the row it marks (`details`, `pictures`, `body.<n>`) and why. */
-export interface Failed {
-  readonly row: string;
-  readonly message: string;
-}
+export type { Failed } from "./checks.ts";
 
 /** An address with no page document: nothing to edit there. */
 export interface NoPage {
@@ -238,6 +235,11 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
       ? []
       : [{ id: "pictures", kind: "pictures", text: "", count: pictures } as const]),
   ];
+  // Each failed check on its row; one about a row the panel doesn't list goes on Details.
+  const listed = new Set(rows.map((r) => r.id));
+  const failed = checksOf(content, folder, pageFolders(content)).map((f): Failed =>
+    listed.has(f.row) ? f : Object.assign({}, f, { row: "details" }),
+  );
   return {
     address,
     folder,
@@ -246,6 +248,7 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
     title,
     summary: typeof doc["summary"] === "string" ? doc["summary"] : "",
     rows,
+    ...(failed.length ? { failed } : {}),
   };
 };
 

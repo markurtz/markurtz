@@ -31,11 +31,17 @@ export const stagedIn = (dir: string): Promise<string[]> => localStorage(dir).li
 export interface Uploaded {
   readonly sent: readonly string[];
   readonly dropped: readonly string[];
+  /** The pages the dropped copies were made for, so the panel can say whose copies went. */
+  readonly lost: readonly string[];
 }
+
+/** The page a copy's key was made for: the key less its number and file (`a/b/03/1600.webp`). */
+const pageOfKey = (key: string): string => key.split("/").slice(0, -2).join("/");
 
 /**
  * Sends the staged copies the records name to the host, four at a time, and takes each out of the
- * staging folder once it is there.
+ * staging folder once it is there. Only once every one is sent are the copies no record names
+ * dropped, so a run that stops loses nothing.
  *
  * @param records The records as they are now: a staged copy none of them names is dropped.
  * @throws When a copy can't be sent: the run stops, and what wasn't sent stays staged.
@@ -51,10 +57,8 @@ export const uploadStaged = async (
   const named = keysOf(records);
   const send = keys.filter((k) => named.has(k));
   const dropped = keys.filter((k) => !named.has(k));
-  if (job.dryRun) return { sent: send, dropped };
-  for (const k of dropped)
-    // oxlint-disable-next-line no-await-in-loop -- a few small files, in turn
-    await staged.delete(k);
+  const lost = [...new Set(dropped.map(pageOfKey))].toSorted();
+  if (job.dryRun) return { sent: send, dropped, lost };
   const step = stepper(job, send.length);
   await pool(send, UPLOADS, async (key) => {
     checkStop(job);
@@ -62,7 +66,10 @@ export const uploadStaged = async (
     await staged.delete(key);
     step(key);
   });
-  return { sent: send, dropped };
+  for (const k of dropped)
+    // oxlint-disable-next-line no-await-in-loop -- a few small files, in turn
+    await staged.delete(k);
+  return { sent: send, dropped, lost };
 };
 
 /**
@@ -72,11 +79,22 @@ export const uploadStaged = async (
  *
  * @param folder The page's folder under the content folder, such as `professional/speaking/a-talk`.
  * @param file The file, on this machine.
- * @returns Its number in the page's record.
+ * @returns Its number in the page's record, and what it lacks (`alt text`, `time`): a picture
+ *   with no alt text goes in as a draft, so the drop zone can say so and ask for it.
  * @throws InputError when it can't go: the page takes no file of its kind, or it lacks what a
  *   picture needs.
  */
-export const stageFile = async (folder: string, file: string, job: Job = {}): Promise<number> => {
+/** A file staged on its place: its number in the page's record and what it lacks. */
+export interface StagedFile {
+  readonly n: number;
+  readonly gaps: readonly string[];
+}
+
+export const stageFile = async (
+  folder: string,
+  file: string,
+  job: Job = {},
+): Promise<StagedFile> => {
   const path = pathOfFolder(folder);
   const name = basename(file);
   // A file dropped on its place goes whatever its stars: it was picked by hand.
@@ -89,5 +107,8 @@ export const stageFile = async (folder: string, file: string, job: Job = {}): Pr
     throw new InputError(`${name} can't go on ${path}${why.length ? `: ${why.join("; ")}` : ""}`);
   }
   await sendSync(plan, job);
-  return step.n;
+  return {
+    n: step.n,
+    gaps: (item as { gaps: Record<string, readonly string[]> }).gaps[name] ?? [],
+  };
 };
