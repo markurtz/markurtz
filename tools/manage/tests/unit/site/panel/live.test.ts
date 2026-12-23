@@ -355,6 +355,10 @@ describe("Changes", { tags: ["smoke"] }, () => {
     expect(screen.getByText("Bringing this copy up to date…")).toBeTruthy();
     expect(await screen.findByText("This copy is up to date with main.")).toBeTruthy();
     expect(tool.calls).toContain("POST /catch-up");
+    // Done, focus is on what was said, not lost with the button.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByText("This copy is up to date with main.")),
+    );
     await waitFor(() =>
       expect(tool.calls.filter((c) => c === "GET /changes").length).toBeGreaterThan(read),
     );
@@ -374,6 +378,12 @@ describe("Changes", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Bring this copy up to date" }));
     const files = await screen.findByRole("list", { name: /These files differ here from main/ });
     expect(files.textContent).toBe("apps/web/src/content/about/page.yaml");
+    // Left as it is, the button stays, and focus is back on it.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Bring this copy up to date" }),
+      ),
+    );
     tool.caught = { state: "refused", commits: 1, why: "branch", branch: "feat/words" };
     fireEvent.click(screen.getByRole("button", { name: "Bring this copy up to date" }));
     expect(await screen.findByText(/on feat\/words, not main/)).toBeTruthy();
@@ -415,6 +425,12 @@ describe("Changes", { tags: ["smoke"] }, () => {
       expect(tool.bodies.at(-1)).toEqual({ file: "about/page.yaml", stamp: "s1", path: ["title"] }),
     );
     await idle();
+    // Done, focus is on the Undo now in its place, not lost with the one pressed.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Undo title on About me" }),
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Undo site.yaml on Settings" }));
     await waitFor(() => expect(tool.bodies.at(-1)).toEqual({ file: "site.yaml" }));
     // A file changed since: said, and Changes read again.
@@ -465,6 +481,8 @@ describe("Changes", { tags: ["smoke"] }, () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Undo all" }).hasAttribute("disabled")).toBe(false),
     );
+    // Done, focus is on what was said.
+    expect(document.activeElement?.tagName).toBe("OUTPUT");
     tool.undo = 409;
     fireEvent.click(screen.getByRole("button", { name: "Undo all" }));
     fireEvent.click(within(screen.getByRole("group")).getByRole("button", { name: "Undo all" }));
