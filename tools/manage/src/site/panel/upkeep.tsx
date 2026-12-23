@@ -129,7 +129,7 @@ const Action = ({
         {W.look}
       </button>
       {found ? (
-        <div className="cl-ask" role="group" aria-label={label}>
+        <fieldset className="cl-ask" aria-label={label}>
           {found.body}
           <div className="pic-actions">
             {found.run ? (
@@ -153,7 +153,7 @@ const Action = ({
               {found.run ? W.keep : W.close}
             </button>
           </div>
-        </div>
+        </fieldset>
       ) : null}
       {said ? <output>{said}</output> : null}
       {error ? <p role="alert">{error}</p> : null}

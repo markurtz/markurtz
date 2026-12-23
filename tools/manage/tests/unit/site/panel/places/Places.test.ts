@@ -203,7 +203,7 @@ describe("the map and the table", { tags: ["smoke"] }, () => {
   });
 
   test("leaves the map when it goes, and outlines that come late are let go", async () => {
-    let answer: (r: Response) => void = () => undefined;
+    let answer: ((r: Response) => void) | undefined;
     const late = new Promise<Response>((resolve) => {
       answer = resolve;
     });
@@ -215,7 +215,7 @@ describe("the map and the table", { tags: ["smoke"] }, () => {
     const m = seen.maps[0] as FakeMap;
     cleanup();
     expect(m.removed).toBe(true);
-    answer(Response.json({ type: "FeatureCollection", features: [{}] }));
+    answer?.(Response.json({ type: "FeatureCollection", features: [{}] }));
     await new Promise((r) => setTimeout(r, 0));
     expect((m.sources["countries"] as { data: { features: unknown[] } }).data.features).toEqual([]);
   });

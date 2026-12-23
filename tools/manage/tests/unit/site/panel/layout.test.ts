@@ -98,6 +98,15 @@ const draw = async (): Promise<{ back: string[] }> => {
 
 const region = (): HTMLElement => screen.getByRole("region", { name: "Page of Lee wedding" });
 
+/** Adds a row with the page's Add a row form. */
+const add = (kind: string, field: string, value: string): void => {
+  fireEvent.click(within(region()).getByRole("button", { name: "Add a row" }));
+  const form = within(region()).getByRole("form", { name: "Add a row" });
+  fireEvent.click(within(form).getByRole("radio", { name: kind }));
+  fireEvent.change(within(form).getByLabelText(field), { target: { value } });
+  fireEvent.click(within(form).getByRole("button", { name: kind }));
+};
+
 describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
   test("its rows step to their screens, and each change is written into gallery.yaml", async () => {
     writeFileSync(file, "title: Lee wedding # theirs\nbody:\n  - text: Welcome!\n");
@@ -120,13 +129,6 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
   test("Add a row adds a section, by its Scene on a page by time, and words", async () => {
     writeFileSync(file, "body:\n  - text: Welcome!\n");
     await draw();
-    const add = (kind: string, field: string, value: string): void => {
-      fireEvent.click(within(region()).getByRole("button", { name: "Add a row" }));
-      const form = within(region()).getByRole("form", { name: "Add a row" });
-      fireEvent.click(within(form).getByRole("radio", { name: kind }));
-      fireEvent.change(within(form).getByLabelText(field), { target: { value } });
-      fireEvent.click(within(form).getByRole("button", { name: kind }));
-    };
     add("Section", "Title", "Cake");
     await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- section: Cake"));
     expect(readFileSync(file, "utf8")).toMatch(/scene:\s+- Cake/);

@@ -17,7 +17,7 @@ import { createElement, useCallback, useRef, useState } from "react";
 import type { GalleryLayout } from "../clients/layout.ts";
 import type { Edit } from "./api.ts";
 import { MEDIA_API, readJson } from "./api.ts";
-import { editorOf } from "./registry.ts";
+import { type EditorProps, editorOf } from "./registry.ts";
 import type { Screen, Typing } from "./state.ts";
 import { PageRows } from "./structure/PageRows.tsx";
 import { CLIENT_WORDS as W, rowWords, WORDS } from "./words.ts";
@@ -117,7 +117,7 @@ const Converting = ({
         <p role="alert">{W.cantConvert(c.problem)}</p>
       )}
       {c.discard === undefined ? null : asking ? (
-        <div className="cl-ask" role="group" aria-label={W.discard}>
+        <fieldset className="cl-ask" aria-label={W.discard}>
           <p>{W.discardSays(c.waiting.length, c.discard)}</p>
           <div className="pic-bar">
             <button
@@ -136,7 +136,7 @@ const Converting = ({
               {W.keep}
             </button>
           </div>
-        </div>
+        </fieldset>
       ) : (
         <button type="button" className="action" disabled={busy} onClick={() => setAsking(true)}>
           {W.discard}
@@ -171,6 +171,12 @@ const AsConverted = ({ layout }: { readonly layout: GalleryLayout }) => {
   );
 };
 
+/** A row's screen, as its part registered it, or word that it has none yet. */
+const RowScreen = (props: EditorProps) => {
+  const editor = editorOf(props.row.kind);
+  return editor ? createElement(editor, props) : <p className="quiet">{WORDS.noFields}</p>;
+};
+
 /** A gallery's Page screen. */
 export const GalleryPage = ({
   path,
@@ -198,7 +204,7 @@ export const GalleryPage = ({
       call: (now: GalleryLayout) => Promise<{ layout: GalleryLayout; moved: boolean }>,
       done: Said,
     ) => {
-      queue.current = queue.current.then(async () => {
+      const step = async (): Promise<void> => {
         setSaid({ kind: "saving" });
         try {
           const wrote = await call(latest.current);
@@ -208,7 +214,8 @@ export const GalleryPage = ({
         } catch (e) {
           setSaid({ kind: "failed", message: (e as Error).message });
         }
-      });
+      };
+      queue.current = queue.current.then(step);
     },
     [],
   );
@@ -226,7 +233,6 @@ export const GalleryPage = ({
 
   const page = layout.page;
   const row = at.name === "row" ? page?.rows.find((r) => r.id === at.row) : undefined;
-  const editor = row ? editorOf(row.kind) : undefined;
   const ready = page !== undefined && !layout.converting;
 
   return (
@@ -237,18 +243,14 @@ export const GalleryPage = ({
             {W.backToPage}
           </button>
           <h3 className="live-head">{rowWords(row).name}</h3>
-          {editor ? (
-            createElement(editor, {
-              page,
-              row,
-              save,
-              typing,
-              onTyping: setTyping,
-              go,
-            })
-          ) : (
-            <p className="quiet">{WORDS.noFields}</p>
-          )}
+          <RowScreen
+            page={page}
+            row={row}
+            save={save}
+            typing={typing}
+            onTyping={setTyping}
+            go={go}
+          />
         </>
       ) : (
         <>

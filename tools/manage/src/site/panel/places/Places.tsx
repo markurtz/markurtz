@@ -325,7 +325,7 @@ export const Places = ({ pictures, held, onHold, onBack }: PlacesProps) => {
           </tbody>
         </table>
       </div>
-      <p role="status">{W.picked(picked.size, spots.length)}</p>
+      <output>{W.picked(picked.size, spots.length)}</output>
       {cloudOnly ? <p className="quiet">{W.cloudOnly(cloudOnly)}</p> : null}
       <div className="pl-tools">
         <form onSubmit={find} aria-label={W.setPlace}>

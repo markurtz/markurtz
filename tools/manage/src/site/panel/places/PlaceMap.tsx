@@ -45,7 +45,9 @@ export const PlaceMap = ({ pins, picked, path, onPick }: PlaceMapProps) => {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre>(undefined);
   const pick = useRef(onPick);
-  pick.current = onPick;
+  useEffect(() => {
+    pick.current = onPick;
+  }, [onPick]);
   const [loaded, setLoaded] = useState(false);
   const [broken, setBroken] = useState(false);
   const fitted = useRef(false);
@@ -91,6 +93,7 @@ export const PlaceMap = ({ pins, picked, path, onPick }: PlaceMapProps) => {
     void readJson<unknown>("/places/countries", undefined, MEDIA_API)
       .then((countries) => {
         if (!gone) (m.getSource("countries") as GeoJSONSource).setData(countries as never);
+        return countries;
       })
       // A map with no outlines still places pictures; streets still show.
       .catch(() => undefined);
@@ -133,11 +136,11 @@ export const PlaceMap = ({ pins, picked, path, onPick }: PlaceMapProps) => {
 
   if (broken) return <p className="quiet">{W.noMap}</p>;
   return (
-    <div className="pl-map" role="region" aria-label={W.map} aria-describedby={help}>
+    <section className="pl-map" aria-label={W.map} aria-describedby={help}>
       <div ref={box} className="pl-map-box" />
       <p id={help} className="vh">
         {W.mapHelp}
       </p>
-    </div>
+    </section>
   );
 };

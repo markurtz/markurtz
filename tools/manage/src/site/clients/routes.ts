@@ -132,14 +132,14 @@ export const writeDetails = (
   // Each key set makes the document a map, an empty file's too. A page laid out the long way is
   // read as it is until it is converted, so only its details are checked here.
   const raw = doc.toJS() as Record<string, unknown>;
-  const checked = isLong(raw)
+  const valid = isLong(raw)
     ? gallerySchema
         .pick({ title: true, place: true, date: true, cover: true })
         .safeParse(
           Object.fromEntries(DETAILS.flatMap((k) => (raw[k] === undefined ? [] : [[k, raw[k]]]))),
         )
     : gallerySchema.safeParse(raw);
-  if (!checked.success) throw new InputError(issuesOf(checked.error));
+  if (!valid.success) throw new InputError(issuesOf(valid.error));
   saveFacts(file, doc, was);
   return readDetails(localFile, path);
 };

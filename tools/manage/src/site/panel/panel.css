@@ -1068,3 +1068,15 @@
   margin-bottom: var(--space-1);
   font-weight: 600;
 }
+
+/* Questions and forms that group their controls are fieldsets: no frame of the browser's own. */
+fieldset.cl-ask,
+fieldset.lib-form {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+fieldset.lib-form {
+  padding: 0;
+  border: 0;
+}

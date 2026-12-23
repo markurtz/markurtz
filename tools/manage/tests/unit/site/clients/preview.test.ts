@@ -106,26 +106,29 @@ describe("the preview's KV", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
-  /** A preview over a sent gallery, with the Worker's real code and a stand-in site. */
-  const preview = async () => {
-    const storage = await sent();
-    const writes = vi.spyOn(storage, "put");
-    const deletes = vi.spyOn(storage, "delete");
-    const site = vi.fn<(path: string) => Promise<Response>>(async () =>
-      Response.json({}, { status: 404 }),
-    );
-    const p = previewOf({ storage: () => readingOf(storage), site, secret: SECRET });
-    return { p, writes, deletes, site };
-  };
-  const session = (p: ReturnType<typeof previewOf>, token: string): Promise<Response> =>
-    p.answer(
-      new Request("http://127.0.0.1:5180/clients/api/session", {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}` },
-      }),
-    );
+/** A site that answers nothing. */
+const blank = async (): Promise<Response> => new Response("");
 
+/** A preview over a sent gallery, with the Worker's real code and a stand-in site. */
+const preview = async () => {
+  const storage = await sent();
+  const writes = vi.spyOn(storage, "put");
+  const deletes = vi.spyOn(storage, "delete");
+  const site = vi.fn<(path: string) => Promise<Response>>(async () =>
+    Response.json({}, { status: 404 }),
+  );
+  const p = previewOf({ storage: () => readingOf(storage), site, secret: SECRET });
+  return { p, writes, deletes, site };
+};
+const session = (p: ReturnType<typeof previewOf>, token: string): Promise<Response> =>
+  p.answer(
+    new Request("http://127.0.0.1:5180/clients/api/session", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    }),
+  );
+
+describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
   test("a preview link opens the gallery and its photos, and writes nothing", async () => {
     const { p, writes, deletes, site } = await preview();
     const url = await p.link(GALLERY.id);
@@ -177,9 +180,8 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
 
   test("each launch signs with its own secret, so one launch's link opens nothing in the next", async () => {
     const storage = await sent();
-    const site = async (): Promise<Response> => new Response("");
-    const first = previewOf({ storage: () => readingOf(storage), site });
-    const second = previewOf({ storage: () => readingOf(storage), site });
+    const first = previewOf({ storage: () => readingOf(storage), site: blank });
+    const second = previewOf({ storage: () => readingOf(storage), site: blank });
     const url = await first.link(GALLERY.id);
     const token = url.slice(url.indexOf("#") + 1);
     expect((await session(first, token)).status).toBe(200);
@@ -215,7 +217,7 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
   });
 
   test("the Worker is loaded once, from its package", async () => {
-    const worker = vi.fn(loadWorker);
+    const worker = vi.fn<typeof loadWorker>(loadWorker);
     const storage = await sent();
     const p = previewOf({
       storage: () => readingOf(storage),

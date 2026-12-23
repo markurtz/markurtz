@@ -14,7 +14,7 @@
  * @module
  */
 
-import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { AlbumList } from "../../app/albums/list.ts";
 import type { AlbumRow } from "../../app/albums/types.ts";
 import type { LinkRow, NewLink } from "../../catalog/links.ts";
@@ -74,18 +74,29 @@ export const shownGallery = (
 
 /** Reads something once, and again when asked. */
 const useRead = <T,>(read: () => Promise<T>, key: string) => {
+  // The latest read function, so a caller's new one each render reads nothing new by itself.
+  const reader = useRef(read);
+  useEffect(() => {
+    reader.current = read;
+  });
   const [state, setState] = useState<{ value?: T; error?: string }>({});
   const [asked, setAsked] = useState(0);
+  const at = `${key}#${asked}`;
   useEffect(() => {
     let live = true;
-    read()
-      .then((value) => live && setState({ value }))
-      .catch((error: unknown) => live && setState({ error: (error as Error).message }));
+    reader
+      .current()
+      .then((value) => {
+        if (live) setState({ value });
+        return at;
+      })
+      .catch((error: unknown) => {
+        if (live) setState({ error: (error as Error).message });
+      });
     return () => {
       live = false;
     };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again by key or ask
-  }, [key, asked]);
+  }, [at]);
   const again = useCallback(() => setAsked((n) => n + 1), []);
   return { ...state, again };
 };
@@ -153,7 +164,7 @@ const Ask = ({
   const id = useId();
   const [text, setText] = useState("");
   return (
-    <div className="cl-ask" role="group" aria-labelledby={`${id}-says`}>
+    <fieldset className="cl-ask" aria-labelledby={`${id}-says`}>
       <p id={`${id}-says`}>{says}</p>
       {typed === undefined ? null : (
         <div className="field">
@@ -181,7 +192,7 @@ const Ask = ({
           {W.keep}
         </button>
       </div>
-    </div>
+    </fieldset>
   );
 };
 

@@ -78,18 +78,24 @@ const shown = (v: unknown): string =>
 
 /** What the library screens read once they open: its answer, or why it couldn't. */
 const useRead = <T,>(path: string, again: number): { data?: T; error?: string } => {
-  const [got, setGot] = useState<{ data?: T; error?: string }>({});
+  // Read again when the path or the count of asks changes; until then, nothing read.
+  const key = `${path}#${again}`;
+  const [got, setGot] = useState<{ key?: string; data?: T; error?: string }>({});
   useEffect(() => {
     let live = true;
-    setGot({});
     media<T>(path)
-      .then((data) => live && setGot({ data }))
-      .catch((e: unknown) => live && setGot({ error: (e as Error).message }));
+      .then((data) => {
+        if (live) setGot({ key, data });
+        return data;
+      })
+      .catch((e: unknown) => {
+        if (live) setGot({ key, error: (e as Error).message });
+      });
     return () => {
       live = false;
     };
-  }, [path, again]);
-  return got;
+  }, [key, path]);
+  return got.key === key ? got : {};
 };
 
 /**
@@ -133,7 +139,7 @@ const Confirm = ({
       });
   };
   return (
-    <div className="cl-ask" role="group" aria-label={look.title} aria-busy={busy}>
+    <fieldset className="cl-ask" aria-label={look.title} aria-busy={busy}>
       <p>{look.title}</p>
       {pick ? (
         <fieldset className="lib-pick">
@@ -177,7 +183,7 @@ const Confirm = ({
         </button>
       </div>
       {error ? <p role="alert">{error}</p> : null}
-    </div>
+    </fieldset>
   );
 };
 
@@ -284,7 +290,9 @@ export const Faces = () => {
           </label>
           <datalist id={list}>
             {[...new Set([...picked.paths, picked.name])].map((p) => (
-              <option key={p} value={p} />
+              <option key={p} value={p}>
+                {p}
+              </option>
             ))}
           </datalist>
           {group === "who" ? <p className="quiet">{W.needsRelease}</p> : null}
@@ -361,7 +369,7 @@ export const Tags = () => {
             </p>
           ) : null}
           {picked.length && !open ? (
-            <div className="lib-form" role="group" aria-label={W.change(picked.length)}>
+            <fieldset className="lib-form" aria-label={W.change(picked.length)}>
               <label>
                 {picked.length === 1 ? W.newName : W.mergeInto}
                 <input value={into} onChange={(e) => setInto(e.target.value)} />
@@ -394,7 +402,7 @@ export const Tags = () => {
                   {W.retire}
                 </button>
               </div>
-            </div>
+            </fieldset>
           ) : null}
           {confirm()}
           {status}
