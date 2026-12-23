@@ -55,7 +55,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
-- **Breaking:** the media window and its Page view are gone; their work is in the Site manager's panel. A client gallery's layout edits still waiting from the Page view are listed on its screen, and its next Send writes them
+- **Breaking:** the media window and its Page view are gone; their work is in the Site manager's panel
+- **Breaking:** a client gallery's `gallery.yaml` lays out its page in the short form every `page.yaml` uses (`flow`, `top`, `covers` and `body` rows), edited on the gallery's Page screen with the page's own rows. One in the old form, or with layout edits still waiting from the Page view, is shown as converting leaves it and changes only when Convert is pressed, which keeps `gallery.old.yaml` and `pages.old.json` beside them and keeps the new file only if it lays out the very same page. A Send refuses while old edits wait; galleries already sent stay as they are for their clients
 
 - the GitHub profile README is two lines: who I am, the projects I created (the pinned software, in its order) and what I'm working on now, then markurtz.com. Its writing, talks and links lists are gone
 - **Breaking:** every album, project, recipe and hosted post is a folder of its own, holding its `page.yaml` (its facts and how its page is laid out) and its media record as `media.yaml`; recipes keep their steps in `recipe.cook`. Records left `src/content/media/`, a page's covers moved from its record to its `page.yaml`, dates are `date` and `until`, and the page checks stop the build when a page names a picture, tag, place or camera its record doesn't have
@@ -68,7 +69,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the content guide (`apps/web/src/content/README.md`) is written from the kind registry: each kind's folder, the page document, the body rows, each kind's facts and the settings
 - **Breaking:** the `media` command's subcommands are gone; the media app does that work (`media` starts it) (#122)
 - **Breaking:** the media app is the Site manager: it lives in `tools/manage` as `@markurtz/manage`, starts with `manage` (`media` is gone), and its block and commit scope are `manage`
-- Sync stages a site page's pictures on this machine instead of uploading them; Publish uploads them. Client galleries still go straight to the client bucket. A site page's layout is written at once, and only a client gallery's waits for its Sync
+- Sync stages a site page's pictures on this machine instead of uploading them; Publish uploads them. Client galleries still go straight to the client bucket. A page's layout, a client gallery's too, is written at once
 - **Breaking:** the Site manager opens on the site rather than its own page: its address is `/_manage/start`, and `--hot` is gone (the dev server redraws as files change)
 - **Breaking:** a folder's settings moved from `.media.yaml` to the app's own settings, and "Local only" folders are gone: the app writes any old ones to `.local/moved.txt` and shows them in the album overview
 - **Breaking:** the media app's earlier change history is not carried over, and the folder-wide fixes of tags, words and formats are gone

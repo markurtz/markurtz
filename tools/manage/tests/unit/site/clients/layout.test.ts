@@ -321,6 +321,17 @@ describe("editing a gallery's page", { tags: ["smoke"] }, () => {
     expect(() =>
       writeLayout(local, LEE, none.stamp, [{ path: ["flow"], value: "sideways" }]),
     ).toThrow(/flow/);
+    writeFileSync(file, "foo: 1\n");
+    const flow = (): unknown =>
+      writeLayout(local, LEE, readLayout(local, LEE).stamp, [{ path: ["flow"], value: "written" }]);
+    expect(flow).toThrow(/^gallery\.yaml: /);
+    writeFileSync(file, "title: [unclosed\n");
+    expect(flow).toThrow("gallery.yaml");
+    // An empty file is an empty page.
+    writeFileSync(file, "");
+    flow();
+    expect(readFileSync(file, "utf8")).toBe("flow: written\n");
+    rmSync(file);
     // A note on a page by time sits under a section, or by a photo.
     expect(() =>
       writeLayout(local, LEE, none.stamp, [{ path: ["body"], value: [{ note: "Hi." }] }]),

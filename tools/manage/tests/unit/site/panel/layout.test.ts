@@ -117,6 +117,33 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     expect(heard.back).toEqual(["back"]);
   });
 
+  test("Add a row adds a section, by its Scene on a page by time, and words", async () => {
+    writeFileSync(file, "body:\n  - text: Welcome!\n");
+    await draw();
+    const add = (kind: string, field: string, value: string): void => {
+      fireEvent.click(within(region()).getByRole("button", { name: "Add a row" }));
+      const form = within(region()).getByRole("form", { name: "Add a row" });
+      fireEvent.click(within(form).getByRole("radio", { name: kind }));
+      fireEvent.change(within(form).getByLabelText(field), { target: { value } });
+      fireEvent.click(within(form).getByRole("button", { name: kind }));
+    };
+    add("Section", "Title", "Cake");
+    await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- section: Cake"));
+    expect(readFileSync(file, "utf8")).toMatch(/scene:\s+- Cake/);
+    fireEvent.click(await screen.findByRole("button", { name: "Back to the page" }));
+    add("Text", "Words", "Cake next.");
+    await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- text: Cake next."));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to the page" }));
+    add("Note", "Words", "Yum.");
+    await waitFor(() => expect(readFileSync(file, "utf8")).toContain("- note: Yum."));
+    cleanup();
+    // Laid out as written, a section holds what is written into it.
+    writeFileSync(file, "flow: written\nbody:\n  - text: Welcome!\n");
+    await draw();
+    add("Section", "Title", "Cake");
+    await waitFor(() => expect(readFileSync(file, "utf8")).toMatch(/- section: Cake\n$/));
+  });
+
   test("a file changed outside is read again; a write refused says why", async () => {
     writeFileSync(file, "body:\n  - text: Welcome!\n");
     await draw();

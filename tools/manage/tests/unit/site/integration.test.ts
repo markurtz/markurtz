@@ -118,7 +118,7 @@ describe("the integration", { tags: ["smoke"] }, () => {
     const ws = { send: vi.fn<(payload: unknown) => void>() };
     const setup = integration.hooks["astro:server:setup"] as (o: unknown) => Promise<void>;
     const server = {
-      middlewares: { use: vi.fn<(f: unknown) => void>() },
+      middlewares: { use: vi.fn<(f: unknown) => void>(), stack: [] },
       watcher,
       ws,
       environments: { ssr: { moduleGraph: { invalidateAll } } },

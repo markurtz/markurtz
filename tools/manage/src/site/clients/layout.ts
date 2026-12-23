@@ -29,7 +29,15 @@ import { GALLERY_YAML, gallerySchema } from "../../sync/gallery.ts";
 import { convertedOf, isLong, layoutOf, sameLayout, shortOf } from "../../sync/gallery-page.ts";
 import { replay } from "../../app/page/edits.ts";
 import { draftsFile, galleryFolder, keepDraft, readDrafts } from "../../app/page/drafts.ts";
-import { editDocument, type Edit, type PageView, rowOf, StaleError, underOf } from "../document.ts";
+import {
+  editDocument,
+  type Edit,
+  type PageView,
+  type Row,
+  rowOf,
+  StaleError,
+  underOf,
+} from "../document.ts";
 import { GALLERY } from "./kind.ts";
 
 /** The keys of gallery.yaml, in the order it writes them: its details, then its page. */
@@ -140,7 +148,8 @@ const viewOf = (
     stamp,
     title,
     summary: "",
-    rows: underOf(body.flatMap((r, n) => rowOf(r, n) ?? [])),
+    // Every row was read, so each starts with a word the panel lists.
+    rows: underOf(body.map((r, n) => rowOf(r, n) as Row)),
     kind: GALLERY,
     doc: { ...short },
   };
@@ -269,7 +278,7 @@ export const convertLayout = (localFile: string, path: string, stamp: string): G
   );
   saveFacts(file, doc, was);
   // Kept only if it lays out the very same page; else the file goes back as it was.
-  const back = layoutOf((openFacts(file).toJS() ?? {}) as Record<string, unknown>);
+  const back = layoutOf(openFacts(file).toJS() as Record<string, unknown>);
   /* v8 ignore start -- convertedOf read the very same keys back already: a guard on the writer */
   if (back.problems || !sameLayout(back.layout, layout)) {
     if (was !== undefined) writeFileSync(file, was);
@@ -302,7 +311,7 @@ export const writeLayout = (
   const was = existsSync(file) ? readFileSync(file, "utf8") : undefined;
   const doc = docOf(file, was);
   editDocument(doc, edits, PAGE_KEYS, "a gallery's page");
-  const raw = (doc.toJS() ?? {}) as Record<string, unknown>;
+  const raw = doc.toJS() as Record<string, unknown>;
   const checked = gallerySchema.safeParse(raw);
   if (!checked.success)
     throw new InputError(
