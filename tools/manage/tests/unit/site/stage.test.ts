@@ -96,7 +96,7 @@ describe("uploading what's staged", { tags: ["smoke"] }, () => {
     stop.abort();
     await expect(
       uploadStaged(dir, host, [record("studio/albums/a")], { signal: stop.signal }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/abort/i);
     expect(await stagedIn(dir)).toEqual(KEPT);
   });
 });
