@@ -170,6 +170,7 @@ describe("a gear row", { tags: ["smoke"] }, () => {
     const canon = screen.getByRole("group", { name: "Canon bodies" });
     fireEvent.click(within(canon).getByRole("button", { name: "Add a thing" }));
     expect(p.save).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByLabelText("Name, Canon bodies, line 3"));
     type(screen.getByLabelText("Name, Canon bodies, line 3"), "EOS R50");
     expect(p.save).toHaveBeenLastCalledWith([
       {
@@ -202,6 +203,7 @@ describe("a gear row", { tags: ["smoke"] }, () => {
     ]);
     p.save.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Add a group" }));
+    expect(document.activeElement).toBe(screen.getAllByLabelText("Group name")[1]);
     expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
       "Not saved: Needs words.",
       "Not saved: A group needs at least one thing, unless the row is hidden.",

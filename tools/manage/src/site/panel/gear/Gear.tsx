@@ -17,6 +17,7 @@ import type { EditorProps } from "../registry.ts";
 import { Icon } from "../icon.tsx";
 import { Typed, TypingContext } from "../fields/typed.tsx";
 import { FIELD_WORDS } from "../fields/words.ts";
+import { AddButton } from "../fields/Field.tsx";
 import { GEAR_WORDS, thingName } from "./words.ts";
 
 /** One thing, as the editor holds it. */
@@ -249,13 +250,9 @@ const Things = ({
         );
       })}
     </ol>
-    <button
-      type="button"
-      className="add"
-      onClick={() => onChange([...things, { name: "", why: "" }])}
-    >
+    <AddButton onAdd={() => onChange([...things, { name: "", why: "" }])}>
       <Icon name="plus" /> {GEAR_WORDS.addThing}
-    </button>
+    </AddButton>
   </>
 );
 
@@ -427,13 +424,11 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
               </fieldset>
             );
           })}
-          <button
-            type="button"
-            className="add"
-            onClick={() => groups([...run.groups, { name: "", things: [{ name: "", why: "" }] }])}
+          <AddButton
+            onAdd={() => groups([...run.groups, { name: "", things: [{ name: "", why: "" }] }])}
           >
             <Icon name="plus" /> {GEAR_WORDS.addGroup}
-          </button>
+          </AddButton>
         </section>
         <section className="gear-groups" aria-labelledby={pastId}>
           <h3 id={pastId} className="sub-title">

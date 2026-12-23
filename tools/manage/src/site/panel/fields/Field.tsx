@@ -9,7 +9,16 @@
  * @module
  */
 
-import { createContext, type ReactNode, useContext, useId, useMemo, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Icon } from "../icon.tsx";
 import type { PageLink } from "../api.ts";
 import type { FieldSpec } from "./spec.ts";
@@ -175,6 +184,44 @@ const controlProps = (spec: FieldSpec, id: string, error: string | undefined) =>
   } as const;
 };
 
+/** The first box a person types in, inside an element. */
+const firstBox = (at: Element | null | undefined): HTMLElement | null =>
+  at?.querySelector<HTMLElement>("input, textarea, select") ?? null;
+
+/**
+ * An Add button that moves the focus to what it added, so typing goes on there: the first box of
+ * the last line of the list before it, or of the part before it when that is no list.
+ */
+export const AddButton = ({
+  onAdd,
+  children,
+}: {
+  readonly onAdd: () => void;
+  readonly children: ReactNode;
+}) => {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [added, setAdded] = useState(0);
+  useEffect(() => {
+    if (added === 0) return;
+    const before = ref.current?.previousElementSibling;
+    const list = before?.tagName === "OL" || before?.tagName === "UL";
+    firstBox(list ? before?.lastElementChild : before)?.focus();
+  }, [added]);
+  return (
+    <button
+      type="button"
+      className="add"
+      ref={ref}
+      onClick={() => {
+        onAdd();
+        setAdded((n) => n + 1);
+      }}
+    >
+      {children}
+    </button>
+  );
+};
+
 /** A growing list of lines. */
 const Lines = ({ spec, value, onChange }: FieldProps) => {
   const items = asList(value).map(asText);
@@ -201,9 +248,9 @@ const Lines = ({ spec, value, onChange }: FieldProps) => {
           </li>
         ))}
       </ol>
-      <button type="button" className="add" onClick={() => onChange([...items, ""])}>
+      <AddButton onAdd={() => onChange([...items, ""])}>
         <Icon name="plus" /> {FIELD_WORDS.addLine}
-      </button>
+      </AddButton>
     </>
   );
 };
@@ -335,13 +382,9 @@ const Links = ({ spec, value, onChange }: FieldProps) => {
           </li>
         ))}
       </ol>
-      <button
-        type="button"
-        className="add"
-        onClick={() => write([...pairs, [`Link ${pairs.length + 1}`, ""]])}
-      >
+      <AddButton onAdd={() => write([...pairs, [`Link ${pairs.length + 1}`, ""]])}>
         <Icon name="plus" /> {FIELD_WORDS.addLink}
-      </button>
+      </AddButton>
     </>
   );
 };
@@ -385,13 +428,9 @@ const Titles = ({ spec, value, onChange }: FieldProps) => {
           </li>
         ))}
       </ol>
-      <button
-        type="button"
-        className="add"
-        onClick={() => write([...items, { title: "", when: "" }])}
-      >
+      <AddButton onAdd={() => write([...items, { title: "", when: "" }])}>
         <Icon name="plus" /> {FIELD_WORDS.addTitle}
-      </button>
+      </AddButton>
     </>
   );
 };
@@ -436,13 +475,9 @@ const Rows = ({ spec, value, onChange }: FieldProps) => {
           </li>
         ))}
       </ol>
-      <button
-        type="button"
-        className="add"
-        onClick={() => onChange([...rows, Array.from({ length: width }, () => "")])}
-      >
+      <AddButton onAdd={() => onChange([...rows, Array.from({ length: width }, () => "")])}>
         <Icon name="plus" /> {FIELD_WORDS.addRow}
-      </button>
+      </AddButton>
     </>
   );
 };

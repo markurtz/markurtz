@@ -4,7 +4,7 @@
 
 // One field of a facts form, drawn as its spec says, handing on its whole new value.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { PageLink } from "../../../../../src/site/panel/api.ts";
 import { Field, PagesContext } from "../../../../../src/site/panel/fields/Field.tsx";
@@ -36,6 +36,12 @@ const draw = (spec: Partial<FieldSpec>, value: unknown, error?: string, pages = 
     ),
   );
   return { onChange, view };
+};
+
+/** A field whose value takes what it hands on, as a form holds it. */
+const Held = ({ spec, start }: { readonly spec: FieldSpec; readonly start: unknown }) => {
+  const [value, setValue] = useState(start);
+  return createElement(Field, { spec, value, onChange: setValue });
 };
 
 /** Types into a box and waits out the pause. */
@@ -410,4 +416,24 @@ describe("a group", { tags: ["smoke"] }, () => {
 test("a field of a type the form can't draw draws nothing", { tags: ["smoke"] }, () => {
   const { view } = draw({ type: "unknown" as FieldSpec["type"] }, 1);
   expect(view.container.innerHTML).toBe("");
+});
+
+describe("an Add button", { tags: ["regression"] }, () => {
+  test.each([
+    ["list", "Add a line", ["one"], "Did, line 2"],
+    ["links", "Add a link", { Paper: "https://a.b/" }, "Label, Did, line 2"],
+    ["titles", "Add a title", ["Engineer"], "Title, Did, line 2"],
+    ["rows", "Add a row", [["a", "b"]], "Cell 1, Did, line 2"],
+  ] as const)("of a %s moves the focus to the line it added", (kind, add, start, box) => {
+    const spec: FieldSpec = {
+      id: "facts.did",
+      path: ["facts", "did"],
+      label: "Did",
+      required: false,
+      type: kind,
+    };
+    render(createElement(Held, { spec, start }));
+    fireEvent.click(screen.getByRole("button", { name: add }));
+    expect(document.activeElement).toBe(screen.getByLabelText(box));
+  });
 });
