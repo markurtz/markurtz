@@ -609,7 +609,7 @@ const New = ({
       <h3 className="live-head">{W.newGallery}</h3>
       {look ? (
         <Ask
-          says={W.newGallerySays(look.made.path, look.made.folders)}
+          says={W.newGallerySays(look.made.path, look.made.folders, look.made.titled)}
           label={W.makeIt}
           busy={busy}
           onNo={() => setLook(undefined)}

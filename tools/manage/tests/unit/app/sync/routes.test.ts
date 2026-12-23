@@ -686,6 +686,37 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(await call(app, "/awaiting")).toEqual([]);
   });
 
+  test("a new client gallery's title goes in its folder's gallery.yaml, unless it names one", async () => {
+    const app = appOf(ctx);
+    settle({});
+    const other = await folder("Lee brunch");
+    writeFileSync(join(other, "gallery.yaml"), "title: Brunch # theirs\n");
+    const kept = await call<Preview & { made: { titled?: string } }>(app, "/albums/new", {
+      kind: "gallery",
+      title: "Lee brunch",
+      folders: [{ path: other }],
+    });
+    expect(kept.made.titled).toBeUndefined();
+    const placed = await folder("Lee picnic");
+    writeFileSync(join(placed, "gallery.yaml"), "place: Park\n");
+    const picnic = await call<Preview>(app, "/albums/new", {
+      kind: "gallery",
+      title: "Lee picnic",
+      folders: [{ path: placed }],
+    });
+    await call(app, `/cloud/${picnic.id}/run`, {});
+    expect(readFileSync(join(placed, "gallery.yaml"), "utf8")).toBe(
+      "title: Lee picnic\nplace: Park\n",
+    );
+    writeFileSync(join(placed, "gallery.yaml"), "");
+    await call(
+      app,
+      `/cloud/${(await call<Preview>(app, "/albums/new", { kind: "gallery", title: "Lee nap", folders: [{ path: placed }] })).id}/run`,
+      {},
+    );
+    expect(readFileSync(join(placed, "gallery.yaml"), "utf8")).toBe("title: Lee nap\n");
+  });
+
   test("a client gallery is made in the settings, gets links, and is deleted with them", async () => {
     const app = appOf(ctx);
     const party = await folder("Lee party");
@@ -695,9 +726,16 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
       "/albums/new",
       { kind: "gallery", title: "Lee party", folders: [{ path: party, select: "3+ stars" }] },
     );
-    expect(made.made).toMatchObject({ path: LEE, draft: false });
+    expect(made.made).toMatchObject({
+      path: LEE,
+      draft: false,
+      titled: join(party, "gallery.yaml"),
+    });
     expect(made.title).toBe("New client gallery: Lee party");
+    expect(existsSync(join(party, "gallery.yaml"))).toBe(false);
     await call(app, `/cloud/${made.id}/run`, {});
+    // Its title goes in its folder's gallery.yaml, made for it; one already titled keeps its own.
+    expect(readFileSync(join(party, "gallery.yaml"), "utf8")).toBe("title: Lee party\n");
     expect(readLocal(local)).toMatchObject({
       albums: { [LEE]: [{ path: party, select: "3+ stars" }] },
     });

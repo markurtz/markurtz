@@ -423,8 +423,8 @@ export const CLIENT_WORDS = {
     "Its address in the client bucket. It can't change once made: a new name is a new gallery.",
   noFolder: "No folder picked yet.",
   pickFolder: "Pick a folder",
-  newGallerySays: (path: string, folders: readonly string[]): string =>
-    `Makes ${path} from ${folders.join(", ")}. Nothing goes to the client bucket until its first Send.`,
+  newGallerySays: (path: string, folders: readonly string[], titled?: string): string =>
+    `Makes ${path} from ${folders.join(", ")}.${titled ? ` Its title goes in ${titled}.` : ""} Nothing goes to the client bucket until its first Send.`,
   makeIt: "Make it",
 } as const;
 
