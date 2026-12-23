@@ -12,9 +12,8 @@ describe("the README", { tags: ["sanity"] }, () => {
     const exported = Object.values(
       (JSON.parse(read("package.json")) as { exports: Record<string, string> }).exports,
     ).map((file) => file.replace(/^\.\//, ""));
-    const listed = [...read("README.md").matchAll(/^\| `(src\/[\w-]+\.ts)` +\|/gm)].map(
-      (m) => m[1],
-    );
+    const rows = read("README.md").matchAll(/^\| `(src\/[\w-]+\.ts)` +\|/gm);
+    const listed = new Set([...rows].map((m) => m[1]));
     expect(exported.filter((file) => !listed.has(file))).toEqual([]);
   });
 });

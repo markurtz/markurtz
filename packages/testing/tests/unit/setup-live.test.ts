@@ -9,6 +9,10 @@ import { describe, expect, test } from "vitest";
 import { GIT_IDENTITY } from "../../src/git-identity";
 import { useLiveSetup } from "../../src/setup-live";
 
+/** A source file of this package, and the modules it imports. */
+const read = (name: string) => readFileSync(new URL(`../../src/${name}`, import.meta.url), "utf8");
+const imports = (source: string) => [...source.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
+
 describe("setup-live", { tags: ["sanity"] }, () => {
   test("git has the test identity", () => {
     expect(useLiveSetup).toBeTypeOf("function");
@@ -16,9 +20,6 @@ describe("setup-live", { tags: ["sanity"] }, () => {
   });
 
   test("it brings in no fake network, nor anything that does", () => {
-    const read = (name: string) =>
-      readFileSync(new URL(`../../src/${name}`, import.meta.url), "utf8");
-    const imports = (source: string) => [...source.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
     const live = imports(read("setup-live.ts"));
     expect(live.toSorted()).toEqual(["./git-identity", "./tags", "vitest"]);
     const all = [...live, ...imports(read("git-identity.ts")), ...imports(read("tags.ts"))];
