@@ -14,12 +14,22 @@ import type { Failed } from "../document.ts";
 import type { Edit, PageView, Row } from "./api.ts";
 import type { Screen, Typing } from "./state.ts";
 
+/** Edits made from a page, or undefined for none. */
+export type MakeEdits = (page: PageView) => readonly Edit[] | undefined;
+
 /** What a row's editor is given. */
 export interface EditorProps {
   readonly page: PageView;
   readonly row: Row;
   /** Writes edits into the page at once; the site redraws. */
   readonly save: (edits: readonly Edit[]) => void;
+  /**
+   * Writes edits made from the page as the writes before them left it, in their turn: an edit by
+   * place (a row's or a card's index) asked for while an earlier write is on its way is made
+   * against the page it lands on, not the one shown. None, when what it names is gone. Without
+   * it, they are made from the page shown.
+   */
+  readonly saveBy?: (make: MakeEdits) => void;
   /** The field that was being typed in before the page reloaded, to pick up where it was. */
   readonly typing: Typing | undefined;
   /** Keeps the field being typed in, across a reload. */

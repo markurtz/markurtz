@@ -14,7 +14,7 @@ import { useId, useState } from "react";
 import { formOf, placesOf, rulesOf, spanOf } from "@markurtz/content/rows";
 import type { EditorProps } from "../registry.ts";
 import { Typed, TypingContext, useTyped } from "../fields/typed.tsx";
-import { bodyIndex, bodyOf, kindOfPage, moveEdit } from "./PageRows.tsx";
+import { bodyIndex, bodyOf, kindOfPage, moveEdit, moveNow, rowNow, savingBy } from "./PageRows.tsx";
 import { STRUCTURE } from "./words.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -32,8 +32,9 @@ const dateWords = (v: unknown): string => (v === undefined ? "" : String(v));
 
 /** Move up, Move down and Remove, as the page's form allows; Remove asks once more. */
 export const RowActions = (props: EditorProps) => {
-  const { page, row, save, go } = props;
+  const { page, row, save, saveBy, go } = props;
   const [asking, setAsking] = useState(false);
+  const saveNow = savingBy(page, save, saveBy);
   const n = bodyIndex(row.id);
   const kind = kindOfPage(page);
   if (n === undefined || !kind) return null;
@@ -45,9 +46,11 @@ export const RowActions = (props: EditorProps) => {
   const up = stops[at - 1];
   const down = stops[at + 1];
   const move = (to: number): void => {
-    const edit = moveEdit(body, n, to);
-    save([edit]);
-    go?.({ name: "row", row: `body.${edit.moveTo as number}` });
+    saveNow((now) => {
+      const edit = moveNow(body, n, to, bodyOf(now));
+      return edit && [edit];
+    });
+    go?.({ name: "row", row: `body.${moveEdit(body, n, to).moveTo as number}` });
   };
   if (!rules.moves && !rules.removes) return <p className="quiet">{STRUCTURE.fixed}</p>;
   return (
@@ -84,7 +87,12 @@ export const RowActions = (props: EditorProps) => {
             type="button"
             className="pill danger"
             onClick={() => {
-              save([{ path: ["body", n], count: span }]);
+              saveNow((now) => {
+                const from = rowNow(body, n, bodyOf(now));
+                return from === undefined
+                  ? undefined
+                  : [{ path: ["body", from], count: spanOf(bodyOf(now), from) }];
+              });
               go?.({ name: "page" });
             }}
           >

@@ -42,6 +42,7 @@ import {
   ChecksContext,
   type EditorProps,
   editorOf,
+  type MakeEdits,
   footOf,
   listPartsOf,
   menuOf,
@@ -533,13 +534,16 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   // Writes go one after another, each over the version the last one left.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const save = useCallback(
-    (edits: readonly Edit[]): void => {
+    (edits: readonly Edit[] | MakeEdits): void => {
       const write = async (): Promise<void> => {
         const now = latest.current;
         if (now?.file === undefined) return;
+        // Edits made from the page as the writes before left it; none, when what they name is gone.
+        const list = typeof edits === "function" ? edits(now) : edits;
+        if (list === undefined) return;
         setStatus({ kind: "saving" });
         try {
-          const wrote = await writePage(address, now.stamp, edits);
+          const wrote = await writePage(address, now.stamp, list);
           if (wrote.ok) {
             latest.current = wrote.page;
             setPage(wrote.page);
@@ -672,6 +676,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             page={page}
             row={row}
             save={save}
+            saveBy={save}
             typing={typing}
             onTyping={onTyping}
             go={go}
@@ -694,7 +699,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
         {listPartsOf().map(({ id, Part }) => (
           <Part key={id} address={address} page={page} go={go} changed={changed} />
         ))}
-        <PageRows page={page} cameFrom={cameFrom} go={go} save={save} />
+        <PageRows page={page} cameFrom={cameFrom} go={go} save={save} saveBy={save} />
       </>
     );
   })();
