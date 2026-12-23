@@ -206,6 +206,47 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
   });
 
   test(
+    "a link to no page costs only its page, whose panel puts it right",
+    {
+      timeout: 120_000,
+    },
+    async () => {
+      const page = await opened(PROJECT);
+      const panel = page.getByRole("region", { name: "Site manager" });
+      await panel.getByRole("button", { name: /^Details/ }).click();
+      const title = panel.getByRole("textbox", { name: "Title" });
+      await title.waitFor();
+      const file = join(site, PROJECT_FILE);
+      const was = readFileSync(file, "utf8");
+      const words = /^ {2}- text: (.*)$/m.exec(was)?.[1] ?? "";
+      writeFileSync(
+        file,
+        was.replace(words, `See [the plans](/lab/projects/no-such-page/). ${words}`),
+      );
+      // Reloaded by hand: the site's problem page, with the panel on it; the rest of the site draws.
+      await expect
+        .poll(async () => (await page.request.get(`${base}${PROJECT}`)).status(), {
+          timeout: 15_000,
+        })
+        .toBe(500);
+      expect((await page.request.get(`${base}/lab/projects/`)).status()).toBe(200);
+      await page.reload();
+      await panel.waitFor({ timeout: 60_000 });
+      await expect
+        .poll(() => panel.getByRole("status").textContent(), { timeout: 15_000 })
+        .toContain("no-such-page");
+      // Put right while a field of the panel's has the focus: the page comes back by itself.
+      if (!(await title.isVisible())) await panel.getByRole("button", { name: /^Details/ }).click();
+      await title.focus();
+      writeFileSync(file, was);
+      await expect
+        .poll(() => page.getByRole("heading", { level: 1 }).textContent(), { timeout: 20_000 })
+        .toContain("Coffee table");
+      await page.close();
+    },
+  );
+
+  test(
     "a value the site refuses leaves the page and the panel up, saying why, after a reload too",
     {
       timeout: 120_000,
