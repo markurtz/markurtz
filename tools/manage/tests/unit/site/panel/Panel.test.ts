@@ -672,7 +672,7 @@ describe("screens Settings lists, and screens that ask for Wide", { tags: ["smok
     expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
   });
 
-  test("with no Settings screen, a screen it would list steps back to the page", async () => {
+  test("a screen Settings lists, opened again after a reload, steps back to Settings", async () => {
     addScreen({ id: "settings", name: "Settings", order: 4, menu: false, Screen: Lists });
     addScreen({ id: "alone", name: "Alone", order: 6, settings: true, Screen: Shows });
     serve(PAGE);
