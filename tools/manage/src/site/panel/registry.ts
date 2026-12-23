@@ -122,12 +122,12 @@ export type { Failed } from "../document.ts";
  * does: leaving the screen gives back the width the panel had. The Wide button still wins: a
  * press while a screen asks is kept as the panel's own size.
  */
-export const WideContext = createContext<(on: boolean) => () => void>(() => () => undefined);
+export const WideContext = createContext<() => () => void>(() => () => undefined);
 
 /** Shows the panel Wide while the calling screen is drawn and `on` holds. */
 export const useWide = (on = true): void => {
   const ask = useContext(WideContext);
-  useEffect(() => (on ? ask(true) : undefined), [ask, on]);
+  useEffect(() => (on ? ask() : undefined), [ask, on]);
 };
 
 /** The checks that fail on the page the panel shows, as the frame hands them down. */
