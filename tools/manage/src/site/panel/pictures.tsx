@@ -1147,8 +1147,41 @@ export interface Previewed {
     readonly from?: unknown;
     readonly to?: unknown;
   }[];
-  readonly conflicts?: readonly unknown[];
+  readonly conflicts?: readonly {
+    readonly file: string;
+    readonly fact: string;
+    readonly values: readonly string[];
+  }[];
 }
+
+/** A Save edits write's answer: the files written, and each one exiftool couldn't write. */
+export interface WriteAnswer {
+  readonly written: number;
+  readonly failed: readonly { readonly file: string; readonly error: string }[];
+}
+
+/** Whether a write failed for a file: on it, or on its Lightroom sidecar. */
+const failedFor = (file: string, failed: ReadonlySet<string>): boolean =>
+  failed.has(file) ||
+  failed.has(`${file}.xmp`) ||
+  failed.has(`${file.replace(/\.[^./]*$/, "")}.xmp`);
+
+/**
+ * The held edits still waiting after a write: of each, the files that failed, and its pictures on
+ * the site unless their edit ran. One with nothing left goes.
+ */
+export const heldAfter = (
+  held: readonly Held[],
+  failed: ReadonlySet<string>,
+  cloudRan: boolean,
+): Held[] =>
+  held.flatMap((h) => {
+    const files = h.edit.files.filter((f) => failedFor(f, failed));
+    const cloud = cloudRan ? [] : (h.edit.cloud ?? []);
+    if (!files.length && !cloud.length) return [];
+    const { cloud: _c, ...edit } = h.edit;
+    return [{ ...h, edit: cloud.length ? { ...edit, files, cloud } : { ...edit, files } }];
+  });
 
 /** A value in a Save edits preview, in words. */
 export const shownValue = (v: unknown): string =>
@@ -1204,15 +1237,20 @@ const Save = ({
   held,
   onBack,
   onDone,
+  onHeld,
 }: {
   readonly album: string;
   readonly held: readonly Held[];
   readonly onBack: () => void;
   readonly onDone: (said: string) => void;
+  /** The edits still waiting, once a write has taken some off. */
+  readonly onHeld: (left: readonly Held[]) => void;
 }) => {
   const [look, setLook] = useState<
     { files?: Previewed; cloud?: CloudPreviewed } | { error: string }
   >();
+  // The files a write couldn't write, and how many it did.
+  const [failures, setFailures] = useState<{ failed: WriteAnswer["failed"]; written: number }>();
   const [busy, setBusy] = useState(false);
   const heading = useScreen(onBack);
   const hid = useId();
@@ -1258,11 +1296,32 @@ const Save = ({
   const write = async (): Promise<void> => {
     if (busy || !shown) return;
     setBusy(true);
+    let left: readonly Held[] = held;
+    let answer: WriteAnswer = { written: files, failed: [] };
     try {
-      if (shown.files) await media<unknown>(`/previews/${shown.files.id}/write`, {});
-      if (shown.cloud) await media<unknown>(`/cloud-edit/${shown.cloud.id}/run`, {});
-      // The files hold what waited now: the site's edits wait no more.
-      await dropWaiting(album, held);
+      if (shown.files) {
+        answer = await media<WriteAnswer>(`/previews/${shown.files.id}/write`, {});
+        // What went into the files waits no more, whatever happens on the site next.
+        left = heldAfter(held, new Set(answer.failed.map((f) => f.file)), false);
+        onHeld(left);
+      }
+      if (shown.cloud) {
+        await media<unknown>(`/cloud-edit/${shown.cloud.id}/run`, {});
+        // Each edit left waits for its files alone: those are all that failed.
+        left = heldAfter(left, new Set(left.flatMap((h) => h.edit.files)), true);
+      }
+      // An edit made on the site leaves its waiting list once its files hold it.
+      const still = new Set(left.flatMap((h) => (h.waiting ? [h.waiting] : [])));
+      await dropWaiting(
+        album,
+        held.filter((h) => !h.waiting || !still.has(h.waiting)),
+      );
+      if (answer.failed.length) {
+        onHeld(left);
+        setFailures({ failed: answer.failed, written: answer.written });
+        setBusy(false);
+        return;
+      }
       onDone(onSite ? W.savedBoth(files, onSite) : W.savedSays(files));
     } catch (e) {
       setLook({ error: (e as Error).message });
@@ -1277,7 +1336,17 @@ const Save = ({
       </h3>
       {look === undefined ? <p className="quiet">{W.looking}</p> : null}
       {look && "error" in look ? <p role="alert">{look.error}</p> : null}
-      {shown?.files ? (
+      {failures ? (
+        <div role="alert">
+          <p>{W.failedHead(failures.failed.length, failures.written)}</p>
+          <ul className="checks">
+            {failures.failed.map((f) => (
+              <li key={f.file}>{W.failedOf(f.file.split("/").at(-1) as string, f.error)}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {shown?.files && !failures ? (
         <>
           <p>{W.saveSays(files)}</p>
           <ul className="checks" aria-label={W.saveSays(files)}>
@@ -1287,6 +1356,22 @@ const Save = ({
               </li>
             ))}
           </ul>
+          {shown.files.conflicts?.length ? (
+            <>
+              <p>{W.conflictsHead}</p>
+              <ul className="checks" aria-label={W.conflictsHead}>
+                {shown.files.conflicts.map((c) => (
+                  <li key={`${c.file}\u0000${c.fact}`}>
+                    {W.conflictOf(
+                      factWords(c.fact),
+                      c.file.split("/").at(-1) as string,
+                      c.values.map((v) => shownValue(v)),
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           <p className="quiet">{W.saveThen}</p>
         </>
       ) : null}
@@ -1305,7 +1390,7 @@ const Save = ({
           <p className="quiet">{W.saveOnSiteThen(album.startsWith(GALLERIES))}</p>
         </>
       ) : null}
-      {shown ? (
+      {shown && !failures ? (
         <button
           type="button"
           className="action"
@@ -1547,6 +1632,7 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner
             open({ name: "grid" }, "stage");
             again();
           }}
+          onHeld={(left) => keep(album, (k) => ({ ...k, held: left }))}
         />
       );
     if (view.name === "one") {

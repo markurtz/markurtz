@@ -291,6 +291,12 @@ export const PICTURE_WORDS = {
   savedSays: (files: number): string =>
     `Written into ${files} photo ${files === 1 ? "file" : "files"}. Stage carries them to the page.`,
   nothing: "nothing",
+  conflictsHead: "These stay as they are, since the edits set them back and forth:",
+  conflictOf: (field: string, name: string, values: readonly string[]): string =>
+    name ? `${field} of ${name}: ${values.join(", ")}` : values.join(", "),
+  failedHead: (failed: number, written: number): string =>
+    `${failed} ${failed === 1 ? "file" : "files"} couldn't be written${written ? `; the other ${written} ${written === 1 ? "was" : "were"}` : ""}. The edits to ${failed === 1 ? "it" : "them"} still wait in Save edits:`,
+  failedOf: (name: string, error: string): string => `${name}: ${error}`,
   saveOnSite: (n: number): string =>
     `On the site, for ${n} ${n === 1 ? "picture" : "pictures"} with no folder here:`,
   saveOnSiteThen: (gallery: boolean): string =>
