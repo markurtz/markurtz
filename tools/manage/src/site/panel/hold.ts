@@ -5,11 +5,13 @@
  * The site's reload after a write, held while the panel is open (mount.tsx lets it go once typing
  * pauses). Vite tells its listeners before it reloads the page, with the reload they may change.
  * This listens from the page's own first script, not from the panel: a write can land while the
- * page comes back, before the panel has started, and that reload is held too and owed to the panel.
+ * page comes back with a field to put back, before the panel has started, and that reload is held
+ * too and owed to the panel. On a page with no field to put back, it goes as the site sends it.
  *
  * @module
  */
 
+import { readField } from "./reload.ts";
 import { readOpen } from "./state.ts";
 
 /**
@@ -29,11 +31,15 @@ export interface Hot {
 
 type Page = Record<string, unknown>;
 
-/** Holds the page's reloads: for the panel once it has started, else when it will open. */
+/** Whether the panel will open on this page with a field to put back. */
+const puttingBack = (): boolean =>
+  readOpen() && readField(globalThis.location.pathname) !== undefined;
+
+/** Holds the page's reloads: for the panel once it has started, else for the field it puts back. */
 export const holdReloads = (
   hot: Hot | undefined,
   win: object = globalThis,
-  opens: () => boolean = readOpen,
+  opens: () => boolean = puttingBack,
 ): void =>
   hot?.on("vite:beforeFullReload", (payload) => {
     const page = win as Page;

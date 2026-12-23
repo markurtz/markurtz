@@ -168,12 +168,19 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
       await page.waitForURL(`${base}/studio/albums/iceland-2025/`);
       await expect.poll(() => panel.isVisible(), { timeout: 30_000 }).toBe(true);
 
-      // The edge: a separator the arrow keys move, its width kept.
+      // The edge: a separator the arrow keys move, its width kept. Once the panel has drawn the
+      // new page (which gives its heading the focus), the edge takes the focus, then the key.
+      await expect
+        .poll(() => heading.textContent(), { timeout: 30_000 })
+        .toContain("Chasing Solar Maximum");
+      await page.waitForLoadState("networkidle");
       const edge = panel.getByRole("separator", { name: "Panel width" });
       const was = Number(await edge.getAttribute("aria-valuenow"));
       await edge.focus();
+      await expect
+        .poll(() => page.evaluate<string | null | undefined>(FOCUSED_IN_PANEL))
+        .toBe("Panel width");
       await page.keyboard.press("ArrowLeft");
-      // Read once the panel has drawn the new width.
       await expect
         .poll(async () => Number(await edge.getAttribute("aria-valuenow")))
         .toBe(was + 16);

@@ -10,6 +10,7 @@ import {
   readCook,
   readLabels,
   readPage,
+  readNames,
   readPages,
   readSettings,
   SITE_API,
@@ -42,6 +43,8 @@ describe("the panel's calls", { tags: ["smoke"] }, () => {
     expect(calls[0]?.[0]).toBe(`${SITE_API}/page?address=%2Fa+b%2F`);
     answer(200, [{ address: "/", title: "Home" }]);
     expect(await readPages()).toEqual([{ address: "/", title: "Home" }]);
+    answer(200, { toolkit: [["kreg jig", "Kreg Jig"]] });
+    expect(await readNames()).toEqual(new Map([["toolkit", new Map([["kreg jig", "Kreg Jig"]])]]));
   });
 
   test("say why a read failed, in the server's words or the status's", async () => {
@@ -51,6 +54,7 @@ describe("the panel's calls", { tags: ["smoke"] }, () => {
     await expect(readPages()).rejects.toThrow("Server Error");
     answer(500, { error: 3 }, "Odd");
     await expect(readPages()).rejects.toThrow("Odd");
+    await expect(readNames()).rejects.toThrow("Odd");
   });
 
   test("write, and tell a clash from a refusal", async () => {

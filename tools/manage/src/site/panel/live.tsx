@@ -104,6 +104,9 @@ const useChanges = (changed: number): Shared => {
   );
 };
 
+/** A part's key in a list: its folder (`` for Home), or the settings' own, which have none. */
+const partKey = (p: PageChanges): string => p.folder ?? "\u0000settings";
+
 /** How many fields and files differ. */
 export const countOf = (changes: readonly PageChanges[]): number =>
   changes.reduce((n, p) => n + p.files.reduce((m, f) => m + (f.fields?.length || 1), 0), 0);
@@ -457,7 +460,7 @@ const ChangesScreen = (props: ToolProps) => {
       {view.changes.length === 0 ? <p className="quiet">{W.none}</p> : null}
       <Checks props={props} view={view} />
       {view.changes.map((p) => (
-        <section className="live-part" key={p.folder ?? ""}>
+        <section className="live-part" key={partKey(p)}>
           <h3 className="live-head">
             {p.address ? (
               <button
@@ -674,7 +677,7 @@ const PublishScreen = (props: ToolProps) => {
           <h3 className="live-head">{W.pagesGo}</h3>
           <ul className="live-list" aria-label={W.pagesGo}>
             {view.changes.map((p) => (
-              <li className="live-line" key={p.folder ?? ""}>
+              <li className="live-line" key={partKey(p)}>
                 <Named page={p} />
               </li>
             ))}

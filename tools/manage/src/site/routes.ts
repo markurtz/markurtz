@@ -19,6 +19,7 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
+import { toolkitNamesIn } from "../catalog/gear.ts";
 import { readCook, writeCook } from "./cook.ts";
 import { entriesApiOf } from "./entries.ts";
 import { changeLabel, labelsIn } from "./labels.ts";
@@ -31,6 +32,7 @@ import {
   pageChecks,
   pageFolders,
   pagesIn,
+  pictureKeysIn,
   readPage,
   shownAt,
   siteFileIn,
@@ -127,6 +129,14 @@ export const siteApiOf = (ctx: SiteContext) => {
         c.json(readPage(ctx.content, c.req.valid("query").address)),
       )
       .get("/pages", (c) => c.json(pagesIn(ctx.content)))
+      // The names other pages keep, which a field picks from: Toolkit's gear, and the site's
+      // pictures, each by its key.
+      .get("/names", (c) =>
+        c.json({
+          toolkit: toolkitNamesIn(ctx.content),
+          pictures: pictureKeysIn(ctx.content).map((k) => [k, k]),
+        }),
+      )
       .get("/check", checked("query", z.object({ address: z.string().min(1) })), async (c) =>
         c.json(ctx.check ? await ctx.check(c.req.valid("query").address) : { ok: true }),
       )

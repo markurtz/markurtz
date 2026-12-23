@@ -19,6 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { gearKey } from "@markurtz/media-contract/gear";
 import { Icon } from "../icon.tsx";
 import type { PageLink, StagedFile } from "../api.ts";
 import type { FieldSpec } from "./spec.ts";
@@ -27,6 +28,11 @@ import { addOne, FIELD_WORDS, itemName, lacksWords, pictureWords, removeOne } fr
 
 /** Every page, for picking pages by title. */
 export const PagesContext = createContext<readonly PageLink[] | undefined>(undefined);
+
+/** The lists of names other pages keep, by list (`toolkit`): each name by its key. */
+export const NamesContext = createContext<
+  ReadonlyMap<string, ReadonlyMap<string, string>> | undefined
+>(undefined);
 
 /** Stages a picture dropped on a field into a page's own media; none where nothing can take it. */
 export interface Stager {
@@ -256,6 +262,9 @@ type Dropped =
  */
 const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly control: object }) => {
   const stager = useContext(StageContext);
+  // The site's pictures, offered as their keys are typed.
+  const pictures = useContext(NamesContext)?.get("pictures");
+  const listId = useId();
   const key = stager && droppedKey(stager.address, spec.id);
   const [dropped, setDropped] = useState<Dropped>();
   const [over, setOver] = useState(false);
@@ -289,14 +298,24 @@ const Picture = ({ spec, value, onChange, control }: FieldProps & { readonly con
           </button>
         </div>
       ) : (
-        <Typed
-          {...control}
-          field={spec.id}
-          aria-label={FIELD_WORDS.sitePicture}
-          placeholder={FIELD_WORDS.sitePicture}
-          value={asText(value)}
-          commit={(words) => onChange(typedValue(spec, words))}
-        />
+        <>
+          <Typed
+            {...control}
+            field={spec.id}
+            aria-label={FIELD_WORDS.sitePicture}
+            placeholder={FIELD_WORDS.sitePicture}
+            list={listId}
+            value={asText(value)}
+            commit={(words) => onChange(typedValue(spec, words))}
+          />
+          <datalist id={listId}>
+            {[...(pictures?.keys() ?? [])].map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </datalist>
+        </>
       )}
       {stager ? (
         // A file dropped on the zone lands on its file box, which lies over the whole of it.
@@ -360,52 +379,93 @@ const Lines = ({ spec, value, onChange }: FieldProps) => {
   );
 };
 
-/** Pages picked by title, in order, with a search to add one. */
-const Pages = ({ value, onChange }: FieldProps) => {
-  const pages = useContext(PagesContext);
-  const picked = asList(value).map(asText);
+/** One thing a finder offers: what it writes, its name, and a line under it. */
+interface Offer {
+  readonly value: string;
+  readonly name: string;
+  readonly detail?: string;
+}
+
+/**
+ * Things picked from a list, in order, with a search to add one: only what the list offers can be
+ * added, so nothing the site would refuse is written. A value the list doesn't hold (written by
+ * hand) is shown with `stray` under it, to take out.
+ */
+const Picker = ({
+  picked,
+  offers,
+  onChange,
+  find,
+  add,
+  none,
+  offerOf,
+  stray,
+}: {
+  readonly picked: readonly string[];
+  /** Every choice, or none until they are read. */
+  readonly offers: readonly Offer[] | undefined;
+  readonly onChange: (next: string[]) => void;
+  /** The search box's name. */
+  readonly find: string;
+  /** The add button's words. */
+  readonly add: string;
+  /** What the search says when nothing matches. */
+  readonly none: string;
+  /** The offer a picked value is, or none when the list doesn't hold it. */
+  readonly offerOf: (value: string) => Offer | undefined;
+  readonly stray: string;
+}) => {
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState("");
-  const titleOf = (address: string): string =>
-    pages?.find((p) => p.address.replace(/\/$/, "") === address.replace(/\/$/, ""))?.title ??
-    address;
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const taken = new Set(picked.map((a) => a.replace(/\/$/, "")));
-    return (pages ?? [])
-      .filter((p) => p.address !== "/" && !taken.has(p.address.replace(/\/$/, "")))
-      .filter((p) => !q || `${p.title} ${p.address}`.toLowerCase().includes(q))
+    const taken = new Set(picked);
+    return (offers ?? [])
+      .filter((o) => !taken.has(o.value))
+      .filter((o) => !q || `${o.name} ${o.detail ?? ""}`.toLowerCase().includes(q))
       .slice(0, 8);
-  }, [pages, picked, query]);
+  }, [offers, picked, query]);
   const listId = useId();
   return (
     <>
       <ol className="items">
-        {picked.map((address, n) => (
-          <li key={address} className="item">
-            <span className="item-name">
-              <span className="row-name">{titleOf(address)}</span>
-              <span className="row-detail">{address}</span>
-            </span>
-            <ItemTools
-              name={titleOf(address)}
-              n={n}
-              count={picked.length}
-              onMove={(by) => onChange(moved(picked, n, by))}
-              onRemove={() => onChange(picked.filter((_, i) => i !== n))}
-            />
-          </li>
-        ))}
+        {picked.map((value, n) => {
+          const offer = offerOf(value);
+          const name = offer?.name ?? value;
+          return (
+            // A value picked twice by hand keeps its own line.
+            // oxlint-disable-next-line react/no-array-index-key
+            <li key={`${n}:${value}`} className="item">
+              <span className="item-name">
+                <span className="row-name">{name}</span>
+                {offer ? (
+                  offer.detail === undefined ? null : (
+                    <span className="row-detail">{offer.detail}</span>
+                  )
+                ) : (
+                  <span className="row-detail field-error">{stray}</span>
+                )}
+              </span>
+              <ItemTools
+                name={name}
+                n={n}
+                count={picked.length}
+                onMove={(by) => onChange(moved(picked, n, by))}
+                onRemove={() => onChange(picked.filter((_, i) => i !== n))}
+              />
+            </li>
+          );
+        })}
       </ol>
       {finding ? (
         <div className="finder">
           <input
             type="search"
             className="search-box"
-            aria-label={FIELD_WORDS.findPage}
+            aria-label={find}
             aria-controls={listId}
-            placeholder={FIELD_WORDS.findPage}
-            // The finder opens on a press of Add a page, so it takes the focus at once.
+            placeholder={find}
+            // The finder opens on a press of its add button, so it takes the focus at once.
             // oxlint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
             value={query}
@@ -418,32 +478,85 @@ const Pages = ({ value, onChange }: FieldProps) => {
               }
             }}
           />
-          <ul className="links" id={listId} aria-label={FIELD_WORDS.findPage}>
-            {found.map((p) => (
-              <li key={p.address}>
+          <ul className="links" id={listId} aria-label={find}>
+            {found.map((o) => (
+              <li key={o.value}>
                 <button
                   type="button"
                   className="pick"
                   onClick={() => {
-                    onChange([...picked, p.address.replace(/(.)\/$/, "$1")]);
+                    onChange([...picked, o.value]);
                     setQuery("");
                     setFinding(false);
                   }}
                 >
-                  <span className="row-name">{p.title}</span>
-                  <span className="row-detail">{p.address}</span>
+                  <span className="row-name">{o.name}</span>
+                  {o.detail === undefined ? null : <span className="row-detail">{o.detail}</span>}
                 </button>
               </li>
             ))}
           </ul>
-          {pages && found.length === 0 ? <p className="quiet">{FIELD_WORDS.noPage}</p> : null}
+          {offers && found.length === 0 ? <p className="quiet">{none}</p> : null}
         </div>
       ) : (
         <button type="button" className="add" onClick={() => setFinding(true)}>
-          <Icon name="plus" /> {FIELD_WORDS.addPage}
+          <Icon name="plus" /> {add}
         </button>
       )}
     </>
+  );
+};
+
+/** An address without its last slash, as a field writes it. */
+const bare = (address: string): string => address.replace(/(.)\/$/, "$1");
+
+/** Pages picked by title, in order, with a search to add one: of the kinds the field takes. */
+const Pages = ({ spec, value, onChange }: FieldProps) => {
+  const pages = useContext(PagesContext);
+  const offers = useMemo(
+    () =>
+      pages
+        ?.filter((p) => p.address !== "/")
+        .filter((p) => !spec.kinds || (p.kind !== undefined && spec.kinds.includes(p.kind)))
+        .map((p) => ({ value: bare(p.address), name: p.title, detail: p.address })),
+    [pages, spec.kinds],
+  );
+  return (
+    <Picker
+      picked={asList(value).map(asText)}
+      offers={offers}
+      offerOf={(address) => offers?.find((o) => o.value === bare(address))}
+      onChange={onChange}
+      find={FIELD_WORDS.findPage}
+      add={FIELD_WORDS.addPage}
+      none={FIELD_WORDS.noPage}
+      stray={spec.kinds ? FIELD_WORDS.notOfKind : FIELD_WORDS.noSuchPage}
+    />
+  );
+};
+
+/** Names picked from a list another page keeps, such as Toolkit's gear. */
+const Names = ({ spec, value, onChange }: FieldProps) => {
+  const lists = useContext(NamesContext);
+  const known = spec.names === undefined ? undefined : lists?.get(spec.names);
+  const offers = useMemo(
+    () => (known ? [...new Set(known.values())].map((name) => ({ value: name, name })) : undefined),
+    [known],
+  );
+  return (
+    <Picker
+      picked={asList(value).map(asText)}
+      offers={offers}
+      offerOf={(name) => {
+        const own = known?.get(gearKey(name));
+        return own === undefined ? undefined : { value: name, name };
+      }}
+      onChange={onChange}
+      find={FIELD_WORDS.findName}
+      add={FIELD_WORDS.addName}
+      none={FIELD_WORDS.noName}
+      stray={FIELD_WORDS.notOnToolkit}
+    />
   );
 };
 
@@ -759,6 +872,12 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
       return (
         <Frame spec={spec} id={id} error={error} group>
           <Pages {...props} />
+        </Frame>
+      );
+    case "names":
+      return (
+        <Frame spec={spec} id={id} error={error} group>
+          <Names {...props} />
         </Frame>
       );
     case "links":

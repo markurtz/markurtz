@@ -65,6 +65,15 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     expect(shape("experience")).toEqual(
       expect.arrayContaining(["facts.built:pages", "facts.titles:titles!"]),
     );
+    // Fields that point at something: pages of the kinds the site lists there, and Toolkit's names.
+    expect(
+      specsOf(kindNamed("experience"), SITE).find((f) => f.id === "facts.built"),
+    ).toMatchObject({ kinds: ["software", "research", "talk", "project"] });
+    expect(specsOf(kindNamed("project"), SITE).find((f) => f.id === "facts.gear")).toMatchObject({
+      type: "names",
+      names: "toolkit",
+    });
+    expect(shape("recipe")).toContain("facts.gear:names");
     expect(shape("research")).toContain("facts.links:links");
     expect(shape("colophon")).toContain("facts.faces:rows!");
   });
