@@ -16,7 +16,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { PAGE_NAME } from "@markurtz/media-contract/records";
+import { fileKey, HOME, PAGE_NAME } from "@markurtz/media-contract/records";
 import { kindAt, kindNamed } from "@markurtz/content/kinds";
 import type { Site } from "@markurtz/content/site";
 import { defaultLang, ui } from "../../i18n/ui.ts";
@@ -391,6 +391,10 @@ export const copyOf = (
   if (Object.keys(rows).length > 0) data["rows"] = rows;
   if (Object.keys(strings).length > 0) data["strings"] = strings;
   data["parts"] = parts;
+  // Home's portrait is its first cover, a picture in its own media (`home/01`).
+  const cover = (page as { readonly top?: { readonly covers?: readonly unknown[] } }).top
+    ?.covers?.[0];
+  if (name === "home" && typeof cover === "number") data["cover"] = fileKey(HOME, cover);
   return { data: data as PageCopy, body: prose.join("\n\n") };
 };
 

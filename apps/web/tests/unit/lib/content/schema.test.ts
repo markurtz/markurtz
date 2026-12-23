@@ -21,7 +21,7 @@ import { readContent, readPages } from "../../../../src/lib/content/files";
 import { COMING_SOON, ContentError } from "../../../../src/lib/content/load";
 import * as fc from "fast-check";
 import { readLabels } from "../../../../src/lib/content/files";
-import { photosSchema, schemasFor } from "../../../../src/lib/content/schema";
+import { schemasFor } from "../../../../src/lib/content/schema";
 import { readSiteFile } from "../../../../src/lib/content/short";
 
 const copies: string[] = [];
@@ -311,46 +311,6 @@ describe("hosted posts", { tags: ["sanity"] }, () => {
 });
 
 describe("images and public/", { tags: ["sanity"] }, () => {
-  test("a real file without alt text fails and names its key", () => {
-    const error = errorOf(
-      readWith("photos.yaml", (data) => {
-        const media = data as { images: Record<string, unknown>[] };
-        media.images = media.images.map((m) =>
-          m["key"] === "site/avatar" ? { ...m, alt: undefined } : m,
-        );
-        return media;
-      }),
-    );
-    expect(error.message).toMatch(/photos\.yaml/);
-    expect(error.message).toMatch(/alt/);
-  });
-
-  test("a real file without a license fails", () => {
-    const error = errorOf(
-      readWith("photos.yaml", (data) => {
-        const media = data as { images: Record<string, unknown>[] };
-        media.images = media.images.map((m) =>
-          m["key"] === "site/avatar" ? { ...m, license: undefined } : m,
-        );
-        return media;
-      }),
-    );
-    expect(error.message).toMatch(/license/);
-  });
-
-  test("a site photo with tags fails: only items' files carry tags", () => {
-    const error = errorOf(
-      readWith("photos.yaml", (data) => {
-        const media = data as { images: Record<string, unknown>[] };
-        media.images = media.images.map((m) =>
-          m["key"] === "site/avatar" ? { ...m, tags: { what: ["unicorn"] } } : m,
-        );
-        return media;
-      }),
-    );
-    expect(error.message).toMatch(/tags/);
-  });
-
   test("every real image has alt text and a license", () => {
     for (const m of [...content.media.images, ...content.media.films].filter((i) => !i.placeholder))
       expect([m.key, Boolean(m.alt && m.license)]).toEqual([m.key, true]);
@@ -428,57 +388,10 @@ describe("field rules", { tags: ["sanity"] }, () => {
     );
   });
 
-  test.each([
-    ["a bad key", { key: "Studio/A B" }, "key"],
-    ["an item's key", { key: "studio/albums/antarctica/01" }, "key"],
-    [
-      "a preview that isn't a WebP data URI",
-      { preview: "data:image/png;base64,UklGRg==" },
-      "preview",
-    ],
-    [
-      "a preview over 600 bytes",
-      { preview: `data:image/webp;base64,${"A".repeat(804)}` },
-      "preview",
-    ],
-    ["no preview on a real photo", { preview: undefined }, "preview"],
-  ])("a site photo with %s fails at %s", (_name, fields, path) => {
-    const result = photosSchema.safeParse({ images: [{ ...sitePhoto(), ...fields }] });
-    expect(result.success).toBe(false);
-    expect(result.error?.issues.map((i) => i.path.slice(2).join("."))).toContain(path);
-  });
-
-  test.each([
-    [`${"A".repeat(800)}`, true],
-    [`${"A".repeat(798)}==`, true],
-    [`${"A".repeat(799)}=`, true],
-    [`${"A".repeat(802)}==`, false],
-    [`${"A".repeat(803)}=`, false],
-  ])("a preview of base64 %#, padding counted, fits in 600 bytes: %s", (b64, ok) => {
-    const images = [{ ...sitePhoto(), preview: `data:image/webp;base64,${b64}` }];
-    expect(photosSchema.safeParse({ images }).success).toBe(ok);
-  });
-
-  test("a placeholder needs no preview, alt text or license", () => {
-    const images = [{ key: "site/soon", width: 8, height: 5, widths: [8], placeholder: true }];
-    expect(photosSchema.safeParse({ images }).success).toBe(true);
-  });
-
   test("an album or project file that keeps retired photo numbers fails: records keep them", () => {
     expect(schemas.studio.safeParse({ ...readStudio(), retired: [3] }).success).toBe(false);
     expect(schemas.projects.safeParse({ ...readProject(), retired: [2] }).success).toBe(false);
   });
-});
-
-/** A site photo kept in the repo, as photos.yaml holds one. */
-const sitePhoto = (): Record<string, unknown> => ({
-  key: "site/avatar",
-  width: 400,
-  height: 400,
-  widths: [400],
-  alt: "Mark Kurtz",
-  license: "All rights reserved",
-  preview: "data:image/webp;base64,UklGRg==",
 });
 
 /** A committed project's page document. */
@@ -517,11 +430,5 @@ describe("labels and settings", { tags: ["sanity"] }, () => {
     expect(errorOf(read).message).toMatch(
       /facts\.built: \/studio\/albums\/antarctica is no software, paper, talk or project/,
     );
-  });
-
-  test("a photos.yaml that isn't YAML fails, naming it", () => {
-    const root = copyOf();
-    writeFileSync(join(root, "photos.yaml"), "images: [\n");
-    expect(errorOf(() => readContent(root)).file).toMatch(/photos\.yaml$/);
   });
 });

@@ -24,7 +24,6 @@ import {
   accessibilitySchema,
   DOCUMENTS,
   labelsSchema,
-  photosSchema,
   RECORDS,
   schemasFor,
   toolkitSchema,
@@ -83,7 +82,6 @@ export const DOCUMENT_SCHEMAS = {
   labels: labelsSchema,
   toolkit: toolkitSchema,
   accessibility: accessibilitySchema,
-  photos: photosSchema,
 } as const satisfies Record<DocumentCollection, z.ZodType>;
 
 /** The labels (site.yaml's `labels`), which the record schemas are built from. */

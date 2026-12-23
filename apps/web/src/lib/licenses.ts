@@ -18,9 +18,6 @@ import { esc } from "./escape";
 /** What a page can hold beyond code and writing. */
 export type Held = "photos" | "films" | "thumbs";
 
-/** The mark on a photo kept in the site's own folder, whose address doesn't say it is a photo. */
-export const PHOTO_MARK = "data-photo";
-
 /** The mark on the footer's license link, whose words {@link withLicenses} writes. */
 export const LINE_MARK = "data-licenses";
 
@@ -31,7 +28,7 @@ const FOOT = '<footer class="site-foot"';
 const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * What a page's HTML holds: photos (from the media host, or the site's own, marked), films (their
+ * What a page's HTML holds: photos (from the media host, the site's own among them), films (their
  * MP4s or posters on the media host) and YouTube thumbnails. Only the page counts, from the end of
  * its head to the footer: the head's preview image is not on the page.
  *
@@ -46,11 +43,7 @@ export const heldIn = (html: string, media: string = MEDIA_BASE): Set<Held> => {
   const base = literal(media);
   if (new RegExp(`${base}[^"'\\s,)]+/(?:video-\\d+p|poster)-[0-9a-f]{8}\\.`).test(body))
     held.add("films");
-  if (
-    new RegExp(`${base}[^"'\\s,)]+/\\d+-[0-9a-f]{8}(?:-hdr)?\\.`).test(body) ||
-    new RegExp(`\\s${PHOTO_MARK}[\\s=>]`).test(body)
-  )
-    held.add("photos");
+  if (new RegExp(`${base}[^"'\\s,)]+/\\d+-[0-9a-f]{8}(?:-hdr)?\\.`).test(body)) held.add("photos");
   if (/(?:^|["'\s,(=;])https:\/\/i\.ytimg\.com\//.test(body)) held.add("thumbs");
   return held;
 };

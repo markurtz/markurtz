@@ -32,6 +32,8 @@ export type SectionId = (typeof SECTIONS)[number];
 
 /** The section each kind of item is listed in. */
 export const SECTION_OF: Readonly<Record<ItemKind, SectionId>> = {
+  // Home's own pictures, the site's, sit with the albums in the window.
+  home: "albums",
   album: "albums",
   gallery: "galleries",
   project: "projects",

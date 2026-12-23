@@ -112,6 +112,14 @@ describe("the site's own pages", { tags: ["sanity"] }, () => {
     });
   });
 
+  test("Home's portrait is its first cover, a picture in its own media; none until one is set", () => {
+    const root = withPage("", "title: Home\ncovers: [2, 1]\nbody:\n  - section: Posts\n");
+    expect(copyOf(readOwnPage(root, "home", readSiteFile(root)), site, lookups).data.cover).toBe(
+      "home/02",
+    );
+    expect(copy("home").data).not.toHaveProperty("cover");
+  });
+
   test("where takes a label, one of several, or a list a fact holds; posts go by their cards' keys", () => {
     const root = withPage(
       "",

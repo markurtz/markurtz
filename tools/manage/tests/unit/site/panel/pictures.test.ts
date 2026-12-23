@@ -257,6 +257,7 @@ describe("the grid", { tags: ["smoke"] }, () => {
   test("a post's folder is its page path less its month", () => {
     expect(albumOf("blog/posts/2023-03-a-post")).toBe("blog/posts/a-post");
     expect(albumOf(ALBUM)).toBe(ALBUM);
+    expect(albumOf("")).toBe("home");
   });
 });
 

@@ -280,7 +280,7 @@ export const TALK = kind({
     tags: z.array(label("talks.kind")).min(1),
     venue: text,
     yt: text.optional(),
-    /** Its picture when there's no recording yet: a site picture, such as site/avatar. */
+    /** Its picture when there's no recording yet, by its key, such as home/01 for one of Home's. */
     img: text.optional(),
     event: url.optional(),
     /** What the event link is: an event page (the default), a session, an episode or a post. */

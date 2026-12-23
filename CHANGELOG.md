@@ -53,6 +53,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the content guide (`apps/web/src/content/README.md`) is written from the kind registry: each kind's folder, the page document, the body rows, each kind's facts and the settings
 - **Breaking:** the `media` command's subcommands are gone; the media app does that work (`media` starts it) (#122)
 - **Breaking:** the media app is the Site manager: it lives in `tools/manage` as `@markurtz/manage`, starts with `manage` (`media` is gone), and its block and commit scope are `manage`
+- **Breaking:** the site's own pictures are Home's media: `photos.yaml` and `src/assets/photos` are gone, and Home's first cover is the portrait Home and About show (none until one is set). Content is `apps/web/src/content` alone
 - Sync stages a site page's pictures on this machine instead of uploading them; Publish uploads them. Client galleries still go straight to the client bucket. A site page's layout is written at once, and only a client gallery's waits for its Sync
 - **Breaking:** the Site manager opens on the site rather than its own page: its address is `/_manage/start`, the media window moved to `/_manage/`, and `--hot` is gone (the dev server redraws as files change)
 - **Breaking:** a folder's settings moved from `.media.yaml` to the app's own settings, and "Local only" folders are gone: the app writes any old ones to `.local/moved.txt` and shows them in the album overview

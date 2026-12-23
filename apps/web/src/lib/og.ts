@@ -11,7 +11,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
-import { localPhotoFile } from "./assets";
 import { DEPLOY_BUILD, MEDIA_BASE } from "./config";
 import { content, imageByKey } from "./content";
 import { ogImageKey } from "./layout";
@@ -64,13 +63,10 @@ const previewWidth = (widths: readonly number[]): number =>
   widths.filter((w) => w >= OG.width).toSorted((a, b) => a - b)[0] ?? Math.max(...widths);
 
 /**
- * Where a preview's source is: a file in src/assets (the placeholder, or a photo kept in the
- * repo), or a file on the media host.
+ * Where a preview's source is: the placeholder's file in src/assets, or a file on the media host.
  */
 export const ogSource = (key: string): { readonly file: string } | { readonly url: string } => {
   if (isPlaceholder(key)) return { file: placeholderFile(key) };
-  const local = key.endsWith("-poster") ? undefined : localPhotoFile(key);
-  if (local) return { file: local };
   const name = key.endsWith("-poster")
     ? posterFile(filmOfPoster(key).key, versionOf(filmOfPoster(key)))
     : imageFile(key, versionOf(imageByKey(key)), previewWidth(imageByKey(key).widths));
@@ -138,7 +134,7 @@ export const loadSource = async (
  */
 export const remoteMediaFiles = (): string[] => [
   ...content.media.images.flatMap((i) =>
-    i.placeholder || localPhotoFile(i.key)
+    i.placeholder
       ? []
       : i.widths.flatMap((w) => [
           imageFile(i.key, versionOf(i), w),

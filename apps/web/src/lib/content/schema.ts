@@ -10,7 +10,7 @@
  */
 
 import { z } from "zod";
-import { preview, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
+import type { MediaRecord, RecordFile } from "@markurtz/media-contract/records";
 import { pageSchema as pageDoc } from "@markurtz/content/schema";
 import {
   EXPERIENCE,
@@ -305,50 +305,6 @@ export const accessibilitySchema = z.strictObject({
   issue: text,
 });
 
-/** A photo kept in the repo, by key: `site/<name>` is src/assets/photos/<name>.webp. */
-const photoKey = z
-  .string()
-  .regex(/^site\/[a-z0-9]+(?:-[a-z0-9]+)*$/, "site/<name>, such as site/avatar");
-
-/**
- * `photos.yaml`: the site's own pictures kept in the repo (src/assets/photos/), such as the avatar,
- * with each one's size, alt text and license. A placeholder has no file: it shows its drawing from
- * `src/assets/placeholders/`. Every other picture and film is an item's, in its record, the
- * `media.yaml` in its page's folder under `src/content/`.
- */
-export const photosSchema = z.strictObject({
-  images: z.array(
-    z
-      .strictObject({
-        key: photoKey,
-        width: z.number().int().positive(),
-        height: z.number().int().positive(),
-        widths: z.array(z.number().int().positive()).min(1),
-        placeholder: z.literal(true).optional(),
-        /** The blurred preview pages show while the photo loads. */
-        preview: preview.optional(),
-        /** What it shows, for people who cannot see it. A page may give its own. */
-        alt: text.optional(),
-        /** Who made it. */
-        credit: text.optional(),
-        /** Its license, such as "All rights reserved". */
-        license: text.optional(),
-        /** A line shown under it where a page shows captions. */
-        caption: text.optional(),
-      })
-      .superRefine((m, ctx) => {
-        if (m.placeholder) return;
-        for (const key of ["alt", "license", "preview"] as const)
-          if (!m[key])
-            ctx.addIssue({
-              code: "custom",
-              path: [key],
-              message: `a ${key} for every photo that is not a placeholder`,
-            });
-      }),
-  ),
-});
-
 /** A card that opens another page: a door on Home. */
 const pageCard = z.strictObject({
   name: text,
@@ -420,6 +376,8 @@ export const pageSchema = z.strictObject({
   parts: z.array(pagePart).default([]),
   /** Its page.yaml, for messages about what its page can't draw. */
   file: z.string().default("page.yaml"),
+  /** Its first cover's key, a picture in its own media: Home's is the portrait. */
+  cover: text.optional(),
 });
 
 /** One page's words. */
@@ -609,13 +567,14 @@ export interface HostedPost {
 export type Toolkit = z.infer<typeof toolkitSchema>;
 /** The accessibility statement. */
 export type Accessibility = z.infer<typeof accessibilitySchema>;
-/** The site's own pictures (photos.yaml). */
-export type Photos = z.infer<typeof photosSchema>;
 export type { MediaRecord, RecordFile };
 
-/** One picture as pages show it: an item's file, a photo kept in the repo, or a placeholder. */
+/** One picture as pages show it: an item's file (Home's are the site's own), or a placeholder. */
 export interface Image {
-  /** Its address: an item's page path and number (`studio/albums/antarctica/01`), or `site/<name>`. */
+  /**
+   * Its address: an item's page path and number (`studio/albums/antarctica/01`, `home/01`), or a
+   * placeholder's `site/<name>`.
+   */
   readonly key: string;
   readonly width: number;
   readonly height: number;
@@ -680,7 +639,7 @@ export const RECORDS = [
 export type RecordCollection = (typeof RECORDS)[number];
 
 /** The single-document collections: one YAML file each. */
-export const DOCUMENTS = ["labels", "toolkit", "accessibility", "photos"] as const;
+export const DOCUMENTS = ["labels", "toolkit", "accessibility"] as const;
 
 /** One single-document collection's name. */
 export type DocumentCollection = (typeof DOCUMENTS)[number];

@@ -30,6 +30,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { pathOfFolder } from "@markurtz/media-contract/records";
 import type { AlbumMedia, Picture } from "../../app/albums/types.ts";
 import type { Local } from "../../app/albums/local.ts";
 import type { AlbumSync } from "../../app/sync/plan.ts";
@@ -124,9 +125,8 @@ const Thumb = ({
   );
 };
 
-/** The album a page is: its page path, the folder less a post's month. */
-export const albumOf = (folder: string): string =>
-  folder.replace(/^(blog\/posts\/)\d{4}-\d{2}-/, "$1");
+/** The album a page is: its page path, the folder less a post's month; Home's is `home`. */
+export const albumOf = (folder: string): string => pathOfFolder(folder);
 
 /** One edit to the files of some pictures, as the media routes take it. */
 interface FileEdit {
