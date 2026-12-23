@@ -306,6 +306,9 @@ jobs:
       - run: mise run build --block "$BLOCK"
         env:
           BLOCK: ${{ matrix.block }}
+          # The site's build checks every file its records name is on the media host, so a pull
+          # request naming a file that isn't uploaded yet fails here, before it merges.
+          MEDIA_CHECK: "1"
       # The build, downloadable from the run's page as web-out or api-out, and e2e's input: each
       # block's own dist/ in its folder. infra's build is a plan, which is never uploaded.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
