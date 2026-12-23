@@ -79,9 +79,21 @@ describe("project files", { tags: ["sanity"] }, () => {
   });
 
   test.each([
-    ["a part's words as a field", "build:\n  text: Built.", /build: Unrecognized key: "text"/],
-    ["a slug among its keys", "slug: stool\nbuild: {}", /the file: Unrecognized key: "slug"/],
-    ["an unknown field", "build: {}\nlicense: MIT", /Unrecognized key: "license"/],
+    [
+      "a part's words as a field",
+      "build:\n  text: Built.",
+      /facts\.build\.text: "text" is not one of its keys/,
+    ],
+    [
+      "a slug among its keys",
+      "slug: stool\nbuild: {}",
+      /facts\.slug: "slug" is not one of its keys/,
+    ],
+    [
+      "an unknown field",
+      "build: {}\nlicense: MIT",
+      /facts\.license: "license" is not one of its keys/,
+    ],
     ["a priority that isn't 1, 2 or 3", "priority: 4\nbuild: {}", /priority/],
     ["no part", "priority: 1", /needs a build, a design or code/],
   ])("%s fails the build, naming the file", (_what, facts, message) => {

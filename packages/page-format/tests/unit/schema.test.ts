@@ -185,8 +185,8 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
       'blocks.1.at: block "b": there is no section "land"',
       'blocks.2.places: block "c": there is no section "land"',
       'blocks.3.places.1.pin: block "d": the place "Port Lockroy" needs its pin',
-      'blocks.4.at: block "e": a page laid out by time needs each block\'s at',
-      'blocks.5.type: block "f": runs of media are for written pages; a page laid out by time shows every picture already',
+      "blocks.4.at: a page laid out by time places each row: under a section, or by after, before or time",
+      "blocks.5.type: a run of media is for a page laid out as written; a page laid out by time shows every picture already",
     ]);
   });
 

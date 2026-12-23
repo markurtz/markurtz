@@ -8,7 +8,7 @@ pin: true
 priority: 2
 order: 1
 facts:
-  owner: vllm-project
+  repo: vllm-project/llm-compressor
   kind: library
   role: Creator
   lang: Python

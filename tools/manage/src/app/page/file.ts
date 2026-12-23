@@ -19,6 +19,7 @@ import { pageIssues } from "@markurtz/page-format/checks";
 import { galleryPageSchema } from "@markurtz/page-format/schema";
 import { factKeys, kindSchema, type Kind } from "@markurtz/page-format/kinds";
 import {
+  problemsOf,
   readPage as readShort,
   ROW_WORDS,
   writePage as writeShort,
@@ -186,23 +187,11 @@ const modelIn = (
 ): { ok: true; page: Checked } | { ok: false; problems: string[] } => {
   const kind = kindIn(file, value);
   const read = readShort(value ?? {}, kind.shape);
-  const at = (path: readonly PropertyKey[]) => read.where(path).join(".");
-  if (read.issues.length)
-    return {
-      ok: false,
-      problems: read.issues.map((i) =>
-        i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message,
-      ),
-    };
   const checked = kindSchema(kind, labelChecks()).safeParse(read.page);
-  if (!checked.success)
-    return {
-      ok: false,
-      problems: checked.error.issues.map((i) =>
-        i.path.length ? `${at(i.path)}: ${i.message}` : i.message,
-      ),
-    };
-  return { ok: true, page: checked.data as unknown as Checked };
+  const problems = problemsOf(read, checked.success ? [] : checked.error.issues);
+  return checked.success && problems.length === 0
+    ? { ok: true, page: checked.data as unknown as Checked }
+    : { ok: false, problems };
 };
 
 /** Whether two values are the same, as JSON. */
@@ -489,7 +478,11 @@ export const writePage = (
   else {
     const kind = kindIn(file, doc.toJS());
     const page = { ...readShort(doc.toJS() ?? {}, kind.shape).page, ...layoutKeys(layout) };
-    mergeShort(doc, kind, writeShort(page as ModelPage, kind.shape, factKeys(kind, labelChecks())));
+    mergeShort(
+      doc,
+      kind,
+      writeShort(page as ModelPage, kind.shape, factKeys(kind, labelChecks()), doc.toJS()),
+    );
   }
   saveFacts(file, doc, was);
   return { file: read.file as string, edits: draft.edits.map((e) => e.title), written: true };

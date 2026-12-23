@@ -7,7 +7,7 @@ pin: true
 priority: 2
 order: 3
 facts:
-  owner: vllm-project
+  repo: vllm-project/guidellm
   kind: library
   role: Creator
   lang: Python

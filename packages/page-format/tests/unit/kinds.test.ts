@@ -42,13 +42,14 @@ const problems = (name: string, raw: unknown): string[] => {
 };
 
 describe("kindAt", { tags: ["smoke"] }, () => {
-  test("a folder of entries holds its kind; Home and the rest hold none", () => {
+  test("a folder of entries holds its kind; a page of its own holds its own kind", () => {
     expect(kindAt("professional/software/guidellm")?.name).toBe("software");
     expect(kindAt("/lab/recipes/biscuits/")?.name).toBe("recipe");
     expect(kindAt("")?.name).toBe("home");
-    expect(kindAt("lab/recipes")).toBeUndefined();
+    expect(kindAt("lab/recipes")?.name).toBe("recipes list");
+    expect(kindAt("about")?.name).toBe("about");
     expect(kindAt("lab/recipes/a/b")).toBeUndefined();
-    expect(kindAt("about")).toBeUndefined();
+    expect(kindAt("nowhere")).toBeUndefined();
   });
 
   test("a post with a source was published elsewhere", () => {
@@ -88,6 +89,7 @@ describe("addresses", { tags: ["smoke"] }, () => {
 describe("kind schemas", { tags: ["sanity"] }, () => {
   test("every kind's facts are its own keys, not the shared ones", () => {
     expect(factKeys(kindNamed("software"), label)).toEqual([
+      "repo",
       "owner",
       "kind",
       "role",
@@ -111,7 +113,7 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
         priority: 2,
         order: 1,
         facts: {
-          owner: "vllm-project",
+          repo: "vllm-project/guidellm",
           kind: "library",
           role: "Creator",
           lang: "Python",
@@ -188,6 +190,22 @@ describe("kind schemas", { tags: ["sanity"] }, () => {
         facts: { owner: "o", kind: "app", role: "Creator", status: "Active", org: "red-hat" },
       }),
     ).toEqual([`facts.kind: unknown software.kind label "app"; add it to site.yaml's labels`]);
+  });
+
+  test("software has a repo on GitHub, or an owner when it has none", () => {
+    const entry = (facts: Record<string, unknown>) =>
+      problems("software", {
+        title: "x",
+        summary: "y",
+        date: 2024,
+        order: 1,
+        facts: { kind: "library", role: "Creator", status: "Active", org: "red-hat", ...facts },
+      });
+    expect(entry({ repo: "vllm-project/guidellm" })).toEqual([]);
+    expect(entry({ owner: "neuralmagic", closed: true })).toEqual([]);
+    expect(entry({})).toHaveLength(1);
+    expect(entry({ repo: "a/b", owner: "a" })).toHaveLength(1);
+    expect(entry({ repo: "guidellm" })[0]).toMatch(/a GitHub repository, such as/);
   });
 
   test("a role, a school and their rules", () => {

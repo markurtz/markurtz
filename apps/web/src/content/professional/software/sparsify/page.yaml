@@ -5,7 +5,7 @@ tags:
   - sparsity
 order: 9
 facts:
-  owner: neuralmagic
+  repo: neuralmagic/sparsify
   kind: library
   role: Creator
   lang: Python

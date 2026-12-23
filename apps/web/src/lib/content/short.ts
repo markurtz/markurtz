@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { PAGE_NAME } from "@markurtz/media-contract/records";
 import { kindNamed, kindSchema, labelsFrom, type Kind } from "@markurtz/page-format/kinds";
-import { readPage } from "@markurtz/page-format/short";
+import { problemsOf, readPage } from "@markurtz/page-format/short";
 import { readSite, SITE_NAME, type Site } from "@markurtz/page-format/site";
 import { ContentError } from "./load.ts";
 
@@ -72,16 +72,9 @@ export const modelOf = (
   kind: Kind,
   site: Site,
 ): Record<string, unknown> => {
-  const { page, issues, where } = readPage(raw, kind.shape);
-  const result = kindSchema(kind, labelsFrom(site)).safeParse(page);
-  const problems = [
-    ...issues.map((i) => `${i.path.map(String).join(".") || "the file"}: ${i.message}`),
-    ...(result.success
-      ? []
-      : result.error.issues.map(
-          (i) => `${where(i.path).map(String).join(".") || "the file"}: ${i.message}`,
-        )),
-  ];
+  const read = readPage(raw, kind.shape);
+  const result = kindSchema(kind, labelsFrom(site)).safeParse(read.page);
+  const problems = problemsOf(read, result.success ? [] : result.error.issues);
   if (problems.length > 0 || !result.success) throw new ContentError(file, problems);
   return result.data as Record<string, unknown>;
 };
@@ -200,8 +193,9 @@ export const RECORD_OF = {
     return defined({
       order: p["order"],
       id,
-      owner: p["owner"],
-      name: p["title"],
+      // A repository's card shows it as owner/name; one with none, its owner and title.
+      owner: typeof p["repo"] === "string" ? p["repo"].split("/")[0] : p["owner"],
+      name: typeof p["repo"] === "string" ? p["repo"].split("/")[1] : p["title"],
       desc: p["summary"],
       kind: p["kind"],
       role: p["role"],

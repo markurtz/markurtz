@@ -5,7 +5,7 @@ tags:
   - sparsity
 order: 7
 facts:
-  owner: neuralmagic
+  repo: neuralmagic/sparseml
   kind: library
   role: Creator
   lang: Python

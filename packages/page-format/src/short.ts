@@ -133,15 +133,30 @@ export interface ReadPage {
 /** Ids the layout gives its own rows. */
 const RESERVED = /^(?:day-\d+|part-.*|lead|rest)$/;
 
-/** A heading's id, as the site's Markdown gives it: lower case words joined by hyphens. */
+/**
+ * A heading's id: its words in lower case, joined by hyphens, accents dropped (`Jökulsárlón` is
+ * `jokulsarlon`) and anything else left out; `section` when nothing is left.
+ */
 export const headingId = (title: string): string =>
   title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .replace(/[^a-z0-9\s-]/g, "")
     .trim()
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "") || "section";
+
+/** An id the reader makes, kept clear of the layout's own: `section-` goes in front of one. */
+const safe = (id: string): string => (RESERVED.test(id) ? `section-${id}` : id);
+
+/** A path's parts, numbers kept as numbers. */
+const plain = (p: readonly PropertyKey[]): (string | number)[] =>
+  p.map((k) => (typeof k === "number" ? k : String(k)));
+
+/** A block id the reader makes from its place (`<section>-b<n>`, `words-b<n>`): never written. */
+const POSITIONAL = /^[a-z0-9-]+-b\d+$/;
 
 /** A plain object, not a list or a value. */
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -244,7 +259,20 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
   if (body !== undefined && !Array.isArray(body))
     issues.push({ path: ["body"], message: "body is a list of rows, such as - text: …" });
   const rows: readonly unknown[] = Array.isArray(body) ? body : [];
-  const taken = new Set<string>();
+  // Ids written by hand are taken first, so one the reader makes never repeats one.
+  const taken = new Set<string>(
+    rows.flatMap((row) => (isObject(row) && typeof row["id"] === "string" ? [row["id"]] : [])),
+  );
+  /**
+   * The first of `base`, `base-1`, `base-2`… that is free; one the layout keeps for its own rows
+   * (`day-2`, `part-…`, `lead`, `rest`) takes `section-` in front.
+   */
+  const fresh = (base: string): string => {
+    let id = safe(base);
+    for (let k = 1; taken.has(id); k += 1) id = safe(`${base}-${k}`);
+    taken.add(id);
+    return id;
+  };
   let section: string | undefined;
   let n = 0;
   rows.forEach((value, r) => {
@@ -273,14 +301,7 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
       const own = extra("id");
       // A section's id is its title's, as the site's Markdown would give the heading; a second of
       // the same words gets the next number, and one the layout keeps takes a word more.
-      let id: unknown = own;
-      if (own === undefined) {
-        const head = typeof title === "string" ? headingId(title) : "section";
-        const base = RESERVED.test(head) ? `${head}-section` : head;
-        id = base;
-        for (let k = 1; taken.has(id as string); k += 1) id = `${base}-${k}`;
-      }
-      if (typeof id === "string") taken.add(id);
+      const id: unknown = own ?? fresh(typeof title === "string" ? headingId(title) : "section");
       const rule = Object.fromEntries(
         RULE_KEYS.filter((k) => value[k] !== undefined).map((k) => [k, value[k]]),
       );
@@ -305,6 +326,14 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
       page["intro"] = value["text"];
       return;
     }
+    if (value["end"] !== undefined && (shape.flow !== "time" || section === undefined))
+      issues.push({
+        path: ["body", r, "end"],
+        message:
+          shape.flow === "time"
+            ? "end: true puts a row after its section's pictures: this row is under no section"
+            : "end: true is for a page laid out by time; on this page a row sits where it is written",
+      });
     const at = (() => {
       for (const key of ["after", "before", "time"] as const)
         if (value[key] !== undefined) return { [key]: value[key] };
@@ -315,8 +344,13 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
         ? { end: section }
         : { start: section };
     })();
-    n += 1;
-    const id = extra("id") ?? `${section ?? "words"}-b${n}`;
+    let id = extra("id");
+    if (id === undefined) {
+      do n += 1;
+      while (taken.has(`${section ?? "words"}-b${n}`));
+      id = `${section ?? "words"}-b${n}`;
+      taken.add(id as string);
+    }
     const base = {
       id,
       ...(extra("width") !== undefined && { width: extra("width") }),
@@ -403,8 +437,6 @@ export const readPage = (raw: unknown, shape: PageShape): ReadPage => {
   };
   const where = (path: readonly PropertyKey[]): (string | number)[] => {
     const [head, i, key, ...rest] = path;
-    const plain = (p: readonly PropertyKey[]) =>
-      p.map((k) => (typeof k === "number" ? k : String(k)));
     if (head === "blocks" && typeof i === "number") {
       const row = blockRows[i] ?? i;
       if (key === undefined) return ["body", row];
@@ -469,7 +501,9 @@ const rowOf = (block: Block): Record<string, unknown> => {
         gear: block.name,
         summary: block.summary,
         ...(block.hidden && { hidden: true }),
-        groups: Object.fromEntries(block.groups.map((g) => [g.name, g.items.map(gearRow)])),
+        ...(block.groups.length > 0 && {
+          groups: Object.fromEntries(block.groups.map((g) => [g.name, g.items.map(gearRow)])),
+        }),
         ...(block.past && { past: block.past.map(gearRow) }),
         ...base,
       };
@@ -486,9 +520,17 @@ const rowOf = (block: Block): Record<string, unknown> => {
  * @param shape How the page's kind lays it out.
  * @param own The kind's own keys, which go under `facts`; any other key is left out.
  */
-export const writePage = (page: ModelPage, shape: PageShape, own: readonly string[]): ShortPage => {
+export const writePage = (
+  page: ModelPage,
+  shape: PageShape,
+  own: readonly string[],
+  was?: unknown,
+): ShortPage => {
   const out: Record<string, unknown> = {};
-  for (const key of SHARED_KEYS) if (page[key] !== undefined) out[key] = page[key];
+  // No tags is the same as none written.
+  for (const key of SHARED_KEYS)
+    if (page[key] !== undefined && !(key === "tags" && (page[key] as unknown[]).length === 0))
+      out[key] = page[key];
   const top = page["top"] as { layout?: string; covers?: readonly unknown[] } | undefined;
   if (top?.layout !== undefined) out["top"] = top.layout;
   if (top?.covers !== undefined) out["covers"] = top.covers;
@@ -497,38 +539,44 @@ export const writePage = (page: ModelPage, shape: PageShape, own: readonly strin
   );
   if (Object.keys(facts).length > 0) out["facts"] = facts;
 
-  const rows: { row: Record<string, unknown>; id?: string }[] = [];
+  const rows: { row: Record<string, unknown>; id?: string; keep?: boolean }[] = [];
   const intro = page["intro"];
   if (typeof intro === "string") {
     if (!shape.intro) throw new Error("this kind of page has no intro: its words are text rows");
     rows.push({ row: { text: intro } });
   }
-  const placed = (b: Block): string | undefined => {
-    const at = b.at;
-    return at && ("start" in at ? at.start : "end" in at ? at.end : undefined);
-  };
-  /** A block's place by a picture or a time, as its row writes it: `after`, `before` or `time`. */
-  const timed = (b: Block): Record<string, unknown> =>
-    b.at && !("start" in b.at || "end" in b.at) ? { ...b.at } : {};
-  // A block tied to a picture or a time sits anywhere: it goes back under the section its id was
-  // made in (`<section>-b<n>`), so a page reads back as it was written.
-  const madeIn = (b: Block): string | undefined =>
-    placed(b) ??
-    page.sections.find(
-      (s) => b.id.startsWith(`${s.id}-b`) && /^\d+$/.test(b.id.slice(s.id.length + 2)),
-    )?.id;
-  for (const b of page.blocks.filter((b) => madeIn(b) === undefined))
-    rows.push({ row: { ...rowOf(b), ...timed(b) }, id: b.id });
+  const homes = homesIn(was, shape);
+  // Each block's section, or none for one that leads the page. A block tied to a picture or a
+  // time sits anywhere: it stays under the section it was written under, else under the one its
+  // id was made in, else beside the block before it.
+  const home = new Map<Block, string | undefined>();
+  let before: string | undefined;
+  for (const b of page.blocks) {
+    const edge = placed(b);
+    const tied = timed(b);
+    const at =
+      edge ??
+      (Object.keys(tied).length === 0
+        ? undefined
+        : homes.has(b.id)
+          ? homes.get(b.id)
+          : (page.sections.find(
+              (s) => b.id.startsWith(`${s.id}-b`) && /^\d+$/.test(b.id.slice(s.id.length + 2)),
+            )?.id ?? before));
+    home.set(b, at);
+    before = at;
+  }
+  const inSection = (id: string | undefined) => page.blocks.filter((b) => home.get(b) === id);
+  for (const b of inSection(undefined)) rows.push({ row: { ...rowOf(b), ...timed(b) }, id: b.id });
   for (const s of page.sections) {
     rows.push({ row: { section: s.title ?? null, ...s.rule }, id: s.id });
     // A section's own words are a text row under its heading, as page.yaml writes them.
     if (s.text !== undefined) rows.push({ row: { text: s.text } });
-    const inIt = (edge: "start" | "end") =>
-      page.blocks.filter((b) => b.at && edge in b.at && placed(b) === s.id);
-    for (const b of inIt("start")) rows.push({ row: rowOf(b), id: b.id });
-    for (const b of page.blocks.filter((b) => placed(b) === undefined && madeIn(b) === s.id))
+    const under = inSection(s.id);
+    for (const b of under.filter((x) => atEdge(x, "start"))) rows.push({ row: rowOf(b), id: b.id });
+    for (const b of under.filter((x) => placed(x) === undefined))
       rows.push({ row: { ...rowOf(b), ...timed(b) }, id: b.id });
-    for (const b of inIt("end"))
+    for (const b of under.filter((x) => atEdge(x, "end")))
       rows.push({
         row: { ...rowOf(b), ...(shape.flow === "time" && { end: true }) },
         id: b.id,
@@ -542,27 +590,90 @@ export const writePage = (page: ModelPage, shape: PageShape, own: readonly strin
     first?.id !== undefined &&
     Object.keys(first.row).length === 1 &&
     "text" in first.row
-  )
+  ) {
     first.row["id"] = first.id;
+    first.keep = true;
+  }
   const body = rows.map(({ row }) => row);
   const intro0 = shape.intro ? intro : undefined;
-  // Ids: read the rows back and write the first id the reader makes another of, until none is left.
-  // Each pass writes one id, which the reader then keeps, so there are at most as many passes as rows.
+  // Ids: read the rows back and write the first id the reader makes another of, until none is
+  // left. A block's id of the reader's own pattern is its place, so it is never written: it
+  // follows the row. Each pass writes one id, so there are at most as many passes as rows.
   for (let pass = 0; pass <= rows.length; pass += 1) {
     const read = readPage({ body }, shape).page as { sections: Section[]; blocks: Block[] };
     let s = 0;
     let k = 0;
-    const wrong = rows.find(({ row, id }, i) => {
-      const intro = i === 0 && typeof intro0 === "string";
-      if (intro) return false;
-      const made = "section" in row ? read.sections[s++]?.id : read.blocks[k++]?.id;
-      return id !== undefined && made !== id;
+    const wrong = rows.find(({ row, id, keep }, i) => {
+      if (i === 0 && typeof intro0 === "string") return false;
+      const isSection = "section" in row;
+      const made = isSection ? read.sections[s++]?.id : read.blocks[k++]?.id;
+      if (id === undefined || keep || (!isSection && POSITIONAL.test(id))) return false;
+      return made !== id;
     });
     if (!wrong) break;
     wrong.row["id"] = wrong.id;
   }
   if (body.length > 0) out["body"] = body;
   return out;
+};
+
+/** A block's section, when it is placed at one of the section's edges. */
+const placed = (b: Block): string | undefined => {
+  const at = b.at;
+  return at && ("start" in at ? at.start : "end" in at ? at.end : undefined);
+};
+
+/** Whether a block is placed at a section's start or end. */
+const atEdge = (b: Block, edge: "start" | "end"): boolean => b.at !== undefined && edge in b.at;
+
+/** A block's place by a picture or a time, as its row writes it: `after`, `before` or `time`. */
+const timed = (b: Block): Record<string, unknown> =>
+  b.at && !("start" in b.at || "end" in b.at) ? { ...b.at } : {};
+
+/** The section each block sat under in a page as it was written, by the block's id. */
+const homesIn = (was: unknown, shape: PageShape): Map<string, string | undefined> => {
+  const homes = new Map<string, string | undefined>();
+  if (was === undefined) return homes;
+  const old = readPage(was, shape);
+  const sections = (old.page["sections"] as Section[]).map((s, i) => ({
+    id: s.id,
+    row: old.where(["sections", i])[1] as number,
+  }));
+  (old.page["blocks"] as Block[]).forEach((b, i) => {
+    const row = old.where(["blocks", i])[1] as number;
+    homes.set(b.id, sections.findLast((s) => s.row < row)?.id);
+  });
+  return homes;
+};
+
+/** A schema's problem, as zod gives it. */
+interface SchemaIssue {
+  readonly code?: string;
+  readonly path: readonly PropertyKey[];
+  readonly message: string;
+  readonly keys?: readonly string[];
+}
+
+/** A problem as `path: message`, with the file itself named when there is no path. */
+const line = (path: readonly (string | number)[], message: string) =>
+  `${path.map(String).join(".") || "the file"}: ${message}`;
+
+/**
+ * Every problem of a page, each as `path: message` by where it is in page.yaml: the short form's
+ * own, then its kind's schema's. A key the schema doesn't know is named where it is written.
+ *
+ * @param read The page as {@link readPage} read it.
+ * @param issues The kind's schema's problems with the model.
+ */
+export const problemsOf = (read: ReadPage, issues: readonly SchemaIssue[] = []): string[] => {
+  return [
+    ...read.issues.map((i) => line(i.path, i.message)),
+    ...issues.flatMap((i) =>
+      i.code === "unrecognized_keys" && i.keys
+        ? i.keys.map((key) => line(read.where([...i.path, key]), `"${key}" is not one of its keys`))
+        : [line(read.where(i.path), i.message)],
+    ),
+  ];
 };
 
 /** The ways a page's top may be written, for a check that names them. */

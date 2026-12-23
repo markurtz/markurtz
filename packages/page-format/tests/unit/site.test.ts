@@ -41,8 +41,8 @@ describe("readSite", { tags: ["smoke"] }, () => {
     const site = readSite({ labels: { orgs: ["x"] } });
     expect(site.filters.size).toBe(0);
     expect(site.weights).toEqual({});
-    expect(() => readSite({ labels: { orgs: [""] } })).toThrow();
-    expect(() => readSite({ labels: {}, weights: { flour: "lots" } })).toThrow();
-    expect(() => readSite({ labels: {}, extra: 1 })).toThrow();
+    expect(() => readSite({ labels: { orgs: [""] } })).toThrow("labels");
+    expect(() => readSite({ labels: {}, weights: { flour: "lots" } })).toThrow("weights");
+    expect(() => readSite({ labels: {}, extra: 1 })).toThrow("extra");
   });
 });

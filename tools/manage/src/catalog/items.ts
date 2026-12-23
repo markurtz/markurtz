@@ -269,13 +269,15 @@ export const setFact = (
 /** The order page.yaml's keys are written in; a key not named here goes after them. */
 const KEY_ORDER: readonly string[] = [...SHARED_KEYS, "top", "covers", "facts", "body"];
 
+/** A page key's place in page.yaml's order. */
+const rank = ({ key }: { key: unknown }): number => {
+  const at = KEY_ORDER.indexOf(String(isScalar(key) ? key.value : key));
+  return at < 0 ? KEY_ORDER.length : at;
+};
+
 /** Moves a key added at the end of a page document to its place among the others. */
 const inOrder = (doc: Document): void => {
   const map = doc.contents as YAMLMap;
-  const rank = ({ key }: { key: unknown }): number => {
-    const at = KEY_ORDER.indexOf(String(isScalar(key) ? key.value : key));
-    return at < 0 ? KEY_ORDER.length : at;
-  };
   const last = map.items.at(-1) as (typeof map.items)[number];
   const to = map.items.findIndex((p) => rank(p) > rank(last));
   if (to < 0 || to === map.items.length - 1) return;

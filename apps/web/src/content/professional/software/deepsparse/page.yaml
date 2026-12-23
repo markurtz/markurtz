@@ -6,7 +6,7 @@ tags:
   - inference
 order: 8
 facts:
-  owner: neuralmagic
+  repo: neuralmagic/deepsparse
   kind: library
   role: Co-creator
   lang: Python

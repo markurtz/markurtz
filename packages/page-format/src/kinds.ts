@@ -15,7 +15,7 @@
 
 import { z } from "zod";
 import { pageSchema, type Layout } from "./schema.ts";
-import type { PageShape } from "./short.ts";
+import { SHARED_KEYS, type PageShape } from "./short.ts";
 import { valuesOf, type Site } from "./site.ts";
 
 const text = z.string().trim().min(1);
@@ -105,6 +105,24 @@ const entryKeys = { date: yearOnly, order, summary: text.optional() };
 /** A page of its own that is no entry: no date needed. */
 const pageKeys = { date: z.undefined({ error: "a page of its own takes no date" }).optional() };
 
+/**
+ * A page of its own, at one address: a section or list page, or a plain page. Its words are its
+ * title, summary and body rows; any keys of its own are written under facts.
+ */
+const own = (name: string, folder: string, facts: (label: LabelOf) => z.ZodRawShape = () => ({})) =>
+  kind({
+    name,
+    folder,
+    shape: written,
+    top: "art",
+    media: false,
+    page: true,
+    facts: (label) => ({ ...pageKeys, ...facts(label) }),
+  });
+
+/** Rows of words, such as a table's, one list per row. */
+const rows = z.array(z.array(text).min(1)).min(1);
+
 /** A role's or a school's title: its words, with its own dates when there was more than one. */
 const title = z.union([text, z.strictObject({ title: text, when: text.optional() })]);
 
@@ -121,6 +139,52 @@ export const KINDS: readonly Kind[] = [
     page: true,
     facts: () => pageKeys,
   }),
+  own("professional", "professional"),
+  own("software list", "professional/software"),
+  own("research list", "professional/research"),
+  own("speaking list", "professional/speaking"),
+  own("projects list", "lab/projects"),
+  own("recipes list", "lab/recipes"),
+  own("experiments list", "lab/experiments"),
+  own("studio", "studio"),
+  own("clients", "studio/clients"),
+  own("client terms", "studio/clients/terms"),
+  own("blog", "blog"),
+  own("explainers", "blog/explainers"),
+  own("notes", "blog/notes"),
+  own("about", "about"),
+  own("toolkit", "toolkit", () => ({
+    /** When the list was last brought up to date, shown under the title. */
+    updated: text,
+  })),
+  own("colophon", "colophon", () => ({
+    /** The typefaces: each one's token, its name and what it sets. */
+    faces: rows,
+    /** The colors: each one's name and its value. */
+    swatches: rows,
+    /** What the site is built with: what it does, the tool, its icon and its address. */
+    build: rows,
+  })),
+  own("privacy", "privacy", () => ({
+    /** What the site keeps: each thing, why, and for how long. */
+    collected: rows,
+  })),
+  own("accessibility", "accessibility", () => ({
+    /** When the statement was last reviewed, shown under the title. */
+    reviewed: text,
+    /** The standard the site aims for. */
+    target: text,
+    /** How the site is tested, one line each. */
+    testing: z.array(text).min(1),
+    /** What is known not to work yet, one line each. */
+    limitations: z.array(text),
+    /** How to report a problem. */
+    report: text,
+    /** The report button's words. */
+    issue: text,
+  })),
+  own("not found", "404"),
+  own("link expired", "link-expired"),
   kind({
     name: "experience",
     folder: "professional/experience/<slug>",
@@ -153,13 +217,15 @@ export const KINDS: readonly Kind[] = [
     facts: (label) => ({
       ...entryKeys,
       summary: text,
-      tags: z.array(text),
+      tags: z.array(text).default([]),
       priority: z.union([z.literal(1), z.literal(2)]).optional(),
-      /**
-       * The account it lives under, shown before its title: on GitHub, the card links to
-       * `github.com/<owner>/<title>` unless it has a `url`.
-       */
-      owner: text,
+      /** Its repository on GitHub, `owner/name`: the card shows and links it. */
+      repo: z
+        .string()
+        .regex(/^[\w.-]+\/[\w.-]+$/, "a GitHub repository, such as vllm-project/guidellm")
+        .optional(),
+      /** For one with no repository of its own: the account it was made under, shown before its title. */
+      owner: text.optional(),
       kind: label("software.kind"),
       role: label("software.role"),
       lang: label("software.lang").optional(),
@@ -170,6 +236,10 @@ export const KINDS: readonly Kind[] = [
       closed: z.literal(true).optional(),
       url: url.optional(),
     }),
+    refine: (p) =>
+      Boolean(p["repo"]) === Boolean(p["owner"])
+        ? "software has a repo (owner/name on GitHub), or an owner when it has no repository"
+        : undefined,
   }),
   kind({
     name: "research",
@@ -180,7 +250,7 @@ export const KINDS: readonly Kind[] = [
     nouns: { noun: "papers and patents", one: "paper or patent", label: "Papers and patents" },
     facts: (label) => ({
       ...entryKeys,
-      tags: z.array(label("research.topic")),
+      tags: z.array(label("research.topic")).default([]),
       kind: label("research.kind"),
       /** Its authors, as printed. */
       authors: text,
@@ -230,7 +300,7 @@ export const KINDS: readonly Kind[] = [
         date: yearOnly,
         order,
         summary: text,
-        tags: z.array(label("projects.tag")),
+        tags: z.array(label("projects.tag")).default([]),
         yt: text.optional(),
         type: label("projects.type"),
         gear: z.array(text).default([]),
@@ -404,8 +474,8 @@ export const kindAt = (
   pages: ReadonlyMap<string, Kind> = new Map(),
 ): Kind | undefined => {
   const at = trim(path);
-  const own = pages.get(at) ?? KINDS.find((k) => k.folder === at && !k.folder.includes("<"));
-  if (own) return own;
+  const single = pages.get(at) ?? KINDS.find((k) => k.folder === at && !k.folder.includes("<"));
+  if (single) return single;
   const found = KINDS.filter((k) => {
     const base = k.folder.replace(/\/<slug>$/, "");
     return (
@@ -446,17 +516,7 @@ export const kindSchema = (k: Kind, label: LabelOf) =>
 
 /** The keys a kind's own facts hold, as page.yaml writes them under facts. */
 export const factKeys = (k: Kind, label: LabelOf): string[] => {
-  const shared = new Set([
-    "title",
-    "summary",
-    "date",
-    "until",
-    "tags",
-    "draft",
-    "pin",
-    "priority",
-    "order",
-  ]);
+  const shared = new Set<string>(SHARED_KEYS);
   return Object.keys(k.facts(label)).filter((key) => !shared.has(key));
 };
 
@@ -479,10 +539,10 @@ export const addressOf = (folder: string): string => {
  * The page folder an address of the site shows, if any: what the Site manager's panel edits on the
  * page the site is showing.
  *
- * @param address The page's address, with or without slashes at either end: `/studio/albums/antarctica/`.
+ * @param shown The page's address, with or without slashes at either end: `/studio/albums/antarctica/`.
  * @param folders Every page folder there is, inside the content folder (`` for Home).
  */
-export const folderOf = (address: string, folders: readonly string[]): string | undefined => {
-  const at = trim(address.split(/[?#]/)[0] as string);
+export const folderOf = (shown: string, folders: readonly string[]): string | undefined => {
+  const at = trim(shown.split(/[?#]/)[0] as string);
   return folders.map(trim).find((f) => f === at || addressOf(f) === `/${at}`);
 };

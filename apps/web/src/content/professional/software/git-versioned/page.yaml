@@ -5,7 +5,7 @@ tags:
   - packaging
 order: 5
 facts:
-  owner: markurtz
+  repo: markurtz/git-versioned
   kind: tool
   role: Creator
   lang: Python

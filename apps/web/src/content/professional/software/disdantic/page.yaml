@@ -5,7 +5,7 @@ tags:
   - pydantic
 order: 6
 facts:
-  owner: markurtz
+  repo: markurtz/disdantic
   kind: tool
   role: Creator
   lang: Python

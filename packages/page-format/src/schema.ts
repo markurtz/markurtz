@@ -300,7 +300,10 @@ export const gearBlockSchema = z.strictObject({
   summary: text,
   /** Kept in the file, not shown on the page. */
   hidden: z.literal(true).optional(),
-  groups: z.array(z.strictObject({ name: text, items: z.array(gearItemSchema).min(1) })).min(1),
+  /** Its sub-groups, each a small label over its things; a hidden one may have none yet. */
+  groups: z
+    .array(z.strictObject({ name: text, items: z.array(gearItemSchema).min(1) }))
+    .default([]),
   past: z.array(gearItemSchema).min(1).optional(),
 });
 
@@ -485,13 +488,15 @@ const layoutIssues = (
       ctx.addIssue({
         code: "custom",
         path: ["blocks", i, "at"],
-        message: `block "${b.id}": a page laid out by time needs each block's at`,
+        message:
+          "a page laid out by time places each row: under a section, or by after, before or time",
       });
     if (doc.flow === "time" && b.type === "media")
       ctx.addIssue({
         code: "custom",
         path: ["blocks", i, "type"],
-        message: `block "${b.id}": runs of media are for written pages; a page laid out by time shows every picture already`,
+        message:
+          "a run of media is for a page laid out as written; a page laid out by time shows every picture already",
       });
   });
   if (doc.date && doc.until && firstDay(doc.until) < firstDay(doc.date))

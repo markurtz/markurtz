@@ -5,7 +5,14 @@
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { anyPageSchema, pageSchema, type Block, type Section } from "../../src/schema";
-import { headingId, readPage, writePage, type ModelPage, type PageShape } from "../../src/short";
+import {
+  headingId,
+  problemsOf,
+  readPage,
+  writePage,
+  type ModelPage,
+  type PageShape,
+} from "../../src/short";
 
 const time: PageShape = { flow: "time", intro: true };
 const written: PageShape = { flow: "written", intro: false };
@@ -90,26 +97,26 @@ describe("readPage", { tags: ["smoke"] }, () => {
     const { sections, blocks } = page as { sections: Section[]; blocks: Block[] };
     // A part's and the lead's names are the layout's own, so those headings take a word more.
     expect(sections.map((s) => s.id)).toEqual([
-      "part-one-section",
-      "part-one-section-1",
-      "lead-section",
+      "section-part-one",
+      "section-part-one-1",
+      "section-lead",
     ]);
     expect(blocks).toEqual([
       { id: "words-b1", type: "text", text: "First." },
-      { id: "part-one-section-b1", type: "text", text: "Inside.", at: { end: "part-one-section" } },
+      { id: "section-part-one-b1", type: "text", text: "Inside.", at: { end: "section-part-one" } },
       {
-        id: "part-one-section-b2",
+        id: "section-part-one-b2",
         type: "note",
         text: "A tip.",
         width: 2,
-        at: { end: "part-one-section" },
+        at: { end: "section-part-one" },
       },
       {
-        id: "part-one-section-b3",
+        id: "section-part-one-b3",
         type: "media",
         items: [1, 2],
         caption: "Two.",
-        at: { end: "part-one-section" },
+        at: { end: "section-part-one" },
       },
     ]);
     expect(anyPageSchema.safeParse(page).success).toBe(false);
@@ -351,7 +358,9 @@ describe("readPage", { tags: ["smoke"] }, () => {
 describe("headingId", { tags: ["smoke"] }, () => {
   test("a heading's id is its words in lower case joined by hyphens", () => {
     expect(headingId("The Drake Passage!")).toBe("the-drake-passage");
-    expect(headingId("  Día 3 -- Ushuaia ")).toBe("día-3-ushuaia");
+    expect(headingId("  Día 3 -- Ushuaia ")).toBe("dia-3-ushuaia");
+    expect(headingId("Jökulsárlón")).toBe("jokulsarlon");
+    expect(headingId("東京")).toBe("section");
     expect(headingId("???")).toBe("section");
   });
 });
@@ -390,8 +399,15 @@ describe("writePage", { tags: ["smoke"] }, () => {
         { cook: "guide", width: 2 },
       ],
     });
+    // A block's id of the reader's own pattern is its place: it follows the row, never written.
     const back = readPage(out, written).page as ModelPage;
-    expect(back.blocks.map((b) => b.id)).toEqual(page.blocks.map((b) => b.id));
+    expect(back.blocks.map((b) => b.id)).toEqual([
+      "lead",
+      "words-b1",
+      "s-b1",
+      "mine",
+      "plain-words-b1",
+    ]);
   });
 
   test("a time page writes picture-tied rows first and a section's end rows with end", () => {
@@ -412,7 +428,7 @@ describe("writePage", { tags: ["smoke"] }, () => {
         { text: "Timed.", time: "2024-12-24T09:00", id: "y" },
         { section: "Day one", from: "2024-12-24" },
         { text: "Words." },
-        { place: "nearby", end: true, id: "day-one-b1" },
+        { place: "nearby", end: true },
       ],
     });
   });
@@ -460,5 +476,109 @@ describe("writePage", { tags: ["smoke"] }, () => {
   test("an intro on a kind with none can't be written", () => {
     const page: ModelPage = { intro: "Hi.", flow: "written", sections: [], blocks: [] };
     expect(() => writePage(page, written, [])).toThrow(/no intro/);
+  });
+});
+
+/** The ids the reader makes for a body: its sections', then its blocks'. */
+const ids = (body: unknown[], shape = written) => {
+  const { page } = readPage({ title: "T", body }, shape);
+  const { sections, blocks } = page as { sections: Section[]; blocks: Block[] };
+  return [...sections.map((s) => s.id), ...blocks.map((b) => b.id)];
+};
+
+describe("ids the reader makes", { tags: ["smoke"] }, () => {
+  test("never repeat one, never take the layout's own, and always fit the id rule", () => {
+    // Two sections titled Day: day-1 is the layout's, so the second takes a word in front.
+    expect(ids([{ section: "Day" }, { section: "Day" }])).toEqual(["day", "section-day-1"]);
+    // A section titled Words beside the rows leading the page.
+    expect(ids([{ text: "Lead." }, { section: "Words" }, { text: "In it." }])).toEqual([
+      "words",
+      "words-b1",
+      "words-b2",
+    ]);
+    // A section titled like a block's id.
+    expect(ids([{ section: "A" }, { text: "One." }, { section: "A b1" }])).toEqual([
+      "a",
+      "a-b1-1",
+      "a-b1",
+    ]);
+    // An id written by hand is taken before any is made.
+    expect(ids([{ text: "One." }, { text: "Two.", id: "words-b1" }])).toEqual([
+      "words-b2",
+      "words-b1",
+    ]);
+    expect(ids([{ section: "Jökulsárlón" }])).toEqual(["jokulsarlon"]);
+  });
+});
+
+describe("writePage keeps order and writes no made-up ids", { tags: ["smoke"] }, () => {
+  test("a block put in at a section's start renumbers the rows after it, with no ids written", () => {
+    const was = { body: [{ section: "A" }, { text: "one" }, { text: "two" }] };
+    const { page } = readPage(was, written);
+    const model = page as ModelPage;
+    const next: ModelPage = {
+      ...model,
+      blocks: [{ id: "new", type: "text", text: "zero", at: { end: "a" } }, ...model.blocks],
+    };
+    expect(writePage(next, written, [], was).body).toEqual([
+      { section: "A" },
+      { text: "zero", id: "new" },
+      { text: "one" },
+      { text: "two" },
+    ]);
+  });
+
+  test("a row tied to a picture stays under the section it was written under", () => {
+    const was = {
+      body: [{ section: "A" }, { section: "B" }, { text: "Swells.", after: 3, id: "swells" }],
+    };
+    const { page } = readPage(was, time);
+    expect(writePage(page as ModelPage, time, [], was).body).toEqual(was.body);
+    // With nothing to go by, it follows the block before it.
+    const loose: ModelPage = {
+      flow: "time",
+      sections: [{ id: "a", title: "A" }],
+      blocks: [
+        { id: "a-b1", type: "note", text: "In A.", at: { start: "a" } },
+        { id: "x", type: "note", text: "Tied.", at: { after: 2 } },
+      ],
+    };
+    expect(writePage(loose, time, []).body).toEqual([
+      { section: "A" },
+      { note: "In A." },
+      { note: "Tied.", after: 2, id: "x" },
+    ]);
+  });
+});
+
+describe("end: true", { tags: ["smoke"] }, () => {
+  test("is refused where it would do nothing", () => {
+    const messages = (body: unknown[], shape: typeof written) =>
+      readPage({ title: "T", body }, shape).issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+    expect(messages([{ section: "A" }, { text: "x", end: true }], written)).toEqual([
+      "body.1.end: end: true is for a page laid out by time; on this page a row sits where it is written",
+    ]);
+    expect(messages([{ text: "x", end: true }], time)).toEqual([
+      "body.0.end: end: true puts a row after its section's pictures: this row is under no section",
+    ]);
+    expect(messages([{ section: "A" }, { text: "x", end: true }], time)).toEqual([]);
+  });
+});
+
+describe("problemsOf", { tags: ["smoke"] }, () => {
+  test("names each problem where it is in page.yaml, an unknown fact by its own key", () => {
+    const read = readPage({ title: "T", facts: { nope: 1 }, bogus: 2 }, written);
+    expect(
+      problemsOf(read, [
+        { code: "unrecognized_keys", path: [], keys: ["nope"], message: "Unrecognized key" },
+        { path: ["title"], message: "too short" },
+        { path: [], message: "a project needs a build" },
+      ]),
+    ).toEqual([
+      'bogus: "bogus" is not a page key: a kind\'s own keys go under facts',
+      'facts.nope: "nope" is not one of its keys',
+      "title: too short",
+      "the file: a project needs a build",
+    ]);
   });
 });

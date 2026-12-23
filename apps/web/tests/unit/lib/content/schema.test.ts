@@ -77,13 +77,23 @@ describe("content", { tags: ["smoke"] }, () => {
 
   test("a record missing a required field fails and names the file and key", () => {
     const error = errorOf(
-      readWith(
-        "professional/software/llm-compressor/page.yaml",
-        changedFacts({ owner: undefined }),
-      ),
+      readWith("professional/software/llm-compressor/page.yaml", changedFacts({ kind: undefined })),
     );
     expect(error.file).toMatch(/professional\/software\/llm-compressor\/page\.yaml$/);
-    expect(error.message).toMatch(/facts\.owner/);
+    expect(error.message).toMatch(/facts\.kind/);
+    // Software has a repository, or an owner when it has none; not both.
+    const both = errorOf(
+      readWith(
+        "professional/software/llm-compressor/page.yaml",
+        changedFacts({ owner: "vllm-project" }),
+      ),
+    );
+    expect(both.message).toMatch(/a repo \(owner\/name on GitHub\), or an owner/);
+    // A key the kind doesn't know is named where it is written.
+    const unknown = errorOf(
+      readWith("professional/software/llm-compressor/page.yaml", changedFacts({ nope: 1 })),
+    );
+    expect(unknown.message).toMatch(/facts\.nope: "nope" is not one of its keys/);
   });
 
   test("a label that site.yaml does not list fails", () => {
