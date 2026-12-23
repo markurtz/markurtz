@@ -173,7 +173,10 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
       const was = Number(await edge.getAttribute("aria-valuenow"));
       await edge.focus();
       await page.keyboard.press("ArrowLeft");
-      expect(Number(await edge.getAttribute("aria-valuenow"))).toBe(was + 16);
+      // Read once the panel has drawn the new width.
+      await expect
+        .poll(async () => Number(await edge.getAttribute("aria-valuenow")))
+        .toBe(was + 16);
 
       // A long title at the narrowest panel, in a narrow window: everything stays inside the
       // panel, on each screen, its head's tools in reach.
