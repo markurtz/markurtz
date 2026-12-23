@@ -133,7 +133,11 @@ describe("the content filters", { tags: ["smoke"] }, () => {
     const names = CONTENT_PATHS.map((p: string) => p.slice("apps/web/src/".length));
     const pattern = `apps/web/src/${names.length === 1 ? names[0] : `{${names.join(",")}}`}/**`;
     for (const file of [".github/workflows/ci.yml", ".github/workflows/pr.yml"]) {
-      const found = [...readFileSync(file, "utf8").matchAll(/"!?(apps\/web\/src\/(?:\{[^"]+\}|content)\/\*\*)"/g)];
+      const found = [
+        ...readFileSync(file, "utf8").matchAll(
+          /"!?(apps\/web\/src\/(?:\{[^"]+\}|content)\/\*\*)"/g,
+        ),
+      ];
       expect(found.length).toBeGreaterThan(0);
       for (const [, p] of found) expect(p).toBe(pattern);
     }
