@@ -21,7 +21,7 @@ import {
 } from "react";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { Icon } from "../icon.tsx";
-import { Seg } from "../kit/parts.tsx";
+import { Seg, Tip } from "../kit/parts.tsx";
 import type { PageLink, StagedFile } from "../api.ts";
 import type { FieldSpec } from "./spec.ts";
 import { Typed } from "./typed.tsx";
@@ -173,13 +173,9 @@ const Frame = ({
     <>
       {spec.label}
       {spec.required ? null : <span className="field-optional"> {FIELD_WORDS.optional}</span>}
-      {spec.help ? (
-        <span className="k-tip field-tip" title={spec.help} aria-hidden="true">
-          <Icon name="info" />
-        </span>
-      ) : null}
     </>
   );
+  const tip = spec.help ? <Tip text={spec.help} /> : null;
   const notes = (
     <>
       {spec.help ? (
@@ -201,14 +197,20 @@ const Frame = ({
         data-invalid={error ? true : undefined}
         aria-describedby={described || undefined}
       >
-        <legend>{name}</legend>
+        <legend>
+          {name}
+          {tip}
+        </legend>
         {children}
         {notes}
       </fieldset>
     );
   return (
     <div className="field" data-invalid={error ? true : undefined}>
-      <label htmlFor={id}>{name}</label>
+      <div className="field-head">
+        <label htmlFor={id}>{name}</label>
+        {tip}
+      </div>
       {children}
       {notes}
     </div>
@@ -958,11 +960,7 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
             />
             {spec.label}
           </label>
-          {spec.help ? (
-            <span className="k-tip field-tip" title={spec.help} aria-hidden="true">
-              <Icon name="info" />
-            </span>
-          ) : null}
+          {spec.help ? <Tip text={spec.help} /> : null}
           {spec.help ? (
             <span className="vh" id={`${id}-help`}>
               {spec.help}

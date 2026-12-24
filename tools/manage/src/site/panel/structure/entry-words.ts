@@ -36,3 +36,16 @@ export const ENTRY = {
   tableTitle: "Title",
   tableYears: "Year",
 } as const;
+
+/** Every word the cards screen shows. */
+export const CARDS = {
+  which: "Which cards",
+  byHand: "By hand",
+  byRule: "By rule",
+  sort: "Priority, then newest",
+  sortTip: "Cards show in this order, the site's own; nothing is ordered by hand",
+  kind: "Kind",
+  picked: "picked",
+  find: "Find",
+  lastOne: "A row keeps one card at least",
+} as const;

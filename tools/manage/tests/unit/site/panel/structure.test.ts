@@ -99,9 +99,6 @@ const open = (address: string) => {
 const rows = async () =>
   within(await screen.findByRole("region", { name: "What can change on this page" }));
 
-const key = (el: Element, k: string, more: Partial<KeyboardEventInit> = {}) =>
-  fireEvent.keyDown(el, { key: k, ...more });
-
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
   Element.prototype.setPointerCapture = vi.fn<Element["setPointerCapture"]>();
@@ -294,23 +291,23 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
 });
 
 describe("the cards screen", { tags: ["sanity"] }, () => {
-  test("hand-picked: take one off, add one, reorder, and its see-all link", async () => {
+  test("hand-picked: ticked in the site's order, one off, one on, and its see-all link", async () => {
     open("/");
     fireEvent.click(
       (await rows()).getAllByRole("button", { name: /3 projects/ })[0] as HTMLElement,
     );
-    const off = await screen.findByRole("button", { name: "Take speculators off" });
-    fireEvent.click(off);
+    // No grips: the order is the sort's.
+    expect(await screen.findByText("Priority, then newest")).toBeTruthy();
+    expect(screen.queryAllByRole("button", { name: /^Move / })).toEqual([]);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "speculators" }));
     await waitFor(() => expect(body()[5]?.["cards"]).toHaveLength(2));
-    const search = await screen.findByRole("searchbox", { name: "Add a card" });
-    fireEvent.change(search, { target: { value: "git-versioned" } });
-    fireEvent.click(await screen.findByRole("button", { name: /^git-versioned/ }));
+    const find = screen.getByRole("searchbox", { name: "Find" });
+    fireEvent.change(find, { target: { value: "git-versioned" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "git-versioned" }));
     await waitFor(() => expect(cardsAt(5).at(-1)).toBe("/professional/software/git-versioned"));
-    fireEvent.change(search, { target: { value: "no such title at all" } });
-    expect(screen.getByText("Nothing matches.")).toBeTruthy();
-    const grip = await screen.findByRole("button", { name: "Move guidellm" });
-    key(grip, "ArrowUp", { altKey: true });
-    await waitFor(() => expect(cardsAt(5)[0]).toBe("/professional/software/guidellm"));
+    fireEvent.change(find, { target: { value: "no such title at all" } });
+    // The picked ones stay in sight whatever is typed.
+    expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(3);
     fireEvent.change(screen.getByLabelText("Words"), { target: { value: "All the software" } });
     await waitFor(() =>
       expect(body()[5]?.["more"]).toBe("[All the software](/professional/software)"),
@@ -326,25 +323,19 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     fireEvent.click(
       (await rows()).getAllByRole("button", { name: /3 projects/ })[0] as HTMLElement,
     );
-    const search = await screen.findByRole("searchbox", { name: "Add a card" });
-    fireEvent.change(search, { target: { value: "git-versioned" } });
-    const add = await screen.findByRole("button", { name: /^git-versioned/ });
-    // Taken off, then added and moved, all before the first write answers: the cards as shown
-    // are still three.
-    fireEvent.click(screen.getByRole("button", { name: "Take llm-compressor off" }));
+    const add = await screen.findByRole("checkbox", { name: "git-versioned" });
+    // Taken off, then added, all before the first write answers.
+    fireEvent.click(screen.getByRole("checkbox", { name: "llm-compressor" }));
     fireEvent.click(add);
-    key(screen.getByRole("button", { name: "Move speculators" }), "ArrowUp", { altKey: true });
-    // The same card twice, and moved once gone: each finds it gone and writes nothing.
-    fireEvent.click(screen.getByRole("button", { name: "Take llm-compressor off" }));
-    key(screen.getByRole("button", { name: "Move llm-compressor" }), "ArrowDown", { altKey: true });
+    // The same card twice: the second finds it gone and writes nothing.
+    fireEvent.click(screen.getByRole("checkbox", { name: "llm-compressor" }));
     await waitFor(() =>
-      expect(cardsAt(5)).toEqual([
-        "/professional/software/speculators",
-        "/professional/software/guidellm",
+      expect(cardsAt(5).toSorted()).toEqual([
         "/professional/software/git-versioned",
+        "/professional/software/guidellm",
+        "/professional/software/speculators",
       ]),
     );
-    expect(screen.queryByText(/past the end/)).toBeNull();
   });
 
   test("a draft and an address no page has are marked; doors take their own words", async () => {
@@ -371,7 +362,7 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(cardsAt(2)[2]).toBe("/studio"));
   });
 
-  test("by rule: how many, and picked by hand from the newest", async () => {
+  test("by rule: how many; by hand from what it shows, and back", async () => {
     const home = readFileSync(join(content, "page.yaml"), "utf8");
     put("", `${home}  - section: Talks\n  - cards: talk\n    where: { org: neural-magic }\n`);
     open("/");
@@ -382,11 +373,16 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(body().at(-1)?.["limit"]).toBe(2));
     fireEvent.change(limit, { target: { value: "none" } });
     await waitFor(() => expect(body().at(-1)?.["limit"]).toBeUndefined());
-    const hand = screen.getByRole("button", { name: "Pick by hand" });
-    await waitFor(() => expect((hand as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(hand);
-    await waitFor(() => expect(Array.isArray(body().at(-1)?.["cards"])).toBe(true));
+    // By hand starts from the cards the rule shows now, once the entries are read.
+    await waitFor(() => {
+      fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
+      expect(Array.isArray(body().at(-1)?.["cards"])).toBe(true);
+    });
     expect(body().at(-1)?.["where"]).toBeUndefined();
+    // And back to a rule of the same kind, as many as were picked.
+    const picked = (body().at(-1)?.["cards"] as unknown[] | undefined)?.length ?? 0;
+    fireEvent.click(await screen.findByRole("radio", { name: "By rule" }));
+    await waitFor(() => expect(body().at(-1)).toMatchObject({ cards: "talk", limit: picked }));
   });
 });
 
@@ -576,13 +572,9 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("radio", { name: "Cards" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Studio/ }));
     await waitFor(() => expect(body(folder)[2]).toEqual({ cards: ["/studio"] }));
-    // With one card left, it can't be taken off, nor moved: picked up, it stays down.
-    const off = await screen.findByRole("button", { name: "Take Studio off" });
-    expect((off as HTMLButtonElement).disabled).toBe(true);
-    const grip = screen.getByRole("button", { name: "Move Studio" });
-    key(grip, " ");
-    key(grip, "x");
-    expect(grip.getAttribute("aria-pressed")).toBe("false");
+    // With one card left, it can't be taken off.
+    const off = await screen.findByRole("checkbox", { name: "Studio" });
+    expect((off as HTMLInputElement).disabled).toBe(true);
 
     // A section and words, added at the end.
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
@@ -705,12 +697,12 @@ describe("other pages' rows", { tags: ["sanity"] }, () => {
     open("/");
     fireEvent.click((await rows()).getByRole("button", { name: /gadgets/ }));
     expect(await screen.findByText("Every one of the gadgets")).toBeTruthy();
-    // The picker still works, with no pages of their own to offer.
+    // A hand-picked row still opens, with nothing to offer.
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     fireEvent.click(
       (await rows()).getAllByRole("button", { name: /3 projects/ })[0] as HTMLElement,
     );
-    expect(await screen.findByRole("searchbox", { name: "Add a card" })).toBeTruthy();
+    expect(await screen.findByRole("list", { name: "Which cards" })).toBeTruthy();
     // A list page's list, with no settings to read.
     cleanup();
     open("/professional/software/");

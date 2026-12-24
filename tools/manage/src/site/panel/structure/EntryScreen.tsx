@@ -16,7 +16,6 @@ import type { PageView } from "../api.ts";
 import { EntryFacts, EntrySave } from "../fields/EntryFacts.tsx";
 import { type FieldSpec, valueAt } from "../fields/spec.ts";
 import { Typed } from "../fields/typed.tsx";
-import { Icon } from "../kit/icons.tsx";
 import { Tip } from "../kit/parts.tsx";
 import { detailsPartsOf } from "../registry.ts";
 import type { Screen, Typing } from "../state.ts";
@@ -107,14 +106,10 @@ const CardWords = ({
   const save = useContext(EntrySave);
   return (
     <div className="field k-span">
-      <label htmlFor={id}>
-        {label}
-        {tip ? (
-          <span className="k-tip field-tip" title={tip} aria-hidden="true">
-            <Icon name="info" />
-          </span>
-        ) : null}
-      </label>
+      <div className="field-head">
+        <label htmlFor={id}>{label}</label>
+        {tip ? <Tip text={tip} /> : null}
+      </div>
       <Typed
         id={id}
         field={name}
@@ -147,10 +142,8 @@ const Pinned = ({ on }: { readonly on: boolean }) => {
           onChange={(e) => save([{ path: ["pin"], value: e.target.checked || undefined }])}
         />
         {ENTRY.pinned}
-        <span className="k-tip field-tip" title={ENTRY.pinnedTip} aria-hidden="true">
-          <Icon name="info" />
-        </span>
       </label>
+      <Tip text={ENTRY.pinnedTip} />
     </div>
   );
 };

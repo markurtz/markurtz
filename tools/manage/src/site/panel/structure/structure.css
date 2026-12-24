@@ -232,20 +232,6 @@ label.switch input {
   justify-self: end;
 }
 
-.pick-rows .row-line {
-  grid-template-columns: var(--space-6) minmax(0, 1fr) auto;
-}
-
-.pick-name {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  align-items: center;
-  min-width: 0;
-  padding: var(--space-2) 0;
-  overflow-wrap: anywhere;
-}
-
 .door-words {
   margin: 0 0 var(--space-2) var(--space-6);
 }
