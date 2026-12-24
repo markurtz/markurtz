@@ -16,7 +16,7 @@ import { CONTENT_DIR } from "./files";
 import { DRAFTS_SHOWN, draftPaths } from "./drafts";
 import { assemble, mergePosts, type Collections, type Entry } from "./load";
 import { reportByPage } from "./dev-issues";
-import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages";
+import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecords } from "./pages";
 import { readGuides, type Guide } from "./guides";
 import { draftRecipes, readRecipes, readWeights, withPhotos } from "./recipes";
 import { readExperiments } from "./experiments";
@@ -73,7 +73,7 @@ export const content = assemble(
     research: await entries("research"),
     talks: await entries("talks"),
     // A project's slug is its folder's name, and its intro holds its words.
-    projects: projectDocs.map(({ id, data }) => ({ id, data: projectRecord(id, data) })),
+    projects: projectRecords(projectDocs),
     studio: albumRecords(albumDocs),
     posts: mergePosts(
       (await entries("posts")) as Entry<ExternalPost>[],

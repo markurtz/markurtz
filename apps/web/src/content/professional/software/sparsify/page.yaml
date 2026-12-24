@@ -3,7 +3,6 @@ summary: Sparsify models without writing code.
 date: 2021
 tags:
   - sparsity
-order: 9
 facts:
   repo: neuralmagic/sparsify
   kind: library

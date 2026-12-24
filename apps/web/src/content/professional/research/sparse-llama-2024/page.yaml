@@ -2,7 +2,6 @@ title: Enabling High-Sparsity Foundational Llama Models with Efficient Pretraini
 date: 2024
 tags:
   - sparsity
-order: 6
 facts:
   kind: Paper
   authors: A. Agarwalla, A. Gupta, A. Marques, S. Pandit, M. Goin, E. Kurtic, K. Leong, T. Nguyen, M. Salem, D. Alistarh, S. Lie, **M. Kurtz**

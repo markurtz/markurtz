@@ -243,7 +243,6 @@ describe("homeCard", { tags: ["sanity"] }, () => {
             id: "no-video",
             yt: undefined,
             event: "https://example.test/event",
-            order: 9001,
           }),
         ],
         research: [
@@ -256,7 +255,6 @@ describe("homeCard", { tags: ["sanity"] }, () => {
             year: 2020,
             tags: [],
             org: "red-hat",
-            order: 9001,
           },
         ],
         projects: [
@@ -264,7 +262,6 @@ describe("homeCard", { tags: ["sanity"] }, () => {
             title: "No photo",
             type: "electronics",
             build: { status: "Soon" },
-            order: 9001,
           }),
         ],
         media: [filmRecord("filmed")],

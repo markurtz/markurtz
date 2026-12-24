@@ -24,7 +24,7 @@ import { andList } from "../shared/words.ts";
 import { existing, withExifTool } from "../shared/run.ts";
 import { cameraOf } from "../sync/record.ts";
 import { recordName } from "./gear.ts";
-import { itemFileOf, lastOrder, writeItemFile } from "./items.ts";
+import { itemFileOf, writeItemFile } from "./items.ts";
 import { labelValues } from "./labels.ts";
 import { emptyRecord, readRecord, recordPath, withRun, writeRecord } from "./records.ts";
 
@@ -177,10 +177,8 @@ export const projectFacts = (
   title: string,
   f: FolderFacts | undefined,
   tags: readonly string[],
-  order: number,
   type: string,
 ): Record<string, unknown> => ({
-  order: order + 1,
   title,
   summary: "[confirm desc]",
   date: f?.first ? Number(f.first.slice(0, 4)) : new Date().getFullYear(),
@@ -307,7 +305,7 @@ export const newItem = async (input: NewInput, job: Job = {}): Promise<Made> => 
       ? undefined
       : kind === "album"
         ? albumFacts(title, facts as FolderFacts)
-        : projectFacts(title || slug, facts, tags, lastOrder(), input.type as string);
+        : projectFacts(title || slug, facts, tags, input.type as string);
   const made = (done: boolean): Made => ({
     path,
     draft,

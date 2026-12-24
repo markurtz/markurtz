@@ -46,9 +46,8 @@ Every `page.yaml` takes these keys, in this order. A kind may narrow one (a post
 | `until` | When it ended, for a span, written like date. |
 | `tags` | What it's about: its filters on the site. |
 | `draft` | Left out of every page while set. |
-| `pin` | Shown first, with a pin, in its list. |
+| `pin` | Shown first, with a pin, in its list. Lists show pinned entries first, then the newest; no file sets the order by hand. |
 | `priority` | How large its card is in its list: 1 (the default), 2 or 3. |
-| `order` | Where it sits in its list; lists show entries in this order. |
 | `top` | How its page opens: `behind` (the cover fills the top), `film`, `side` or `plain`. Each kind has its own default; Home and the site's own pages open with their drawing, which is theirs alone and not written. |
 | `covers` | The pictures its top shows, by their numbers in its media.yaml. The first is its card's picture and its link preview; more cross-fade in turn. |
 | `facts` | Its kind's own keys (Facts by kind, below). |
@@ -110,7 +109,6 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 |---|---|---|---|
 | `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
 | `until` | no | a year, such as 2024 | When it ended, for a span, written like date. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `school` | no | `true` | A school, listed under Education. |
 | `titles` | yes | a list of text or fields: `title`, `when` | Each title held there, newest first. |
 | `bullets` | no | a list of text | What I did there, one line each. |
@@ -121,7 +119,6 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | Key | Required | Takes | What it is |
 |---|---|---|---|
 | `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `summary` | yes | text | One line on it, under its title, on its card and in its link preview. |
 | `tags` | no | a list of text | What it's about: its filters on the site. |
 | `priority` | no | `1` or `2` | How large its card is in its list: 1 (the default), 2 or 3. |
@@ -141,7 +138,6 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | Key | Required | Takes | What it is |
 |---|---|---|---|
 | `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `summary` | no | text | One line on it, under its title, on its card and in its link preview. |
 | `tags` | no | a list of one of the research.topic labels | What it's about: its filters on the site. |
 | `kind` | yes | one of the research.kind labels | What kind of entry it is. |
@@ -157,7 +153,6 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | Key | Required | Takes | What it is |
 |---|---|---|---|
 | `date` | yes | a year or a month, such as 2024 or 2024-10 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `summary` | no | text | One line on it, under its title, on its card and in its link preview. |
 | `priority` | no | `1` or `2` or `3` | How large its card is in its list: 1 (the default), 2 or 3. |
 | `tags` | yes | a list of one of the talks.kind labels | What it's about: its filters on the site. |
@@ -173,7 +168,6 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | Key | Required | Takes | What it is |
 |---|---|---|---|
 | `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `summary` | yes | text | One line on it, under its title, on its card and in its link preview. |
 | `tags` | no | a list of one of the projects.tag labels | What it's about: its filters on the site. |
 | `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |
@@ -340,7 +334,7 @@ A post published elsewhere is a folder like a hosted post's, with no body and wi
 2. Give its facts a `build:`, `design:` or `code:`, or more than one: each is a part of the project, even as `{}`. A part's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `dims` and `cost`, and a design `plans` and `files`. The tools a build uses come from its guide (`guide.cook`), where each is marked with `#`.
 3. Write the write-up in its first `text` row, in Markdown: the words before any `## ` heading are the first part's. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.
 4. Its photos are in its media record, `media.yaml` beside its page document, which the Site manager keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.
-5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>`, then run `mise run check` and commit.
+5. It joins the list by its date, newest first. Run `mise run serve`, check `/lab/projects/<slug>`, then run `mise run check` and commit.
 
 ### Add a recipe
 

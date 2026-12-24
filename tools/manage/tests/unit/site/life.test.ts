@@ -72,7 +72,6 @@ body:
 const GUIDELLM = `title: GuideLLM
 summary: Benchmark LLM deployments.
 date: 2024
-order: 1
 facts:
   repo: vllm-project/guidellm
   kind: library
@@ -83,7 +82,6 @@ facts:
 
 const ROLE = `title: Red Hat
 date: 2025
-order: 1
 facts:
   titles: [Member of Technical Staff]
   built:
@@ -97,10 +95,7 @@ const FILES: Record<string, string> = {
   "professional/page.yaml": "title: Professional\nbody:\n  - cards: experience\n",
   "professional/software/page.yaml": "title: Software\nbody:\n  - cards: software\n",
   "professional/software/guidellm/page.yaml": GUIDELLM,
-  "professional/software/guidellm-extra/page.yaml": GUIDELLM.replace("GuideLLM", "Extra").replace(
-    "order: 1",
-    "order: 4",
-  ),
+  "professional/software/guidellm-extra/page.yaml": GUIDELLM.replace("GuideLLM", "Extra"),
   "professional/experience/red-hat/page.yaml": ROLE,
   "lab/recipes/page.yaml": "title: Recipes\nbody:\n  - cards: recipe\n",
   "lab/recipes/rolls/page.yaml": "title: Dinner Rolls\nfacts:\n  course: bread\n",
@@ -112,7 +107,6 @@ const FILES: Record<string, string> = {
 summary: A table.
 date: 2019
 pin: true
-order: 3
 covers: [1]
 facts:
   type: woodworking
@@ -349,12 +343,12 @@ body:
 });
 
 describe("new", { tags: ["sanity"] }, () => {
-  test("asks for a kind's required facts, and starts its date and place in the list", () => {
+  test("asks for a kind's required facts, and starts its date", () => {
     const dir = content();
     expect(newForm(dir, "software", NOW)).toMatchObject({
       kind: "software",
       asks: ["summary", "kind", "role", "status", "org", "repo"],
-      starts: { date: 2026, order: 5 },
+      starts: { date: 2026 },
     });
     expect(newForm(dir, "software", NOW).choices["kind"]).toEqual({
       values: [
@@ -425,7 +419,6 @@ describe("new", { tags: ["sanity"] }, () => {
 summary: Again.
 date: 2026
 draft: true
-order: 5
 facts:
   kind: tool
   role: Creator
@@ -519,7 +512,6 @@ describe("duplicate", { tags: ["sanity"] }, () => {
 summary: A table.
 date: 2019
 draft: true
-order: 4
 facts:
   type: woodworking
   build: {}

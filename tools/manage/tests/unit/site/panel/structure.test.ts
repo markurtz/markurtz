@@ -20,7 +20,7 @@ import { type PageView, SITE_API } from "../../../../src/site/panel/api.ts";
 import { Panel, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
 import { heldIn, marked, settle } from "../../../../src/site/panel/structure/editors.tsx";
-import { entryOf, movedTo } from "../../../../src/site/panel/structure/EntryList.tsx";
+import { entryOf } from "../../../../src/site/panel/structure/EntryList.tsx";
 import {
   bodyOf,
   cardsWords,
@@ -161,8 +161,6 @@ describe("helpers", { tags: ["smoke"] }, () => {
     expect(marked("a b", 2, 3, "bold")).toEqual({ words: "a **b**", start: 4, end: 5 });
     expect(marked("a", 0, 1, "link").words).toBe("[a](https://)");
     expect(marked("x\ny", 2, 3, "list")).toEqual({ words: "x\n- y", start: 2, end: 5 });
-    expect(movedTo(["a", "b", "c"], 0, 3)).toEqual(["b", "c", "a"]);
-    expect(movedTo(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
     expect(entryOf("entry:a/b")).toBe("a/b");
     expect(entryOf("body.1")).toBeUndefined();
     expect(moveEdit([{ section: "A" }, { text: "a" }, { section: "B" }], 0, 3)).toEqual({
@@ -449,23 +447,12 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
 });
 
 describe("a list page", { tags: ["sanity"] }, () => {
-  test("its entries in order: Alt and an arrow moves one, written as each entry's order", async () => {
+  test("its entries in the site's order, with no grips; one opens its own screen", async () => {
     open("/professional/software/");
     const list = within(await screen.findByRole("list", { name: "software" }));
-    expect(screen.getByText(/Drag to set their order/)).toBeTruthy();
-    const first = list.getAllByRole("button", { name: /^(?!Move )/ })[0] as HTMLElement;
-    const name = first.textContent ?? "";
-    key(first, "ArrowDown", { altKey: true });
-    await waitFor(
-      () =>
-        expect(
-          within(screen.getByRole("list", { name: "software" })).getAllByRole("button", {
-            name: /^(?!Move )/,
-          })[1]?.textContent,
-        ).toBe(name),
-      // The move is written, then the list read again: on a loaded machine that takes a while.
-      { timeout: 5000 },
-    );
+    expect(screen.getByText("Pinned first, then newest first.")).toBeTruthy();
+    expect(list.queryAllByRole("button", { name: /^Move / })).toEqual([]);
+    const first = list.getAllByRole("button")[0] as HTMLElement;
     // A card-only entry opens its own screen; Back returns to the list.
     fireEvent.click(first);
     expect(await screen.findByRole("heading", { level: 2 })).toBeTruthy();
@@ -493,18 +480,6 @@ describe("a list page", { tags: ["sanity"] }, () => {
     expect(doc(folder)["title"]).toBe("GuideLLM");
   });
 
-  test("a failed write of the order says why, and reads them again", async () => {
-    open("/professional/software/");
-    const list = within(await screen.findByRole("list", { name: "software" }));
-    const grip = list.getAllByRole("button", { name: /^Move / })[0] as HTMLElement;
-    const stale = join(content, "professional/software/guidellm/page.yaml");
-    writeFileSync(stale, `${readFileSync(stale, "utf8")}# changed\n`);
-    key(grip, "ArrowDown", { altKey: true });
-    expect(
-      await screen.findByText(/changed since the panel read it/, undefined, { timeout: 5000 }),
-    ).toBeTruthy();
-  });
-
   test("its list's screen: filters on the list, and the Table", async () => {
     open("/professional/software/");
     fireEvent.click(await screen.findByRole("button", { name: "Table" }));
@@ -529,18 +504,16 @@ describe("a list page", { tags: ["sanity"] }, () => {
     );
   });
 
-  test("Professional: each section's roles or schools, in order", async () => {
+  test("Professional: each section's roles or schools, in the site's order", async () => {
     open("/professional/");
     const lists = await screen.findAllByRole("list", { name: "experience" });
     expect(lists.length).toBeGreaterThan(1);
-    expect(
-      within(lists[0] as HTMLElement).getAllByRole("button", { name: /^Move / }).length,
-    ).toBeGreaterThan(0);
+    expect(within(lists[0] as HTMLElement).getAllByRole("button").length).toBeGreaterThan(0);
   });
 
-  test("posts list newest first, with no grips", async () => {
+  test("posts list with no grips", async () => {
     open("/blog/");
-    expect(await screen.findByText("Listed newest first, by date.")).toBeTruthy();
+    expect(await screen.findByText("Pinned first, then newest first.")).toBeTruthy();
     expect(
       within(screen.getByRole("list", { name: /post/ })).queryAllByRole("button", {
         name: /^Move /,

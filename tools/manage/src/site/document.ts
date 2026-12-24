@@ -226,7 +226,6 @@ export const PAGE_KEYS = new Set([
   "draft",
   "pin",
   "priority",
-  "order",
   "top",
   "covers",
   "facts",

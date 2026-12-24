@@ -12,7 +12,6 @@ import {
   dropCovers,
   editFacts,
   itemFileOf,
-  lastOrder,
   readFacts,
   renameItemFile,
   writeItemFile,
@@ -160,8 +159,7 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       read("/p/x/c.jpg", { town: "Cambridge", countryCode: "GB" }),
     ]);
     expect(two.towns).toEqual([{ town: "Cambridge", country: "United Kingdom", code: "GB" }]);
-    expect(projectFacts("Desk", f, ["plans"], 2, "woodworking")).toEqual({
-      order: 3,
+    expect(projectFacts("Desk", f, ["plans"], "woodworking")).toEqual({
       title: "Desk",
       summary: "[confirm desc]",
       date: 2024,
@@ -170,7 +168,7 @@ describe("names and dates", { tags: ["smoke"] }, () => {
       build: {},
       intro: "[confirm what I built and how]",
     });
-    expect(projectFacts("Desk", undefined, [], 0, "electronics")).toMatchObject({
+    expect(projectFacts("Desk", undefined, [], "electronics")).toMatchObject({
       date: new Date().getFullYear(),
     });
   });
@@ -387,10 +385,6 @@ describe("items' own files", { tags: ["sanity"] }, () => {
     expect(readFacts(page)["top"]).toEqual({ layout: "side" });
     dropCovers({ kind: "talk", slug: "b", path: "professional/speaking/b" }, [1]);
     dropCovers({ kind: "gallery", slug: "lee", path: "studio/clients/lee" }, [1]);
-    const top = lastOrder();
-    expect(top).toBeGreaterThanOrEqual(14);
-    writeItemFile(join(c, "lab/projects/odd/page.yaml"), { title: "no order" });
-    expect(lastOrder()).toBe(top);
   });
 });
 

@@ -691,18 +691,6 @@ const today = (kind: Kind, site: Site, now: Date): string | number | undefined =
   return found?.length === 4 ? Number(found) : found;
 };
 
-/** The next place in a kind's list: after every entry there. */
-const nextOrder = (pages: Pages, kind: Kind): number =>
-  Math.max(
-    0,
-    ...pages.folders
-      .filter((f) => f.startsWith(`${baseOf(kind)}/`))
-      .map((f) => {
-        const data = pages.data.get(f);
-        return isRecord(data) ? Number(data["order"]) || 0 : 0;
-      }),
-  ) + 1;
-
 /** A kind by its name, among the kinds of entry. */
 const entryKind = (name: string): Kind => {
   const kind = ENTRY_KINDS.find((k) => k.name === name);
@@ -711,14 +699,13 @@ const entryKind = (name: string): Kind => {
 };
 
 /** The page a new entry starts as, before what was asked is filled in. */
-const startOf = (pages: Pages, kind: Kind, site: Site, now: Date): Record<string, unknown> => {
+const startOf = (kind: Kind, site: Site, now: Date): Record<string, unknown> => {
   const own = kind.facts(labelsFrom(site));
   // A kind that narrows its date gets today as it dates entries; any other entry, the year.
   const date = today(kind, site, now) ?? Number(now.getUTCFullYear());
   const needs = problemsOf(kind, site, { title: "-" });
   return {
     ...(("date" in own || "date" in needs) && { date }),
-    ...("order" in own && { order: nextOrder(pages, kind) }),
     ...TEMPLATE_FACTS[kind.name],
   };
 };
@@ -777,7 +764,7 @@ export const newForm = (content: string, name: string, now: Date = new Date()): 
   const kind = entryKind(name);
   const site = siteOf(content);
   const pages = readPages(content);
-  const starts = startOf(pages, kind, site, now);
+  const starts = startOf(kind, site, now);
   const missing = problemsOf(kind, site, shortOf({ title: "-", ...starts }));
   const asks = [
     ...Object.keys(missing).filter((k) => k && k !== "title" && !(k in starts)),
@@ -909,7 +896,7 @@ export const newEntry = (content: string, making: Making, now: Date = new Date()
   const { servings, ...facts } = making.facts ?? {};
   const keys: Record<string, unknown> = {
     title,
-    ...startOf(pages, kind, site, now),
+    ...startOf(kind, site, now),
     ...facts,
     draft: true,
   };
@@ -1009,7 +996,6 @@ export const duplicateEntry = (
   setShared(doc, "draft", true);
   withoutMedia(doc);
   const data = doc.toJS() as Record<string, unknown>;
-  if (data["order"] !== undefined) doc.set("order", nextOrder(pages, kind));
   const at = folderFor(pages, kind, name, slug, data["date"]);
   if (at.problem || !at.folder) return { ok: false, problems: { slug: at.problem as string } };
   const writes: Writes = new Map([[pageFileOf(at.folder), wordsOf(was, doc)]]);

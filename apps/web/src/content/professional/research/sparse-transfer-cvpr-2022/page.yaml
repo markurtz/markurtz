@@ -2,7 +2,6 @@ title: How Well Do Sparse ImageNet Models Transfer?
 date: 2022
 tags:
   - sparsity
-order: 10
 facts:
   kind: Paper
   authors: E. Iofinova, A. Peste, **M. Kurtz**, D. Alistarh

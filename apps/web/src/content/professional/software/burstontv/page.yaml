@@ -1,7 +1,6 @@
 title: BurstOnTV
 summary: Desktop client that syncs media into broadcast media management systems on Linux, Windows and Mac.
 date: 2016
-order: 13
 facts:
   owner: burst
   kind: app

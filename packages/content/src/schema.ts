@@ -376,8 +376,6 @@ export const sharedShape = {
   /** Left out of every page while set. */
   draft: z.literal(true).optional(),
   tags: z.array(text).optional(),
-  /** Where it sits in its list, when the list isn't sorted by date. */
-  order: z.number().int().positive().optional(),
 };
 
 /** The problems with a layout that the document alone shows: ids, `at`s and dates. */

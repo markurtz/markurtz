@@ -57,7 +57,6 @@ const modelOf = <K extends Kind>(kind: K, page: Record<string, unknown>): ModelO
 export const buildTalk = (overrides: Partial<Talk> = {}): Talk => ({
   // A built talk names no picture, so its model is the talk as pages read it.
   ...(modelOf(TALK, {
-    order: 1,
     title: "A talk",
     venue: "A venue",
     date: "2024",
@@ -84,7 +83,6 @@ export const buildPost = (overrides: Partial<Post> = {}): Post =>
 /** A public repository. */
 export const buildRepo = (overrides: Partial<Repo> = {}): Repo => ({
   ...modelOf(SOFTWARE, {
-    order: 1,
     title: "a-repo",
     repo: "someone/a-repo",
     summary: "Does a thing.",
@@ -102,7 +100,6 @@ export const buildRepo = (overrides: Partial<Repo> = {}): Repo => ({
 /** A paper. */
 export const buildPaper = (overrides: Partial<Paper> = {}): Paper => ({
   ...modelOf(RESEARCH, {
-    order: 1,
     kind: "Paper",
     title: "A paper",
     authors: "A. Author, **M. Kurtz**",
@@ -231,7 +228,6 @@ export const albumEntry = (slug: string, overrides: Partial<AlbumPage> = {}) => 
 /** A project's page document, as `src/content/lab/projects/<slug>/page.yaml` holds it once checked. */
 export const buildProjectPage = (overrides: Partial<ProjectPage> = {}): ProjectPage =>
   ({
-    order: 1,
     title: "A thing",
     summary: "A thing.",
     date: "2020",

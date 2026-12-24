@@ -63,7 +63,6 @@ export const SHARED_KEYS = [
   "draft",
   "pin",
   "priority",
-  "order",
 ] as const;
 
 /** The keys of a page's short form besides the shared ones, in the order a page writes them. */

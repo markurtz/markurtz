@@ -3,7 +3,7 @@ summary: AI and machine learning research, the open-source tools that run it, an
 body:
   - section: Experience
   - cards: experience
-    where: {school: false}
+    where: { school: false }
   - section: Education
   - cards: experience
-    where: {school: true}
+    where: { school: true }

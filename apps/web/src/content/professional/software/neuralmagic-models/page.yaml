@@ -4,7 +4,6 @@ date: 2024
 tags:
   - quantization
   - sparsity
-order: 4
 facts:
   owner: neuralmagic
   kind: models

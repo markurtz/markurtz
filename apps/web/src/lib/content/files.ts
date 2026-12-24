@@ -34,7 +34,7 @@ import {
   pathOfFolder,
   recordSchema,
 } from "@markurtz/media-contract/records";
-import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecord } from "./pages.ts";
+import { albumRecords, hostedPost, PAGE_DIRS, pagesOf, projectRecords } from "./pages.ts";
 import { draftPaths } from "./drafts.ts";
 import { dirOf } from "@markurtz/content/kinds";
 import { SITE_NAME } from "@markurtz/content/site";
@@ -231,7 +231,7 @@ export const readCollections = (root = CONTENT_DIR): Collections => {
     RECORDS.map((name) => [
       name,
       name === "projects"
-        ? projects.map(({ id, data }) => ({ id, data: projectRecord(id, data) }))
+        ? projectRecords(projects)
         : name === "studio"
           ? albumRecords(albums)
           : records(name),

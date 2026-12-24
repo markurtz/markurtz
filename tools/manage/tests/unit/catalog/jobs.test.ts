@@ -161,7 +161,7 @@ describe("catalog new", { tags: ["sanity"] }, () => {
     const desk = content(site, "lab/projects/desk/page.yaml");
     expect(desk).toMatch(/^title: Desk\nsummary: "\[confirm desc\]"\ndate: \d{4}\n/);
     expect(desk).toContain('body:\n  - text: "[confirm what I built and how]"');
-    expect(Number(/^order: (\d+)/m.exec(desk)?.[1])).toBeGreaterThan(14);
+    expect(desk).not.toMatch(/^order:/m);
     // The site sorts projects by type: a new one has one the site's labels allow.
     expect(desk).toMatch(/^facts:\n(?: .*\n)*  type: woodworking$/m);
     expect(record("lab/projects/desk")).toMatchObject({
