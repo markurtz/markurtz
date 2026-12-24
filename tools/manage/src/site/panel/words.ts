@@ -45,6 +45,7 @@ export const WORDS = {
 /** A row's name, by what it is. */
 export const KIND_WORDS: Readonly<Record<Row["kind"], string>> = {
   details: "Details",
+  top: "Layout and cover",
   facts: "Facts",
   pictures: "Pictures",
   galleries: "Client galleries",
@@ -58,10 +59,23 @@ export const KIND_WORDS: Readonly<Record<Row["kind"], string>> = {
   cook: "Recipe",
 };
 
+/** How each way a page with pictures opens is named: its layout in Top. */
+export const LAYOUT_WORDS: Readonly<Record<string, string>> = {
+  behind: "Behind",
+  side: "Beside",
+  film: "Film",
+  plain: "Plain",
+};
+
 /** How a row reads in the page's list: its kind, then what it says or how many. */
 export const rowWords = (row: Row): { name: string; detail: string } => {
   const name = KIND_WORDS[row.kind];
   if (row.kind === "cook") return { name: row.text === "guide" ? "Guide" : name, detail: "" };
+  if (row.kind === "top") {
+    const covers = row.covers?.length ?? 0;
+    const parts = [LAYOUT_WORDS[row.text] ?? "", covers === 1 ? "1 cover" : covers ? `${covers} covers` : ""];
+    return { name, detail: parts.filter(Boolean).join(" · ") };
+  }
   if (row.count !== undefined) return { name, detail: row.count === 1 ? "1" : String(row.count) };
   return { name, detail: row.text };
 };

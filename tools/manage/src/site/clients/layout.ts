@@ -47,6 +47,7 @@ import {
   type Row,
   rowOf,
   StaleError,
+  topRow,
   underOf,
 } from "../document.ts";
 import { GALLERY } from "./kind.ts";
@@ -178,7 +179,7 @@ const viewOf = (
     title,
     summary: "",
     // Every row was read, so each starts with a word the panel lists.
-    rows: underOf(body.map((r, n) => rowOf(r, n) as Row)),
+    rows: [topRow(short, "behind"), ...underOf(body.map((r, n) => rowOf(r, n) as Row))],
     kind: GALLERY,
     doc: { ...short },
   };

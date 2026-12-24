@@ -15,6 +15,8 @@ import { formOf, placesOf, rulesOf, spanOf } from "@markurtz/content/rows";
 import type { EditorProps } from "../registry.ts";
 import { Typed, TypingContext, useTyped } from "../fields/typed.tsx";
 import { bodyIndex, bodyOf, kindOfPage, moveEdit, moveNow, rowNow, savingBy } from "./PageRows.tsx";
+import { hasPictures } from "./sections.ts";
+import { SectionScreen } from "./SectionScreen.tsx";
 import { STRUCTURE } from "./words.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -141,8 +143,15 @@ const RowLine = ({
   );
 };
 
-/** A section: its title, and on a page laid out by time, the dates and places of its pictures. */
-export const SectionEditor = (props: EditorProps) => {
+/**
+ * A section: on a page with pictures, its screen of rules and pictures; else its title, and on a
+ * page laid out by time, the dates and places of its pictures.
+ */
+export const SectionEditor = (props: EditorProps) =>
+  hasPictures(props.page) ? <SectionScreen {...props} /> : <PlainSection {...props} />;
+
+/** A section of a page without pictures: its title. */
+const PlainSection = (props: EditorProps) => {
   const { page, row, save, typing, onTyping } = props;
   const n = bodyIndex(row.id) as number;
   const data = rowData(props);

@@ -62,3 +62,261 @@
   opacity: 0.45;
   filter: grayscale(1);
 }
+
+/* ---------- A section's screen ---------- */
+
+.k-section-screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.k-section-screen .field {
+  margin: 0;
+}
+
+.k-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 4px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.k-section-screen .k-rule {
+  align-items: center;
+  min-height: 26px;
+}
+
+/* How many the rule takes, and how many an earlier section took. */
+.k-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 6px 0 0;
+  color: var(--k-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.k-count-n + .k-count-n::before {
+  content: "·";
+  margin-right: 10px;
+}
+
+/* Adding a part to the rule: what the pictures hold, each with its count. */
+.k-add-rule {
+  margin: 8px 0 0;
+  padding: 8px 10px 10px;
+  background: var(--k-sunken);
+  border: 0;
+  border-radius: var(--k-radius);
+}
+
+.k-add-rule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.k-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.k-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 9px;
+  color: var(--k-ink);
+  font: inherit;
+  font-size: 0.75rem;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.k-pick:hover {
+  border-color: var(--k-accent);
+}
+
+.k-pick-n {
+  min-width: 18px;
+  padding: 0 5px;
+  color: var(--k-muted);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  background: var(--k-sunken);
+  border-radius: 999px;
+}
+
+.k-span {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 8px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 0.75rem;
+}
+
+.k-span input {
+  min-height: 28px;
+  font: inherit;
+}
+
+.k-span button {
+  grid-column: 2;
+  justify-self: start;
+}
+
+@container screen (min-width: 560px) {
+  .k-span {
+    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  }
+
+  .k-span button {
+    grid-column: auto;
+  }
+}
+
+/* Words added in the section. */
+.k-add-words {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.8rem;
+}
+
+.k-add-words textarea {
+  font: inherit;
+}
+
+.k-add-words-do {
+  display: flex;
+  gap: 6px;
+}
+
+/* The section's pictures: a compact row each, more columns as the panel widens. */
+.k-pics {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-pic {
+  display: grid;
+  grid-template-columns: auto 36px minmax(0, 1fr) auto;
+  grid-template-areas: "tick img name time" "tick img place place";
+  gap: 0 8px;
+  align-items: center;
+  padding: 5px 0;
+  font-size: 0.78rem;
+  border-bottom: 1px solid var(--k-line);
+}
+
+.k-pic > input {
+  grid-area: tick;
+}
+
+.k-pic > img,
+.k-pic > span:nth-of-type(1):empty {
+  grid-area: img;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  background: var(--k-sunken);
+  border-radius: 5px;
+}
+
+.k-pic-name {
+  grid-area: name;
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.k-pic-time {
+  grid-area: time;
+  color: var(--k-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.k-pic-place {
+  grid-area: place;
+  overflow: hidden;
+  color: var(--k-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.k-pic-words {
+  display: none;
+  grid-area: words;
+}
+
+.k-pic.out {
+  opacity: 0.6;
+}
+
+.k-pics:not([data-dock="panel"]) .k-pic {
+  grid-template-columns: auto 36px minmax(8em, 1fr) 7.5em minmax(6em, 0.8fr) minmax(0, 2fr);
+  grid-template-areas: "tick img name time place words";
+}
+
+.k-pics:not([data-dock="panel"]) .k-pic-words {
+  display: block;
+  overflow: hidden;
+  color: var(--k-ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Top's Layout and cover: four small pictures of the page opening, and its covers. */
+.k-top-screen { display: grid; gap: 12px; }
+.k-lays { display: grid; grid-template-columns: repeat(4, minmax(0, 112px)); gap: 8px; }
+.k-lay {
+  display: grid; justify-items: center; gap: 4px; padding: 6px 4px;
+  border: 1px solid var(--k-line); border-radius: 8px; cursor: pointer;
+  font-size: 12px; color: var(--k-muted);
+}
+.k-lay input { position: absolute; opacity: 0; pointer-events: none; }
+.k-lay:has(input:focus-visible) { outline: 2px solid var(--k-accent); outline-offset: 1px; }
+.k-lay.on { border-color: var(--k-accent); color: var(--k-ink); }
+.k-lay-pic { width: 100%; max-width: 72px; height: auto; }
+.k-lay-frame { fill: none; stroke: var(--k-line); }
+.k-lay-img { fill: color-mix(in srgb, var(--k-accent) 28%, transparent); }
+.k-lay-on { fill: #fff; }
+.k-lay-ink { fill: var(--k-ink); opacity: 0.7; }
+.k-lay-faint { fill: var(--k-ink); opacity: 0.3; }
+.k-covers { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.k-cover {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; align-items: center; gap: 8px;
+}
+.k-cover img, .k-cover .k-strip-none { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; }
+.k-cover-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-cover-first { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--k-muted); }
+.k-choose {
+  list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+}
+.k-top-screen:not([data-dock="panel"]) .k-choose { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
+.k-choose-tile { position: relative; display: block; aspect-ratio: 1; border-radius: 4px; overflow: hidden; cursor: pointer; }
+.k-choose-tile img { width: 100%; height: 100%; object-fit: cover; }
+.k-choose-tile input { position: absolute; top: 4px; left: 4px; margin: 0; }
+.k-choose-tile.on { outline: 2px solid var(--k-accent); outline-offset: -2px; }
+.k-choose-tile.off { opacity: 0.45; cursor: default; }

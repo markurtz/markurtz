@@ -203,6 +203,7 @@ const SectionMeta = (props: SectionMetaProps) => {
 /** The icon of each kind of row. */
 const ROW_ICONS: Readonly<Record<Row["kind"], IconName>> = {
   details: "heading",
+  top: "image",
   facts: "info",
   pictures: "image",
   galleries: "folder",
