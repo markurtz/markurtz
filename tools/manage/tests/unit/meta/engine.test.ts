@@ -558,6 +558,47 @@ describe("rounds", { tags: ["sanity"] }, () => {
     expect(calm.conflicts).toEqual([]);
   });
 
+  test("a phone's video that kept only UTC takes its camera from its own keys, its start from its name, and its zone from that phone's nearest photo", async () => {
+    const d = scratch();
+    // At sea, with no place and no track: nothing but the other files says which zone it was.
+    const phone = await picture(d, "PXL_20241225_120000000.jpg", {
+      "IFD0:Make": "Google",
+      "IFD0:Model": "Pixel 8 Pro",
+      ...time("2024:12:25 09:00:00"),
+      "ExifIFD:OffsetTimeOriginal": "-03:00",
+    });
+    // Another camera's picture is nearer in time, in another zone: the phone's own leads.
+    const camera = await picture(d, "IMG_0001.jpg", {
+      ...CAMERA,
+      ...time("2024:12:25 11:59:00"),
+      "ExifIFD:OffsetTimeOriginal": "-02:00",
+    });
+    const film = video(d, "PXL_20241225_135910948.mp4", {
+      "Keys:AndroidModel": "Pixel 8 Pro",
+      "QuickTime:CreateDate": "2024:12:25 13:59:43",
+    });
+    const { reads } = await readFiles(tool, [phone, camera, film]);
+    expect(reads.find((r) => r.info.file === film)?.info).toMatchObject({
+      make: "Google",
+      model: "Pixel 8 Pro",
+      utc: "2024-12-25 13:59:10",
+    });
+    const plan = await fix([phone, camera, film]);
+    expect(changesOf(plan, ".mp4")).toMatchObject({ zone: "-03:00", taken: "2024-12-25 10:59:10" });
+    expect(plan.guesses.find((g) => g.file === film)).toMatchObject({
+      facts: ["zone"],
+      reason: "the time zone of PXL_20241225_120000000.jpg, taken nearest it",
+    });
+    // With no photo of its own, it follows whichever file was taken nearest.
+    const alone = await fix([camera, film]);
+    expect(changesOf(alone, ".mp4")).toMatchObject({
+      zone: "-02:00",
+      taken: "2024-12-25 11:59:10",
+    });
+    // With nothing zoned beside it, it keeps only its UTC time.
+    expect(changesOf(await fix([film]), ".mp4")).toEqual({});
+  });
+
   test("file numbers and cameras", () => {
     expect(fileNumberOf("/a/IMG_0412.CR3")).toBe(412);
     expect(fileNumberOf("/a/2024-12-24 trip 7.jpg")).toBe(7);

@@ -242,8 +242,10 @@ export class GeoNamesService {
     } catch {
       // Nothing kept yet.
     }
-    for (const [k, v] of (kept.spots ?? []).slice(-SPOTS_KEPT)) this.spots.set(k, v);
-    this.use = kept.use ?? { hour: 0, inHour: 0, day: "", inDay: 0 };
+    // A file with no spots, or one that isn't a list, starts with none.
+    const spots = Array.isArray(kept?.spots) ? kept.spots : [];
+    for (const [k, v] of spots.slice(-SPOTS_KEPT)) this.spots.set(k, v);
+    this.use = kept?.use ?? { hour: 0, inHour: 0, day: "", inDay: 0 };
   }
 
   private now(): number {

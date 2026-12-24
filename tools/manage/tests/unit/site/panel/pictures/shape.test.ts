@@ -107,6 +107,10 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
     const { town: _t, ...noTown } = FULL;
     // A picture with no place goes: a place is never asked for.
     expect(stateOf(filled("l.jpg", noTown), JUDGE)).toMatchObject({ sync: "new", needs: [] });
+    expect(stateOf(filled("n.jpg", { ...noTown, location: "Neko Harbor" }), JUDGE)).toMatchObject({
+      sync: "new",
+      needs: [],
+    });
     const unreleased = picture("m.jpg", FULL, {
       stack: {
         files: [{ file: "/f/m.jpg", name: "m.jpg" }],

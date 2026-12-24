@@ -219,6 +219,19 @@ describe("online place names", { tags: ["sanity"] }, () => {
     expect(await service(fetcher).nameAt({ lat: -58, lon: -65 })).toBe("limit");
   });
 
+  test("a kept file that isn't what it wrote starts with nothing kept", async () => {
+    const { asked, fetcher } = stub(() => ({ geonames: [NEKO] }));
+    for (const kept of ["null", '{"spots":null}', '{"spots":"x"}']) {
+      const file = join(scratch(), "names.json");
+      writeFileSync(file, kept);
+      // oxlint-disable-next-line no-await-in-loop -- one file after another
+      expect(await service(fetcher, { file }).nameAt({ lat: -64.84, lon: -62.53 })).toMatchObject({
+        location: "Neko Harbor",
+      });
+    }
+    expect(asked).toHaveLength(3);
+  });
+
   test("keeps at most its limit of spots, the least recently asked going first", async () => {
     const file = join(scratch(), "names.json");
     const spots = Array.from({ length: SPOTS_KEPT }, (_, i) => [`s${i}`, null]);
