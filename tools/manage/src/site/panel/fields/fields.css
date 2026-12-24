@@ -162,7 +162,9 @@ fieldset.field.group > legend {
 }
 
 .field-switch input {
-  width: auto;
+  flex: none;
+  width: 18px;
+  height: 18px;
   accent-color: var(--color-mark);
 }
 
@@ -590,6 +592,7 @@ fieldset.field > legend .k-tip,
 
 .list-search input {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
   padding: 0;
   color: var(--k-ink);
@@ -628,6 +631,7 @@ fieldset.field > legend .k-tip,
 }
 
 .list-pick select {
+  align-self: stretch;
   max-width: 0;
   padding: 0;
   color: inherit;
@@ -767,6 +771,7 @@ fieldset.field > legend .k-tip,
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  min-height: 24px;
   max-width: 22em;
   padding: 0;
   color: inherit;

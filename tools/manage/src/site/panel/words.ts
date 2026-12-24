@@ -20,6 +20,8 @@ export const WORDS = {
   outline: "The page",
   widthTip: (now: string, next: string): string => `Width: ${now} (click for ${next})`,
   close: "Close",
+  seeSite: "See the site",
+  backToPanel: "Back to the panel",
   rows: "What can change on this page",
   nothing: "Nothing on this page can be edited here.",
   loading: "Reading the page…",
