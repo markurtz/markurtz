@@ -289,6 +289,12 @@ export const CHANGED_WORDS = {
   field: (name: string, how: "added" | "changed" | "removed"): string =>
     how === "added" ? `${name} set` : how === "removed" ? `${name} cleared` : `${name} changed`,
   cover: { added: "Cover chosen", changed: "Cover changed", removed: "Cover cleared" },
+  /** Gear a page's groups gained or lost: `Gear added: RF100-500mm`. */
+  gear: (added: readonly string[], removed: readonly string[]): string =>
+    [
+      ...(added.length ? [`Gear added: ${added.join(", ")}`] : []),
+      ...(removed.length ? [`Gear taken out: ${removed.join(", ")}`] : []),
+    ].join(" · "),
   layout: "Layout changed",
   sections: (r: { added: number; changed: number; removed: number }): string =>
     [

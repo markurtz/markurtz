@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { describe, expect, test } from "vitest";
 import { StaleError, stampOf } from "../../../src/site/document.ts";
-import { placeWords, recordSaid, siteSaid, undoSaid } from "../../../src/site/said.ts";
+import { gearSaid, placeWords, recordSaid, siteSaid, undoSaid } from "../../../src/site/said.ts";
 
 const pic = (n: number, more: Record<string, unknown> = {}) => ({
   n,
@@ -222,5 +222,48 @@ describe("undo of one line", { tags: ["smoke"] }, () => {
     expect(parse(after)).toEqual({
       labels: { studio: { region: ["Polar"], kind: ["photo", "video"] } },
     });
+  });
+});
+
+/** A Toolkit page with one gear row of lenses, in these groups. */
+const page = (groups: Record<string, unknown[]>, extra: Record<string, unknown> = {}) => ({
+  title: "Toolkit",
+  body: [{ section: "Photography" }, { gear: "Lenses", groups, ...extra }],
+});
+
+describe("a page's gear, said", { tags: ["smoke"] }, () => {
+  test("names each group's gear that came or went, an item with a reason by its name", () => {
+    expect(
+      gearSaid(
+        page({ Wide: ["RF16mm"], Tele: [{ "RF100-400mm": "Light." }, "RF200-800mm"] }),
+        page({ Wide: ["RF16mm", "RF15-35mm"], Tele: [{ "RF100-400mm": "Light." }] }),
+      ),
+    ).toEqual([
+      { where: "Lenses › Wide", added: ["RF15-35mm"], removed: [] },
+      { where: "Lenses › Tele", added: [], removed: ["RF200-800mm"] },
+    ]);
+    // An odd item has no name, and reads as one all the same.
+    expect(gearSaid(page({ Odd: [1] }), page({ Odd: [1, "X"] }))).toEqual([
+      { where: "Lenses › Odd", added: ["X"], removed: [] },
+    ]);
+  });
+
+  test("says nothing when the body changed in any other way", () => {
+    const one = page({ Wide: ["RF16mm"] });
+    // Nothing moved; no body; a row added; a row that isn't gear changed.
+    expect(gearSaid(one, one)).toBeUndefined();
+    expect(gearSaid({ title: "T" }, one)).toBeUndefined();
+    expect(gearSaid(one, { ...one, body: [...one.body, { text: "Hi." }] })).toBeUndefined();
+    expect(gearSaid(one, { ...one, body: [{ section: "Photos" }, one.body[1]] })).toBeUndefined();
+    // A gear row's own words, a group added, or an item's reason changed.
+    expect(gearSaid(one, page({ Wide: ["RF16mm"] }, { summary: "New." }))).toBeUndefined();
+    expect(gearSaid(one, page({ Wide: ["RF16mm"], Tele: [] }))).toBeUndefined();
+    expect(
+      gearSaid(page({ Wide: [{ RF16mm: "Small." }] }), page({ Wide: [{ RF16mm: "Tiny." }] })),
+    ).toBeUndefined();
+    // A group that isn't a list reads as an empty one.
+    expect(
+      gearSaid(page({ Wide: "RF16mm" as unknown as unknown[] }), page({ Wide: ["X"] })),
+    ).toEqual([{ where: "Lenses › Wide", added: ["X"], removed: [] }]);
   });
 });

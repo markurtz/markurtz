@@ -39,7 +39,7 @@ import { InputError } from "../shared/job.ts";
 import { pageFolders, shownAt, StaleError, stampOf, writePage } from "./document.ts";
 import { must, type Runner } from "./git.ts";
 import { fieldName, rowNames } from "./names.ts";
-import { recordSaid, type Said, siteSaid } from "./said.ts";
+import { gearSaid, type GearSaid, recordSaid, type Said, siteSaid } from "./said.ts";
 
 /** What live is: the site's main branch, as last fetched. */
 export const LIVE = "origin/main";
@@ -56,6 +56,8 @@ export interface FieldChange {
   /** The value as live has it and as it is here, when it reads in a few words. */
   readonly was?: string;
   readonly now?: string;
+  /** For the body: the gear its groups gained or lost, when that is all that changed. */
+  readonly gear?: readonly GearSaid[];
 }
 
 /** One file that differs from live. */
@@ -343,8 +345,15 @@ export const changesOf = async (ctx: ChangesContext): Promise<PageChanges[]> => 
       const doc = readYaml(text) ?? readYaml(was);
       const facts = isRecord(doc) && isRecord(doc["facts"]) ? doc["facts"] : {};
       const kind = kindAt(folder, facts)?.name;
-      const fields =
+      const differ =
         how === "changed" ? fieldsDiffer(readYaml(was), readYaml(text), kind) : undefined;
+      // Gear named or dropped, as Toolkit takes a lens a picture names, says which.
+      const gear = differ?.some((f) => f.path[0] === "body")
+        ? gearSaid(readYaml(was), readYaml(text))
+        : undefined;
+      const fields = gear
+        ? differ?.map((f) => (f.path[0] === "body" ? { ...f, gear } : f))
+        : differ;
       pages.set(folder, [...(pages.get(folder) ?? []), fields ? { ...change, fields } : change]);
     } else if (posix.basename(file) === RECORD_NAME || file === SITE_NAME) {
       // oxlint-disable-next-line no-await-in-loop -- one git show per changed record, in turn

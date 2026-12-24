@@ -257,6 +257,68 @@ export const siteSaid = (was: unknown, now: unknown, at: readonly string[] = [])
   ];
 };
 
+/** Gear named or no longer named in one of a page's gear groups, such as Lenses › Telephoto. */
+export interface GearSaid {
+  /** The gear row's name and the group's, as the page shows them. */
+  readonly where: string;
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+}
+
+/** A gear item's name: the item itself, or the key of an item with a reason or more. */
+const gearName = (item: unknown): string =>
+  typeof item === "string" ? item : isRecord(item) ? (Object.keys(item)[0] ?? "") : "";
+
+/** A gear row's groups, each a list of items; none when the row isn't a gear row. */
+const groupsOf = (row: unknown): Record<string, unknown[]> | undefined => {
+  if (!isRecord(row) || typeof row["gear"] !== "string" || !isRecord(row["groups"]))
+    return undefined;
+  return Object.fromEntries(
+    Object.entries(row["groups"]).map(([k, v]) => [k, Array.isArray(v) ? v : []]),
+  );
+};
+
+/**
+ * How a page's gear moved, when that is all its body did: each group that gained or lost items,
+ * as Toolkit takes a lens or a camera a picture names. Undefined when the body changed otherwise:
+ * a row added, moved or written anew, an item's reason changed, or a group added.
+ */
+export const gearSaid = (was: unknown, now: unknown): GearSaid[] | undefined => {
+  const a = isRecord(was) && Array.isArray(was["body"]) ? (was["body"] as unknown[]) : [];
+  const b = isRecord(now) && Array.isArray(now["body"]) ? (now["body"] as unknown[]) : [];
+  if (a.length === 0 || a.length !== b.length) return undefined;
+  const out: GearSaid[] = [];
+  for (const [i, row] of a.entries()) {
+    const there = b[i];
+    if (same(row, there)) continue;
+    const [g, h] = [groupsOf(row), groupsOf(there)];
+    if (
+      !g ||
+      !h ||
+      !same(rest({ ...(row as object), groups: 0 }), rest({ ...(there as object), groups: 0 }))
+    )
+      return undefined;
+    if (!same(Object.keys(g), Object.keys(h))) return undefined;
+    for (const [group, items] of Object.entries(g)) {
+      const next = h[group] ?? [];
+      const [was_, now_] = [items.map(gearName), next.map(gearName)];
+      const added = now_.filter((n) => !was_.includes(n));
+      const removed = was_.filter((n) => !now_.includes(n));
+      // What stayed reads as it did: only names came or went.
+      const kept = (list: unknown[], drop: readonly string[]) =>
+        list.filter((x) => !drop.includes(gearName(x)));
+      if (!same(kept(items, removed), kept(next, added))) return undefined;
+      if (added.length || removed.length)
+        out.push({
+          where: `${String((row as Record<string, unknown>)["gear"])} › ${group}`,
+          added,
+          removed,
+        });
+    }
+  }
+  return out.length ? out : undefined;
+};
+
 /** A YAML text read, or undefined when it doesn't parse. */
 const readYaml = (text: string | undefined): unknown => {
   if (text === undefined) return undefined;

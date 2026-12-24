@@ -32,6 +32,10 @@ const START = {
   "about/page.yaml": "title: About\n",
 };
 
+/** A Toolkit page with one gear row of lenses. */
+const gear = (lenses: string, summary = "Wide to telephoto.") =>
+  `title: Toolkit\nbody:\n  - gear: Lenses\n    summary: ${summary}\n    groups:\n      Telephoto: [${lenses}]\n`;
+
 const ctxOf = (repo: ReturnType<typeof scratchRepo>) => ({
   run: repo.run,
   content: repo.content,
@@ -112,6 +116,20 @@ describe("what differs from live", { tags: ["smoke"] }, () => {
         said: [{ kind: "setting", path: ["labels", "a"], how: "added" }],
       },
     ]);
+  });
+
+  test("gear a page's groups gained, as Toolkit takes a lens, says which; other body changes don't", async () => {
+    const repo = scratchRepo({ ...START, "toolkit/page.yaml": gear("RF100-400mm") });
+    write(repo.content, { "toolkit/page.yaml": gear("RF100-400mm, RF100-500mm") });
+    const [toolkit] = await changesOf(ctxOf(repo));
+    expect(toolkit?.files[0]?.fields?.[0]).toMatchObject({
+      path: ["body"],
+      gear: [{ where: "Lenses › Telephoto", added: ["RF100-500mm"], removed: [] }],
+    });
+    // A summary written anew is a change to the body, said as one.
+    write(repo.content, { "toolkit/page.yaml": gear("RF100-400mm, RF100-500mm", "All Canon.") });
+    const [again] = await changesOf(ctxOf(repo));
+    expect(again?.files[0]?.fields?.[0]?.gear).toBeUndefined();
   });
 
   test("compares the files here with live, whatever is checked out or in the index", async () => {

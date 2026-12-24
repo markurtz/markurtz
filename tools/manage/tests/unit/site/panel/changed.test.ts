@@ -81,6 +81,41 @@ const shown = (page: PageChanges) =>
   ]);
 
 describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
+  test("gear a page took, or let go, says which and where; its Undo puts the body back", () => {
+    const toolkit = {
+      folder: "toolkit",
+      title: "Toolkit",
+      files: [
+        {
+          file: "toolkit/page.yaml",
+          how: "changed",
+          fields: [
+            {
+              path: ["body"],
+              name: "Gear",
+              how: "changed",
+              rows: { added: 0, changed: 1, removed: 0 },
+              gear: [
+                { where: "Lenses › Telephoto", added: ["RF100-500mm"], removed: [] },
+                { where: "Lenses › Telephoto", added: [], removed: ["RF200-800mm"] },
+                { where: "Cameras › Canon bodies", added: ["EOS R6"], removed: [] },
+              ],
+            },
+          ],
+        },
+      ],
+    } as unknown as PageChanges;
+    expect(shown(toolkit)).toEqual([
+      [
+        "page",
+        [
+          "Gear added: RF100-500mm, EOS R6 · Gear taken out: RF200-800mm (Lenses › Telephoto, Cameras › Canon bodies)",
+        ],
+      ],
+    ]);
+    expect(linesOf(toolkit)[0]?.lines[0]?.field?.path).toEqual(["body"]);
+  });
+
   test("a page's changes by group, said as what they are, never as files", () => {
     expect(shown(PAGE)).toEqual([
       [

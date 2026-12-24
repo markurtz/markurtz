@@ -56,6 +56,16 @@ const fieldLine = (file: FileChange, f: FieldChange): Line => {
   const key = f.path[0] ?? "";
   const base = { key: `${file.file} ${f.path.join(".")}`, file, field: f, name: f.name };
   if (key === "covers" || key === "cover") return { ...base, words: W.cover[f.how] };
+  // Gear came or went, and nothing else in the body: which, and where it sits.
+  if (key === "body" && f.gear?.length)
+    return {
+      ...base,
+      words: W.gear(
+        f.gear.flatMap((g) => g.added),
+        f.gear.flatMap((g) => g.removed),
+      ),
+      detail: [...new Set(f.gear.map((g) => g.where))].join(", "),
+    };
   if (key === "layout") return { ...base, words: W.layout };
   if (key === "body" && f.rows) {
     const moved = W.sections(f.rows);
