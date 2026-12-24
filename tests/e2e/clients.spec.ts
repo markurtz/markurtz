@@ -88,6 +88,69 @@ test.describe("a client link", () => {
       },
     );
 
+  test(
+    "an HDR photo's tile offers HDR screens its HDR grid copy, and its menu says HDR",
+    { tag: ["@sanity"] },
+    async ({ page, open }) => {
+      await open();
+      const source = page.locator('li[data-photo="p2"] picture > source');
+      await expect(source).toHaveAttribute("media", "(dynamic-range: high)");
+      // The portal's own cookie gets it, as the browser would on an HDR screen.
+      const hdr = await page.evaluate(
+        async (src) => {
+          const res = await fetch(src);
+          return [res.status, res.headers.get("content-type")];
+        },
+        (await source.getAttribute("srcset")) as string,
+      );
+      expect(hdr).toEqual([200, "image/jpeg"]);
+      await expect(page.locator('li[data-photo="p1"] picture')).toHaveCount(0);
+      const lines = page.locator("[data-dl-menu] a[data-dl]:visible small:visible");
+      await page.locator('li[data-photo="p2"]').hover();
+      await page.locator('li[data-photo="p2"] [data-photo-dl]').click();
+      await expect(lines).toHaveText([
+        "A smaller JPEG for messages and social media. HDR on phones that show it.",
+        "The full-size JPEG, for screens and print shops. HDR on screens that show it.",
+        "A 16-bit TIFF for high-end printing.",
+      ]);
+      await page.keyboard.press("Escape");
+      await page.locator('li[data-photo="p1"]').hover();
+      await page.locator('li[data-photo="p1"] [data-photo-dl]').click();
+      await expect(lines).toHaveText([
+        "A smaller JPEG for messages and social media.",
+        "The full-size JPEG, for screens and print shops.",
+      ]);
+    },
+  );
+
+  test(
+    "a selection offers Print only when every photo has a print file, and says how many do",
+    { tag: ["@sanity"] },
+    async ({ page, open }) => {
+      await open();
+      const choices = page.locator("[data-dl-menu] a[data-dl]:visible");
+      const note = page.locator("[data-dl-note]");
+      await page.locator("[data-select]").click();
+      await page.locator('li[data-photo="p2"] .pick').click();
+      await page.locator('li[data-photo="p3"] .pick').click();
+      await page.locator("[data-sel-download]").click();
+      await expect(choices).toHaveCount(3);
+      await expect(note).toBeHidden();
+      const tif = page.waitForEvent("download");
+      await page.locator('[data-dl-menu] [data-dl="print"]').click();
+      expect((await tif).suggestedFilename()).toMatch(/^IMG_[23]\.tif$/);
+      await page.locator('li[data-photo="p4"] .pick').click();
+      await page.locator("[data-sel-download]").click();
+      await expect(choices).toHaveCount(2);
+      await expect(page.locator('[data-dl-menu] [data-dl="print"]')).toBeHidden();
+      await expect(note).toHaveText("2 of these 3 photos have a print file.");
+      // Any HDR photo in the set gives its lines the HDR words.
+      await expect(
+        page.locator("[data-dl-menu] a[data-dl]:visible small:visible").first(),
+      ).toHaveText("A smaller JPEG for messages and social media. HDR on phones that show it.");
+    },
+  );
+
   test("a view-only link offers no download", { tag: ["@sanity"] }, async ({ page, open }) => {
     await open("wedding", { download: false });
     await expect(page.locator("[data-download-view]")).toBeHidden();
