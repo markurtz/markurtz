@@ -5,7 +5,7 @@
 // a row its page lists.
 import { describe, expect, test } from "vitest";
 import { pageChecks } from "../../../src/site/document.ts";
-import { needsOf } from "../../../src/site/needs.ts";
+import { needsOf, needsPages } from "../../../src/site/needs.ts";
 import { pageFolders } from "../../../src/site/document.ts";
 import { RECORD, scratchRepo, TALK } from "../../helpers/repo.ts";
 
@@ -46,6 +46,32 @@ describe("what needs you", { tags: ["smoke"] }, () => {
     expect(needs.findIndex((n) => n.address === "/lab/")).toBeLessThan(
       needs.findIndex((n) => n.address === `/${TALK}/`),
     );
+  });
+
+  test("a page that is a draft, and an album with no pictures yet, each opening where to fix it", () => {
+    const repo = scratchRepo({
+      "site.yaml": SITE,
+      "page.yaml": "title: Home\n",
+      "lab/new/page.yaml": "title: New\ndraft: true\n",
+      "studio/albums/empty/page.yaml": "title: Empty\n",
+      "studio/albums/full/page.yaml": "title: Full\n",
+      "studio/albums/full/media.yaml": RECORD(1),
+      // A page that doesn't read is no draft; a record that doesn't read says nothing of it.
+      "lab/torn/page.yaml": "title: [\n",
+      "studio/albums/torn/page.yaml": "title: Torn\n",
+      "studio/albums/torn/media.yaml": "files: [\n",
+    });
+    const needs = needsOf(repo.content, pageFolders(repo.content)).filter(
+      (n) => n.kind === "page" || n.kind === "empty",
+    );
+    expect(needs.map((n) => [n.address, n.kind, n.row, n.message])).toEqual([
+      ["/lab/new/", "page", "details", "A draft: not on the site yet"],
+      ["/studio/albums/empty/", "empty", "pictures", "No pictures yet"],
+    ]);
+    expect(needsPages(repo.content, ["", "studio/albums/full"])).toEqual([
+      { album: "home", address: "/", title: "Home" },
+      { album: "studio/albums/full", address: "/studio/albums/full/", title: "Full" },
+    ]);
   });
 
   test("a page's checks go on the rows it lists; a page that doesn't read has Details alone", () => {

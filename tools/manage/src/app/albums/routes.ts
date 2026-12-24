@@ -22,7 +22,7 @@ import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
 import { albumTitleOf, type Cloud, listAlbums, treeOf } from "./list.ts";
 import { InputError } from "../../shared/job.ts";
-import { heldEditsOf, readHeld, writeHeld } from "./held.ts";
+import { heldCounts, heldEditsOf, readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
@@ -222,6 +222,8 @@ export const albumApiOf = (ctx: AppContext) => {
           });
         },
       )
+      // How many edits each album holds, as the site's Changes counts them.
+      .get("/held/all", (c) => c.json(heldCounts(ctx.localFile)))
       .get("/held", checked("query", z.strictObject({ album: z.string().min(1) })), (c) =>
         c.json(readHeld(ctx.localFile, c.req.valid("query").album)),
       )

@@ -418,6 +418,9 @@ describe("records and tag lists", { tags: ["sanity"] }, () => {
     );
     expect(labelValues("orgs")).toEqual(["a"]);
     expect(labelValues("recipes.course")).toEqual([]);
+    // Read once while its words stay; read again once they change.
+    writeFileSync(join(site, "src/content/site.yaml"), "labels:\n  orgs: [a, b]\n");
+    expect(labelValues("orgs")).toEqual(["a", "b"]);
     rmSync(join(site, "src/content/site.yaml"));
     expect(labelValues("orgs")).toEqual([]);
   });

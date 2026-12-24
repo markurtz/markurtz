@@ -12,7 +12,15 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import type { FileEdit } from "../../meta/edit.ts";
 import type { AlbumId } from "./types.ts";
@@ -92,3 +100,24 @@ export const heldEditsOf = (kept: readonly unknown[]): FileEdit[] =>
     const { cloud: _cloud, ...files } = edit;
     return [files as FileEdit];
   });
+/**
+ * How many edits each page holds, for every page that holds any: Changes counts them on the page's
+ * card whether or not its workspace was opened in this tab.
+ */
+export const heldCounts = (localFile: string): Record<AlbumId, number> => {
+  const dir = heldDir(localFile);
+  if (!existsSync(dir)) return {};
+  const counts: Record<AlbumId, number> = {};
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".json")) continue;
+    let album: AlbumId;
+    try {
+      album = decodeURIComponent(name.slice(0, -".json".length)) as AlbumId;
+    } catch {
+      continue;
+    }
+    const n = readHeld(localFile, album).held.length;
+    if (n > 0) counts[album] = n;
+  }
+  return counts;
+};

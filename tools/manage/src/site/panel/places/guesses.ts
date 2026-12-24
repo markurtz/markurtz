@@ -165,6 +165,16 @@ const guessesFor = async (
   return next;
 };
 
+/**
+ * The page's pictures' filled places and times, asked once, outside the Pictures row: Needs you
+ * counts the guesses still to check across the site with it.
+ */
+export const guessesOf = (pictures: readonly Picture[]): Promise<ReadonlyMap<string, Guesses>> => {
+  const spots = pictures.map(spotOf).filter((s) => s.files.length);
+  const asked = spots.filter(lacks);
+  return asked.length ? guessesFor(spots, asked) : Promise.resolve(new Map());
+};
+
 /** How long to wait after a change before asking again, in ms. */
 export const GUESS_WAIT = 400;
 

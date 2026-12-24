@@ -247,6 +247,17 @@ describe("checks", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a fact New left to confirm says so in words, once: to fill in, or a guess", () => {
+    put({
+      "about/page.yaml":
+        "title: About # [confirm the region]\ndraft: true\nsummary: '[confirm the course]'\n",
+    });
+    expect(checksOf(content, "about", FOLDERS)).toEqual([
+      { row: "details", message: "Region is still a guess", warn: true, fill: true },
+      { row: "details", message: "Course is still to fill in", warn: true, fill: true },
+    ]);
+  });
+
   test("the page as the panel reads it carries its failed checks, each on a row it lists", () => {
     put({
       "studio/albums/drake/page.yaml": "title: The Drake\nfacts:\n  boat: Ortelius\n",

@@ -4,10 +4,17 @@
 // The album column's routes through the app: an album's Sync in four lists and its run, making,
 // renaming, switching, changing and deleting albums, and a gallery's links. On a scratch copy of
 // the site, with a local host and client bucket.
+import { saveLog } from "../../../../src/site/history.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { EMPTY, type Local, readLocal, saveLocal } from "../../../../src/app/albums/local.ts";
+import {
+  EMPTY,
+  keptBeside,
+  type Local,
+  readLocal,
+  saveLocal,
+} from "../../../../src/app/albums/local.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs, type News } from "../../../../src/app/jobs.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
@@ -839,6 +846,12 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
       {},
     );
     expect(madeLink.done.url).toContain("#");
+    // Activity says it, by whom it is for.
+    expect(saveLog(keptBeside(local).saves).all()[0]).toMatchObject({
+      kind: "linked",
+      what: "for Lee",
+      folder: LEE,
+    });
     expect(await call<{ id: string }[]>(app, `/links?path=${LEE}`)).toMatchObject([
       { id: madeLink.done.id, state: "live" },
     ]);

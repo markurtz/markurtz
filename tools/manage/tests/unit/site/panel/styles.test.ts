@@ -102,6 +102,20 @@ describe("the panel's style sheets", { tags: ["regression"] }, () => {
     expect(valueOf(".pw-thumb.sm .pw-select", "width")).toBeUndefined();
   });
 
+  test("a list entry's marks take a line under its title, which keeps the row's width", () => {
+    expect(valueOf(".entry-rows .k-row", "flex-wrap")).toBe("wrap");
+    expect(valueOf(".entry-rows .k-row-marks", "flex-basis")).toBe("100%");
+    // The year and place drop under the title rather than being cut, in line with it.
+    expect(valueOf(".entry-rows .k-row-preview", "flex")).toBe("1 0 auto");
+    expect(valueOf(".entry-rows .k-row-preview", "max-width")).toBe("100%");
+    expect(valueOf(".entry-rows .k-row > .ic:first-child", "position")).toBe("absolute");
+  });
+
+  test("a guess's Keep is a whole target, not a line of small text", () => {
+    expect(valueOf(".fill-keep", "min-height")).toBe("var(--k-target)");
+    expect(valueOf(".fill-keep", "min-width")).toBe("var(--k-target)");
+  });
+
   test("a failing count is written in the warning fill's own text color", () => {
     expect(valueOf(".count[data-failed]", "color")).toBe("var(--color-on-warning)");
     expect(valueOf(".count[data-failed]", "background")).toBe("var(--color-warning)");

@@ -35,6 +35,8 @@ export const WORDS = {
   broke: (why: string): string => `The panel stopped on a problem: ${why}`,
   restart: "Start the panel again",
   title: "Title",
+  /** A title past what a card's two lines hold. */
+  longTitle: (n: number): string => `Long: ${n} characters, cards cut it short`,
   summary: "Summary",
   summaryHelp: "One line: under the title, in search results and link previews.",
   summaryNowhere: "The site doesn't show a summary on this kind of page.",
@@ -126,10 +128,18 @@ export const LIVE_WORDS = {
     "These files differ here from main, so nothing was changed. Publish them or Undo them in Changes, then bring this copy up to date:",
   unmerged: (why: string): string => `It won't merge itself: ${why}. Merge it on GitHub.`,
   heldWarn: "These go live as they are. They don't stop Publish.",
-  settings: "Settings",
+  settings: "Site settings",
   undo: "Undo",
   undoOf: (what: string, where: string): string => `Undo ${what} on ${where}`,
   undoAll: "Undo all",
+  chooseOf: (title: string): string => `Publish ${title}`,
+  neededBy: (title: string): string =>
+    `Goes with ${title}, which needs it: untick it to keep both here`,
+  goesWith: (title: string): string => `Goes with ${title}`,
+  fillFirst: "Fill in first: a draft with facts to confirm stays here",
+  fillIn: "Fill in first",
+  staying: "These stay here for a later Publish:",
+  chooseAgain: "Choose in Changes",
   undoAllAsk:
     "Put every page back as it is live? Changes to pages on the site can't be undone here. New pages and files go to the trash.",
   deleteNew: "Delete this new page",
@@ -140,6 +150,15 @@ export const LIVE_WORDS = {
   deleted: (title: string): string => `${title} is in the trash. Activity can put it back.`,
   putBack: "Put back",
   putBackOf: (title: string): string => `Put back ${title}`,
+  takeBack: "Take back",
+  takeBackOf: (title: string): string => `Take back ${title}`,
+  takeBackAsk: (n: number, title: string): string =>
+    `Take back #${n}, ${title}? A pull request puts these back as they were, for you to merge:`,
+  takeBackFile: (file: string, added: boolean): string =>
+    added ? `${file}: taken out` : `${file}: put back`,
+  takeBackGo: "Open the pull request",
+  keepLive: "Keep it live",
+  takenBack: (n: number): string => `Pull request #${n}`,
   keep: "Keep my changes",
   undoing: "Putting it back…",
   pageNew: "new page",
@@ -153,16 +172,13 @@ export const LIVE_WORDS = {
   added: "added",
   changed: "changed",
   removed: "removed",
-  rowsMoved: (r: { added: number; changed: number; removed: number }): string =>
-    [
-      r.added ? `${r.added} added` : "",
-      r.changed ? `${r.changed} changed` : "",
-      r.removed ? `${r.removed} removed` : "",
-    ]
-      .filter(Boolean)
-      .join(", "),
-  goLive: (n: number): string => (n === 1 ? "Publish 1 page" : `Publish ${n} pages`),
-  goLiveSettings: "Publish",
+  /** What Publish sends, said on its button: its pages, and the settings when they go. */
+  goLive: (n: number, settings = false): string =>
+    n === 0
+      ? settings
+        ? "Publish the site settings"
+        : "Publish"
+      : `Publish ${n === 1 ? "1 page" : `${n} pages`}${settings ? " and the site settings" : ""}`,
   pagesGo: "These go live:",
   staged: (n: number): string =>
     n === 1 ? "1 staged picture uploads first." : `${n} staged pictures upload first.`,
@@ -184,7 +200,16 @@ export const LIVE_WORDS = {
   closed: "The pull request was closed without merging.",
   done: "Done",
   noNeeds: "Nothing needs you.",
-  needKinds: { failed: "Check fails", held: "Held mark", draft: "Draft picture" },
+  needKinds: {
+    failed: "Check fails",
+    held: "Held mark",
+    draft: "Draft picture",
+    page: "Draft",
+    empty: "Empty",
+    blocked: "Blocked",
+    guess: "To check",
+  },
+  readingPictures: "Reading the pictures…",
   noHistory: "Nothing has happened to this page yet.",
   noActivity: "Nothing has happened yet.",
   happened: {
@@ -192,25 +217,136 @@ export const LIVE_WORDS = {
     sync: "Synced",
     commit: "Committed",
     publish: "Published",
+    "took back": "Taken back",
+    sent: "Sent",
+    made: "New page",
+    linked: "Link made",
     deleted: "Deleted",
     edit: "Edited pictures",
   },
 } as const;
 
-/** Changes' words, by page and part. */
+/** How many pictures, in words. */
+const pics = (n: number): string => `${n} ${n === 1 ? "picture" : "pictures"}`;
+
+/** A key's path in the settings, in words: `labels.media.what` is Labels › Media › What. */
+const pathWords = (path: readonly string[]): string =>
+  path.map((k) => k.charAt(0).toUpperCase() + k.slice(1).replaceAll("-", " ")).join(" › ");
+
+/** A tag as the site list keeps it, in words: `Animals|Penguins` is Animals › Penguins. */
+const tagWords = (tag: string): string => tag.split("|").join(" › ");
+
+/** Changes' words, by page and group. */
 export const CHANGED_WORDS = {
-  part: {
-    top: "Top",
-    body: "Body",
+  group: {
     pictures: "Pictures",
-    settings: "Page settings",
-    files: "Files",
+    page: "Page",
+    files: "Photo files",
+    settings: "Site settings",
   },
   count: (n: number): string => `${n} ${n === 1 ? "change" : "changes"}`,
   blocked: (why: string): string => `Held back: ${why}`,
   originals: (n: number): string =>
     `${n} ${n === 1 ? "edit" : "edits"} to write into the originals`,
   originalsHow: "Publish writes them into the photo files first",
+  openPictures: "Open",
+  openPicturesOf: (title: string): string => `Open the pictures of ${title}`,
+  /** Some names, the first few and how many more. */
+  names: (names: readonly string[]): string =>
+    names.length <= 3
+      ? names.join(", ")
+      : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`,
+  pictures: {
+    added: (n: number): string => `${pics(n)} added`,
+    removed: (n: number): string => `${pics(n)} taken off the page`,
+  },
+  aspect: {
+    words: (n: number): string => `Words on ${pics(n)}`,
+    place: (n: number): string => `Place set on ${pics(n)}`,
+    time: (n: number): string => `Time changed on ${pics(n)}`,
+    tags: (n: number): string => `Tags on ${pics(n)}`,
+    gear: (n: number): string => `Camera or lens on ${pics(n)}`,
+    credit: (n: number): string => `Credit on ${pics(n)}`,
+    draft: (n: number): string => `Draft changed on ${pics(n)}`,
+    copy: (n: number): string => `New web copies of ${pics(n)}`,
+  },
+  drafted: (n: number): string => `${pics(n)} kept as drafts`,
+  undrafted: (n: number): string => `${pics(n)} out of drafts`,
+  record: "Picture order or history",
+  /** A list in the settings that gained or lost values: the site's tags by name. */
+  list: (path: readonly string[], added: number, removed: number): string => {
+    const tags = path[0] === "labels" && path[1] === "media";
+    const thing = tags ? "tag" : "label";
+    const where = tags ? "the site list" : pathWords(path.slice(1));
+    if (added && !removed)
+      return added === 1 ? `New ${thing} in ${where}` : `${added} new ${thing}s in ${where}`;
+    if (removed && !added)
+      return removed === 1
+        ? `A ${thing} taken out of ${where}`
+        : `${removed} ${thing}s taken out of ${where}`;
+    return `${tags ? "Tags" : "Labels"} changed in ${where}`;
+  },
+  listValues: (path: readonly string[], added: readonly string[], removed: readonly string[]) => {
+    const one = (v: string): string =>
+      path[0] === "labels" && path[1] === "media"
+        ? `${pathWords([path[2] ?? ""])} › ${tagWords(v)}`
+        : v;
+    return [...added.map(one), ...removed.map((v) => `${one(v)} (taken out)`)].join(", ");
+  },
+  setting: (path: readonly string[]): string => `${pathWords(path)} changed`,
+  /** A page's field: its name and its values as live has them and as they are here. */
+  field: (name: string, how: "added" | "changed" | "removed"): string =>
+    how === "added" ? `${name} set` : how === "removed" ? `${name} cleared` : `${name} changed`,
+  cover: { added: "Cover chosen", changed: "Cover changed", removed: "Cover cleared" },
+  /** Gear a page's groups gained or lost: `Gear added: RF100-500mm`. */
+  gear: (added: readonly string[], removed: readonly string[]): string =>
+    [
+      ...(added.length ? [`Gear added: ${added.join(", ")}`] : []),
+      ...(removed.length ? [`Gear taken out: ${removed.join(", ")}`] : []),
+    ].join(" · "),
+  layout: "Layout changed",
+  sections: (r: { added: number; changed: number; removed: number }): string =>
+    [
+      r.added ? `${r.added} added` : "",
+      r.changed ? `${r.changed} changed` : "",
+      r.removed ? `${r.removed} removed` : "",
+    ]
+      .filter(Boolean)
+      .join(", "),
+  /** A value as it was and as it is now. */
+  moved: (was: string | undefined, now: string | undefined): string =>
+    was !== undefined && now !== undefined
+      ? `${was} → ${now}`
+      : now !== undefined
+        ? now
+        : was !== undefined
+          ? `was ${was}`
+          : "",
+  /** A file of a page that isn't its page.yaml or record, by what it holds. */
+  file: (name: string, how: "added" | "changed" | "removed"): string => {
+    const what =
+      name === "recipe.cook"
+        ? "Recipe steps"
+        : name === "guide.cook"
+          ? "Build steps"
+          : name.endsWith(".md")
+            ? "Page words"
+            : `The file ${name}`;
+    return how === "added"
+      ? `${what} added`
+      : how === "removed"
+        ? `${what} taken out`
+        : `${what} changed`;
+  },
+  newPage: "A new page",
+  gonePage: "The page taken off the site",
+} as const;
+
+/** Needs you's words for what the pictures need. */
+export const NEEDED_WORDS = {
+  blocked: (n: number, why: string): string => `${n} ${n === 1 ? "picture" : "pictures"} · ${why}`,
+  blockedWhy: "Blocked",
+  guesses: (n: number): string => `${n} best ${n === 1 ? "guess" : "guesses"} to check`,
 } as const;
 
 /** The Pictures row's words. */
@@ -339,7 +475,7 @@ export const PICTURE_WORDS = {
   saveOnSiteThen: (gallery: boolean): string =>
     gallery
       ? "The client sees them on their link at once. They go into the photos' own files once their folders are attached."
-      : "The dev site shows them at once, and they go out with Publish. They go into the pictures' own files once their folders are attached.",
+      : "The preview shows them at once, and they go out with Publish. They go into the pictures' own files once their folders are attached.",
   writeBoth: (files: number, site: number): string =>
     `${files ? `Write into ${files} ${files === 1 ? "file" : "files"} and` : "Write"} on the site for ${site}`,
   savedBoth: (files: number, site: number): string =>

@@ -33,7 +33,23 @@ const date = (kind: string) => specsOf(kindNamed(kind), SITE).find((f) => f.id =
 const shape = (kind: string) =>
   specsOf(kindNamed(kind), SITE).map((f) => `${f.id}:${f.type}${f.required ? "!" : ""}`);
 
+/** The words a field offers for its choices. */
+const words = (kind: string, id: string) =>
+  (
+    specsOf(kindNamed(kind), SITE).find((f) => f.id === id) as
+      | { choices?: readonly { value: string; words: string }[] }
+      | undefined
+  )?.choices?.map((c) => c.words);
+
 describe("a facts form", { tags: ["smoke"] }, () => {
+  test("offers a list's values in words, a key no list or filter names written as one", () => {
+    // A project's type takes the filter's words; a talk's org, with no role read here, its id.
+    expect(words("project", "facts.type")).toContain("3D printing");
+    expect(words("talk", "facts.org")).toEqual(expect.arrayContaining(["Red hat", "Personal"]));
+    // A value that isn't a key stays as written.
+    expect(words("software", "facts.lang")).toContain("C#");
+  });
+
   test("is the kind's dates and tags, then its own keys, each drawn as its rule says", () => {
     expect(shape("talk")).toEqual([
       "date:date!",

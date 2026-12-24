@@ -395,7 +395,7 @@ describe("the album's cards", { tags: ["sanity"] }, () => {
 describe("a new section on an album", { tags: ["sanity"] }, () => {
   test("is written with a day of its pictures, the first no section starts on", async () => {
     open();
-    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
+    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a section" }));
     fireEvent.click(screen.getByRole("radio", { name: "Section" }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Lockroy day" } });
     const day = (await screen.findByLabelText("Its pictures from")) as HTMLSelectElement;
@@ -414,21 +414,21 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
   test("waits for pictures on the site; Escape puts the form away", async () => {
     served = [PICTURES.at(-1) as Picture];
     open();
-    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
+    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a section" }));
     fireEvent.click(screen.getByRole("radio", { name: "Section" }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Later" } });
     expect(await screen.findByText(/add pictures to the page first/)).toBeTruthy();
-    const form = screen.getByRole("form", { name: "Add a row" });
+    const form = screen.getByRole("form", { name: "Add a section" });
     fireEvent.submit(form);
     expect(body()).toHaveLength(6);
     fireEvent.keyDown(form, { key: "Escape" });
-    expect(screen.queryByRole("form", { name: "Add a row" })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Add a section" })).toBeNull();
   });
 
   test("says it is reading the pictures until they come", async () => {
     mediaFails = true;
     open();
-    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
+    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a section" }));
     fireEvent.click(screen.getByRole("radio", { name: "Section" }));
     expect(screen.getByText("Reading the pictures…")).toBeTruthy();
   });

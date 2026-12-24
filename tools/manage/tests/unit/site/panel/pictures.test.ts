@@ -11,7 +11,8 @@ import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AlbumMedia, Change, Picture } from "../../../../src/app/albums/types.ts";
 import type { Local } from "../../../../src/app/albums/local.ts";
-import type { PageView, Row } from "../../../../src/site/panel/api.ts";
+import type { ChangesView, PageView, Row } from "../../../../src/site/panel/api.ts";
+import { forgetChanges, useChangeCount } from "../../../../src/site/panel/live.tsx";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import { DockContext, type Dock } from "../../../../src/site/panel/kit/dock.ts";
 import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
@@ -159,6 +160,8 @@ interface Tool {
   fill: unknown[];
   /** The edits held for Publish, as this machine keeps them. */
   disk: { held: unknown; carried: unknown; version?: string };
+  /** Changes as the tool reads it, when a test asks for it. */
+  site?: Omit<ChangesView, "held">;
 }
 let tool: Tool;
 
@@ -211,6 +214,14 @@ beforeEach(() => {
       return Response.json({
         pictures: [{ n: 1, address: "/", title: "Home", as: "card", where: "home/01" }],
       });
+    if (path === "/site/changes" && tool.site)
+      return Response.json({
+        ...tool.site,
+        // The tool counts the edits kept for Publish on their page.
+        held: (tool.disk.held as unknown[]).length
+          ? [{ folder: ALBUM, address: `/${ALBUM}/`, title: "Ice", held: 2 }]
+          : [],
+      });
     if (path === "/places/fill") return Response.json({ suggestions: tool.fill, gaps: [] });
     if (path === "/places/path") return Response.json({ points: [] });
     if (path === "/places/town")
@@ -243,6 +254,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  forgetChanges();
 });
 
 const PAGE = { address: `/${ALBUM}/`, folder: ALBUM, stamp: "p1" } as PageView;
@@ -460,6 +472,21 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     await waitFor(() =>
       expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Ice"),
     );
+    // Sent to the back, it reads nothing.
+    const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
+    const before = reads();
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(reads()).toBe(before);
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    // Words typed while the read is out stand over what it brings back.
+    tool.disk = { held: [], carried: [] };
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      wordsOf("a.jpg", "Brash ice");
+    });
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Brash ice");
   });
 
   test("a read that comes late keeps both the machine's edits and this tab's", async () => {
@@ -635,7 +662,57 @@ describe("the bar", { tags: ["smoke"] }, () => {
   });
 });
 
+/** The counts of changes the foot and this page's card in Changes say. */
+const Counts = () =>
+  createElement(
+    "output",
+    { "aria-label": "counts" },
+    `${useChangeCount(0) ?? "…"} ${useChangeCount(0, ALBUM) ?? "…"}`,
+  );
+
 describe("filling in", { tags: ["smoke"] }, () => {
+  test("the Publish stage counts what Changes and the foot count, after a word and a tag", async () => {
+    tool.site = {
+      changes: [
+        {
+          folder: ALBUM,
+          address: `/${ALBUM}/`,
+          title: "Ice",
+          files: [
+            {
+              file: `${ALBUM}/page.yaml`,
+              how: "changed",
+              stamp: "s1",
+              fields: [{ path: ["title"], name: "Title", how: "changed" }],
+            },
+          ],
+        },
+        {
+          folder: "about",
+          address: "/about/",
+          title: "About",
+          files: [{ file: "about/page.yaml", how: "changed" }],
+        },
+      ],
+      failed: [],
+      warnings: [],
+      clashes: [],
+      code: false,
+      dev: true,
+      staged: 0,
+    } as unknown as Omit<ChangesView, "held">;
+    draw();
+    render(createElement(Counts));
+    await grid();
+    expect(await screen.findByRole("button", { name: "Publish: 1 change" })).toBeTruthy();
+    expect(screen.getByRole("status", { name: "counts" }).textContent).toBe("2 1");
+    wordsOf("a.jpg", "Pack ice");
+    fireEvent.click(within(rowOf("a.jpg")).getByRole("button", { name: "Remove Ana" }));
+    // The edits kept for Publish are one line on the card, however many: one count everywhere.
+    expect(await screen.findByRole("button", { name: "Publish: 2 changes" })).toBeTruthy();
+    expect(screen.getByRole("status", { name: "counts" }).textContent).toBe("3 2");
+  });
+
   test("words and tags wait for Publish; nothing goes into a file before it", async () => {
     draw();
     await grid();

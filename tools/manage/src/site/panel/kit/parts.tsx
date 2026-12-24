@@ -350,6 +350,13 @@ export const Lock = ({ why }: { readonly why: string }) => (
   </Hint>
 );
 
+/** A part the page always has, where it is: a tack, not a lock, since it opens and edits. */
+export const Pinned = ({ why }: { readonly why: string }) => (
+  <Hint text={why} className="k-lock">
+    <Icon name="tack" />
+  </Hint>
+);
+
 /**
  * A section of the body: its title, what it holds (a count), and its menu (rename, move up or down,
  * remove), or a lock with why for a part the page type always has. A closing card (Everything
@@ -396,7 +403,7 @@ export const Card = ({
       </h4>
       {meta ? <span className="k-card-meta">{meta}</span> : null}
       {locked ? (
-        <Lock why={locked} />
+        <Pinned why={locked} />
       ) : menu?.length ? (
         <Menu label={`${title}: more`} items={menu} />
       ) : null}

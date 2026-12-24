@@ -24,11 +24,20 @@
  * @module
  */
 
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Change, Picture } from "../../app/albums/types.ts";
 import { useDock } from "./kit/dock.ts";
 import { Add as AddLink, BackTo } from "./kit/parts.tsx";
-import type { EditorProps } from "./registry.ts";
+import { useChangeCount } from "./live.tsx";
+import { ChangedContext, type EditorProps } from "./registry.ts";
 import { ShiftTime, SetPlace, spotsOf } from "./places/actions.tsx";
 import { useGuesses } from "./places/guesses.ts";
 import { TimeView } from "./places/TimeView.tsx";
@@ -108,6 +117,8 @@ export interface WorkspaceProps {
   readonly sections?: readonly string[];
   /** The page's address, for where the site uses each picture; none for a client gallery. */
   readonly address?: string;
+  /** The page's folder, for its count of changes as Changes and the foot say it; none for a gallery. */
+  readonly folder?: string;
 }
 
 /** The Pictures row's editor. */
@@ -116,6 +127,7 @@ export const Pictures = ({ page, row, save, inner, go }: EditorProps) => (
     {...(inner ? { inner } : {})}
     {...(go ? { onPublish: () => go({ name: "tool", tool: "publish" }) } : {})}
     album={albumOf(page.folder)}
+    folder={page.folder}
     {...(page.address ? { address: page.address } : {})}
     // Group by section: the section each picture lands in, as the page's body has them.
     sectionOf={sectionOfPicture(page)}
@@ -144,8 +156,11 @@ export const PictureWorkspace = ({
   sectionOf,
   sections,
   address,
+  folder,
 }: WorkspaceProps) => {
   const dock = useDock();
+  // A page's stage bar counts its changes as its card in Changes does, and the foot.
+  const pageCount = useChangeCount(useContext(ChangedContext), folder ?? GALLERIES);
   const { media: got, error, again } = usePictures(album, stamp);
   const kept = useKept(album);
   // A client gallery's photos go without alt text: none is asked for there.
@@ -411,7 +426,9 @@ export const PictureWorkspace = ({
   const counts = {
     choose: W.chooseSays(allCount, onCount),
     fill: W.fillSays(checkCount),
-    publish: W.publishSays(publishCount(items, held)),
+    publish: W.publishSays(
+      folder === undefined ? publishCount(items, held) : (pageCount ?? publishCount(items, held)),
+    ),
   };
   const ids = [...selected].filter((id) => items.some((x) => x.picture.id === id));
   const selectedPictures = pictures.filter((p) => selected.has(p.id));

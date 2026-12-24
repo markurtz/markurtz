@@ -25,9 +25,12 @@ import {
   openMade,
   PageLife,
   UsedIn,
+  NewMenu,
   SearchNew,
 } from "../../../../../src/site/panel/life/parts.tsx";
-import { LIFE, pictureUseWords, usedWords } from "../../../../../src/site/panel/life/words.ts";
+import { registerLife } from "../../../../../src/site/panel/life/index.ts";
+import { LIFE, ONE, pictureUseWords, usedWords } from "../../../../../src/site/panel/life/words.ts";
+import { menuOf, type ToolProps } from "../../../../../src/site/panel/registry.ts";
 import type { PageView, Row } from "../../../../../src/site/panel/api.ts";
 
 const LIFE_OF: Life = {
@@ -229,6 +232,33 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
     fireEvent.click(ren);
     expect(screen.queryByText(LIFE.renameHelp)).toBeNull();
   });
+
+  test("Escape in an open step closes the step only, and its button takes the focus", async () => {
+    entry();
+    const del = await screen.findByRole("button", { name: LIFE.delete });
+    fireEvent.click(del);
+    const part = document.getElementById(
+      del.getAttribute("aria-controls") as string,
+    ) as HTMLElement;
+    const outer = vi.fn<() => void>();
+    document.addEventListener("keydown", outer);
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((f) => {
+      f(0);
+      return 0;
+    });
+    fireEvent.keyDown(part.querySelector("button") as HTMLElement, { key: "Escape" });
+    expect(del.getAttribute("aria-expanded")).toBe("false");
+    // The panel never hears it, so it stays on its screen.
+    expect(outer).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(del);
+    // Another key does nothing.
+    fireEvent.click(del);
+    const again = document.getElementById(del.getAttribute("aria-controls") as string);
+    fireEvent.keyDown(again?.querySelector("button") as HTMLElement, { key: "a" });
+    expect(del.getAttribute("aria-expanded")).toBe("true");
+    raf.mockRestore();
+    document.removeEventListener("keydown", outer);
+  });
 });
 
 const openDuplicate = async () => {
@@ -310,8 +340,13 @@ describe("Rename", { tags: ["sanity"] }, () => {
   test("an entry that keeps its slug says why", async () => {
     answers = { "/life": { body: { ...LIFE_OF, fixed: "its files are on the media host" } } };
     entry();
-    fireEvent.click(await screen.findByRole("button", { name: LIFE.rename }));
-    expect(screen.getByText(`${LIFE.rename}: its files are on the media host.`)).toBeTruthy();
+    // Its Rename is off, with the reason as its hint: pressing it opens nothing.
+    const ren = await screen.findByRole<HTMLButtonElement>("button", { name: LIFE.rename });
+    expect(ren.disabled).toBe(true);
+    expect(ren.title).toBe("It can't be renamed: its files are on the media host.");
+    expect(ren.getAttribute("aria-expanded")).toBeNull();
+    fireEvent.click(ren);
+    expect(screen.queryByLabelText(LIFE.slug)).toBeNull();
   });
 
   test("shows the plan first, then moves it on its own step and goes there", async () => {
@@ -554,13 +589,27 @@ describe("DetailsLife, PageLife and SearchNew", { tags: ["sanity"] }, () => {
 
   test("Search offers a new page of any kind, called what was typed", () => {
     const go = vi.fn<(to: unknown) => void>();
-    const { container, rerender } = render(createElement(SearchNew, { query: "", go }));
-    expect(container.innerHTML).toBe("");
+    const { rerender } = render(createElement(SearchNew, { query: "", go }));
+    // Nothing typed: New page opens the menu's New, with every kind.
+    fireEvent.click(screen.getByRole("button", { name: `+ ${LIFE.newAny}` }));
+    expect(go).toHaveBeenLastCalledWith({ name: "tool", tool: "new" });
     rerender(createElement(SearchNew, { query: "Biscuits", go }));
     const part = screen.getByRole("region", { name: LIFE.searchNew("Biscuits") });
     fireEvent.click(within(part).getByRole("button", { name: "New recipe" }));
     expect(go).toHaveBeenCalledWith({ name: "tool", tool: "new-recipe" });
     expect(sessionStorage.getItem(NEW_TITLE_KEY)).toBe("Biscuits");
+  });
+
+  test("New in the head's menu offers every kind, with no title carried", () => {
+    const go = vi.fn<ToolProps["go"]>();
+    sessionStorage.setItem(NEW_TITLE_KEY, "Old words");
+    render(createElement(NewMenu, { address: "/", page: undefined, go, changed: 0 }));
+    expect(screen.getAllByRole("button").length).toBe(Object.keys(ONE).length);
+    fireEvent.click(screen.getByRole("button", { name: "New album" }));
+    expect(go).toHaveBeenCalledWith({ name: "tool", tool: "new-album" });
+    expect(sessionStorage.getItem(NEW_TITLE_KEY)).toBeNull();
+    registerLife();
+    expect(menuOf()[0]).toMatchObject({ id: "new", name: LIFE.newAny });
   });
 });
 

@@ -31,6 +31,8 @@ export interface Failed {
   readonly message: string;
   /** Only a warning: a held mark. Publish goes ahead. */
   readonly warn?: true;
+  /** A fact New left to confirm: the page's fields show it, to fill in or as a guess. */
+  readonly fill?: true;
 }
 
 /** A key that holds a GPS position or a serial number, as the site's own check finds one. */
@@ -231,9 +233,22 @@ export const checksOf = (content: string, folder: string, folders: readonly stri
         out.push({ row, message: `recipe.cook: @./${slug} is no recipe beside this one` });
   }
 
+  // A fact New left to confirm reads in words: the field shows it to fill in, or as a guess.
   text.split("\n").forEach((line, i) => {
-    for (const m of line.matchAll(HELD))
-      out.push({ row: "details", message: `line ${i + 1}: ${m[0].trim()} is held`, warn: true });
+    for (const m of line.matchAll(HELD)) {
+      const confirm = /^\[confirm the ([^\]]+)\]$/u.exec(m[0].trim());
+      const what = confirm?.[1] ?? "";
+      const guess = line.slice(0, m.index).includes("#");
+      const message = confirm
+        ? `${what.charAt(0).toUpperCase()}${what.slice(1)} is ${guess ? "still a guess" : "still to fill in"}`
+        : `line ${i + 1}: ${m[0].trim()} is held`;
+      out.push({
+        row: "details",
+        message,
+        warn: true,
+        ...(confirm ? { fill: true as const } : {}),
+      });
+    }
   });
   return out;
 };

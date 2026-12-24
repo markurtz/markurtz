@@ -46,14 +46,18 @@ export const NEW_TITLE_KEY = "manage:new-title";
 /** The id of + New's screen for a kind. */
 export const newScreen = (kind: string): string => `new-${kind}`;
 
+/** The head menu's New: every kind of page New makes. */
+export const NEW_MENU = "new";
+
 /** A page's life, read again whenever its file is (its stamp changes). */
 export const useLife = (address: string, stamp: string | undefined): Life | undefined => {
   const [life, setLife] = useState<Life>();
   useEffect(() => {
     let live = true;
     const load = async (): Promise<void> => {
-      const got = await readLife(address, stamp);
-      if (live) setLife(got.ok ? got.value : undefined);
+      // Offline, the page's life is unknown: the parts that use it stay hidden.
+      const got = await readLife(address, stamp).catch(() => undefined);
+      if (live) setLife(got?.ok ? got.value : undefined);
     };
     void load();
     return () => {
@@ -92,17 +96,21 @@ const Step = ({
   open,
   controls,
   onToggle,
+  why,
 }: {
   readonly name: string;
   readonly open: boolean;
   readonly controls: string;
   readonly onToggle: () => void;
+  /** Why it can't be taken: the button is off, with this as its hint. */
+  readonly why?: string | undefined;
 }) => (
   <button
     type="button"
     className="life-toggle"
-    aria-expanded={open}
-    {...(open ? { "aria-controls": controls } : {})}
+    aria-expanded={why ? undefined : open}
+    {...(open && !why ? { "aria-controls": controls } : {})}
+    {...(why ? { disabled: true, title: why, "aria-description": why } : {})}
     onClick={onToggle}
   >
     {name}
@@ -110,12 +118,38 @@ const Step = ({
 );
 
 /** The part a step opens, brought into view as it opens. */
-const Opened = ({ id, children }: { readonly id: string; readonly children: ReactNode }) => {
+const Opened = ({
+  id,
+  children,
+  onClose,
+}: {
+  readonly id: string;
+  readonly children: ReactNode;
+  /** Escape in it closes it, and only it: the panel stays on its screen. */
+  readonly onClose: () => void;
+}) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // scrollIntoView answers a Promise in some browsers: an effect must give nothing back.
     ref.current?.scrollIntoView({ block: "nearest" });
   }, []);
+  useEffect(() => {
+    // The part is drawn before its effects run: its element is there.
+    const el = ref.current as HTMLDivElement;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // The step it came from takes the focus back once it is shut.
+      const step = (el.getRootNode() as ParentNode).querySelector<HTMLElement>(
+        `[aria-controls="${id}"]`,
+      );
+      onClose();
+      requestAnimationFrame(() => step?.focus({ preventScroll: true }));
+    };
+    el.addEventListener("keydown", onKey);
+    return () => el.removeEventListener("keydown", onKey);
+  }, [id, onClose]);
   return (
     <div className="life-open" id={id} ref={ref}>
       {children}
@@ -224,7 +258,6 @@ const Rename = ({ life }: { readonly life: Life }) => {
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const checkButton = useRef<HTMLButtonElement>(null);
-  if (life.fixed) return <p className="quiet">{`${LIFE.rename}: ${life.fixed}.`}</p>;
   const check = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     // Each try's answer replaces the last one's: nothing of it stays while this one is asked.
@@ -474,6 +507,7 @@ export const EntryLife = ({
               open={open === "rename"}
               controls={part}
               onToggle={toggle("rename")}
+              why={life.fixed && LIFE.renameFixed(life.fixed)}
             />
             <Step
               name={LIFE.delete}
@@ -483,7 +517,7 @@ export const EntryLife = ({
             />
           </div>
           {open ? (
-            <Opened key={open} id={part}>
+            <Opened key={open} id={part} onClose={() => setOpen(undefined)}>
               {open === "duplicate" ? <Duplicate address={life.address} title={title} /> : null}
               {open === "rename" ? <Rename life={life} /> : null}
               {open === "delete" ? <Delete life={life} title={title} /> : null}
@@ -574,28 +608,48 @@ export const PageLife = ({ address, page, go }: ToolProps) => {
   );
 };
 
+/** The kinds New makes, each a button that opens its form, with the words typed as its title. */
+const NewKinds = ({ go, title }: { readonly go: ToolProps["go"]; readonly title?: string }) => (
+  <ul className="life-kinds">
+    {Object.entries(ONE).map(([kind, one]) => (
+      <li key={kind}>
+        <button
+          type="button"
+          className="life-new"
+          onClick={() => {
+            if (title) sessionStorage.setItem(NEW_TITLE_KEY, title);
+            else sessionStorage.removeItem(NEW_TITLE_KEY);
+            go({ name: "tool", tool: newScreen(kind) });
+          }}
+        >
+          {LIFE.makeNew(one)}
+        </button>
+      </li>
+    ))}
+  </ul>
+);
+
+/** New, in the head's menu: every kind of page it makes, from any page. */
+export const NewMenu = ({ go }: ToolProps) => <NewKinds go={go} />;
+
 /** Under Search's results: a new page from the words typed, of any kind of entry. */
 export const SearchNew = ({ query, go }: SearchProps) => {
-  if (!query) return null;
+  if (!query)
+    return (
+      <section className="life-part" aria-label={LIFE.newAny}>
+        <button
+          type="button"
+          className="life-new"
+          onClick={() => go({ name: "tool", tool: NEW_MENU })}
+        >
+          + {LIFE.newAny}
+        </button>
+      </section>
+    );
   return (
     <section className="life-part" aria-label={LIFE.searchNew(query)}>
       <h3 className="life-heading">{LIFE.searchNew(query)}</h3>
-      <ul className="life-kinds">
-        {Object.entries(ONE).map(([kind, one]) => (
-          <li key={kind}>
-            <button
-              type="button"
-              className="life-new"
-              onClick={() => {
-                sessionStorage.setItem(NEW_TITLE_KEY, query);
-                go({ name: "tool", tool: newScreen(kind) });
-              }}
-            >
-              {LIFE.makeNew(one)}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <NewKinds go={go} title={query} />
     </section>
   );
 };
