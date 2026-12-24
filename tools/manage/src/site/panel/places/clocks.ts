@@ -314,7 +314,7 @@ export const NO_CAMERA = "";
 
 /**
  * The pictures as one stream per camera, most pictures first, each read against the stream with
- * a zone and the most pictures for its clock.
+ * a zone and the most pictures for its clock, else another with a zone that proves it.
  */
 export const streamsOf = (
   spots: readonly Spot[],
@@ -362,7 +362,11 @@ export const streamsOf = (
       if (byTrack && byTrack !== "agrees") return told(s, "off", byTrack);
       return told(s, byTrack === "agrees" ? "agrees" : "ref");
     }
-    const fix = ref ? clockFix(s, ref) : undefined;
+    // Read against the camera with the most pictures first, then any other that keeps a zone: one
+    // that shares no proof with the first may share it with another.
+    const fix = [ref, ...bare.filter((o) => o !== ref && o !== s && o.zone && o.key !== NO_CAMERA)]
+      .map((r) => (r ? clockFix(s, r) : undefined))
+      .find(Boolean);
     if (fix) return told(s, "off", { ...fix, by: "moments" });
     if (byTrack && byTrack !== "agrees") return told(s, "off", byTrack);
     const agrees = byTrack === "agrees" || (ref !== undefined && sharesAsIs(s, ref));
