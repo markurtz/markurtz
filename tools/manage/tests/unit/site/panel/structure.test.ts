@@ -480,6 +480,20 @@ describe("a list page", { tags: ["sanity"] }, () => {
     expect(within(lists[0] as HTMLElement).getAllByRole("button").length).toBeGreaterThan(0);
   });
 
+  test("the list's card and a section's List settings open the list's own screen", async () => {
+    open("/professional/software/");
+    const card = await screen.findByRole("article", { name: /projects/ });
+    fireEvent.click(within(card).getAllByRole("button")[0] as HTMLElement);
+    expect(await screen.findByText(/Filters on the list/)).toBeTruthy();
+    cleanup();
+    open("/professional/");
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "List settings" }))[0] as HTMLElement,
+    );
+    // Its roles' rule, with no filters to pick.
+    await waitFor(() => expect(document.querySelector(".row-summary")).toBeTruthy());
+  });
+
   test("posts list with no grips", async () => {
     open("/blog/");
     expect(await screen.findByRole("toolbar", { name: "List tools" })).toBeTruthy();

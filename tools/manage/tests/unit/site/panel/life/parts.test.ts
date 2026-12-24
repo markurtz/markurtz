@@ -21,6 +21,7 @@ import {
   DetailsLife,
   EntryLife,
   NEW_TITLE_KEY,
+  listsMake,
   PageLife,
   SearchNew,
 } from "../../../../../src/site/panel/life/parts.tsx";
@@ -487,6 +488,25 @@ describe("DetailsLife, PageLife and SearchNew", { tags: ["sanity"] }, () => {
     expect(sessionStorage.getItem(NEW_TITLE_KEY)).toBeNull();
     expect(screen.getByRole("button", { name: "+ New post elsewhere" })).toBeTruthy();
     expect(screen.queryByText(LIFE.draftMark)).toBeNull();
+  });
+
+  test("a list page leaves + New to its list's own New for the kind the list makes", async () => {
+    answers = { "/life": { body: { ...LIFE_OF, makes: ["post", "external"], kind: undefined } } };
+    render(
+      createElement(PageLife, {
+        address: "/blog/",
+        page: {
+          ...PAGE,
+          address: "/blog/",
+          kind: "blog",
+          doc: { body: [{ cards: "post" }, null] },
+        },
+        go: vi.fn<(to: unknown) => void>(),
+      } as unknown as Parameters<typeof PageLife>[0]),
+    );
+    expect(await screen.findByRole("button", { name: "+ New post elsewhere" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "+ New post" })).toBeNull();
+    expect(listsMake(undefined).size).toBe(0);
   });
 
   test("a draft is marked; a kind with no words of its own goes by its name", async () => {
