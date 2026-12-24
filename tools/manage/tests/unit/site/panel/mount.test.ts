@@ -284,6 +284,14 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(shadow.querySelector('[data-screen="page"]')).toBeTruthy());
     expect(mounted.closing()).toBe(false);
     expect(mounted.closing()).toBe(true);
+    // A dialog of the site's own open (its menu, say): Escape is the site's, and the panel stays.
+    const menu = document.createElement("dialog");
+    menu.setAttribute("open", "");
+    document.body.append(menu);
+    press({ key: "Escape" });
+    expect(h.toggle).not.toHaveBeenLastCalledWith(false);
+    expect(mounted.closing()).toBe(false);
+    menu.remove();
     press({ key: "Escape" });
     expect(h.toggle).toHaveBeenLastCalledWith(false);
     expect(mounted.closing()).toBe(true);

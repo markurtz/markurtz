@@ -92,6 +92,17 @@ export const IDLE_MS = 1000;
 /** The tokens, set on the panel's own root rather than the page's, which the shadow root can't see. */
 export const scoped = (css: string): string => css.replaceAll(":root", ".manage");
 
+/** Whether the site has a dialog or a pop-over of its own open, which Escape closes. */
+export const siteHasEscape = (doc: Document): boolean => {
+  if (doc.querySelector("dialog[open]")) return true;
+  try {
+    return doc.querySelector(":popover-open") !== null;
+  } catch {
+    // A browser that knows no pop-overs has none open.
+    return false;
+  }
+};
+
 /** Whether a key press is ⌥E (by the key's place: ⌥E types an accent on a Mac). */
 export const isToggleKey = (e: KeyboardEvent): boolean =>
   e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.code === "KeyE";
@@ -376,6 +387,9 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
       e.preventDefault();
       e.stopPropagation();
       keys.search();
+    } else if (e.key === "Escape" && open && siteHasEscape(doc)) {
+      // The site's own dialog (its menu, search, a photo) takes Escape; the panel stays open.
+      steppedBack = true;
     } else if (e.key === "Escape" && open) {
       // Escape steps back a screen; on the first screen it closes the panel. Astro closes the app
       // on Escape too, but only while its toolbar shows: closing() keeps it from undoing a step.
