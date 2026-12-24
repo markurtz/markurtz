@@ -62,8 +62,13 @@ export interface Photo {
   readonly scene?: readonly string[];
   /** The town it was taken in. */
   readonly where?: string;
-  /** Exported with HDR: its viewer size has an HDR copy too, and its downloads keep the gain map. */
+  /** Exported with HDR: its viewer size has an HDR copy too, and its JPEG downloads keep the gain map. */
   readonly hdr?: true;
+  /**
+   * Its Share download kept the gain map: set on an HDR photo whose Share file was made since
+   * Share keeps it, so a sync makes the older ones again.
+   */
+  readonly shareHdr?: true;
   /** Its print file, a TIFF of its export: its name, for its download, and its size. */
   readonly print?: Print;
   /** Its files went up saying only what the site shows: no GPS or camera serial. */
@@ -126,7 +131,8 @@ export const keys = {
   size: (g: string, size: Size, photo: string): string =>
     `galleries/${g}/${size}/${photo}.${SIZES[size].ext}`,
   original: (g: string, photo: string): string => `galleries/${g}/original/${photo}`,
-  zip: (g: string): string => `galleries/${g}/all.zip`,
+  /** A ready-made zip of the whole gallery: every photo's Share or Screen download, and each film. */
+  zip: (g: string, z: Zip): string => `galleries/${g}/${z === "screen" ? "all" : "share"}.zip`,
   /** A photo's small download: a 2048-pixel sRGB JPEG, for sharing. */
   share: (g: string, photo: string): string => `galleries/${g}/share/${photo}.jpg`,
   /** A photo's full-size download: an sRGB JPEG, with its gain map when it is HDR. */
@@ -155,6 +161,13 @@ export const HDR_SIZE = "web-hdr";
  */
 export const DOWNLOADS = ["share", "screen", "print"] as const;
 export type Download = (typeof DOWNLOADS)[number];
+
+/** The ready-made zips a gallery has, one per JPEG download: print files never go in a zip. */
+export const ZIPS = ["share", "screen"] as const satisfies readonly Download[];
+export type Zip = (typeof ZIPS)[number];
+
+/** A zip's file name: the gallery's id, the Share one marked as its photos are. */
+export const zipName = (g: string, z: Zip): string => (z === "share" ? `${g}-2048.zip` : `${g}.zip`);
 
 /** The downloads a photo has: none for a film, the print file only when it has one. */
 export const downloadsOf = (photo: Photo): Download[] =>

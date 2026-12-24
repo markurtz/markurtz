@@ -14,6 +14,7 @@ import {
   keys,
   PHOTO_ID,
   viewOf,
+  zipName,
   type Gallery,
   type Photo,
 } from "../../src/gallery";
@@ -43,7 +44,13 @@ describe("keys", { tags: ["sanity"] }, () => {
     expect(keys.size("sample", "web", "p1")).toBe("galleries/sample/web/p1.webp");
     expect(keys.size("sample", "crop", "p1")).toBe("galleries/sample/crop/p1.jpg");
     expect(keys.original("sample", "p1")).toBe("galleries/sample/original/p1");
-    expect(keys.zip("sample")).toBe("galleries/sample/all.zip");
+    expect(keys.zip("sample", "screen")).toBe("galleries/sample/all.zip");
+    expect(keys.zip("sample", "share")).toBe("galleries/sample/share.zip");
+  });
+
+  test("a gallery's two zips are named by its id, the Share one marked like its photos", () => {
+    expect(zipName("sample", "screen")).toBe("sample.zip");
+    expect(zipName("sample", "share")).toBe("sample-2048.zip");
   });
 
   test.each(["", "../gallery", "a/b", "P1", "-p", "p".repeat(65)])("%j is no photo id", (id) => {

@@ -188,7 +188,8 @@ export const GALLERY: Gallery = {
 export const sampleFiles = (): Record<string, string> => {
   const files: Record<string, string> = {
     [keys.gallery("sample")]: JSON.stringify(GALLERY),
-    [keys.zip("sample")]: "zip",
+    [keys.zip("sample", "screen")]: "zip",
+    [keys.zip("sample", "share")]: "share zip",
   };
   for (const p of GALLERY.photos) {
     files[keys.size("sample", "thumb", p.id)] = `thumb ${p.id}`;

@@ -13,7 +13,8 @@
  *   that link's own paths, so photos load as plain images.
  * - `GET /clients/api/t/<id>/photo/<photo>/<thumb|web|web-hdr|original|share|screen|print>`
  *   (web-hdr only for an HDR photo; share, screen and print are a photo's downloads, print only
- *   when it has a print file) and `GET /clients/api/t/<id>/zip`.
+ *   when it has a print file) and `GET /clients/api/t/<id>/zip/<share|screen>`, a whole gallery's
+ *   Share or Screen downloads in one zip.
  * - `GET|POST /clients/api/t/<id>/shares` and `DELETE /clients/api/t/<id>/shares/<share>`: the
  *   shares a client link has made.
  * - `GET /s/<token>`: the share page, with its preview tags, and `GET /s/<token>/preview.jpg`.
@@ -34,6 +35,8 @@ import {
   PHOTO_ID,
   SIZES,
   viewOf,
+  ZIPS,
+  zipName,
   type Gallery,
 } from "@markurtz/media-contract/gallery";
 import { readGalleryPage } from "@markurtz/content/checks";
@@ -457,15 +460,17 @@ app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
   );
 });
 
-app.get(`${API}/t/:id/zip`, async (c) => {
+app.get(`${API}/t/:id/zip/:zip`, async (c) => {
   const link = await linkFor(c);
-  // The ready-made zip is the whole gallery, so only a link to the whole gallery may have it.
-  if (!link || !canDownload(link) || link.record?.photos != null) return refuse(c);
-  const body = await read(c, keys.zip(link.claims.gallery));
+  const zip = ZIPS.find((z) => z === c.req.param("zip"));
+  // The ready-made zips are the whole gallery, so only a link to the whole gallery may have one.
+  if (!link || zip === undefined || !canDownload(link) || link.record?.photos != null)
+    return refuse(c);
+  const body = await read(c, keys.zip(link.claims.gallery, zip));
   // Too big for one, or a new one is on its way: the page then downloads photo by photo.
   if (!body) return c.json({ error: "This gallery has no zip." }, 404);
   return object(body, "application/zip", NO_STORE, {
-    "content-disposition": attachment(`${link.gallery.id}.zip`),
+    "content-disposition": attachment(zipName(link.gallery.id, zip)),
   });
 });
 

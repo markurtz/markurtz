@@ -17,7 +17,7 @@ import {
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import sharp from "sharp";
-import { entryFiles, keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
+import { entryFiles, keys, ZIPS, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
 import { localStorage } from "../../../src/storage.ts";
 import {
   defaultYaml,
@@ -280,6 +280,15 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     );
     const plain = galleryOf("lee", { title: "t", date: "2026-06-14" }, shots, undefined, "d");
     expect(plain).toMatchObject({ cover: "a", parts: [{ id: "t", title: "t" }] });
+    // The entry says how its Share download was made, so a later sync can tell.
+    const hdr = {
+      ...shot("a", "2026-06-14T18:00:00"),
+      hdr: true as const,
+      shareHdr: true as const,
+    };
+    const made = galleryOf("lee", { title: "t", date: "2026-06-14" }, [hdr], undefined, "d");
+    expect(made.photos[0]).toMatchObject({ hdr: true, shareHdr: true });
+    expect(plain.photos[0]).not.toHaveProperty("shareHdr");
     const back = galleryOf(
       "lee",
       { title: "t", date: "2026-06-14" },
@@ -425,7 +434,17 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
       hdr: true,
       facts: noFacts(),
     });
-    expect(sent).toEqual({ w: 2600, h: 1463, hdr: true, print: undefined, clean: true });
+    expect(sent).toEqual({
+      w: 2600,
+      h: 1463,
+      hdr: true,
+      shareHdr: true,
+      print: undefined,
+      clean: true,
+    });
+    // Its Share download keeps the gain map too.
+    const share = await sharp((await storage.bytes(keys.share("g", "hdr"))) as Buffer).metadata();
+    expect([share.width, share.gainMap !== undefined]).toEqual([2048, true]);
     const copy = await storage.bytes(keys.hdr("g", "hdr"));
     const m = await sharp(copy as Buffer).metadata();
     expect([m.format, m.width, m.gainMap !== undefined]).toEqual(["jpeg", 2048, true]);
@@ -439,6 +458,7 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
       w: 48,
       h: 32,
       hdr: undefined,
+      shareHdr: undefined,
       print: undefined,
       clean: true,
     });
@@ -447,7 +467,7 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     expect(entryFiles("g", { ...pic("a", "1"), hdr: true })).toContain(keys.hdr("g", "a"));
     const prev = {
       id: "g",
-      photos: [pic("a", "1"), { ...pic("b", "2"), hdr: true }],
+      photos: [pic("a", "1"), { ...pic("b", "2"), hdr: true, shareHdr: true }],
     } as unknown as Gallery;
     const hosted = new Set(prev.photos.flatMap((p) => entryFiles("g", p)));
     const steps = galleryDiff(
@@ -587,14 +607,16 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     },
   );
 
-  test("an HDR photo's full-size download keeps its gain map; its small one doesn't", async () => {
+  test("an HDR photo's Share and full-size downloads both keep its gain map", async () => {
     const d = scratch();
     const file = await hdrPhoto(d, "h.jpg", {}, 2600);
     const u = { file, kind: "image" as const, facts: noFacts() };
     await makeDownload(tool, u, join(d, "screen.jpg"), { hdr: true });
-    await makeDownload(tool, u, join(d, "share.jpg"), { edge: SHARE_EDGE });
+    await makeDownload(tool, u, join(d, "share.jpg"), { edge: SHARE_EDGE, hdr: true });
     expect((await sharp(join(d, "screen.jpg")).metadata()).gainMap).toBeDefined();
-    expect((await sharp(join(d, "share.jpg")).metadata()).gainMap).toBeUndefined();
+    const share = await sharp(join(d, "share.jpg")).metadata();
+    expect(share.gainMap).toBeDefined();
+    expect(Math.max(share.width, share.height)).toBe(SHARE_EDGE);
     // An exiftool that drops the gain map is caught.
     const strip = {
       run: async (args: readonly string[]) => {
@@ -612,6 +634,9 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     await expect(makeDownload(strip, u, join(d, "lost.jpg"), { hdr: true })).rejects.toThrow(
       `the full-size download of ${file} lost its gain map`,
     );
+    await expect(
+      makeDownload(strip, u, join(d, "lost-share.jpg"), { edge: SHARE_EDGE, hdr: true }),
+    ).rejects.toThrow(`the Share download of ${file} lost its gain map`);
   });
 
   test("a film goes up in a new container: its streams as they are, no GPS or serial", async () => {
@@ -644,24 +669,45 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     const prev = { id: "g", photos: [sent] } as unknown as Gallery;
     const hosted = new Set(entryFiles("g", sent));
     expect(galleryDiff([upload("a", "1")], prev, hosted)[0]?.outcome).toBe("repaired");
-    expect(zipStale("g", sent, {}, hosted)).toBe(true);
-    const film = { ...sent, film: { copies: [1080 as const], duration: "0:10" } };
-    expect(zipStale("g", film, {}, new Set())).toBe(true);
+    for (const zip of ZIPS) {
+      expect(zipStale("g", sent, {}, hosted, zip)).toBe(true);
+      const film = { ...sent, film: { copies: [1080 as const], duration: "0:10" } };
+      expect(zipStale("g", film, {}, new Set(), zip)).toBe(true);
+    }
   });
 
-  test("a repair makes the zip again when the photo's full-size download changes", () => {
+  test("a repair makes a zip again when the photo's download in it changes", () => {
     const before = pic("a", "1");
     const hosted = new Set(entryFiles("g", before));
-    expect(zipStale("g", before, {}, hosted)).toBe(false);
-    // Sent before photos had downloads, or its HDR came or went.
-    expect(zipStale("g", before, {}, new Set([keys.original("g", "a")]))).toBe(true);
-    expect(zipStale("g", before, { hdr: true }, hosted)).toBe(true);
-    // A film's zip file is its original, which a repair doesn't change.
-    const film = { ...before, film: { copies: [1080 as const], duration: "0:10" } };
-    expect(zipStale("g", film, {}, new Set())).toBe(false);
+    for (const zip of ZIPS) {
+      expect(zipStale("g", before, {}, hosted, zip)).toBe(false);
+      // Sent before photos had downloads, or its HDR came or went.
+      expect(zipStale("g", before, {}, new Set([keys.original("g", "a")]), zip)).toBe(true);
+      expect(zipStale("g", before, { hdr: true }, hosted, zip)).toBe(true);
+      // A film's zip file is its original, which a repair doesn't change.
+      const film = { ...before, film: { copies: [1080 as const], duration: "0:10" } };
+      expect(zipStale("g", film, {}, new Set(), zip)).toBe(false);
+    }
+    // An HDR photo whose Share download dropped its gain map: only the Share zip is made again.
+    const hdr = { ...before, hdr: true as const };
+    const hdrHosted = new Set(entryFiles("g", hdr));
+    expect(zipStale("g", hdr, { hdr: true }, hdrHosted, "share")).toBe(true);
+    expect(zipStale("g", hdr, { hdr: true }, hdrHosted, "screen")).toBe(false);
+    const kept = { ...hdr, shareHdr: true as const };
+    expect(zipStale("g", kept, { hdr: true }, hdrHosted, "share")).toBe(false);
   });
 
-  test("the zip holds each photo's full-size JPEG and each film as it is, by name", async () => {
+  test("an HDR photo whose Share download was made without its gain map is sent again", () => {
+    const old = { ...pic("a", "1"), hdr: true as const };
+    const hosted = new Set(entryFiles("g", old));
+    const hdr = { ...upload("a", "1"), hdr: true as const };
+    const diff = (p: Photo) =>
+      galleryDiff([hdr], { id: "g", photos: [p] } as unknown as Gallery, hosted);
+    expect(diff(old)[0]?.outcome).toBe("repaired");
+    expect(diff({ ...old, shareHdr: true })[0]?.outcome).toBe("same");
+  });
+
+  test("the Screen zip holds each photo's full-size JPEG and each film as it is, by name", async () => {
     const d = scratch();
     const a = await photo(d, "a.jpg");
     const b = await photo(d, "a.png");
@@ -676,21 +722,53 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
         { file: film, name: "clip.mov", kind: "video", facts },
       ],
       out,
+      "screen",
     );
     expect(files).toEqual([join(out, "a.jpg"), join(out, "a.png.jpg"), join(out, "clip.mov")]);
     expect((await sharp(files[1] as string).metadata()).format).toBe("jpeg");
   });
 
+  test("the Share zip holds each photo's Share JPEG, an HDR one with its gain map, and each film", async () => {
+    const d = scratch();
+    const a = await hdrPhoto(d, "a.jpg", {}, 2600);
+    const b = await photo(d, "a.png");
+    const out = scratch();
+    const film = video(d, "clip.mov");
+    const facts = noFacts();
+    const files = await zipFiles(
+      tool,
+      [
+        { file: a, name: "a.jpg", kind: "image", hdr: true, facts },
+        { file: b, name: "a.png", kind: "image", facts },
+        { file: film, name: "clip.mov", kind: "video", facts },
+      ],
+      out,
+      "share",
+    );
+    expect(files).toEqual([
+      join(out, "a-2048.jpg"),
+      join(out, "a.png-2048.jpg"),
+      join(out, "clip.mov"),
+    ]);
+    const hdr = await sharp(files[0] as string).metadata();
+    expect([hdr.gainMap !== undefined, Math.max(hdr.width, hdr.height)]).toEqual([
+      true,
+      SHARE_EDGE,
+    ]);
+    // No print file ever goes in a zip.
+    expect(files.some((f) => f.endsWith(".tif"))).toBe(false);
+  });
+
   test("a zip too big for one upload doesn't go up", async () => {
     const d = await party();
     const storage = localStorage(scratch());
-    expect(await sendZip(storage, "g", [join(d, "p1.jpg")], 1)).toBe(false);
-    expect(await sendZip(storage, "g", [join(d, "p1.jpg")])).toBe(true);
+    expect(await sendZip(storage, "g", [join(d, "p1.jpg")], "screen", 1)).toBe(false);
+    expect(await sendZip(storage, "g", [join(d, "p1.jpg")], "screen")).toBe(true);
     // The estimate is never under the real zip, so a zip it lets through fits.
     const files = ["p1.jpg", "p2.jpg", "p3.jpg"].map((f) => join(d, f));
     const dir = scratch();
-    expect(await sendZip(localStorage(dir), "all", files)).toBe(true);
-    const real = statSync(join(dir, keys.zip("all"))).size;
+    expect(await sendZip(localStorage(dir), "all", files, "share")).toBe(true);
+    const real = statSync(join(dir, keys.zip("all", "share"))).size;
     expect(zipBytes(files)).toBeGreaterThanOrEqual(real);
     expect(zipBytes(files)).toBeLessThan(real + 2048);
   });
@@ -746,7 +824,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     for (const k of ["thumb", "web", "crop"] as const)
       expect(has(keys.size("lee-party", k, "p2"))).toBe(true);
     expect(has(keys.original("lee-party", "p2"))).toBe(true);
-    expect(has(keys.zip("lee-party"))).toBe(true);
+    expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([true, true]);
 
     const again = await send(d);
     expect(again.plan.items[0]).toMatchObject({ counts: { same: 3 }, todo: false });
@@ -816,7 +894,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       undefined,
     ]);
     expect(legacy.results[0]).toMatchObject({ zipNote: "missing" });
-    expect(has(keys.zip("lee-party"))).toBe(false);
+    expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([false, false]);
     expect(galleryJson().photos.find((p) => p.id === "p1")?.fp).toMatch(/^[0-9a-f]{64}$/);
 
     // A missing photo with no fingerprint changes nothing, and gets no empty one written.
@@ -878,7 +956,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       rmSync(join(bucket, keys.original("lee-party", "p2")));
       const run = await send(d);
       expect(run.results[0]).toMatchObject({ written: true, zipNote: "missing" });
-      expect(has(keys.zip("lee-party"))).toBe(false);
+      expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([false, false]);
       for (const k of [
         keys.original("lee-party", "p3"),
         keys.share("lee-party", "p3"),
@@ -1058,13 +1136,13 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
 
     // With a photo gone from the folder there can be no zip, so nothing is left to do.
     rmSync(join(d, "p3.jpg"));
-    rmSync(join(bucket, keys.zip("lee-party")));
+    for (const z of ZIPS) rmSync(join(bucket, keys.zip("lee-party", z)));
     expect((await plan(d)).todo).toBe(false);
     // Back in the folder, the zip is made again.
     await photo(d, "p3.jpg", at("2026:06:14 20:00:00"), { color: "#333333" });
     expect(await plan(d)).toMatchObject({ zip: true, todo: true });
     await send(d);
-    expect(has(keys.zip("lee-party"))).toBe(true);
+    expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([true, true]);
   });
 
   test("gallery.yaml's page goes up in gallery.json, checked against the photos, with its towns' pins", async () => {
@@ -1181,11 +1259,12 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       "p2-final.jpg",
       undefined,
     ]);
-    const names = execFileSync("unzip", ["-Z1", join(bucket, keys.zip("lee-party"))], {
-      encoding: "utf8",
-    });
-    expect(names).toContain("p2-final.jpg");
-    expect(names).not.toContain("p2.jpg\n");
+    const names = (z: "share" | "screen") =>
+      execFileSync("unzip", ["-Z1", join(bucket, keys.zip("lee-party", z))], { encoding: "utf8" });
+    expect(names("screen")).toContain("p2-final.jpg");
+    expect(names("screen")).not.toContain("p2.jpg\n");
+    expect(names("share")).toContain("p2-final-2048.jpg");
+    expect(names("share")).not.toContain("p2-2048.jpg\n");
   });
 
   test("a re-edited film loses the copies its new version doesn't have", async () => {
@@ -1268,7 +1347,7 @@ describe("removing a gallery's photos", { tags: ["smoke"], timeout: 60_000 }, ()
     expect(g.photos.map((p) => p.id)).toEqual(["p2", "p3"]);
     expect(g.cover).toBe("p2");
     expect(has(keys.original("lee-party", "p1"))).toBe(false);
-    expect(has(keys.zip("lee-party"))).toBe(false);
+    expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([false, false]);
     await previewed(
       (job) => removeFiles(G, ["p3.jpg"], job),
       (preview) => preview.removed,
@@ -1309,7 +1388,7 @@ describe("removing a gallery's photos", { tags: ["smoke"], timeout: 60_000 }, ()
       `a host check of ${G} deletes the files left`,
     );
     expect(galleryJson().photos.map((p) => p.id)).toEqual(["p2", "p3"]);
-    expect(has(keys.zip("lee-party"))).toBe(false);
+    expect(ZIPS.map((z) => has(keys.zip("lee-party", z)))).toEqual([false, false]);
   });
 });
 
