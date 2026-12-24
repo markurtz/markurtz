@@ -49,6 +49,7 @@ import {
   shortWhen,
   splitRows,
   tookOf,
+  viewOf,
 } from "../../../../src/site/panel/structure/sections.ts";
 import { coversOf, coversKept, layoutOf } from "../../../../src/site/panel/structure/TopScreen.tsx";
 import { siteCopy } from "../../../helpers/site.ts";
@@ -582,6 +583,13 @@ describe("splitting Everything else", { tags: ["sanity"] }, () => {
       { section: "Ushuaia", places: ["Ushuaia"] },
       { section: "Port Lockroy", places: ["Port Lockroy"] },
     ]);
+    // A named place comes before its town.
+    const named = SHOWN.map((p, i) =>
+      i === 0 ? { ...p, view: { ...viewOf(p), location: "Martial Glacier" } } : p,
+    );
+    expect(splitRows(named, "place").map((r) => (r as { section: string }).section)).toContain(
+      "Martial Glacier",
+    );
     // A picture not on the site yet, or with no place, splits nothing.
     expect(splitRows(SHOWN.slice(0, 2), "place")).toEqual([]);
     expect(splitRows([], "day")).toEqual([]);
@@ -748,7 +756,7 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
     );
     // The site takes the page as it is: every row placed.
     expect(readPage(FOLDER).problems.join(" ")).not.toMatch(/places each row|body/);
-    await screen.findByRole("heading", { name: /Map|Place/ });
+    await screen.findByRole("heading", { name: "Map" });
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Remove/ }));
     await waitFor(() => expect(body().some((r) => "place" in r)).toBe(false));

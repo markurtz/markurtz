@@ -853,8 +853,14 @@ export const writePlan = async (
   try {
     for (const w of plan.writes) {
       before?.(w);
-      // A RAW with nothing to put beside it (no fact a sidecar holds) is written itself.
-      const own = w.raw !== true || options.raw === true || !w.sidecar;
+      // A RAW is written only when asked. One with nothing to put beside it is left as it is, and
+      // named.
+      const own = w.raw !== true || options.raw === true;
+      if (!own && !w.sidecar) {
+        failed.push({ file: w.file, error: "its edits can't go in a file beside it" });
+        step(w.file);
+        continue;
+      }
       const ok = own ? await write(w.file, w.args) : true;
       const sideOk = ok && w.sidecar ? await write(w.sidecar.file, w.sidecar.args) : ok;
       if (ok && sideOk) {

@@ -227,7 +227,7 @@ export type SplitBy = "day" | "place";
 /** The day a picture was taken, or the most exact place it was taken in. */
 const splitKey = (by: SplitBy, p: Picture): string | undefined => {
   const f = viewOf(p);
-  return by === "day" ? f.taken?.slice(0, 10) : (f.town ?? f.state ?? f.country);
+  return by === "day" ? f.taken?.slice(0, 10) : (f.location ?? f.town ?? f.state ?? f.country);
 };
 
 /**

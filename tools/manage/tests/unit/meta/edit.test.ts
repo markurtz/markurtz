@@ -222,6 +222,23 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
     });
   });
 
+  test("a RAW with nothing to put beside it is left alone unless RAW writes are asked for", async () => {
+    const d = scratch();
+    const cr3 = raw(d, "IMG_0004.CR3");
+    await withExifTool(async (tool) => {
+      const ran = vi.spyOn(tool, "run");
+      const write = { file: cr3, args: ["-Title=Gentoo"], raw: true } as const;
+      const done = await writePlan(tool, { writes: [write] } as never, {});
+      expect(done).toMatchObject({
+        written: 0,
+        done: [],
+        failed: [{ file: cr3, error: "its edits can't go in a file beside it" }],
+      });
+      expect(ran).not.toHaveBeenCalled();
+      ran.mockRestore();
+    });
+  });
+
   // Only a Mac has Finder's creation date and tags to lose: run there (mise run test on the Mac).
   test.skipIf(process.platform !== "darwin")(
     "on a Mac, a write keeps the file's creation date and its Finder tags",

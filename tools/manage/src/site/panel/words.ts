@@ -76,9 +76,12 @@ export const LAYOUT_WORDS: Readonly<Record<string, string>> = {
 export const rowHeading = (row: Row): string =>
   row.kind === "section" && row.text.trim() ? row.text : rowWords(row).name;
 
+/** A place row drawn as a map, as the list and its screen name it. */
+const MAP_ROW = "Map";
+
 /** How a row reads in the page's list: its kind, then what it says or how many. */
 export const rowWords = (row: Row): { name: string; detail: string } => {
-  const name = KIND_WORDS[row.kind];
+  const name = row.map ? MAP_ROW : KIND_WORDS[row.kind];
   if (row.kind === "cook") return { name: row.text === "guide" ? "Guide" : name, detail: "" };
   if (row.kind === "top") {
     const covers = row.covers?.length ?? 0;

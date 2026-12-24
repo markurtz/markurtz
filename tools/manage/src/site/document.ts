@@ -19,6 +19,7 @@ import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
 import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
+import { type Look, MAP_LOOKS } from "@markurtz/content/schema";
 import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
 import { fileKey, ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
 import { checksOf, type Failed } from "./checks.ts";
@@ -53,6 +54,8 @@ export interface Row {
   readonly text: string;
   /** How many: pictures on the page, or a media row's or a cards row's entries. */
   readonly count?: number | undefined;
+  /** A place row drawn as a map. */
+  readonly map?: true;
   /** The id of the element on the site the row is drawn as, to outline and scroll to. */
   readonly anchor?: string;
   /** The row of the section it sits under (`body.<n>`), for a row of the body after a section. */
@@ -159,6 +162,7 @@ export const rowOf = (row: unknown, n: number): Row | undefined => {
         kind,
         text: typeof value === "string" ? lineOf(value) : "",
         ...(own ? { anchor: own } : {}),
+        ...(kind === "place" && MAP_LOOKS.has(row["look"] as Look) ? { map: true } : {}),
       };
   }
 };
