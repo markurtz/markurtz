@@ -173,7 +173,8 @@ describe("an album's pictures", { tags: ["sanity"] }, () => {
         .toEqual(["Words of a.jpg", "Words of b.jpg", "Words of c.jpg"]);
 
       // Save edits lists every edit, from both windows, and writes each into its photo file.
-      await again.getByRole("button", { name: /^Publish: 3 changes/ }).click();
+      // The stage counts as Changes does: the three held edits are one line, "Photo files".
+      await again.getByRole("button", { name: /^Publish: 1 change$/ }).click();
       await again.getByRole("button", { name: "Save originals only" }).click();
       const save = again.getByRole("region", { name: "Save edits" });
       for (const line of [
