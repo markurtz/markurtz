@@ -470,6 +470,24 @@ describe("in the panel", { tags: ["smoke"] }, () => {
     cleanup();
     expect(backs.at(-1)).toBeUndefined();
   });
+
+  test("its photos: the panel's Back goes to the gallery, or to the photos from a picture", async () => {
+    const backs: (InnerBack | undefined)[] = [];
+    draw((b) => backs.push(b));
+    await openGallery();
+    fireEvent.click(screen.getByRole("button", { name: "Photos" }));
+    await screen.findByRole("toolbar", { name: "View" });
+    // One Back at a time: the panel's.
+    expect(screen.queryByRole("button", { name: "Back to Alex and Sam" })).toBeNull();
+    await waitFor(() => expect(backs.at(-1)?.to).toBe("Alex and Sam"));
+    fireEvent.click(screen.getByRole("button", { name: "Open p3.jpg" }));
+    await waitFor(() => expect(backs.at(-1)?.to).toBe("Pictures"));
+    act(() => backs.at(-1)?.back());
+    await waitFor(() => expect(backs.at(-1)?.to).toBe("Alex and Sam"));
+    act(() => backs.at(-1)?.back());
+    expect(await screen.findByRole("region", { name: "Client gallery Alex and Sam" })).toBeTruthy();
+    await waitFor(() => expect(backs.at(-1)?.to).toBe("Client galleries"));
+  });
 });
 
 describe("its links", { tags: ["smoke"] }, () => {

@@ -486,6 +486,7 @@ const One = ({
   row,
   onBack,
   onPhotos,
+  onTitle,
   onGone,
   inPanel = false,
   onRow,
@@ -496,6 +497,8 @@ const One = ({
   readonly onRow?: (back: (() => void) | undefined, title: string) => void;
   readonly onBack: () => void;
   readonly onPhotos: (title: string) => void;
+  /** Hears its title, as gallery.yaml gives it: the foot's Send opens its photos under it. */
+  readonly onTitle?: (title: string) => void;
   readonly onGone: () => void;
 }) => {
   const id = row?.id.slice(pathOf("").length) ?? "";
@@ -559,6 +562,9 @@ const One = ({
     (back: (() => void) | undefined) => onRow?.(back, named),
     [onRow, named],
   );
+  useEffect(() => {
+    if (named) onTitle?.(named);
+  }, [onTitle, named]);
   if (!row) return <p className="quiet">{W.gone}</p>;
   const d = details.value;
   const editable = d?.folder !== undefined && d.here && d.problem === undefined;
@@ -811,22 +817,30 @@ const Photos = ({
   id,
   title,
   onBack,
+  inner,
 }: {
   readonly id: string;
   readonly title: string;
   readonly onBack: () => void;
+  /** The panel's Back: back to the gallery from the photos, else to them from their screens. */
+  readonly inner?: EditorProps["inner"] | undefined;
 }) => {
   const back = useFocused<HTMLButtonElement>();
   // A picture or Send open has its own Back, to the photos: one way back at a time.
   const onGrid = useOnGrid(pathOf(id));
+  // In the panel, its Back steps back to the gallery while the photos show; the workspace sets it
+  // for its own screens, and gives it up as the photos show again.
+  useEffect(() => {
+    if (onGrid) inner?.({ to: title, back: onBack });
+  }, [onGrid, inner, title, onBack]);
   return (
     <section className="cl-photos" aria-label={W.photosOf(title)}>
-      {onGrid ? (
+      {onGrid && !inner ? (
         <button type="button" className="action" ref={back} onClick={onBack}>
           {W.backTo(title)}
         </button>
       ) : null}
-      <PictureGrid album={pathOf(id)} stamp={id} covers={[]} send />
+      <PictureGrid album={pathOf(id)} stamp={id} covers={[]} send {...(inner ? { inner } : {})} />
     </section>
   );
 };
@@ -855,16 +869,38 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
     [],
   );
   const oneOpen = view.name === "one";
+  // Back from the photos to the gallery: the list is read again, for what Send changed.
+  const photosId = view.name === "photos" ? view.id : undefined;
+  const again = list.again;
+  const backToOne = useCallback(() => {
+    again();
+    if (photosId !== undefined) setView({ name: "one", id: photosId });
+  }, [again, photosId]);
   useEffect(() => {
     if (!inner) return;
+    // The photos set the panel's Back themselves.
+    if (photosId !== undefined) return;
     if (!oneOpen) inner(undefined);
     else if (rowBack) inner({ to: rowBack.title, back: rowBack.back });
     else inner({ to: W.galleries, back: toList });
-  }, [inner, oneOpen, rowBack, toList]);
+  }, [inner, oneOpen, rowBack, toList, photosId]);
   useEffect(() => () => inner?.(undefined), [inner]);
   // A gallery open, or its photos: the foot's Publish is its Send, which opens the photos at Send.
   const openId = view.name === "one" || view.name === "photos" ? view.id : undefined;
-  const openTitle = openId === undefined ? "" : (rowOf(openId)?.title ?? openId);
+  const [titled, setTitled] = useState<{ readonly id: string; readonly title: string }>();
+  const shownId = view.name === "one" ? view.id : undefined;
+  const onTitle = useCallback(
+    (title: string) => {
+      if (shownId !== undefined) setTitled({ id: shownId, title });
+    },
+    [shownId],
+  );
+  const openTitle =
+    openId === undefined
+      ? ""
+      : titled?.id === openId
+        ? titled.title
+        : (rowOf(openId)?.title ?? openId);
   useEffect(() => {
     if (openId === undefined) return undefined;
     setPublishAs({
@@ -890,16 +926,7 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
       />
     );
   if (view.name === "photos")
-    return (
-      <Photos
-        id={view.id}
-        title={view.title}
-        onBack={() => {
-          list.again();
-          setView({ name: "one", id: view.id });
-        }}
-      />
-    );
+    return <Photos id={view.id} title={view.title} onBack={backToOne} inner={inner} />;
   if (view.name === "one")
     return (
       <One
@@ -909,6 +936,7 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
         onRow={onRow}
         onBack={toList}
         onPhotos={(title) => setView({ name: "photos", id: view.id, title })}
+        onTitle={onTitle}
         onGone={() => {
           setSaid(W.deleted(rowOf(view.id)?.title ?? view.id));
           list.again();
