@@ -500,13 +500,22 @@ const SYNCS: Readonly<Record<Syncing, readonly [IconName, string]>> = {
  * A picture's sync state, as one icon with words on hover; a blocked one also says what it needs
  * beside the icon, in red, so it reads at a glance.
  */
-export const Sync = ({ state, why }: { readonly state: Syncing; readonly why?: string }) => {
+export const Sync = ({
+  state,
+  why,
+  word = true,
+}: {
+  readonly state: Syncing;
+  readonly why?: string;
+  /** Whether a blocked state says why beside its icon; off where the caller says it elsewhere. */
+  readonly word?: boolean;
+}) => {
   const [icon, words] = SYNCS[state];
   const said = why ? `${words}: ${why}` : words;
   return (
     <Hint text={said} className={`k-state sync ${state}`}>
       <Icon name={icon} />
-      {state === "blocked" && why ? <span className="k-state-word">{why}</span> : null}
+      {word && state === "blocked" && why ? <span className="k-state-word">{why}</span> : null}
     </Hint>
   );
 };
@@ -516,14 +525,17 @@ export const PictureState = ({
   at,
   sync,
   why,
+  word = true,
 }: {
   readonly at: Lives;
   readonly sync?: Syncing | undefined;
   readonly why?: string | undefined;
+  /** Whether a blocked state says why beside its icon. */
+  readonly word?: boolean;
 }) => (
   <span className="k-states">
     <Where at={at} />
-    {sync ? <Sync state={sync} {...(why ? { why } : {})} /> : null}
+    {sync ? <Sync state={sync} word={word} {...(why ? { why } : {})} /> : null}
   </span>
 );
 

@@ -17,6 +17,8 @@ import type { PageView, Row } from "../../../../src/site/panel/api.ts";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import { DockContext, type Dock } from "../../../../src/site/panel/kit/dock.ts";
 import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
+import { dropsOf } from "../../../../src/site/panel/pictures/Add.tsx";
+import { PICTURE_WORDS } from "../../../../src/site/panel/words.ts";
 import { COPIES_WAIT } from "../../../../src/site/panel/pictures/copies.ts";
 import { Send } from "../../../../src/site/panel/pictures/Stage.tsx";
 import {
@@ -506,6 +508,25 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     await grid();
     await waitFor(() => expect(kept()).toEqual(["Words of b.jpg", "Words of a.jpg"]));
     await waitFor(() => expect(sessionStorage.getItem(`manage.pending.${ALBUM}`)).toBeNull());
+  });
+
+  test("a read as the tab comes back never undoes a change made while it was asked", async () => {
+    draw();
+    await grid();
+    const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
+    const before = reads();
+    // Hidden: nothing is read.
+    const shown = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(reads()).toBe(before);
+    shown.mockRestore();
+    // Back in front, and words typed before the machine answers: they stand.
+    tool.disk = { held: [], carried: [], version: "" };
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
+    expect(reads()).toBe(before + 1);
+    expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Pack ice");
   });
 
   test("a machine that refuses them says so", async () => {
@@ -1239,12 +1260,67 @@ describe("Folders", { tags: ["smoke"] }, () => {
     await focused("heading", "Add pictures");
     const list = await screen.findByRole("list", { name: "Folders attached" });
     expect([...list.querySelectorAll(".pic-path")].map((e) => e.textContent)).toEqual(["/f", "/g"]);
-    fireEvent.click(screen.getByRole("button", { name: "Detach /g" }));
-    expect(await screen.findByText("/g detached. Its pictures leave the page.")).toBeTruthy();
+    // Detach asks first, naming the settings that go with the folder; Keep it writes nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Detach /f" }));
+    const ask = screen.getByRole("group", { name: /^Detach \/f\?/ });
+    expect(ask.querySelector("legend")?.textContent).toBe(
+      "Detach /f? Its pictures leave the page; the files stay where they are. Its settings go too: 1 file left out.",
+    );
+    expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "Keep it" }));
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("group", { name: /^Detach / })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Detach /f" }));
+    // Another key leaves the question open; Escape keeps the folder, on this screen.
+    fireEvent.keyDown(screen.getByRole("group", { name: /^Detach \/f\?/ }), { key: "Tab" });
+    expect(screen.getByRole("group", { name: /^Detach \/f\?/ })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("group", { name: /^Detach \/f\?/ }), { key: "Escape" });
+    expect(screen.getByRole("heading", { name: "Add pictures" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: /^Detach / })).toBeNull();
+    expect(heard("PUT /local")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Detach /f" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: /^Detach \/f\?/ })).getByRole("button", {
+        name: "Detach",
+      }),
+    );
+    expect(
+      (await screen.findAllByText("/f detached. Its pictures leave the page.")).length,
+    ).toBeGreaterThan(0);
     expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: { albums: { [ALBUM]: [{ path: "/f" }] } },
+      local: { albums: { [ALBUM]: [{ path: "/g" }] } },
     });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Pick a folder" }));
+    // Attach it again: back where it was, with every setting it had.
+    fireEvent.click(screen.getByRole("button", { name: "Attach /f again" }));
+    expect(await screen.findByText("/f attached again, with its settings.")).toBeTruthy();
+    expect(heard("PUT /local")[0]?.body).toMatchObject({
+      local: { albums: { [ALBUM]: [{ path: "/f", skip: ["d.jpg"] }, { path: "/g" }] } },
+    });
+    expect(screen.queryByRole("button", { name: "Attach /f again" })).toBeNull();
+    // Words for every setting a folder can drop.
+    expect(
+      dropsOf({
+        path: "/h",
+        skip: [],
+        take: ["a", "b"],
+        select: "4+ stars",
+        skipFolders: ["RAW"],
+        subfolders: false,
+      }),
+    ).toEqual([
+      "2 files ticked by hand",
+      "its own Include rule",
+      "1 folder left out",
+      "leaving out its subfolders",
+    ]);
+    expect(PICTURE_WORDS.detachAsk("/h", [])).toBe(
+      "Detach /h? Its pictures leave the page; the files stay where they are.",
+    );
+    expect([
+      PICTURE_WORDS.drops.skip(2),
+      PICTURE_WORDS.drops.take(1),
+      PICTURE_WORDS.drops.skipFolders(2),
+    ]).toEqual(["2 files left out", "1 file ticked by hand", "2 folders left out"]);
     tool.paths = ["/new", "/f"];
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
@@ -1259,7 +1335,7 @@ describe("Folders", { tags: ["smoke"] }, () => {
         screen.getByRole("button", { name: "Pick a folder" }).getAttribute("aria-disabled"),
       ).toBe("false"),
     );
-    expect(heard("PUT /local")).toHaveLength(2);
+    expect(heard("PUT /local")).toHaveLength(3);
     tool.fail.add("POST /pick-folders");
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     expect((await screen.findByRole("alert")).textContent).toBe("POST /pick-folders refused");

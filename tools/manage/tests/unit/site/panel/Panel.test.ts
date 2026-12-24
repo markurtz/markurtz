@@ -22,6 +22,7 @@ import {
   type ToolProps,
   useRowChecks,
 } from "../../../../src/site/panel/registry.ts";
+import { useUnsaved } from "../../../../src/site/panel/unsaved.ts";
 
 const PAGE: PageView = {
   address: "/a/",
@@ -782,6 +783,42 @@ describe("screens Settings lists, and the width a screen reads", { tags: ["smoke
     expect(await screen.findByText("At panel")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Width: Panel" }));
     expect(screen.getByText("At wide")).toBeTruthy();
+  });
+});
+
+/** A screen holding as many values unsaved as its box says. */
+const Holds = () => {
+  const [n, setN] = useState(0);
+  useUnsaved(n);
+  return createElement(
+    "button",
+    { type: "button", onClick: () => setN((was) => (was + 1) % 3) },
+    `Holding ${n}`,
+  );
+};
+
+describe("values a form holds unsaved", { tags: ["regression"] }, () => {
+  test("the foot says how many fields aren't saved, never Saved, until they are", async () => {
+    addScreen({ id: "holds", name: "Holds", order: 8, Screen: Holds });
+    serve(PAGE);
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Holds" }));
+    const hold = await screen.findByRole("button", { name: "Holding 0" });
+    expect(footStatus().textContent).toBe("Saved");
+    fireEvent.click(hold);
+    expect(footStatus().textContent).toBe("1 field not saved");
+    expect(footStatus().dataset["status"]).toBe("refused");
+    fireEvent.click(hold);
+    expect(footStatus().textContent).toBe("2 fields not saved");
+    fireEvent.click(hold);
+    expect(footStatus().textContent).toBe("Saved");
+    fireEvent.click(hold);
+    // Leaving the screen lets its values go, and the foot with them.
+    fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
+    await screen.findByRole("heading", { name: "Antarctica" });
+    expect(footStatus().textContent).toBe("Saved");
   });
 });
 

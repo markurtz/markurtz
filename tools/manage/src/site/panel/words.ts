@@ -25,6 +25,7 @@ export const WORDS = {
   loading: "Reading the page…",
   saving: "Saving…",
   saved: "Saved",
+  unsaved: (n: number): string => (n === 1 ? "1 field not saved" : `${n} fields not saved`),
   failed: "Couldn't save",
   clash:
     "The file changed outside the Site manager. Your words are kept here; type again to save them over it.",
@@ -365,6 +366,20 @@ export const PICTURE_WORDS = {
   detachOf: (path: string): string => `Detach ${path}`,
   attached: "Folder attached. Its pictures join the page.",
   detached: (path: string): string => `${path} detached. Its pictures leave the page.`,
+  detachAsk: (path: string, drops: readonly string[]): string =>
+    `Detach ${path}? Its pictures leave the page; the files stay where they are.${
+      drops.length ? ` Its settings go too: ${drops.join(", ")}.` : ""
+    }`,
+  keepFolder: "Keep it",
+  undoDetach: (path: string): string => `Attach ${path} again`,
+  reattached: (path: string): string => `${path} attached again, with its settings.`,
+  drops: {
+    skip: (n: number): string => `${n} ${n === 1 ? "file" : "files"} left out`,
+    take: (n: number): string => `${n} ${n === 1 ? "file" : "files"} ticked by hand`,
+    select: "its own Include rule",
+    skipFolders: (n: number): string => `${n} ${n === 1 ? "folder" : "folders"} left out`,
+    subfolders: "leaving out its subfolders",
+  },
   pickFolder: "Pick a folder",
   filmOf: (name: string): string => `${name}, played from its file`,
   oldWaits:
@@ -416,7 +431,6 @@ export const PICTURE_WORDS = {
   besides: "Stage also changes:",
   newTags: (tags: readonly string[]): string =>
     `New tags join the site's labels: ${tags.join(", ")}`,
-  newGear: (gear: string): string => `Gear: ${gear}`,
   pageFacts: (facts: readonly string[]): string => `This page's facts: ${facts.join(", ")}`,
   saveEdits: "Save edits",
   heldEdit: (title: string): string => `${title}: waiting for Save edits.`,
@@ -654,6 +668,7 @@ export const TIME_WORDS = {
   find: "Find",
   findHint: "Town, or lat, lon",
   notFound: (q: string): string => `No town called ${q}.`,
+  notOnEarth: "That is not a place on Earth.",
   putHere: (n: number): string => (n === 1 ? "Put it here" : `Put ${n} here`),
   siteTown: "Pictures on the site only keep the town, not the exact spot.",
   acceptGuesses: (n: number): string => `Accept ${n} ${n === 1 ? "guess" : "guesses"}`,

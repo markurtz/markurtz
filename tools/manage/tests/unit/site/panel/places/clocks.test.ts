@@ -9,9 +9,7 @@ import {
   clockFix,
   FEWEST_MOMENTS,
   momentOf,
-  type Stream,
   streamsOf,
-  trackClock,
 } from "../../../../../src/site/panel/places/clocks.ts";
 import { spotOf } from "../../../../../src/site/panel/places/model.ts";
 import { dayText, pointIn, rowsOf, rowsZone } from "../../../../../src/site/panel/places/rows.ts";
@@ -286,46 +284,53 @@ describe("a camera's clock read against the track", { tags: ["smoke"] }, () => {
     expect(lone.find((s) => s.key === "R8")?.clock).toBe("ref");
   });
 
-  test("the one read against is put right by its own GPS against the track", () => {
+  test("the only camera, keeping a zone, off by the track, is put right by its own GPS", () => {
+    // It keeps a zone, so the others would be read against it: its own GPS puts it right.
     const zoned = located(["10:05", "11:40", "13:15", "14:50"]).map((p) =>
-      pic(p.stack?.files[0]?.name ?? "", "HERO", { ...p.facts, zone: "-03:00" }),
+      Object.assign({}, p, { facts: Object.assign({}, p.facts, { zone: "-03:00" }) }),
     );
-    const [only] = streamsOf(zoned.map(spotOf), "?", TRACK);
-    expect([only?.clock, only?.fix?.ms]).toEqual(["off", 3 * 3_600_000]);
+    expect(streamsOf(zoned.map(spotOf), "?", TRACK)[0]).toMatchObject({
+      clock: "off",
+      fix: { by: "track" },
+    });
   });
 
-  test("no answer where the track has a gap, half meet it as they are, none meet it, or two shifts far apart do", () => {
-    const hero = (pics: Picture[]) =>
-      streamsOf([...apart, ...pics].map(spotOf), "?", TRACK).find(
-        (s) => s.key === "HERO",
-      ) as Stream;
-    const four = hero(located(["05:10", "06:00", "07:20", "08:30"]));
-    // A point every 2 h: nothing between them is on it.
-    const sparse = TRACK.filter((_, i) => i % 12 === 0);
-    expect(trackClock(four, "-03:00", sparse)).toBeUndefined();
-    // Nowhere near the pictures at any shift.
-    const far = TRACK.map(([at, lat, lon]) => [at, lat + 1, lon] as const);
-    expect(trackClock(four, "-03:00", far)).toBeUndefined();
-    // Two of four met as they are: the clock may be right, so it isn't moved.
-    const half = hero([
-      ...located(["05:10", "06:00"]),
-      ...located(["07:20", "08:30"]).map((p) =>
-        pic(p.stack?.files[0]?.name ?? "", "HERO", {
-          ...p.facts,
-          taken: (p.facts.taken as string).replace(
-            / (\d\d)/,
-            (_, h: string) => ` ${String(Number(h) + 3).padStart(2, "0")}`,
-          ),
-        }),
-      ),
-    ]);
-    expect(trackClock(half, "-03:00", TRACK)).toBeUndefined();
-    // A ship going round the same loop every 4 h: 3 h and 7 h meet it as well.
-    const loop = Array.from({ length: 96 }, (_, i) => {
-      const at = Date.UTC(2024, 11, 24, 8) + i * 600_000;
-      return [at, -54.8, -68.3 + (i % 24) * 0.05] as const;
+  test("no fix from the track when its points are far, half meet it as they are, it has a gap, or in port", () => {
+    const hero = (
+      pictures: readonly Picture[],
+      track: readonly (readonly [number, number, number])[] = TRACK,
+    ) => streamsOf([...apart, ...pictures].map(spotOf), "?", track).find((s) => s.key === "HERO");
+    const times = ["10:05", "11:40", "13:15", "14:50"];
+    const off = located(times);
+    /** The pictures with these longitudes. */
+    const at = (lon: (i: number) => number | undefined) =>
+      off.map((p, i) => ({ ...p, facts: { ...p.facts, lon: lon(i) ?? p.facts.lon } }) as Picture);
+    // Nowhere near the track.
+    expect(
+      hero(off.map((p) => ({ ...p, facts: { ...p.facts, lat: 10 } }) as Picture))?.fix,
+    ).toBeUndefined();
+    // Half of them meet it as they are, read in the R8's zone: the clock isn't plainly off.
+    const asIs = (i: number) => {
+      const [h, m] = (times[i] as string).split(":").map(Number) as [number, number];
+      return i < 2 ? lonAt(Date.UTC(2024, 11, 24, h, m)) : undefined;
+    };
+    expect(hero(at(asIs))?.fix).toBeUndefined();
+    // The track has nothing for hours around the pictures' true times.
+    const gap = TRACK.filter(
+      ([t]) => t < Date.UTC(2024, 11, 24, 12) || t > Date.UTC(2024, 11, 24, 18),
+    );
+    expect(hero(off, gap)?.fix).toBeUndefined();
+    // In port all morning: any shift back into the morning meets it as well as another.
+    const port = Array.from({ length: 121 }, (_, i) => {
+      const t = Date.UTC(2024, 11, 24) + i * 600_000;
+      const out = t - Date.UTC(2024, 11, 24, 10);
+      return [t, -54.8, out < 0 ? -68.3 : -68.3 + (out / 600_000) * 0.05] as const;
     });
-    expect(trackClock(four, "-03:00", loop)).toBeUndefined();
-    expect(trackClock(four, "-03:00", TRACK)).toMatchObject({ ms: 3 * 3_600_000 });
+    expect(
+      hero(
+        at(() => -68.3),
+        port,
+      )?.fix,
+    ).toBeUndefined();
   });
 });

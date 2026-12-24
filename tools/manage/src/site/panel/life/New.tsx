@@ -16,19 +16,15 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { albumOf, changeLocal, media } from "../pictures/model.ts";
 import type { ToolProps } from "../registry.ts";
-import { keepPlace } from "../state.ts";
-import { entryRow } from "../structure/EntryList.tsx";
 import {
   type Choices,
   type FromFolder,
-  goTo,
   makeEntry,
-  type Made,
   type NewForm,
   readFromFolder,
   readNewForm,
 } from "./api.ts";
-import { NEW_TITLE_KEY } from "./parts.tsx";
+import { NEW_TITLE_KEY, openMade } from "./parts.tsx";
 import { keyWords, LIFE } from "./words.ts";
 
 /** A field's problem, tied to it for screen readers. */
@@ -130,18 +126,6 @@ const attach = (album: string, path: string): Promise<void> =>
     },
   }));
 
-/**
- * Opens an entry just made: the site goes to its page, with its Details open (an album made from
- * a folder opens its Pictures, to choose what goes up), or to the list a card-only entry is on,
- * with that card's facts open.
- */
-const openMade = (made: Extract<Made, { ok: true }>, pictures: boolean): void => {
-  const row =
-    made.shows !== made.address ? entryRow(made.folder) : pictures ? "pictures" : "details";
-  keepPlace({ address: made.shows, screen: { name: "row", row } });
-  goTo(made.shows);
-};
-
 /** The form for one kind, once its form is read. */
 const NewEntry = ({ form }: { readonly form: NewForm }) => {
   const titleId = useId();
@@ -157,9 +141,20 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
   const [reading, setReading] = useState<string>();
   const dateId = useId();
   const box = useRef<HTMLInputElement>(null);
+  const formBox = useRef<HTMLFormElement>(null);
   useEffect(() => {
     box.current?.focus({ preventScroll: true });
   }, []);
+  // A refused draft puts the focus on its first problem: the field it is at, or the words below.
+  const [refusals, setRefusals] = useState(0);
+  useEffect(() => {
+    if (!refusals) return;
+    formBox.current?.querySelector<HTMLElement>("[aria-invalid=true], [role=alert]")?.focus();
+  }, [refusals]);
+  const refuse = (said: Readonly<Record<string, string>>): void => {
+    setProblems(said);
+    setRefusals((n) => n + 1);
+  };
   const lists = new Set(form.lists);
   const numbers = new Set(form.numbers);
   const submit = async (e: FormEvent): Promise<void> => {
@@ -182,18 +177,14 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
       ...(slug.trim() ? { slug: slug.trim() } : {}),
       facts: { ...found?.from.facts, ...sent, ...(form.date && date ? { date } : {}) },
     });
-    if (!got.ok) {
-      setBusy(false);
-      return setProblems({ "": `${LIFE.failed}: ${got.message}` });
-    }
-    if (!got.value.ok) {
-      setBusy(false);
-      return setProblems(got.value.problems);
-    }
+    setBusy(false);
+    if (!got.ok) return refuse({ "": `${LIFE.failed}: ${got.message}` });
+    if (!got.value.ok) return refuse(got.value.problems);
     sessionStorage.removeItem(NEW_TITLE_KEY);
     // The album's folder is added once it is made; failing that, it is added from its Pictures.
     if (found) await attach(albumOf(got.value.folder), found.path).catch(() => undefined);
-    openMade(got.value, found !== undefined);
+    // Its own screen opens: an album made from a folder on its Pictures, to choose what goes up.
+    openMade(got.value, found ? "pictures" : "details");
     return undefined;
   };
   const pick = async (): Promise<void> => {
@@ -217,7 +208,7 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
   const shown = new Set(["title", "slug", "date", "folder", ...form.asks]);
   const rest = Object.entries(problems).filter(([k]) => !shown.has(k));
   return (
-    <form className="life-form" onSubmit={(e) => void submit(e)} noValidate>
+    <form className="life-form" ref={formBox} onSubmit={(e) => void submit(e)} noValidate>
       <p className="field-help">{LIFE.newHelp}</p>
       {form.folder ? (
         <div className="field life-folder">
@@ -294,7 +285,7 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
         <Problem id={`${slugId}-problem`} text={problems["slug"]} />
       </div>
       {rest.length > 0 ? (
-        <p className="life-problem" role="alert">
+        <p className="life-problem" role="alert" tabIndex={-1}>
           {rest.map(([k, v]) => (k ? `${keyWords(k)}: ${v}` : v)).join(" · ")}
         </p>
       ) : null}

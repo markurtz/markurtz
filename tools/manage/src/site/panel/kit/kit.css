@@ -363,11 +363,10 @@
 }
 
 .k-guess {
+  flex: none;
   color: var(--k-amber);
   font-size: 0.68rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
 }
 
 .k-fill.need {

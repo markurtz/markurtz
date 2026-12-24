@@ -46,7 +46,7 @@ describe("where a place came from", { tags: ["smoke"] }, () => {
     const filled = render(h(PlaceCell, { picture: picture({}), guess: TRACK, needed: true }));
     expect(filled.container.querySelector(".k-fill")?.className).toBe("k-fill auto");
     cleanup();
-    // A fill sure of a place the file has too keeps its spark, with the file's words.
+    // A place the file has, that a fill also gave: the fill's spark, its own words.
     const both = render(h(PlaceCell, { picture: own, guess: TRACK, needed: true }));
     const fill = both.container.querySelector(".k-fill") as HTMLElement;
     expect([fill.className, fill.textContent]).toEqual(["k-fill auto", "Ushuaia, Argentina"]);

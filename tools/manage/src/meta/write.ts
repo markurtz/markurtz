@@ -100,6 +100,12 @@ export const writesFor = (info: FileInfo, facts: Facts, changed: ReadonlySet<Fac
       file.push(set("ExifIFD:DateTimeOriginal", t ? exifDate(t) : undefined));
       file.push(set("ExifIFD:OffsetTimeOriginal", zone));
       if (t && hundredthsOf(t)) file.push(set("ExifIFD:SubSecTimeOriginal", hundredthsOf(t)));
+      // The time it was made is the time it was taken: a file's own copies move with it.
+      also("ExifIFD:CreateDate", t ? exifDate(t) : undefined);
+      if (has("ExifIFD:CreateDate") || has("ExifIFD:OffsetTimeDigitized"))
+        file.push(set("ExifIFD:OffsetTimeDigitized", zone));
+      if (t && hundredthsOf(t)) also("ExifIFD:SubSecTimeDigitized", hundredthsOf(t));
+      also("XMP-xmp:CreateDate", xmpDate);
       also("XMP-exif:DateTimeOriginal", xmpDate);
       also("XMP-photoshop:DateCreated", xmpDate);
     }

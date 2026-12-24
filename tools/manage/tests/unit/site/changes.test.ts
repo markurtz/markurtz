@@ -292,7 +292,7 @@ describe("pages with picture edits held", { tags: ["sanity"] }, () => {
   test("deleting a page is refused for Home and for a folder with no page", async () => {
     const repo = scratchRepo({ "page.yaml": "title: Home\n" });
     const bin = join(mkdtempSync(join(tmpdir(), "manage-bin-")), "t");
-    await expect(deletePage(ctxOf(repo), "", bin)).rejects.toThrow(/Home can't be deleted/);
+    await expect(deletePage(ctxOf(repo), "", bin)).rejects.toThrow(/is on the site/);
     await expect(deletePage(ctxOf(repo), "gone", bin)).rejects.toThrow(
       /gone has no page to delete/,
     );

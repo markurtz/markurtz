@@ -39,6 +39,7 @@ const machine = (holder: Holder, over: Partial<Machine> = {}) => {
     asking: true,
     ask: () => Promise.resolve("y"),
     listeners: () => Promise.resolve([41, 42]),
+    writing: () => false,
     kill: (pid) => {
       killed.push(pid);
     },
@@ -122,6 +123,26 @@ describe("a taken port", { tags: ["smoke"] }, () => {
     expect(await claimPort(5180, quiet.m)).toBe(false);
     expect(quiet.said).toEqual([busyWords(5180, "manage", 5181)]);
     expect(quiet.killed).toEqual([]);
+  });
+
+  test("an earlier launch writing into photo files is never stopped, before or after asking", async () => {
+    const busyNow = machine("manage", { writing: () => true });
+    expect(await claimPort(5180, busyNow.m)).toBe(false);
+    expect(busyNow.killed).toEqual([]);
+    expect(busyNow.said).toEqual([
+      "The Site manager on port 5180 is writing into photo files. Let it finish, then run manage again.",
+    ]);
+    // It started writing while the question waited.
+    let asked = false;
+    const late = machine("manage", {
+      ask: () => {
+        asked = true;
+        return Promise.resolve("y");
+      },
+      writing: () => asked,
+    });
+    expect(await claimPort(5180, late.m)).toBe(false);
+    expect(late.killed).toEqual([]);
   });
 
   test("an earlier launch is stopped when asked to, else left running", async () => {

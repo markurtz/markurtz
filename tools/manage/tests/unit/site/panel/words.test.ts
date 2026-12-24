@@ -7,8 +7,8 @@ import {
   CHANGED_WORDS,
   KIND_WORDS,
   PICTURE_WORDS,
-  rowWords,
   TIME_WORDS,
+  rowWords,
   WORDS,
 } from "../../../../src/site/panel/words.ts";
 
@@ -96,11 +96,13 @@ describe("Changes, in words", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("a clock's words", { tags: ["smoke"] }, () => {
-  test("GPS that meets a track once moved, at one picture or more", () => {
+describe("a camera's clock read by its GPS", { tags: ["smoke"] }, () => {
+  test("says how many pictures meet the track once moved", () => {
     expect(TIME_WORDS.clockWhyTrack(1)).toBe(
       "Its GPS meets your track at 1 picture only once moved",
     );
-    expect(TIME_WORDS.clockWhyTrack(3)).toMatch(/at 3 pictures/);
+    expect(TIME_WORDS.clockWhyTrack(4)).toBe(
+      "Its GPS meets your track at 4 pictures only once moved",
+    );
   });
 });

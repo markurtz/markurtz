@@ -377,6 +377,22 @@ describe("a write stopped partway", { tags: ["smoke"], timeout: 60_000 }, () => 
     expect((await undoWrite(entry?.id as string)).json.written).toBe(5);
   });
 
+  test("by a fault between files, lists what it wrote in History at once", async () => {
+    const { files, preview } = await six();
+    // Something that hears the write's progress breaks after the second file.
+    const breaks = ctx.jobs.listen((news) => {
+      if (news.type === "job" && news.job.title === "Words and stars" && news.job.done === 2)
+        throw new Error("a listener broke");
+    });
+    await ask(`/api/previews/${preview.json.id}/write`, {});
+    breaks();
+    expect(files.map(title).slice(0, 2)).toEqual(["New", "New"]);
+    const [entry] = await history();
+    expect(entry).toMatchObject({ title: "Words and stars (stopped partway)" });
+    await undoWrite(entry?.id as string);
+    expect(files.map(title)).toEqual(["Old", "Old", "Old", "Old", "Old", "Old"]);
+  });
+
   test("by the app closing, lists what it wrote in History at the next start", async () => {
     const { files, preview } = await six();
     // The third write never ends, as when the app is closed while exiftool writes.

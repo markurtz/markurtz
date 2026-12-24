@@ -132,9 +132,9 @@ describe("Toolkit's names", { tags: ["sanity"] }, () => {
     ]);
   });
 
-  test("says where new gear went, or what to add", () => {
+  test("says where gear Toolkit lacks would go, or what to add", () => {
     expect(newGearText({ name: "EOS R6 Mark II", to: "Cameras › Canon bodies" })).toBe(
-      "EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)",
+      "EOS R6 Mark II (Toolkit's Cameras › Canon bodies could list it)",
     );
     expect(newGearText({ name: "Pixel" })).toContain('add "Pixel" to a group of its gear row');
   });

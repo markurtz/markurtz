@@ -171,6 +171,11 @@ export const READ_TAGS = [
   "-ExifIFD:DateTimeOriginal",
   "-ExifIFD:SubSecTimeOriginal",
   "-ExifIFD:OffsetTimeOriginal",
+  // Read only to be moved with the time taken: a file's times agree once written.
+  "-ExifIFD:CreateDate",
+  "-ExifIFD:SubSecTimeDigitized",
+  "-ExifIFD:OffsetTimeDigitized",
+  "-XMP-xmp:CreateDate",
   "-ExifIFD:ColorSpace",
   "-ExifIFD:LensModel",
   "-ExifIFD:SerialNumber",
@@ -342,7 +347,8 @@ export const readRow = (row: Row): Read => {
   };
   const lat = num("Composite:GPSLatitude");
   const lon = num("Composite:GPSLongitude");
-  if (lat !== undefined && lon !== undefined) {
+  // 0, 0 is what a camera writes with no GPS fix: no place at all.
+  if (lat !== undefined && lon !== undefined && !(lat === 0 && lon === 0)) {
     set("lat", lat, "Composite:GPSLatitude");
     set("lon", lon, "Composite:GPSLongitude");
   }

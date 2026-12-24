@@ -37,6 +37,8 @@ import {
   type RenamePlan,
 } from "./api.ts";
 import { LIFE, ONE, pictureUseWords, usedWords } from "./words.ts";
+import { keepPlace } from "../state.ts";
+import { entryRow } from "../structure/EntryList.tsx";
 
 /** Where + New keeps the title Search was given, for the New screen to start with. */
 export const NEW_TITLE_KEY = "manage:new-title";
@@ -161,6 +163,20 @@ const ProblemLine = ({ text }: { readonly text: string }) => {
   );
 };
 
+/**
+ * Goes to an entry just made: its own page, open on a screen of it when one is named, or, for one
+ * shown only as a card, its list with the panel open on the entry's screen.
+ */
+export const openMade = (
+  made: { readonly address: string; readonly folder: string; readonly shows: string },
+  row?: string,
+): void => {
+  if (made.shows !== made.address)
+    keepPlace({ address: made.shows, screen: { name: "row", row: entryRow(made.folder) } });
+  else if (row !== undefined) keepPlace({ address: made.shows, screen: { name: "row", row } });
+  goTo(made.shows);
+};
+
 /** Duplicate: a new title for a draft copy. */
 const Duplicate = ({ address, title }: { readonly address: string; readonly title: string }) => {
   const id = useId();
@@ -178,7 +194,7 @@ const Duplicate = ({ address, title }: { readonly address: string; readonly titl
     setBusy(false);
     if (!got.ok) return setProblem(failure(got));
     if (!got.value.ok) return setProblem(Object.values(got.value.problems).join("; "));
-    goTo(got.value.shows);
+    openMade(got.value);
     return undefined;
   };
   return (
@@ -303,7 +319,11 @@ const Delete = ({ life, title }: { readonly life: Life; readonly title: string }
     goingTo(next);
     const got = await remove(life.address, stamp);
     setBusy(false);
-    if (got.ok) return goTo(got.value.next);
+    // The panel opens on the list it was in, not on the screen of an entry that is gone.
+    if (got.ok) {
+      keepPlace({ address: got.value.next, screen: { name: "page" } });
+      return goTo(got.value.next);
+    }
     notGoing();
     const now = (got.body as { plan?: DeletePlan } | undefined)?.plan;
     if (got.status === 409 && now) {

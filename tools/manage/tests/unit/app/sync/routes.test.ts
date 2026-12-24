@@ -233,9 +233,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     await call(app, `/cloud/${copies.id}/run`, {});
     expect(readRecord(ANT)?.files[0]?.alt).toBe("A seal");
-    // Another window, or a sync that names no edits, reads the ones this machine keeps; an edit
-    // to a web copy alone names no file to lay over.
-    const kept = [...held, { title: "Words of the web copy", edit: { cloud: { n: 1 } } }];
+    // Another window, or a sync that names no edits, reads the ones this machine keeps.
     const put = (over: string) =>
       app.request("/api/held", {
         method: "PUT",
@@ -244,7 +242,19 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
           cookie: `${KEY_COOKIE}=${KEY}`,
           "content-type": "application/json",
         },
-        body: JSON.stringify({ album: ANT, held: kept, carried: [], over }),
+        // An edit of a picture only the site has is written to the site, never laid on a file.
+        body: JSON.stringify({
+          album: ANT,
+          held: [
+            ...held,
+            {
+              title: "Words of 7",
+              edit: { files: [], cloud: [{ album: ANT, entry: "7" }], set: { alt: "Ice" } },
+            },
+          ],
+          carried: [],
+          over,
+        }),
       });
     const res = await put("");
     expect(res.ok).toBe(true);
@@ -252,7 +262,7 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const late = await put("");
     expect(late.status).toBe(409);
     expect(await late.json()).toMatchObject({
-      held: kept,
+      held: expect.arrayContaining(held),
       version: ((await res.json()) as { version: string }).version,
     });
     const plain = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });

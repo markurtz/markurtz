@@ -3,8 +3,8 @@
 
 /**
  * A port already taken when `manage` starts: by an earlier launch of the app, which it offers to
- * stop, or by another program, which it names with the flag to start elsewhere. Either way it
- * says so in a line or two, never with a stack trace.
+ * stop unless it is writing into photo files, or by another program, which it names with the flag
+ * to start elsewhere. Either way it says so in a line or two, never with a stack trace.
  *
  * @module
  */
@@ -12,6 +12,7 @@
 import { execFile } from "node:child_process";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline/promises";
+import { writingElsewhere } from "./history/log.ts";
 
 /** Who holds a port: nobody, an earlier launch of the Site manager, or some other program. */
 export type Holder = "free" | "manage" | "other";
@@ -90,11 +91,17 @@ export interface Machine {
   readonly asking: boolean;
   readonly ask: (question: string) => Promise<string>;
   readonly listeners: (port: number) => Promise<number[]>;
+  /** Whether an earlier launch is writing into photo files: it is never stopped partway. */
+  readonly writing: () => boolean;
   readonly kill: (pid: number) => void;
   readonly free: (port: number) => Promise<boolean>;
   readonly wait: (ms: number) => Promise<void>;
   readonly say: (line: string) => void;
 }
+
+/** The words for an earlier launch that is writing into photo files. */
+export const WRITING_WORDS = (port: number): string =>
+  `The Site manager on port ${port} is writing into photo files. Let it finish, then run manage again.`;
 
 /** How long an earlier launch has to stop, in steps of a tenth of a second. */
 const STOP_STEPS = 50;
@@ -120,6 +127,13 @@ export const claimPort = async (port: number, machine: Machine): Promise<boolean
     machine.say(busyWords(port, holder, await nextFree(port, machine.free)));
     return false;
   }
+  // Stopped mid-write, files would be left half done: it finishes first.
+  const writing = (): boolean => {
+    if (!machine.writing()) return false;
+    machine.say(WRITING_WORDS(port));
+    return true;
+  };
+  if (writing()) return false;
   const answer = await machine.ask(
     `The Site manager is already running on port ${port}. Stop it and start again here? [y/N] `,
   );
@@ -127,6 +141,7 @@ export const claimPort = async (port: number, machine: Machine): Promise<boolean
     machine.say("Left it running. Its open tab still works.");
     return false;
   }
+  if (writing()) return false;
   for (const pid of await machine.listeners(port)) {
     try {
       machine.kill(pid);
@@ -143,8 +158,8 @@ export const claimPort = async (port: number, machine: Machine): Promise<boolean
 };
 
 /* v8 ignore start -- the real terminal and processes; claimPort is tested with stand-ins */
-/** This machine: its terminal, lsof and signals. */
-export const thisMachine = (): Machine => ({
+/** This machine: its terminal, lsof and signals, and the local settings its writes are kept beside. */
+export const thisMachine = (localFile: string): Machine => ({
   holder: (port) => holderOf(port),
   asking: process.stdin.isTTY === true && process.stdout.isTTY === true,
   ask: async (question) => {
@@ -156,6 +171,7 @@ export const thisMachine = (): Machine => ({
     }
   },
   listeners: listenersOn,
+  writing: () => writingElsewhere(localFile),
   kill: (pid) => process.kill(pid, "SIGTERM"),
   free: isFree,
   wait: (ms) => new Promise((done) => setTimeout(done, ms)),

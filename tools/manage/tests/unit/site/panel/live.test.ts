@@ -208,13 +208,7 @@ beforeEach(() => {
           what: "content: update About",
           url: "https://github.com/x/y/pull/3",
         },
-        {
-          at: "2026-12-21T01:00:00Z",
-          kind: "deleted",
-          what: "Old notes",
-          folder: "about/notes",
-          trash: "t2",
-        },
+        { at: "2026-12-21T01:00:00Z", kind: "deleted", what: "notes.md · About", trash: "t2" },
       ]);
     if (path === "/activity")
       return Response.json([
@@ -1177,9 +1171,9 @@ describe("the menu's screens", { tags: ["smoke"] }, () => {
       (await screen.findByRole("link", { name: "Pull request #9" })).getAttribute("href"),
     ).toBe("https://github.com/x/y/pull/9");
     expect(tool.bodies.at(-1)).toEqual({ number: 3 });
-    // Put back from History reads History again.
+    // A file an Undo took away is put back from the page's History too.
     const read = tool.calls.filter((c) => c.startsWith("GET /history")).length;
-    fireEvent.click(screen.getByRole("button", { name: "Put back Old notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Put back notes.md · About" }));
     await waitFor(() =>
       expect(tool.calls.filter((c) => c.startsWith("GET /history")).length).toBeGreaterThan(read),
     );

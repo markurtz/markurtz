@@ -104,6 +104,13 @@ export const readSettings = async (): Promise<SiteFile> => {
   return (await res.json()) as SiteFile;
 };
 
+/**
+ * What an album's pictures on the site were taken with, for each camera and lenses fact that says
+ * otherwise or nothing: the facts form shows it as a best guess beside the field.
+ */
+export const readAlbumGear = (album: string): Promise<Readonly<Record<string, string>>> =>
+  readJson(`/albums/gear?${new URLSearchParams({ id: album })}`, undefined, MEDIA_API);
+
 /** A page's Cooklang file, as the panel edits it. */
 export interface CookFile {
   readonly address: string;

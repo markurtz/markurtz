@@ -6,6 +6,7 @@
 import { describe, expect, test } from "vitest";
 import {
   importRecipe,
+  keepFacts,
   ingredients,
   ownWeights,
   tokens,
@@ -109,5 +110,22 @@ describe("a pasted recipe", { tags: ["smoke"] }, () => {
     );
     expect(importRecipe("Just bake.")).toBe("Just bake.\n");
     expect(importRecipe("ingredients\n2 0/0 g x\n")).toBe("Gather @x{2%g}.\n");
+  });
+});
+
+describe("an import in place of a recipe", { tags: ["smoke"] }, () => {
+  test("keeps the facts at the top, adding only what they lack", () => {
+    const there = "---\nservings: 8\ncuisine: American\n---\n\nOld steps.\n";
+    expect(keepFacts(there, "---\nservings: 4\n---\n\nNew steps.\n")).toBe(
+      "---\nservings: 8\ncuisine: American\n---\n\nNew steps.\n",
+    );
+    expect(keepFacts("---\ncuisine: Thai\n---\nOld.\n", "---\nservings: 4\n---\n\nNew.\n")).toBe(
+      "---\ncuisine: Thai\nservings: 4\n---\n\nNew.\n",
+    );
+    expect(keepFacts(there, "New steps.\n")).toBe(
+      "---\nservings: 8\ncuisine: American\n---\n\nNew steps.\n",
+    );
+    // None there: the import as it is.
+    expect(keepFacts("Old.\n", "New.\n")).toBe("New.\n");
   });
 });

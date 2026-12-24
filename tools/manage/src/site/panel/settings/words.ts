@@ -16,6 +16,8 @@ export const SETTINGS_WORDS = {
   weights: "Weights",
   more: "More settings",
   weightsHelp: "Grams in one US cup, for the metric switch on recipe pages.",
+  weightThere: (name: string, grams: number): string =>
+    `${name} is already here, at ${grams} g: take it out first to change it.`,
   ingredient: "Ingredient",
   grams: "Grams in a cup",
   rename: "Rename",

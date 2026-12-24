@@ -165,14 +165,26 @@ export const Thumbnail = ({
   );
 };
 
-/** A picture's name with its state icons after it. */
-export const Name = ({ item, small }: { readonly item: Item; readonly small?: ReactNode }) => (
-  <span className="pw-name">
-    <b>{nameOf(item.picture)}</b>
-    <States at={item.state.lives} sync={item.state.sync} why={item.state.syncWhy} />
-    {small ? <small>{small}</small> : null}
-  </span>
-);
+/**
+ * A picture's name with its state icons after it; a blocked picture's words go on the line
+ * below, so the name keeps its room.
+ */
+export const Name = ({ item, small }: { readonly item: Item; readonly small?: ReactNode }) => {
+  const blocked = item.state.sync === "blocked" ? item.state.syncWhy : undefined;
+  return (
+    <span className="pw-name">
+      <b>{nameOf(item.picture)}</b>
+      <States at={item.state.lives} sync={item.state.sync} why={item.state.syncWhy} word={false} />
+      {small || blocked ? (
+        <small>
+          {blocked ? <span className="k-state-word pw-blocked">{blocked}</span> : null}
+          {blocked && small ? " · " : null}
+          {small}
+        </small>
+      ) : null}
+    </span>
+  );
+};
 
 /** A picture's tick, as the views draw it: off where it can't change. */
 export const PictureTick = ({
