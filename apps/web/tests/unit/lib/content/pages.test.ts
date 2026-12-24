@@ -105,6 +105,7 @@ describe("projectRecord", { tags: ["sanity"] }, () => {
           code: {},
           top: { layout: "side", covers: [2] },
         }),
+        1,
       ),
     ).toEqual({
       order: 1,
@@ -123,7 +124,7 @@ describe("projectRecord", { tags: ["sanity"] }, () => {
       body: "Built.",
       covers: [2],
     });
-    expect(projectRecord("bare", buildProjectPage({ intro: undefined }))).not.toHaveProperty(
+    expect(projectRecord("bare", buildProjectPage({ intro: undefined }), 1)).not.toHaveProperty(
       "body",
     );
   });

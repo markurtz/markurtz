@@ -40,6 +40,7 @@ import type {
   WorkRecord,
 } from "./schema.ts";
 import { unreleased } from "@markurtz/media-contract/tags";
+import { siteOrder } from "@markurtz/content/dates";
 import { TAG_GROUPS, PROJECT_VIEWS, type ProjectView } from "./schema.ts";
 import { gearIndex, gearIssues } from "../toolkit.ts";
 import { ytThumb } from "../youtube.ts";
@@ -206,27 +207,24 @@ export const mergePosts = (
     .toSorted((a, b) => b.data.date.localeCompare(a.data.date) || b.id.localeCompare(a.id))
     .map((e, i) => ({ id: e.id, data: { ...e.data, order: i + 1 } }));
 
-const ordered = <T extends { readonly order: number }>(
+/** A list's entries in the site's order (or another), each with its place in it as its order. */
+const ordered = <T extends object>(
   name: RecordCollection,
   entries: readonly Entry<T>[],
   key?: (data: T) => string | undefined,
-): T[] => {
+  by: (a: T, b: T) => number = (a, b) =>
+    siteOrder(a as Readonly<Record<string, unknown>>, b as Readonly<Record<string, unknown>>),
+): (T & { readonly order: number })[] => {
   fail(
     name,
     entries
       .filter((e) => key && key(e.data) !== undefined && key(e.data) !== e.id)
       .map((e) => `${e.id}.yaml: its id is "${key?.(e.data)}"; name the file after it`),
   );
-  const seen = new Map<number, string>();
-  fail(
-    name,
-    entries.flatMap((e) => {
-      const other = seen.get(e.data.order);
-      seen.set(e.data.order, e.id);
-      return other ? [`${e.id} and ${other} both have order ${e.data.order}`] : [];
-    }),
-  );
-  return entries.map((e) => e.data).toSorted((a, b) => a.order - b.order);
+  return entries
+    .map((e) => e.data)
+    .toSorted(by)
+    .map((data, i) => Object.assign({}, data, { order: i + 1 }));
 };
 
 /** The site's identity in English. */
@@ -294,12 +292,18 @@ const assembled = (c: Collections, showDrafts: boolean): Content => {
       new Map(c.media.map((e) => [e.id, e.data])),
     ),
   );
-  const studio = ordered("studio", c.studio, (r) => r.slug).filter(
-    (w) => !drafts.has(itemPath("album", w.slug)),
-  );
-  const projects = ordered("projects", c.projects, (r) => r.slug).filter(
-    (w) => !drafts.has(itemPath("project", w.slug)),
-  );
+  const studio = ordered(
+    "studio",
+    c.studio,
+    (r) => r.slug,
+    (a, b) => a.order - b.order,
+  ).filter((w) => !drafts.has(itemPath("album", w.slug)));
+  const projects = ordered(
+    "projects",
+    c.projects,
+    (r) => r.slug,
+    (a, b) => a.order - b.order,
+  ).filter((w) => !drafts.has(itemPath("project", w.slug)));
   const media = mediaOf(records, projects);
   const content: Content = {
     site: site(),
@@ -327,7 +331,7 @@ const assembled = (c: Collections, showDrafts: boolean): Content => {
         );
       }),
     studio: studio.map((w) => withMedia(w, records.get(itemPath("album", w.slug)))),
-    posts: ordered("posts", c.posts)
+    posts: ordered("posts", c.posts, undefined, (a, b) => a.order - b.order)
       .filter((p) => !(p.hosted && p.slug && drafts.has(itemPath("post", p.slug))))
       .map(postPicture(records)),
     toolkit: c.toolkit,

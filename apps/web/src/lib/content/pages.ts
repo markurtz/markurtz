@@ -11,7 +11,7 @@
 
 import { type MediaRecord, pathOfFolder } from "@markurtz/media-contract/records";
 import { pageIssues } from "@markurtz/content/checks";
-import { firstDay, yearOf } from "@markurtz/content/dates";
+import { firstDay, siteOrder, yearOf } from "@markurtz/content/dates";
 import { dirOf } from "@markurtz/content/kinds";
 import type { PageLayout } from "@markurtz/content/schema";
 import { spanText } from "../dates.ts";
@@ -129,13 +129,25 @@ export const albumRecords = (entries: readonly Entry<AlbumPage>[]): Entry<WorkRe
     }));
 
 /**
+ * Lab's projects as their pages read them, each in its place in the site's order: pinned first,
+ * then newest first.
+ *
+ * @param entries Each project's page document, by its folder's name.
+ */
+export const projectRecords = (entries: readonly Entry<ProjectPage>[]): Entry<ProjectRecord>[] =>
+  entries
+    .toSorted((a, b) => siteOrder({ ...a.data, id: a.id }, { ...b.data, id: b.id }))
+    .map(({ id, data }, i) => ({ id, data: projectRecord(id, data, i + 1) }));
+
+/**
  * A Lab project as its pages read it.
  *
  * @param slug Its folder's name.
  * @param p Its page document.
+ * @param order Its place in the site's order.
  */
-export const projectRecord = (slug: string, p: ProjectPage): ProjectRecord => ({
-  order: p.order,
+export const projectRecord = (slug: string, p: ProjectPage, order: number): ProjectRecord => ({
+  order,
   title: p.title,
   desc: p.summary,
   year: yearOf(p.date),

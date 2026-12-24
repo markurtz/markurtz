@@ -3,7 +3,6 @@ date: 2022
 tags:
   - pruning
   - sparsity
-order: 9
 facts:
   kind: Paper
   authors: E. Kurtic, D. Campos, T. Nguyen, E. Frantar, **M. Kurtz**, B. Fineran, M. Goin, D. Alistarh

@@ -6,7 +6,6 @@ tags:
   - sparsity
 pin: true
 priority: 2
-order: 1
 facts:
   repo: vllm-project/llm-compressor
   kind: library

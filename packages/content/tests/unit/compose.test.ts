@@ -235,7 +235,7 @@ describe("sections", { tags: ["sanity"] }, () => {
     expect(shape(c)[0]).toBe("ice: [start] 6 4 [end]");
   });
 
-  test("rules by date, time, place, camera, kind and picked items", () => {
+  test("rules by date, time, place, camera, kind, and picked items on top", () => {
     expect(m({ from: "2024-12-24", to: "2024-12-24" })).toEqual([3, 4, 5]);
     expect(m({ from: "2024-12-24T11:00", to: "2024-12-24T18:00" })).toEqual([4, 5]);
     expect(m({ to: "2024-12" })).toEqual([2, 1, 3, 4, 5, 6]);
@@ -243,7 +243,53 @@ describe("sections", { tags: ["sanity"] }, () => {
     expect(m({ camera: ["Canon EOS R8"] })).toEqual([1]);
     expect(m({ kind: "film" })).toEqual([4]);
     expect(m({ items: [7, 1] })).toEqual([1, 7]);
-    expect(m({ items: [7], from: "2024" })).toEqual([]);
+    // Picks are added to what the other parts take, never narrowed by them.
+    expect(m({ items: [7], from: "2024-12-26" })).toEqual([6, 7]);
+    expect(m({ items: [6], what: ["Ice"] })).toEqual([4, 6]);
+  });
+
+  test("a hand pick on top of a rule takes the picture from its day", () => {
+    const picked = layout({
+      sections: [{ id: "best", rule: { scene: ["Kayak"], items: [1, 7] } }],
+    });
+    expect(shape(compose(picked, ITEMS))).toEqual([
+      "best: 1 3 7",
+      "day-1: 2",
+      "day-2: 4 5",
+      "day-4: 6",
+    ]);
+  });
+
+  test("Everything else hidden: only the sections show, and timed blocks with them", () => {
+    const timed = [text("t", { time: "2024-12-23T10:00" })];
+    const hidden = layout({ sections, rest: "hidden", blocks: timed });
+    expect(shape(compose(hidden, ITEMS))).toEqual(["kayak: 3", "ice: 4 6"]);
+    expect(shape(compose(layout({ rest: "hidden", blocks: timed }), []))).toEqual([]);
+  });
+
+  test("a wide section's pictures take the whole row, portraits two columns", () => {
+    const wide = layout({
+      sections: [{ id: "all", rule: { from: "2024-12-24", to: "2024-12-24" }, look: "wide" }],
+    });
+    const row = compose(wide, ITEMS).rows.find((r) => r.id === "all");
+    expect(row?.cells.map((x) => x.width)).toEqual([3, 3, 2]);
+  });
+
+  test("a map section starts with a route map of its places", () => {
+    const mapped = layout({ sections: [{ id: "ice", rule: { what: ["Ice"] }, look: "map" }] });
+    const row = compose(mapped, ITEMS).rows.find((r) => r.id === "ice");
+    expect(row?.cells[0]).toEqual({
+      kind: "block",
+      width: 3,
+      block: {
+        id: "ice-map",
+        type: "place",
+        places: { section: "ice" },
+        look: "route-map",
+        at: { start: "ice" },
+      },
+    });
+    expect(shape(compose(mapped, ITEMS))).toContain("ice: [ice-map] 4 6");
   });
 });
 
@@ -451,5 +497,27 @@ describe("a written page", { tags: ["sanity"] }, () => {
       "rest: 6 4",
     ]);
     expect(shape(compose(layout({ flow: "written" }), []))).toEqual([]);
+  });
+
+  test("a section's hand picks follow what is written in it, by time; a wide one spans the row", () => {
+    const picks = layout({
+      flow: "written",
+      sections: [
+        { id: "why", title: "Why", rule: { items: [6, 3, 1] }, look: "wide" },
+        { id: "where", title: "Where", look: "map" },
+      ],
+      blocks: [
+        { id: "chart", type: "media", items: [1], at: { end: "why" } },
+        { id: "w", type: "text", text: "Words", at: { end: "why" } },
+      ],
+    });
+    const c = compose(picks, ITEMS);
+    expect(shape(c)).toEqual(["why: 1 [w] 3 6", "where: [where-map]", "rest: 2 4 5 7"]);
+    expect(c.rows[0]?.cells.map((x) => x.width)).toEqual([3, 3, 3, 3]);
+    expect(shape(compose(picks, ITEMS, { sort: "newest" }))[0]).toBe("why: 1 [w] 6 3");
+    expect(shape(compose({ ...picks, rest: "hidden" }, ITEMS))).toEqual([
+      "why: 1 [w] 3 6",
+      "where: [where-map]",
+    ]);
   });
 });

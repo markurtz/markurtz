@@ -244,7 +244,6 @@ describe("homeCard", { tags: ["sanity"] }, () => {
             id: "no-video",
             yt: undefined,
             event: "https://example.test/event",
-            order: 9001,
           }),
         ],
         research: [
@@ -257,7 +256,6 @@ describe("homeCard", { tags: ["sanity"] }, () => {
             year: 2020,
             tags: [],
             org: "red-hat",
-            order: 9001,
           },
         ],
         projects: [
@@ -265,7 +263,6 @@ describe("homeCard", { tags: ["sanity"] }, () => {
             title: "No photo",
             type: "electronics",
             build: { status: "Soon" },
-            order: 9001,
           }),
         ],
         media: [filmRecord("filmed")],
@@ -440,6 +437,9 @@ describe("Home's picks", { tags: ["sanity"] }, () => {
     ]);
     expect(homePicks("talk", undefined, 1)).toEqual(["what-survives-compression"]);
     expect(homePicks("talk", ["genai-at-scale"])).toEqual(["genai-at-scale"]);
+    // Picks show in the row's sort, whatever order Home's file names them in.
+    const two = homePicks("talk", undefined, 2);
+    expect(homePicks("talk", two.toReversed())).toEqual(two);
     // A post hosted here is picked by its slug.
     const hosted = "2022-state-of-competitive-ml-the-downfall-of-tensorflow";
     expect(homePicks("post", [hosted])).toEqual([hosted]);

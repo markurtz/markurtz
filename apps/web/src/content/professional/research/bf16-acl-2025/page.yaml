@@ -3,7 +3,6 @@ date: 2025
 tags:
   - quantization
 pin: true
-order: 4
 facts:
   kind: Paper
   authors: E. Kurtic, A. Marques, S. Pandit, **M. Kurtz**, D. Alistarh

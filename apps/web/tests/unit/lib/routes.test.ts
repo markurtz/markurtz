@@ -44,7 +44,7 @@ describe("routes for records the site has none of yet", { tags: ["sanity"] }, ()
   test("a project with no photo, a video-only work, a real film, and hosted posts get their rows", async () => {
     const { routeMeta: metaOf } = await withRecords(
       {
-        projects: [projectEntry("bare", { title: "Bare", order: 9001 })],
+        projects: [projectEntry("bare", { title: "Bare" })],
         media: [filmRecord("filmed")],
         studio: [albumEntry("video-only", { yt: "aaaaaaaaaaa" }), albumEntry("filmed")],
         hosted: [

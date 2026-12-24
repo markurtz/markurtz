@@ -69,8 +69,10 @@ describe("content", { tags: ["smoke"] }, () => {
     expect(content.studio.length).toBeGreaterThan(0);
   });
 
-  test("records come in their order, not in file-name order", () => {
-    expect(content.roles.map((r) => r.order)).toEqual(content.roles.map((_, i) => i + 1));
+  test("records come in the site's order, not in file-name order", () => {
+    expect(content.roles.map((r) => (r as { order?: number }).order)).toEqual(
+      content.roles.map((_, i) => i + 1),
+    );
     expect(content.roles[0]?.id).toBe("red-hat");
   });
 
@@ -122,11 +124,11 @@ describe("content", { tags: ["smoke"] }, () => {
     expect(error.message).toMatch(/"id" is not a page key/);
   });
 
-  test("two records with one order fail", () => {
+  test("an order written by hand fails: lists keep the site's order", () => {
     const error = errorOf(
       readWith("professional/experience/neural-magic/page.yaml", changed({ order: 1 })),
     );
-    expect(error.message).toMatch(/both have order 1/);
+    expect(error.message).toMatch(/"order" is not a page key/);
   });
 
   test("a talk needs a recording, an event page or slides, and any one is enough", () => {
@@ -202,13 +204,13 @@ const copyOf = (): string => {
 };
 
 describe("adding content needs no code", { tags: ["sanity"] }, () => {
-  test("a new record file joins its collection in order", () => {
+  test("a new record file joins its collection in the site's order", () => {
     const root = copyOf();
     const bench = readFileSync(join(root, "lab/projects/entryway-bench/page.yaml"), "utf8");
     mkdirSync(join(root, "lab/projects/test-stool"));
     writeFileSync(
       join(root, "lab/projects/test-stool/page.yaml"),
-      bench.replace(/^title: .*$/m, "title: Test stool").replace(/^order: .*$/m, "order: 999"),
+      bench.replace(/^title: .*$/m, "title: Test stool").replace(/^date: .*$/m, "date: 1999"),
     );
     const read = readContent(root);
     expect(read.projects.at(-1)?.slug).toBe("test-stool");

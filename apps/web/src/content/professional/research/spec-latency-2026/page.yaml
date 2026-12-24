@@ -2,7 +2,6 @@ title: An Interpretable Latency Model for Speculative Decoding in LLM Serving
 date: 2026
 tags:
   - speculative decoding
-order: 2
 facts:
   kind: Paper
   authors: L. Kong, M. Flynn, M. Peng, N. Shavit, **M. Kurtz**, A. Marques

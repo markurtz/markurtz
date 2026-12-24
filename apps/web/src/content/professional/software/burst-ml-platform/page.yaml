@@ -1,7 +1,6 @@
 title: Burst ML platform
 summary: Automated deployment, serving and monitoring for vision and language models.
 date: 2018
-order: 13
 facts:
   owner: burst
   kind: tool

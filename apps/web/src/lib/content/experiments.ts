@@ -42,7 +42,6 @@ export interface Experiment {
   /** The pages it goes with, by address. */
   readonly related: readonly string[];
   readonly pin?: boolean | undefined;
-  readonly order?: number | undefined;
   /** Its top and its body rows, as a written page lays them out. */
   readonly layout: PageLayout;
 }
@@ -82,7 +81,6 @@ export const readExperiments = (root: string): Experiment[] =>
             result: p["result"] as string | undefined,
             related: (p["related"] as string[] | undefined) ?? [],
             pin: p["pin"] as boolean | undefined,
-            order: p["order"] as number | undefined,
             layout: {
               ...(p.top && { top: p.top }),
               flow: "written",

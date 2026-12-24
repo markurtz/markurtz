@@ -45,3 +45,22 @@ export const lastDay = (day: string): string => {
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return `${day}-${String(days).padStart(2, "0")}`;
 };
+
+/** A value a list sorts by, as text: a day, a year or nothing. */
+const sortText = (v: unknown): string =>
+  v instanceof Date ? v.toISOString().slice(0, 10) : v === undefined || v === null ? "" : String(v);
+
+/**
+ * The site's order for a list of entries, which no file sets by hand: pinned first, then newest
+ * first by date, then the later end (one still going first), then the higher priority, then by
+ * title (or id).
+ */
+export const siteOrder = (
+  a: Readonly<Record<string, unknown>>,
+  b: Readonly<Record<string, unknown>>,
+): number =>
+  Number(b["pin"] === true) - Number(a["pin"] === true) ||
+  sortText(b["date"]).localeCompare(sortText(a["date"])) ||
+  (sortText(b["until"]) || "9999").localeCompare(sortText(a["until"]) || "9999") ||
+  Number(b["priority"] ?? 0) - Number(a["priority"] ?? 0) ||
+  sortText(a["title"] ?? a["id"]).localeCompare(sortText(b["title"] ?? b["id"]));

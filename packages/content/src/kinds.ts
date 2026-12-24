@@ -33,8 +33,6 @@ const video = z
 const onePicture = z
   .union([z.number().int().positive(), text])
   .meta({ "x-takes": "a file of the page's own by number, or a site picture such as home/01" });
-/** Where an entry sits in its list. */
-const order = z.number().int().positive();
 /** A page's address inside the site, such as /professional/software/guidellm. */
 const address = z
   .string()
@@ -139,8 +137,8 @@ const written: PageShape = { flow: "written", intro: false };
 /** Laid out as written, the first text row its intro. */
 const story: PageShape = { flow: "written", intro: true };
 
-/** A card-only entry's shared keys: dated by year, in its list's order. */
-const entryKeys = { date: yearOnly, order, summary: text.optional() };
+/** A card-only entry's shared keys: dated by year. */
+const entryKeys = { date: yearOnly, summary: text.optional() };
 
 /** A page of its own that is no entry: no date needed. */
 const pageKeys = { date: z.undefined({ error: "a page of its own takes no date" }).optional() };
@@ -182,7 +180,6 @@ export const EXPERIENCE = kind({
   facts: () => ({
     date: yearOnly,
     until: yearOnly.optional(),
-    order,
     /** A school, listed under Education. */
     school: z.literal(true).optional(),
     /** Each title held there, newest first. */
@@ -329,7 +326,6 @@ export const PROJECT = kind({
     const link = z.strictObject({ label: text, url }).optional();
     return {
       date: yearOnly,
-      order,
       summary: text,
       tags: z.array(label("projects.tag")).default([]),
       yt: video.optional(),

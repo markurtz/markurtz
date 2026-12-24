@@ -3,7 +3,6 @@ date: 2020
 tags:
   - sparsity
 pin: true
-order: 14
 facts:
   kind: Paper
   authors: "**M. Kurtz**, J. Kopinsky, R. Gelashvili, A. Matveev, J. Carr, M. Goin, W. Leiserson, S. Moore, N. Shavit, D. Alistarh"

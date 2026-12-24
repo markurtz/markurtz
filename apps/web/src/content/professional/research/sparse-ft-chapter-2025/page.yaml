@@ -2,7 +2,6 @@ title: Sparse Fine-Tuning for Inference Acceleration of Large Language Models
 date: 2025
 tags:
   - sparsity
-order: 5
 facts:
   kind: Paper
   authors: E. Kurtic, D. Kuznedelev, E. Frantar, M. Goin, S. Pandit, A. Agarwalla, T. Nguyen, A. Marques, **M. Kurtz**, D. Alistarh

@@ -48,11 +48,11 @@ Every `page.yaml` takes these keys, in this order. A kind may narrow one (a post
 | `draft` | Left out of every page while set. |
 | `pin` | Shown first, with a pin, in its list. |
 | `priority` | How large its card is in its list: 1 (the default), 2 or 3. |
-| `order` | Where it sits in its list; lists show entries in this order. |
 | `top` | How its page opens: `behind` (the cover fills the top), `film`, `side` or `plain`. Each kind has its own default; Home and the site's own pages open with their drawing, which is theirs alone and not written. |
 | `covers` | The pictures its top shows, by their numbers in its media.yaml. The first is its card's picture and its link preview; more cross-fade in turn. |
 | `facts` | Its kind's own keys (Facts by kind, below). |
 | `body` | Its page, top to bottom: one row per section, text, note, picture run, place, cards, gear list or Cooklang file (Body rows, below). |
+| `rest` | `hidden` leaves Everything else off the page: the pictures no section took. Written after body. |
 
 ## Body rows
 
@@ -60,7 +60,7 @@ Every `page.yaml` takes these keys, in this order. A kind may narrow one (a post
 
 | Row | Its other keys | What it is |
 |---|---|---|
-| `section` | `from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`, `items` | Starts a section, with its title as the row's words. On a page laid out by time it takes the pictures its rule matches (`from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`, `items`; every part given must match). |
+| `section` | `from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`, `items`, `look` | Starts a section, with its title as the row's words. On a page laid out by time it takes the pictures its rule matches (`from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`; every part given must match), and `items` picks pictures by hand on top of them. A picture goes to the first section that takes it. On a written page it takes only `items`. Its `look` lays its pictures out: `grid` (the default), `row`, `wide` or `map`. |
 | `text` | none | Words, in Markdown. On an album, project or recipe the first text row is the page's intro, under its top. |
 | `note` | none | A note, in Markdown, set apart from the words. |
 | `media` | `caption` | Pictures or films, by their numbers in media.yaml (`media: [3, 4]`), with an optional `caption`. |
@@ -110,7 +110,6 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 |---|---|---|---|
 | `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
 | `until` | no | a year, such as 2024 | When it ended, for a span, written like date. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `school` | no | `true` | A school, listed under Education. |
 | `titles` | yes | a list of text or fields: `title`, `when` | Each title held there, newest first. |
 | `bullets` | no | a list of text | What I did there, one line each. |
@@ -121,7 +120,6 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | Key | Required | Takes | What it is |
 |---|---|---|---|
 | `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `summary` | yes | text | One line on it, under its title, on its card and in its link preview. |
 | `tags` | no | a list of text | What it's about: its filters on the site. |
 | `priority` | no | `1` or `2` | How large its card is in its list: 1 (the default), 2 or 3. |
@@ -141,7 +139,6 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | Key | Required | Takes | What it is |
 |---|---|---|---|
 | `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `summary` | no | text | One line on it, under its title, on its card and in its link preview. |
 | `tags` | no | a list of one of the research.topic labels | What it's about: its filters on the site. |
 | `kind` | yes | one of the research.kind labels | What kind of entry it is. |
@@ -157,7 +154,6 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | Key | Required | Takes | What it is |
 |---|---|---|---|
 | `date` | yes | a year or a month, such as 2024 or 2024-10 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `summary` | no | text | One line on it, under its title, on its card and in its link preview. |
 | `priority` | no | `1` or `2` or `3` | How large its card is in its list: 1 (the default), 2 or 3. |
 | `tags` | yes | a list of one of the talks.kind labels | What it's about: its filters on the site. |
@@ -173,7 +169,6 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | Key | Required | Takes | What it is |
 |---|---|---|---|
 | `date` | yes | a year, such as 2024 | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
-| `order` | yes | a whole number | Where it sits in its list; lists show entries in this order. |
 | `summary` | yes | text | One line on it, under its title, on its card and in its link preview. |
 | `tags` | no | a list of one of the projects.tag labels | What it's about: its filters on the site. |
 | `yt` | no | text matching `^[\w-]{11}$` | Its YouTube video's id. |

@@ -289,20 +289,27 @@ describe("assemble's checks", { tags: ["sanity"] }, () => {
     expect(() => assemble(collections(record("studio/albums/nowhere")))).toThrow(ContentError);
   });
 
-  test("a file named apart from its id, and two records with one order, fail", () => {
-    const [first, second] = REAL.software;
+  test("a file named apart from its id fails", () => {
+    const [first] = REAL.software;
     expect(
       issuesOf(
         collections({ software: [{ ...first, id: "other" } as (typeof REAL.software)[number]] }),
       ).issues,
     ).toEqual([`other.yaml: its id is "${first?.data.id}"; name the file after it`]);
-    const twin = {
-      ...second,
-      data: { ...second?.data, order: first?.data.order },
-    } as (typeof REAL.software)[number];
-    expect(
-      issuesOf(collections({ software: [first as (typeof REAL.software)[number], twin] })).issues,
-    ).toEqual([`${twin.id} and ${first?.id} both have order ${first?.data.order}`]);
+  });
+
+  test("a list is pinned first, then newest first, whatever its files hold", () => {
+    const c = assemble(collections());
+    const pins = c.software.map((r) => r.pin === true);
+    // Every pinned entry comes before every other, and each part runs newest first.
+    expect(pins.indexOf(false)).toBe(pins.filter(Boolean).length);
+    for (const part of [c.software.filter((r) => r.pin), c.software.filter((r) => !r.pin)])
+      expect(part.map((r) => r.date)).toEqual(
+        part
+          .map((r) => r.date)
+          .toSorted()
+          .toReversed(),
+      );
   });
 });
 
