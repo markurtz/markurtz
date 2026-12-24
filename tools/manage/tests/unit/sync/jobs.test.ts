@@ -19,9 +19,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { editFacts } from "../../../src/catalog/items.ts";
 import { newItem } from "../../../src/catalog/new.ts";
-import { readRecord } from "../../../src/catalog/records.ts";
+import {
+  journalFile,
+  journalFileEntry,
+  readRecord,
+  runLogFile,
+} from "../../../src/catalog/records.ts";
 import { setItem } from "../../../src/catalog/set.ts";
-import { InputError } from "../../../src/shared/job.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
 import {
   type ItemPlan,
@@ -29,8 +33,9 @@ import {
   recordAfter,
   sendSync,
   withoutDropped,
+  WRITE_EVERY,
 } from "../../../src/sync/send.ts";
-import { type Route, type Routes, goesAnyway } from "../../../src/sync/settings.ts";
+import type { Route, Routes } from "../../../src/sync/settings.ts";
 import {
   fakePdftoppm,
   other,
@@ -44,7 +49,7 @@ import {
   type Tags,
 } from "../../helpers/media.ts";
 import { content, putRecord, siteCopy } from "../../helpers/site.ts";
-import { previewed, refused, syncNow } from "../../helpers/sync.ts";
+import { previewed, refused, syncNow, tick, tickAll, untick } from "../../helpers/sync.ts";
 
 let site = "";
 
@@ -91,7 +96,7 @@ const FILM: Tags = {
   "XMP-iptcCore:AltTextAccessibility": "Penguins on the shore",
 };
 
-/** A folder named Antarctica, with three pictures that pass and one that doesn't. */
+/** A folder named Antarctica, with three pictures ticked for Antarctica and one that isn't. */
 const folder = async (): Promise<string> => {
   const d = join(scratch(), "2024-12 Antarctica");
   mkdirSync(d);
@@ -106,6 +111,10 @@ const folder = async (): Promise<string> => {
   await photo(d, "d.jpg", good("2024:12:28 12:00:00", { "XMP-xmp:Rating": 1 }), {
     color: "#444444",
   });
+  tick(
+    ANT,
+    ["a.jpg", "b.jpg", "c.jpg"].map((f) => join(d, f)),
+  );
   return d;
 };
 
@@ -115,9 +124,17 @@ const only = (plan: { items: readonly unknown[] }): ItemPlan => plan.items[0] as
 /** Each step's outcome, number and name. */
 const steps = (p: ItemPlan) => p.steps.map((s) => [s.outcome, s.n, s.name]);
 
+/** An item's run log, oldest first. */
+const runLog = (path: string): Record<string, unknown>[] =>
+  readFileSync(runLogFile(path), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as Record<string, unknown>);
+
 beforeEach(() => {
   site = siteCopy();
   vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MEDIA_LOCAL", join(site, "local", "settings.yaml"));
   vi.stubEnv("MEDIA_DRIVER", "");
 });
 
@@ -173,12 +190,18 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       tags: { what: ["seal"] },
       widths: [48],
     });
-    expect(r.runs[0]).toMatchObject({
+    expect(r.runs[0]).toEqual({
+      at: expect.any(String),
       command: "media app: sync",
       counts: { new: 3 },
-      files: { "01": "new", "02": "new", "03": "new" },
+      notes: expect.any(Array),
     });
     expect(r.runs[1]).toMatchObject({ notes: ["made"] });
+    // Each file's outcome is in the run log on this machine, not in the record.
+    expect(runLog(ANT).at(-1)).toMatchObject({
+      command: "media app: sync",
+      files: { "01": "new", "02": "new", "03": "new" },
+    });
     expect(hosted(ANT)).toHaveLength(3);
     expect(content(site, "site.yaml")).toMatch(/- seal/);
 
@@ -189,13 +212,13 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(again.results).toEqual([{ path: ANT, counts: { same: 3 }, sent: 0, written: false }]);
   });
 
-  test("each outcome, and a published picture that no longer passes", async () => {
+  test("each outcome, and a published picture no longer ticked", async () => {
     const d = await folder();
     await newItem({ kind: "album", name: ANT, from: d });
     await syncNow([d]);
     const before = record(ANT);
 
-    // a: new facts; b: renamed; c: new pixels; d: now passes; a lost copy of 01; e: gone.
+    // a: new facts; b: renamed; c: new pixels; d: now ticked; a lost copy of 01; e: gone.
     await photo(
       d,
       "a.jpg",
@@ -211,6 +234,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     await photo(d, "c.jpg", good("2024:12:28 11:00:00"), { color: "#999999" });
     await photo(d, "d.jpg", good("2024:12:28 12:00:00"), { color: "#444444" });
+    tick(ANT, [join(d, "d.jpg")]);
     const first = before.files[0] as unknown as { version: string };
     rmSync(join(site, "public/media", ANT, "01", `48-${first.version}.webp`));
 
@@ -229,7 +253,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       was: "b.jpg",
     });
 
-    // 01's facts changed; 03's file is gone; 04 no longer passes the rule, so it stays.
+    // 01's facts changed; 03's file is gone; 04 is no longer ticked, so it stays.
     await photo(
       d,
       "a.jpg",
@@ -237,9 +261,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       { color: "#222222" },
     );
     rmSync(join(d, "c.jpg"));
-    await photo(d, "d.jpg", good("2024:12:28 12:00:00", { "XMP-xmp:Rating": 2 }), {
-      color: "#444444",
-    });
+    untick(ANT, [join(d, "d.jpg")]);
     const later = await syncNow([d]);
     const p = only(later.plan);
     // New alt text is in the copies too, so they go up again.
@@ -263,6 +285,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(d, "a.jpg", good("2024:12:28 09:00:00", who));
     putRecord(site, "studio/albums/people", { kind: "album" });
     const to = "studio/albums/people";
+    tickAll(to, d);
     const stopped = await syncNow([d], { to, allowGaps: true });
     expect(only(stopped.plan)).toMatchObject({
       blocked: "release",
@@ -296,6 +319,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     const to = "studio/albums/gaps";
     putRecord(site, to, { kind: "album" });
+    tickAll(to, d);
     const stopped = await syncNow([d], { to });
     expect(only(stopped.plan)).toMatchObject({
       blocked: "gaps",
@@ -313,6 +337,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(zone, "z.jpg", good("2024:12:28 09:00:00", { "ExifIFD:OffsetTimeOriginal": "" }), {
       color: "#777777",
     });
+    tickAll(to, zone);
     expect(only(await planSync([zone], { to }))).toMatchObject({
       gaps: { "z.jpg": ["time zone"] },
     });
@@ -336,6 +361,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     const to = "studio/albums/held";
     putRecord(site, to, { kind: "album" });
+    tickAll(to, d);
     const ran = await syncNow([d], { to, holdBlocked: true });
     const plan = only(ran.plan);
     expect(plan.held).toEqual([
@@ -362,6 +388,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     const to = "studio/albums/waiting";
     putRecord(site, to, { kind: "album" });
+    tickAll(to, d);
     const b = join(d, "b.jpg");
     const before = readFileSync(b);
     // Its words waiting for Publish: it goes now, with them.
@@ -444,6 +471,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       await at("unknown.jpg", "#300000", { "XMP-photoshop:City": "Nowhere Camp" });
       await at("blank.jpg", "#400000", { "ExifIFD:ISO": 0 });
       putRecord(site, "studio/albums/towns", { kind: "album" });
+      tickAll("studio/albums/towns", d);
       await syncNow([d], { to: "studio/albums/towns" });
       const pins = Object.fromEntries(
         record("studio/albums/towns").files.map((f) => [
@@ -463,6 +491,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await photo(d, "good.jpg", good("2024:12:28 09:00:00"));
     writeFileSync(join(d, "broken.jpg"), "not really a JPEG");
     putRecord(site, "studio/albums/broken", { kind: "album" });
+    tickAll("studio/albums/broken", d);
     const p = only(await planSync([d], { to: "studio/albums/broken" }));
     expect(p.kept.join("\n")).toMatch(
       /broken\.jpg: (exiftool found no pixels to fingerprint|not a picture)/,
@@ -471,7 +500,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 
   test(
-    "RAW files and kinds the item doesn't take stay, and the rule chooses pictures",
+    "RAW files and kinds the item doesn't take stay, and only ticked files go",
     { timeout: 60_000 },
     async () => {
       const d = await folder();
@@ -480,29 +509,21 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       other(d, "notes.txt");
       writeFileSync(join(d, "Thumbs.db"), "x");
       writeFileSync(join(d, "empty.csv"), "");
-      putRecord(site, ANT, { kind: "album", select: "5+ stars" });
+      putRecord(site, ANT, { kind: "album" });
+      // Three pictures ticked; d.jpg and the film are not.
       const own = only(await planSync([d], { to: ANT }));
-      expect(own).toMatchObject({
-        rule: "5+ stars (the item's own rule)",
-        leftOut: 4,
-        counts: { new: 1 },
-      });
+      expect(own).toMatchObject({ leftOut: 2, counts: { new: 3 } });
       const kept = own.kept.join("\n");
       expect(kept).toContain("IMG_9.CR3: a RAW file never goes up; export it from Lightroom");
       expect(kept).toContain("notes.txt: an album takes no 3D, CAD or data files, so it stays");
       expect(kept).toContain("empty.csv: it is empty, so it stays");
       expect(kept).not.toContain("Thumbs.db");
-      expect(only(await planSync([d], { to: ANT, select: "every file" })).counts).toEqual({
-        new: 5,
+      // A film goes only when ticked, as a picture does.
+      tick(ANT, [join(d, "film.mp4"), join(d, "d.jpg")]);
+      expect(only(await planSync([d], { to: ANT })).counts).toEqual({ new: 5 });
+      expect((await syncNow([d], { to: ANT, tagsMode: "keep" })).results[0]).toMatchObject({
+        sent: 5,
       });
-      expect(only(await planSync([d], { to: ANT, select: "4+ stars" })).counts).toEqual({
-        new: 4,
-      });
-      const bad = planSync([d], { to: ANT, select: "lots of stars" });
-      await expect(bad).rejects.toBeInstanceOf(InputError);
-      expect(
-        (await syncNow([d], { to: ANT, select: "every file", tagsMode: "keep" })).results[0],
-      ).toMatchObject({ sent: 5 });
     },
   );
 
@@ -533,55 +554,24 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(p).not.toHaveProperty("makes");
   });
 
-  test("a folder's routes choose its items, its rule and the files it skips", async () => {
+  test("a folder's routes choose its items, and each item its own ticked files", async () => {
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
     putRecord(site, "lab/projects/bench", { kind: "project" });
-    const routes = under(
-      d,
-      { item: ANT, select: "every file", skip: ["C.JPG"] },
-      {
-        item: "lab/projects/bench/",
-        skip: [],
-      },
-    );
+    tickAll("lab/projects/bench", d);
+    const routes = under(d, { item: ANT }, { item: "lab/projects/bench/" });
     const plan = await planSync([d], { routes });
-    expect(plan.items.map((p) => [p.path, (p as ItemPlan).counts, p.rule])).toEqual([
-      // C.JPG is skipped for the album only.
-      [ANT, { new: 3 }, "every file (the folder's settings)"],
-      [
-        "lab/projects/bench",
-        { new: 3 },
-        "3+ stars, not private (the default rule in tools/manage/select.yaml)",
-      ],
+    expect(plan.items.map((p) => [p.path, (p as ItemPlan).counts])).toEqual([
+      // d.jpg is ticked for the project only.
+      [ANT, { new: 3 }],
+      ["lab/projects/bench", { new: 4 }],
     ]);
-    // This run's rule wins over the folder's.
-    expect(only(await planSync([d], { select: "4+ stars", routes })).rule).toBe(
-      "4+ stars (this run's rule)",
-    );
-    // A folder attached to nothing goes to the item that has its files, skipping nothing.
+    // Named, an item takes its own ticked files, whatever the folder's routes.
+    expect(only(await planSync([d], { to: "lab/projects/bench", routes })).counts).toEqual({
+      new: 4,
+    });
+    // A folder attached to nothing goes to the item that has its files.
     expect(only(await planSync([d])).counts).toEqual({ new: 3 });
-  });
-
-  test("a file on its folder's take list goes whatever the rule says; the skip list wins", async () => {
-    const d = await folder();
-    putRecord(site, ANT, { kind: "album" });
-    // d.jpg has one star: the default rule leaves it out until it is ticked in by hand.
-    expect(only(await planSync([d], { routes: under(d, { item: ANT, skip: [] }) })).counts).toEqual(
-      { new: 3 },
-    );
-    const taken = only(
-      await planSync([d], { routes: under(d, { item: ANT, skip: [], take: ["D.JPG"] }) }),
-    );
-    expect(taken.counts).toEqual({ new: 4 });
-    expect(
-      only(
-        await planSync([d], { routes: under(d, { item: ANT, skip: ["d.jpg"], take: ["d.jpg"] }) }),
-      ).counts,
-    ).toEqual({ new: 3 });
-    expect(goesAnyway({ skip: [], take: ["d.jpg"] }, "D.jpg")).toBe(true);
-    expect(goesAnyway({ skip: ["d.jpg"], take: ["d.jpg"] }, "d.jpg")).toBe(false);
-    expect(goesAnyway({ skip: [], take: ["d.jpg"], off: true }, "d.jpg")).toBe(false);
   });
 
   test("refuses what it can't send", async () => {
@@ -597,6 +587,8 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       "studio/albums/nowhere has no record: make the item first",
     );
     // An item the site has a file for, with nothing sent yet, starts from an empty record.
+    tickAll("studio/albums/iceland-2025", d);
+    untick("studio/albums/iceland-2025", [join(d, "d.jpg")]);
     const first = only(await planSync([d], { to: "studio/albums/iceland-2025" }));
     expect(first).toMatchObject({ path: "studio/albums/iceland-2025", counts: { new: 3 } });
     expect(first).not.toHaveProperty("makes");
@@ -619,37 +611,100 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(sendSync(plan, { signal: stop.signal })).rejects.toThrow("stopped");
   });
 
-  test("folders that go to one item go together, each by its own rule", async () => {
+  test("a run keeps each file in its journal and writes the record at its end", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    const plan = await planSync([d], { to: ANT });
+    const seen: { onDisk: number; read: number }[] = [];
+    await sendSync(plan, {
+      progress: (done) => {
+        if (done)
+          seen.push({
+            onDisk: (record(ANT).files ?? []).length,
+            read: readRecord(ANT)?.files.length ?? 0,
+          });
+      },
+    });
+    // While it sends, the record file is as it was, and a read folds the journal in.
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((s) => s.onDisk === 0)).toBe(true);
+    expect(seen.at(-1)?.read).toBe(3);
+    expect(record(ANT).files).toHaveLength(3);
+    expect(existsSync(journalFile(ANT))).toBe(false);
+  });
+
+  test("a long run writes the record now and then as it goes", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    const plan = await planSync([d], { to: ANT });
+    const onDisk: number[] = [];
+    const was = { ...WRITE_EVERY };
+    Object.assign(WRITE_EVERY, { files: 2 });
+    try {
+      await sendSync(plan, {
+        progress: (done) => {
+          if (done) onDisk.push((record(ANT).files ?? []).length);
+        },
+      });
+    } finally {
+      Object.assign(WRITE_EVERY, was);
+    }
+    // Written after the second file, then at the end.
+    expect(onDisk.at(-1)).toBeGreaterThanOrEqual(2);
+    expect(record(ANT).files).toHaveLength(3);
+  });
+
+  test("a run stopped partway keeps what it sent, and the next run sends none of it again", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    const plan = await planSync([d], { to: ANT });
+    const stop = new AbortController();
+    await expect(
+      sendSync(plan, {
+        signal: stop.signal,
+        progress: (done) => {
+          if (done) stop.abort(new Error("stopped"));
+        },
+      }),
+    ).rejects.toThrow("stopped");
+    // What went up before the stop is in the record, written as the run stopped, with a run that
+    // says how far it got.
+    const kept = record(ANT).files.length;
+    expect(kept).toBeGreaterThan(0);
+    expect(record(ANT).runs[0]?.["notes"]).toEqual([
+      expect.stringMatching(/^stopped after \d of 3 files: stopped$/),
+    ]);
+    expect(hosted(ANT).length).toBe(kept);
+    // A run that stopped with its journal unwritten (the app killed) is folded in by the next read.
+    const f = readRecord(ANT)?.files[0];
+    putRecord(site, ANT, { kind: "album" });
+    journalFileEntry(ANT, f as NonNullable<typeof f>);
+    expect(readRecord(ANT)?.files).toEqual([f]);
+    const again = await syncNow([d], { to: ANT });
+    expect(only(again.plan).counts).toMatchObject({ same: 1, new: 2 });
+    expect(record(ANT).files).toHaveLength(3);
+    expect(existsSync(journalFile(ANT))).toBe(false);
+  });
+
+  test("folders that go to one item go together, each file as ticked", async () => {
     const d = await folder();
     const day2 = join(d, "Day 2");
     mkdirSync(day2);
     await photo(day2, "e.jpg", good("2024:12:29 09:00:00"), { color: "#555555" });
     putRecord(site, ANT, { kind: "album" });
-    // A route's skip list holds for the folders beneath it too: with every file skipped, nothing goes.
-    expect(
-      (await planSync([day2], { routes: under(d, { item: ANT, skip: ["e.jpg"] }) })).items,
-    ).toEqual([]);
-    // A route that takes none of a folder's files (a subfolder left out) sends nothing from it.
-    expect(
-      (await planSync([day2], { routes: under(d, { item: ANT, skip: [], off: true }) })).items,
-    ).toEqual([]);
-    const { plan, results } = await syncNow([d], { routes: under(d, { item: ANT, skip: [] }) });
+    // Every file of the folders beneath is listed; one not ticked stays.
+    expect(only(await planSync([day2], { routes: under(d, { item: ANT }) }))).toMatchObject({
+      counts: {},
+      leftOut: 1,
+    });
+    tick(ANT, [join(day2, "e.jpg")]);
+    const { plan, results } = await syncNow([d], { routes: under(d, { item: ANT }) });
     expect(plan.items).toHaveLength(1);
     expect(only(plan).counts).toEqual({ new: 4 });
     expect(results).toMatchObject([{ path: ANT, sent: 4 }]);
     expect(new Set(readRecord(ANT)?.files.map((f) => f.n)).size).toBe(4);
-    // Day 2 takes every file, the trip only 5+ stars: each folder's files keep their own rule.
+    // Folders join in code order (capitals first), each file going as it is ticked.
     putRecord(site, ANT, { kind: "album" });
-    const split: Routes = (dir) => [
-      { item: ANT, select: dir === day2 ? "every file" : "5+ stars", skip: [] },
-    ];
-    const both = only(await planSync([d], { routes: split }));
-    expect(both.rule).toBe(
-      `5+ stars for ${d} (the folder's settings); every file for ${day2} (the folder's settings)`,
-    );
-    expect(both.steps.map((x) => x.name)).toEqual(["e.jpg"]);
-    // Folders join in code order (capitals first), and two with one rule join before a third with
-    // another: each still keeps its own.
     const zed = join(d, "Zed");
     const alpha = join(d, "alpha");
     const beta = join(d, "beta");
@@ -662,28 +717,10 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       // oxlint-disable-next-line no-await-in-loop -- three pictures, one exiftool
       await photo(at, name, good("2024:12:30 09:00:00"), { color: "#666666" });
     }
-    const three: Routes = (dir) => [
-      { item: ANT, select: dir === beta ? "every file" : "5+ stars", skip: [] },
-    ];
+    tick(ANT, [join(beta, "x.jpg")]);
+    const three: Routes = () => [{ item: ANT }];
     const joinedPlan = only(await planSync([zed, alpha, beta], { routes: three }));
     expect(joinedPlan.steps.map((x) => x.name)).toEqual(["x.jpg"]);
-    expect(joinedPlan.rule).toContain(`5+ stars for ${alpha}`);
-    expect(joinedPlan.rule).toContain(`5+ stars for ${zed}`);
-  });
-
-  test("a route's skip holds when the run names its item, and only then", async () => {
-    const d = await folder();
-    putRecord(site, ANT, { kind: "album" });
-    const routes = under(d, { item: ANT, skip: ["a.jpg"] });
-    expect(only(await planSync([d], { to: ANT, routes })).steps.map((x) => x.name)).not.toContain(
-      "a.jpg",
-    );
-    putRecord(site, "lab/projects/bench", { kind: "project" });
-    expect(
-      only(
-        await planSync([d], { to: "lab/projects/bench", routes, select: "every file" }),
-      ).steps.map((x) => x.name),
-    ).toContain("a.jpg");
   });
 
   test("two folders an item already holds, planned apart, are refused", async () => {
@@ -749,6 +786,7 @@ describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () =
     other(d, "leg.3mf");
     await photo(d, "done.jpg", good("2024:12:28 09:00:00"));
     putRecord(site, PROJECT, { kind: "project" });
+    tickAll(PROJECT, d);
     expect((await syncNow([d], { to: PROJECT })).results).toEqual([
       { path: PROJECT, counts: { new: 4 }, sent: 4, written: true },
     ]);
@@ -822,6 +860,7 @@ describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () =
     mkdirSync(d);
     video(d, "big.mp4", FILM, { width: 3840, height: 2160, seconds: 0.1 });
     putRecord(site, ANT, { kind: "album" });
+    tickAll(ANT, d);
     await syncNow([d], { to: ANT });
     expect(record(ANT).files[0]).toMatchObject({ copies: [1080, 2160], width: 1920 });
     expect(everything(ANT)).toEqual([
@@ -836,9 +875,11 @@ describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () =
     mkdirSync(d);
     pdf(d, "slides.pdf");
     putRecord(site, TALK, { kind: "talk" });
+    tickAll(TALK, d);
     await syncNow([d], { to: TALK });
     expect(record(TALK).files[0]).toMatchObject({ kind: "pdf", license: "All rights reserved" });
     video(d, "talk.mp4");
+    tick(TALK, [join(d, "talk.mp4")]);
     expect(only(await planSync([d], { to: TALK }))).toMatchObject({
       blocked: "gaps",
       // A talk's film is no trip's: it needs only its alt text.
@@ -853,6 +894,7 @@ describe("films, PDFs and downloads", { tags: ["smoke"], timeout: 60_000 }, () =
     pdf(d, "paper.pdf");
     const to = "professional/research/a-paper";
     putRecord(site, to, { kind: "paper" });
+    tickAll(to, d);
     vi.stubEnv("MEDIA_PDFTOPPM", join(scratch(), "no-such-pdftoppm"));
     const plan = await planSync([d], { to });
     expect(only(plan).kept.join("\n")).toMatch(
@@ -886,6 +928,7 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
       color: "#454545",
     });
     putRecord(site, ANT, { kind: "album" });
+    tickAll(ANT, d);
     const albumFile = join(site, "src/content/studio/albums/antarctica/page.yaml");
     // A new album: no camera or lenses typed yet.
     editFacts(albumFile, { camera: null, lenses: null });
@@ -954,9 +997,17 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     expect(record(ANT).runs[0]).toMatchObject({ notes: [`album's camera: ${CAMERAS}`] });
     expect(facts()["camera"]).toBe(CAMERAS);
 
-    // A picture the rule now leaves out stays on the site, so its camera stays in the facts.
-    const strict = only(await planSync([d], { to: ANT, select: "keyword none-has-this" }));
+    // A picture no longer ticked stays on the site, so its camera stays in the facts.
+    untick(
+      ANT,
+      ["a.jpg", "b.jpg", "c.jpg"].map((f) => join(d, f)),
+    );
+    const strict = only(await planSync([d], { to: ANT }));
     expect(strict.albumFacts).toEqual({});
+    tick(
+      ANT,
+      ["a.jpg", "b.jpg", "c.jpg"].map((f) => join(d, f)),
+    );
 
     // Taking out the only R6 picture leaves the typed facts as they are.
     const removed = await previewed(
@@ -982,6 +1033,7 @@ describe("Lightroom keywords", { tags: ["regression"], timeout: 60_000 }, () => 
       { color: "#123456" },
     );
     putRecord(site, ANT, { kind: "album" });
+    tickAll(ANT, d);
     expect(only(await planSync([d], { to: ANT }, { dryRun: true })).newTags).toEqual([
       "what|Animals|Penguins",
     ]);
@@ -1026,10 +1078,9 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(covers()).toBeUndefined();
     expect(r.list).toEqual([1]);
     expect(r.next).toBe(4);
-    expect(r.runs[0]).toMatchObject({
-      counts: { removed: 2 },
-      files: { "02": "removed", "03": "removed" },
-    });
+    expect(r.runs[0]).toMatchObject({ counts: { removed: 2 } });
+    expect(r.runs[0]).not.toHaveProperty("files");
+    expect(runLog(ANT).at(-1)).toMatchObject({ files: { "02": "removed", "03": "removed" } });
 
     putRecord(site, "studio/albums/empty", { kind: "album" });
     await refused(removeFiles("studio/albums/empty", ["1"]), "its files are none yet");

@@ -10,14 +10,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AlbumMedia, Change, Picture } from "../../../../src/app/albums/types.ts";
-import { leftOut, skipWith } from "../../../../src/site/panel/folders.tsx";
-import { includeOf, ruleOf } from "../../../../src/site/panel/include.tsx";
 import type { Local } from "../../../../src/app/albums/local.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import { DockContext, type Dock } from "../../../../src/site/panel/kit/dock.ts";
 import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
-import { dropsOf } from "../../../../src/site/panel/pictures/Add.tsx";
 import { PICTURE_WORDS } from "../../../../src/site/panel/words.ts";
 import { COPIES_WAIT } from "../../../../src/site/panel/pictures/copies.ts";
 import { Send } from "../../../../src/site/panel/pictures/Stage.tsx";
@@ -28,7 +25,6 @@ import {
   keep,
   heldAfter,
   heldOfWaiting,
-  skipped,
   withHeld,
 } from "../../../../src/site/panel/pictures/model.ts";
 
@@ -71,6 +67,7 @@ const PICTURES: Picture[] = [
       lon: -68.3,
     }),
     stack: stackOf("/f/a.jpg"),
+    standing: { state: "on", ticked: true },
     cloud: {
       ref: { album: ALBUM, entry: "1" },
       name: "a.jpg",
@@ -84,22 +81,29 @@ const PICTURES: Picture[] = [
     mark: "new",
     facts: facts(),
     stack: stackOf("/f/b.jpg"),
+    standing: { state: "up", ticked: true },
   },
   {
     id: `${ALBUM}#2`,
     where: "cloud",
     facts: facts({ alt: "Sea" }),
     cloud: { ref: { album: ALBUM, entry: "2" }, name: "c.jpg", kind: "image", draft: true },
+    standing: { state: "on", ticked: true },
   },
   {
     id: "/f/d.jpg",
     where: "local",
-    outOf: "skip",
     facts: facts({ alt: "Rock" }),
-    stack: stackOf("/f/d.jpg"),
+    stack: stackOf("/f/d.jpg", { standings: [{ to: ALBUM, status: "not selected" }] }),
+    standing: { state: "off", ticked: false, off: "unticked" },
   },
-  { id: `${ALBUM}#gone`, where: "cloud", facts: facts({ alt: "Gone" }) },
-];
+  {
+    id: `${ALBUM}#gone`,
+    where: "cloud",
+    facts: facts({ alt: "Gone" }),
+    standing: { state: "on", ticked: true },
+  },
+] as unknown as Picture[];
 
 const MEDIA: AlbumMedia = {
   album: ALBUM,
@@ -109,14 +113,14 @@ const MEDIA: AlbumMedia = {
   problems: [],
   unsure: [],
   duplicates: [],
-};
+  counts: { ticked: 4, on: 3, up: 1, blocked: 0, off: 1, missing: 0 },
+  skipped: { count: 0, names: [] },
+  ticked: { stamp: "t1" },
+} as unknown as AlbumMedia;
 
 const LOCAL: Local = {
   albums: {
-    [ALBUM]: [
-      { path: "/f", skip: ["d.jpg"] },
-      { path: "/g", skip: [] },
-    ],
+    [ALBUM]: [{ path: "/f" }, { path: "/g" }],
   },
   timeline: [],
 };
@@ -129,7 +133,7 @@ const SYNC = (more: Record<string, unknown> = {}) => ({
   remove: [],
   writeBack: [],
   parts: [
-    { kind: "item", path: ALBUM, rule: "3+ stars", leftOut: 4 },
+    { kind: "item", path: ALBUM, leftOut: 4 },
     { kind: "gallery", path: "g" },
   ],
   offline: [],
@@ -148,7 +152,8 @@ interface Tool {
   tree: unknown;
   local: Local;
   waits: string[] | null;
-  rule: unknown;
+  /** The page's ticked list's stamp, as the tool keeps it. */
+  stamp: string;
   wrote: unknown;
   conflicts: unknown[];
   fill: unknown[];
@@ -170,7 +175,7 @@ beforeEach(() => {
     tree: { path: "/f", files: 2, subfolders: [] },
     local: LOCAL,
     waits: null,
-    rule: { gallery: false, recorded: true, site: "3+ stars, not private" },
+    stamp: "t1",
     wrote: { written: 1, failed: [] },
     conflicts: [],
     fill: [],
@@ -215,13 +220,15 @@ beforeEach(() => {
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
     if (path === "/albums/tree") return Response.json(tool.tree);
-    if (path === "/albums/rule") return Response.json(tool.rule);
-    if (path === "/albums/details") {
-      // The record as the run will write it.
-      const { select } = (JSON.parse(String(init?.body)) as { set: { select: string } }).set;
-      const { select: _was, ...rest } = tool.rule as { select?: string };
-      tool.rule = select === "default" ? rest : { ...rest, select };
-      return Response.json({ id: "d1" });
+    if (path === "/albums/ticked") {
+      if (init?.method !== "POST")
+        return Response.json({ version: 1, stamp: tool.stamp, ticked: [], from: "moved" });
+      // Written over an older stamp: refused, as another tab's write would make it.
+      const { stamp } = JSON.parse(String(init.body)) as { stamp: string };
+      if (stamp !== tool.stamp)
+        return Response.json({ error: "changed since you looked" }, { status: 409 });
+      tool.stamp = `t${tool.calls.length}`;
+      return Response.json({ stamp: tool.stamp });
     }
     if (path === "/album-sync/preview") return Response.json({ id: "c1", sync: tool.sync });
     if (path === "/cloud-edit/preview")
@@ -280,8 +287,8 @@ const Framed = (props: Pick<EditorProps, "page" | "row" | "save" | "go">) => {
 /** What the tool heard at a route, last first. */
 const heard = (at: string) => tool.calls.filter((c) => c.at === at).toReversed();
 
-/** The settings as the last write of them has them. */
-const lastLocal = (): Local => (heard("PUT /local")[0] as { body: { local: Local } }).body.local;
+/** What the last write of the ticked list asked. */
+const lastTick = (): unknown => heard("POST /albums/ticked")[0]?.body;
 
 /** Waits for the workspace's views. */
 const grid = () => screen.findByRole("toolbar", { name: "View" });
@@ -1050,26 +1057,34 @@ describe("the site shows the edits now, across a reload", { tags: ["regression"]
 });
 
 describe("choosing", { tags: ["smoke"] }, () => {
-  test("a tick off puts its file on its folder's skip list, on takes it off; web copies follow", async () => {
+  test("a tick goes on the page's ticked list, over the list as read; web copies follow", async () => {
     draw();
     await grid();
     fireEvent.click(screen.getByRole("checkbox", { name: "a.jpg goes on the site" }));
     expect(await screen.findByText("1 picture left off")).toBeTruthy();
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({ path: "/f", skip: ["a.jpg", "d.jpg"] });
+    expect(heard("POST /albums/ticked")[0]?.body).toEqual({
+      album: ALBUM,
+      stamp: "t1",
+      off: [{ name: "a.jpg", file: "/f/a.jpg" }],
+    });
+    // Ticked over a list another tab has written since: tried again over the list as it is now.
     fireEvent.click(screen.getByRole("checkbox", { name: "d.jpg goes on the site" }));
     expect(await screen.findByText("1 picture ticked")).toBeTruthy();
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({ path: "/f", skip: [] });
+    const [kept, refused] = heard("POST /albums/ticked") as { body: { stamp: string } }[];
+    expect(refused?.body).toMatchObject({ stamp: "t1", on: [{ name: "d.jpg", file: "/f/d.jpg" }] });
+    expect(kept?.body).toMatchObject({ on: [{ name: "d.jpg", file: "/f/d.jpg" }] });
+    expect(kept?.body.stamp).not.toBe("t1");
     // One run of the copies for both ticks, once they settle.
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
       timeout: COPIES_WAIT * 8,
     });
     expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: ALBUM });
     await waitFor(() => expect(heard("POST /cloud/c1/run")).toHaveLength(1));
-    // Settings that can't be written: said.
-    tool.fail.add("PUT /local");
+    // A list that can't be written: said.
+    tool.fail.add("POST /albums/ticked");
     fireEvent.click(screen.getByRole("checkbox", { name: "b.jpg goes on the site" }));
-    expect(await screen.findByText("PUT /local refused")).toBeTruthy();
-    expect(skipped(LOCAL, "elsewhere", ["/f/a.jpg"], true).albums["elsewhere"]).toEqual([]);
+    expect(await screen.findByText("POST /albums/ticked refused")).toBeTruthy();
+    expect(heard("PUT /local")).toEqual([]);
   });
 
   test("web copies that can't be made say why", async () => {
@@ -1084,43 +1099,19 @@ describe("choosing", { tags: ["smoke"] }, () => {
     ).toBeTruthy();
   });
 
-  test("a picture the Include rule leaves off is ticked in by hand: its folder's take list", async () => {
-    tool.media = {
-      ...MEDIA,
-      pictures: [
-        {
-          ...(PICTURES[1] as Picture),
-          stack: stackOf("/f/b.jpg", { standings: [{ to: ALBUM, status: "not selected" }] }),
-        },
-      ],
-    };
+  test("a picture not ticked says so, and ticked by hand goes on the list", async () => {
+    tool.media = { ...MEDIA, pictures: [PICTURES[3] as Picture] };
     draw();
     await grid();
-    const box = tick("b.jpg");
+    const box = tick("d.jpg");
     expect(box.checked).toBe(false);
     expect(box.closest("[title]")?.getAttribute("title")).toBe(
-      "Left out by the Include rule. Tick to take it anyway",
+      "Not ticked. Tick to put it on the page",
     );
     fireEvent.click(box);
     expect(await screen.findByText("1 picture ticked")).toBeTruthy();
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({
-      path: "/f",
-      skip: ["d.jpg"],
-      take: ["b.jpg"],
-    });
-    // Left off again, it comes off the take list and goes on the skip list.
-    tool.local = {
-      ...LOCAL,
-      albums: {
-        [ALBUM]: [
-          { path: "/f", skip: [], take: ["b.jpg"] },
-          { path: "/g", skip: [] },
-        ],
-      },
-    };
-    expect(skipped(tool.local, ALBUM, ["/f/b.jpg"], true).albums[ALBUM]?.[0]).toEqual({
-      path: "/f",
-      skip: ["b.jpg"],
+    expect(heard("POST /albums/ticked")[0]?.body).toMatchObject({
+      on: [{ name: "d.jpg", file: "/f/d.jpg" }],
     });
     await idle();
   });
@@ -1159,11 +1150,11 @@ describe("several selected", { tags: ["smoke"] }, () => {
     );
     expect(await screen.findByText("3 pictures left off")).toBeTruthy();
     await idle();
-    // Only the pictures with files here go on the skip list.
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({
-      path: "/f",
-      skip: ["a.jpg", "b.jpg", "d.jpg"],
-    });
+    // Only the ticked pictures with files here come off the list: d.jpg was off already.
+    expect((lastTick() as { off: { name: string }[] }).off.map((e) => e.name)).toEqual([
+      "a.jpg",
+      "b.jpg",
+    ]);
     // Escape clears the selection; so does its button.
     fireEvent.keyDown(screen.getByRole("button", { name: "Open a.jpg" }), { key: "Escape" });
     expect(screen.queryByRole("region", { name: /selected$/ })).toBeNull();
@@ -1204,10 +1195,10 @@ describe("a bulk tool", { tags: ["regression"] }, () => {
     draw();
     await grid();
     const why = within(rowOf("d.jpg")).getByRole("button", {
-      name: "Left off by you. Tick to put it back",
+      name: "Not ticked. Tick to put it on the page",
     });
     expect(why).toBeTruthy();
-    expect(within(rowOf("a.jpg")).queryByRole("button", { name: /^Left / })).toBeNull();
+    expect(within(rowOf("a.jpg")).queryByRole("button", { name: /^Not ticked/ })).toBeNull();
   });
 });
 
@@ -1245,11 +1236,11 @@ describe("Folders", { tags: ["smoke"] }, () => {
     await focused("heading", "Add pictures");
     const list = await screen.findByRole("list", { name: "Folders attached" });
     expect([...list.querySelectorAll(".pic-path")].map((e) => e.textContent)).toEqual(["/f", "/g"]);
-    // Detach asks first, naming the settings that go with the folder; Keep it writes nothing.
+    // Detach asks first; Keep it writes nothing.
     fireEvent.click(screen.getByRole("button", { name: "Detach /f" }));
     const ask = screen.getByRole("group", { name: /^Detach \/f\?/ });
     expect(ask.querySelector("legend")?.textContent).toBe(
-      "Detach /f? Its pictures leave the page; the files stay where they are. Its settings go too: 1 file left out.",
+      "Detach /f? Its pictures leave the page; the files stay where they are.",
     );
     expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "Keep it" }));
     fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
@@ -1275,43 +1266,22 @@ describe("Folders", { tags: ["smoke"] }, () => {
       local: { albums: { [ALBUM]: [{ path: "/g" }] } },
     });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Pick a folder" }));
-    // Attach it again: back where it was, with every setting it had.
+    // Attach it again: back where it was.
     fireEvent.click(screen.getByRole("button", { name: "Attach /f again" }));
-    expect(await screen.findByText("/f attached again, with its settings.")).toBeTruthy();
+    expect(await screen.findByText("/f attached again.")).toBeTruthy();
     expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: { albums: { [ALBUM]: [{ path: "/f", skip: ["d.jpg"] }, { path: "/g" }] } },
+      local: { albums: { [ALBUM]: [{ path: "/f" }, { path: "/g" }] } },
     });
     expect(screen.queryByRole("button", { name: "Attach /f again" })).toBeNull();
-    // Words for every setting a folder can drop.
-    expect(
-      dropsOf({
-        path: "/h",
-        skip: [],
-        take: ["a", "b"],
-        select: "4+ stars",
-        skipFolders: ["RAW"],
-        subfolders: false,
-      }),
-    ).toEqual([
-      "2 files ticked by hand",
-      "its own Include rule",
-      "1 folder left out",
-      "leaving out its subfolders",
-    ]);
-    expect(PICTURE_WORDS.detachAsk("/h", [])).toBe(
+    expect(PICTURE_WORDS.detachAsk("/h")).toBe(
       "Detach /h? Its pictures leave the page; the files stay where they are.",
     );
-    expect([
-      PICTURE_WORDS.drops.skip(2),
-      PICTURE_WORDS.drops.take(1),
-      PICTURE_WORDS.drops.skipFolders(2),
-    ]).toEqual(["2 files left out", "1 file ticked by hand", "2 folders left out"]);
     tool.paths = ["/new", "/f"];
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     expect(await screen.findByText("Folder attached. Its pictures join the page.")).toBeTruthy();
     expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: { albums: { [ALBUM]: [{ path: "/f" }, { path: "/g" }, { path: "/new", skip: [] }] } },
+      local: { albums: { [ALBUM]: [{ path: "/f" }, { path: "/g" }, { path: "/new" }] } },
     });
     tool.paths = [];
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
@@ -1337,7 +1307,7 @@ describe("Folders", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     await waitFor(() => expect(heard("PUT /local")).toHaveLength(1));
     expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: { albums: { "studio/albums/new": [{ path: "/new", skip: [] }] } },
+      local: { albums: { "studio/albums/new": [{ path: "/new" }] } },
     });
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     tool.fail.add("GET /local");
@@ -1347,16 +1317,7 @@ describe("Folders", { tags: ["smoke"] }, () => {
 });
 
 describe("the folders inside an attached folder", { tags: ["smoke"] }, () => {
-  test("a box each, with its files; turned off and on; one attached by itself goes its own way", async () => {
-    tool.local = {
-      ...LOCAL,
-      albums: {
-        [ALBUM]: [
-          { path: "/f", skip: [], skipFolders: ["Day 2"] },
-          { path: "/g", skip: [] },
-        ],
-      },
-    };
+  test("listed with their files: every file of a folder is listed, one attached by itself apart", async () => {
     tool.tree = {
       path: "/f",
       files: 2,
@@ -1376,59 +1337,27 @@ describe("the folders inside an attached folder", { tags: ["smoke"] }, () => {
     expect(open.getAttribute("aria-expanded")).toBe("true");
     const list = await screen.findByRole("list", { name: "The folders inside /f" });
     expect(heard("GET /albums/tree")).toHaveLength(1);
-    const box = (name: string) => within(list).getByRole("checkbox", { name }) as HTMLInputElement;
-    expect(box("Day 2 · 3 files").checked).toBe(false);
-    // Left out by the folder above it: only that folder's box changes it.
-    expect(box("Rejects · 1 file").disabled).toBe(true);
-    expect(box("RAW · 1,200 files").checked).toBe(true);
-    expect(within(list).getByText("Lee is attached by itself, to studio/clients/lee")).toBeTruthy();
-    fireEvent.click(box("Day 2 · 3 files"));
-    expect(await screen.findByText("Saved. The folders as ticked join the page.")).toBeTruthy();
-    expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: { albums: { [ALBUM]: [{ path: "/f", skip: [] }, { path: "/g" }] } },
-    });
-    expect(lastLocal().albums[ALBUM]?.[0]).not.toHaveProperty("skipFolders");
-    // A second press while the first is written is let go.
-    fireEvent.click(box("RAW · 1,200 files"));
-    fireEvent.click(box("RAW · 1,200 files"));
-    await waitFor(() => expect(heard("PUT /local")).toHaveLength(2));
-    expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: {
-        albums: { [ALBUM]: [{ path: "/f", skipFolders: ["Day 2", "RAW"] }, { path: "/g" }] },
-      },
-    });
-    // The folders inside not taken at all.
-    fireEvent.click(screen.getByRole("checkbox", { name: "Take the folders inside it too" }));
-    await waitFor(() => expect(heard("PUT /local")).toHaveLength(3));
-    expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: {
-        albums: {
-          [ALBUM]: [{ path: "/f", subfolders: false, skipFolders: ["Day 2"] }, { path: "/g" }],
-        },
-      },
-    });
+    expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "Day 2 · 3 files",
+      "Rejects · 1 file",
+      "Lee is attached by itself, to studio/clients/lee",
+      "RAW · 1,200 files",
+    ]);
+    // Nothing to turn on or off: no folder is left out any more.
+    expect(within(list).queryByRole("checkbox")).toBeNull();
     fireEvent.click(open);
     expect(screen.queryByRole("list", { name: "The folders inside /f" })).toBeNull();
+    expect(heard("PUT /local")).toEqual([]);
   });
 
-  test("none inside, not taken, a drive unplugged, a tree that can't be read; while busy", async () => {
-    tool.local = { ...LOCAL, albums: { [ALBUM]: [{ path: "/f", skip: [], subfolders: false }] } };
+  test("none inside, a drive unplugged, a tree that can't be read", async () => {
+    tool.local = { ...LOCAL, albums: { [ALBUM]: [{ path: "/f" }] } };
+    tool.tree = { path: "/f", files: 0, subfolders: [] };
     draw();
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Folders" }));
     fireEvent.click(await screen.findByRole("button", { name: "Settings for /f" }));
-    const take = (await screen.findByRole("checkbox", {
-      name: "Take the folders inside it too",
-    })) as HTMLInputElement;
-    expect(take.checked).toBe(false);
-    expect(screen.queryByText("It has no folders inside.")).toBeNull();
-    fireEvent.click(take);
-    fireEvent.click(take);
-    await waitFor(() => expect(heard("PUT /local")).toHaveLength(1));
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({
-      path: "/f",
-      skip: [],
-    });
+    expect(await screen.findByText("It has no folders inside.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
     tool.tree = { path: "/f", files: 0, subfolders: [], offline: true };
     fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
@@ -1439,24 +1368,6 @@ describe("the folders inside an attached folder", { tags: ["smoke"] }, () => {
     tool.fail.add("GET /albums/tree");
     fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
     expect((await screen.findByRole("alert")).textContent).toBe("GET /albums/tree refused");
-    cleanup();
-    forgetKept();
-    tool.fail.clear();
-    tool.local = { ...LOCAL, albums: { [ALBUM]: [{ path: "/f", skip: [] }] } };
-    tool.tree = { path: "/f", files: 0, subfolders: [] };
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Settings for /f" }));
-    expect(await screen.findByText("It has no folders inside.")).toBeTruthy();
-  });
-
-  test("which are left out, and the list once one is turned on or off", () => {
-    expect(leftOut("Day 2/Rejects", ["Day 2"])).toBe(true);
-    expect(leftOut("Day 2", ["Day 2"])).toBe(true);
-    expect(leftOut("Day 20", ["Day 2"])).toBe(false);
-    expect(skipWith(["Day 2", "Day 2/Rejects", "RAW"], "Day 2", true)).toEqual(["RAW"]);
-    expect(skipWith(["RAW"], "Day 2", false)).toEqual(["RAW", "Day 2"]);
   });
 });
 
@@ -1592,160 +1503,6 @@ describe("edits made on the site while a folder was away", { tags: ["smoke"] }, 
   });
 });
 
-/** The page's Include menu. */
-const pageField = () => screen.getByLabelText("Include, for the whole page") as HTMLSelectElement;
-
-describe("Include", { tags: ["smoke"] }, () => {
-  test("a rule read as a choice, and the rule each choice writes", () => {
-    expect(includeOf(undefined)).toEqual({ kind: "above", value: "" });
-    expect(includeOf(" ")).toEqual({ kind: "above", value: "" });
-    expect(includeOf("Every file")).toEqual({ kind: "every", value: "" });
-    expect(includeOf("4+ stars")).toEqual({ kind: "4", value: "" });
-    expect(includeOf("3+star")).toEqual({ kind: "3", value: "" });
-    expect(includeOf("label red")).toEqual({ kind: "label", value: "Red" });
-    expect(includeOf("label Pink")).toEqual({ kind: "custom", value: "label Pink" });
-    expect(includeOf("keyword birds ")).toEqual({ kind: "keyword", value: "birds" });
-    expect(includeOf("4+ stars, not private")).toEqual({
-      kind: "custom",
-      value: "4+ stars, not private",
-    });
-    expect(ruleOf({ kind: "above", value: "" })).toBeUndefined();
-    expect(ruleOf({ kind: "every", value: "" })).toBe("every file");
-    expect(ruleOf({ kind: "3", value: "" })).toBe("3+ stars");
-    expect(ruleOf({ kind: "label", value: "" })).toBeNull();
-    expect(ruleOf({ kind: "label", value: "Red" })).toBe("label Red");
-    expect(ruleOf({ kind: "keyword", value: " " })).toBeNull();
-    expect(ruleOf({ kind: "keyword", value: "birds" })).toBe("keyword birds");
-    expect(ruleOf({ kind: "custom", value: "" })).toBeNull();
-    expect(ruleOf({ kind: "custom", value: "4+ stars" })).toBe("4+ stars");
-  });
-
-  test("the page's rule goes into its record; a folder's into the settings, over the page's", async () => {
-    tool.rule = {
-      gallery: false,
-      recorded: true,
-      site: "3+ stars, not private",
-      select: "4+ stars",
-    };
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    const page = (await screen.findByLabelText("Include, for the whole page")) as HTMLSelectElement;
-    expect(page.value).toBe("4");
-    expect(screen.getByText("Files you rated 4 or 5 stars in Lightroom.")).toBeTruthy();
-    fireEvent.change(pageField(), { target: { value: "above" } });
-    expect(
-      await screen.findByText("The page now takes the site's default. Its pictures follow it."),
-    ).toBeTruthy();
-    expect(heard("POST /albums/details")[0]?.body).toEqual({
-      id: ALBUM,
-      set: { select: "default" },
-    });
-    expect(heard("POST /cloud/d1/run")).toHaveLength(1);
-    await waitFor(() =>
-      expect(screen.getByText("The site's default: 3+ stars, not private.")).toBeTruthy(),
-    );
-    // A color label waits for its label; a keyword and Custom for their words and Apply.
-    fireEvent.change(pageField(), { target: { value: "label" } });
-    expect(heard("POST /albums/details")).toHaveLength(1);
-    const labels = screen.getByRole("group", { name: "Color label" });
-    fireEvent.click(within(labels).getByRole("button", { name: "Green" }));
-    expect(
-      await screen.findByText("The page now takes label Green. Its pictures follow it."),
-    ).toBeTruthy();
-    fireEvent.change(pageField(), { target: { value: "keyword" } });
-    const keyword = screen.getByLabelText("Keyword");
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    expect(heard("POST /albums/details")).toHaveLength(2);
-    fireEvent.change(keyword, { target: { value: "birds" } });
-    fireEvent.keyDown(keyword, { key: "a" });
-    fireEvent.keyDown(keyword, { key: "Enter", isComposing: true });
-    expect(heard("POST /albums/details")).toHaveLength(2);
-    fireEvent.keyDown(keyword, { key: "Enter" });
-    await waitFor(() => expect(heard("POST /albums/details")).toHaveLength(3));
-    expect(heard("POST /albums/details")[0]?.body).toEqual({
-      id: ALBUM,
-      set: { select: "keyword birds" },
-    });
-    fireEvent.change(pageField(), { target: { value: "custom" } });
-    expect(screen.getByText(/Parts joined by commas/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Rule"), { target: { value: "4+ stars, not private" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(heard("POST /albums/details")).toHaveLength(4));
-    fireEvent.change(pageField(), { target: { value: "every" } });
-    await waitFor(() => expect(heard("POST /albums/details")).toHaveLength(5));
-    tool.fail.add("POST /albums/details");
-    fireEvent.change(pageField(), { target: { value: "3" } });
-    expect((await screen.findByRole("alert")).textContent).toBe("POST /albums/details refused");
-    // Refused, the menu goes back to the rule set.
-    await waitFor(() => expect(pageField().value).toBe("every"));
-    tool.fail.clear();
-
-    // A folder's own rule, over the page's.
-    fireEvent.click(screen.getByRole("button", { name: "Settings for /f" }));
-    const folder = (await screen.findByLabelText("Include, from this folder")) as HTMLSelectElement;
-    expect(folder.value).toBe("above");
-    expect(screen.getByText("The page's rule: every file.")).toBeTruthy();
-    fireEvent.change(folder, { target: { value: "every" } });
-    expect(
-      await screen.findByText("/f now gives every file. Its pictures follow it."),
-    ).toBeTruthy();
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({
-      path: "/f",
-      skip: ["d.jpg"],
-      select: "every file",
-    });
-    tool.local = {
-      ...LOCAL,
-      albums: { [ALBUM]: [{ path: "/f", skip: [], select: "every file" }] },
-    };
-    fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
-    await waitFor(() =>
-      expect((screen.getByLabelText("Include, from this folder") as HTMLSelectElement).value).toBe(
-        "every",
-      ),
-    );
-    fireEvent.change(screen.getByLabelText("Include, from this folder"), {
-      target: { value: "above" },
-    });
-    expect(
-      await screen.findByText("/f now follows the page's rule. Its pictures follow it."),
-    ).toBeTruthy();
-    expect(lastLocal().albums[ALBUM]?.[0]).toEqual({ path: "/f", skip: [] });
-  });
-
-  test("a page with no record yet takes the site's default until its first web copies", async () => {
-    tool.rule = { gallery: false, recorded: false, site: "3+ stars, not private" };
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    expect(
-      await screen.findByText(
-        "Include, for the whole page: the site's default (3+ stars, not private). Once its first web copies are made, the rule can be changed here.",
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByLabelText("Include, for the whole page")).toBeNull();
-  });
-
-  test("a client gallery takes every photo: only its folders have a rule", async () => {
-    tool.rule = { gallery: true };
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Settings for /f" }));
-    expect(await screen.findByLabelText("Include, from this folder")).toBeTruthy();
-    expect(screen.queryByLabelText("Include, for the whole page")).toBeNull();
-    expect(screen.getByText("The page's rule: Every file.")).toBeTruthy();
-    cleanup();
-    forgetKept();
-    tool.fail.add("GET /albums/rule");
-    draw();
-    await grid();
-    fireEvent.click(screen.getByRole("button", { name: "Folders" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("GET /albums/rule refused");
-  });
-});
-
 describe("every way through the views", { tags: ["sanity"] }, () => {
   test("Grid: select, open and tick a tile", async () => {
     draw();
@@ -1755,7 +1512,7 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     expect(screen.getByRole("region", { name: "1 selected" })).toBeTruthy();
     fireEvent.click(tick("b.jpg"));
     await idle();
-    expect(lastLocal().albums[ALBUM]?.[0]?.skip).toContain("b.jpg");
+    expect(lastTick()).toMatchObject({ off: [{ name: "b.jpg" }] });
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
     expect(await screen.findByRole("region", { name: "b.jpg" })).toBeTruthy();
   });
@@ -1765,7 +1522,7 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     await grid();
     fireEvent.click(tick("b.jpg"));
     await idle();
-    expect(lastLocal().albums[ALBUM]?.[0]?.skip).toContain("b.jpg");
+    expect(lastTick()).toMatchObject({ off: [{ name: "b.jpg" }] });
     wordsOf("a.jpg", "");
     expect(await screen.findByText("Words of a.jpg: saved for Publish")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Tag" })[0] as HTMLElement);
@@ -1777,7 +1534,7 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     expect(screen.getByRole("region", { name: /selected$/ })).toBeTruthy();
     fireEvent.click(within(bulk).getByRole("button", { name: "Tick" }));
     await idle();
-    expect(lastLocal().albums[ALBUM]?.[0]?.skip ?? []).not.toContain("a.jpg");
+    expect((lastTick() as { on: { name: string }[] }).on.map((e) => e.name)).toContain("a.jpg");
   });
 
   test("at Panel: a group's tools are a menu", async () => {
@@ -1809,7 +1566,7 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     expect(await screen.findByText("Words of b.jpg: saved for Publish")).toBeTruthy();
     fireEvent.click(within(one).getByRole("checkbox", { name: "b.jpg goes on the site" }));
     await idle();
-    expect(lastLocal().albums[ALBUM]?.[0]?.skip).toContain("b.jpg");
+    expect(lastTick()).toMatchObject({ off: [{ name: "b.jpg" }] });
   });
 
   test("a tag typed in a row: Enter adds it, Escape leaves it, leaving the box adds it", async () => {

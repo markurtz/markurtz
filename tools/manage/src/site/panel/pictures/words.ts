@@ -30,7 +30,7 @@ export const WORKSPACE_WORDS = {
   folders: "Folders",
   making: "Making web copies…",
   copiesFailed: (why: string): string => `Web copies stopped: ${why}`,
-  foldersHow: "Attach folders and set the Include rule",
+  foldersHow: "Attach the folders whose pictures you pick from",
 
   views: "View",
   view: { list: "List", grid: "Grid", time: "Time and place" },
@@ -132,9 +132,7 @@ export const WORKSPACE_WORDS = {
   close: "Close",
 
   offWhy: {
-    skip: "Left off by you. Tick to put it back",
-    rule: "Left out by the Include rule. Tick to take it anyway",
-    folder: "Its folder is left out in Folders",
+    unticked: "Not ticked. Tick to put it on the page",
     kind: "A kind of file this page doesn't take",
     leaving: "Leaves the site at Publish",
     site: "On the site only: attach its folder to leave it off",

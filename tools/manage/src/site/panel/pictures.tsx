@@ -5,7 +5,7 @@
  * The picture workspace: a page's pictures in three stages and three views.
  *
  * - Choose: the attached folders' pictures and the site's in one list; tick what goes on the site.
- *   The Include rule ticks the first pass; Folders attaches folders and sets the rule. Web copies
+ *   Only ticked pictures go; the page keeps its ticked list. Folders attaches folders. Web copies
  *   are made in the background as soon as a tick changes, so there is no Stage step.
  * - Fill in: words, tags, places and times in the List, Grid or Time and place view.
  * - Publish: what goes up and what is blocked; Publish writes the originals and puts the changes
@@ -34,7 +34,6 @@ import { useGuesses } from "./places/guesses.ts";
 import { TimeView } from "./places/TimeView.tsx";
 import {
   albumOf,
-  changeLocal,
   type CloudRef,
   dropWaiting,
   type FileEdit,
@@ -43,7 +42,7 @@ import {
   heldOfWaiting,
   keep,
   media,
-  skipped,
+  tickPictures,
   useKept,
   usePictures,
   type View,
@@ -318,11 +317,9 @@ export const PictureWorkspace = ({
   const onTick = (ids: readonly string[], on: boolean): void => {
     const states = new Map(items.map((x) => [x.picture.id, x.state]));
     const can = ids.filter((id) => states.get(id)?.canTick);
-    const files = filesOf(can);
-    if (!files.length) return;
-    // A picture the Include rule leaves out goes on its folder's take list as it is ticked.
-    const take = filesOf(can.filter((id) => states.get(id)?.ruled));
-    void changeLocal((local) => skipped(local, album, files, !on, take))
+    const pictures = items.map((x) => x.picture).filter((p) => can.includes(p.id));
+    if (!pictures.length || !got) return;
+    void tickPictures(album, got.ticked.stamp, pictures, on)
       .then(() => {
         say(on ? W.ticked(ids.length) : W.unticked(ids.length));
         copies.again();

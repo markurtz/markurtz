@@ -22,7 +22,6 @@ import { createReadStream, statSync } from "node:fs";
 import { promisify } from "node:util";
 import { extname, sep } from "node:path";
 import { Readable } from "node:stream";
-import { timingSafeEqual } from "node:crypto";
 import type { HttpBindings } from "@hono/node-server";
 import { Hono, type MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
@@ -47,13 +46,13 @@ import type { Scanner } from "./scan.ts";
 import { SIZES, type Size, thumbOf, thumbType } from "./thumbs.ts";
 import { contentDir } from "../shared/site.ts";
 import type { Check } from "../site/integration.ts";
+import { KEY_COOKIE, sameSecret } from "../shared/key.ts";
 import { siteApiOf } from "../site/routes.ts";
 import { hostFromEnv } from "../storage.ts";
 import { isWorkers, NotSent, type Preview } from "../site/clients/preview.ts";
 import { clientsApiOf } from "../site/clients/routes.ts";
 
-/** The cookie the launch key lives in. */
-export const KEY_COOKIE = "media_key";
+export { KEY_COOKIE } from "../shared/key.ts";
 
 /** What the server works with. */
 export interface AppContext {
@@ -90,10 +89,6 @@ export interface AppContext {
   /** Whether the site still draws a page, from its dev server. */
   readonly checkPage?: Check;
 }
-
-/** Whether two secrets match, in constant time. */
-const sameSecret = (a: string, b: string): boolean =>
-  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 /**
  * A path the page asked for, if it is in a folder the local settings name.

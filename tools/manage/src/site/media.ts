@@ -7,8 +7,8 @@
  * not uploaded yet) is served from the staging folder, and every other one is sent on to the real
  * media host. So a staged picture shows on the dev site at once, and nothing else changes.
  *
- * It answers only to a Host of 127.0.0.1 or localhost on its port, like the rest of the tool, and
- * serves nothing outside the staging folder.
+ * It answers only to a Host of 127.0.0.1 or localhost on its port and to a browser holding this
+ * launch's key, like the rest of the tool, and serves nothing outside the staging folder.
  *
  * @module
  */
@@ -17,6 +17,8 @@ import { createReadStream, realpathSync, statSync } from "node:fs";
 import { extname, join, sep } from "node:path";
 import { Readable } from "node:stream";
 import { Hono } from "hono";
+import { getCookie } from "hono/cookie";
+import { KEY_COOKIE, sameSecret } from "../shared/key.ts";
 import { REAL_BASE } from "../shared/site.ts";
 
 /** The media host when PUBLIC_MEDIA_BASE doesn't name one: the site's own (siteConfig.media). */
@@ -78,6 +80,8 @@ export interface MediaContext {
   readonly staged: string;
   /** The real media host, with its trailing slash. */
   readonly host: string;
+  /** This launch's key, which the browser holds in its cookie. */
+  readonly key: string;
 }
 
 /** The media routes, under /_manage/media. */
@@ -86,6 +90,9 @@ export const mediaApiOf = (ctx: MediaContext) =>
     const host = c.req.header("host");
     if (host !== `127.0.0.1:${ctx.port}` && host !== `localhost:${ctx.port}`)
       return c.text("The Site manager answers only at 127.0.0.1.", 403);
+    // A staged copy is not on the media host yet: only this launch's own pages may see it.
+    if (!sameSecret(getCookie(c, KEY_COOKIE) ?? "", ctx.key))
+      return c.text("Open the address the Site manager printed when it started.", 403);
     const path = new URL(c.req.url).pathname;
     let key: string;
     try {

@@ -44,7 +44,7 @@ beforeEach(() => {
   lib = join(d, "pics");
   mkdirSync(join(lib, "trip"), { recursive: true });
   local = join(d, "settings.yaml");
-  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }] } }, local);
+  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib }] } }, local);
   ctx = {
     key: KEY,
     port: PORT,

@@ -33,7 +33,7 @@ import { learnTags } from "../../catalog/labels.ts";
 import { itemOf, readRecord, withRun, writeRecord } from "../../catalog/records.ts";
 import type { Facts } from "../../meta/facts.ts";
 import { exifDate, hundredthsOf } from "../../meta/times.ts";
-import { clientFromEnv, readJson, writeJson } from "../../shared/client.ts";
+import { clientFromEnv, readJson, readTaggedJson, writeJsonIf } from "../../shared/client.ts";
 import type { ExifTool } from "../../shared/exiftool.ts";
 import { byOf, InputError, type Job } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
@@ -519,11 +519,12 @@ export const writeCloud = async (
   if (plan.kind === "gallery") {
     const storage = place.client();
     const slug = itemOf(plan.album).slug;
-    const now = await readJson<Gallery>(storage, keys.gallery(slug));
-    if (JSON.stringify(now) !== plan.was)
-      throw new InputError(`${plan.album} changed since the preview: preview it again`);
-    // A client's copies carry no facts: gallery.json is all there is.
-    await writeJson(storage, keys.gallery(slug), plan.next);
+    const now = await readTaggedJson<Gallery>(storage, keys.gallery(slug));
+    const moved = new InputError(`${plan.album} changed since the preview: preview it again`);
+    if (JSON.stringify(now.value) !== plan.was) throw moved;
+    // A client's copies carry no facts: gallery.json is all there is. Written over the version
+    // just checked only, so a write in between is never lost.
+    if (!(await writeJsonIf(storage, keys.gallery(slug), plan.next, now))) throw moved;
     return done(0, []);
   }
   const now = readRecord(plan.album);

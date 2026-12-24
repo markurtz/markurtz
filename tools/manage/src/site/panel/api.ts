@@ -126,10 +126,15 @@ export const readCook = async (address: string): Promise<CookFile> => {
 
 /** Stages one picture dropped on a page's place into the page's media. */
 export const stagePicture = async (address: string, file: File): Promise<StagedFile> => {
-  const form = new FormData();
-  form.set("address", address);
-  form.set("file", file);
-  const res = await fetch(`${SITE_API}/stage`, { method: "POST", body: form });
+  // The file is the body, as it is: the server writes it to disk as it arrives.
+  const res = await fetch(
+    `${SITE_API}/stage?${new URLSearchParams({ address, name: file.name })}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: file,
+    },
+  );
   if (!res.ok) throw new Error(await reasonOf(res));
   return (await res.json()) as StagedFile;
 };

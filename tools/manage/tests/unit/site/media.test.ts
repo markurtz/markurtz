@@ -15,9 +15,11 @@ import {
   mediaApiOf,
   partsOf,
 } from "../../../src/site/media.ts";
+import { KEY_COOKIE } from "../../../src/shared/key.ts";
 import { scratch } from "../../helpers/media.ts";
 
 const PORT = 5196;
+const KEY = "k".repeat(32);
 
 /** The routes as manage mounts them, with one staged picture and one staged PDF. */
 const routes = () => {
@@ -28,12 +30,12 @@ const routes = () => {
   writeFileSync(join(staged, "studio/albums/x/01/notes"), "?");
   return new Hono().route(
     "/_manage/media",
-    mediaApiOf({ port: PORT, staged, host: "https://media.example/" }),
+    mediaApiOf({ port: PORT, staged, host: "https://media.example/", key: KEY }),
   );
 };
 
-const get = (path: string, host = `127.0.0.1:${PORT}`) =>
-  routes().request(path, { headers: { host } });
+const get = (path: string, host = `127.0.0.1:${PORT}`, key = KEY) =>
+  routes().request(path, { headers: { host, cookie: `${KEY_COOKIE}=${key}` } });
 
 describe("the dev site's media base", { tags: ["smoke"] }, () => {
   test("points at the tool through process.env too (a page's downloads read it there), keeping the real one aside", () => {
@@ -92,6 +94,15 @@ describe("the dev site's media", { tags: ["smoke"] }, () => {
     expect(partsOf("a\\b")).toBeUndefined();
   });
 
+  test("asks for this launch's key, staged or not: a page without it sees nothing", async () => {
+    const staged = "/_manage/media/studio/albums/x/01/480-abcd1234.webp";
+    expect((await get(staged, undefined, "another-launch-key")).status).toBe(403);
+    expect((await get("/_manage/media/studio/albums/x/02/a.webp", undefined, "")).status).toBe(403);
+    const none = await routes().request(staged, { headers: { host: `127.0.0.1:${PORT}` } });
+    expect(none.status).toBe(403);
+    expect(await none.text()).toBe("Open the address the Site manager printed when it started.");
+  });
+
   test("a link in the staging folder to a file outside it is not served", async () => {
     const outside = join(scratch(), "secret.webp");
     writeFileSync(outside, "secret");
@@ -100,10 +111,10 @@ describe("the dev site's media", { tags: ["smoke"] }, () => {
     symlinkSync(outside, join(staged, "a", "x.webp"));
     const app = new Hono().route(
       "/_manage/media",
-      mediaApiOf({ port: PORT, staged, host: "https://media.example/" }),
+      mediaApiOf({ port: PORT, staged, host: "https://media.example/", key: KEY }),
     );
     const res = await app.request("/_manage/media/a/x.webp", {
-      headers: { host: `127.0.0.1:${PORT}` },
+      headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
     });
     expect(res.status).toBe(404);
   });

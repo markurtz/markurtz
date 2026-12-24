@@ -9,18 +9,32 @@
  * @module
  */
 
-import { existsSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { existsSync, readdirSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import type { Gallery, Photo } from "@markurtz/media-contract/gallery";
 import { filmFile } from "@markurtz/media-contract/files";
 import { fileKey, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 import { itemOf } from "../../catalog/records.ts";
+import { type FileEdit, factsWith } from "../../meta/edit.ts";
 import type { Facts } from "../../meta/facts.ts";
+import { kindOf } from "../../meta/files.ts";
+import { WIDTHS } from "../../sync/make/image.ts";
+import { isTicked, readTicked, type TickedList } from "../../sync/ticked.ts";
+import { CACHE_DIR } from "../cache.ts";
 import { checkStop, type Job } from "../../shared/job.ts";
 import { type FolderView, type Scanner, scanFolder, type Stack } from "../scan.ts";
 import type { Status } from "../status.ts";
 import { foldersOf, isIn, type Local, routesOf } from "./local.ts";
-import type { AlbumId, AlbumMedia, CloudEntry, Mark, Picture } from "./types.ts";
+import type {
+  AlbumId,
+  AlbumMedia,
+  CloudEntry,
+  Mark,
+  Need,
+  Picture,
+  PictureCounts,
+  PictureStanding,
+} from "./types.ts";
 
 /** Where an album's cloud side comes from. */
 export interface CloudSide {
@@ -138,14 +152,95 @@ const shapeOf = (size: {
 const dayOf = (facts: Facts): { day?: string } =>
   facts.taken ? { day: facts.taken.slice(0, 10) } : {};
 
-/** Whether a name is on a skip list, in any case. */
-const onSkipList = (skip: readonly string[], name: string): boolean =>
-  skip.some((s) => s.toLowerCase() === name.toLowerCase());
+/** A gap as sync names it ("no time zone"), as the panel's Need, or none for another reason. */
+const NEEDS_OF: Readonly<Record<string, Need>> = {
+  "no time": "time",
+  "no time zone": "zone",
+  "no place": "place",
+  "no alt text": "words",
+};
+
+/** How a picture with local files stands, from its status with the album. */
+const standingOf = (
+  status: Status | undefined,
+  why: readonly string[],
+  ticked: boolean,
+): PictureStanding => {
+  if (status === "blocked") {
+    const needs = why.flatMap((w) => NEEDS_OF[w] ?? []);
+    const other = why.filter((w) => NEEDS_OF[w] === undefined);
+    return {
+      state: "blocked",
+      ticked,
+      ...(needs.length ? { needs } : {}),
+      ...(other.length ? { why: other } : {}),
+    };
+  }
+  if (status === "ready" || status === "changed" || status === "missing")
+    return { state: "up", ticked };
+  if (status === "public" || status === "client" || status === "draft")
+    return { state: "on", ticked };
+  return { state: "off", ticked, off: status === "deselected" ? "leaving" : "unticked" };
+};
+
+/** The facts a held edit changed, as `from` marks them. */
+const fromOf = (was: Facts, now: Facts): Picture["from"] => {
+  const keys = (Object.keys(now) as (keyof Facts)[]).filter(
+    (k) => JSON.stringify(was[k]) !== JSON.stringify(now[k]),
+  );
+  return keys.length ? Object.fromEntries(keys.map((k) => [k, "held" as const])) : undefined;
+};
+
+/** Files a hidden name keeps out that no one means as a picture: the Mac's, the app's own. */
+const QUIET = /^(\.DS_Store|\._.*|Icon\r|\.media\.yaml)$|_original$/u;
+
+/**
+ * Every file in some folders, hidden ones too (but the Mac's own and the app's caches), by their
+ * path from the folder that holds them.
+ */
+const filesIn = (roots: readonly string[]): { file: string; name: string }[] => {
+  const out: { file: string; name: string }[] = [];
+  for (const root of roots) {
+    const walk = (dir: string): void => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const at = join(dir, e.name);
+        if (e.isDirectory()) {
+          if (e.name !== CACHE_DIR) walk(at);
+        } else if (!QUIET.test(e.name)) out.push({ file: at, name: relative(root, at) });
+      }
+    };
+    walk(root);
+  }
+  return out;
+};
+
+/** The counts of some pictures' standings. */
+const countsOf = (pictures: readonly Picture[]): PictureCounts => {
+  const n = (test: (p: Picture) => boolean): number => pictures.filter(test).length;
+  return {
+    ticked: n((p) => p.standing.ticked),
+    on: n((p) => p.standing.state === "on"),
+    up: n((p) => p.standing.state === "up"),
+    blocked: n((p) => p.standing.state === "blocked"),
+    off: n((p) => p.standing.state === "off"),
+    missing: n((p) => p.standing.missing === true),
+  };
+};
+
+/** An item's ticked list, or none ticked while its record can't be read. */
+const readOr = (read: () => TickedList): TickedList => {
+  try {
+    return read();
+  } catch {
+    return { version: 1, stamp: "", ticked: [], from: "new" };
+  }
+};
 
 /**
  * An album's media: the cloud's entries merged with the stacks of its connected folders.
  *
  * @param local The local settings: the album's folders, and every folder to pair files across.
+ * @param held The edits held for Publish of the album's files, laid over their facts.
  */
 export const albumMedia = async (
   scanner: Scanner,
@@ -153,6 +248,7 @@ export const albumMedia = async (
   id: AlbumId,
   side: CloudSide,
   job: Job = {},
+  held: readonly FileEdit[] = [],
 ): Promise<AlbumMedia & { attention: number }> => {
   const folders = local.albums[id]?.map((f) => f.path) ?? [];
   // A folder inside another of the album's is read with it.
@@ -162,12 +258,23 @@ export const albumMedia = async (
   /** Whether a stack's folder goes to this album: its nearest folder of the settings decides. */
   const ours = (stack: Stack): boolean => routes(dirname(stack.id)).some((r) => r.item === id);
   const cloud = await cloudOf(id, side);
+  const item = itemOf(id);
+  // A gallery with no list yet starts with the photos it has; an album, with its page's. One
+  // whose record can't be read shows none ticked, and its list waits until it can be.
+  const ticked: TickedList = readOr(() =>
+    readTicked(
+      item.path,
+      item.kind === "gallery"
+        ? () => cloud.map((c) => ({ fingerprint: c.entry.fingerprint, name: c.entry.name }))
+        : undefined,
+    ),
+  );
   // The album's folders are read as one: a stack with files in two of them is one picture, and a
   // picture of the album's record is missing only when none of them has it.
   const views: FolderView[] = [];
   if (connected.length) {
     checkStop(job);
-    views.push(await scanFolder(scanner, connected, foldersOf(local), job, routes));
+    views.push(await scanFolder(scanner, connected, foldersOf(local), job, routes, held));
   }
   const byPrint = new Map<string, number>();
   const byName = new Map<string, number>();
@@ -178,20 +285,6 @@ export const albumMedia = async (
   const used = new Set<number>();
   const pictures: Picture[] = [];
   const failed = views.flatMap((v) => v.unchecked).find((u) => u.to === id);
-  /**
-   * Why a stack with no standing here is out: a file's name on its folder's skip list (that list
-   * alone, so nothing else that keeps a file back reads as by hand), its folder left out of the
-   * album, else its kind of file.
-   */
-  const outOf = (stack: Stack): "skip" | "folder" | "kind" => {
-    const own = stack.files.flatMap((f) =>
-      routes(dirname(f.file))
-        .filter((r) => r.item === id)
-        .map((r) => ({ r, name: basename(f.file) })),
-    );
-    if (own.some(({ r, name }) => onSkipList(r.skip, name))) return "skip";
-    return own.some(({ r }) => r.off === true) ? "folder" : "kind";
-  };
   let attention = 0;
   // A folder beneath one of the album's that goes elsewhere is left out.
   for (const stack of views.flatMap((v) => v.stacks).filter(ours)) {
@@ -202,31 +295,66 @@ export const albumMedia = async (
         .find((n) => n !== undefined);
     const match = at === undefined || used.has(at) ? undefined : cloud[at];
     if (match) used.add(at as number);
-    const status = stack.standings.find((s) => s.to === id)?.status;
+    const own = stack.standings.find((s) => s.to === id);
+    const status = own?.status;
     const mark = status === undefined ? undefined : MARKS[status];
     if (status !== undefined && NEEDS.has(status)) attention += 1;
+    const files = stack.files.map((f) => f.file);
+    const view = factsWith(stack.facts, files, held);
+    const fingerprint = stack.fingerprint ?? match?.entry.fingerprint;
+    const on = files.some((file) =>
+      isTicked(ticked, { file, name: basename(file), ...(fingerprint ? { fingerprint } : {}) }),
+    );
+    const from = fromOf(stack.facts, view);
+    const small =
+      kindOf(stack.id) === "image" && stack.width !== undefined && stack.width < WIDTHS[0];
+    const standing = standingOf(status, own?.why ?? [], on);
     pictures.push({
       id: stack.id,
       where: match ? "both" : "local",
       facts: stack.facts,
+      view,
+      ...(from ? { from } : {}),
+      ...(fingerprint ? { fingerprint } : {}),
+      standing: small ? { ...standing, tooSmall: true } : standing,
       ...(stack.day === undefined ? {} : { day: stack.day }),
       ...(mark === undefined ? {} : { mark }),
       ...shapeOf(stack.width ? stack : (match?.entry ?? {})),
       stack,
       ...(match ? { cloud: match.entry } : {}),
-      ...(status === undefined && !failed ? { outOf: outOf(stack) } : {}),
+      ...(status === undefined && !failed ? { outOf: "kind" as const } : {}),
     });
   }
+  // Only on the site: a ticked one whose file is gone is flagged, once every folder is here to say.
+  const allHere = folders.length > 0 && connected.length === outer.length;
   for (const [i, c] of cloud.entries())
-    if (!used.has(i))
+    if (!used.has(i)) {
+      const on = isTicked(ticked, {
+        file: c.entry.name,
+        name: c.entry.name,
+        ...(c.entry.fingerprint ? { fingerprint: c.entry.fingerprint } : {}),
+      });
       pictures.push({
         id: `${c.entry.ref.album}#${c.entry.ref.entry}`,
         where: "cloud",
         facts: c.facts,
+        view: c.facts,
+        ...(c.entry.fingerprint ? { fingerprint: c.entry.fingerprint } : {}),
+        standing: on
+          ? { state: "on", ticked: true, ...(allHere ? { missing: true as const } : {}) }
+          : { state: "off", ticked: false, off: "leaving" },
         ...dayOf(c.facts),
         ...shapeOf(c.entry),
         cloud: c.entry,
       });
+    }
+  const shown = new Set(
+    views.flatMap((v) => v.stacks.flatMap((st) => st.files.map((f) => f.file))),
+  );
+  const skipped = filesIn(connected)
+    .filter((f) => !shown.has(f.file) && kindOf(f.file) !== "sidecar")
+    .map((f) => f.name)
+    .toSorted();
   const sorted = pictures.toSorted(
     (a, b) =>
       Number(!a.facts.taken) - Number(!b.facts.taken) ||
@@ -248,6 +376,9 @@ export const albumMedia = async (
       : {}),
     unsure: views.flatMap((v) => [...v.unsure, ...v.kept]),
     duplicates: views.flatMap((v) => v.duplicates),
+    counts: countsOf(sorted),
+    skipped: { count: skipped.length, names: skipped },
+    ticked: { stamp: ticked.stamp },
     attention,
   };
 };
