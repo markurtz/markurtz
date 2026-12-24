@@ -408,11 +408,13 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
   );
   const zone = useMemo(() => rowsZone(streams), [streams]);
   const { rows, untimed } = useMemo(() => rowsOf(streams, zone), [streams, zone]);
+  // A camera with no picture in the rows has no column: its pictures are among those without a time.
+  const timed = streams.filter((s) => rows.some((r) => r.cells.has(s.key)));
 
   // Panel: one column at a time. Wide: every column, the map on Map. Full: the map beside.
   const [one, setOne] = useState<string>();
   const [mapOn, setMapOn] = useState<boolean>();
-  const shownOne = one ?? streams[0]?.key ?? LOCATION;
+  const shownOne = one ?? timed[0]?.key ?? LOCATION;
   const map = dock === "panel" ? shownOne === MAP : (mapOn ?? dock === "full");
 
   const apply = (s: Stream): void => {
@@ -432,12 +434,21 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
     dock === "panel"
       ? shownOne === LOCATION || shownOne === MAP
         ? []
-        : streams.filter((s) => s.key === shownOne)
-      : streams;
+        : timed.filter((s) => s.key === shownOne)
+      : timed;
+  // One camera by itself shows only its own hours.
+  const shownRows =
+    dock === "panel" && cols.length === 1
+      ? rows
+          .filter((r) => r.cells.has(cols[0]?.key ?? ""))
+          .map((r, i, all) =>
+            Object.assign({}, r, { firstOfDay: i === 0 || all[i - 1]?.day !== r.day }),
+          )
+      : rows;
   const columns = (
     <Columns
       streams={cols}
-      rows={rows}
+      rows={shownRows}
       zone={zone}
       path={path}
       location={dock !== "panel" || shownOne === LOCATION}
@@ -457,7 +468,7 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
       <div className="tp-switch" role="toolbar" aria-label={W.camerasSwitch}>
         {dock === "panel" ? (
           <>
-            {streams.map((s) => (
+            {timed.map((s) => (
               <button
                 key={s.key}
                 type="button"
@@ -483,6 +494,12 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
             </button>
           </>
         ) : null}
+        {dock === "panel" ? null : (
+          <span className="tp-sum">
+            {W.summary(spots.length, timed.length)}
+            {timed.some((s) => s.fix) ? <Tip text={W.clockOffTip} /> : null}
+          </span>
+        )}
         <span className="tp-fsp" />
         {untimed.length ? (
           <button

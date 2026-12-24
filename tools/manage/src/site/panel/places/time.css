@@ -27,6 +27,15 @@
   flex: 1;
 }
 
+.tp-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--k-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .tp-chip {
   position: relative;
   display: inline-flex;
@@ -380,8 +389,14 @@
   box-shadow: 0 0 0 3px var(--k-accent-soft);
 }
 
-.tp-field input {
+.tp-act > .k-seg,
+.tp-keep .k-seg {
+  align-self: flex-start;
+}
+
+.manage .tp-field input {
   flex: 1;
+  box-shadow: none;
   min-width: 0;
   padding: 5px 0;
   color: var(--k-ink);
@@ -389,6 +404,12 @@
   background: none;
   border: 0;
   outline: none;
+}
+
+.manage .tp-field input:focus,
+.manage .tp-field input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .tp-field input::placeholder {

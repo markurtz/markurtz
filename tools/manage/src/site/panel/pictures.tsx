@@ -24,7 +24,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Change } from "../../app/albums/types.ts";
 import type { EditorProps } from "./registry.ts";
 import { TimeView } from "./places/TimeView.tsx";
-import { BackTo } from "./kit/parts.tsx";
 import { PICTURE_WORDS as W, TIME_WORDS } from "./words.ts";
 import {
   albumOf,
@@ -245,19 +244,16 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner
     if (view.name === "places")
       // Until the picture views land: Time and place by itself, over every picture.
       return (
-        <>
-          <BackTo to={W.pictures} onBack={toGrid("places")} />
-          <TimeView
-            pictures={(got?.pictures ?? []).map((p) => withHeld(p, held))}
-            held={held}
-            selected={picked}
-            onSelect={setPicked}
-            onOpen={(id) => open({ name: "one", id })}
-            onHold={(edits, words) =>
-              keep(album, (k) => ({ ...k, held: [...k.held, ...edits], said: words }))
-            }
-          />
-        </>
+        <TimeView
+          pictures={(got?.pictures ?? []).map((p) => withHeld(p, held))}
+          held={held}
+          selected={picked}
+          onSelect={setPicked}
+          onOpen={(id) => open({ name: "one", id })}
+          onHold={(edits, words) =>
+            keep(album, (k) => ({ ...k, held: [...k.held, ...edits], said: words }))
+          }
+        />
       );
     if (view.name === "add")
       return (

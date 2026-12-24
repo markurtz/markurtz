@@ -15,6 +15,7 @@ import {
   shortTime,
   spotsOf,
 } from "../../../../../src/site/panel/places/actions.tsx";
+import { movedText } from "../../../../../src/site/panel/places/time-text.ts";
 import type { Guesses } from "../../../../../src/site/panel/places/guesses.ts";
 
 /** A picture with files here. */
@@ -87,11 +88,27 @@ const draw = (
   return { onHold, onDone };
 };
 
+/** A clock reading and zone. */
+const at = (taken: string, zone?: string) => ({ taken, zone });
+
 describe("a time in a row", { tags: ["smoke"] }, () => {
   test("is short, with its zone", () => {
     expect(shortTime("2024-12-24 09:39:00", "-03:00")).toBe("Dec 24 09:39 −03:00");
     expect(shortTime("2024-01-02 16:10:05")).toBe("Jan 2 16:10");
     expect(shortTime("soon")).toBe("soon");
+  });
+  test("moved, with the day and zone only where they change", () => {
+    expect(
+      movedText(at("2024-12-24 09:39:00", "-03:00"), at("2024-12-24 12:39:00", "-03:00")),
+    ).toEqual(["09:39", "12:39"]);
+    expect(movedText(at("2024-12-24 23:10:00"), at("2024-12-25 02:10:00"))).toEqual([
+      "23:10",
+      "Dec 25 02:10",
+    ]);
+    expect(movedText(at("2024-12-24 10:00:00"), at("2024-12-24 10:00:00", "-03:00"))).toEqual([
+      "10:00",
+      "10:00 −03:00",
+    ]);
   });
 });
 
@@ -99,10 +116,11 @@ describe("Shift time", { tags: ["smoke"] }, () => {
   test("previews the first three, then holds one edit a picture with a time", () => {
     const { onHold, onDone } = draw(ShiftTime);
     expect(screen.getByText("5 pictures")).toBeTruthy();
-    const apply = screen.getByRole("button", { name: "Shift 0" });
+    const apply = screen.getByRole("button", { name: "Shift" });
     expect((apply as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByPlaceholderText("+1h, -30m, +1d"), { target: { value: "+3h" } });
-    expect(screen.getAllByText("Dec 24 13:00 −03:00")).toHaveLength(2);
+    expect(screen.getAllByText("13:00")).toHaveLength(2);
+    expect(screen.getByText("14:30")).toBeTruthy();
     expect(screen.getByText("+2 more")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Shift 5" }));
     const [edits, words] = onHold.mock.calls[0] ?? [];
@@ -140,7 +158,8 @@ describe("Shift time", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("alert").textContent).toContain("offset");
     fireEvent.change(box, { target: { value: "+01:00" } });
     // Keeping the moment, a picture with a zone moves its clock reading.
-    expect(screen.getByText("Dec 24 14:00 +01:00")).toBeTruthy();
+    expect(screen.getByText("14:00 +01:00")).toBeTruthy();
+    expect(screen.getByText("10:00 −03:00")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Keep the clock" }));
     expect(screen.getByTitle("The clock reading stays; the moment moves.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Shift 2" }));
@@ -167,6 +186,15 @@ describe("Shift time", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Zone from each picture's place" }));
     expect(screen.getByRole("alert").textContent).toBe("Nothing changes.");
     expect(onHold).not.toHaveBeenCalled();
+  });
+
+  test("a zone the pictures already have changes nothing", () => {
+    draw(ShiftTime, [pic("a.jpg", T)]);
+    fireEvent.click(screen.getByRole("radio", { name: "Zone" }));
+    fireEvent.change(screen.getByPlaceholderText("-03:00 or America/Argentina/Ushuaia"), {
+      target: { value: "-03:00" },
+    });
+    expect(screen.getByText("Nothing changes.")).toBeTruthy();
   });
 
   test("says so when none have a time", () => {

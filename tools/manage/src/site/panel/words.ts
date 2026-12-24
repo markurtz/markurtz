@@ -571,7 +571,7 @@ export const TIME_WORDS = {
   badZone: "Write an offset such as -03:00 or a zone such as Europe/Paris.",
   nothing: "Nothing changes.",
   more: (n: number): string => `+${n} more`,
-  apply: (n: number): string => `Shift ${n}`,
+  apply: (n: number): string => (n ? `Shift ${n}` : "Shift"),
   cancel: "Cancel",
   shifted: (n: number): string => `Time shifted for ${n} ${n === 1 ? "picture" : "pictures"}`,
   // Set place
@@ -579,7 +579,7 @@ export const TIME_WORDS = {
   find: "Find",
   findHint: "Town, or lat, lon",
   notFound: (q: string): string => `No town called ${q}.`,
-  putHere: (n: number): string => `Put ${n} here`,
+  putHere: (n: number): string => (n === 1 ? "Put it here" : `Put ${n} here`),
   siteTown: "Pictures on the site only keep the town, not the exact spot.",
   acceptGuesses: (n: number): string => `Accept ${n} ${n === 1 ? "guess" : "guesses"}`,
   placed: (n: number): string => `Place set for ${n} ${n === 1 ? "picture" : "pictures"}`,
@@ -620,6 +620,9 @@ export const TIME_WORDS = {
     `${camera} clock shifted for ${n} ${n === 1 ? "picture" : "pictures"}`,
   clockOffShort: "Clock looks off",
   noTimeCount: (n: number): string => `${n} without a time`,
+  summary: (pictures: number, cameras: number): string =>
+    `${pictures} ${pictures === 1 ? "picture" : "pictures"} · ${cameras} ${cameras === 1 ? "camera" : "cameras"}`,
+  clockOffTip: "A tinted column is a camera whose clock disagrees with the others.",
 } as const;
 
 /** Settings' Location history: the Timeline exports and GPX files places and times read. */
