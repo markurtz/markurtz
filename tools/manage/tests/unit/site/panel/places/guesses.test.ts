@@ -74,7 +74,7 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
     expect(place).toEqual({
       how: "auto",
       text: "T",
-      reasons: ["From your location history at its time"],
+      reasons: ["From your track"],
       at: { lat: 1, lon: 2 },
     });
     const time = guessedOf(
@@ -123,6 +123,19 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
     expect(
       guessedOf(spot, { target: 0, set: { town: "U" }, reasons: [], notes: [] }, "time"),
     ).toBeUndefined();
+  });
+});
+
+describe("a fill that says again what the picture has", { tags: ["smoke"] }, () => {
+  test("is no fill: a place you set stays yours, with no source of the fill's", () => {
+    const set = spotOf(pic("s.jpg", { lat: -54.8, lon: -68.3, town: "Ushuaia", country: "AR" }));
+    const found = {
+      target: 0,
+      set: { lat: "-54.8", lon: "-68.3", town: "Ushuaia", country: "AR" },
+      reasons: ["from the track at its time"],
+      notes: [{ reason: "from the track at its time", facts: ["place"], sure: true as const }],
+    };
+    expect(guessedOf(set, found, "place")).toBeUndefined();
   });
 });
 

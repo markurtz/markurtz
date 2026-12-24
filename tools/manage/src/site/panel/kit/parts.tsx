@@ -410,7 +410,10 @@ export const Fill = ({
       </Hint>
     );
   return (
-    <span className={`k-fill ${how}`}>
+    <span
+      className={`k-fill ${how}`}
+      {...((how === "file" || how === "typed") && why ? { title: why } : {})}
+    >
       {how === "auto" ? (
         <Hint text={why ?? "Filled for you"}>
           <Icon name="spark" />

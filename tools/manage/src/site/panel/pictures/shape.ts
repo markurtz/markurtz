@@ -178,6 +178,20 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): Picture
   };
 };
 
+/** The facts a picture's time is. */
+export const TIME_FACTS = ["taken", "zone"] as const;
+
+/**
+ * Whether the person set some of these facts in an edit waiting: the facts shown differ from its
+ * own files'. A picture the site alone has can't say, so it reads as not.
+ */
+export const setByYou = (p: Picture, facts: readonly string[]): boolean => {
+  const own = p.stack?.facts as unknown as Readonly<Record<string, unknown>> | undefined;
+  if (!own) return false;
+  const now = p.facts as unknown as Readonly<Record<string, unknown>>;
+  return facts.some((f) => own[f] !== now[f]);
+};
+
 /** A picture's words: its alt text, which is its caption too unless it has one of its own. */
 export const wordsOf = (p: Picture): string => p.facts.alt ?? "";
 

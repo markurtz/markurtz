@@ -100,6 +100,20 @@ describe("a place", { tags: ["smoke"] }, () => {
       edit: { clear: ["town", "state", "country", "countryCode"] },
     });
   });
+
+  test("a group's town keeps each picture's own GPS point; one picked alone takes the town's", () => {
+    const town = { lat: -54.8, lon: -68.3, town: "Ushuaia", country: "Argentina" };
+    const gps = (name: string) => {
+      const p = pic(name, { lat: -54.79, lon: -68.29 });
+      return { ...p, stack: { ...p.stack, facts: p.facts } } as unknown as Picture;
+    };
+    const edits = placeEdits([spotOf(pic("a")), spotOf(gps("g"))], town);
+    expect(edits.map((e) => [e.edit.files[0], e.edit.set])).toEqual([
+      ["/p/a", { lat: "-54.8", lon: "-68.3", town: "Ushuaia", country: "Argentina" }],
+      ["/p/g", { town: "Ushuaia", country: "Argentina" }],
+    ]);
+    expect(placeEdits([spotOf(gps("g"))], town)[0]?.edit.set).toMatchObject({ lat: "-54.8" });
+  });
 });
 
 describe("a time", { tags: ["smoke"] }, () => {

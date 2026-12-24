@@ -156,19 +156,30 @@ export const placeEdits = (spots: readonly Spot[], town: Town): Held[] => {
   // The site keeps a town, not the exact point: that needs the picture's own file.
   const siteSet = Object.fromEntries(Object.entries(set).filter(([f]) => SITE_PLACE.has(f)));
   const siteClear = clear.filter((f) => SITE_PLACE.has(f));
-  return [
-    ...(local.length
+  // A group's town names where its pictures were; a picture's own GPS point stays its own. Only a
+  // picture picked alone takes the town's point over its file's.
+  const pointed = (s: Spot): boolean => {
+    const own = s.picture.stack?.facts as Partial<Picture["facts"]> | undefined;
+    return reach.length > 1 && own?.lat !== undefined && own.lon !== undefined;
+  };
+  const named = local.filter(pointed);
+  const moved = local.filter((s) => !pointed(s));
+  const one = (group: readonly Spot[], to: Record<string, string>, off: readonly string[]) =>
+    group.length
       ? [
           {
             title,
             edit: {
-              files: local.flatMap((s) => s.files),
-              set,
-              ...(clear.length ? { clear } : {}),
+              files: group.flatMap((s) => s.files),
+              set: to,
+              ...(off.length ? { clear: [...off] } : {}),
             },
           },
         ]
-      : []),
+      : [];
+  return [
+    ...one(moved, set, clear),
+    ...one(named, siteSet, siteClear),
     ...(site.length
       ? [
           {
