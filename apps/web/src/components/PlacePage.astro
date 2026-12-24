@@ -13,7 +13,7 @@ import StudioMap from "./StudioMap.astro";
 import { useTranslations } from "../i18n/utils";
 import { fill, stLine } from "../lib/cards";
 import { fit } from "../lib/map";
-import { placePath, type Country, type Place } from "../lib/places";
+import { photosAt, placePath, type Country, type Place } from "../lib/places";
 import { itemPath, studioItemsOf, workPath } from "../lib/studio";
 
 interface Props {
@@ -33,6 +33,7 @@ const pins = places.map((p) => ({
   href: ctx.href(country.split ? placePath(country, p) : placePath(country)),
   pin: p.pin,
   albums: p.albums.map((a) => a.slug),
+  photos: photosAt(p),
 }));
 const visited = new Map([[country.name, places.map((p) => p.pin)]]);
 const trail: [string, string][] = [

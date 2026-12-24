@@ -4,8 +4,8 @@
 
 // Studio as a map: every place with an album, from the albums themselves (src/lib/places.ts), and
 // the list of every place under it, which does everything the map does and is what shows without
-// JavaScript. Places come from uploaded photos, so until there are some it says so.
-import EmptyState from "../../components/EmptyState.astro";
+// JavaScript. Places come from uploaded photos, and not every photo has one, so the line over the
+// map says how many of them do; with none, the map is the plain world and the line says so.
 import PageHeader from "../../components/PageHeader.astro";
 import PlaceList from "../../components/PlaceList.astro";
 import SectionTabs from "../../components/SectionTabs.astro";
@@ -16,7 +16,7 @@ import { fill } from "../../lib/cards";
 import { pageCopy } from "../../lib/content";
 import { pageContext } from "../../lib/html";
 import { WORLD } from "../../lib/map";
-import { countriesOf, placeHref } from "../../lib/places";
+import { countriesOf, photoCount, photosAt, placeHref } from "../../lib/places";
 
 const ctx = pageContext("studio/map/");
 Astro.locals.ctx = ctx;
@@ -31,8 +31,23 @@ const pins = countries.flatMap((c) =>
     href: ctx.href(placeHref(c, p)),
     pin: p.pin,
     albums: p.albums.map((a) => a.slug),
+    photos: photosAt(p),
   })),
 );
+const { photos, located } = photoCount(undefined, countries);
+const n = (v: number): string => v.toLocaleString("en-US");
+const one = photos === 1;
+const line =
+  countries.length > 0
+    ? fill(one ? "map.lineOne" : "map.line", {
+        located: n(located),
+        photos: n(photos),
+        albums: albums.size,
+        countries: countries.length,
+      })
+    : photos > 0
+      ? fill(one ? "map.noneOne" : "map.none", { photos: n(photos) })
+      : t("map.empty");
 ---
 
 <Base>
@@ -40,26 +55,18 @@ const pins = countries.flatMap((c) =>
   <SectionTabs section="studio" />
   <section class="section section--list" aria-label={t("map.map")}>
     <div class="frame">
-      {countries.length > 0 ? (
-        <>
-          <p class="count">
-            {fill("map.line", { albums: albums.size, countries: countries.length })}
-          </p>
-          <StudioMap
-            view={WORLD}
-            pins={pins}
-            visited={visited}
-            list="places-h"
-            label={copy.title}
-          />
-          <PlaceList id="places-h" title={t("map.every")} countries={countries} />
-        </>
-      ) : (
-        <EmptyState
-          title={t("map.none")}
-          icon="pin"
-          link={[ctx.href("studio/"), t("map.noneLink")]}
-        />
+      <p class="count">
+        {line}
+        {countries.length === 0 && (
+          <>
+            {" "}
+            <a href={ctx.href("studio/")}>{t("map.noneLink")}</a>
+          </>
+        )}
+      </p>
+      <StudioMap view={WORLD} pins={pins} visited={visited} list="places-h" label={copy.title} />
+      {countries.length > 0 && (
+        <PlaceList id="places-h" title={t("map.every")} countries={countries} />
       )}
     </div>
   </section>

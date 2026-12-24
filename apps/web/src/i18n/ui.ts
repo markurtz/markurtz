@@ -157,8 +157,12 @@ export const ui = {
     "map.every": "Every place",
     "map.in": "Places in {country}",
     "map.line":
-      "{albums} albums in {countries} countries and regions. Pick a pin or a place from the list.",
-    "map.none": "No places on the map yet. Each album's places show up once its photos are up.",
+      "{located} of my {photos} photos have a place, from {albums} albums in {countries} countries and regions. Pick a pin or a place from the list.",
+    "map.lineOne":
+      "{located} of my 1 photo has a place, from {albums} albums in {countries} countries and regions. Pick a pin or a place from the list.",
+    "map.none": "None of my {photos} photos have a place yet, so the map is empty for now.",
+    "map.noneOne": "My 1 photo doesn't have a place yet, so the map is empty for now.",
+    "map.empty": "No photos up yet, so the map is empty for now.",
     "map.noneLink": "See the timeline",
     "map.back": "Map",
     "studio.album": "{n} album",

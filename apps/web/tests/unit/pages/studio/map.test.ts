@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Studio's map: the Timeline/Map switch with Map current, the line counting albums and countries,
-// the world map with a pin per place and the list of every place; with no places yet, a line
-// saying so.
+// the world map with a pin per place, the regions with photos shaded, and the list of every place;
+// with no places yet, the plain world and a line saying so.
 import { describe, expect, test } from "vitest";
 import { renderRoute } from "../../../helpers/pages";
 import { withPlaces } from "../../../helpers/places";
@@ -15,15 +15,22 @@ describe("studio/map.astro", { tags: ["sanity"] }, () => {
     const current = doc.querySelector(".tab-band [aria-current=page]");
     expect(current?.textContent?.trim()).toBe("Map");
     expect(doc.querySelector("header.ph .btn")).toBeNull();
-    expect(doc.querySelector(".count")?.textContent).toContain("2 albums in 2 countries");
+    expect(doc.querySelector(".count")?.textContent).toContain("from 2 albums in 2 countries");
+    expect(doc.querySelector(".count")?.textContent).toMatch(
+      /^\s*0 of my [\d,]+ photos? ha(ve|s) a place/,
+    );
+    expect(doc.querySelectorAll(".smap-r").length).toBeGreaterThanOrEqual(2);
     expect(doc.querySelectorAll(".smap-pin")).toHaveLength(3);
     expect(doc.querySelector("#places-h")?.textContent?.trim()).toBe("Every place");
   });
 
-  test("with no places yet, says so and points to the timeline", async () => {
+  test("with no places yet, still draws the world, counts the photos and points to the timeline", async () => {
     const { doc } = await renderRoute("studio/map.astro");
-    expect(doc.querySelector("[data-map]")).toBeNull();
-    expect(doc.querySelector(".empty-state-h")?.textContent).toContain("No places on the map yet");
-    expect(doc.querySelector(".empty-state-a")?.getAttribute("href")).toMatch(/studio\/$/);
+    expect(doc.querySelector("[data-map] .smap-c")).not.toBeNull();
+    expect(doc.querySelectorAll(".smap-pin, .smap-r, .skip-map, #places-h")).toHaveLength(0);
+    expect(doc.querySelector(".count")?.textContent).toMatch(
+      /photos? (have|doesn't have) a place yet|No photos up yet/,
+    );
+    expect(doc.querySelector(".count a")?.getAttribute("href")).toMatch(/studio\/$/);
   });
 });

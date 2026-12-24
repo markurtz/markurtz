@@ -4,13 +4,14 @@
 
 // Studio's map: the site's own drawing of the world (src/lib/map.ts) in the page art's style: every
 // country a faint shape with a hairline border, the visited parts tinted and outlined by the teal
-// chisel marker (nine copies of one line along a 45° nib), and a pin for each place with its number
-// of albums. Places too close to tell apart share a pin in the
+// chisel marker (nine copies of one line along a 45° nib), the states and provinces inside them
+// with photos shaded deeper the more photos they hold, and a pin for each place with its number
+// of albums. With no places it is the plain world. Places too close to tell apart share a pin in the
 // browser, and tapping one zooms in (src/scripts/map.ts). The list after it does everything the map
 // does, and a skip link passes the map.
 import { useTranslations } from "../i18n/utils";
 import { fill } from "../lib/cards";
-import { countryPaths, project, type View } from "../lib/map";
+import { countryPaths, project, regionPaths, type View } from "../lib/map";
 import type { Pin } from "../lib/places";
 
 /** One pin: where it goes, what it says and the albums behind its number. */
@@ -19,6 +20,8 @@ interface MapPin {
   readonly href: string;
   readonly pin: Pin;
   readonly albums: readonly string[];
+  /** How many photos were taken there, for its region's shade. */
+  readonly photos: number;
 }
 
 interface Props {
@@ -26,7 +29,7 @@ interface Props {
   pins: readonly MapPin[];
   /** Pins by country, for the tint. */
   visited: ReadonlyMap<string, readonly Pin[]>;
-  /** The list the skip link goes to. */
+  /** The list the skip link goes to, when there are pins. */
   list: string;
   label: string;
 }
@@ -42,6 +45,11 @@ const { view, pins, visited, list, label } = Astro.props;
 const t = useTranslations();
 const k = view[2] / PX;
 const paths = countryPaths(view, PX, visited);
+const regions = regionPaths(
+  view,
+  PX,
+  pins.map((p) => ({ pin: p.pin, photos: p.photos })),
+);
 const on = paths
   .filter((p) => p.visited)
   .map((p) => p.d)
@@ -51,9 +59,11 @@ const shift = (at: number): string =>
 ---
 
 <figure class="smap" data-map data-view={view.map((v) => v.toFixed(2)).join(" ")}>
-  <a class="skip-map" href={`#${list}`}>
-    {t("map.skip")}
-  </a>
+  {pins.length > 0 && (
+    <a class="skip-map" href={`#${list}`}>
+      {t("map.skip")}
+    </a>
+  )}
   <svg
     viewBox={view.map((v) => v.toFixed(2)).join(" ")}
     role="group"
@@ -65,6 +75,17 @@ const shift = (at: number): string =>
         <path class={p.visited ? "smap-c smap-c--on" : "smap-c"} d={p.d} />
       ))}
     </g>
+    {on && regions.length > 0 && (
+      <g class="smap-regions" aria-hidden="true" clip-path="url(#smap-clip)">
+        {/* Shades stay inside the visited parts' own coastline, which is finer than theirs. */}
+        <clipPath id="smap-clip">
+          <use href="#smap-on" />
+        </clipPath>
+        {regions.map((r) => (
+          <path class={`smap-r smap-r--${r.level}`} d={r.d} />
+        ))}
+      </g>
+    )}
     {on && (
       <g class="smap-mk" aria-hidden="true" data-map-marker>
         <defs>
