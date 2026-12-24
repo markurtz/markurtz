@@ -575,6 +575,12 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   useEffect(() => {
     onKeys({
       back: () => {
+        // Set aside for the site, Escape brings the panel back before it steps or closes.
+        if (peeking) {
+          toggled.current = true;
+          setAside(false);
+          return true;
+        }
         if (screen.name === "row" && inner) {
           inner.back();
           return true;
@@ -585,7 +591,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       },
       search: () => go({ name: "search" }),
     });
-  }, [onKeys, screen, go, toolBack, inner]);
+  }, [onKeys, screen, go, toolBack, inner, peeking]);
   useEffect(() => () => onKeys(undefined), [onKeys]);
 
   const title = page?.file ? page.title || page.file : WORDS.name;

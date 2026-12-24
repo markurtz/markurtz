@@ -311,6 +311,7 @@ export const Hint = ({
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the words render only when shown
   }, [shown]);
   return (
     <span className={className ? `k-hint ${className}` : "k-hint"}>

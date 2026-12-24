@@ -396,6 +396,24 @@ describe("the head and the width", { tags: ["smoke"] }, () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "See the site" }));
   });
 
+  test("Escape with the panel set aside brings it back on the same screen, not closed", async () => {
+    vi.stubGlobal("innerWidth", 600);
+    serve(PAGE);
+    const { keys, props } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    fireEvent.click(screen.getByRole("button", { name: /Pictures/ }));
+    await screen.findByRole("heading", { name: "Pictures" });
+    fireEvent.click(screen.getByRole("button", { name: "See the site" }));
+    let back = false;
+    act(() => {
+      back = keys.back();
+    });
+    expect(back).toBe(true);
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Pictures" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "See the site" }));
+  });
+
   test("a window with room for the site beside the panel offers no way to set it aside", async () => {
     serve(PAGE);
     open();
