@@ -223,6 +223,22 @@ export const writeTicked = (
 };
 
 /**
+ * Ticks and unticks pictures as an undo in Changes puts a page's record back: a picture that
+ * comes back onto the page is ticked again, so the next send doesn't take it off; one the undo
+ * takes off the page is unticked, so the next send doesn't put it up. Written over the list as it
+ * is, whatever its stamp: the undo is the newest word. An item with no list yet starts from its
+ * page, which the undo has already put right.
+ *
+ * @param item The item's page path.
+ */
+export const tickAsUndone = (
+  item: string,
+  change: { readonly on?: readonly TickedEntry[]; readonly off?: readonly TickedEntry[] },
+): void => {
+  writeTicked(item, change, readTicked(item).stamp);
+};
+
+/**
  * Notes the fingerprints of ticked files as a sync sends them, on the entries that lack one, so a
  * file renamed or moved later is still known by its pixels. It ticks nothing new.
  */

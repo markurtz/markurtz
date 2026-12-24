@@ -11,6 +11,7 @@ import {
   notePrints,
   readTicked,
   printsOf,
+  tickAsUndone,
   tickedDir,
   tickedStamp,
   tickedTest,
@@ -191,6 +192,16 @@ describe("an item's ticked list", { tags: ["smoke"] }, () => {
     if (!off.kept) throw new Error("refused");
     expect(readTicked(ANT).ticked).toEqual([]);
     expect(JSON.parse(readFileSync(fileOf(ANT), "utf8"))).toMatchObject({ version: 1 });
+  });
+
+  test("an undo in Changes ticks what comes back and unticks what it takes off", () => {
+    putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
+    const own = { fingerprint: A, name: "IMG_0001.jpg" };
+    const added = { fingerprint: B, name: "b.jpg", file: "/f/b.jpg" };
+    writeTicked(ANT, { off: [own], on: [added] }, readTicked(ANT).stamp);
+    expect(readTicked(ANT).ticked).toEqual([added]);
+    tickAsUndone(ANT, { on: [own], off: [{ fingerprint: B, name: "b.jpg" }] });
+    expect(readTicked(ANT).ticked).toEqual([own]);
   });
 
   test("takes the fingerprints of what a sync sent, and ticks nothing new", () => {
