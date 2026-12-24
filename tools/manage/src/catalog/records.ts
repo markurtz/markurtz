@@ -232,8 +232,8 @@ export const withFile = (r: MediaRecord, f: RecordFile): MediaRecord => ({
 export const journalFileEntry = (path: string, f: RecordFile): void => {
   const file = journalFile(path);
   mkdirSync(dirname(file), { recursive: true });
-  // A new journal notes the record it begins over.
-  if (!existsSync(journalBase(path)))
+  // A new journal notes the record it begins over, whatever an earlier one left.
+  if (!existsSync(journalBase(path)) || !journalParts(path).length)
     writeFileSync(journalBase(path), recordHash(recordPath(path)));
   appendFileSync(file, `${JSON.stringify(f)}\n`);
 };
@@ -381,6 +381,8 @@ export const writeRecordAsync = async (
   // The journal goes on over the record just written.
   writeFileSync(journalBase(path), createHash("sha256").update(out).digest("hex"));
   if (aside !== null) rmSync(aside, { force: true });
+  // Nothing journalled while it was written: the journal is done with.
+  if (!journalParts(path).length) rmSync(journalBase(path), { force: true });
 };
 
 /**

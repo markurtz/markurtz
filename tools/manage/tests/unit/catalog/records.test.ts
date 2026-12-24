@@ -139,6 +139,21 @@ describe("media records", { tags: ["smoke"] }, () => {
     expect(setJournalAside(ANT)).toBeUndefined();
   });
 
+  test("a journal that ends leaves no note of the record it began over", async () => {
+    putRecord(site, ANT, { kind: "album", files: [], next: 1 });
+    journalFileEntry(ANT, entry(1));
+    const base = `${journalFile(ANT).slice(0, -".jsonl".length)}.base`;
+    const snapshot = readRecord(ANT)!;
+    await writeRecordAsync(ANT, snapshot, setJournalAside(ANT) ?? null);
+    expect(existsSync(base)).toBe(false);
+    // A base an older run left behind is noted afresh by the next journal.
+    writeFileSync(base, "stale");
+    putRecord(site, ANT, { kind: "album", files: [imageEntry(1, { alt: "typed" })], next: 2 });
+    journalFileEntry(ANT, { ...entry(1), alt: "sent" });
+    expect(readFileSync(base, "utf8")).not.toBe("stale");
+    expect(readRecord(ANT)?.files[0]?.alt).toBe("sent");
+  });
+
   test("parts set aside for writes that never landed are folded in oldest first", () => {
     putRecord(site, ANT, { kind: "album", files: [], next: 1 });
     journalFileEntry(ANT, entry(1));
