@@ -18,6 +18,7 @@ import {
   forgetFollowing,
 } from "../../../../src/site/panel/live.tsx";
 import { footOf, menuOf, screenOf, type ToolProps } from "../../../../src/site/panel/registry.ts";
+import { setPublishAs } from "../../../../src/site/panel/publishAs.ts";
 import { readPlace } from "../../../../src/site/panel/state.ts";
 
 addLive();
@@ -240,6 +241,18 @@ describe("the foot", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(publish.go).toHaveBeenCalledWith({ name: "tool", tool: "publish" });
     // What the parts asked the tool for comes back before the test ends.
+    await act(async () => undefined);
+  });
+
+  test("a client gallery open: Publish is its Send, until the gallery closes", async () => {
+    const send = vi.fn<() => void>();
+    act(() => setPublishAs({ label: "Send", go: send }));
+    const { go } = draw("publish", true);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(send).toHaveBeenCalledOnce();
+    expect(go).not.toHaveBeenCalled();
+    act(() => setPublishAs(undefined));
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
     await act(async () => undefined);
   });
 

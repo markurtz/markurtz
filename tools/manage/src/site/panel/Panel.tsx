@@ -63,7 +63,7 @@ import {
   SETTINGS,
   type InnerBack,
 } from "./registry.ts";
-import { isField } from "./reload.ts";
+import { isKept } from "./reload.ts";
 import { dropFocus, focusHeld } from "./structure/kept.ts";
 import {
   backOf,
@@ -146,11 +146,11 @@ const useViewWidth = (): number => {
 const useFocusOnDraw = <T extends HTMLElement>(focus: boolean) => {
   const ref = useRef<T>(null);
   useLayoutEffect(() => {
-    // Never from a field being typed in: its words come first.
+    // Never from a field being typed in, or a choice just made: the reload puts it back there.
     const root = ref.current?.getRootNode();
     const typing =
       root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
-    if (focus && !isField(typing) && !focusHeld()) ref.current?.focus({ preventScroll: true });
+    if (focus && !isKept(typing) && !focusHeld()) ref.current?.focus({ preventScroll: true });
   }, [focus]);
   return ref;
 };

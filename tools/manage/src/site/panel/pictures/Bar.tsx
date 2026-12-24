@@ -26,13 +26,17 @@ export const Stages = ({
   stage,
   counts,
   onStage,
+  send = false,
 }: {
   readonly stage: Stage;
+  /** A client gallery's: its last stage is Send. */
+  readonly send?: boolean;
   /** Each stage's count, in words: `37 · 30 ticked`. */
   readonly counts: Readonly<Record<Stage, string>>;
   readonly onStage: (stage: Stage) => void;
 }) => {
   const at = STAGES.indexOf(stage);
+  const nameOf = (s: Stage): string => (send && s === "publish" ? W.sendStage : W.stage[s]);
   return (
     <nav className="pw-stages" aria-label={W.stages}>
       <ol>
@@ -41,12 +45,12 @@ export const Stages = ({
             <button
               type="button"
               aria-current={i === at ? "step" : undefined}
-              aria-label={`${W.stage[s]}: ${counts[s]}`}
-              title={`${W.stageHow[s]} ${counts[s]}`}
+              aria-label={`${nameOf(s)}: ${counts[s]}`}
+              title={`${send && s === "publish" ? W.sendHow : W.stageHow[s]} ${counts[s]}`}
               onClick={() => onStage(s)}
             >
               <b aria-hidden="true">{i < at ? <Icon name="check" /> : i + 1}</b>
-              <span>{W.stage[s]}</span>
+              <span>{nameOf(s)}</span>
               <small>{counts[s]}</small>
             </button>
           </li>
@@ -200,8 +204,11 @@ export const ViewBar = ({
   cameras,
   tags,
   sections,
+  searchOnly = false,
 }: {
   readonly bar: BarState;
+  /** Search alone: a section's list, which is always the List view sorted by time. */
+  readonly searchOnly?: boolean;
   readonly onBar: (bar: BarState) => void;
   /** How many pictures show, and how many the page has. */
   readonly count: number;
@@ -227,129 +234,135 @@ export const ViewBar = ({
   ];
   return (
     <div className="pw-bar" role="toolbar" aria-label={W.views}>
-      <span className="pw-switch" role="radiogroup" aria-label={W.views}>
-        {VIEWS.map((v) => (
-          <label
-            key={v.value}
-            className={v.value === bar.view ? "on" : undefined}
-            title={W.view[v.value]}
-          >
-            <input
-              type="radio"
-              name={name}
-              checked={v.value === bar.view}
-              onChange={() => onBar({ ...bar, view: v.value })}
-            />
-            <Icon name={v.icon} />
-            <span className={wide ? undefined : "vh"}>{W.view[v.value]}</span>
-          </label>
-        ))}
-      </span>
-      <span className="pw-bar-gap" />
-      <Pop
-        icon="stack"
-        label={W.groupBy}
-        {...(wide ? { words: W.group[bar.group] } : {})}
-        disabled={bar.view === "time"}
-        {...(bar.view === "time" ? { title: W.groupOff } : {})}
-      >
-        {(close) => (
-          <Choices
-            label={W.groupBy}
-            options={groups.map((g) => ({ value: g, label: W.group[g] }))}
-            value={bar.group}
-            onPick={(group) => {
-              onBar({ ...bar, group });
-              close();
-            }}
-          />
-        )}
-      </Pop>
-      <Pop icon="sort" label={W.sortBy} {...(wide ? { words: W.sort[bar.sort] } : {})}>
-        {(close) => (
-          <Choices<SortBy>
-            label={W.sortBy}
-            options={(["time", "name", "rating", "state"] as const).map((s) => ({
-              value: s,
-              label: W.sort[s],
-            }))}
-            value={bar.sort}
-            onPick={(sort) => {
-              onBar({ ...bar, sort });
-              close();
-            }}
-          />
-        )}
-      </Pop>
-      <Pop
-        icon="filter"
-        label={W.filter}
-        on={filtered}
-        {...(wide ? { words: filterWords(bar.shown, count, all) } : {})}
-      >
-        {() => (
-          <div className="pw-filters">
-            <label className="pw-check">
-              <input
-                type="checkbox"
-                checked={Boolean(bar.shown.check)}
-                onChange={(e) => {
-                  const { check: _c, ...rest } = bar.shown;
-                  set(e.target.checked ? { ...rest, check: true } : rest);
-                }}
-              />
-              <span>{W.toCheck}</span>
-            </label>
-            <Pick
-              label={W.state}
-              any={W.anyState}
-              value={bar.shown.state}
-              options={(Object.keys(W.states) as StateShown[]).map((s) => [s, W.states[s]])}
-              onPick={(state) => {
-                const { state: _s, ...rest } = bar.shown;
-                set(state ? { ...rest, state } : rest);
-              }}
-            />
-            {cameras.length > 1 ? (
-              <Pick
-                label={W.camera}
-                any={W.anyCamera}
-                value={bar.shown.camera}
-                options={cameras.map((c) => [c, c])}
-                onPick={(camera) => {
-                  const { camera: _c, ...rest } = bar.shown;
-                  set(camera ? { ...rest, camera } : rest);
-                }}
-              />
-            ) : null}
-            {tags.length ? (
-              <Pick
-                label={W.tag}
-                any={W.anyTag}
-                value={bar.shown.tag}
-                options={tags.map((t) => {
-                  const [g = "", ...rest] = t.split("|");
-                  const group = g === "who" ? W.who : g === "what" ? W.what : W.scene;
-                  return [t, `${group}: ${rest.at(-1) ?? ""}`];
-                })}
-                onPick={(tag) => {
-                  const { tag: _t, ...rest } = bar.shown;
-                  set(tag ? { ...rest, tag } : rest);
-                }}
-              />
-            ) : null}
-            {filtered ? (
-              <button
-                type="button"
-                className="pw-link"
-                onClick={() => set(bar.shown.search ? { search: bar.shown.search } : {})}
+      {searchOnly ? (
+        <span className="pw-bar-gap" />
+      ) : (
+        <>
+          <span className="pw-switch" role="radiogroup" aria-label={W.views}>
+            {VIEWS.map((v) => (
+              <label
+                key={v.value}
+                className={v.value === bar.view ? "on" : undefined}
+                title={W.view[v.value]}
               >
-                {W.clearFilters}
-              </button>
-            ) : null}
-          </div>
-        )}
-      </Pop>
+                <input
+                  type="radio"
+                  name={name}
+                  checked={v.value === bar.view}
+                  onChange={() => onBar({ ...bar, view: v.value })}
+                />
+                <Icon name={v.icon} />
+                <span className={wide ? undefined : "vh"}>{W.view[v.value]}</span>
+              </label>
+            ))}
+          </span>
+          <span className="pw-bar-gap" />
+          <Pop
+            icon="stack"
+            label={W.groupBy}
+            {...(wide ? { words: W.group[bar.group] } : {})}
+            disabled={bar.view === "time"}
+            {...(bar.view === "time" ? { title: W.groupOff } : {})}
+          >
+            {(close) => (
+              <Choices
+                label={W.groupBy}
+                options={groups.map((g) => ({ value: g, label: W.group[g] }))}
+                value={bar.group}
+                onPick={(group) => {
+                  onBar({ ...bar, group });
+                  close();
+                }}
+              />
+            )}
+          </Pop>
+          <Pop icon="sort" label={W.sortBy} {...(wide ? { words: W.sort[bar.sort] } : {})}>
+            {(close) => (
+              <Choices<SortBy>
+                label={W.sortBy}
+                options={(["time", "name", "rating", "state"] as const).map((s) => ({
+                  value: s,
+                  label: W.sort[s],
+                }))}
+                value={bar.sort}
+                onPick={(sort) => {
+                  onBar({ ...bar, sort });
+                  close();
+                }}
+              />
+            )}
+          </Pop>
+          <Pop
+            icon="filter"
+            label={W.filter}
+            on={filtered}
+            {...(wide ? { words: filterWords(bar.shown, count, all) } : {})}
+          >
+            {() => (
+              <div className="pw-filters">
+                <label className="pw-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(bar.shown.check)}
+                    onChange={(e) => {
+                      const { check: _c, ...rest } = bar.shown;
+                      set(e.target.checked ? { ...rest, check: true } : rest);
+                    }}
+                  />
+                  <span>{W.toCheck}</span>
+                </label>
+                <Pick
+                  label={W.state}
+                  any={W.anyState}
+                  value={bar.shown.state}
+                  options={(Object.keys(W.states) as StateShown[]).map((s) => [s, W.states[s]])}
+                  onPick={(state) => {
+                    const { state: _s, ...rest } = bar.shown;
+                    set(state ? { ...rest, state } : rest);
+                  }}
+                />
+                {cameras.length > 1 ? (
+                  <Pick
+                    label={W.camera}
+                    any={W.anyCamera}
+                    value={bar.shown.camera}
+                    options={cameras.map((c) => [c, c])}
+                    onPick={(camera) => {
+                      const { camera: _c, ...rest } = bar.shown;
+                      set(camera ? { ...rest, camera } : rest);
+                    }}
+                  />
+                ) : null}
+                {tags.length ? (
+                  <Pick
+                    label={W.tag}
+                    any={W.anyTag}
+                    value={bar.shown.tag}
+                    options={tags.map((t) => {
+                      const [g = "", ...rest] = t.split("|");
+                      const group = g === "who" ? W.who : g === "what" ? W.what : W.scene;
+                      return [t, `${group}: ${rest.at(-1) ?? ""}`];
+                    })}
+                    onPick={(tag) => {
+                      const { tag: _t, ...rest } = bar.shown;
+                      set(tag ? { ...rest, tag } : rest);
+                    }}
+                  />
+                ) : null}
+                {filtered ? (
+                  <button
+                    type="button"
+                    className="pw-link"
+                    onClick={() => set(bar.shown.search ? { search: bar.shown.search } : {})}
+                  >
+                    {W.clearFilters}
+                  </button>
+                ) : null}
+              </div>
+            )}
+          </Pop>
+        </>
+      )}
       {searching ? (
         <span className="pw-search">
           <Icon name="search" />

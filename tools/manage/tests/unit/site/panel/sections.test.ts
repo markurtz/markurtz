@@ -49,20 +49,28 @@ import { siteCopy } from "../../../helpers/site.ts";
 
 registerStructure();
 
+/** The picture workspace's views and its search, by name. */
+const VIEWS = "View";
+const SEARCH = "Search pictures";
+
 const FOLDER = "studio/albums/antarctica";
 const ADDRESS = `/${FOLDER}/`;
 
 /** A picture of the album: on the site when it has a number. */
-const pic = (name: string, facts: Record<string, unknown>, entry?: string): Picture =>
-  ({
+const pic = (name: string, given: Record<string, unknown>, entry?: string): Picture => {
+  const facts = { who: [], what: [], scene: [], ...given };
+  return {
     id: `/p/${name}`,
     where: entry ? "both" : "local",
     facts,
     stack: {
+      facts,
       files: [{ file: `/p/${name}`, name, kind: name.endsWith(".mp4") ? "video" : "photo" }],
+      standings: [],
     },
     ...(entry && { cloud: { ref: { album: "antarctica", entry }, name, kind: "photo" } }),
-  }) as unknown as Picture;
+  } as unknown as Picture;
+};
 
 const PICTURES: Picture[] = [
   pic("a.jpg", { taken: "2024-12-24 09:00:00", zone: "-03:00", town: "Ushuaia" }, "1"),
@@ -101,7 +109,7 @@ const serve = (): void => {
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (url.includes("/albums/media")) {
       if (mediaFails) return Promise.resolve(new Response("no", { status: 502 }));
-      const media = { album: "antarctica", pictures: served } as unknown as AlbumMedia;
+      const media = { album: "antarctica", pictures: served, offline: [] } as unknown as AlbumMedia;
       return Promise.resolve(Response.json(media));
     }
     return api.request(url.replace(SITE_API, ""), init);
@@ -149,12 +157,12 @@ const card = (name: string): HTMLElement =>
 
 /** jsdom has no ResizeObserver: a strip measures its width once. */
 class Watch {
-  private readonly heard: () => void;
-  constructor(heard: () => void) {
+  private readonly heard: (seen: { contentRect: { width: number } }[]) => void;
+  constructor(heard: (seen: { contentRect: { width: number } }[]) => void) {
     this.heard = heard;
   }
   observe(): void {
-    this.heard();
+    this.heard([{ contentRect: { width: 480 } }]);
   }
   disconnect(): void {}
 }
@@ -421,9 +429,17 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
     open();
     fireEvent.click((await rows()).getByRole("button", { name: "The Drake" }));
     expect(await screen.findByText("2 match here")).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: "Row" }));
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Layout" })).getByRole("radio", {
+        name: "Row",
+      }),
+    );
     await waitFor(() => expect(body()[1]?.["look"]).toBe("row"));
-    fireEvent.click(await screen.findByRole("radio", { name: "Grid" }));
+    fireEvent.click(
+      within(await screen.findByRole("radiogroup", { name: "Layout" })).getByRole("radio", {
+        name: "Grid",
+      }),
+    );
     await waitFor(() => expect(body()[1]?.["look"]).toBeUndefined());
     // A place picked from the pictures joins the rule.
     fireEvent.click(await screen.findByRole("button", { name: "Add a rule" }));
@@ -484,13 +500,42 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "In this section: g.jpg" }));
     await waitFor(() => expect(body()[1]?.["items"]).toBeUndefined());
     fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+    // Its pictures in the workspace's List view: only the section's.
+    expect(await screen.findByRole("button", { name: "Open b.jpg" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open g.jpg" })).toBeNull();
+    // The List alone, with a search: no views to switch, no grouping, sorting or filters.
+    expect(screen.queryByRole("radiogroup", { name: VIEWS })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Group by/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: SEARCH }));
+    fireEvent.change(await screen.findByRole("searchbox", { name: SEARCH }), {
+      target: { value: "nothing like it" },
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Open b.jpg" })).toBeNull());
+    fireEvent.change(screen.getByRole("searchbox", { name: SEARCH }), { target: { value: "" } });
+    expect(await screen.findByRole("button", { name: "Open b.jpg" })).toBeTruthy();
+    // A picture opened from it can be made the page's cover.
+    fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set as cover" }));
+    await waitFor(() => expect(doc()["covers"]).toEqual([2]));
+    fireEvent.click(await screen.findByRole("button", { name: "Take off as cover" }));
+    await waitFor(() => expect(doc()["covers"]).toBeUndefined());
+    fireEvent.click(await screen.findByRole("button", { name: "Back to Pictures" }));
     // A row inside opens its own screen; the title is written as typed.
-    const title = screen.getByRole("textbox", { name: "Title" });
+    const title = await screen.findByRole("textbox", { name: "Title" });
     fireEvent.change(title, { target: { value: "The Drake Passage" } });
     fireEvent.blur(title);
     await waitFor(() => expect(body()[1]?.["section"]).toBe("The Drake Passage"));
     fireEvent.click(await screen.findByRole("button", { name: /^Text/ }));
     expect(await screen.findByRole("textbox", { name: "Words" })).toBeTruthy();
+  });
+
+  test("with no pictures on the site, picking by hand has none to pick", async () => {
+    served = [];
+    open();
+    fireEvent.click((await rows()).getByRole("button", { name: "Ana" }));
+    expect(await screen.findByText("No pictures here yet.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Pick by hand" }));
+    expect(await screen.findByText("No pictures yet.")).toBeTruthy();
   });
 
   test("adds words, a note or a map inside it; a title is written as typed", async () => {
@@ -559,6 +604,14 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
 });
 
 describe("Top's Layout and cover", { tags: ["sanity"] }, () => {
+  test("covers to choose wait for the pictures, which may not come", async () => {
+    mediaFails = true;
+    open();
+    fireEvent.click((await rows()).getByRole("button", { name: /^Layout and cover/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose covers" }));
+    expect(await screen.findByText("Reading the pictures…")).toBeTruthy();
+  });
+
   test("picks how the page opens, and its covers: chosen, made the card, taken off", async () => {
     open();
     fireEvent.click((await rows()).getByRole("button", { name: /^Layout and cover/ }));

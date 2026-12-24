@@ -57,6 +57,7 @@ import { Grid } from "./pictures/Grid.tsx";
 import { List } from "./pictures/List.tsx";
 import { One } from "./pictures/One.tsx";
 import type { BulkTool, Item, ViewProps } from "./pictures/parts.tsx";
+import { sectionNamesOf, sectionOfPicture } from "./structure/sections.ts";
 import { PublishStage, publishCount } from "./pictures/PublishStage.tsx";
 import {
   allTagsOf,
@@ -117,6 +118,9 @@ export const Pictures = ({ page, row, save, inner, go }: EditorProps) => (
     {...(go ? { onPublish: () => go({ name: "tool", tool: "publish" }) } : {})}
     album={albumOf(page.folder)}
     {...(page.address ? { address: page.address } : {})}
+    // Group by section: the section each picture lands in, as the page's body has them.
+    sectionOf={sectionOfPicture(page)}
+    sections={sectionNamesOf(page)}
     stamp={page.stamp}
     covers={row.covers ?? []}
     // The last cover taken off takes the list off: a page's covers, when it has any, are one or more.
@@ -150,7 +154,12 @@ export const PictureWorkspace = ({
   const placed = wantsAlt && needsPlace(album);
   const { view, said, held } = kept;
   const stage: Stage = bare ? "fill" : (kept.stage ?? "choose");
-  const bar = kept.bar ?? (firstView ? { ...FIRST_BAR, view: firstView } : FIRST_BAR);
+  // A section's list keeps its own bar, apart from the page's: the List view by time and day, with
+  // a search.
+  const [bareBar, setBareBar] = useState<BarState>({ ...FIRST_BAR, view: firstView ?? "list" });
+  const bar = bare
+    ? bareBar
+    : (kept.bar ?? (firstView ? { ...FIRST_BAR, view: firstView } : FIRST_BAR));
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [tool, setTool] = useState<BulkTool>();
   /** Edits made on the site whose pictures' folders aren't here: they wait on. */
@@ -221,7 +230,8 @@ export const PictureWorkspace = ({
     },
     [album],
   );
-  const setBar = (next: BarState): void => keep(album, (k) => ({ ...k, bar: next }));
+  const setBar = (next: BarState): void =>
+    bare ? setBareBar(next) : keep(album, (k) => ({ ...k, bar: next }));
   const setStage = (next: Stage): void => keep(album, (k) => ({ ...k, stage: next }));
   const setOpen = (id: string | undefined): void => keep(album, (k) => ({ ...k, open: id }));
 
@@ -447,12 +457,13 @@ export const PictureWorkspace = ({
         cameras={camerasOf(pictures)}
         tags={allTagsOf(pictures)}
         sections={Boolean(sectionOf)}
+        searchOnly={bare}
       />
       {got.offline.length ? <p className="pw-quiet">{W.offline(got.offline)}</p> : null}
       <div className={drawer ? "pw-split" : "pw-main"}>
         <div className="pw-views">
           {shown.length === 0 ? (
-            <p className="pw-quiet">{allCount ? W.noneShown : W.none}</p>
+            <p className="pw-quiet">{allCount ? W.noneShown : only ? W.noneHere : W.none}</p>
           ) : bar.view === "grid" ? (
             <Grid {...viewProps} drawer={drawer} />
           ) : bar.view === "time" ? (
@@ -509,7 +520,7 @@ export const PictureWorkspace = ({
     <div ref={root} className="pw-root" data-dock={dock}>
       {bare ? null : (
         <div className="pw-top">
-          <Stages stage={stage} counts={counts} onStage={setStage} />
+          <Stages stage={stage} counts={counts} onStage={setStage} send={send} />
           {stage === "choose" ? (
             <div className="pw-choose">
               <AddLink label={W.folders} icon="folder" onClick={() => go({ name: "add" })} />

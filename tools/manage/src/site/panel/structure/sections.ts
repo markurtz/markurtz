@@ -88,6 +88,12 @@ export const sectionOfPicture = (page: PageView): ((p: Picture) => string) => {
   };
 };
 
+/** The page's sections by name, in order, then Everything else: as Group by section lists them. */
+export const sectionNamesOf = (page: PageView): string[] => [
+  ...sectionsOf(page).map((s) => s.title ?? SECTIONS.untitled),
+  SECTIONS.rest,
+];
+
 /** What a section takes, of a page's pictures. */
 export interface Took {
   /** Those that land in it. */

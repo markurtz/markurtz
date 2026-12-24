@@ -52,7 +52,7 @@ const isChoice = (el: Element | null | undefined): el is HTMLInputElement =>
   el?.localName === "input" && ["radio", "checkbox"].includes((el as HTMLInputElement).type);
 
 /** What keeps the focus across the reload: a field, or a choice. */
-const isKept = (el: Element | null | undefined): el is Field => isField(el) || isChoice(el);
+export const isKept = (el: Element | null | undefined): el is Field => isField(el) || isChoice(el);
 
 /**
  * A field's name: its label's words, else its aria-label, else its name attribute. A radio's is

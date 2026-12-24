@@ -46,6 +46,7 @@ import {
 import { Icon } from "./icon.tsx";
 import { albumOf } from "./pictures.tsx";
 import { PageCard } from "./changed.tsx";
+import { usePublishAs } from "./publishAs.ts";
 import { addFoot, addScreen, type ToolProps } from "./registry.ts";
 import { keepPlace, type Screen } from "./state.ts";
 import { UndoEdit, usePictureEdits } from "./undo.tsx";
@@ -744,6 +745,14 @@ const footWords = (s: Standing | undefined): string | undefined => {
 const PublishPart = (props: ToolProps) => {
   const followed = useFollowing();
   const { view, error } = useChanges(props.changed);
+  const as = usePublishAs();
+  // A client gallery open: its Publish is Send.
+  if (as)
+    return (
+      <button type="button" className="action" data-primary="" onClick={as.go}>
+        {as.label}
+      </button>
+    );
   if (error && !view) return null;
   const words = followed ? footWords(followed.standing) : undefined;
   return (
