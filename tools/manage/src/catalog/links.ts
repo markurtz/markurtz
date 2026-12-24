@@ -127,12 +127,12 @@ export interface LinkRow extends LinkRights {
  */
 const openedDays = (client: Client): Map<string, string> => {
   try {
-    const keys = JSON.parse(client.kv(["list", "--prefix", "seen:"])) as {
+    const seen = JSON.parse(client.kv(["list", "--prefix", "seen:"])) as {
       readonly name: string;
       readonly metadata?: { readonly t?: unknown };
     }[];
     return new Map(
-      keys.flatMap(({ name, metadata }) =>
+      seen.flatMap(({ name, metadata }) =>
         typeof metadata?.t === "string" ? [[name.slice("seen:".length), metadata.t]] : [],
       ),
     );

@@ -41,16 +41,18 @@ describe("what a link may share, and when it was last opened", { tags: ["smoke"]
       shareSets: false,
     });
     expect((await makeShare(env, one, { photos: ["p1"] })).id).toBeTruthy();
-    for (const photos of [["p1", "p2"], null])
-      expect(
-        await refusal(
+    const refused = await Promise.all(
+      [["p1", "p2"], null].map((photos) =>
+        refusal(
           call(env, `/clients/api/t/${one.id}/shares`, {
             method: "POST",
             token: one.token,
             body: JSON.stringify({ photos }),
           }),
         ),
-      ).toEqual(REFUSAL);
+      ),
+    );
+    expect(refused).toEqual([REFUSAL, REFUSAL]);
     const sets = await clientLink(false, { shareOne: false, shareSets: true });
     expect((await makeShare(env, sets, { photos: ["p1", "p2"] })).id).toBeTruthy();
     expect((await makeShare(env, sets, { photos: null })).id).toBeTruthy();
