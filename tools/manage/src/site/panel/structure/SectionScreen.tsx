@@ -28,7 +28,7 @@ import type { EditorProps } from "../registry.ts";
 import { rowWords } from "../words.ts";
 import { RowActions, rowData } from "./editors.tsx";
 import { bodyIndex, bodyOf, kindOfPage } from "./PageRows.tsx";
-import { useKept } from "./kept.ts";
+import { focusBack, keepFocus, useFocusBack, useKept } from "./kept.ts";
 import { usePagePictures } from "./SectionCards.tsx";
 import {
   chipsOf,
@@ -418,6 +418,9 @@ export const SectionScreen = (props: EditorProps) => {
   const [adding, setAdding] = useKept(`${page.address}#${row.id}:adding`, false);
   const [picking, setPicking] = useKept(`${page.address}#${row.id}:picking`, false);
   const titleId = useId();
+  // Adding a rule or taking one off hands the focus to Add a rule, across the reload too.
+  const toAdd = `${page.address}#${row.id}:add-rule`;
+  const addBox = useFocusBack<HTMLSpanElement>(toAdd);
   const writeRule = (now: Record<string, unknown>): void => save(ruleEdits(n, rule, now));
   const items = rule.items ?? [];
   const inSection = new Set(mine?.pictures ?? []);
@@ -467,7 +470,9 @@ export const SectionScreen = (props: EditorProps) => {
           label={W.takes}
           action={
             written || adding ? undefined : (
-              <Add label={W.addRule} onClick={() => setAdding(true)} />
+              <span ref={addBox}>
+                <Add label={W.addRule} onClick={() => setAdding(true)} />
+              </span>
             )
           }
         >
@@ -478,7 +483,10 @@ export const SectionScreen = (props: EditorProps) => {
                 icon={c.icon}
                 title={c.title}
                 on
-                onRemove={() => writeRule(withoutChip(rule, c))}
+                onRemove={() => {
+                  focusBack(toAdd, addBox.current);
+                  writeRule(withoutChip(rule, c));
+                }}
               >
                 {c.words}
               </Chip>
@@ -497,10 +505,14 @@ export const SectionScreen = (props: EditorProps) => {
                     Array.isArray(v) && Array.isArray(merged[k])
                       ? [...new Set([...(merged[k] as unknown[]), ...v])]
                       : v;
+                keepFocus(toAdd);
                 writeRule(merged);
                 setAdding(false);
               }}
-              onClose={() => setAdding(false)}
+              onClose={() => {
+                keepFocus(toAdd);
+                setAdding(false);
+              }}
             />
           ) : null}
           {mine ? (

@@ -18,6 +18,7 @@ import type { PageView } from "../api.ts";
 import { Card, Chip, Tip } from "../kit/parts.tsx";
 import { isOff, media, thumbOf } from "../pictures/model.ts";
 import type { BodyPartProps, SectionMetaProps, SectionPartProps } from "../registry.ts";
+import { focusBack, useFocusBack } from "./kept.ts";
 import {
   albumOfPage,
   chipsOf,
@@ -135,17 +136,23 @@ export const SectionMeta = ({ page, n, fallback }: SectionMetaProps) => {
   return <>{took ? SECTIONS.pictures(took.pictures.length) : fallback}</>;
 };
 
+/** A card's menu button. */
+const MENU = "button[aria-haspopup], button[aria-expanded]";
+
 /**
  * Everything else: the body's closing card, always last, holding every picture no section took.
  * Its menu hides them from the page (`rest: hidden`) or shows them again.
  */
 export const RestCard = ({ page, save }: BodyPartProps) => {
   const pictures = usePagePictures(page);
+  // Hide and Show hand the focus back to its menu, across the reload the write brings.
+  const toMenu = `${page.address}:rest`;
+  const box = useFocusBack<HTMLDivElement>(toMenu, MENU);
   if (!hasPictures(page)) return null;
   const hidden = restHidden(page);
   const rest = pictures ? tookOf(page, pictures).rest : undefined;
   return (
-    <div className={hidden ? "card-box k-rest-hidden" : "card-box"} data-card="rest">
+    <div className={hidden ? "card-box k-rest-hidden" : "card-box"} data-card="rest" ref={box}>
       <Card
         title={SECTIONS.rest}
         icon="image"
@@ -160,7 +167,10 @@ export const RestCard = ({ page, save }: BodyPartProps) => {
           {
             label: hidden ? SECTIONS.show : SECTIONS.hide,
             icon: hidden ? "eye" : "off",
-            onPick: () => save([{ path: ["rest"], value: hidden ? undefined : "hidden" }]),
+            onPick: () => {
+              focusBack(toMenu, box.current, MENU);
+              save([{ path: ["rest"], value: hidden ? undefined : "hidden" }]);
+            },
           },
         ]}
       >

@@ -67,6 +67,10 @@ export const LAYOUT_WORDS: Readonly<Record<string, string>> = {
   plain: "Plain",
 };
 
+/** A row's screen's heading: a section's title, as written; any other row's kind. */
+export const rowHeading = (row: Row): string =>
+  row.kind === "section" && row.text.trim() ? row.text : rowWords(row).name;
+
 /** How a row reads in the page's list: its kind, then what it says or how many. */
 export const rowWords = (row: Row): { name: string; detail: string } => {
   const name = KIND_WORDS[row.kind];

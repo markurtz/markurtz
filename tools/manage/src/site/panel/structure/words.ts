@@ -180,7 +180,7 @@ export const TOP = {
   makeFirstTip: "Make this the card",
   takeOff: (name: string) => `Take ${name} off the covers`,
   takeOffTip: "Take off the covers",
-  noCovers: "No covers yet.",
+  noCovers: "No covers chosen: the page opens with its first picture.",
   coverOne: (name: string) => `Cover ${name}`,
   notOnSite: "A cover once it is on the site",
   reading: "Reading the pictures…",

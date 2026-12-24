@@ -30,7 +30,7 @@ import { MEDIA_API, readJson } from "./api.ts";
 import { type EditorProps, editorOf } from "./registry.ts";
 import type { Screen, Typing } from "./state.ts";
 import { PageRows } from "./structure/PageRows.tsx";
-import { CLIENT_WORDS as W, rowWords, WORDS } from "./words.ts";
+import { CLIENT_WORDS as W, rowHeading, rowWords, WORDS } from "./words.ts";
 
 /** Where the Page screen stands: the rows, or one row's screen. */
 type At =
@@ -289,7 +289,7 @@ export const GalleryPage = ({
               {around ? W.backTo(title) : W.backToPage}
             </button>
           )}
-          <Head key={row.id} text={rowWords(row).name} />
+          <Head key={row.id} text={rowHeading(row)} />
           <RowScreen
             page={page}
             row={row}

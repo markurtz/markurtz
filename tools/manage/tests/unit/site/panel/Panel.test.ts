@@ -255,7 +255,7 @@ describe("stepping into a row and back", { tags: ["smoke"] }, () => {
     const site = serve(PAGE);
     const { change } = open();
     fireEvent.click(await screen.findByRole("button", { name: "Gear" }));
-    await screen.findByRole("heading", { name: "Section" });
+    await screen.findByRole("heading", { name: "Gear" });
     site.page = { ...PAGE, rows: PAGE.rows.slice(0, 2) };
     change("a/page.yaml");
     expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
@@ -757,7 +757,7 @@ describe("a page the site can't draw", { tags: ["smoke"] }, () => {
     });
     await screen.findByRole("heading", { name: "Antarctica" });
     fireEvent.click(screen.getByRole("button", { name: "Gear" }));
-    await screen.findByRole("heading", { name: "Section" });
+    await screen.findByRole("heading", { name: "Gear" });
     act(() => tell?.("gear: no such saw"));
     expect(footStatus().textContent).toContain("(gear: no such saw)");
     expect(footStatus().dataset["status"]).toBe("refused");

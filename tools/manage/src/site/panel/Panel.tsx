@@ -73,7 +73,7 @@ import {
   type Status,
   type Typing,
 } from "./state.ts";
-import { rowWords, WORDS } from "./words.ts";
+import { rowHeading, WORDS } from "./words.ts";
 
 /** What the toolbar app hands the panel. */
 export interface PanelProps {
@@ -615,7 +615,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       const shown = (
         <>
           <Back to={inner?.to ?? title} onBack={inner ? inner.back : () => go({ name: "page" })} />
-          <Heading text={rowWords(row).name} />
+          <Heading text={rowHeading(row)} />
           <RowChecks row={row.id} />
           <RowEditor
             page={page}

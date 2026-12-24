@@ -20,7 +20,7 @@ import { siteApiOf } from "../../../../src/site/routes.ts";
 import { type PageView, SITE_API } from "../../../../src/site/panel/api.ts";
 import { Panel, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
-import { readKept } from "../../../../src/site/panel/structure/kept.ts";
+import { keepFocus, readKept, useFocusBack } from "../../../../src/site/panel/structure/kept.ts";
 import { forgetRead } from "../../../../src/site/panel/structure/SectionCards.tsx";
 import {
   daysOf,
@@ -173,6 +173,12 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+/** A box that takes a kept focus named "probe". */
+const Probe = () => {
+  const ref = useFocusBack<HTMLDivElement>("probe");
+  return createElement("div", { ref }, createElement("button", null, "Here"));
+};
+
 /** A picture's number or id on the site, from its cloud entry. */
 const cloud = (entry: string) =>
   refOf({ id: "x", cloud: { ref: { album: "a", entry } } } as unknown as Picture);
@@ -276,6 +282,30 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
     );
   });
 
+  test("a kept focus waits for its screen, never takes it from a field, and lapses", () => {
+    const box = document.createElement("div");
+    box.innerHTML = "<h2 tabindex='-1'>Head</h2><input aria-label='typed'><button>Go</button>";
+    document.body.append(box);
+    // Kept, from a field: the field keeps it.
+    keepFocus("probe");
+    (box.querySelector("input") as HTMLInputElement).focus();
+    const one = render(createElement(Probe));
+    expect(document.activeElement?.localName).toBe("input");
+    one.unmount();
+    // From a heading: it moves to the button, and is used up.
+    (box.querySelector("h2") as HTMLElement).focus();
+    const two = render(createElement(Probe));
+    expect(document.activeElement?.textContent).toBe("Here");
+    two.unmount();
+    expect(sessionStorage.getItem("manage:kept:focus")).toBeNull();
+    // Too old, or another's: nothing happens.
+    keepFocus("probe", Date.now() - 60_000);
+    (box.querySelector("h2") as HTMLElement).focus();
+    render(createElement(Probe));
+    expect(document.activeElement?.localName).toBe("h2");
+    box.remove();
+  });
+
   test("Top's layout and covers as written, else the kind's", () => {
     expect(layoutOf({ top: "film" }, "behind")).toBe("film");
     expect(layoutOf({}, "side")).toBe("side");
@@ -303,6 +333,8 @@ describe("the album's cards", { tags: ["sanity"] }, () => {
     fireEvent.click(within(rest).getByRole("button", { name: /More|Menu|Everything else/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Hide on the page" }));
     await waitFor(() => expect(doc()["rest"]).toBe("hidden"));
+    // The focus goes back to its menu, which stays.
+    await waitFor(() => expect(document.activeElement?.closest("[data-card='rest']")).toBeTruthy());
   });
 
   test("a strip fits as many as its width holds; a page without pictures has neither", async () => {
@@ -337,7 +369,11 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
     fireEvent.change(day, { target: { value: "2024-12-26" } });
     fireEvent.submit(day.closest("form") as HTMLFormElement);
     await waitFor(() =>
-      expect(body().at(-1)).toEqual({ section: "Lockroy day", from: "2024-12-26", to: "2024-12-26" }),
+      expect(body().at(-1)).toEqual({
+        section: "Lockroy day",
+        from: "2024-12-26",
+        to: "2024-12-26",
+      }),
     );
   });
 
@@ -415,6 +451,7 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Take off Ushuaia" }));
     await waitFor(() => expect(body()[1]?.["places"]).toBeUndefined());
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Add a rule"));
     // Picking by hand: Everything else's pictures join, ticked ones go in.
     fireEvent.click(await screen.findByRole("button", { name: "Pick by hand" }));
     const ruled = screen.getByRole("checkbox", { name: "In this section: b.jpg" });
@@ -508,7 +545,7 @@ describe("Top's Layout and cover", { tags: ["sanity"] }, () => {
     fireEvent.click((await rows()).getByRole("button", { name: /^Layout and cover/ }));
     fireEvent.click(await screen.findByRole("radio", { name: "Beside" }));
     await waitFor(() => expect(doc()["top"]).toBe("side"));
-    expect(await screen.findByText("No covers yet.")).toBeTruthy();
+    expect(await screen.findByText(/No covers chosen/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Choose covers" }));
     expect(
       (screen.getByRole("checkbox", { name: "Cover e.jpg" }) as HTMLInputElement).disabled,
@@ -523,6 +560,8 @@ describe("Top's Layout and cover", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(doc()["covers"]).toEqual([1]));
     fireEvent.click(await screen.findByRole("button", { name: "Take a.jpg off the covers" }));
     await waitFor(() => expect(doc()["covers"]).toBeUndefined());
+    // The button went with the cover: the focus is on Done, which stays.
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Done"));
     fireEvent.click(await screen.findByRole("button", { name: "Done" }));
     expect(screen.queryByRole("list", { name: "Choose covers" })).toBeNull();
   });

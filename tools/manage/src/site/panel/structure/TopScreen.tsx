@@ -20,7 +20,7 @@ import { nameOf, thumbOf } from "../pictures/model.ts";
 import type { EditorProps } from "../registry.ts";
 import { kindOfPage } from "./PageRows.tsx";
 import { usePagePictures } from "./SectionCards.tsx";
-import { useKept } from "./kept.ts";
+import { focusBack, useFocusBack, useKept } from "./kept.ts";
 import { refOf } from "./sections.ts";
 import { LAYOUT_WORDS } from "../words.ts";
 import { TOP as W } from "./words.ts";
@@ -82,6 +82,9 @@ export const TopScreen = ({ page, save }: EditorProps) => {
   const pictures = usePagePictures(page);
   const [choosing, setChoosing] = useKept(`${page.address}#top:choosing`, false);
   const dock = useDock();
+  // Make the card and Take off hand the focus to Choose covers, across the reload too.
+  const toChoose = `${page.address}#top:choose`;
+  const chooseBox = useFocusBack<HTMLSpanElement>(toChoose);
   const layout = layoutOf(page.doc, kindOfPage(page)?.top);
   const covers = coversOf(page.doc);
   const byRef = new Map((pictures ?? []).map((p) => [refOf(p), p]));
@@ -112,11 +115,13 @@ export const TopScreen = ({ page, save }: EditorProps) => {
       <Group
         label={W.covers}
         action={
-          <Add
-            label={choosing ? W.done : W.choose}
-            icon={choosing ? "check" : "plus"}
-            onClick={() => setChoosing(!choosing)}
-          />
+          <span ref={chooseBox}>
+            <Add
+              label={choosing ? W.done : W.choose}
+              icon={choosing ? "check" : "plus"}
+              onClick={() => setChoosing(!choosing)}
+            />
+          </span>
         }
       >
         {covers.length ? (
@@ -139,7 +144,10 @@ export const TopScreen = ({ page, save }: EditorProps) => {
                       className="k-icon-button"
                       aria-label={W.makeFirst(named(c))}
                       title={W.makeFirstTip}
-                      onClick={() => writeCovers([c, ...covers.filter((x) => x !== c)])}
+                      onClick={() => {
+                        focusBack(toChoose, chooseBox.current);
+                        writeCovers([c, ...covers.filter((x) => x !== c)]);
+                      }}
                     >
                       <Icon name="star" />
                     </button>
@@ -149,7 +157,10 @@ export const TopScreen = ({ page, save }: EditorProps) => {
                     className="k-icon-button"
                     aria-label={W.takeOff(named(c))}
                     title={W.takeOffTip}
-                    onClick={() => writeCovers(covers.filter((x) => x !== c))}
+                    onClick={() => {
+                      focusBack(toChoose, chooseBox.current);
+                      writeCovers(covers.filter((x) => x !== c));
+                    }}
                   >
                     <Icon name="close" />
                   </button>
