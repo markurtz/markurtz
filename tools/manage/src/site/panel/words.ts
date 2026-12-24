@@ -247,20 +247,11 @@ export const PICTURE_WORDS = {
   detachOf: (path: string): string => `Detach ${path}`,
   attached: "Folder attached. Its pictures join the page.",
   detached: (path: string): string => `${path} detached. Its pictures leave the page.`,
-  detachAsk: (path: string, drops: readonly string[]): string =>
-    `Detach ${path}? Its pictures leave the page; the files stay where they are.${
-      drops.length ? ` Its settings go too: ${drops.join(", ")}.` : ""
-    }`,
+  detachAsk: (path: string): string =>
+    `Detach ${path}? Its pictures leave the page; the files stay where they are.`,
   keepFolder: "Keep it",
   undoDetach: (path: string): string => `Attach ${path} again`,
-  reattached: (path: string): string => `${path} attached again, with its settings.`,
-  drops: {
-    skip: (n: number): string => `${n} ${n === 1 ? "file" : "files"} left out`,
-    take: (n: number): string => `${n} ${n === 1 ? "file" : "files"} ticked by hand`,
-    select: "its own Include rule",
-    skipFolders: (n: number): string => `${n} ${n === 1 ? "folder" : "folders"} left out`,
-    subfolders: "leaving out its subfolders",
-  },
+  reattached: (path: string): string => `${path} attached again.`,
   pickFolder: "Pick a folder",
   filmOf: (name: string): string => `${name}, played from its file`,
   oldWaits:
@@ -278,17 +269,15 @@ export const PICTURE_WORDS = {
   insideOf: (path: string): string => `The folders inside ${path}`,
   readingInside: "Reading the folders inside…",
   unplugged: "Its drive isn't plugged in, so the folders inside can't be shown.",
-  takeInside: "Take the folders inside it too",
   noInside: "It has no folders inside.",
   insideLine: (name: string, files: number): string =>
     `${name} · ${files.toLocaleString("en-US")} ${files === 1 ? "file" : "files"}`,
   goesBy: (name: string, albums: readonly string[]): string =>
     `${name} is attached by itself, to ${albums.join(", ")}`,
-  insideSaved: "Saved. The folders as ticked join the page.",
   stage: "Stage",
   looking: "Looking at what Stage would do…",
-  leftOut: (n: number, rule: string): string =>
-    `${n} ${n === 1 ? "picture stays" : "pictures stay"} off: the page takes ${rule}.`,
+  leftOut: (n: number): string =>
+    `${n} ${n === 1 ? "picture stays" : "pictures stay"} off: ${n === 1 ? "it isn't" : "they aren't"} ticked.`,
   staged: "Staged. Publish uploads the copies.",
   send: "Send",
   sendSays: (c: { add: number; change: number; off: number }): string =>
@@ -310,6 +299,17 @@ export const PICTURE_WORDS = {
     `${n} ${n === 1 ? "picture is" : "pictures are"} left out of this Stage:`,
   asDrafts: "Stage them anyway, as drafts the site doesn't show until they have words",
   besides: "Stage also changes:",
+  replacing: "These files' own words replace what the site has:",
+  replaced: (name: string, field: string, site: string, file: string): string =>
+    file
+      ? `${name}: its ${field} "${site}" becomes "${file}"`
+      : `${name}: its ${field} "${site}" is taken off`,
+  wordField: {
+    title: "title",
+    headline: "short title",
+    caption: "caption",
+    alt: "alt text",
+  } as Readonly<Record<string, string>>,
   newTags: (tags: readonly string[]): string =>
     `New tags join the site's labels: ${tags.join(", ")}`,
   pageFacts: (facts: readonly string[]): string => `This page's facts: ${facts.join(", ")}`,
@@ -759,46 +759,6 @@ export const UNDO_WORDS = {
   done: (title: string): string => `Undone: ${title}.`,
   undone: "Undone",
   cant: "Can't be undone here",
-} as const;
-
-/** Include: which files of a page's folders go on it. */
-export const INCLUDE_WORDS = {
-  pageLabel: "Include, for the whole page",
-  folderLabel: "Include, from this folder",
-  kinds: {
-    every: "Every file",
-    "3": "Rated 3 stars or more",
-    "4": "Rated 4 stars or more",
-    label: "With a color label",
-    keyword: "With a keyword",
-    custom: "Custom",
-  },
-  help: {
-    every: "Every picture and film in the folders.",
-    "3": "Files you rated 3, 4 or 5 stars in Lightroom.",
-    "4": "Files you rated 4 or 5 stars in Lightroom.",
-    label: "Files with the color label you pick below.",
-    keyword: "Files with the keyword you type below.",
-  },
-  unrecorded: (site: string): string =>
-    `Include, for the whole page: the site's default (${site}). Once its first web copies are made, the rule can be changed here.`,
-  siteDefault: "The site's default",
-  pageRule: "The page's rule",
-  aboveNow: (above: string, now: string | undefined): string =>
-    now ? `${above}: ${now}.` : `${above}.`,
-  customHelp: 'Parts joined by commas: "3+ stars", "label Red", "keyword birds", "not private".',
-  label: "Color label",
-  keyword: "Keyword",
-  custom: "Rule",
-  apply: "Apply",
-  savedPage: (rule: string | undefined): string =>
-    rule
-      ? `The page now takes ${rule}. Its pictures follow it.`
-      : "The page now takes the site's default. Its pictures follow it.",
-  savedFolder: (path: string, rule: string | undefined): string =>
-    rule
-      ? `${path} now gives ${rule}. Its pictures follow it.`
-      : `${path} now follows the page's rule. Its pictures follow it.`,
 } as const;
 
 /** A picture's facts as Save edits and Undo name them. */

@@ -34,20 +34,11 @@ export const refOf = (p: Picture): number | string | undefined => {
 };
 
 /**
- * A picture as the album's pictures come once the sync serves one view of each: its facts as they
- * will be (the file's, then edits held on this machine, then accepted guesses) and its standing.
- * Until then a picture has neither, and the panel works them out itself.
+ * A picture's facts as they will be: its files' (or the cloud's), then the edits held; its facts
+ * as the file says them for a picture drawn before the album's read gave it a view.
  */
-export type Seen = Picture & {
-  readonly view?: Picture["facts"];
-  readonly standing?: {
-    readonly state: "on" | "up" | "blocked" | "off";
-    readonly ticked: boolean;
-  };
-};
-
-/** A picture's facts as they will be: the sync's view when it serves one, else its facts. */
-export const viewOf = (p: Picture): Picture["facts"] => (p as Seen).view ?? p.facts;
+export const viewOf = (p: Picture): Picture["facts"] =>
+  (p.view as Picture["facts"] | undefined) ?? p.facts;
 
 /** A picture as compose() reads it: its time, place, tags and kind, from its facts as they will be. */
 export const itemOf = (p: Picture): ComposeItem => {
@@ -90,20 +81,11 @@ export const hasPictures = (page: PageView): boolean =>
   page.kind !== "home" && kindOfPage(page)?.media === true;
 
 /**
- * Whether a picture goes on the page: on the site and staying there, or ticked to go up at the next
- * Publish (held back or not). Files in the attached folders that are neither don't count.
+ * Whether a picture goes on the page: ticked, whether it is on the site already, goes up at the
+ * next Publish or is held back for a gap. Files in the attached folders that aren't ticked, and
+ * pictures unticked and leaving the site, don't count.
  */
-export const onPage = (p: Picture): boolean => {
-  const standing = (p as Seen).standing;
-  if (standing) return standing.ticked;
-  // Ticked but held back for a gap (no words, say) it still goes on the page, with its red dot.
-  const held = p.stack?.standings.some((s) => s.status === "blocked") === true;
-  return (
-    p.mark === "new" ||
-    (held && p.outOf === undefined && p.mark !== "leaving") ||
-    (p.cloud !== undefined && p.cloud.draft !== true && p.mark !== "leaving")
-  );
-};
+export const onPage = (p: Picture): boolean => p.standing.ticked;
 
 /** Whether the page hides Everything else. */
 export const restHidden = (page: PageView): boolean => page.doc["rest"] === "hidden";

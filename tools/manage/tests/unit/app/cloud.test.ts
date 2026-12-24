@@ -18,6 +18,7 @@ import { probe } from "../../../src/sync/make/video.ts";
 import { EMPTY, type Local, saveLocal } from "../../../src/app/albums/local.ts";
 import { photo, scratch, type Tags } from "../../helpers/media.ts";
 import { siteCopy } from "../../helpers/site.ts";
+import { tickAll } from "../../helpers/sync.ts";
 
 /** An album the whole test library is attached to, so the app reads it. */
 const WHOLE = "studio/albums/library";
@@ -36,8 +37,8 @@ let ctx: AppContext;
 /** Attaches folders to items in the local settings, as the album column does. */
 const attach = (...pairs: [string, string][]): void => {
   const albums: Local["albums"] = {};
-  for (const [folder, item] of pairs) albums[item] = [{ path: folder, skip: [] }];
-  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }], ...albums } }, local);
+  for (const [folder, item] of pairs) albums[item] = [{ path: folder }];
+  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib }], ...albums } }, local);
 };
 let news: News[];
 
@@ -62,7 +63,7 @@ beforeEach(() => {
   lib = join(d, "pics");
   mkdirSync(lib);
   local = join(d, "settings.yaml");
-  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }] } }, local);
+  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib }] } }, local);
   news = [];
   const jobs = new Jobs();
   jobs.listen((n) => news.push(n));
@@ -151,6 +152,7 @@ describe("an item's files", { tags: ["smoke"], timeout: 60_000 }, () => {
     attach([d, LEE]);
     await photo(d, "p1.jpg", good("2026:06:14 18:00:00"), { color: "#111111" });
     await photo(d, "p2.jpg", good("2026:06:14 19:00:00"), { color: "#222222" });
+    tickAll(LEE, d);
     await sync(app, LEE);
     const check = await call<Preview & { check: { checked: number; strays: string[] } }>(
       app,

@@ -14,6 +14,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { FileEdit } from "../../meta/edit.ts";
 import type { AlbumId } from "./types.ts";
 
 /** What a page's workspace holds: its edits waiting, and those its web copies carry. */
@@ -82,3 +83,12 @@ export const writeHeld = (
   renameSync(aside, file);
   return { kept: true, version };
 };
+
+/** The edits of files among some held for Publish, as a sync or a read lays them over the files' facts. */
+export const heldEditsOf = (kept: readonly unknown[]): FileEdit[] =>
+  kept.flatMap((h) => {
+    const edit = (h as { edit?: Partial<FileEdit> & { cloud?: unknown } }).edit;
+    if (!edit?.files?.length) return [];
+    const { cloud: _cloud, ...files } = edit;
+    return [files as FileEdit];
+  });

@@ -54,7 +54,7 @@ beforeEach(() => {
   folder = join(d, "Lee wedding");
   file = join(folder, "gallery.yaml");
   mkdirSync(folder);
-  saveLocal({ ...NO_LOCAL, albums: { [LEE]: [{ path: folder, skip: [] }] } }, local);
+  saveLocal({ ...NO_LOCAL, albums: { [LEE]: [{ path: folder }] } }, local);
   failing = new Set();
   const app = appOf({
     key: KEY,
@@ -205,10 +205,7 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     await draw();
     expect(within(region()).getByRole("alert").textContent).toContain("gallery.yaml can't be read");
     cleanup();
-    saveLocal(
-      { ...NO_LOCAL, albums: { [LEE]: [{ path: join(folder, "gone"), skip: [] }] } },
-      local,
-    );
+    saveLocal({ ...NO_LOCAL, albums: { [LEE]: [{ path: join(folder, "gone") }] } }, local);
     await draw();
     expect(region().textContent).toContain("isn't plugged in");
     cleanup();

@@ -13,9 +13,12 @@
  * @module
  */
 
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeStream } from "node:stream/web";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
@@ -315,25 +318,27 @@ export const siteApiOf = (ctx: SiteContext) => {
       )
       // One picture dropped on its place on a page (a talk's, a post's): staged into the page's
       // media, its number and what it lacks given back for the page's facts to name it by.
+      // The file is the request's body, written to disk as it arrives: a film runs to gigabytes.
       .post("/stage", async (c) => {
         refuseInDev("staging a picture");
-        const form = await c.req.parseBody().catch(() => {
-          throw new InputError("a picture to stage comes as a form, with the page's address");
-        });
-        const { address, file } = form;
-        if (typeof address !== "string" || !(file instanceof File) || !file.name)
-          throw new InputError("a picture to stage needs the page's address and its file");
+        const address = c.req.query("address");
+        const name = basename(c.req.query("name") ?? "");
+        const body = c.req.raw.body;
+        if (!address || !name || name === "." || name === ".." || !body)
+          throw new InputError(
+            "a picture to stage needs the page's address, its name and its file",
+          );
         const page = readPage(ctx.content, address);
         if (page.file === undefined) throw new InputError(`${address} has no page.yaml`);
         const dir = mkdtempSync(join(tmpdir(), "manage-drop-"));
         try {
-          const at = join(dir, basename(file.name));
-          writeFileSync(at, new Uint8Array(await file.arrayBuffer()));
+          const at = join(dir, name);
+          await pipeline(Readable.fromWeb(body as NodeStream), createWriteStream(at));
           return c.json(await stageFile(folderOfDoc(page.file), at));
         } catch (error) {
           // Said of the file the person dropped, not of the copy here or the tools that read it.
           if (!(error instanceof InputError)) throw error;
-          throw new InputError(dropRefusal(file.name, error.message));
+          throw new InputError(dropRefusal(name, error.message));
         } finally {
           rmSync(dir, { recursive: true, force: true });
         }

@@ -14,7 +14,7 @@ import { stagedIn, stageFile, uploadStaged } from "../../../src/site/stage.ts";
 import { hostFromEnv } from "../../../src/storage.ts";
 import { fakePdftoppm, pdf, photo, raw, scratch, tagsOf } from "../../helpers/media.ts";
 import { putRecord, siteCopy } from "../../helpers/site.ts";
-import { syncNow } from "../../helpers/sync.ts";
+import { syncNow, tickAll } from "../../helpers/sync.ts";
 
 const TALK = "professional/speaking/what-survives-compression";
 const ANT = "studio/albums/antarctica";
@@ -75,7 +75,8 @@ describe("staging", { tags: ["sanity"], timeout: 60_000 }, () => {
     mkdirSync(d);
     await photo(d, "IMG_0001.jpg", { ...FACTS, "XMP-photoshop:Country": "Antarctica" });
     putRecord(site, ANT, { kind: "album" });
-    await syncNow([d], { to: ANT, select: "every file" });
+    tickAll(ANT, d);
+    await syncNow([d], { to: ANT });
     const slides = scratch();
     // Its cover is drawn by a stand-in, so the test runs where poppler isn't installed (CI).
     vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());

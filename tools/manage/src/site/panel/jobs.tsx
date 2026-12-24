@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import type { JobView } from "../../app/jobs.ts";
 import { MEDIA_API, readJson } from "./api.ts";
+import { hearNews } from "./news.ts";
 import { addFoot } from "./registry.ts";
 import { JOB_WORDS as W } from "./words.ts";
 
@@ -43,20 +44,19 @@ const useJobs = (): {
         else next.delete(job.id);
         return next;
       });
-    // A page with no event stream (a test's) hears of no jobs.
-    if (typeof EventSource === "undefined") return undefined;
-    const events = new EventSource(`${MEDIA_API}/events`);
-    events.addEventListener("job", (e) =>
-      put((JSON.parse(e.data as string) as { job: JobView }).job),
-    );
-    // Read whole on each (re)connect: a step missed while away is in the list.
-    events.addEventListener("open", () => {
-      readJson<JobView[]>("/jobs", undefined, MEDIA_API).then(
-        (all) => setJobs(new Map(all.filter((j) => j.state === "running").map((j) => [j.id, j]))),
-        () => undefined,
-      );
-    });
-    return () => events.close();
+    const stops = [
+      hearNews("job", (said) => put((said as { job: JobView }).job)),
+      // Read whole on each (re)connect: a step missed while away is in the list.
+      hearNews("open", () => {
+        readJson<JobView[]>("/jobs", undefined, MEDIA_API).then(
+          (all) => setJobs(new Map(all.filter((j) => j.state === "running").map((j) => [j.id, j]))),
+          () => undefined,
+        );
+      }),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
   }, []);
   // A job shows a second in, so the clock ticks while any runs.
   const running = jobs.size > 0;

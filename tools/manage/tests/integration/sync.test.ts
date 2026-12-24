@@ -21,7 +21,7 @@ import {
   video,
 } from "../helpers/media.ts";
 import { putRecord, siteCopy } from "../helpers/site.ts";
-import { syncNow } from "../helpers/sync.ts";
+import { syncNow, tick, tickAll } from "../helpers/sync.ts";
 import { checkHosts } from "../../src/catalog/upkeep.ts";
 import { linkGallery } from "../../src/catalog/links.ts";
 import { removeItem } from "../../src/catalog/remove.ts";
@@ -61,6 +61,8 @@ describe("syncing", { tags: ["sanity"], timeout: 60_000 }, () => {
     putRecord(site, ANT, { kind: "album" });
 
     vi.stubEnv("MEDIA_SITE", site);
+    // The 1-star export isn't ticked: it stays off.
+    tick(ANT, [join(d, "IMG_0001.jpg"), join(d, "IMG_0003.CR3")]);
     const sent = await syncNow([d], { to: ANT });
     const plan = sent.plan.items[0] as ItemPlan;
     expect(plan).toMatchObject({
@@ -106,7 +108,8 @@ describe("syncing", { tags: ["sanity"], timeout: 60_000 }, () => {
     await photo(d, "IMG_0002.jpg", { ...facts, "ExifIFD:DateTimeOriginal": "2024:12:28 09:26:01" });
     putRecord(site, ANT, { kind: "album" });
     vi.stubEnv("MEDIA_SITE", site);
-    await syncNow([d], { to: ANT, select: "every file" });
+    tickAll(ANT, d);
+    await syncNow([d], { to: ANT });
 
     const host = join(site, "public/media", ANT);
     const hdr = readdirSync(join(host, "01")).toSorted();
@@ -132,7 +135,8 @@ describe("syncing", { tags: ["sanity"], timeout: 60_000 }, () => {
     ]);
     // Every copy is on the host, and a second run sends nothing.
     expect(await checkHosts(ANT)).toMatchObject({ missing: [], strays: [] });
-    expect((await syncNow([d], { to: ANT, select: "every file" })).results).toEqual([
+    tickAll(ANT, d);
+    expect((await syncNow([d], { to: ANT })).results).toEqual([
       { path: ANT, counts: { same: 2 }, sent: 0, written: false },
     ]);
   });
@@ -158,6 +162,7 @@ describe("syncing", { tags: ["sanity"], timeout: 60_000 }, () => {
     putRecord(site, project, { kind: "project" });
     vi.stubEnv("MEDIA_SITE", site);
     vi.stubEnv("MEDIA_PDFTOPPM", await fakePdftoppm());
+    tickAll(project, d);
     expect((await syncNow([d], { to: project })).results).toEqual([
       { path: project, counts: { new: 3 }, sent: 3, written: true },
     ]);
@@ -190,6 +195,7 @@ describe("syncing to a client gallery", { tags: ["sanity"], timeout: 60_000 }, (
     await photo(d, "p1.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 18:00:00" });
     await photo(d, "p2.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 19:00:00" });
     const G = "studio/clients/lee-party";
+    tickAll(G, d);
     expect((await syncNow([d], { to: G })).results[0]).toMatchObject({
       counts: { new: 2 },
       sent: 2,

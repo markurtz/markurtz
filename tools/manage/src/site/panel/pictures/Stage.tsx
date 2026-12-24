@@ -11,7 +11,7 @@
 import { useEffect, useId, useState } from "react";
 import type { AlbumSync } from "../../../app/sync/plan.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
-import { besidesOf, countsOf, heldOf, media } from "./model.ts";
+import { besidesOf, countsOf, heldOf, media, replacedOf } from "./model.ts";
 import { useScreen } from "./screen.ts";
 
 /** A client gallery's Send: its photos go straight to the client bucket, as they always have. */
@@ -55,6 +55,7 @@ export const Send = ({
   };
   const held = look && "sync" in look ? heldOf(look.sync) : [];
   const besides = look && "sync" in look ? besidesOf(look.sync) : [];
+  const replaced = look && "sync" in look ? replacedOf(look.sync) : [];
   return (
     <section className="pic-stage" aria-labelledby={hid} aria-busy={busy || look === undefined}>
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>
@@ -92,11 +93,21 @@ export const Send = ({
             "leftOut" in part && part.leftOut
               ? [
                   <p key={`${part.path}-left`} className="quiet">
-                    {W.leftOut(part.leftOut, part.rule)}
+                    {W.leftOut(part.leftOut)}
                   </p>,
                 ]
               : [],
           )}
+          {replaced.length ? (
+            <>
+              <p>{W.replacing}</p>
+              <ul className="checks" aria-label={W.replacing}>
+                {replaced.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           {besides.length ? (
             <>
               <p>{W.besides}</p>

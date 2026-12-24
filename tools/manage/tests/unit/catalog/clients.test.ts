@@ -27,7 +27,7 @@ import {
 } from "../../../src/shared/client.ts";
 import { photo, scratch } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
-import { syncNow } from "../../helpers/sync.ts";
+import { syncNow, tickAll } from "../../helpers/sync.ts";
 
 let bucket = "";
 let site = "";
@@ -40,6 +40,7 @@ const gallery = async (): Promise<void> => {
   mkdirSync(d);
   await photo(d, "p1.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 18:00:00" });
   await photo(d, "p2.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 19:00:00" });
+  tickAll(G, d);
   await syncNow([d], { to: G });
 };
 

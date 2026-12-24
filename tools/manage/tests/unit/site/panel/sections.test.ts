@@ -60,18 +60,27 @@ const SEARCH = "Search pictures";
 const FOLDER = "studio/albums/antarctica";
 const ADDRESS = `/${FOLDER}/`;
 
-/** A picture of the album: on the site when it has a number. */
-const pic = (name: string, given: Record<string, unknown>, entry?: string): Picture => {
+/** A picture of the album: on the site when it has a number; ticked unless said. */
+const pic = (
+  name: string,
+  given: Record<string, unknown>,
+  entry?: string,
+  ticked = true,
+): Picture => {
   const facts = { who: [], what: [], scene: [], ...given };
   return {
     id: `/p/${name}`,
     where: entry ? "both" : "local",
     facts,
+    view: facts,
     stack: {
       facts,
       files: [{ file: `/p/${name}`, name, kind: name.endsWith(".mp4") ? "video" : "photo" }],
       standings: [],
     },
+    standing: ticked
+      ? { state: entry ? "on" : "up", ticked }
+      : { state: "off", ticked, off: entry ? "leaving" : "unticked" },
     ...(entry && { cloud: { ref: { album: "antarctica", entry }, name, kind: "photo" } }),
   } as unknown as Picture;
 };
@@ -82,10 +91,11 @@ const PICTURES: Picture[] = [
   pic("c.jpg", { taken: "2024-12-25 10:00:00", town: "Port Lockroy", alt: "Huts" }, "3"),
   pic("d.mp4", { taken: "2024-12-26 07:00:00", who: ["Crew|Ana"] }, "4"),
   { ...pic("e.jpg", { country: "Antarctica" }), mark: "new" } as Picture,
-  { ...pic("f.jpg", {}, "6"), outOf: "skip" } as Picture,
+  // Unticked: it leaves the site at the next Send.
+  pic("f.jpg", {}, "6", false),
   pic("g.jpg", {}, "7"),
   // In an attached folder, neither on the site nor ticked to go up: not on the page.
-  pic("h.jpg", { taken: "2024-12-24 12:00:00" }),
+  pic("h.jpg", { taken: "2024-12-24 12:00:00" }, undefined, false),
 ];
 
 /** The pictures that go on the page: every one but the last. */
@@ -248,7 +258,8 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
     // Picked by hand, a picture an earlier section took counts as taken earlier.
     expect(took.sections.get(3)).toMatchObject({ match: 2, earlier: 1 });
     expect(took.rest.map((p) => p.id)).toEqual(["/p/e.jpg", "/p/f.jpg", "/p/g.jpg"]);
-    expect(PICTURES.map(onPage)).toEqual([true, true, true, true, true, true, true, false]);
+    // One unticked leaves the site at the next Send: it is off the page already.
+    expect(PICTURES.map(onPage)).toEqual([true, true, true, true, true, false, true, false]);
     const of = sectionOfPicture(page);
     expect(SHOWN.map(of)).toEqual([
       "The Drake",
@@ -416,8 +427,13 @@ describe("sections over every ticked picture", { tags: ["smoke"] }, () => {
   test("a rule by day, place and tag counts ticked pictures by their held, unsaved edits", async () => {
     // Three pictures ticked to go up, not on the site yet, whose files say nothing: the edits
     // held on this machine give one a day, one a place and one a tag.
-    const fresh = (name: string): Picture => ({ ...pic(name, {}), mark: "new" }) as Picture;
-    served = [fresh("x.jpg"), fresh("y.jpg"), fresh("z.jpg"), pic("off.jpg", {})];
+    const fresh = (name: string): Picture =>
+      ({
+        ...pic(name, {}),
+        mark: "new",
+        standing: { state: "blocked", ticked: true, needs: ["words"] },
+      }) as Picture;
+    served = [fresh("x.jpg"), fresh("y.jpg"), fresh("z.jpg"), pic("off.jpg", {}, undefined, false)];
     heldEdits = [
       {
         title: "Time",
@@ -445,30 +461,15 @@ describe("sections over every ticked picture", { tags: ["smoke"] }, () => {
     expect(rest.textContent).toContain("0 pictures");
   });
 
-  test("a picture held back for a gap is still on the page; one skipped is not", () => {
-    const held = {
-      ...pic("v.jpg", {}),
-      stack: {
-        facts: {},
-        files: [],
-        standings: [{ to: FOLDER, status: "blocked", why: ["no alt text"] }],
-      },
-    } as unknown as Picture;
-    expect(onPage(held)).toBe(true);
-    expect(onPage({ ...held, outOf: "skip" } as Picture)).toBe(false);
-  });
-
-  test("the sync's own view and standing win once it serves them", () => {
+  test("a ticked picture is on the page, blocked or not, read by its facts as they will be", () => {
     const seen = {
       ...pic("w.jpg", {}),
       view: { who: [], what: [], scene: [], town: "Ushuaia" },
-      standing: { state: "up", ticked: true },
+      standing: { state: "blocked", ticked: true, needs: ["words"] },
     } as unknown as Picture;
     expect(onPage(seen)).toBe(true);
     expect(itemOf(seen).place).toMatchObject({ town: "Ushuaia" });
-    expect(
-      onPage({ ...seen, standing: { state: "off", ticked: false } } as unknown as Picture),
-    ).toBe(false);
+    expect(onPage(pic("u.jpg", {}, "9", false))).toBe(false);
   });
 });
 

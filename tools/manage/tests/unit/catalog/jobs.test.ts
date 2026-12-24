@@ -14,7 +14,8 @@ import { mergeTags, renameTag, retireTags } from "../../../src/catalog/tags.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { picture, scratch, video } from "../../helpers/media.ts";
 import { content, imageEntry, listTags, putRecord, siteCopy } from "../../helpers/site.ts";
-import { refused } from "../../helpers/sync.ts";
+import { refused, tick } from "../../helpers/sync.ts";
+import { readTicked } from "../../../src/sync/ticked.ts";
 
 let site = "";
 
@@ -204,8 +205,8 @@ describe("catalog new", { tags: ["sanity"] }, () => {
 });
 
 describe("catalog set", { tags: ["sanity"] }, () => {
-  test("changes words, cover, order, captions, alt, tags and select", () => {
-    antarctica();
+  test("changes words, cover, order, captions, alt and tags, and drops an old select rule", () => {
+    antarctica({ select: "4+ stars, not private" });
     const r = setItem(ANT, {
       numbers: [1, 2],
       title: "Ice",
@@ -215,7 +216,6 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       caption: "On the rocks",
       alt: "Two penguins",
       tags: "seal;scene|Wildlife;who|Ana",
-      select: "4+ stars, not private",
     });
     expect(r).toMatchObject({ path: ANT, written: true });
     expect(r.notes).toContain("title: Ice");
@@ -225,8 +225,8 @@ describe("catalog set", { tags: ["sanity"] }, () => {
     expect(rec).toMatchObject({
       order: "list",
       list: [1, 2],
-      select: "4+ stars, not private",
     });
+    expect(rec).not.toHaveProperty("select");
     expect(rec.files[0]).toMatchObject({
       caption: "On the rocks",
       alt: "Two penguins",
@@ -280,12 +280,10 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       numbers: [3],
       tags: "scene|ice",
       tagsMode: "replace",
-      select: "default",
       order: "name",
     });
     expect(record(ANT).files[2]).toMatchObject({ tags: { scene: ["ice"] } });
     expect(record(ANT)).toMatchObject({ order: "name" });
-    expect(record(ANT)).not.toHaveProperty("select");
     setItem(ANT, { numbers: [3], tags: "", tagsMode: "replace" });
     expect(record(ANT).files[2]).not.toHaveProperty("tags");
   });
@@ -302,12 +300,18 @@ describe("catalog set", { tags: ["sanity"] }, () => {
 
   test("renames an item with no files, and refuses one with files", () => {
     putRecord(site, ANT, { kind: "album" });
+    tick(ANT, ["/f/a.jpg"]);
     expect(setItem(ANT, { name: "south-pole" })).toMatchObject({
       path: "studio/albums/south-pole",
       notes: [`renamed from ${ANT}`],
     });
     expect(existsSync(join(site, "src/content", ANT))).toBe(false);
     expect(record("studio/albums/south-pole")).toMatchObject({ names: [ANT] });
+    // The pictures ticked for it go with it.
+    expect(readTicked("studio/albums/south-pole").ticked).toEqual([
+      { name: "a.jpg", file: "/f/a.jpg" },
+    ]);
+    expect(readTicked(ANT).ticked).toEqual([]);
     // The page folder moves whole, its page document with it.
     expect(content(site, "studio/albums/south-pole/page.yaml")).toContain("title: ");
     putRecord(site, "lab/experiments/a", { kind: "experiment" });
@@ -342,7 +346,6 @@ describe("catalog set", { tags: ["sanity"] }, () => {
       [ANT, { caption: "x" }, "a caption needs the numbers of its files"],
       [ANT, { tagsMode: "swap" }, "tags join as add, keep or replace"],
       [ANT, { tags: "nope|x|" }, ""],
-      [ANT, { select: "lots of stars" }, ""],
       [ANT, { name: "No Way" }, "is not a short name"],
       ["lab/recipes/chili", { summary: "x" }, "a recipe has no summary"],
       ["lab/experiments/a", { title: "x" }, "has no file of its own to hold its title"],

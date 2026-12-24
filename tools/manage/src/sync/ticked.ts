@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The pictures ticked for each album and client gallery: the only ones that go up. Kept on this
+ * machine beside the local settings (`ticked/<item>.json`, never committed), one list per item,
+ * each picture by its fingerprint and its file. The manager never ticks or unticks one by itself:
+ * a file new to a folder isn't on the list, and a ticked file gone from its folder stays on it.
+ *
+ * An item with no list yet starts from what its page has now: every picture on the site is
+ * ticked and the rest are not (how it stood under the old Include rule, written once).
+ *
+ * Each write names the stamp it was made over, so two tabs never write over each other.
+ *
+ * @module
+ */
+
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { itemOf, localDir, readRecord } from "../catalog/records.ts";
+
+/** One ticked picture: its pixels' fingerprint when known, its file name, its file here. */
+export interface TickedEntry {
+  readonly fingerprint?: string | undefined;
+  readonly name: string;
+  /** Its file on this machine, when ticked here; a picture first ticked on the site has none. */
+  readonly file?: string | undefined;
+}
+
+/** An item's ticked pictures. */
+export interface TickedList {
+  readonly version: 1;
+  /** Which write left it; empty for a list never written. */
+  readonly stamp: string;
+  readonly ticked: readonly TickedEntry[];
+  /** Where the list began: moved from what the page had, or new (an item with nothing yet). */
+  readonly from: "moved" | "new";
+}
+
+/** A file as sync and the album read it: none for a picture known only by the site's name. */
+export interface TickedFile {
+  readonly file?: string | undefined;
+  readonly name?: string | undefined;
+  readonly fingerprint?: string | undefined;
+}
+
+/** The folder the lists are kept in, beside the local settings. */
+export const tickedDir = (): string => join(localDir(), "ticked");
+
+/** An item's list's file: its page path made safe as a file name. */
+const tickedFile = (item: string): string =>
+  join(tickedDir(), `${encodeURIComponent(itemOf(item).path)}.json`);
+
+/** The pictures an item's page has now, as a first list. */
+const onThePage = (item: string): TickedEntry[] =>
+  (readRecord(itemOf(item).path)?.files ?? []).map((f) => ({
+    fingerprint: f.fingerprint,
+    name: f.name,
+  }));
+
+/** Writes a list whole: written aside, then moved in place. */
+const put = (item: string, list: Omit<TickedList, "stamp" | "version">): TickedList => {
+  const out: TickedList = { version: 1, stamp: randomUUID(), ...list };
+  const file = tickedFile(item);
+  mkdirSync(tickedDir(), { recursive: true });
+  const aside = `${file}.${process.pid}.tmp`;
+  writeFileSync(aside, `${JSON.stringify(out)}\n`);
+  renameSync(aside, file);
+  return out;
+};
+
+/** Whether a value read is a ticked entry. */
+const isEntry = (e: unknown): e is TickedEntry =>
+  typeof (e as TickedEntry | null)?.name === "string" &&
+  ["string", "undefined"].includes(typeof (e as TickedEntry).fingerprint) &&
+  ["string", "undefined"].includes(typeof (e as TickedEntry).file);
+
+/**
+ * An item's ticked pictures. The first read of an item with none moves it over from what its page
+ * has (or `seed`, for a client gallery, whose photos the caller has read), and keeps that.
+ */
+export const readTicked = (item: string, seed?: () => readonly TickedEntry[]): TickedList => {
+  const file = tickedFile(item);
+  if (existsSync(file))
+    try {
+      const got = JSON.parse(readFileSync(file, "utf8")) as Partial<TickedList> | null;
+      return {
+        version: 1,
+        stamp: typeof got?.stamp === "string" ? got.stamp : "old",
+        ticked: Array.isArray(got?.ticked) ? got.ticked.filter(isEntry) : [],
+        from: got?.from === "new" ? "new" : "moved",
+      };
+    } catch {
+      // A list that can't be read is started again from the page, as a missing one is.
+    }
+  const first = seed ? [...seed()] : onThePage(item);
+  return first.length
+    ? put(item, { ticked: first, from: "moved" })
+    : { version: 1, stamp: "", ticked: [], from: "new" };
+};
+
+/**
+ * An item's list's version as kept, read without starting one: none while it has none, "old"
+ * for one that can't be read.
+ */
+export const tickedStamp = (item: string): string => {
+  const file = tickedFile(item);
+  if (!existsSync(file)) return "";
+  try {
+    const got = JSON.parse(readFileSync(file, "utf8")) as { stamp?: unknown } | null;
+    return typeof got?.stamp === "string" ? got.stamp : "old";
+  } catch {
+    return "old";
+  }
+};
+
+/** Whether an entry names a file: by fingerprint, by its file here, else by its name. */
+const names = (e: TickedEntry, f: TickedFile): boolean => {
+  if (e.fingerprint && f.fingerprint && e.fingerprint === f.fingerprint) return true;
+  if (e.file !== undefined && f.file !== undefined) return e.file === f.file;
+  // A file of the site's and an entry both known by their pixels are one only by those: another
+  // folder's picture of the same name is another picture.
+  if (e.fingerprint && f.fingerprint && f.file === undefined) return false;
+  const name = f.name ?? (f.file === undefined ? undefined : basename(f.file));
+  return name !== undefined && e.name.toLowerCase() === name.toLowerCase();
+};
+
+/** Whether two entries name one picture: by fingerprint, by file here, else by name. */
+const same = (a: TickedEntry, b: TickedEntry): boolean => {
+  if (a.fingerprint && b.fingerprint && a.fingerprint === b.fingerprint) return true;
+  if (a.file !== undefined && b.file !== undefined) return a.file === b.file;
+  return a.name.toLowerCase() === b.name.toLowerCase();
+};
+
+/** Whether a file is ticked on a list. */
+export const isTicked = (list: Pick<TickedList, "ticked">, f: TickedFile): boolean =>
+  list.ticked.some((e) => names(e, f));
+
+/**
+ * A test for an item's files, read once: whether each is ticked. A file the site has under a name
+ * that is ticked stays ticked by its pixels, so one renamed or moved since is still the same.
+ *
+ * @param sent What the site has of the item, each by its name and fingerprint.
+ */
+export const tickedTest = (
+  item: string,
+  seed?: () => readonly TickedEntry[],
+  sent: readonly { readonly name: string; readonly fingerprint?: string | undefined }[] = (
+    readRecord(itemOf(item).path)?.files ?? []
+  ).map((f) => ({ name: f.name, fingerprint: f.fingerprint })),
+): ((f: TickedFile) => boolean) => {
+  const list = readTicked(item, seed);
+  const prints = new Set(
+    sent.flatMap((s) =>
+      s.fingerprint && isTicked(list, { name: s.name, fingerprint: s.fingerprint })
+        ? [s.fingerprint]
+        : [],
+    ),
+  );
+  return (f) => isTicked(list, f) || (f.fingerprint !== undefined && prints.has(f.fingerprint));
+};
+
+/** A write's answer: kept, at its new stamp, or refused as made over an older one. */
+export type TickedWrite =
+  | { readonly kept: true; readonly stamp: string }
+  | { readonly kept: false; readonly now: TickedList };
+
+/**
+ * Ticks some pictures and unticks others, over the list read at `over`; refused, changing
+ * nothing, when the list has been written since.
+ */
+export const writeTicked = (
+  item: string,
+  change: { readonly on?: readonly TickedEntry[]; readonly off?: readonly TickedEntry[] },
+  over: string,
+): TickedWrite => {
+  const now = readTicked(item);
+  if (now.stamp !== over) return { kept: false, now };
+  const off = [...(change.off ?? []), ...(change.on ?? [])];
+  // Each ticked again comes in fresh, so a file renamed or moved is named as it is now.
+  const kept = now.ticked.filter((e) => !off.some((o) => same(e, o)));
+  const on = (change.on ?? []).filter((e, i, all) => all.findIndex((o) => same(o, e)) === i);
+  const out = put(item, { ticked: [...kept, ...on], from: now.from });
+  return { kept: true, stamp: out.stamp };
+};
+
+/**
+ * Notes the fingerprints of ticked files as a sync sends them, on the entries that lack one, so a
+ * file renamed or moved later is still known by its pixels. It ticks nothing new.
+ */
+export const notePrints = (item: string, sent: readonly TickedFile[]): void => {
+  const now = readTicked(item);
+  let changed = false;
+  const ticked = now.ticked.map((e) => {
+    if (e.fingerprint) return e;
+    const f = sent.find((s) => s.fingerprint && names(e, s));
+    if (!f?.fingerprint) return e;
+    changed = true;
+    return { ...e, fingerprint: f.fingerprint };
+  });
+  if (changed) put(item, { ticked, from: now.from });
+};
+
+/** Moves an item's list with the item, when its page path changes. */
+export const moveTicked = (from: string, to: string): void => {
+  const was = tickedFile(from);
+  if (existsSync(was)) renameSync(was, tickedFile(to));
+};
+
+/** Forgets an item's list, when the item is deleted. */
+export const dropTicked = (item: string): void => rmSync(tickedFile(item), { force: true });

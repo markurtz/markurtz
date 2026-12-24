@@ -15,13 +15,14 @@ import type { AlbumMedia, Change, Picture } from "../../../app/albums/types.ts";
 import type { Local } from "../../../app/albums/local.ts";
 import type { AlbumSync } from "../../../app/sync/plan.ts";
 import { MEDIA_API, readJson, reasonOf } from "../api.ts";
+import { hearNews } from "../news.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
 import type { Stage } from "./Bar.tsx";
 import { blockWords, type BarState } from "./shape.ts";
 
 /**
  * Where the workspace stands: its views, one picture on a screen of its own (at the Panel width),
- * or Folders (attach folders and set the Include rule).
+ * or Folders (attach folders).
  */
 export type View =
   | { readonly name: "work" }
@@ -42,8 +43,8 @@ export const numberOf = (p: Picture): number | undefined => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
-/** Whether a picture is off the page: its file is on its folder's skip list. */
-export const isOff = (p: Picture): boolean => p.outOf === "skip";
+/** Whether a picture is off the page: it isn't ticked for it. */
+export const isOff = (p: Picture): boolean => !p.standing.ticked;
 
 /** A picture's name, as its tile and details say it. */
 export const nameOf = (p: Picture): string =>
@@ -507,48 +508,42 @@ export const coversWith = (
   return others;
 };
 
+/** A picture as the ticked list names it: by its fingerprint and each of its files. */
+const tickedOf = (p: Picture): { fingerprint?: string; name: string; file?: string }[] => {
+  const entry = (name: string, file?: string) =>
+    Object.assign(
+      p.fingerprint ? { fingerprint: p.fingerprint } : {},
+      { name },
+      file === undefined ? {} : { file },
+    );
+  const files = (p.stack?.files ?? []).filter((f) => f.kind !== "source");
+  return files.length
+    ? files.map((f) => entry(f.file.slice(f.file.lastIndexOf("/") + 1), f.file))
+    : [entry(p.cloud?.name ?? nameOf(p))];
+};
+
 /**
- * The local settings with a picture's files on, or off, their folder's skip list. Ticked on, the
- * files of `take` (pictures the Include rule leaves out) go on its take list too, so they go
- * whatever the rule says; left off, they come off it.
+ * Ticks pictures for the page, or unticks them, over the list's stamp as read; written over by
+ * another tab since, it tries once more over the list as it is now.
  */
-export const skipped = (
-  local: Local,
+export const tickPictures = async (
   album: string,
-  files: readonly string[],
-  off: boolean,
-  take: readonly string[] = [],
-): Local => {
-  const folders = local.albums[album] ?? [];
-  return {
-    ...local,
-    albums: {
-      ...local.albums,
-      [album]: folders.map((f) => {
-        const names = files
-          .filter((file) => file.startsWith(`${f.path}/`))
-          .map((file) => file.slice(f.path.length + 1));
-        if (!names.length) return f;
-        const skip = new Set(f.skip);
-        const taken = new Set(f.take);
-        for (const name of names) {
-          if (off) {
-            skip.add(name);
-            taken.delete(name);
-          } else {
-            skip.delete(name);
-            if (take.includes(`${f.path}/${name}`)) taken.add(name);
-          }
-        }
-        const { take: _take, ...rest } = f;
-        return Object.assign(
-          rest,
-          { skip: [...skip].toSorted() },
-          taken.size ? { take: [...taken].toSorted() } : {},
-        );
-      }),
-    },
-  };
+  stamp: string,
+  pictures: readonly Picture[],
+  on: boolean,
+): Promise<string> => {
+  const entries = pictures.flatMap(tickedOf);
+  const body = (over: string) => ({ album, stamp: over, [on ? "on" : "off"]: entries });
+  try {
+    return (await media<{ stamp: string }>("/albums/ticked", body(stamp))).stamp;
+  } catch {
+    const now = await media<{ stamp: string }>(
+      `/albums/ticked?${new URLSearchParams({ album })}`,
+      undefined,
+      "GET",
+    );
+    return (await media<{ stamp: string }>("/albums/ticked", body(now.stamp))).stamp;
+  }
 };
 
 /** Changes the local settings, over the version read. */
@@ -557,7 +552,11 @@ export const changeLocal = async (change: (local: Local) => Local): Promise<void
   await media<unknown>("/local", { local: change(local), stamp }, "PUT");
 };
 
-/** The page's pictures, read again on each write. */
+/** How long the page waits after a library folder changes before it reads its pictures again,
+ * so a folder filling up (Lightroom exporting) is read once it pauses, in ms. */
+export const NEWS_SETTLE_MS = 500;
+
+/** The page's pictures, read again on each write and as files come and go in the library. */
 export const usePictures = (
   album: string,
   changed: string,
@@ -570,18 +569,35 @@ export const usePictures = (
   const [asked, setAsked] = useState(0);
   useEffect(() => {
     let live = true;
+    // A read the page no longer wants stops, so the app stops reading for it.
+    const gone = new AbortController();
     readJson<AlbumMedia>(
       `/albums/media?${new URLSearchParams({ id: album })}`,
-      undefined,
+      { signal: gone.signal },
       MEDIA_API,
     )
       .then((got) => live && setState({ media: got }))
       .catch((error: unknown) => live && setState({ error: (error as Error).message }));
     return () => {
       live = false;
+      gone.abort();
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again on each write
   }, [album, changed, asked]);
+  // A file added to, changed in or gone from a folder (or a folder gone or back) shows without a
+  // reload. The tool tells of every library folder; reading this album again is cheap.
+  useEffect(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const soon = (): void => {
+      clearTimeout(wait);
+      wait = setTimeout(() => setAsked((n) => n + 1), NEWS_SETTLE_MS);
+    };
+    const stops = [hearNews("changed", soon), hearNews("library", soon)];
+    return () => {
+      clearTimeout(wait);
+      for (const stop of stops) stop();
+    };
+  }, []);
   return { media: state.media, error: state.error, again: () => setAsked((n) => n + 1) };
 };
 
@@ -599,6 +615,14 @@ export const countsOf = (sync: AlbumSync) => ({
 export const heldOf = (sync: AlbumSync): { name: string; why: string }[] =>
   [...sync.send, ...sync.update].flatMap((l) =>
     l.held?.length ? [{ name: l.name, why: blockWords(l.held) }] : [],
+  );
+
+/** The site's words a Stage replaces with the files' own, each in words. */
+export const replacedOf = (sync: AlbumSync): string[] =>
+  [...sync.send, ...sync.update].flatMap((l) =>
+    (l.replaces ?? []).map((r) =>
+      W.replaced(l.name, W.wordField[r.field] ?? r.field, r.site, r.file),
+    ),
   );
 
 /** A stored tag (`scene|Harbor`) as the panel words it: `Scene: Harbor`. */

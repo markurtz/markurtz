@@ -160,10 +160,9 @@ describe("the stage call", { tags: ["smoke"] }, () => {
     const calls = answer(200, { n: 3, gaps: [] });
     const file = new File(["x"], "a.jpg");
     expect(await stagePicture("/a/", file)).toEqual({ n: 3, gaps: [] });
-    expect(calls[0]?.[0]).toBe(`${SITE_API}/stage`);
-    const body = calls[0]?.[1]?.body as FormData;
-    expect(body.get("address")).toBe("/a/");
-    expect((body.get("file") as File).name).toBe("a.jpg");
+    // The file goes as the body, its page and name in the address.
+    expect(calls[0]?.[0]).toBe(`${SITE_API}/stage?address=%2Fa%2F&name=a.jpg`);
+    expect(calls[0]?.[1]?.body).toBe(file);
     answer(400, { error: "a.jpg can't go on talk/a" });
     await expect(stagePicture("/a/", file)).rejects.toThrow("can't go on");
   });

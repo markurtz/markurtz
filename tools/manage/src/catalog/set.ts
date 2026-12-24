@@ -3,7 +3,7 @@
 
 /**
  * Changing items: records and items' files only, uploading nothing. An item's title and summary,
- * its cover, its files' order, captions, alt text and tags, its short name, and its select rule;
+ * its cover, its files' order, captions, alt text and tags, and its short name;
  * and switching a whole item, or single files, on and off the site.
  *
  * @module
@@ -24,12 +24,12 @@ import {
 } from "@markurtz/media-contract/records";
 import { tagLeaf, unreleased } from "@markurtz/media-contract/tags";
 import { parseTags } from "../meta/tags.ts";
-import { parseRule, ruleText } from "../sync/select.ts";
 import { byOf, InputError, type Job } from "../shared/job.ts";
 import { andList } from "../shared/words.ts";
 import { editFacts, itemFileOf, readFacts, renameItemFile, summaryField } from "./items.ts";
 import { learnTags } from "./labels.ts";
 import { moveRecord, readRecord, recordOf, withRun, writeRecord, type Item } from "./records.ts";
+import { moveTicked } from "../sync/ticked.ts";
 
 /** How new tags join a file's own. */
 export const TAG_MODES = ["add", "keep", "replace"] as const;
@@ -108,8 +108,6 @@ export interface SetInput {
   readonly tagsMode?: string;
   /** A new short name, before its files go up. */
   readonly name?: string;
-  /** Which files a sync sends, such as `4+ stars, not private`; `default` clears it. */
-  readonly select?: string;
 }
 
 /** What a change to an item did, or with `dryRun` would do. */
@@ -205,23 +203,6 @@ export const setItem = (path: string, input: SetInput, job: Job = {}): Changed =
     if (fresh.length) notes.push(`new tags for the site: ${fresh.join(", ")}`);
   }
 
-  if (input.select !== undefined) {
-    if (input.select === "default") {
-      const { select: _s, ...rest } = next;
-      next = rest;
-      notes.push("select: the default rule");
-    } else {
-      let rule;
-      try {
-        rule = ruleText(parseRule(input.select));
-      } catch (error) {
-        throw new InputError((error as Error).message);
-      }
-      next = { ...next, select: rule };
-      notes.push(`select: ${rule}`);
-    }
-  }
-
   const { name } = input;
   if (name !== undefined) {
     if (!SLUG.test(name)) throw new InputError(`"${name}" is not a short name such as burning-man`);
@@ -243,6 +224,8 @@ export const setItem = (path: string, input: SetInput, job: Job = {}): Changed =
   else {
     if (file && existsSync(file)) renameItemFile(item, name as string);
     moveRecord(item.path, to, changed);
+    // The pictures ticked for it go with it, so none is taken off for the new address.
+    moveTicked(item.path, to);
   }
   return { path: to, notes, written: true };
 };

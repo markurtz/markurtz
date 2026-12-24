@@ -63,8 +63,8 @@ export interface PictureState {
   readonly offWhy?: string;
   /** Whether the tick can change here: a picture with no files here can't be left off. */
   readonly canTick: boolean;
-  /** Left out by the Include rule: ticked, it goes on its folder's take list. */
-  readonly ruled?: true;
+  /** Not ticked for the page: ticked, it goes on the page's ticked list. */
+  readonly unticked?: true;
   readonly lives: Lives;
   readonly sync?: Syncing;
   /** What it needs before it can go up, when it is blocked. */
@@ -141,8 +141,8 @@ export const blockWords = (reasons: readonly string[]): string => {
  */
 export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): PictureState => {
   const standing = p.stack?.standings.find((s) => s.to === album);
-  const ruled = standing?.status === "not selected";
-  const on = p.outOf === undefined && !ruled && p.mark !== "leaving";
+  const unticked = standing?.status === "not selected";
+  const on = p.outOf === undefined && !unticked && p.mark !== "leaving";
   // A picture left off needs nothing: it doesn't go up.
   const needs = on ? needsOf(p, placed, wantsAlt) : [];
   const syncBlocks = standing?.status === "blocked";
@@ -161,7 +161,7 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): Picture
         : undefined;
   const offWhy = on
     ? undefined
-    : W.offWhy[p.mark === "leaving" ? "leaving" : ruled ? "rule" : (p.outOf ?? "skip")];
+    : W.offWhy[p.mark === "leaving" ? "leaving" : unticked ? "unticked" : "kind"];
   const why = [
     ...(needs.length ? [W.needsWords(needs.map((x) => W.need[x]))] : []),
     ...others.map(reasonWords),
@@ -169,8 +169,8 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): Picture
   return {
     on,
     ...(offWhy ? { offWhy } : {}),
-    canTick: p.stack !== undefined && p.outOf !== "kind" && p.outOf !== "folder",
-    ...(ruled ? { ruled } : {}),
+    canTick: p.stack !== undefined && p.outOf !== "kind",
+    ...(unticked ? { unticked } : {}),
     lives: LIVES[p.where],
     ...(sync ? { sync } : {}),
     ...(blocked && why ? { syncWhy: why } : {}),

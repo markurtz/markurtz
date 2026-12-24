@@ -16,16 +16,7 @@ import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import type { AlbumMedia, Picture } from "../../../app/albums/types.ts";
 import type { PageView } from "../api.ts";
 import { Card, Chip, Tip } from "../kit/parts.tsx";
-import {
-  GALLERIES,
-  isOff,
-  loadHeld,
-  media,
-  thumbOf,
-  useKept,
-  withHeld,
-} from "../pictures/model.ts";
-import { needsPlace, stateOf } from "../pictures/shape.ts";
+import { loadHeld, media, thumbOf, useKept, withHeld } from "../pictures/model.ts";
 import type { BodyPartProps, SectionMetaProps, SectionPartProps } from "../registry.ts";
 import { focusBack, useFocusBack } from "./kept.ts";
 import {
@@ -35,7 +26,6 @@ import {
   hasPictures,
   onPage,
   restHidden,
-  type Seen,
   sectionsOf,
   splitRows,
   tookOf,
@@ -49,9 +39,8 @@ const read = new Map<string, Promise<AlbumMedia>>();
 export const forgetRead = (): void => read.clear();
 
 /**
- * The pictures that go on the page (on the site, or ticked to go up, and not taken off it), read
- * once for each version of the
- * page, whichever card asks first; undefined until they are read, and when they can't be.
+ * The pictures that go on the page (every ticked one), read once for each version of the page,
+ * whichever card asks first; undefined until they are read, and when they can't be.
  */
 export const usePagePictures = (page: PageView): readonly Picture[] | undefined => {
   const album = albumOfPage(page);
@@ -70,9 +59,7 @@ export const usePagePictures = (page: PageView): readonly Picture[] | undefined 
       media<AlbumMedia>(`/albums/media?${new URLSearchParams({ id: album })}`, undefined, "GET");
     read.set(key, asked);
     asked
-      .then(
-        (m) => live && setGot({ key, pictures: m.pictures.filter((p) => !isOff(p) && onPage(p)) }),
-      )
+      .then((m) => live && setGot({ key, pictures: m.pictures.filter(onPage) }))
       // A page whose pictures can't be read shows its cards without them.
       .catch(() => read.delete(key));
     return () => {
@@ -83,24 +70,18 @@ export const usePagePictures = (page: PageView): readonly Picture[] | undefined 
   // them (a picture, a list) closes and opens again with each write.
   const pictures = got?.key.startsWith(`${album}#`) ? got.pictures : undefined;
   return useMemo(
-    () => pictures?.map((p) => ((p as Seen).view || held.length === 0 ? p : withHeld(p, held))),
+    // The album's read laid the edits held then over each picture; one held since is laid over
+    // again here (twice over changes nothing).
+    () =>
+      pictures?.map((p) =>
+        held.length === 0 ? p : { ...p, view: withHeld({ ...p, facts: p.view }, held).facts },
+      ),
     [pictures, held],
   );
 };
 
-/**
- * Whether a picture on the page still needs something before it can go up: as the sync judges it
- * once it serves one, else as the panel works it out from its facts as they will be.
- */
-export const blockedOn = (page: PageView): ((p: Picture) => boolean) => {
-  const album = albumOfPage(page);
-  const wantsAlt = !album.startsWith(GALLERIES);
-  const judge = { album, wantsAlt, placed: wantsAlt && needsPlace(album) };
-  return (p) => {
-    const standing = (p as Seen).standing;
-    return standing ? standing.state === "blocked" : stateOf(p, judge).sync === "blocked";
-  };
-};
+/** Whether a picture on the page still lacks something before it can go up. */
+export const isBlocked = (p: Picture): boolean => p.standing.state === "blocked";
 
 /** How many thumbnails of a size fit across a box, kept as the box's width changes. */
 const useFit = (box: RefObject<HTMLElement | null>, each: number): number => {
@@ -176,7 +157,7 @@ export const SectionPreview = ({ page, n }: SectionPartProps) => {
           ))}
         </div>
       ) : null}
-      {took?.pictures.length ? <Strip pictures={took.pictures} blocked={blockedOn(page)} /> : null}
+      {took?.pictures.length ? <Strip pictures={took.pictures} blocked={isBlocked} /> : null}
     </div>
   );
 };
@@ -189,7 +170,7 @@ export const SectionMeta = ({ page, n, fallback }: SectionMetaProps) => {
   const pictures = usePagePictures(page);
   const took = hasPictures(page) && pictures ? tookOf(page, pictures).sections.get(n) : undefined;
   if (!took?.pictures.length) return <>{fallback}</>;
-  return <Counts pictures={took.pictures} blocked={blockedOn(page)} earlier={took.earlier} />;
+  return <Counts pictures={took.pictures} blocked={isBlocked} earlier={took.earlier} />;
 };
 
 /**
@@ -251,7 +232,7 @@ export const RestCard = ({ page, save, go }: BodyPartProps) => {
             {hidden ? (
               SECTIONS.hidden
             ) : rest ? (
-              <Counts pictures={rest} blocked={blockedOn(page)} />
+              <Counts pictures={rest} blocked={isBlocked} />
             ) : null}
             <Tip text={hidden ? SECTIONS.restHidden : SECTIONS.restWhy} />
           </>
@@ -273,7 +254,7 @@ export const RestCard = ({ page, save, go }: BodyPartProps) => {
             : []),
         ]}
       >
-        {rest?.length ? <Strip pictures={rest} blocked={blockedOn(page)} /> : null}
+        {rest?.length ? <Strip pictures={rest} blocked={isBlocked} /> : null}
       </Card>
     </div>
   );

@@ -5,7 +5,7 @@
  * Sending a folder of photos to a client gallery in the private bucket. Nothing about a client enters the repo: the gallery's `gallery.json` is its
  * record, with each photo's fingerprint, and `runs.json` beside it keeps what each run did.
  *
- * Every photo goes unless the run passes a select rule. Each new photo gets a grid size, a viewer
+ * Only the photos ticked for the gallery go (ticked.ts). Each new photo gets a grid size, a viewer
  * size and the 600×315 share crop, and its original goes up; a photo (not a film) also gets its
  * two downloads, a 2048-pixel sRGB JPEG and a full-size sRGB JPEG (both keeping an HDR photo's
  * gain map), and its print file, a TIFF of the same name beside it, goes up too. Every file that can be
@@ -55,7 +55,15 @@ import { folderTitle } from "../catalog/new.ts";
 import { noFacts, type Facts } from "../meta/facts.ts";
 import { kindOf, stemOf } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
-import { clientFromEnv, readJson, runsKey, writeJson } from "../shared/client.ts";
+import {
+  clientFromEnv,
+  readJson,
+  readTaggedJson,
+  runsKey,
+  type Tagged,
+  updateJson,
+  writeJsonIf,
+} from "../shared/client.ts";
 import { byOf, checkStop, confirmed, InputError, type Job, stepper } from "../shared/job.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
 import { count } from "../shared/words.ts";
@@ -77,7 +85,7 @@ import { makeFilm, type Probe } from "./make/video.ts";
 import { isLong, layoutOf } from "./gallery-page.ts";
 import { readFolder } from "./read.ts";
 import type { Upload } from "./record.ts";
-import { parseRule, passes, ruleText, type Rule } from "./select.ts";
+import { tickedTest } from "./ticked.ts";
 
 /** The file a gallery's folder describes itself in. */
 export const GALLERY_YAML = "gallery.yaml";
@@ -564,12 +572,12 @@ const sends = (o: Outcome): boolean => o === "new" || o === "re-edited" || o ===
  * Why a file of the folder stays out of a client gallery, or nothing for one that goes: the one
  * list sync and the app's statuses both keep to.
  */
-export const galleryKeeps = (u: Upload, rule: Rule, taken = false): string | undefined => {
+export const galleryKeeps = (u: Upload, ticked = true): string | undefined => {
   if (u.kind !== "image" && u.kind !== "video")
     return "a client gallery takes pictures and films only, so it stays";
   if (UNSIZED.test(u.name)) return "export it as a JPEG to send it";
   if (!u.facts.taken) return "it has no capture time; set one first";
-  if (!taken && !passes(rule, u.facts)) return `it doesn't pass ${ruleText(rule)}`;
+  if (!ticked) return "it isn't ticked for the gallery";
   if (statSync(u.file).size > PUT_LIMIT_BYTES)
     return `it is over ${Math.floor(PUT_LIMIT_BYTES / 1024 ** 3)} GB, too big for one upload, so it stays; export a smaller copy to send it`;
   return undefined;
@@ -912,12 +920,13 @@ export interface GalleryPlan {
   readonly kind: "gallery";
   readonly path: string;
   readonly id: string;
+  /** How many of the folder's photos and films are ticked to go, of how many. */
+  readonly ticked: { readonly ticked: number; readonly of: number };
   /** The folder its photos are in. */
   readonly folder: string;
   /** The bucket, and whether it is dev's. */
   readonly host: string;
   readonly dev: boolean;
-  readonly rule: string;
   readonly steps: readonly {
     readonly outcome: Outcome;
     readonly name: string;
@@ -940,6 +949,8 @@ export interface GalleryPlan {
   /** The pins of its photos' towns. */
   readonly places: Readonly<Record<string, Town>>;
   readonly previous: Gallery | undefined;
+  /** The tag of the gallery.json version read, so Send writes over that one only. */
+  readonly previousTag?: string;
   readonly runs: readonly GalleryRun[];
   readonly hosted: readonly string[];
   readonly zipFits: boolean;
@@ -957,23 +968,17 @@ export interface GalleryResult {
 }
 
 /**
- * Works out what sending a folder's photos to a client gallery will do, sending nothing. Every
- * photo goes, unless the run names a rule.
+ * Works out what sending a folder's photos to a client gallery will do, sending nothing. The
+ * photos ticked for it go.
  *
  * @param path The gallery's page path, `studio/clients/<name>`.
- * @param input `select`, the run's rule, if any.
  * @param job `dev` for the dev bucket.
  */
 export const planGallery = async (
   tool: ExifTool,
   files: readonly string[],
   path: string,
-  input: {
-    readonly select?: string | undefined;
-    readonly force?: boolean | undefined;
-    /** The files that go whatever the rule says: ticked in by hand. */
-    readonly taken?: readonly string[] | undefined;
-  },
+  input: { readonly force?: boolean | undefined },
   job: Job = {},
 ): Promise<GalleryPlan> => {
   const id = path.slice(path.lastIndexOf("/") + 1);
@@ -989,13 +994,17 @@ export const planGallery = async (
   const folder = folders[0] as string;
   const client = clientFromEnv(job.dev === true);
   const { storage } = client;
-  let rule: Rule;
-  try {
-    rule = input.select === undefined ? {} : parseRule(input.select);
-  } catch (error) {
-    throw new InputError((error as Error).message);
-  }
-  const ruled = Object.keys(rule).length > 0;
+  const page = await readTaggedJson<Gallery>(storage, keys.gallery(id));
+  const previous = page.value;
+  // A gallery with no list yet starts with the photos it has.
+  const ticked = tickedTest(
+    path,
+    () =>
+      (previous?.photos ?? []).map((p) =>
+        Object.assign(p.fp ? { fingerprint: p.fp } : {}, { name: p.file }),
+      ),
+    (previous?.photos ?? []).map((p) => ({ name: p.file, fingerprint: p.fp })),
+  );
   const gazetteer = new Gazetteer(tool);
   const read = await readFolder(
     { tool, places: gazetteer },
@@ -1010,14 +1019,15 @@ export const planGallery = async (
       left.push(
         `${f}: it goes with a still of the same name (or Live Photo) as one picture, so only the still goes; give a film of its own a name of its own to send it`,
       );
+  const pictures = read.uploads.filter((u) => u.kind === "image" || u.kind === "video");
+  const tickedCount = { ticked: pictures.filter((u) => ticked(u)).length, of: pictures.length };
   const uploads: Upload[] = [];
   for (const u of read.uploads) {
-    const why = galleryKeeps(u, rule, input.taken?.includes(u.file));
+    const why = galleryKeeps(u, ticked(u));
     if (why) left.push(`${u.file}: ${why}`);
     else uploads.push(u);
   }
 
-  const previous = await readJson<Gallery>(storage, keys.gallery(id));
   const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
   const hosted = new Set(await storage.list(`galleries/${id}/`));
   const steps = galleryDiff(uploads, previous, hosted, input.force === true);
@@ -1101,7 +1111,7 @@ export const planGallery = async (
     folder,
     host: client.name,
     dev: client.dev,
-    rule: ruled ? ruleText(rule) : "every picture",
+    ticked: tickedCount,
     steps: steps.map((s) => ({
       outcome: s.outcome,
       name: s.upload?.name ?? (s.before as Photo).file,
@@ -1120,6 +1130,7 @@ export const planGallery = async (
     yaml,
     places,
     previous,
+    ...(page.tag === undefined ? {} : { previousTag: page.tag }),
     runs,
     hosted: [...hosted],
     zipFits,
@@ -1204,7 +1215,16 @@ export const sendGallery = async (
       ),
   );
   await pool(changed, POOL, (kind) => storage.delete(keys.zip(id, kind)));
-  await writeJson(storage, keys.gallery(id), gallery);
+  // Written over the version the preview read only: another write since (a second tab, an edit
+  // in the cloud) is never lost under this one.
+  const read: Tagged<unknown> =
+    plan.previousTag === undefined
+      ? { value: previous }
+      : { value: previous, tag: plan.previousTag };
+  if (!(await writeJsonIf(storage, keys.gallery(id), gallery, read)))
+    throw new InputError(
+      `${plan.path} changed since the preview, so its page wasn't written: look again and Sync`,
+    );
   // A re-edit can leave files the new entry doesn't have, such as a film's 4K copy.
   const obsolete = up.flatMap((s) => {
     if (!s.before) return [];
@@ -1234,7 +1254,7 @@ export const sendGallery = async (
       plan.gallerySteps.map((s) => [s.upload?.name ?? (s.before as Photo).file, s.outcome]),
     ),
   };
-  await writeJson(storage, runsKey(id), [run, ...runs]);
+  await updateJson<GalleryRun[]>(storage, runsKey(id), (now) => [run, ...(now ?? [])]);
   return done(up.length, zipNote);
 };
 
@@ -1327,7 +1347,6 @@ export const removePhotos = async (
   job.begin?.();
   const out = new Set(gone.map((p) => p.id));
   await pool(ZIPS, POOL, (kind) => storage.delete(keys.zip(id, kind)));
-  const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
   const run: GalleryRun = {
     at: `${new Date().toISOString().slice(0, 19)}Z`,
     command: byOf(job, "remove"),
@@ -1336,8 +1355,10 @@ export const removePhotos = async (
     retired: [...out],
   };
   // Kept before gallery.json changes, so the ids are never free for a new photo.
-  await writeJson(storage, runsKey(id), [run, ...runs]);
-  await writeJson(storage, keys.gallery(id), galleryWithout(gallery, out));
+  await updateJson<GalleryRun[]>(storage, runsKey(id), (now) => [run, ...(now ?? [])]);
+  await updateJson<Gallery>(storage, keys.gallery(id), (now) =>
+    galleryWithout(now ?? gallery, out),
+  );
   try {
     await pool(
       gone.flatMap((p) => entryFiles(id, p)),

@@ -52,7 +52,7 @@ beforeEach(() => {
   lib = join(d, "pics");
   mkdirSync(join(lib, "trip"), { recursive: true });
   local = join(d, "settings.yaml");
-  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib, skip: [] }] } }, local);
+  saveLocal({ ...EMPTY, albums: { [WHOLE]: [{ path: lib }] } }, local);
   ctx = {
     key: KEY,
     port: PORT,
@@ -157,12 +157,10 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
       "Dev is on, and publishing would change the live site, which has no dev copy. Switch Dev off to do it.",
     );
     expect(await (await ask("/api/site/publish")).json()).toEqual({ state: "idle" });
-    const form = new FormData();
-    form.set("address", "/lab/projects/coffee-table/");
-    form.set("file", new File([new Uint8Array([1])], "a.jpg"));
-    const staged = await appOf(ctx).request("/api/site/stage", {
+    const where = new URLSearchParams({ address: "/lab/projects/coffee-table/", name: "a.jpg" });
+    const staged = await appOf(ctx).request(`/api/site/stage?${where}`, {
       method: "POST",
-      body: form,
+      body: new Uint8Array([1]),
       headers: { host: `127.0.0.1:${PORT}`, cookie: `${KEY_COOKIE}=${KEY}` },
     });
     expect(staged.status).toBe(400);
