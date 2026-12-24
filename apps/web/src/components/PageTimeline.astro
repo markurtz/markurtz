@@ -49,6 +49,8 @@ interface Props {
    * then carries its layout and photos as data, so the toolbar can lay it out again.
    */
   toolbar?: { readonly places: Readonly<Record<string, readonly number[]>> } | undefined;
+  /** An album's grid: HDR screens get its HDR photos' HDR copies, kept near the page's white. */
+  hdr?: boolean;
 }
 
 const {
@@ -61,6 +63,7 @@ const {
   links,
   alt,
   toolbar,
+  hdr = false,
 } = Astro.props;
 const record = Astro.props.record ?? content.records.get(path);
 const { ctx } = Astro.locals;
@@ -186,6 +189,7 @@ const headOf = (r: Row): { title?: string; text?: string } =>
                     link={links?.((c.item as PageItem).id)}
                     about={!!links?.((c.item as PageItem).id) && hasAbout((c.item as PageItem).id)}
                     cell={cellKey(c)}
+                    hdr={hdr}
                   />
                 ) : (
                   <PageBlock

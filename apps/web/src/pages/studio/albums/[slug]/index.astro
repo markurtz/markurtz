@@ -176,6 +176,7 @@ const more3 = content.studio
             filmLink={filmTop ? filmLink.page : undefined}
             alt={(n) => (position(n) > 0 ? photoAlt(s, position(n)) : undefined)}
             toolbar={{ places: pinPhotos }}
+            hdr
             links={(n) =>
               position(n) > 0
                 ? { ...links(position(n)), label: fill("studio.photoN", { n: position(n) }) }

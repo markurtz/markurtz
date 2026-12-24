@@ -27,9 +27,11 @@ interface Props {
   cell: string;
   /** Whether its own page has an About, so the viewer shows its info button. */
   about?: boolean;
+  /** An album's grid: an HDR photo loads its HDR copies on HDR screens, kept near the page's white. */
+  hdr?: boolean;
 }
 
-const { item, width, caption, alt, link, cell, about = false } = Astro.props;
+const { item, width, caption, alt, link, cell, about = false, hdr = false } = Astro.props;
 const { ctx } = Astro.locals;
 const ratio = item.w / item.h;
 const film = item.kind === "film" ? ctx.film(item.key) : null;
@@ -58,7 +60,12 @@ const full = film ? (film.src ?? "") : ctx.src(item.key);
         decoding="async"
       />
     ) : (
-      <Img key={item.key} alt={alt} sizes={gridSizes(ratio, width)} />
+      <Img
+        key={item.key}
+        alt={alt}
+        sizes={gridSizes(ratio, width)}
+        hdr={hdr ? "soft" : undefined}
+      />
     )}
     {film && (
       <span class="pg-play" aria-hidden="true">
