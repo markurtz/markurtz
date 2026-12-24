@@ -51,11 +51,19 @@ const setupSteps = (): Step[] =>
   workflows().flatMap((w) => w.jobs.flatMap((j) => j.steps.filter((s) => s.uses === SETUP_USES)));
 
 /** The hosts a setup step's `allow` input names. */
-const allowOf = (step: Step): string[] =>
-  String(step.with["allow"] ?? "")
+const allowOf = (step: Step): string[] => {
+  const allow = String(step.with["allow"] ?? "");
+  // An expression (`${{ matrix.block == 'infra' && 'dev.markurtz.com' || '' }}`) names its hosts
+  // as quoted strings; any other value lists them one per line.
+  if (allow.trim().startsWith("${{"))
+    return [...allow.matchAll(/'([^']+)'/g)]
+      .map((m) => m[1] as string)
+      .filter((h) => h.includes("."));
+  return allow
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
+};
 
 /** The setup action's step that lists the job's hosts. */
 const hostsStep = () => readAction(SETUP).steps.find((s) => s.name === "List the job's hosts");
@@ -165,6 +173,11 @@ describe("the host list", { tags: ["smoke"] }, () => {
       return fine ? [] : [where(first)];
     });
     expect(wrong).toEqual([]);
+  });
+
+  test("reads the hosts in an `allow` that is an expression", () => {
+    const step = { with: { allow: "${{ matrix.block == 'infra' && 'dev.markurtz.com' || '' }}" } };
+    expect(allowOf(step as unknown as Step)).toEqual(["dev.markurtz.com"]);
   });
 
   test("holds every host a setup step's `allow` input names", () => {
