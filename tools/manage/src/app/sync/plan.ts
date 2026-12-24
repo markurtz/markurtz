@@ -5,11 +5,12 @@
  * One album's Sync: what the album's folders send to it, sorted into four lists (To send, To
  * update, To remove, To write back), and the run that does exactly that.
  *
- * Only the files whose nearest folder of the settings goes to this album are read, with that
- * folder's own select rule and skip list, so a folder nested inside an attached one that goes
- * elsewhere (another album) never reaches this album: the Sync matches the
- * middle's preview. What leaves is what the preview marks Leaving: published pictures the rule
- * now leaves out, removed by their cloud entries (a file number or a photo id), never by name.
+ * Only the files whose nearest folder of the settings goes to this album are read, and only the
+ * ticked ones go, so a folder nested inside an attached one that goes elsewhere (another album)
+ * never reaches this album: the Sync matches the middle's preview. What leaves is what the
+ * preview marks Leaving: published pictures no longer ticked, removed by their cloud entries (a
+ * file number or a photo id), never by name. A line that would put a file's words on the site in
+ * place of other words there names them, so nothing typed is lost unsaid.
  *
  * @module
  */
@@ -31,6 +32,7 @@ import {
   sendSync,
   type SyncPlan,
   type TagMode,
+  type WordsReplaced,
 } from "../../sync/send.ts";
 import { albumMedia, type CloudSide } from "../albums/media.ts";
 import { isIn, type Local, routesOf } from "../albums/local.ts";
@@ -109,6 +111,8 @@ export interface SyncLine {
   readonly live?: true;
   /** A To write back line's cloud edits, in words, such as "alt for IMG_1.jpg". */
   readonly edits?: readonly string[];
+  /** The site's words the file's own put in their place, each named. */
+  readonly replaces?: readonly WordsReplaced[];
 }
 
 /** What Sync of one album does, in four lists, and each part as the sync works it out. */
@@ -139,7 +143,7 @@ export interface AlbumSync {
 export interface AlbumSyncInput {
   /** Pictures left out of this Sync, by every local file of each (unticked in the preview). */
   readonly leave?: readonly string[] | undefined;
-  /** Pictures that stay on the site this time, though the rule leaves them out, by their entry. */
+  /** Pictures that stay on the site this time, though no longer ticked, by their entry. */
   readonly stay?: readonly string[] | undefined;
   readonly tagsMode?: TagMode | undefined;
   /** Send pictures and films that lack a time, place or alt text (each stays a draft without alt text). */
@@ -166,8 +170,11 @@ export interface AlbumSyncInput {
 }
 
 /** Every step of a plan as a line, with its local file. */
-const linesOf = (p: ItemPlan | GalleryPlan): SyncLine[] =>
-  p.kind === "item"
+const linesOf = (p: ItemPlan | GalleryPlan): SyncLine[] => {
+  const replacing = new Map(
+    p.kind === "item" ? p.steps.flatMap((s) => (s.replaces ? [[s.n, s.replaces]] : [])) : [],
+  );
+  return p.kind === "item"
     ? [
         ...p.diff.steps
           .filter((s) => !IDLE.has(s.outcome))
@@ -177,6 +184,7 @@ const linesOf = (p: ItemPlan | GalleryPlan): SyncLine[] =>
               s.candidate ? { file: s.candidate.file } : {},
               s.outcome === "renamed" && s.before ? { was: s.before.name } : {},
               goesLive(s.candidate, s.before, p.record) ? { live: true as const } : {},
+              replacing.get(s.n) ? { replaces: replacing.get(s.n) } : {},
             ),
           ),
         ...p.held.map((h): SyncLine => ({
@@ -195,6 +203,7 @@ const linesOf = (p: ItemPlan | GalleryPlan): SyncLine[] =>
             s.outcome === "renamed" && s.before ? { was: s.before.file } : {},
           ),
         );
+};
 
 /** The routes, narrowed to one album: a folder that goes there and elsewhere goes there only. */
 export const onlyTo =

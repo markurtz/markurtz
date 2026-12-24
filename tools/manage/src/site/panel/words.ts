@@ -297,6 +297,17 @@ export const PICTURE_WORDS = {
     `${n} ${n === 1 ? "picture is" : "pictures are"} left out of this Stage:`,
   asDrafts: "Stage them anyway, as drafts the site doesn't show until they have words",
   besides: "Stage also changes:",
+  replacing: "These files' own words replace what the site has:",
+  replaced: (name: string, field: string, site: string, file: string): string =>
+    file
+      ? `${name}: its ${field} "${site}" becomes "${file}"`
+      : `${name}: its ${field} "${site}" is taken off`,
+  wordField: {
+    title: "title",
+    headline: "short title",
+    caption: "caption",
+    alt: "alt text",
+  } as Readonly<Record<string, string>>,
   newTags: (tags: readonly string[]): string =>
     `New tags join the site's labels: ${tags.join(", ")}`,
   pageFacts: (facts: readonly string[]): string => `This page's facts: ${facts.join(", ")}`,

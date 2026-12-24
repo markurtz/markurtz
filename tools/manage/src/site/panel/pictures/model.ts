@@ -609,6 +609,14 @@ export const heldOf = (sync: AlbumSync): { name: string; why: string }[] =>
     l.held?.length ? [{ name: l.name, why: blockWords(l.held) }] : [],
   );
 
+/** The site's words a Stage replaces with the files' own, each in words. */
+export const replacedOf = (sync: AlbumSync): string[] =>
+  [...sync.send, ...sync.update].flatMap((l) =>
+    (l.replaces ?? []).map((r) =>
+      W.replaced(l.name, W.wordField[r.field] ?? r.field, r.site, r.file),
+    ),
+  );
+
 /** A stored tag (`scene|Harbor`) as the panel words it: `Scene: Harbor`. */
 const tagWords = (tag: string): string => {
   const [g = "", ...rest] = tag.split("|");

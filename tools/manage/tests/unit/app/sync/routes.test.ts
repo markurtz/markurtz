@@ -272,6 +272,34 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect([plain.sync.send, plain.sync.update]).toEqual([[], []]);
   });
 
+  test("names the site's words a file's own would replace, and keeps the rest of the line", async () => {
+    const app = appOf(ctx);
+    const d = await folder("Antarctica");
+    await makeTrip(app, d);
+    await call(
+      app,
+      `/cloud/${(await call<SyncPreview>(app, "/album-sync/preview", { album: ANT })).id}/run`,
+      {},
+    );
+    // Words typed on the site some other way than a held edit: the file still says otherwise.
+    const record = readRecord(ANT) as NonNullable<ReturnType<typeof readRecord>>;
+    writeRecord(ANT, {
+      ...record,
+      files: record.files.map((f) =>
+        f.name === "a.jpg" ? Object.assign({}, f, { alt: "Typed on the site", caption: "Ice" }) : f,
+      ),
+    });
+    const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    expect(shown.sync.update).toEqual([
+      expect.objectContaining({
+        name: "a.jpg",
+        // Alt text is in the copies, so they go again; a caption the file lacks stays.
+        outcome: "repaired",
+        replaces: [{ field: "alt", site: "Typed on the site", file: "A penguin" }],
+      }),
+    ]);
+  });
+
   test("one Sync of an album at a time: a second waits, kept, until the first ends", async () => {
     const app = appOf(ctx);
     const d = await folder("Antarctica");
