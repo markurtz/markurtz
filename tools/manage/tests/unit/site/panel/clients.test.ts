@@ -543,7 +543,7 @@ describe("its links", { tags: ["smoke"] }, () => {
     );
     // Named by its id; looked at on the live bucket, so no word about dev.
     const asked = await screen.findByRole("group", { name: /Revoke the link “L3”\?/ });
-    expect(asked.textContent).not.toContain("dev bucket");
+    expect(asked.textContent).not.toContain("On the preview");
     // The question takes the focus on its safe answer; Keep it goes back to the links.
     expect(document.activeElement).toBe(within(asked).getByRole("button", { name: "Keep it" }));
     fireEvent.click(within(asked).getByRole("button", { name: "Keep it" }));
@@ -564,7 +564,7 @@ describe("its links", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Revoke the link “For Alex”" }));
     const ask = await screen.findByRole("group", { name: /Revoke the link “For Alex”\?/ });
     // It looked at the dev bucket: it says so.
-    expect(ask.textContent).toContain("(On the dev bucket.)");
+    expect(ask.textContent).toContain("(On the preview.)");
     fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
     expect(screen.queryByRole("group")).toBeNull();
     expect(heard("POST /cloud/c-revoke/run")).toHaveLength(0);
@@ -630,7 +630,7 @@ describe("its links", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Look first" }));
     // Looked at on the dev bucket: it says so.
     expect((await screen.findByRole("group")).textContent).toContain(
-      "A link that shows the photos only, with no end. (On the dev bucket.)",
+      "A link that shows the photos only, with no end. (On the preview.)",
     );
     fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
     tool.fail.add("POST /links/new");
@@ -678,7 +678,7 @@ describe("Delete", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete gallery" }));
     const ask = await screen.findByRole("group");
     expect(ask.textContent).toContain(
-      "Deletes its 28 files from the client bucket at once and revokes its link. Its folders and their photos stay on this machine. This can't be undone. (On the dev bucket.)",
+      "Deletes its 28 files from the client site at once and revokes its link. Its folders and their photos stay on this machine. This can't be undone. (On the preview.)",
     );
     const yes = within(ask).getByRole("button", { name: "Delete" }) as HTMLButtonElement;
     expect(yes.disabled).toBe(true);
@@ -694,7 +694,7 @@ describe("Delete", { tags: ["smoke"] }, () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Delete gallery" }));
     const again = await screen.findByRole("group");
-    expect(again.textContent).not.toContain("dev bucket");
+    expect(again.textContent).not.toContain("On the preview");
     fireEvent.change(within(again).getByLabelText(/Type studio/), {
       target: { value: "studio/clients/alex-sam" },
     });
@@ -772,7 +772,7 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     fireEvent.click(look);
     const ask = await screen.findByRole("group");
     expect(ask.textContent).toContain(
-      "Makes studio/clients/jo-lee from /p/jo, where it found 40 photos and films. Its title goes in /p/jo/gallery.yaml. Nothing goes to the client bucket until its first Send.",
+      "Makes studio/clients/jo-lee from /p/jo, where it found 40 photos and films. Its title goes in /p/jo/gallery.yaml. Nothing goes to the client site until its first Send.",
     );
     expect(heard("POST /albums/new")[0]?.body).toEqual({
       kind: "gallery",

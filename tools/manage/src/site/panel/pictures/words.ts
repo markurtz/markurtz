@@ -21,9 +21,9 @@ export const WORKSPACE_WORDS = {
     fill: "Add words, tags, places and times.",
     publish: "Write the originals and put the changes live.",
   },
-  /** A client gallery's last stage: Send, to the client bucket. */
+  /** A client gallery's last stage: Send, to the client site. */
   sendStage: "Send",
-  sendHow: "Put the photos in the client bucket, for the client.",
+  sendHow: "Put the photos on the client site, for the client.",
   chooseSays: (all: number, on: number): string => `${all} · ${on} ticked`,
   fillSays: (check: number): string => (check ? `${check} to check` : "All filled"),
   publishSays: (changes: number): string => (changes ? n(changes, "change") : "Nothing new"),

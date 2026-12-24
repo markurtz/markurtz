@@ -339,7 +339,7 @@ export const PICTURE_WORDS = {
   saveOnSiteThen: (gallery: boolean): string =>
     gallery
       ? "The client sees them on their link at once. They go into the photos' own files once their folders are attached."
-      : "The dev site shows them at once, and they go out with Publish. They go into the pictures' own files once their folders are attached.",
+      : "The preview shows them at once, and they go out with Publish. They go into the pictures' own files once their folders are attached.",
   writeBoth: (files: number, site: number): string =>
     `${files ? `Write into ${files} ${files === 1 ? "file" : "files"} and` : "Write"} on the site for ${site}`,
   savedBoth: (files: number, site: number): string =>
@@ -469,7 +469,7 @@ export const CLIENT_WORDS = {
     `Revoke the link “${name}”? It and every share it made stop working within a minute, for good.`,
   revokeIt: "Revoke it",
   revoked: "Revoked.",
-  onDev: "(On the dev bucket.)",
+  onDev: "(On the preview.)",
   newLink: "New link",
   addLink: "Add a link",
   cancel: "Cancel",
@@ -509,8 +509,8 @@ export const CLIENT_WORDS = {
   }): string =>
     [
       d.hosted
-        ? `Deletes its ${d.hosted === 1 ? "file" : `${d.hosted} files`} from the client bucket at once${d.links.length ? ` and revokes ${d.links.length === 1 ? "its link" : `its ${d.links.length} links`}` : ""}.`
-        : "Forgets it here: nothing of it is in the client bucket.",
+        ? `Deletes its ${d.hosted === 1 ? "file" : `${d.hosted} files`} from the client site at once${d.links.length ? ` and revokes ${d.links.length === 1 ? "its link" : `its ${d.links.length} links`}` : ""}.`
+        : "Forgets it here: none of it is on the client site.",
       d.folders.length ? "Its folders and their photos stay on this machine." : "",
       "This can't be undone.",
     ]
@@ -520,7 +520,7 @@ export const CLIENT_WORDS = {
   shortName: "Short name",
   fromTitle: "From the title",
   shortNameHelp:
-    "Its address in the client bucket. It can't change once made: a new name is a new gallery.",
+    "Its address on the client site. It can't change once made: a new name is a new gallery.",
   pickFolder: "Pick a folder",
   newGallerySays: (
     path: string,
@@ -528,7 +528,7 @@ export const CLIENT_WORDS = {
     titled?: string,
     found?: number,
   ): string =>
-    `Makes ${path} from ${folders.join(", ")}${found === undefined ? "" : `, where it found ${found === 1 ? "1 photo or film" : `${found} photos and films`}`}.${titled ? ` Its title goes in ${titled}.` : ""} Nothing goes to the client bucket until its first Send.`,
+    `Makes ${path} from ${folders.join(", ")}${found === undefined ? "" : `, where it found ${found === 1 ? "1 photo or film" : `${found} photos and films`}`}.${titled ? ` Its title goes in ${titled}.` : ""} Nothing goes to the client site until its first Send.`,
   folder: "Folder",
   folderHelp: "Pick it, or paste its path",
   makeIt: "Make it",
@@ -662,7 +662,7 @@ export const UPKEEP_WORDS = {
   writesName: "Writes go to",
   production: "Production",
   dev: "Dev",
-  writesHelp: "Dev sends Sync and site edits to the dev site, to try them out.",
+  writesHelp: "Dev sends Sync and site edits to the preview, to try them out.",
   storageName: "Storage",
   storageSays:
     "The site's file storage, for every album at once. Each looks first and changes nothing until you confirm.",
