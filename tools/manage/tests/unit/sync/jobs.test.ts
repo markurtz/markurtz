@@ -968,6 +968,26 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
   });
 });
 
+describe("Lightroom keywords", { tags: ["regression"], timeout: 60_000 }, () => {
+  test("one keyword joins the site's labels as one tag, not its parents or its flat copy", async () => {
+    const d = join(scratch(), "Antarctica");
+    mkdirSync(d);
+    await photo(
+      d,
+      "a.jpg",
+      good("2024:12:28 09:00:00", {
+        "XMP-lr:HierarchicalSubject": ["What", "What|Animals", "What|Animals|Penguins"],
+        "XMP-dc:Subject": ["What", "Animals", "Penguins"],
+      }),
+      { color: "#123456" },
+    );
+    putRecord(site, ANT, { kind: "album" });
+    expect(only(await planSync([d], { to: ANT }, { dryRun: true })).newTags).toEqual([
+      "what|Animals|Penguins",
+    ]);
+  });
+});
+
 describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("takes named files out, by number or name, and never gives their numbers again", async () => {
     const d = await folder();

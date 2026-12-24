@@ -298,14 +298,16 @@ describe("the settings and Cooklang routes", { tags: ["smoke"] }, () => {
     const address = "/lab/recipes/biscuits/";
     const read = await call(`/cook?address=${encodeURIComponent(address)}`);
     expect(await read.json()).toMatchObject({ which: "recipe", text: COOK, stamp: stampOf(COOK) });
-    const body = (stamp: string) => JSON.stringify({ address, stamp, text: "Bake." });
+    // A recipe keeps its facts at the top, as the site reads them.
+    const BAKE = "---\nservings: 4\n---\n\nBake.";
+    const body = (stamp: string) => JSON.stringify({ address, stamp, text: BAKE });
     const wrote = await call("/cook", { method: "PUT", body: body(stampOf(COOK)) });
-    expect(await wrote.json()).toMatchObject({ text: "Bake.\n" });
+    expect(await wrote.json()).toMatchObject({ text: `${BAKE}\n` });
     const stale = await call("/cook", { method: "PUT", body: body(stampOf(COOK)) });
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({
       error: "lab/recipes/biscuits/recipe.cook changed since the panel read it",
-      cook: { text: "Bake.\n" },
+      cook: { text: `${BAKE}\n` },
     });
     const about = await call("/cook", {
       method: "PUT",

@@ -27,6 +27,16 @@ const at = (lat: number, lon: number) =>
   }).facts;
 
 describe("facts", { tags: ["sanity"] }, () => {
+  test("one Lightroom keyword is one tag: its parents' paths and its flat copy are no tags of their own", () => {
+    const r = readRow({
+      SourceFile: "/p/IMG_3.jpg",
+      "File:FileType": "JPEG",
+      "XMP-lr:HierarchicalSubject": ["What", "What|Animals", "What|Animals|Penguins", "Who|Mark"],
+      "XMP-dc:Subject": ["What", "Animals", "Penguins", "Mark", "Ice"],
+    });
+    expect(r.facts).toMatchObject({ what: ["Animals|Penguins"], who: ["Mark"], keywords: ["Ice"] });
+  });
+
   test("GPS of 0, 0 is a camera with no fix, so no place", () => {
     expect(at(0, 0)).not.toHaveProperty("lat");
     expect(at(0, 0)).not.toHaveProperty("lon");

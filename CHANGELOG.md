@@ -129,6 +129,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a New that is refused puts the focus on the first problem, so the reason is never missed
 - after Delete the panel opens on the list, not on the screen of the entry that went
 - the foot says how many fields aren't saved while a form holds a value the site would refuse, instead of "Saved"
+- one Lightroom keyword is one tag: the paths of its parents and its flat copy no longer join the site's labels as tags of their own, and the parents' paths stay in the file when tags are written
+- a section card counts its pictures only when it has some, instead of "0 pictures" on every Home section
+- Top reads Details, the page art (or Layout and cover), then Facts on every page
 - a picture reaching the site no longer writes Toolkit or replaces an album's typed camera and lenses: a Sync lists gear Toolkit lacks in its notes, fills only empty facts, and the Facts row shows what the pictures say beside a typed fact as a guess to accept
 - every control in the Site manager's panel is at least 24 px to press, its hint icons, counts and placeholders read at 4.5:1 in both themes, and a hint's words draw over any row or panel edge. A window too narrow for the site beside the panel can set the panel aside to see the site, and a save's reload no longer shows the site full width for a moment
 

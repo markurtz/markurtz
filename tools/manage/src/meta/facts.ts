@@ -394,6 +394,12 @@ export const readRow = (row: Row): Read => {
     }
     for (const part of path.split("|")) leaves.add(part.trim().toLowerCase());
   }
+  // Lightroom writes each keyword's parents as paths of their own (What|Animals beside
+  // What|Animals|Penguins): a path another one goes on from is that one's parent, not a tag.
+  for (const group of TAG_GROUPS)
+    facts[group] = facts[group].filter(
+      (t) => !facts[group].some((o) => o.toLowerCase().startsWith(`${t.toLowerCase()}|`)),
+    );
   const flatTag = ["XMP-dc:Subject", "IPTC:Keywords", "PDF:Keywords"].find(
     (t) => list(row[t]).length > 0,
   );

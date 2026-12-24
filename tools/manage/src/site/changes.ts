@@ -436,8 +436,8 @@ const dropEmptied = (content: string, from: string): void => {
   }
 };
 
-/** How a copy in the trash is named: by when, and safe as a folder's name. */
-const TRASH_NAME = /^[\w.-]+$/u;
+/** A folder name trashName writes, and no other: never "." or "..", nor a path. */
+const TRASH_NAME = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z-\d+-\d+$/u;
 
 let trashed = 0;
 
