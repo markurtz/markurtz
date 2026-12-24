@@ -53,17 +53,20 @@ const FOLDER = "studio/albums/antarctica";
 const ADDRESS = `/${FOLDER}/`;
 
 /** A picture of the album: on the site when it has a number. */
-const pic = (name: string, facts: Record<string, unknown>, entry?: string): Picture =>
-  ({
+const pic = (name: string, given: Record<string, unknown>, entry?: string): Picture => {
+  const facts = { who: [], what: [], scene: [], ...given };
+  return {
     id: `/p/${name}`,
     where: entry ? "both" : "local",
-    facts: { who: [], what: [], scene: [], ...facts },
+    facts,
     stack: {
+      facts,
       files: [{ file: `/p/${name}`, name, kind: name.endsWith(".mp4") ? "video" : "photo" }],
       standings: [],
     },
     ...(entry && { cloud: { ref: { album: "antarctica", entry }, name, kind: "photo" } }),
-  }) as unknown as Picture;
+  } as unknown as Picture;
+};
 
 const PICTURES: Picture[] = [
   pic("a.jpg", { taken: "2024-12-24 09:00:00", zone: "-03:00", town: "Ushuaia" }, "1"),
@@ -422,9 +425,17 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
     open();
     fireEvent.click((await rows()).getByRole("button", { name: "The Drake" }));
     expect(await screen.findByText("2 match here")).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: "Row" }));
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Layout" })).getByRole("radio", {
+        name: "Row",
+      }),
+    );
     await waitFor(() => expect(body()[1]?.["look"]).toBe("row"));
-    fireEvent.click(await screen.findByRole("radio", { name: "Grid" }));
+    fireEvent.click(
+      within(await screen.findByRole("radiogroup", { name: "Layout" })).getByRole("radio", {
+        name: "Grid",
+      }),
+    );
     await waitFor(() => expect(body()[1]?.["look"]).toBeUndefined());
     // A place picked from the pictures joins the rule.
     fireEvent.click(await screen.findByRole("button", { name: "Add a rule" }));
@@ -508,6 +519,7 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
     served = [];
     open();
     fireEvent.click((await rows()).getByRole("button", { name: "Ana" }));
+    expect(await screen.findByText("No pictures here yet.")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Pick by hand" }));
     expect(await screen.findByText("No pictures yet.")).toBeTruthy();
   });
@@ -578,6 +590,14 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
 });
 
 describe("Top's Layout and cover", { tags: ["sanity"] }, () => {
+  test("covers to choose wait for the pictures, which may not come", async () => {
+    mediaFails = true;
+    open();
+    fireEvent.click((await rows()).getByRole("button", { name: /^Layout and cover/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose covers" }));
+    expect(await screen.findByText("Reading the pictures…")).toBeTruthy();
+  });
+
   test("picks how the page opens, and its covers: chosen, made the card, taken off", async () => {
     open();
     fireEvent.click((await rows()).getByRole("button", { name: /^Layout and cover/ }));

@@ -456,7 +456,7 @@ export const PictureWorkspace = ({
       <div className={drawer ? "pw-split" : "pw-main"}>
         <div className="pw-views">
           {shown.length === 0 ? (
-            <p className="pw-quiet">{allCount ? W.noneShown : W.none}</p>
+            <p className="pw-quiet">{allCount ? W.noneShown : only ? W.noneHere : W.none}</p>
           ) : bar.view === "grid" ? (
             <Grid {...viewProps} drawer={drawer} />
           ) : bar.view === "time" ? (

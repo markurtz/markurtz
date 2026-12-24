@@ -61,7 +61,9 @@ export const usePagePictures = (page: PageView): readonly Picture[] | undefined 
       live = false;
     };
   }, [album, key]);
-  return got?.key === key ? got.pictures : undefined;
+  // While a new version of the page is read, the album's last pictures stand: nothing open on
+  // them (a picture, a list) closes and opens again with each write.
+  return got?.key.startsWith(`${album}#`) ? got.pictures : undefined;
 };
 
 /** How many thumbnails of a size fit across a box, kept as the box's width changes. */
