@@ -372,14 +372,34 @@ label.tp-all {
   min-width: 0;
 }
 
+/* Short enough that its foot, with the map's credit, stays above the panel's own foot. */
 .tp-map .pl-map-box {
-  height: clamp(240px, calc(100vh - 260px), 640px);
+  height: clamp(220px, calc(100vh - 400px), 640px);
   border-radius: var(--k-radius);
+}
+
+.tp[data-dock="panel"] .tp-map .pl-map-box {
+  height: clamp(220px, calc(100vh - 460px), 640px);
 }
 
 .tp-split .tp-map {
   position: sticky;
   top: 0;
+}
+
+/* At Wide the columns need the panel's whole width for each camera's name and the places: the
+   map sits above them, short, rather than beside them. */
+.tp[data-dock="wide"] .tp-split {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tp[data-dock="wide"] .tp-split .tp-map {
+  position: relative;
+  order: -1;
+}
+
+.tp[data-dock="wide"] .tp-map .pl-map-box {
+  height: clamp(200px, 32vh, 320px);
 }
 
 .tp-map-chip {

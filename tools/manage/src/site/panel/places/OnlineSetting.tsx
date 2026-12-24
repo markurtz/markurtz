@@ -61,7 +61,9 @@ export const OnlineSetting = () => {
       <label className="pl-online-on">
         <input
           type="checkbox"
-          checked={now ? !now.off : false}
+          // With no account name there is nothing to ask with: it reads as off until one is set.
+          checked={Boolean(now?.account) && !now?.off}
+          disabled={!now?.account}
           onChange={(e) => save({ off: !e.target.checked })}
         />
         {W.online}
@@ -75,15 +77,16 @@ export const OnlineSetting = () => {
           placeholder={W.accountHint}
           autoComplete="off"
           spellCheck={false}
-          disabled={now?.off}
+          disabled={Boolean(now?.off && now.account)}
           onChange={(e) => setAccount(e.target.value)}
           onBlur={() => {
+            // A first name turns lookups on: that is why it was typed.
             if (now && account.trim() !== (now.account ?? ""))
-              save({ account: account.trim() || null });
+              save({ account: account.trim() || null, ...(now.account ? {} : { off: false }) });
           }}
         />
       </label>
-      {now && !now.off && !now.account ? <small>{W.noAccount}</small> : null}
+      {now && !now.account ? <small>{W.noAccount}</small> : null}
       {now?.state === "limit" && now.resumes ? (
         <small className="pl-limit">
           {W.limit(
