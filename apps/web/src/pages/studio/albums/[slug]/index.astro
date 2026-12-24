@@ -70,6 +70,7 @@ const pins = places.map(({ country, place }) => ({
   href: ctx.href(placeHref(country, place)),
   pin: place.pin,
   albums: [s.slug],
+  photos: place.photos[s.slug]?.length ?? 0,
 }));
 const visited = new Map<string, Country["places"][number]["pin"][]>();
 for (const { country, place } of places)

@@ -10,7 +10,7 @@
  * @module
  */
 
-import { content, type Work } from "./content";
+import { COMING_SOON, content, type Work } from "./content";
 import { slug } from "./html";
 
 /** A pin: latitude, longitude. */
@@ -54,7 +54,11 @@ export const countriesOf = (works: readonly Work[] = content.studio): Country[] 
       if (!p.country || !p.pin) continue;
       const places = byCountry.get(p.country) ?? new Map();
       byCountry.set(p.country, places);
-      const place = places.get(p.name) ?? { pin: p.pin as Pin, albums: [], photos: {} };
+      const place = places.get(p.name) ?? {
+        pin: p.pin as Pin,
+        albums: [],
+        photos: {},
+      };
       places.set(p.name, place);
       if (!place.albums.includes(w)) place.albums.push(w);
       place.photos[w.slug] = [...(place.photos[w.slug] ?? []), ...p.photos];
@@ -73,7 +77,13 @@ export const countriesOf = (works: readonly Work[] = content.studio): Country[] 
         }))
         .toSorted((a, b) => a.name.localeCompare(b.name));
       const albums = works.filter((w) => list.some((p) => p.albums.includes(w)));
-      return { name, slug: slug(name), places: list, albums, split: list.length > 1 };
+      return {
+        name,
+        slug: slug(name),
+        places: list,
+        albums,
+        split: list.length > 1,
+      };
     })
     .toSorted((a, b) => a.name.localeCompare(b.name));
 };
@@ -98,3 +108,19 @@ export const placesOf = (
 /** The page a place opens: its own when its country is split, else its country's. */
 export const placeHref = (country: Country, place: Place): string =>
   country.split ? placePath(country, place) : placePath(country);
+
+/** How many photos a place has, across its albums. */
+export const photosAt = (p: Place): number => Object.values(p.photos).flat().length;
+
+/**
+ * How many photos the public albums hold, and how many of them have a place on the map: a town
+ * with a country and a pin. A coming-soon placeholder or a video's thumbnail isn't a photo.
+ */
+export const photoCount = (
+  works: readonly Work[] = content.studio,
+  countries: readonly Country[] = countriesOf(works),
+): { photos: number; located: number } => ({
+  photos: works.flatMap((w) => w.photos).filter((k) => k !== COMING_SOON && !k.startsWith("yt-"))
+    .length,
+  located: countries.flatMap((c) => c.places).reduce((n, p) => n + photosAt(p), 0),
+});
