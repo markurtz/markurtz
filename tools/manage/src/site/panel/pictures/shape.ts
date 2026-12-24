@@ -154,6 +154,11 @@ export interface Judge {
   readonly album: string;
   readonly placed: boolean;
   readonly wantsAlt: boolean;
+  /**
+   * The numbers of the page's pictures whose web copies wait on this machine for Publish: in the
+   * page's record here, not yet on the live site.
+   */
+  readonly waiting?: ReadonlySet<number>;
 }
 
 /**
@@ -207,7 +212,7 @@ export const blockWords = (reasons: readonly string[]): string => {
  * It is judged on what it will be: the sync's own gaps are read from the files, which get the
  * held edits only at Publish, so those are worked out here from the facts shown instead.
  */
-export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): PictureState => {
+export const stateOf = (p: Picture, { album, placed, wantsAlt, waiting }: Judge): PictureState => {
   const given = standingOf(p);
   const old = p.stack?.standings.find((s) => s.to === album);
   const unreadable = given?.unreadable === true;
@@ -232,11 +237,16 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): Picture
   const goes = on && (mark === "new" || mark === "changed");
   const blocked =
     goes && (needs.length > 0 || others.length > 0 || (blocks && !reasons.length && !given));
+  // One whose web copies are made and wait for Publish still goes up: it is in the page's record
+  // here, and the live site doesn't have it yet.
+  const waits = on && waiting?.has(Number(p.cloud?.ref.entry)) === true;
   const sync: Syncing | undefined = blocked
     ? "blocked"
     : mark === "new" || mark === "changed"
       ? mark
-      : undefined;
+      : waits
+        ? "new"
+        : undefined;
   const offWhy = on
     ? undefined
     : W.offWhy[

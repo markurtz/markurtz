@@ -582,6 +582,29 @@ export const changeLocal = async (change: (local: Local) => Local): Promise<void
  * so a folder filling up (Lightroom exporting) is read once it pauses, in ms. */
 export const NEWS_SETTLE_MS = 500;
 
+/** No picture waits. */
+const NONE_WAIT: ReadonlySet<number> = new Set();
+
+/**
+ * The numbers of the page's pictures whose web copies wait on this machine for Publish, read again
+ * with the pictures (`read` is theirs as last read). A client gallery stages nothing: `on` is off.
+ */
+export const useWaiting = (album: string, read: unknown, on: boolean): ReadonlySet<number> => {
+  const [waiting, setWaiting] = useState<{ of: string; numbers: ReadonlySet<number> }>();
+  useEffect(() => {
+    if (!on || read === undefined) return undefined;
+    let live = true;
+    readJson<{ numbers: readonly number[] }>(`/staged?${new URLSearchParams({ page: album })}`)
+      .then((got) => live && setWaiting({ of: album, numbers: new Set(got.numbers) }))
+      // Unknown, it says nothing: the pictures stand as the album's read has them.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [album, read, on]);
+  return on && waiting?.of === album ? waiting.numbers : NONE_WAIT;
+};
+
 /** The page's pictures, read again on each write and as files come and go in the library. */
 export const usePictures = (
   album: string,

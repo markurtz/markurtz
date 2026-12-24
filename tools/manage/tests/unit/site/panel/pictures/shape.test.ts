@@ -137,6 +137,34 @@ const sets = <T>(all: readonly T[]): T[][] => {
   return got;
 };
 
+/** A picture in the page's record here, as number 3: made, with its web copies. */
+const made = (more: Record<string, unknown> = {}, facts: Record<string, unknown> = FULL) =>
+  picture("a.jpg", facts, {
+    where: "both",
+    cloud: { ref: { album: ALBUM, entry: "3" }, name: "a.jpg", kind: "image" },
+    standing: { state: "on", ticked: true },
+    ...more,
+  });
+
+describe("a picture whose web copies wait for Publish", { tags: ["sanity"] }, () => {
+  test("still goes up: the live site doesn't have it yet", () => {
+    expect(stateOf(made(), JUDGE).sync).toBeUndefined();
+    expect(stateOf(made(), { ...JUDGE, waiting: new Set([3]) }).sync).toBe("new");
+    // Another picture's number, or one unticked since, says nothing of this one.
+    expect(stateOf(made(), { ...JUDGE, waiting: new Set([4]) }).sync).toBeUndefined();
+    const off = made({ standing: { state: "off", ticked: false, off: "leaving" } });
+    expect(stateOf(off, { ...JUDGE, waiting: new Set([3]) }).sync).toBeUndefined();
+  });
+
+  test("is blocked only when the album's check blocks it, not for waiting", () => {
+    const { alt: _a, ...bare } = FULL;
+    const judge = { ...JUDGE, waiting: new Set([3]) };
+    expect(stateOf(made({}, bare), judge).sync).toBe("new");
+    const held = made({ standing: { state: "blocked", ticked: true, why: ["no alt text"] } }, bare);
+    expect(stateOf(held, judge)).toMatchObject({ sync: "blocked", syncWhy: "Needs words" });
+  });
+});
+
 describe("a blocked picture's word at a glance", { tags: ["smoke"] }, () => {
   /** The longest the word may be: it has a tile's width, and the hover has the rest. */
   const LONGEST = 24;

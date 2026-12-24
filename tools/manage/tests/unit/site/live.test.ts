@@ -164,6 +164,9 @@ describe("the panel's live routes", { tags: ["smoke"] }, () => {
     // Settings changed too: every page is checked.
     write(repo.content, { "site.yaml": `${START["site.yaml"]}  places: []\n` });
     expect((await call("/changes")).body).toMatchObject({ staged: 1, failed: [] });
+    // The talk's picture waits for Publish; a page with none staged, or none named, has none.
+    expect((await call(`/staged?page=${TALK}`)).body).toEqual({ numbers: [1] });
+    expect((await call("/staged")).body).toEqual({ numbers: [] });
     write(repo.content, { "site.yaml": START["site.yaml"] });
     // What the panel showed, then moved: refused, and nothing sent.
     await call("/publish", { files: [{ file: "site.yaml", stamp: "old" }] });

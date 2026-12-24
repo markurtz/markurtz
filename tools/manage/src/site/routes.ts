@@ -75,7 +75,7 @@ import {
   type Published,
   standingOf,
 } from "./publish.ts";
-import { stagedIn, stageFile } from "./stage.ts";
+import { stagedIn, stagedNumbers, stageFile } from "./stage.ts";
 import { dropTicked } from "../sync/ticked.ts";
 import { RECORD_NAME } from "@markurtz/media-contract/records";
 import type { Check } from "./integration.ts";
@@ -416,6 +416,10 @@ export const siteApiOf = (ctx: SiteContext) => {
             return c.json({ error: error.message, page: readPage(ctx.content, address) }, 409);
           }
         },
+      )
+      // A page's pictures whose web copies wait here for Publish, by their numbers.
+      .get("/staged", async (c) =>
+        c.json({ numbers: await stagedNumbers(site.staged, c.req.query("page") ?? "") }),
       )
       .get("/changes", async (c) => {
         const plan = await planPublish(site, all);
