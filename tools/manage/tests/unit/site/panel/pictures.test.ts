@@ -17,6 +17,8 @@ import type { PageView, Row } from "../../../../src/site/panel/api.ts";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import { DockContext, type Dock } from "../../../../src/site/panel/kit/dock.ts";
 import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
+import { dropsOf } from "../../../../src/site/panel/pictures/Add.tsx";
+import { PICTURE_WORDS } from "../../../../src/site/panel/words.ts";
 import { COPIES_WAIT } from "../../../../src/site/panel/pictures/copies.ts";
 import { Send } from "../../../../src/site/panel/pictures/Stage.tsx";
 import {
@@ -150,6 +152,8 @@ interface Tool {
   wrote: unknown;
   conflicts: unknown[];
   fill: unknown[];
+  /** The edits held for Publish, as this machine keeps them. */
+  disk: { held: unknown; carried: unknown; version?: string };
 }
 let tool: Tool;
 
@@ -170,12 +174,24 @@ beforeEach(() => {
     wrote: { written: 1, failed: [] },
     conflicts: [],
     fill: [],
+    disk: { held: [], carried: [] },
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/_manage/api", "").split("?")[0] as string;
     const at = `${init?.method ?? "GET"} ${path}`;
     tool.calls.push({ at, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
     if (tool.fail.has(at)) return Response.json({ error: `${at} refused` }, { status: 400 });
+    if (path === "/held") {
+      if (init?.method === "PUT") {
+        const { held, carried, over } = JSON.parse(String(init.body)) as Tool["disk"] & {
+          over: string;
+        };
+        if (over !== (tool.disk.version ?? "")) return Response.json(tool.disk, { status: 409 });
+        tool.disk = { held, carried, version: `v${tool.calls.length}` };
+        return Response.json({ kept: true, version: tool.disk.version });
+      }
+      return Response.json(tool.disk);
+    }
     if (path === "/albums/media")
       return "error" in tool.media
         ? Response.json(tool.media, { status: 500 })
@@ -345,7 +361,7 @@ describe("the workspace", { tags: ["smoke"] }, () => {
     expect(within(rowOf("c.jpg")).getByRole("button", { name: "On the site only" })).toBeTruthy();
     expect(
       within(rowOf("b.jpg")).getByRole("button", {
-        name: "Blocked: Needs a time, a place and words before it can go up",
+        name: "Blocked: Needs a time, a place and words",
       }),
     ).toBeTruthy();
     expect(screen.getByLabelText("Words for b.jpg").hasAttribute("data-need")).toBe(true);
@@ -407,6 +423,103 @@ describe("the workspace", { tags: ["smoke"] }, () => {
     await grid();
     wordsOf("a.jpg", "Pack ice");
     expect(await screen.findByText("Words of a.jpg: saved for Publish")).toBeTruthy();
+  });
+});
+
+/** The words the machine keeps, as the last write left them. */
+const kept = () => (tool.disk.held as { title: string }[]).map((h) => h.title);
+
+describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
+  test("outlast a closed tab, show in another, and go once discarded", async () => {
+    draw();
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
+    // The tab is closed and another opened: nothing of the first tab's own is left.
+    cleanup();
+    forgetKept();
+    draw();
+    await grid();
+    await waitFor(() =>
+      expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Pack ice"),
+    );
+    // Another tab changed them meanwhile: this one reads them again as it comes to the front.
+    tool.disk = { held: [], carried: [] };
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() =>
+      expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Ice"),
+    );
+  });
+
+  test("a read that comes late keeps both the machine's edits and this tab's", async () => {
+    tool.disk = {
+      held: [{ title: "Words of b.jpg", edit: { files: ["/f/b.jpg"], set: { alt: "Seal" } } }],
+      carried: [],
+    };
+    draw();
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(kept()).toEqual(["Words of b.jpg", "Words of a.jpg"]));
+  });
+
+  test("two windows on one album: neither writes over the other's edits", async () => {
+    draw();
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
+    // Another window, never brought to the front here, adds its own words over what it read.
+    const other = { title: "Words of b.jpg", edit: { files: ["/f/b.jpg"], set: { alt: "Seal" } } };
+    tool.disk = { held: [...(tool.disk.held as unknown[]), other], carried: [], version: "theirs" };
+    // This one changes its words: refused as made over an older copy, joined, written again.
+    wordsOf("a.jpg", "Sea ice");
+    await waitFor(() =>
+      expect(kept()).toEqual(["Words of a.jpg", "Words of b.jpg", "Words of a.jpg"]),
+    );
+    expect(JSON.stringify(tool.disk.held)).toContain("Sea ice");
+    expect(JSON.stringify(tool.disk.held)).toContain("Seal");
+    expect(tool.calls.filter((c) => c.at === "PUT /held").length).toBeGreaterThanOrEqual(3);
+  });
+
+  test("a tab's edits the machine never had are joined to what it keeps now, at the next load", async () => {
+    const mine = { title: "Words of a.jpg", edit: { files: ["/f/a.jpg"], set: { alt: "Ice" } } };
+    const theirs = { title: "Words of b.jpg", edit: { files: ["/f/b.jpg"], set: { alt: "Seal" } } };
+    // This tab kept its words, then closed before the machine had them; another tab wrote since.
+    sessionStorage.setItem(
+      `manage.pending.${ALBUM}`,
+      JSON.stringify({ base: { held: [], carried: [], version: "" }, held: [mine], carried: [] }),
+    );
+    tool.disk = { held: [theirs], carried: [], version: "theirs" };
+    draw();
+    await grid();
+    await waitFor(() => expect(kept()).toEqual(["Words of b.jpg", "Words of a.jpg"]));
+    await waitFor(() => expect(sessionStorage.getItem(`manage.pending.${ALBUM}`)).toBeNull());
+  });
+
+  test("a read as the tab comes back never undoes a change made while it was asked", async () => {
+    draw();
+    await grid();
+    const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
+    const before = reads();
+    // Hidden: nothing is read.
+    const shown = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(reads()).toBe(before);
+    shown.mockRestore();
+    // Back in front, and words typed before the machine answers: they stand.
+    tool.disk = { held: [], carried: [], version: "" };
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
+    expect(reads()).toBe(before + 1);
+    expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Pack ice");
+  });
+
+  test("a machine that refuses them says so", async () => {
+    tool.fail.add("PUT /held");
+    draw();
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    expect(await screen.findByText("Edits not kept on this Mac: PUT /held refused")).toBeTruthy();
   });
 });
 
@@ -1132,12 +1245,67 @@ describe("Folders", { tags: ["smoke"] }, () => {
     await focused("heading", "Add pictures");
     const list = await screen.findByRole("list", { name: "Folders attached" });
     expect([...list.querySelectorAll(".pic-path")].map((e) => e.textContent)).toEqual(["/f", "/g"]);
-    fireEvent.click(screen.getByRole("button", { name: "Detach /g" }));
-    expect(await screen.findByText("/g detached. Its pictures leave the page.")).toBeTruthy();
+    // Detach asks first, naming the settings that go with the folder; Keep it writes nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Detach /f" }));
+    const ask = screen.getByRole("group", { name: /^Detach \/f\?/ });
+    expect(ask.querySelector("legend")?.textContent).toBe(
+      "Detach /f? Its pictures leave the page; the files stay where they are. Its settings go too: 1 file left out.",
+    );
+    expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "Keep it" }));
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("group", { name: /^Detach / })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Detach /f" }));
+    // Another key leaves the question open; Escape keeps the folder, on this screen.
+    fireEvent.keyDown(screen.getByRole("group", { name: /^Detach \/f\?/ }), { key: "Tab" });
+    expect(screen.getByRole("group", { name: /^Detach \/f\?/ })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("group", { name: /^Detach \/f\?/ }), { key: "Escape" });
+    expect(screen.getByRole("heading", { name: "Add pictures" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: /^Detach / })).toBeNull();
+    expect(heard("PUT /local")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Detach /f" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: /^Detach \/f\?/ })).getByRole("button", {
+        name: "Detach",
+      }),
+    );
+    expect(
+      (await screen.findAllByText("/f detached. Its pictures leave the page.")).length,
+    ).toBeGreaterThan(0);
     expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: { albums: { [ALBUM]: [{ path: "/f" }] } },
+      local: { albums: { [ALBUM]: [{ path: "/g" }] } },
     });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Pick a folder" }));
+    // Attach it again: back where it was, with every setting it had.
+    fireEvent.click(screen.getByRole("button", { name: "Attach /f again" }));
+    expect(await screen.findByText("/f attached again, with its settings.")).toBeTruthy();
+    expect(heard("PUT /local")[0]?.body).toMatchObject({
+      local: { albums: { [ALBUM]: [{ path: "/f", skip: ["d.jpg"] }, { path: "/g" }] } },
+    });
+    expect(screen.queryByRole("button", { name: "Attach /f again" })).toBeNull();
+    // Words for every setting a folder can drop.
+    expect(
+      dropsOf({
+        path: "/h",
+        skip: [],
+        take: ["a", "b"],
+        select: "4+ stars",
+        skipFolders: ["RAW"],
+        subfolders: false,
+      }),
+    ).toEqual([
+      "2 files ticked by hand",
+      "its own Include rule",
+      "1 folder left out",
+      "leaving out its subfolders",
+    ]);
+    expect(PICTURE_WORDS.detachAsk("/h", [])).toBe(
+      "Detach /h? Its pictures leave the page; the files stay where they are.",
+    );
+    expect([
+      PICTURE_WORDS.drops.skip(2),
+      PICTURE_WORDS.drops.take(1),
+      PICTURE_WORDS.drops.skipFolders(2),
+    ]).toEqual(["2 files left out", "1 file ticked by hand", "2 folders left out"]);
     tool.paths = ["/new", "/f"];
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
@@ -1152,7 +1320,7 @@ describe("Folders", { tags: ["smoke"] }, () => {
         screen.getByRole("button", { name: "Pick a folder" }).getAttribute("aria-disabled"),
       ).toBe("false"),
     );
-    expect(heard("PUT /local")).toHaveLength(2);
+    expect(heard("PUT /local")).toHaveLength(3);
     tool.fail.add("POST /pick-folders");
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     expect((await screen.findByRole("alert")).textContent).toBe("POST /pick-folders refused");
@@ -1704,7 +1872,7 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
     render(
       createElement(Send, { album: "studio/clients/lee", onBack: back, onDone: () => undefined }),
     );
-    expect(await screen.findByText("b.jpg: no alt text")).toBeTruthy();
+    expect(await screen.findByText("b.jpg: Needs words")).toBeTruthy();
     expect(screen.getByText("New tags join the site's labels: Scene: Harbor")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox"));
     await waitFor(() =>
@@ -1888,7 +2056,7 @@ describe("the room the list has", { tags: ["sanity"] }, () => {
 
 describe("the copies' memory", { tags: ["sanity"] }, () => {
   test("what they carried, unreadable, is none; a change while they run is made next", async () => {
-    sessionStorage.setItem(`manage:carried:${ALBUM}`, "{not json");
+    tool.disk = { held: "not a list", carried: "not a list" };
     let answer: (() => void) | undefined;
     const slow = new Promise<void>((r) => {
       answer = r;

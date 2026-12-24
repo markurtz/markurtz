@@ -194,6 +194,16 @@ describe("Settings' weights", { tags: ["smoke"] }, () => {
     fireEvent.change(grams, { target: { value: "x" } });
     fireEvent.click(add);
     expect(api.writeSettings).not.toHaveBeenCalled();
+    // One already listed is never written over: it says so, and its row takes the focus.
+    fireEvent.change(name, { target: { value: "Flour" } });
+    fireEvent.change(grams, { target: { value: "100" } });
+    fireEvent.click(add);
+    expect(screen.getByRole("alert").textContent).toBe(
+      "flour is already here, at 120 g: take it out first to change it.",
+    );
+    expect(document.activeElement).toBe(within(table).getByRole("rowheader", { name: "flour" }));
+    expect(api.writeSettings).not.toHaveBeenCalled();
+    fireEvent.change(name, { target: { value: " Sugar " } });
     fireEvent.change(grams, { target: { value: "200" } });
     fireEvent.click(add);
     await waitFor(() => expect(name).toHaveProperty("value", ""));

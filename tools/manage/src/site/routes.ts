@@ -13,9 +13,9 @@
  * @module
  */
 
-import { createWriteStream, mkdtempSync, rmSync } from "node:fs";
+import { createWriteStream, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
@@ -31,7 +31,15 @@ import { refuseInDev } from "../shared/dev.ts";
 import { InputError } from "../shared/job.ts";
 import type { Storage } from "../storage.ts";
 import { catchUp } from "./catchup.ts";
-import { changesOf, undoField, undoFile } from "./changes.ts";
+import {
+  changesOf,
+  deletePage,
+  type PageChanges,
+  putBack,
+  trashName,
+  undoField,
+  undoFile,
+} from "./changes.ts";
 import {
   pageChecks,
   pageFolders,
@@ -137,6 +145,12 @@ export const siteApiOf = (ctx: SiteContext) => {
   const all = (): string[] => pageFolders(ctx.content);
   const root = ctx.root ?? resolve(ctx.content, "../../../..");
   const saves = saveLog(ctx.saves);
+  // What Changes takes away from this machine waits here, so History can put it back.
+  const trash = join(dirname(ctx.saves), "trash");
+  /** Notes the files an undo took away, by page, once some went into the trash. */
+  const noteTrashed = (page: PageChanges | undefined, name: string, what: string): void => {
+    if (existsSync(join(trash, name))) saves.deleted(page?.folder ?? "", what, name);
+  };
   const site: PublishContext = {
     run: ctx.run ?? runnerIn(root),
     root,
@@ -407,7 +421,14 @@ export const siteApiOf = (ctx: SiteContext) => {
             if (path) {
               if (!stamp) throw new InputError("a field's undo needs the file's stamp");
               await undoField(site, file, stamp, path);
-            } else await undoFile(site, file, stamp);
+            } else {
+              const page = (await changesOf(site)).find((p) =>
+                p.files.some((f) => f.file === file),
+              );
+              const name = trashName();
+              await undoFile(site, file, stamp, join(trash, name));
+              noteTrashed(page, name, `${basename(file)} · ${page?.title ?? file}`);
+            }
           } catch (error) {
             if (!stale(error)) throw error;
             return c.json({ error: error.message }, 409);
@@ -437,10 +458,53 @@ export const siteApiOf = (ctx: SiteContext) => {
               { error: `${moved.map((f) => f.file).join(", ")} changed since Changes was read` },
               409,
             );
-          for (const f of files)
-            // oxlint-disable-next-line no-await-in-loop -- one file at a time
-            await undoFile(site, f.file, f.stamp);
+          // Each page's new files go into the trash together, so each page can be put back.
+          const pages = await changesOf(site);
+          for (const page of pages) {
+            const name = trashName();
+            for (const f of files.filter((g) => page.files.some((h) => h.file === g.file)))
+              // oxlint-disable-next-line no-await-in-loop -- one file at a time
+              await undoFile(site, f.file, f.stamp, join(trash, name));
+            noteTrashed(page, name, page.title);
+          }
           return c.json(await changesOf(site));
+        },
+      )
+      .post(
+        "/changes/delete-page",
+        checked(
+          "json",
+          z.strictObject({
+            folder: z.string().min(1),
+            files: z
+              .array(z.strictObject({ file: z.string().min(1), stamp: z.string().optional() }))
+              .min(1),
+          }),
+        ),
+        async (c) => {
+          const { folder, files } = c.req.valid("json");
+          const page = (await changesOf(site)).find((p) => p.folder === folder);
+          // The page as Changes showed it, every file at the version it showed, or nothing.
+          const now = new Map((page?.files ?? []).map((f) => [f.file, f.stamp] as const));
+          const moved =
+            now.size !== files.length ||
+            files.some((f) => !now.has(f.file) || now.get(f.file) !== f.stamp);
+          if (!page || moved)
+            return c.json({ error: `${folder} changed since Changes was read` }, 409);
+          const name = trashName();
+          await deletePage(site, folder, join(trash, name));
+          saves.deleted(folder, page.title, name);
+          return c.json(await changesOf(site));
+        },
+      )
+      .post(
+        "/changes/put-back",
+        checked("json", z.strictObject({ trash: z.string().min(1) })),
+        (c) => {
+          const { trash: name } = c.req.valid("json");
+          putBack(ctx.content, trash, name);
+          saves.putBack(name);
+          return c.json({ put: true });
         },
       )
       .get("/publish", (c) => c.json(publishing))
@@ -520,7 +584,8 @@ export const siteApiOf = (ctx: SiteContext) => {
         const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
         return c.json(
           activityOf(ctx.content, saves, all()).map((h) => {
-            if (h.folder === undefined) return h;
+            // A page deleted, and not put back, has nowhere to open.
+            if (h.folder === undefined || (h.kind === "deleted" && h.trash)) return h;
             const address = shownAt(h.folder);
             return Object.assign({}, h, { address, title: titles.get(address) ?? address });
           }),

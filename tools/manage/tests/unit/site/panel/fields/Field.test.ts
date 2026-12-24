@@ -606,7 +606,7 @@ describe("a picture", { tags: ["smoke"] }, () => {
     await act(async () => staged.resolve({ n: 3, gaps: ["alt text", "place"] }));
     expect(onChange).toHaveBeenLastCalledWith(3);
     const lacks =
-      "It has no alt text yet, so it waits off the page: add it under Pictures. It has no place yet.";
+      "It has no words yet, so it waits off the page: add them under Pictures. It has no place yet.";
     expect(screen.getByRole("status").textContent).toBe(lacks);
     // Drawn again, as after the page reloads, it still says so while the field names it.
     cleanup();

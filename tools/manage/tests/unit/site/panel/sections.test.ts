@@ -345,8 +345,9 @@ describe("the album's cards", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(card("The Drake").textContent).toContain("2 pictures"));
     expect(card("The Drake").textContent).toContain("Dec 24");
     expect(card("Lockroy").textContent).toContain("Picked · 1");
-    // A section with no rule and no pictures shows none.
+    // A section with no rule and no pictures shows none, and no count of none.
     expect(card("Empty").querySelector(".k-section")).toBeNull();
+    expect(card("Empty").textContent).not.toContain("0 pictures");
     const rest = list.getByText("Everything else").closest(".card-box") as HTMLElement;
     expect(rest.textContent).toContain("2 pictures");
     fireEvent.click(within(rest).getByRole("button", { name: /More|Menu|Everything else/ }));

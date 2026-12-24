@@ -23,11 +23,21 @@ import { readWaiting } from "../cloud-edit/waiting.ts";
 import { editSchema } from "../edits.ts";
 import type { FileEdit } from "../../meta/edit.ts";
 import { readDrafts } from "../page/drafts.ts";
+import { readHeld } from "../albums/held.ts";
 import { readLocal } from "../albums/local.ts";
 import { type AppContext, checked } from "../server.ts";
 import { deleteAlbum, newAlbum, setDetails } from "./albums.ts";
 import { keeperOf } from "./keep.ts";
 import { planAlbum, runAlbum } from "./plan.ts";
+
+/** The edits of files among some kept for Publish, as the sync lays them over the files' facts. */
+const heldFilesOf = (kept: readonly unknown[]): FileEdit[] =>
+  kept.flatMap((h) => {
+    const edit = (h as { edit?: Partial<FileEdit> & { cloud?: unknown } }).edit;
+    if (!edit?.files?.length) return [];
+    const { cloud: _cloud, ...files } = edit;
+    return [files as FileEdit];
+  });
 
 /** A folder as the page attaches it. */
 const folderSchema = z.strictObject({ path: z.string().min(1), select: z.string().optional() });
@@ -83,9 +93,12 @@ export const syncApiOf = (ctx: AppContext) => {
             "layout edits from the old media window wait for this gallery: convert its page in the panel first",
           );
         // Held edits only lay facts over the pictures read: no file is read or written for them.
+        // Asked without them, the ones this machine keeps for Publish count: a sync never puts
+        // back older words from the files over words typed and not yet saved.
+        const waitingHeld = held ?? heldFilesOf(readHeld(ctx.localFile, album).held);
         const input = {
           ...asked,
-          ...(held?.length ? { held: held as FileEdit[] } : {}),
+          ...(waitingHeld.length ? { held: waitingHeld as FileEdit[] } : {}),
           ...(dropped?.length ? { dropped: dropped as FileEdit[] } : {}),
           waiting: readWaiting(ctx.localFile, album),
         };
@@ -105,6 +118,8 @@ export const syncApiOf = (ctx: AppContext) => {
             told((local.albums[album] ?? []).map((f) => f.path));
             return done;
           },
+          undefined,
+          `album ${album}`,
         );
         return c.json({ id: kept, title, dev, sync: found.view });
       },

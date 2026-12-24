@@ -134,7 +134,7 @@ describe("the panel's forms", { tags: ["sanity"] }, () => {
       await expect
         .poll(() => panel.getByText("Picture 1 of this page's own").count(), { timeout: 60_000 })
         .toBe(1);
-      await expect.poll(() => panel.getByText(/It has no alt text yet/u).count()).toBe(1);
+      await expect.poll(() => panel.getByText(/It has no words yet/u).count()).toBe(1);
       // The site still draws the talks, the picture waiting off the page.
       expect((await page.request.get(`${base}/professional/speaking/`)).status()).toBe(200);
     },

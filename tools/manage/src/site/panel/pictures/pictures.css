@@ -572,11 +572,29 @@
 }
 
 .pw-name small {
+  /* Only the room the name leaves: the name is cut last. */
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
   color: var(--k-faint);
   font-size: 0.72rem;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.pw-blocked {
+  color: var(--k-red);
+}
+
+/* A blocked picture's words take the line below the name, whole, wherever the row is narrow. */
+.pw-name:has(.pw-blocked) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.pw-name:has(.pw-blocked) small {
+  flex-basis: 100%;
+  white-space: normal;
 }
 
 /* ---------- Words and tags ---------- */

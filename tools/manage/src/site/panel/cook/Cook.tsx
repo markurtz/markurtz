@@ -22,7 +22,7 @@ import {
 } from "../api.ts";
 import type { EditorProps } from "../registry.ts";
 import { TypingContext, useTyped } from "../fields/typed.tsx";
-import { importRecipe, tokens, unweighed } from "./cooklang.ts";
+import { importRecipe, keepFacts, tokens, unweighed } from "./cooklang.ts";
 import { COOK_WORDS } from "./words.ts";
 
 /** The text, colored by part, behind the textarea that holds it (and on the recipe's card). */
@@ -283,7 +283,10 @@ export const Cook = ({ page, typing, onTyping }: EditorProps) => {
         {file.which === "recipe" ? (
           <>
             <Weights text={file.text} settings={settings} onSettings={setSettings} />
-            <Import replacing={file.text.trim() !== ""} onUse={commit} />
+            <Import
+              replacing={file.text.trim() !== ""}
+              onUse={(text) => commit(keepFacts(file.text, text))}
+            />
           </>
         ) : null}
       </div>

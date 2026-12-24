@@ -22,7 +22,6 @@
 
 import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import type { Picture } from "../../../app/albums/types.ts";
-import { shiftText } from "../../../meta/times.ts";
 import { useDock } from "../kit/dock.ts";
 import { Icon } from "../kit/icons.tsx";
 import { Chip, Hint, Tip } from "../kit/parts.tsx";
@@ -144,14 +143,27 @@ const Head = ({
 }) => {
   const { fix } = stream;
   const why = fix
-    ? [
-        W.clockWhy(fix.moments.length, fix.against),
-        fix.moments
-          .slice(0, 4)
-          .map((m) => `${m.own.name} ≈ ${m.ref.name}`)
-          .join("; "),
-      ].join(" ")
+    ? fix.by === "track"
+      ? W.clockWhyTrack(fix.met ?? 0)
+      : [
+          W.clockWhy(fix.moments.length, fix.against),
+          fix.moments
+            .slice(0, 4)
+            .map((m) => `${m.own.name} ≈ ${m.ref.name}`)
+            .join("; "),
+        ].join(" ")
     : undefined;
+  // How its clock stands, in words, when it isn't off.
+  const state =
+    stream.clock === "agrees"
+      ? W.clockAgrees
+      : stream.clock === "ref"
+        ? W.clockRef
+        : stream.clock === "unknown"
+          ? stream.zone
+            ? W.clockUnknown
+            : W.clockNoZone
+          : undefined;
   return (
     <th scope="col" className={fix ? "tp-cam off" : "tp-cam"}>
       <span className="tp-cam-name">
@@ -173,7 +185,7 @@ const Head = ({
             <Hint text={why ?? ""}>
               <Icon name="spark" />
             </Hint>
-            {W.clockOff(shiftText(fix.ms), fix.zone ? zoneText(fix.zone) : undefined)}
+            {W.clockOff(fix.ms, fix.zone ? zoneText(fix.zone) : undefined)}
           </span>
           <button
             type="button"
@@ -193,6 +205,8 @@ const Head = ({
             <Icon name="close" />
           </button>
         </span>
+      ) : state ? (
+        <small className="tp-clock">{state}</small>
       ) : null}
     </th>
   );
@@ -409,12 +423,12 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const streams = useMemo(
     () =>
-      streamsOf(spots, W.noCamera).map((s): Stream => {
+      streamsOf(spots, W.noCamera, path?.points ?? []).map((s): Stream => {
         if (!s.fix || !dismissed.has(`${s.key} ${s.fix.ms}`)) return s;
         const { fix: _, ...rest } = s;
-        return rest;
+        return Object.assign(rest, { clock: "unknown" as const });
       }),
-    [spots, dismissed],
+    [spots, dismissed, path],
   );
   const zone = useMemo(() => rowsZone(streams), [streams]);
   const { rows, untimed } = useMemo(() => rowsOf(streams, zone), [streams, zone]);

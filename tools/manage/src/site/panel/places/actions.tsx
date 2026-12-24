@@ -300,6 +300,11 @@ export const SetPlace = ({ spots, onHold, onDone, guesses }: SetPlaceProps) => {
     const q = where.trim();
     if (!q || busy) return;
     const point = parsePoint(q);
+    if (point === "off") {
+      setTown(undefined);
+      setError(W.notOnEarth);
+      return;
+    }
     void run(async () => {
       const got = await media<{ town: Town | null }>(
         point

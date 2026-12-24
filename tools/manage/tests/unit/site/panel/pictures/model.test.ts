@@ -33,21 +33,20 @@ const shot = (id: string, camera: string, town: string): Picture =>
   }) as unknown as Picture;
 
 describe("what a run changes besides the pictures", { tags: ["smoke"] }, () => {
-  test("new labels in the panel's words, Toolkit's gear and the page's facts", () => {
+  test("new labels in the panel's words and the page's facts, never Toolkit's gear", () => {
     const sync = {
       parts: [
         {
           newTags: ["scene|Harbor", "plain"],
           newGear: ["Canon EOS R8"],
-          albumFacts: { camera: "Canon EOS R8", lens: null },
+          albumFacts: { camera: "Canon EOS R8" },
         },
         { gallery: true },
       ],
     } as unknown as AlbumSync;
     expect(besidesOf(sync)).toEqual([
       "New tags join the site's labels: Scene: Harbor, plain",
-      "Gear: Canon EOS R8",
-      "This page's facts: camera: Canon EOS R8, lens cleared",
+      "This page's facts: camera: Canon EOS R8",
     ]);
   });
 
@@ -101,7 +100,6 @@ describe("the pictures' words", { tags: ["smoke"] }, () => {
     expect(P.picked(2)).toBe("2 picked");
     expect(P.filmOf("a.mp4")).toBe("a.mp4, played from its file");
     expect(P.heldOut(1)).toMatch(/^1 /);
-    expect(P.newGear("R8")).toBe("Gear: R8");
     expect(P.removeTag("Ice")).toBe("Remove tag Ice");
     expect(P.tagAdded("Ice")).toBe("Tag Ice added");
     expect(P.tagRemoved("Ice")).toBe("Tag Ice removed");

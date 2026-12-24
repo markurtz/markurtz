@@ -12,8 +12,8 @@
 
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ToolProps } from "../registry.ts";
-import { type Choices, goTo, makeEntry, type NewForm, readNewForm } from "./api.ts";
-import { NEW_TITLE_KEY } from "./parts.tsx";
+import { type Choices, makeEntry, type NewForm, readNewForm } from "./api.ts";
+import { NEW_TITLE_KEY, openMade } from "./parts.tsx";
 import { keyWords, LIFE } from "./words.ts";
 
 /** A field's problem, tied to it for screen readers. */
@@ -108,9 +108,20 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
   const [problems, setProblems] = useState<Readonly<Record<string, string>>>({});
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLInputElement>(null);
+  const formBox = useRef<HTMLFormElement>(null);
   useEffect(() => {
     box.current?.focus({ preventScroll: true });
   }, []);
+  // A refused draft puts the focus on its first problem: the field it is at, or the words below.
+  const [refusals, setRefusals] = useState(0);
+  useEffect(() => {
+    if (!refusals) return;
+    formBox.current?.querySelector<HTMLElement>("[aria-invalid=true], [role=alert]")?.focus();
+  }, [refusals]);
+  const refuse = (found: Readonly<Record<string, string>>): void => {
+    setProblems(found);
+    setRefusals((n) => n + 1);
+  };
   const lists = new Set(form.lists);
   const numbers = new Set(form.numbers);
   const submit = async (e: FormEvent): Promise<void> => {
@@ -134,17 +145,17 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
       facts: sent,
     });
     setBusy(false);
-    if (!got.ok) return setProblems({ "": `${LIFE.failed}: ${got.message}` });
-    if (!got.value.ok) return setProblems(got.value.problems);
+    if (!got.ok) return refuse({ "": `${LIFE.failed}: ${got.message}` });
+    if (!got.value.ok) return refuse(got.value.problems);
     sessionStorage.removeItem(NEW_TITLE_KEY);
-    goTo(got.value.shows);
+    openMade(got.value);
     return undefined;
   };
   // A problem with a key the form doesn't ask, or with the page as a whole, shows at its foot.
   const shown = new Set(["title", "slug", ...form.asks]);
   const rest = Object.entries(problems).filter(([k]) => !shown.has(k));
   return (
-    <form className="life-form" onSubmit={(e) => void submit(e)} noValidate>
+    <form className="life-form" ref={formBox} onSubmit={(e) => void submit(e)} noValidate>
       <p className="field-help">{LIFE.newHelp}</p>
       <div className="field">
         <label htmlFor={titleId}>{LIFE.newTitle}</label>
@@ -189,7 +200,7 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
         <Problem id={`${slugId}-problem`} text={problems["slug"]} />
       </div>
       {rest.length > 0 ? (
-        <p className="life-problem" role="alert">
+        <p className="life-problem" role="alert" tabIndex={-1}>
           {rest.map(([k, v]) => (k ? `${keyWords(k)}: ${v}` : v)).join(" · ")}
         </p>
       ) : null}

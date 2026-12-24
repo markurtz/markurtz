@@ -4,7 +4,7 @@
 // Exact edits on real files: planned, written only as planned, and undone.
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   checkEdits,
   factsWith,
@@ -177,6 +177,71 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
         "XMP-lr:HierarchicalSubject",
       );
       expect(tagsOf(b, "-XMP-dc:Title")["XMP-dc:Title"]).toBe("From the export");
+    });
+  });
+
+  test("a shift then a zone on the same picture both land, every capture time moved together", async () => {
+    const d = scratch();
+    const a = await picture(d, "GOPR0107.jpg", {
+      "ExifIFD:DateTimeOriginal": "2025:01:13 06:01:00",
+      "ExifIFD:CreateDate": "2025:01:13 06:01:00",
+      "XMP-xmp:CreateDate": "2025:01:13 06:01:00",
+    });
+    const times = () =>
+      tagsOf(
+        a,
+        "-ExifIFD:DateTimeOriginal",
+        "-ExifIFD:CreateDate",
+        "-ExifIFD:OffsetTimeOriginal",
+        "-ExifIFD:OffsetTimeDigitized",
+        "-XMP-xmp:CreateDate",
+      );
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [
+        { files: [a], set: { taken: "2025-01-13 09:01:00" } },
+        { files: [a], set: { zone: "-03:00" } },
+      ]);
+      const done = await writeEdits(tool, plan);
+      expect(times()).toMatchObject({
+        "ExifIFD:DateTimeOriginal": "2025:01:13 09:01:00",
+        "ExifIFD:CreateDate": "2025:01:13 09:01:00",
+        "ExifIFD:OffsetTimeOriginal": "-03:00",
+        "ExifIFD:OffsetTimeDigitized": "-03:00",
+        "XMP-xmp:CreateDate": "2025:01:13 09:01:00-03:00",
+      });
+      // Undo puts every one of them back.
+      await writeEdits(tool, await planEdits(tool, done.undo, undefined, { naming: false }));
+      expect(times()).toMatchObject({
+        "ExifIFD:DateTimeOriginal": "2025:01:13 06:01:00",
+        "ExifIFD:CreateDate": "2025:01:13 06:01:00",
+      });
+      expect(times()).not.toHaveProperty("ExifIFD:OffsetTimeOriginal");
+    });
+  });
+
+  test("a write that says it worked but didn't land is read back and named", async () => {
+    const d = scratch();
+    const a = await picture(d, "a.jpg", { "ExifIFD:DateTimeOriginal": "2025:01:13 06:01:00" });
+    await withExifTool(async (tool) => {
+      const plan = await planEdits(tool, [{ files: [a], set: { taken: "2025-01-13 09:01:00" } }]);
+      const run = tool.run.bind(tool);
+      // exiftool answers that it wrote the file, and wrote nothing.
+      const said = vi
+        .spyOn(tool, "run")
+        .mockImplementation(async (args: readonly string[]) =>
+          args.includes("-overwrite_original")
+            ? { out: "    1 image files updated\n", err: "" }
+            : run(args),
+        );
+      const done = await writeEdits(tool, plan);
+      said.mockRestore();
+      expect(done.failed).toEqual([
+        {
+          file: a,
+          error:
+            'taken didn\'t land: the file reads "2025-01-13 06:01:00", not "2025-01-13 09:01:00"',
+        },
+      ]);
     });
   });
 

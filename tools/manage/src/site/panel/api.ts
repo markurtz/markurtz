@@ -36,7 +36,7 @@ export type Wrote =
   | { readonly ok: false; readonly clash: false; readonly message: string };
 
 /** A failed call's reason, as the server said it. */
-const reasonOf = async (res: Response): Promise<string> => {
+export const reasonOf = async (res: Response): Promise<string> => {
   try {
     const body = (await res.json()) as { error?: unknown };
     return typeof body.error === "string" ? body.error : res.statusText;
@@ -100,6 +100,13 @@ export const readSettings = async (): Promise<SiteFile> => {
   if (!res.ok) throw new Error(await reasonOf(res));
   return (await res.json()) as SiteFile;
 };
+
+/**
+ * What an album's pictures on the site were taken with, for each camera and lenses fact that says
+ * otherwise or nothing: the facts form shows it as a best guess beside the field.
+ */
+export const readAlbumGear = (album: string): Promise<Readonly<Record<string, string>>> =>
+  readJson(`/albums/gear?${new URLSearchParams({ id: album })}`, undefined, MEDIA_API);
 
 /** A page's Cooklang file, as the panel edits it. */
 export interface CookFile {
@@ -241,6 +248,31 @@ export const undoAll = async (
   if (res.status === 409) return undefined;
   if (!res.ok) throw new Error(await reasonOf(res));
   return (await res.json()) as PageChanges[];
+};
+
+/** Deletes a new page as a whole, into the trash; undefined when it changed since it was read. */
+export const deleteNewPage = async (
+  folder: string,
+  files: readonly { file: string; stamp?: string }[],
+): Promise<readonly PageChanges[] | undefined> => {
+  const res = await fetch(`${SITE_API}/changes/delete-page`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ folder, files }),
+  });
+  if (res.status === 409) return undefined;
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as PageChanges[];
+};
+
+/** Puts what an undo took away back from the trash. */
+export const putBack = async (trash: string): Promise<void> => {
+  const res = await fetch(`${SITE_API}/changes/put-back`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ trash }),
+  });
+  if (!res.ok) throw new Error(await reasonOf(res));
 };
 
 /** Where Publish stands. */

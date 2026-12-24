@@ -268,6 +268,28 @@ export const importRecipe = (pasted: string): string => {
   return `${facts}${[...first, ...marked].join("\n\n")}\n`;
 };
 
+/** A recipe's facts at the top, between `---` lines, and the rest. */
+const FACTS = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/u;
+
+/**
+ * An imported recipe in place of one there: the facts at the top of the one there stay, and any
+ * fact the import found (its servings) is added only where they have none.
+ */
+export const keepFacts = (there: string, imported: string): string => {
+  const kept = FACTS.exec(there);
+  if (!kept) return imported;
+  const found = FACTS.exec(imported);
+  const body = found ? imported.slice(found[0].length).replace(/^\s*\n/u, "") : imported;
+  const facts = kept[1] ?? "";
+  // A key is matched as written, whatever it holds ("yield (a"), never read as a pattern.
+  const keys = new Set(facts.split("\n").map((l) => /^([^:#\s][^:]*):/u.exec(l)?.[1]));
+  const extra = (found?.[1] ?? "").split("\n").filter((l) => {
+    const key = /^([^:#\s][^:]*):/u.exec(l)?.[1];
+    return key !== undefined && !keys.has(key);
+  });
+  return `---\n${[facts, ...extra].filter(Boolean).join("\n")}\n---\n\n${body}`;
+};
+
 /** An ingredient's name, as a mark writes it: `@flour{2%cups}` or `@salt` gives flour, salt. */
 const nameOf = (mark: string): string =>
   mark

@@ -60,7 +60,7 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
     );
     expect(bare.sync).toBe("blocked");
     expect(bare.needs).toEqual(["zone", "place", "words"]);
-    expect(bare.syncWhy).toBe("Needs a time zone, a place and words before it can go up");
+    expect(bare.syncWhy).toBe("Needs a zone, a place and words");
     const skipped = stateOf(picture("c.jpg", {}, { outOf: "skip" }), JUDGE);
     expect(skipped).toMatchObject({ on: false, canTick: true, needs: [] });
     expect(skipped.offWhy).toBe("Left off by you. Tick to put it back");
@@ -89,6 +89,36 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
       },
     });
     expect(stateOf(held, JUDGE)).toMatchObject({ sync: "blocked", syncWhy: "no rights" });
+    // Held edits and accepted guesses count: a file the sync blocks for gaps the held facts fill
+    // goes as it will be, new or changed; a gap still missing is said in the panel's words.
+    const filled = (id: string, facts: Record<string, unknown>, where = "local") =>
+      picture(id, facts, {
+        where,
+        stack: {
+          files: [{ file: `/f/${id}`, name: id }],
+          standings: [{ to: ALBUM, status: "blocked", why: ["no place", "no alt text"] }],
+          sources: [],
+        },
+      });
+    expect(stateOf(filled("i.jpg", FULL), JUDGE)).toMatchObject({ sync: "new", needs: [] });
+    expect(stateOf(filled("j.jpg", FULL, "both"), JUDGE)).toMatchObject({ sync: "changed" });
+    expect(stateOf(filled("k.jpg", FULL), JUDGE).syncWhy).toBeUndefined();
+    const { town: _t, ...noTown } = FULL;
+    expect(stateOf(filled("l.jpg", noTown), JUDGE)).toMatchObject({
+      sync: "blocked",
+      syncWhy: "Needs a place",
+    });
+    const unreleased = picture("m.jpg", FULL, {
+      stack: {
+        files: [{ file: "/f/m.jpg", name: "m.jpg" }],
+        standings: [{ to: ALBUM, status: "blocked", why: ["no alt text", "no release for Ana"] }],
+        sources: [],
+      },
+    });
+    expect(stateOf(unreleased, JUDGE)).toMatchObject({
+      sync: "blocked",
+      syncWhy: "Needs a release for Ana",
+    });
     // A client gallery asks for no words, and no place.
     expect(
       stateOf(picture("h.jpg", {}, { mark: "new" }), { ...JUDGE, placed: false, wantsAlt: false })
