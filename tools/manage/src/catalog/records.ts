@@ -182,9 +182,8 @@ const journalParts = (path: string): string[] => {
   const own = `${basename(stem)}.`;
   const aside = readdirSync(dir)
     .filter((f) => f.startsWith(own) && /^\d+\.jsonl$/.test(f.slice(own.length)))
-    .toSorted(
-      (a, b) => Number.parseInt(a.slice(own.length), 10) - Number.parseInt(b.slice(own.length), 10),
-    )
+    // Each part's number is a time of the same length, so they sort as text.
+    .toSorted()
     .map((f) => join(dir, f));
   return [...aside, journalFile(path)].filter((f) => existsSync(f));
 };

@@ -399,6 +399,22 @@ const flaky = (answers: (number | Error)[]) => {
 };
 
 describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
+  test("a guarded read or write the bucket refuses says so", async () => {
+    await expect(flaky([403]).s.readTagged?.("a.json")).rejects.toThrow(
+      "R2 get a.json failed: 403",
+    );
+    // An answer with no ETag can't guard a write.
+    await expect(flaky([200]).s.readTagged?.("a.json")).rejects.toThrow(
+      "R2 get a.json gave no ETag",
+    );
+    await expect(
+      flaky([403]).s.putIf?.("a.json", bytes("1"), "application/json", '"t"'),
+    ).rejects.toThrow("R2 put a.json failed: 403 busy");
+    const { s, seen } = flaky([200]);
+    expect(await s.putIf?.("a.json", bytes("1"), "application/json", '"t"')).toBe(true);
+    expect(new Headers(seen[0]?.headers).get("if-match")).toBe('"t"');
+  });
+
   test("a dropped connection, a 429 or a 5xx is tried again with a growing wait", async () => {
     const { s, seen, waits } = flaky([new TypeError("fetch failed"), 503]);
     await s.put("a.webp", new Uint8Array([1]), "image/webp");

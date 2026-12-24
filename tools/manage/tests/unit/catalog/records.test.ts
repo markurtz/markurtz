@@ -139,6 +139,20 @@ describe("media records", { tags: ["smoke"] }, () => {
     expect(setJournalAside(ANT)).toBeUndefined();
   });
 
+  test("parts set aside for writes that never landed are folded in oldest first", () => {
+    putRecord(site, ANT, { kind: "album", files: [], next: 1 });
+    journalFileEntry(ANT, entry(1));
+    setJournalAside(ANT);
+    journalFileEntry(ANT, { ...entry(1), alt: "later words" });
+    journalFileEntry(ANT, entry(2));
+    setJournalAside(ANT);
+    journalFileEntry(ANT, entry(3));
+    // The app stopped before either write landed.
+    const read = readRecord(ANT)!;
+    expect(read.files.map((f) => f.n)).toEqual([1, 2, 3]);
+    expect(read.files[0]?.alt).toBe("later words");
+  });
+
   test("a journal is folded over a record changed since only for the files it lacks", () => {
     putRecord(site, ANT, { kind: "album", files: [imageEntry(1)], next: 2 });
     const old = { ...readRecord(ANT)!.files[0]!, alt: "old words" };
