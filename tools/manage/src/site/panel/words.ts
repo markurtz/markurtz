@@ -35,6 +35,8 @@ export const WORDS = {
   broke: (why: string): string => `The panel stopped on a problem: ${why}`,
   restart: "Start the panel again",
   title: "Title",
+  /** A title past what a card's two lines hold. */
+  longTitle: (n: number): string => `Long: ${n} characters, cards cut it short`,
   summary: "Summary",
   summaryHelp: "One line: under the title, in search results and link previews.",
   summaryNowhere: "The site doesn't show a summary on this kind of page.",

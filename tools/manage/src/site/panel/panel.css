@@ -311,6 +311,16 @@
   font-size: var(--text-sm);
 }
 
+/* A title past what a card holds: the warning's colour, with its words. */
+.field-long {
+  display: block;
+  color: var(--color-warning);
+}
+
+.field-long:empty {
+  display: none;
+}
+
 /* One line: how the last write went on the left, Changes and Publish on the right. */
 .foot {
   display: flex;

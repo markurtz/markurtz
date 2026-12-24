@@ -14,6 +14,7 @@
  */
 
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { LONG_TITLE, LongTitle } from "../Details.tsx";
 import { albumOf, changeLocal, media } from "../pictures/model.ts";
 import type { ToolProps } from "../registry.ts";
 import {
@@ -234,10 +235,13 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          {...(problems["title"]
-            ? { "aria-describedby": `${titleId}-problem`, "aria-invalid": true }
-            : {})}
+          {...describedBy([
+            title.trim().length > LONG_TITLE && `${titleId}-long`,
+            problems["title"] && `${titleId}-problem`,
+          ])}
+          {...(problems["title"] ? { "aria-invalid": true } : {})}
         />
+        <LongTitle id={`${titleId}-long`} title={title} />
         <Problem id={`${titleId}-problem`} text={problems["title"]} />
       </div>
       {form.date ? (
@@ -297,6 +301,13 @@ const NewEntry = ({ form }: { readonly form: NewForm }) => {
 };
 
 /** + New's screen for a kind. */
+
+/** The ids a field is described by, the ones that show; none when none do. */
+const describedBy = (ids: readonly (string | false | undefined)[]) => {
+  const shown = ids.filter(Boolean).join(" ");
+  return shown ? { "aria-describedby": shown } : {};
+};
+
 export const newScreenFor = (kind: string) => {
   const Screen = (_props: ToolProps) => {
     const [form, setForm] = useState<NewForm>();

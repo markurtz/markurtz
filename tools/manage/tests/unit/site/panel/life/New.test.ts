@@ -7,6 +7,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { LONG_TITLE } from "../../../../../src/site/panel/Details.tsx";
+import { WORDS } from "../../../../../src/site/panel/words.ts";
 import type { NewForm } from "../../../../../src/site/panel/life/api.ts";
 import { newScreenFor } from "../../../../../src/site/panel/life/New.tsx";
 import { NEW_TITLE_KEY } from "../../../../../src/site/panel/life/parts.tsx";
@@ -106,6 +108,15 @@ describe("newScreenFor", { tags: ["sanity"] }, () => {
     expect(screen.getByRole("group", { name: keyWords("tags") })).toBeTruthy();
     expect(screen.getByLabelText(keyWords("question")).tagName).toBe("INPUT");
     expect(screen.getByLabelText(LIFE.newSlug).getAttribute("aria-describedby")).toMatch(/-help$/);
+  });
+
+  test("a title past what a card holds says so as it is typed, and is still taken", async () => {
+    const title = await open();
+    fireEvent.change(title, { target: { value: "A".repeat(LONG_TITLE) } });
+    expect(title.hasAttribute("aria-describedby")).toBe(false);
+    fireEvent.change(title, { target: { value: "A".repeat(LONG_TITLE + 14) } });
+    expect(screen.getByRole("status").textContent).toBe(WORDS.longTitle(LONG_TITLE + 14));
+    expect(title.getAttribute("aria-describedby")).toMatch(/-long$/);
   });
 
   test("sends the title, the facts chosen and typed, and a slug when one is typed", async () => {
