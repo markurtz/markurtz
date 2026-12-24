@@ -87,6 +87,8 @@ export interface EditResult extends FixResult {
   readonly wrote: readonly Change[];
   /** The folders whose files Lightroom should read again (Metadata > Read Metadata from Files). */
   readonly lightroom: readonly string[];
+  /** Why it stopped before its last file, when it did: the files after weren't written. */
+  readonly stopped?: unknown;
 }
 
 /** A typed value as a fact's value; an error names what it should be. */
@@ -379,15 +381,21 @@ export const writeEdits = async (
   tool: ExifTool,
   edit: EditPlan,
   job: Job = {},
+  before?: (undo: readonly FileEdit[]) => void,
 ): Promise<EditResult> => {
   unchangedSince(edit.stamps);
   const { plan } = edit;
   const dryRun = job.dryRun === true;
-  const { written, failed } = dryRun
-    ? { written: 0, failed: [] }
-    : await writePlan(tool, plan, job);
-  const broke = new Set(failed.map((f) => f.file));
-  const done = plan.writes.filter((w) => !broke.has(w.file));
+  const {
+    written,
+    failed,
+    done: wroteFiles,
+    stopped,
+  } = dryRun
+    ? { written: 0, failed: [], done: [], stopped: undefined }
+    : await writePlan(tool, plan, job, before && ((w) => before(undoOf({ ...plan, writes: [w] }))));
+  const whole = new Set(wroteFiles);
+  const done = plan.writes.filter((w) => whole.has(w.file));
   return {
     ...resultOf(plan, {
       files: edit.files,
@@ -400,8 +408,9 @@ export const writeEdits = async (
     wrote: dryRun
       ? []
       : plan.changes.filter(
-          (c) => !broke.has(c.file) && (FACT_NAMES as readonly string[]).includes(c.field),
+          (c) => whole.has(c.file) && (FACT_NAMES as readonly string[]).includes(c.field),
         ),
     lightroom: dryRun ? [] : [...new Set(done.map((w) => dirname(w.file)))].toSorted(),
+    ...(stopped === undefined ? {} : { stopped }),
   };
 };

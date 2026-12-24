@@ -671,17 +671,41 @@ export interface Failure {
   readonly error: string;
 }
 
-/** Writes a plan's changes, a file at a time; a stopped job stops between files. */
+/** What a write of a plan did: the files written, those that failed, and why it stopped early. */
+export interface Written {
+  readonly written: number;
+  readonly failed: Failure[];
+  /** The files written whole, each with its sidecar if it has one. */
+  readonly done: readonly string[];
+  /** Why it stopped before the last file, when it was stopped: the files after wait. */
+  readonly stopped?: unknown;
+}
+
+/**
+ * Writes a plan's changes, a file at a time; a stopped job stops between files, and says what it
+ * did up to there rather than throwing it away. `before` hears each file just before it is
+ * written, so what puts it back can be kept first. A run of exiftool that fails, or dies, fails
+ * its file alone.
+ */
 export const writePlan = async (
   tool: ExifTool,
   plan: Plan,
   job: Job = {},
-): Promise<{ written: number; failed: Failure[] }> => {
+  before?: (write: Plan["writes"][number]) => void,
+): Promise<Written> => {
   const step = stepper(job, plan.writes.length);
   let written = 0;
   const failed: Failure[] = [];
+  const done: string[] = [];
   const write = async (file: string, args: readonly string[]): Promise<boolean> => {
-    const { out, err } = await tool.run(["-overwrite_original", "-m", ...args, file]);
+    let said: { out: string; err: string };
+    try {
+      said = await tool.run(["-overwrite_original", "-m", ...args, file]);
+    } catch (error) {
+      failed.push({ file, error: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+    const { out, err } = said;
     const error = err.split("\n").find((l) => l.startsWith("Error"));
     if (error || !/\b1 image files updated/.test(out)) {
       failed.push({
@@ -693,12 +717,22 @@ export const writePlan = async (
     return true;
   };
   /* oxlint-disable no-await-in-loop -- one file at a time, so progress names each */
-  for (const w of plan.writes) {
-    const ok = await write(w.file, w.args);
-    const sideOk = w.sidecar ? await write(w.sidecar.file, w.sidecar.args) : true;
-    if (ok && sideOk) written += 1;
-    step(w.file);
+  try {
+    for (const w of plan.writes) {
+      before?.(w);
+      const ok = await write(w.file, w.args);
+      const sideOk = w.sidecar ? await write(w.sidecar.file, w.sidecar.args) : true;
+      if (ok && sideOk) {
+        written += 1;
+        done.push(w.file);
+      }
+      step(w.file);
+    }
+  } catch (stop) {
+    // Asked to stop between files: what was written stands, and is said.
+    if (!job.signal?.aborted) throw stop;
+    return { written, failed, done, stopped: stop };
   }
   /* oxlint-enable no-await-in-loop */
-  return { written, failed };
+  return { written, failed, done };
 };
