@@ -77,6 +77,7 @@ import {
   type Published,
   standingOf,
   takeBack,
+  takeBackPlan,
 } from "./publish.ts";
 import { stagedIn, stageFile } from "./stage.ts";
 import type { Check } from "./integration.ts";
@@ -586,7 +587,13 @@ export const siteApiOf = (ctx: SiteContext) => {
         if (publishing.state !== "running") publishing = { state: "idle" };
         return c.json(publishing);
       })
-      // A Publish that went live, taken back: a pull request that puts its pages back.
+      // A Publish that went live, taken back: first what goes back, then the pull request.
+      .get("/publish/take-back/:number", (c) => {
+        const number = Number(c.req.param("number"));
+        if (!Number.isInteger(number) || number < 1)
+          throw new InputError("a pull request's number");
+        return answered(c, () => takeBackPlan(site, number));
+      })
       .post(
         "/publish/take-back",
         checked("json", z.strictObject({ number: z.number().int().positive() })),

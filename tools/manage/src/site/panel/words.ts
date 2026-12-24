@@ -151,6 +151,12 @@ export const LIVE_WORDS = {
   putBackOf: (title: string): string => `Put back ${title}`,
   takeBack: "Take back",
   takeBackOf: (title: string): string => `Take back ${title}`,
+  takeBackAsk: (n: number, title: string): string =>
+    `Take back #${n}, ${title}? A pull request puts these back as they were, for you to merge:`,
+  takeBackFile: (file: string, added: boolean): string =>
+    added ? `${file}: taken out` : `${file}: put back`,
+  takeBackGo: "Open the pull request",
+  keepLive: "Keep it live",
   takenBack: (n: number): string => `Pull request #${n}`,
   keep: "Keep my changes",
   undoing: "Putting it back…",

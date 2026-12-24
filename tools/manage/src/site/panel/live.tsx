@@ -41,13 +41,14 @@ import {
   deleteNewPage,
   putBack,
   takeBack,
+  takeBackPlan,
+  type TakeBackPlan,
   undoAll,
   undoChange,
   withHeld,
 } from "./api.ts";
 import { Icon } from "./icon.tsx";
-import { albumOf } from "./pictures.tsx";
-import { onHeldKept } from "./pictures/model.ts";
+import { albumOf, onHeldKept } from "./pictures/model.ts";
 import { type Choosing, type Line, linesIn, PageCard } from "./changed.tsx";
 import { allNeeds, usePictureNeeds } from "./needed.ts";
 import { usePublishAs } from "./publishAs.ts";
@@ -1150,20 +1151,80 @@ const PutBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => 
 const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => void }) => {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
+  /** What goes back, read first: the question waits on it. */
+  const [plan, setPlan] = useState<TakeBackPlan>();
   const [opened, setOpened] = useState<{ number: number; url: string }>();
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const asker = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (plan) keepButton.current?.focus();
+  }, [plan]);
   const number = h.kind === "publish" && h.url ? Number(/\/pull\/(\d+)$/.exec(h.url)?.[1]) : NaN;
   if (!Number.isInteger(number)) return null;
-  const back = async (): Promise<void> => {
+  const run = async (step: () => Promise<void>): Promise<void> => {
     setBusy(true);
     try {
-      setOpened(await takeBack(number));
+      await step();
       setFailed(undefined);
-      onDone();
     } catch (e) {
       setFailed((e as Error).message);
     }
     setBusy(false);
   };
+  const ask = (): Promise<void> => run(async () => setPlan(await takeBackPlan(number)));
+  const back = (): Promise<void> =>
+    run(async () => {
+      setOpened(await takeBack(number));
+      setPlan(undefined);
+      onDone();
+    });
+  const keep = (): void => {
+    setPlan(undefined);
+    requestAnimationFrame(() => asker.current?.focus());
+  };
+  const escape = (e: KeyboardEvent<HTMLButtonElement>): void => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      keep();
+    }
+  };
+  if (plan)
+    return (
+      <fieldset className="live-ask">
+        <legend>{W.takeBackAsk(plan.number, plan.title)}</legend>
+        <ul className="checks">
+          {plan.files.map((f) => (
+            <li key={f.file}>{W.takeBackFile(f.file, f.added)}</li>
+          ))}
+        </ul>
+        <div className="live-actions">
+          <button
+            type="button"
+            className="action"
+            data-danger=""
+            aria-disabled={busy || undefined}
+            onKeyDown={escape}
+            onClick={busy ? undefined : () => void back()}
+          >
+            {W.takeBackGo}
+          </button>
+          <button
+            type="button"
+            className="action"
+            ref={keepButton}
+            onKeyDown={escape}
+            onClick={keep}
+          >
+            {W.keepLive}
+          </button>
+        </div>
+        {failed ? (
+          <span className="live-detail" role="alert">
+            {failed}
+          </span>
+        ) : null}
+      </fieldset>
+    );
   return (
     <span className="live-actions">
       {opened ? (
@@ -1174,9 +1235,10 @@ const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () =>
         <button
           type="button"
           className="action"
+          ref={asker}
           aria-disabled={busy || undefined}
           aria-label={W.takeBackOf(h.what)}
-          onClick={busy ? undefined : () => void back()}
+          onClick={busy ? undefined : () => void ask()}
         >
           {W.takeBack}
         </button>

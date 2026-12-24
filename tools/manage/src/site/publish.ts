@@ -719,15 +719,36 @@ const takeBackBranch = async (ctx: PublishContext, number: number): Promise<stri
   }
 };
 
+/** What a take back would do, before anything is sent: each file put back, or taken out. */
+export interface TakeBackPlan {
+  readonly number: number;
+  readonly title: string;
+  /** Each file's path in the content folder, and whether the pull request added it. */
+  readonly files: readonly { readonly file: string; readonly added: boolean }[];
+}
+
 /**
- * Takes back a Publish that went live: a pull request over main that puts each content file it
- * changed back as it was before it, made with a scratch index (this copy's files stay as they
- * are). It is left for Mark to merge.
- *
- * @throws InputError when the pull request isn't live, changed no content, or main changed one of
- *   its files since (taking it back would undo that too); RunError when git or gh can't.
+ * Reads what taking back pull request `number` would put back, sending nothing: refused, as the
+ * take back itself is, unless it went live and main changed none of its files since.
  */
-export const takeBack = async (ctx: PublishContext, number: number): Promise<TookBack> => {
+export const takeBackPlan = async (ctx: PublishContext, number: number): Promise<TakeBackPlan> => {
+  const { title, changed } = await takeBackRead(ctx, number);
+  return {
+    number,
+    title,
+    files: changed.map((f) => ({ file: posix.relative(ctx.prefix, f.path), added: f.added })),
+  };
+};
+
+/** What a take back reads first: the pull request's title, its merge, and the files it changed. */
+interface TakeBackRead {
+  readonly title: string;
+  readonly merged: string;
+  readonly changed: readonly { readonly added: boolean; readonly path: string }[];
+}
+
+/** Reads a take back's pull request and files, refusing what can't be taken back. */
+const takeBackRead = async (ctx: PublishContext, number: number): Promise<TakeBackRead> => {
   refuseInDev("taking back a Publish");
   await must(ctx.run, "git", ["fetch", "--quiet", "origin", MAIN]).catch((e: unknown) => {
     throw new RunError(`couldn't reach GitHub to fetch ${MAIN}: ${(e as Error).message}`);
@@ -772,6 +793,19 @@ export const takeBack = async (ctx: PublishContext, number: number): Promise<Too
     throw new InputError(
       `${since.map((f) => posix.relative(ctx.prefix, f)).join(", ")} changed on main since: take ${since.length === 1 ? "it" : "them"} back by hand`,
     );
+  return { title: pr.title, merged, changed };
+};
+
+/**
+ * Takes back a Publish that went live: a pull request over main that puts each content file it
+ * changed back as it was before it, made with a scratch index (this copy's files stay as they
+ * are). It is left for Mark to merge.
+ *
+ * @throws InputError when the pull request isn't live, changed no content, or main changed one of
+ *   its files since (taking it back would undo that too); RunError when git or gh can't.
+ */
+export const takeBack = async (ctx: PublishContext, number: number): Promise<TookBack> => {
+  const { title: prTitle, merged, changed } = await takeBackRead(ctx, number);
   const files = await Promise.all(
     changed.map(async (f) =>
       f.added
@@ -783,7 +817,7 @@ export const takeBack = async (ctx: PublishContext, number: number): Promise<Too
           },
     ),
   );
-  const whole = `Take back: ${pr.title}`;
+  const whole = `Take back: ${prTitle}`;
   const title = whole.length <= TITLE_MAX ? whole : `${whole.slice(0, TITLE_MAX - 1).trimEnd()}…`;
   const branch = await takeBackBranch(ctx, number);
   const base = (await must(ctx.run, "git", ["rev-parse", `${LIVE}^{commit}`])).trim();

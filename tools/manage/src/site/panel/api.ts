@@ -307,7 +307,20 @@ export const deleteNewPage = async (
   return (await res.json()) as PageChanges[];
 };
 
-/** Puts what an undo took away back from the trash. */
+/** What taking back a Publish puts back, read before anything is sent. */
+export interface TakeBackPlan {
+  readonly number: number;
+  readonly title: string;
+  readonly files: readonly { readonly file: string; readonly added: boolean }[];
+}
+
+/** Reads what taking back pull request `number` would put back; refused as the take back is. */
+export const takeBackPlan = async (number: number): Promise<TakeBackPlan> => {
+  const res = await fetch(`${SITE_API}/publish/take-back/${number}`);
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as TakeBackPlan;
+};
+
 /** Takes back a Publish that went live: opens the pull request that puts its pages back. */
 export const takeBack = async (number: number): Promise<{ number: number; url: string }> => {
   const res = await fetch(`${SITE_API}/publish/take-back`, {
@@ -319,6 +332,7 @@ export const takeBack = async (number: number): Promise<{ number: number; url: s
   return (await res.json()) as { number: number; url: string };
 };
 
+/** Puts what an undo took away back from the trash. */
 export const putBack = async (trash: string): Promise<void> => {
   const res = await fetch(`${SITE_API}/changes/put-back`, {
     method: "POST",

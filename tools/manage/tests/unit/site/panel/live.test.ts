@@ -128,6 +128,17 @@ beforeEach(() => {
     const path = url.replace("/_manage/api/site", "");
     tool.calls.push(`${init?.method ?? "GET"} ${path}`);
     if (init?.body) tool.bodies.push(JSON.parse(String(init.body)));
+    if (path.startsWith("/publish/take-back/"))
+      return tool.undo === 200
+        ? Response.json({
+            number: 3,
+            title: "content: update About",
+            files: [
+              { file: "about/page.yaml", added: false },
+              { file: "lab/new/page.yaml", added: true },
+            ],
+          })
+        : Response.json({ error: "pull request #3 isn't live" }, { status: 400 });
     if (path === "/publish/take-back")
       return tool.undo === 200
         ? Response.json({ number: 9, url: "https://github.com/x/y/pull/9" })
@@ -1222,12 +1233,46 @@ describe("the menu's screens", { tags: ["smoke"] }, () => {
     );
     expect(screen.getByText("content: an early send")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Take back content: an early send" })).toBeNull();
-    // Take back opens the pull request that puts the page back, and links it.
+    // Take back one that can't be taken back says why, and asks nothing.
+    const takeBackButton = () =>
+      screen.getByRole("button", { name: "Take back content: update About" });
     tool.undo = 400;
-    fireEvent.click(screen.getByRole("button", { name: "Take back content: update About" }));
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    fireEvent.click(takeBackButton());
+    expect((await screen.findByRole("alert")).textContent).toBe("pull request #3 isn't live");
+    expect(screen.queryByRole("group")).toBeNull();
+    // Otherwise it asks first, naming the pull request and each file; Keep it live is focused.
     tool.undo = 200;
-    fireEvent.click(screen.getByRole("button", { name: "Take back content: update About" }));
+    fireEvent.click(takeBackButton());
+    const ask = await screen.findByRole("group", {
+      name: /^Take back #3, content: update About\?/,
+    });
+    expect([...ask.querySelectorAll("li")].map((l) => l.textContent)).toEqual([
+      "about/page.yaml: put back",
+      "lab/new/page.yaml: taken out",
+    ]);
+    const keepLive = within(ask).getByRole("button", { name: "Keep it live" });
+    await waitFor(() => expect(document.activeElement).toBe(keepLive));
+    // Keep, or Escape, sends nothing and goes back to Take back.
+    fireEvent.click(keepLive);
+    expect(screen.queryByRole("group")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(takeBackButton()));
+    fireEvent.click(takeBackButton());
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Open the pull request" }), {
+      key: "Escape",
+    });
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(tool.calls.filter((c) => c === "POST /publish/take-back")).toEqual([]);
+    // Open the pull request: refused, it says why in the question; then it puts the page back,
+    // and links it.
+    fireEvent.click(takeBackButton());
+    const open = await screen.findByRole("button", { name: "Open the pull request" });
+    tool.undo = 400;
+    fireEvent.click(open);
+    expect((await within(screen.getByRole("group")).findByRole("alert")).textContent).toBe(
+      "pull request #3 isn't live",
+    );
+    tool.undo = 200;
+    fireEvent.click(screen.getByRole("button", { name: "Open the pull request" }));
     expect(
       (await screen.findByRole("link", { name: "Pull request #9" })).getAttribute("href"),
     ).toBe("https://github.com/x/y/pull/9");
