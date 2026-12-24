@@ -10,10 +10,11 @@
  * @module
  */
 
-import { useContext, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { kindNamed } from "@markurtz/content/kinds";
 import { readSite, type Site } from "@markurtz/content/site";
 import { type PageLink, readNames, readPages, readSettings, stagePicture } from "../api.ts";
+import { Group } from "../kit/parts.tsx";
 import type { EditorProps } from "../registry.ts";
 import { Field, NamesContext, PagesContext, StageContext } from "./Field.tsx";
 import { checkFacts, type FieldSpec, type Short, specsOf, valueAt, withValue } from "./spec.ts";
@@ -115,6 +116,47 @@ interface Held {
   readonly whole?: boolean;
 }
 
+/** Where a field sits on an entry's screen: its card, the kind's own details, its files, or settings. */
+export type FactGroupId = "card" | "details" | "files" | "settings";
+
+/** One group of an entry's fields, and what it shows around them. */
+export interface FactGroup {
+  readonly id: FactGroupId;
+  readonly label: string;
+  readonly before?: ReactNode;
+  readonly after?: ReactNode;
+}
+
+/** The fields that take a whole line beside others: words over lines, lists, chips and tables. */
+const WIDE = new Set<FieldSpec["type"]>([
+  "markdown",
+  "labels",
+  "list",
+  "pages",
+  "names",
+  "links",
+  "group",
+  "titles",
+  "rows",
+  "picture",
+]);
+
+/** Whether a field takes a whole line when the fields sit two to a line. */
+export const isWide = (spec: FieldSpec): boolean => WIDE.has(spec.type);
+
+/**
+ * Which group a field sits in: its dates on the card, links and pictures with the files, tags in
+ * the page's settings, and the kind's own facts as its details.
+ */
+export const groupOf = (spec: FieldSpec): FactGroupId =>
+  spec.id === "date" || spec.id === "until"
+    ? "card"
+    : spec.id === "tags"
+      ? "settings"
+      : spec.type === "links" || spec.type === "picture"
+        ? "files"
+        : "details";
+
 /** The form for a page's facts, given its kind's fields and the settings. */
 export const FactsForm = ({
   fields,
@@ -123,6 +165,7 @@ export const FactsForm = ({
   doc,
   files,
   save,
+  groups,
 }: {
   readonly fields: readonly FieldSpec[];
   readonly site: Site;
@@ -132,6 +175,11 @@ export const FactsForm = ({
   /** The numbers of the page's own files the site shows, which a fact may name. */
   readonly files?: readonly number[] | undefined;
   readonly save: EditorProps["save"];
+  /**
+   * The groups the fields are laid out in, in order (see {@link groupOf}), each with what it shows
+   * before and after its fields; none draws the fields in one run, as the kind lists them.
+   */
+  readonly groups?: readonly FactGroup[];
 }) => {
   const pictures = useContext(NamesContext)?.get("pictures");
   // Values held in the form, by field: shown as typed, and checked as they would be written.
@@ -182,33 +230,58 @@ export const FactsForm = ({
       save([{ path: [...spec.path], value: isEmpty(written) ? undefined : written }]);
   };
 
+  const field = (spec: FieldSpec) => {
+    const value = valueAt(shown, spec.path);
+    const refused = held.get(spec.id)?.refused === true;
+    // A needed field emptied says so, in place of the site's word on a missing value.
+    const error =
+      spec.required && isEmpty(valueAt(checked, spec.path)) && (refused || errors.has(spec.id))
+        ? neededWords(spec.label)
+        : (errors.get(spec.id) ?? (held.get(spec.id)?.whole ? errors.get("") : undefined));
+    const drawn = (
+      <Field
+        key={spec.id}
+        spec={spec}
+        value={value}
+        onChange={(v) => change(spec, v)}
+        error={error && (refused ? `${FIELD_WORDS.refused} ${error}` : error)}
+        errors={errors}
+      />
+    );
+    return groups ? (
+      <div key={spec.id} className={isWide(spec) ? "k-span" : undefined}>
+        {drawn}
+      </div>
+    ) : (
+      drawn
+    );
+  };
+
   return (
-    <form className="fields" onSubmit={(e) => e.preventDefault()} noValidate>
+    <form
+      className={groups ? "fields facts-form" : "fields"}
+      onSubmit={(e) => e.preventDefault()}
+      noValidate
+    >
       {/* A rule broken in the file is said at the top; one a change would break, at that field. */}
       {errors.get("") && ![...held.values()].some((h) => h.whole) ? (
         <p className="field-error" role="alert">
           {errors.get("")}
         </p>
       ) : null}
-      {fields.map((spec) => {
-        const value = valueAt(shown, spec.path);
-        const refused = held.get(spec.id)?.refused === true;
-        // A needed field emptied says so, in place of the site's word on a missing value.
-        const error =
-          spec.required && isEmpty(valueAt(checked, spec.path)) && (refused || errors.has(spec.id))
-            ? neededWords(spec.label)
-            : (errors.get(spec.id) ?? (held.get(spec.id)?.whole ? errors.get("") : undefined));
-        return (
-          <Field
-            key={spec.id}
-            spec={spec}
-            value={value}
-            onChange={(v) => change(spec, v)}
-            error={error && (refused ? `${FIELD_WORDS.refused} ${error}` : error)}
-            errors={errors}
-          />
-        );
-      })}
+      {groups
+        ? groups.map((g) => {
+            const own = fields.filter((f) => groupOf(f) === g.id);
+            if (own.length === 0 && !g.before && !g.after) return null;
+            return (
+              <Group key={g.id} label={g.label}>
+                {g.before}
+                {own.length > 0 ? <div className="k-cols">{own.map(field)}</div> : null}
+                {g.after}
+              </Group>
+            );
+          })
+        : fields.map(field)}
     </form>
   );
 };
@@ -238,6 +311,7 @@ export const Facts = ({ page, save, typing, onTyping }: EditorProps) => {
               doc={page.doc}
               files={page.files}
               save={save}
+              groups={FACT_GROUPS}
             />
           </StageContext.Provider>
         </NamesContext.Provider>
@@ -245,3 +319,11 @@ export const Facts = ({ page, save, typing, onTyping }: EditorProps) => {
     </TypingContext.Provider>
   );
 };
+
+/** The Facts row's groups: its dates, the kind's own facts, its files, and its tags. */
+const FACT_GROUPS: readonly FactGroup[] = [
+  { id: "card", label: FIELD_WORDS.dates },
+  { id: "details", label: FIELD_WORDS.details },
+  { id: "files", label: FIELD_WORDS.files },
+  { id: "settings", label: FIELD_WORDS.settings },
+];
