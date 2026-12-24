@@ -129,16 +129,17 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
       within(org).getByRole("option", { name: "Washington University in St. Louis" }),
     ).toBeTruthy();
     expect(within(org).getByRole("option", { name: "Personal" })).toBeTruthy();
-    expect(within(org).getByRole("option", { name: "burst" })).toBeTruthy();
+    // An org with no role of its own reads as its id, written as a word.
+    expect(within(org).getByRole("option", { name: "Burst" })).toBeTruthy();
   });
 
-  test("a role's names that can't be read leave its ids, and are asked for again", async () => {
+  test("a role's names that can't be read leave its ids as words, and are asked for again", async () => {
     forgetOrgWords();
     vi.mocked(entries.readEntries).mockClear().mockRejectedValueOnce(new Error("offline"));
     render(createElement(Facts, props()));
     const org = await screen.findByLabelText<HTMLSelectElement>("Organization");
     await waitFor(() => expect(entries.readEntries).toHaveBeenCalledTimes(1));
-    expect(within(org).getByRole("option", { name: "washu" })).toBeTruthy();
+    expect(within(org).getByRole("option", { name: "Washu" })).toBeTruthy();
     cleanup();
     render(createElement(Facts, props()));
     await waitFor(() =>

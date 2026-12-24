@@ -67,7 +67,7 @@ export const STRUCTURE = {
   cardWords: (title: string): string => `Words on ${title}'s card`,
   cardWordsHelp: "Left empty, the card shows the page's summary.",
   draft: "Draft",
-  draftHelp: "A draft: the built site leaves this card out.",
+  draftHelp: "A draft: the live site leaves this card out.",
   missing: "Not found",
   missingHelp: "No page has this address: the build fails until it is taken off.",
   addCard: "Add a card",

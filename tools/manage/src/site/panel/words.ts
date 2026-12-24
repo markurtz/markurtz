@@ -466,7 +466,7 @@ export const PICTURE_WORDS = {
   saveOnSiteThen: (gallery: boolean): string =>
     gallery
       ? "The client sees them on their link at once. They go into the photos' own files once their folders are attached."
-      : "The dev site shows them at once, and they go out with Publish. They go into the pictures' own files once their folders are attached.",
+      : "The preview shows them at once, and they go out with Publish. They go into the pictures' own files once their folders are attached.",
   writeBoth: (files: number, site: number): string =>
     `${files ? `Write into ${files} ${files === 1 ? "file" : "files"} and` : "Write"} on the site for ${site}`,
   savedBoth: (files: number, site: number): string =>
