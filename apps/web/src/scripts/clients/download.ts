@@ -170,10 +170,9 @@ const helpLines = (menu: HTMLElement, hdr: boolean): void => {
   }
 };
 
-/** Sets the line under the choices, or hides it with none. */
+/** Sets the line under the choices, or hides it with none: the portal's menu always has one. */
 const note = (menu: HTMLElement, text: string): void => {
-  const line = $<HTMLElement>("[data-dl-note]", menu);
-  if (!line) return;
+  const line = $<HTMLElement>("[data-dl-note]", menu) as HTMLElement;
   line.textContent = text;
   line.hidden = text === "";
 };
