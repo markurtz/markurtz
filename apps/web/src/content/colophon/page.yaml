@@ -31,4 +31,4 @@ body:
 
       For any other use, ask through the [site report form](https://github.com/markurtz/markurtz/issues/new?template=bug_report.yml) and pick "Request permission".
   - section: HDR photos
-  - text: "Some of my photos are HDR: exported with a gain map, their highlights can shine brighter than the page's white. On an HDR screen, Safari, Chrome and Edge show them in HDR in the photo viewer, on a photo's own page and at the top of a post or project. Firefox, other screens and every card show the same photo in standard range."
+  - text: Some of my photos are HDR, so their highlights glow brighter than white on HDR screens in Safari, Chrome and Edge.
