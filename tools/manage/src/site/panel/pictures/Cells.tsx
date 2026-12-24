@@ -27,12 +27,15 @@ export type OnEdit = (title: string, edit: Omit<FileEdit, "files">) => void;
  */
 export const WordsBox = ({
   name,
+  label,
   value,
   needed,
   onSave,
   multiline = false,
 }: {
   readonly name: string;
+  /** Its name for a screen reader, when it isn't the picture's words. */
+  readonly label?: string;
   readonly value: string;
   readonly needed: boolean;
   readonly onSave: (value: string) => void;
@@ -51,7 +54,7 @@ export const WordsBox = ({
   const common = {
     className: "pw-words",
     value: text,
-    "aria-label": W.wordsOf(name),
+    "aria-label": label ?? W.wordsOf(name),
     title: needed && !text ? W.wordsNeeded : W.wordsHow,
     "data-need": needed && !text ? true : undefined,
     onBlur: leave,
@@ -97,10 +100,11 @@ export const parseTag = (typed: string, group: TagGroup): string | undefined => 
   const text = typed.trim();
   if (!text) return undefined;
   const at = /^(who|what|scene)\s*:\s*(.+)$/i.exec(text);
-  return at
-    ? `${(at[1] as string).toLowerCase()}|${(at[2] as string).trim()}`
-    : `${group}|${text}`;
+  return at ? `${(at[1] as string).toLowerCase()}|${(at[2] as string).trim()}` : `${group}|${text}`;
 };
+
+/** Every tag group, in the order a picture shows them. */
+const ALL_GROUPS: readonly TagGroup[] = ["who", "what", "scene"];
 
 /**
  * A picture's tags in some groups, each a chip with its remove on hover, then a small box that
@@ -109,7 +113,7 @@ export const parseTag = (typed: string, group: TagGroup): string | undefined => 
 export const TagsBox = ({
   picture,
   name,
-  groups = ["who", "what", "scene"],
+  groups = ALL_GROUPS,
   addTo = "what",
   limit,
   onEdit,
@@ -315,7 +319,7 @@ export const Field = ({
 }) => {
   const id = useId();
   return (
-    <div className={wide ? "pw-field wide" : "pw-field"} role="group" aria-labelledby={id}>
+    <fieldset className={wide ? "pw-field wide" : "pw-field"} aria-labelledby={id}>
       <span id={id} className="pw-field-label">
         {label}
         {how ? (
@@ -326,6 +330,6 @@ export const Field = ({
         ) : null}
       </span>
       <span className="pw-field-value">{children}</span>
-    </div>
+    </fieldset>
   );
 };

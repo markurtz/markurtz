@@ -149,6 +149,8 @@ export const PictureWorkspace = ({
   const bar = kept.bar ?? (firstView ? { ...FIRST_BAR, view: firstView } : FIRST_BAR);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [tool, setTool] = useState<BulkTool>();
+  /** Edits made on the site whose pictures' folders aren't here: they wait on. */
+  const [away, setAway] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   /** Where the focus goes once the views show again: what was opened from them. */
   const backTo = useRef<string>(undefined);
@@ -160,7 +162,11 @@ export const PictureWorkspace = ({
   );
   const guesses = useGuesses(pictures);
   const items: Item[] = useMemo(
-    () => pictures.map((picture) => ({ picture, state: stateOf(picture, { album, placed, wantsAlt }) })),
+    () =>
+      pictures.map((picture) => ({
+        picture,
+        state: stateOf(picture, { album, placed, wantsAlt }),
+      })),
     [pictures, album, placed, wantsAlt],
   );
   const toCheck = useCallback((p: Picture) => guessed(guesses, p), [guesses]);
@@ -182,6 +188,7 @@ export const PictureWorkspace = ({
     media<Change[]>(`/cloud-edit/waiting?${new URLSearchParams({ album })}`, undefined)
       .then((waiting) => {
         if (!live) return undefined;
+        setAway(waiting.filter((c) => !waitingFor(c, got.pictures)).length);
         const here = waiting.flatMap((c) => {
           const p = waitingFor(c, got.pictures);
           return p ? [heldOfWaiting(c, p)] : [];
@@ -217,17 +224,47 @@ export const PictureWorkspace = ({
   // On a screen of its own, the panel's Back steps back to the views, which take the focus again
   // where they were.
   const from = view.name === "one" ? view.id : view.name;
+  /** A screen the Publish stage opens (Save originals): the panel's Back steps back from it. */
+  const [sub, setSub] = useState<{ readonly to: string; readonly back: () => void }>();
   useEffect(() => {
-    inner?.(from === "work" ? undefined : { to: W.workspace, back: () => go({ name: "work" }, from) });
-  }, [from, inner, go]);
+    inner?.(
+      sub ??
+        (from === "work" ? undefined : { to: W.workspace, back: () => go({ name: "work" }, from) }),
+    );
+  }, [from, inner, go, sub]);
   useEffect(() => () => inner?.(undefined), [inner]);
   useEffect(() => {
     const to = backTo.current;
     if (view.name !== "work" || !to) return;
     backTo.current = undefined;
-    root.current?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(to)}"]`)?.focus();
+    // Folders is the Choose stage's own button: back from the folders, the focus is on it.
+    const at =
+      root.current?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(to)}"]`) ??
+      (to === "add" ? root.current?.querySelector<HTMLElement>(".pw-choose button") : null);
+    at?.focus();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- on each return to the views
   }, [view.name]);
+  // Escape clears the selection first, before it steps back.
+  const anySelected = selected.size > 0;
+  useEffect(() => {
+    const at = root.current;
+    if (!at || !anySelected) return undefined;
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape" || (e.target as HTMLElement).closest("input, textarea, select"))
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      setSelected(new Set());
+      setTool(undefined);
+    };
+    at.addEventListener("keydown", key);
+    return () => at.removeEventListener("keydown", key);
+  });
+  // A picture gone since it was opened: back to the views.
+  useEffect(() => {
+    if (got && view.name === "one" && !got.pictures.some((p) => p.id === view.id))
+      go({ name: "work" });
+  }, [got, view, go]);
   // A picture's own screen is the Panel's: wider, it opens in place or in the drawer instead.
   useEffect(() => {
     if (view.name === "one" && dock !== "panel" && bar.view === "list") {
@@ -236,7 +273,9 @@ export const PictureWorkspace = ({
   }, [album, dock, view, bar.view]);
 
   const filesOf = (ids: Iterable<string>): string[] =>
-    [...ids].flatMap((id) => pictures.find((p) => p.id === id)?.stack?.files.map((f) => f.file) ?? []);
+    [...ids].flatMap(
+      (id) => pictures.find((p) => p.id === id)?.stack?.files.map((f) => f.file) ?? [],
+    );
   /** The site's copies of the pictures with no files here. */
   const cloudOf = (ids: Iterable<string>): CloudRef[] =>
     [...ids].flatMap((id) => {
@@ -262,7 +301,9 @@ export const PictureWorkspace = ({
     if (guess.accept?.length) onHold(guess.accept, W.heldEdit(guess.text));
   };
   const onTick = (ids: readonly string[], on: boolean): void => {
-    const files = filesOf(ids.filter((id) => items.find((x) => x.picture.id === id)?.state.canTick));
+    const files = filesOf(
+      ids.filter((id) => items.find((x) => x.picture.id === id)?.state.canTick),
+    );
     if (!files.length) return;
     void changeLocal((local) => skipped(local, album, files, !on))
       .then(() => {
@@ -324,7 +365,11 @@ export const PictureWorkspace = ({
   );
 
   // A screen of the workspace's own.
-  if (view.name === "add" || (view.name === "one" && dock === "panel") || (view.name === "one" && bar.view !== "list"))
+  if (
+    view.name === "add" ||
+    (view.name === "one" && dock === "panel") ||
+    (view.name === "one" && bar.view !== "list")
+  )
     return (
       <div ref={root} className="pw-root">
         {inner ? null : <BackTo to={W.workspace} onBack={() => go({ name: "work" }, from)} />}
@@ -381,7 +426,8 @@ export const PictureWorkspace = ({
     dated: bar.group !== "day",
     drawer: false,
   };
-  const drawer = dock === "full" && kept.open !== undefined && items.some((x) => x.picture.id === kept.open);
+  const drawer =
+    dock === "full" && kept.open !== undefined && items.some((x) => x.picture.id === kept.open);
 
   const views = (
     <>
@@ -414,7 +460,9 @@ export const PictureWorkspace = ({
             <List {...viewProps} drawer={drawer} />
           )}
         </div>
-        {drawer ? <aside className="pw-drawer">{oneOf(kept.open as string, "drawer")}</aside> : null}
+        {drawer ? (
+          <aside className="pw-drawer">{oneOf(kept.open as string, "drawer")}</aside>
+        ) : null}
       </div>
       {ids.length ? (
         <Bulk
@@ -427,12 +475,21 @@ export const PictureWorkspace = ({
             setSelected(new Set());
             setTool(undefined);
           }}
-          place={(_ids, done) => (
-            <SetPlace spots={spotsOf(selectedPictures)} onHold={onHold} onDone={done} guesses={guesses} />
-          )}
-          shift={(_ids, done) => (
-            <ShiftTime spots={spotsOf(selectedPictures)} onHold={onHold} onDone={done} />
-          )}
+          place={
+            <SetPlace
+              spots={spotsOf(selectedPictures)}
+              onHold={onHold}
+              onDone={() => setTool(undefined)}
+              guesses={guesses}
+            />
+          }
+          shift={
+            <ShiftTime
+              spots={spotsOf(selectedPictures)}
+              onHold={onHold}
+              onDone={() => setTool(undefined)}
+            />
+          }
           wantsAlt={wantsAlt}
           ticks={!send}
         />
@@ -441,20 +498,7 @@ export const PictureWorkspace = ({
   );
 
   return (
-    <div
-      ref={root}
-      className="pw-root"
-      data-dock={dock}
-      onKeyDown={(e) => {
-        // Escape clears the selection first, before it steps back.
-        if (e.key === "Escape" && selected.size && !(e.target as HTMLElement).closest("input, textarea, select")) {
-          e.preventDefault();
-          e.stopPropagation();
-          setSelected(new Set());
-          setTool(undefined);
-        }
-      }}
-    >
+    <div ref={root} className="pw-root" data-dock={dock}>
       {bare ? null : (
         <div className="pw-top">
           <Stages stage={stage} counts={counts} onStage={setStage} />
@@ -463,6 +507,11 @@ export const PictureWorkspace = ({
               <AddLink label={W.folders} icon="folder" onClick={() => go({ name: "add" })} />
               {copies.making ? <span className="pw-quiet">{W.making}</span> : null}
             </div>
+          ) : null}
+          {copies.failed ? (
+            <p className="pw-alert" role="alert">
+              {W.copiesFailed(copies.failed)}
+            </p>
           ) : null}
         </div>
       )}
@@ -484,6 +533,7 @@ export const PictureWorkspace = ({
             album={album}
             items={items}
             held={held}
+            away={away}
             onHeld={(left) => keep(album, (k) => ({ ...k, held: left }))}
             onSaid={(words) => {
               say(words);
@@ -501,6 +551,7 @@ export const PictureWorkspace = ({
               setStage("fill");
             }}
             onPublish={() => onPublish?.()}
+            onScreen={inner ? setSub : undefined}
           />
         )
       ) : (

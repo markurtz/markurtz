@@ -589,19 +589,17 @@ describe("its photos", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Photos" }));
     expect(await screen.findByRole("region", { name: "Photos of Alex and Sam" })).toBeTruthy();
     expect(document.activeElement?.textContent).toBe("Back to Alex and Sam");
-    const filters = await screen.findByRole("group", { name: "Show" });
-    expect(within(filters).getByRole("button", { name: "Waiting to send 0" })).toBeTruthy();
+    await screen.findByRole("toolbar", { name: "View" });
     // A gallery's cover is in its gallery.yaml: a photo has no Set as cover.
-    fireEvent.click(screen.getByRole("button", { name: /^p3\.jpg/ }));
-    expect(await screen.findByRole("region", { name: "Picture p3.jpg" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open p3.jpg" }));
+    expect(await screen.findByRole("region", { name: "p3.jpg" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Set as cover" })).toBeNull();
     // One way back at a time: to the photos, not past them to the gallery.
     expect(screen.queryByRole("button", { name: "Back to Alex and Sam" })).toBeNull();
-    // Only the gallery has it: tags, the town and the time, and no words.
-    expect(screen.getByText(/^Only the client gallery has this photo/)).toBeTruthy();
-    expect(screen.queryByLabelText("Alt text")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Back to pictures" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Send" }));
+    // Only the gallery has it: no words are asked for.
+    expect(screen.queryByLabelText("Words for p3.jpg")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Publish: / }));
     expect(await screen.findByText("1 to add.")).toBeTruthy();
     expect(screen.getByText(/The photos go to the gallery now/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Send now" }));

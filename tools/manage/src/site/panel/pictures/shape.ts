@@ -157,11 +157,12 @@ export const cameraOf = (p: Picture): string | undefined =>
   p.stack?.gear?.find((g) => g.kind === "camera")?.name ?? p.stack?.camera;
 
 /** A picture's camera and lens, as Toolkit names them. */
-export const gearOf = (p: Picture): string =>
-  (p.stack?.gear ?? []).map((g) => g.name).join(" · ");
+export const gearOf = (p: Picture): string => (p.stack?.gear ?? []).map((g) => g.name).join(" · ");
 
 /** A picture's tags, each group's leaf names in order: Who, What, Scene. */
-export const tagsOf = (p: Picture): { group: "who" | "what" | "scene"; tag: string; name: string }[] =>
+export const tagsOf = (
+  p: Picture,
+): { group: "who" | "what" | "scene"; tag: string; name: string }[] =>
   (["who", "what", "scene"] as const).flatMap((group) =>
     p.facts[group].map((tag) => ({ group, tag, name: tag.split("|").at(-1) ?? tag })),
   );
@@ -176,7 +177,8 @@ export const timeOf = (p: Picture, how: "whole" | "zone" | "short" = "whole"): s
   const [day = "", clock = ""] = taken.split(" ");
   const hm = clock.slice(0, 5);
   if (how === "short") return hm;
-  if (how === "zone") return `${hm}${p.facts.zone ? ` ${p.facts.zone.replace("-", "\u2212")}` : ""}`;
+  if (how === "zone")
+    return `${hm}${p.facts.zone ? ` ${p.facts.zone.replace("-", "\u2212")}` : ""}`;
   const [y, m, d] = day.split(/[:-]/).map(Number);
   const date =
     y && m && d
@@ -229,7 +231,17 @@ export const passes = (
 
 /** A state's weight in the State sort: what needs you first. */
 const STATE_RANK = (s: PictureState): number =>
-  s.sync === "blocked" ? 0 : s.needs.length ? 1 : s.sync === "new" ? 2 : s.sync === "changed" ? 3 : s.on ? 4 : 5;
+  s.sync === "blocked"
+    ? 0
+    : s.needs.length
+      ? 1
+      : s.sync === "new"
+        ? 2
+        : s.sync === "changed"
+          ? 3
+          : s.on
+            ? 4
+            : 5;
 
 /** The pictures in the sort's order; ties keep the order they came in (time). */
 export const sorted = <T extends { readonly picture: Picture; readonly state: PictureState }>(
@@ -312,7 +324,8 @@ export const groupsOf = <T extends { readonly picture: Picture; readonly state: 
   const keys = [...byKey.keys()].toSorted((a, b) => {
     if (!a) return 1;
     if (!b) return -1;
-    if (group === "section" && sectionOrder) return sectionOrder.indexOf(a) - sectionOrder.indexOf(b);
+    if (group === "section" && sectionOrder)
+      return sectionOrder.indexOf(a) - sectionOrder.indexOf(b);
     if (group === "day") return a < b ? -1 : 1;
     const ta = firstTime(byKey.get(a) ?? []);
     const tb = firstTime(byKey.get(b) ?? []);
@@ -321,16 +334,16 @@ export const groupsOf = <T extends { readonly picture: Picture; readonly state: 
   return keys.map((k, i) => {
     const xs = byKey.get(k) ?? [];
     const more = group === "day" && k ? mostPlace(xs.map((x) => x.picture)) : undefined;
-    return {
+    const head: Grouped<T> = {
       key: k || "\u0000none",
       title: k
         ? group === "day"
           ? W.dayN(i + 1, dayWords(k))
           : k
         : W.noGroup[group as Exclude<GroupBy, "none">],
-      ...(more ? { more } : {}),
       items: sorted(xs, sort),
     };
+    return more ? Object.assign(head, { more }) : head;
   });
 };
 

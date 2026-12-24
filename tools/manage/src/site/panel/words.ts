@@ -210,13 +210,13 @@ export const PICTURE_WORDS = {
   altAllDone: (n: number): string => `Alt text for ${n} pictures`,
   addPictures: "Add pictures",
   addHow:
-    "The folders on this machine whose pictures join this page. Stage makes their web copies; Detach leaves the files where they are.",
+    "The folders on this machine whose pictures join this page. Their web copies are made as you go; Detach leaves the files where they are.",
   folders: "Folders attached",
   noFolders: "No folder is attached yet.",
   detach: "Detach",
   detachOf: (path: string): string => `Detach ${path}`,
-  attached: "Folder attached. Stage makes its pictures' web copies.",
-  detached: (path: string): string => `${path} detached. Its pictures leave at the next Stage.`,
+  attached: "Folder attached. Its pictures join the page.",
+  detached: (path: string): string => `${path} detached. Its pictures leave the page.`,
   pickFolder: "Pick a folder",
   filmOf: (name: string): string => `${name}, played from its file`,
   oldWaits:
@@ -240,7 +240,7 @@ export const PICTURE_WORDS = {
     `${name} · ${files.toLocaleString("en-US")} ${files === 1 ? "file" : "files"}`,
   goesBy: (name: string, albums: readonly string[]): string =>
     `${name} is attached by itself, to ${albums.join(", ")}`,
-  insideSaved: "Saved. The next Stage takes the folders as ticked.",
+  insideSaved: "Saved. The folders as ticked join the page.",
   stage: "Stage",
   stageN: (n: number): string => `Stage ${n}`,
   looking: "Looking at what Stage would do…",
@@ -303,21 +303,21 @@ export const PICTURE_WORDS = {
   discard: "Discard edits",
   discarded: "Edits discarded. The photo files are as they were.",
   waitAway: (n: number): string =>
-    `${n} ${n === 1 ? "edit" : "edits"} made on the site ${n === 1 ? "waits" : "wait"} for ${n === 1 ? "its picture's" : "their pictures'"} folder: Save edits offers ${n === 1 ? "it" : "them"} once the folder is attached and plugged in.`,
+    `${n} ${n === 1 ? "edit" : "edits"} made on the site ${n === 1 ? "waits" : "wait"} for ${n === 1 ? "its picture's" : "their pictures'"} folder: Publish offers ${n === 1 ? "it" : "them"} once the folder is attached and plugged in.`,
   editsOf: (n: number): string => `${n} edits to pictures`,
   saveSays: (files: number): string =>
     `These go into ${files} photo ${files === 1 ? "file" : "files"}:`,
-  saveThen: "They're written into your original files. Stage then carries them to the page.",
+  saveThen: "They're written into your original files.",
   writeN: (files: number): string => `Write into ${files} ${files === 1 ? "file" : "files"}`,
   saving: "Writing…",
   savedSays: (files: number): string =>
-    `Written into ${files} photo ${files === 1 ? "file" : "files"}. Stage carries them to the page.`,
+    `Written into ${files} photo ${files === 1 ? "file" : "files"}.`,
   nothing: "nothing",
   conflictsHead: "These stay as they are, since the edits set them back and forth:",
   conflictOf: (field: string, name: string, values: readonly string[]): string =>
     name ? `${field} of ${name}: ${values.join(", ")}` : values.join(", "),
   failedHead: (failed: number, written: number): string =>
-    `${failed} ${failed === 1 ? "file" : "files"} couldn't be written${written ? `; the other ${written} ${written === 1 ? "was" : "were"}` : ""}. The edits to ${failed === 1 ? "it" : "them"} still wait in Save edits:`,
+    `${failed} ${failed === 1 ? "file" : "files"} couldn't be written${written ? `; the other ${written} ${written === 1 ? "was" : "were"}` : ""}. The edits to ${failed === 1 ? "it" : "them"} still wait for Publish:`,
   failedOf: (name: string, error: string): string => `${name}: ${error}`,
   saveOnSite: (n: number): string =>
     `On the site, for ${n} ${n === 1 ? "picture" : "pictures"} with no folder here:`,
@@ -818,7 +818,7 @@ export const INCLUDE_WORDS = {
     keyword: "Files with the keyword you type below.",
   },
   unrecorded: (site: string): string =>
-    `Include, for the whole page: the site's default (${site}). Its first Stage makes the page's record, and then the rule can be changed here.`,
+    `Include, for the whole page: the site's default (${site}). Once its first web copies are made, the rule can be changed here.`,
   siteDefault: "The site's default",
   pageRule: "The page's rule",
   aboveNow: (above: string, now: string | undefined): string =>
@@ -830,12 +830,12 @@ export const INCLUDE_WORDS = {
   apply: "Apply",
   savedPage: (rule: string | undefined): string =>
     rule
-      ? `The page now takes ${rule}. The next Stage follows it.`
-      : "The page now takes the site's default. The next Stage follows it.",
+      ? `The page now takes ${rule}. Its pictures follow it.`
+      : "The page now takes the site's default. Its pictures follow it.",
   savedFolder: (path: string, rule: string | undefined): string =>
     rule
-      ? `${path} now gives ${rule}. The next Stage follows it.`
-      : `${path} now follows the page's rule. The next Stage follows it.`,
+      ? `${path} now gives ${rule}. Its pictures follow it.`
+      : `${path} now follows the page's rule. Its pictures follow it.`,
 } as const;
 
 /** A picture's facts as Save edits and Undo name them. */

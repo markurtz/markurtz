@@ -41,6 +41,7 @@ export const Stages = ({
             <button
               type="button"
               aria-current={i === at ? "step" : undefined}
+              aria-label={`${W.stage[s]}: ${counts[s]}`}
               title={`${W.stageHow[s]} ${counts[s]}`}
               onClick={() => onStage(s)}
             >
@@ -80,27 +81,38 @@ export const Pop = ({
   readonly title?: string;
   readonly children: (close: () => void) => ReactNode;
 }) => {
-  const [open, setOpen] = useState(false);
+  // Closed by a pick or Escape, it is "back": closed, with the focus back on its button.
+  const [state, setState] = useState<"open" | "shut" | "back">("shut");
+  const open = state === "open";
   const button = useRef<HTMLButtonElement>(null);
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDialogElement>(null);
   const id = useId();
   useLayoutEffect(() => {
-    if (open) box.current?.querySelector<HTMLElement>("input, button, select")?.focus();
-  }, [open]);
+    if (state === "open") box.current?.querySelector<HTMLElement>("input, button, select")?.focus();
+    if (state === "back") button.current?.focus({ preventScroll: true });
+  }, [state]);
   useEffect(() => {
     if (!open) return undefined;
+    const at = box.current;
     const away = (e: Event): void => {
       const path = e.composedPath();
-      if (!path.includes(box.current as EventTarget) && !path.includes(button.current as EventTarget))
-        setOpen(false);
+      if (!path.includes(at as EventTarget) && !path.includes(button.current as EventTarget))
+        setState("shut");
+    };
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setState("back");
     };
     document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
+    at?.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      at?.removeEventListener("keydown", key);
+    };
   }, [open]);
-  const close = (): void => {
-    setOpen(false);
-    button.current?.focus({ preventScroll: true });
-  };
+  const close = (): void => setState("back");
   return (
     <span className="pw-pop">
       <button
@@ -113,27 +125,15 @@ export const Pop = ({
         aria-controls={id}
         data-on={on || undefined}
         disabled={disabled}
-        onClick={() => setOpen(!open)}
+        onClick={() => setState(open ? "shut" : "open")}
       >
         <Icon name={icon} />
         {words ? <span className="pw-tool-words">{words}</span> : null}
       </button>
       {open ? (
-        <div
-          className="pw-pop-box"
-          id={id}
-          ref={box}
-          role="dialog"
-          aria-label={label}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return;
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-          }}
-        >
+        <dialog open className="pw-pop-box" id={id} ref={box} aria-label={label}>
           {children(close)}
-        </div>
+        </dialog>
       ) : null}
     </span>
   );
@@ -147,7 +147,11 @@ const Choices = <T extends string>({
   onPick,
 }: {
   readonly label: string;
-  readonly options: readonly { readonly value: T; readonly label: string; readonly disabled?: boolean }[];
+  readonly options: readonly {
+    readonly value: T;
+    readonly label: string;
+    readonly disabled?: boolean;
+  }[];
   readonly value: T | undefined;
   readonly onPick: (value: T) => void;
 }) => {
@@ -214,12 +218,22 @@ export const ViewBar = ({
   const [searching, setSearching] = useState(Boolean(bar.shown.search));
   const set = (shown: Shown): void => onBar({ ...bar, shown });
   const filtered = Boolean(bar.shown.state || bar.shown.check || bar.shown.tag || bar.shown.camera);
-  const groups: GroupBy[] = ["day", ...(sections ? (["section"] as const) : []), "place", "camera", "none"];
+  const groups: GroupBy[] = [
+    "day",
+    ...(sections ? (["section"] as const) : []),
+    "place",
+    "camera",
+    "none",
+  ];
   return (
     <div className="pw-bar" role="toolbar" aria-label={W.views}>
       <span className="pw-switch" role="radiogroup" aria-label={W.views}>
         {VIEWS.map((v) => (
-          <label key={v.value} className={v.value === bar.view ? "on" : undefined} title={W.view[v.value]}>
+          <label
+            key={v.value}
+            className={v.value === bar.view ? "on" : undefined}
+            title={W.view[v.value]}
+          >
             <input
               type="radio"
               name={name}

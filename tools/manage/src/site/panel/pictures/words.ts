@@ -122,6 +122,7 @@ export const WORKSPACE_WORDS = {
   usedCover: "Cover",
   usedSection: (title: string): string => title,
   crop: "The 16:9 card crop",
+  filmOf: (name: string): string => `${name}, played from its file`,
   previous: "Previous",
   next: "Next",
   close: "Close",
@@ -143,8 +144,7 @@ export const WORKSPACE_WORDS = {
   noneShown: "None match. Clear filters to see every picture.",
   reading: "Reading the pictures…",
   unread: (why: string): string => `The pictures can't be read: ${why}`,
-  offline: (folders: readonly string[]): string =>
-    `Not plugged in: ${folders.join(", ")}`,
+  offline: (folders: readonly string[]): string => `Not plugged in: ${folders.join(", ")}`,
 
   heldEdit: (title: string): string => `${title}: saved for Publish`,
   wordsSet: (name: string): string => `Words of ${name}`,

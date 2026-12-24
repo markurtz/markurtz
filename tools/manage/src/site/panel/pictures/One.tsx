@@ -69,33 +69,35 @@ export const One = ({
   useEffect(() => {
     root.current?.querySelector<HTMLElement>(".pw-one-name")?.focus({ preventScroll: true });
     if (mode !== "inline") root.current?.scrollIntoView?.({ block: "nearest" });
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- again for each picture
   }, [p.id, mode]);
+  // Escape closes it; the arrows step through the view, unless a box is being typed in.
+  useEffect(() => {
+    const at = root.current;
+    if (!at) return undefined;
+    const key = (e: KeyboardEvent): void => {
+      const typing = (e.target as HTMLElement).closest("input, textarea, select");
+      if (typing) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+      if (onStep && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        onStep(e.key === "ArrowLeft" ? -1 : 1);
+      }
+    };
+    at.addEventListener("keydown", key);
+    return () => at.removeEventListener("keydown", key);
+  });
   const caption = p.facts.caption;
   const own = caption !== undefined && caption !== (p.facts.alt ?? "");
   const [asked, setAsked] = useState(false);
   const separate = own || asked;
-  const used = [
-    ...(cover ? [W.usedCover] : []),
-    ...(usedIn ? [usedIn] : []),
-  ];
+  const used = [...(cover ? [W.usedCover] : []), ...(usedIn ? [usedIn] : [])];
   return (
-    <section
-      ref={root}
-      className={`pw-one ${mode}`}
-      aria-label={name}
-      onKeyDown={(e) => {
-        const typing = (e.target as HTMLElement).closest("input, textarea, select");
-        if (e.key === "Escape" && !typing) {
-          e.preventDefault();
-          e.stopPropagation();
-          onClose();
-        }
-        if (!typing && onStep && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-          e.preventDefault();
-          onStep(e.key === "ArrowLeft" ? -1 : 1);
-        }
-      }}
-    >
+    <section ref={root} className={`pw-one ${mode}`} aria-label={name}>
       <header className="pw-one-head">
         <PictureTick item={item} ticks={ticks} onTick={onTick} />
         <h3 className="pw-one-name" tabIndex={-1}>
@@ -138,7 +140,10 @@ export const One = ({
         )}
       </header>
       <div className="pw-one-body">
-        <figure className="pw-big" style={p.cloud?.preview ? { backgroundImage: `url("${p.cloud.preview}")` } : undefined}>
+        <figure
+          className="pw-big"
+          style={p.cloud?.preview ? { backgroundImage: `url("${p.cloud.preview}")` } : undefined}
+        >
           {film ? (
             // A film plays from its own file; it is Mark's own footage, looked at before its words
             // are written, so it has no captions to give.
@@ -146,6 +151,7 @@ export const One = ({
             <video
               controls
               preload="metadata"
+              aria-label={W.filmOf(name)}
               src={`${MEDIA_API}/film?${new URLSearchParams({ file: film })}`}
               poster={thumbOf(p)}
             />
@@ -159,12 +165,11 @@ export const One = ({
             <button
               type="button"
               className="pw-cover"
-              aria-pressed={cover}
+              aria-label={cover ? W.unCover : covers.length ? W.coverAdd : W.setCover}
               title={cover ? W.unCover : covers.length ? W.coverAdd : W.setCover}
               onClick={() => onCover(coversWith(covers, n, cover ? "off" : "add"))}
             >
               <Icon name="star" />
-              <span className="vh">{cover ? W.unCover : W.setCover}</span>
             </button>
           ) : null}
         </figure>
@@ -177,7 +182,10 @@ export const One = ({
                 needed={needs.includes("words")}
                 multiline
                 onSave={(v) =>
-                  onEdit(W.wordsSet(name), v.trim() ? { set: { alt: v.trim() } } : { clear: ["alt"] })
+                  onEdit(
+                    W.wordsSet(name),
+                    v.trim() ? { set: { alt: v.trim() } } : { clear: ["alt"] },
+                  )
                 }
               />
             </Field>
@@ -185,12 +193,16 @@ export const One = ({
           {wantsAlt && separate ? (
             <Field label={W.caption} how={W.separateHow} wide>
               <WordsBox
-                name={`${name}, ${W.caption}`}
+                name={name}
+                label={W.captionSet(name)}
                 value={caption ?? ""}
                 needed={false}
                 multiline
                 onSave={(v) =>
-                  onEdit(W.captionSet(name), v.trim() ? { set: { caption: v.trim() } } : { clear: ["caption"] })
+                  onEdit(
+                    W.captionSet(name),
+                    v.trim() ? { set: { caption: v.trim() } } : { clear: ["caption"] },
+                  )
                 }
               />
             </Field>
@@ -205,7 +217,12 @@ export const One = ({
             </button>
           ) : null}
           <Field label={W.place}>
-            <PlaceCell picture={p} guess={g?.place} needed={needs.includes("place")} onAccept={onAccept} />
+            <PlaceCell
+              picture={p}
+              guess={g?.place}
+              needed={needs.includes("place")}
+              onAccept={onAccept}
+            />
           </Field>
           <Field label={W.time}>
             <TimeCell
@@ -216,7 +233,13 @@ export const One = ({
             />
           </Field>
           <Field label={`${W.what} · ${W.scene}`}>
-            <TagsBox picture={p} name={name} groups={["what", "scene"]} addTo="what" onEdit={onEdit} />
+            <TagsBox
+              picture={p}
+              name={name}
+              groups={["what", "scene"]}
+              addTo="what"
+              onEdit={onEdit}
+            />
           </Field>
           <Field label={W.who}>
             <TagsBox picture={p} name={name} groups={["who"]} addTo="who" onEdit={onEdit} />

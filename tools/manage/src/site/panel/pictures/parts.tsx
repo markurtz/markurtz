@@ -146,11 +146,7 @@ export const Thumbnail = ({
 export const Name = ({ item, small }: { readonly item: Item; readonly small?: ReactNode }) => (
   <span className="pw-name">
     <b>{nameOf(item.picture)}</b>
-    <States
-      at={item.state.lives}
-      sync={item.state.sync}
-      why={item.state.syncWhy}
-    />
+    <States at={item.state.lives} sync={item.state.sync} why={item.state.syncWhy} />
     {small ? <small>{small}</small> : null}
   </span>
 );
@@ -164,14 +160,16 @@ export const PictureTick = ({
   readonly item: Item;
   readonly ticks: boolean;
   readonly onTick: (on: boolean) => void;
-}) => (
-  <Tick
-    on={item.state.on}
-    label={W.tickOf(nameOf(item.picture))}
-    why={item.state.on ? W.goesOn : (item.state.offWhy ?? W.goesOn)}
-    {...(ticks && item.state.canTick ? { onChange: onTick } : {})}
-  />
-);
+}) =>
+  // A client gallery takes every photo: there is nothing to tick.
+  ticks ? (
+    <Tick
+      on={item.state.on}
+      label={W.tickOf(nameOf(item.picture))}
+      why={item.state.on ? W.goesOn : (item.state.offWhy ?? W.goesOn)}
+      {...(item.state.canTick ? { onChange: onTick } : {})}
+    />
+  ) : null;
 
 /**
  * A group's head: its title and count, a box that selects its pictures, and its actions (Shift
@@ -213,8 +211,9 @@ export const GroupHead = ({
           aria-label={W.selectGroup(group.title)}
           onChange={() => {
             const next = new Set(selected);
-            for (const id of ids) if (all) next.delete(id);
-            else next.add(id);
+            for (const id of ids)
+              if (all) next.delete(id);
+              else next.add(id);
             onSelect(next);
           }}
         />
@@ -231,9 +230,11 @@ export const GroupHead = ({
       {offered.length === 0 ? null : dock === "panel" ? (
         <Menu
           label={W.groupActions}
-          items={offered.map(
-            (a): MenuItem => ({ label: a.label, icon: a.icon, onPick: () => onTool(ids, a.tool) }),
-          )}
+          items={offered.map((a): MenuItem => ({
+            label: a.label,
+            icon: a.icon,
+            onPick: () => onTool(ids, a.tool),
+          }))}
         />
       ) : (
         <span className="pw-group-tools">

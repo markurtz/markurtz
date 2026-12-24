@@ -35,4 +35,3 @@ export const useScreen = (onBack: () => void): RefObject<HTMLHeadingElement | nu
   }, []);
   return heading;
 };
-

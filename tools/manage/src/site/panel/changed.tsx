@@ -133,7 +133,10 @@ export const PageCard = ({
                     disabled={busy}
                     data-undo=""
                     title={L.undo}
-                    aria-label={L.undoOf(c.field?.name ?? (c.file.file.split("/").at(-1) as string), title)}
+                    aria-label={L.undoOf(
+                      c.field?.name ?? (c.file.file.split("/").at(-1) as string),
+                      title,
+                    )}
                     onClick={(e) => onUndo(e.currentTarget, c.file, c.field)}
                   >
                     <Icon name="undo" />

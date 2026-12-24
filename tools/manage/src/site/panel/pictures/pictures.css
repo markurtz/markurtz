@@ -238,8 +238,11 @@
 
 .pw-pop-box {
   position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
+  inset: calc(100% + 4px) 0 auto auto;
+  width: max-content;
+  max-width: 320px;
+  margin: 0;
+  color: inherit;
   z-index: 6;
   min-width: 200px;
   padding: 6px;
@@ -1059,6 +1062,9 @@ textarea.pw-words {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .pw-one.inline .pw-field.wide,
@@ -1227,4 +1233,10 @@ textarea.pw-words {
   .pw-tile-need {
     background: Mark;
   }
+}
+
+.pw-alert {
+  margin: 4px 0 0;
+  color: var(--k-red);
+  font-size: 0.8rem;
 }

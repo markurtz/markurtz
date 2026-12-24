@@ -6,20 +6,17 @@
  * Shift time, and Tick or Leave off. It sits at the foot of the views; a tool opens above it. At
  * the Panel width its tools are icons, their words on hover.
  *
- * Place and Shift time are the Time and place view's own tools, handed in.
+ * Place and Shift time are the Time and place view's own tools, handed in drawn.
  *
  * @module
  */
 
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 import { useDock } from "../kit/dock.ts";
 import { Icon, type IconName } from "../kit/icons.tsx";
 import { type OnEdit, parseTag, type TagGroup } from "./Cells.tsx";
 import type { BulkTool } from "./parts.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
-
-/** A tool handed in from another view: it draws itself for the pictures, and says when it is done. */
-export type HandedTool = (ids: readonly string[], done: () => void) => ReactNode;
 
 /** The bulk bar. */
 export const Bulk = ({
@@ -42,8 +39,10 @@ export const Bulk = ({
   readonly onEdit: OnEdit;
   readonly onTick: (on: boolean) => void;
   readonly onClear: () => void;
-  readonly place?: HandedTool | undefined;
-  readonly shift?: HandedTool | undefined;
+  /** Set place for the pictures, drawn: it closes the tool when it is done. */
+  readonly place?: ReactNode;
+  /** Shift time for the pictures, drawn. */
+  readonly shift?: ReactNode;
   readonly wantsAlt: boolean;
   readonly ticks: boolean;
 }) => {
@@ -57,9 +56,10 @@ export const Bulk = ({
     ...(shift ? [{ tool: "shift" as const, icon: "clock" as const, label: W.shiftTime }] : []),
   ];
   return (
-    <div className="pw-bulk" role="region" aria-label={W.selected(ids.length)}>
+    <section className="pw-bulk" aria-label={W.selected(ids.length)}>
       {tool === "words" ? (
         <TextTool
+          key={ids.length}
           label={W.wordsFor(ids.length)}
           onApply={(text) => {
             onEdit(W.wordsFor(ids.length), { set: { alt: text } });
@@ -70,6 +70,7 @@ export const Bulk = ({
       ) : null}
       {tool === "tags" ? (
         <TextTool
+          key={ids.length}
           label={W.tagFor(ids.length)}
           group="what"
           onApply={(text, group) => {
@@ -80,8 +81,8 @@ export const Bulk = ({
           onCancel={close}
         />
       ) : null}
-      {tool === "place" && place ? <div className="pw-bulk-tool">{place(ids, close)}</div> : null}
-      {tool === "shift" && shift ? <div className="pw-bulk-tool">{shift(ids, close)}</div> : null}
+      {tool === "place" && place ? <div className="pw-bulk-tool">{place}</div> : null}
+      {tool === "shift" && shift ? <div className="pw-bulk-tool">{shift}</div> : null}
       <div className="pw-bulk-bar">
         <b>{W.selected(ids.length)}</b>
         <span className="pw-bar-gap" />
@@ -133,7 +134,7 @@ export const Bulk = ({
           <Icon name="close" />
         </button>
       </div>
-    </div>
+    </section>
   );
 };
 
@@ -153,7 +154,12 @@ const TextTool = ({
   const id = useId();
   const [text, setText] = useState("");
   const [into, setInto] = useState<TagGroup>(group ?? "what");
-  useEffect(() => setText(""), [label]);
+  const escape = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    onCancel();
+  };
   const apply = (): void => {
     if (text.trim()) onApply(text.trim(), into);
   };
@@ -164,12 +170,6 @@ const TextTool = ({
         e.preventDefault();
         apply();
       }}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        e.preventDefault();
-        e.stopPropagation();
-        onCancel();
-      }}
     >
       <label htmlFor={id} className="vh">
         {label}
@@ -178,6 +178,7 @@ const TextTool = ({
         <select
           aria-label={W.tagGroupOf}
           value={into}
+          onKeyDown={escape}
           onChange={(e) => setInto(e.target.value as TagGroup)}
         >
           {(["what", "scene", "who"] as const).map((g) => (
@@ -193,6 +194,7 @@ const TextTool = ({
         autoFocus
         placeholder={label}
         value={text}
+        onKeyDown={escape}
         onChange={(e) => setText(e.target.value)}
       />
       <button type="submit" className="pw-apply" disabled={!text.trim()}>
