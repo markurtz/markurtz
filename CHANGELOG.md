@@ -107,6 +107,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager writes each file through a temporary file of its own, flushed to disk, so a crash or two writes at once never leave half a file
 - the Site manager formats long YAML files, such as a large album's record, instead of failing past 1 MB
 - the Site manager answers a request it can't read with a plain refusal instead of a server error
+- every control in the Site manager's panel is at least 24 px to press, its hint icons, counts and placeholders read at 4.5:1 in both themes, and a hint's words draw over any row or panel edge. A window too narrow for the site beside the panel can set the panel aside to see the site, and a save's reload no longer shows the site full width for a moment
 
 ## [0.4.0] - 2026-12-17
 
