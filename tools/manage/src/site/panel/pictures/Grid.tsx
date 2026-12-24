@@ -64,8 +64,18 @@ export const Grid = (props: ViewProps) => {
                     />
                   </span>
                   <span className="pw-tile-states">
-                    <States at={x.state.lives} sync={x.state.sync} why={x.state.syncWhy} />
+                    <States
+                      at={x.state.lives}
+                      sync={x.state.sync}
+                      why={x.state.syncWhy}
+                      word={false}
+                    />
                   </span>
+                  {x.state.syncWord ? (
+                    <span className="pw-tile-blocked" aria-hidden="true">
+                      {x.state.syncWord}
+                    </span>
+                  ) : null}
                   {isCover(p, props.covers) ? (
                     <span className="pw-tile-cover" title={W.cover}>
                       <Icon name="star" />

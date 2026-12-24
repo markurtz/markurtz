@@ -364,6 +364,10 @@ describe("the workspace", { tags: ["smoke"] }, () => {
         name: "Blocked: Needs a time, a place and words",
       }),
     ).toBeTruthy();
+    // At a glance a few words under the name; the reasons whole stay on the hover.
+    const word = within(rowOf("b.jpg")).getByText("Needs a time +2");
+    expect(word.getAttribute("title")).toBe("Needs a time, a place and words");
+    expect(within(rowOf("b.jpg")).queryByText("Needs a time, a place and words")).toBeNull();
     expect(screen.getByLabelText("Words for b.jpg").hasAttribute("data-need")).toBe(true);
     expect(screen.getByLabelText("Words for a.jpg").hasAttribute("data-need")).toBe(false);
     expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Ice");
@@ -582,6 +586,11 @@ describe("the bar", { tags: ["smoke"] }, () => {
     const views = screen.getByRole("radiogroup", { name: "View" });
     fireEvent.click(within(views).getByRole("radio", { name: "Grid" }));
     expect(document.querySelectorAll(".pw-tile")).toHaveLength(5);
+    // A blocked tile says a few words in a chip of its own; its icon's hover has the reasons.
+    expect([...document.querySelectorAll(".pw-tile-blocked")].map((w) => w.textContent)).toEqual([
+      "Needs a time +2",
+    ]);
+    expect(document.querySelector(".pw-tile-states .k-state-word")).toBeNull();
     expect(screen.getByRole("checkbox", { name: "a.jpg goes on the site" })).toBeTruthy();
     fireEvent.click(within(views).getByRole("radio", { name: "Time and place" }));
     const group = screen.getByRole("button", { name: "Group by" }) as HTMLButtonElement;
@@ -935,6 +944,10 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(document.querySelector("table.pw-table")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
     const inline = await screen.findByRole("region", { name: "b.jpg" });
+    // One picture has room for its reasons whole, on a line of their own.
+    expect(inline.querySelector(".pw-one-blocked")?.textContent).toBe(
+      "Needs a time, a place and words",
+    );
     expect(
       inline
         .closest("tr")

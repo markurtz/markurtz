@@ -958,6 +958,39 @@ textarea.pw-words {
   border-radius: 4px;
 }
 
+/* A blocked picture's few words, kept inside its own tile and under its controls. */
+.pw-tile-blocked {
+  position: absolute;
+  right: 3px;
+  bottom: 5px;
+  left: 3px;
+  overflow: hidden;
+  padding: 1px 4px;
+  color: var(--k-red);
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--color-surface-raised) 90%, transparent);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.pw-tile:has(.pw-tile-cover) .pw-tile-blocked {
+  right: 24px;
+}
+
+/* One picture's reasons, whole, on lines of their own under its head. */
+.pw-one-blocked {
+  margin: 0 0 8px;
+  color: var(--k-red);
+  font-size: 0.78rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .pw-tile-cover {
   position: absolute;
   right: 5px;

@@ -170,14 +170,19 @@ export const Thumbnail = ({
  * below, so the name keeps its room.
  */
 export const Name = ({ item, small }: { readonly item: Item; readonly small?: ReactNode }) => {
-  const blocked = item.state.sync === "blocked" ? item.state.syncWhy : undefined;
+  // A few words at a glance; the state's hover says the reasons whole.
+  const blocked = item.state.sync === "blocked" ? item.state.syncWord : undefined;
   return (
     <span className="pw-name">
       <b>{nameOf(item.picture)}</b>
       <States at={item.state.lives} sync={item.state.sync} why={item.state.syncWhy} word={false} />
       {small || blocked ? (
         <small>
-          {blocked ? <span className="k-state-word pw-blocked">{blocked}</span> : null}
+          {blocked ? (
+            <span className="k-state-word pw-blocked" title={item.state.syncWhy}>
+              {blocked}
+            </span>
+          ) : null}
           {blocked && small ? " · " : null}
           {small}
         </small>
