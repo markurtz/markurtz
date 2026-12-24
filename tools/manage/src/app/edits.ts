@@ -255,7 +255,7 @@ export const editApiOf = (ctx: AppContext) => {
       done = await writeEdits(tool, plan, job, writing.add);
     } catch (error) {
       // Refused before a file was written, or cut off by a fault: what it wrote is listed now.
-      writing.drop();
+      writing.settle();
       throw error;
     }
     const stopped = done.stopped !== undefined;

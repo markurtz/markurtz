@@ -45,6 +45,11 @@ describe("where a place came from", { tags: ["smoke"] }, () => {
     cleanup();
     const filled = render(h(PlaceCell, { picture: picture({}), guess: TRACK, needed: true }));
     expect(filled.container.querySelector(".k-fill")?.className).toBe("k-fill auto");
+    cleanup();
+    // A place the file has, that a fill also gave: the fill's spark, its own words.
+    const both = render(h(PlaceCell, { picture: own, guess: TRACK, needed: true }));
+    const fill = both.container.querySelector(".k-fill") as HTMLElement;
+    expect([fill.className, fill.textContent]).toEqual(["k-fill auto", "Ushuaia, Argentina"]);
   });
 
   test("a time you shifted is yours too", () => {

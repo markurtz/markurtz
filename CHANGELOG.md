@@ -107,6 +107,13 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager writes each file through a temporary file of its own, flushed to disk, so a crash or two writes at once never leave half a file
 - the Site manager formats long YAML files, such as a large album's record, instead of failing past 1 MB
 - the Site manager answers a request it can't read with a plain refusal instead of a server error
+- the Site manager judges a picture as blocked by its edits waiting as well as its file, and says why in a word beside the icon ("Needs a place and words"); a best guess reads "Guess"
+- a place or time set by hand reads "Set by you", one from the file "From GPS in the file", and Set place on a group keeps each picture's own GPS point, giving it only the town's names
+- a Save edits stopped partway, by Stop, a fault or the app closing, is listed in History with an Undo for the files it wrote
+- the picture edits waiting for Publish are kept on this machine, not in the tab, so a closed tab, a crash or a second window loses none of them, and two windows never write over each other's
+- each camera's clock says how it stands (agrees, a number of hours behind or ahead, or nothing to compare), read against your GPS track too, and a zone guess must agree with the places the track passes
+- a Sync reads the edits kept for Publish, and only one Sync of an album runs at a time
+- Undo in Changes on a page the site never had no longer deletes it for good: Delete this new page asks first, and it, like any new file an Undo takes away, waits in the trash for Activity's Put back
 
 ## [0.4.0] - 2026-12-17
 
