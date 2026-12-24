@@ -650,3 +650,58 @@
 .k-row[data-failed] .k-row-label {
   color: var(--color-warning);
 }
+
+/* A row that opens nothing: a part the page type draws for itself. */
+.k-row.static {
+  cursor: default;
+}
+
+.k-row.static:hover {
+  background: none;
+}
+
+/* ---------- Hints: words on hover, focus or a tap ---------- */
+
+.k-hint {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.k-hint-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: help;
+}
+
+.k-hint-button:hover {
+  background: var(--k-hover);
+}
+
+.k-tooltip {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  right: 0;
+  width: max-content;
+  max-width: 16rem;
+  padding: 6px 8px;
+  color: var(--color-surface-raised);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: normal;
+  text-align: left;
+  background: var(--color-ink);
+  border-radius: 6px;
+  pointer-events: none;
+}
