@@ -433,6 +433,8 @@ export const CLIENT_WORDS = {
   shares: (n: number): string => (n === 1 ? "1 share" : `${n} shares`),
   copy: "Copy",
   copyOf: (name: string): string => `Copy the link “${name}”`,
+  showAs: "Show on the site as this link's client sees it",
+  showAsOf: (name: string): string => `Show on the site as the link “${name}” sees it`,
   copied: "Copied.",
   copyFailed: "Couldn't copy: the browser refused.",
   revoke: "Revoke",
@@ -493,10 +495,16 @@ export const CLIENT_WORDS = {
   fromTitle: "From the title",
   shortNameHelp:
     "Its address in the client bucket. It can't change once made: a new name is a new gallery.",
-  noFolder: "No folder picked yet.",
   pickFolder: "Pick a folder",
-  newGallerySays: (path: string, folders: readonly string[], titled?: string): string =>
-    `Makes ${path} from ${folders.join(", ")}.${titled ? ` Its title goes in ${titled}.` : ""} Nothing goes to the client bucket until its first Send.`,
+  newGallerySays: (
+    path: string,
+    folders: readonly string[],
+    titled?: string,
+    found?: number,
+  ): string =>
+    `Makes ${path} from ${folders.join(", ")}${found === undefined ? "" : `, where it found ${found === 1 ? "1 photo or film" : `${found} photos and films`}`}.${titled ? ` Its title goes in ${titled}.` : ""} None is ticked to go yet, and nothing goes to the client bucket until its first Send.`,
+  folder: "Folder",
+  folderHelp: "Pick it, or paste its path",
   makeIt: "Make it",
 } as const;
 

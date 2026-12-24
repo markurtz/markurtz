@@ -143,6 +143,20 @@ const session = (p: ReturnType<typeof previewOf>, token: string): Promise<Respon
   );
 
 describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
+  test("seen as one client link, the page gets only what that link allows", async () => {
+    const { p } = await preview();
+    const url = await p.link(GALLERY.id, { download: false, shareOne: true, shareSets: false });
+    const res = await session(p, url.slice(url.indexOf("#") + 1));
+    const { link } = (await res.json()) as { link: Record<string, unknown> };
+    expect(link).toMatchObject({ download: false, shareOne: true, shareSets: false });
+    // As Mark sees it: everything.
+    const all = await p.link(GALLERY.id);
+    const mine = (await (await session(p, all.slice(all.indexOf("#") + 1))).json()) as {
+      link: Record<string, unknown>;
+    };
+    expect(mine.link).toMatchObject({ download: true, shareOne: true, shareSets: true });
+  });
+
   test("a preview link opens the gallery and its photos, and writes nothing", async () => {
     const { p, writes, deletes, site } = await preview();
     const url = await p.link(GALLERY.id);

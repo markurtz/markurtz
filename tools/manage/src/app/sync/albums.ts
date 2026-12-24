@@ -19,6 +19,7 @@ import { type Made, newItem, slugOf } from "../../catalog/new.ts";
 import { removeItem } from "../../catalog/remove.ts";
 import { type Changed, setItem } from "../../catalog/set.ts";
 import { InputError, type Job } from "../../shared/job.ts";
+import { gather, type Kind, kindOf } from "../../meta/files.ts";
 import { type Attached, checkLocal, type Local, readLocal, writeLocal } from "../albums/local.ts";
 import type { AlbumId } from "../albums/types.ts";
 
@@ -63,6 +64,9 @@ const attachable = (local: Local, album: AlbumId, folders: readonly FolderAsked[
   return next;
 };
 
+/** The kinds of file a client gallery sends. */
+const SENDABLE: ReadonlySet<Kind> = new Set(["image", "video"]);
+
 /** A new album as the page asks for it. */
 export interface NewAlbum {
   /** An item kind, or `gallery` for a client gallery. */
@@ -87,6 +91,8 @@ export interface MadeAlbum {
   readonly made?: Made;
   /** A client gallery's gallery.yaml its title is written into, when it has no title yet. */
   readonly titled?: string;
+  /** For a client gallery: how many photos and films its folders hold, to tick for it. */
+  readonly found?: number;
 }
 
 /**
@@ -135,6 +141,7 @@ export const newAlbum = async (
   let made: Made | undefined;
   let next: Local;
   let titled: string | undefined;
+  let found: number | undefined;
   if (asked.kind === "gallery") {
     const slug = asked.name?.trim() || slugOf(title);
     path = itemOf(`studio/clients/${slug}`).path;
@@ -147,6 +154,8 @@ export const newAlbum = async (
     next = attachable(local, path, folders);
     // A client gallery has a folder, checked above.
     titled = titleFile((folders[0] as { path: string }).path);
+    // Photos and films a client can be sent: a RAW goes only by its export.
+    found = gather(folders.map((f) => f.path)).filter((f) => SENDABLE.has(kindOf(f))).length;
   } else {
     const item = {
       kind: asked.kind,
@@ -170,6 +179,7 @@ export const newAlbum = async (
     folders: folders.map((f) => f.path),
     ...(made ? { made } : {}),
     ...(titled === undefined ? {} : { titled }),
+    ...(found === undefined ? {} : { found }),
   };
 };
 

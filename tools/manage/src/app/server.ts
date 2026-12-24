@@ -285,11 +285,20 @@ const apiOf = (ctx: AppContext) => {
     })
     .post(
       "/clients/preview",
-      checked("json", z.strictObject({ gallery: z.string().min(1) })),
+      checked(
+        "json",
+        z.strictObject({
+          gallery: z.string().min(1),
+          as: z
+            .strictObject({ download: z.boolean(), shareOne: z.boolean(), shareSets: z.boolean() })
+            .optional(),
+        }),
+      ),
       async (c) => {
         if (!ctx.preview) throw new InputError("galleries can't be shown here");
+        const { gallery, as } = c.req.valid("json");
         try {
-          return c.json({ url: await ctx.preview.link(c.req.valid("json").gallery) });
+          return c.json({ url: await ctx.preview.link(gallery, as) });
         } catch (e) {
           throw e instanceof NotSent ? new InputError(e.message) : e;
         }

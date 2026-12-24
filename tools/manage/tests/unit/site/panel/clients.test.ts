@@ -188,7 +188,7 @@ beforeEach(() => {
             folders: ["/p/jo"],
             kind: "gallery",
             draft: false,
-            ...(body?.["name"] ? { titled: "/p/jo/gallery.yaml" } : {}),
+            ...(body?.["name"] ? { titled: "/p/jo/gallery.yaml", found: 40 } : { found: 1 }),
           },
         });
       case "POST /pick-folders":
@@ -309,6 +309,23 @@ describe("one gallery", { tags: ["smoke"] }, () => {
     tool.fail.add("POST /clients/preview");
     fireEvent.click(screen.getByRole("button", { name: "Show on the site" }));
     expect(await screen.findByText("POST /clients/preview refused")).toBeTruthy();
+  });
+
+  test("a live link shows the site as its client sees it", async () => {
+    const show = vi.spyOn(site, "show").mockImplementation(() => undefined);
+    draw();
+    await openGallery();
+    await screen.findByRole("list", { name: "Links" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show on the site as the link “L3” sees it" }),
+    );
+    await waitFor(() => expect(show).toHaveBeenCalledWith("/studio/clients/#p.q"));
+    expect(heard("POST /clients/preview")[0]?.body).toEqual({
+      gallery: "alex-sam",
+      as: { download: false, shareOne: true, shareSets: false },
+    });
+    // A revoked link has nothing to show.
+    expect(screen.queryByRole("button", { name: /as the link “L2”/ })).toBeNull();
   });
 
   test("goes by its own title once gallery.yaml gives one, else by its short name", async () => {
@@ -611,6 +628,10 @@ describe("its links", { tags: ["smoke"] }, () => {
     draw();
     await openGallery();
     expect(await screen.findByText("No links yet.")).toBeTruthy();
+    // Sent, with no link yet: Add a link is the way on, and opens the form.
+    expect(screen.getAllByRole("button", { name: "Add a link" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
+    expect(screen.getByRole("form", { name: "New link" })).toBeTruthy();
     cleanup();
     tool.fail.add("GET /links");
     draw();
@@ -727,15 +748,16 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     expect(document.activeElement?.tagName).toBe("H3");
     const look = screen.getByRole("button", { name: "Look first" }) as HTMLButtonElement;
     expect(look.disabled).toBe(true);
-    expect(screen.getByText("No folder picked yet.")).toBeTruthy();
+    const folder = screen.getByLabelText<HTMLInputElement>("Folder");
+    expect(folder.value).toBe("");
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Jo and Lee" } });
     fireEvent.change(screen.getByLabelText("Short name"), { target: { value: " jo-lee " } });
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
-    expect(await screen.findByText("/p/jo")).toBeTruthy();
+    await waitFor(() => expect(folder.value).toBe("/p/jo"));
     fireEvent.click(look);
     const ask = await screen.findByRole("group");
     expect(ask.textContent).toContain(
-      "Makes studio/clients/jo-lee from /p/jo. Its title goes in /p/jo/gallery.yaml. Nothing goes to the client bucket until its first Send.",
+      "Makes studio/clients/jo-lee from /p/jo, where it found 40 photos and films. Its title goes in /p/jo/gallery.yaml. None is ticked to go yet, and nothing goes to the client bucket until its first Send.",
     );
     expect(heard("POST /albums/new")[0]?.body).toEqual({
       kind: "gallery",
@@ -760,7 +782,7 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     tool.picked = [];
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     await waitFor(() => expect(heard("POST /pick-folders")).toHaveLength(1));
-    expect(screen.getByText("No folder picked yet.")).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("Folder").value).toBe("");
     // With no short name, the tool makes one from the title.
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Jo and Lee" } });
     tool.picked = ["/p/jo"];
@@ -776,6 +798,25 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("POST /pick-folders refused")).toBeTruthy();
     tool.fail.clear();
     fireEvent.click(screen.getByRole("button", { name: "Back to galleries" }));
+    expect(await screen.findByRole("list", { name: "Client galleries" })).toBeTruthy();
+  });
+
+  test("where the picker can't open, a pasted path makes it, and the panel has the one Back", async () => {
+    const inner = vi.fn<NonNullable<EditorProps["inner"]>>();
+    draw(inner);
+    fireEvent.click(await screen.findByRole("button", { name: "New gallery" }));
+    // The panel's Back steps back to the galleries; the screen draws none of its own.
+    await waitFor(() =>
+      expect(inner).toHaveBeenLastCalledWith(expect.objectContaining({ to: "Client galleries" })),
+    );
+    expect(screen.queryByRole("button", { name: "Back to galleries" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Jo and Lee" } });
+    fireEvent.change(screen.getByLabelText("Folder"), { target: { value: " /p/jo " } });
+    fireEvent.click(screen.getByRole("button", { name: "Look first" }));
+    const ask = await screen.findByRole("group");
+    expect(ask.textContent).toContain("where it found 1 photo or film.");
+    expect(heard("POST /albums/new")[0]?.body).toMatchObject({ folders: [{ path: "/p/jo" }] });
+    act(() => (inner.mock.lastCall?.[0] as { back: () => void }).back());
     expect(await screen.findByRole("list", { name: "Client galleries" })).toBeTruthy();
   });
 });

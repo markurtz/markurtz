@@ -357,6 +357,15 @@ describe("a client gallery on the dev site", { tags: ["smoke"] }, () => {
       body: JSON.stringify({ gallery: "alex-sam" }),
     });
     expect(await made.json()).toEqual({ url: "/studio/clients/#a.b" });
+    // Seen as one link: its rights go to the preview.
+    const seenAs = vi.spyOn(stand, "link");
+    const as = { download: false, shareOne: true, shareSets: false };
+    await ask("/api/clients/preview", {
+      method: "POST",
+      body: JSON.stringify({ gallery: "alex-sam", as }),
+    });
+    expect(seenAs).toHaveBeenCalledWith("alex-sam", as);
+    seenAs.mockRestore();
     const none = await ask("/api/clients/preview", {
       method: "POST",
       body: JSON.stringify({ gallery: "nobody" }),

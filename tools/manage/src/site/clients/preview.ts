@@ -187,9 +187,23 @@ export const loadWorker = async (): Promise<Worker> => {
 export interface Preview {
   /** Answers one of the Worker's requests. */
   readonly answer: (request: Request) => Promise<Response>;
-  /** A preview link to a gallery: the client page's address, with the token after the #. */
-  readonly link: (gallery: string) => Promise<string>;
+  /**
+   * A preview link to a gallery: the client page's address, with the token after the #. With `as`,
+   * it allows only what one client link allows, so the page shows what that link's client sees;
+   * else everything.
+   */
+  readonly link: (gallery: string, as?: Rights) => Promise<string>;
 }
+
+/** What a client link allows its client, for a preview seen as that link. */
+export interface Rights {
+  readonly download: boolean;
+  readonly shareOne: boolean;
+  readonly shareSets: boolean;
+}
+
+/** Everything: the gallery as Mark sees it. */
+const ALL: Rights = { download: true, shareOne: true, shareSets: true };
 
 /** What a preview needs. */
 export interface PreviewOptions {
@@ -225,7 +239,7 @@ export const previewOf = (options: PreviewOptions): Preview => {
       worker ??= (options.worker ?? loadWorker)();
       return (await worker).fetch(request, env());
     },
-    link: async (gallery) => {
+    link: async (gallery, as = ALL) => {
       if (!(await options.storage().bytes(keys.gallery(gallery))))
         throw new NotSent(`${gallery} has no photos sent yet: Send it first`);
       const token = await signToken(
@@ -233,7 +247,9 @@ export const previewOf = (options: PreviewOptions): Preview => {
           id: newLinkId(),
           gallery,
           kind: "client",
-          download: true,
+          download: as.download,
+          shareOne: as.shareOne,
+          shareSets: as.shareSets,
           expires: Math.floor(now() / 1000) + PREVIEW_SECONDS,
         },
         await importSecret(secret),

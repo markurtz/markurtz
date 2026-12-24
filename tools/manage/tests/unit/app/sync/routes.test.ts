@@ -693,6 +693,8 @@ describe("albums", { tags: ["smoke"], timeout: 60_000 }, () => {
       path: LEE,
       draft: false,
       titled: join(party, "gallery.yaml"),
+      // Its two photos, said before it is made.
+      found: 2,
     });
     expect(made.title).toBe("New client gallery: Lee party");
     expect(existsSync(join(party, "gallery.yaml"))).toBe(false);
