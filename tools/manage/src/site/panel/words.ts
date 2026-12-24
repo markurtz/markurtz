@@ -17,6 +17,7 @@ export const WORDS = {
   searchNone: "No page matches.",
   menu: "Menu",
   width: (now: string): string => `Width: ${now}`,
+  outline: "The page",
   widthTip: (now: string, next: string): string => `Width: ${now} (click for ${next})`,
   close: "Close",
   rows: "What can change on this page",

@@ -11,7 +11,7 @@
  * @module
  */
 
-import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
+import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { kindNamed, type Kind } from "@markurtz/content/kinds";
 import {
   formOf,
@@ -28,7 +28,13 @@ import { GALLERY, galleryKind } from "../../clients/kind.ts";
 import type { IconName } from "../kit/icons.tsx";
 import { Card, Group, type MenuItem, Row as RowLine } from "../kit/parts.tsx";
 import type { Edit, PageView, Row } from "../api.ts";
-import { ChecksContext, type MakeEdits } from "../registry.ts";
+import {
+  bodyPartsOf,
+  ChecksContext,
+  type MakeEdits,
+  rowCardPartsOf,
+  sectionPartsOf,
+} from "../registry.ts";
 import type { Screen } from "../state.ts";
 import { rowWords, WORDS } from "../words.ts";
 import { AddRow } from "./AddRow.tsx";
@@ -237,8 +243,11 @@ const PageRow = ({
   focus,
   go,
   sub,
+  here,
   children,
 }: {
+  /** The row open beside the list, at Full. */
+  readonly here?: boolean;
   readonly row: Row;
   readonly data?: unknown;
   readonly focus: boolean;
@@ -251,7 +260,11 @@ const PageRow = ({
   if (row.kind === "cards") words.detail = cardsWords(data) ?? words.detail;
   const failed = useFails(row.id);
   return (
-    <li className={failed ? "row-item failed" : "row-item"} data-row={row.id}>
+    <li
+      className={failed ? "row-item failed" : "row-item"}
+      data-row={row.id}
+      {...(here && { "data-open": "" })}
+    >
       <RowLine
         icon={ROW_ICONS[row.kind]}
         label={words.name}
@@ -275,9 +288,11 @@ export interface PageRowsProps {
   readonly save: (edits: readonly Edit[]) => void;
   /** Writes edits made from the page as the writes before them left it (see EditorProps). */
   readonly saveBy?: (make: MakeEdits) => void;
+  /** The row open beside this list, at Full: marked as the one shown. */
+  readonly open?: string;
 }
 
-export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy }: PageRowsProps) => {
+export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: PageRowsProps) => {
   // A card just moved takes the focus, not the row stepped back from before it moved.
   const cameFrom = takeMoved(page.address) === undefined ? stepped : undefined;
   const saveNow = savingBy(page, save, saveBy);
@@ -319,16 +334,53 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy }: PageRows
       ?.focus({ preventScroll: true });
   }, [page]);
 
-  const top = page.rows.filter((r) => bodyIndex(r.id) === undefined && r.kind !== "pictures");
+  // A recipe's ingredients and steps are a card of the body the recipe always has.
+  const top = page.rows.filter(
+    (r) => bodyIndex(r.id) === undefined && r.kind !== "pictures" && r.kind !== "cook",
+  );
+  const cooks = page.rows.filter((r) => r.kind === "cook");
+  /** A row the page always has where it is, as a locked card: a list page's list, a recipe. */
+  const lockedCard = (r: Row, data?: Record<string, unknown>) => (
+    <div key={r.id} className="card-box" {...(r.id === open && { "data-open": "" })}>
+      <Card
+        title={r.kind === "cards" ? (cardsWords(data) ?? rowWords(r).name) : rowWords(r).name}
+        icon={ROW_ICONS[r.kind]}
+        locked={STRUCTURE.locked(kind?.nouns?.one ?? STRUCTURE.page)}
+        onOpen={() => go({ name: "row", row: r.id })}
+        current={r.id === cameFrom}
+        failed={fails(r.id)}
+      >
+        {rowCardPartsOf(r.kind).map(({ id, Part }) => (
+          <Part key={id} page={page} row={r} go={go} />
+        ))}
+        {r.kind === "cards" && typeof data?.["cards"] === "string" ? (
+          <EntryList
+            kinds={listedKinds(String(data["cards"]))}
+            where={data["where"] as Record<string, unknown>}
+            go={go}
+            onTable={() => go({ name: "row", row: r.id })}
+          />
+        ) : null}
+      </Card>
+    </div>
+  );
   const after = page.rows.filter((r) => r.kind === "pictures");
   const row = (n: number, sub: boolean) => {
     const r = byBody.get(n);
     if (!r) return null;
-    // A list page's list, and each list of Professional's sections, shows its entries.
-    const list = ((form === "list" && n === 0) || form === "lists") && r.kind === "cards";
+    // Each list of Professional's sections shows its entries.
+    const list = form === "lists" && r.kind === "cards";
     const data = body[n] as Record<string, unknown> | undefined;
     return (
-      <PageRow key={r.id} row={r} data={data} focus={r.id === cameFrom} go={go} sub={sub}>
+      <PageRow
+        key={r.id}
+        row={r}
+        data={data}
+        focus={r.id === cameFrom}
+        here={r.id === open}
+        go={go}
+        sub={sub}
+      >
         {list && typeof data?.["cards"] === "string" ? (
           <EntryList
             kinds={listedKinds(String(data["cards"]))}
@@ -347,12 +399,12 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy }: PageRows
         <Group label={STRUCTURE.top}>
           <ul className="rows" aria-label={STRUCTURE.top}>
             {top.map((r) => (
-              <PageRow key={r.id} row={r} focus={r.id === cameFrom} go={go} />
+              <PageRow key={r.id} row={r} focus={r.id === cameFrom} here={r.id === open} go={go} />
             ))}
           </ul>
         </Group>
       ) : null}
-      {byBody.size || kind ? (
+      {byBody.size || cooks.length || kind ? (
         <Group label={STRUCTURE.body}>
           <div
             className="k-cards"
@@ -367,12 +419,22 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy }: PageRows
             {runsOfRows(byBody).map((run) => {
               const n = run.at;
               const rows = run.rows;
-              if (!run.section)
+              if (!run.section) {
+                // A list page's list comes first, as its own locked card.
+                const first = byBody.get(n);
+                const listed = form === "list" && n === 0 && first?.kind === "cards";
+                const loose = listed ? rows.slice(1) : rows;
                 return (
-                  <ul key={`loose-${n}`} className="rows" aria-label={STRUCTURE.loose}>
-                    {rows.map((i) => row(i, false))}
-                  </ul>
+                  <Fragment key={`loose-${n}`}>
+                    {listed && first ? lockedCard(first, body[0] as Record<string, unknown>) : null}
+                    {loose.length ? (
+                      <ul className="rows" aria-label={STRUCTURE.loose}>
+                        {loose.map((i) => row(i, false))}
+                      </ul>
+                    ) : null}
+                  </Fragment>
                 );
+              }
               const section = byBody.get(n);
               const rules = kind ? rulesOf(kind, body, n) : { moves: false, removes: false };
               const { up, down } = rules.moves && kind ? stepsOf(placesOf(kind, body, n), n) : {};
@@ -405,11 +467,20 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy }: PageRows
                   : []),
               ];
               return (
-                <div key={section?.id ?? n} data-card={n} className="card-box">
+                <div
+                  key={section?.id ?? n}
+                  data-card={n}
+                  className="card-box"
+                  {...(section && section.id === open && { "data-open": "" })}
+                >
                   <Card
                     title={name}
                     icon="heading"
-                    meta={STRUCTURE.rowsIn(rows.length - 1)}
+                    meta={
+                      sectionPartsOf()
+                        .map((p) => p.meta?.(page, n))
+                        .find((m) => m !== undefined) ?? STRUCTURE.rowsIn(rows.length - 1)
+                    }
                     {...(!rules.moves && !rules.removes
                       ? { locked: STRUCTURE.locked(kind?.nouns?.one ?? STRUCTURE.page) }
                       : { menu })}
@@ -419,6 +490,9 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy }: PageRows
                       failed: fails(section.id),
                     })}
                   >
+                    {sectionPartsOf().map(({ id, Part }) => (
+                      <Part key={id} page={page} n={n} go={go} />
+                    ))}
                     {rows.length > 1 ? (
                       <ul className="rows" aria-label={name}>
                         {rows.slice(1).map((i) => row(i, true))}
@@ -429,13 +503,17 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy }: PageRows
               );
             })}
           </div>
+          {cooks.length ? <div className="k-cards">{cooks.map((r) => lockedCard(r))}</div> : null}
+          {bodyPartsOf().map(({ id, Part }) => (
+            <Part key={id} page={page} go={go} save={save} {...(saveBy && { saveBy })} />
+          ))}
           {kind ? <AddRow page={page} kind={kind} save={save} go={go} /> : null}
         </Group>
       ) : null}
       {after.length ? (
         <ul className="rows" aria-label={STRUCTURE.media}>
           {after.map((r) => (
-            <PageRow key={r.id} row={r} focus={r.id === cameFrom} go={go} />
+            <PageRow key={r.id} row={r} focus={r.id === cameFrom} here={r.id === open} go={go} />
           ))}
         </ul>
       ) : null}
