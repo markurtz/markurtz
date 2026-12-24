@@ -142,6 +142,12 @@ export const WORKSPACE_WORDS = {
   needsWords: (needs: readonly string[]): string =>
     `Needs ${needs.length > 1 ? `${needs.slice(0, -1).join(", ")} and ${needs.at(-1) as string}` : needs[0]}`,
   needsRelease: (who: string): string => `Needs a release for ${who}`,
+  /** A blocked picture's word at a glance: its first need, and how many more the hover names. */
+  blockedShort: (first: string, more: number): string => (more ? `${first} +${more}` : first),
+  needsOne: (need: string): string => `Needs ${need}`,
+  needsReleaseShort: "Needs a release",
+  needsExport: "Needs an export",
+  blocked: "Blocked",
 
   none: "No pictures yet. Folders attaches one of yours.",
   noneShown: "None match. Clear filters to see every picture.",
