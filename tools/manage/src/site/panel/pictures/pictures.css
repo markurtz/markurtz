@@ -807,10 +807,12 @@ textarea.pw-words {
   overflow-wrap: anywhere;
 }
 
+/* The line under the name takes the room the name leaves, never widening the name's column. */
 .pw-table .pw-c-name small {
   flex-basis: 100%;
   overflow: visible;
   white-space: normal;
+  contain: inline-size;
 }
 
 .pw-table .pw-c-place {

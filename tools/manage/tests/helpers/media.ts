@@ -339,3 +339,88 @@ export const other = (dir: string, name: string): string => {
   writeFileSync(file, "PK\u0003\u0004 not really a zip");
   return file;
 };
+
+/**
+ * The sample shoot's clock readings, minutes after 10:00 local: the R8 in short sittings, the
+ * GoPro and the phone between and beside them, some at the same moments as the R8.
+ */
+const READINGS = {
+  r8: [0, 1, 2, 14, 15, 27, 28, 29, 41, 42, 50, 51, 52, 58, 59],
+  gopro: [1, 6, 9, 15, 21, 28, 34, 42, 46, 51, 55, 59],
+  phone: [1, 5, 9, 15, 20, 28, 33, 42, 45, 51, 54, 59],
+};
+
+/** A clock reading on Dec 24, 2024, as EXIF writes it, `hours` off the wall clock. */
+const stamp = (minutes: number, hours = 0): string => {
+  const m = 10 * 60 + minutes + hours * 60;
+  const hh = String(Math.floor(m / 60)).padStart(2, "0");
+  return `2024:12:24 ${hh}:${String(m % 60).padStart(2, "0")}:00`;
+};
+
+/** A point on the sample track's walk, `minutes` after 10:00 local (13:00 UTC), as EXIF's GPS. */
+const along = (minutes: number): Tags => {
+  const at = Math.min(Math.max(minutes / 60, 0), 1);
+  const lat = 54.807 + 0.003 * at;
+  const lon = 68.307 - 0.009 * at;
+  return {
+    "GPS:GPSLatitude": lat.toFixed(5),
+    "GPS:GPSLatitudeRef": "S",
+    "GPS:GPSLongitude": lon.toFixed(5),
+    "GPS:GPSLongitudeRef": "W",
+  };
+};
+
+/**
+ * The sample shoot: one hour on Ushuaia's waterfront (10:00 to 11:00 local, Dec 24, 2024) from
+ * three cameras, with the walk's GPX track beside them, as a real trip leaves them.
+ *
+ * - 15 from a Canon EOS R8 with its zone (-03:00) and no GPS: the track places them.
+ * - 12 from a GoPro HERO12 Black whose clock is 3 h behind, with no zone but with its own GPS.
+ * - 12 from an Apple iPhone 15 Pro with its zone and its own GPS.
+ *
+ * @param dir The folder to fill.
+ * @returns The 39 pictures' paths, in the folder, and the track's.
+ */
+export const sampleShoot = async (
+  dir: string,
+): Promise<{ readonly pictures: readonly string[]; readonly track: string }> => {
+  const r8 = READINGS.r8.map((m, i) => ({
+    name: `IMG_${5200 + i}.jpg`,
+    tags: {
+      ...CAMERA,
+      "ExifIFD:LensModel": "RF24-240mm F4-6.3 IS USM",
+      "ExifIFD:DateTimeOriginal": stamp(m),
+      "ExifIFD:OffsetTimeOriginal": "-03:00",
+    },
+  }));
+  const gopro = READINGS.gopro.map((m, i) => ({
+    name: `GOPR${String(i + 1).padStart(4, "0")}.jpg`,
+    tags: {
+      "IFD0:Make": "GoPro",
+      "IFD0:Model": "HERO12 Black",
+      "ExifIFD:DateTimeOriginal": stamp(m, -3),
+      ...along(m),
+    },
+  }));
+  const phone = READINGS.phone.map((m, i) => ({
+    name: `IMG_${String(i + 1).padStart(4, "0")}.HEIC.jpg`,
+    tags: {
+      "IFD0:Make": "Apple",
+      "IFD0:Model": "iPhone 15 Pro",
+      "ExifIFD:LensModel": "iPhone 15 Pro back camera 6.765mm f/1.78",
+      "ExifIFD:DateTimeOriginal": stamp(m),
+      "ExifIFD:OffsetTimeOriginal": "-03:00",
+      ...along(m),
+    },
+  }));
+  const all = [...r8, ...gopro, ...phone];
+  // Each its own color, so each has a fingerprint of its own.
+  const pictures = await Promise.all(
+    all.map((p, i) =>
+      photo(dir, p.name, p.tags, { color: `#${(0x203040 + i * 0x030507).toString(16).slice(-6)}` }),
+    ),
+  );
+  const track = join(dir, "track.gpx");
+  copyFileSync(join(FIXTURES, "track.gpx"), track);
+  return { pictures, track };
+};
