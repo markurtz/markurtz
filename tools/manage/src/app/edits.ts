@@ -252,7 +252,10 @@ export const editApiOf = (ctx: AppContext) => {
     const writing = startWriting(ctx.localFile, title);
     let done: Awaited<ReturnType<typeof writeEdits>>;
     try {
-      done = await writeEdits(tool, plan, job, writing.add);
+      // A RAW is written only when the settings ask: its edits go to the sidecar beside it.
+      done = await writeEdits(tool, plan, job, writing.add, {
+        raw: readLocal(ctx.localFile).writeRaw === true,
+      });
     } catch (error) {
       // Refused before a file was written, or cut off by a fault: what it wrote is listed now.
       writing.settle();

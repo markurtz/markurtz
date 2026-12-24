@@ -65,6 +65,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Changed
 
+- an edit never touches a RAW file: its words, place, time and tags go into the XMP sidecar beside it, made when it has none, and an undo takes them out of it again. `writeRaw: true` in the Site manager's settings file writes the RAW too. A sidecar's GPS place is read back
 - **Moving from 0.4.0:** the content in this repo is already moved to one folder per page, each with its `page.yaml` in the short form and its `media.yaml`, with labels and weights in `site.yaml`; content written by hand for 0.4.0 needs the same layout (the content guide shows it). A client gallery's `gallery.yaml` with only `title`, `place`, `date` and `cover` reads as before; one laid out with `intro`, `sections` and `blocks` opens as converting on the Clients page until Convert rewrites it, keeping the old file beside it. On its first start, `manage` moves each folder's `.media.yaml` and the `MEDIA_LIBRARY` and `MEDIA_TIMELINE` lines of `.env` into its own settings; move the ignored `tools/media/.local` and `tools/media/.clients` folders to `tools/manage/` by hand
 - the Site manager no longer has routes for the old media window that nothing used: changes, cloud arrange and stamp, location history stays, album rename and switch, and the catalog list and history
 - **Breaking:** a client gallery's `gallery.yaml` lays out its page in the short form every `page.yaml` uses (`flow`, `top`, `covers` and `body` rows), edited on the gallery's Page screen with the page's own rows. One in the old form, or with layout edits still waiting from the Page view, is shown as converting leaves it and changes only when Convert is pressed, which keeps `gallery.old.yaml` and `pages.old.json` beside them and keeps the new file only if it lays out the very same page. A Send refuses while old edits wait; galleries already sent stay as they are for their clients
@@ -95,6 +96,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- on a Mac, an edit writes into the file in place, so it keeps its creation date and its Finder tags; and a file whose own write fails leaves its sidecar as it was
 - opening an album in the Site manager reads its folders once, however many parts of the panel ask for its pictures: the pictures, the section cards and the section checks each started a read of their own, three bars for one album. A read the panel no longer waits on stops. Its bar counts only the files that still have to be read: a library read before answers from its cache, so the bar is the album's own files
 - a file added to, changed in or taken from a library folder shows on the Site manager's Pictures without a reload, about a second after the folder goes quiet: the page now listens for the folder news the tool already sent
 - a file dropped on a page's place in the Site manager is written to disk as it arrives instead of held whole in memory, so a film of gigabytes can be staged

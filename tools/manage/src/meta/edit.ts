@@ -27,6 +27,7 @@ import {
   type Plan,
   type Planned,
   readFiles,
+  type WriteOptions,
   writePlan,
 } from "./engine.ts";
 import {
@@ -427,6 +428,7 @@ export const writeEdits = async (
   edit: EditPlan,
   job: Job = {},
   before?: (undo: readonly FileEdit[]) => void,
+  options: WriteOptions = {},
 ): Promise<EditResult> => {
   unchangedSince(edit.stamps);
   const { plan } = edit;
@@ -438,7 +440,13 @@ export const writeEdits = async (
     stopped,
   } = dryRun
     ? { written: 0, failed: [], done: [], stopped: undefined }
-    : await writePlan(tool, plan, job, before && ((w) => before(undoOf({ ...plan, writes: [w] }))));
+    : await writePlan(
+        tool,
+        plan,
+        job,
+        before && ((w) => before(undoOf({ ...plan, writes: [w] }))),
+        options,
+      );
   const whole = new Set(wroteFiles);
   const done = plan.writes.filter((w) => whole.has(w.file));
   if (!dryRun && whole.size) failed.push(...(await missedOf(tool, plan.changes, whole)));
