@@ -153,13 +153,27 @@ export const liveTextsOf = async (
   return new Map(read);
 };
 
-/** Whether texts name a page, by its address or its folder. */
-const names = (texts: Iterable<string>, folder: string): boolean => {
-  const address = shownAt(folder);
-  for (const t of texts)
-    if (t.includes(address) || t === folder || t.includes(`${folder}/`)) return true;
+/** Whether a text holds an address whole: not as the start of a longer one (`/x/bed-frame`). */
+const holds = (text: string, address: string): boolean => {
+  for (let i = text.indexOf(address); i !== -1; i = text.indexOf(address, i + 1)) {
+    const next = text[i + address.length];
+    if (next === undefined || !/[\w.-]/u.test(next)) return true;
+  }
   return false;
 };
+
+/** Whether texts name a page: by its folder, or its address with or without the closing slash. */
+export const namesPage = (texts: Iterable<string>, folder: string): boolean => {
+  if (folder === "") return false;
+  const address = shownAt(folder).replace(/\/$/u, "");
+  for (const t of texts) if (t === folder || holds(t, address)) return true;
+  return false;
+};
+
+/** Whether a part's page file came or went as `how` says. */
+const pageFile = (p: PageChanges, how: FileChange["how"]): boolean =>
+  p.folder !== undefined &&
+  p.files.some((f) => f.file === pageFileOf(p.folder as string) && f.how === how);
 
 /** The texts of a page's changed files as they are here. */
 const pageTexts = (content: string, p: PageChanges): Set<string> => {
@@ -194,9 +208,6 @@ export const tiesOf = (
   );
   const added = new Set(lists.flatMap((s) => s.added));
   const dropped = new Set(lists.flatMap((s) => s.removed));
-  const pageFile = (p: PageChanges, how: FileChange["how"]): boolean =>
-    p.folder !== undefined &&
-    p.files.some((f) => f.file === pageFileOf(p.folder as string) && f.how === how);
   const fresh = changes.filter((p) => pageFile(p, "added"));
   const gone = changes.filter((p) => pageFile(p, "removed"));
   const here = new Map(
@@ -215,7 +226,7 @@ export const tiesOf = (
     if (settings && was(p).some((t) => dropped.has(t)) && !texts.some((t) => dropped.has(t)))
       ties.push({ page: null, needs: p.folder, why: "drops" });
     for (const q of fresh)
-      if (q.folder !== p.folder && names(texts, q.folder as string))
+      if (q.folder !== p.folder && namesPage(texts, q.folder as string))
         ties.push({ page: p.folder, needs: q.folder as string, why: "page" });
   }
   for (const o of gone) {
@@ -224,13 +235,13 @@ export const tiesOf = (
       (p) =>
         p.folder !== undefined &&
         p.folder !== folder &&
-        names(was(p), folder) &&
-        !names(here.get(p.folder) ?? [], folder),
+        namesPage(was(p), folder) &&
+        !namesPage(here.get(p.folder) ?? [], folder),
     );
     for (const p of stoppers) ties.push({ page: folder, needs: p.folder as string, why: "stops" });
     // A page that stops naming the old one and names a new one in its place: the page moved.
     for (const n of fresh)
-      if (stoppers.some((p) => names(here.get(p.folder as string) ?? [], n.folder as string)))
+      if (stoppers.some((p) => namesPage(here.get(p.folder as string) ?? [], n.folder as string)))
         ties.push(
           { page: folder, needs: n.folder as string, why: "moved" },
           { page: n.folder as string, needs: folder, why: "moved" },
@@ -341,7 +352,8 @@ export const planPublish = async (
   return {
     changes,
     failed: found.filter((f) => !f.warn),
-    warnings: found.filter((f) => f.warn),
+    // A draft that stays here until it is filled in says so under Fill in first, not as held.
+    warnings: found.filter((f) => f.warn && !unfilled.includes(f.page)),
     clashes: changes.flatMap((p) => p.files.filter((f) => f.clash).map((f) => f.file)),
     code,
     dev: isDev(),

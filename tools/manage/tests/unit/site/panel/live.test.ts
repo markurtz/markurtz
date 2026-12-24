@@ -103,6 +103,8 @@ interface Tool {
   caught: CatchUp | undefined;
   calls: string[];
   bodies: unknown[];
+  /** Holds each undo's answer until it settles. */
+  hold?: Promise<void>;
 }
 let tool: Tool;
 const assigned: string[] = [];
@@ -154,6 +156,7 @@ beforeEach(() => {
       return tool.undo === 200
         ? Response.json(path.endsWith("put-back") ? { put: true } : [])
         : Response.json({ error: "moved" }, { status: tool.undo });
+    if (path.startsWith("/changes/undo")) await tool.hold;
     if (path.startsWith("/changes/undo"))
       return tool.undo === 200
         ? Response.json([])
@@ -262,6 +265,14 @@ const draw = (id: string, foot = false) => {
   return { go, view, props };
 };
 
+/** A count as the foot and the cards say it, the site's or one page's. */
+const Count = ({ folder }: { readonly folder?: string }) =>
+  createElement(
+    "output",
+    { "aria-label": folder ?? "site" },
+    String(useChangeCount(0, folder) ?? "…"),
+  );
+
 describe("the foot", { tags: ["smoke"] }, () => {
   test("held picture edits count on their page's card, and a page with only those is listed", () => {
     const view = withHeld({
@@ -300,12 +311,6 @@ describe("the foot", { tags: ["smoke"] }, () => {
   });
 
   test("one count, the site's or a page's, as the foot and the cards say it", async () => {
-    const Count = ({ folder }: { readonly folder?: string }) =>
-      createElement(
-        "output",
-        { "aria-label": folder ?? "site" },
-        String(useChangeCount(0, folder) ?? "…"),
-      );
     render(
       createElement("div", null, [
         createElement(Count, { key: "s" }),
@@ -690,6 +695,35 @@ describe("Changes", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Couldn't read it: moved")).toBeTruthy();
   });
 
+  test("by keyboard: Changes read again while an undo runs keeps focus on the Undo in its place", async () => {
+    const { promise, resolve: settle } = Promise.withResolvers<void>();
+    tool.hold = promise;
+    draw("changes");
+    const title = await screen.findByRole("button", { name: "Undo Title on About me" });
+    title.focus();
+    fireEvent.click(title);
+    // The file watcher reads Changes again before the undo answers: the title has gone already.
+    const about = VIEW.changes.map((p) =>
+      p.folder === "about"
+        ? {
+            ...p,
+            files: p.files.map((f) => ({
+              ...f,
+              fields: f.fields?.filter((x) => x.name !== "Title"),
+            })),
+          }
+        : p,
+    );
+    tool.changes = { ...VIEW, changes: about };
+    await act(() => askChanges(-1));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Undo Title on About me" })).toBeNull(),
+    );
+    expect((document.activeElement as HTMLElement).dataset["undo"]).toBe("");
+    settle();
+    await idle();
+  });
+
   test("by keyboard: focus stays on an Undo while it runs, and a page load after it finds its place", async () => {
     draw("changes");
     const title = await screen.findByRole("button", { name: "Undo Title on About me" });
@@ -728,13 +762,13 @@ describe("Changes", { tags: ["smoke"] }, () => {
     fireEvent.click(await screen.findByRole("button", { name: "Undo all" }));
     const ask = screen.getByRole("group", { name: /Put every page back/ });
     // Its safe answer is focused; Keep, or Escape, closes the question only, back on Undo all.
-    const keep = within(ask).getByRole("button", { name: "Keep my changes" });
-    await waitFor(() => expect(document.activeElement).toBe(keep));
+    const keepButton = within(ask).getByRole("button", { name: "Keep my changes" });
+    await waitFor(() => expect(document.activeElement).toBe(keepButton));
     fireEvent.keyDown(within(ask).getByRole("button", { name: "Undo all" }), { key: "Tab" });
     expect(screen.getByRole("group")).toBeTruthy();
     const outer = vi.fn<(e: Event) => void>();
     document.body.addEventListener("keydown", outer);
-    fireEvent.keyDown(keep, { key: "Escape" });
+    fireEvent.keyDown(keepButton, { key: "Escape" });
     document.body.removeEventListener("keydown", outer);
     expect(outer).not.toHaveBeenCalled();
     expect(screen.queryByRole("group")).toBeNull();
@@ -793,10 +827,10 @@ describe("Changes", { tags: ["smoke"] }, () => {
     expect(screen.queryByRole("button", { name: /^Undo .* on New$/ })).toBeNull();
     fireEvent.click(del);
     const ask = screen.getByRole("group", { name: /Delete New\? Its files go to the trash/ });
-    const keep = within(ask).getByRole("button", { name: "Keep my changes" });
-    await waitFor(() => expect(document.activeElement).toBe(keep));
-    fireEvent.keyDown(keep, { key: "Tab" });
-    fireEvent.keyDown(keep, { key: "Escape" });
+    const keepButton = within(ask).getByRole("button", { name: "Keep my changes" });
+    await waitFor(() => expect(document.activeElement).toBe(keepButton));
+    fireEvent.keyDown(keepButton, { key: "Tab" });
+    fireEvent.keyDown(keepButton, { key: "Escape" });
     expect(screen.queryByRole("group")).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(del));
     expect(tool.calls).not.toContain("POST /changes/delete-page");

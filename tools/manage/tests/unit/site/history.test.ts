@@ -15,6 +15,13 @@ const log = () => join(mkdtempSync(join(tmpdir(), "manage-saves-")), "history", 
 /** A time on 23 December 2026, ten minutes apart for each step. */
 const at = (m: number) => new Date(Date.UTC(2026, 11, 23, 10, m * 10));
 
+const runOf = (command: string, counts?: Record<string, number>) => ({
+  at: "2026-12-20T00:00:00Z",
+  command,
+  ...(counts ? { counts } : {}),
+});
+const recordOf = (runs: unknown[]) => JSON.stringify({ runs });
+
 describe("a page's History", { tags: ["smoke"] }, () => {
   test("a save logged by its keys, as an older Site manager wrote it, reads in the forms' words", () => {
     const saves = saveLog(log());
@@ -136,21 +143,15 @@ describe("a page's History", { tags: ["smoke"] }, () => {
   });
 
   test("Activity says each run, page made, link made and take back in words, never as commands", () => {
-    const run = (command: string, counts?: Record<string, number>) => ({
-      at: "2026-12-20T00:00:00Z",
-      command,
-      ...(counts ? { counts } : {}),
-    });
-    const record = (runs: unknown[]) => JSON.stringify({ runs });
     const repo = scratchRepo({
-      "a/media.yaml": record([
-        run("media sync paper --to a --yes", { new: 3, "details changed": 1, same: 9 }),
-        run("media catalog new paper a --from paper --yes"),
-        run("media app: remove", { removed: 2 }),
-        run("media catalog set --title A"),
-        run("written by hand"),
+      "a/media.yaml": recordOf([
+        runOf("media sync paper --to a --yes", { new: 3, "details changed": 1, same: 9 }),
+        runOf("media catalog new paper a --from paper --yes"),
+        runOf("media app: remove", { removed: 2 }),
+        runOf("media catalog set --title A"),
+        runOf("written by hand"),
       ]),
-      "studio/clients/lee/media.yaml": record([run("media app: sync", { new: 12 })]),
+      "studio/clients/lee/media.yaml": recordOf([runOf("media app: sync", { new: 12 })]),
     });
     const saves = saveLog(log());
     saves.made("lab/new", "New", new Date("2026-12-21T00:00:00Z"));

@@ -14,6 +14,7 @@ import { RunError } from "../../../src/site/git.ts";
 import {
   bodyOf,
   liveTextsOf,
+  namesPage,
   planPublish,
   publish,
   type PublishContext,
@@ -552,6 +553,33 @@ describe("what Publish leaves alone", { tags: ["smoke"] }, () => {
     await expect(publish(ctxOf(), all, {}, only(undefined))).rejects.toThrow(/Stew must go too/);
   });
 
+  test("a page is named by its address as pages write it, without the slash, and only whole", async () => {
+    write(repo.content, {
+      "page.yaml": `title: Mark Kurtz\nbody:\n  - cards: [/${TALK}, /lab/bed-frame]\n`,
+      "lab/bed/page.yaml": "title: Bed\n",
+      "lab/bed-frame/page.yaml": "title: Bed frame\n",
+    });
+    git(repo.root, "add", "-A");
+    git(repo.root, "commit", "--quiet", "-m", "live");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    git(repo.root, "fetch", "--quiet", "origin");
+    // Here the talk and the bed are taken away; Home stops naming the talk, and still names the frame.
+    rmSync(join(repo.content, TALK), { recursive: true });
+    rmSync(join(repo.content, "lab/bed"), { recursive: true });
+    write(repo.content, { "page.yaml": "title: Mark Kurtz\nbody:\n  - cards: [/lab/bed-frame]\n" });
+    const plan = await planPublish(ctxOf(), () => ["", "about", "lab/bed-frame"]);
+    expect(plan.ties).toContainEqual({ page: TALK, needs: "", why: "stops" });
+    expect(plan.ties.filter((t) => t.page === "lab/bed")).toEqual([]);
+  });
+
+  test("a page's address names it whole, with or without its slash; Home's is named by none", () => {
+    expect(namesPage(["/lab/bed"], "lab/bed")).toBe(true);
+    expect(namesPage(["See /lab/bed/ first"], "lab/bed")).toBe(true);
+    expect(namesPage(["/lab/bed-frame", "/lab/bed.jpg", "/lab/beds"], "lab/bed")).toBe(false);
+    expect(namesPage(["lab/bed"], "lab/bed")).toBe(true);
+    expect(namesPage(["/", "/lab/bed"], "")).toBe(false);
+  });
+
   test("a page file live has that doesn't read names nothing", async () => {
     const texts = await liveTextsOf(
       { run: async () => ({ code: 0, out: "title: [\n", err: "" }), content: "", prefix: PREFIX },
@@ -568,8 +596,14 @@ describe("what Publish leaves alone", { tags: ["smoke"] }, () => {
       "about/page.yaml": "title: About me\n",
       "lab/new/page.yaml": 'title: New\ndraft: true\nsummary: "[confirm the summary]"\n',
     });
-    const plan = await planPublish(ctxOf(), all);
+    const held = { row: "details", message: "Summary is still to fill in", warn: true as const };
+    const plan = await planPublish(
+      { ...ctxOf(), checks: (f) => (f === "lab/new" ? [held] : []) },
+      () => [...all(), "lab/new"],
+    );
     expect(plan.unfilled).toEqual(["lab/new"]);
+    // It says so once, under Fill in first: not as a held mark that goes live.
+    expect(plan.warnings).toEqual([]);
     const draft = plan.changes
       .filter((p) => p.folder === "lab/new")
       .flatMap((p) => p.files.map((f) => ({ file: f.file, stamp: f.stamp })));
@@ -658,43 +692,43 @@ describe("where a published pull request stands", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("take back", { tags: ["smoke"] }, () => {
-  /** A Publish that went live: About changed and a page added, merged into main as `merged`. */
-  const live = (): string => {
-    write(repo.content, {
-      "about/page.yaml": "title: About me\n",
-      "lab/new/page.yaml": "title: New\n",
-    });
-    git(repo.root, "add", "-A");
-    git(repo.root, "commit", "--quiet", "-m", "content: update About");
-    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
-    git(repo.root, "fetch", "--quiet", "origin");
-    return git(repo.root, "rev-parse", "HEAD").trim();
-  };
-  /** A Publish that went live, made now, by its commit. */
-  const liveSha = (): string => {
-    write(repo.content, { "about/page.yaml": "title: About, sent\n" });
-    git(repo.root, "commit", "--quiet", "-am", "content: about");
-    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
-    return git(repo.root, "rev-parse", "HEAD").trim();
-  };
-  /** The stand-in gh: the pull request as `state`, and any take back's own pull requests. */
-  const gh = (state: string, merged: string | undefined, open: unknown[] = []) =>
-    repo.answer((args) => {
-      if (args[0] === "pr" && args[1] === "view")
-        return {
-          out: JSON.stringify({
-            state,
-            title: "content: update About",
-            mergeCommit: merged ? { oid: merged } : null,
-          }),
-        };
-      if (args[0] === "pr" && args[1] === "list") return { out: JSON.stringify(open) };
-      if (args[0] === "pr" && args[1] === "create")
-        return { out: "https://github.com/markurtz/markurtz/pull/8\n" };
-      return undefined;
-    });
+/** A Publish that went live: About changed and a page added, merged into main as `merged`. */
+const live = (): string => {
+  write(repo.content, {
+    "about/page.yaml": "title: About me\n",
+    "lab/new/page.yaml": "title: New\n",
+  });
+  git(repo.root, "add", "-A");
+  git(repo.root, "commit", "--quiet", "-m", "content: update About");
+  git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+  git(repo.root, "fetch", "--quiet", "origin");
+  return git(repo.root, "rev-parse", "HEAD").trim();
+};
+/** A Publish that went live, made now, by its commit. */
+const liveSha = (): string => {
+  write(repo.content, { "about/page.yaml": "title: About, sent\n" });
+  git(repo.root, "commit", "--quiet", "-am", "content: about");
+  git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+  return git(repo.root, "rev-parse", "HEAD").trim();
+};
+/** The stand-in gh: the pull request as `state`, and any take back's own pull requests. */
+const gh = (state: string, merged: string | undefined, open: unknown[] = []) =>
+  repo.answer((args) => {
+    if (args[0] === "pr" && args[1] === "view")
+      return {
+        out: JSON.stringify({
+          state,
+          title: "content: update About",
+          mergeCommit: merged ? { oid: merged } : null,
+        }),
+      };
+    if (args[0] === "pr" && args[1] === "list") return { out: JSON.stringify(open) };
+    if (args[0] === "pr" && args[1] === "create")
+      return { out: "https://github.com/markurtz/markurtz/pull/8\n" };
+    return undefined;
+  });
 
+describe("take back", { tags: ["smoke"] }, () => {
   test("opens a pull request that puts each file back as it was, for Mark to merge", async () => {
     gh("MERGED", live());
     const back = await takeBack(ctxOf(), 5);

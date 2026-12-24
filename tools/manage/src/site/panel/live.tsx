@@ -131,7 +131,7 @@ const landAfter = (at: number | undefined, now: number = Date.now()): void => {
 };
 
 /** The Undo an undo before this page load left focus for, while fresh; taken once. */
-const landing = (now: number = Date.now()): number | undefined => {
+const landingNow = (now: number = Date.now()): number | undefined => {
   const text = sessionStorage.getItem(LAND_KEY);
   sessionStorage.removeItem(LAND_KEY);
   try {
@@ -154,21 +154,18 @@ export const forgetChanges = (): void => {
 
 /** Each read asked after held picture edits were kept: its own key, so it is read again. */
 let keptReads = 0;
-let hearingKept = false;
+
+// One hearer for the tab, however many parts read Changes.
+onHeldKept(() => {
+  keptReads -= 1;
+  void askChanges(keptReads);
+});
 
 /** Changes, read again whenever `changed` moves, and when picture edits are kept for Publish. */
 const useChanges = (changed: number): Shared => {
   useEffect(() => {
     void askChanges(changed);
   }, [changed]);
-  // One hearer for the tab, however many parts read Changes.
-  if (!hearingKept) {
-    hearingKept = true;
-    onHeldKept(() => {
-      keptReads -= 1;
-      void askChanges(keptReads);
-    });
-  }
   return useSyncExternalStore(
     (heard) => {
       hearers.add(heard);
@@ -586,7 +583,7 @@ const ChangesScreen = (props: ToolProps) => {
    * Where focus lands once an undo is done: the Undo now in its place, or what is left. An undo
    * that reloads the page leaves it for the page that comes: it is found there, while fresh.
    */
-  const [landed] = useState(landing);
+  const [landed] = useState(landingNow);
   const land = useRef<number | "said" | undefined>(landed);
   useEffect(() => {
     if (busy || land.current === undefined || !view) return;
@@ -597,6 +594,18 @@ const ChangesScreen = (props: ToolProps) => {
     ];
     const to = at === "said" ? undefined : (left[Math.min(at, left.length - 1)] ?? opener.current);
     (to ?? said.current)?.focus();
+  });
+  // While an undo runs, Changes can be read again and the Undo pressed drawn anew: focus stays
+  // in reach, on the Undo in its place, so a key pressed meanwhile isn't lost.
+  const waiting = useRef<number>(undefined);
+  useEffect(() => {
+    const at = waiting.current;
+    const here = root.current;
+    if (!busy || at === undefined || !here) return;
+    const top = here.getRootNode() as Document | ShadowRoot;
+    if (here.contains(top.activeElement)) return;
+    const left = [...here.querySelectorAll<HTMLButtonElement>("button[data-undo]")];
+    (left[Math.min(at, left.length - 1)] ?? said.current)?.focus();
   });
   // The question in view, its safe answer focused.
   // Left by Keep or Escape: back on Undo all, once the question is gone.
@@ -671,6 +680,7 @@ const ChangesScreen = (props: ToolProps) => {
   const undo = async (from: HTMLButtonElement, line: Line): Promise<void> => {
     const at = [...(root.current?.querySelectorAll("button[data-undo]") ?? [])].indexOf(from);
     landAfter(Math.max(at, 0));
+    waiting.current = Math.max(at, 0);
     setBusy(true);
     try {
       const after = await undoChange(line.file.file, line.file.stamp, line.field?.path, line.said);
@@ -682,6 +692,7 @@ const ChangesScreen = (props: ToolProps) => {
     }
     await askChanges(-Date.now());
     land.current = Math.max(at, 0);
+    waiting.current = undefined;
     landAfter(undefined);
     setBusy(false);
   };
@@ -1140,7 +1151,7 @@ const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () =>
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const [opened, setOpened] = useState<{ number: number; url: string }>();
-  const number = h.kind === "publish" ? Number(/\/pull\/(\d+)$/.exec(h.url ?? "")?.[1]) : NaN;
+  const number = h.kind === "publish" && h.url ? Number(/\/pull\/(\d+)$/.exec(h.url)?.[1]) : NaN;
   if (!Number.isInteger(number)) return null;
   const back = async (): Promise<void> => {
     setBusy(true);

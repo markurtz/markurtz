@@ -265,5 +265,5 @@ export const ChecksContext = createContext<readonly Failed[]>([]);
 /** Why a row's checks fail, each a line to show on its screen; none when they pass. */
 export const useRowChecks = (row: string): readonly string[] =>
   useContext(ChecksContext)
-    .filter((f) => f.row === row)
+    .filter((f) => f.row === row && !f.fill)
     .map((f) => f.message);

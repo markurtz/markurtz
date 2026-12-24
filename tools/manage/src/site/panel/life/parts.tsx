@@ -55,8 +55,9 @@ export const useLife = (address: string, stamp: string | undefined): Life | unde
   useEffect(() => {
     let live = true;
     const load = async (): Promise<void> => {
-      const got = await readLife(address, stamp);
-      if (live) setLife(got.ok ? got.value : undefined);
+      // Offline, the page's life is unknown: the parts that use it stay hidden.
+      const got = await readLife(address, stamp).catch(() => undefined);
+      if (live) setLife(got?.ok ? got.value : undefined);
     };
     void load();
     return () => {

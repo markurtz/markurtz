@@ -179,7 +179,8 @@ const Heading = ({ text, focus = true }: { readonly text: string; readonly focus
  * warns.
  */
 const RowChecks = ({ row }: { readonly row: string }) => {
-  const checks = useContext(ChecksContext).filter((f) => f.row === row);
+  // A fact to confirm shows once, on its field.
+  const checks = useContext(ChecksContext).filter((f) => f.row === row && !f.fill);
   if (checks.length === 0) return null;
   return (
     <ul className="checks" aria-label={WORDS.checks}>
@@ -240,10 +241,10 @@ const Search = ({
     }
   };
   // ↑ and ↓ move through the results; ↑ from the first goes back to the box.
-  const inResults = (e: KeyboardEvent<HTMLUListElement>): void => {
+  const inResults = (e: KeyboardEvent<HTMLAnchorElement>): void => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const all = links();
-    const at = all.indexOf(e.target as HTMLAnchorElement);
+    const at = all.indexOf(e.currentTarget);
     e.preventDefault();
     const to = e.key === "ArrowDown" ? Math.min(at + 1, all.length - 1) : at - 1;
     (to < 0 ? box.current : all[to])?.focus();
@@ -262,10 +263,10 @@ const Search = ({
         onKeyDown={fromBox}
       />
       {pages && found.length === 0 ? <p className="quiet">{WORDS.searchNone}</p> : null}
-      <ul className="links" aria-label={WORDS.searchLabel} ref={results} onKeyDown={inResults}>
+      <ul className="links" aria-label={WORDS.searchLabel} ref={results}>
         {found.slice(0, 50).map((p) => (
           <li key={p.address}>
-            <a href={p.address}>
+            <a href={p.address} onKeyDown={inResults}>
               <span className="row-name">{p.title}</span>
               <span className="row-detail">{p.address}</span>
             </a>

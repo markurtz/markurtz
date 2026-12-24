@@ -35,12 +35,11 @@ describe("to fill", { tags: ["sanity"] }, () => {
 
   test("a field with nothing to fill draws as it is; the line counts what is left", () => {
     render(
-      createElement(FillMark, {
-        fill: undefined,
-        label: "Place",
-        save: vi.fn<(edits: readonly unknown[]) => void>(),
-        children: "the field",
-      }),
+      createElement(
+        FillMark,
+        { fill: undefined, label: "Place", save: vi.fn<(edits: readonly unknown[]) => void>() },
+        "the field",
+      ),
     );
     expect(screen.getByText("the field")).toBeTruthy();
     const { container } = render(createElement(FillLine, { toFill: [] }));

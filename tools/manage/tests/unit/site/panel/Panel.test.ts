@@ -717,6 +717,7 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
       failed: [
         { row: "details", message: "a page needs a title" },
         { row: "details", message: "a held mark", warn: true },
+        { row: "details", message: "Course is still to fill in", warn: true, fill: true },
         { row: "body.0", message: "other" },
       ],
     });
@@ -729,7 +730,7 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     expect(details.hasAttribute("data-failed")).toBe(true);
     expect(details.textContent).toContain("Check fails");
     fireEvent.click(details);
-    // Its screen lists why, a held mark apart; its editor reads them too.
+    // Its screen lists why, a held mark apart, and not a fact to fill in (its field says so).
     const checks = await screen.findByRole("list", { name: "Checks on this part" });
     expect(
       [...checks.querySelectorAll("li")].map((l) => [l.textContent, l.hasAttribute("data-warn")]),

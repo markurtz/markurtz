@@ -1225,6 +1225,8 @@ fieldset.field > legend .k-tip,
 }
 
 .fill-keep {
+  min-width: var(--k-target);
+  min-height: var(--k-target);
   padding: 0 var(--space-2);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-sm);
