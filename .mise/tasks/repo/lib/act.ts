@@ -92,13 +92,22 @@ const PROXY = fileURLToPath(new URL("egress-proxy.ts", import.meta.url));
 /** How the containers reach the machine act runs on: on Linux too, through the bridge gateway. */
 export const HOST_ALIAS = "host.docker.internal";
 
-/** A command's exit status and output. */
-export type Result = { readonly status: number; readonly stdout: string };
-/** Runs a command: in `cwd`, with `env`, its output to `log` when given. */
+/** A command's exit status and output; `timedOut` when it was stopped at its time limit. */
+export type Result = {
+  readonly status: number;
+  readonly stdout: string;
+  readonly timedOut?: boolean;
+};
+/** Runs a command: in `cwd`, with `env`, its output to `log`, stopped after `limitMs`. */
 export type Run = (
   cmd: string,
   args: readonly string[],
-  opts?: { readonly cwd?: string; readonly env?: NodeJS.ProcessEnv; readonly log?: string },
+  opts?: {
+    readonly cwd?: string;
+    readonly env?: NodeJS.ProcessEnv;
+    readonly log?: string;
+    readonly limitMs?: number;
+  },
 ) => Result;
 
 /** Runs a command for real. */
@@ -111,9 +120,16 @@ export const shell: Run = (cmd, args, opts = {}) => {
     encoding: "utf8",
     maxBuffer: 2 ** 28,
     stdio: ["ignore", out, out],
+    // act stops its containers on SIGTERM, as on Ctrl+C.
+    ...(opts.limitMs === undefined ? {} : { timeout: opts.limitMs, killSignal: "SIGTERM" }),
   });
   if (fd !== undefined) closeSync(fd);
-  return { status: result.status ?? 1, stdout: result.stdout ?? "" };
+  const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+  return {
+    status: result.status ?? 1,
+    stdout: result.stdout ?? "",
+    ...(timedOut ? { timedOut } : {}),
+  };
 };
 
 /** act's flags from an .actrc: a line is one flag, or a flag, a space and its value. */
@@ -256,7 +272,16 @@ export type Job = {
   readonly fixture: Fixture;
   readonly args: readonly string[];
   readonly blocks?: Fixture["blocks"];
+  /** How long act may take, in ms, before it is stopped. */
+  readonly limitMs: number;
 };
+
+/** How long a plan may take: it fetches the actions it hasn't seen yet. */
+export const PLAN_LIMIT_MS = 10 * 60_000;
+/** How long a run of the changes job may take. */
+export const RUN_LIMIT_MS = 20 * 60_000;
+/** How long the full run of every ci.yml stage may take. */
+export const FULL_LIMIT_MS = 120 * 60_000;
 
 /** Every act run, in order: the plans, the changes jobs, then with `full` the long runs. */
 export const plan = (
@@ -273,6 +298,7 @@ export const plan = (
         name: `plan ${basename(workflow.file)} on ${fixture.name}`,
         fixture,
         args: [fixture.event, "-n", "-W", workflow.file],
+        limitMs: PLAN_LIMIT_MS,
       }));
   });
   for (const fixture of fixtures.filter((f) => f.blocks)) {
@@ -281,6 +307,7 @@ export const plan = (
       fixture,
       args: [CALLED, "-W", ci, "-j", "changes"],
       blocks: fixture.blocks,
+      limitMs: RUN_LIMIT_MS,
     });
   }
   const dispatch = fixtures.find((fixture) => fixture.event === DISPATCH);
@@ -289,6 +316,7 @@ export const plan = (
       name: "run ci.yml, every stage at regression",
       fixture: dispatch,
       args: [CALLED, "-W", ci, "--input", "full=true", "--input", "level=regression"],
+      limitMs: FULL_LIMIT_MS,
     });
   }
   return jobs;
@@ -376,10 +404,9 @@ export const main = async (
     run("docker", ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]).stdout.trim();
   const flags = readActrc(readFileSync(join(root, ACTRC), "utf8"));
   for (const image of imagesOf(flags)) {
-    if (
-      run("docker", ["image", "inspect", image]).status !== 0 &&
-      run("docker", ["pull", "-q", image]).status !== 0
-    ) {
+    if (run("docker", ["image", "inspect", image]).status === 0) continue;
+    console.log(`pulling ${image} (once)…`);
+    if (run("docker", ["pull", "-q", image]).status !== 0) {
       console.error(`could not pull ${image}`);
       return 1;
     }
@@ -415,6 +442,8 @@ export const main = async (
       const started = Date.now();
       const event = prepare(dir, job.fixture, run);
       const log = join(logs, `${job.name.replaceAll(/[^\w.-]+/g, "-")}.log`);
+      // Said as it starts, so a long one (a first fetch of an action) shows where it is.
+      console.log(`… ${job.name} (log: ${log})`);
       const result = run(
         "act",
         [
@@ -430,6 +459,7 @@ export const main = async (
           cwd: dir,
           env: { ...env, DOCKER_HOST: host },
           log,
+          limitMs: job.limitMs,
         },
       );
       const seen = readFileSync(refusedLog, "utf8");
@@ -441,7 +471,11 @@ export const main = async (
           ? job.blocks
             ? blockProblems(readFileSync(log, "utf8"), job.blocks)
             : []
-          : [`act exited ${result.status}`]),
+          : [
+              result.timedOut
+                ? `act took over ${job.limitMs / 60_000} min, so it was stopped`
+                : `act exited ${result.status}`,
+            ]),
         ...blocked.map((name) => `the proxy refused ${name}`),
       ];
       const seconds = Math.round((Date.now() - started) / 100) / 10;

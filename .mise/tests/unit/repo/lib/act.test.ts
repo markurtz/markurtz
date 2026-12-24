@@ -15,12 +15,14 @@ import {
   blockProblems,
   eventsOf,
   EVENTS,
+  FULL_LIMIT_MS,
   imagesOf,
   LOGS,
   main,
   networkFlags,
   NO_DOCKER,
   plan,
+  PLAN_LIMIT_MS,
   prepare,
   readActrc,
   readFixture,
@@ -29,6 +31,7 @@ import {
   refusedHosts,
   type Result,
   type Run,
+  RUN_LIMIT_MS,
   shell,
   stage,
   startProxy,
@@ -92,6 +95,15 @@ describe("shell", { tags: ["sanity"] }, () => {
     const log = join(tempDir(), "out.log");
     expect(shell("sh", ["-c", "echo hi"], { log })).toEqual({ status: 0, stdout: "" });
     expect(readFileSync(log, "utf8")).toBe("hi\n");
+  });
+
+  test("stops a command at its time limit and says so", () => {
+    expect(shell("sh", ["-c", "sleep 5"], { limitMs: 100 })).toEqual({
+      status: 1,
+      stdout: "",
+      timedOut: true,
+    });
+    expect(shell("true", [], { limitMs: 5000 })).toEqual({ status: 0, stdout: "" });
   });
 
   test("a command that can't start fails", () => {
@@ -165,6 +177,15 @@ describe("plan", { tags: ["sanity"] }, () => {
         .map((job) => job.name),
     ).toEqual(["run ci.yml, every stage at regression"]);
     expect(plan([], fixtures.slice(0, 2), true)).toHaveLength(1);
+  });
+
+  test("gives plans, the changes runs and the full run their own time limits", () => {
+    expect(plan(workflows, fixtures, true).map((job) => job.limitMs)).toEqual([
+      PLAN_LIMIT_MS,
+      PLAN_LIMIT_MS,
+      RUN_LIMIT_MS,
+      FULL_LIMIT_MS,
+    ]);
   });
 });
 
@@ -257,11 +278,12 @@ describe("main", { tags: ["sanity"] }, () => {
   });
 
   test("pulls a missing image, and fails when it can't", async () => {
-    captureConsole();
+    const printed0 = captureConsole();
     const missing = { "docker image inspect": { status: 1, stdout: "" } };
     const pulled = fake(missing);
     await main([], repo(), pulled, { DOCKER_HOST: "unix:///d.sock" }, start);
     expect(pulled.calls).toContain("docker pull -q img:1");
+    expect(printed0.log).toContain("pulling img:1 (once)…");
     expect(pulled.calls.some((call) => call.startsWith("docker context"))).toBe(false);
 
     const printed = captureConsole();
@@ -302,6 +324,30 @@ describe("main", { tags: ["sanity"] }, () => {
     expect(printed.log).toContain("    act exited 2");
     expect(printed.log.filter((line) => line.startsWith("    log: "))).toHaveLength(2);
     expect(printed.log.at(-1)).toBe("act: 2 of 4 passed");
+  });
+
+  test("says each run as it starts, and names one stopped at its time limit", async () => {
+    const printed = captureConsole();
+    const limits: (number | undefined)[] = [];
+    const base = fake({
+      "act workflow_call": {
+        status: 0,
+        stdout: '::set-output:: quality=["repo"]\n::set-output:: test=["repo"]\n',
+      },
+    });
+    const run: Run = (cmd, args, opts = {}) => {
+      const result = base(cmd, args, opts);
+      if (cmd !== "act") return result;
+      limits.push(opts.limitMs);
+      return args.includes("-n") ? { status: 1, stdout: "", timedOut: true } : result;
+    };
+    expect(await main([], repo(), run, {}, start)).toBe(1);
+    expect(limits).toEqual([PLAN_LIMIT_MS, PLAN_LIMIT_MS, RUN_LIMIT_MS]);
+    expect(printed.log.filter((line) => line.startsWith("… "))).toHaveLength(3);
+    expect(printed.log[0]).toMatch(/^… plan pr\.yml on pull_request\.src \(log: \S+\.log\)$/);
+    expect(printed.log).toContain(
+      `    act took over ${PLAN_LIMIT_MS / 60_000} min, so it was stopped`,
+    );
   });
 });
 
