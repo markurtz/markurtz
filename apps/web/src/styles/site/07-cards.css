@@ -689,23 +689,7 @@
   grid-column: 1;
 }
 
-/* Small card: no image, eyebrow and a two-line title (pinned bands, In progress, related strips) */
-.sc-grid {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (min-width: 640px) {
-  .sc-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-.sc-grid > li {
-  display: flex;
-}
+/* Small card: no image, eyebrow and a two-line title (pinned bands, In progress) */
 .sc {
   position: relative;
   display: flex;
