@@ -131,11 +131,12 @@ const NONE_HERE: ReadonlySet<string> = new Set();
 const names = (e: TickedEntry, f: TickedFile, here: ReadonlySet<string> = NONE_HERE): boolean => {
   if (e.fingerprint && f.fingerprint && e.fingerprint === f.fingerprint) return true;
   if (e.file !== undefined && f.file !== undefined) return e.file === f.file;
-  // Both known by their pixels, and those differ. A file of the site's is then another picture;
-  // so is a file here while the entry's own picture is in the folders too. Only with that one
-  // gone is this the same picture, edited since.
-  if (e.fingerprint && f.fingerprint && (f.file === undefined || here.has(e.fingerprint)))
-    return false;
+  // The entry is known by its pixels, and this file's aren't those (or aren't known yet). A
+  // file here is then another picture while the entry's own is in the folders too, and so is a
+  // file of the site's of other pixels. Only with the entry's own gone is a file of its name
+  // the same picture, edited since.
+  if (e.fingerprint && f.file !== undefined && here.has(e.fingerprint)) return false;
+  if (e.fingerprint && f.fingerprint && f.file === undefined) return false;
   const name = f.name ?? (f.file === undefined ? undefined : basename(f.file));
   return name !== undefined && e.name.toLowerCase() === name.toLowerCase();
 };
@@ -169,21 +170,26 @@ export const isTicked = (
  * A test for an item's files, read once: whether each is ticked. A file the site has under a name
  * that is ticked stays ticked by its pixels, so one renamed or moved since is still the same.
  *
- * @param sent What the site has of the item, each by its name and fingerprint.
+ * @param sent What the site has of the item, each by its name and fingerprint; left out, its
+ *   record's files.
  * @param here The fingerprints of the files in the item's folders: a ticked picture that is
  *   among them is never taken for another file of its name.
  */
 export const tickedTest = (
   item: string,
-  seed?: () => readonly TickedEntry[],
-  sent: readonly { readonly name: string; readonly fingerprint?: string | undefined }[] = (
-    readRecord(itemOf(item).path)?.files ?? []
-  ).map((f) => ({ name: f.name, fingerprint: f.fingerprint })),
-  here?: ReadonlySet<string>,
+  seed: (() => readonly TickedEntry[]) | undefined,
+  sent: readonly { readonly name: string; readonly fingerprint?: string | undefined }[] | undefined,
+  here: ReadonlySet<string>,
 ): ((f: TickedFile) => boolean) => {
   const list = readTicked(item, seed);
+  const has =
+    sent ??
+    (readRecord(itemOf(item).path)?.files ?? []).map((f) => ({
+      name: f.name,
+      fingerprint: f.fingerprint,
+    }));
   const prints = new Set(
-    sent.flatMap((s) =>
+    has.flatMap((s) =>
       s.fingerprint && isTicked(list, { name: s.name, fingerprint: s.fingerprint })
         ? [s.fingerprint]
         : [],

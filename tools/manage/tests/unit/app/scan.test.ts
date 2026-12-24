@@ -4,7 +4,7 @@
 // A folder as the app shows it: stacks across its subfolders, and where each stands with the items
 // and galleries it goes to. On a scratch copy of the site, with a local host and client bucket.
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CachedExifTool, Caches } from "../../../src/app/cache.ts";
 import {
@@ -389,6 +389,37 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
 });
 
 describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("checks only its own files: of a folder outside, just its pictures' other files", async () => {
+    const root = scratch();
+    const [exportsDir, originals] = ["exports", "originals"].map((n) => join(root, n)) as [
+      string,
+      string,
+    ];
+    for (const dir of [exportsDir, originals]) mkdirSync(dir);
+    await photo(exportsDir, "IMG_1.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
+    raw(originals, "IMG_1.CR3", { "ExifIFD:DateTimeOriginal": "2024:12:28 09:00:00" });
+    // Another album's pictures, in the folder the RAW is in.
+    await photo(originals, "other.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:29 09:00:00" });
+    await photo(originals, "more.jpg", { "ExifIFD:DateTimeOriginal": "2024:12:30 09:00:00" });
+    const checked: string[] = [];
+    const view = await scanFolder(
+      {
+        ...scanner(),
+        // Asked of each picture as it is checked.
+        hdr: (file) => {
+          checked.push(file);
+          return Promise.resolve(false);
+        },
+      },
+      exportsDir,
+      [exportsDir, originals],
+    );
+    expect(view.stacks.map((st) => st.files.map((f) => f.name))).toEqual([
+      ["IMG_1.jpg", "../originals/IMG_1.CR3"],
+    ]);
+    expect(checked.map((f) => basename(f))).toEqual(["IMG_1.jpg"]);
+  });
+
   test("stacks a RAW with its export across subfolders, and lists what it couldn't read", async () => {
     const root = scratch();
     mkdirSync(join(root, "originals"));

@@ -96,6 +96,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- checking an album leaves other albums' files alone: of a folder outside its own (one that holds a picture's RAW), only that picture's files are checked
+- a file the Site manager can't draw (empty, text named .jpg, a RAW with no picture in it) shows a stand-in thumbnail that says "This file can't be read", not a broken image
 - on a Mac, an edit writes into the file in place, so it keeps its creation date and its Finder tags; and a file whose own write fails leaves its sidecar as it was
 - opening an album in the Site manager reads its folders once, however many parts of the panel ask for its pictures: the pictures, the section cards and the section checks each started a read of their own, three bars for one album. A read the panel no longer waits on stops. Its bar counts only the files that still have to be read: a library read before answers from its cache, so the bar is the album's own files
 - a file added to, changed in or taken from a library folder shows on the Site manager's Pictures without a reload, about a second after the folder goes quiet: the page now listens for the folder news the tool already sent

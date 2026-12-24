@@ -100,6 +100,10 @@ describe("an item's ticked list", { tags: ["smoke"] }, () => {
     const ticked = tickedTest(ANT, undefined, undefined, here);
     expect(ticked(own)).toBe(true);
     expect(ticked(other)).toBe(false);
+    // A file of the name not fingerprinted yet (or a source file, which never is) is no more
+    // the page's own while that one is in the folders.
+    expect(ticked({ file: "/shoot-2/IMG_0001.jpg", name: "IMG_0001.jpg" })).toBe(false);
+    expect(ticked({ file: "/shoot-2/IMG_0001.CR3", name: "IMG_0001.jpg" })).toBe(false);
     // With the page's own gone from the folders, a file of its name is that picture, edited.
     expect(tickedTest(ANT, undefined, undefined, printsOf([other]))(other)).toBe(true);
     // Unticking the other one leaves the page's own ticked; ticking it adds it beside.
@@ -148,11 +152,12 @@ describe("an item's ticked list", { tags: ["smoke"] }, () => {
   test("a file the site has under a ticked name stays ticked by its pixels, renamed", () => {
     mkdirSync(tickedDir(), { recursive: true });
     writeFileSync(fileOf(ANT), JSON.stringify({ stamp: "s", ticked: [{ name: "b.jpg" }] }));
-    const ticked = tickedTest(ANT, undefined, [
-      { name: "b.jpg", fingerprint: B },
-      { name: "z.jpg", fingerprint: A },
-      { name: "y.jpg" },
-    ]);
+    const ticked = tickedTest(
+      ANT,
+      undefined,
+      [{ name: "b.jpg", fingerprint: B }, { name: "z.jpg", fingerprint: A }, { name: "y.jpg" }],
+      printsOf([]),
+    );
     expect(ticked({ file: "/f/renamed.jpg", fingerprint: B })).toBe(true);
     expect(ticked({ file: "/f/other.jpg", fingerprint: A })).toBe(false);
     expect(ticked({ file: "/f/plain.jpg" })).toBe(false);
