@@ -169,13 +169,13 @@ const AddRule = ({
   }, []);
   useEscape(box, onClose);
   const values =
-    adding === "day" ? daysOf(pictures) : adding === "place" ? placesOf(pictures) : tagsOf(pictures);
+    adding === "day"
+      ? daysOf(pictures)
+      : adding === "place"
+        ? placesOf(pictures)
+        : tagsOf(pictures);
   return (
-    <fieldset
-      className="k-add-rule"
-      ref={box}
-      aria-label={W.addRule}
-    >
+    <fieldset className="k-add-rule" ref={box} aria-label={W.addRule}>
       <div className="k-add-rule-head">
         <Seg
           label={W.addRule}
@@ -187,7 +187,13 @@ const AddRule = ({
           value={adding}
           onChange={setAdding}
         />
-        <button type="button" className="k-icon-button" aria-label={W.close} title={W.close} onClick={onClose}>
+        <button
+          type="button"
+          className="k-icon-button"
+          aria-label={W.close}
+          title={W.close}
+          onClick={onClose}
+        >
           <Icon name="close" />
         </button>
       </div>
@@ -314,6 +320,11 @@ const Inside = (props: EditorProps & { readonly sectionId: string | undefined })
   const [words, setWords] = useState<"text" | "note" | "map">();
   const wordsBox = useRef<HTMLFormElement>(null);
   useEscape(wordsBox, () => setWords(undefined));
+  // Opened from Add, the box takes the keys: its words to type, or its choice for a map.
+  const opened = words !== undefined;
+  useEffect(() => {
+    if (opened) wordsBox.current?.querySelector<HTMLElement>("textarea, input:checked")?.focus();
+  }, [opened]);
   const [typed, setTyped] = useState("");
   const id = useId();
   const under = page.rows.filter((r) => r.under === row.id);
@@ -375,8 +386,7 @@ const Inside = (props: EditorProps & { readonly sectionId: string | undefined })
               <label htmlFor={id} className="vh">
                 {words === "note" ? W.note : W.words}
               </label>
-              {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- it opens from Add, to type in */}
-              <textarea id={id} rows={3} autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} />
+              <textarea id={id} rows={3} value={typed} onChange={(e) => setTyped(e.target.value)} />
             </>
           )}
           <div className="k-add-words-do">
@@ -415,9 +425,9 @@ export const SectionScreen = (props: EditorProps) => {
   // A picture the rule's other parts take stays in: only a pick can be ticked out.
   const byRule = (p: Picture): boolean =>
     Object.keys(parts).length > 0 && ruleMatches(parts, itemOf(p));
+  // Only a picture on the site can be ticked: it has a number or an id.
   const tick = (p: Picture, on: boolean): void => {
-    const ref = refOf(p);
-    if (ref === undefined) return;
+    const ref = refOf(p) as number | string;
     const next = on ? [...items, ref] : items.filter((r) => r !== ref);
     writeRule({ ...rule, items: next.length ? next : undefined });
   };
@@ -456,7 +466,9 @@ export const SectionScreen = (props: EditorProps) => {
         <Group
           label={W.takes}
           action={
-            written || adding ? undefined : <Add label={W.addRule} onClick={() => setAdding(true)} />
+            written || adding ? undefined : (
+              <Add label={W.addRule} onClick={() => setAdding(true)} />
+            )
           }
         >
           <div className="k-rule">

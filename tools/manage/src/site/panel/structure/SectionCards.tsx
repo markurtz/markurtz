@@ -18,15 +18,7 @@ import type { PageView } from "../api.ts";
 import { Card, Chip, Tip } from "../kit/parts.tsx";
 import { isOff, media, thumbOf } from "../pictures/model.ts";
 import type { BodyPartProps, SectionMetaProps, SectionPartProps } from "../registry.ts";
-import {
-  albumOfPage,
-  chipsOf,
-  hasPictures,
-  restHidden,
-  sectionRow,
-  sectionsOf,
-  tookOf,
-} from "./sections.ts";
+import { albumOfPage, chipsOf, hasPictures, restHidden, sectionsOf, tookOf } from "./sections.ts";
 import { SECTIONS } from "./words.ts";
 
 /** The pictures read for each album at a version of its page, shared by the page's cards. */
@@ -65,14 +57,13 @@ const useFit = (box: RefObject<HTMLElement | null>, each: number): number => {
   const [fit, setFit] = useState(6);
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return undefined;
     const measure = (): void => {
-      const width = el.getBoundingClientRect().width;
+      const width = el?.getBoundingClientRect().width ?? 0;
       if (width > 0) setFit(Math.max(1, Math.floor(width / each)));
     };
     measure();
     const watch = new ResizeObserver(measure);
-    watch.observe(el);
+    if (el) watch.observe(el);
     return () => watch.disconnect();
   }, [box, each]);
   return fit;
@@ -131,12 +122,6 @@ export const SectionMeta = ({ page, n, fallback }: SectionMetaProps) => {
   const pictures = usePagePictures(page);
   const took = hasPictures(page) && pictures ? tookOf(page, pictures).sections.get(n) : undefined;
   return <>{took ? SECTIONS.pictures(took.pictures.length) : fallback}</>;
-};
-
-/** What a section card's head says in words, for a page with pictures: its title, as written. */
-export const sectionTitle = (page: PageView, n: number): string => {
-  const title = sectionRow(page, n)["section"];
-  return typeof title === "string" && title.trim() ? title : SECTIONS.untitled;
 };
 
 /**

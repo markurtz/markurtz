@@ -72,7 +72,9 @@ export const layoutOf = (doc: Readonly<Record<string, unknown>>, fallback?: stri
 /** A page's covers as written: numbers, or a client gallery's photo ids. */
 export const coversOf = (doc: Readonly<Record<string, unknown>>): (number | string)[] =>
   Array.isArray(doc["covers"])
-    ? doc["covers"].filter((c): c is number | string => typeof c === "number" || typeof c === "string")
+    ? doc["covers"].filter(
+        (c): c is number | string => typeof c === "number" || typeof c === "string",
+      )
     : [];
 
 /** Top's Layout and cover screen. */
@@ -192,7 +194,12 @@ const Choose = ({
         const on = ref !== undefined && covers.includes(ref);
         return (
           <li key={p.id}>
-            <label className={["k-choose-tile", on && "on", ref === undefined && "off"].filter(Boolean).join(" ")} title={ref === undefined ? W.notOnSite : name}>
+            <label
+              className={["k-choose-tile", on && "on", ref === undefined && "off"]
+                .filter(Boolean)
+                .join(" ")}
+              title={ref === undefined ? W.notOnSite : name}
+            >
               <input
                 type="checkbox"
                 aria-label={W.coverOne(name)}

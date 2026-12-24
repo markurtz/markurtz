@@ -125,6 +125,7 @@ describe("reading a gallery's page", { tags: ["smoke"] }, () => {
     expect(body.page).toMatchObject({ kind: "gallery", title: "Lee wedding", file });
     expect(Object.keys(body.page?.doc ?? {})).toEqual(["body"]);
     expect(body.page?.rows.map((r) => [r.id, r.kind, r.under])).toEqual([
+      ["top", "top", undefined],
       ["body.0", "text", undefined],
       ["body.1", "section", undefined],
       ["body.2", "note", "body.1"],
@@ -133,7 +134,7 @@ describe("reading a gallery's page", { tags: ["smoke"] }, () => {
     rmSync(file);
     expect(readLayout(local, LEE)).toMatchObject({
       stamp: "none",
-      page: { title: "Lee wedding", rows: [] },
+      page: { title: "Lee wedding", rows: [{ id: "top", kind: "top" }] },
     });
   });
 
@@ -148,7 +149,7 @@ describe("reading a gallery's page", { tags: ["smoke"] }, () => {
       backups: [join(folder, "gallery.old.yaml")],
     });
     expect(read.page?.doc).toMatchObject({ top: "behind", covers: ["p1"] });
-    expect(read.page?.rows.map((r) => r.kind)).toEqual(["text", "note", "note", "section"]);
+    expect(read.page?.rows.map((r) => r.kind)).toEqual(["top", "text", "note", "note", "section"]);
   });
 
   test("with no folder, one unplugged, or a file that doesn't read, says so", () => {
@@ -159,7 +160,9 @@ describe("reading a gallery's page", { tags: ["smoke"] }, () => {
     writeFileSync(file, "body:\n  - cards: [x]\n");
     expect(readLayout(local, LEE).problems).toEqual(["body: a gallery's page has no cards rows"]);
     writeFileSync(file, "");
-    expect(readLayout(local, LEE).page?.rows).toEqual([]);
+    expect(readLayout(local, LEE).page?.rows).toEqual([
+      { id: "top", kind: "top", text: "behind", covers: [] },
+    ]);
     writeFileSync(draftsFile(local), "not json");
     expect(readLayout(local, LEE).problems?.[0]).toContain("pages.json");
     rmSync(draftsFile(local));
@@ -309,7 +312,7 @@ describe("editing a gallery's page", { tags: ["smoke"] }, () => {
     expect(readFileSync(file, "utf8")).toBe(
       "title: Lee wedding # theirs\nbody:\n  - text: Welcome! # first\n  - section: Cake\n    scene:\n      - Cake\n",
     );
-    expect(body.page?.rows.map((r) => r.kind)).toEqual(["text", "section"]);
+    expect(body.page?.rows.map((r) => r.kind)).toEqual(["top", "text", "section"]);
     const stale = await call(
       "/clients/layout",
       { path: LEE, stamp: read.stamp, edits: [{ path: ["flow"], value: "written" }] },
@@ -317,10 +320,10 @@ describe("editing a gallery's page", { tags: ["smoke"] }, () => {
     );
     expect(stale.status).toBe(409);
     expect(stale.body.layout?.stamp).toBe(body.stamp);
-    // Laid out as written, its sections take no rule; a new key goes where gallery.yaml writes it.
+    // Laid out as written, its sections take no rule but hand picks; a new key goes where gallery.yaml writes it.
     expect(() =>
       writeLayout(local, LEE, body.stamp, [{ path: ["flow"], value: "written" }]),
-    ).toThrow("take no rule");
+    ).toThrow("take no other rule");
     writeLayout(local, LEE, body.stamp, [
       { path: ["body", 1, "scene"] },
       { path: ["flow"], value: "written" },

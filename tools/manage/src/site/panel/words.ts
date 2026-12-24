@@ -73,7 +73,10 @@ export const rowWords = (row: Row): { name: string; detail: string } => {
   if (row.kind === "cook") return { name: row.text === "guide" ? "Guide" : name, detail: "" };
   if (row.kind === "top") {
     const covers = row.covers?.length ?? 0;
-    const parts = [LAYOUT_WORDS[row.text] ?? "", covers === 1 ? "1 cover" : covers ? `${covers} covers` : ""];
+    const parts = [
+      LAYOUT_WORDS[row.text] ?? "",
+      covers === 1 ? "1 cover" : covers ? `${covers} covers` : "",
+    ];
     return { name, detail: parts.filter(Boolean).join(" · ") };
   }
   if (row.count !== undefined) return { name, detail: row.count === 1 ? "1" : String(row.count) };

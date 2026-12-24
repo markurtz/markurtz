@@ -55,11 +55,6 @@ export const STRUCTURE = {
   sectionTitleHelp: "The heading, and its jump link.",
   rowsUnder: (n: number): string =>
     n === 0 ? "Nothing under it yet." : n === 1 ? "1 row under it." : `${n} rows under it.`,
-  from: "From",
-  to: "To",
-  places: "Places",
-  placesHelp: "Pictures taken at these places, one per line.",
-  byRule: "Pictures by",
   // The words screen.
   words: "Words",
   wordsHelp: "Markdown. The site redraws as you pause typing.",
@@ -199,7 +194,8 @@ export const TOP = {
   choose: "Choose covers",
   done: "Done",
   first: "Card",
-  firstTip: "The first cover is the page's card and its link preview. More covers fade in turn at the top.",
+  firstTip:
+    "The first cover is the page's card and its link preview. More covers fade in turn at the top.",
   makeFirst: (name: string) => `Make ${name} the card`,
   makeFirstTip: "Make this the card",
   takeOff: (name: string) => `Take ${name} off the covers`,

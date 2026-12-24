@@ -20,7 +20,7 @@ import type { IconName } from "../kit/icons.tsx";
 import { GALLERY } from "../../clients/kind.ts";
 import type { PageView } from "../api.ts";
 import { albumOf } from "../pictures/model.ts";
-import { bodyOf, kindOfPage } from "./PageRows.tsx";
+import { kindOfPage } from "./PageRows.tsx";
 import { SECTIONS } from "./words.ts";
 
 /** A picture's name in its page's document: its number on the site, or a client photo's id. */
@@ -176,12 +176,4 @@ export const chipsOf = (rule: Rule | undefined): RuleChip[] => {
     chips.push({ key: "items", icon: "check", words, title: SECTIONS.pickedTitle });
   }
   return chips;
-};
-
-/** The section's row, as written, by its place in the body. */
-export const sectionRow = (page: PageView, n: number): Readonly<Record<string, unknown>> => {
-  const row = bodyOf(page)[n];
-  return typeof row === "object" && row !== null && !Array.isArray(row)
-    ? (row as Record<string, unknown>)
-    : {};
 };

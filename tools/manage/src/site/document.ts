@@ -395,8 +395,9 @@ const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): 
     : [];
   return [
     { id: "details", kind: "details", text: title },
-    // A page with pictures opens with its layout and covers: Top's Layout and cover.
-    ...(pictures === undefined ? [] : [topRow(doc, typeof kind?.top === "string" ? kind.top : "")]),
+    // A page with pictures opens with its layout and covers, Top's Layout and cover, unless it
+    // opens with the site's drawn art.
+    ...(pictures === undefined || kind?.top === "art" ? [] : [topRow(doc, kind?.top)]),
     ...(facts ? [{ id: "facts", kind: "facts", text: "" } as const] : []),
     // The Clients page holds every client gallery: they live outside the repo, beside it.
     ...(folder === CLIENTS ? [{ id: "galleries", kind: "galleries", text: "" } as const] : []),

@@ -73,6 +73,8 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
     });
     expect(page.file && page.rows).toEqual([
       { id: "details", kind: "details", text: "The Drake" },
+      // A page with pictures opens with Layout and cover: its kind's layout unless it names one.
+      { id: "top", kind: "top", text: "behind", covers: [] },
       { id: "facts", kind: "facts", text: "" },
       { id: "body.0", kind: "text", text: "Forty-foot swells." },
       { id: "body.1", kind: "section", text: "The Drake Passage", anchor: "the-drake-passage" },
@@ -98,7 +100,12 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
       "studio/clients/lee/page.yaml": "title: Lee\n",
     });
     expect(readPage(dir, "/studio/albums/fresh/")).toMatchObject({
-      rows: [{ id: "details" }, { id: "facts" }, { id: "pictures", count: 0, covers: [3, 1] }],
+      rows: [
+        { id: "details" },
+        { id: "top", text: "behind", covers: [3, 1] },
+        { id: "facts" },
+        { id: "pictures", count: 0, covers: [3, 1] },
+      ],
     });
     expect(readPage(dir, "/professional/research/a-paper/")).toMatchObject({
       rows: [{ id: "details" }, { id: "facts" }],
