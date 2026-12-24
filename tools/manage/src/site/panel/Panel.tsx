@@ -64,7 +64,7 @@ import {
   type InnerBack,
 } from "./registry.ts";
 import { isField } from "./reload.ts";
-import { focusHeld } from "./structure/kept.ts";
+import { dropFocus, focusHeld } from "./structure/kept.ts";
 import {
   backOf,
   keepPlace,
@@ -407,6 +407,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   const go = useCallback(
     (next: Screen): void => {
       const was = place.screen;
+      // A focus kept across the last reload was for the screen it came back to, not this one.
+      dropFocus();
       if (next.name === "tool" && was.name !== "tool") {
         let at = document.activeElement;
         while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;

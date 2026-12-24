@@ -346,6 +346,11 @@ describe("the album's cards", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(doc()["rest"]).toBe("hidden"));
     // The focus goes back to its menu, which stays.
     await waitFor(() => expect(document.activeElement?.closest("[data-card='rest']")).toBeTruthy());
+    // Another screen opened right after takes the focus on its heading, as any screen does.
+    fireEvent.click(screen.getByRole("button", { name: /^Details/ }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Details" })),
+    );
   });
 
   test("a strip fits as many as its width holds; a page without pictures has neither", async () => {

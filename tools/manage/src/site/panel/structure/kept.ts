@@ -60,6 +60,9 @@ export const focusHeld = (now = Date.now()): boolean => {
   return kept.used === undefined ? now - (kept.at ?? 0) <= FOCUS_MS : now - kept.used <= HELD_MS;
 };
 
+/** Lets a kept focus go: the panel steps to another screen, whose heading takes the focus. */
+export const dropFocus = (): void => sessionStorage.removeItem(FOCUS_KEY);
+
 /**
  * Keeps where the focus goes once the site reloads after a write: a button that went away with
  * the step it did (a rule added, a chip taken off, a card hidden) hands it to one that stays.
