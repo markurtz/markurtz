@@ -454,7 +454,15 @@ app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
   if (size === HDR_SIZE || size === HDR_THUMB_SIZE) {
     if (!entry.hdr) return refuse(c);
     const key = size === HDR_SIZE ? keys.hdr : keys.hdrThumb;
-    return (await copy(c, key(link.claims.gallery, photo), "image/jpeg")) ?? refuse(c);
+    const made = await copy(c, key(link.claims.gallery, photo), "image/jpeg");
+    if (made) return made;
+    // A photo sent before grid copies had HDR has its plain one until its next Sync: a picture
+    // whose source fails shows nothing, so the grid gets that instead.
+    if (size === HDR_THUMB_SIZE) {
+      const plain = keys.size(link.claims.gallery, "thumb", photo);
+      return (await copy(c, plain, SIZES.thumb.type)) ?? refuse(c);
+    }
+    return refuse(c);
   }
   if (size !== "thumb" && size !== "web") return refuse(c);
   return (

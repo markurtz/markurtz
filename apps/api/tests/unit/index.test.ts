@@ -177,6 +177,31 @@ describe("photos", { tags: ["sanity"] }, () => {
     expect(await refusal(call(env, ...photo(link.id, "p1", size, link.token)))).toEqual(REFUSAL);
   });
 
+  it("answers an HDR grid copy not made yet with the plain grid copy, so the tile still shows", async () => {
+    const files = sampleFiles();
+    delete files[keys.hdrThumb("sample", "p2")];
+    delete files[keys.hdr("sample", "p2")];
+    const env = makeEnv(files);
+    const link = await clientLink(false);
+    const res = await call(env, ...photo(link.id, "p2", "thumb-hdr", link.token));
+    expect([res.status, res.headers.get("content-type"), await res.text()]).toEqual([
+      200,
+      "image/webp",
+      "thumb p2",
+    ]);
+    // With neither copy there, it is refused like any missing file.
+    const bare = sampleFiles();
+    delete bare[keys.hdrThumb("sample", "p2")];
+    delete bare[keys.size("sample", "thumb", "p2")];
+    expect(
+      await refusal(call(makeEnv(bare), ...photo(link.id, "p2", "thumb-hdr", link.token))),
+    ).toEqual(REFUSAL);
+    // The viewer's copy has no stand-in: every HDR photo has had one since it was sent.
+    expect(await refusal(call(env, ...photo(link.id, "p2", "web-hdr", link.token)))).toEqual(
+      REFUSAL,
+    );
+  });
+
   it("refuses a token for another link id, and photos that don't exist", async () => {
     const env = makeEnv();
     const a = await clientLink(true);
