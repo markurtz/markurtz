@@ -707,6 +707,16 @@ describe("an entry's screen and its way back", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("Top's order", { tags: ["regression"] }, () => {
+  test("Details, then the page art, then Facts, on a page the site draws art for", async () => {
+    open("/toolkit/");
+    const top = await screen.findByRole("list", { name: "Top" });
+    await waitFor(() => expect(top.querySelector(".k-row.static")).toBeTruthy());
+    const labels = [...top.querySelectorAll(":scope > li .k-row-label")].map((e) => e.textContent);
+    expect(labels.slice(0, 3)).toEqual(["Details", "Top", "Facts"]);
+  });
+});
+
 describe("a facts page", { tags: ["sanity"] }, () => {
   test("Toolkit's sections of gear: rows at Panel, one table each past it", async () => {
     open("/toolkit/");

@@ -22,6 +22,7 @@ import {
   EntryLife,
   NEW_TITLE_KEY,
   listsMake,
+  openMade,
   PageLife,
   UsedIn,
   SearchNew,
@@ -236,6 +237,24 @@ const openDuplicate = async () => {
   return screen.getByLabelText(LIFE.duplicateTitle) as HTMLInputElement;
 };
 
+describe("an entry just made", { tags: ["regression"] }, () => {
+  test("opens its own page, on a screen of it when one is named", () => {
+    const made = {
+      address: "/lab/recipes/salsa/",
+      folder: "lab/recipes/salsa",
+      shows: "/lab/recipes/salsa/",
+    };
+    openMade(made);
+    expect(went).toEqual(["/lab/recipes/salsa/"]);
+    expect(sessionStorage.getItem("manage:place")).toBeNull();
+    openMade(made, "details");
+    expect(JSON.parse(sessionStorage.getItem("manage:place") as string)).toEqual({
+      address: "/lab/recipes/salsa/",
+      screen: { name: "row", row: "details" },
+    });
+  });
+});
+
 describe("Duplicate", { tags: ["sanity"] }, () => {
   test("copies as a draft under the title typed, then takes the site to the copy", async () => {
     answers["/duplicate"] = {
@@ -246,6 +265,11 @@ describe("Duplicate", { tags: ["sanity"] }, () => {
     fireEvent.change(box, { target: { value: "Guacamole 2" } });
     fireEvent.click(screen.getByRole("button", { name: LIFE.duplicateGo }));
     await waitFor(() => expect(went).toEqual(["/lab/recipes/guacamole-2/"]));
+    // A copy shown only as a card opens on its list, with the panel on the copy's screen.
+    expect(JSON.parse(sessionStorage.getItem("manage:place") as string)).toEqual({
+      address: "/lab/recipes/guacamole-2/",
+      screen: { name: "row", row: "entry:x" },
+    });
     expect(calls.at(-1)).toEqual({
       path: "/duplicate",
       method: "POST",
@@ -404,6 +428,11 @@ describe("Delete", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: LIFE.deleteGo("Guacamole") }));
     await waitFor(() => expect(went).toEqual(["/lab/recipes/"]));
     expect(calls.at(-1)?.body).toEqual({ address: LIFE_OF.address, stamp: "d1" });
+    // The panel opens on the list, not on the screen of the entry that is gone.
+    expect(JSON.parse(sessionStorage.getItem("manage:place") as string)).toEqual({
+      address: "/lab/recipes/",
+      screen: { name: "page" },
+    });
   });
 
   test("Cancel puts the plan away and takes focus back to See what goes", async () => {

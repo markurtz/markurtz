@@ -131,11 +131,14 @@ export const SectionPreview = ({ page, n }: SectionPartProps) => {
   );
 };
 
-/** A section card's count: how many pictures it takes, once they are read; else its rows. */
+/**
+ * A section card's count: how many pictures it takes, once they are read and it takes any; else
+ * its rows.
+ */
 export const SectionMeta = ({ page, n, fallback }: SectionMetaProps) => {
   const pictures = usePagePictures(page);
   const took = hasPictures(page) && pictures ? tookOf(page, pictures).sections.get(n) : undefined;
-  return <>{took ? SECTIONS.pictures(took.pictures.length) : fallback}</>;
+  return <>{took?.pictures.length ? SECTIONS.pictures(took.pictures.length) : fallback}</>;
 };
 
 /** A card's menu button. */

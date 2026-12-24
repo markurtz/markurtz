@@ -36,7 +36,7 @@ const draftsOf = (content: string, folder: string): string[] => {
     };
     return (record.files ?? [])
       .filter((f) => f.draft === true)
-      .map((f) => `${f.name} waits as a draft${f.alt ? "" : ": it has no alt text"}`);
+      .map((f) => `${f.name} waits as a draft${f.alt ? "" : ": it has no words"}`);
   } catch {
     // A record that can't be read is a failing check already.
     return [];

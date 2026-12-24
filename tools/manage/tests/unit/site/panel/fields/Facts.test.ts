@@ -21,8 +21,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import * as api from "../../../../../src/site/panel/api.ts";
 import { EntryFacts, EntrySave } from "../../../../../src/site/panel/fields/EntryFacts.tsx";
-import { Facts } from "../../../../../src/site/panel/fields/Facts.tsx";
+import { Facts, FactsForm } from "../../../../../src/site/panel/fields/Facts.tsx";
+import { siteWithOrgs } from "../../../../../src/site/panel/fields/orgs.ts";
+import { specsOf } from "../../../../../src/site/panel/fields/spec.ts";
+import { kindNamed } from "@markurtz/content/kinds";
 import { PAUSE_MS } from "../../../../../src/site/panel/fields/typed.tsx";
+import { UnsavedContext } from "../../../../../src/site/panel/unsaved.ts";
 import type { EditorProps } from "../../../../../src/site/panel/registry.ts";
 import { forgetOrgWords } from "../../../../../src/site/panel/fields/orgs.ts";
 import * as entries from "../../../../../src/site/panel/structure/api.ts";
@@ -35,6 +39,7 @@ vi.mock("../../../../../src/site/panel/api.ts", async (real) => ({
   readPage: vi.fn<typeof api.readPage>(),
   writePage: vi.fn<typeof api.writePage>(),
   stagePicture: vi.fn<typeof api.stagePicture>(),
+  readAlbumGear: vi.fn<typeof api.readAlbumGear>(),
 }));
 vi.mock("../../../../../src/site/panel/structure/api.ts", async (real) => ({
   ...(await real<typeof entries>()),
@@ -154,18 +159,20 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
     fireEvent.change(eventKind, { target: { value: "event" } });
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "eventKind"], value: "event" }]);
     fireEvent.change(eventKind, { target: { value: "" } });
-    fireEvent.submit(screen.getByLabelText(/^Venue/).closest("form") as HTMLFormElement);
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "eventKind"], value: undefined }]);
   });
 
   test("holds a value the site would refuse with its reason, until it passes", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const p = props();
-    render(createElement(Facts, p));
+    const told = vi.fn<(form: string, n: number) => void>();
+    render(createElement(UnsavedContext.Provider, { value: told }, createElement(Facts, p)));
     const date = await screen.findByLabelText<HTMLInputElement>(/^Date/);
     fireEvent.change(date, { target: { value: "20x9" } });
     act(() => vi.advanceTimersByTime(PAUSE_MS));
     expect(p.save).not.toHaveBeenCalled();
+    // The panel hears the value held, so its foot doesn't say Saved.
+    expect(told).toHaveBeenLastCalledWith(expect.any(String), 1);
     expect(screen.getByRole("alert").textContent).toBe(
       "Not saved: a day, such as 2024-06-12, or a month or a year until the day is known",
     );
@@ -174,6 +181,7 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
     act(() => vi.advanceTimersByTime(PAUSE_MS));
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["date"], value: 2020 }]);
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(told).toHaveBeenLastCalledWith(expect.any(String), 0);
   });
 
   test("holds a needed field emptied, saying it is needed", async () => {
@@ -483,5 +491,99 @@ describe("a picture dropped on the facts", { tags: ["smoke"] }, () => {
     });
     expect(api.stagePicture).toHaveBeenLastCalledWith("/professional/speaking/other/", file);
     await screen.findByText("Picture 2 of this page's own");
+  });
+});
+
+/** Antarctica's page as the site keeps it: its camera and lenses typed by hand. */
+const ANTARCTICA: api.PageView = {
+  address: "/studio/albums/antarctica/",
+  folder: "studio/albums/antarctica",
+  file: "studio/albums/antarctica/page.yaml",
+  stamp: "a1",
+  title: "Antarctica",
+  summary: "",
+  kind: "album",
+  doc: parse(
+    readFileSync(
+      resolve(
+        import.meta.dirname,
+        "../../../../../../../apps/web/src/content/studio/albums/antarctica/page.yaml",
+      ),
+      "utf8",
+    ),
+  ) as api.PageView["doc"],
+  rows: [{ id: "facts", kind: "facts", text: "" }],
+};
+
+describe("the facts form and the forms inside it", { tags: ["regression"] }, () => {
+  test("is no form element, so a group's own form (an entry's Duplicate) submits by itself", async () => {
+    const submitted = vi.fn<() => void>();
+    const { container } = render(
+      createElement(FactsForm, {
+        fields: specsOf(kindNamed("talk"), await siteWithOrgs(RAW)),
+        site: await siteWithOrgs(RAW),
+        kind: "talk",
+        doc: DOC,
+        save: vi.fn<EditorProps["save"]>(),
+        groups: [
+          {
+            id: "settings",
+            label: "Settings",
+            after: createElement(
+              "form",
+              {
+                "aria-label": "Duplicate",
+                onSubmit: (e: Event) => {
+                  e.preventDefault();
+                  submitted();
+                },
+              },
+              createElement("button", { type: "submit" }, "Make the copy"),
+            ),
+          },
+        ],
+      }),
+    );
+    expect(container.querySelectorAll("form form")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Make the copy" }));
+    expect(submitted).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an album's camera and lenses", { tags: ["regression"] }, () => {
+  test("pictures that disagree with a typed fact show a guess beside it; only Accept writes it", async () => {
+    vi.mocked(api.readAlbumGear).mockResolvedValue({ camera: "EOS R8 and Apple iPhone 15 Pro" });
+    const p = props(ANTARCTICA);
+    render(createElement(Facts, p));
+    const accept = await screen.findByRole("button", { name: /^Accept / });
+    expect(api.readAlbumGear).toHaveBeenCalledWith("studio/albums/antarctica");
+    const chip = accept.closest(".k-fill") as HTMLElement;
+    expect(chip.textContent).toContain("EOS R8 and Apple iPhone 15 Pro");
+    expect(chip.textContent).toContain("Guess");
+    // The typed fact stays in its field, and nothing is written until Accept.
+    expect(screen.getByDisplayValue("Canon EOS R8")).toBeTruthy();
+    expect(p.save).not.toHaveBeenCalled();
+    fireEvent.click(accept);
+    expect(p.save).toHaveBeenCalledWith([
+      { path: ["facts", "camera"], value: "EOS R8 and Apple iPhone 15 Pro" },
+    ]);
+  });
+
+  test("no guess where the pictures agree, where they can't be read, or on another kind of page", async () => {
+    vi.mocked(api.readAlbumGear).mockResolvedValue({ camera: "Canon EOS R8" });
+    render(createElement(Facts, props(ANTARCTICA)));
+    await screen.findByDisplayValue("Canon EOS R8");
+    await waitFor(() => expect(api.readAlbumGear).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: /^Accept / })).toBeNull();
+    cleanup();
+    vi.mocked(api.readAlbumGear).mockRejectedValue(new Error("offline"));
+    render(createElement(Facts, props(ANTARCTICA)));
+    await screen.findByDisplayValue("Canon EOS R8");
+    expect(screen.queryByRole("button", { name: /^Accept / })).toBeNull();
+    cleanup();
+    vi.mocked(api.readAlbumGear).mockClear();
+    render(createElement(Facts, props()));
+    await screen.findByLabelText("Venue");
+    expect(api.readAlbumGear).not.toHaveBeenCalled();
   });
 });

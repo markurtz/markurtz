@@ -209,6 +209,14 @@ label.tp-all {
   font-variant-numeric: tabular-nums;
 }
 
+/* How a camera's clock stands, in words, under its name. */
+.tp-clock {
+  display: block;
+  color: var(--k-muted);
+  font-size: 0.68rem;
+  font-weight: 400;
+}
+
 .tp-cam-name small .k-tip .ic {
   width: 12px;
   height: 12px;

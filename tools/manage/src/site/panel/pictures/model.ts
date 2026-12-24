@@ -14,10 +14,10 @@ import { pathOfFolder } from "@markurtz/media-contract/records";
 import type { AlbumMedia, Change, Picture } from "../../../app/albums/types.ts";
 import type { Local } from "../../../app/albums/local.ts";
 import type { AlbumSync } from "../../../app/sync/plan.ts";
-import { MEDIA_API, readJson } from "../api.ts";
+import { MEDIA_API, readJson, reasonOf } from "../api.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
 import type { Stage } from "./Bar.tsx";
-import type { BarState } from "./shape.ts";
+import { blockWords, type BarState } from "./shape.ts";
 
 /**
  * Where the workspace stands: its views, one picture on a screen of its own (at the Panel width),
@@ -151,7 +151,8 @@ export const dropWaiting = async (album: string, held: readonly Held[]): Promise
 
 /**
  * What the row keeps over the site's reloads, by album: where it stood, what it said last, and
- * the edits waiting for Save edits. A reload follows each write of a page file.
+ * the edits waiting for Publish. A reload follows each write of a page file. Where it stood is
+ * this tab's own; the edits waiting are kept on this machine (see {@link loadHeld}).
  */
 interface Kept {
   readonly view: View;
@@ -171,6 +172,209 @@ const keptListeners = new Set<() => void>();
 
 const keptCache = new Map<string, Kept>();
 
+/** An edit kept as the machine keeps it. */
+type Carried = Readonly<Record<string, unknown>>;
+
+/** An album's edits as the machine keeps them, and which write left them there. */
+interface OnDisk {
+  readonly held: readonly Held[];
+  readonly carried: readonly Carried[];
+  readonly version: string;
+}
+
+/**
+ * An album's edits as kept on this machine: read yet or not, the copy this tab last saw there
+ * (its changes are made over it), the edits its web copies carry, and a count of this tab's
+ * changes, so an older read never undoes a newer change.
+ */
+interface Disk {
+  loaded: boolean;
+  base: OnDisk;
+  carried: readonly Carried[];
+  changes: number;
+  /** The writes to the machine, one after another. */
+  writing: Promise<unknown>;
+}
+
+const disks = new Map<string, Disk>();
+
+/** Nothing on the machine. */
+const EMPTY: OnDisk = { held: [], carried: [], version: "" };
+
+/** An album's edits as this tab knows the machine keeps them. */
+const diskOf = (album: string): Disk => {
+  let d = disks.get(album);
+  if (!d) {
+    d = { loaded: false, base: EMPTY, carried: [], changes: 0, writing: Promise.resolve() };
+    disks.set(album, d);
+  }
+  return d;
+};
+
+/** What a kept edit is, to tell two apart. */
+const keyOf = (x: unknown): string => JSON.stringify(x);
+
+/**
+ * Joins this tab's changes to another's: what this tab took away since `base` goes, what it
+ * added comes in, and everything else the machine has now stays.
+ */
+export const joined = <T>(base: readonly T[], mine: readonly T[], now: readonly T[]): T[] => {
+  const was = new Set(base.map(keyOf));
+  const kept = new Set(mine.map(keyOf));
+  const gone = new Set([...was].filter((k) => !kept.has(k)));
+  const out = now.filter((x) => !gone.has(keyOf(x)));
+  const there = new Set(out.map(keyOf));
+  for (const x of mine) if (!was.has(keyOf(x)) && !there.has(keyOf(x))) out.push(x);
+  return out;
+};
+
+/** The machine's answer to a read, made safe. */
+const onDiskOf = (got: Partial<OnDisk> | undefined): OnDisk => ({
+  held: Array.isArray(got?.held) ? got.held : [],
+  carried: Array.isArray(got?.carried) ? got.carried : [],
+  version: typeof got?.version === "string" ? got.version : "",
+});
+
+/** Tells every view of the row that what it keeps changed. */
+const heard = (): void => {
+  for (const listener of keptListeners) listener();
+};
+
+/** Where a tab keeps the edits it hasn't yet seen the machine keep, until it has. */
+const PENDING = "manage.pending.";
+
+/** This tab's edits for an album not yet kept on the machine, and the copy they were made over. */
+interface Pending {
+  readonly base?: OnDisk;
+  readonly held: readonly Held[];
+  readonly carried: readonly Carried[];
+}
+
+/** This tab's edits for an album not yet kept on the machine, as this tab last had them. */
+const pendingOf = (album: string): Pending | undefined => {
+  try {
+    const raw = sessionStorage.getItem(PENDING + album);
+    return raw ? (JSON.parse(raw) as Pending) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Keeps, or forgets, this tab's edits not yet kept on the machine. */
+const setPending = (album: string, body?: Pending) => {
+  try {
+    if (body) sessionStorage.setItem(PENDING + album, JSON.stringify(body));
+    else sessionStorage.removeItem(PENDING + album);
+  } catch {
+    // The machine's copy alone, then.
+  }
+};
+
+/** A refusal: another tab wrote first, and this is what the machine keeps now. */
+class Moved extends Error {
+  readonly now: OnDisk;
+  constructor(now: OnDisk) {
+    super("another tab wrote first");
+    this.now = now;
+  }
+}
+
+/** Writes this tab's edits over the copy it last saw; another tab's write since is refused. */
+const putHeld = async (album: string, body: Omit<OnDisk, "version">, over: string) => {
+  const res = await fetch(`${MEDIA_API}/held`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ album, ...body, over }),
+  });
+  if (res.status === 409) throw new Moved(onDiskOf((await res.json()) as Partial<OnDisk>));
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return ((await res.json()) as { version: string }).version;
+};
+
+/** How many times a write joins another tab's and tries again before it says so. */
+const TRIES = 5;
+
+/**
+ * Keeps an album's edits on this machine, after any write before it. Another tab's write in
+ * between is read and joined to this tab's changes, then written again; a refusal is said.
+ */
+const writeDisk = (album: string): void => {
+  const d = diskOf(album);
+  // Until the machine has them, the tab keeps them too: a reload in the meantime loses none.
+  setPending(album, { base: d.base, held: keptOf(album).held, carried: d.carried });
+  const send = async (): Promise<void> => {
+    for (let n = 1; ; n += 1) {
+      const at = d.changes;
+      const body = { held: keptOf(album).held, carried: d.carried };
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- tried again only once refused
+        const version = await putHeld(album, body, d.base.version);
+        d.base = { ...body, version };
+        if (d.changes === at) setPending(album);
+        return;
+      } catch (error) {
+        if (!(error instanceof Moved) || n >= TRIES) throw error;
+        const { now } = error;
+        const mine = keptOf(album);
+        const held = joined(d.base.held, mine.held, now.held);
+        d.carried = joined(d.base.carried, d.carried, now.carried);
+        d.base = now;
+        keptCache.set(album, { ...mine, held });
+        setPending(album, { base: now, held, carried: d.carried });
+        heard();
+      }
+    }
+  };
+  d.writing = d.writing.then(send).catch((error: unknown) =>
+    // oxlint-disable-next-line no-use-before-define -- the row's own store, set below
+    keep(album, (k) => ({ ...k, said: W.notKept((error as Error).message) }), false),
+  );
+};
+
+/**
+ * Reads an album's edits from this machine, so a closed tab, a crash or another tab loses none.
+ * Read first, the edits this tab made before the read came, and any it kept but never saw the
+ * machine keep, are joined to the machine's; read again (as the tab comes back to the front),
+ * the machine's win unless this tab changed them since.
+ */
+export const loadHeld = async (album: string): Promise<void> => {
+  const d = diskOf(album);
+  const since = d.changes;
+  let now: OnDisk;
+  try {
+    now = onDiskOf(
+      await media<Partial<OnDisk>>(`/held?${new URLSearchParams({ album })}`, undefined, "GET"),
+    );
+  } catch {
+    // Not read: this tab's own edits stand, and are written as they change.
+    d.loaded = true;
+    return;
+  }
+  const first = !d.loaded;
+  d.loaded = true;
+  if (!first && d.changes !== since) return;
+  const mine = keptOf(album);
+  if (first) {
+    // Edits this tab kept that the machine may not have: joined to what it has now.
+    const pending = pendingOf(album);
+    const base = pending?.base ?? EMPTY;
+    let held = pending ? joined(base.held, pending.held, now.held) : [...now.held];
+    let carried = pending ? joined(base.carried, pending.carried, now.carried) : [...now.carried];
+    held = joined([], mine.held, held);
+    carried = joined([], d.carried, carried);
+    d.base = now;
+    d.carried = carried;
+    keptCache.set(album, { ...mine, held });
+    if (keyOf(held) !== keyOf(now.held) || keyOf(carried) !== keyOf(now.carried)) writeDisk(album);
+    else setPending(album);
+  } else {
+    d.base = now;
+    d.carried = now.carried;
+    keptCache.set(album, { ...mine, held: now.held });
+  }
+  heard();
+};
+
 /** What the row kept for an album, or a fresh grid. */
 const keptOf = (album: string): Kept => {
   const cached = keptCache.get(album);
@@ -178,25 +382,59 @@ const keptOf = (album: string): Kept => {
   let kept: Kept = { view: { name: "work" }, held: [] };
   try {
     const raw = sessionStorage.getItem(KEPT + album);
-    if (raw) kept = JSON.parse(raw) as Kept;
+    if (raw) kept = { ...(JSON.parse(raw) as Kept), held: [] };
   } catch {
     // Storage that can't be read keeps nothing: the grid, fresh.
   }
   keptCache.set(album, kept);
+  if (!diskOf(album).loaded) void loadHeld(album);
   return kept;
 };
 
-/** Keeps a change to what the row keeps for an album. */
-export const keep = (album: string, change: (k: Kept) => Kept): void => {
-  const next = change(keptOf(album));
+/**
+ * Keeps a change to what the row keeps for an album; a change to the edits waiting is kept on
+ * this machine too (`write` false only for the row's own words about a write that failed).
+ */
+export const keep = (album: string, change: (k: Kept) => Kept, write = true): void => {
+  const before = keptOf(album);
+  const next = change(before);
   keptCache.set(album, next);
   try {
-    sessionStorage.setItem(KEPT + album, JSON.stringify(next));
+    const { held: _held, ...here } = next;
+    sessionStorage.setItem(KEPT + album, JSON.stringify(here));
   } catch {
     // Kept for this page's life alone.
   }
-  for (const heard of keptListeners) heard();
+  if (write && next.held !== before.held) {
+    const d = diskOf(album);
+    d.changes += 1;
+    if (d.loaded) writeDisk(album);
+  }
+  heard();
 };
+
+/** The edits an album's web copies carry, as this machine keeps them. */
+export const carriedFor = (album: string): readonly Carried[] => {
+  keptOf(album);
+  return diskOf(album).carried;
+};
+
+/** Keeps the edits an album's web copies carry, on this machine. */
+export const keepCarried = (album: string, carried: readonly Carried[]): void => {
+  const d = diskOf(album);
+  if (keyOf(d.carried) === keyOf(carried)) return;
+  d.carried = carried;
+  d.changes += 1;
+  if (d.loaded) writeDisk(album);
+};
+
+/** Reads every album's edits again as the tab comes to the front: another tab may have changed them. */
+const again = (): void => {
+  if (document.visibilityState !== "visible") return;
+  for (const [album, d] of disks) if (d.loaded) void loadHeld(album);
+};
+
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", again);
 
 /**
  * Forgets what every album's workspace kept, as a test starts afresh; `reload` keeps the stored part,
@@ -204,6 +442,7 @@ export const keep = (album: string, change: (k: Kept) => Kept): void => {
  */
 export const forgetKept = (reload = false): void => {
   keptCache.clear();
+  disks.clear();
   if (reload) return;
   try {
     sessionStorage.clear();
@@ -212,15 +451,15 @@ export const forgetKept = (reload = false): void => {
   }
 };
 
-/** The edits waiting in an album's workspace for Publish, as this tab kept them. */
+/** The edits waiting in an album's workspace for Publish, as this machine keeps them. */
 export const heldFor = (album: string): readonly Held[] => keptOf(album).held;
 
 /** What the row keeps for an album, followed as it changes. */
 export const useKept = (album: string): Kept =>
   useSyncExternalStore(
-    (heard) => {
-      keptListeners.add(heard);
-      return () => keptListeners.delete(heard);
+    (listener) => {
+      keptListeners.add(listener);
+      return () => keptListeners.delete(listener);
     },
     () => keptOf(album),
   );
@@ -359,7 +598,7 @@ export const countsOf = (sync: AlbumSync) => ({
 /** The pictures a Stage leaves out, and why, by their names. */
 export const heldOf = (sync: AlbumSync): { name: string; why: string }[] =>
   [...sync.send, ...sync.update].flatMap((l) =>
-    l.held?.length ? [{ name: l.name, why: l.held.join(", ") }] : [],
+    l.held?.length ? [{ name: l.name, why: blockWords(l.held) }] : [],
   );
 
 /** A stored tag (`scene|Harbor`) as the panel words it: `Scene: Harbor`. */
@@ -369,17 +608,14 @@ const tagWords = (tag: string): string => {
   return rest.length ? `${group}: ${rest.join("|")}` : tag;
 };
 
-/** What a Stage changes beyond the pictures: new labels, Toolkit's gear, the page's facts. */
+/** What a Stage changes beyond the pictures: new labels and the page's empty facts. */
 export const besidesOf = (sync: AlbumSync): string[] =>
   sync.parts.flatMap((part) => {
     if (!("newTags" in part)) return [];
     const facts = Object.entries(part.albumFacts ?? {});
     return [
       ...(part.newTags.length ? [W.newTags(part.newTags.map(tagWords))] : []),
-      ...part.newGear.map(W.newGear),
-      ...(facts.length
-        ? [W.pageFacts(facts.map(([k, v]) => (v === null ? `${k} cleared` : `${k}: ${v}`)))]
-        : []),
+      ...(facts.length ? [W.pageFacts(facts.map(([k, v]) => `${k}: ${v}`))] : []),
     ];
   });
 

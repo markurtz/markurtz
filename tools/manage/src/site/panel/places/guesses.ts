@@ -60,7 +60,7 @@ const TIME_NOTE_FACTS: ReadonlySet<string> = new Set(["taken", "zone"]);
 /** A reason as a hover says it: a sentence. */
 const said = (reason: string): string => {
   const r = reason
-    .replace(/^from the track at its time$/, "From your location history at its time")
+    .replace(/^from the track at its time$/, "From your track")
     .replace(
       /^the phone's time zone in the Timeline then$/,
       "Your phone's zone in your location history",
@@ -76,7 +76,13 @@ export const guessedOf = (
   part: "place" | "time",
 ): Guessed | undefined => {
   const facts: readonly string[] = part === "place" ? PLACE_FACTS : TIME_FACTS;
-  const set = Object.fromEntries(Object.entries(found.set).filter(([f]) => facts.includes(f)));
+  const now = spot.picture.facts as unknown as Readonly<Record<string, unknown>>;
+  // Only what the fill would change: a value it says again is the picture's own, not a fill's.
+  const set = Object.fromEntries(
+    Object.entries(found.set).filter(
+      ([f, v]) => facts.includes(f) && String(now[f] ?? "") !== String(v ?? ""),
+    ),
+  );
   if (!Object.keys(set).length) return undefined;
   const after = spotOf({
     ...spot.picture,
@@ -87,7 +93,7 @@ export const guessedOf = (
     (n) => n.facts.some((f) => TIME_NOTE_FACTS.has(f)) === (part === "time"),
   );
   const reasons = notes.map((n) => n.reason);
-  const shown = reasons.length ? reasons : part === "place" ? ["from GPS in the file"] : [];
+  const shown = reasons.length ? reasons : part === "place" ? ["From GPS in the file"] : [];
   // Sure when every source says so (or none is named: the file's own GPS).
   const how: GuessHow = notes.every((n) => n.sure) ? "auto" : "guess";
   const text =

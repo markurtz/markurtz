@@ -11,7 +11,7 @@
  * @module
  */
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   changeLabel,
   type LabelChange,
@@ -205,13 +205,14 @@ const Weights = ({
   const [name, setName] = useState("");
   const [grams, setGrams] = useState("");
   const [problem, setProblem] = useState<string>();
+  const table = useRef<HTMLTableElement>(null);
   return (
     <section aria-labelledby="settings-weights">
       <h3 id="settings-weights" className="sub-title">
         {SETTINGS_WORDS.weights}
       </h3>
       <p className="field-help">{SETTINGS_WORDS.weightsHelp}</p>
-      <table className="weights">
+      <table className="weights" ref={table}>
         <thead>
           <tr>
             <th scope="col">{SETTINGS_WORDS.ingredient}</th>
@@ -224,7 +225,9 @@ const Weights = ({
         <tbody>
           {Object.entries(weights).map(([ingredient, g]) => (
             <tr key={ingredient}>
-              <th scope="row">{ingredient}</th>
+              <th scope="row" tabIndex={-1} data-ingredient={ingredient}>
+                {ingredient}
+              </th>
               <td>{g}</td>
               <td>
                 <button
@@ -249,8 +252,16 @@ const Weights = ({
           if (!name.trim()) return setProblem(SETTINGS_WORDS.nameNeeded);
           if (!grams.trim() || !Number.isFinite(n) || n <= 0)
             return setProblem(SETTINGS_WORDS.gramsNeeded);
+          // One already listed is never written over: its row takes the focus.
+          const named = name.trim().toLowerCase();
+          if (Object.hasOwn(weights, named)) {
+            [...(table.current?.querySelectorAll<HTMLElement>("[data-ingredient]") ?? [])]
+              .find((th) => th.dataset["ingredient"] === named)
+              ?.focus();
+            return setProblem(SETTINGS_WORDS.weightThere(named, weights[named] as number));
+          }
           setProblem(undefined);
-          void onWrite(name.trim().toLowerCase(), n).then((ok) => {
+          void onWrite(named, n).then((ok) => {
             if (ok) {
               setName("");
               setGrams("");
