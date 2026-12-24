@@ -4,10 +4,12 @@
 // Link tokens: what goes in comes back out, and an altered, expired or wrongly signed one is refused.
 import { describe, expect, it } from "vitest";
 import {
+  claimsIn,
   fromBase64Url,
   importSecret,
   LINK_ID,
   newLinkId,
+  sharing,
   signToken,
   toBase64Url,
   verifyToken,
@@ -116,5 +118,51 @@ describe("tokens", { tags: ["sanity"] }, () => {
     expect(fromBase64Url(toBase64Url(new Uint8Array([250, 251, 252])))).toEqual(
       new Uint8Array([250, 251, 252]),
     );
+  });
+
+  it("carries what a client link may share; one made before shares both, a share nothing", async () => {
+    const key = await importSecret(SECRET);
+    const asked: Claims = { ...claims, shareOne: true, shareSets: false };
+    const back = await verifyToken(await signToken(asked, key), key);
+    expect(back).toEqual(asked);
+    expect(sharing(back as Claims)).toEqual({ one: true, sets: false });
+    expect(sharing(claims)).toEqual({ one: true, sets: true });
+    const share: Claims = {
+      id: newLinkId(),
+      gallery: "sample",
+      kind: "share",
+      download: false,
+      parent: claims.id,
+    };
+    expect(sharing(share)).toEqual({ one: false, sets: false });
+  });
+
+  it("refuses sharing on a share link, or a sharing mark that isn't 0 or 1", async () => {
+    const key = await importSecret(SECRET);
+    const signed = async (wire: Record<string, unknown>): Promise<string> => {
+      const body = toBase64Url(new TextEncoder().encode(JSON.stringify(wire)));
+      const sig = new Uint8Array(
+        await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)),
+      );
+      return `${body}.${toBase64Url(sig)}`;
+    };
+    const base = { v: 1, i: claims.id, g: "sample", d: 0 };
+    expect(await verifyToken(await signed({ ...base, k: "c", o: 2 }), key)).toBeUndefined();
+    expect(
+      await verifyToken(await signed({ ...base, k: "s", p: newLinkId(), m: 1 }), key),
+    ).toBeUndefined();
+    expect(await verifyToken(await signed({ ...base, k: "c", o: 0, m: 1 }), key)).toEqual({
+      ...claims,
+      download: false,
+      shareOne: false,
+      shareSets: true,
+    });
+  });
+
+  it("reads back the claims of a token the tool made, unchecked", async () => {
+    const key = await importSecret(SECRET);
+    expect(claimsIn(await signToken(claims, key))).toEqual(claims);
+    expect(claimsIn("+.x")).toBeUndefined();
+    expect(claimsIn(`${toBase64Url(new TextEncoder().encode("{"))}.x`)).toBeUndefined();
   });
 });

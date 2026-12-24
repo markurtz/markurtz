@@ -6,7 +6,7 @@
 import { keys } from "@markurtz/media-contract/gallery";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import app, { type Env } from "../../src/index";
-import { putShare, revoke, SHARES_PER_DAY, SHARES_PER_HOUR } from "../../src/links";
+import { putShare, revoke, seenKey, SHARES_PER_DAY, SHARES_PER_HOUR } from "../../src/links";
 import {
   call,
   clientLink,
@@ -31,6 +31,77 @@ const refusal = async (
 const photo = (id: string, p: string, size: string, token?: string) =>
   [`/clients/api/t/${id}/photo/${p}/${size}`, token === undefined ? {} : { token }] as const;
 
+describe("what a link may share, and when it was last opened", { tags: ["smoke"] }, () => {
+  it("shares only what its link allows: a single photo, or a collection", async () => {
+    const env = makeEnv();
+    const one = await clientLink(false, { shareOne: true, shareSets: false });
+    const res = await call(env, "/clients/api/session", { method: "POST", token: one.token });
+    expect(((await res.json()) as { link: Record<string, unknown> }).link).toMatchObject({
+      shareOne: true,
+      shareSets: false,
+    });
+    expect((await makeShare(env, one, { photos: ["p1"] })).id).toBeTruthy();
+    for (const photos of [["p1", "p2"], null])
+      expect(
+        await refusal(
+          call(env, `/clients/api/t/${one.id}/shares`, {
+            method: "POST",
+            token: one.token,
+            body: JSON.stringify({ photos }),
+          }),
+        ),
+      ).toEqual(REFUSAL);
+    const sets = await clientLink(false, { shareOne: false, shareSets: true });
+    expect((await makeShare(env, sets, { photos: ["p1", "p2"] })).id).toBeTruthy();
+    expect((await makeShare(env, sets, { photos: null })).id).toBeTruthy();
+    expect(
+      await refusal(
+        call(env, `/clients/api/t/${sets.id}/shares`, {
+          method: "POST",
+          token: sets.token,
+          body: JSON.stringify({ photos: ["p1"] }),
+        }),
+      ),
+    ).toEqual(REFUSAL);
+  });
+
+  it("a share link shares nothing", async () => {
+    const env = makeEnv();
+    const owner = await clientLink(true);
+    const share = await makeShare(env, owner, {});
+    const res = await call(env, "/clients/api/session", { method: "POST", token: share.token });
+    expect(((await res.json()) as { link: Record<string, unknown> }).link).toMatchObject({
+      shareOne: false,
+      shareSets: false,
+    });
+  });
+
+  it("keeps the day a client link was last opened, one write a day, and never a share's", async () => {
+    const env = makeEnv();
+    const link = await clientLink(true);
+    const put = vi.spyOn(env.LINKS, "put");
+    await call(env, "/clients/api/session", { method: "POST", token: link.token });
+    await call(env, "/clients/api/session", { method: "POST", token: link.token });
+    const today = new Date().toISOString().slice(0, 10);
+    const seen = put.mock.calls.filter(([key]) => key === seenKey(link.id));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.[1]).toBe(today);
+    expect(seen[0]?.[2]).toMatchObject({ metadata: { t: today } });
+    const share = await makeShare(env, link, {});
+    put.mockClear();
+    await call(env, "/clients/api/session", { method: "POST", token: share.token });
+    expect(put.mock.calls.filter(([key]) => String(key).startsWith("seen:"))).toEqual([]);
+  });
+
+  it("opens even when the day can't be kept", async () => {
+    const env = makeEnv();
+    const link = await clientLink(true);
+    vi.spyOn(env.LINKS, "put").mockRejectedValueOnce(new Error("KV is down"));
+    const res = await call(env, "/clients/api/session", { method: "POST", token: link.token });
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("session", { tags: ["smoke"] }, () => {
   it("gives the gallery and a cookie scoped to the link", async () => {
     const env = makeEnv();
@@ -41,7 +112,15 @@ describe("session", { tags: ["smoke"] }, () => {
       link: { download: boolean; whole: boolean; kind: string };
       gallery: { photos: unknown[] };
     };
-    expect(body.link).toEqual({ id: link.id, kind: "client", download: true, whole: true });
+    // A link made before sharing was asked shares single photos and collections, as it always did.
+    expect(body.link).toEqual({
+      id: link.id,
+      kind: "client",
+      download: true,
+      shareOne: true,
+      shareSets: true,
+      whole: true,
+    });
     expect(body.gallery.photos).toHaveLength(6);
     const cookie = res.headers.get("set-cookie") ?? "";
     expect(cookie).toContain(`l_${link.id}=`);

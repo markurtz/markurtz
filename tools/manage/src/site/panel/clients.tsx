@@ -267,6 +267,8 @@ export const linkLine = (l: LinkRow): string =>
     W.made(l.made),
     l.state === "revoked" ? "" : l.ends ? W.ends(l.ends, l.state === "expired") : W.endless,
     l.download ? W.downloads : W.viewOnly,
+    W.sharing(l.shareOne, l.shareSets),
+    l.state === "live" ? W.opened(l.opened) : "",
     l.shares.length ? W.shares(l.shares.length) : "",
   ]
     .filter(Boolean)
@@ -283,6 +285,8 @@ const Links = ({ id }: { readonly id: string }) => {
   const head = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
   const [download, setDownload] = useState(false);
+  const [shareOne, setShareOne] = useState(true);
+  const [shareSets, setShareSets] = useState(true);
   const [days, setDays] = useState("");
   const [note, setNote] = useState("");
   const [ask, setAsk] = useState<
@@ -308,6 +312,8 @@ const Links = ({ id }: { readonly id: string }) => {
       const look = await media<Looked & { link: NewLink }>("/links/new", {
         path,
         download,
+        shareOne,
+        shareSets,
         ...(days ? { days: Number(days) } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       });
@@ -401,7 +407,7 @@ const Links = ({ id }: { readonly id: string }) => {
         ) : null}
         {ask?.kind === "new" ? (
           <Ask
-            says={`${W.newSays(ask.look.link.download, days ? Number(days) : undefined)}${ask.look.dev ? ` ${W.onDev}` : ""}`}
+            says={`${W.newSays(ask.look.link, days ? Number(days) : undefined)}${ask.look.dev ? ` ${W.onDev}` : ""}`}
             label={W.makeLink}
             busy={busy}
             onNo={() => {
@@ -417,6 +423,8 @@ const Links = ({ id }: { readonly id: string }) => {
                 setNote("");
                 setDays("");
                 setDownload(false);
+                setShareOne(true);
+                setShareSets(true);
                 setAdding(false);
                 links.again();
               })
@@ -441,6 +449,22 @@ const Links = ({ id }: { readonly id: string }) => {
                 onChange={(e) => setDownload(e.target.checked)}
               />
               {W.allowDownloads}
+            </label>
+            <label className="cl-check">
+              <input
+                type="checkbox"
+                checked={shareOne}
+                onChange={(e) => setShareOne(e.target.checked)}
+              />
+              {W.allowShareOne}
+            </label>
+            <label className="cl-check">
+              <input
+                type="checkbox"
+                checked={shareSets}
+                onChange={(e) => setShareSets(e.target.checked)}
+              />
+              {W.allowShareSets}
             </label>
             <div className="field">
               <label htmlFor={`${formId}-d`}>{W.days}</label>

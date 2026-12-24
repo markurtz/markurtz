@@ -39,7 +39,10 @@ const LINKS: LinkRow[] = [
     gallery: "alex-sam",
     id: "L1",
     download: true,
+    shareOne: true,
+    shareSets: true,
     made: "2026-12-01",
+    opened: "2026-12-03",
     ends: "2026-12-15",
     state: "live",
     note: "For Alex",
@@ -50,6 +53,8 @@ const LINKS: LinkRow[] = [
     gallery: "alex-sam",
     id: "L2",
     download: false,
+    shareOne: true,
+    shareSets: true,
     made: "2026-11-01",
     state: "revoked",
     shares: [],
@@ -58,6 +63,8 @@ const LINKS: LinkRow[] = [
     gallery: "alex-sam",
     id: "L3",
     download: false,
+    shareOne: true,
+    shareSets: false,
     made: "2026-11-02",
     state: "live",
     url: "https://markurtz.com/studio/clients/#c.d",
@@ -157,7 +164,11 @@ beforeEach(() => {
         return Response.json({
           id: "c-new",
           dev: body?.["note"] === undefined,
-          link: { download: body?.["download"] },
+          link: {
+            download: body?.["download"],
+            shareOne: body?.["shareOne"],
+            shareSets: body?.["shareSets"],
+          },
         });
       case "POST /links/revoke":
         return Response.json({ id: "c-revoke", dev: body?.["id"] !== "L3" });
@@ -510,7 +521,9 @@ describe("its links", { tags: ["smoke"] }, () => {
     fireEvent.click(within(asked).getByRole("button", { name: "Keep it" }));
     await waitFor(() => expect(document.activeElement?.className).toBe("cl-links"));
     expect(live?.textContent).toContain("For Alex");
-    expect(live?.textContent).toContain("made 2026-12-01 · ends 2026-12-15 · downloads · 1 share");
+    expect(live?.textContent).toContain(
+      "made 2026-12-01 · ends 2026-12-15 · downloads · shares photos and collections · last opened 2026-12-03 · 1 share",
+    );
     expect(revoked?.textContent).toContain("L2");
     expect(revoked?.textContent).toContain("Revoked");
     expect(within(revoked as HTMLElement).queryByRole("button")).toBeNull();
@@ -552,16 +565,23 @@ describe("its links", { tags: ["smoke"] }, () => {
     expect(screen.queryByRole("form", { name: "New link" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
     fireEvent.click(screen.getByLabelText("Let the client download the originals"));
+    // Sharing is asked of every link, on at first: this one shares single photos only.
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Let the client share single photos").checked,
+    ).toBe(true);
+    fireEvent.click(screen.getByLabelText("Let the client make collections to share"));
     fireEvent.change(screen.getByLabelText("Days it works"), { target: { value: "30" } });
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: " For Sam " } });
     fireEvent.click(screen.getByRole("button", { name: "Look first" }));
     const ask = await screen.findByRole("group");
     expect(ask.textContent).toContain(
-      "A link that lets the client download the originals, for 30 days.",
+      "A link that lets the client download the originals and share single photos, for 30 days.",
     );
     expect(heard("POST /links/new")[0]?.body).toEqual({
       path: "studio/clients/alex-sam",
       download: true,
+      shareOne: true,
+      shareSets: false,
       days: 30,
       note: "For Sam",
     });
@@ -573,6 +593,8 @@ describe("its links", { tags: ["smoke"] }, () => {
     );
     // A link that only shows the photos, with no end; refused.
     fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
+    fireEvent.click(screen.getByLabelText("Let the client share single photos"));
+    fireEvent.click(screen.getByLabelText("Let the client make collections to share"));
     fireEvent.click(screen.getByRole("button", { name: "Look first" }));
     // Looked at on the dev bucket: it says so.
     expect((await screen.findByRole("group")).textContent).toContain(
@@ -597,11 +619,19 @@ describe("its links", { tags: ["smoke"] }, () => {
   });
 
   test("a line says when it was made, and what it allows", () => {
-    expect(linkLine({ ...(LINKS[1] as LinkRow) })).toBe("made 2026-11-01 · view only");
-    expect(linkLine({ ...(LINKS[2] as LinkRow) })).toBe("made 2026-11-02 · no end · view only");
-    expect(linkLine({ ...(LINKS[2] as LinkRow), ends: "2026-11-09", state: "expired" })).toBe(
-      "made 2026-11-02 · ended 2026-11-09 · view only",
+    expect(linkLine({ ...(LINKS[1] as LinkRow) })).toBe(
+      "made 2026-11-01 · view only · shares photos and collections",
     );
+    expect(linkLine({ ...(LINKS[2] as LinkRow) })).toBe(
+      "made 2026-11-02 · no end · view only · shares single photos · never opened",
+    );
+    expect(linkLine({ ...(LINKS[2] as LinkRow), ends: "2026-11-09", state: "expired" })).toBe(
+      "made 2026-11-02 · ended 2026-11-09 · view only · shares single photos",
+    );
+    expect(linkLine({ ...(LINKS[2] as LinkRow), shareOne: false, shareSets: true })).toContain(
+      "shares collections",
+    );
+    expect(linkLine({ ...(LINKS[2] as LinkRow), shareOne: false })).toContain("no sharing");
   });
 });
 

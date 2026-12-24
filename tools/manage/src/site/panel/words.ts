@@ -421,6 +421,15 @@ export const CLIENT_WORDS = {
   endless: "no end",
   downloads: "downloads",
   viewOnly: "view only",
+  sharing: (one: boolean, sets: boolean): string =>
+    one && sets
+      ? "shares photos and collections"
+      : one
+        ? "shares single photos"
+        : sets
+          ? "shares collections"
+          : "no sharing",
+  opened: (day: string | undefined): string => (day ? `last opened ${day}` : "never opened"),
   shares: (n: number): string => (n === 1 ? "1 share" : `${n} shares`),
   copy: "Copy",
   copyOf: (name: string): string => `Copy the link “${name}”`,
@@ -437,13 +446,27 @@ export const CLIENT_WORDS = {
   addLink: "Add a link",
   cancel: "Cancel",
   allowDownloads: "Let the client download the originals",
+  allowShareOne: "Let the client share single photos",
+  allowShareSets: "Let the client make collections to share",
   days: "Days it works",
   noEnd: "No end",
   note: "Note",
   noteHelp: "Who it's for",
   lookFirst: "Look first",
-  newSays: (download: boolean, days: number | undefined): string =>
-    `A link that ${download ? "lets the client download the originals" : "shows the photos only"}${days ? `, for ${days} ${days === 1 ? "day" : "days"}` : ", with no end"}.`,
+  newSays: (
+    may: { readonly download: boolean; readonly shareOne: boolean; readonly shareSets: boolean },
+    days: number | undefined,
+  ): string => {
+    const lets = [
+      may.download ? "download the originals" : "",
+      may.shareOne ? "share single photos" : "",
+      may.shareSets ? "make collections to share" : "",
+    ].filter(Boolean);
+    const said = lets.length
+      ? `lets the client ${lets.length > 1 ? `${lets.slice(0, -1).join(", ")} and ${lets.at(-1)}` : lets[0]}`
+      : "shows the photos only";
+    return `A link that ${said}${days ? `, for ${days} ${days === 1 ? "day" : "days"}` : ", with no end"}.`;
+  },
   makeLink: "Make the link",
   linkMade: "Link made.",
   newLinkIs: "The new link:",

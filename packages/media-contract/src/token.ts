@@ -38,6 +38,13 @@ export interface Claims {
   readonly kind: LinkKind;
   /** Whether it may download originals and the zip. */
   readonly download: boolean;
+  /**
+   * For a client link: whether its client may share single photos, and make collections (some
+   * photos, or the whole gallery) to share. A link made before these were asked allows both, as
+   * it always did. A share link never makes another.
+   */
+  readonly shareOne?: boolean;
+  readonly shareSets?: boolean;
   /** When it stops working, in seconds since 1970; none means it never expires. */
   readonly expires?: number;
   /** For a share, the client link it was made from. */
@@ -51,6 +58,9 @@ interface Wire {
   g: string;
   k: "c" | "s";
   d: 0 | 1;
+  /** Shares single photos, makes collections to share: absent on links made before. */
+  o?: 0 | 1;
+  m?: 0 | 1;
   e?: number;
   p?: string;
 }
@@ -105,6 +115,8 @@ const toWire = (c: Claims): Wire => {
     k: c.kind === "client" ? "c" : "s",
     d: c.download ? 1 : 0,
   };
+  if (c.shareOne !== undefined) wire.o = c.shareOne ? 1 : 0;
+  if (c.shareSets !== undefined) wire.m = c.shareSets ? 1 : 0;
   if (c.expires !== undefined) wire.e = c.expires;
   if (c.parent !== undefined) wire.p = c.parent;
   return wire;
@@ -112,20 +124,48 @@ const toWire = (c: Claims): Wire => {
 
 const fromWire = (w: unknown): Claims | undefined => {
   if (typeof w !== "object" || w === null) return undefined;
-  const { v, i, g, k, d, e, p } = w as Partial<Wire>;
+  const { v, i, g, k, d, o, m, e, p } = w as Partial<Wire>;
   if (v !== TOKEN_VERSION || typeof i !== "string" || !LINK_ID.test(i)) return undefined;
   if (typeof g !== "string" || !GALLERY_ID.test(g)) return undefined;
   if ((k !== "c" && k !== "s") || (d !== 0 && d !== 1)) return undefined;
   if (e !== undefined && !Number.isSafeInteger(e)) return undefined;
+  if (![undefined, 0, 1].includes(o) || ![undefined, 0, 1].includes(m)) return undefined;
+  // Only a client link shares.
+  if (k === "s" && (o !== undefined || m !== undefined)) return undefined;
   if (k === "s" ? typeof p !== "string" || !LINK_ID.test(p) : p !== undefined) return undefined;
   return {
     id: i,
     gallery: g,
     kind: k === "c" ? "client" : "share",
     download: d === 1,
+    ...(o === undefined ? {} : { shareOne: o === 1 }),
+    ...(m === undefined ? {} : { shareSets: m === 1 }),
     ...(e === undefined ? {} : { expires: e }),
     ...(p === undefined ? {} : { parent: p }),
   };
+};
+
+/**
+ * What a client link lets its client share: single photos, and collections. A share link shares
+ * nothing; a client link made before these were asked shares both.
+ */
+export const sharing = (c: Claims): { readonly one: boolean; readonly sets: boolean } =>
+  c.kind === "share"
+    ? { one: false, sets: false }
+    : { one: c.shareOne ?? true, sets: c.shareSets ?? true };
+
+/**
+ * The claims a token says it holds, unchecked: for the tool, reading back a link it made itself and
+ * recorded. Never for a token that came from anyone else.
+ */
+export const claimsIn = (token: string): Claims | undefined => {
+  const body = fromBase64Url(token.split(".")[0] ?? "");
+  if (!body) return undefined;
+  try {
+    return fromWire(JSON.parse(decoder.decode(body)));
+  } catch {
+    return undefined;
+  }
 };
 
 /** Signs claims into a token. */

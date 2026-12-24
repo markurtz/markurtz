@@ -7,6 +7,7 @@ facts:
     - ["Your theme choice, in your browser", Show it again on your next visit, Until you clear your browser's data]
     - ["Private gallery links you open, in your browser", Reopen your galleries from Studio, Until you choose Forget or clear your browser's data]
     - [A cookie for each private gallery link, Load that gallery's photos. It's sent only to the gallery's own addresses, "30 days after your last visit, or when the link expires, if sooner"]
+    - ["⟦The day a private gallery link from me was last opened, kept by the Worker⟧", "⟦Show me whether a gallery is still in use. Only the day: no address, device or time⟧", "⟦About 13 months after the link was last opened⟧"]
     - ["Your recipe settings and cooking dock, in your browser", "Keep your scale, units, swaps, steps and timers", Until you clear your browser's data]
 body:
   - text: Anything saved in your browser stays there.

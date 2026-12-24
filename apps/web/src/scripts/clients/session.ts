@@ -21,12 +21,22 @@ export interface Session {
     readonly id: string;
     readonly kind: "client" | "share";
     readonly download: boolean;
+    /** Whether its client may share single photos, and collections; a share link shares nothing. */
+    readonly shareOne?: boolean;
+    readonly shareSets?: boolean;
     readonly whole: boolean;
   };
   readonly gallery: Gallery;
   /** Where this link's photos and shares live: `/clients/api/t/<id>/`. */
   readonly base: string;
 }
+
+/**
+ * Whether a link may share this many photos: one is a single photo's share, more (or the whole
+ * gallery, null) a collection. A Worker that doesn't say yet allows both, as it always did.
+ */
+export const canShare = (s: Session | undefined, n: number | null): boolean =>
+  s?.link.kind === "client" && (n === 1 ? s.link.shareOne !== false : s.link.shareSets !== false);
 
 /** Where the client Worker answers. */
 export const API = "/clients/api/";
