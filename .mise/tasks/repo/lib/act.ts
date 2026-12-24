@@ -53,6 +53,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { covering, HOSTS_FILE, lineFor, readHosts } from "../../../../.github/scripts/egress.mjs";
 import { unneededHosts } from "./egress-proxy.ts";
+import { TIMED_OUT } from "./time-limit.ts";
 
 /** act's flags, one per line. */
 export const ACTRC = ".config/act/actrc";
@@ -110,21 +111,29 @@ export type Run = (
   },
 ) => Result;
 
-/** Runs a command for real. */
+/** The command that runs another with a time limit. */
+const TIME_LIMIT = fileURLToPath(new URL("time-limit.ts", import.meta.url));
+
+/** How long a command stopped at its limit has to end (act stops its containers) before SIGKILL. */
+export const GRACE_MS = 30_000;
+
+/** Runs a command for real; one with `limitMs` runs through time-limit.ts. */
 export const shell: Run = (cmd, args, opts = {}) => {
   const fd = opts.log === undefined ? undefined : openSync(opts.log, "w");
   const out = fd ?? "pipe";
-  const result = spawnSync(cmd, args, {
+  const [file, argv] =
+    opts.limitMs === undefined
+      ? [cmd, args]
+      : [process.execPath, [TIME_LIMIT, String(opts.limitMs), String(GRACE_MS), cmd, ...args]];
+  const result = spawnSync(file, argv, {
     cwd: opts.cwd,
     env: opts.env,
     encoding: "utf8",
     maxBuffer: 2 ** 28,
     stdio: ["ignore", out, out],
-    // act stops its containers on SIGTERM, as on Ctrl+C.
-    ...(opts.limitMs === undefined ? {} : { timeout: opts.limitMs, killSignal: "SIGTERM" }),
   });
   if (fd !== undefined) closeSync(fd);
-  const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+  const timedOut = opts.limitMs !== undefined && result.status === TIMED_OUT;
   return {
     status: result.status ?? 1,
     stdout: result.stdout ?? "",
@@ -387,6 +396,14 @@ export const prepare = (dir: string, fixture: Fixture, run: Run): string => {
   return event;
 };
 
+/** Removes the containers act made (named `act-…`), running or stopped. */
+export const removeContainers = (run: Run, env: NodeJS.ProcessEnv): void => {
+  const ids = run("docker", ["ps", "-aq", "--filter", "name=^act-"], { env })
+    .stdout.split("\n")
+    .filter(Boolean);
+  if (ids.length > 0) run("docker", ["rm", "-f", ...ids], { env });
+};
+
 /** Runs every act job for the repo at `root`; resolves to the exit status. */
 export const main = async (
   args: readonly string[],
@@ -433,6 +450,13 @@ export const main = async (
   const network = networkFlags(proxy.port, cachePort);
   const temp = mkdtempSync(join(tmpdir(), "act-"));
   const dir = join(temp, "repo");
+  // A token GitHub refuses fails every action fetch, where none fetches public actions fine.
+  const actEnv: NodeJS.ProcessEnv = {
+    ...Object.fromEntries(
+      Object.entries(env).filter(([name]) => name !== "GITHUB_TOKEN" && name !== "GH_TOKEN"),
+    ),
+    DOCKER_HOST: host,
+  };
   const refused: string[] = [];
   let logged = 0;
   let failed = 0;
@@ -457,11 +481,13 @@ export const main = async (
         ],
         {
           cwd: dir,
-          env: { ...env, DOCKER_HOST: host },
+          env: actEnv,
           log,
           limitMs: job.limitMs,
         },
       );
+      // A run stopped at its limit may have been killed before act took its containers down.
+      if (result.timedOut) removeContainers(run, actEnv);
       const seen = readFileSync(refusedLog, "utf8");
       const blocked = refusedHosts(seen.slice(logged), unneeded);
       logged = seen.length;

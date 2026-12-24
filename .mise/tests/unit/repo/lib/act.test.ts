@@ -27,6 +27,7 @@ import {
   readActrc,
   readFixture,
   REFUSED,
+  removeContainers,
   refusalLine,
   refusedHosts,
   type Result,
@@ -38,6 +39,7 @@ import {
   type StartProxy,
   WORKFLOWS,
 } from "../../../../tasks/repo/lib/act";
+import { TIMED_OUT } from "../../../../tasks/repo/lib/time-limit";
 import { captureConsole } from "@markurtz/testing/console";
 import { tempDir } from "@markurtz/testing/fs";
 
@@ -99,11 +101,14 @@ describe("shell", { tags: ["sanity"] }, () => {
 
   test("stops a command at its time limit and says so", () => {
     expect(shell("sh", ["-c", "sleep 5"], { limitMs: 100 })).toEqual({
-      status: 1,
+      status: TIMED_OUT,
       stdout: "",
       timedOut: true,
     });
-    expect(shell("true", [], { limitMs: 5000 })).toEqual({ status: 0, stdout: "" });
+    expect(shell("sh", ["-c", "echo hi; exit 3"], { limitMs: 5000 })).toEqual({
+      status: 3,
+      stdout: "hi\n",
+    });
   });
 
   test("a command that can't start fails", () => {
@@ -329,7 +334,9 @@ describe("main", { tags: ["sanity"] }, () => {
   test("says each run as it starts, and names one stopped at its time limit", async () => {
     const printed = captureConsole();
     const limits: (number | undefined)[] = [];
+    const envs: NodeJS.ProcessEnv[] = [];
     const base = fake({
+      "docker ps -aq": { status: 0, stdout: "c1\nc2\n" },
       "act workflow_call": {
         status: 0,
         stdout: '::set-output:: quality=["repo"]\n::set-output:: test=["repo"]\n',
@@ -339,15 +346,35 @@ describe("main", { tags: ["sanity"] }, () => {
       const result = base(cmd, args, opts);
       if (cmd !== "act") return result;
       limits.push(opts.limitMs);
+      envs.push(opts.env ?? {});
       return args.includes("-n") ? { status: 1, stdout: "", timedOut: true } : result;
     };
-    expect(await main([], repo(), run, {}, start)).toBe(1);
+    expect(
+      await main([], repo(), run, { GITHUB_TOKEN: "x", GH_TOKEN: "y", KEEP: "1" }, start),
+    ).toBe(1);
+    // act fetches public actions with no token: one GitHub refuses would fail every fetch.
+    expect(envs.map((e) => [e["GITHUB_TOKEN"], e["GH_TOKEN"], e["KEEP"]])).toEqual(
+      Array.from({ length: 3 }, () => [undefined, undefined, "1"]),
+    );
     expect(limits).toEqual([PLAN_LIMIT_MS, PLAN_LIMIT_MS, RUN_LIMIT_MS]);
     expect(printed.log.filter((line) => line.startsWith("… "))).toHaveLength(3);
     expect(printed.log[0]).toMatch(/^… plan pr\.yml on pull_request\.src \(log: \S+\.log\)$/);
     expect(printed.log).toContain(
       `    act took over ${PLAN_LIMIT_MS / 60_000} min, so it was stopped`,
     );
+    // Each stopped run takes down the containers act left: two plans, two removals.
+    expect(base.calls.filter((call) => call === "docker rm -f c1 c2")).toHaveLength(2);
+  });
+});
+
+describe("removeContainers", { tags: ["sanity"] }, () => {
+  test("removes act's containers, and asks nothing more when there are none", () => {
+    const some = fake({ "docker ps": { status: 0, stdout: "a\nb\n" } });
+    removeContainers(some, {});
+    expect(some.calls).toEqual(["docker ps -aq --filter name=^act-", "docker rm -f a b"]);
+    const none = fake();
+    removeContainers(none, {});
+    expect(none.calls).toEqual(["docker ps -aq --filter name=^act-"]);
   });
 });
 
