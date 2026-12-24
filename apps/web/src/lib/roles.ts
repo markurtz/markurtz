@@ -66,7 +66,6 @@ export const roleCounts = (
   r: Role | School,
 ): (readonly [href: string, words: string])[] => {
   const id = r.id;
-  if (!id) return [];
   const at = (path: string, more = ""): string => `${ctx.href(path)}?role=${id}${more}`;
   const papers = content.research.filter((p) => p.org === id && p.kind !== "Patent").length;
   const patents = content.research.filter((p) => p.org === id && p.kind === "Patent").length;
