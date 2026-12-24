@@ -1000,10 +1000,9 @@ export const planGallery = async (
   const ticked = tickedTest(
     path,
     () =>
-      (previous?.photos ?? []).map((p) => ({
-        ...(p.fp ? { fingerprint: p.fp } : {}),
-        name: p.file,
-      })),
+      (previous?.photos ?? []).map((p) =>
+        Object.assign(p.fp ? { fingerprint: p.fp } : {}, { name: p.file }),
+      ),
     (previous?.photos ?? []).map((p) => ({ name: p.file, fingerprint: p.fp })),
   );
   const gazetteer = new Gazetteer(tool);

@@ -100,6 +100,21 @@ export const readTicked = (item: string, seed?: () => readonly TickedEntry[]): T
     : { version: 1, stamp: "", ticked: [], from: "new" };
 };
 
+/**
+ * An item's list's version as kept, read without starting one: none while it has none, "old"
+ * for one that can't be read.
+ */
+export const tickedStamp = (item: string): string => {
+  const file = tickedFile(item);
+  if (!existsSync(file)) return "";
+  try {
+    const got = JSON.parse(readFileSync(file, "utf8")) as { stamp?: unknown } | null;
+    return typeof got?.stamp === "string" ? got.stamp : "old";
+  } catch {
+    return "old";
+  }
+};
+
 /** Whether an entry names a file: by fingerprint, by its file here, else by its name. */
 const names = (e: TickedEntry, f: TickedFile): boolean => {
   if (e.fingerprint && f.fingerprint && e.fingerprint === f.fingerprint) return true;

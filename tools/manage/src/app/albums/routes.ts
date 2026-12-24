@@ -16,7 +16,7 @@ import { galleriesIn } from "../../catalog/links.ts";
 import { allItems } from "../../catalog/items.ts";
 import { albumFactsFor } from "../../catalog/album-gear.ts";
 import { itemOf, readableRecords, readRecord } from "../../catalog/records.ts";
-import { readTicked, type TickedList, writeTicked } from "../../sync/ticked.ts";
+import { readTicked, type TickedList, tickedStamp, writeTicked } from "../../sync/ticked.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
@@ -26,6 +26,7 @@ import { heldEditsOf, readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
+import { sharedReads } from "./reads.ts";
 import { cloudThumb, type ThumbSources } from "./thumbs.ts";
 import type { AlbumId } from "./types.ts";
 
@@ -49,6 +50,15 @@ const entrySchema = z.strictObject({
   file: z.string().min(1).optional(),
 });
 
+/** An album's record as last read (the same object until it changes), or none. */
+const recordOr = (album: string): unknown => {
+  try {
+    return readRecord(album);
+  } catch {
+    return undefined;
+  }
+};
+
 /** The album routes, by themselves, so the page's client knows their types. */
 export const albumApiOf = (ctx: AppContext) => {
   /** An item's ticked list; a client gallery's first is started from the photos it has. */
@@ -57,10 +67,9 @@ export const albumApiOf = (ctx: AppContext) => {
     if (item.kind !== "gallery") return readTicked(item.path);
     const gallery = await ctx.scanner.gallery(item.slug);
     return readTicked(item.path, () =>
-      (gallery?.photos ?? []).map((p) => ({
-        ...(p.fp ? { fingerprint: p.fp } : {}),
-        name: p.file,
-      })),
+      (gallery?.photos ?? []).map((p) =>
+        Object.assign(p.fp ? { fingerprint: p.fp } : {}, { name: p.file }),
+      ),
     );
   };
   /**
@@ -69,6 +78,12 @@ export const albumApiOf = (ctx: AppContext) => {
    */
   const attention = { prod: new Map<AlbumId, number>(), dev: new Map<AlbumId, number>() };
   const attentionNow = () => (ctx.mode.dev ? attention.dev : attention.prod);
+  const readMedia = sharedReads<Awaited<ReturnType<typeof albumMedia>>>();
+  /** How many times the library's folders have changed: a read from before is out of date. */
+  let heard = 0;
+  ctx.jobs.listen((news) => {
+    if (news.type !== "job") heard += 1;
+  });
   const cloud = async (): Promise<Cloud> => {
     let galleries: string[] = [];
     const problems: string[] = [];
@@ -148,24 +163,39 @@ export const albumApiOf = (ctx: AppContext) => {
           throw new InputError(`${path} is attached to no album`);
         return c.json(treeOf(local, path));
       })
+      // One read of an album at a time, however many parts of the page ask for it.
       .get("/albums/media", checked("query", id), async (c) => {
         const album = c.req.valid("query").id;
         const local = readLocal(ctx.localFile);
         const counts = attentionNow();
-        const { attention: needs, ...media } = await ctx.jobs.run(
-          `Loading ${albumTitleOf(album)}`,
-          (job) =>
-            albumMedia(
-              ctx.scanner,
-              local,
-              album,
-              {
-                records: readableRecords().records,
-                gallery: ctx.scanner.gallery,
-                url: filmUrlOf(thumbs()),
-              },
-              job,
-              heldEditsOf(readHeld(ctx.localFile, album).held),
+        const held = readHeld(ctx.localFile, album);
+        const { attention: needs, ...media } = await readMedia(
+          album,
+          [
+            ctx.mode.dev,
+            stampOf(ctx.localFile),
+            held.version,
+            tickedStamp(itemOf(album).path),
+            recordOr(album),
+            heard,
+          ],
+          (signal) =>
+            ctx.jobs.run(
+              `Loading ${albumTitleOf(album)}`,
+              (job) =>
+                albumMedia(
+                  ctx.scanner,
+                  local,
+                  album,
+                  {
+                    records: readableRecords().records,
+                    gallery: ctx.scanner.gallery,
+                    url: filmUrlOf(thumbs()),
+                  },
+                  job,
+                  heldEditsOf(held.held),
+                ),
+              signal,
             ),
           c.req.raw.signal,
         );

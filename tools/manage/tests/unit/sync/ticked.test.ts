@@ -11,6 +11,7 @@ import {
   notePrints,
   readTicked,
   tickedDir,
+  tickedStamp,
   tickedTest,
   writeTicked,
 } from "../../../src/sync/ticked.ts";
@@ -57,7 +58,9 @@ describe("an item's ticked list", { tags: ["smoke"] }, () => {
   test("a list that can't be read starts again from the page; odd entries are dropped", () => {
     putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
     mkdirSync(tickedDir(), { recursive: true });
+    expect(tickedStamp(ANT)).toBe("");
     writeFileSync(fileOf(ANT), "{ not json");
+    expect(tickedStamp(ANT)).toBe("old");
     expect(readTicked(ANT).ticked).toEqual([{ fingerprint: A, name: "IMG_0001.jpg" }]);
     writeFileSync(
       fileOf(ANT),
@@ -69,7 +72,9 @@ describe("an item's ticked list", { tags: ["smoke"] }, () => {
       ticked: [{ name: "a.jpg" }],
       from: "moved",
     });
+    expect(tickedStamp(ANT)).toBe("old");
     writeFileSync(fileOf(ANT), JSON.stringify({ stamp: "s", ticked: "none", from: "new" }));
+    expect(tickedStamp(ANT)).toBe("s");
     expect(readTicked(ANT)).toEqual({ version: 1, stamp: "s", ticked: [], from: "new" });
     writeFileSync(fileOf(ANT), "null");
     expect(readTicked(ANT)).toMatchObject({ stamp: "old", ticked: [] });

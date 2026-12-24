@@ -1070,10 +1070,10 @@ describe("choosing", { tags: ["smoke"] }, () => {
     // Ticked over a list another tab has written since: tried again over the list as it is now.
     fireEvent.click(screen.getByRole("checkbox", { name: "d.jpg goes on the site" }));
     expect(await screen.findByText("1 picture ticked")).toBeTruthy();
-    const [kept, refused] = heard("POST /albums/ticked") as { body: { stamp: string } }[];
+    const [taken, refused] = heard("POST /albums/ticked") as { body: { stamp: string } }[];
     expect(refused?.body).toMatchObject({ stamp: "t1", on: [{ name: "d.jpg", file: "/f/d.jpg" }] });
-    expect(kept?.body).toMatchObject({ on: [{ name: "d.jpg", file: "/f/d.jpg" }] });
-    expect(kept?.body.stamp).not.toBe("t1");
+    expect(taken?.body).toMatchObject({ on: [{ name: "d.jpg", file: "/f/d.jpg" }] });
+    expect(taken?.body.stamp).not.toBe("t1");
     // One run of the copies for both ticks, once they settle.
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
       timeout: COPIES_WAIT * 8,

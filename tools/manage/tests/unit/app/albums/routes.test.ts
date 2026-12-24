@@ -123,6 +123,19 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
       "attention",
     );
     ctx.mode.dev = false;
+    // Three parts of the page asking at once: one read, one job in the tray, the same answer.
+    const before = ctx.jobs.list().length;
+    const three = await Promise.all(
+      [1, 2, 3].map(() => json<{ pictures: unknown[] }>(`/albums/media?id=${ANT}`)),
+    );
+    expect(ctx.jobs.list()).toHaveLength(before + 1);
+    expect(three[1]).toEqual(three[0]);
+    expect(three[2]).toEqual(three[0]);
+    // A folder changing between asks reads again: what was read before is out of date.
+    const read = json(`/albums/media?id=${ANT}`);
+    ctx.jobs.tell({ type: "changed", folder: pics });
+    await Promise.all([read, json(`/albums/media?id=${ANT}`)]);
+    expect(ctx.jobs.list()[0]).toMatchObject({ state: "done" });
     // The folders inside an attached folder, and none of any other folder.
     expect(await json(`/albums/tree?path=${encodeURIComponent(pics)}`)).toMatchObject({
       path: pics,
@@ -216,6 +229,8 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     // Another album still reads, and is checked.
     const ant = await json<{ unchecked?: unknown }>(`/albums/media?id=${ANT}`);
     expect(ant).not.toHaveProperty("unchecked");
+    // The one whose record can't be read still answers, with nothing of the site's.
+    expect((await ask(`/albums/media?id=${broken}`)).status).toBe(200);
   });
 
   test("lists no galleries where there is no client bucket", async () => {

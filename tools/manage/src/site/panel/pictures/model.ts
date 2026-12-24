@@ -510,11 +510,16 @@ export const coversWith = (
 
 /** A picture as the ticked list names it: by its fingerprint and each of its files. */
 const tickedOf = (p: Picture): { fingerprint?: string; name: string; file?: string }[] => {
-  const fp = p.fingerprint ? { fingerprint: p.fingerprint } : {};
+  const entry = (name: string, file?: string) =>
+    Object.assign(
+      p.fingerprint ? { fingerprint: p.fingerprint } : {},
+      { name },
+      file === undefined ? {} : { file },
+    );
   const files = (p.stack?.files ?? []).filter((f) => f.kind !== "source");
   return files.length
-    ? files.map((f) => ({ ...fp, name: f.file.slice(f.file.lastIndexOf("/") + 1), file: f.file }))
-    : [{ ...fp, name: p.cloud?.name ?? nameOf(p) }];
+    ? files.map((f) => entry(f.file.slice(f.file.lastIndexOf("/") + 1), f.file))
+    : [entry(p.cloud?.name ?? nameOf(p))];
 };
 
 /**
@@ -564,15 +569,18 @@ export const usePictures = (
   const [asked, setAsked] = useState(0);
   useEffect(() => {
     let live = true;
+    // A read the page no longer wants stops, so the app stops reading for it.
+    const gone = new AbortController();
     readJson<AlbumMedia>(
       `/albums/media?${new URLSearchParams({ id: album })}`,
-      undefined,
+      { signal: gone.signal },
       MEDIA_API,
     )
       .then((got) => live && setState({ media: got }))
       .catch((error: unknown) => live && setState({ error: (error as Error).message }));
     return () => {
       live = false;
+      gone.abort();
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again on each write
   }, [album, changed, asked]);

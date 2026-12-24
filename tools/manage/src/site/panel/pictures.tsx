@@ -316,10 +316,10 @@ export const PictureWorkspace = ({
   };
   const onTick = (ids: readonly string[], on: boolean): void => {
     const states = new Map(items.map((x) => [x.picture.id, x.state]));
-    const can = ids.filter((id) => states.get(id)?.canTick);
-    const pictures = items.map((x) => x.picture).filter((p) => can.includes(p.id));
-    if (!pictures.length || !got) return;
-    void tickPictures(album, got.ticked.stamp, pictures, on)
+    const can = new Set(ids.filter((id) => states.get(id)?.canTick));
+    const chosen = items.map((x) => x.picture).filter((p) => can.has(p.id));
+    if (!chosen.length || !got) return;
+    void tickPictures(album, got.ticked.stamp, chosen, on)
       .then(() => {
         say(on ? W.ticked(ids.length) : W.unticked(ids.length));
         copies.again();
