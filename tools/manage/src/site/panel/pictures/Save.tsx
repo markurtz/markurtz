@@ -22,7 +22,7 @@ import {
   shownValue,
   type WriteAnswer,
 } from "./model.ts";
-import { useScreen } from "./Details.tsx";
+import { useScreen } from "./screen.ts";
 
 /**
  * Save edits: what the edits waiting write, looked at first. Edits to files go into them; edits

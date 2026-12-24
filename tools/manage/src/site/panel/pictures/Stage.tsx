@@ -12,7 +12,7 @@ import { useEffect, useId, useState } from "react";
 import type { AlbumSync } from "../../../app/sync/plan.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
 import { besidesOf, countsOf, heldOf, media } from "./model.ts";
-import { useScreen } from "./Details.tsx";
+import { useScreen } from "./screen.ts";
 
 /**
  * Stage: what the next copies are, looked at first, then made on this machine. For a client

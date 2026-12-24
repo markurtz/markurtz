@@ -45,6 +45,7 @@ import {
 } from "./api.ts";
 import { Icon } from "./icon.tsx";
 import { albumOf } from "./pictures.tsx";
+import { PageCard } from "./changed.tsx";
 import { addFoot, addScreen, type ToolProps } from "./registry.ts";
 import { keepPlace, type Screen } from "./state.ts";
 import { UndoEdit, usePictureEdits } from "./undo.tsx";
@@ -486,56 +487,19 @@ const ChangesScreen = (props: ToolProps) => {
       {view.changes.length === 0 ? <p className="quiet">{W.none}</p> : null}
       <Checks props={props} view={view} />
       {view.changes.map((p) => (
-        <section className="live-part" key={partKey(p)}>
-          <h3 className="live-head">
-            {p.address ? (
-              <button
-                type="button"
-                className="live-link"
-                onClick={() => openAt(props, p.address as string, { name: "page" })}
-              >
-                <Named page={p} />
-              </button>
-            ) : (
-              <Named page={p} />
-            )}
-          </h3>
-          <ul className="live-list" aria-label={nameOf(p)}>
-            {p.files.flatMap((f) =>
-              f.fields?.length
-                ? f.fields.map((field) => (
-                    <li className="live-line" key={`${f.file} ${field.path.join(".")}`}>
-                      <span>{fieldWords(field)}</span>
-                      <button
-                        type="button"
-                        className="action"
-                        disabled={busy}
-                        data-undo=""
-                        aria-label={W.undoOf(field.name, nameOf(p))}
-                        onClick={(e) => void undo(e.currentTarget, f, field.path)}
-                      >
-                        {W.undo}
-                      </button>
-                    </li>
-                  ))
-                : [
-                    <li className="live-line" key={f.file}>
-                      <span>{`${f.file.split("/").at(-1) as string} ${howWords(f.how)}`}</span>
-                      <button
-                        type="button"
-                        className="action"
-                        disabled={busy}
-                        data-undo=""
-                        aria-label={W.undoOf(f.file.split("/").at(-1) as string, nameOf(p))}
-                        onClick={(e) => void undo(e.currentTarget, f)}
-                      >
-                        {W.undo}
-                      </button>
-                    </li>,
-                  ],
-            )}
-          </ul>
-        </section>
+        <PageCard
+          key={partKey(p)}
+          page={p}
+          name={<Named page={p} />}
+          title={nameOf(p)}
+          checks={view.failed.filter((c) => p.address !== undefined && c.address === p.address)}
+          fieldWords={fieldWords}
+          busy={busy}
+          onOpen={
+            p.address ? () => openAt(props, p.address as string, { name: "page" }) : undefined
+          }
+          onUndo={(from, file, field) => void undo(from, file, field?.path)}
+        />
       ))}
       {view.changes.length ? (
         confirming ? (

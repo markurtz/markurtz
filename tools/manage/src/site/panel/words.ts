@@ -163,6 +163,22 @@ export const LIVE_WORDS = {
   },
 } as const;
 
+/** Changes' words, by page and part. */
+export const CHANGED_WORDS = {
+  part: {
+    top: "Top",
+    body: "Body",
+    pictures: "Pictures",
+    settings: "Page settings",
+    files: "Files",
+  },
+  count: (n: number): string => `${n} ${n === 1 ? "change" : "changes"}`,
+  blocked: (why: string): string => `Held back: ${why}`,
+  originals: (n: number): string =>
+    `${n} ${n === 1 ? "edit" : "edits"} to write into the originals`,
+  originalsHow: "Publish writes them into the photo files first",
+} as const;
+
 /** The Pictures row's words. */
 export const PICTURE_WORDS = {
   pictures: "Pictures",
