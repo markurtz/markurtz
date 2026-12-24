@@ -429,13 +429,17 @@
 
 /* ---------- Select marks ---------- */
 
+/* The circle draws at 16 px; the label round it is the kit's 24 px target, its margin keeping the
+   room it took at 18 px. */
 .pw-select {
   position: relative;
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: var(--k-target);
+  height: var(--k-target);
+  min-height: 0;
+  margin: -3px;
 }
 
 .pw-select input {
@@ -525,10 +529,8 @@
 
 /* A small thumbnail keeps most of itself for opening: its select circle is smaller. */
 .pw-thumb.sm .pw-select {
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
+  top: 0;
+  left: 0;
 }
 
 .pw-thumb.sm .pw-select span {
