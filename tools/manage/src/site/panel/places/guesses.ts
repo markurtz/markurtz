@@ -37,6 +37,8 @@ export interface Guessed {
   readonly reasons: readonly string[];
   /** The edits that accept it: only on a guess. */
   readonly accept?: readonly Held[];
+  /** Where a place puts the picture, for its pin. */
+  readonly at?: { readonly lat: number; readonly lon: number };
 }
 
 /** A picture's filled place and time. */
@@ -90,7 +92,17 @@ export const guessedOf = (
   const how: GuessHow = !reasons.length || sure(reasons) ? "auto" : "guess";
   const text = part === "place" ? placeText(after) : timeText(after);
   const accept = fillEdits([spot], [{ ...found, target: 0, set }]);
-  return { how, text, reasons: shown.map(said), ...(how === "guess" ? { accept } : {}) };
+  const at =
+    part === "place" && after.lat !== undefined && after.lon !== undefined
+      ? { lat: after.lat, lon: after.lon }
+      : undefined;
+  return {
+    how,
+    text,
+    reasons: shown.map(said),
+    ...(how === "guess" ? { accept } : {}),
+    ...(at ? { at } : {}),
+  };
 };
 
 /** The place and time facts a picture's edits waiting have changed, as the fill takes them. */

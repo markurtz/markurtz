@@ -22,6 +22,7 @@ import {
 } from "../../../meta/times.ts";
 import type { CloudRef, FileEdit, Held } from "../pictures/model.ts";
 import { PLACE_WORDS as W } from "../words.ts";
+import { degrees } from "./names.ts";
 
 /** The facts a place is, as one. */
 export const PLACE_FACTS = ["lat", "lon", "town", "state", "country", "countryCode"] as const;
@@ -98,7 +99,7 @@ export const placeText = (s: Spot): string => {
   const named = [s.town, s.country].filter(Boolean).join(", ");
   if (named) return named;
   return s.lat !== undefined && s.lon !== undefined
-    ? `${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}`
+    ? degrees({ lat: s.lat, lon: s.lon })
     : W.noPlace;
 };
 

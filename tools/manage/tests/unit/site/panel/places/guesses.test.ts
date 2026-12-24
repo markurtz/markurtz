@@ -70,6 +70,7 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
       how: "auto",
       text: "T",
       reasons: ["From your location history at its time"],
+      at: { lat: 1, lon: 2 },
     });
     const time = guessedOf(
       spot,

@@ -1,0 +1,529 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * Time and place (TimeView.tsx) and the Shift time and Set place forms (actions.tsx), in the
+ * kit's quiet system: hairlines, small thumbnails, teal for what is picked, amber for a clock
+ * that looks off or a best guess. A column is a camera; time runs down.
+ */
+
+/* ---------- The view ---------- */
+
+.tp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tp-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tp-fsp {
+  flex: 1;
+}
+
+.tp-chip {
+  position: relative;
+  display: inline-flex;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.tp-chip:hover .k-chip {
+  background: var(--k-hover);
+}
+
+.tp-chip:focus-visible {
+  outline: var(--focus-ring);
+}
+
+.tp-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 7px;
+  height: 7px;
+  background: var(--k-amber);
+  border: 1.5px solid var(--color-surface-raised);
+  border-radius: 50%;
+}
+
+.tp-one,
+.tp-split {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.tp-split {
+  grid-template-columns: minmax(0, 3fr) minmax(240px, 2fr);
+  align-items: start;
+}
+
+.tp-quiet {
+  margin: 0;
+  color: var(--k-muted);
+  font-size: 0.78rem;
+}
+
+/* ---------- The columns ---------- */
+
+.tp-scroll {
+  overflow: auto;
+  max-height: calc(100vh - 220px);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+}
+
+.tp-cols {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.75rem;
+  table-layout: fixed;
+}
+
+.tp-cols thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 7px 8px;
+  text-align: left;
+  vertical-align: top;
+  background: var(--color-surface-raised);
+  border-bottom: 1px solid var(--k-line);
+}
+
+.tp-cols th.tp-hr {
+  width: 52px;
+  color: var(--k-faint);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-cols thead th.tp-hr {
+  color: var(--k-muted);
+  font-size: 0.68rem;
+}
+
+.tp-cols tbody th.tp-hr {
+  padding: 6px 4px 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.tp-cols td {
+  padding: 4px 6px;
+  vertical-align: top;
+  border-left: 1px solid var(--k-line);
+}
+
+.tp-cols tbody tr + tr td,
+.tp-cols tbody tr + tr th {
+  border-top: 1px solid color-mix(in srgb, var(--k-line) 55%, transparent);
+}
+
+.tp-cols tr.tp-day th {
+  position: sticky;
+  top: 52px;
+  padding: 5px 8px;
+  color: var(--k-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+  text-transform: uppercase;
+  background: var(--k-sunken);
+}
+
+.tp-cam,
+.tp-loc-h {
+  min-width: 132px;
+}
+
+.tp-cam-name {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tp-all {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.tp-all b {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tp-all input {
+  margin: 0;
+  accent-color: var(--k-accent);
+}
+
+.tp-all .ic {
+  color: var(--k-muted);
+}
+
+.tp-cam-name small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--k-muted);
+  font-size: 0.68rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-cam-name small .k-tip .ic {
+  width: 12px;
+  height: 12px;
+}
+
+/* A camera whose clock looks off: tinted amber, its fix under its name. */
+.tp-cam.off,
+.tp-cols td.off {
+  background: var(--k-amber-soft);
+}
+
+.tp-fix {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.tp-fix-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: color-mix(in srgb, var(--k-amber) 80%, var(--k-ink));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.tp-fix-val .ic {
+  width: 12px;
+  height: 12px;
+}
+
+.tp-fix .k-icon-button {
+  width: 22px;
+  height: 22px;
+}
+
+.tp-fix .k-icon-button .ic {
+  width: 12px;
+  height: 12px;
+}
+
+/* A picture in a cell. */
+.tp-th {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 1px;
+  padding: 0;
+  overflow: hidden;
+  color: var(--k-faint);
+  background: var(--k-sunken);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  vertical-align: top;
+}
+
+.tp-th img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tp-th:hover {
+  box-shadow: 0 0 0 1.5px var(--k-muted);
+}
+
+.tp-th[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--color-surface-raised),
+    0 0 0 3.5px var(--k-accent);
+}
+
+.tp-th:focus-visible {
+  outline: var(--focus-ring);
+}
+
+[data-dock="full"] .tp-th {
+  width: 36px;
+  height: 36px;
+}
+
+/* Where you were: named where it changes, a quiet rule below it. */
+.tp-loc {
+  color: var(--k-ink);
+  background: linear-gradient(var(--k-line), var(--k-line)) 10px 0 / 1.5px 100% no-repeat;
+}
+
+.tp-loc span {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 1px 6px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: 999px;
+}
+
+.tp-loc.pics span {
+  color: var(--k-muted);
+  border-style: dashed;
+}
+
+/* ---------- The map ---------- */
+
+.tp-map {
+  position: relative;
+  min-width: 0;
+}
+
+.tp-map .pl-map-box {
+  height: clamp(240px, calc(100vh - 260px), 640px);
+  border-radius: var(--k-radius);
+}
+
+.tp-split .tp-map {
+  position: sticky;
+  top: 0;
+}
+
+.tp-map-chip {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  color: var(--k-ink);
+  font-size: 0.72rem;
+  background: var(--color-surface-raised);
+  border: 1px dashed color-mix(in srgb, var(--k-amber) 60%, transparent);
+  border-radius: 999px;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--k-ink) 18%, transparent);
+  cursor: pointer;
+}
+
+.tp-map-chip .ic {
+  width: 12px;
+  height: 12px;
+  color: var(--k-amber);
+}
+
+/* ---------- Shift time and Set place ---------- */
+
+.tp-act {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(340px, 100%);
+  font-size: 0.78rem;
+}
+
+.tp-act-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.tp-act-head span {
+  margin-left: auto;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+}
+
+.tp-act-head .ic {
+  color: var(--k-muted);
+}
+
+.tp-field {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 2px 8px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: 7px;
+}
+
+.tp-field:focus-within {
+  border-color: var(--k-accent);
+  box-shadow: 0 0 0 3px var(--k-accent-soft);
+}
+
+.tp-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  color: var(--k-ink);
+  font: inherit;
+  background: none;
+  border: 0;
+  outline: none;
+}
+
+.tp-field input::placeholder {
+  color: var(--k-faint);
+}
+
+.tp-keep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tp-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 6px 8px;
+  list-style: none;
+  background: var(--k-sunken);
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-preview li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 6px;
+  color: var(--k-muted);
+}
+
+.tp-preview li b {
+  overflow: hidden;
+  color: var(--k-ink);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tp-preview li .ic {
+  width: 12px;
+  height: 12px;
+}
+
+.tp-preview li .to {
+  color: var(--k-accent);
+  font-weight: 600;
+}
+
+.tp-preview li.more {
+  display: block;
+  color: var(--k-faint);
+}
+
+.tp-found {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 5px 8px;
+  background: var(--k-accent-soft);
+  border-radius: 7px;
+}
+
+.tp-found .ic {
+  color: var(--k-accent);
+}
+
+.tp-error {
+  margin: 0;
+  color: var(--k-red);
+  font-size: 0.72rem;
+}
+
+.tp-act-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 2px 0 0;
+}
+
+.tp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  color: var(--k-ink);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.tp-btn:hover {
+  background: var(--k-hover);
+}
+
+.tp-btn:focus-visible {
+  outline: var(--focus-ring);
+}
+
+.tp-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tp-btn.primary {
+  color: var(--color-surface-raised);
+  background: var(--k-accent);
+  border-color: var(--k-accent);
+}
+
+.tp-btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--k-accent) 86%, var(--k-ink));
+}
+
+.tp-btn.guess {
+  color: color-mix(in srgb, var(--k-amber) 80%, var(--k-ink));
+  background: var(--k-amber-soft);
+  border-color: color-mix(in srgb, var(--k-amber) 35%, transparent);
+}
+
+.tp-btn.tiny {
+  padding: 1px 7px;
+  font-size: 0.68rem;
+  border-radius: 5px;
+}
+
+.tp-btn .ic {
+  width: 13px;
+  height: 13px;
+}

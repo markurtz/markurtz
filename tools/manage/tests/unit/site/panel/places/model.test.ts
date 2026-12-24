@@ -58,7 +58,7 @@ describe("where and when a picture is", { tags: ["smoke"] }, () => {
     expect(placeText(spotOf(pic("a", { town: "Ushuaia", country: "Argentina" })))).toBe(
       "Ushuaia, Argentina",
     );
-    expect(placeText(spotOf(pic("a", { lat: 1.23456, lon: 2 })))).toBe("1.2346, 2.0000");
+    expect(placeText(spotOf(pic("a", { lat: 1.23456, lon: 2 })))).toBe("1.23°N 2.00°E");
     expect(placeText(spotOf(pic("a")))).toBe("No place");
     expect(timeText(spotOf(pic("a", { taken: "2024-12-24 10:00:00", zone: "-03:00" })))).toBe(
       "2024-12-24 10:00:00 -03:00",

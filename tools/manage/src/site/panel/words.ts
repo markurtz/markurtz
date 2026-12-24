@@ -603,7 +603,7 @@ export const TIME_WORDS = {
     `Shift all ${n} of this camera's pictures. To shift only some, select them and use Shift time.`,
   dismiss: "Not now",
   noTime: "No time",
-  noTimeTip: "These have no capture time, so they sit outside the rows.",
+  noTimeTip: "No capture time, so not in the rows. Select them to set one.",
   day: (date: string): string => date,
   hour: (h: string): string => `${h}:00`,
   open: (name: string): string => `Open ${name}`,
@@ -612,6 +612,14 @@ export const TIME_WORDS = {
   noMap: "The map can't be drawn here (this browser has no WebGL).",
   mapLabel: "Map of the pictures",
   guessPin: "Best guess: confirm it",
+  selectWithout: "Select the pictures with no place",
+  zoneOfRows: "The rows' time zone",
+  history: "history",
+  fromPictures: "from the pictures",
+  clockApplied: (camera: string, n: number): string =>
+    `${camera} clock shifted for ${n} ${n === 1 ? "picture" : "pictures"}`,
+  clockOffShort: "Clock looks off",
+  noTimeCount: (n: number): string => `${n} without a time`,
 } as const;
 
 /** Settings' Location history: the Timeline exports and GPX files places and times read. */
