@@ -1003,7 +1003,9 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
       join(bucket, keys.gallery("lee-party")),
       JSON.stringify({
         ...g,
-        photos: g.photos.map((p) => (p.id === hdr.id ? { ...p, shareHdr: undefined } : p)),
+        photos: g.photos.map((p) =>
+          p.id === hdr.id ? Object.assign({}, p, { shareHdr: undefined }) : p,
+        ),
       }),
     );
     rmSync(join(d, "p4.jpg"));
