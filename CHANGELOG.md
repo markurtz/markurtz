@@ -129,6 +129,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a page with no cover chosen keeps the picture it opens with: a tick or a web copy of an earlier picture writes the first one as its cover instead of taking its place
 - a camera whose clock shares no moment with the one with the most pictures is read against another that keeps a zone, so a GoPro behind by hours is found by the phone's pictures
 - a picture reaching the site no longer writes Toolkit or replaces an album's typed camera and lenses: a Sync lists gear Toolkit lacks in its notes, fills only empty facts, and the Facts row shows what the pictures say beside a typed fact as a guess to accept
+- every control in the Site manager's panel is at least 24 px to press, its hint icons, counts and placeholders read at 4.5:1 in both themes, and a hint's words draw over any row or panel edge. A window too narrow for the site beside the panel can set the panel aside to see the site, and a save's reload no longer shows the site full width for a moment
 
 ## [0.4.0] - 2026-12-17
 
