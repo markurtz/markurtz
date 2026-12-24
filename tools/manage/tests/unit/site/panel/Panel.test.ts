@@ -11,8 +11,11 @@ import type { Edit, NoPage, PageView } from "../../../../src/site/panel/api.ts";
 import { Details } from "../../../../src/site/panel/Details.tsx";
 import { useDock } from "../../../../src/site/panel/kit/dock.ts";
 import {
+  addBodyPart,
   addDetailsPart,
   addFoot,
+  addRowCardPart,
+  addSectionPart,
   addRowTool,
   addScreen,
   editRows,
@@ -789,5 +792,47 @@ describe("the heading", { tags: ["smoke"] }, () => {
     change("a/page.yaml");
     await screen.findByRole("heading", { name: "Text" });
     expect(document.activeElement).toBe(words);
+  });
+});
+
+describe("the first screen's seams, and the outline at Full", { tags: ["smoke"] }, () => {
+  test("a section's card, the body and a locked row's card draw the parts given them", async () => {
+    addSectionPart({
+      id: "t-section",
+      order: 1,
+      meta: (_, n) => (n === 0 ? "12 pictures" : undefined),
+      Part: ({ n }) => createElement("p", null, `section part ${n}`),
+    });
+    addBodyPart({ id: "t-body", order: 1, Part: () => createElement("p", null, "body part") });
+    addRowCardPart({
+      id: "t-cook",
+      order: 1,
+      kinds: ["cook"],
+      Part: ({ row }) => createElement("p", null, `cook part ${row.id}`),
+    });
+    serve({ ...PAGE, rows: [...PAGE.rows, { id: "cook", kind: "cook", text: "" }] });
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    const gear = screen.getByRole("article", { name: "Gear" });
+    expect(within(gear).getByText("section part 0")).toBeTruthy();
+    expect(within(gear).getByText("12 pictures")).toBeTruthy();
+    expect(screen.getByText("body part")).toBeTruthy();
+    const recipe = screen.getByRole("article", { name: "Recipe" });
+    expect(within(recipe).getByText("cook part cook")).toBeTruthy();
+  });
+
+  test("at Full, a row's screen keeps the page's outline beside it, the row marked", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    serve(PAGE);
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /^Details/ }));
+    const outline = await screen.findByRole("navigation", { name: "The page" });
+    expect(outline.querySelector("[data-open]")?.textContent).toContain("Details");
+    fireEvent.click(within(outline).getByRole("button", { name: "Gear" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("navigation", { name: "The page" }).querySelector("[data-open]"),
+      ).toBeTruthy(),
+    );
   });
 });

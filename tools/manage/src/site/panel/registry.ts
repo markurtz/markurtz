@@ -169,6 +169,65 @@ const details = partsOf<EditorProps>();
 export const addDetailsPart = details.add;
 export const detailsPartsOf = details.list;
 
+/** What a part of a section's card is given: the page, and the section's place in its body. */
+export interface SectionPartProps {
+  readonly page: PageView;
+  /** The section's place in the page's body (its `body.<n>` row). */
+  readonly n: number;
+  readonly go: (screen: Screen) => void;
+}
+
+/**
+ * A part of a section's card on the first screen, drawn above the section's rows, such as the
+ * pictures a section's rules take. It draws nothing on a page it isn't for. `meta`, when it
+ * answers, says what the card holds in place of its count of rows.
+ */
+export type SectionPart = Placed<SectionPartProps> & {
+  readonly meta?: (page: PageView, n: number) => string | undefined;
+};
+const sectionParts = partsOf<SectionPartProps>() as {
+  add: (part: SectionPart) => void;
+  list: () => SectionPart[];
+};
+export const addSectionPart = sectionParts.add;
+export const sectionPartsOf = sectionParts.list;
+
+/** What a part of the page's body is given. */
+export interface BodyPartProps {
+  readonly page: PageView;
+  readonly go: (screen: Screen) => void;
+  readonly save: (edits: readonly Edit[]) => void;
+  readonly saveBy?: (make: MakeEdits) => void;
+}
+
+/**
+ * A part of the first screen's Body after its sections' cards, before "Add a row", such as the
+ * closing card that takes every picture no section did. It draws nothing on a page it isn't for.
+ */
+export type BodyPart = Placed<BodyPartProps>;
+const bodyParts = partsOf<BodyPartProps>();
+export const addBodyPart = bodyParts.add;
+export const bodyPartsOf = bodyParts.list;
+
+/** What a part of a locked row's card is given. */
+export interface RowCardProps {
+  readonly page: PageView;
+  readonly row: Row;
+  readonly go: (screen: Screen) => void;
+}
+
+/**
+ * A part of the card a row the page always has is drawn as on the first screen (a list page's
+ * list, a recipe), inside the card, for the kinds of row it names.
+ */
+export type RowCardPart = Placed<RowCardProps> & { readonly kinds: readonly Row["kind"][] };
+const rowCardParts = new Map<string, RowCardPart>();
+export const addRowCardPart = (part: RowCardPart): void => void rowCardParts.set(part.id, part);
+export const rowCardPartsOf = (kind: Row["kind"]): RowCardPart[] =>
+  [...rowCardParts.values()]
+    .filter((t) => t.kinds.includes(kind))
+    .toSorted((a, b) => a.order - b.order);
+
 /** A tool under a row's editor, such as Duplicate; it says which kinds of row it is for. */
 export type RowTool = Placed<EditorProps> & { readonly kinds: readonly Row["kind"][] };
 const rowTools = new Map<string, RowTool>();

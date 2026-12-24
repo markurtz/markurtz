@@ -612,8 +612,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           <EntryScreen folder={entry} typing={typing} onTyping={onTyping} />
         </>
       );
-    if (row)
-      return (
+    if (row) {
+      const shown = (
         <>
           <Back to={inner?.to ?? title} onBack={inner ? inner.back : () => go({ name: "page" })} />
           <Heading text={rowWords(row).name} />
@@ -633,6 +633,25 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           ))}
         </>
       );
+      // At Full, the page's outline stays beside the row open on it.
+      return dock === "full" ? (
+        <div className="split">
+          <nav className="split-outline" aria-label={WORDS.outline}>
+            <PageRows
+              page={page}
+              cameFrom={undefined}
+              go={go}
+              save={save}
+              saveBy={save}
+              open={row.id}
+            />
+          </nav>
+          <div className="split-main">{shown}</div>
+        </div>
+      ) : (
+        shown
+      );
+    }
     return (
       <>
         {/* A card just moved keeps the focus on its menu, which PageRows puts back. */}
@@ -718,6 +737,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           <div
             className="screen"
             data-screen={screen.name}
+            {...(dock === "full" && row && { "data-split": "" })}
             key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
           >
             {body}

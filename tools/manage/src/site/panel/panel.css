@@ -1331,3 +1331,37 @@ fieldset.lib-form {
     outline-offset: -2px;
   }
 }
+
+/* At Full, a row's screen has the page's outline beside it, each scrolling on its own. */
+.screen[data-split] {
+  overflow: hidden;
+  padding: 0;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(18rem, 1fr) minmax(0, 2fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.split-outline,
+.split-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow: hidden auto;
+  padding: var(--space-4);
+}
+
+.split-outline {
+  background: var(--color-surface-sunken);
+  border-right: 1px solid var(--color-line);
+}
+
+.row-item[data-open] > .k-row,
+.card-box[data-open] > .k-card {
+  background: var(--color-surface-hover);
+  box-shadow: inset 2px 0 0 var(--color-mark);
+}
