@@ -33,13 +33,8 @@ interface Measured {
   readonly panel: Box;
 }
 
-/**
- * Every blocked picture's words on the page, with the boxes they must stay in and clear of. Run
- * in the page, so written as the page's own script: the panel is in a shadow root inside the
- * toolbar's own, and each is looked through.
- */
-const MEASURE = `(() => {
-  const find = (from) => {
+/** Finds the panel in the page: it is in a shadow root inside the toolbar's own. */
+const FIND = `(from) => {
     for (const e of from.querySelectorAll("*")) {
       if (!e.shadowRoot) continue;
       if (e.shadowRoot.querySelector(".pw-root")) return e.shadowRoot;
@@ -47,7 +42,15 @@ const MEASURE = `(() => {
       if (deeper) return deeper;
     }
     return undefined;
-  };
+  }`;
+
+/**
+ * Every blocked picture's words on the page, with the boxes they must stay in and clear of. Run
+ * in the page, so written as the page's own script: the panel is in a shadow root inside the
+ * toolbar's own, and each is looked through.
+ */
+const MEASURE = `(() => {
+  const find = ${FIND};
   const root = find(document);
   if (!root) return [];
   const boxOf = (e) => {
@@ -182,6 +185,50 @@ describe("a blocked picture's words", { tags: ["sanity"] }, () => {
         expect(inside(m.box, m.home), `${at} leaves its row`).toBe(true);
         expect(inside(m.box, m.panel), `${at} leaves the panel`).toBe(true);
       }
+      // A row's time is whole beside them: the name gives way first.
+      const cut = await page.evaluate(`(() => {
+        const find = ${FIND};
+        const root = find(document);
+        return [...root.querySelectorAll(".pw-row-top .k-fill-value")]
+          .filter((e) => e.scrollWidth > e.clientWidth + 1)
+          .map((e) => e.textContent);
+      })()`);
+      expect(cut, `times cut at ${dock} ${width}`).toEqual([]);
+      await page.close();
+    },
+  );
+
+  test(
+    "Detach's question sits inside its own box, under its folder",
+    { timeout: 180_000 },
+    async () => {
+      const page = await fillIn("panel", 1100);
+      const panel = page.getByRole("region", { name: "Site manager" });
+      await panel
+        .getByRole("button", { name: /^Choose/ })
+        .first()
+        .click();
+      await panel.getByRole("button", { name: "Folders" }).click();
+      await panel
+        .getByRole("button", { name: /^Detach / })
+        .first()
+        .click();
+      const ask = panel.getByRole("group", { name: /^Detach / });
+      await ask.waitFor();
+      const boxes = await ask.evaluate((e) => {
+        const of = (x: Element) => {
+          const r = x.getBoundingClientRect();
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+        };
+        const path = e.closest("li")?.querySelector(".pic-path") as Element;
+        return { ask: of(e), words: of(e.querySelector("legend") as Element), path: of(path) };
+      });
+      expect(inside(boxes.words, boxes.ask)).toBe(true);
+      // Its words are below the box's border, not on it; the folder's path keeps its line.
+      expect(boxes.words.top).toBeGreaterThan(boxes.ask.top + 1);
+      expect(boxes.ask.top).toBeGreaterThanOrEqual(boxes.path.bottom - 1);
+      expect(boxes.path.bottom - boxes.path.top).toBeLessThan(40);
+      await panel.getByRole("button", { name: "Keep it" }).click();
       await page.close();
     },
   );

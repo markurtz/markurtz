@@ -1729,6 +1729,15 @@ textarea.pw-words {
   flex: none;
 }
 
+/* A row's time is never cut: its name gives way first. */
+.pw-row-top .k-fill {
+  flex: none;
+}
+
+.pw-row-top .k-fill-value {
+  overflow: visible;
+}
+
 /* Why a tick can't change: an info mark beside it. */
 .pw-tick-why {
   color: var(--k-muted);
