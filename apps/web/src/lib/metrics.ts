@@ -151,7 +151,7 @@ export const CITATIONS: number = scholar?.total ?? siteConfig.metrics.citations;
 export const citesOf = (p: Paper): number | undefined =>
   p.kind === "Paper" ? ((scholar && scholarCites(scholar.byTitle, p.title)) ?? p.cites) : undefined;
 
-/** A count as the stats row writes it: 9,200 as "9.2k". */
+/** A count shortened for a sort band's heading: 9,200 as "9.2k". */
 export const compact = (n: number): string =>
   n >= 1000 ? `${(Math.round(n / 100) / 10).toString()}k` : String(n);
 
@@ -175,13 +175,13 @@ export const filledHandle = (handle: string): string =>
     .replace("{papers}", PAPERS.toLocaleString("en-US"))
     .replace("{citations}", roughly(CITATIONS));
 
-/** The stats row on Home: each number and its label's key. */
+/** The stats row on Home: each number, the big ones to the nearest 500 (roughly), and its label's key. */
 export const homeStats = (): readonly {
   value: string;
   label: "stats.stars" | "stats.papers" | "stats.patents" | "stats.talks";
   n?: string;
 }[] => [
-  { value: compact(STARS), label: "stats.stars" },
+  { value: roughly(STARS), label: "stats.stars" },
   { value: String(PAPERS), label: "stats.papers", n: roughly(CITATIONS) },
   { value: String(PATENTS), label: "stats.patents" },
   { value: String(content.talks.length), label: "stats.talks" },
