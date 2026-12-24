@@ -343,7 +343,9 @@ export const recordText = (path: string, r: MediaRecord): string => {
 /** A record checked, its file made ready to write. */
 const toWrite = (path: string, r: MediaRecord): { file: string; text: string } => {
   refuseInDev(`writing ${path}'s record`);
-  const checked = recordSchema.parse(r);
+  // A select rule older records kept is read and left out: what goes is the ticked list now.
+  const { select: _select, ...rest } = r;
+  const checked = recordSchema.parse(rest);
   const file = recordPath(path);
   mkdirSync(dirname(file), { recursive: true });
   return { file, text: recordText(path, checked) };

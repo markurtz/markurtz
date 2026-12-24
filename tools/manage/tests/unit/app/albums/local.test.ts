@@ -79,10 +79,11 @@ describe("the file", { tags: ["smoke"] }, () => {
       stamp,
       file,
     );
+    // An old rule and skip list read, and go: only ticked pictures go now.
     expect(local).toEqual({
       albums: {
-        [ANT]: [{ path: join(d, "Antarctica"), select: "4+ stars", skip: ["a.jpg"] }],
-        [LEE]: [{ path: join(d, "Party"), skip: [] }],
+        [ANT]: [{ path: join(d, "Antarctica") }],
+        [LEE]: [{ path: join(d, "Party") }],
       },
       timeline: [],
     });
@@ -92,13 +93,11 @@ describe("the file", { tags: ["smoke"] }, () => {
     // A folder already listed may be offline; a new one must be there.
     const gone = {
       ...local,
-      albums: { ...local.albums, [LEE]: [{ path: join(d, "Gone"), skip: [] }] },
+      albums: { ...local.albums, [LEE]: [{ path: join(d, "Gone") }] },
     };
     saveLocal(gone, file);
-    expect(writeLocal(gone, stampOf(file), file).albums[LEE]).toEqual([
-      { path: join(d, "Gone"), skip: [] },
-    ]);
-    const other = (path: string) => ({ ...local, albums: { [LEE]: [{ path, skip: [] }] } });
+    expect(writeLocal(gone, stampOf(file), file).albums[LEE]).toEqual([{ path: join(d, "Gone") }]);
+    const other = (path: string) => ({ ...local, albums: { [LEE]: [{ path }] } });
     expect(() => writeLocal(other(join(d, "Other")), undefined, file)).toThrow("no such folder");
     expect(() => writeLocal({ ...local, timeline: [join(d, "Party")] }, undefined, file)).toThrow(
       "no such file",
@@ -125,18 +124,15 @@ describe("the file", { tags: ["smoke"] }, () => {
     expect(() => checkLocal({ albums: { [ANT]: [{ path: "/a" }, { path: "/a" }] } })).toThrow(
       "attached to studio/albums/antarctica twice",
     );
-    // Folders of one album may nest: the nearer one's rule holds beneath it.
+    // Folders of one album may nest: the nearer one holds beneath it.
     expect(
       checkLocal({ albums: { [ANT]: [{ path: "/a" }, { path: "/a/b" }] } }).albums[ANT],
     ).toHaveLength(2);
     writeFileSync(file, "  \n");
     expect(() => readLocal(file)).toThrow("the file is empty");
-    expect(() => checkLocal({ albums: { [ANT]: [{ path: "/a", select: "lots" }] } })).toThrow(
-      "not a rule",
-    );
     // Settings from when the app had Local only folders read with those left out.
     expect(checkLocal({ albums: { [ANT]: [{ path: "/a" }] }, loose: ["/a"] })).toEqual({
-      albums: { [ANT]: [{ path: "/a", skip: [] }] },
+      albums: { [ANT]: [{ path: "/a" }] },
       timeline: [],
     });
     expect(checkLocal(null)).toEqual(EMPTY);
@@ -156,7 +152,7 @@ describe("settings from when the app had Local only folders", { tags: ["smoke"] 
     const report = join(d, REPORT_FILE);
     writeFileSync(report, "/old: an earlier line\n");
     expect(readLocal(file)).toEqual({
-      albums: { [ANT]: [{ path: "/x", skip: [] }], [LEE]: [{ path: "/x", skip: [] }] },
+      albums: { [ANT]: [{ path: "/x" }], [LEE]: [{ path: "/x" }] },
       timeline: [],
     });
     const said = [
@@ -180,8 +176,8 @@ describe("settings from when the app had Local only folders", { tags: ["smoke"] 
 describe("asking it", { tags: ["smoke"] }, () => {
   const local = checkLocal({
     albums: {
-      [ANT]: [{ path: "/pics/ant", select: "4+ stars" }, { path: "/drive/ant" }],
-      [LEE]: [{ path: "/pics/ant/Day 2", skip: ["x.jpg"] }, { path: "/pics/lee" }],
+      [ANT]: [{ path: "/pics/ant" }, { path: "/drive/ant" }],
+      [LEE]: [{ path: "/pics/ant/Day 2" }, { path: "/pics/lee" }],
     },
     timeline: ["/t/Timeline.json"],
   });
@@ -193,9 +189,9 @@ describe("asking it", { tags: ["smoke"] }, () => {
 
   test("routes a folder by its nearest folder of the settings, never also by an outer one", () => {
     const routes = routesOf(local);
-    expect(routes("/pics/ant")).toEqual([{ item: ANT, select: "4+ stars", skip: [] }]);
+    expect(routes("/pics/ant")).toEqual([{ item: ANT }]);
     // Day 2 has its own attachment: it goes there alone, not also where /pics/ant goes.
-    expect(routes("/pics/ant/Day 2/morning")).toEqual([{ item: LEE, skip: ["x.jpg"] }]);
+    expect(routes("/pics/ant/Day 2/morning")).toEqual([{ item: LEE }]);
     expect(routes("/pics/other")).toEqual([]);
     expect(routes("/elsewhere")).toEqual([]);
     // One folder may feed two albums.
@@ -203,49 +199,23 @@ describe("asking it", { tags: ["smoke"] }, () => {
     expect(routesOf(both)("/p/x").map((r) => r.item)).toEqual([ANT, LEE]);
   });
 
-  test("leaves out the subfolders a folder doesn't take, keeping their files in sight", () => {
-    const some = checkLocal({
+  test("settings with folder skips still read: every file of a folder is listed now", () => {
+    const old = checkLocal({
       albums: {
-        [ANT]: [{ path: "/p", skipFolders: ["RAW/", "/Day 2//Rejects", "RAW"] }],
-        [LEE]: [
-          { path: "/p", subfolders: false },
-          { path: "/q", subfolders: true },
+        [ANT]: [
+          {
+            path: "/p",
+            select: "4+ stars",
+            skip: ["a.jpg"],
+            take: ["b.jpg"],
+            skipFolders: ["RAW"],
+          },
         ],
+        [LEE]: [{ path: "/p", subfolders: false }],
       },
     });
-    // Tidied: each once, no slash at either end; subfolders shown only when off.
-    expect(some.albums[ANT]).toEqual([
-      { path: "/p", skip: [], skipFolders: ["Day 2/Rejects", "RAW"] },
-    ]);
-    expect(some.albums[LEE]).toEqual([
-      { path: "/p", skip: [], subfolders: false },
-      { path: "/q", skip: [] },
-    ]);
-    const routes = routesOf(some);
-    // The folder itself always goes; a subfolder left out goes taking none of its files.
-    expect(routes("/p")).toEqual([
-      { item: ANT, skip: [] },
-      { item: LEE, skip: [] },
-    ]);
-    expect(routes("/p/RAW/x")).toEqual([
-      { item: ANT, skip: [], off: true },
-      { item: LEE, skip: [], off: true },
-    ]);
-    expect(routes("/p/Day 2")).toEqual([
-      { item: ANT, skip: [] },
-      { item: LEE, skip: [], off: true },
-    ]);
-    expect(routes("/p/Day 2/Rejects")[0]).toEqual({ item: ANT, skip: [], off: true });
-    expect(() =>
-      checkLocal({ albums: { [ANT]: [{ path: "/p", skipFolders: ["../x"] }] } }),
-    ).toThrow("../x isn't a folder inside it");
-    expect(() =>
-      checkLocal({ albums: { [ANT]: [{ path: "/p", skipFolders: ["a/./b"] }] } }),
-    ).toThrow(InputError);
-    // A route of its own can't be set in the file: only the folder's settings make one.
-    expect(() => checkLocal({ albums: { [ANT]: [{ path: "/p", off: true }] } })).toThrow(
-      InputError,
-    );
+    expect(old.albums).toEqual({ [ANT]: [{ path: "/p" }], [LEE]: [{ path: "/p" }] });
+    expect(routesOf(old)("/p/RAW/x")).toEqual([{ item: ANT }, { item: LEE }]);
   });
 
   test("knows the paths it may read", () => {

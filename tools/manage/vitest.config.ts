@@ -14,7 +14,7 @@ export default mergeConfig(packageConfig([], { e2e: true, repoRoot: true }), {
   plugins: [react()],
   test: {
     env: { MEDIA_DRIVER: "" },
-    setupFiles: ["tests/helpers/console-guard.ts"],
+    setupFiles: ["tests/helpers/console-guard.ts", "tests/helpers/local-guard.ts"],
     coverage: { include: ["src/**/*.tsx"] },
   },
 });

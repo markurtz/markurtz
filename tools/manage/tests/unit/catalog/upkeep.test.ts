@@ -42,7 +42,7 @@ import { InputError } from "../../../src/shared/job.ts";
 import { agedOf, localStorage, type Storage } from "../../../src/storage.ts";
 import { photo, scratch } from "../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
-import { previewed, syncNow } from "../../helpers/sync.ts";
+import { previewed, syncNow, tickAll } from "../../helpers/sync.ts";
 import { readFileSync } from "node:fs";
 
 let site = "";
@@ -478,6 +478,7 @@ describe("checking hosts", { tags: ["smoke"], timeout: 60_000 }, () => {
     mkdirSync(d);
     await photo(d, "p1.jpg", { "ExifIFD:DateTimeOriginal": "2026:06:14 18:00:00" });
     const G = "studio/clients/lee";
+    tickAll(G, d);
     await syncNow([d], { to: G });
     rmSync(join(bucket, keys.size("lee", "crop", "p1")));
     writeFileSync(join(bucket, "galleries/lee/stray.txt"), "x");

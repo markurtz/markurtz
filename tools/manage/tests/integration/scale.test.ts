@@ -21,6 +21,7 @@ import { isWide } from "../../src/sync/read.ts";
 import { planSync, sendSync } from "../../src/sync/send.ts";
 import { scratch } from "../helpers/media.ts";
 import { siteCopy } from "../helpers/site.ts";
+import { tickAll } from "../helpers/sync.ts";
 
 const ANT = "studio/albums/antarctica";
 const COUNT = 2000;
@@ -73,11 +74,9 @@ describe("a big album", { tags: ["regression", "on_nightly"], timeout: 20 * 60_0
     await pictures(folder, COUNT);
     const localFile = join(site, "local", "settings.yaml");
     mkdirSync(join(site, "local"));
-    writeFileSync(
-      localFile,
-      `albums:\n  ${ANT}:\n    - path: ${JSON.stringify(folder)}\n      select: every file\n`,
-    );
+    writeFileSync(localFile, `albums:\n  ${ANT}:\n    - path: ${JSON.stringify(folder)}\n`);
     vi.stubEnv("MEDIA_LOCAL", localFile);
+    tickAll(ANT, folder);
     // The readers as the app makes them, answering from the folder's cache.
     const caches = new Caches();
     const tool = new CachedExifTool(caches, "exiftool", 2);

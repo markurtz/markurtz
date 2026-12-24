@@ -61,10 +61,10 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
     expect(bare.sync).toBe("blocked");
     expect(bare.needs).toEqual(["zone", "place", "words"]);
     expect(bare.syncWhy).toBe("Needs a zone, a place and words");
-    const skipped = stateOf(picture("c.jpg", {}, { outOf: "skip" }), JUDGE);
-    expect(skipped).toMatchObject({ on: false, canTick: true, needs: [] });
-    expect(skipped.offWhy).toBe("Left off by you. Tick to put it back");
-    const ruled = stateOf(
+    const kind = stateOf(picture("c.jpg", {}, { outOf: "kind" }), JUDGE);
+    expect(kind).toMatchObject({ on: false, canTick: false, needs: [] });
+    expect(kind.offWhy).toBe("A kind of file this page doesn't take");
+    const unticked = stateOf(
       picture("d.jpg", FULL, {
         stack: {
           files: [{ file: "/f/d.jpg", name: "d.jpg" }],
@@ -74,7 +74,8 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
       }),
       JUDGE,
     );
-    expect(ruled).toMatchObject({ on: false, canTick: true, ruled: true });
+    expect(unticked).toMatchObject({ on: false, canTick: true, unticked: true, needs: [] });
+    expect(unticked.offWhy).toBe("Not ticked. Tick to put it on the page");
     expect(stateOf(picture("e.jpg", FULL, { mark: "leaving" }), JUDGE).offWhy).toBe(
       "Leaves the site at Publish",
     );

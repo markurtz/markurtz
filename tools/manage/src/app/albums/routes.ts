@@ -16,13 +16,13 @@ import { galleriesIn } from "../../catalog/links.ts";
 import { allItems } from "../../catalog/items.ts";
 import { albumFactsFor } from "../../catalog/album-gear.ts";
 import { itemOf, readableRecords, readRecord } from "../../catalog/records.ts";
-import { defaultRule, ruleText } from "../../sync/select.ts";
+import { readTicked, type TickedList, writeTicked } from "../../sync/ticked.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
 import { albumTitleOf, type Cloud, listAlbums, treeOf } from "./list.ts";
 import { InputError } from "../../shared/job.ts";
-import { readHeld, writeHeld } from "./held.ts";
+import { heldEditsOf, readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
@@ -42,8 +42,27 @@ export const filmUrlOf = (
   }
 };
 
+/** A ticked picture as the page names it. */
+const entrySchema = z.strictObject({
+  fingerprint: z.string().min(1).optional(),
+  name: z.string().min(1),
+  file: z.string().min(1).optional(),
+});
+
 /** The album routes, by themselves, so the page's client knows their types. */
 export const albumApiOf = (ctx: AppContext) => {
+  /** An item's ticked list; a client gallery's first is started from the photos it has. */
+  const tickedNow = async (album: string): Promise<TickedList> => {
+    const item = itemOf(album);
+    if (item.kind !== "gallery") return readTicked(item.path);
+    const gallery = await ctx.scanner.gallery(item.slug);
+    return readTicked(item.path, () =>
+      (gallery?.photos ?? []).map((p) => ({
+        ...(p.fp ? { fingerprint: p.fp } : {}),
+        name: p.file,
+      })),
+    );
+  };
   /**
    * How many pictures of each album needed Mark when its media was last read, apart for Dev: its
    * galleries are other ones.
@@ -84,19 +103,36 @@ export const albumApiOf = (ctx: AppContext) => {
       .get("/albums", async (c) =>
         c.json(await listAlbums(readLocal(ctx.localFile), await cloud())),
       )
-      .get("/albums/rule", checked("query", id), (c) => {
-        const album = c.req.valid("query").id;
-        // A client gallery takes every photo of its folders: only an item's record has a rule.
-        if (itemOf(album).kind === "gallery") return c.json({ gallery: true });
-        const record = readableRecords().records.find((r) => r.path === album)?.record;
-        // A page's first Stage makes its record: until then it takes the site's default.
-        return c.json({
-          gallery: false,
-          recorded: record !== undefined,
-          site: ruleText(defaultRule()),
-          ...(record?.select === undefined ? {} : { select: record.select }),
-        });
-      })
+      // The pictures ticked to go up: an album or gallery with no list starts with what it has.
+      .get(
+        "/albums/ticked",
+        checked("query", z.strictObject({ album: z.string().min(1) })),
+        async (c) => c.json(await tickedNow(c.req.valid("query").album)),
+      )
+      .post(
+        "/albums/ticked",
+        checked(
+          "json",
+          z.strictObject({
+            album: z.string().min(1),
+            // The stamp the ticks were made over: another tab's write since is a 409.
+            stamp: z.string(),
+            on: z.array(entrySchema).max(10_000).default([]),
+            off: z.array(entrySchema).max(10_000).default([]),
+          }),
+        ),
+        async (c) => {
+          const { album, stamp, on, off } = c.req.valid("json");
+          // Read first, so a gallery's list is started from its photos before it changes.
+          await tickedNow(album);
+          const wrote = writeTicked(itemOf(album).path, { on, off }, stamp);
+          if (wrote.kept) return c.json({ stamp: wrote.stamp });
+          return c.json(
+            { error: "changed since you looked", stamp: wrote.now.stamp, ticked: wrote.now.ticked },
+            409,
+          );
+        },
+      )
       // What the album's pictures on the site were taken with, beside the facts that say otherwise.
       .get("/albums/gear", checked("query", id), (c) => {
         const album = c.req.valid("query").id;
@@ -129,6 +165,7 @@ export const albumApiOf = (ctx: AppContext) => {
                 url: filmUrlOf(thumbs()),
               },
               job,
+              heldEditsOf(readHeld(ctx.localFile, album).held),
             ),
           c.req.raw.signal,
         );

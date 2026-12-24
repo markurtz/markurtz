@@ -3,28 +3,25 @@
 
 /**
  * The app's local settings: one git-ignored file in the repo, `tools/manage/.local/settings.yaml`,
- * that says which folders on this machine feed which album, each with its own select rule and
- * skip list, and the Google Maps Timeline exports places are read from.
+ * that says which folders on this machine feed which album, and the Google Maps Timeline exports
+ * places are read from.
  *
  * ```yaml
  * albums:
  *   studio/albums/antarctica:
  *     - path: /Users/mark/Pictures/Antarctica
- *       select: 4+ stars
- *       skip: [IMG_0412.jpg]
- *       take: [IMG_0398.jpg]
- *       skipFolders: [RAW]
  * timeline:
  *   - /Users/mark/Downloads/Timeline.json
  * ```
  *
- * `take` names files that go whatever the rule says, ticked in by hand; `skip` wins over it.
+ * Every file in an attached folder, and in the folders beneath it, is listed with the album;
+ * which of them go up is the album's ticked list (sync/ticked.ts), not these settings. Settings
+ * written before kept a select rule, skip and take lists and folders left out with each folder:
+ * they still load, and are dropped at the next save.
  *
  * A folder can feed more than one album. An attached folder covers the folders beneath it, up to
  * the nearest folder of its own: a folder beneath that is attached goes where it says, and
- * nowhere its outer folder goes. `subfolders: false` keeps an attached folder to its own files,
- * and `skipFolders` leaves out folders beneath it, each by its path from the folder; the files
- * left out stay in sight as not included.
+ * nowhere its outer folder goes.
  *
  * @module
  */
@@ -48,7 +45,7 @@ import { itemOf } from "../../catalog/records.ts";
 import { InputError } from "../../shared/job.ts";
 import { andList } from "../../shared/words.ts";
 import { writeWhole } from "../../shared/yaml.ts";
-import { type Route, type Routes, routeSchema } from "../../sync/settings.ts";
+import type { Route, Routes } from "../../sync/settings.ts";
 
 /** The folder the app keeps its local state in, beside its code: never committed. */
 export const LOCAL_DIR = resolve(import.meta.dirname, "../../../.local");
@@ -83,15 +80,16 @@ export const moveOldSaves = (settings: string): void => {
   if (existsSync(old) && !existsSync(now)) renameSync(old, now);
 };
 
-/** A folder attached to an album: its path and its route there, less the item. */
-const attachedSchema = z.strictObject({
-  path: z.string().min(1),
-  ...routeSchema.omit({ item: true, off: true }).shape,
-  /** Whether the folders beneath it go with it; they do unless this is false. */
-  subfolders: z.boolean().optional(),
-  /** Folders beneath it that don't go with it, each by its path from it (`RAW`, `Day 2/Rejects`). */
-  skipFolders: z.array(z.string().min(1)).optional(),
-});
+/** What settings written before kept with a folder, read and dropped. */
+const OLD_KEYS = ["select", "skip", "take", "subfolders", "skipFolders"] as const;
+
+/** A folder attached to an album. */
+const attachedSchema = z
+  .strictObject({
+    path: z.string().min(1),
+    ...Object.fromEntries(OLD_KEYS.map((k) => [k, z.unknown().optional()])),
+  })
+  .transform(({ path }) => ({ path }));
 
 /** A folder attached to an album. */
 export type Attached = z.infer<typeof attachedSchema>;
@@ -129,32 +127,8 @@ const absolute = (p: string): string => {
   return expand(p);
 };
 
-/** A subfolder's path from its folder, tidied: no slash at either end, none doubled. */
-export const subPath = (p: string): string =>
-  p
-    .split(/[/\\]+/)
-    .filter(Boolean)
-    .join("/");
-
-/**
- * An attached folder with its path made whole, and its settings in their short form: subfolders
- * shown only when off, the folders left out only when there are any, each once.
- *
- * @throws InputError for a subfolder left out that leads out of the folder.
- */
-const wholeOf = (f: Attached): Attached => {
-  const { subfolders, skipFolders, ...rest } = f;
-  const left = [...new Set((skipFolders ?? []).map(subPath))].filter(Boolean);
-  for (const s of left)
-    if (s.split("/").some((part) => part === ".." || part === "."))
-      throw new InputError(`${f.path}: ${s} isn't a folder inside it`);
-  return {
-    ...rest,
-    path: absolute(f.path),
-    ...(subfolders === false ? { subfolders: false } : {}),
-    ...(left.length ? { skipFolders: left.toSorted() } : {}),
-  };
-};
+/** An attached folder with its path made whole. */
+const wholeOf = (f: Attached): Attached => ({ path: absolute(f.path) });
 
 /**
  * Local settings, checked and tidied: paths expanded, each album's page path in its short form.
@@ -301,30 +275,12 @@ export const foldersOf = (local: Local): string[] => {
 };
 
 /**
- * Whether an attached folder leaves out a folder beneath it: all of them with its subfolders off,
- * else those on its list and the folders beneath them.
- */
-export const leavesOut = (
-  attached: Pick<Attached, "path" | "subfolders" | "skipFolders">,
-  folder: string,
-): boolean => {
-  if (folder === attached.path || !isIn(folder, attached.path)) return false;
-  if (attached.subfolders === false) return true;
-  return (attached.skipFolders ?? []).some((s) => isIn(folder, join(attached.path, s)));
-};
-
-/**
  * Where each folder goes: the nearest folder of the settings that holds it decides. Attached, it
- * goes to every album that folder is attached to, with that album's rule and skip list; a
- * subfolder the album's folder leaves out goes there taking none of its files, so they show as
- * not included. A folder beneath none goes nowhere of its own.
+ * goes to every album that folder is attached to. A folder beneath none goes nowhere of its own.
  */
 export const routesOf = (local: Local): Routes => {
   const attached = Object.entries(local.albums).flatMap(([item, own]) =>
-    own.map((f) => {
-      const { path, subfolders: _subfolders, skipFolders: _skipFolders, ...route } = f;
-      return { path, folder: f, route: { item, ...route } };
-    }),
+    own.map((f) => ({ path: f.path, route: { item } })),
   );
   const marks = [...new Set(attached.map((a) => a.path))];
   return (folder: string): Route[] => {
@@ -334,11 +290,7 @@ export const routesOf = (local: Local): Routes => {
         (a, m) => (a === undefined || m.length > a.length ? m : a),
         undefined,
       );
-    return attached
-      .filter((a) => a.path === nearest)
-      .map((a) =>
-        leavesOut(a.folder, folder) ? Object.assign({ off: true as const }, a.route) : a.route,
-      );
+    return attached.filter((a) => a.path === nearest).map((a) => a.route);
   };
 };
 

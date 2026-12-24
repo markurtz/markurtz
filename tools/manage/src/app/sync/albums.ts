@@ -15,6 +15,7 @@ import { Document, isMap, type YAMLMap } from "yaml";
 import { openFacts, saveFacts } from "../../catalog/items.ts";
 import { GALLERY_YAML } from "../../sync/gallery.ts";
 import { itemOf } from "../../catalog/records.ts";
+import { dropTicked } from "../../sync/ticked.ts";
 import { type Made, newItem, slugOf } from "../../catalog/new.ts";
 import { removeItem } from "../../catalog/remove.ts";
 import { type Changed, setItem } from "../../catalog/set.ts";
@@ -22,18 +23,15 @@ import { InputError, type Job } from "../../shared/job.ts";
 import { type Attached, checkLocal, type Local, readLocal, writeLocal } from "../albums/local.ts";
 import type { AlbumId } from "../albums/types.ts";
 
-/** A folder as a new album or Add folder gives it: its path, and its own rule if any. */
+/** A folder as a new album or Add folder gives it. */
 export interface FolderAsked {
   readonly path: string;
-  readonly select?: string | undefined;
 }
 
 /** Settings with folders attached to an album. */
 export const attachTo = (local: Local, album: AlbumId, folders: readonly FolderAsked[]): Local => {
   const own: Attached[] = [...(local.albums[album] ?? [])];
-  for (const f of folders)
-    if (!own.some((o) => o.path === f.path))
-      own.push({ path: f.path, skip: [], ...(f.select ? { select: f.select } : {}) });
+  for (const f of folders) if (!own.some((o) => o.path === f.path)) own.push({ path: f.path });
   return { ...local, albums: { ...local.albums, [album]: own } };
 };
 
@@ -53,7 +51,7 @@ export const forgotten = (local: Local, album: AlbumId): Local => {
  * The settings with folders attached to a new album, checked as a write would check them, but
  * nothing written.
  *
- * @throws InputError for a bad rule, or a folder that isn't there.
+ * @throws InputError for a folder that isn't there.
  */
 const attachable = (local: Local, album: AlbumId, folders: readonly FolderAsked[]): Local => {
   const next = checkLocal(attachTo(local, album, folders));
@@ -207,6 +205,7 @@ export const deleteAlbum = async (
   if (job.dryRun !== true) {
     if (!gone && job.confirm?.[0] !== id) throw new InputError(`type ${id} to delete it`);
     writeLocal(forgotten(readLocal(localFile), id), undefined, localFile);
+    dropTicked(id);
   }
   return {
     path: id,
@@ -224,10 +223,9 @@ export interface Details {
   readonly summary?: string | undefined;
   readonly cover?: number | undefined;
   readonly order?: string | undefined;
-  readonly select?: string | undefined;
 }
 
-/** Changes an album's details: its title, one line, cover, order and rule. */
+/** Changes an album's details: its title, one line, cover and order. */
 export const setDetails = (id: AlbumId, set: Details, job: Job = {}): Changed => {
   const item = itemOf(id);
   if (item.kind === "gallery")
