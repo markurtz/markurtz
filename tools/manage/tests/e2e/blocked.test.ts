@@ -216,6 +216,7 @@ describe("a blocked picture's words", { tags: ["sanity"] }, () => {
       const ask = panel.getByRole("group", { name: /^Detach / });
       await ask.waitFor();
       const boxes = await ask.evaluate((e) => {
+        // oxlint-disable-next-line unicorn/consistent-function-scoping -- it runs in the page
         const of = (x: Element) => {
           const r = x.getBoundingClientRect();
           return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
