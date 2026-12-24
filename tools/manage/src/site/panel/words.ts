@@ -641,7 +641,9 @@ export const CLIENT_WORDS = {
 /** Places and times, a page's pictures on a map and in a table, and the location history. */
 export const PLACE_WORDS = {
   map: "Map of the pictures with a place",
-  mapHelp: "Click a pin to select its picture; a cluster says how many it holds.",
+  mapHelp: "Click a pin to select its picture, or a cluster for its pictures.",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
   noMap: "The map can't be drawn here (this browser has no WebGL).",
   noPlace: "No place",
   noTime: "No time",
@@ -673,7 +675,7 @@ export const TIME_WORDS = {
   keepClockTip: "The clock reading stays; the moment moves.",
   zoneFromPlace: "Zone from each picture's place",
   noTimes: "None of these have a time to shift.",
-  badShift: "Write a shift such as +1h or -30m.",
+  badShift: "Write it like +2h59m",
   badZone: "Write an offset such as -03:00 or a zone such as Europe/Paris.",
   nothing: "Nothing changes.",
   more: (n: number): string => `+${n} more`,
@@ -682,15 +684,23 @@ export const TIME_WORDS = {
   shifted: (n: number): string => `Time shifted for ${n} ${n === 1 ? "picture" : "pictures"}`,
   // Set place
   setPlace: "Set place",
-  find: "Find",
-  findHint: "Town, or lat, lon",
-  notFound: (q: string): string => `No town called ${q}.`,
-  notOnEarth: "That is not a place on Earth.",
-  putHere: (n: number): string => (n === 1 ? "Put it here" : `Put ${n} here`),
   siteTown: "Pictures on the site only keep the town, not the exact spot.",
-  acceptGuesses: (n: number): string => `Accept ${n} ${n === 1 ? "guess" : "guesses"}`,
-  placed: (n: number): string => `Place set for ${n} ${n === 1 ? "picture" : "pictures"}`,
-  accepted: (n: number): string => `${n} ${n === 1 ? "guess" : "guesses"} accepted`,
+  // Clocks far off
+  oddCount: (n: number): string => `${n} odd ${n === 1 ? "time" : "times"}`,
+  oddTip:
+    "Before 1990, in the future, or more than a year from the rest: select them to put the clock right.",
+  // A day's actions
+  dayActions: (day: string): string => `${day}: shift or place`,
+  shiftDay: (n: number): string => `Shift the day (${n})`,
+  shiftCamera: (camera: string, n: number): string => `Shift ${camera} (${n})`,
+  placeDay: (n: number): string => `Set place for the day (${n})`,
+  // The map's groups
+  here: (n: number): string => `${n} ${n === 1 ? "picture" : "pictures"} here`,
+  selectThese: "Select these",
+  setPlaceHere: "Set place here",
+  setPlaceHereTip: "Puts the pictures you selected at this spot.",
+  closeGroup: "Close",
+  far: "Far from the rest:",
   // The view
   location: "Location",
   locationTip: "Where your location history puts you each hour.",

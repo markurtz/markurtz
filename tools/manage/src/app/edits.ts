@@ -106,6 +106,7 @@ type Kept =
 const LINKED: Readonly<Record<string, string>> = {
   lat: "place",
   lon: "place",
+  location: "place",
   town: "place",
   state: "place",
   country: "place",

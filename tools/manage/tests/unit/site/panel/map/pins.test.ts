@@ -3,7 +3,7 @@
 
 // Pins as the map's data, each with its image and how many share its spot, and a path as lines.
 import { describe, expect, test } from "vitest";
-import { lineData, pinData } from "../../../../../src/site/panel/map/pins.ts";
+import { lineData, MAIN_KM, mainOf, pinData } from "../../../../../src/site/panel/map/pins.ts";
 
 describe("pins and paths", { tags: ["smoke"] }, () => {
   test("pins carry their image, picked or not, and how many share their spot", () => {
@@ -43,5 +43,23 @@ describe("pins and paths", { tags: ["smoke"] }, () => {
       ],
     ]);
     expect(lineData([]).features).toEqual([]);
+  });
+});
+
+/** A pin from its file. */
+const at = (id: string, lat: number, lon: number) => ({ id, lat, lon, kind: "known" as const });
+
+describe("the main group", { tags: ["smoke"] }, () => {
+  test("is what the map fits; pins far from it are listed apart", () => {
+    const ice = [at("a", -64.8, -63.5), at("b", -64.9, -62.6), at("c", -62.2, -58.9)];
+    const paris = at("p", 48.85, 2.35);
+    expect(mainOf([...ice, paris])).toEqual({ main: ice, far: [paris] });
+    expect(MAIN_KM).toBe(500);
+  });
+  test("is every pin when too few, or when no group holds most", () => {
+    const two = [at("a", 0, 0), at("b", 50, 50)];
+    expect(mainOf(two)).toEqual({ main: two, far: [] });
+    const spread = [at("a", 0, 0), at("b", 40, 40), at("c", -40, 100), at("d", 60, -100)];
+    expect(mainOf(spread)).toEqual({ main: spread, far: [] });
   });
 });

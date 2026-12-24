@@ -71,6 +71,7 @@ export const recordFacts = (f: RecordFile): Facts => {
     keywords: [],
   };
   const more: Record<string, unknown> = {
+    location: f.place?.name,
     town: f.place?.town,
     state: f.place?.state,
     country: f.place?.country,

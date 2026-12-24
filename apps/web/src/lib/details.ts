@@ -96,13 +96,15 @@ export const albumChips = (
   const edit = all.find((c) => gearKey(c.text) === editor);
   const linked = new Set((use?.gear ?? []).map((g) => gearKey(g.name)));
   return shown([
-    ...(places.length > 0
-      ? places.map(({ country, place }) => ({
-          text: country.split ? `${place.name}, ${country.name}` : country.name,
-          href: ctx.href(placeHref(country, place)),
-          icon: "pin" as const,
-        }))
-      : [{ text: stPlace(s, false), icon: "pin" as const }]),
+    // The place the album names leads: its pictures' places follow, linked, and never replace it.
+    ...(stPlace(s, false) ? [{ text: stPlace(s, false), icon: "pin" as const }] : []),
+    ...places
+      .map(({ country, place }) => ({
+        text: country.split ? `${place.name}, ${country.name}` : country.name,
+        href: ctx.href(placeHref(country, place)),
+        icon: "pin" as const,
+      }))
+      .filter((c) => c.text !== stPlace(s, false)),
     { text: s.dates },
     ...gear,
     // What the album names that Toolkit doesn't hold, such as a phone, as plain chips.

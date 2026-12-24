@@ -90,7 +90,7 @@ export const needsOf = (p: Picture, placed: boolean, wantsAlt: boolean): Need[] 
   return [
     ...(placed && !f.taken ? (["time"] as const) : []),
     ...(placed && f.taken && !f.zone ? (["zone"] as const) : []),
-    ...(placed && !f.town && !f.country ? (["place"] as const) : []),
+    ...(placed && !f.location && !f.town && !f.country ? (["place"] as const) : []),
     ...(wantsAlt && !f.alt ? (["words"] as const) : []),
   ];
 };

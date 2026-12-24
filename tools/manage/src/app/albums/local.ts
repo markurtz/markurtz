@@ -106,6 +106,17 @@ export const localSchema = z.strictObject({
    * and tags go into the XMP sidecar beside it.
    */
   writeRaw: z.boolean().optional(),
+  /** Place names looked up online: the GeoNames account name, and whether lookups are off. */
+  places: z
+    .strictObject({
+      account: z
+        .string()
+        .trim()
+        .regex(/^[\w.@-]{1,64}$/, "a GeoNames account name")
+        .optional(),
+      off: z.boolean().optional(),
+    })
+    .optional(),
 });
 
 /** The local settings. */
@@ -160,7 +171,11 @@ export const checkLocal = (value: unknown): Local => {
     }
     if (own.length) albums[path] = own;
   }
-  return { albums, timeline: [...new Set(got.data.timeline.map(absolute))] };
+  return {
+    albums,
+    timeline: [...new Set(got.data.timeline.map(absolute))],
+    ...(got.data.places && Object.keys(got.data.places).length ? { places: got.data.places } : {}),
+  };
 };
 
 /** The report beside the settings of what moving or changing them couldn't keep as it was. */

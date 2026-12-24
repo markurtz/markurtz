@@ -1239,6 +1239,7 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
             : undefined,
         );
       },
+      located: () => Promise.resolve(undefined),
     } as never;
     expect(
       await pinsOf(

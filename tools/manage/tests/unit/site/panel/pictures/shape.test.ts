@@ -110,6 +110,11 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
       sync: "blocked",
       syncWhy: "Needs a place",
     });
+    // A named place with no town is a place.
+    expect(stateOf(filled("n.jpg", { ...noTown, location: "Neko Harbor" }), JUDGE)).toMatchObject({
+      sync: "new",
+      needs: [],
+    });
     const unreleased = picture("m.jpg", FULL, {
       stack: {
         files: [{ file: "/f/m.jpg", name: "m.jpg" }],

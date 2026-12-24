@@ -196,8 +196,10 @@ const tags = z.strictObject({
   scene: z.array(text).optional(),
 });
 
-/** Where a file was taken, at town level: never its own spot. */
+/** Where a file was taken, at town level or by a named place: never its own spot. */
 const place = z.strictObject({
+  /** A named place, such as a harbour or an island, which needs no town. */
+  name: text.optional(),
   town: text.optional(),
   state: text.optional(),
   country: text.optional(),
@@ -206,7 +208,7 @@ const place = z.strictObject({
     .string()
     .regex(/^[A-Z]{2}$/, "a two-letter country code")
     .optional(),
-  /** The town's center, as latitude and longitude, for the map. */
+  /** The town's or the named place's center, as latitude and longitude, for the map. */
   pin: z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)]).optional(),
 });
 

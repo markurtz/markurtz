@@ -323,7 +323,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     const stopped = await syncNow([d], { to });
     expect(only(stopped.plan)).toMatchObject({
       blocked: "gaps",
-      gaps: { "a.jpg": ["time", "place", "alt text"], "b.jpg": ["alt text"] },
+      gaps: { "a.jpg": ["time", "alt text"], "b.jpg": ["alt text"] },
     });
     expect(stopped.results[0]).toMatchObject({ sent: 0, written: false });
 

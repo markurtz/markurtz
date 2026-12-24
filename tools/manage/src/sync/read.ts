@@ -184,17 +184,9 @@ export const readFolder = async (
         continue;
       }
     }
-    // A town's center for the map: the town by name, else the one nearest the file's point.
-    const town = facts.town
-      ? // oxlint-disable-next-line no-await-in-loop -- the gazetteer asks exiftool, one at a time
-        ((await places.named(
-          [facts.town, facts.countryCode ?? facts.country].filter(Boolean).join(","),
-        )) ??
-        (facts.lat === undefined || facts.lon === undefined
-          ? undefined
-          : // oxlint-disable-next-line no-await-in-loop -- the same exiftool
-            await places.nearest({ lat: facts.lat, lon: facts.lon })))
-      : undefined;
+    // The place's center for the map: a named place's or the town's, never the picture's spot.
+    // oxlint-disable-next-line no-await-in-loop -- the gazetteer asks exiftool, one at a time
+    const pin = await places.pinOf(facts);
     const print = printOf(u.members.map((m) => m.info.file));
     uploads.push({
       ...base,
@@ -215,7 +207,7 @@ export const readFolder = async (
       // oxlint-disable-next-line no-await-in-loop -- a header read, one picture at a time
       ...(!film && (await wide(lead.file)) ? { wide: true } : {}),
       ...(!film && print ? { print } : {}),
-      ...(town?.at ? { pin: [town.at.lat, town.at.lon] as const } : {}),
+      ...(pin ? { pin: [pin.lat, pin.lon] as const } : {}),
     });
   }
   for (const file of downloads)

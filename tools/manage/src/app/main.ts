@@ -17,7 +17,7 @@ import { parseArgs } from "node:util";
 import { getRequestListener, type HttpBindings } from "@hono/node-server";
 import { dev } from "astro";
 import { Hono } from "hono";
-import { Gazetteer } from "../meta/places.ts";
+import { placesOf } from "./places/service.ts";
 import { fileHash } from "../sync/make/file.ts";
 import { hasGainMap } from "../sync/make/image.ts";
 import { isWide } from "../sync/read.ts";
@@ -117,7 +117,7 @@ const main = async (): Promise<void> => {
     jobs,
     scanner: {
       tool,
-      places: new Gazetteer(tool),
+      places: placesOf(tool, localFile),
       probe: (file) => caches.answer(file, "ffprobe", () => probe(file)),
       hash: (file) => caches.answer(file, "sha256", () => fileHash(file)),
       hdr: (file) => caches.answer(file, "hdr", () => hasGainMap(file)),
