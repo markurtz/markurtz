@@ -15,26 +15,32 @@ import {
   blockProblems,
   eventsOf,
   EVENTS,
+  FULL_LIMIT_MS,
   imagesOf,
   LOGS,
   main,
   networkFlags,
   NO_DOCKER,
   plan,
+  PLAN_LIMIT_MS,
   prepare,
   readActrc,
   readFixture,
   REFUSED,
+  removeContainers,
+  RUN_LABEL,
   refusalLine,
   refusedHosts,
   type Result,
   type Run,
+  RUN_LIMIT_MS,
   shell,
   stage,
   startProxy,
   type StartProxy,
   WORKFLOWS,
 } from "../../../../tasks/repo/lib/act";
+import { TIMED_OUT } from "../../../../tasks/repo/lib/time-limit";
 import { captureConsole } from "@markurtz/testing/console";
 import { tempDir } from "@markurtz/testing/fs";
 
@@ -92,6 +98,18 @@ describe("shell", { tags: ["sanity"] }, () => {
     const log = join(tempDir(), "out.log");
     expect(shell("sh", ["-c", "echo hi"], { log })).toEqual({ status: 0, stdout: "" });
     expect(readFileSync(log, "utf8")).toBe("hi\n");
+  });
+
+  test("stops a command at its time limit and says so", () => {
+    expect(shell("sh", ["-c", "sleep 5"], { limitMs: 100 })).toEqual({
+      status: TIMED_OUT,
+      stdout: "",
+      timedOut: true,
+    });
+    expect(shell("sh", ["-c", "echo hi; exit 3"], { limitMs: 5000 })).toEqual({
+      status: 3,
+      stdout: "hi\n",
+    });
   });
 
   test("a command that can't start fails", () => {
@@ -165,6 +183,15 @@ describe("plan", { tags: ["sanity"] }, () => {
         .map((job) => job.name),
     ).toEqual(["run ci.yml, every stage at regression"]);
     expect(plan([], fixtures.slice(0, 2), true)).toHaveLength(1);
+  });
+
+  test("gives plans, the changes runs and the full run their own time limits", () => {
+    expect(plan(workflows, fixtures, true).map((job) => job.limitMs)).toEqual([
+      PLAN_LIMIT_MS,
+      PLAN_LIMIT_MS,
+      RUN_LIMIT_MS,
+      FULL_LIMIT_MS,
+    ]);
   });
 });
 
@@ -257,11 +284,12 @@ describe("main", { tags: ["sanity"] }, () => {
   });
 
   test("pulls a missing image, and fails when it can't", async () => {
-    captureConsole();
+    const printed0 = captureConsole();
     const missing = { "docker image inspect": { status: 1, stdout: "" } };
     const pulled = fake(missing);
     await main([], repo(), pulled, { DOCKER_HOST: "unix:///d.sock" }, start);
     expect(pulled.calls).toContain("docker pull -q img:1");
+    expect(printed0.log).toContain("pulling img:1 (once)…");
     expect(pulled.calls.some((call) => call.startsWith("docker context"))).toBe(false);
 
     const printed = captureConsole();
@@ -303,10 +331,62 @@ describe("main", { tags: ["sanity"] }, () => {
     expect(printed.log.filter((line) => line.startsWith("    log: "))).toHaveLength(2);
     expect(printed.log.at(-1)).toBe("act: 2 of 4 passed");
   });
+
+  test("says each run as it starts, and names one stopped at its time limit", async () => {
+    const printed = captureConsole();
+    const limits: (number | undefined)[] = [];
+    const envs: NodeJS.ProcessEnv[] = [];
+    const base = fake({
+      "docker ps -aq": { status: 0, stdout: "c1\nc2\n" },
+      "act workflow_call": {
+        status: 0,
+        stdout: '::set-output:: quality=["repo"]\n::set-output:: test=["repo"]\n',
+      },
+    });
+    const run: Run = (cmd, args, opts = {}) => {
+      const result = base(cmd, args, opts);
+      if (cmd !== "act") return result;
+      limits.push(opts.limitMs);
+      envs.push(opts.env ?? {});
+      return args.includes("-n") ? { status: 1, stdout: "", timedOut: true } : result;
+    };
+    expect(
+      await main([], repo(), run, { GITHUB_TOKEN: "x", GH_TOKEN: "y", KEEP: "1" }, start),
+    ).toBe(1);
+    // act fetches public actions with no token: one GitHub refuses would fail every fetch.
+    expect(envs.map((e) => [e["GITHUB_TOKEN"], e["GH_TOKEN"], e["KEEP"]])).toEqual(
+      Array.from({ length: 3 }, () => [undefined, undefined, "1"]),
+    );
+    expect(limits).toEqual([PLAN_LIMIT_MS, PLAN_LIMIT_MS, RUN_LIMIT_MS]);
+    expect(printed.log.filter((line) => line.startsWith("… "))).toHaveLength(3);
+    expect(printed.log[0]).toMatch(/^… plan pr\.yml on pull_request\.src \(log: \S+\.log\)$/);
+    expect(printed.log).toContain(
+      `    act took over ${PLAN_LIMIT_MS / 60_000} min, so it was stopped`,
+    );
+    // Each stopped run takes down the containers act left: two plans, two removals.
+    expect(base.calls.filter((call) => call === "docker rm -f c1 c2")).toHaveLength(2);
+    // The clean-up asks for this run's label alone, the one the container runs carry.
+    const label = /--label (\S+)/.exec(
+      base.calls.find((c) => c.startsWith("act workflow_call")) ?? "",
+    )?.[1];
+    expect(label).toMatch(new RegExp(`^${RUN_LABEL}=[0-9a-f-]{36}$`));
+    expect(base.calls).toContain(`docker ps -aq --filter label=${label}`);
+  });
+});
+
+describe("removeContainers", { tags: ["sanity"] }, () => {
+  test("removes the run's containers, by its label, and asks nothing more when there are none", () => {
+    const some = fake({ "docker ps": { status: 0, stdout: "a\nb\n" } });
+    removeContainers(some, {}, "run=1");
+    expect(some.calls).toEqual(["docker ps -aq --filter label=run=1", "docker rm -f a b"]);
+    const none = fake();
+    removeContainers(none, {}, "run=1");
+    expect(none.calls).toEqual(["docker ps -aq --filter label=run=1"]);
+  });
 });
 
 describe("networkFlags", { tags: ["sanity"] }, () => {
-  const flags = networkFlags(8123, 9456);
+  const flags = networkFlags(8123, 9456, "run=1");
   /** The `--env` values, by name. */
   const env = Object.fromEntries(
     flags.flatMap((flag, i) =>
@@ -326,7 +406,7 @@ describe("networkFlags", { tags: ["sanity"] }, () => {
 
   test("names the host on Linux too, and serves act's cache where the containers reach it", () => {
     expect(flags.join(" ")).toContain(
-      "--container-options --add-host=host.docker.internal:host-gateway",
+      "--container-options --add-host=host.docker.internal:host-gateway --label run=1",
     );
     expect(flags.join(" ")).toContain(
       "--cache-server-addr 0.0.0.0 --cache-server-port 9456 " +

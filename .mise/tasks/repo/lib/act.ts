@@ -47,12 +47,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { covering, HOSTS_FILE, lineFor, readHosts } from "../../../../.github/scripts/egress.mjs";
 import { unneededHosts } from "./egress-proxy.ts";
+import { TIMED_OUT } from "./time-limit.ts";
 
 /** act's flags, one per line. */
 export const ACTRC = ".config/act/actrc";
@@ -92,20 +94,39 @@ const PROXY = fileURLToPath(new URL("egress-proxy.ts", import.meta.url));
 /** How the containers reach the machine act runs on: on Linux too, through the bridge gateway. */
 export const HOST_ALIAS = "host.docker.internal";
 
-/** A command's exit status and output. */
-export type Result = { readonly status: number; readonly stdout: string };
-/** Runs a command: in `cwd`, with `env`, its output to `log` when given. */
+/** A command's exit status and output; `timedOut` when it was stopped at its time limit. */
+export type Result = {
+  readonly status: number;
+  readonly stdout: string;
+  readonly timedOut?: boolean;
+};
+/** Runs a command: in `cwd`, with `env`, its output to `log`, stopped after `limitMs`. */
 export type Run = (
   cmd: string,
   args: readonly string[],
-  opts?: { readonly cwd?: string; readonly env?: NodeJS.ProcessEnv; readonly log?: string },
+  opts?: {
+    readonly cwd?: string;
+    readonly env?: NodeJS.ProcessEnv;
+    readonly log?: string;
+    readonly limitMs?: number;
+  },
 ) => Result;
 
-/** Runs a command for real. */
+/** The command that runs another with a time limit. */
+const TIME_LIMIT = fileURLToPath(new URL("time-limit.ts", import.meta.url));
+
+/** How long a command stopped at its limit has to end (act stops its containers) before SIGKILL. */
+export const GRACE_MS = 60_000;
+
+/** Runs a command for real; one with `limitMs` runs through time-limit.ts. */
 export const shell: Run = (cmd, args, opts = {}) => {
   const fd = opts.log === undefined ? undefined : openSync(opts.log, "w");
   const out = fd ?? "pipe";
-  const result = spawnSync(cmd, args, {
+  const [file, argv] =
+    opts.limitMs === undefined
+      ? [cmd, args]
+      : [process.execPath, [TIME_LIMIT, String(opts.limitMs), String(GRACE_MS), cmd, ...args]];
+  const result = spawnSync(file, argv, {
     cwd: opts.cwd,
     env: opts.env,
     encoding: "utf8",
@@ -113,7 +134,12 @@ export const shell: Run = (cmd, args, opts = {}) => {
     stdio: ["ignore", out, out],
   });
   if (fd !== undefined) closeSync(fd);
-  return { status: result.status ?? 1, stdout: result.stdout ?? "" };
+  const timedOut = opts.limitMs !== undefined && result.status === TIMED_OUT;
+  return {
+    status: result.status ?? 1,
+    stdout: result.stdout ?? "",
+    ...(timedOut ? { timedOut } : {}),
+  };
 };
 
 /** act's flags from an .actrc: a line is one flag, or a flag, a space and its value. */
@@ -177,7 +203,7 @@ export const freePort = (): Promise<number> =>
  * cache on `cachePort` at an address the containers reach without it. Plans start no
  * container, so they get none.
  */
-export const networkFlags = (port: number, cachePort: number): string[] => {
+export const networkFlags = (port: number, cachePort: number, label: string): string[] => {
   const proxy = `http://${HOST_ALIAS}:${port}`;
   // .test names are reserved for tests and never resolve; the tests' mock servers answer them.
   const direct = ["localhost", "127.0.0.1", "::1", HOST_ALIAS, ".test"].join(",");
@@ -194,7 +220,8 @@ export const networkFlags = (port: number, cachePort: number): string[] => {
   return [
     ...Object.entries(env).flatMap(([name, value]) => ["--env", `${name}=${value}`]),
     "--container-options",
-    `--add-host=${HOST_ALIAS}:host-gateway`,
+    // The label marks this run's containers, so a clean-up takes down only these.
+    `--add-host=${HOST_ALIAS}:host-gateway --label ${label}`,
     "--cache-server-addr",
     "0.0.0.0",
     "--cache-server-port",
@@ -256,7 +283,16 @@ export type Job = {
   readonly fixture: Fixture;
   readonly args: readonly string[];
   readonly blocks?: Fixture["blocks"];
+  /** How long act may take, in ms, before it is stopped. */
+  readonly limitMs: number;
 };
+
+/** How long a plan may take: it fetches the actions it hasn't seen yet. */
+export const PLAN_LIMIT_MS = 10 * 60_000;
+/** How long a run of the changes job may take. */
+export const RUN_LIMIT_MS = 20 * 60_000;
+/** How long the full run of every ci.yml stage may take. */
+export const FULL_LIMIT_MS = 120 * 60_000;
 
 /** Every act run, in order: the plans, the changes jobs, then with `full` the long runs. */
 export const plan = (
@@ -273,6 +309,7 @@ export const plan = (
         name: `plan ${basename(workflow.file)} on ${fixture.name}`,
         fixture,
         args: [fixture.event, "-n", "-W", workflow.file],
+        limitMs: PLAN_LIMIT_MS,
       }));
   });
   for (const fixture of fixtures.filter((f) => f.blocks)) {
@@ -281,6 +318,7 @@ export const plan = (
       fixture,
       args: [CALLED, "-W", ci, "-j", "changes"],
       blocks: fixture.blocks,
+      limitMs: RUN_LIMIT_MS,
     });
   }
   const dispatch = fixtures.find((fixture) => fixture.event === DISPATCH);
@@ -289,6 +327,7 @@ export const plan = (
       name: "run ci.yml, every stage at regression",
       fixture: dispatch,
       args: [CALLED, "-W", ci, "--input", "full=true", "--input", "level=regression"],
+      limitMs: FULL_LIMIT_MS,
     });
   }
   return jobs;
@@ -359,6 +398,17 @@ export const prepare = (dir: string, fixture: Fixture, run: Run): string => {
   return event;
 };
 
+/** The label act.ts puts on a run's containers, with a value unique to the run. */
+export const RUN_LABEL = "com.markurtz.act-run";
+
+/** Removes the containers carrying `label`, running or stopped: one run's, and no other's. */
+export const removeContainers = (run: Run, env: NodeJS.ProcessEnv, label: string): void => {
+  const ids = run("docker", ["ps", "-aq", "--filter", `label=${label}`], { env })
+    .stdout.split("\n")
+    .filter(Boolean);
+  if (ids.length > 0) run("docker", ["rm", "-f", ...ids], { env });
+};
+
 /** Runs every act job for the repo at `root`; resolves to the exit status. */
 export const main = async (
   args: readonly string[],
@@ -376,10 +426,9 @@ export const main = async (
     run("docker", ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]).stdout.trim();
   const flags = readActrc(readFileSync(join(root, ACTRC), "utf8"));
   for (const image of imagesOf(flags)) {
-    if (
-      run("docker", ["image", "inspect", image]).status !== 0 &&
-      run("docker", ["pull", "-q", image]).status !== 0
-    ) {
+    if (run("docker", ["image", "inspect", image]).status === 0) continue;
+    console.log(`pulling ${image} (once)…`);
+    if (run("docker", ["pull", "-q", image]).status !== 0) {
       console.error(`could not pull ${image}`);
       return 1;
     }
@@ -403,9 +452,17 @@ export const main = async (
   writeFileSync(refusedLog, "");
   const cachePort = await freePort();
   const proxy = await start(hostsFile, refusedLog);
-  const network = networkFlags(proxy.port, cachePort);
+  const label = `${RUN_LABEL}=${randomUUID()}`;
+  const network = networkFlags(proxy.port, cachePort, label);
   const temp = mkdtempSync(join(tmpdir(), "act-"));
   const dir = join(temp, "repo");
+  // A token GitHub refuses fails every action fetch, where none fetches public actions fine.
+  const actEnv: NodeJS.ProcessEnv = {
+    ...Object.fromEntries(
+      Object.entries(env).filter(([name]) => name !== "GITHUB_TOKEN" && name !== "GH_TOKEN"),
+    ),
+    DOCKER_HOST: host,
+  };
   const refused: string[] = [];
   let logged = 0;
   let failed = 0;
@@ -415,6 +472,8 @@ export const main = async (
       const started = Date.now();
       const event = prepare(dir, job.fixture, run);
       const log = join(logs, `${job.name.replaceAll(/[^\w.-]+/g, "-")}.log`);
+      // Said as it starts, so a long one (a first fetch of an action) shows where it is.
+      console.log(`… ${job.name} (log: ${log})`);
       const result = run(
         "act",
         [
@@ -428,10 +487,13 @@ export const main = async (
         ],
         {
           cwd: dir,
-          env: { ...env, DOCKER_HOST: host },
+          env: actEnv,
           log,
+          limitMs: job.limitMs,
         },
       );
+      // A run stopped at its limit may have been killed before act took its containers down.
+      if (result.timedOut) removeContainers(run, actEnv, label);
       const seen = readFileSync(refusedLog, "utf8");
       const blocked = refusedHosts(seen.slice(logged), unneeded);
       logged = seen.length;
@@ -441,7 +503,11 @@ export const main = async (
           ? job.blocks
             ? blockProblems(readFileSync(log, "utf8"), job.blocks)
             : []
-          : [`act exited ${result.status}`]),
+          : [
+              result.timedOut
+                ? `act took over ${job.limitMs / 60_000} min, so it was stopped`
+                : `act exited ${result.status}`,
+            ]),
         ...blocked.map((name) => `the proxy refused ${name}`),
       ];
       const seconds = Math.round((Date.now() - started) / 100) / 10;
