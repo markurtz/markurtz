@@ -85,15 +85,18 @@ export const readTicked = (item: string, seed?: () => readonly TickedEntry[]): T
   if (existsSync(file))
     try {
       const got = JSON.parse(readFileSync(file, "utf8")) as Partial<TickedList> | null;
-      return {
-        version: 1,
-        stamp: typeof got?.stamp === "string" ? got.stamp : "old",
-        ticked: Array.isArray(got?.ticked) ? got.ticked.filter(isEntry) : [],
-        from: got?.from === "new" ? "new" : "moved",
-      };
+      if (Array.isArray(got?.ticked))
+        return {
+          version: 1,
+          stamp: typeof got.stamp === "string" ? got.stamp : "old",
+          ticked: got.ticked.filter(isEntry),
+          from: got.from === "new" ? "new" : "moved",
+        };
     } catch {
-      // A list that can't be read is started again from the page, as a missing one is.
+      // Not a list either: started again below.
     }
+  // A list that can't be read, or that holds no list, is started again from the page, as a
+  // missing one is.
   const first = seed ? [...seed()] : onThePage(item);
   return first.length
     ? put(item, { ticked: first, from: "moved" })
@@ -115,33 +118,60 @@ export const tickedStamp = (item: string): string => {
   }
 };
 
-/** Whether an entry names a file: by fingerprint, by its file here, else by its name. */
-const names = (e: TickedEntry, f: TickedFile): boolean => {
+/** No fingerprints: what a caller that hasn't read the item's folders knows of them. */
+const NONE_HERE: ReadonlySet<string> = new Set();
+
+/**
+ * Whether an entry names a file: by fingerprint, by its file here, else by its name. The name
+ * decides only while the entry's own picture can't be told apart by its pixels: two cameras, or a
+ * counter that rolled over, give two pictures one name.
+ *
+ * @param here The fingerprints of the files in the item's folders.
+ */
+const names = (e: TickedEntry, f: TickedFile, here: ReadonlySet<string> = NONE_HERE): boolean => {
   if (e.fingerprint && f.fingerprint && e.fingerprint === f.fingerprint) return true;
   if (e.file !== undefined && f.file !== undefined) return e.file === f.file;
-  // A file of the site's and an entry both known by their pixels are one only by those: another
-  // folder's picture of the same name is another picture.
-  if (e.fingerprint && f.fingerprint && f.file === undefined) return false;
+  // Both known by their pixels, and those differ. A file of the site's is then another picture;
+  // so is a file here while the entry's own picture is in the folders too. Only with that one
+  // gone is this the same picture, edited since.
+  if (e.fingerprint && f.fingerprint && (f.file === undefined || here.has(e.fingerprint)))
+    return false;
   const name = f.name ?? (f.file === undefined ? undefined : basename(f.file));
   return name !== undefined && e.name.toLowerCase() === name.toLowerCase();
 };
 
-/** Whether two entries name one picture: by fingerprint, by file here, else by name. */
+/**
+ * Whether two entries name one picture: by fingerprint, by file here, else by name. Two known
+ * by different pixels are two pictures, whatever their names: unticking one never takes the
+ * other.
+ */
 const same = (a: TickedEntry, b: TickedEntry): boolean => {
-  if (a.fingerprint && b.fingerprint && a.fingerprint === b.fingerprint) return true;
+  if (a.fingerprint && b.fingerprint) {
+    if (a.fingerprint === b.fingerprint) return true;
+    return a.file !== undefined && a.file === b.file;
+  }
   if (a.file !== undefined && b.file !== undefined) return a.file === b.file;
   return a.name.toLowerCase() === b.name.toLowerCase();
 };
 
-/** Whether a file is ticked on a list. */
-export const isTicked = (list: Pick<TickedList, "ticked">, f: TickedFile): boolean =>
-  list.ticked.some((e) => names(e, f));
+/**
+ * Whether a file is ticked on a list.
+ *
+ * @param here The fingerprints of the files in the item's folders.
+ */
+export const isTicked = (
+  list: Pick<TickedList, "ticked">,
+  f: TickedFile,
+  here?: ReadonlySet<string>,
+): boolean => list.ticked.some((e) => names(e, f, here));
 
 /**
  * A test for an item's files, read once: whether each is ticked. A file the site has under a name
  * that is ticked stays ticked by its pixels, so one renamed or moved since is still the same.
  *
  * @param sent What the site has of the item, each by its name and fingerprint.
+ * @param here The fingerprints of the files in the item's folders: a ticked picture that is
+ *   among them is never taken for another file of its name.
  */
 export const tickedTest = (
   item: string,
@@ -149,6 +179,7 @@ export const tickedTest = (
   sent: readonly { readonly name: string; readonly fingerprint?: string | undefined }[] = (
     readRecord(itemOf(item).path)?.files ?? []
   ).map((f) => ({ name: f.name, fingerprint: f.fingerprint })),
+  here?: ReadonlySet<string>,
 ): ((f: TickedFile) => boolean) => {
   const list = readTicked(item, seed);
   const prints = new Set(
@@ -158,8 +189,14 @@ export const tickedTest = (
         : [],
     ),
   );
-  return (f) => isTicked(list, f) || (f.fingerprint !== undefined && prints.has(f.fingerprint));
+  return (f) =>
+    isTicked(list, f, here) || (f.fingerprint !== undefined && prints.has(f.fingerprint));
 };
+
+/** The fingerprints of some files, as the ticked test takes those in an item's folders. */
+export const printsOf = (
+  files: readonly { readonly fingerprint?: string | undefined }[],
+): ReadonlySet<string> => new Set(files.flatMap((f) => (f.fingerprint ? [f.fingerprint] : [])));
 
 /** A write's answer: kept, at its new stamp, or refused as made over an older one. */
 export type TickedWrite =

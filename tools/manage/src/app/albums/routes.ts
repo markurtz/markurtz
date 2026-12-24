@@ -138,6 +138,11 @@ export const albumApiOf = (ctx: AppContext) => {
         ),
         async (c) => {
           const { album, stamp, on, off } = c.req.valid("json");
+          // A list is kept only for a page the site has; a client gallery's starts before its
+          // first send, so it has none to look for.
+          const item = itemOf(album);
+          if (item.kind !== "gallery" && !allItems().some((f) => f.item.path === item.path))
+            throw new InputError(`${item.path} isn't a page of the site`);
           // Read first, so a gallery's list is started from its photos before it changes.
           await tickedNow(album);
           const wrote = writeTicked(itemOf(album).path, { on, off }, stamp);

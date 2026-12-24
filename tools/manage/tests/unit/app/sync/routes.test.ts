@@ -4,7 +4,7 @@
 // The album column's routes through the app: an album's Sync in four lists and its run, making,
 // renaming, switching, changing and deleting albums, and a gallery's links. On a scratch copy of
 // the site, with a local host and client bucket.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EMPTY, type Local, readLocal, saveLocal } from "../../../../src/app/albums/local.ts";
@@ -352,6 +352,19 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     expect(ran.done.removed.removed).toEqual([1]);
     expect(readRecord(ANT)?.files.map((f) => f.name)).toEqual(["b.jpg"]);
+
+    // A picture only the site has leaves the same way once unticked, and only then: ticked, it
+    // stays though its file is gone.
+    rmSync(join(d, "b.jpg"));
+    const gone = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    expect(gone.sync.remove.map((l) => [l.name, l.entry])).toEqual([["b.jpg", "2"]]);
+    tick(ANT, [join(d, "b.jpg")]);
+    const kept = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    expect(kept.sync.remove).toEqual([]);
+    untick(ANT, [join(d, "b.jpg")]);
+    const off = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    await call(app, `/cloud/${off.id}/run`, {});
+    expect(readRecord(ANT)?.files).toEqual([]);
   });
 
   test("lists a picture held back before that now goes live; unticked, it stays held", async () => {

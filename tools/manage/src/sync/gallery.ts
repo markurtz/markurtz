@@ -85,7 +85,7 @@ import { makeFilm, type Probe } from "./make/video.ts";
 import { isLong, layoutOf } from "./gallery-page.ts";
 import { readFolder } from "./read.ts";
 import type { Upload } from "./record.ts";
-import { tickedTest } from "./ticked.ts";
+import { printsOf, tickedTest } from "./ticked.ts";
 
 /** The file a gallery's folder describes itself in. */
 export const GALLERY_YAML = "gallery.yaml";
@@ -996,6 +996,11 @@ export const planGallery = async (
   const { storage } = client;
   const page = await readTaggedJson<Gallery>(storage, keys.gallery(id));
   const previous = page.value;
+  const gazetteer = new Gazetteer(tool);
+  const read = await readFolder(
+    { tool, places: gazetteer },
+    files.filter((f) => basename(f) !== GALLERY_YAML),
+  );
   // A gallery with no list yet starts with the photos it has.
   const ticked = tickedTest(
     path,
@@ -1004,11 +1009,7 @@ export const planGallery = async (
         Object.assign(p.fp ? { fingerprint: p.fp } : {}, { name: p.file }),
       ),
     (previous?.photos ?? []).map((p) => ({ name: p.file, fingerprint: p.fp })),
-  );
-  const gazetteer = new Gazetteer(tool);
-  const read = await readFolder(
-    { tool, places: gazetteer },
-    files.filter((f) => basename(f) !== GALLERY_YAML),
+    printsOf(read.uploads),
   );
   const left: string[] = [...read.kept];
   // A film named like a still goes with it as a Live Photo's video, so only the still is read.

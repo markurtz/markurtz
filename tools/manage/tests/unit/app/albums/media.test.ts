@@ -16,6 +16,7 @@ import { Gazetteer } from "../../../../src/meta/places.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { pdf, photo, raw, scratch, type Tags } from "../../../helpers/media.ts";
 import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+import { tickedDir } from "../../../../src/sync/ticked.ts";
 import { syncNow, tick, tickAll } from "../../../helpers/sync.ts";
 
 const caches = new Caches();
@@ -236,6 +237,38 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     ]);
     expect(media.pictures[3]?.stack?.files.map((f) => f.name)).toEqual(["IMG_1.jpg", "IMG_1.CR3"]);
     expect(media.absent).toEqual([{ to: ANT, name: "gone.jpg" }]);
+  });
+
+  test("two pictures of one name in two folders are two pictures: only the page's own is ticked", async () => {
+    const base = scratch();
+    const [one, two] = ["shoot-1", "shoot-2"].map((n) => join(base, n)) as [string, string];
+    for (const dir of [one, two]) mkdirSync(dir);
+    putRecord(site, ANT, { kind: "album" });
+    // Two cameras, or a counter that rolled over: the same name, other pixels.
+    await photo(one, "IMG_0001.jpg", good("2024:12:28 09:00:00"), { color: "#111111" });
+    await photo(two, "IMG_0001.jpg", good("2024:12:29 09:00:00"), { color: "#999999" });
+    tick(ANT, [join(one, "IMG_0001.jpg")]);
+    await syncNow([one], { to: ANT });
+    // The list as an album that was on the site before starts with: no file, only the page's.
+    rmSync(tickedDir(), { recursive: true });
+    const local = checkLocal({ albums: { [ANT]: [{ path: one }, { path: two }] } });
+    const s = scanner();
+    const read = async () => {
+      const media = await albumMedia(s, local, ANT, side(s));
+      return media.pictures.map((p) => [p.id.slice(base.length + 1), p.where, p.standing.ticked]);
+    };
+    const apart = [
+      ["shoot-1/IMG_0001.jpg", "both", true],
+      ["shoot-2/IMG_0001.jpg", "local", false],
+    ];
+    expect(await read()).toEqual(apart);
+    // And nothing of the other folder's goes up, or stands in for the page's own.
+    await syncNow([one, two], { to: ANT });
+    expect(readRecord(ANT)?.files).toHaveLength(1);
+    expect(await read()).toEqual(apart);
+    // With the page's own gone from the folders, the file of its name is that picture, edited.
+    rmSync(join(one, "IMG_0001.jpg"));
+    expect(await read()).toEqual([["shoot-2/IMG_0001.jpg", "both", true]]);
   });
 
   test("says each picture's standing: only a ticked one goes, and a kind it doesn't take is out", async () => {
