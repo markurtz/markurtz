@@ -157,6 +157,17 @@ describe("the page's list", { tags: ["smoke"] }, () => {
     expect(region().style.width).toBe("480px");
   });
 
+  test("a choice holding the focus as the page draws keeps it: the reload puts it back there", async () => {
+    serve(PAGE);
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    document.body.append(box);
+    box.focus();
+    open();
+    expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
+    expect(document.activeElement).toBe(box);
+  });
+
   test("a page with no file says nothing here can change; a failed read says why", async () => {
     serve({ address: "/x/", file: undefined });
     const { view } = open({ address: "/x/" });

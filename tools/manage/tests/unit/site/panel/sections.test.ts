@@ -49,6 +49,10 @@ import { siteCopy } from "../../../helpers/site.ts";
 
 registerStructure();
 
+/** The picture workspace's views and its search, by name. */
+const VIEWS = "View";
+const SEARCH = "Search pictures";
+
 const FOLDER = "studio/albums/antarctica";
 const ADDRESS = `/${FOLDER}/`;
 
@@ -499,6 +503,16 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
     // Its pictures in the workspace's List view: only the section's.
     expect(await screen.findByRole("button", { name: "Open b.jpg" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open g.jpg" })).toBeNull();
+    // The List alone, with a search: no views to switch, no grouping, sorting or filters.
+    expect(screen.queryByRole("radiogroup", { name: VIEWS })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Group by/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: SEARCH }));
+    fireEvent.change(await screen.findByRole("searchbox", { name: SEARCH }), {
+      target: { value: "nothing like it" },
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Open b.jpg" })).toBeNull());
+    fireEvent.change(screen.getByRole("searchbox", { name: SEARCH }), { target: { value: "" } });
+    expect(await screen.findByRole("button", { name: "Open b.jpg" })).toBeTruthy();
     // A picture opened from it can be made the page's cover.
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
     fireEvent.click(await screen.findByRole("button", { name: "Set as cover" }));

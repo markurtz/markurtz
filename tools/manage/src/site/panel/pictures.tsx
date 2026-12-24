@@ -154,7 +154,12 @@ export const PictureWorkspace = ({
   const placed = wantsAlt && needsPlace(album);
   const { view, said, held } = kept;
   const stage: Stage = bare ? "fill" : (kept.stage ?? "choose");
-  const bar = kept.bar ?? (firstView ? { ...FIRST_BAR, view: firstView } : FIRST_BAR);
+  // A section's list keeps its own bar, apart from the page's: the List view by time and day, with
+  // a search.
+  const [bareBar, setBareBar] = useState<BarState>({ ...FIRST_BAR, view: firstView ?? "list" });
+  const bar = bare
+    ? bareBar
+    : (kept.bar ?? (firstView ? { ...FIRST_BAR, view: firstView } : FIRST_BAR));
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [tool, setTool] = useState<BulkTool>();
   /** Edits made on the site whose pictures' folders aren't here: they wait on. */
@@ -225,7 +230,8 @@ export const PictureWorkspace = ({
     },
     [album],
   );
-  const setBar = (next: BarState): void => keep(album, (k) => ({ ...k, bar: next }));
+  const setBar = (next: BarState): void =>
+    bare ? setBareBar(next) : keep(album, (k) => ({ ...k, bar: next }));
   const setStage = (next: Stage): void => keep(album, (k) => ({ ...k, stage: next }));
   const setOpen = (id: string | undefined): void => keep(album, (k) => ({ ...k, open: id }));
 
@@ -451,6 +457,7 @@ export const PictureWorkspace = ({
         cameras={camerasOf(pictures)}
         tags={allTagsOf(pictures)}
         sections={Boolean(sectionOf)}
+        searchOnly={bare}
       />
       {got.offline.length ? <p className="pw-quiet">{W.offline(got.offline)}</p> : null}
       <div className={drawer ? "pw-split" : "pw-main"}>
