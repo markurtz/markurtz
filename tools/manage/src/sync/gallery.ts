@@ -754,6 +754,13 @@ export const entryFacts = (p: Photo): Facts => ({
 });
 
 /**
+ * Whether a photo gone from its folder needs its hosted files made again ({@link cleanHosted}):
+ * it went up with its GPS and camera serial, or it is HDR and its Share download lost the gain map.
+ */
+export const redo = (p: Photo): boolean =>
+  p.clean !== true || (p.hdr === true && p.shareHdr !== true);
+
+/**
  * Cleans the hosted files of a photo whose file is gone from its folder, so none keeps GPS or a
  * camera serial: its original and print file get their metadata cleared and its downloads are
  * made again from its original, each with the facts its gallery entry keeps. Its grid, viewer and
@@ -1082,8 +1089,9 @@ export const planGallery = async (
   const zipFits = !missing && zipBytes(uploads.map((u) => u.file)) <= ZIP_LIMIT_BYTES;
   const zip = zipFits && uploads.length > 0 && ZIPS.some((kind) => !hosted.has(keys.zip(id, kind)));
   const changing = steps.some((s) => s.outcome !== "same" && s.outcome !== "missing");
-  // A photo gone from the folder that went up with its GPS and camera serial is cleaned on the host.
-  const unclean = steps.some((s) => s.outcome === "missing" && s.before?.clean !== true);
+  // A photo gone from the folder that went up with its GPS and camera serial, or an HDR one whose
+  // Share download lost its gain map, has its downloads made again on the host.
+  const unclean = steps.some((s) => s.outcome === "missing" && redo(s.before as Photo));
   return {
     kind: "gallery",
     path,
@@ -1154,7 +1162,7 @@ export const sendGallery = async (
   });
   // A photo gone from the folder has its hosted files cleaned in place, from its original there.
   const unclean = plan.gallerySteps
-    .filter((s) => s.outcome === "missing" && s.before?.clean !== true)
+    .filter((s) => s.outcome === "missing" && redo(s.before as Photo))
     .map((s) => s.before as Photo);
   await pool(unclean, POOL, (p) =>
     withScratch("media-gallery", (dir) => cleanHosted(tool, storage, id, p, dir)),

@@ -987,6 +987,33 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     },
   );
 
+  test("an HDR photo gone from the folder gets a Share download with its gain map, made on the host", async () => {
+    const d = await party();
+    await hdrPhoto(d, "p4.jpg", at("2026:06:14 21:00:00"), 2600);
+    await send(d);
+    const g = galleryJson();
+    const hdr = g.photos.find((p) => p.file === "p4.jpg") as Photo;
+    expect(hdr).toMatchObject({ hdr: true, shareHdr: true });
+    // As if sent before Share kept the gain map: a plain JPEG, and no mark in its entry.
+    const share = join(bucket, keys.share("lee-party", hdr.id));
+    await sharp({ create: { width: 64, height: 36, channels: 3, background: "#777777" } })
+      .jpeg()
+      .toFile(share);
+    writeFileSync(
+      join(bucket, keys.gallery("lee-party")),
+      JSON.stringify({
+        ...g,
+        photos: g.photos.map((p) => (p.id === hdr.id ? { ...p, shareHdr: undefined } : p)),
+      }),
+    );
+    rmSync(join(d, "p4.jpg"));
+    expect((await plan(d)).todo).toBe(true);
+    expect((await send(d)).results[0]).toMatchObject({ written: true });
+    expect((await sharp(share).metadata()).gainMap).toBeDefined();
+    expect(galleryJson().photos.find((p) => p.id === hdr.id)).toMatchObject({ shareHdr: true });
+    expect((await send(d)).results[0]).toMatchObject({ written: false });
+  });
+
   test("a missing photo whose files can't be made clean loses them, and the run goes on", async () => {
     const d = scratch();
     const host = scratch();
