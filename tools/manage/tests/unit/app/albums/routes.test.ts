@@ -3,13 +3,14 @@
 
 // The album routes through the app: the albums, one album, its media as a job, a cloud
 // thumbnail, and the local settings. On a scratch copy of the site.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import { filmUrlOf } from "../../../../src/app/albums/routes.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs, type News } from "../../../../src/app/jobs.ts";
+import { tickedDir } from "../../../../src/sync/ticked.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
@@ -123,6 +124,19 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
       "attention",
     );
     ctx.mode.dev = false;
+    // Three parts of the page asking at once: one read, one job in the tray, the same answer.
+    const before = ctx.jobs.list().length;
+    const three = await Promise.all(
+      [1, 2, 3].map(() => json<{ pictures: unknown[] }>(`/albums/media?id=${ANT}`)),
+    );
+    expect(ctx.jobs.list()).toHaveLength(before + 1);
+    expect(three[1]).toEqual(three[0]);
+    expect(three[2]).toEqual(three[0]);
+    // A folder changing between asks reads again: what was read before is out of date.
+    const read = json(`/albums/media?id=${ANT}`);
+    ctx.jobs.tell({ type: "changed", folder: pics });
+    await Promise.all([read, json(`/albums/media?id=${ANT}`)]);
+    expect(ctx.jobs.list()[0]).toMatchObject({ state: "done" });
     // The folders inside an attached folder, and none of any other folder.
     expect(await json(`/albums/tree?path=${encodeURIComponent(pics)}`)).toMatchObject({
       path: pics,
@@ -177,6 +191,15 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
       ticked: [],
     });
     expect((await ask("/albums/ticked?album=/etc")).status).toBe(400);
+    // No list is kept for a page the site doesn't have.
+    const nowhere = await ask("/albums/ticked", {
+      method: "POST",
+      body: JSON.stringify({ album: "studio/albums/nope", stamp: "", on: [{ name: "a.jpg" }] }),
+    });
+    expect(nowhere.status).toBe(400);
+    expect(existsSync(join(tickedDir(), `${encodeURIComponent("studio/albums/nope")}.json`))).toBe(
+      false,
+    );
     // A folder is no album: only items are read.
     expect((await ask("/albums/media?id=/etc")).status).toBe(400);
     expect((await ask("/albums/media")).status).toBe(400);
@@ -216,6 +239,8 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     // Another album still reads, and is checked.
     const ant = await json<{ unchecked?: unknown }>(`/albums/media?id=${ANT}`);
     expect(ant).not.toHaveProperty("unchecked");
+    // The one whose record can't be read still answers, with nothing of the site's.
+    expect((await ask(`/albums/media?id=${broken}`)).status).toBe(200);
   });
 
   test("lists no galleries where there is no client bucket", async () => {

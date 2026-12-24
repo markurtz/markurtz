@@ -18,7 +18,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { createReadStream, statSync } from "node:fs";
+import { createReadStream, existsSync, statSync } from "node:fs";
 import { promisify } from "node:util";
 import { extname, sep } from "node:path";
 import { Readable } from "node:stream";
@@ -222,6 +222,15 @@ export const MOST_STREAMS = 8;
 /** How often a quiet event stream says it is still there. */
 const HEARTBEAT_MS = 20_000;
 
+/** What the page says of a file whose picture can't be drawn. */
+export const UNREADABLE_REASON = "This file can't be read";
+
+/** The answer's header that carries the reason, on a stand-in thumbnail. */
+export const UNREADABLE_HEADER = "X-Thumb-Unreadable";
+
+/** The stand-in for a file that can't be drawn: a grey tile with a struck-through picture. */
+export const UNREADABLE_THUMB = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" role="img" aria-label="${UNREADABLE_REASON}"><rect width="480" height="320" fill="#2a2f3a"/><g fill="none" stroke="#8b93a5" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><rect x="170" y="100" width="140" height="120" rx="10"/><path d="M150 250 330 70"/></g></svg>`;
+
 /** The event streams open, by the app's jobs. */
 const streams = new WeakMap<Jobs, number>();
 
@@ -245,7 +254,20 @@ const apiOf = (ctx: AppContext) => {
       ),
       async (c) => {
         const { file, size } = c.req.valid("query");
-        const thumb = await thumbOf(ctx.scanner.tool, inFolders(file, ctx.localFile), size);
+        const here = inFolders(file, ctx.localFile);
+        let thumb: string;
+        try {
+          thumb = await thumbOf(ctx.scanner.tool, here, size);
+        } catch (error) {
+          // A file that is there and can't be drawn (empty, text named .jpg, a RAW with no
+          // picture in it) shows a stand-in with the reason, not a broken image.
+          if (error instanceof InputError || !existsSync(here)) throw error;
+          return c.body(UNREADABLE_THUMB, 200, {
+            "Content-Type": "image/svg+xml",
+            "Cache-Control": "no-store",
+            [UNREADABLE_HEADER]: UNREADABLE_REASON,
+          });
+        }
         const tag = `"${thumb.slice(thumb.lastIndexOf(sep) + 1)}"`;
         if (c.req.header("if-none-match") === tag) return c.body(null, 304);
         return c.body(Readable.toWeb(createReadStream(thumb)) as ReadableStream, 200, {

@@ -1070,10 +1070,10 @@ describe("choosing", { tags: ["smoke"] }, () => {
     // Ticked over a list another tab has written since: tried again over the list as it is now.
     fireEvent.click(screen.getByRole("checkbox", { name: "d.jpg goes on the site" }));
     expect(await screen.findByText("1 picture ticked")).toBeTruthy();
-    const [kept, refused] = heard("POST /albums/ticked") as { body: { stamp: string } }[];
+    const [taken, refused] = heard("POST /albums/ticked") as { body: { stamp: string } }[];
     expect(refused?.body).toMatchObject({ stamp: "t1", on: [{ name: "d.jpg", file: "/f/d.jpg" }] });
-    expect(kept?.body).toMatchObject({ on: [{ name: "d.jpg", file: "/f/d.jpg" }] });
-    expect(kept?.body.stamp).not.toBe("t1");
+    expect(taken?.body).toMatchObject({ on: [{ name: "d.jpg", file: "/f/d.jpg" }] });
+    expect(taken?.body.stamp).not.toBe("t1");
     // One run of the copies for both ticks, once they settle.
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
       timeout: COPIES_WAIT * 8,
@@ -1615,11 +1615,22 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
   test("a client gallery's Send: what it holds back, as drafts, what else it changes; refusals", async () => {
     tool.sync = SYNC({
       send: [{ name: "b.jpg", held: ["no alt text"] }],
+      update: [
+        {
+          name: "a.jpg",
+          file: "/f/a.jpg",
+          outcome: "details changed",
+          replaces: [
+            { field: "alt", site: "Typed", file: "Ice" },
+            { field: "caption", site: "Dawn", file: "" },
+            { field: "odd", site: "x", file: "y" },
+          ],
+        },
+      ],
       parts: [
         {
           kind: "item",
           path: ALBUM,
-          rule: "3+ stars",
           newTags: ["scene|Harbor"],
           newGear: [],
         },
@@ -1631,6 +1642,15 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
     );
     expect(await screen.findByText("b.jpg: Needs words")).toBeTruthy();
     expect(screen.getByText("New tags join the site's labels: Scene: Harbor")).toBeTruthy();
+    // The site's words a file's own replace are each named before anything goes.
+    const replaced = screen.getByRole("list", {
+      name: "These files' own words replace what the site has:",
+    });
+    expect([...replaced.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      'a.jpg: its alt text "Typed" becomes "Ice"',
+      'a.jpg: its caption "Dawn" is taken off',
+      'a.jpg: its odd "x" becomes "y"',
+    ]);
     fireEvent.click(screen.getByRole("checkbox"));
     await waitFor(() =>
       expect(heard("POST /album-sync/preview")[0]?.body).toMatchObject({ allowGaps: true }),
@@ -1837,6 +1857,48 @@ describe("the copies' memory", { tags: ["sanity"] }, () => {
     expect(heard("POST /album-sync/preview")[0]?.body).toMatchObject({
       held: [{ set: { alt: "Pack ice" } }, { set: { alt: "Berg" } }],
     });
+  });
+
+  test("never replace the site's words in the background: those files wait for Send", async () => {
+    tool.sync = SYNC({
+      send: [],
+      update: [
+        {
+          name: "a.jpg",
+          file: "/f/a.jpg",
+          outcome: "details changed",
+          replaces: [{ field: "alt", site: "Typed", file: "Ice" }],
+        },
+        { name: "b.jpg", file: "/f/b.jpg", outcome: "re-edited" },
+        { name: "c.jpg", outcome: "details changed", replaces: [] },
+      ],
+    });
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("checkbox", { name: "a.jpg goes on the site" }));
+    await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(2), {
+      timeout: COPIES_WAIT * 8,
+    });
+    expect(heard("POST /album-sync/preview")[0]?.body).toEqual({
+      album: ALBUM,
+      leave: ["/f/a.jpg"],
+    });
+    await waitFor(() => expect(heard("POST /cloud/c1/run")).toHaveLength(1));
+    // Discarded, an edit's words do come from the file again: nothing waits.
+    tool.calls = [];
+    wordsOf("a.jpg", "Pack ice");
+    await act(() => new Promise((r) => setTimeout(r, COPIES_WAIT * 1.5)));
+    publishStage();
+    discard();
+    await waitFor(() => expect(heard("POST /cloud/c1/run").length).toBeGreaterThan(1), {
+      timeout: COPIES_WAIT * 8,
+    });
+    const last = heard("POST /album-sync/preview")[0]?.body as {
+      dropped?: unknown;
+      leave?: unknown;
+    };
+    expect(last.dropped).toBeTruthy();
+    expect(last).not.toHaveProperty("leave");
   });
 });
 

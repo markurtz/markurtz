@@ -184,6 +184,8 @@ export const READ_TAGS = [
   "-MakerNotes:InternalSerialNumber",
   "-Composite:GPSLatitude",
   "-Composite:GPSLongitude",
+  "-XMP-exif:GPSLatitude",
+  "-XMP-exif:GPSLongitude",
   "-ICC_Profile:ProfileDescription",
   "-IPTC:City",
   "-IPTC:Province-State",
@@ -345,12 +347,17 @@ export const readRow = (row: Row): Read => {
     const v = row[tag];
     return typeof v === "number" ? v : undefined;
   };
-  const lat = num("Composite:GPSLatitude");
-  const lon = num("Composite:GPSLongitude");
+  // A sidecar keeps its place in XMP alone, which the composite doesn't read.
+  const [latTag, lonTag] =
+    num("Composite:GPSLatitude") === undefined
+      ? (["XMP-exif:GPSLatitude", "XMP-exif:GPSLongitude"] as const)
+      : (["Composite:GPSLatitude", "Composite:GPSLongitude"] as const);
+  const lat = num(latTag);
+  const lon = num(lonTag);
   // 0, 0 is what a camera writes with no GPS fix: no place at all.
   if (lat !== undefined && lon !== undefined && !(lat === 0 && lon === 0)) {
-    set("lat", lat, "Composite:GPSLatitude");
-    set("lon", lon, "Composite:GPSLongitude");
+    set("lat", lat, latTag);
+    set("lon", lon, lonTag);
   }
 
   const textFact = (fact: Fact, tags: readonly string[]): void => {

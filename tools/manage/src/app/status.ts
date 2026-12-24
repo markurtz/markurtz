@@ -28,7 +28,7 @@ import { entryFor, gapsOf, madeOf, unreleasedIn, type Upload } from "../sync/rec
 import { galleryDiff, galleryKeeps } from "../sync/gallery.ts";
 import { versionOf } from "../sync/send.ts";
 import type { Route } from "../sync/settings.ts";
-import { tickedTest } from "../sync/ticked.ts";
+import { printsOf, tickedTest } from "../sync/ticked.ts";
 
 /**
  * Each status, by its group. Missing (a file the record has that the host lacks) comes from the
@@ -153,6 +153,7 @@ const withItem = (
     to,
     undefined,
     record.files.map((f) => ({ name: f.name, fingerprint: f.fingerprint })),
+    printsOf(uploads),
   );
   const candidates = uploads
     .filter((u) => ITEMS[record.kind].takes.includes(u.kind))
@@ -224,6 +225,7 @@ const withGallery = (
     to,
     () => photos.map((p) => ({ fingerprint: p.fp, name: p.file })),
     photos.map((p) => ({ name: p.file, fingerprint: p.fp })),
+    printsOf(uploads),
   );
   const files = new Map<string, Standing>();
   const sent = new Set(gallery?.photos.flatMap((p) => [p.fp, p.file]));
