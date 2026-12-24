@@ -15,7 +15,7 @@
  */
 
 import { instant, wallMs } from "../../../meta/times.ts";
-import { meters } from "../../../meta/places.ts";
+import { meters } from "../../../meta/geo.ts";
 import type { Spot } from "./model.ts";
 
 /** A picture of one camera beside a picture of the other, and how far apart their times are. */

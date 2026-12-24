@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExifTool } from "../shared/exiftool.ts";
 
+import { meters } from "./geo.ts";
 /** A point on the earth. */
 export interface Point {
   readonly lat: number;
@@ -102,16 +103,7 @@ export const trackAt = (track: readonly TrackPoint[], at: number): Point | undef
   return { lat: round6(a.lat + (b.lat - a.lat) * f), lon: round6(a.lon + (b.lon - a.lon) * f) };
 };
 
-/** The distance between two points, in meters. */
-export const meters = (a: Point, b: Point): number => {
-  const rad = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * rad;
-  const dLon = (b.lon - a.lon) * rad;
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
-  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h)));
-};
+export { meters };
 
 /** How close a neighbor must be: in time, in distance, and in the camera's file numbers. */
 export interface Near {

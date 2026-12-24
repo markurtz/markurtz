@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Each camera's stream, the clock fix that lines one camera up with another by their shared
+// moments, and the hour rows of Time and place.
+import { describe, expect, test } from "vitest";
+import type { Picture } from "../../../../../src/app/albums/types.ts";
+import {
+  clockFix,
+  FEWEST_MOMENTS,
+  momentOf,
+  streamsOf,
+} from "../../../../../src/site/panel/places/clocks.ts";
+import { spotOf } from "../../../../../src/site/panel/places/model.ts";
+import { dayText, pointIn, rowsOf, rowsZone } from "../../../../../src/site/panel/places/rows.ts";
+
+/** A picture of a camera, with these facts. */
+const pic = (name: string, camera: string | undefined, facts: Record<string, unknown>): Picture =>
+  ({
+    id: `/p/${name}`,
+    where: "local",
+    facts,
+    stack: {
+      files: [{ file: `/p/${name}` }],
+      facts,
+      ...(camera ? { camera, gear: [{ kind: "camera", name: `Cam ${camera}` }] } : {}),
+    },
+  }) as unknown as Picture;
+
+/** The R8's pictures, zoned, at these clock readings on Dec 24. */
+const r8 = (times: readonly string[]) =>
+  times.map((t, i) => pic(`IMG_${i}.CR3`, "R8", { taken: `2024-12-24 ${t}:00`, zone: "-03:00" }));
+
+/** The GoPro's, with no zone and a clock 3 h behind, at the R8's readings (give or take). */
+const gopro = (times: readonly string[]) =>
+  times.map((t, i) => {
+    const [h, m] = t.split(":").map(Number) as [number, number];
+    const wall = `${String(h - 3).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    return pic(`GX_${i}.MP4`, "HERO", { taken: `2024-12-24 ${wall}:30` });
+  });
+
+const R8_TIMES = ["09:39", "10:18", "12:26", "14:03", "16:02", "16:40", "17:40"];
+
+describe("a picture's moment", { tags: ["smoke"] }, () => {
+  test("in its own zone, else one given, else read as UTC", () => {
+    const zoned = spotOf(pic("a", "R8", { taken: "2024-12-24 10:00:00", zone: "-03:00" }));
+    const bare = spotOf(pic("b", "R8", { taken: "2024-12-24 10:00:00" }));
+    expect(momentOf(zoned)).toBe(Date.UTC(2024, 11, 24, 13));
+    expect(momentOf(bare, "+01:00")).toBe(Date.UTC(2024, 11, 24, 9));
+    expect(momentOf(bare)).toBe(Date.UTC(2024, 11, 24, 10));
+    expect(momentOf(spotOf(pic("c", "R8", {})))).toBeUndefined();
+  });
+});
+
+describe("the streams", { tags: ["smoke"] }, () => {
+  test("one a camera, most pictures first, the unknown camera last, each with its zone", () => {
+    const streams = streamsOf(
+      [
+        ...r8(R8_TIMES),
+        ...gopro(["10:18", "16:02"]),
+        pic("x.jpg", undefined, { taken: "2024-12-24 11:00:00" }),
+      ].map(spotOf),
+      "Unknown camera",
+    );
+    expect(streams.map((s) => [s.key, s.name, s.spots.length, s.zone, s.zoneless])).toEqual([
+      ["R8", "Cam R8", 7, "-03:00", 0],
+      ["HERO", "Cam HERO", 2, undefined, 2],
+      ["", "Unknown camera", 1, undefined, 1],
+    ]);
+    // Two shared moments are too few to call a clock off.
+    expect(streams[1]?.fix).toBeUndefined();
+  });
+
+  test("a camera 3 h behind with no zone: +3h and the other's zone, from the shared moments", () => {
+    const streams = streamsOf(
+      [...r8(R8_TIMES), ...gopro(["09:39", "12:26", "16:02", "17:40"])].map(spotOf),
+      "?",
+    );
+    const fix = streams.find((s) => s.key === "HERO")?.fix;
+    expect(fix).toMatchObject({ ms: 3 * 3_600_000 + 0, zone: "-03:00", against: "Cam R8" });
+    expect(fix?.moments).toHaveLength(4);
+    expect(fix?.moments[0]?.apart).toBe(30_000);
+    expect(streams.find((s) => s.key === "R8")?.fix).toBeUndefined();
+  });
+
+  test("a clock that agrees, or a camera with no zone anywhere, has no fix", () => {
+    const agree = r8(R8_TIMES.slice(0, 4)).map((p, i) =>
+      pic(`G${i}`, "HERO", { ...p.facts, taken: (p.facts.taken as string).replace(":00", ":01") }),
+    );
+    expect(streamsOf([...r8(R8_TIMES), ...agree].map(spotOf), "?")[1]?.fix).toBeUndefined();
+    const bare = streamsOf(gopro(R8_TIMES).map(spotOf), "?");
+    expect(bare[0]?.fix).toBeUndefined();
+  });
+
+  test("pictures far apart are not the same moment", () => {
+    const far = gopro(["09:39", "12:26", "16:02", "17:40"]).map((p, i) =>
+      pic(`F${i}`, "HERO", { ...p.facts, lat: 10, lon: 10 }),
+    );
+    const near = r8(R8_TIMES).map((p, i) => pic(`N${i}`, "R8", { ...p.facts, lat: -64, lon: -63 }));
+    const [ref, own] = streamsOf([...near, ...far].map(spotOf), "?");
+    expect(own?.fix).toBeUndefined();
+    expect(ref && own ? clockFix(own, ref) : "none").toBeUndefined();
+  });
+
+  test("a stream read against needs a few pictures itself", () => {
+    const streams = streamsOf(
+      [...r8(R8_TIMES.slice(0, FEWEST_MOMENTS - 1)), ...gopro(R8_TIMES)].map(spotOf),
+      "?",
+    );
+    const ref = streams.find((s) => s.key === "R8");
+    const own = streams.find((s) => s.key === "HERO");
+    expect(own?.fix).toBeUndefined();
+    expect(own && ref ? clockFix(own, ref) : "none").toBeUndefined();
+  });
+});
+
+describe("the rows", { tags: ["smoke"] }, () => {
+  test("one an hour with a picture, in the commonest zone, each camera's in its cell", () => {
+    const streams = streamsOf(
+      [
+        ...r8(["09:39", "09:50", "14:03"]),
+        pic("d2", "R8", { taken: "2024-12-25 08:00:00", zone: "-03:00" }),
+        ...gopro(["09:39"]),
+        pic("n", "R8", {}),
+      ].map(spotOf),
+      "?",
+    );
+    const zone = rowsZone(streams);
+    expect(zone).toBe("-03:00");
+    const { rows, untimed } = rowsOf(streams, zone);
+    expect(rows.map((r) => [r.key, r.firstOfDay])).toEqual([
+      // The GoPro's 06:39 (no zone, read in the R8's) sits three hours early: its clock is off.
+      ["2024-12-24 06", true],
+      ["2024-12-24 09", false],
+      ["2024-12-24 14", false],
+      ["2024-12-25 08", true],
+    ]);
+    expect(rows[1]?.cells.get("R8")?.map((s) => s.name)).toEqual(["IMG_0.CR3", "IMG_1.CR3"]);
+    expect(rows[0]?.cells.get("HERO")).toHaveLength(1);
+    expect(untimed.map((s) => s.name)).toEqual(["n"]);
+    expect(rowsZone([])).toBe("+00:00");
+  });
+
+  test("a day and the history's point in an hour", () => {
+    expect(dayText("2024-12-24")).toBe("Tue, Dec 24");
+    const from = Date.UTC(2024, 11, 24, 12);
+    const path = [
+      [from - 60_000, 1, 1],
+      [from + 10 * 60_000, 2, 2],
+      [from + 31 * 60_000, 3, 3],
+      [from + 3_600_000, 4, 4],
+    ] as const;
+    expect(pointIn(path, from)).toEqual({ lat: 3, lon: 3 });
+    expect(pointIn(path, from + 2 * 3_600_000)).toBeUndefined();
+  });
+});

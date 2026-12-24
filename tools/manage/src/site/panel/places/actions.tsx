@@ -25,6 +25,7 @@ import { Seg, Tip } from "../kit/parts.tsx";
 import { type Held, media } from "../pictures/model.ts";
 import { TIME_WORDS as W } from "../words.ts";
 import type { Guesses } from "./guesses.ts";
+import { shortTime } from "./time-text.ts";
 import {
   movedOf,
   placeEdits,
@@ -37,6 +38,8 @@ import {
   type Town,
   townText,
 } from "./model.ts";
+
+export { shortTime } from "./time-text.ts";
 
 /** The pictures' spots: where and when each is, for the actions. */
 export const spotsOf = (pictures: readonly Picture[]): Spot[] => pictures.map(spotOf);
@@ -55,17 +58,6 @@ const ANY_TIME = "2000-01-01 12:00:00";
 
 /** How many pictures the preview lists before "+N more". */
 export const PREVIEW_ROWS = 3;
-
-/** A clock reading as a row says it: `Dec 24 09:39`, or the reading itself if it isn't one. */
-export const shortTime = (taken: string, zone?: string): string => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(taken);
-  if (!m) return taken;
-  const month = new Date(Date.UTC(2000, Number(m[2]) - 1, 1)).toLocaleDateString("en-US", {
-    month: "short",
-    timeZone: "UTC",
-  });
-  return `${month} ${Number(m[3])} ${m[4]}:${m[5]}${zone ? ` ${zone.replace("-", "−")}` : ""}`;
-};
 
 /** Runs a step of a form: busy while it runs, and what went wrong said if it fails. */
 const useRun =

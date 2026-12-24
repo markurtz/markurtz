@@ -39,7 +39,7 @@ describe("the pin images", { tags: ["smoke"] }, () => {
     const image = pinImage("guess", false, LIGHT);
     const at = (x: number, y: number) => {
       const i = (y * image.width + x) * 4;
-      return [...image.data.slice(i, i + 4)];
+      return Array.from(image.data.slice(i, i + 4));
     };
     const mid = image.width / 2;
     // The middle is the background; round the ring, some slices are left out.
