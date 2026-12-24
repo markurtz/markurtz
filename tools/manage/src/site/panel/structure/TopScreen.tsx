@@ -21,7 +21,8 @@ import type { EditorProps } from "../registry.ts";
 import { kindOfPage } from "./PageRows.tsx";
 import { usePagePictures } from "./SectionCards.tsx";
 import { focusBack, useFocusBack, useKept } from "./kept.ts";
-import { refOf } from "./sections.ts";
+import { pickOf, picksUnsent, refOf } from "./sections.ts";
+import { Unsent } from "./Unsent.tsx";
 import { LAYOUT_WORDS } from "../words.ts";
 import { TOP as W } from "./words.ts";
 
@@ -77,6 +78,19 @@ export const coversOf = (doc: Readonly<Record<string, unknown>>): (number | stri
       )
     : [];
 
+/**
+ * A page's covers once the pictures workspace, which knows covers by number, changed them: the
+ * numbers it kept in their order, the covers it doesn't know (one not sent yet, by its
+ * fingerprint) where they were, then the numbers it added.
+ */
+export const coversWith = (
+  all: readonly (number | string)[],
+  numbers: readonly number[],
+): (number | string)[] => [
+  ...all.filter((c) => typeof c !== "number" || numbers.includes(c)),
+  ...numbers.filter((n) => !all.includes(n)),
+];
+
 /** Top's Layout and cover screen. */
 export const TopScreen = ({ page, save }: EditorProps) => {
   const pictures = usePagePictures(page);
@@ -87,7 +101,9 @@ export const TopScreen = ({ page, save }: EditorProps) => {
   const chooseBox = useFocusBack<HTMLSpanElement>(toChoose);
   const layout = layoutOf(page.doc, kindOfPage(page)?.top);
   const covers = coversOf(page.doc);
-  const byRef = new Map((pictures ?? []).map((p) => [refOf(p), p]));
+  // An album's or a project's cover may be a picture not sent yet, named by its fingerprint.
+  const unsent = picksUnsent(page);
+  const byRef = new Map((pictures ?? []).map((p) => [pickOf(p, unsent), p]));
   const writeCovers = (next: readonly (number | string)[]): void =>
     save([{ path: ["covers"], value: next.length ? next : undefined }]);
   const named = (c: number | string): string => {
@@ -132,7 +148,10 @@ export const TopScreen = ({ page, save }: EditorProps) => {
               return (
                 <li key={String(c)} className="k-cover">
                   {src ? <img src={src} alt="" /> : <span className="k-strip-none" />}
-                  <span className="k-cover-name">{named(c)}</span>
+                  <span className="k-cover-name">
+                    {named(c)}
+                    {p && refOf(p) === undefined ? <Unsent words={W.unsent} /> : null}
+                  </span>
                   {i === 0 ? (
                     <span className="k-cover-first">
                       {W.first}
@@ -175,6 +194,7 @@ export const TopScreen = ({ page, save }: EditorProps) => {
           <Choose
             pictures={pictures}
             covers={covers}
+            unsent={unsent}
             onTick={(ref, on) =>
               writeCovers(on ? [...covers, ref] : covers.filter((x) => x !== ref))
             }
@@ -189,20 +209,24 @@ export const TopScreen = ({ page, save }: EditorProps) => {
 const Choose = ({
   pictures,
   covers,
+  unsent,
   onTick,
 }: {
   readonly pictures: readonly Picture[] | undefined;
   readonly covers: readonly (number | string)[];
+  /** Whether a picture not sent yet can be a cover, by its fingerprint. */
+  readonly unsent: boolean;
   readonly onTick: (ref: number | string, on: boolean) => void;
 }) => {
   if (!pictures) return <p className="quiet">{W.reading}</p>;
   return (
     <ul className="k-choose" aria-label={W.choose}>
       {pictures.map((p) => {
-        const ref = refOf(p);
+        const ref = pickOf(p, unsent);
         const src = thumbOf(p);
         const name = nameOf(p);
         const on = ref !== undefined && covers.includes(ref);
+        const waits = refOf(p) === undefined;
         return (
           <li key={p.id}>
             <label
@@ -210,6 +234,7 @@ const Choose = ({
                 .filter(Boolean)
                 .join(" ")}
               title={ref === undefined ? W.notOnSite : name}
+              {...(waits && ref !== undefined && { "data-unsent": "" })}
             >
               <input
                 type="checkbox"
@@ -219,6 +244,7 @@ const Choose = ({
                 onChange={(e) => ref !== undefined && onTick(ref, e.target.checked)}
               />
               {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <span />}
+              {waits && ref !== undefined ? <Unsent words={W.unsent} /> : null}
             </label>
           </li>
         );

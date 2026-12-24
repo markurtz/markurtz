@@ -173,6 +173,7 @@ export const SECTION_SCREEN = {
   pickOne: (name: string): string => `In this section: ${name}`,
   byRule: "Taken by the rule",
   notOnSite: "Picked once it is on the site",
+  unsent: "Not on the site yet",
   noPictures: "No pictures yet.",
   reading: "Reading the pictures…",
 } as const;
@@ -194,6 +195,7 @@ export const TOP = {
   noCovers: "No covers chosen: the page opens with its first picture.",
   coverOne: (name: string) => `Cover ${name}`,
   notOnSite: "A cover once it is on the site",
+  unsent: "Not on the site yet",
   reading: "Reading the pictures…",
 } as const;
 

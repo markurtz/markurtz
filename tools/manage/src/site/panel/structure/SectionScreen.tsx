@@ -31,10 +31,13 @@ import { RowActions, rowData } from "./editors.tsx";
 import { bodyIndex, bodyOf, kindOfPage } from "./PageRows.tsx";
 import { focusBack, keepFocus, useFocusBack, useKept } from "./kept.ts";
 import { usePagePictures } from "./SectionCards.tsx";
+import { Unsent } from "./Unsent.tsx";
 import {
   chipsOf,
   itemOf,
   albumOfPage,
+  pickOf,
+  picksUnsent,
   refOf,
   sectionNamesOf,
   sectionOfPicture,
@@ -43,7 +46,7 @@ import {
   shortWhen,
   tookOf,
 } from "./sections.ts";
-import { coversOf } from "./TopScreen.tsx";
+import { coversOf, coversWith } from "./TopScreen.tsx";
 import { SECTION_SCREEN as W } from "./words.ts";
 
 /** The looks a section offers, in order. */
@@ -272,12 +275,15 @@ const Pictures = ({
   shown,
   picking,
   isIn,
+  unsent,
   byRule,
   onTick,
 }: {
   readonly shown: readonly Picture[];
   readonly picking: boolean;
   readonly isIn: (p: Picture) => boolean;
+  /** Whether a picture not sent yet can be picked, by its fingerprint. */
+  readonly unsent: boolean;
   readonly byRule: (p: Picture) => boolean;
   readonly onTick: (p: Picture, on: boolean) => void;
 }) => {
@@ -291,7 +297,7 @@ const Pictures = ({
       {sorted.map((p) => {
         const src = thumbOf(p);
         const name = nameOf(p);
-        const ref = refOf(p);
+        const ref = pickOf(p, unsent);
         const ruled = byRule(p);
         const why = ruled ? W.byRule : ref === undefined ? W.notOnSite : undefined;
         return (
@@ -307,7 +313,10 @@ const Pictures = ({
               />
             ) : null}
             {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <span />}
-            <span className="k-pic-name">{name}</span>
+            <span className="k-pic-name">
+              {name}
+              {refOf(p) === undefined ? <Unsent words={W.unsent} /> : null}
+            </span>
             <span className="k-pic-time">{timeOf(p)}</span>
             <span className="k-pic-place">{placeWords(p)}</span>
             <span className="k-pic-words">{p.facts.alt ?? p.facts.caption ?? ""}</span>
@@ -425,9 +434,11 @@ const SectionList = ({ ids, ...props }: EditorProps & { readonly ids: string }) 
       album={albumOfPage(page)}
       stamp={page.stamp}
       covers={coversOf(page.doc).filter((c): c is number => typeof c === "number")}
-      onCover={(next) =>
-        save([next.length ? { path: ["covers"], value: next } : { path: ["covers"] }])
-      }
+      onCover={(numbers) => {
+        // A cover not sent yet, which the workspace doesn't list, stays a cover.
+        const next = coversWith(coversOf(page.doc), numbers);
+        save([next.length ? { path: ["covers"], value: next } : { path: ["covers"] }]);
+      }}
       bare
       view="list"
       only={only}
@@ -463,9 +474,11 @@ export const SectionScreen = (props: EditorProps) => {
   // A picture the rule's other parts take stays in: only a pick can be ticked out.
   const byRule = (p: Picture): boolean =>
     Object.keys(parts).length > 0 && ruleMatches(parts, itemOf(p));
-  // Only a picture on the site can be ticked: it has a number or an id.
+  // A picture on the site is picked by its number or id; on an album or a project, one not sent
+  // yet by its fingerprint, which takes its number once it is sent.
+  const unsent = picksUnsent(page);
   const tick = (p: Picture, on: boolean): void => {
-    const ref = refOf(p) as number | string;
+    const ref = pickOf(p, unsent) as number | string;
     const next = on ? [...items, ref] : items.filter((r) => r !== ref);
     writeRule({ ...rule, items: next.length ? next : undefined });
   };
@@ -576,6 +589,7 @@ export const SectionScreen = (props: EditorProps) => {
               shown={[...mine.pictures, ...took.rest]}
               picking={picking}
               isIn={(p) => inSection.has(p)}
+              unsent={unsent}
               byRule={byRule}
               onTick={tick}
             />

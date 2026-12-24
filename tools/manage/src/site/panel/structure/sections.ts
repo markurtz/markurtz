@@ -12,7 +12,7 @@
 
 import { ruleMatches, type ComposeItem } from "@markurtz/content/compose";
 import { addAt } from "@markurtz/content/rows";
-import type { Rule, Section } from "@markurtz/content/schema";
+import { FINGERPRINT, type Rule, type Section } from "@markurtz/content/schema";
 import { readPage } from "@markurtz/content/short";
 import { PHOTO_ID } from "@markurtz/media-contract/gallery";
 import { publicPaths, tagLeaf } from "@markurtz/media-contract/tags";
@@ -20,7 +20,7 @@ import type { Picture } from "../../../app/albums/types.ts";
 import type { IconName } from "../kit/icons.tsx";
 import { GALLERY } from "../../clients/kind.ts";
 import type { PageView } from "../api.ts";
-import { albumOf } from "../pictures/model.ts";
+import { albumOf, isOff } from "../pictures/model.ts";
 import { bodyOf, kindOfPage } from "./PageRows.tsx";
 import { SECTIONS } from "./words.ts";
 
@@ -32,6 +32,23 @@ export const refOf = (p: Picture): number | string | undefined => {
   if (Number.isInteger(n) && n > 0) return n;
   return PHOTO_ID.test(entry) ? entry : undefined;
 };
+
+/** Whether a page may name a picture not sent yet, by its fingerprint: an album's, a project's. */
+export const picksUnsent = (page: PageView): boolean =>
+  page.kind === "album" || page.kind === "project";
+
+/**
+ * A picture's name in a pick, a section's by hand or a cover: its number on the site, or a client
+ * photo's id; else, where the page takes one, its fingerprint, which the send that gives it a
+ * number rewrites to that number.
+ *
+ * @param unsent Whether the page takes a fingerprint (see {@link picksUnsent}).
+ */
+export const pickOf = (p: Picture, unsent: boolean): number | string | undefined =>
+  refOf(p) ??
+  (unsent && p.fingerprint !== undefined && FINGERPRINT.test(p.fingerprint)
+    ? p.fingerprint
+    : undefined);
 
 /**
  * A picture's facts as they will be: its files' (or the cloud's), then the edits held; its facts
@@ -48,7 +65,8 @@ export const itemOf = (p: Picture): ComposeItem => {
   const what = publicPaths(f.what);
   const scene = publicPaths(f.scene);
   return {
-    id: refOf(p) ?? p.id,
+    // One not sent yet goes by its fingerprint, as a pick of it is written.
+    id: pickOf(p, true) ?? p.id,
     kind: p.cloud?.kind === "video" || p.stack?.files[0]?.kind === "video" ? "film" : "photo",
     ...(taken && { taken }),
     ...((f.town ?? f.state ?? f.country) !== undefined && {
@@ -85,7 +103,7 @@ export const hasPictures = (page: PageView): boolean =>
  * next Publish or is held back for a gap. Files in the attached folders that aren't ticked, and
  * pictures unticked and leaving the site, don't count.
  */
-export const onPage = (p: Picture): boolean => p.standing.ticked;
+export const onPage = (p: Picture): boolean => !isOff(p);
 
 /** Whether the page hides Everything else. */
 export const restHidden = (page: PageView): boolean => page.doc["rest"] === "hidden";

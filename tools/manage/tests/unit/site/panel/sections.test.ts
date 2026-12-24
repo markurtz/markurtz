@@ -41,6 +41,8 @@ import {
   hasPictures,
   itemOf,
   onPage,
+  pickOf,
+  picksUnsent,
   refOf,
   sectionOfPicture,
   sectionsOf,
@@ -48,7 +50,7 @@ import {
   splitRows,
   tookOf,
 } from "../../../../src/site/panel/structure/sections.ts";
-import { coversOf, layoutOf } from "../../../../src/site/panel/structure/TopScreen.tsx";
+import { coversOf, coversWith, layoutOf } from "../../../../src/site/panel/structure/TopScreen.tsx";
 import { siteCopy } from "../../../helpers/site.ts";
 
 registerStructure();
@@ -371,6 +373,9 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
     expect(layoutOf({}, "art")).toBe("behind");
     expect(coversOf({ covers: [3, "p1", null] })).toEqual([3, "p1"]);
     expect(coversOf({})).toEqual([]);
+    // The workspace changes covers by number: one named by its fingerprint stays where it was.
+    expect(coversWith([3, "f", 1], [1, 2])).toEqual(["f", 1, 2]);
+    expect(coversWith(["f"], [])).toEqual(["f"]);
     expect(readKept("missing", 1)).toBe(1);
     sessionStorage.setItem("manage:kept:bad", "{");
     expect(readKept("bad", 2)).toBe(2);
@@ -470,6 +475,66 @@ describe("sections over every ticked picture", { tags: ["smoke"] }, () => {
     expect(onPage(seen)).toBe(true);
     expect(itemOf(seen).place).toMatchObject({ town: "Ushuaia" });
     expect(onPage(pic("u.jpg", {}, "9", false))).toBe(false);
+  });
+});
+
+/** How many pictures the screen marks as not on the site yet. */
+const marked = (): number => screen.queryAllByText("Not on the site yet").length;
+
+describe("picks of pictures not on the site yet", { tags: ["smoke"] }, () => {
+  const PRINT = "ab".repeat(32);
+  /** Ticked to go up, with its pixels' fingerprint; not sent yet. */
+  const unsent = { ...pic("n.jpg", {}), fingerprint: PRINT } as Picture;
+
+  test("a pick is the picture's number, else its fingerprint where the page takes one", () => {
+    expect(pickOf(PICTURES[0] as Picture, true)).toBe(1);
+    expect(pickOf(unsent, true)).toBe(PRINT);
+    // A client gallery's page takes none, and neither does a picture whose pixels aren't read.
+    expect(pickOf(unsent, false)).toBeUndefined();
+    expect(pickOf(pic("m.jpg", {}), true)).toBeUndefined();
+    expect(pickOf({ ...unsent, fingerprint: "short" } as Picture, true)).toBeUndefined();
+    expect(itemOf(unsent).id).toBe(PRINT);
+    expect(picksUnsent(view({}))).toBe(true);
+    expect(picksUnsent(view({}, "gallery"))).toBe(false);
+  });
+
+  test("a cover not sent yet is written by its fingerprint, and marked", async () => {
+    served = [...PICTURES, unsent];
+    open();
+    fireEvent.click((await rows()).getByRole("button", { name: /^Layout and cover/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose covers" }));
+    const tile = await screen.findByRole("checkbox", { name: "Cover n.jpg" });
+    expect((tile as HTMLInputElement).disabled).toBe(false);
+    expect(marked()).toBe(1);
+    fireEvent.click(tile);
+    await waitFor(() => expect(doc()["covers"]).toEqual([PRINT]));
+    // Among the covers it reads by its name, marked too; the site takes the page.
+    await waitFor(() => expect(marked()).toBe(2));
+    expect(screen.getByRole("list", { name: "Covers" }).textContent).toContain("n.jpg");
+    expect(readPage(FOLDER).problems).toEqual([]);
+    fireEvent.click(await screen.findByRole("button", { name: "Take n.jpg off the covers" }));
+    await waitFor(() => expect(doc()["covers"]).toBeUndefined());
+  });
+
+  test("a section's pick not sent yet is written by its fingerprint, and counts in it", async () => {
+    served = [...PICTURES, unsent];
+    open();
+    fireEvent.click((await rows()).getByRole("button", { name: "Ana" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pick by hand" }));
+    const box = await screen.findByRole("checkbox", { name: "In this section: n.jpg" });
+    expect((box as HTMLInputElement).disabled).toBe(false);
+    expect(marked()).toBeGreaterThan(0);
+    fireEvent.click(box);
+    await waitFor(() =>
+      expect(body().find((r) => r["section"] === "Ana")?.["items"]).toEqual([PRINT]),
+    );
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("checkbox", { name: "In this section: n.jpg" }) as HTMLInputElement)
+          .checked,
+      ).toBe(true),
+    );
+    expect(readPage(FOLDER).problems).toEqual([]);
   });
 });
 

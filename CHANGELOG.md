@@ -150,6 +150,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - Everything else splits into one titled section a day or a place, a map is a row of its own, and Full opens a page as its outline beside its first row
 - an entry's own page opens on the same entry screen as its row in the list (card preview, Card, Details, Page settings), then its body rows; at Full its rows sit beside it
 - sections count every ticked picture by its facts as they will be (edits held on this machine included), mark one that still needs something with a red dot and a count, say how many an earlier section took, and a new section takes its pictures by a day, place or tag straight away
+- Site manager: on an album or a project, a picture that is ticked but not on the site yet can be picked for a section by hand or chosen as a cover; it is marked "Not on the site yet" and takes its number once it is sent.
 
 ## [0.4.0] - 2026-12-17
 
