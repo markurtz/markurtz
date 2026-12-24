@@ -352,7 +352,7 @@ describe("rounds", { tags: ["sanity"] }, () => {
     expect(
       plan.guesses.filter((g) => g.file.endsWith("IMG_0101.jpg")).map((g) => [g.round, g.reason]),
     ).toEqual([
-      [1, "the same camera's from IMG_0100.jpg, 1 file before"],
+      [1, "the same camera's from IMG_0100.jpg, 5 min before"],
       [1, "the time zone where it was taken (America/Argentina/Ushuaia)"],
     ]);
     // A zone the file has stays, even where the place says otherwise.
@@ -369,14 +369,38 @@ describe("rounds", { tags: ["sanity"] }, () => {
     const d = scratch();
     const files = [
       await picture(d, "IMG_0100.jpg", { ...CAMERA, ...time("2024:12:24 08:00:00"), ...ushuaia }),
-      await picture(d, "IMG_0109.jpg", { ...CAMERA, ...time("2024:12:24 20:00:00") }),
-      await picture(d, "IMG_0118.jpg", { ...CAMERA, ...time("2024:12:25 08:00:00") }),
+      await picture(d, "IMG_0109.jpg", { ...CAMERA, ...time("2024:12:24 09:00:00") }),
+      await picture(d, "IMG_0118.jpg", { ...CAMERA, ...time("2024:12:24 10:00:00") }),
     ];
     const plan = await fix(files, { near: { ms: 60_000, meters: 2000, files: 10 } });
     // 0109 is 9 files from 0100, so it takes its place; 0118 is 9 from 0109 alone, a guess.
     expect(changesOf(plan, "IMG_0109.jpg").lat).toBe("-54.8");
     expect(changesOf(plan, "IMG_0118.jpg").lat).toBeUndefined();
     expect(plan.conflicts).toEqual([]);
+  });
+
+  test("a neighbor lends its place only on the same day and within hours", async () => {
+    const d = scratch();
+    // The evening's photo placed in Ushuaia; the next morning's, at sea, takes nothing from it,
+    // and nor does one three hours later the same day.
+    const files = [
+      await picture(d, "IMG_0100.jpg", { ...CAMERA, ...time("2024:12:24 20:00:00"), ...ushuaia }),
+      await picture(d, "IMG_0101.jpg", { ...CAMERA, ...time("2024:12:25 07:00:00") }),
+      await picture(d, "IMG_0102.jpg", { ...CAMERA, ...time("2024:12:24 23:30:00") }),
+    ];
+    const plan = await fix(files);
+    expect(changesOf(plan, "IMG_0101.jpg").lat).toBeUndefined();
+    expect(changesOf(plan, "IMG_0102.jpg").lat).toBeUndefined();
+    // Within two hours the same day, it lends, and says how far apart in time.
+    const near = [
+      files[0] as string,
+      await picture(d, "IMG_0103.jpg", { ...CAMERA, ...time("2024:12:24 21:40:00") }),
+    ];
+    const lent = await fix(near);
+    expect(changesOf(lent, "IMG_0103.jpg").lat).toBe("-54.8");
+    expect(lent.guesses.find((g) => g.file.endsWith("IMG_0103.jpg"))?.reason).toBe(
+      "the same camera's from IMG_0100.jpg, 1 h 40 min before",
+    );
   });
 
   test("a zone from the Timeline's offsets", async () => {

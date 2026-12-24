@@ -8,9 +8,16 @@
  * @module
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ExifTool } from "../shared/exiftool.ts";
 
 import { meters } from "./geo.ts";
@@ -44,8 +51,11 @@ export interface Town {
   readonly at?: Point;
 }
 
-/** How close a town must be to lend its name (km), and its region and country. */
-export const TOWN_KM = 50;
+/**
+ * How close a town must be to lend its name (km), and its region and country. Past TOWN_KM a
+ * point is named by its region or its degrees, never by a far town.
+ */
+export const TOWN_KM = 25;
 export const REGION_KM = 250;
 
 /** A coordinate to six places, about 10 cm. */
@@ -119,15 +129,34 @@ export const NEAR_DEFAULT: Near = { ms: 30 * 60_000, meters: 2000, files: 10 };
 export interface Placed extends Point {
   readonly at: number;
   readonly name: string;
+  /** When it was taken, in ms, when the line is file numbers. */
+  readonly when?: number;
+  /** The day it was taken on, `YYYY-MM-DD`, by its own clock. */
+  readonly day?: string;
 }
+
+/** When and on which day the file to place was taken. */
+export interface Moment {
+  readonly when: number;
+  /** None for a film that kept only UTC: then only the gap in time counts. */
+  readonly day?: string | undefined;
+}
+
+/** The longest gap in time a neighbor may lend its place across, whatever the line. */
+export const NEIGHBOR_GAP_MS = 2 * 3_600_000;
 
 /** Where a neighbor puts a file, and why. */
 export interface Lent extends Point {
   readonly reason: string;
 }
 
-/** A time for people, in whole minutes. */
-const min = (ms: number): string => `${Math.round(ms / 60_000)} min`;
+/** A time apart for people: `40 min`, `1 h 20 min`. */
+export const apart = (ms: number): string => {
+  const m = Math.round(Math.abs(ms) / 60_000);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+};
 
 /** A gap in file numbers for people. */
 const numbers = (n: number): string => `${n} file${n === 1 ? "" : "s"}`;
@@ -135,15 +164,29 @@ const numbers = (n: number): string => `${n} file${n === 1 ? "" : "s"}`;
 /**
  * The place the nearest placed things on a line lend a file: between the nearest before and
  * after it, if both are close enough on the line and to each other; else the nearer one alone, if
- * it is close enough on the line.
+ * it is close enough on the line. With the file's moment, a neighbor lends only on the same day
+ * and within NEIGHBOR_GAP_MS, and the reason says how far apart in time they are.
  */
 const lend = (
   at: number,
-  placed: readonly Placed[],
+  all: readonly Placed[],
   max: number,
   meterLimit: number,
   say: (gap: number) => string,
+  moment?: Moment,
 ): Lent | undefined => {
+  const placed = moment
+    ? all.filter(
+        (p) =>
+          (moment.day === undefined || p.day === undefined || p.day === moment.day) &&
+          Math.abs((p.when ?? p.at) - moment.when) <= NEIGHBOR_GAP_MS,
+      )
+    : all;
+  /** How far a neighbor is, in time when known, else on the line. */
+  const gap = (p: Placed): string =>
+    moment ? apart((p.when ?? p.at) - moment.when) : say(Math.abs(p.at - at));
+  const side = (p: Placed): string =>
+    (moment ? (p.when ?? p.at) <= moment.when : p.at <= at) ? "before" : "after";
   const before = placed.findLast((p) => p.at <= at && at - p.at <= max);
   const after = placed.find((p) => p.at > at && p.at - at <= max);
   if (before && after && meters(before, after) <= meterLimit) {
@@ -151,7 +194,7 @@ const lend = (
     return {
       lat: round6(before.lat + (after.lat - before.lat) * f),
       lon: round6(before.lon + (after.lon - before.lon) * f),
-      reason: `between ${before.name} (${say(at - before.at)} before) and ${after.name} (${say(after.at - at)} after)`,
+      reason: `between ${before.name} (${gap(before)} ${side(before)}) and ${after.name} (${gap(after)} ${side(after)})`,
     };
   }
   const one =
@@ -160,23 +203,40 @@ const lend = (
   return {
     lat: one.lat,
     lon: one.lon,
-    reason: `from ${one.name}, ${say(Math.abs(one.at - at))} ${one.at <= at ? "before" : "after"}`,
+    reason: `from ${one.name}, ${gap(one)} ${side(one)}`,
   };
 };
 
-/** The place the files taken nearest in time lend a file (placed sorted by time). */
+/**
+ * The place the files taken nearest in time lend a file (placed sorted by time, each with its
+ * day): only from the same day, so a picture never takes the place of the day before.
+ */
 export const fromNeighbors = (
   at: number,
   placed: readonly Placed[],
   near: Near,
-): Lent | undefined => lend(at, placed, near.ms, near.meters, min);
+  day?: string,
+): Lent | undefined => lend(at, placed, near.ms, near.meters, apart, { when: at, day });
 
 /**
  * The place the same camera's nearest file numbers lend a file (placed sorted by number): a
- * camera numbers its files in the order it takes them, whatever its clock says.
+ * camera numbers its files in the order it takes them, whatever its clock says. With the file's
+ * moment, only a neighbor of the same day, within NEIGHBOR_GAP_MS, lends.
  */
-export const fromNumbers = (n: number, placed: readonly Placed[], near: Near): Lent | undefined =>
-  lend(n, placed, near.files, near.meters, numbers);
+export const fromNumbers = (
+  n: number,
+  placed: readonly Placed[],
+  near: Near,
+  moment?: Moment,
+): Lent | undefined =>
+  lend(
+    n,
+    moment ? placed.filter((p) => p.when !== undefined) : placed,
+    near.files,
+    near.meters,
+    numbers,
+    moment,
+  );
 
 let probeFile: string | undefined;
 
@@ -195,23 +255,91 @@ const probe = (): string => {
   return probeFile;
 };
 
-/** Asks exiftool's geolocation database, with a small file to ask through. */
+/** Finds a named place's center by its whole name: the places search, which the app sets. */
+export type Locate = (name: string) => Promise<Point | undefined>;
+
+/** How many answers the gazetteer keeps: the least recently asked go first. */
+export const GAZETTEER_KEEP = 20_000;
+
+/** How long after an answer the kept answers are written, so a burst writes once. */
+const SAVE_MS = 2000;
+
+/**
+ * Asks exiftool's geolocation database, with a small file to ask through. Answers are kept, at
+ * most GAZETTEER_KEEP of them, and in a file when one is given, so the next launch has them too.
+ */
 export class Gazetteer {
   private readonly tool: ExifTool;
   private readonly cache = new Map<string, Promise<Town | undefined>>();
+  private readonly known = new Map<string, Town | null>();
+  private readonly file: string | undefined;
+  private saving: ReturnType<typeof setTimeout> | undefined;
+  /** Finds named places; none until the app gives it the places search. */
+  locate: Locate | undefined;
 
-  constructor(tool: ExifTool) {
+  constructor(tool: ExifTool, file?: string) {
     this.tool = tool;
+    this.file = file;
+    if (file)
+      try {
+        const kept = JSON.parse(readFileSync(file, "utf8")) as [string, Town | null][];
+        for (const [q, town] of kept.slice(-GAZETTEER_KEEP)) this.known.set(q, town);
+      } catch {
+        // None kept yet, or a file that can't be read: it is written again from the answers.
+      }
+  }
+
+  /** How many answers are kept now. */
+  get size(): number {
+    return this.known.size;
   }
 
   /** One question, asked once: the same one asked again, even meanwhile, shares the answer. */
   private ask(query: string): Promise<Town | undefined> {
+    const had = this.known.get(query);
+    if (had !== undefined) {
+      // Asked again: the most recently asked last, so the oldest go first.
+      this.known.delete(query);
+      this.known.set(query, had);
+      return Promise.resolve(had ?? undefined);
+    }
     let answer = this.cache.get(query);
     if (!answer) {
-      answer = this.lookUp(query);
+      answer = this.lookUp(query).then(
+        (town) => {
+          this.cache.delete(query);
+          this.keep(query, town);
+          return town;
+        },
+        (error: unknown) => {
+          // A question exiftool couldn't answer is asked again next time.
+          this.cache.delete(query);
+          throw error;
+        },
+      );
       this.cache.set(query, answer);
     }
     return answer;
+  }
+
+  private keep(query: string, town: Town | undefined): void {
+    this.known.set(query, town ?? null);
+    while (this.known.size > GAZETTEER_KEEP)
+      this.known.delete(this.known.keys().next().value as string);
+    if (!this.file || this.saving) return;
+    this.saving = setTimeout(() => this.save(), SAVE_MS);
+    this.saving.unref?.();
+  }
+
+  /** Writes the kept answers now. */
+  save(): void {
+    clearTimeout(this.saving);
+    this.saving = undefined;
+    if (!this.file) return;
+    mkdirSync(dirname(this.file), { recursive: true });
+    const part = `${this.file}.part`;
+    writeFileSync(part, JSON.stringify([...this.known]));
+    renameSync(part, this.file);
   }
 
   private async lookUp(query: string): Promise<Town | undefined> {
@@ -246,6 +374,15 @@ export class Gazetteer {
   /** The nearest town to a point, as far as the database knows it. */
   nearest(p: Point): Promise<Town | undefined> {
     return this.ask(`${p.lat.toFixed(4)},${p.lon.toFixed(4)}`);
+  }
+
+  /**
+   * A named place's center by its name, such as "Neko Harbor": from the places search, which
+   * knows named places and the ones set by hand; none without it, or for a name it doesn't know.
+   */
+  async located(name: string): Promise<Town | undefined> {
+    const at = await this.locate?.(name);
+    return at ? { at } : undefined;
   }
 
   /** A town by name, such as `Ushuaia` or `Paris,FR`. */

@@ -526,16 +526,31 @@ export const planFix = async (
       const n = fileNumberOf(lead(p));
       const cam = cameraKey(p);
       if (!known.has(p) || n === undefined || cam === undefined) continue;
+      // One camera's pictures are compared by its own clock readings, zone or none.
+      const when = p.facts.taken ? wallMs(p.facts.taken) : undefined;
+      const day = p.facts.taken?.slice(0, 10);
       byNumber.set(cam, [
         ...(byNumber.get(cam) ?? []),
-        { lat: p.facts.lat as number, lon: p.facts.lon as number, at: n, name: basename(lead(p)) },
+        {
+          lat: p.facts.lat as number,
+          lon: p.facts.lon as number,
+          at: n,
+          name: basename(lead(p)),
+          ...(when !== undefined ? { when } : {}),
+          ...(day ? { day } : {}),
+        },
       ]);
     }
     for (const list of byNumber.values()) list.sort((a, b) => a.at - b.at);
     for (const p of timed.filter((u) => u.facts.lat === undefined)) {
       const n = fileNumberOf(lead(p));
       const list = byNumber.get(cameraKey(p) ?? "");
-      const lent = n === undefined || !list ? undefined : fromNumbers(n, list, options.near);
+      // A neighbor lends only on the same day and within hours: never across a night at sea.
+      const when = p.facts.taken ? wallMs(p.facts.taken) : undefined;
+      const day = p.facts.taken?.slice(0, 10);
+      const moment = when !== undefined && day ? { when, day } : undefined;
+      const lent =
+        n === undefined || !list || !moment ? undefined : fromNumbers(n, list, options.near, moment);
       if (lent && set(p, { lat: lent.lat, lon: lent.lon }))
         guess(p, ["place"], `the same camera's ${lent.reason}`);
     }
@@ -546,11 +561,15 @@ export const planFix = async (
         lon: p.facts.lon as number,
         at: momentOf(p) as number,
         name: basename(lead(p)),
+        ...(p.facts.taken ? { day: p.facts.taken.slice(0, 10) } : {}),
       }))
       .toSorted((a, b) => a.at - b.at);
     for (const p of timed.filter((u) => u.facts.lat === undefined)) {
       const at = momentOf(p);
-      const lent = at === undefined ? undefined : fromNeighbors(at, placed, options.near);
+      const lent =
+        at === undefined
+          ? undefined
+          : fromNeighbors(at, placed, options.near, p.facts.taken?.slice(0, 10));
       if (lent && set(p, { lat: lent.lat, lon: lent.lon })) guess(p, ["place"], lent.reason);
     }
   };
