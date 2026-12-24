@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AlbumSync } from "../../../app/sync/plan.ts";
-import { countsOf, type Held, media } from "./model.ts";
+import { carriedFor, countsOf, type Held, keepCarried, media } from "./model.ts";
 
 /** The edits of files that wait for Publish, as the copies lay them over the files' facts. */
 export const heldEdits = (held: readonly Held[]): FileEditAsked[] =>
@@ -33,31 +33,6 @@ export const heldEdits = (held: readonly Held[]): FileEditAsked[] =>
 
 /** An edit of files as the sync's preview takes it. */
 type FileEditAsked = Omit<Held["edit"], "cloud">;
-
-/** Where the edits a page's copies carry are kept for the session. */
-const CARRIED = "manage:carried:";
-
-/** The edits the copies of a page carry, as kept: none when there are none or they can't be read. */
-export const carriedOf = (album: string): Map<string, FileEditAsked> => {
-  try {
-    const raw = sessionStorage.getItem(CARRIED + album);
-    const list = raw ? (JSON.parse(raw) as FileEditAsked[]) : [];
-    return new Map(list.map((e) => [JSON.stringify(e), e]));
-  } catch {
-    return new Map();
-  }
-};
-
-/** Keeps the edits a page's copies carry; storage that can't be written keeps them for now. */
-const keepCarried = (album: string, carried: ReadonlyMap<string, FileEditAsked>): void => {
-  try {
-    if (carried.size)
-      sessionStorage.setItem(CARRIED + album, JSON.stringify([...carried.values()]));
-    else sessionStorage.removeItem(CARRIED + album);
-  } catch {
-    // The page's own memory still has them.
-  }
-};
 
 /** No edits waiting. */
 const NONE: readonly Held[] = [];
@@ -109,8 +84,8 @@ export const useBackgroundCopies = (
     edits.current = held;
   }, [held]);
   // The edits the copies on the site carry, by their words: one dropped since is undone there.
-  // Kept for the session, as the copies' own reload of the page would forget them.
-  const carried = useRef<Map<string, FileEditAsked>>(undefined);
+  // Kept on this machine with the edits waiting, as the copies' own reload of the page, a closed
+  // tab or another tab would forget them.
   const run = useCallback(async (): Promise<void> => {
     if (running.current) {
       asked.current = true;
@@ -123,12 +98,11 @@ export const useBackgroundCopies = (
         asked.current = false;
         const now = edits.current;
         const keys = new Set(heldEdits(now).map((e) => JSON.stringify(e)));
-        carried.current ??= carriedOf(album);
-        const dropped = [...carried.current].filter(([k]) => !keys.has(k)).map(([, e]) => e);
+        const carried = carriedFor(album) as readonly FileEditAsked[];
+        const dropped = carried.filter((e) => !keys.has(JSON.stringify(e)));
         // oxlint-disable-next-line no-await-in-loop -- one run at a time, by design
         await makeCopies(album, now, dropped);
-        carried.current = new Map(heldEdits(now).map((e) => [JSON.stringify(e), e]));
-        keepCarried(album, carried.current);
+        keepCarried(album, heldEdits(now));
       } while (asked.current);
       setFailed(undefined);
     } catch (e) {

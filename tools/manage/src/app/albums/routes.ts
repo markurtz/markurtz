@@ -3,7 +3,7 @@
 
 /**
  * The album routes: the albums for the drop-down, one album, its merged media, a cloud picture's
- * thumbnail, and the local settings file. Mounted beside the rest of the API.
+ * thumbnail, the local settings file, and each page's picture edits held for Publish. Mounted beside the rest of the API.
  *
  * @module
  */
@@ -21,6 +21,7 @@ import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
 import { albumTitleOf, type Cloud, listAlbums, treeOf } from "./list.ts";
 import { InputError } from "../../shared/job.ts";
+import { readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
@@ -136,6 +137,24 @@ export const albumApiOf = (ctx: AppContext) => {
           ETag: tag,
           "Content-Length": String(statSync(thumb.file).size),
         });
+      },
+    )
+    .get("/held", checked("query", z.strictObject({ album: z.string().min(1) })), (c) =>
+      c.json(readHeld(ctx.localFile, c.req.valid("query").album)),
+    )
+    .put(
+      "/held",
+      checked(
+        "json",
+        z.strictObject({
+          album: z.string().min(1),
+          held: z.array(z.record(z.string(), z.unknown())).max(5000),
+          carried: z.array(z.record(z.string(), z.unknown())).max(5000),
+        }),
+      ),
+      (c) => {
+        const { album, held, carried } = c.req.valid("json");
+        return c.json(writeHeld(ctx.localFile, album, { held, carried }));
       },
     )
     .get("/local", (c) => {

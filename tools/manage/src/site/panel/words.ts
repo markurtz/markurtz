@@ -203,6 +203,7 @@ export const CHANGED_WORDS = {
 /** The Pictures row's words. */
 export const PICTURE_WORDS = {
   pictures: "Pictures",
+  notKept: (why: string): string => `Edits not kept on this Mac: ${why}`,
   reading: "Reading the pictures…",
   unread: (why: string): string => `The pictures can't be read: ${why}`,
   none: "No pictures yet. Add pictures attaches a folder of yours.",

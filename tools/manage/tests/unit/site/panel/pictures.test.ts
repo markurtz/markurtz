@@ -150,6 +150,8 @@ interface Tool {
   wrote: unknown;
   conflicts: unknown[];
   fill: unknown[];
+  /** The edits held for Publish, as this machine keeps them. */
+  disk: { held: unknown; carried: unknown };
 }
 let tool: Tool;
 
@@ -170,12 +172,20 @@ beforeEach(() => {
     wrote: { written: 1, failed: [] },
     conflicts: [],
     fill: [],
+    disk: { held: [], carried: [] },
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/_manage/api", "").split("?")[0] as string;
     const at = `${init?.method ?? "GET"} ${path}`;
     tool.calls.push({ at, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
     if (tool.fail.has(at)) return Response.json({ error: `${at} refused` }, { status: 400 });
+    if (path === "/held") {
+      if (init?.method === "PUT") {
+        const { held, carried } = JSON.parse(String(init.body)) as Tool["disk"];
+        tool.disk = { held, carried };
+      }
+      return Response.json(tool.disk);
+    }
     if (path === "/albums/media")
       return "error" in tool.media
         ? Response.json(tool.media, { status: 500 })
@@ -407,6 +417,51 @@ describe("the workspace", { tags: ["smoke"] }, () => {
     await grid();
     wordsOf("a.jpg", "Pack ice");
     expect(await screen.findByText("Words of a.jpg: saved for Publish")).toBeTruthy();
+  });
+});
+
+/** The words the machine keeps, as the last write left them. */
+const kept = () => (tool.disk.held as { title: string }[]).map((h) => h.title);
+
+describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
+  test("outlast a closed tab, show in another, and go once discarded", async () => {
+    draw();
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
+    // The tab is closed and another opened: nothing of the first tab's own is left.
+    cleanup();
+    forgetKept();
+    draw();
+    await grid();
+    await waitFor(() =>
+      expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Pack ice"),
+    );
+    // Another tab changed them meanwhile: this one reads them again as it comes to the front.
+    tool.disk = { held: [], carried: [] };
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() =>
+      expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Ice"),
+    );
+  });
+
+  test("a read that comes late keeps both the machine's edits and this tab's", async () => {
+    tool.disk = {
+      held: [{ title: "Words of b.jpg", edit: { files: ["/f/b.jpg"], set: { alt: "Seal" } } }],
+      carried: [],
+    };
+    draw();
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(kept()).toEqual(["Words of b.jpg", "Words of a.jpg"]));
+  });
+
+  test("a machine that refuses them says so", async () => {
+    tool.fail.add("PUT /held");
+    draw();
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    expect(await screen.findByText("Edits not kept on this Mac: PUT /held refused")).toBeTruthy();
   });
 });
 
@@ -1888,7 +1943,7 @@ describe("the room the list has", { tags: ["sanity"] }, () => {
 
 describe("the copies' memory", { tags: ["sanity"] }, () => {
   test("what they carried, unreadable, is none; a change while they run is made next", async () => {
-    sessionStorage.setItem(`manage:carried:${ALBUM}`, "{not json");
+    tool.disk = { held: "not a list", carried: "not a list" };
     let answer: (() => void) | undefined;
     const slow = new Promise<void>((r) => {
       answer = r;
