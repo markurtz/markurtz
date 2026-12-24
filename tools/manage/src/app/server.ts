@@ -297,8 +297,15 @@ const apiOf = (ctx: AppContext) => {
       async (c) => {
         if (!ctx.preview) throw new InputError("galleries can't be shown here");
         const { gallery, as } = c.req.valid("json");
+        const { preview } = ctx;
         try {
-          return c.json({ url: await ctx.preview.link(gallery, as) });
+          // A gallery not sent yet is drafted from its folder first, which takes a while.
+          const url = await ctx.jobs.run(
+            `Showing ${gallery}`,
+            (job) => preview.link(gallery, as, job),
+            c.req.raw.signal,
+          );
+          return c.json({ url });
         } catch (e) {
           throw e instanceof NotSent ? new InputError(e.message) : e;
         }

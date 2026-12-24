@@ -375,10 +375,21 @@ describe("one gallery", { tags: ["smoke"] }, () => {
       (screen.getByRole("button", { name: "Show on the site" }) as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(screen.getByRole("button", { name: "Show on the site" }).title).toMatch(
-      /Send its photos first/,
+      /as its first Send would send it/,
     );
     expect(screen.queryByRole("heading", { name: "Links" })).toBeNull();
     expect(screen.getByText("Nothing sent yet · No folder attached")).toBeTruthy();
+  });
+
+  test("one not sent yet with a folder shows on the site as its first Send would send it", async () => {
+    tool.albums = tool.albums.map((r) => (r.id.endsWith("/new-one") ? { ...r, folders: 1 } : r));
+    draw();
+    await openGallery("new-one");
+    const show = screen.getByRole("button", { name: "Show on the site" }) as HTMLButtonElement;
+    expect(show.disabled).toBe(false);
+    fireEvent.click(show);
+    await waitFor(() => expect(heard("POST /clients/preview")).toHaveLength(1));
+    expect(heard("POST /clients/preview")[0]?.body).toEqual({ gallery: "new-one" });
   });
 });
 

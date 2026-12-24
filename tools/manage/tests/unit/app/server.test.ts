@@ -364,7 +364,8 @@ describe("a client gallery on the dev site", { tags: ["smoke"] }, () => {
       method: "POST",
       body: JSON.stringify({ gallery: "alex-sam", as }),
     });
-    expect(seenAs).toHaveBeenCalledWith("alex-sam", as);
+    // It runs as a job, which a draft of a gallery not sent yet reports its steps to.
+    expect(seenAs).toHaveBeenCalledWith("alex-sam", as, expect.any(Object));
     seenAs.mockRestore();
     const none = await ask("/api/clients/preview", {
       method: "POST",

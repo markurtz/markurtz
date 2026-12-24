@@ -645,8 +645,8 @@ const One = ({
         <button
           type="button"
           className="action"
-          disabled={busy || row.empty === true}
-          title={row.empty ? W.sendFirst : W.showHelp}
+          disabled={busy || (row.empty === true && row.folders === 0)}
+          title={row.empty ? W.showDraft : W.showHelp}
           onClick={() =>
             void doing(async () => {
               const { url } = await media<{ url: string }>("/clients/preview", { gallery: id });

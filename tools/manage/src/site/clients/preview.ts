@@ -16,6 +16,8 @@
  *   in a gallery's ledger or written to a file.
  * - Its KV (the revoked list and the shares made in the preview) is in memory too: a share made
  *   from a preview is gone when the tool stops, and the real namespace is never read or written.
+ * - A gallery not sent yet is shown from a draft made from its folder into a folder of the
+ *   preview's own, never the client storage: nothing reaches a client until the first Send.
  *
  * @module
  */
@@ -31,6 +33,7 @@ import type {
   WorkerKvKey,
   WorkerObject,
 } from "@markurtz/api";
+import type { Job } from "../../shared/job.ts";
 import type { Storage } from "../../storage.ts";
 import { installRewriter } from "./rewriter.ts";
 
@@ -192,7 +195,7 @@ export interface Preview {
    * it allows only what one client link allows, so the page shows what that link's client sees;
    * else everything.
    */
-  readonly link: (gallery: string, as?: Rights) => Promise<string>;
+  readonly link: (gallery: string, as?: Rights, job?: Job) => Promise<string>;
 }
 
 /** What a client link allows its client, for a preview seen as that link. */
@@ -211,23 +214,38 @@ export interface PreviewOptions {
   readonly storage: () => Reading;
   /** The site's own dev server, for the share page's shell. */
   readonly site: (path: string) => Promise<Response>;
+  /**
+   * Makes a gallery not sent yet into a draft from its folder, as its first Send would send it,
+   * and gives the draft's storage to read; none for a gallery with nothing to show.
+   */
+  readonly draft?: (gallery: string, job: Job) => Promise<Reading | undefined>;
   readonly worker?: () => Promise<Worker>;
   /** The secret, for tests; else a new one for this launch, in memory only. */
   readonly secret?: string;
   readonly now?: () => number;
 }
 
-/** Thrown for a gallery the storage has no gallery.json of: there is nothing to show yet. */
+/** Thrown for a gallery with nothing to show: none sent, and no photos in its folder to draft. */
 export class NotSent extends Error {}
+
+/** The galleries' folder of a key, such as `lee` for `galleries/lee/gallery.json`. */
+const galleryOfKey = (key: string): string | undefined => /^galleries\/([^/]+)\//.exec(key)?.[1];
+
+/** The client storage, with each drafted gallery's files read from its draft instead. */
+const withDrafts = (storage: Reading, drafts: ReadonlyMap<string, Reading>): Reading => ({
+  name: storage.name,
+  bytes: (key) => (drafts.get(galleryOfKey(key) ?? "") ?? storage).bytes(key),
+});
 
 /** Makes one launch's preview. */
 export const previewOf = (options: PreviewOptions): Preview => {
   const secret = options.secret ?? randomBytes(32).toString("base64url");
   const now = options.now ?? Date.now;
   const kv = memoryKv();
+  const drafts = new Map<string, Reading>();
   let worker: Promise<Worker> | undefined;
   const env = (): WorkerEnv => ({
-    PHOTOS: bucketOf(options.storage()),
+    PHOTOS: bucketOf(withDrafts(options.storage(), drafts)),
     LINKS: kv,
     SIGNING_SECRET: secret,
     SITE: { fetch: (url) => options.site(new URL(url).pathname) },
@@ -239,9 +257,15 @@ export const previewOf = (options: PreviewOptions): Preview => {
       worker ??= (options.worker ?? loadWorker)();
       return (await worker).fetch(request, env());
     },
-    link: async (gallery, as = ALL) => {
-      if (!(await options.storage().bytes(keys.gallery(gallery))))
-        throw new NotSent(`${gallery} has no photos sent yet: Send it first`);
+    link: async (gallery, as = ALL, job = {}) => {
+      // Sent, the gallery shows as its clients see it; not yet, as its first Send would send it.
+      drafts.delete(gallery);
+      if (!(await options.storage().bytes(keys.gallery(gallery)))) {
+        const draft = await options.draft?.(gallery, job);
+        if (!(await draft?.bytes(keys.gallery(gallery))))
+          throw new NotSent(`${gallery} has no photos to show yet: tick some in its folder`);
+        drafts.set(gallery, draft as Reading);
+      }
       const token = await signToken(
         {
           id: newLinkId(),

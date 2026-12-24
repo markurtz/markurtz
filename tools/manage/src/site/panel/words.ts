@@ -400,7 +400,8 @@ export const CLIENT_WORDS = {
   show: "Show on the site",
   showHelp:
     "Shows it on this site's client page exactly as a client sees it, through a link that works only while the Site manager runs.",
-  sendFirst: "Send its photos first (Photos, then Send): then it can be shown and linked to.",
+  showDraft:
+    "Shows it on this site's client page as its first Send would send it, made from its folder. Nothing reaches a client until you Send.",
   photos: "Photos",
   details: "Details",
   title: "Title",
