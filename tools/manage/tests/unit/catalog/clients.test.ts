@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys } from "@markurtz/media-contract/gallery";
-import { importSecret, newLinkId, signToken, verifyToken } from "@markurtz/media-contract/token";
+import { importSecret, newLinkId, toBase64Url, verifyToken } from "@markurtz/media-contract/token";
 import {
   isRevoked,
   linkGallery,
@@ -118,6 +118,11 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
       id: link.id,
     });
     expect(await linkGallery(G, {})).not.toHaveProperty("expires");
+    // Every link made now writes all three of its rights into its token, defaults too.
+    const wire = JSON.parse(
+      Buffer.from(link.url?.split("#")[1]?.split(".")[0] as string, "base64url").toString(),
+    ) as Record<string, unknown>;
+    expect(wire).toMatchObject({ v: 2, d: 1, o: 1, m: 1 });
 
     // A share the client made, one they deleted, and an expired link.
     const kv = join(bucket, "kv.json");
@@ -185,10 +190,16 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("a link made before sharing was asked shares both; an unread opening day is left out", async () => {
     await gallery();
     const id = newLinkId();
-    const token = await signToken(
-      { id, gallery: "lee-party", kind: "client", download: false },
-      await importSecret(LOCAL_SECRET),
+    // Signed as links were before they said what they share: version 1, with no marks.
+    const body = toBase64Url(
+      new TextEncoder().encode(JSON.stringify({ v: 1, i: id, g: "lee-party", k: "c", d: 0 })),
     );
+    const sig = await crypto.subtle.sign(
+      "HMAC",
+      await importSecret(LOCAL_SECRET),
+      new TextEncoder().encode(body),
+    );
+    const token = `${body}.${toBase64Url(new Uint8Array(sig))}`;
     const at = join(bucket, "galleries/lee-party/links.json");
     writeFileSync(
       at,

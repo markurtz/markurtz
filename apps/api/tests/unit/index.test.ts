@@ -16,6 +16,7 @@ import {
   makeEnv,
   makeShare,
   sampleFiles,
+  sentBefore,
 } from "../helpers/fakes";
 import { useFakeRewriter } from "../helpers/html-rewriter";
 
@@ -67,6 +68,26 @@ describe("what a link may share, and when it was last opened", { tags: ["smoke"]
     ).toEqual(REFUSAL);
   });
 
+  it("a view-only link sent before keeps exactly what it could do: shares, never downloads", async () => {
+    const env = makeEnv();
+    const old = await sentBefore(false);
+    const res = await call(env, "/clients/api/session", { method: "POST", token: old.token });
+    expect(((await res.json()) as { link: Record<string, unknown> }).link).toMatchObject({
+      download: false,
+      shareOne: true,
+      shareSets: true,
+    });
+    expect((await makeShare(env, old, { photos: ["p1"] })).id).toBeTruthy();
+    expect((await makeShare(env, old, { photos: ["p1", "p2"] })).id).toBeTruthy();
+    expect((await makeShare(env, old, { photos: null })).id).toBeTruthy();
+    // Its download is refused as it always was; one sent with download still downloads.
+    expect((await refusal(call(env, ...photo(old.id, "p1", "original", old.token)))).status).toBe(
+      403,
+    );
+    const full = await sentBefore(true);
+    expect((await call(env, ...photo(full.id, "p1", "original", full.token))).status).toBe(200);
+  });
+
   it("a share link shares nothing", async () => {
     const env = makeEnv();
     const owner = await clientLink(true);
@@ -114,7 +135,6 @@ describe("session", { tags: ["smoke"] }, () => {
       link: { download: boolean; whole: boolean; kind: string };
       gallery: { photos: unknown[] };
     };
-    // A link made before sharing was asked shares single photos and collections, as it always did.
     expect(body.link).toEqual({
       id: link.id,
       kind: "client",

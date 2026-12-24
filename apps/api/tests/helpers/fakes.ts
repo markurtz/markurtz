@@ -10,7 +10,13 @@
 
 import app, { type Env } from "../../src/index.ts";
 import { keys, type Gallery } from "@markurtz/media-contract/gallery";
-import { importSecret, newLinkId, signToken, type Claims } from "@markurtz/media-contract/token";
+import {
+  importSecret,
+  newLinkId,
+  signToken,
+  toBase64Url,
+  type Claims,
+} from "@markurtz/media-contract/token";
 
 export const SECRET = "test-secret-test-secret-test-secret-0123";
 
@@ -228,10 +234,26 @@ export const clientLink = async (
 ): Promise<{ id: string; token: string }> => {
   const id = newLinkId();
   const token = await signToken(
-    { id, gallery: "sample", kind: "client", download, ...extra },
+    { id, gallery: "sample", kind: "client", download, shareOne: true, shareSets: true, ...extra },
     await importSecret(SECRET),
   );
   return { id, token };
+};
+
+/** A client link to the sample gallery as links were sent before they said what they share. */
+export const sentBefore = async (download: boolean): Promise<{ id: string; token: string }> => {
+  const id = newLinkId();
+  const body = toBase64Url(
+    new TextEncoder().encode(
+      JSON.stringify({ v: 1, i: id, g: "sample", k: "c", d: download ? 1 : 0 }),
+    ),
+  );
+  const sig = await crypto.subtle.sign(
+    "HMAC",
+    await importSecret(SECRET),
+    new TextEncoder().encode(body),
+  );
+  return { id, token: `${body}.${toBase64Url(new Uint8Array(sig))}` };
 };
 
 export const ORIGIN = "https://markurtz.com";

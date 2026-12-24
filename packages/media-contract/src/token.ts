@@ -13,8 +13,13 @@
  * @module
  */
 
-/** The token format's version, so a later format can be told apart. */
-export const TOKEN_VERSION = 1;
+/**
+ * The token format's version, so a later format can be told apart. Version 2 client links say
+ * what their client may share; version 1, the links sent before, never did.
+ */
+export const TOKEN_VERSION = 2;
+/** The links sent before sharing was asked: read as they always were, never made any more. */
+const LEGACY_VERSION = 1;
 /** Random bytes in a link id: 96 bits, never guessed in practice. */
 const ID_BYTES = 12;
 /** What a gallery id may look like: it is also a folder name in the bucket. */
@@ -40,8 +45,9 @@ export interface Claims {
   readonly download: boolean;
   /**
    * For a client link: whether its client may share single photos, and make collections (some
-   * photos, or the whole gallery) to share. A link made before these were asked allows both, as
-   * it always did. A share link never makes another.
+   * photos, or the whole gallery) to share. Every client link made now says both; only a link
+   * sent before they were asked (a version 1 token) has neither, and allows both, as it always
+   * did. A share link never makes another.
    */
   readonly shareOne?: boolean;
   readonly shareSets?: boolean;
@@ -58,7 +64,7 @@ interface Wire {
   g: string;
   k: "c" | "s";
   d: 0 | 1;
-  /** Shares single photos, makes collections to share: absent on links made before. */
+  /** Shares single photos, makes collections to share: on every version 2 client link, else absent. */
   o?: 0 | 1;
   m?: 0 | 1;
   e?: number;
@@ -107,7 +113,17 @@ export const importSecret = async (secret: string): Promise<CryptoKey> => {
   ]);
 };
 
+/**
+ * The claims in the token's short form.
+ *
+ * @throws For a client link that doesn't say what it may share: a link is never made that would
+ *   read as one sent before, with every right.
+ */
 const toWire = (c: Claims): Wire => {
+  if (c.kind === "client" && (c.shareOne === undefined || c.shareSets === undefined))
+    throw new Error(
+      "a client link says whether its client may share single photos and collections",
+    );
   const wire: Wire = {
     v: TOKEN_VERSION,
     i: c.id,
@@ -125,13 +141,17 @@ const toWire = (c: Claims): Wire => {
 const fromWire = (w: unknown): Claims | undefined => {
   if (typeof w !== "object" || w === null) return undefined;
   const { v, i, g, k, d, o, m, e, p } = w as Partial<Wire>;
-  if (v !== TOKEN_VERSION || typeof i !== "string" || !LINK_ID.test(i)) return undefined;
+  if ((v !== TOKEN_VERSION && v !== LEGACY_VERSION) || typeof i !== "string" || !LINK_ID.test(i))
+    return undefined;
   if (typeof g !== "string" || !GALLERY_ID.test(g)) return undefined;
   if ((k !== "c" && k !== "s") || (d !== 0 && d !== 1)) return undefined;
   if (e !== undefined && !Number.isSafeInteger(e)) return undefined;
   if (![undefined, 0, 1].includes(o) || ![undefined, 0, 1].includes(m)) return undefined;
-  // Only a client link shares.
-  if (k === "s" && (o !== undefined || m !== undefined)) return undefined;
+  // A version 2 client link says both; a share link, or any link sent before, says neither. A
+  // token that lost them is refused, so it can never read as an old link with every right.
+  const says = k === "c" && v === TOKEN_VERSION;
+  if (says ? o === undefined || m === undefined : o !== undefined || m !== undefined)
+    return undefined;
   if (k === "s" ? typeof p !== "string" || !LINK_ID.test(p) : p !== undefined) return undefined;
   return {
     id: i,

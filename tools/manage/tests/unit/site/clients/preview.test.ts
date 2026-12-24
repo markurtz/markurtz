@@ -200,7 +200,14 @@ describe("a gallery shown as a client sees it", { tags: ["sanity"] }, () => {
   test("a link signed with any other secret opens nothing", async () => {
     const { p } = await preview();
     const token = await signToken(
-      { id: newLinkId(), gallery: GALLERY.id, kind: "client", download: true },
+      {
+        id: newLinkId(),
+        gallery: GALLERY.id,
+        kind: "client",
+        download: true,
+        shareOne: true,
+        shareSets: true,
+      },
       await importSecret("some-other-secret-long-enough-to-sign-with"),
     );
     expect((await session(p, token)).status).toBe(403);
