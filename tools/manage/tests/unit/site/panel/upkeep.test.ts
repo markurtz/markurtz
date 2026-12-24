@@ -7,11 +7,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { Storage, WritesTo } from "../../../../src/site/panel/upkeep.tsx";
+import { RawFiles, Storage, WritesTo } from "../../../../src/site/panel/upkeep.tsx";
 
 /** What the stand-in tool holds and answers. */
 interface Tool {
   dev: boolean;
+  raw: boolean;
   check: unknown;
   cleaned: unknown;
   filled: unknown;
@@ -24,6 +25,7 @@ let tool: Tool;
 beforeEach(() => {
   tool = {
     dev: false,
+    raw: false,
     check: {
       host: "local (/m)",
       checked: 2,
@@ -47,6 +49,11 @@ beforeEach(() => {
       case "PUT /dev":
         tool.dev = (JSON.parse(String(init?.body)) as { dev: boolean }).dev;
         return Response.json({ dev: tool.dev });
+      case "GET /raw-writes":
+        return Response.json({ writeRaw: tool.raw });
+      case "PUT /raw-writes":
+        tool.raw = (JSON.parse(String(init?.body)) as { writeRaw: boolean }).writeRaw;
+        return Response.json({ writeRaw: tool.raw });
       case "POST /hosts/check":
         return Response.json({ id: "k1", check: tool.check });
       case "POST /hosts/clean":
@@ -73,6 +80,30 @@ afterEach(() => {
 /** One action's part of Storage, by its heading. */
 const part = (name: string): HTMLElement =>
   screen.getByRole("heading", { name }).closest("section") as HTMLElement;
+
+describe("RAW files", { tags: ["smoke"] }, () => {
+  test("is off until turned on, and says what off means", async () => {
+    render(createElement(RawFiles));
+    const box = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Write edits into RAW files too",
+    });
+    expect(box.disabled).toBe(true);
+    await waitFor(() => expect(box.disabled).toBe(false));
+    expect(box.checked).toBe(false);
+    expect(box.getAttribute("aria-describedby")).toBe(
+      screen.getByText(
+        "Off: a RAW is never changed, and its edits are kept in an .xmp file beside it.",
+      ).id,
+    );
+    fireEvent.click(box);
+    await waitFor(() => expect(box.checked).toBe(true));
+    expect(tool.raw).toBe(true);
+    tool.fail.add("PUT /raw-writes");
+    fireEvent.click(box);
+    expect((await screen.findByRole("alert")).textContent).toContain("PUT /raw-writes refused");
+    expect(box.checked).toBe(true);
+  });
+});
 
 describe("Writes go to", { tags: ["smoke"] }, () => {
   test("shows where writes go and changes it", async () => {

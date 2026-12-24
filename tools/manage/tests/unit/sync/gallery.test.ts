@@ -1369,6 +1369,24 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(readTicked("studio/clients/never-sent")).toMatchObject({ ticked: [], from: "new" });
   });
 
+  test("another folder's photo of a ticked name isn't ticked, sent or not", async () => {
+    const d = await party();
+    // Another folder, with another photo under a name ticked in the first.
+    const e = join(scratch(), "Other party");
+    mkdirSync(e);
+    await photo(e, "p1.jpg", at("2026:07:01 18:00:00"), { color: "#abcdef" });
+    // Before any Send: p1.jpg is ticked in the gallery's folder only.
+    tick(G, [join(d, "p1.jpg")]);
+    const before = (await planSync([e], { to: G })).items[0] as GalleryPlan;
+    expect(before.ticked).toEqual({ ticked: 0, of: 1 });
+    expect(before.kept.join("\n")).toMatch(/p1\.jpg: it isn't ticked for the gallery/);
+    // And once the gallery's own p1.jpg is with the client.
+    await send(d);
+    const after = (await planSync([e], { to: G })).items[0] as GalleryPlan;
+    expect(after.ticked).toEqual({ ticked: 0, of: 1 });
+    expect(after.gallerySteps.some((s) => s.upload?.file === join(e, "p1.jpg"))).toBe(false);
+  });
+
   test("a write to gallery.json after the preview is kept, and this run's page is not written", async () => {
     const d = await party();
     await send(d);

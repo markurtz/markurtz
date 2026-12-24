@@ -160,7 +160,11 @@ export const checkLocal = (value: unknown): Local => {
     }
     if (own.length) albums[path] = own;
   }
-  return { albums, timeline: [...new Set(got.data.timeline.map(absolute))] };
+  return {
+    albums,
+    timeline: [...new Set(got.data.timeline.map(absolute))],
+    ...(got.data.writeRaw ? { writeRaw: true } : {}),
+  };
 };
 
 /** The report beside the settings of what moving or changing them couldn't keep as it was. */
