@@ -74,7 +74,7 @@ describe("online place names", { tags: ["sanity"] }, () => {
     expect(url.origin).toBe("https://secure.geonames.org");
     expect(url.pathname).toBe("/findNearbyJSON");
     expect(url.searchParams.get("lat")).toBe("-64.84");
-    expect(url.searchParams.get("lng")).toBe("-62.531");
+    expect(url.searchParams.get("lng")).toBe("-62.53");
     expect(url.searchParams.getAll("featureClass")).toEqual(["P", "H", "T", "L", "S"]);
     expect(url.searchParams.get("username")).toBe("someone");
     expect([...new Set(url.searchParams.keys())].toSorted()).toEqual(

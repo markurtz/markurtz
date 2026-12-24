@@ -339,6 +339,22 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     expect(onDone).toHaveBeenCalled();
   });
 
+  test("Clear place takes the names off and leaves each picture's own GPS", async () => {
+    const { onHold } = await draw([
+      pic("a.jpg", { lat: -64.84, lon: -62.53, location: "Neko Harbor", country: "Antarctica" }),
+      site("e.jpg", { town: "Ushuaia" }),
+      pic("n.jpg"),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Clear place" }));
+    const [edits, words] = onHold.mock.calls[0] ?? [];
+    expect(words).toBe("Place taken off 2 pictures");
+    const names = ["location", "town", "state", "country", "countryCode"];
+    expect(edits?.map((h) => h.edit)).toEqual([
+      { files: ["/p/a.jpg"], set: {}, clear: names },
+      { files: [], cloud: [{ album: "a", entry: "9" }], set: {}, clear: names },
+    ]);
+  });
+
   test("accepts the pictures' best guesses at once", async () => {
     const accept: Held[] = [{ title: "Place for a.jpg", edit: { files: ["/p/a.jpg"], set: {} } }];
     const { onHold } = await draw([pic("a.jpg"), pic("b.jpg")], {

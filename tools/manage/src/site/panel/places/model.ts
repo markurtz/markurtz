@@ -329,3 +329,20 @@ export const timeSetEdits = (s: Spot, taken: string, zone?: string): Held[] => {
     ? [{ title: TIME_FIELD_WORDS.set(s.name), edit: { ...targetOf(s), set } }]
     : [];
 };
+
+/**
+ * The edits that take some pictures' place names off: one for those with files here, one for
+ * those the site alone has. A picture's own GPS point stays: it is where it was taken.
+ */
+export const placeClearEdits = (spots: readonly Spot[], title: string): Held[] => {
+  const named = reachable(spots).filter((s) => s.location || s.town || s.country);
+  const names = [...SITE_PLACE];
+  const local = named.filter((s) => s.files.length);
+  const site = named.flatMap((s) => (!s.files.length && s.cloud ? [s.cloud] : []));
+  return [
+    ...(local.length
+      ? [{ title, edit: { files: local.flatMap((s) => s.files), set: {}, clear: names } }]
+      : []),
+    ...(site.length ? [{ title, edit: { files: [], cloud: site, set: {}, clear: names } }] : []),
+  ];
+};

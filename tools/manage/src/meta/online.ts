@@ -387,7 +387,8 @@ export class GeoNamesService {
   }
 
   private async lookUp(p: { readonly lat: number; readonly lon: number }) {
-    const at = { lat: Number(p.lat.toFixed(3)), lon: Number(p.lon.toFixed(3)) };
+    // Only a point rounded to about a kilometer leaves this machine.
+    const at = { lat: Number(p.lat.toFixed(2)), lon: Number(p.lon.toFixed(2)) };
     const near = await this.call(
       "findNearbyJSON",
       [

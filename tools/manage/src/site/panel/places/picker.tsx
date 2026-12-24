@@ -30,6 +30,7 @@ import { MiniMap } from "./MiniMap.tsx";
 import {
   ownGps,
   parsePoint,
+  placeClearEdits,
   placeEdits,
   reachable,
   type Spot,
@@ -321,6 +322,8 @@ export const PlacePicker = ({
         guess: guesses?.get(one.picture.id)?.place,
       })
     : undefined;
+  const named = reach.filter((s) => s.location || s.town || s.country);
+  const clearing = placeClearEdits(named, W.clear);
   const placedCount = reach.filter(
     (s) => s.lat !== undefined || s.location || s.town || s.country,
   ).length;
@@ -498,6 +501,21 @@ export const PlacePicker = ({
             <Icon name="check" />
             {W.acceptGuesses(accepts.length)}
           </button>
+        ) : null}
+        {clearing.length ? (
+          <>
+            <button
+              type="button"
+              className="tp-btn"
+              onClick={() => {
+                onHold(clearing, W.cleared(named.length));
+                onDone();
+              }}
+            >
+              {W.clear}
+            </button>
+            <Tip text={W.clearTip} />
+          </>
         ) : null}
         <span className="tp-fsp" />
         <button type="button" className="tp-btn" onClick={onDone}>
