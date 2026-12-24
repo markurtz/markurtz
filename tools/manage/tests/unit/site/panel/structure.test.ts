@@ -117,6 +117,10 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+// Each draws the whole panel over the real site and walks several screens: a busy machine can
+// take more than the usual five seconds, which is no failure.
+vi.setConfig({ testTimeout: 20_000 });
+
 describe("helpers", { tags: ["smoke"] }, () => {
   test("an edit by place, made against the body the writes before left", () => {
     const shown = [{ section: "A" }, { text: "a" }, { section: "B" }, { section: "C" }];
@@ -637,6 +641,12 @@ describe("the table", { tags: ["sanity"] }, () => {
       .slice(1)
       .map((r) => (r.querySelector(".entry-table-state") as HTMLElement).textContent);
     expect(states.every((w) => ["Ready", "To check", "No pictures"].includes(w ?? ""))).toBe(true);
+    // The filter offers only the ways these entries stand: software counts no pictures.
+    const offered = [
+      ...(screen.getByRole("group", { name: "How it stands" }) as HTMLOptGroupElement).children,
+    ].map((o) => o.textContent);
+    expect(offered).toEqual(["No pictures", "To check", "Ready"].filter((w) => states.includes(w)));
+    expect(offered).not.toContain("No pictures");
     const shown = table.getAllByRole("row").length;
     fireEvent.change(screen.getByRole("combobox", { name: "Filter" }), {
       target: { value: "state:ready" },

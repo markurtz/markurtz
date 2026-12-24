@@ -133,7 +133,8 @@ export const LIVE_WORDS = {
   undoOf: (what: string, where: string): string => `Undo ${what} on ${where}`,
   undoAll: "Undo all",
   chooseOf: (title: string): string => `Publish ${title}`,
-  neededBy: (title: string): string => `Goes with ${title}, which needs it`,
+  neededBy: (title: string): string =>
+    `Goes with ${title}, which needs it: untick it to keep both here`,
   goesWith: (title: string): string => `Goes with ${title}`,
   fillFirst: "Fill in first: a draft with facts to confirm stays here",
   fillIn: "Fill in first",

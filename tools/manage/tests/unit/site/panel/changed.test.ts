@@ -257,8 +257,8 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
     const box = screen.getByRole("checkbox", { name: "Publish Site settings" }) as HTMLInputElement;
     expect([box.checked, box.disabled, box.title]).toEqual([
       true,
-      true,
-      "Goes with Drake Passage, which needs it",
+      false,
+      "Goes with Drake Passage, which needs it: untick it to keep both here",
     ]);
     rerender(
       createElement(PageCard, {

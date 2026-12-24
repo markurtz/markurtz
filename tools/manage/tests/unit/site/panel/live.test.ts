@@ -286,6 +286,10 @@ const Count = ({ folder }: { readonly folder?: string }) =>
     String(useChangeCount(0, folder) ?? "…"),
   );
 
+/** History's Take back on the About Publish. */
+const takeBackButton = () =>
+  screen.getByRole("button", { name: "Take back content: update About" });
+
 describe("the foot", { tags: ["smoke"] }, () => {
   test("held picture edits count on their page's card, and a page with only those is listed", () => {
     const view = withHeld({
@@ -554,13 +558,19 @@ describe("the foot", { tags: ["smoke"] }, () => {
     }) as HTMLInputElement;
     expect([settings.checked, settings.disabled, settings.title]).toEqual([
       true,
-      true,
-      "Goes with About me, which needs it",
+      false,
+      "Goes with About me, which needs it: untick it to keep both here",
     ]);
-    // Why it can't be unticked is said beside it, not only on hover.
+    // Why it goes is said beside it, not only on hover.
     expect(screen.getByText("Goes with About me").id).toBe(
       settings.getAttribute("aria-describedby"),
     );
+    // Unticked, what needs it stays here with it; ticked again, what it needs follows.
+    const about = screen.getByRole("checkbox", { name: "Publish About me" }) as HTMLInputElement;
+    fireEvent.click(settings);
+    expect([settings.checked, about.checked]).toEqual([false, false]);
+    fireEvent.click(about);
+    expect([settings.checked, about.checked]).toEqual([true, true]);
     // Ticked again, then not: the last choice stands.
     fireEvent.click(fresh);
     fireEvent.click(fresh);
@@ -1234,8 +1244,6 @@ describe("the menu's screens", { tags: ["smoke"] }, () => {
     expect(screen.getByText("content: an early send")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Take back content: an early send" })).toBeNull();
     // Take back one that can't be taken back says why, and asks nothing.
-    const takeBackButton = () =>
-      screen.getByRole("button", { name: "Take back content: update About" });
     tool.undo = 400;
     fireEvent.click(takeBackButton());
     expect((await screen.findByRole("alert")).textContent).toBe("pull request #3 isn't live");

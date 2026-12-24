@@ -213,12 +213,34 @@ const useChoice = (): ReadonlySet<string> =>
   );
 
 /** Ticks or unticks a part for the next Publish. */
-const choose = (key: string, chosen: boolean): void => {
+const choose = (keys: readonly string[], chosen: boolean): void => {
   const next = new Set(skipped);
-  if (chosen) next.delete(key);
-  else next.add(key);
+  for (const key of keys)
+    if (chosen) next.delete(key);
+    else next.add(key);
   skipped = next;
   for (const heard of choosers) heard();
+};
+
+/**
+ * Every part that needs `p` to go with it, followed through: unticking `p` takes them with it,
+ * so a page moved, or one a page names, can be held back with all that goes with it.
+ */
+const needersOf = (view: ChangesView, p: PageChanges): PageChanges[] => {
+  const byTie = new Map(view.changes.map((q) => [tieKey(q), q]));
+  const out = new Set([p]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const t of view.ties ?? []) {
+      const from = byTie.get(t.page);
+      const to = byTie.get(t.needs);
+      if (from && to && out.has(to) && !out.has(from)) {
+        out.add(from);
+        grew = true;
+      }
+    }
+  }
+  return [...out];
 };
 
 /** Forgets the parts unticked, as a test starts afresh. */
@@ -289,7 +311,7 @@ const choosingOf = (
     chosen: c.going.includes(p),
     needed: needer,
     waits: p.folder !== undefined && c.unfilled.has(p.folder) ? W.fillFirst : undefined,
-    onChoose: (on) => choose(key, on),
+    onChoose: (on) => choose(on ? [key] : needersOf(view, p).map(partKey), on),
   };
 };
 

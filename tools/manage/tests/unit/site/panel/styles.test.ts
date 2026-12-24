@@ -102,6 +102,11 @@ describe("the panel's style sheets", { tags: ["regression"] }, () => {
     expect(valueOf(".pw-thumb.sm .pw-select", "width")).toBeUndefined();
   });
 
+  test("a list entry's marks take a line under its title, which keeps the row's width", () => {
+    expect(valueOf(".entry-rows .k-row", "flex-wrap")).toBe("wrap");
+    expect(valueOf(".entry-rows .k-row-marks", "flex-basis")).toBe("100%");
+  });
+
   test("a guess's Keep is a whole target, not a line of small text", () => {
     expect(valueOf(".fill-keep", "min-height")).toBe("var(--k-target)");
     expect(valueOf(".fill-keep", "min-width")).toBe("var(--k-target)");

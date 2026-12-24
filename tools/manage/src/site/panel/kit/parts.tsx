@@ -350,10 +350,10 @@ export const Lock = ({ why }: { readonly why: string }) => (
   </Hint>
 );
 
-/** A part the page always has, where it is: a pin, not a lock, since it opens and edits. */
+/** A part the page always has, where it is: a tack, not a lock, since it opens and edits. */
 export const Pinned = ({ why }: { readonly why: string }) => (
   <Hint text={why} className="k-lock">
-    <Icon name="pin" />
+    <Icon name="tack" />
   </Hint>
 );
 

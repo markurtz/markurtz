@@ -118,7 +118,7 @@ export const sortEntries = (list: readonly Entry[], sort: ListSort): Entry[] => 
 /** How an entry stands on its list. */
 type State = NonNullable<Entry["state"]>;
 
-/** The states, as the filter offers them. */
+/** The states, in the order the filter offers those the list's entries take. */
 const STATES: readonly State[] = ["no pictures", "to check", "ready"];
 
 /**
@@ -173,6 +173,7 @@ const ListBar = ({
   sort,
   onSort,
   columns,
+  states,
   go,
   onSettings,
 }: {
@@ -184,6 +185,8 @@ const ListBar = ({
   readonly sort: ListSort;
   readonly onSort: (s: ListSort) => void;
   readonly columns: readonly FieldSpec[];
+  /** The ways the list's entries stand: a recipe list, which counts no pictures, never offers it. */
+  readonly states: readonly State[];
   readonly go: (screen: Screen) => void;
   readonly onSettings?: (() => void) | undefined;
 }) => {
@@ -207,13 +210,15 @@ const ListBar = ({
           <option value="">{ENTRY.everything}</option>
           <option value="pinned">{ENTRY.pinned}</option>
           <option value="draft">{STRUCTURE.draft}</option>
-          <optgroup label={ENTRY.stateFilter}>
-            {STATES.map((st) => (
-              <option key={st} value={`state:${st}`}>
-                {ENTRY.states[st]}
-              </option>
-            ))}
-          </optgroup>
+          {states.length ? (
+            <optgroup label={ENTRY.stateFilter}>
+              {states.map((st) => (
+                <option key={st} value={`state:${st}`}>
+                  {ENTRY.states[st]}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
           {columns.map((c) => (
             <optgroup key={c.id} label={c.label}>
               {(c.choices ?? []).map((ch) => (
@@ -326,6 +331,7 @@ export const EntryList = ({
       sort={sort}
       onSort={setSort}
       columns={columns}
+      states={STATES.filter((st) => entries.entries.some((e) => e.state === st))}
       go={go}
       onSettings={onTable}
     />

@@ -240,7 +240,7 @@ export const PageCard = ({
             type="checkbox"
             className="ch-choose"
             checked={choosing.chosen}
-            disabled={busy || choosing.needed !== undefined || choosing.waits !== undefined}
+            disabled={busy || choosing.waits !== undefined}
             title={choosing.needed === undefined ? choosing.waits : L.neededBy(choosing.needed)}
             aria-label={L.chooseOf(title)}
             aria-describedby={choosing.needed === undefined ? undefined : tiedId(page)}

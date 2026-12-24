@@ -80,9 +80,9 @@ describe("rows, groups and cards", { tags: ["smoke"] }, () => {
     expect(onOpen).toHaveBeenCalled();
     rerender(h(Card, { title: "Everything else", locked: "Always last", rest: true }));
     expect(screen.getByRole("article").className).toBe("k-card rest");
-    // A part always there opens and edits: a pin marks it, not the lock of what can't change.
+    // A part always there opens and edits: a tack marks it, not the lock of what can't change.
     const mark = screen.getByRole("button", { name: "Always last" }).querySelector("svg");
-    const { container } = render(h(Icon, { name: "pin" }));
+    const { container } = render(h(Icon, { name: "tack" }));
     expect(mark?.innerHTML).toBe(container.querySelector("svg")?.innerHTML);
   });
 });
