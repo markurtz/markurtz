@@ -95,6 +95,13 @@ describe("the panel's style sheets", { tags: ["regression"] }, () => {
     expect(valueOf(".chip", "min-height")).toBe("var(--target)");
   });
 
+  test("a picture's and a day's select circle sit in the kit's 24px target", () => {
+    expect(valueOf(".pw-select", "width")).toBe("var(--k-target)");
+    expect(valueOf(".pw-select", "height")).toBe("var(--k-target)");
+    // A small thumbnail moves the label, never shrinks it.
+    expect(valueOf(".pw-thumb.sm .pw-select", "width")).toBeUndefined();
+  });
+
   test("a failing count is written in the warning fill's own text color", () => {
     expect(valueOf(".count[data-failed]", "color")).toBe("var(--color-on-warning)");
     expect(valueOf(".count[data-failed]", "background")).toBe("var(--color-warning)");
