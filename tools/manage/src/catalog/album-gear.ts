@@ -14,11 +14,16 @@ import { andList } from "../shared/words.ts";
 import { albumGear, recordName, type Shot } from "./gear.ts";
 import { editFacts, itemFileOf, readFacts } from "./items.ts";
 
-/** An album file's camera and lenses facts that its files say otherwise. */
+/**
+ * An album file's camera and lenses facts that its files say otherwise. A fact with words in it
+ * is the person's, so its files' words are only a best guess beside it; an empty one is filled.
+ */
 export interface AlbumFacts {
   readonly file: string;
-  /** Each changed fact's new words; null takes the fact away. */
-  readonly changed: Readonly<Record<string, string | null>>;
+  /** Each empty fact's new words. */
+  readonly changed: Readonly<Record<string, string>>;
+  /** What the files say for each fact that has other words in it. */
+  readonly guesses: Readonly<Record<string, string>>;
 }
 
 /** Each fact, and the field of a file it is made from. */
@@ -57,9 +62,12 @@ export const albumFactsFor = (
     camera: shots.some((s) => !s.camera),
     lenses: shots.some((s) => !s.camera && !s.lens),
   };
-  const changed: Record<string, string | null> = {};
+  const changed: Record<string, string> = {};
+  const guesses: Record<string, string> = {};
   for (const k of Object.keys(SHOT_OF) as (keyof typeof SHOT_OF)[]) {
     const names = namesIn(facts[k]);
+    // No file names any: the fact stays as it is.
+    if (!names.length) continue;
     // Names only files taken out named leave with them.
     const left = new Set(
       gone.map((g) => recordName(g[SHOT_OF[k]])).filter((n) => n && !names.includes(n)),
@@ -69,26 +77,22 @@ export const albumFactsFor = (
           .map((n) => recordName(n) as string)
           .filter((n) => !names.includes(n) && !left.has(n))
       : [];
-    const all = [...names, ...kept];
-    if (!names.length) {
-      // No file names any: the fact stays as typed, unless a file taken out was all it named.
-      if (k === "lenses" && left.size && namesIn(was[k]).every((n) => left.has(recordName(n))))
-        changed[k] = null;
-      continue;
-    }
-    const text = andList(all);
-    if (was[k] !== text) changed[k] = text;
+    const text = andList([...names, ...kept]);
+    // A fact naming the same gear by another of its names ("Canon EOS R8") already says it.
+    if (andList(namesIn(was[k]).map((n) => recordName(n) ?? n)) === text) continue;
+    if (namesIn(was[k]).length) guesses[k] = text;
+    else changed[k] = text;
   }
-  return Object.keys(changed).length ? { file, changed } : undefined;
+  return Object.keys(changed).length || Object.keys(guesses).length
+    ? { file, changed, guesses }
+    : undefined;
 };
 
 /** The facts' changes, as a run's notes say them. */
 export const factNotes = (facts: AlbumFacts | undefined): string[] =>
-  Object.entries(facts?.changed ?? {}).map(([k, v]) =>
-    v === null ? `album's ${k}: taken away` : `album's ${k}: ${v}`,
-  );
+  Object.entries(facts?.changed ?? {}).map(([k, v]) => `album's ${k}: ${v}`);
 
 /** Writes the facts into the album's file. */
 export const writeFacts = (facts: AlbumFacts | undefined): void => {
-  if (facts) editFacts(facts.file, facts.changed);
+  if (facts && Object.keys(facts.changed).length) editFacts(facts.file, facts.changed);
 };

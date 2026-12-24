@@ -10,12 +10,20 @@
  * @module
  */
 
-import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { kindNamed } from "@markurtz/content/kinds";
 import type { Site } from "@markurtz/content/site";
 import { siteWithOrgs } from "./orgs.ts";
-import { type PageLink, readNames, readPages, readSettings, stagePicture } from "../api.ts";
-import { Group } from "../kit/parts.tsx";
+import {
+  type PageLink,
+  readAlbumGear,
+  readNames,
+  readPages,
+  readSettings,
+  stagePicture,
+} from "../api.ts";
+import { Fill, Group } from "../kit/parts.tsx";
+import { albumOf } from "../pictures/model.ts";
 import type { EditorProps } from "../registry.ts";
 import { Field, NamesContext, PagesContext, StageContext } from "./Field.tsx";
 import { checkFacts, type FieldSpec, type Short, specsOf, valueAt, withValue } from "./spec.ts";
@@ -49,6 +57,33 @@ const useFormData = (): FormData => {
     };
   }, []);
   return data;
+};
+
+/**
+ * An album's camera and lenses as its pictures on the site say them, by field id, read again as
+ * the page changes; none for another page, or when they can't be read.
+ */
+const useAlbumGear = (
+  album: string | undefined,
+  doc: unknown,
+): Readonly<Record<string, string>> | undefined => {
+  const [gear, setGear] = useState<Readonly<Record<string, string>>>();
+  useEffect(() => {
+    if (album === undefined) return;
+    let live = true;
+    readAlbumGear(album).then(
+      (got) =>
+        live && setGear(Object.fromEntries(Object.entries(got).map(([k, v]) => [`facts.${k}`, v]))),
+      // The facts stay as typed with no guess beside them.
+      () => live && setGear(undefined),
+    );
+    return () => {
+      live = false;
+    };
+    // Read again as the page changes, such as after Accept.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- as above
+  }, [album, doc]);
+  return album === undefined ? undefined : gear;
 };
 
 /** Whether a value is empty: no words, no list. */
@@ -168,6 +203,7 @@ export const FactsForm = ({
   files,
   save,
   groups,
+  guesses,
 }: {
   readonly fields: readonly FieldSpec[];
   readonly site: Site;
@@ -182,6 +218,8 @@ export const FactsForm = ({
    * before and after its fields; none draws the fields in one run, as the kind lists them.
    */
   readonly groups?: readonly FactGroup[];
+  /** A best guess for a field, by its id, shown beside it with Accept while the field says otherwise. */
+  readonly guesses?: Readonly<Record<string, string>> | undefined;
 }) => {
   const pictures = useContext(NamesContext)?.get("pictures");
   // Values held in the form, by field: shown as typed, and checked as they would be written.
@@ -250,12 +288,30 @@ export const FactsForm = ({
         errors={errors}
       />
     );
+    const guess = guesses?.[spec.id];
+    const guessed =
+      guess === undefined || value === guess ? (
+        drawn
+      ) : (
+        <Fragment key={spec.id}>
+          {drawn}
+          <p className="field-guess">
+            <Fill
+              how="guess"
+              value={guess}
+              why={FIELD_WORDS.gearGuess}
+              label={spec.label}
+              onAccept={() => change(spec, guess)}
+            />
+          </p>
+        </Fragment>
+      );
     return groups ? (
       <div key={spec.id} className={isWide(spec) ? "k-span" : undefined}>
-        {drawn}
+        {guessed}
       </div>
     ) : (
-      drawn
+      guessed
     );
   };
 
@@ -291,6 +347,7 @@ export const FactsForm = ({
 /** The Facts row's editor. */
 export const Facts = ({ page, save, typing, onTyping }: EditorProps) => {
   const { site, pages, names, error } = useFormData();
+  const guesses = useAlbumGear(page.kind === "album" ? albumOf(page.folder) : undefined, page.doc);
   const typingState = useMemo(() => ({ typing, onTyping }), [typing, onTyping]);
   const stager = useMemo(
     () => ({ address: page.address, stage: (file: File) => stagePicture(page.address, file) }),
@@ -314,6 +371,7 @@ export const Facts = ({ page, save, typing, onTyping }: EditorProps) => {
               files={page.files}
               save={save}
               groups={FACT_GROUPS}
+              guesses={guesses}
             />
           </StageContext.Provider>
         </NamesContext.Provider>

@@ -295,7 +295,6 @@ export const PICTURE_WORDS = {
   besides: "Stage also changes:",
   newTags: (tags: readonly string[]): string =>
     `New tags join the site's labels: ${tags.join(", ")}`,
-  newGear: (gear: string): string => `Gear: ${gear}`,
   pageFacts: (facts: readonly string[]): string => `This page's facts: ${facts.join(", ")}`,
   saveEdits: "Save edits",
   heldEdit: (title: string): string => `${title}: waiting for Save edits.`,

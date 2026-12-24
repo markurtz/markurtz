@@ -114,6 +114,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 - each camera's clock says how it stands (agrees, a number of hours behind or ahead, or nothing to compare), read against your GPS track too, and a zone guess must agree with the places the track passes
 - a Sync reads the edits kept for Publish, and only one Sync of an album runs at a time
 - Undo in Changes on a page the site never had no longer deletes it for good: Delete this new page asks first, and it, like any new file an Undo takes away, waits in the trash for Activity's Put back
+- Save edits moves every capture time a photo keeps (taken, digitized and XMP) together, builds each edit of a picture on the ones before it, and reads the files back: a value that didn't land is listed as failed instead of shown as saved
+- Import on a recipe keeps its facts block, and a recipe without facts the site can read is never written
+- a picture reaching the site no longer writes Toolkit or replaces an album's typed camera and lenses: a Sync lists gear Toolkit lacks in its notes, fills only empty facts, and the Facts row shows what the pictures say beside a typed fact as a guess to accept
 
 ## [0.4.0] - 2026-12-17
 

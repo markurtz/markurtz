@@ -42,6 +42,7 @@ export const FIELD_WORDS = {
   noFields: "This page has no facts to edit.",
   refused: "Not saved:",
   loading: "Reading the settings…",
+  gearGuess: "what the pictures on the site were taken with",
   dropPicture: "Drop a picture here, or choose one",
   staging: "Staging the picture…",
   sitePicture: "Or a site picture by its key, such as home/01",

@@ -608,17 +608,14 @@ const tagWords = (tag: string): string => {
   return rest.length ? `${group}: ${rest.join("|")}` : tag;
 };
 
-/** What a Stage changes beyond the pictures: new labels, Toolkit's gear, the page's facts. */
+/** What a Stage changes beyond the pictures: new labels and the page's empty facts. */
 export const besidesOf = (sync: AlbumSync): string[] =>
   sync.parts.flatMap((part) => {
     if (!("newTags" in part)) return [];
     const facts = Object.entries(part.albumFacts ?? {});
     return [
       ...(part.newTags.length ? [W.newTags(part.newTags.map(tagWords))] : []),
-      ...part.newGear.map(W.newGear),
-      ...(facts.length
-        ? [W.pageFacts(facts.map(([k, v]) => (v === null ? `${k} cleared` : `${k}: ${v}`)))]
-        : []),
+      ...(facts.length ? [W.pageFacts(facts.map(([k, v]) => `${k}: ${v}`))] : []),
     ];
   });
 

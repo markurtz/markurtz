@@ -52,7 +52,7 @@ export interface FilesRemoved {
   /** The files, by number (an item's) or by name (a gallery's). */
   readonly removed: readonly (number | string)[];
   /** The album's camera and lenses facts the removal changes. */
-  readonly albumFacts: Readonly<Record<string, string | null>>;
+  readonly albumFacts: Readonly<Record<string, string>>;
   readonly written: boolean;
 }
 

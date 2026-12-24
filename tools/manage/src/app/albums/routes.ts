@@ -14,7 +14,8 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { galleriesIn } from "../../catalog/links.ts";
 import { allItems } from "../../catalog/items.ts";
-import { itemOf, readableRecords } from "../../catalog/records.ts";
+import { albumFactsFor } from "../../catalog/album-gear.ts";
+import { itemOf, readableRecords, readRecord } from "../../catalog/records.ts";
 import { defaultRule, ruleText } from "../../sync/select.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { storageFromEnv } from "../../storage.ts";
@@ -78,124 +79,135 @@ export const albumApiOf = (ctx: AppContext) => {
   /** Whether the old folder settings still wait to move, and for which folders. */
   const waiting = () =>
     ctx.envFile === undefined ? undefined : waitingMove(ctx.envFile, ctx.localFile);
-  return new Hono()
-    .get("/albums", async (c) => c.json(await listAlbums(readLocal(ctx.localFile), await cloud())))
-    .get("/albums/rule", checked("query", id), (c) => {
-      const album = c.req.valid("query").id;
-      // A client gallery takes every photo of its folders: only an item's record has a rule.
-      if (itemOf(album).kind === "gallery") return c.json({ gallery: true });
-      const record = readableRecords().records.find((r) => r.path === album)?.record;
-      // A page's first Stage makes its record: until then it takes the site's default.
-      return c.json({
-        gallery: false,
-        recorded: record !== undefined,
-        site: ruleText(defaultRule()),
-        ...(record?.select === undefined ? {} : { select: record.select }),
-      });
-    })
-    .get("/albums/tree", checked("query", z.object({ path: z.string().min(1) })), (c) => {
-      const local = readLocal(ctx.localFile);
-      const { path } = c.req.valid("query");
-      // Only a folder attached to an album is listed: the page can't walk the disk.
-      if (!Object.values(local.albums).some((own) => own.some((f) => f.path === path)))
-        throw new InputError(`${path} is attached to no album`);
-      return c.json(treeOf(local, path));
-    })
-    .get("/albums/media", checked("query", id), async (c) => {
-      const album = c.req.valid("query").id;
-      const local = readLocal(ctx.localFile);
-      const counts = attentionNow();
-      const { attention: needs, ...media } = await ctx.jobs.run(
-        `Loading ${albumTitleOf(album)}`,
-        (job) =>
-          albumMedia(
-            ctx.scanner,
-            local,
-            album,
-            {
-              records: readableRecords().records,
-              gallery: ctx.scanner.gallery,
-              url: filmUrlOf(thumbs()),
-            },
-            job,
-          ),
-        c.req.raw.signal,
-      );
-      counts.set(album, needs);
-      return c.json(media);
-    })
-    .get(
-      "/albums/thumb",
-      checked("query", z.object({ album: z.string().min(1), entry: z.string().min(1) })),
-      async (c) => {
-        const thumb = await cloudThumb(c.req.valid("query"), thumbs());
-        const tag = `"${thumb.file.slice(thumb.file.lastIndexOf("/") + 1)}"`;
-        if (c.req.header("if-none-match") === tag) return c.body(null, 304);
-        return c.body(Readable.toWeb(createReadStream(thumb.file)) as ReadableStream, 200, {
-          "Content-Type": thumb.type,
-          "Cache-Control": "private, no-cache",
-          ETag: tag,
-          "Content-Length": String(statSync(thumb.file).size),
+  return (
+    new Hono()
+      .get("/albums", async (c) =>
+        c.json(await listAlbums(readLocal(ctx.localFile), await cloud())),
+      )
+      .get("/albums/rule", checked("query", id), (c) => {
+        const album = c.req.valid("query").id;
+        // A client gallery takes every photo of its folders: only an item's record has a rule.
+        if (itemOf(album).kind === "gallery") return c.json({ gallery: true });
+        const record = readableRecords().records.find((r) => r.path === album)?.record;
+        // A page's first Stage makes its record: until then it takes the site's default.
+        return c.json({
+          gallery: false,
+          recorded: record !== undefined,
+          site: ruleText(defaultRule()),
+          ...(record?.select === undefined ? {} : { select: record.select }),
         });
-      },
-    )
-    .get("/held", checked("query", z.strictObject({ album: z.string().min(1) })), (c) =>
-      c.json(readHeld(ctx.localFile, c.req.valid("query").album)),
-    )
-    .put(
-      "/held",
-      checked(
-        "json",
-        z.strictObject({
-          album: z.string().min(1),
-          held: z.array(z.record(z.string(), z.unknown())).max(5000),
-          carried: z.array(z.record(z.string(), z.unknown())).max(5000),
-          // The version the edits were made over: another tab's write since is a 409.
-          over: z.string(),
-        }),
-      ),
-      (c) => {
-        const { album, held, carried, over } = c.req.valid("json");
-        const wrote = writeHeld(ctx.localFile, album, { held, carried }, over);
-        return wrote.kept ? c.json(wrote) : c.json(wrote.now, 409);
-      },
-    )
-    .get("/local", (c) => {
-      const waits = waiting();
-      return c.json({
-        local: readLocal(ctx.localFile),
-        stamp: stampOf(ctx.localFile),
-        waits: waits ? [...waits.missing] : null,
-      });
-    })
-    .put(
-      "/local",
-      checked("json", z.strictObject({ local: z.unknown(), stamp: z.string() })),
-      (c) => {
-        // Saving now would make the settings file, and the old ones would never move.
-        if (waiting())
-          throw new InputError(
-            "the folder settings in .env haven't moved yet: plug in the folders they name, or move without them, first",
-          );
-        const { local, stamp } = c.req.valid("json");
-        const saved = writeLocal(local, stamp, ctx.localFile);
-        ctx.onLocal?.(saved);
-        ctx.jobs.tell({ type: "library" });
-        return c.json({ local: saved, stamp: stampOf(ctx.localFile) });
-      },
-    )
-    .post("/local/move", checked("json", z.strictObject({ without: z.boolean() })), (c) => {
-      const moved =
-        ctx.envFile === undefined
-          ? undefined
-          : moveOldSettings(ctx.envFile, ctx.localFile, { without: c.req.valid("json").without });
-      if (!moved) throw new InputError("there are no old folder settings to move");
-      if (!moved.moved)
-        throw new InputError(
-          `these folders aren't here yet: ${moved.missing.join(", ")}. Plug them in, or move without them`,
+      })
+      // What the album's pictures on the site were taken with, beside the facts that say otherwise.
+      .get("/albums/gear", checked("query", id), (c) => {
+        const album = c.req.valid("query").id;
+        if (itemOf(album).kind !== "album") return c.json({});
+        const facts = albumFactsFor(album, readRecord(album)?.files ?? []);
+        return c.json({ ...facts?.changed, ...facts?.guesses });
+      })
+      .get("/albums/tree", checked("query", z.object({ path: z.string().min(1) })), (c) => {
+        const local = readLocal(ctx.localFile);
+        const { path } = c.req.valid("query");
+        // Only a folder attached to an album is listed: the page can't walk the disk.
+        if (!Object.values(local.albums).some((own) => own.some((f) => f.path === path)))
+          throw new InputError(`${path} is attached to no album`);
+        return c.json(treeOf(local, path));
+      })
+      .get("/albums/media", checked("query", id), async (c) => {
+        const album = c.req.valid("query").id;
+        const local = readLocal(ctx.localFile);
+        const counts = attentionNow();
+        const { attention: needs, ...media } = await ctx.jobs.run(
+          `Loading ${albumTitleOf(album)}`,
+          (job) =>
+            albumMedia(
+              ctx.scanner,
+              local,
+              album,
+              {
+                records: readableRecords().records,
+                gallery: ctx.scanner.gallery,
+                url: filmUrlOf(thumbs()),
+              },
+              job,
+            ),
+          c.req.raw.signal,
         );
-      ctx.onLocal?.(moved.local);
-      ctx.jobs.tell({ type: "library" });
-      return c.json({ dropped: [...moved.dropped], report: moved.report });
-    });
+        counts.set(album, needs);
+        return c.json(media);
+      })
+      .get(
+        "/albums/thumb",
+        checked("query", z.object({ album: z.string().min(1), entry: z.string().min(1) })),
+        async (c) => {
+          const thumb = await cloudThumb(c.req.valid("query"), thumbs());
+          const tag = `"${thumb.file.slice(thumb.file.lastIndexOf("/") + 1)}"`;
+          if (c.req.header("if-none-match") === tag) return c.body(null, 304);
+          return c.body(Readable.toWeb(createReadStream(thumb.file)) as ReadableStream, 200, {
+            "Content-Type": thumb.type,
+            "Cache-Control": "private, no-cache",
+            ETag: tag,
+            "Content-Length": String(statSync(thumb.file).size),
+          });
+        },
+      )
+      .get("/held", checked("query", z.strictObject({ album: z.string().min(1) })), (c) =>
+        c.json(readHeld(ctx.localFile, c.req.valid("query").album)),
+      )
+      .put(
+        "/held",
+        checked(
+          "json",
+          z.strictObject({
+            album: z.string().min(1),
+            held: z.array(z.record(z.string(), z.unknown())).max(5000),
+            carried: z.array(z.record(z.string(), z.unknown())).max(5000),
+            // The version the edits were made over: another tab's write since is a 409.
+            over: z.string(),
+          }),
+        ),
+        (c) => {
+          const { album, held, carried, over } = c.req.valid("json");
+          const wrote = writeHeld(ctx.localFile, album, { held, carried }, over);
+          return wrote.kept ? c.json(wrote) : c.json(wrote.now, 409);
+        },
+      )
+      .get("/local", (c) => {
+        const waits = waiting();
+        return c.json({
+          local: readLocal(ctx.localFile),
+          stamp: stampOf(ctx.localFile),
+          waits: waits ? [...waits.missing] : null,
+        });
+      })
+      .put(
+        "/local",
+        checked("json", z.strictObject({ local: z.unknown(), stamp: z.string() })),
+        (c) => {
+          // Saving now would make the settings file, and the old ones would never move.
+          if (waiting())
+            throw new InputError(
+              "the folder settings in .env haven't moved yet: plug in the folders they name, or move without them, first",
+            );
+          const { local, stamp } = c.req.valid("json");
+          const saved = writeLocal(local, stamp, ctx.localFile);
+          ctx.onLocal?.(saved);
+          ctx.jobs.tell({ type: "library" });
+          return c.json({ local: saved, stamp: stampOf(ctx.localFile) });
+        },
+      )
+      .post("/local/move", checked("json", z.strictObject({ without: z.boolean() })), (c) => {
+        const moved =
+          ctx.envFile === undefined
+            ? undefined
+            : moveOldSettings(ctx.envFile, ctx.localFile, { without: c.req.valid("json").without });
+        if (!moved) throw new InputError("there are no old folder settings to move");
+        if (!moved.moved)
+          throw new InputError(
+            `these folders aren't here yet: ${moved.missing.join(", ")}. Plug them in, or move without them`,
+          );
+        ctx.onLocal?.(moved.local);
+        ctx.jobs.tell({ type: "library" });
+        return c.json({ dropped: [...moved.dropped], report: moved.report });
+      })
+  );
 };

@@ -35,6 +35,7 @@ vi.mock("../../../../../src/site/panel/api.ts", async (real) => ({
   readPage: vi.fn<typeof api.readPage>(),
   writePage: vi.fn<typeof api.writePage>(),
   stagePicture: vi.fn<typeof api.stagePicture>(),
+  readAlbumGear: vi.fn<typeof api.readAlbumGear>(),
 }));
 vi.mock("../../../../../src/site/panel/structure/api.ts", async (real) => ({
   ...(await real<typeof entries>()),
@@ -483,5 +484,64 @@ describe("a picture dropped on the facts", { tags: ["smoke"] }, () => {
     });
     expect(api.stagePicture).toHaveBeenLastCalledWith("/professional/speaking/other/", file);
     await screen.findByText("Picture 2 of this page's own");
+  });
+});
+
+/** Antarctica's page as the site keeps it: its camera and lenses typed by hand. */
+const ANTARCTICA: api.PageView = {
+  address: "/studio/albums/antarctica/",
+  folder: "studio/albums/antarctica",
+  file: "studio/albums/antarctica/page.yaml",
+  stamp: "a1",
+  title: "Antarctica",
+  summary: "",
+  kind: "album",
+  doc: parse(
+    readFileSync(
+      resolve(
+        import.meta.dirname,
+        "../../../../../../../apps/web/src/content/studio/albums/antarctica/page.yaml",
+      ),
+      "utf8",
+    ),
+  ) as api.PageView["doc"],
+  rows: [{ id: "facts", kind: "facts", text: "" }],
+};
+
+describe("an album's camera and lenses", { tags: ["regression"] }, () => {
+  test("pictures that disagree with a typed fact show a guess beside it; only Accept writes it", async () => {
+    vi.mocked(api.readAlbumGear).mockResolvedValue({ camera: "EOS R8 and Apple iPhone 15 Pro" });
+    const p = props(ANTARCTICA);
+    render(createElement(Facts, p));
+    const accept = await screen.findByRole("button", { name: /^Accept / });
+    expect(api.readAlbumGear).toHaveBeenCalledWith("studio/albums/antarctica");
+    const chip = accept.closest(".k-fill") as HTMLElement;
+    expect(chip.textContent).toContain("EOS R8 and Apple iPhone 15 Pro");
+    expect(chip.textContent).toContain("Guess");
+    // The typed fact stays in its field, and nothing is written until Accept.
+    expect(screen.getByDisplayValue("Canon EOS R8")).toBeTruthy();
+    expect(p.save).not.toHaveBeenCalled();
+    fireEvent.click(accept);
+    expect(p.save).toHaveBeenCalledWith([
+      { path: ["facts", "camera"], value: "EOS R8 and Apple iPhone 15 Pro" },
+    ]);
+  });
+
+  test("no guess where the pictures agree, where they can't be read, or on another kind of page", async () => {
+    vi.mocked(api.readAlbumGear).mockResolvedValue({ camera: "Canon EOS R8" });
+    render(createElement(Facts, props(ANTARCTICA)));
+    await screen.findByDisplayValue("Canon EOS R8");
+    await waitFor(() => expect(api.readAlbumGear).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: /^Accept / })).toBeNull();
+    cleanup();
+    vi.mocked(api.readAlbumGear).mockRejectedValue(new Error("offline"));
+    render(createElement(Facts, props(ANTARCTICA)));
+    await screen.findByDisplayValue("Canon EOS R8");
+    expect(screen.queryByRole("button", { name: /^Accept / })).toBeNull();
+    cleanup();
+    vi.mocked(api.readAlbumGear).mockClear();
+    render(createElement(Facts, props()));
+    await screen.findByLabelText("Venue");
+    expect(api.readAlbumGear).not.toHaveBeenCalled();
   });
 });
