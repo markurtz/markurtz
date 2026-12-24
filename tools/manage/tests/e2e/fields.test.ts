@@ -103,10 +103,10 @@ describe("the panel's forms", { tags: ["sanity"] }, () => {
       // Settings: each list of labels, with the pages that use each value.
       await panel.getByRole("button", { name: "Menu" }).click();
       await panel.getByRole("menuitem", { name: "Settings" }).click();
-      const orgs = panel.getByRole("button", { name: /^Orgs/ });
+      const orgs = panel.getByRole("button", { name: /^Organization/ });
       await orgs.click();
       await expect.poll(() => orgs.getAttribute("aria-expanded")).toBe("true");
-      await expect.poll(() => panel.getByText(/^\d+ pages?$/u).count()).toBeGreaterThan(0);
+      await expect.poll(() => panel.getByText(/\d+ pages?$/u).count()).toBeGreaterThan(0);
       expect(faults).toEqual([]);
     },
   );

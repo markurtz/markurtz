@@ -284,6 +284,11 @@ const Links = ({ id }: { readonly id: string }) => {
   const formId = useId();
   const head = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
+  // Opened, the new link's form takes the focus on its first choice.
+  const newLinkForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (adding) newLinkForm.current?.querySelector("input")?.focus();
+  }, [adding]);
   const [download, setDownload] = useState(false);
   const [shareOne, setShareOne] = useState(true);
   const [shareSets, setShareSets] = useState(true);
@@ -474,7 +479,7 @@ const Links = ({ id }: { readonly id: string }) => {
         ) : null}
         {said ? <Said key={said} text={said} /> : null}
         {ask || !adding ? null : (
-          <form className="cl-form" aria-label={W.newLink} onSubmit={make}>
+          <form className="cl-form" aria-label={W.newLink} onSubmit={make} ref={newLinkForm}>
             <label className="cl-check">
               <input
                 type="checkbox"
@@ -779,6 +784,11 @@ const New = ({
   const [error, setError] = useState<string>();
   const [look, setLook] = useState<Looked & { made: MadeAlbum }>();
   const head = useRef<HTMLHeadingElement>(null);
+  // A refusal takes the focus, so it is heard and never missed.
+  const refused = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) refused.current?.focus();
+  }, [error]);
   const doing = async (what: () => Promise<void>): Promise<void> => {
     setBusy(true);
     setError(undefined);
@@ -885,7 +895,11 @@ const New = ({
           </div>
         </form>
       )}
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? (
+        <p role="alert" ref={refused} tabIndex={-1}>
+          {error}
+        </p>
+      ) : null}
     </section>
   );
 };

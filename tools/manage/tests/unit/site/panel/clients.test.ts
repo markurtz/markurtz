@@ -592,6 +592,10 @@ describe("its links", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("form", { name: "New link" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
+    // The form takes the focus on its first choice.
+    expect(document.activeElement).toBe(
+      screen.getByLabelText("Let the client download the originals"),
+    );
     fireEvent.click(screen.getByLabelText("Let the client download the originals"));
     // Sharing is asked of every link, on at first: this one shares single photos only.
     expect(
@@ -768,7 +772,7 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     fireEvent.click(look);
     const ask = await screen.findByRole("group");
     expect(ask.textContent).toContain(
-      "Makes studio/clients/jo-lee from /p/jo, where it found 40 photos and films. Its title goes in /p/jo/gallery.yaml. None is ticked to go yet, and nothing goes to the client bucket until its first Send.",
+      "Makes studio/clients/jo-lee from /p/jo, where it found 40 photos and films. Its title goes in /p/jo/gallery.yaml. Nothing goes to the client bucket until its first Send.",
     );
     expect(heard("POST /albums/new")[0]?.body).toEqual({
       kind: "gallery",
@@ -807,6 +811,8 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     tool.fail.add("POST /pick-folders");
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     expect(await screen.findByText("POST /pick-folders refused")).toBeTruthy();
+    // A refusal takes the focus, so it is heard.
+    expect(document.activeElement).toBe(screen.getByRole("alert"));
     tool.fail.clear();
     fireEvent.click(screen.getByRole("button", { name: "Back to galleries" }));
     expect(await screen.findByRole("list", { name: "Client galleries" })).toBeTruthy();

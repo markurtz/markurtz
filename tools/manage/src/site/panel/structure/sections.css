@@ -448,16 +448,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A link's facts wrap onto more lines in a narrow panel, so what it allows and when it was last
+   opened can always be read. */
 .k-link-line {
   color: var(--k-muted);
   font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
   min-width: 0;
+  padding-block: 4px;
 }
 .k-link[data-state="revoked"] .k-link-name,
 .k-link[data-state="expired"] .k-link-name {

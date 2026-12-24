@@ -528,7 +528,7 @@ export const CLIENT_WORDS = {
     titled?: string,
     found?: number,
   ): string =>
-    `Makes ${path} from ${folders.join(", ")}${found === undefined ? "" : `, where it found ${found === 1 ? "1 photo or film" : `${found} photos and films`}`}.${titled ? ` Its title goes in ${titled}.` : ""} None is ticked to go yet, and nothing goes to the client bucket until its first Send.`,
+    `Makes ${path} from ${folders.join(", ")}${found === undefined ? "" : `, where it found ${found === 1 ? "1 photo or film" : `${found} photos and films`}`}.${titled ? ` Its title goes in ${titled}.` : ""} Nothing goes to the client bucket until its first Send.`,
   folder: "Folder",
   folderHelp: "Pick it, or paste its path",
   makeIt: "Make it",
