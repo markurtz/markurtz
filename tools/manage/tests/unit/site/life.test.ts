@@ -180,6 +180,8 @@ describe("what uses a page", { tags: ["smoke"] }, () => {
       ...FILES,
       "lab/projects/table/page.yaml":
         "title: Table\nbody:\n  - nothing\n  - section: Glue up\n  - media: [3, other/01]\n",
+      // A page with nothing written yet names no pictures.
+      "lab/projects/bench/page.yaml": "",
     });
     expect(lifeOf(shown, "/lab/projects/table/").pictures).toEqual([
       { n: 3, address: "/lab/projects/table/", title: "Table", as: "body", where: "Glue up" },

@@ -48,18 +48,23 @@ const PICTURES = [
 
 let calls: { at: string; body?: unknown }[];
 let town: Record<string, unknown> | null;
+/** The zones' names the tool gives, and whether finding a town fails. */
+let zoneNames: string[];
+let townFails: boolean;
 
 beforeEach(() => {
   calls = [];
   town = { lat: -54.8, lon: -68.3, town: "Ushuaia", country: "Argentina", countryCode: "AR" };
+  zoneNames = ["America/Argentina/Ushuaia"];
+  townFails = false;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const [path = ""] = url.replace("/_manage/api", "").split("?");
     const at = `${init?.method ?? "GET"} ${path}`;
     const body = init?.body ? (JSON.parse(String(init.body)) as unknown) : undefined;
     calls.push({ at: url, ...(body ? { body } : {}) });
+    if (townFails) return Response.json({ error: "The tool stopped." }, { status: 500 });
     if (at === "GET /places/town" || at === "GET /places/near") return Response.json({ town });
-    if (at === "POST /places/zones")
-      return Response.json({ zones: ["-03:00"], names: ["America/Argentina/Ushuaia"] });
+    if (at === "POST /places/zones") return Response.json({ zones: ["-03:00"], names: zoneNames });
     return Response.json({ error: `no ${at}` }, { status: 404 });
   });
 });
@@ -182,6 +187,19 @@ describe("Shift time", { tags: ["smoke"] }, () => {
     expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({ zone: "-03:00" });
   });
 
+  test("the zone it has, or a place with no zone, changes nothing", async () => {
+    const { onHold } = draw(ShiftTime, [pic("a.jpg", { ...T, lat: -54.8, lon: -68.3 })]);
+    fireEvent.click(screen.getByRole("radio", { name: "Zone" }));
+    const box = screen.getByPlaceholderText("-03:00 or America/Argentina/Ushuaia");
+    fireEvent.change(box, { target: { value: "-03:00" } });
+    fireEvent.submit(box.closest("form") as HTMLFormElement);
+    expect(screen.getByRole("alert").textContent).toBe("Nothing changes.");
+    zoneNames = [""];
+    fireEvent.click(screen.getByRole("button", { name: "Zone from each picture's place" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Nothing changes."));
+    expect(onHold).not.toHaveBeenCalled();
+  });
+
   test("with no place to read a zone from, nothing changes", () => {
     const { onHold } = draw(ShiftTime, [pic("c.jpg", T)]);
     fireEvent.click(screen.getByRole("radio", { name: "Zone" }));
@@ -260,6 +278,17 @@ describe("Set place", { tags: ["smoke"] }, () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Find" }));
     expect((await screen.findByRole("alert")).textContent).toBe("No town called Nowhere.");
+  });
+
+  test("finds nothing typed; says why when the tool can't answer", async () => {
+    townFails = true;
+    draw(SetPlace, [pic("a.jpg")]);
+    const box = screen.getByPlaceholderText("Town, or lat, lon");
+    fireEvent.submit(box.closest("form") as HTMLFormElement);
+    expect(calls).toEqual([]);
+    fireEvent.change(box, { target: { value: "Ushuaia" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("The tool stopped.");
   });
 
   test("accepts the pictures' best guesses at once", () => {

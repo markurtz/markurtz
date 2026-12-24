@@ -14,7 +14,7 @@ import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
 import { GUESS_WAIT } from "../../../../../src/site/panel/places/guesses.ts";
 import { forgetNames } from "../../../../../src/site/panel/places/names.ts";
 import { TimeView } from "../../../../../src/site/panel/places/TimeView.tsx";
-import { forgetMaps, seen } from "../../../../helpers/maps.ts";
+import { type FakeMap, forgetMaps, seen } from "../../../../helpers/maps.ts";
 
 vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
 
@@ -53,7 +53,10 @@ const PICTURES: Picture[] = [
 ];
 
 let calls: string[];
+/** Whether the location history answers. */
+let historyFails = false;
 beforeEach(() => {
+  historyFails = false;
   forgetMaps();
   forgetNames();
   calls = [];
@@ -67,6 +70,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const [path = ""] = url.replace("/_manage/api", "").split("?");
     calls.push(`${init?.method ?? "GET"} ${path}`);
+    if (path === "/places/path" && historyFails)
+      return Response.json({ error: "no" }, { status: 500 });
     if (path === "/places/path")
       return Response.json({
         timeline: true,
@@ -159,6 +164,26 @@ describe("Wide", { tags: ["smoke"] }, () => {
     expect(onSelect.mock.calls[1]?.[0].size).toBe(5);
   });
 
+  test("a selected picture unselects; a camera's box unselects all of it; other keys open nothing", async () => {
+    const gopro = PICTURES.filter((p) => p.id.includes("GX_")).map((p) => p.id);
+    const { onSelect, onOpen } = await draw("wide", new Set(gopro));
+    const one = screen.getByRole("button", { name: /^GX_0\.MP4, / });
+    fireEvent.keyDown(one, { key: "a" });
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(one);
+    expect(onSelect.mock.calls[0]?.[0].has("/p/GX_0.MP4")).toBe(false);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select GoPro HERO12" }));
+    expect(onSelect.mock.calls[1]?.[0].size).toBe(0);
+  });
+
+  test("with no location history, Location reads from the pictures", async () => {
+    historyFails = true;
+    await draw("wide");
+    expect(screen.getByRole("columnheader", { name: "Location" }).textContent).toContain(
+      "from the pictures",
+    );
+  });
+
   test("those with no time are a chip that selects them; the map comes on Map", async () => {
     const { onSelect } = await draw("wide");
     fireEvent.click(screen.getByRole("button", { name: "1 without a time" }));
@@ -211,6 +236,19 @@ describe("Full", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("table")).toBeTruthy();
     expect(seen.maps).toHaveLength(1);
     await waitFor(() => expect(calls).toContain("POST /places/fill"));
+  });
+
+  test("a pin selects its picture or unselects it; those with no place are a chip", async () => {
+    const { onSelect } = await draw("full", new Set(["/p/IMG_0.CR3"]));
+    const m = seen.maps[0] as FakeMap;
+    act(() => m.fire("load"));
+    act(() => m.fire("click chosen", { features: [{ properties: { id: "/p/IMG_0.CR3" } }] }));
+    expect(onSelect.mock.calls[0]?.[0].size).toBe(0);
+    act(() => m.fire("click points", { features: [{ properties: { id: "/p/GX_0.MP4" } }] }));
+    expect([...(onSelect.mock.calls[1]?.[0] ?? [])]).toEqual(["/p/IMG_0.CR3", "/p/GX_0.MP4"]);
+    fireEvent.click(screen.getByRole("button", { name: "9 without a place" }));
+    expect(onSelect.mock.calls[2]?.[0].size).toBe(10);
+    await settle();
   });
 
   test("with no pictures, a line says so", async () => {

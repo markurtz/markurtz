@@ -31,7 +31,7 @@ import { Thumb as PictureThumb } from "../pictures/parts.tsx";
 import { type Held, media, thumbOf } from "../pictures/model.ts";
 import { TIME_WORDS as W } from "../words.ts";
 import { shortTime } from "./actions.tsx";
-import { type Stream, NO_CAMERA, streamsOf } from "./clocks.ts";
+import { type ClockFix, type Stream, NO_CAMERA, streamsOf } from "./clocks.ts";
 import { type Guesses, useGuesses } from "./guesses.ts";
 import { type Spot, spotOf, spanOf, timeEdits } from "./model.ts";
 import { usePlaceNames } from "./names.ts";
@@ -137,8 +137,8 @@ const Head = ({
   onAll,
 }: {
   readonly stream: Stream;
-  readonly onApply: () => void;
-  readonly onDismiss: () => void;
+  readonly onApply: (fix: ClockFix) => void;
+  readonly onDismiss: (fix: ClockFix) => void;
   readonly allOn: boolean;
   readonly onAll: (on: boolean) => void;
 }) => {
@@ -179,7 +179,7 @@ const Head = ({
             type="button"
             className="tp-btn tiny primary"
             title={W.applyClockTip(stream.spots.length)}
-            onClick={onApply}
+            onClick={() => onApply(fix)}
           >
             {W.applyClock}
           </button>
@@ -188,7 +188,7 @@ const Head = ({
             className="k-icon-button"
             aria-label={W.dismiss}
             title={W.dismiss}
-            onClick={onDismiss}
+            onClick={() => onDismiss(fix)}
           >
             <Icon name="close" />
           </button>
@@ -272,8 +272,8 @@ const Columns = ({
   readonly selected: ReadonlySet<string>;
   readonly onSelect: (next: ReadonlySet<string>) => void;
   readonly onOpen: (id: string) => void;
-  readonly onApply: (stream: Stream) => void;
-  readonly onDismiss: (stream: Stream) => void;
+  readonly onApply: (stream: Stream, fix: ClockFix) => void;
+  readonly onDismiss: (stream: Stream, fix: ClockFix) => void;
 }) => {
   // Where the location history puts you each hour, else where most of that hour's pictures are.
   const where = useMemo(
@@ -338,8 +338,8 @@ const Columns = ({
                 stream={s}
                 allOn={s.spots.length > 0 && s.spots.every((p) => selected.has(p.picture.id))}
                 onAll={(on) => setAll(s, on)}
-                onApply={() => onApply(s)}
-                onDismiss={() => onDismiss(s)}
+                onApply={(fix) => onApply(s, fix)}
+                onDismiss={(fix) => onDismiss(s, fix)}
               />
             ))}
             {location ? (
@@ -427,17 +427,17 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
   const shownOne = one ?? timed[0]?.key ?? LOCATION;
   const map = dock === "panel" ? shownOne === MAP : (mapOn ?? dock === "full");
 
-  const apply = (s: Stream): void => {
-    if (!s.fix) return;
+  // Both are offered only beside a fix.
+  const apply = (s: Stream, fix: ClockFix): void => {
     const edits = timeEdits(s.spots, {
       kind: "clock",
-      ms: s.fix.ms,
-      ...(s.fix.zone ? { zone: s.fix.zone } : {}),
+      ms: fix.ms,
+      ...(fix.zone ? { zone: fix.zone } : {}),
     });
-    if (edits.length) onHold(edits, W.clockApplied(s.name, edits.length));
+    onHold(edits, W.clockApplied(s.name, edits.length));
   };
-  const dismiss = (s: Stream): void => {
-    if (s.fix) setDismissed(new Set([...dismissed, `${s.key} ${s.fix.ms}`]));
+  const dismiss = (s: Stream, fix: ClockFix): void => {
+    setDismissed(new Set([...dismissed, `${s.key} ${fix.ms}`]));
   };
 
   const cols =
