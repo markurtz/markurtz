@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
+
+// Time and place over a stand-in tool and a stand-in MapLibre, at each dock width: the camera
+// columns, a clock that disagrees and its fix, the Location column's names, picking pictures,
+// and the map.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Picture } from "../../../../../src/app/albums/types.ts";
+import { type Dock, DockContext } from "../../../../../src/site/panel/kit/dock.ts";
+import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
+import { GUESS_WAIT } from "../../../../../src/site/panel/places/guesses.ts";
+import { forgetNames } from "../../../../../src/site/panel/places/names.ts";
+import { TimeView } from "../../../../../src/site/panel/places/TimeView.tsx";
+import { type FakeMap, forgetMaps, seen } from "../../../../helpers/maps.ts";
+
+vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
+
+/** A picture of a camera. */
+const pic = (name: string, camera: string, facts: Record<string, unknown>): Picture =>
+  ({
+    id: `/p/${name}`,
+    where: "local",
+    facts,
+    stack: {
+      files: [{ file: `/p/${name}` }],
+      facts,
+      camera,
+      gear: [{ kind: "camera", name: camera === "R8" ? "Canon EOS R8" : "GoPro HERO12" }],
+    },
+  }) as unknown as Picture;
+
+const TIMES = ["09:39", "12:26", "14:03", "16:02"];
+const PICTURES: Picture[] = [
+  ...TIMES.map((t, i) =>
+    pic(`IMG_${i}.CR3`, "R8", {
+      taken: `2024-12-24 ${t}:00`,
+      zone: "-03:00",
+      ...(i === 0 ? { lat: -64.8, lon: -63.5 } : {}),
+    }),
+  ),
+  // The GoPro: no zone, its clock three hours behind.
+  ...TIMES.map((t, i) => {
+    const h = Number(t.slice(0, 2)) - 3;
+    return pic(`GX_${i}.MP4`, "HERO", {
+      taken: `2024-12-24 ${String(h).padStart(2, "0")}${t.slice(2)}:20`,
+    });
+  }),
+  pic("late.jpg", "R8", { taken: "2024-12-25 08:00:00", zone: "-03:00" }),
+  pic("none.jpg", "R8", {}),
+];
+
+let calls: string[];
+/** Whether the location history answers. */
+let historyFails = false;
+beforeEach(() => {
+  historyFails = false;
+  forgetMaps();
+  forgetNames();
+  calls = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  );
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const [path = ""] = url.replace("/_manage/api", "").split("?");
+    calls.push(`${init?.method ?? "GET"} ${path}`);
+    if (path === "/places/path" && historyFails)
+      return Response.json({ error: "no" }, { status: 500 });
+    if (path === "/places/path")
+      return Response.json({
+        timeline: true,
+        points: [[Date.UTC(2024, 11, 24, 12, 40), -64.82, -63.49]],
+      });
+    if (path === "/places/near") return Response.json({ town: { town: "Port Lockroy", km: 1 } });
+    if (path === "/places/countries")
+      return Response.json({ type: "FeatureCollection", features: [] });
+    if (path === "/places/fill") return Response.json({ suggestions: [], gaps: [] });
+    return Response.json({ error: "no" }, { status: 404 });
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  forgetMaps();
+});
+
+/** Lets the view's own asks (the history, the names, the guesses) answer. */
+const settle = () =>
+  act(async () => {
+    await new Promise((done) => setTimeout(done, GUESS_WAIT + 50));
+  });
+
+/** Draws the view at a width, once its asks have answered; what it held, selected and opened. */
+const draw = async (dock: Dock, selected: ReadonlySet<string> = new Set()) => {
+  const onHold = vi.fn<(edits: readonly Held[], words: string) => void>();
+  const onSelect = vi.fn<(next: ReadonlySet<string>) => void>();
+  const onOpen = vi.fn<(id: string) => void>();
+  render(
+    createElement(
+      DockContext.Provider,
+      { value: dock },
+      createElement(TimeView, { pictures: PICTURES, held: [], onHold, selected, onSelect, onOpen }),
+    ),
+  );
+  await settle();
+  return { onHold, onSelect, onOpen };
+};
+
+describe("Wide", { tags: ["smoke"] }, () => {
+  test("a column a camera and Location, time going down, the off clock tinted with its fix", async () => {
+    const { onHold } = await draw("wide");
+    const table = screen.getByRole("table");
+    const heads = within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+    expect(heads[1]).toContain("Canon EOS R8");
+    expect(heads[1]).toContain("−03:00 · 6");
+    expect(heads[2]).toContain("GoPro HERO12");
+    expect(heads[2]).toContain("no zone · 4");
+    expect(heads[2]).toContain("+3h · −03:00");
+    expect(heads[3]).toContain("Location");
+    expect(screen.getByText("Tue, Dec 24")).toBeTruthy();
+    expect(screen.getByText("Wed, Dec 25")).toBeTruthy();
+    expect(screen.getByText("10 pictures · 2 cameras")).toBeTruthy();
+    // The history's point is named, never shown as coordinates.
+    expect(await screen.findByText("Port Lockroy")).toBeTruthy();
+    expect(screen.queryByText(/°S/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    const [edits, words] = onHold.mock.calls[0] ?? [];
+    expect(words).toBe("GoPro HERO12 clock shifted for 4 pictures");
+    expect(edits?.[0]?.edit).toEqual({
+      files: ["/p/GX_0.MP4"],
+      set: { taken: "2024-12-24 09:39:20", zone: "-03:00" },
+    });
+  });
+
+  test("Not now drops the fix", async () => {
+    await draw("wide");
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+  });
+
+  test("a picture selects on a click and opens on Enter or a double click; a head picks its camera", async () => {
+    const { onSelect, onOpen } = await draw("wide", new Set(["/p/IMG_1.CR3"]));
+    const one = screen.getByRole("button", { name: "IMG_0.CR3, Dec 24 09:39 −03:00" });
+    fireEvent.click(one);
+    expect([...(onSelect.mock.calls[0]?.[0] ?? [])]).toEqual(["/p/IMG_1.CR3", "/p/IMG_0.CR3"]);
+    fireEvent.keyDown(one, { key: "Enter" });
+    fireEvent.doubleClick(one);
+    expect(onOpen.mock.calls).toEqual([["/p/IMG_0.CR3"], ["/p/IMG_0.CR3"]]);
+    expect(
+      screen
+        .getByRole("button", { name: "IMG_1.CR3, Dec 24 12:26 −03:00" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select GoPro HERO12" }));
+    expect(onSelect.mock.calls[1]?.[0].size).toBe(5);
+  });
+
+  test("a selected picture unselects; a camera's box unselects all of it; other keys open nothing", async () => {
+    const gopro = PICTURES.filter((p) => p.id.includes("GX_")).map((p) => p.id);
+    const { onSelect, onOpen } = await draw("wide", new Set(gopro));
+    const one = screen.getByRole("button", { name: /^GX_0\.MP4, / });
+    fireEvent.keyDown(one, { key: "a" });
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(one);
+    expect(onSelect.mock.calls[0]?.[0].has("/p/GX_0.MP4")).toBe(false);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select GoPro HERO12" }));
+    expect(onSelect.mock.calls[1]?.[0].size).toBe(0);
+  });
+
+  test("with no location history, Location reads from the pictures", async () => {
+    historyFails = true;
+    await draw("wide");
+    expect(screen.getByRole("columnheader", { name: "Location" }).textContent).toContain(
+      "from the pictures",
+    );
+  });
+
+  test("those with no time are a chip that selects them; the map comes on Map", async () => {
+    const { onSelect } = await draw("wide");
+    fireEvent.click(screen.getByRole("button", { name: "1 without a time" }));
+    expect([...(onSelect.mock.calls[0]?.[0] ?? [])]).toEqual(["/p/none.jpg"]);
+    expect(seen.maps).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+    expect(seen.maps).toHaveLength(1);
+    await settle();
+  });
+});
+
+describe("Panel", { tags: ["smoke"] }, () => {
+  test("one column at a time, its own hours only, with a switch", async () => {
+    await draw("panel");
+    const switcher = screen.getByRole("toolbar");
+    expect(
+      within(switcher)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual([
+      "Canon EOS R8",
+      "GoPro HERO12, Clock looks off",
+      "Location",
+      "1 without a time",
+      "Map",
+    ]);
+    expect(screen.getAllByRole("columnheader")).toHaveLength(2);
+    // The R8 by itself: 09, 12, 14, 16 and the next day's 08; not the GoPro's early hours.
+    expect(screen.queryByText("06:00")).toBeNull();
+    fireEvent.click(within(switcher).getByRole("button", { name: /GoPro/ }));
+    expect(screen.getByText("06:00")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Apply" })).toBeTruthy();
+    fireEvent.click(within(switcher).getByRole("button", { name: "Location" }));
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "−03:00",
+      expect.stringContaining("Location"),
+    ]);
+    fireEvent.click(within(switcher).getByRole("button", { name: "Map" }));
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(seen.maps).toHaveLength(1);
+    fireEvent.click(within(switcher).getByRole("button", { name: "Map" }));
+    expect(screen.getByRole("table")).toBeTruthy();
+    await settle();
+  });
+});
+
+describe("Full", { tags: ["smoke"] }, () => {
+  test("the map beside the columns from the start", async () => {
+    await draw("full");
+    expect(screen.getByRole("table")).toBeTruthy();
+    expect(seen.maps).toHaveLength(1);
+    await waitFor(() => expect(calls).toContain("POST /places/fill"));
+  });
+
+  test("a pin selects its picture or unselects it; those with no place are a chip", async () => {
+    const { onSelect } = await draw("full", new Set(["/p/IMG_0.CR3"]));
+    const m = seen.maps[0] as FakeMap;
+    act(() => m.fire("load"));
+    act(() => m.fire("click chosen", { features: [{ properties: { id: "/p/IMG_0.CR3" } }] }));
+    expect(onSelect.mock.calls[0]?.[0].size).toBe(0);
+    act(() => m.fire("click points", { features: [{ properties: { id: "/p/GX_0.MP4" } }] }));
+    expect([...(onSelect.mock.calls[1]?.[0] ?? [])]).toEqual(["/p/IMG_0.CR3", "/p/GX_0.MP4"]);
+    fireEvent.click(screen.getByRole("button", { name: "9 without a place" }));
+    expect(onSelect.mock.calls[2]?.[0].size).toBe(10);
+    await settle();
+  });
+
+  test("with no pictures, a line says so", async () => {
+    render(
+      createElement(TimeView, {
+        pictures: [],
+        held: [],
+        onHold: () => undefined,
+        selected: new Set<string>(),
+        onSelect: () => undefined,
+        onOpen: () => undefined,
+      }),
+    );
+    expect(screen.getByText("No pictures with a time match the filter.")).toBeTruthy();
+  });
+});

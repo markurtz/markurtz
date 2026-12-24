@@ -57,7 +57,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  sessionStorage.clear();
 });
+
+/** Settings drawn anew with the open lists kept as given: whether Software kind is open. */
+const openWith = async (kept: string): Promise<string | null> => {
+  sessionStorage.setItem("manage:open-lists", kept);
+  cleanup();
+  render(createElement(Settings, { changed: 0, go }));
+  return (await screen.findByRole("button", { name: /Software kind/ })).getAttribute(
+    "aria-expanded",
+  );
+};
 
 describe("Settings' labels", { tags: ["smoke"] }, () => {
   test("say they are reading, then show each value with its pages", async () => {
@@ -74,6 +85,24 @@ describe("Settings' labels", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("button", { name: "Remove: library" }).title).toBe(
       "Still on a page: rename or merge it instead.",
     );
+  });
+
+  test("stay open across the site's reload, and closed once closed", async () => {
+    const list = await open();
+    cleanup();
+    render(createElement(Settings, { changed: 0, go }));
+    const again = await screen.findByRole("button", { name: /Software kind/ });
+    expect(again.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(again);
+    cleanup();
+    render(createElement(Settings, { changed: 0, go }));
+    expect(
+      (await screen.findByRole("button", { name: /Software kind/ })).getAttribute("aria-expanded"),
+    ).toBe("false");
+    expect(list.isConnected).toBe(false);
+    // A broken note, or one that isn't a list, opens none.
+    expect(await openWith("{")).toBe("false");
+    expect(await openWith('"x"')).toBe("false");
   });
 
   test("rename a value, saying on how many pages, and merge one into a value there", async () => {

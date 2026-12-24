@@ -21,13 +21,16 @@ import {
   DetailsLife,
   EntryLife,
   NEW_TITLE_KEY,
+  listsMake,
   PageLife,
+  UsedIn,
   SearchNew,
 } from "../../../../../src/site/panel/life/parts.tsx";
-import { LIFE, usedWords } from "../../../../../src/site/panel/life/words.ts";
+import { LIFE, pictureUseWords, usedWords } from "../../../../../src/site/panel/life/words.ts";
 import type { PageView, Row } from "../../../../../src/site/panel/api.ts";
 
 const LIFE_OF: Life = {
+  pictures: [],
   address: "/lab/recipes/guacamole/",
   folder: "lab/recipes/guacamole",
   kind: "recipe",
@@ -489,6 +492,25 @@ describe("DetailsLife, PageLife and SearchNew", { tags: ["sanity"] }, () => {
     expect(screen.queryByText(LIFE.draftMark)).toBeNull();
   });
 
+  test("a list page leaves + New to its list's own New for the kind the list makes", async () => {
+    answers = { "/life": { body: { ...LIFE_OF, makes: ["post", "external"], kind: undefined } } };
+    render(
+      createElement(PageLife, {
+        address: "/blog/",
+        page: {
+          ...PAGE,
+          address: "/blog/",
+          kind: "blog",
+          doc: { body: [{ cards: "post" }, null] },
+        },
+        go: vi.fn<(to: unknown) => void>(),
+      } as unknown as Parameters<typeof PageLife>[0]),
+    );
+    expect(await screen.findByRole("button", { name: "+ New post elsewhere" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "+ New post" })).toBeNull();
+    expect(listsMake(undefined).size).toBe(0);
+  });
+
   test("a draft is marked; a kind with no words of its own goes by its name", async () => {
     list({ draft: true, makes: ["gizmo"] });
     expect(await screen.findByText(LIFE.draftMark)).toBeTruthy();
@@ -524,7 +546,7 @@ describe("CopyRow", { tags: ["sanity"] }, () => {
   test("copies a row after itself, by its place in the body", async () => {
     answers["/row/duplicate"] = { body: PAGE };
     render(createElement(CopyRow, row("text")));
-    expect(screen.getByText(LIFE.copyBlock)).toBeTruthy();
+    expect(screen.getByRole("button", { name: LIFE.copyBlock })).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: LIFE.copyRow }));
     });
@@ -539,7 +561,7 @@ describe("CopyRow", { tags: ["sanity"] }, () => {
   test("a section says it copies the rows under it; a failure says why", async () => {
     answers["/row/duplicate"] = { status: 409, body: { error: "changed" } };
     render(createElement(CopyRow, row("section", "body.0")));
-    expect(screen.getByText(LIFE.copySection)).toBeTruthy();
+    expect(screen.getByRole("button", { name: LIFE.copySection })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: LIFE.copyRow }));
     expect((await screen.findByRole("alert")).textContent).toBe(`${LIFE.failed}: changed`);
   });
@@ -595,5 +617,38 @@ describe("a step the dev site's reload cuts short", { tags: ["sanity"] }, () => 
     fireEvent.click(screen.getByRole("button", { name: LIFE.renameGo("buns") }));
     await screen.findByRole("alert");
     expect(sessionStorage.getItem("manage:going")).toBeNull();
+  });
+});
+
+describe("Used in, for one picture", { tags: ["sanity"] }, () => {
+  test("each place it shows links there; one nowhere says so", async () => {
+    answers = {
+      "/life": {
+        body: {
+          ...LIFE_OF,
+          pictures: [
+            { n: 1, address: "/", title: "Mark Kurtz", as: "cover" },
+            { n: 1, address: "/lab/recipes/rolls/", title: "Rolls", as: "card" },
+            { n: 2, address: "/lab/recipes/rolls/", title: "Rolls", as: "body" },
+          ],
+        },
+      },
+    };
+    render(createElement(UsedIn, { address: "/", stamp: "s1", n: 1 }));
+    const used = await screen.findByRole("region", { name: LIFE.usedIn });
+    expect(
+      within(used).getByRole("link", { name: "Portrait on Home and About" }).getAttribute("href"),
+    ).toBe("/");
+    expect(within(used).getByRole("link", { name: "Card picture for Rolls" })).toBeTruthy();
+    cleanup();
+    render(createElement(UsedIn, { address: "/", stamp: "s1", n: 3 }));
+    expect(await screen.findByText(LIFE.notUsed)).toBeTruthy();
+  });
+
+  test("its words: a cover, a card, a run in a section or in the body", () => {
+    const at = { n: 1, address: "/lab/projects/table/", title: "Table" };
+    expect(pictureUseWords({ ...at, as: "cover" })).toBe("Cover of Table");
+    expect(pictureUseWords({ ...at, as: "body", where: "Glue up" })).toBe("In Glue up on Table");
+    expect(pictureUseWords({ ...at, as: "body" })).toBe("In the body of Table");
   });
 });

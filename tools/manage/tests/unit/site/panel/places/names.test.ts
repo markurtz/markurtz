@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+// @vitest-environment jsdom
+
+// Place names for points: the nearest town, how far it is, or degrees; each spot asked once.
+import { renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  degrees,
+  forgetNames,
+  nameOf,
+  placeName,
+  spotKey,
+  usePlaceNames,
+} from "../../../../../src/site/panel/places/names.ts";
+
+describe("a point's name", { tags: ["smoke"] }, () => {
+  const p = { lat: -64.8234, lon: -63.4912 };
+  test("in degrees, by spot", () => {
+    expect(degrees(p)).toBe("64.82°S 63.49°W");
+    expect(degrees({ lat: 48.85, lon: 2.35 })).toBe("48.85°N 2.35°E");
+    expect(spotKey(p)).toBe("-64.82,-63.49");
+  });
+  test("the town near it, how far a farther one is, its country, or degrees", () => {
+    expect(nameOf({ town: "Ushuaia", km: 3 }, p)).toBe("Ushuaia");
+    expect(nameOf({ town: "Ushuaia" }, p)).toBe("Ushuaia");
+    expect(nameOf({ town: "Ushuaia", km: 112.4 }, p)).toBe("112 km from Ushuaia");
+    expect(nameOf({ country: "Antarctica" }, p)).toBe("Antarctica");
+    expect(nameOf(undefined, p)).toBe("64.82°S 63.49°W");
+  });
+});
+
+describe("asking for names", { tags: ["smoke"] }, () => {
+  let asked: string[];
+  let fail: boolean;
+  beforeEach(() => {
+    forgetNames();
+    asked = [];
+    fail = false;
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      if (fail) return Response.json({ error: "no" }, { status: 500 });
+      return Response.json({ town: { town: "Port Lockroy", km: 2 } });
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("once a spot, even while it is being asked", async () => {
+    const [a, b] = await Promise.all([
+      placeName({ lat: 1.001, lon: 2.001 }),
+      placeName({ lat: 1.002, lon: 2.002 }),
+    ]);
+    expect([a, b]).toEqual(["Port Lockroy", "Port Lockroy"]);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("/places/near?lat=1.0010&lon=2.0010");
+  });
+
+  test("one that can't be asked reads as degrees, and is asked again", async () => {
+    fail = true;
+    expect(await placeName({ lat: 1, lon: 2 })).toBe("1.00°N 2.00°E");
+    fail = false;
+    expect(await placeName({ lat: 1, lon: 2 })).toBe("Port Lockroy");
+    expect(asked).toHaveLength(2);
+  });
+
+  test("the hook gives degrees until a name is known", async () => {
+    const points = [{ lat: 5, lon: 6 }];
+    const { result } = renderHook(() => usePlaceNames(points));
+    expect(result.current({ lat: 5, lon: 6 })).toBe("5.00°N 6.00°E");
+    await waitFor(() => expect(result.current({ lat: 5, lon: 6 })).toBe("Port Lockroy"));
+    renderHook(() => usePlaceNames([]));
+    expect(asked).toHaveLength(1);
+  });
+});

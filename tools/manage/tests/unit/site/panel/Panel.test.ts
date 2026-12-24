@@ -2,24 +2,26 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// The panel's frame: its screens, Back, Search, its width, its writes and their states.
+// The panel's frame: its screens, Back, Search, its three widths, its writes and their states.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Panel, type PanelKeys, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import type { Edit, NoPage, PageView } from "../../../../src/site/panel/api.ts";
 import { Details } from "../../../../src/site/panel/Details.tsx";
+import { useDock } from "../../../../src/site/panel/kit/dock.ts";
 import {
+  addBodyPart,
   addDetailsPart,
   addFoot,
+  addRowCardPart,
+  addSectionPart,
   addRowTool,
   addScreen,
   editRows,
   type ToolProps,
   useRowChecks,
-  useWide,
 } from "../../../../src/site/panel/registry.ts";
-import { MIN_WIDTH, STEP } from "../../../../src/site/panel/state.ts";
 
 const PAGE: PageView = {
   address: "/a/",
@@ -147,16 +149,12 @@ describe("the page's list", { tags: ["smoke"] }, () => {
     expect(screen.getByText("Reading the page…")).toBeTruthy();
     const heading = await screen.findByRole("heading", { name: "Antarctica" });
     expect(document.activeElement).toBe(heading);
-    expect(region().querySelector(".page-name")?.textContent).toBe("Antarctica");
-    const rows = within(
-      screen.getByRole("list", { name: "What can change on this page" }),
-    ).getAllByRole("button");
-    expect(rows.map((r) => r.textContent)).toEqual([
-      "DetailsAntarctica",
-      "SectionGear",
-      "Pictures2",
-    ]);
-    expect(region().style.width).toBe("400px");
+    expect(region().querySelector(".crumbs b")?.textContent).toBe("Antarctica");
+    const rows = within(screen.getByRole("region", { name: "What can change on this page" }))
+      .getAllByRole("button")
+      .filter((b) => !b.classList.contains("k-hint-button"));
+    expect(rows.map((r) => r.textContent)).toEqual(["DetailsAntarctica", "Gear", "Pictures2"]);
+    expect(region().style.width).toBe("480px");
   });
 
   test("a page with no file says nothing here can change; a failed read says why", async () => {
@@ -203,7 +201,7 @@ describe("stepping into a row and back", { tags: ["smoke"] }, () => {
     expect(await screen.findByRole("heading", { name: "South" })).toBeTruthy();
     expect(site.writes.map((w) => w.edits)).toEqual([[{ path: ["title"], value: "South" }]]);
     expect(document.activeElement?.textContent).toMatch(/^Details/);
-    fireEvent.click(screen.getByRole("button", { name: /Gear/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Gear" }));
     expect(
       await screen.findByText("This part is edited in a later version of the panel."),
     ).toBeTruthy();
@@ -213,7 +211,7 @@ describe("stepping into a row and back", { tags: ["smoke"] }, () => {
     });
     expect(back).toBe(true);
     expect(await screen.findByRole("heading", { name: "South" })).toBeTruthy();
-    expect(document.activeElement?.textContent).toMatch(/^Section/);
+    expect(document.activeElement?.textContent).toBe("Gear");
     expect(keys.back()).toBe(false);
   });
 
@@ -256,8 +254,8 @@ describe("stepping into a row and back", { tags: ["smoke"] }, () => {
   test("a row taken out of the page elsewhere steps back to the list", async () => {
     const site = serve(PAGE);
     const { change } = open();
-    fireEvent.click(await screen.findByRole("button", { name: /Gear/ }));
-    await screen.findByRole("heading", { name: "Section" });
+    fireEvent.click(await screen.findByRole("button", { name: "Gear" }));
+    await screen.findByRole("heading", { name: "Gear" });
     site.page = { ...PAGE, rows: PAGE.rows.slice(0, 2) };
     change("a/page.yaml");
     expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
@@ -329,59 +327,39 @@ describe("Search", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("the head and the edge", { tags: ["smoke"] }, () => {
-  test("Close closes; Wide widens to half the window and back", async () => {
+describe("the head and the width", { tags: ["smoke"] }, () => {
+  test("Close closes; the width button steps Panel, Wide, Full and is kept", async () => {
     serve(PAGE);
     const { props } = open();
     await screen.findByRole("heading", { name: "Antarctica" });
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(props.onClose).toHaveBeenCalled();
-    const wide = screen.getByRole("button", { name: "Wide" });
-    expect(wide.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(wide);
-    expect(wide.getAttribute("aria-pressed")).toBe("true");
-    expect(region().style.width).toBe("720px");
-    expect(JSON.parse(localStorage.getItem("manage:panel") ?? "{}")).toEqual({
-      width: 400,
-      wide: true,
-    });
+    const root = document.documentElement;
+    expect(region().style.width).toBe("480px");
+    expect(root.classList.contains("manage-docked")).toBe(true);
+    expect(root.style.getPropertyValue("--manage-dock")).toBe("480px");
+    fireEvent.click(screen.getByRole("button", { name: "Width: Panel" }));
+    expect(region().style.width).toBe("960px");
+    expect(root.dataset["manageDock"]).toBe("wide");
+    fireEvent.click(screen.getByRole("button", { name: "Width: Wide" }));
+    expect(region().style.width).toBe("1440px");
+    expect(localStorage.getItem("manage:dock")).toBe(JSON.stringify("full"));
+    fireEvent.click(screen.getByRole("button", { name: "Width: Full" }));
+    expect(region().getAttribute("data-dock")).toBe("panel");
   });
 
-  test("the edge is a separator the arrow keys, Home, End and a drag move", async () => {
+  test("follows the window's width, and gives the site back its room when gone", async () => {
     serve(PAGE);
-    open();
-    await screen.findByRole("heading", { name: "Antarctica" });
-    const edge = screen.getByRole("separator", { name: "Panel width" });
-    expect(edge.getAttribute("aria-valuemax")).toBe("1200");
-    fireEvent.keyDown(edge, { key: "ArrowLeft" });
-    expect(edge.getAttribute("aria-valuenow")).toBe(String(400 + STEP));
-    fireEvent.keyDown(edge, { key: "ArrowRight" });
-    fireEvent.keyDown(edge, { key: "ArrowRight" });
-    expect(edge.getAttribute("aria-valuenow")).toBe(String(400 - STEP));
-    fireEvent.keyDown(edge, { key: "Home" });
-    expect(edge.getAttribute("aria-valuenow")).toBe(String(MIN_WIDTH));
-    fireEvent.keyDown(edge, { key: "End" });
-    expect(edge.getAttribute("aria-valuenow")).toBe("1200");
-    fireEvent.keyDown(edge, { key: "a" });
-    expect(edge.getAttribute("aria-valuenow")).toBe("1200");
-    fireEvent.pointerMove(edge, { clientX: 500 });
-    fireEvent.pointerDown(edge, { clientX: 500, pointerId: 1 });
-    fireEvent.pointerMove(edge, { clientX: 900 });
-    expect(edge.getAttribute("aria-valuenow")).toBe("800");
-    fireEvent.pointerUp(edge);
-    fireEvent.pointerMove(edge, { clientX: 100 });
-    expect(edge.getAttribute("aria-valuenow")).toBe("800");
-  });
-
-  test("follows the window's width", async () => {
-    serve(PAGE);
-    open();
+    const { view } = open();
     await screen.findByRole("heading", { name: "Antarctica" });
     vi.stubGlobal("innerWidth", 500);
     act(() => {
       globalThis.dispatchEvent(new Event("resize"));
     });
-    expect(screen.getByRole("separator").getAttribute("aria-valuemax")).toBe(String(MIN_WIDTH));
+    expect(region().style.width).toBe("500px");
+    view.unmount();
+    expect(document.documentElement.classList.contains("manage-docked")).toBe(false);
+    expect(document.documentElement.style.getPropertyValue("--manage-dock")).toBe("");
   });
 });
 
@@ -705,12 +683,8 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
   });
 });
 
-/** A screen that asks for Wide while `on` holds, with a switch to stop asking. */
-const Big = () => {
-  const [on, setOn] = useState(true);
-  useWide(on);
-  return createElement("button", { type: "button", onClick: () => setOn(!on) }, "Ask");
-};
+/** A screen that says the width it is drawn at. */
+const Big = () => createElement("p", null, `At ${useDock()}`);
 /** A Settings screen that opens Places. */
 const Lists = ({ go }: ToolProps) =>
   createElement(
@@ -719,14 +693,7 @@ const Lists = ({ go }: ToolProps) =>
     "Places",
   );
 
-describe("screens Settings lists, and screens that ask for Wide", { tags: ["smoke"] }, () => {
-  test("a screen drawn outside the panel asks no one", () => {
-    render(createElement(Big));
-    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
-    expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
-  });
-
+describe("screens Settings lists, and the width a screen reads", { tags: ["smoke"] }, () => {
   test("a screen Settings lists steps back to Settings, by Back and by Escape", async () => {
     addScreen({ id: "settings", name: "Settings", order: 4, Screen: Lists });
     addScreen({ id: "places", name: "Places", order: 5, menu: false, settings: true, Screen: Big });
@@ -764,32 +731,16 @@ describe("screens Settings lists, and screens that ask for Wide", { tags: ["smok
     expect(await screen.findByRole("button", { name: "Back to Settings" })).toBeTruthy();
   });
 
-  test("Wide while a screen asks, the width it had after; the Wide button wins", async () => {
+  test("a screen reads the width it is drawn at", async () => {
     addScreen({ id: "big", name: "Big", order: 7, Screen: Big });
     serve(PAGE);
     open();
     await screen.findByRole("heading", { name: "Antarctica" });
-    expect(region().style.width).toBe("400px");
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Big" }));
-    await screen.findByRole("heading", { name: "Big" });
-    expect(region().style.width).toBe("720px");
-    const wide = screen.getByRole("button", { name: "Wide" });
-    expect(wide.getAttribute("aria-pressed")).toBe("true");
-    // Nothing is kept for an ask.
-    expect(localStorage.getItem("manage:panel")).toBeNull();
-    // Pressed while the screen asks: narrow, and kept as the panel's own size.
-    fireEvent.click(wide);
-    expect(region().style.width).toBe("400px");
-    expect(JSON.parse(localStorage.getItem("manage:panel") ?? "{}").wide).toBe(false);
-    // The screen stops asking, then asks again: the press is forgotten with the ask.
-    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
-    expect(region().style.width).toBe("400px");
-    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
-    expect(region().style.width).toBe("720px");
-    fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
-    await screen.findByRole("heading", { name: "Antarctica" });
-    expect(region().style.width).toBe("400px");
+    expect(await screen.findByText("At panel")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Width: Panel" }));
+    expect(screen.getByText("At wide")).toBeTruthy();
   });
 });
 
@@ -805,17 +756,17 @@ describe("a page the site can't draw", { tags: ["smoke"] }, () => {
       },
     });
     await screen.findByRole("heading", { name: "Antarctica" });
-    fireEvent.click(screen.getByRole("button", { name: /^Section/ }));
-    await screen.findByRole("heading", { name: "Section" });
+    fireEvent.click(screen.getByRole("button", { name: "Gear" }));
+    await screen.findByRole("heading", { name: "Gear" });
     act(() => tell?.("gear: no such saw"));
     expect(footStatus().textContent).toContain("(gear: no such saw)");
     expect(footStatus().dataset["status"]).toBe("refused");
     fireEvent.click(screen.getByRole("button", { name: "Back to Antarctica" }));
     await screen.findByRole("heading", { name: "Antarctica" });
-    const marked = region().querySelectorAll(".row[data-failed]");
+    const marked = region().querySelectorAll("[data-failed]");
     expect([...marked].map((r) => r.textContent)).toEqual([expect.stringContaining("Gear")]);
     act(() => tell?.(undefined));
-    expect(region().querySelector(".row[data-failed]")).toBeNull();
+    expect(region().querySelector("[data-failed]")).toBeNull();
     expect(footStatus().dataset["status"]).toBe("idle");
     view.unmount();
     expect(stop).toHaveBeenCalledOnce();
@@ -841,5 +792,47 @@ describe("the heading", { tags: ["smoke"] }, () => {
     change("a/page.yaml");
     await screen.findByRole("heading", { name: "Text" });
     expect(document.activeElement).toBe(words);
+  });
+});
+
+describe("the first screen's seams, and the outline at Full", { tags: ["smoke"] }, () => {
+  test("a section's card, the body and a locked row's card draw the parts given them", async () => {
+    addSectionPart({
+      id: "t-section",
+      order: 1,
+      Meta: ({ n, fallback }) => createElement("span", null, n === 0 ? "12 pictures" : fallback),
+      Part: ({ n }) => createElement("p", null, `section part ${n}`),
+    });
+    addBodyPart({ id: "t-body", order: 1, Part: () => createElement("p", null, "body part") });
+    addRowCardPart({
+      id: "t-cook",
+      order: 1,
+      kinds: ["cook"],
+      Part: ({ row }) => createElement("p", null, `cook part ${row.id}`),
+    });
+    serve({ ...PAGE, rows: [...PAGE.rows, { id: "cook", kind: "cook", text: "" }] });
+    open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    const gear = screen.getByRole("article", { name: "Gear" });
+    expect(within(gear).getByText("section part 0")).toBeTruthy();
+    expect(within(gear).getByText("12 pictures")).toBeTruthy();
+    expect(screen.getByText("body part")).toBeTruthy();
+    const recipe = screen.getByRole("article", { name: "Recipe" });
+    expect(within(recipe).getByText("cook part cook")).toBeTruthy();
+  });
+
+  test("at Full, a row's screen keeps the page's outline beside it, the row marked", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    serve(PAGE);
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /^Details/ }));
+    const outline = await screen.findByRole("navigation", { name: "The page" });
+    expect(outline.querySelector("[data-open]")?.textContent).toContain("Details");
+    fireEvent.click(within(outline).getByRole("button", { name: "Gear" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("navigation", { name: "The page" }).querySelector("[data-open]"),
+      ).toBeTruthy(),
+    );
   });
 });

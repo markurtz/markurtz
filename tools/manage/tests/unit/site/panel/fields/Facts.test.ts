@@ -6,15 +6,26 @@
 // site would refuse held with the site's reason, the rest written at once.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createElement } from "react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { createElement, useContext } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import * as api from "../../../../../src/site/panel/api.ts";
-import { EntryFacts } from "../../../../../src/site/panel/fields/EntryFacts.tsx";
+import { EntryFacts, EntrySave } from "../../../../../src/site/panel/fields/EntryFacts.tsx";
 import { Facts } from "../../../../../src/site/panel/fields/Facts.tsx";
 import { PAUSE_MS } from "../../../../../src/site/panel/fields/typed.tsx";
 import type { EditorProps } from "../../../../../src/site/panel/registry.ts";
+import { forgetOrgWords } from "../../../../../src/site/panel/fields/orgs.ts";
+import * as entries from "../../../../../src/site/panel/structure/api.ts";
 
 vi.mock("../../../../../src/site/panel/api.ts", async (real) => ({
   ...(await real<typeof api>()),
@@ -25,6 +36,20 @@ vi.mock("../../../../../src/site/panel/api.ts", async (real) => ({
   writePage: vi.fn<typeof api.writePage>(),
   stagePicture: vi.fn<typeof api.stagePicture>(),
 }));
+vi.mock("../../../../../src/site/panel/structure/api.ts", async (real) => ({
+  ...(await real<typeof entries>()),
+  readEntries: vi.fn<typeof entries.readEntries>(),
+}));
+
+/** An Experience entry, as the list reads it: a role's name by its folder. */
+const role = (folder: string, title: string) => ({
+  folder: `professional/experience/${folder}`,
+  address: `/professional/experience/${folder}`,
+  path: `/professional/experience/${folder}`,
+  kind: "experience",
+  title,
+  facts: {},
+});
 
 const RAW = parse(
   readFileSync(
@@ -62,6 +87,11 @@ const props = (page: api.PageView = TALK): EditorProps => ({
 });
 
 beforeEach(() => {
+  forgetOrgWords();
+  vi.mocked(entries.readEntries).mockResolvedValue({
+    kinds: ["experience"],
+    entries: [role("washu", "Washington University in St. Louis")],
+  } as unknown as Awaited<ReturnType<typeof entries.readEntries>>);
   vi.mocked(api.readSettings).mockResolvedValue({ raw: RAW, stamp: "x" });
   vi.mocked(api.readPages).mockResolvedValue([{ address: "/", title: "Home" }]);
   vi.mocked(api.readNames).mockResolvedValue(
@@ -78,12 +108,41 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+/** The option of a segmented control by its value. */
+const pickOf = (group: HTMLElement, value: string): HTMLInputElement =>
+  group.querySelector<HTMLInputElement>(`input[value="${value}"]`) as HTMLInputElement;
+
 describe("the Facts row", { tags: ["smoke"] }, () => {
   test("says it is reading, then draws the kind's fields with the page's values", async () => {
     render(createElement(Facts, props()));
     expect(screen.getByText("Reading the settings…")).toBeTruthy();
     expect(await screen.findByLabelText<HTMLInputElement>("Venue")).toHaveProperty("value", "Ames");
-    expect(screen.getByLabelText<HTMLSelectElement>("Organization").value).toBe("personal");
+    const org = screen.getByLabelText<HTMLSelectElement>("Organization");
+    expect(org.value).toBe("personal");
+    // Its choices read as each role's name, read with the settings; one with no entry as itself.
+    expect(
+      within(org).getByRole("option", { name: "Washington University in St. Louis" }),
+    ).toBeTruthy();
+    expect(within(org).getByRole("option", { name: "Personal" })).toBeTruthy();
+    expect(within(org).getByRole("option", { name: "burst" })).toBeTruthy();
+  });
+
+  test("a role's names that can't be read leave its ids, and are asked for again", async () => {
+    forgetOrgWords();
+    vi.mocked(entries.readEntries).mockClear().mockRejectedValueOnce(new Error("offline"));
+    render(createElement(Facts, props()));
+    const org = await screen.findByLabelText<HTMLSelectElement>("Organization");
+    await waitFor(() => expect(entries.readEntries).toHaveBeenCalledTimes(1));
+    expect(within(org).getByRole("option", { name: "washu" })).toBeTruthy();
+    cleanup();
+    render(createElement(Facts, props()));
+    await waitFor(() =>
+      expect(
+        within(screen.getByLabelText("Organization")).getByRole("option", {
+          name: "Washington University in St. Louis",
+        }),
+      ).toBeTruthy(),
+    );
   });
 
   test("writes a value the site takes at once, and takes out one emptied", async () => {
@@ -261,7 +320,8 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     expect(alert.textContent).toBe("Not saved: a project needs a build, a design or code");
     expect(add.getAttribute("aria-describedby")).toBe(alert.id);
     // Another change is written: it doesn't break the rule.
-    fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "3d-printing" } });
+    // A short choice is a segmented control: its option picked.
+    fireEvent.click(pickOf(screen.getByRole("radiogroup", { name: /^Type/ }), "3d-printing"));
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "type"], value: "3d-printing" }]);
   });
 
@@ -274,7 +334,8 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "a project needs a build, a design or code",
     );
-    fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "3d-printing" } });
+    // A short choice is a segmented control: its option picked.
+    fireEvent.click(pickOf(screen.getByRole("radiogroup", { name: /^Type/ }), "3d-printing"));
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "type"], value: "3d-printing" }]);
   });
 
@@ -319,7 +380,10 @@ describe("an entry's facts from its list", { tags: ["smoke"] }, () => {
     vi.mocked(api.writePage)
       .mockResolvedValueOnce({ ok: true, page: next })
       .mockResolvedValueOnce({ ok: false, clash: true, page: { ...next, stamp: "s3" } })
-      .mockResolvedValueOnce({ ok: false, clash: false, message: "disk full" });
+      .mockResolvedValueOnce({ ok: true, page: { ...next, stamp: "s4" } })
+      .mockResolvedValueOnce({ ok: false, clash: false, message: "disk full" })
+      .mockResolvedValueOnce({ ok: false, clash: true, page: { ...next, stamp: "s5" } })
+      .mockRejectedValueOnce(new Error("offline"));
     const onTyping = vi.fn<(t: unknown) => void>();
     render(createElement(EntryFacts, { address: TALK.address, onTyping }));
     const org = await screen.findByLabelText<HTMLSelectElement>(/^Organization/);
@@ -328,13 +392,23 @@ describe("an entry's facts from its list", { tags: ["smoke"] }, () => {
     expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s1", [
       { path: ["facts", "org"], value: "washu" },
     ]);
+    // The file changed beside the panel: the value goes once more, over the file as it is now.
     fireEvent.change(org, { target: { value: "burst" } });
     await waitFor(() =>
-      expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s2", expect.anything()),
+      expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s3", [
+        { path: ["facts", "org"], value: "burst" },
+      ]),
     );
+    expect(api.writePage).toHaveBeenCalledWith(TALK.address, "s2", expect.anything());
     fireEvent.change(org, { target: { value: "answers" } });
     expect(await screen.findByText(/disk full/)).toBeTruthy();
-    expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s3", expect.anything());
+    expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s4", expect.anything());
+    // Its second go, over the file as it is now, can't be sent either: it says why.
+    fireEvent.change(org, { target: { value: "burst" } });
+    expect(await screen.findByText(/offline/)).toBeTruthy();
+    // What an entry's screen draws outside a form writes nowhere.
+    const { result } = renderHook(() => useContext(EntrySave));
+    expect(result.current([])).toBeUndefined();
   });
 
   test("say why they can't be read, and when the entry has no page or no facts", async () => {

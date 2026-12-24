@@ -116,7 +116,26 @@ const Value = ({
   );
 };
 
-/** One list of labels, opened by its heading's button. */
+/** Where the lists opened in Settings are kept, so the site's reload leaves them open. */
+const OPEN_KEY = "manage:open-lists";
+
+/** The lists open in Settings, as kept. */
+export const openLists = (): string[] => {
+  try {
+    const kept: unknown = JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? "[]");
+    return Array.isArray(kept) ? kept.filter((l): l is string => typeof l === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+/** Keeps a list open or closed across the site's reload. */
+export const keepOpenList = (list: string, open: boolean): void => {
+  const others = openLists().filter((l) => l !== list);
+  sessionStorage.setItem(OPEN_KEY, JSON.stringify(open ? [...others, list] : others));
+};
+
+/** One list of labels, opened by its heading's button; it stays open across the site's reload. */
 const List = ({
   list,
   values,
@@ -124,7 +143,7 @@ const List = ({
 }: Labels["lists"][number] & {
   readonly onChange: (list: string, change: LabelChange) => Promise<boolean>;
 }) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => openLists().includes(list));
   const [adding, setAdding] = useState("");
   const id = useId();
   return (
@@ -135,7 +154,10 @@ const List = ({
           className="disclosure"
           aria-expanded={open}
           aria-controls={id}
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            keepOpenList(list, !open);
+            setOpen(!open);
+          }}
         >
           <Icon name="chevron-down" flip={open} />
           {listName(list)}

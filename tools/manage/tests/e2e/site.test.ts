@@ -35,7 +35,7 @@ const PAST_EDGE = `(() => {
   const panel = canvas?.querySelector('.panel');
   if (!panel) return ['no panel'];
   const box = panel.getBoundingClientRect();
-  const width = Number(panel.querySelector('[role="separator"]')?.getAttribute('aria-valuenow'));
+  const width = parseFloat(panel.style.width);
   const right = box.right + 1;
   return [
     ...(box.right > innerWidth ? ['the panel, past the window'] : []),
@@ -110,7 +110,7 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
       await open(5);
       const heading = panel.getByRole("heading", { level: 2 });
       await expect.poll(() => heading.textContent()).toBe(TITLE);
-      const rows = panel.getByRole("list", { name: "What can change on this page" });
+      const rows = panel.getByRole("region", { name: "What can change on this page" });
       expect(await rows.getByRole("button").first().textContent()).toContain("Details");
 
       // Details: the title written into the page's file after a pause.
@@ -168,26 +168,26 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
       await page.waitForURL(`${base}/studio/albums/iceland-2025/`);
       await expect.poll(() => panel.isVisible(), { timeout: 30_000 }).toBe(true);
 
-      // The edge: a separator the arrow keys move, its width kept. Once the panel has drawn the
-      // new page (which gives its heading the focus), the edge takes the focus, then the key.
+      // The width button: Panel, then Wide, the site narrowing beside the panel each time.
       await expect
         .poll(() => heading.textContent(), { timeout: 30_000 })
         .toContain("Chasing Solar Maximum");
       await page.waitForLoadState("networkidle");
-      const edge = panel.getByRole("separator", { name: "Panel width" });
-      const was = Number(await edge.getAttribute("aria-valuenow"));
-      await edge.focus();
-      await expect
-        .poll(() => page.evaluate<string | null | undefined>(FOCUSED_IN_PANEL))
-        .toBe("Panel width");
-      await page.keyboard.press("ArrowLeft");
-      await expect
-        .poll(async () => Number(await edge.getAttribute("aria-valuenow")))
-        .toBe(was + 16);
+      const siteWidth = (): Promise<number> =>
+        page.evaluate<number>("document.documentElement.getBoundingClientRect().width");
+      const panelWidth = (): Promise<number> =>
+        panel.evaluate((el) => el.getBoundingClientRect().width);
+      await expect.poll(panelWidth).toBe(480);
+      await expect.poll(siteWidth).toBe(1440 - 480);
+      await panel.getByRole("button", { name: "Width: Panel" }).click();
+      await expect.poll(panelWidth).toBe(960);
+      await expect.poll(siteWidth).toBe(1440 - 960);
+      await panel.getByRole("button", { name: "Width: Wide" }).click();
+      await panel.getByRole("button", { name: "Width: Full" }).click();
+      await expect.poll(panelWidth).toBe(480);
 
       // A long title at the narrowest panel, in a narrow window: everything stays inside the
       // panel, on each screen, its head's tools in reach.
-      await page.keyboard.press("Home");
       await page.setViewportSize({ width: 1100, height: 900 });
       await page.goto(`${base}${POST}`, { waitUntil: "networkidle" });
       await expect.poll(() => panel.isVisible(), { timeout: 30_000 }).toBe(true);

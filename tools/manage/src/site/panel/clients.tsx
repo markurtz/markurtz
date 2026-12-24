@@ -30,6 +30,9 @@ import type { LinkRow, NewLink } from "../../catalog/links.ts";
 import type { GalleryDetails } from "../clients/routes.ts";
 import type { Deleted, MadeAlbum } from "../../app/sync/albums.ts";
 import { MEDIA_API, readJson } from "./api.ts";
+import type { EditorProps } from "./registry.ts";
+import { Icon } from "./kit/icons.tsx";
+import { Add, Group } from "./kit/parts.tsx";
 import { GalleryPage, readLayout } from "./layout.tsx";
 import { PictureGrid } from "./pictures.tsx";
 import { useOnGrid } from "./pictures/model.ts";
@@ -40,7 +43,6 @@ type View =
   | { readonly name: "list" }
   | { readonly name: "one"; readonly id: string }
   | { readonly name: "photos"; readonly id: string; readonly title: string }
-  | { readonly name: "page"; readonly id: string; readonly title: string }
   | { readonly name: "new" };
 
 /** A client gallery's address, as the media routes name it. */
@@ -277,7 +279,8 @@ const Links = ({ id }: { readonly id: string }) => {
     path,
   );
   const formId = useId();
-  const head = useRef<HTMLHeadingElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const [adding, setAdding] = useState(false);
   const [download, setDownload] = useState(false);
   const [days, setDays] = useState("");
   const [note, setNote] = useState("");
@@ -317,176 +320,181 @@ const Links = ({ id }: { readonly id: string }) => {
     );
   };
   return (
-    <section className="cl-links" aria-labelledby={`${formId}-h`}>
-      <h3 id={`${formId}-h`} className="live-head" tabIndex={-1} ref={head}>
-        {W.links}
-      </h3>
-      {links.error ? <p role="alert">{links.error}</p> : null}
-      {links.value === undefined && !links.error ? <p className="quiet">{W.reading}</p> : null}
-      {links.value?.length === 0 ? <p className="quiet">{W.noLinks}</p> : null}
-      {links.value?.length ? (
-        <ul className="cl-list" aria-label={W.links}>
-          {links.value.map((l) => (
-            <li key={l.id} className="cl-link" data-state={l.state}>
-              <span className="row-name">{l.note ?? l.id}</span>
-              <span className="chip" data-state={l.state}>
-                {W.state[l.state]}
-              </span>
-              <span className="row-detail">{linkLine(l)}</span>
-              {l.url ? (
-                <span className="pic-actions">
-                  <button
-                    type="button"
-                    className="action"
-                    aria-label={W.copyOf(l.note ?? l.id)}
-                    onClick={() => copy(l.url as string)}
-                  >
-                    {W.copy}
-                  </button>
-                  <button
-                    type="button"
-                    className="action"
-                    data-danger
-                    disabled={busy}
-                    aria-label={W.revokeOf(l.note ?? l.id)}
-                    onClick={() =>
-                      void doing(async () => {
-                        const look = await media<Looked>("/links/revoke", { path, id: l.id });
-                        setAsk({ kind: "revoke", look, link: l });
-                      })
-                    }
-                  >
-                    {W.revoke}
-                  </button>
+    <div className="cl-links" tabIndex={-1} ref={head}>
+      <Group
+        label={W.links}
+        action={
+          ask || adding ? undefined : <Add label={W.addLink} onClick={() => setAdding(true)} />
+        }
+      >
+        {links.error ? <p role="alert">{links.error}</p> : null}
+        {links.value === undefined && !links.error ? <p className="quiet">{W.reading}</p> : null}
+        {links.value?.length === 0 && !adding ? <p className="quiet">{W.noLinks}</p> : null}
+        {links.value?.length ? (
+          <ul className="k-links" aria-label={W.links}>
+            {links.value.map((l) => (
+              <li key={l.id} className="k-link" data-state={l.state}>
+                <Icon name="link" />
+                <span className="k-link-name">{l.note ?? l.id}</span>
+                <span className="k-link-line">
+                  {l.state === "live" ? null : (
+                    <span className="chip" data-state={l.state}>
+                      {W.state[l.state]}
+                    </span>
+                  )}
+                  {linkLine(l)}
                 </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {ask?.kind === "revoke" ? (
-        <Ask
-          says={`${W.revokeSays(ask.link.note ?? ask.link.id)}${ask.look.dev ? ` ${W.onDev}` : ""}`}
-          label={W.revokeIt}
-          danger
-          busy={busy}
-          onNo={() => {
-            setAsk(undefined);
-            focusSoon(head);
-          }}
-          onYes={() =>
-            void doing(async () => {
-              await run(ask.look.id);
+                {l.url ? (
+                  <span className="k-link-do">
+                    <button
+                      type="button"
+                      className="k-icon-button"
+                      aria-label={W.copyOf(l.note ?? l.id)}
+                      title={W.copy}
+                      onClick={() => copy(l.url as string)}
+                    >
+                      <Icon name="copy" />
+                    </button>
+                    <button
+                      type="button"
+                      className="k-icon-button"
+                      data-danger
+                      disabled={busy}
+                      aria-label={W.revokeOf(l.note ?? l.id)}
+                      title={W.revoke}
+                      onClick={() =>
+                        void doing(async () => {
+                          const look = await media<Looked>("/links/revoke", { path, id: l.id });
+                          setAsk({ kind: "revoke", look, link: l });
+                        })
+                      }
+                    >
+                      <Icon name="trash" />
+                    </button>
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {ask?.kind === "revoke" ? (
+          <Ask
+            says={`${W.revokeSays(ask.link.note ?? ask.link.id)}${ask.look.dev ? ` ${W.onDev}` : ""}`}
+            label={W.revokeIt}
+            danger
+            busy={busy}
+            onNo={() => {
               setAsk(undefined);
-              setSaid(W.revoked);
-              setMade(undefined);
-              links.again();
-            })
-          }
-        />
-      ) : null}
-      {ask?.kind === "new" ? (
-        <Ask
-          says={`${W.newSays(ask.look.link.download, days ? Number(days) : undefined)}${ask.look.dev ? ` ${W.onDev}` : ""}`}
-          label={W.makeLink}
-          busy={busy}
-          onNo={() => {
-            setAsk(undefined);
-            focusSoon(head);
-          }}
-          onYes={() =>
-            void doing(async () => {
-              const done = (await run(ask.look.id)) as { done?: NewLink };
+              focusSoon(head);
+            }}
+            onYes={() =>
+              void doing(async () => {
+                await run(ask.look.id);
+                setAsk(undefined);
+                setSaid(W.revoked);
+                setMade(undefined);
+                links.again();
+              })
+            }
+          />
+        ) : null}
+        {ask?.kind === "new" ? (
+          <Ask
+            says={`${W.newSays(ask.look.link.download, days ? Number(days) : undefined)}${ask.look.dev ? ` ${W.onDev}` : ""}`}
+            label={W.makeLink}
+            busy={busy}
+            onNo={() => {
               setAsk(undefined);
-              setMade(done.done?.url);
-              setSaid(W.linkMade);
-              setNote("");
-              setDays("");
-              setDownload(false);
-              links.again();
-            })
-          }
-        />
-      ) : null}
-      {made ? (
-        <p className="cl-made">
-          <span className="row-detail">{W.newLinkIs}</span>
-          <button type="button" className="action" data-primary onClick={() => copy(made)}>
-            {W.copyNew}
-          </button>
-        </p>
-      ) : null}
-      {said ? <Said key={said} text={said} /> : null}
-      {ask ? null : (
-        <form className="cl-form" aria-label={W.newLink} onSubmit={make}>
-          <h4 className="live-head">{W.newLink}</h4>
-          <label className="cl-check">
-            <input
-              type="checkbox"
-              checked={download}
-              onChange={(e) => setDownload(e.target.checked)}
-            />
-            {W.allowDownloads}
-          </label>
-          <div className="field">
-            <label htmlFor={`${formId}-d`}>{W.days}</label>
-            <input
-              id={`${formId}-d`}
-              type="number"
-              min="1"
-              inputMode="numeric"
-              placeholder={W.noEnd}
-              value={days}
-              onChange={(e) => setDays(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor={`${formId}-n`}>{W.note}</label>
-            <input
-              id={`${formId}-n`}
-              placeholder={W.noteHelp}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </div>
-          <button type="submit" className="action" disabled={busy}>
-            {W.lookFirst}
-          </button>
-        </form>
-      )}
-    </section>
+              focusSoon(head);
+            }}
+            onYes={() =>
+              void doing(async () => {
+                const done = (await run(ask.look.id)) as { done?: NewLink };
+                setAsk(undefined);
+                setMade(done.done?.url);
+                setSaid(W.linkMade);
+                setNote("");
+                setDays("");
+                setDownload(false);
+                setAdding(false);
+                links.again();
+              })
+            }
+          />
+        ) : null}
+        {made ? (
+          <p className="cl-made">
+            <span className="row-detail">{W.newLinkIs}</span>
+            <button type="button" className="action" data-primary onClick={() => copy(made)}>
+              {W.copyNew}
+            </button>
+          </p>
+        ) : null}
+        {said ? <Said key={said} text={said} /> : null}
+        {ask || !adding ? null : (
+          <form className="cl-form" aria-label={W.newLink} onSubmit={make}>
+            <label className="cl-check">
+              <input
+                type="checkbox"
+                checked={download}
+                onChange={(e) => setDownload(e.target.checked)}
+              />
+              {W.allowDownloads}
+            </label>
+            <div className="field">
+              <label htmlFor={`${formId}-d`}>{W.days}</label>
+              <input
+                id={`${formId}-d`}
+                type="number"
+                min="1"
+                inputMode="numeric"
+                placeholder={W.noEnd}
+                value={days}
+                onChange={(e) => setDays(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor={`${formId}-n`}>{W.note}</label>
+              <input
+                id={`${formId}-n`}
+                placeholder={W.noteHelp}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+            <div className="k-add-words-do">
+              <button type="submit" className="pill" disabled={busy}>
+                {W.lookFirst}
+              </button>
+              <button type="button" className="pill" onClick={() => setAdding(false)}>
+                {W.cancel}
+              </button>
+            </div>
+          </form>
+        )}
+      </Group>
+    </div>
   );
 };
 
-/** A gallery's Page screen, once its page is read. */
-const Page = ({
-  id,
-  title,
-  onBack,
-}: {
-  readonly id: string;
-  readonly title: string;
-  readonly onBack: () => void;
-}) => {
-  const path = pathOf(id);
-  const read = useRead(() => readLayout(path), path);
-  if (read.error) return <p role="alert">{W.unreadable(read.error)}</p>;
-  if (!read.value) return <p className="quiet">{W.reading}</p>;
-  return <GalleryPage path={path} title={title} first={read.value} onBack={onBack} />;
-};
-
-/** One gallery's screen: show it, its details, photos, links, and Delete. */
+/**
+ * One gallery's screen, laid out as its page: Top (its details, then Layout and cover), its Links,
+ * its Body ending in Everything else, then Delete. Photos holds its pictures and Send.
+ */
 const One = ({
   row,
   onBack,
   onPhotos,
-  onPage,
   onGone,
+  inPanel = false,
+  onRow,
 }: {
   readonly row: AlbumRow | undefined;
+  /** In the panel, whose Back steps back from the gallery and from its page's rows. */
+  readonly inPanel?: boolean;
+  readonly onRow?: (back: (() => void) | undefined, title: string) => void;
   readonly onBack: () => void;
   readonly onPhotos: (title: string) => void;
-  readonly onPage: (title: string) => void;
   readonly onGone: () => void;
 }) => {
   const id = row?.id.slice(pathOf("").length) ?? "";
@@ -499,6 +507,7 @@ const One = ({
         : new Promise<GalleryDetails>(() => undefined),
     path,
   );
+  const layout = useRead(() => readLayout(path), path);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string>();
   const [gone, setGone] = useState<Looked & { deleted: Deleted }>();
@@ -543,26 +552,37 @@ const One = ({
     };
     queue.current = queue.current.then(step, step);
   };
+  // Its name for the panel's Back from a row of its page.
+  const named = details.value?.title ?? row?.title ?? "";
+  const titled = useCallback(
+    (back: (() => void) | undefined) => onRow?.(back, named),
+    [onRow, named],
+  );
   if (!row) return <p className="quiet">{W.gone}</p>;
   const d = details.value;
   const editable = d?.folder !== undefined && d.here && d.problem === undefined;
   // Its own title, once gallery.yaml gives one; until then the name the list knows it by.
   const title = d?.title ?? row.title;
-  return (
-    <section className="cl-one" aria-label={W.galleryOf(title)}>
-      <button type="button" className="action" onClick={onBack}>
-        {W.back}
-      </button>
+  const head = (
+    <>
+      {inPanel ? null : (
+        <button type="button" className="action" onClick={onBack}>
+          {W.back}
+        </button>
+      )}
       <ScreenHead text={title} />
       <p className="quiet">
         {row.empty ? W.notSent : W.photosSent(row.count)} · {W.folders(row.folders)}
       </p>
       <div className="pic-bar">
+        <button type="button" className="action" data-primary onClick={() => onPhotos(title)}>
+          {W.photos}
+        </button>
         <button
           type="button"
           className="action"
-          data-primary
           disabled={busy || row.empty === true}
+          title={row.empty ? W.sendFirst : W.showHelp}
           onClick={() =>
             void doing(async () => {
               const { url } = await media<{ url: string }>("/clients/preview", { gallery: id });
@@ -573,31 +593,25 @@ const One = ({
         >
           {W.show}
         </button>
-        <button type="button" className="action" onClick={() => onPhotos(title)}>
-          {W.photos}
-        </button>
-        <button type="button" className="action" onClick={() => onPage(title)}>
-          {W.layout}
-        </button>
       </div>
-      {row.empty ? <p className="quiet">{W.sendFirst}</p> : <p className="quiet">{W.showHelp}</p>}
-      <section className="cl-details" aria-label={W.details}>
-        <h3 className="live-head">{W.details}</h3>
-        {details.error ? <p role="alert">{details.error}</p> : null}
-        {d?.folder === undefined && d ? <p className="quiet">{W.attachFirst}</p> : null}
-        {d?.folder !== undefined && !d.here ? (
-          <p className="quiet">{W.unplugged(d.folder)}</p>
-        ) : null}
-        {d?.problem ? <p role="alert">{W.unreadable(d.problem)}</p> : null}
-        {d ? (
-          <>
-            <Field
-              label={W.title}
-              value={d.title ?? ""}
-              placeholder={row.title}
-              disabled={!editable || busy}
-              onSave={(v) => write("title", v)}
-            />
+    </>
+  );
+  const detailFields = (
+    <div className="cl-details">
+      {details.error ? <p role="alert">{details.error}</p> : null}
+      {d?.folder === undefined && d ? <p className="quiet">{W.attachFirst}</p> : null}
+      {d?.folder !== undefined && !d.here ? <p className="quiet">{W.unplugged(d.folder)}</p> : null}
+      {d?.problem ? <p role="alert">{W.unreadable(d.problem)}</p> : null}
+      {d ? (
+        <>
+          <Field
+            label={W.title}
+            value={d.title ?? ""}
+            placeholder={row.title}
+            disabled={!editable || busy}
+            onSave={(v) => write("title", v)}
+          />
+          <div className="k-cols">
             <Field
               label={W.place}
               value={d.place ?? ""}
@@ -611,13 +625,15 @@ const One = ({
               disabled={!editable || busy}
               onSave={(v) => write("date", v)}
             />
-            <p className="field-help">{W.detailsHelp}</p>
-            {wrote?.alert ? <p role="alert">{wrote.text}</p> : null}
-            {wrote && !wrote.alert ? <output>{wrote.text}</output> : null}
-          </>
-        ) : null}
-      </section>
-      {row.empty ? null : <Links id={id} />}
+          </div>
+          {wrote?.alert ? <p role="alert">{wrote.text}</p> : null}
+          {wrote && !wrote.alert ? <output>{wrote.text}</output> : null}
+        </>
+      ) : null}
+    </div>
+  );
+  const after = (
+    <>
       {said ? <Said key={said} text={said} /> : null}
       <section className="cl-delete" aria-label={W.delete}>
         {gone ? (
@@ -655,6 +671,27 @@ const One = ({
           </button>
         )}
       </section>
+    </>
+  );
+  const around = {
+    head,
+    ...(inPanel && { onRow: titled }),
+    topFirst: detailFields,
+    between: row.empty ? undefined : <Links id={id} />,
+    after,
+  };
+  // The gallery's page: Top (its details, Layout and cover), Links, then Body, as the site shows it.
+  if (layout.value)
+    return (
+      <GalleryPage path={path} title={title} first={layout.value} onBack={onBack} around={around} />
+    );
+  return (
+    <section className="cl-one" aria-label={W.galleryOf(title)}>
+      {head}
+      {layout.error ? <p role="alert">{W.unreadable(layout.error)}</p> : null}
+      {detailFields}
+      {around.between}
+      {after}
     </section>
   );
 };
@@ -794,7 +831,10 @@ const Photos = ({
 };
 
 /** The Client galleries row's editor. */
-export const Galleries = () => {
+export const Galleries = ({ inner }: Partial<EditorProps>) => {
+  // In the panel, its Back steps back here: from a row of a gallery's page to the gallery, from a
+  // gallery to the list. Drawn alone, each screen has its own Back.
+  const [rowBack, setRowBack] = useState<{ readonly back: () => void; readonly title: string }>();
   const list = useRead(() => media<AlbumList>("/albums", undefined), "galleries");
   const [view, setView] = useState<View>(() => {
     const shown = shownGallery();
@@ -804,10 +844,23 @@ export const Galleries = () => {
   // What the last step said, on the list: that a gallery was deleted.
   const [said, setSaid] = useState<string>();
   const rowOf = (id: string): AlbumRow | undefined => galleries.find((g) => g.id === pathOf(id));
-  const toList = (): void => {
+  const toList = useCallback((): void => {
     sessionStorage.removeItem(SHOWN_KEY);
+    setRowBack(undefined);
     setView({ name: "list" });
-  };
+  }, []);
+  const onRow = useCallback(
+    (back: (() => void) | undefined, title: string) => setRowBack(back && { back, title }),
+    [],
+  );
+  const oneOpen = view.name === "one";
+  useEffect(() => {
+    if (!inner) return;
+    if (!oneOpen) inner(undefined);
+    else if (rowBack) inner({ to: rowBack.title, back: rowBack.back });
+    else inner({ to: W.galleries, back: toList });
+  }, [inner, oneOpen, rowBack, toList]);
+  useEffect(() => () => inner?.(undefined), [inner]);
 
   if (list.error) return <p role="alert">{W.unread(list.error)}</p>;
   if (!list.value) return <p className="quiet">{W.reading}</p>;
@@ -832,18 +885,15 @@ export const Galleries = () => {
         }}
       />
     );
-  if (view.name === "page")
-    return (
-      <Page id={view.id} title={view.title} onBack={() => setView({ name: "one", id: view.id })} />
-    );
   if (view.name === "one")
     return (
       <One
         key={view.id}
         row={rowOf(view.id)}
+        inPanel={inner !== undefined}
+        onRow={onRow}
         onBack={toList}
         onPhotos={(title) => setView({ name: "photos", id: view.id, title })}
-        onPage={(title) => setView({ name: "page", id: view.id, title })}
         onGone={() => {
           setSaid(W.deleted(rowOf(view.id)?.title ?? view.id));
           list.again();

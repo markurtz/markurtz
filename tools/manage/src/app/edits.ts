@@ -51,7 +51,7 @@ import {
 } from "./tags.ts";
 
 /** One picture's edit, as the page sends it. */
-const editSchema = z.strictObject({
+export const editSchema = z.strictObject({
   files: z.array(z.string()).min(1),
   set: z.partialRecord(z.enum(FACT_NAMES as [Fact, ...Fact[]]), z.string()).optional(),
   clear: z.array(z.enum(FACT_NAMES as [Fact, ...Fact[]])).optional(),

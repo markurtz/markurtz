@@ -140,7 +140,6 @@ describe("facts checked as the site checks them", { tags: ["smoke"] }, () => {
   const TALK = {
     title: "T",
     date: 2019,
-    order: 1,
     tags: ["talk"],
     facts: { venue: "V", org: "personal" },
   };
@@ -165,7 +164,6 @@ describe("facts checked as the site checks them", { tags: ["smoke"] }, () => {
       title: "S",
       summary: "A tool.",
       date: 2020,
-      order: 1,
       facts: { kind: "tool", role: "Creator", lang: "Rust", status: "Active", org: "personal" },
     };
     const found = checkFacts(kindNamed("software"), SITE, software);

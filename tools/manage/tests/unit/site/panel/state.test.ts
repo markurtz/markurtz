@@ -2,21 +2,15 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// The panel's own state: its width in range, Back, and what it keeps across a reload.
+// The panel's own state: Back and what it keeps across a reload.
 import { afterEach, describe, expect, test } from "vitest";
 import {
   backOf,
   keepOpen,
   keepPlace,
-  keepSize,
-  maxWidth,
-  MIN_WIDTH,
   readOpen,
   readPlace,
-  readSize,
   RELOAD_MS,
-  shownWidth,
-  START_WIDTH,
 } from "../../../../src/site/panel/state.ts";
 
 /** Keeps a place as it is written, whole or not. */
@@ -25,30 +19,6 @@ const keep = (v: unknown): void => sessionStorage.setItem("manage:place", JSON.s
 afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-});
-
-describe("the panel's width", { tags: ["smoke"] }, () => {
-  test("stays between its narrowest and what leaves the site room; wide is about half the window", () => {
-    expect(maxWidth(1440)).toBe(1200);
-    expect(maxWidth(400)).toBe(MIN_WIDTH);
-    expect(shownWidth({ width: 400, wide: false }, 1440)).toBe(400);
-    expect(shownWidth({ width: 100, wide: false }, 1440)).toBe(MIN_WIDTH);
-    expect(shownWidth({ width: 5000, wide: false }, 1440)).toBe(1200);
-    expect(shownWidth({ width: 400, wide: true }, 1440)).toBe(720);
-    expect(shownWidth({ width: 900, wide: true }, 1440)).toBe(900);
-  });
-
-  test("is kept between launches; a broken or missing one starts over", () => {
-    expect(readSize()).toEqual({ width: START_WIDTH, wide: false });
-    keepSize({ width: 512, wide: true });
-    expect(readSize()).toEqual({ width: 512, wide: true });
-    localStorage.setItem("manage:panel", "{");
-    expect(readSize()).toEqual({ width: START_WIDTH, wide: false });
-    localStorage.setItem("manage:panel", JSON.stringify({ width: 10 }));
-    expect(readSize()).toEqual({ width: MIN_WIDTH, wide: false });
-    localStorage.setItem("manage:panel", "[]");
-    expect(readSize()).toEqual({ width: START_WIDTH, wide: false });
-  });
 });
 
 describe("Back and what a reload keeps", { tags: ["smoke"] }, () => {
@@ -62,6 +32,9 @@ describe("Back and what a reload keeps", { tags: ["smoke"] }, () => {
     expect(readOpen()).toBe(false);
     keepOpen(true);
     expect(readOpen()).toBe(true);
+    // A broken note is read as closed.
+    sessionStorage.setItem("manage:open", "{");
+    expect(readOpen()).toBe(false);
   });
 
   test("the screen and field are kept for the same page only", () => {

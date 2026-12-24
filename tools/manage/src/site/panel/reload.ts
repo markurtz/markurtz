@@ -26,6 +26,8 @@ export interface FieldPlace {
   readonly end: number;
   /** Whether it takes lines (a textarea), where Enter types a new line. */
   readonly lines: boolean;
+  /** Whether it is a choice (a radio or a box), which takes the focus back and nothing more. */
+  readonly choice?: boolean;
   /** How far the screen was scrolled. */
   readonly scroll: number;
   /** When it was kept (ms since 1970). */
@@ -42,13 +44,30 @@ export const isField = (el: Element | null | undefined): el is Field =>
   el?.localName === "textarea" ||
   (el?.localName === "input" && TYPED.has((el as HTMLInputElement).type));
 
-/** A field's name: its label's words, else its aria-label, else its name attribute. */
-export const nameOf = (field: Field): string =>
-  field.labels?.[0]?.textContent?.trim() || field.getAttribute("aria-label") || field.name;
+/**
+ * A choice made with the keyboard or a click: a radio (a segmented control's option) or a box. It
+ * keeps the focus across the reload its write brings, as a field does, with nothing to type back.
+ */
+const isChoice = (el: Element | null | undefined): el is HTMLInputElement =>
+  el?.localName === "input" && ["radio", "checkbox"].includes((el as HTMLInputElement).type);
 
-/** The screen's fields, in order. */
+/** What keeps the focus across the reload: a field, or a choice. */
+const isKept = (el: Element | null | undefined): el is Field => isField(el) || isChoice(el);
+
+/**
+ * A field's name: its label's words, else its aria-label, else its name attribute. A radio's is
+ * its group's with its own, as two groups may each offer "Yes".
+ */
+export const nameOf = (field: Field): string => {
+  const own =
+    field.labels?.[0]?.textContent?.trim() || field.getAttribute("aria-label") || field.name;
+  const group = field.type === "radio" ? field.closest("[role=radiogroup]") : null;
+  return group ? `${group.getAttribute("aria-label") ?? ""}: ${own}` : own;
+};
+
+/** The screen's fields and choices, in order. */
 const fieldsOf = (screen: Element): Field[] =>
-  [...screen.querySelectorAll("input, textarea")].filter(isField);
+  [...screen.querySelectorAll("input, textarea")].filter(isKept);
 
 /** The panel's screen in its root. */
 const screenOf = (root: ShadowRoot): HTMLElement | null =>
@@ -58,7 +77,7 @@ const screenOf = (root: ShadowRoot): HTMLElement | null =>
 export const placeOf = (root: ShadowRoot, address: string, now: number): FieldPlace | undefined => {
   const screen = screenOf(root);
   const at = root.activeElement;
-  if (!screen || !isField(at) || !screen.contains(at)) return undefined;
+  if (!screen || !isKept(at) || !screen.contains(at)) return undefined;
   const fields = fieldsOf(screen);
   const name = nameOf(at);
   return {
@@ -70,6 +89,7 @@ export const placeOf = (root: ShadowRoot, address: string, now: number): FieldPl
     start: at.selectionStart ?? at.value.length,
     end: at.selectionEnd ?? at.value.length,
     lines: at.localName === "textarea",
+    ...(isChoice(at) && { choice: true }),
     scroll: screen.scrollTop,
     at: now,
   };
@@ -112,7 +132,10 @@ export const fieldIn = (root: ShadowRoot, place: FieldPlace): Field | undefined 
   const screen = screenOf(root);
   if (!screen) return undefined;
   const fields = fieldsOf(screen);
-  return fields.filter((f) => nameOf(f) === place.name)[place.nth] ?? fields[place.index];
+  const named = fields.filter((f) => nameOf(f) === place.name)[place.nth];
+  // A choice only by its name: by its place, a screen still drawing may offer another field.
+  if (named || place.choice) return named;
+  return fields[place.index];
 };
 
 /** The page's global the held keys wait in. */
@@ -184,6 +207,12 @@ export const typeInto = (field: Field, keys: readonly HeldKey[]): void => {
 export const putBack = (root: ShadowRoot, place: FieldPlace, held: readonly HeldKey[]): boolean => {
   const field = fieldIn(root, place);
   if (!field) return false;
+  const screen = screenOf(root);
+  if (isChoice(field)) {
+    field.focus({ preventScroll: true });
+    if (screen) screen.scrollTop = place.scroll;
+    return true;
+  }
   const was = field.value;
   if (field.value !== place.value) setValue(field, place.value);
   field.focus({ preventScroll: true });
@@ -191,7 +220,6 @@ export const putBack = (root: ShadowRoot, place: FieldPlace, held: readonly Held
     Math.min(place.start, field.value.length),
     Math.min(place.end, field.value.length),
   );
-  const screen = screenOf(root);
   if (screen) screen.scrollTop = place.scroll;
   typeInto(field, held);
   if (field.value !== was) field.dispatchEvent(new Event("input", { bubbles: true }));

@@ -9,6 +9,11 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as api from "../../../../../src/site/panel/api.ts";
 import { Cook } from "../../../../../src/site/panel/cook/Cook.tsx";
+import { CookCard, stepsOf } from "../../../../../src/site/panel/cook/CookCard.tsx";
+import { countsOf } from "../../../../../src/site/panel/cook/cooklang.ts";
+import { type Dock, DockContext } from "../../../../../src/site/panel/kit/dock.ts";
+import type { Row } from "../../../../../src/site/panel/api.ts";
+import type { Screen } from "../../../../../src/site/panel/state.ts";
 import { PAUSE_MS } from "../../../../../src/site/panel/fields/typed.tsx";
 import type { EditorProps } from "../../../../../src/site/panel/registry.ts";
 
@@ -235,5 +240,54 @@ describe("Import", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("button", { name: "Use this" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("button", { name: "Import a recipe" })).toBeTruthy();
+  });
+});
+
+const card = (dock: Dock) => {
+  const go = vi.fn<(screen: Screen) => void>();
+  render(
+    createElement(
+      DockContext,
+      { value: dock },
+      createElement(CookCard, { page: PAGE, row: PAGE.rows[0] as Row, go }),
+    ),
+  );
+  return go;
+};
+
+describe("the recipe's card", { tags: ["smoke"] }, () => {
+  test("counts its ingredients and steps; past its facts, each tip and heading left out", () => {
+    const text =
+      "---\nservings: 4\n---\n\n= Dough\nMix @flour{2%cups} and @salt.\n> Cold butter.\n\nBake in a #pan{} with more @flour.\n";
+    expect(countsOf(text)).toEqual({ ingredients: 2, steps: 2 });
+    expect(stepsOf(text)).toBe(
+      "= Dough\nMix @flour{2%cups} and @salt.\n> Cold butter.\n\nBake in a #pan{} with more @flour.\n",
+    );
+    expect(countsOf("")).toEqual({ ingredients: 0, steps: 0 });
+  });
+
+  test("at Panel it says what it holds; wider it shows the text; either opens the editor", async () => {
+    const go = card("panel");
+    const row = await screen.findByRole("button", { name: /recipe\.cook/ });
+    expect(row.textContent).toContain("2 ingredients · 1 step");
+    fireEvent.click(row);
+    expect(go).toHaveBeenCalledWith({ name: "row", row: "cook" });
+    cleanup();
+    const wide = card("wide");
+    fireEvent.click(await screen.findByRole("button", { name: "recipe.cook" }));
+    expect(wide).toHaveBeenCalledWith({ name: "row", row: "cook" });
+    expect(screen.getByText(/2 ingredients/)).toBeTruthy();
+  });
+
+  test("an empty recipe says so; one that can't be read says why", async () => {
+    vi.mocked(api.readCook).mockResolvedValue({ ...FILE, text: "" });
+    card("wide");
+    expect((await screen.findByRole("button", { name: /recipe\.cook/ })).textContent).toContain(
+      "Empty",
+    );
+    cleanup();
+    vi.mocked(api.readCook).mockRejectedValue(new Error("gone"));
+    card("panel");
+    expect(await screen.findByText("gone")).toBeTruthy();
   });
 });

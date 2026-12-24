@@ -19,7 +19,10 @@ import type { Edit, PageView } from "../api.ts";
 import type { Screen } from "../state.ts";
 import { Picker, useFound } from "./Cards.tsx";
 import { bodyOf } from "./PageRows.tsx";
-import { STRUCTURE } from "./words.ts";
+import { usePagePictures } from "./SectionCards.tsx";
+import { daysOf } from "./SectionScreen.tsx";
+import { refOf, sectionsOf } from "./sections.ts";
+import { SECTION_SCREEN, STRUCTURE } from "./words.ts";
 
 /** One kind of row the page takes, as the form offers it. */
 interface Choice {
@@ -94,6 +97,46 @@ const ready = (choice: Choice, title: string, words: string): boolean =>
   (choice.asks === "words" || choice.asks === "pick" || title.trim() !== "") &&
   (choice.asks === "title" || choice.id === "section" || words.trim() !== "");
 
+/**
+ * The day a new section on a page laid out by time takes its pictures from: a page by time needs
+ * each section's rule, so the section is written with its first one. Its days are those of the
+ * pictures on the site; the first a section doesn't start on yet is picked to begin with.
+ */
+const SectionDay = ({
+  page,
+  id,
+  day,
+  onDay,
+}: {
+  readonly page: PageView;
+  readonly id: string;
+  readonly day: string | undefined;
+  readonly onDay: (day: string | undefined) => void;
+}) => {
+  const pictures = usePagePictures(page);
+  const days = pictures ? daysOf(pictures.filter((p) => refOf(p) !== undefined)) : undefined;
+  const first = days?.[0]?.value;
+  const taken = new Set(sectionsOf(page).map((s) => String(s.rule?.from ?? "")));
+  const start = days?.find((d) => !taken.has(d.value))?.value ?? first;
+  useEffect(() => {
+    if (day === undefined && start !== undefined) onDay(start);
+  }, [day, start, onDay]);
+  if (!days) return <p className="quiet">{SECTION_SCREEN.reading}</p>;
+  if (!days.length) return <p className="quiet">{STRUCTURE.sectionNeedsPictures}</p>;
+  return (
+    <div className="field">
+      <label htmlFor={`${id}-day`}>{STRUCTURE.sectionDay}</label>
+      <select id={`${id}-day`} value={day ?? start} onChange={(e) => onDay(e.target.value)}>
+        {days.map((d) => (
+          <option key={d.value} value={d.value}>
+            {`${d.words} · ${d.count}`}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+};
+
 /** Every kind a run of cards picks from. */
 const KINDS = PICKED.flatMap((p) => p.kinds);
 
@@ -127,6 +170,9 @@ export const AddRow = ({
   const form = useRef<HTMLFormElement>(null);
   const choice = choices[Math.min(picked, choices.length - 1)];
   const asks = choice?.asks;
+  // A section on a page by time is written with its first rule: a day of its pictures.
+  const byDay = choice?.id === "section" && formOf(kind) === "entry" && kind.shape.flow === "time";
+  const [day, setDay] = useState<string>();
   // The form opens for typing: its first box takes the focus, and again when the choice changes.
   useEffect(() => {
     if (!open) return;
@@ -146,6 +192,7 @@ export const AddRow = ({
       setOpen(false);
       setTitle("");
       setWords("");
+      setDay(undefined);
       button.current?.focus({ preventScroll: true });
     };
     el.addEventListener("keydown", onKey);
@@ -156,22 +203,27 @@ export const AddRow = ({
     setOpen(false);
     setTitle("");
     setWords("");
+    setDay(undefined);
     button.current?.focus({ preventScroll: true });
   };
   const add = (pick?: string): void => {
     const at = addAt(kind, bodyOf(page));
-    const rows = choice.rows(title.trim(), pick ?? words.trim());
+    const made = choice.rows(title.trim(), pick ?? words.trim());
+    const rows = byDay
+      ? made.map((r, i) => (i === 0 ? { ...(r as object), from: day, to: day } : r))
+      : made;
     save([{ path: ["body", at], insert: rows }]);
     setOpen(false);
     setTitle("");
     setWords("");
+    setDay(undefined);
     go({ name: "row", row: `body.${at}` });
   };
   return (
     <div className="add-row">
       <button
         type="button"
-        className="pill"
+        className="k-add"
         ref={button}
         aria-expanded={open}
         aria-controls={`${id}-form`}
@@ -188,7 +240,7 @@ export const AddRow = ({
           aria-label={STRUCTURE.add}
           onSubmit={(e) => {
             e.preventDefault();
-            if (ready(choice, title, words)) add();
+            if (ready(choice, title, words) && (!byDay || day)) add();
           }}
         >
           {choices.length > 1 ? (
@@ -221,6 +273,7 @@ export const AddRow = ({
               />
             </div>
           ) : null}
+          {byDay ? <SectionDay page={page} id={id} day={day} onDay={setDay} /> : null}
           {choice.asks === "words" || choice.asks === "both" ? (
             <div className="field">
               <label htmlFor={`${id}-words`}>{STRUCTURE.words}</label>
@@ -237,7 +290,7 @@ export const AddRow = ({
               <button
                 type="submit"
                 className="pill primary"
-                disabled={!ready(choice, title, words)}
+                disabled={!ready(choice, title, words) || (byDay && !day)}
               >
                 {choice.name}
               </button>

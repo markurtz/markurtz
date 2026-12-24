@@ -102,7 +102,17 @@ const draw = async (): Promise<{ back: string[] }> => {
       onBack: () => heard.back.push("back"),
     }),
   );
+  await settled();
   return heard;
+};
+
+/** Waits for Everything else to count the gallery's photos, read after the page draws. */
+const settled = async (): Promise<void> => {
+  await waitFor(() =>
+    expect(document.querySelector("[data-card='rest']")?.textContent ?? "photos").toMatch(
+      /picture|Hidden|photos/,
+    ),
+  );
 };
 
 const region = (): HTMLElement => screen.getByRole("region", { name: "Page of Lee wedding" });
@@ -121,7 +131,7 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     writeFileSync(file, "title: Lee wedding # theirs\nbody:\n  - text: Welcome!\n");
     const heard = await draw();
     expect(document.activeElement?.textContent).toBe("Page of Lee wedding");
-    const rows = within(region()).getByRole("list", { name: "What can change on this page" });
+    const rows = within(region()).getByRole("region", { name: "What can change on this page" });
     fireEvent.click(within(rows).getByRole("button", { name: /^Text/ }));
     const words = await screen.findByRole("textbox");
     expect(document.activeElement?.tagName).toBe("H3");
@@ -177,9 +187,10 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Bad Gateway");
   });
 
-  test("an empty page says so, and a row with no screen of its own says that", async () => {
+  test("an empty page has its Top and Everything else; a row with no screen says that", async () => {
     await draw();
-    expect(region().textContent).toContain("No rows yet");
+    expect(within(region()).getByRole("button", { name: /^Layout and cover/ })).toBeTruthy();
+    expect(region().querySelector("[data-card='rest']")?.textContent).toContain("Everything else");
     cleanup();
     writeFileSync(
       file,

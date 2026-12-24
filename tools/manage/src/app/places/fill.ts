@@ -65,6 +65,15 @@ export interface Suggestion {
   readonly set: Readonly<Record<string, string>>;
   readonly was: Readonly<Record<string, string>>;
   readonly reasons: readonly string[];
+  /** Each reason with the facts it is for, and whether its source is sure rather than a guess. */
+  readonly notes: readonly Note[];
+}
+
+/** Why some facts of a suggestion are what they are. */
+export interface Note {
+  readonly reason: string;
+  readonly facts: readonly string[];
+  readonly sure?: true;
 }
 
 /** What a fill found. */
@@ -127,6 +136,14 @@ export const fill = async (
   const reasons = (i: number): string[] => [
     ...new Set(plan.guesses.filter((g) => owner.get(g.file) === i).map((g) => g.reason)),
   ];
+  const notes = (i: number): Note[] => {
+    const seen = new Map<string, Note>();
+    for (const g of plan.guesses) {
+      if (owner.get(g.file) !== i || seen.has(g.reason)) continue;
+      seen.set(g.reason, { reason: g.reason, facts: g.facts, ...(g.sure ? { sure: true } : {}) });
+    }
+    return [...seen.values()];
+  };
   const indexes = (list: readonly { readonly file: string }[]): number[] =>
     [
       ...new Set(list.flatMap((x) => (owner.has(x.file) ? [owner.get(x.file) as number] : []))),
@@ -135,7 +152,13 @@ export const fill = async (
     suggestions: [...byTarget]
       .filter(([, s]) => Object.keys(s.set).length)
       .toSorted(([a], [b]) => a - b)
-      .map(([target, s]) => ({ target, set: s.set, was: s.was, reasons: reasons(target) })),
+      .map(([target, s]) => ({
+        target,
+        set: s.set,
+        was: s.was,
+        reasons: reasons(target),
+        notes: notes(target),
+      })),
     // Only what this fill looks for: a place (or its town), and for Fill in a time and zone.
     gaps: indexes(plan.gaps.filter((g) => g.facts.some((f) => GAP_FACTS[input.kind].includes(f)))),
     conflicts: indexes(plan.conflicts),

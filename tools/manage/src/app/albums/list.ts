@@ -154,14 +154,10 @@ const recipeLabelsOf = (): RecipeLabels => ({
   group: labelValues("recipes.group"),
 });
 
-/** A number from a fact, or the fallback when it has none. */
-const numberOf = (value: unknown, fallback: number): number =>
-  typeof value === "number" ? value : fallback;
-
 /**
  * Where a row sits in its section as the site lists it by default, lowest first: albums newest
- * first by the day each began; projects, papers and talks newest year first, then by their files'
- * `order` (projects still being made first); recipes by course, then group, newest first in each;
+ * first by the day each began; projects, papers and talks newest year first, pinned first in a
+ * year (projects still being made first); recipes by course, then group, newest first in each;
  * posts newest first (one day's by file name, last first); client galleries newest first. A row
  * whose file can't be read goes last.
  */
@@ -188,7 +184,7 @@ const siteKey = (row: AlbumRow, file: string | undefined, labels: RecipeLabels):
         ["build", "design", "code"].some((part) =>
           IN_THE_WORKS.has(String((facts[part] as { status?: unknown } | undefined)?.status)),
         );
-      return [works ? -Infinity : -year, numberOf(facts["order"], Number.MAX_SAFE_INTEGER)];
+      return [works ? -Infinity : -year, facts["pin"] === true ? 0 : 1];
     }
   }
 };
