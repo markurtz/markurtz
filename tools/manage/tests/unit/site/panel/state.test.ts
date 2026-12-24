@@ -32,6 +32,9 @@ describe("Back and what a reload keeps", { tags: ["smoke"] }, () => {
     expect(readOpen()).toBe(false);
     keepOpen(true);
     expect(readOpen()).toBe(true);
+    // A broken note is read as closed.
+    sessionStorage.setItem("manage:open", "{");
+    expect(readOpen()).toBe(false);
   });
 
   test("the screen and field are kept for the same page only", () => {

@@ -123,13 +123,11 @@
 .add-row {
   display: grid;
   gap: var(--space-3);
-  margin-top: var(--space-3);
+  margin-top: var(--space-2);
 }
 
-.add-row > .pill {
+.add-row > .k-add {
   justify-self: start;
-  color: var(--color-link);
-  border-style: dashed;
 }
 
 .add-form {

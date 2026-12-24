@@ -33,13 +33,14 @@ export const toContainer = (css: string): string =>
 /**
  * The page's own rules while the Site manager runs: its root is the container the site's width
  * rules ask; docked, it gives up the panel's width on the right, and what it fixes to the window
- * (its bars, its menu, its dialogs and their backdrops, a toast) stays in the site's room, out from
- * under the panel. At Full the site keeps still under the panel.
+ * (its bars, its menu, a toast) stays in the site's room, out from under the panel. A modal dialog
+ * of the site's, such as the photo viewer, covers the whole window, panel and all, since the panel
+ * can't be used while it is open. At Full the site keeps still under the panel.
  */
 export const DOCKED_CSS = `html{container-type:inline-size}
 html.manage-docked{margin-right:var(--manage-dock,0px)!important;transition:margin-right .18s ease}
-html.manage-docked :is(.dock,.dock-sheet,.menu,dialog:modal,dialog:modal::backdrop,:popover-open::backdrop){right:var(--manage-dock,0px)}
-html.manage-docked :is(.menu,dialog:modal){width:auto;max-width:calc(100vw - var(--manage-dock,0px))}
+html.manage-docked :is(.dock,.dock-sheet,.menu){right:var(--manage-dock,0px)}
+html.manage-docked .menu{width:auto;max-width:calc(100vw - var(--manage-dock,0px))}
 html.manage-docked .cg-toast{left:calc((100vw - var(--manage-dock,0px)) / 2)}
 html[data-manage-dock="full"]{overflow:hidden}
 @media (prefers-reduced-motion:reduce){html.manage-docked{transition:none}}`;

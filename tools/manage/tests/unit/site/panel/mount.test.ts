@@ -14,6 +14,7 @@ import {
   isToggleKey,
   mount,
   scoped,
+  siteHasEscape,
 } from "../../../../src/site/panel/mount.tsx";
 import { CHANGED, type PageCheck } from "../../../../src/site/integration.ts";
 import { FIELD_KEY, HELD_KEYS, PROBLEM_MARK, STOP_HOLDING } from "../../../../src/site/keys.ts";
@@ -675,5 +676,22 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the site's own Escape", { tags: ["smoke"] }, () => {
+  test("a dialog or pop-over of the site's open has it; a browser with no pop-overs has none", () => {
+    expect(siteHasEscape(document)).toBe(false);
+    const dialog = document.body.appendChild(document.createElement("dialog"));
+    dialog.setAttribute("open", "");
+    expect(siteHasEscape(document)).toBe(true);
+    dialog.remove();
+    const old = {
+      querySelector: (q: string) => {
+        if (q === ":popover-open") throw new SyntaxError(q);
+        return null;
+      },
+    } as unknown as Document;
+    expect(siteHasEscape(old)).toBe(false);
   });
 });

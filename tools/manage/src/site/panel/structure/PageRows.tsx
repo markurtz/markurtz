@@ -19,6 +19,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { kindNamed, type Kind } from "@markurtz/content/kinds";
 import {
@@ -337,12 +338,16 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
     const r = byBody.get(n);
     return r ? (r.kind === "section" ? r.text || rowWords(r).name : rowWords(r).name) : "";
   };
-  const move = (n: number, to: number): void =>
+  // What a screen reader hears of the last move.
+  const [said, setSaid] = useState("");
+  const move = (n: number, to: number): void => {
+    setSaid(to < n ? STRUCTURE.movedUp(nameOf(n)) : STRUCTURE.movedDown(nameOf(n)));
     saveNow((now) => {
       const edit = moveNow(body, n, to, bodyOf(now));
       if (edit) keepMoved(page.address, edit.moveTo as number);
       return edit && [edit];
     });
+  };
   // The moved card's menu button takes the focus again where it lands: as the write answers, and
   // again once the site's reload after it draws the panel anew. The focus going on to another part
   // of the panel forgets it; the panel taken down for the reload (no part after it) keeps it.
@@ -545,6 +550,9 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
             <Part key={id} page={page} go={go} save={save} {...(saveBy && { saveBy })} />
           ))}
           {kind ? <AddRow page={page} kind={kind} save={save} go={go} /> : null}
+          <output className="said" aria-live="polite">
+            {said}
+          </output>
         </Group>
       ) : null}
       {after.length ? (

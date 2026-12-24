@@ -14,7 +14,10 @@
  */
 
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { formOf, listedKinds } from "@markurtz/content/rows";
+import type { PageView } from "../api.ts";
 import type { EditorProps, SearchProps, ToolProps } from "../registry.ts";
+import { bodyOf, kindOfPage } from "../structure/PageRows.tsx";
 import {
   type Answer,
   copyEntry,
@@ -476,14 +479,30 @@ export const DetailsLife = ({ page, save }: EditorProps) => (
   <EntryLife address={page.address} title={page.title} stamp={page.stamp} save={save} />
 );
 
-/** Above the page's list: its Draft mark, and + New for each kind its list holds. */
+/** The kinds a page's own lists make with their New, which + New above them leaves to them. */
+export const listsMake = (page: PageView | undefined): ReadonlySet<string> => {
+  const kind = page && kindOfPage(page);
+  const form = kind && formOf(kind);
+  if (!page || (form !== "list" && form !== "lists")) return new Set();
+  return new Set(
+    bodyOf(page).flatMap((row) => {
+      const cards = (row as Record<string, unknown> | null)?.["cards"];
+      const makes = typeof cards === "string" && listedKinds(cards).find((k) => k in ONE);
+      return makes ? [makes] : [];
+    }),
+  );
+};
+
+/** Above the page's list: its Draft mark, and + New for each kind no list of its own makes. */
 export const PageLife = ({ address, page, go }: ToolProps) => {
   const life = useLife(address, page?.stamp);
-  if (!life || (!life.draft && life.makes.length === 0)) return null;
+  const listed = listsMake(page);
+  const makes = life?.makes.filter((kind) => !listed.has(kind)) ?? [];
+  if (!life || (!life.draft && makes.length === 0)) return null;
   return (
     <div className="life-top">
       {life.draft ? <p className="life-mark">{LIFE.draftMark}</p> : null}
-      {life.makes.map((kind) => (
+      {makes.map((kind) => (
         <button
           key={kind}
           type="button"

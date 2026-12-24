@@ -5,11 +5,13 @@
 import { describe, expect, test } from "vitest";
 import {
   addFoot,
+  addRowCardPart,
   addScreen,
   editorOf,
   editRows,
   footOf,
   menuOf,
+  rowCardPartsOf,
   screenOf,
   settingsOf,
 } from "../../../../src/site/panel/registry.ts";
@@ -48,5 +50,15 @@ describe("the screens Settings lists", { tags: ["smoke"] }, () => {
     addScreen({ id: "s3", name: "Faces", order: 6, menu: false, settings: true, Screen: Editor });
     expect(settingsOf().map((s) => s.name)).toEqual(["Places", "Faces", "Tags"]);
     expect(menuOf().some((s) => s.id === "s1")).toBe(false);
+  });
+});
+
+describe("parts on a row's card", { tags: ["smoke"] }, () => {
+  test("list by order, for the kinds of row they name", () => {
+    addRowCardPart({ id: "b", order: 2, kinds: ["media"], Part: Editor });
+    addRowCardPart({ id: "a", order: 1, kinds: ["media", "place"], Part: Editor });
+    expect(rowCardPartsOf("media").map((p) => p.id)).toEqual(["a", "b"]);
+    expect(rowCardPartsOf("place").map((p) => p.id)).toEqual(["a"]);
+    expect(rowCardPartsOf("text")).toEqual([]);
   });
 });
