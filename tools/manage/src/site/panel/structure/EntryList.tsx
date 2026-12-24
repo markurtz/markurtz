@@ -15,9 +15,10 @@
  * @module
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { kindNamed } from "@markurtz/content/kinds";
-import { readSite, type Site } from "@markurtz/content/site";
+import type { Site } from "@markurtz/content/site";
+import { siteWithOrgs } from "../fields/orgs.ts";
 import { readSettings } from "../api.ts";
 import type { FieldSpec } from "../fields/spec.ts";
 import { useDock } from "../kit/dock.ts";
@@ -71,7 +72,8 @@ export const useSite = (): Site | undefined => {
   useEffect(() => {
     let live = true;
     void readSettings()
-      .then((s) => live && setSite(readSite(s.raw)))
+      .then((s) => siteWithOrgs(s.raw))
+      .then((s) => live && setSite(s))
       .catch(() => undefined);
     return () => {
       live = false;
@@ -248,15 +250,27 @@ export const EntryList = ({
   where,
   go,
   onTable,
+  cameFrom,
 }: {
   readonly kinds: readonly string[];
   readonly where?: Readonly<Record<string, unknown>> | undefined;
   readonly go: (screen: Screen) => void;
   /** Opens the list's own screen: which filters the site's list offers. */
   readonly onTable?: (() => void) | undefined;
+  /** The screen stepped back from: an entry's, whose line takes the focus again. */
+  readonly cameFrom?: string | undefined;
 }) => {
   const dock = useDock();
   const { entries, failed } = useEntries(kinds, where);
+  const back = cameFrom === undefined ? undefined : entryOf(cameFrom);
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // At Panel the entry's row takes it itself; in the table, its title's button.
+    if (back === undefined || !entries || dock === "panel") return;
+    box.current
+      ?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(back)}"]`)
+      ?.focus({ preventScroll: false });
+  }, [back, entries, dock]);
   const site = useSite();
   const columns = useMemo(
     () => (site && kinds[0] ? columnsOf(kindNamed(kinds[0]), site) : []),
@@ -317,6 +331,7 @@ export const EntryList = ({
                 preview={entryLine(entry, columns)}
                 marks={entry.pin || entry.draft ? <Marks entry={entry} /> : undefined}
                 sub
+                current={entry.folder === back}
                 {...(entry.page
                   ? { href: `${entry.address}/` }
                   : { onOpen: () => openEntry(entry) })}
@@ -338,7 +353,7 @@ export const EntryList = ({
     />
   );
   return (
-    <div className="entries">
+    <div className="entries" ref={box}>
       {bar}
       {count}
       {dock === "full" && opened ? (

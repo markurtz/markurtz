@@ -58,7 +58,11 @@ export const CardPreview = ({
   const meta = metaOf(page.doc, fields);
   const ref = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
-    if (heading) ref.current?.focus({ preventScroll: true });
+    // Never from a field or a choice the focus came back to after the site's reload.
+    const root = ref.current?.getRootNode();
+    const at = root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
+    if (heading && !at?.matches("input, textarea, select"))
+      ref.current?.focus({ preventScroll: true });
   }, [heading]);
   return (
     <figure className="entry-card" aria-label={ENTRY.preview}>
@@ -158,7 +162,7 @@ const Settings = ({
   readonly page: PageView;
   readonly typing: Typing | undefined;
   readonly onTyping: (typing: Typing | undefined) => void;
-  readonly go?: ((screen: Screen) => void) | undefined;
+  readonly go: (screen: Screen) => void;
 }) => {
   const save = useContext(EntrySave);
   const props = {
@@ -167,7 +171,7 @@ const Settings = ({
     save,
     typing,
     onTyping,
-    go: go ?? (() => undefined),
+    go,
   };
   return (
     <div className="entry-settings">
@@ -193,7 +197,7 @@ export const EntryForm = ({
   readonly address: string;
   readonly typing: Typing | undefined;
   readonly onTyping: (typing: Typing | undefined) => void;
-  readonly go?: ((screen: Screen) => void) | undefined;
+  readonly go: (screen: Screen) => void;
   /** The entry's title is the screen's heading. */
   readonly heading?: boolean;
   /** What shows until the entry is read, or when it can't be. */
@@ -248,7 +252,7 @@ export const EntryScreen = ({
   readonly folder: string;
   readonly typing: Typing | undefined;
   readonly onTyping: (typing: Typing | undefined) => void;
-  readonly go?: ((screen: Screen) => void) | undefined;
+  readonly go: (screen: Screen) => void;
 }) => (
   <EntryForm
     address={`/${folder}/`}

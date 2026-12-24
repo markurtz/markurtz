@@ -9,10 +9,11 @@
 
 export const GEAR_WORDS = {
   name: "Kind of gear",
+  unnamed: "No name yet",
   summary: "Summary",
-  summaryHelp: "One line under its name on Toolkit.",
+  summaryHelp: "One line under its name on Toolkit",
   hidden: "Hidden",
-  hiddenHelp: "Kept in the file, off the page.",
+  hiddenHelp: "Kept in the file, off the page",
   groups: "In use",
   group: "Group",
   groupName: "Group name",
@@ -26,6 +27,8 @@ export const GEAR_WORDS = {
   groupEmpty: "A group needs at least one thing, unless the row is hidden.",
   groupTwice: "Two groups have this name.",
   refused: "Not saved:",
+  fromPictures: "A camera or lens a picture names joins here from its file; the why is yours.",
+  more: (name: string): string => `${name}: more`,
 } as const;
 
 /** "Canon bodies, line 2", for a thing's own controls. */

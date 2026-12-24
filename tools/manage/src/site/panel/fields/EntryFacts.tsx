@@ -20,7 +20,8 @@ import {
   useState,
 } from "react";
 import { kindNamed } from "@markurtz/content/kinds";
-import { readSite, type Site } from "@markurtz/content/site";
+import type { Site } from "@markurtz/content/site";
+import { siteWithOrgs } from "./orgs.ts";
 import {
   type Edit,
   type NoPage,
@@ -105,10 +106,11 @@ export const EntryFacts = ({
           readPages(),
           readNames(),
         ]);
+        const named = await siteWithOrgs(s.raw);
         if (!live) return;
         latest.current = p;
         setPage(p);
-        setSite(readSite(s.raw));
+        setSite(named);
         setPages(all);
         setNames(known);
       } catch (e) {

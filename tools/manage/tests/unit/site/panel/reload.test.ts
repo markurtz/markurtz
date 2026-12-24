@@ -81,9 +81,9 @@ describe("a field's place", { tags: ["smoke"] }, () => {
       scroll: screen.scrollTop,
       at: 5,
     });
-    // A focused box with no caret (a checkbox) is no place; nor is a panel with no screen.
+    // A focused choice (a box, a radio) is a place with nothing to type; a panel with no screen none.
     field(root, "[type=checkbox]").focus();
-    expect(placeOf(root, "/a/", 5)).toBeUndefined();
+    expect(placeOf(root, "/a/", 5)).toMatchObject({ name: "Draft", choice: true, index: 3 });
     screen.remove();
     expect(placeOf(root, "/a/", 5)).toBeUndefined();
   });
@@ -111,6 +111,26 @@ describe("a field's place", { tags: ["smoke"] }, () => {
     expect(fieldIn(root, { ...PLACE, name: "Gone", index: 9 })).toBeUndefined();
     screen.remove();
     expect(fieldIn(root, PLACE)).toBeUndefined();
+  });
+
+  test("a choice is found by its name only, its group's with its own, and takes the focus back", () => {
+    const { root, screen } = drawn();
+    screen.insertAdjacentHTML(
+      "beforeend",
+      '<span role="radiogroup" aria-label="Kind"><label><input type="radio" name="k" value="app">App</label><label><input type="radio" name="k" value="tool">Tool</label></span>',
+    );
+    const tool = field(root, "[value=tool]");
+    expect(nameOf(tool)).toBe("Kind: Tool");
+    tool.focus();
+    screen.scrollTop = 30;
+    const place = placeOf(root, "/a/", 5) as FieldPlace;
+    expect(place).toMatchObject({ name: "Kind: Tool", choice: true });
+    // By its place alone, a screen still drawing might offer another field: not for a choice.
+    expect(fieldIn(root, { ...place, name: "Kind: Gone" })).toBeUndefined();
+    field(root, "#t").focus();
+    expect(putBack(root, place, ["a"])).toBe(true);
+    expect(root.activeElement).toBe(tool);
+    expect(tool.checked).toBe(false);
   });
 
   test("tells apart fields of one name by their place among them", () => {

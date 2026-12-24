@@ -10,14 +10,6 @@
 
 export const STRUCTURE = {
   move: (name: string): string => `Move ${name}`,
-  moveHelp:
-    "Space or Enter picks the row up; the arrow keys move it, Space or Enter puts it down, Escape puts it back. Alt with an arrow key moves it at once.",
-  lifted: (name: string): string =>
-    `${name} picked up. Move it with the arrow keys, then press Space or Enter.`,
-  placed: (name: string, where: string): string => `${name}: ${where}.`,
-  putBack: (name: string): string => `${name} put back where it was.`,
-  before: (name: string): string => `before ${name}`,
-  atEnd: "at the end",
   top: "Top",
   body: "Body",
   loose: "Rows",
@@ -75,9 +67,6 @@ export const STRUCTURE = {
   confirm: "Confirm",
   removeHeld: "Remove",
   // The cards screen.
-  cards: "Cards, in order",
-  cardsNone: "No cards yet: add one below.",
-  takeOff: (title: string): string => `Take ${title} off`,
   cardWords: (title: string): string => `Words on ${title}'s card`,
   cardWordsHelp: "Left empty, the card shows the page's summary.",
   draft: "Draft",
@@ -96,7 +85,6 @@ export const STRUCTURE = {
   limit: "How many",
   limitHelp: "Left empty, every one shows.",
   byHand: "Pick by hand",
-  byHandHelp: "Starts from the cards shown now, to reorder, take off or add to.",
   narrowed: "Narrowed to",
   filters: "Filters on the list",
   filtersHelp: "The groups the site's Filters offer, in this order.",
@@ -106,17 +94,7 @@ export const STRUCTURE = {
   roles: "roles",
   schools: "schools",
   pages: "pages",
-  byDate: "Pinned first, then newest first.",
-  openPage: (title: string): string => `Go to ${title}`,
-  table: "Table",
-  tableHelp: "Every entry as a row. Edits write each entry's file at once.",
-  tableTitle: "Title",
-  tableDate: "Date",
-  tablePin: "Pinned",
-  tableDraft: "Draft",
   loadingEntries: "Reading the entries…",
   unreadEntries: "Couldn't read the entries",
-  tableClash: "That entry changed outside the panel. It shows as it is now: make the change again.",
   noEntries: "None yet.",
-  entryFacts: "Details",
 } as const;

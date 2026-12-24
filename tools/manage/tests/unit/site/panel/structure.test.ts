@@ -19,6 +19,7 @@ import { siteApiOf } from "../../../../src/site/routes.ts";
 import { type PageView, SITE_API } from "../../../../src/site/panel/api.ts";
 import { Panel, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
+import { registerLife } from "../../../../src/site/panel/life/index.ts";
 import { heldIn, marked, settle } from "../../../../src/site/panel/structure/editors.tsx";
 import { entryOf } from "../../../../src/site/panel/structure/EntryList.tsx";
 import {
@@ -34,10 +35,12 @@ import {
   takeMoved,
 } from "../../../../src/site/panel/structure/PageRows.tsx";
 import { linkOf, picksIn } from "../../../../src/site/panel/structure/Cards.tsx";
-import { nearest, placeAt } from "../../../../src/site/panel/structure/sortable.tsx";
 import { siteCopy } from "../../../helpers/site.ts";
+import { NEW_TITLE_KEY } from "../../../../src/site/panel/life/parts.tsx";
 
 registerStructure();
+// An entry's Page settings show what every page's Details does: Draft, Used by, Rename, Delete.
+registerLife();
 
 let content = "";
 
@@ -199,16 +202,6 @@ describe("helpers", { tags: ["smoke"] }, () => {
     expect(cardsWords({ cards: "experience" })).toBe("Every one of the roles");
     expect(cardsWords({ cards: [] })).toBeUndefined();
     expect(cardsWords("x")).toBeUndefined();
-    expect(
-      placeAt(
-        [
-          { top: 0, height: 10 },
-          { top: 10, height: 10 },
-        ],
-        16,
-      ),
-    ).toBe(2);
-    expect(nearest([0, 2, 3], 1, 2)).toBe(2);
   });
 });
 
@@ -368,6 +361,9 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     fireEvent.click((await rows()).getByRole("button", { name: /4 projects/ }));
     expect(await screen.findByText("Not found")).toBeTruthy();
     expect(await screen.findByText("Draft")).toBeTruthy();
+    // An address no page has comes off like any other.
+    fireEvent.click(screen.getByRole("checkbox", { name: "/professional/software/gone" }));
+    await waitFor(() => expect(cardsAt(5)).not.toContain("/professional/software/gone"));
     fireEvent.click(screen.getByRole("button", { name: "Back to Mark Kurtz" }));
     fireEvent.click((await rows()).getByRole("button", { name: /3 pages/ }));
     const words = await screen.findByLabelText("Words on Studio's card");
@@ -599,6 +595,10 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Add a row" }));
     fireEvent.click(screen.getByRole("radio", { name: "Cards" }));
+    // Found by its title as typed.
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Add a card" }), {
+      target: { value: "stud" },
+    });
     fireEvent.click(await screen.findByRole("button", { name: /^Studio/ }));
     await waitFor(() => expect(body(folder)[2]).toEqual({ cards: ["/studio"] }));
     // With one card left, it can't be taken off.
@@ -677,6 +677,70 @@ describe("the table", { tags: ["sanity"] }, () => {
     expect(second.closest("tr")?.getAttribute("aria-current")).toBe("true");
     expect(await screen.findByRole("region", { name: title })).toBeTruthy();
     expect(await screen.findByRole("group", { name: /^Card/ }).catch(() => null)).toBeDefined();
+  });
+});
+
+describe("an entry's screen and its way back", { tags: ["sanity"] }, () => {
+  test("Back gives the focus to the entry's row; at Wide to its title in the table", async () => {
+    open("/professional/software/");
+    const list = within(await screen.findByRole("list", { name: "software" }));
+    fireEvent.click(list.getByRole("button", { name: /^guidellm/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Back/ }));
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^guidellm/));
+    cleanup();
+    localStorage.setItem("manage:dock", JSON.stringify("wide"));
+    open("/professional/software/");
+    const table = within(await screen.findByRole("table", { name: "software" }));
+    fireEvent.click(table.getByRole("button", { name: "guidellm" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Back/ }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(screen.getByRole("table", { name: "software" })).getByRole("button", {
+          name: "guidellm",
+        }),
+      ),
+    );
+  });
+
+  test("pinned by its switch, an empty title not written, typed beside the table at Full", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    open("/professional/software/");
+    const table = within(await screen.findByRole("table", { name: "software" }));
+    fireEvent.click(table.getByRole("button", { name: "guidellm" }));
+    const folder = "professional/software/guidellm";
+    const pinned = await screen.findByRole("switch", { name: "Pinned" });
+    const was = doc(folder)["pin"] === true;
+    fireEvent.click(pinned);
+    await waitFor(() => expect(doc(folder)["pin"] === true).toBe(!was));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: " " } });
+    await act(() => new Promise((r) => setTimeout(r, 700)));
+    expect(doc(folder)["title"]).toBe("guidellm");
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Benchmarks." } });
+    await waitFor(() => expect(doc(folder)["summary"]).toBe("Benchmarks."));
+    // Its page settings: what every page's Details shows.
+    const settings = screen.getByRole("region", { name: "Page settings" });
+    expect(within(settings).getByRole("switch", { name: /Draft/ })).toBeTruthy();
+  });
+
+  test("New starts the kind's new entry, its title typed afresh", async () => {
+    sessionStorage.setItem(NEW_TITLE_KEY, "Left over");
+    open("/professional/software/");
+    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    expect(sessionStorage.getItem(NEW_TITLE_KEY)).toBeNull();
+    expect(await screen.findByRole("heading", { level: 2 })).toBeTruthy();
+  });
+});
+
+describe("a facts page", { tags: ["sanity"] }, () => {
+  test("Toolkit's sections of gear: rows at Panel, one table each past it", async () => {
+    open("/toolkit/");
+    expect(await screen.findByRole("list", { name: "Photography" })).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    cleanup();
+    localStorage.setItem("manage:dock", JSON.stringify("wide"));
+    open("/toolkit/");
+    expect((await screen.findAllByRole("table")).length).toBeGreaterThan(1);
+    expect(screen.queryByRole("list", { name: "Photography" })).toBeNull();
   });
 });
 
