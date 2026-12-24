@@ -625,7 +625,7 @@ export const makeDownload = async (
  * the photo, a film's from its poster frame, after its 1080p (and 4K) copies. A photo gets its two
  * downloads too, and its print file. Its original and print file keep their pixels as they are,
  * with only the facts the site shows. An HDR photo (a JPEG with a gain map) gets
- * an HDR copy of its viewer size too, and both its downloads keep the gain map. The grid and
+ * HDR copies of its grid and viewer sizes too, and both its downloads keep the gain map. The grid and
  * viewer sizes keep the photo's profile, Display P3 at most; the share crop is sRGB.
  */
 export const sendPhoto = (
@@ -687,20 +687,19 @@ const sendPhotoIn = async (
   await storage.put(keys.size(gallery, "web", photo), web.data, SIZES.web.type);
   await storage.put(keys.size(gallery, "crop", photo), crop, SIZES.crop.type);
   const hdr = u.kind === "image" && u.hdr === true;
-  if (hdr)
-    await storage.put(
-      keys.hdr(gallery, photo),
-      await siteColor(
-        sharp(file)
-          .autoOrient()
-          .resize(WEB_EDGE, WEB_EDGE, { fit: "inside", withoutEnlargement: true }),
-        space,
-      )
-        .keepGainMap()
-        .jpeg({ quality: HDR_QUALITY })
-        .toBuffer(),
-      "image/jpeg",
-    );
+  /** One HDR copy of the photo, as a gain-map JPEG no longer on its long side than `edge`. */
+  const hdrCopy = async (edge: number): Promise<Buffer> =>
+    siteColor(
+      sharp(file).autoOrient().resize(edge, edge, { fit: "inside", withoutEnlargement: true }),
+      space,
+    )
+      .keepGainMap()
+      .jpeg({ quality: HDR_QUALITY })
+      .toBuffer();
+  if (hdr) {
+    await storage.put(keys.hdr(gallery, photo), await hdrCopy(WEB_EDGE), "image/jpeg");
+    await storage.put(keys.hdrThumb(gallery, photo), await hdrCopy(THUMB_EDGE), "image/jpeg");
+  }
   if (u.kind === "image") {
     const share = join(dir, "share.jpg");
     const screen = join(dir, "screen.jpg");

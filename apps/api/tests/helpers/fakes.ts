@@ -196,7 +196,10 @@ export const sampleFiles = (): Record<string, string> => {
     files[keys.size("sample", "web", p.id)] = `web ${p.id}`;
     files[keys.size("sample", "crop", p.id)] = `crop ${p.id}`;
     files[keys.original("sample", p.id)] = `original ${p.id}`;
-    if (p.hdr) files[keys.hdr("sample", p.id)] = `hdr ${p.id}`;
+    if (p.hdr) {
+      files[keys.hdr("sample", p.id)] = `hdr ${p.id}`;
+      files[keys.hdrThumb("sample", p.id)] = `hdr thumb ${p.id}`;
+    }
     // p1 is from a gallery sent before photos had downloads: it has its original only.
     if (p.id !== "p1" && !p.film) {
       files[keys.share("sample", p.id)] = `share ${p.id}`;

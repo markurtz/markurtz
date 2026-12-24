@@ -11,8 +11,8 @@
  * - `POST /clients/api/session`: the gallery page sends the token from its address (`#<token>`,
  *   or `/s/<token>`) once; the answer is the gallery as that link sees it, and a cookie scoped to
  *   that link's own paths, so photos load as plain images.
- * - `GET /clients/api/t/<id>/photo/<photo>/<thumb|web|web-hdr|original|share|screen|print>`
- *   (web-hdr only for an HDR photo; share, screen and print are a photo's downloads, print only
+ * - `GET /clients/api/t/<id>/photo/<photo>/<thumb|web|thumb-hdr|web-hdr|original|share|screen|print>`
+ *   (thumb-hdr and web-hdr only for an HDR photo; share, screen and print are a photo's downloads, print only
  *   when it has a print file) and `GET /clients/api/t/<id>/zip/<share|screen>`, a whole gallery's
  *   Share or Screen downloads in one zip.
  * - `GET|POST /clients/api/t/<id>/shares` and `DELETE /clients/api/t/<id>/shares/<share>`: the
@@ -31,6 +31,7 @@ import {
   downloadName,
   downloadsOf,
   HDR_SIZE,
+  HDR_THUMB_SIZE,
   keys,
   PHOTO_ID,
   SIZES,
@@ -449,11 +450,12 @@ app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
   // A player asks for a film in pieces, so it can start at once and seek.
   if (filmCopy !== undefined)
     return (await film(c, keys.film(link.claims.gallery, photo, filmCopy))) ?? refuse(c);
-  // An HDR photo's HDR viewer copy, which only an HDR photo has.
-  if (size === HDR_SIZE)
-    return entry.hdr
-      ? ((await copy(c, keys.hdr(link.claims.gallery, photo), "image/jpeg")) ?? refuse(c))
-      : refuse(c);
+  // An HDR photo's HDR viewer and grid copies, which only an HDR photo has.
+  if (size === HDR_SIZE || size === HDR_THUMB_SIZE) {
+    if (!entry.hdr) return refuse(c);
+    const key = size === HDR_SIZE ? keys.hdr : keys.hdrThumb;
+    return (await copy(c, key(link.claims.gallery, photo), "image/jpeg")) ?? refuse(c);
+  }
   if (size !== "thumb" && size !== "web") return refuse(c);
   return (
     (await copy(c, keys.size(link.claims.gallery, size, photo), SIZES[size].type)) ?? refuse(c)

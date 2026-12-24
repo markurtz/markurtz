@@ -7,7 +7,13 @@
  * @module
  */
 
-import type { Download, FilmCopy, Gallery, HDR_SIZE } from "@markurtz/media-contract/gallery";
+import type {
+  Download,
+  FilmCopy,
+  Gallery,
+  HDR_SIZE,
+  HDR_THUMB_SIZE,
+} from "@markurtz/media-contract/gallery";
 
 /** The Worker's answer to a link. */
 export interface Session {
@@ -70,7 +76,14 @@ const fpOf = (s: Session, id: string): string | undefined => {
 export const photoUrl = (
   s: Session,
   id: string,
-  size: "thumb" | "web" | typeof HDR_SIZE | "original" | Download | `film-${FilmCopy}`,
+  size:
+    | "thumb"
+    | "web"
+    | typeof HDR_SIZE
+    | typeof HDR_THUMB_SIZE
+    | "original"
+    | Download
+    | `film-${FilmCopy}`,
 ): string => {
   const fp = fpOf(s, id);
   return `${s.base}photo/${id}/${size}${fp ? `?v=${fp.slice(0, 12)}` : ""}`;

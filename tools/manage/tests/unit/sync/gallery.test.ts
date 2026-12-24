@@ -445,6 +445,11 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
     // Its Share download keeps the gain map too.
     const share = await sharp((await storage.bytes(keys.share("g", "hdr"))) as Buffer).metadata();
     expect([share.width, share.gainMap !== undefined]).toEqual([2048, true]);
+    // Its grid size has an HDR copy, small as the grid's WebP.
+    const thumb = await sharp(
+      (await storage.bytes(keys.hdrThumb("g", "hdr"))) as Buffer,
+    ).metadata();
+    expect([thumb.format, thumb.width, thumb.gainMap !== undefined]).toEqual(["jpeg", 640, true]);
     const copy = await storage.bytes(keys.hdr("g", "hdr"));
     const m = await sharp(copy as Buffer).metadata();
     expect([m.format, m.width, m.gainMap !== undefined]).toEqual(["jpeg", 2048, true]);
@@ -463,8 +468,10 @@ describe("the gallery's parts", { tags: ["smoke"] }, () => {
       clean: true,
     });
     expect(await storage.has(keys.hdr("g", "sdr"))).toBe(false);
+    expect(await storage.has(keys.hdrThumb("g", "sdr"))).toBe(false);
     // The HDR copy is one of the photo's files, so a gallery missing it is repaired.
     expect(entryFiles("g", { ...pic("a", "1"), hdr: true })).toContain(keys.hdr("g", "a"));
+    expect(entryFiles("g", { ...pic("a", "1"), hdr: true })).toContain(keys.hdrThumb("g", "a"));
     const prev = {
       id: "g",
       photos: [pic("a", "1"), { ...pic("b", "2"), hdr: true, shareHdr: true }],

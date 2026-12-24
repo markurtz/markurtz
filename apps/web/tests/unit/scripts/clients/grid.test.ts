@@ -55,12 +55,17 @@ describe("a gallery", { tags: ["sanity"] }, () => {
     expect(visible()).toEqual(["p1", "p2", "p3", "p4"]);
   });
 
-  test("an HDR photo opens the viewer in HDR on an HDR screen; its tile and the rest stay SDR", async () => {
+  test("an HDR photo is HDR on an HDR screen in the viewer and its tile; SDR photos stay WebP", async () => {
     const photos = GALLERY.photos.map((p, i) => (i === 1 ? { ...p, hdr: true as const } : p));
     await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
     expect(link("p2").dataset["fullHdr"]).toMatch(/\/photo\/p2\/web-hdr(\?|$)/);
     expect(link("p1").hasAttribute("data-full-hdr")).toBe(false);
-    expect(q('[data-photo="p2"] img').getAttribute("src")).toMatch(/\/photo\/p2\/thumb/);
+    const source = q<HTMLSourceElement>('[data-photo="p2"] a > picture > source');
+    expect(source.media).toBe("(dynamic-range: high)");
+    expect(source.type).toBe("image/jpeg");
+    expect(source.srcset).toMatch(/\/photo\/p2\/thumb-hdr(\?|$)/);
+    expect(q('[data-photo="p2"] picture > img').getAttribute("src")).toMatch(/\/photo\/p2\/thumb/);
+    expect(document.querySelector('[data-photo="p1"] picture')).toBeNull();
   });
 
   test("a view-only link offers no downloads", async () => {

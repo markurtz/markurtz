@@ -114,10 +114,11 @@ describe("films", { tags: ["sanity"] }, () => {
     expect(filmCopyOf(still, "film-1080")).toBeUndefined();
   });
 
-  test("an HDR photo's entry adds its HDR viewer copy, before its downloads", () => {
+  test("an HDR photo's entry adds its HDR viewer and grid copies, before its downloads", () => {
     expect(keys.hdr("g", "p1")).toBe("galleries/g/web-hdr/p1.jpg");
-    expect(entryFiles("g", { ...still, hdr: true }).slice(-3)).toEqual([
+    expect(entryFiles("g", { ...still, hdr: true }).slice(-4)).toEqual([
       "galleries/g/web-hdr/p1.jpg",
+      "galleries/g/thumb-hdr/p1.jpg",
       "galleries/g/share/p1.jpg",
       "galleries/g/screen/p1.jpg",
     ]);

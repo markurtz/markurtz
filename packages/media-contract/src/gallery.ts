@@ -62,7 +62,10 @@ export interface Photo {
   readonly scene?: readonly string[];
   /** The town it was taken in. */
   readonly where?: string;
-  /** Exported with HDR: its viewer size has an HDR copy too, and its JPEG downloads keep the gain map. */
+  /**
+   * Exported with HDR: its grid and viewer sizes have HDR copies too, and its JPEG downloads keep
+   * the gain map.
+   */
   readonly hdr?: true;
   /**
    * Its Share download kept the gain map: set on an HDR photo whose Share file was made since
@@ -141,6 +144,8 @@ export const keys = {
   print: (g: string, photo: string): string => `galleries/${g}/print/${photo}.tif`,
   /** An HDR photo's viewer size as a gain-map JPEG, which HDR screens get in the viewer. */
   hdr: (g: string, photo: string): string => `galleries/${g}/web-hdr/${photo}.jpg`,
+  /** An HDR photo's grid size as a gain-map JPEG, which HDR screens get in the grid. */
+  hdrThumb: (g: string, photo: string): string => `galleries/${g}/thumb-hdr/${photo}.jpg`,
   film: (g: string, photo: string, copy: FilmCopy): string =>
     `galleries/${g}/film/${photo}-${copy}p.mp4`,
 };
@@ -154,6 +159,9 @@ export const filmCopyOf = (photo: Photo, size: string): FilmCopy | undefined =>
 
 /** The size a link asks for an HDR photo's HDR viewer copy by. */
 export const HDR_SIZE = "web-hdr";
+
+/** The size a link asks for an HDR photo's HDR grid copy by. */
+export const HDR_THUMB_SIZE = "thumb-hdr";
 
 /**
  * A photo's downloads, by the size a link asks for each: the small sRGB JPEG, the full-size one,
@@ -186,13 +194,13 @@ export const downloadName = (photo: Photo, d: Download): string => {
 
 /**
  * Every file of one entry in the bucket: its sizes, its original, a film's copies, an HDR
- * photo's HDR viewer copy and a photo's downloads.
+ * photo's HDR grid and viewer copies and a photo's downloads.
  */
 export const entryFiles = (g: string, photo: Photo): string[] => [
   keys.original(g, photo.id),
   ...(Object.keys(SIZES) as Size[]).map((s) => keys.size(g, s, photo.id)),
   ...(photo.film?.copies ?? []).map((c) => keys.film(g, photo.id, c)),
-  ...(photo.hdr ? [keys.hdr(g, photo.id)] : []),
+  ...(photo.hdr ? [keys.hdr(g, photo.id), keys.hdrThumb(g, photo.id)] : []),
   ...downloadsOf(photo).map((d) => downloadKey(g, photo.id, d)),
 ];
 
