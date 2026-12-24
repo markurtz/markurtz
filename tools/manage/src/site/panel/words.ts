@@ -123,10 +123,16 @@ export const LIVE_WORDS = {
     "These files differ here from main, so nothing was changed. Publish them or Undo them in Changes, then bring this copy up to date:",
   unmerged: (why: string): string => `It won't merge itself: ${why}. Merge it on GitHub.`,
   heldWarn: "These go live as they are. They don't stop Publish.",
-  settings: "Settings",
+  settings: "Site settings",
   undo: "Undo",
   undoOf: (what: string, where: string): string => `Undo ${what} on ${where}`,
   undoAll: "Undo all",
+  chooseOf: (title: string): string => `Publish ${title}`,
+  neededBy: (title: string): string => `Goes with ${title}, which needs it`,
+  fillFirst: "Fill in first: a draft with facts to confirm stays here",
+  fillIn: "Fill in first",
+  staying: "These stay here for a later Publish:",
+  chooseAgain: "Choose in Changes",
   undoAllAsk:
     "Put every page back as it is live? Changes to pages on the site can't be undone here. New pages and files go to the trash.",
   deleteNew: "Delete this new page",
@@ -195,20 +201,114 @@ export const LIVE_WORDS = {
   },
 } as const;
 
-/** Changes' words, by page and part. */
+/** How many pictures, in words. */
+const pics = (n: number): string => `${n} ${n === 1 ? "picture" : "pictures"}`;
+
+/** A key's path in the settings, in words: `labels.media.what` is Labels › Media › What. */
+const pathWords = (path: readonly string[]): string =>
+  path.map((k) => k.charAt(0).toUpperCase() + k.slice(1).replaceAll("-", " ")).join(" › ");
+
+/** A tag as the site list keeps it, in words: `Animals|Penguins` is Animals › Penguins. */
+const tagWords = (tag: string): string => tag.split("|").join(" › ");
+
+/** Changes' words, by page and group. */
 export const CHANGED_WORDS = {
-  part: {
-    top: "Top",
-    body: "Body",
+  group: {
     pictures: "Pictures",
-    settings: "Page settings",
-    files: "Files",
+    page: "Page",
+    files: "Photo files",
+    settings: "Site settings",
   },
   count: (n: number): string => `${n} ${n === 1 ? "change" : "changes"}`,
   blocked: (why: string): string => `Held back: ${why}`,
   originals: (n: number): string =>
     `${n} ${n === 1 ? "edit" : "edits"} to write into the originals`,
   originalsHow: "Publish writes them into the photo files first",
+  openPictures: "Open",
+  openPicturesOf: (title: string): string => `Open the pictures of ${title}`,
+  /** Some names, the first few and how many more. */
+  names: (names: readonly string[]): string =>
+    names.length <= 3
+      ? names.join(", ")
+      : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`,
+  pictures: {
+    added: (n: number): string => `${pics(n)} added`,
+    removed: (n: number): string => `${pics(n)} taken off the page`,
+  },
+  aspect: {
+    words: (n: number): string => `Words on ${pics(n)}`,
+    place: (n: number): string => `Place set on ${pics(n)}`,
+    time: (n: number): string => `Time changed on ${pics(n)}`,
+    tags: (n: number): string => `Tags on ${pics(n)}`,
+    gear: (n: number): string => `Camera or lens on ${pics(n)}`,
+    credit: (n: number): string => `Credit on ${pics(n)}`,
+    draft: (n: number): string => `Draft changed on ${pics(n)}`,
+    copy: (n: number): string => `New web copies of ${pics(n)}`,
+  },
+  drafted: (n: number): string => `${pics(n)} kept as drafts`,
+  undrafted: (n: number): string => `${pics(n)} out of drafts`,
+  record: "Picture order or history",
+  /** A list in the settings that gained or lost values: the site's tags by name. */
+  list: (path: readonly string[], added: number, removed: number): string => {
+    const tags = path[0] === "labels" && path[1] === "media";
+    const thing = tags ? "tag" : "label";
+    const where = tags ? "the site list" : pathWords(path.slice(1));
+    if (added && !removed)
+      return added === 1 ? `New ${thing} in ${where}` : `${added} new ${thing}s in ${where}`;
+    if (removed && !added)
+      return removed === 1
+        ? `A ${thing} taken out of ${where}`
+        : `${removed} ${thing}s taken out of ${where}`;
+    return `${tags ? "Tags" : "Labels"} changed in ${where}`;
+  },
+  listValues: (path: readonly string[], added: readonly string[], removed: readonly string[]) => {
+    const one = (v: string): string =>
+      path[0] === "labels" && path[1] === "media"
+        ? `${pathWords([path[2] ?? ""])} › ${tagWords(v)}`
+        : v;
+    return [...added.map(one), ...removed.map((v) => `${one(v)} (taken out)`)].join(", ");
+  },
+  setting: (path: readonly string[]): string => `${pathWords(path)} changed`,
+  /** A page's field: its name and its values as live has them and as they are here. */
+  field: (name: string, how: "added" | "changed" | "removed"): string =>
+    how === "added" ? `${name} set` : how === "removed" ? `${name} cleared` : `${name} changed`,
+  cover: { added: "Cover chosen", changed: "Cover changed", removed: "Cover cleared" },
+  layout: "Layout changed",
+  sections: (r: { added: number; changed: number; removed: number }): string =>
+    [
+      r.added ? `${r.added} added` : "",
+      r.changed ? `${r.changed} changed` : "",
+      r.removed ? `${r.removed} removed` : "",
+    ]
+      .filter(Boolean)
+      .join(", "),
+  /** A value as it was and as it is now. */
+  moved: (was: string | undefined, now: string | undefined): string =>
+    was !== undefined && now !== undefined
+      ? `${was} → ${now}`
+      : now !== undefined
+        ? now
+        : was !== undefined
+          ? `was ${was}`
+          : "",
+  /** A file of a page that isn't its page.yaml or record, by what it holds. */
+  file: (name: string, how: "added" | "changed" | "removed"): string => {
+    const what =
+      name === "recipe.cook"
+        ? "Recipe steps"
+        : name === "guide.cook"
+          ? "Build steps"
+          : name.endsWith(".md")
+            ? "Page words"
+            : `The file ${name}`;
+    return how === "added"
+      ? `${what} added`
+      : how === "removed"
+        ? `${what} taken out`
+        : `${what} changed`;
+  },
+  newPage: "A new page",
+  gonePage: "The page taken off the site",
 } as const;
 
 /** The Pictures row's words. */

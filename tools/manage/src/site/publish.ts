@@ -5,13 +5,21 @@
  * Publish: puts what Changes lists live. In order, stopping at the first step that fails:
  *
  * 1. fetches the site's main branch, so Changes compares with what's live now;
- * 2. refuses while a check fails on a changed page (held marks only warn);
- * 3. uploads the staged pictures to the host, so nothing goes live naming a file the host lacks;
- * 4. commits the changed content files, and only those, over main, to a `content/<day>` branch,
+ * 2. refuses while a check fails on a page it takes (held marks only warn);
+ * 3. uploads the staged pictures of the pages it takes to the host, so nothing goes live naming a
+ *    file the host lacks;
+ * 4. commits the changed content files of the pages it takes, and only those, over main, to a
+ *    `content/<day>` branch,
  *    and pushes it. The commit is made with a scratch index of its own: the branch checked out,
  *    git's own index and every other file on this machine are never touched;
  * 5. opens a `content:` pull request from it (or adds to the day's one still open) with
  *    auto-merge, which goes live once its checks pass and it merges.
+ *
+ * Publish takes every page Changes lists, or the pages chosen: a page goes whole (its page file,
+ * its record and its pictures together), and with what it needs that is only here: the settings
+ * when it uses a tag or label new in them, a new page when it points at it. A draft with facts
+ * still to confirm waits until they are filled in. Every other page stays as it is here, for a
+ * later Publish.
  *
  * Its pull request's checks, its merge and the deploy that puts it live are read back for the
  * panel's foot.
@@ -20,16 +28,18 @@
  */
 
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { parse } from "yaml";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { isDev, refuseInDev } from "../shared/dev.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import type { Storage } from "../storage.ts";
 import { changesOf, type ChangesContext, LIVE, type PageChanges } from "./changes.ts";
-import type { Failed } from "./checks.ts";
+import { type Failed, HELD } from "./checks.ts";
 import { pagesIn, shownAt } from "./document.ts";
 import { must, RunError } from "./git.ts";
 import { type Uploaded, uploadStaged } from "./stage.ts";
+import { pathOfFolder } from "@markurtz/media-contract/records";
 
 /** The branch the site goes live from. */
 export const MAIN = "main";
@@ -75,7 +85,107 @@ export interface PublishPlan {
   readonly code: readonly string[];
   /** Whether Dev is on: Publish goes to main and the public host, so it waits for Dev off. */
   readonly dev: boolean;
+  /** What each page needs to go with it, when it is chosen alone. */
+  readonly ties: readonly Tie[];
+  /** New drafts with facts still to confirm: Publish leaves them here until they are filled in. */
+  readonly unfilled: readonly string[];
+  /** How many parts differ from live in all, chosen or not. */
+  readonly every: number;
 }
+
+/**
+ * One page that needs another part to go with it: its folder (none for the settings), what it
+ * needs, and why.
+ */
+export interface Tie {
+  readonly page: string;
+  /** The page it needs, by folder, or none for the settings. */
+  readonly needs: string | null;
+  readonly why: "settings" | "page";
+}
+
+/** A part's key in a choice: its folder, or `null` for the settings. */
+export const partOf = (p: PageChanges): string | null => p.folder ?? null;
+
+/** Every text a value holds, nested lists and maps read through. */
+const textsIn = (v: unknown, out: Set<string> = new Set()): Set<string> => {
+  if (typeof v === "string") out.add(v);
+  else if (Array.isArray(v)) for (const x of v) textsIn(x, out);
+  else if (typeof v === "object" && v !== null) for (const x of Object.values(v)) textsIn(x, out);
+  return out;
+};
+
+/** The texts of a page's changed files as they are here. */
+const pageTexts = (content: string, p: PageChanges): Set<string> => {
+  const out = new Set<string>();
+  for (const f of p.files) {
+    const file = join(content, f.file);
+    if (f.how === "removed" || !existsSync(file)) continue;
+    try {
+      textsIn(parse(readFileSync(file, "utf8")), out);
+    } catch {
+      // A file that doesn't read is a failing check already.
+    }
+  }
+  return out;
+};
+
+/**
+ * What each changed page needs to go with it: the settings when it uses a value they newly list,
+ * and each new page whose address or folder it names.
+ */
+export const tiesOf = (content: string, changes: readonly PageChanges[]): Tie[] => {
+  const settings = changes.find((p) => p.folder === undefined);
+  const added = new Set(
+    (settings?.files ?? []).flatMap((f) =>
+      (f.said ?? []).flatMap((s) => (s.kind === "list" ? s.added : [])),
+    ),
+  );
+  const fresh = changes.filter(
+    (p) => p.folder && p.files.some((f) => f.file === `${p.folder}/page.yaml` && f.how === "added"),
+  );
+  return changes.flatMap((p): Tie[] => {
+    if (p.folder === undefined) return [];
+    const texts = [...pageTexts(content, p)];
+    const ties: Tie[] = [];
+    if (settings && texts.some((t) => added.has(t)))
+      ties.push({ page: p.folder, needs: null, why: "settings" });
+    for (const q of fresh) {
+      const folder = q.folder as string;
+      if (folder === p.folder) continue;
+      const address = shownAt(folder);
+      if (texts.some((t) => t.includes(address) || t === folder || t.includes(`${folder}/`)))
+        ties.push({ page: p.folder, needs: folder, why: "page" });
+    }
+    return ties;
+  });
+};
+
+/** Whether a page is a draft with facts still to confirm, held marks in its page file. */
+const unfilledDraft = (content: string, p: PageChanges): boolean => {
+  if (!p.folder) return false;
+  const file = join(content, p.folder, "page.yaml");
+  if (!existsSync(file)) return false;
+  const text = readFileSync(file, "utf8");
+  return /^draft:\s*true\b/m.test(text) && new RegExp(HELD.source, "m").test(text);
+};
+
+/** Each chosen part and every part it needs, followed through. */
+export const withTies = (
+  chosen: Iterable<string | null>,
+  ties: readonly Tie[],
+): Set<string | null> => {
+  const out = new Set(chosen);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const t of ties)
+      if (out.has(t.page) && !out.has(t.needs)) {
+        out.add(t.needs);
+        grew = true;
+      }
+  }
+  return out;
+};
 
 /** The files outside the content folder that this checkout's commit holds otherwise than live. */
 const codeDiffers = async (ctx: ChangesContext): Promise<string[]> => {
@@ -120,8 +230,17 @@ export interface Published {
  * The checks of every changed page, failing and warning apart. Every page is checked when the
  * settings changed, or a page came or went (another may point at it).
  */
-export const planPublish = async (ctx: PublishContext, all: () => readonly string[]) => {
-  const changes = await changesOf(ctx);
+export const planPublish = async (
+  ctx: PublishContext,
+  all: () => readonly string[],
+  chosen?: ReadonlySet<string | null>,
+) => {
+  const whole = await changesOf(ctx);
+  const ties = tiesOf(ctx.content, whole);
+  const unfilled = whole.flatMap((p) =>
+    p.folder !== undefined && unfilledDraft(ctx.content, p) ? [p.folder] : [],
+  );
+  const changes = chosen ? whole.filter((p) => chosen.has(partOf(p))) : whole;
   const code = await codeDiffers(ctx);
   const every = changes.some(
     (p) =>
@@ -148,6 +267,9 @@ export const planPublish = async (ctx: PublishContext, all: () => readonly strin
     clashes: changes.flatMap((p) => p.files.filter((f) => f.clash).map((f) => f.file)),
     code,
     dev: isDev(),
+    ties,
+    unfilled,
+    every: whole.length,
   } satisfies PublishPlan;
 };
 
@@ -188,8 +310,9 @@ const linesOf = (changes: readonly PageChanges[]): string[] =>
   );
 
 /**
- * The pull request's body: the repository's template, its Description filled in with the pages,
- * Content ticked under Type of Change and No AI tools under Use of AI, its other boxes as they are.
+ * The pull request's body: the repository's template, its Description filled in with the pages and
+ * Content ticked under Type of Change. Every other box stays as the template has it, the Use of
+ * AI ones too: those are Mark's to tick on the pull request.
  */
 export const bodyOf = (root: string, changes: readonly PageChanges[]): string => {
   const file = join(root, ".github", "PULL_REQUEST_TEMPLATE.md");
@@ -198,8 +321,7 @@ export const bodyOf = (root: string, changes: readonly PageChanges[]): string =>
   if (!existsSync(file)) return `## Description\n\n${said}\n`;
   return readFileSync(file, "utf8")
     .replace(/(## Description\s*\n\s*\n)-[ \t]*\n/, `$1${said}\n`)
-    .replace(/- \[ \] (Content\b)/, "- [x] $1")
-    .replace(/- \[ \] (No AI tools were used)/, "- [x] $1");
+    .replace(/- \[ \] (Content\b)/, "- [x] $1");
 };
 
 /** A remote branch's commit, or undefined when it has none. */
@@ -302,7 +424,30 @@ const commitOf = async (
 };
 
 /**
- * Publishes what Changes lists.
+ * The parts a Publish takes: those with a file listed, or, with none listed, every part but the
+ * drafts still to fill in (and what needs them).
+ */
+const choiceOf = async (
+  ctx: PublishContext,
+  listed: readonly Listed[] | undefined,
+): Promise<Set<string | null>> => {
+  const whole = await changesOf(ctx);
+  if (listed) {
+    const named = new Set(listed.map((f) => f.file));
+    const known = new Set(whole.flatMap((p) => p.files.map((f) => f.file)));
+    if (named.size === 0 || [...named].some((f) => !known.has(f)))
+      throw new InputError("Changes moved since you looked: look at them again, then Publish");
+    return new Set(whole.filter((p) => p.files.some((f) => named.has(f.file))).map(partOf));
+  }
+  const unfilled = new Set(whole.filter((p) => unfilledDraft(ctx.content, p)).map(partOf));
+  const ties = tiesOf(ctx.content, whole);
+  return new Set(
+    whole.map(partOf).filter((part) => ![...withTies([part], ties)].some((x) => unfilled.has(x))),
+  );
+};
+
+/**
+ * Publishes what Changes lists, or the pages of it chosen.
  *
  * @throws InputError when nothing differs from live or a check fails; RunError when git or gh
  *   can't do a step (no network, not signed in, a push refused), naming it. Nothing after the
@@ -320,7 +465,8 @@ export const publish = async (
   await must(ctx.run, "git", ["fetch", "--quiet", "origin", MAIN]).catch((e: unknown) => {
     throw new RunError(`couldn't reach GitHub to fetch ${MAIN}: ${(e as Error).message}`);
   });
-  const plan = await planPublish(ctx, all);
+  const chosen = await choiceOf(ctx, listed);
+  const plan = await planPublish(ctx, all, chosen);
   if (plan.changes.length === 0) throw new InputError("nothing differs from what's live");
   if (plan.code.length)
     throw new InputError(
@@ -330,7 +476,7 @@ export const publish = async (
     throw new InputError(
       `main changed ${plan.clashes.join(", ")} too since this checkout last took it: bring main into this checkout (git pull), then Publish again`,
     );
-  // Exactly what Changes showed, at the versions it showed, or nothing.
+  // Exactly what Changes showed of the pages chosen, at the versions it showed, or nothing.
   const now = plan.changes.flatMap((p) => p.files.map((f) => `${f.file} ${f.stamp ?? ""}`));
   if (
     listed &&
@@ -340,6 +486,19 @@ export const publish = async (
       .join("\n") !== now.toSorted().join("\n")
   )
     throw new InputError("Changes moved since you looked: look at them again, then Publish");
+  const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
+  const titled = (folder: string | null): string =>
+    folder === null ? "the site's settings" : (titles.get(shownAt(folder)) ?? shownAt(folder));
+  const short = [...withTies(chosen, plan.ties)].filter((part) => !chosen.has(part));
+  if (short.length)
+    throw new InputError(
+      `${short.map(titled).join(" and ")} must go too: a page you chose needs ${short.length === 1 ? "it" : "them"}`,
+    );
+  const unfilled = plan.unfilled.filter((f) => chosen.has(f));
+  if (unfilled.length)
+    throw new InputError(
+      `fill in ${unfilled.map(titled).join(" and ")} first: ${unfilled.length === 1 ? "it is a draft" : "they are drafts"} with facts still to confirm`,
+    );
   if (plan.failed.length)
     throw new InputError(
       `fix ${plan.failed.length === 1 ? "this check" : `these ${plan.failed.length} checks`} first: ${plan.failed.map((f) => `${f.title}: ${f.message}`).join("; ")}`,
@@ -348,7 +507,18 @@ export const publish = async (
   await must(ctx.run, "gh", ["auth", "status"]).catch(() => {
     throw new RunError("gh isn't signed in to GitHub here: run gh auth login, then Publish again");
   });
-  const uploaded = await uploadStaged(ctx.staged, ctx.host, undefined, job);
+  const whole = plan.changes.length === plan.every;
+  const uploaded = await uploadStaged(
+    ctx.staged,
+    ctx.host,
+    undefined,
+    job,
+    whole
+      ? undefined
+      : new Set(
+          plan.changes.flatMap((p) => (p.folder === undefined ? [] : [pathOfFolder(p.folder)])),
+        ),
+  );
   // From here a step that fails leaves what it did: the pictures on the host, a pushed branch. A
   // second Publish picks up from it (the branch is found and given its pull request), so it says so.
   try {

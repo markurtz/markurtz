@@ -31,6 +31,7 @@ import { catchUp } from "./catchup.ts";
 import {
   changesOf,
   deletePage,
+  liveText,
   type PageChanges,
   putBack,
   trashName,
@@ -61,6 +62,7 @@ import {
   renamePlan,
 } from "./life.ts";
 import { needsOf } from "./needs.ts";
+import { SAID_KEY, undoSaid } from "./said.ts";
 import { must, runnerIn, RunError, type Runner } from "./git.ts";
 import { editNames } from "./names.ts";
 import { activityOf, historyOf, saveLog } from "./history.ts";
@@ -408,12 +410,16 @@ export const siteApiOf = (ctx: SiteContext) => {
             file: z.string().min(1),
             stamp: z.string().min(1).optional(),
             path: z.array(z.string().min(1)).min(1).optional(),
+            said: SAID_KEY.optional(),
           }),
         ),
         async (c) => {
-          const { file, stamp, path } = c.req.valid("json");
+          const { file, stamp, path, said } = c.req.valid("json");
           try {
-            if (path) {
+            if (said) {
+              if (!stamp) throw new InputError("a change's undo needs the file's stamp");
+              undoSaid(ctx.content, file, stamp, await liveText(site, file), said);
+            } else if (path) {
               if (!stamp) throw new InputError("a field's undo needs the file's stamp");
               await undoField(site, file, stamp, path);
             } else {

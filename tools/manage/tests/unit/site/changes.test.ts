@@ -72,7 +72,8 @@ describe("what differs from live", { tags: ["smoke"] }, () => {
         how: "changed",
         stamp: stampOf(readFileSync(join(repo.content, "page.yaml"), "utf8")),
         fields: [
-          { path: ["summary"], name: "Summary", how: "changed" },
+          // A value said in a few words carries both sides.
+          { path: ["summary"], name: "Summary", how: "changed", was: "Hi.", now: "Hello." },
           // The body by the kinds of the rows that moved, as the page's list names them.
           {
             path: ["body"],
@@ -87,21 +88,27 @@ describe("what differs from live", { tags: ["smoke"] }, () => {
     expect(biscuits?.files).toMatchObject([
       { file: "lab/recipes/biscuits/page.yaml", how: "added" },
     ]);
-    expect(talk?.files.map((f) => [f.file, f.how, f.fields])).toEqual([
-      ["professional/speaking/a-talk/media.yaml", "changed", undefined],
+    expect(talk?.files.map((f) => [f.file, f.how, f.fields, f.said])).toEqual([
+      // A record whose pictures didn't move is said as its order or history.
+      ["professional/speaking/a-talk/media.yaml", "changed", undefined, [{ kind: "record" }]],
       [
         "professional/speaking/a-talk/page.yaml",
         "changed",
         [
-          { path: ["facts", "yt"], name: "YouTube video", how: "added" },
-          { path: ["facts", "org"], name: "Organization", how: "removed" },
+          { path: ["facts", "yt"], name: "YouTube video", how: "added", now: "abc" },
+          { path: ["facts", "org"], name: "Organization", how: "removed", was: "red-hat" },
         ],
+        undefined,
       ],
     ]);
     expect(settings?.files).toMatchObject([
       { file: "lab/stray.txt", how: "added" },
       { file: "README.md", how: "added" },
-      { file: "site.yaml", how: "changed" },
+      {
+        file: "site.yaml",
+        how: "changed",
+        said: [{ kind: "setting", path: ["labels", "a"], how: "added" }],
+      },
     ]);
   });
 
@@ -145,7 +152,7 @@ describe("what differs from live", { tags: ["smoke"] }, () => {
     const found = await changesOf(ctxOf(repo));
     expect(found.map((p) => p.title)).toEqual(["Home", "About", "toolkit"]);
     expect(found[1]?.files[0]?.fields).toEqual([
-      { path: ["title"], name: "Title", how: "removed" },
+      { path: ["title"], name: "Title", how: "removed", was: "About" },
     ]);
   });
 });
@@ -159,15 +166,15 @@ describe("how fields and rows differ", { tags: ["smoke"] }, () => {
 
   test("a whole facts or body added or taken away; not a document at all", () => {
     expect(fieldsDiffer({ title: "A" }, { title: "A", facts: { a: 1 }, body: [1] })).toEqual([
-      { path: ["facts", "a"], name: "A", how: "added" },
+      { path: ["facts", "a"], name: "A", how: "added", now: "1" },
       { path: ["body"], name: "Text", how: "added", rows: { added: 1, changed: 0, removed: 0 } },
     ]);
     expect(fieldsDiffer({ facts: "odd" }, { facts: 3 })).toEqual([
-      { path: ["facts"], name: "Facts", how: "changed" },
+      { path: ["facts"], name: "Facts", how: "changed", was: "odd", now: "3" },
     ]);
     // A kind's own label, and a body whose rows read the same in a new place.
     expect(fieldsDiffer({ facts: { gear: [] } }, { facts: { gear: ["Saw"] } }, "project")).toEqual([
-      { path: ["facts", "gear"], name: "Gear", how: "changed" },
+      { path: ["facts", "gear"], name: "Gear", how: "changed", now: "Saw" },
     ]);
     expect(fieldsDiffer({ body: [] }, { body: "odd" })).toEqual([
       { path: ["body"], name: "Body", how: "changed", rows: { added: 0, changed: 0, removed: 0 } },

@@ -156,7 +156,8 @@ describe("publish", { tags: ["smoke"] }, () => {
       /## Description\n\nPublished from the Site manager\.\n\n- Mark Kurtz \(\/\): page\.yaml changed\n/,
     );
     expect(create?.input).toContain("- [x] Content (words)");
-    expect(create?.input).toContain("- [x] No AI tools were used");
+    // The Use of AI boxes are Mark's to tick on the pull request.
+    expect(create?.input).toContain("- [ ] No AI tools were used");
     expect(create?.input).toContain("- [ ] Fix");
     expect(repo.gh.find((g) => g.args[1] === "merge")?.args).toEqual([
       "pr",
@@ -446,6 +447,79 @@ describe("what Publish leaves alone", { tags: ["smoke"] }, () => {
     const done = await publish(ctxOf(), all);
     expect(done).toMatchObject({ branch: "content/2026-12-23", number: 8, opened: true });
     expect(done.unmerged).toMatch(/clean status/);
+  });
+
+  test("a page at a time: only its files and pictures go; the rest stay here for later", async () => {
+    write(repo.content, {
+      "about/page.yaml": "title: About me\n",
+      [`${TALK}/media.yaml`]: RECORD(1),
+      "page.yaml": "title: Mark Kurtz\nsummary: Hello.\n",
+    });
+    stage(`${TALK}/01/480-0a1b2c30.webp`);
+    const plan = await planPublish(ctxOf(), all);
+    const talk = plan.changes.filter((p) => p.folder === TALK);
+    const shown = talk.flatMap((p) => p.files.map((f) => ({ file: f.file, stamp: f.stamp })));
+    const done = await publish(ctxOf(), all, {}, shown);
+    expect(done.files).toEqual([`${PREFIX}/${TALK}/media.yaml`]);
+    expect(done.folders).toEqual([TALK]);
+    expect(done.title).toBe("content: update A talk");
+    expect(done.uploaded.sent).toEqual([`${TALK}/01/480-0a1b2c30.webp`]);
+    git(repo.root, "fetch", "--quiet", "origin");
+    expect(changedOn("content/2026-12-23")).toEqual([`${PREFIX}/${TALK}/media.yaml`]);
+    // Home and About wait here, as they were.
+    expect(readFileSync(join(repo.content, "about/page.yaml"), "utf8")).toBe("title: About me\n");
+  });
+
+  test("a page goes whole, with the settings it uses and the new page it points at", async () => {
+    write(repo.content, {
+      "site.yaml": "labels:\n  media:\n    what: [Penguins]\n",
+      [`${TALK}/page.yaml`]:
+        "title: A talk\ndate: 2026-10\ntags: [Penguins]\nsummary: See /lab/new/\n",
+      "lab/new/page.yaml": "title: New\n",
+    });
+    const plan = await planPublish(ctxOf(), all);
+    expect(plan.ties).toEqual([
+      { page: TALK, needs: null, why: "settings" },
+      { page: TALK, needs: "lab/new", why: "page" },
+    ]);
+    const only = (folder: string | undefined) =>
+      plan.changes
+        .filter((p) => p.folder === folder)
+        .flatMap((p) => p.files.map((f) => ({ file: f.file, stamp: f.stamp })));
+    await expect(publish(ctxOf(), all, {}, only(TALK))).rejects.toThrow(
+      /the site's settings and New must go too/,
+    );
+    // Half a page is a page that moved since it was shown.
+    await expect(
+      publish(ctxOf(), all, {}, [{ file: "nowhere/page.yaml", stamp: "x" }]),
+    ).rejects.toThrow(/Changes moved/);
+    const done = await publish(ctxOf(), all, {}, [
+      ...only(TALK),
+      ...only(undefined),
+      ...only("lab/new"),
+    ]);
+    expect(done.files.toSorted()).toEqual(
+      [
+        `${PREFIX}/${TALK}/page.yaml`,
+        `${PREFIX}/lab/new/page.yaml`,
+        `${PREFIX}/site.yaml`,
+      ].toSorted(),
+    );
+  });
+
+  test("a draft with facts still to confirm stays here until they are filled in", async () => {
+    write(repo.content, {
+      "about/page.yaml": "title: About me\n",
+      "lab/new/page.yaml": 'title: New\ndraft: true\nsummary: "[confirm the summary]"\n',
+    });
+    const plan = await planPublish(ctxOf(), all);
+    expect(plan.unfilled).toEqual(["lab/new"]);
+    const draft = plan.changes
+      .filter((p) => p.folder === "lab/new")
+      .flatMap((p) => p.files.map((f) => ({ file: f.file, stamp: f.stamp })));
+    await expect(publish(ctxOf(), all, {}, draft)).rejects.toThrow(/fill in New first/);
+    // With nothing chosen, Publish takes everything but the draft.
+    expect((await publish(ctxOf(), all)).files).toEqual([`${PREFIX}/about/page.yaml`]);
   });
 
   test("a page that comes or goes checks every page; Settings too", async () => {

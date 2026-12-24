@@ -3,7 +3,7 @@
 
 /*
  * Changes by page and part (changed.tsx): a card for each page, its parts as rows with an icon,
- * each change a line with its Undo on hover.
+ * each change a line with its Undo always in view.
  */
 
 .ch-page {
@@ -97,23 +97,31 @@
   min-width: 0;
 }
 
-.ch-undo {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  color: var(--k-muted);
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  opacity: 0;
-  cursor: pointer;
+.ch-words small.ch-detail {
+  display: block;
+  overflow: hidden;
+  color: var(--k-faint);
+  font-size: 0.74rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.ch-line:hover .ch-undo,
-.ch-undo:focus-visible {
-  opacity: 1;
+.ch-choose {
+  flex: none;
+  margin: 0;
+}
+
+.ch-undo {
+  flex: none;
+  min-height: 28px;
+  padding: 0 8px;
+  color: var(--k-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  background: none;
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+  cursor: pointer;
 }
 
 .ch-undo:hover {
@@ -127,10 +135,4 @@
 
 .panel[data-dock="panel"] .ch-lines {
   grid-column: 2;
-}
-
-@media (hover: none) {
-  .ch-undo {
-    opacity: 1;
-  }
 }

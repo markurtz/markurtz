@@ -21,8 +21,6 @@ import {
 import {
   type CatchUp,
   type ChangesView,
-  type FieldChange,
-  type FileChange,
   type Happening,
   type Need,
   type PageChanges,
@@ -47,12 +45,12 @@ import {
 } from "./api.ts";
 import { Icon } from "./icon.tsx";
 import { albumOf } from "./pictures.tsx";
-import { PageCard } from "./changed.tsx";
+import { type Choosing, type Line, linesIn, PageCard } from "./changed.tsx";
 import { usePublishAs } from "./publishAs.ts";
 import { addFoot, addScreen, type ToolProps } from "./registry.ts";
 import { keepPlace, type Screen } from "./state.ts";
 import { UndoEdit, usePictureEdits } from "./undo.tsx";
-import { LIVE_WORDS as W } from "./words.ts";
+import { CHANGED_WORDS as CW, LIVE_WORDS as W } from "./words.ts";
 
 /** How long Publish's run is asked after, and its pull request's checks. */
 export const RUN_MS = 1000;
@@ -114,9 +112,107 @@ const useChanges = (changed: number): Shared => {
 /** A part's key in a list: its folder (`` for Home), or the settings' own, which have none. */
 const partKey = (p: PageChanges): string => p.folder ?? "\u0000settings";
 
-/** How many fields and files differ. */
+/** How many changes wait: the lines Changes shows, each page's as its card counts them. */
 export const countOf = (changes: readonly PageChanges[]): number =>
-  changes.reduce((n, p) => n + p.files.reduce((m, f) => m + (f.fields?.length || 1), 0), 0);
+  changes.reduce((n, p) => n + linesIn(p), 0);
+
+/**
+ * Which parts the next Publish takes: every part Changes lists unless it is unticked here. Kept
+ * for the tab's life, so Changes and Publish agree; a part that comes new is ticked.
+ */
+let skipped: ReadonlySet<string> = new Set();
+const choosers = new Set<() => void>();
+
+/** The parts unticked for the next Publish, followed as they change. */
+const useChoice = (): ReadonlySet<string> =>
+  useSyncExternalStore(
+    (heard) => {
+      choosers.add(heard);
+      return () => choosers.delete(heard);
+    },
+    () => skipped,
+  );
+
+/** Ticks or unticks a part for the next Publish. */
+const choose = (key: string, chosen: boolean): void => {
+  const next = new Set(skipped);
+  if (chosen) next.delete(key);
+  else next.add(key);
+  skipped = next;
+  for (const heard of choosers) heard();
+};
+
+/** Forgets the parts unticked, as a test starts afresh. */
+export const forgetChoice = (): void => {
+  skipped = new Set();
+};
+
+/** A part's key as the tool names it in a tie: its folder, or none for the settings. */
+const tieKey = (p: PageChanges): string | null => p.folder ?? null;
+
+/** What Publish takes, and why each part it doesn't take, or takes anyway, is so. */
+interface Choice {
+  /** Every part going, those ticked and those they need. */
+  readonly going: readonly PageChanges[];
+  /** Parts left here: unticked, or drafts still to fill in. */
+  readonly staying: readonly PageChanges[];
+  /** For each part going though unticked, the title of a part that needs it. */
+  readonly neededBy: ReadonlyMap<string, string>;
+  /** Drafts still to fill in, by part key. */
+  readonly unfilled: ReadonlySet<string>;
+}
+
+/** What Publish takes from what Changes lists and the parts unticked. */
+export const choiceOf = (view: ChangesView, unticked: ReadonlySet<string>): Choice => {
+  const unfilled = new Set(view.unfilled ?? []);
+  const byTie = new Map(view.changes.map((p) => [tieKey(p), p]));
+  const going = new Set(
+    view.changes.filter((p) => !unticked.has(partKey(p)) && !unfilled.has(p.folder ?? "\u0000")),
+  );
+  const neededBy = new Map<string, string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const t of view.ties ?? []) {
+      const from = byTie.get(t.page);
+      const to = byTie.get(t.needs);
+      if (from && to && going.has(from) && !going.has(to)) {
+        going.add(to);
+        grew = true;
+      }
+    }
+  }
+  // A part a part going needs can't be unticked while that part goes.
+  for (const t of view.ties ?? []) {
+    const from = byTie.get(t.page);
+    const to = byTie.get(t.needs);
+    if (from && to && from !== to && going.has(from) && !neededBy.has(partKey(to)))
+      neededBy.set(partKey(to), nameOf(from));
+  }
+  return {
+    going: view.changes.filter((p) => going.has(p)),
+    staying: view.changes.filter((p) => !going.has(p)),
+    neededBy,
+    unfilled,
+  };
+};
+
+/** A part's tick on its card, when more than one part is listed. */
+const choosingOf = (
+  view: ChangesView,
+  unticked: ReadonlySet<string>,
+  p: PageChanges,
+): Choosing | undefined => {
+  if (view.changes.length < 2) return undefined;
+  const c = choiceOf(view, unticked);
+  const key = partKey(p);
+  const needer = c.neededBy.get(key);
+  return {
+    chosen: c.going.includes(p),
+    needed: needer === undefined ? undefined : W.neededBy(needer),
+    waits: p.folder !== undefined && c.unfilled.has(p.folder) ? W.fillFirst : undefined,
+    onChoose: (on) => choose(key, on),
+  };
+};
 
 /**
  * The pull request Publish opened or added to last, followed until it is live or closed, whatever
@@ -388,16 +484,10 @@ const Checks = ({ props, view }: { readonly props: ToolProps; readonly view: Cha
   </>
 );
 
-/** How a field or file moved, in words. */
-const howWords = (how: FieldChange["how"]): string => W[how];
-
-/** A field's line in Changes. */
-const fieldWords = (f: FieldChange): string =>
-  `${f.name} ${f.rows ? W.rowsMoved(f.rows) || W.changed : howWords(f.how)}`;
-
 /** Changes: what differs from live, by page and field, each with Undo, then Undo all. */
 const ChangesScreen = (props: ToolProps) => {
   const { view, error } = useChanges(props.changed);
+  const choice = useChoice();
   const [moved, setMoved] = useState(false);
   const [confirming, setConfirming] = useState(false);
   /** The new page whose Delete waits on its question. */
@@ -492,15 +582,11 @@ const ChangesScreen = (props: ToolProps) => {
     land.current = "said";
     setBusy(false);
   };
-  const undo = async (
-    from: HTMLButtonElement,
-    file: FileChange,
-    path?: readonly string[],
-  ): Promise<void> => {
+  const undo = async (from: HTMLButtonElement, line: Line): Promise<void> => {
     const at = [...(root.current?.querySelectorAll("button[data-undo]") ?? [])].indexOf(from);
     setBusy(true);
     try {
-      const after = await undoChange(file.file, file.stamp, path);
+      const after = await undoChange(line.file.file, line.file.stamp, line.field?.path, line.said);
       setMoved(after === undefined);
       setFailed(undefined);
     } catch (e) {
@@ -544,12 +630,17 @@ const ChangesScreen = (props: ToolProps) => {
           name={<Named page={p} />}
           title={nameOf(p)}
           checks={view.failed.filter((c) => p.address !== undefined && c.address === p.address)}
-          fieldWords={fieldWords}
           busy={busy}
+          choosing={choosingOf(view, choice, p)}
           onOpen={
             p.address ? () => openAt(props, p.address as string, { name: "page" }) : undefined
           }
-          onUndo={(from, file, field) => void undo(from, file, field?.path)}
+          onOpenPictures={
+            p.address
+              ? () => openAt(props, p.address as string, { name: "row", row: "pictures" })
+              : undefined
+          }
+          onUndo={(from, line) => void undo(from, line)}
           onDelete={() => setAsking(p)}
         >
           {deleting !== undefined && deleting.folder === p.folder ? (
@@ -639,6 +730,7 @@ const standingWords = (s: Standing): string => {
 /** Publish: what goes live and what stands in the way, then its run, then its pull request. */
 const PublishScreen = (props: ToolProps) => {
   const { view, error } = useChanges(props.changed);
+  const unticked = useChoice();
   const [run, setRun] = useState<Publishing>();
   const [unread, setUnread] = useState<string>();
   const followed = useFollowing();
@@ -678,8 +770,8 @@ const PublishScreen = (props: ToolProps) => {
   const standing = followed?.number === number ? followed?.standing : undefined;
 
   const go = async (): Promise<void> => {
-    // Exactly what this screen shows, at these versions: the tool refuses if they moved.
-    const files = (view?.changes ?? []).flatMap((p) =>
+    // Exactly what this screen shows going, at these versions: the tool refuses if they moved.
+    const files = (view ? choiceOf(view, unticked).going : []).flatMap((p) =>
       p.files.map((f) => ({ file: f.file, ...(f.stamp ? { stamp: f.stamp } : {}) })),
     );
     setRun(
@@ -738,10 +830,12 @@ const PublishScreen = (props: ToolProps) => {
     );
   }
   if (!view) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
-  const pages = view.changes.filter((p) => p.folder !== undefined);
+  const { going, staying } = choiceOf(view, unticked);
+  const pages = going.filter((p) => p.folder !== undefined);
+  const failing = inTheWay(view, going);
   const blocked =
-    view.changes.length === 0 ||
-    view.failed.length > 0 ||
+    going.length === 0 ||
+    failing.length > 0 ||
     view.clashes.length > 0 ||
     view.code.length > 0 ||
     view.dev;
@@ -751,19 +845,41 @@ const PublishScreen = (props: ToolProps) => {
         <p className="live-said" role="alert">{`${W.failedRun}: ${run.message}`}</p>
       ) : null}
       {view.changes.length === 0 ? <p className="quiet">{W.none}</p> : null}
-      <Checks props={props} view={view} />
-      {view.changes.length ? (
+      <Checks props={props} view={{ ...view, failed: failing }} />
+      {going.length ? (
         <section className="live-part">
           <h3 className="live-head">{W.pagesGo}</h3>
           <ul className="live-list" aria-label={W.pagesGo}>
-            {view.changes.map((p) => (
+            {going.map((p) => (
               <li className="live-line" key={partKey(p)}>
                 <Named page={p} />
+                <span className="quiet">{` · ${CW.count(linesIn(p))}`}</span>
               </li>
             ))}
           </ul>
           {view.staged ? <p className="quiet">{W.staged(view.staged)}</p> : null}
           <p className="quiet">{W.steps}</p>
+        </section>
+      ) : null}
+      {staying.length ? (
+        <section className="live-part">
+          <h3 className="live-head">{W.staying}</h3>
+          <ul className="live-list" aria-label={W.staying}>
+            {staying.map((p) => (
+              <li className="live-line" key={partKey(p)}>
+                <Named page={p} />
+              </li>
+            ))}
+          </ul>
+          <div className="live-actions">
+            <button
+              type="button"
+              className="action"
+              onClick={() => props.go({ name: "tool", tool: "changes" })}
+            >
+              {W.chooseAgain}
+            </button>
+          </div>
         </section>
       ) : null}
       <div className="live-actions">
@@ -779,6 +895,21 @@ const PublishScreen = (props: ToolProps) => {
       </div>
     </>
   );
+};
+
+/**
+ * The failing checks in the way of what goes: those on a page going, and, when the settings or a
+ * page that comes or goes is among them, any page's (another page may point at it).
+ */
+export const inTheWay = (view: ChangesView, going: readonly PageChanges[]): PageCheck[] => {
+  const folders = new Set(going.flatMap((p) => (p.folder === undefined ? [] : [p.folder])));
+  const every = going.some(
+    (p) =>
+      p.folder === undefined ||
+      p.files.some((f) => f.file === `${p.folder}/page.yaml` && f.how !== "changed"),
+  );
+  const listed = new Set(view.changes.flatMap((p) => (p.folder === undefined ? [] : [p.folder])));
+  return view.failed.filter((c) => folders.has(c.page) || (every && !listed.has(c.page)));
 };
 
 /** Changes, at the foot: how many, and how many checks fail. */

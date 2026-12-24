@@ -9,6 +9,7 @@
  */
 
 import type { PageChanges } from "../changes.ts";
+import type { SaidKey } from "../said.ts";
 import type { Edit, NoPage, PageLink, PageView } from "../document.ts";
 import type { Happened } from "../history.ts";
 import type { PublishPlan, Standing } from "../publish.ts";
@@ -18,6 +19,7 @@ import type { StagedFile } from "../stage.ts";
 
 export type { Edit, NoPage, PageLink, PageView, Row } from "../document.ts";
 export type { FieldChange, FileChange, PageChanges } from "../changes.ts";
+export type { Said, SaidKey } from "../said.ts";
 export type { Need } from "../needs.ts";
 export type { PageCheck, Published, Standing } from "../publish.ts";
 export type { Publishing } from "../routes.ts";
@@ -186,7 +188,8 @@ export const readLabels = async (): Promise<Labels> => {
 export const changeLabel = (stamp: string, list: string, change: LabelChange) =>
   put<Labels & { readonly changed: number }>("labels", { stamp, list, change }, "labels");
 /** Changes: what differs from live, the checks in the way, the held marks, the staged pictures. */
-export type ChangesView = PublishPlan & { readonly staged: number };
+export type ChangesView = Omit<PublishPlan, "ties" | "unfilled" | "every"> &
+  Partial<Pick<PublishPlan, "ties" | "unfilled" | "every">> & { readonly staged: number };
 
 /** A JSON call's answer, or its reason as an error; the panel's routes unless `base` says. */
 export const readJson = async <T>(
@@ -213,11 +216,17 @@ export const undoChange = async (
   file: string,
   stamp: string | undefined,
   path?: readonly (string | number)[],
+  said?: SaidKey,
 ): Promise<readonly PageChanges[] | undefined> => {
   const res = await fetch(`${SITE_API}/changes/undo`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ file, ...(stamp ? { stamp } : {}), ...(path ? { path } : {}) }),
+    body: JSON.stringify({
+      file,
+      ...(stamp ? { stamp } : {}),
+      ...(path ? { path } : {}),
+      ...(said ? { said } : {}),
+    }),
   });
   if (res.status === 409) return undefined;
   if (!res.ok) throw new Error(await reasonOf(res));

@@ -15,6 +15,7 @@ import {
   countOf,
   follow,
   forgetChanges,
+  forgetChoice,
   forgetFollowing,
 } from "../../../../src/site/panel/live.tsx";
 import { footOf, menuOf, screenOf, type ToolProps } from "../../../../src/site/panel/registry.ts";
@@ -101,6 +102,7 @@ const assigned: string[] = [];
 beforeEach(() => {
   forgetChanges();
   forgetFollowing();
+  forgetChoice();
   tool = {
     changes: VIEW,
     undo: 200,
@@ -372,11 +374,74 @@ describe("the foot", { tags: ["smoke"] }, () => {
     draw("publish");
     const list = await screen.findByRole("list", { name: "These go live:" });
     expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
-      "Fresh · new page",
-      "Old · taken off the site",
-      "About me",
-      "Settings",
+      "Fresh · new page · 1 change",
+      "Old · taken off the site · 1 change",
+      "About me · 4 changes",
+      "Site settings · 1 change",
     ]);
+  });
+
+  test("a page at a time: unticked in Changes, it stays here; what a page needs goes with it", async () => {
+    tool.changes = {
+      ...VIEW,
+      failed: [],
+      changes: [
+        {
+          folder: "fresh",
+          address: "/fresh/",
+          title: "Fresh",
+          files: [{ file: "fresh/page.yaml", how: "added", stamp: "f1" }],
+        },
+        {
+          folder: "draft",
+          address: "/draft/",
+          title: "Draft",
+          files: [{ file: "draft/page.yaml", how: "added", stamp: "d1" }],
+        },
+        ...VIEW.changes,
+      ],
+      ties: [{ page: "about", needs: null, why: "settings" }],
+      unfilled: ["draft"],
+    };
+    draw("changes");
+    const fresh = (await screen.findByRole("checkbox", {
+      name: "Publish Fresh",
+    })) as HTMLInputElement;
+    expect(fresh.checked).toBe(true);
+    const draft = screen.getByRole("checkbox", { name: "Publish Draft" }) as HTMLInputElement;
+    expect([draft.checked, draft.disabled]).toEqual([false, true]);
+    expect(screen.getByRole("button", { name: "Fill in first" })).toBeTruthy();
+    const settings = screen.getByRole("checkbox", {
+      name: "Publish Site settings",
+    }) as HTMLInputElement;
+    expect([settings.checked, settings.disabled, settings.title]).toEqual([
+      true,
+      true,
+      "Goes with About me, which needs it",
+    ]);
+    fireEvent.click(fresh);
+    cleanup();
+    draw("publish");
+    const going = await screen.findByRole("list", { name: "These go live:" });
+    expect([...going.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "About me · 4 changes",
+      "Site settings · 1 change",
+    ]);
+    const staying = screen.getByRole("list", { name: "These stay here for a later Publish:" });
+    expect([...staying.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "Fresh · new page",
+      "Draft · new page",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    await waitFor(() =>
+      expect(tool.bodies.at(-1)).toEqual({
+        files: [
+          { file: "about/page.yaml", stamp: "s1" },
+          { file: "about/media.yaml", stamp: "s2" },
+          { file: "site.yaml" },
+        ],
+      }),
+    );
   });
 
   test("two parts asking at once read Changes once", async () => {
@@ -458,11 +523,11 @@ describe("Changes", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("1 check fails")).toBeTruthy();
     expect(screen.getByText("Held marks")).toBeTruthy();
     expect(screen.getByText("Title changed")).toBeTruthy();
-    expect(screen.getByText("Text 1 added, 2 removed")).toBeTruthy();
+    expect(screen.getByText("Text: 1 added, 2 removed")).toBeTruthy();
     expect(screen.getByText("Body changed")).toBeTruthy();
-    expect(screen.getByText("media.yaml added")).toBeTruthy();
-    expect(screen.getByText("site.yaml removed")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByText("The file media.yaml added")).toBeTruthy();
+    expect(screen.getByText("The file site.yaml taken out")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Site settings" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Undo Title on About me" }));
     expect(screen.getByText("Putting it back…")).toBeTruthy();
     await waitFor(() =>
@@ -475,16 +540,22 @@ describe("Changes", { tags: ["smoke"] }, () => {
         screen.getByRole("button", { name: "Undo Title on About me" }),
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Undo site.yaml on Settings" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Undo The file site.yaml taken out on Site settings" }),
+    );
     await waitFor(() => expect(tool.bodies.at(-1)).toEqual({ file: "site.yaml" }));
     // A file changed since: said, and Changes read again.
     tool.undo = 409;
     await idle();
-    fireEvent.click(screen.getByRole("button", { name: "Undo media.yaml on About me" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Undo The file media.yaml added on About me" }),
+    );
     expect(await screen.findByText(/changed since it was read/)).toBeTruthy();
     tool.undo = 500;
     await idle();
-    fireEvent.click(screen.getByRole("button", { name: "Undo media.yaml on About me" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Undo The file media.yaml added on About me" }),
+    );
     expect(await screen.findByText("Couldn't read it: moved")).toBeTruthy();
   });
 
@@ -629,7 +700,7 @@ describe("Changes", { tags: ["smoke"] }, () => {
       dev: false,
     };
     draw("changes");
-    expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Site settings" })).toBeTruthy();
     cleanup();
     draw("publish");
     expect(await screen.findByRole("button", { name: /^Publish/ })).toBeTruthy();
