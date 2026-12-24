@@ -397,7 +397,11 @@ describe("the workspace", { tags: ["smoke"] }, () => {
     expect(stage("Fill in").getAttribute("aria-current")).toBe("step");
     // Fill in: the ticked pictures alone, each with what it needs.
     expect(screen.queryByLabelText("Words for d.jpg")).toBeNull();
-    expect(within(rowOf("b.jpg")).getByText("Needs a time and words")).toBeTruthy();
+    // At a glance a few words; the reasons whole are on the hover.
+    expect(within(rowOf("b.jpg")).getByText("Needs a time +1")).toBeTruthy();
+    expect(
+      within(rowOf("b.jpg")).getByRole("button", { name: /Needs a time and words/ }),
+    ).toBeTruthy();
     expect(screen.getByLabelText("Words for b.jpg").hasAttribute("data-need")).toBe(true);
     expect(screen.getByLabelText("Words for a.jpg").hasAttribute("data-need")).toBe(false);
     expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Ice");
@@ -953,6 +957,8 @@ describe("one picture", { tags: ["smoke"] }, () => {
     expect(document.querySelector("table.pw-table")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
     const inline = await screen.findByRole("region", { name: "b.jpg" });
+    // One picture has room for its reasons whole, on a line of their own.
+    expect(inline.querySelector(".pw-one-blocked")?.textContent).toBe("Needs a time and words");
     expect(
       inline
         .closest("tr")

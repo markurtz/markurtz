@@ -169,6 +169,9 @@ export const One = ({
           </>
         ) : null}
       </p>
+      {!look && item.state.sync === "blocked" && item.state.syncWhy ? (
+        <p className="pw-one-blocked">{item.state.syncWhy}</p>
+      ) : null}
       <div className="pw-one-body">
         <figure
           className="pw-big"

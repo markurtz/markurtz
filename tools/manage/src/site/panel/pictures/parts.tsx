@@ -247,8 +247,9 @@ export const Marks = ({
   readonly choose?: boolean;
 }) => (
   <>
+    {/* A few words at a glance; the hover says the reasons whole. */}
     {!choose && state.sync === "blocked" && state.syncWhy ? (
-      <Mark kind="blocked" words={state.syncWhy} />
+      <Mark kind="blocked" words={state.syncWord ?? state.syncWhy} why={state.syncWhy} />
     ) : null}
     {state.missing ? <Mark kind="blocked" words={W.missing} why={W.missingHow} /> : null}
     {state.unreadable ? <Mark kind="warn" words={W.unreadable} why={W.unreadableHow} /> : null}

@@ -115,6 +115,8 @@ export interface PictureState {
   readonly sync?: Syncing;
   /** What it needs before it can go up, when it is blocked. */
   readonly syncWhy?: string;
+  /** Its few words at a glance, beside or under it; the hover has syncWhy whole. */
+  readonly syncWord?: string;
   readonly needs: readonly Need[];
 }
 
@@ -168,6 +170,24 @@ const GAP_REASONS: Readonly<Record<string, Need>> = {
 /** A reason the sync gives that the facts don't settle, in the panel's words. */
 const reasonWords = (why: string): string =>
   why.startsWith("no release for ") ? W.needsRelease(why.slice("no release for ".length)) : why;
+
+/** A reason the sync gives, as a few words at a glance; its full words are on the hover. */
+const reasonShort = (why: string): string =>
+  why.startsWith("no release for ")
+    ? W.needsReleaseShort
+    : /^needs (an|a JPEG) export/u.test(why)
+      ? W.needsExport
+      : W.blocked;
+
+/**
+ * A blocked picture's word at a glance, short enough for a tile: "Needs a place", "Needs a place
+ * +2", "Needs an export +2".
+ */
+export const blockedShort = (needs: readonly Need[], others: readonly string[]): string => {
+  // What typing can't fix comes first: a RAW still needs its export once its place is filled.
+  const all = [...others.map(reasonShort), ...needs.map((x) => W.needsOne(W.need[x]))];
+  return W.blockedShort(all[0] ?? W.blocked, Math.max(all.length - 1, 0));
+};
 
 /**
  * The sync's reasons for holding a picture back, in the panel's one wording: "Needs a place and
@@ -246,7 +266,7 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): Picture
     ...(people.length ? { people } : {}),
     lives: LIVES[p.where],
     ...(sync ? { sync } : {}),
-    ...(blocked && why ? { syncWhy: why } : {}),
+    ...(blocked && why ? { syncWhy: why, syncWord: blockedShort(needs, others) } : {}),
     needs,
   };
 };

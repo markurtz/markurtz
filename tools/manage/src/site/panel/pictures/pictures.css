@@ -975,6 +975,15 @@ textarea.pw-words {
   left: 8px;
 }
 
+/* One picture's reasons, whole, on lines of their own under its head. */
+.pw-one-blocked {
+  margin: 0 0 8px;
+  color: var(--k-red);
+  font-size: 0.78rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .pw-tile-cover {
   position: absolute;
   top: 8px;
@@ -1351,12 +1360,16 @@ textarea.pw-words {
   height: 12px;
 }
 
-.pw-mark > span {
-  overflow-wrap: anywhere;
+/* A mark is a few words on one line; one with more to say is a button, laid out the same. */
+.pw-mark > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
 }
 
-/* A tile has room for one line of a mark. */
-.pw-tile .pw-mark > span {
+.pw-mark span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
