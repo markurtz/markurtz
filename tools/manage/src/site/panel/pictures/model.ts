@@ -517,9 +517,14 @@ const tickedOf = (p: Picture): { fingerprint?: string; name: string; file?: stri
       file === undefined ? {} : { file },
     );
   const files = (p.stack?.files ?? []).filter((f) => f.kind !== "source");
-  return files.length
-    ? files.map((f) => entry(f.file.slice(f.file.lastIndexOf("/") + 1), f.file))
-    : [entry(p.cloud?.name ?? nameOf(p))];
+  if (!files.length) return [entry(p.cloud?.name ?? nameOf(p))];
+  // A file edited since it went up has other pixels than the site's copy: the site's goes with
+  // it, so a tick or an untick is of the picture, whichever the list knows it by.
+  const sites =
+    p.cloud?.fingerprint && p.cloud.fingerprint !== p.fingerprint
+      ? [{ fingerprint: p.cloud.fingerprint, name: p.cloud.name }]
+      : [];
+  return [...files.map((f) => entry(f.file.slice(f.file.lastIndexOf("/") + 1), f.file)), ...sites];
 };
 
 /**

@@ -3,12 +3,21 @@
 
 // The panel's routes for Changes, Undo, Publish and History, on a scratch repository with a
 // stand-in gh: each answers as the panel reads it, and an Undo over a changed file is a 409.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Hono } from "hono";
 import { stampOf } from "../../../src/site/document.ts";
+import { tickedDir } from "../../../src/sync/ticked.ts";
 import { siteApiOf } from "../../../src/site/routes.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { localStorage } from "../../../src/storage.ts";
@@ -297,6 +306,41 @@ describe("a new page taken away in Changes", { tags: ["regression"] }, () => {
     });
     expect(readFileSync(join(repo.content, "lab/new/page.yaml"), "utf8")).toBe("title: Again\n");
     expect((await deleted())[0]?.trash).toBe(line?.trash);
+  });
+
+  test("a record put back as live has it starts its ticked list again from it", async () => {
+    const list = join(tickedDir(), `${encodeURIComponent(TALK)}.json`);
+    const tick = (): void => {
+      mkdirSync(tickedDir(), { recursive: true });
+      writeFileSync(list, JSON.stringify({ stamp: "s", ticked: [{ name: "new.jpg" }] }));
+    };
+    // A picture staged since: the record has it, the list ticks it.
+    for (const undo of [
+      (stamp: string) => call("/changes/undo", { file: `${TALK}/media.yaml`, stamp }),
+      (stamp: string) =>
+        call("/changes/undo-all", { files: [{ file: `${TALK}/media.yaml`, stamp }] }),
+    ]) {
+      write(repo.content, { [`${TALK}/media.yaml`]: RECORD(1) });
+      tick();
+      // oxlint-disable-next-line no-await-in-loop -- one undo at a time
+      expect((await undo(stampOf(RECORD(1)))).status).toBe(200);
+      expect(readFileSync(join(repo.content, TALK, "media.yaml"), "utf8")).toBe(RECORD(0));
+      // The list is gone, so the next read starts it from the page as live has it.
+      expect(existsSync(list)).toBe(false);
+    }
+    // Another file's undo leaves the list alone.
+    tick();
+    write(repo.content, { "about/page.yaml": "title: About me\n" });
+    await call("/changes/undo", { file: "about/page.yaml", stamp: stampOf("title: About me\n") });
+    expect(existsSync(list)).toBe(true);
+    // A file of a record's name that is no item's has no list to start again.
+    write(repo.content, { "about/media.yaml": "kind: talk\n" });
+    const stray = await call("/changes/undo", {
+      file: "about/media.yaml",
+      stamp: stampOf("kind: talk\n"),
+    });
+    expect(stray.status).toBe(200);
+    expect(existsSync(list)).toBe(true);
   });
 
   test("Undo and Undo all keep a new file in the trash too", async () => {

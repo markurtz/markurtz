@@ -3,7 +3,7 @@
 
 // The album routes through the app: the albums, one album, its media as a job, a cloud
 // thumbnail, and the local settings. On a scratch copy of the site.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
@@ -11,6 +11,7 @@ import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import { filmUrlOf } from "../../../../src/app/albums/routes.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
 import { Jobs, type News } from "../../../../src/app/jobs.ts";
+import { tickedDir } from "../../../../src/sync/ticked.ts";
 import { appOf, type AppContext, KEY_COOKIE } from "../../../../src/app/server.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
@@ -195,6 +196,15 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
       ticked: [],
     });
     expect((await ask("/albums/ticked?album=/etc")).status).toBe(400);
+    // No list is kept for a page the site doesn't have.
+    const nowhere = await ask("/albums/ticked", {
+      method: "POST",
+      body: JSON.stringify({ album: "studio/albums/nope", stamp: "", on: [{ name: "a.jpg" }] }),
+    });
+    expect(nowhere.status).toBe(400);
+    expect(existsSync(join(tickedDir(), `${encodeURIComponent("studio/albums/nope")}.json`))).toBe(
+      false,
+    );
     // A folder is no album: only items are read.
     expect((await ask("/albums/media?id=/etc")).status).toBe(400);
     expect((await ask("/albums/media")).status).toBe(400);

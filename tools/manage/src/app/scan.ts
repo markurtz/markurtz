@@ -14,7 +14,7 @@ import { existsSync } from "node:fs";
 import { basename, dirname, relative, sep } from "node:path";
 import { recordName, toolkitId } from "../catalog/gear.ts";
 import { readableRecords } from "../catalog/records.ts";
-import { readFiles } from "../meta/engine.ts";
+import { readFiles, unreadOf } from "../meta/engine.ts";
 import {
   type DynamicRange,
   type Fact,
@@ -377,8 +377,9 @@ export const aloneOf = (unit: Unit): string | undefined => {
  * with their pairs anywhere in the library (a RAW in Originals with its export in Exports), each
  * stack once however many of the folders it has files in.
  *
- * Its progress counts files: first every file of the library is read (from the cache, but for
- * those new or changed), then the folders that hold a stack shown are checked, those that go to
+ * Its progress counts files: first every file of the library new or changed since it was last
+ * read (the rest answer from the cache, and take no part of the bar), then the folders that hold
+ * a stack shown are checked, those that go to
  * the same places together, in a share of the bar as large as their part of the folders shown.
  * Folders that go to the same places are checked as one, as Sync sends them: a picture of the
  * place's record is missing only when none of them has it.
@@ -404,12 +405,11 @@ export const scanFolder = async (
     relative(roots.find((r) => isIn(file, r)) ?? first, file);
   const files = gather([...roots, ...library.filter((f) => existsSync(f))]);
   const span = Math.max(1, files.filter(inside).length);
-  const total = files.length + span;
-  const { reads, skipped } = await readFiles(
-    scanner.tool,
-    files,
-    partOf(job, 0, files.length, total),
-  );
+  // The bar counts what the album waits on: the files not read before, then its own to check.
+  // A library read once answers from its cache, so opening an album in it is its own files.
+  const unread = unreadOf(scanner.tool, files);
+  const total = unread + span;
+  const { reads, skipped } = await readFiles(scanner.tool, files, partOf(job, 0, unread, total));
   const pdfs = reads.filter((r) => r.info.kind === "pdf");
   const paired = pairUp(reads.filter((r) => r.info.kind !== "pdf"));
   const units = [...paired.units, ...pdfs.map((r) => ({ members: [r], why: [] }))].filter((u) =>
@@ -441,7 +441,7 @@ export const scanFolder = async (
   const prints = new Map<string, string[]>();
   const fingerprints = new Map<string, string>();
   const sizes = [...groups.values()].reduce((sum, g) => sum + g.files.length, 0);
-  let at = files.length;
+  let at = unread;
   for (const group of groups.values()) {
     checkStop(job);
     const size = (span * group.files.length) / sizes;

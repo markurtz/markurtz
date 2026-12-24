@@ -10,6 +10,8 @@ import {
   isTicked,
   notePrints,
   readTicked,
+  printsOf,
+  tickAsUndone,
   tickedDir,
   tickedStamp,
   tickedTest,
@@ -75,9 +77,51 @@ describe("an item's ticked list", { tags: ["smoke"] }, () => {
     expect(tickedStamp(ANT)).toBe("old");
     writeFileSync(fileOf(ANT), JSON.stringify({ stamp: "s", ticked: "none", from: "new" }));
     expect(tickedStamp(ANT)).toBe("s");
-    expect(readTicked(ANT)).toEqual({ version: 1, stamp: "s", ticked: [], from: "new" });
-    writeFileSync(fileOf(ANT), "null");
-    expect(readTicked(ANT)).toMatchObject({ stamp: "old", ticked: [] });
+    // A file that parses but holds no list is no list either: started again, as the others.
+    const again = [{ fingerprint: A, name: "IMG_0001.jpg" }];
+    expect(readTicked(ANT)).toMatchObject({ ticked: again, from: "moved" });
+    expect(tickedStamp(ANT)).not.toBe("s");
+    for (const not of ["null", "{}", "[]", '"list"']) {
+      writeFileSync(fileOf(ANT), not);
+      expect(readTicked(ANT).ticked).toEqual(again);
+    }
+  });
+
+  test("another folder's picture of a ticked name isn't ticked, and unticking it takes nothing", () => {
+    // The page's own picture, as its first list has it: by its pixels and name, with no file.
+    putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
+    const list = readTicked(ANT);
+    const own = { file: "/shoot-1/IMG_0001.jpg", fingerprint: A };
+    const other = { file: "/shoot-2/IMG_0001.jpg", fingerprint: B };
+    const here = printsOf([own, other, {}]);
+    expect([...here]).toEqual([A, B]);
+    expect(isTicked(list, own, here)).toBe(true);
+    expect(isTicked(list, other, here)).toBe(false);
+    const ticked = tickedTest(ANT, undefined, undefined, here);
+    expect(ticked(own)).toBe(true);
+    expect(ticked(other)).toBe(false);
+    // With the page's own gone from the folders, a file of its name is that picture, edited.
+    expect(tickedTest(ANT, undefined, undefined, printsOf([other]))(other)).toBe(true);
+    // Unticking the other one leaves the page's own ticked; ticking it adds it beside.
+    const off = writeTicked(ANT, { off: [{ ...other, name: "IMG_0001.jpg" }] }, list.stamp);
+    expect(readTicked(ANT).ticked).toEqual([{ fingerprint: A, name: "IMG_0001.jpg" }]);
+    writeTicked(
+      ANT,
+      { on: [{ ...other, name: "IMG_0001.jpg" }] },
+      (off as { stamp: string }).stamp,
+    );
+    expect(readTicked(ANT).ticked).toEqual([
+      { fingerprint: A, name: "IMG_0001.jpg" },
+      { fingerprint: B, name: "IMG_0001.jpg", file: "/shoot-2/IMG_0001.jpg" },
+    ]);
+    expect(isTicked(readTicked(ANT), other, here)).toBe(true);
+    // The same file, edited since it was ticked, is unticked by its file.
+    writeTicked(
+      ANT,
+      { off: [{ fingerprint: "c".repeat(64), name: "IMG_0001.jpg", file: other.file }] },
+      readTicked(ANT).stamp,
+    );
+    expect(readTicked(ANT).ticked).toEqual([{ fingerprint: A, name: "IMG_0001.jpg" }]);
   });
 
   test("names a file by its pixels, by its file here, else by its name", () => {
@@ -148,6 +192,16 @@ describe("an item's ticked list", { tags: ["smoke"] }, () => {
     if (!off.kept) throw new Error("refused");
     expect(readTicked(ANT).ticked).toEqual([]);
     expect(JSON.parse(readFileSync(fileOf(ANT), "utf8"))).toMatchObject({ version: 1 });
+  });
+
+  test("an undo in Changes ticks what comes back and unticks what it takes off", () => {
+    putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
+    const own = { fingerprint: A, name: "IMG_0001.jpg" };
+    const added = { fingerprint: B, name: "b.jpg", file: "/f/b.jpg" };
+    writeTicked(ANT, { off: [own], on: [added] }, readTicked(ANT).stamp);
+    expect(readTicked(ANT).ticked).toEqual([added]);
+    tickAsUndone(ANT, { on: [own], off: [{ fingerprint: B, name: "b.jpg" }] });
+    expect(readTicked(ANT).ticked).toEqual([own]);
   });
 
   test("takes the fingerprints of what a sync sent, and ticks nothing new", () => {

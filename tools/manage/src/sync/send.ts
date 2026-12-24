@@ -101,7 +101,7 @@ import {
 } from "./record.ts";
 import { NO_ROUTES, type Routes } from "./settings.ts";
 import { pinNumbers } from "./picks.ts";
-import { notePrints, tickedTest } from "./ticked.ts";
+import { notePrints, printsOf, tickedTest } from "./ticked.ts";
 
 /** How many uploads run at once. */
 export const UPLOADS = 4;
@@ -603,7 +603,7 @@ const planItem = async (
       ),
   ].toSorted();
   // Only what is ticked goes: pictures, films, PDFs and downloads alike.
-  const ticked = tickedTest(path);
+  const ticked = tickedTest(path, undefined, undefined, printsOf(read.uploads));
   const candidates = read.uploads
     .filter((u) => takes.includes(u.kind))
     .map((u) => Object.assign(u, { passes: ticked(u) }));
