@@ -67,13 +67,18 @@ describe("looking places up online", { tags: ["smoke"] }, () => {
     expect(screen.getByText("Add an account name to look places up online.")).toBeTruthy();
     expect(screen.getByText("Place names from GeoNames (CC BY 4.0)")).toBeTruthy();
     expect(screen.getByRole("button", { name: /rounded point/ })).toBeTruthy();
+    // With no account name it reads as off, and can't be ticked: there is nothing to ask with.
+    const tick = screen.getByRole("checkbox", { name: /Look places up online/ });
+    expect(tick).toMatchObject({ checked: false, disabled: true });
     const box = screen.getByLabelText("GeoNames account name");
     fireEvent.blur(box);
     expect(puts).toEqual([]);
     fireEvent.change(box, { target: { value: " mark_k " } });
     await act(async () => fireEvent.blur(box));
-    expect(puts).toEqual([{ account: "mark_k" }]);
+    // A first name turns lookups on.
+    expect(puts).toEqual([{ account: "mark_k", off: false }]);
     expect(screen.queryByText(/Add an account/)).toBeNull();
+    expect(tick).toMatchObject({ checked: true, disabled: false });
     await act(async () =>
       fireEvent.click(screen.getByRole("checkbox", { name: /Look places up online/ })),
     );
@@ -82,6 +87,10 @@ describe("looking places up online", { tags: ["smoke"] }, () => {
     fireEvent.change(box, { target: { value: "" } });
     await act(async () => fireEvent.blur(box));
     expect(puts.at(-1)).toEqual({ account: null });
+    // Without a name again, it reads as off and the name can be typed.
+    expect(tick).toMatchObject({ checked: false, disabled: true });
+    expect(box).toHaveProperty("disabled", false);
+    expect(screen.getByText("Add an account name to look places up online.")).toBeTruthy();
   });
 
   test("says when lookups resume after the limit", async () => {

@@ -39,6 +39,7 @@ import { Add as AddLink, BackTo } from "./kit/parts.tsx";
 import { useChangeCount } from "./live.tsx";
 import { ChangedContext, type EditorProps } from "./registry.ts";
 import { ShiftTime, SetPlace, spotsOf } from "./places/actions.tsx";
+import { usePlaceBack } from "./places/back.ts";
 import { useGuesses } from "./places/guesses.ts";
 import { TimeView } from "./places/TimeView.tsx";
 import {
@@ -182,6 +183,8 @@ export const PictureWorkspace = ({
   /** Edits made on the site whose pictures' folders aren't here: they wait on. */
   const [away, setAway] = useState(0);
   const root = useRef<HTMLDivElement>(null);
+  // A place set from a row, a day or the bulk bar hands the focus back there once the page is drawn again.
+  usePlaceBack(root);
   /** Where the focus goes once the views show again: what was opened from them. */
   const backTo = useRef<string>(undefined);
   const copies = useBackgroundCopies(album, !send, kept.held);

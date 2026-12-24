@@ -264,7 +264,10 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     here = [];
     online = [];
     near = null;
-    const opener = document.body.appendChild(document.createElement("button"));
+    // The panel draws in a shadow root: the control that opened the picker is the one focused there.
+    const host = document.body.appendChild(document.createElement("div"));
+    const shadow = host.attachShadow({ mode: "open" });
+    const opener = shadow.appendChild(document.createElement("button"));
     opener.focus();
     const { onHold, onDone, box } = await draw([
       pic("a.jpg", { lat: -64.8, lon: -63.5, town: "Port Lockroy", country: "Antarctica" }),
@@ -282,8 +285,8 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     expect(onDone).toHaveBeenCalled();
     cleanup();
     await act(async () => {});
-    expect(document.activeElement).toBe(opener);
-    opener.remove();
+    expect(shadow.activeElement).toBe(opener);
+    host.remove();
   });
 
   test("Replace moves a picture's own GPS point; the rest are named", async () => {

@@ -25,6 +25,7 @@ import { Tip } from "../kit/parts.tsx";
 import type { Pin } from "../map/pins.ts";
 import { type Held, media } from "../pictures/model.ts";
 import type { Guesses } from "./guesses.ts";
+import { backFrom, giveBack } from "./back.ts";
 import { degreesOf, lineOf, placeLine } from "./line.ts";
 import { MiniMap } from "./MiniMap.tsx";
 import {
@@ -162,6 +163,13 @@ export const pointFound = (p: { lat: number; lon: number }, n: NearName | null):
   ...(n?.countryCode ? { countryCode: n.countryCode } : {}),
 });
 
+/** What has the focus now, through the panel's shadow root. */
+const activeNow = (): Element | null => {
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return at;
+};
+
 /** A clock time for "resumes at". */
 const clockOf = (ms: number): string =>
   new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -199,18 +207,13 @@ export const PlacePicker = ({
     key: "",
   });
   // The control that opened the picker gets the focus back when it closes.
-  const [opener] = useState(() => document.activeElement);
+  const [opener] = useState(activeNow);
   const root = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    const form = root.current;
-    return () => {
-      // Once it is gone from the page, not while it is only drawn again.
-      queueMicrotask(() => {
-        if (!form?.isConnected && opener instanceof HTMLElement && opener.isConnected)
-          opener.focus();
-      });
-    };
-  }, [opener]);
+  /** Closes the picker, the focus going back to where it was opened from. */
+  const close = (): void => {
+    if (root.current) giveBack(backFrom(root.current, opener));
+    onDone();
+  };
 
   // The first picture's point is where the pin starts.
   const start = reach.find((s) => s.lat !== undefined && s.lon !== undefined);
@@ -367,7 +370,7 @@ export const PlacePicker = ({
         lon: town.lon,
         ...(town.country ? { country: town.country } : {}),
       }).catch(() => undefined);
-    onDone();
+    close();
   };
 
   const listId = `${id}-list`;
@@ -550,7 +553,7 @@ export const PlacePicker = ({
             className="tp-btn guess"
             onClick={() => {
               onHold(accepts, W.accepted(accepts.length));
-              onDone();
+              close();
             }}
           >
             <Icon name="check" />
@@ -564,7 +567,7 @@ export const PlacePicker = ({
               className="tp-btn"
               onClick={() => {
                 onHold(clearing, W.cleared(named.length));
-                onDone();
+                close();
               }}
             >
               {W.clear}
@@ -573,7 +576,7 @@ export const PlacePicker = ({
           </>
         ) : null}
         <span className="tp-fsp" />
-        <button type="button" className="tp-btn" onClick={onDone}>
+        <button type="button" className="tp-btn" onClick={close}>
           {W.cancel}
         </button>
         <button type="submit" className="tp-btn primary" disabled={!choose || !reach.length}>
