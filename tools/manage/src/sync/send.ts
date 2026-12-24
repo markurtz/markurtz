@@ -45,7 +45,7 @@ import type { Facts } from "../meta/facts.ts";
 import { type AlbumFacts, albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { learnTags } from "../catalog/labels.ts";
-import { startedRecord } from "../catalog/items.ts";
+import { keepCover, startedRecord } from "../catalog/items.ts";
 import {
   allRecords,
   emptyRecord,
@@ -847,6 +847,8 @@ const sendItem = async (
   if (!todo.length) return updateGear(plan, job);
   if (plan.makes) await newItem({ kind: "album", from: plan.folder }, job);
   const item = readRecord(path) ?? plan.record;
+  // A page with no cover chosen keeps the one it shows, whatever comes before it.
+  keepCover(path, item, recordAfter({ ...plan, record: item }));
   learnTags(
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
     false,
