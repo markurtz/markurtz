@@ -16,7 +16,8 @@ import { Fill } from "../kit/parts.tsx";
 import { Icon } from "../kit/icons.tsx";
 import { shortTime } from "../places/time-text.ts";
 import type { FileEdit } from "./model.ts";
-import { gearOf, type Guess, placeOf, tagsOf, timeOf } from "./shape.ts";
+import { PLACE_FACTS } from "../places/model.ts";
+import { gearOf, type Guess, placeOf, setByYou, tagsOf, TIME_FACTS, timeOf } from "./shape.ts";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** An edit of a picture's files, kept for Publish, with its words for History. */
@@ -214,6 +215,7 @@ const Filled = ({
   from,
   onAccept,
   guessText,
+  yours = false,
 }: {
   readonly label: string;
   readonly text: string;
@@ -226,6 +228,8 @@ const Filled = ({
   readonly onAccept?: (guess: Guess) => void;
   /** A guess as this cell says it, where it says less than the guess's own words. */
   readonly guessText?: (guess: Guess) => string;
+  /** Set by the person, in an edit waiting: plain, whatever a fill would guess. */
+  readonly yours?: boolean;
 }) => {
   // Accept takes its own button away: focus goes to the picture it is on first, not the page.
   const accept = onAccept
@@ -237,7 +241,7 @@ const Filled = ({
     : undefined;
   return (
     <span className="pw-filled">
-      {filledOf({ label, text, whole, guess, needed, from, guessText, onAccept: accept })}
+      {filledOf({ label, text, whole, guess, needed, from, guessText, onAccept: accept, yours })}
     </span>
   );
 };
@@ -260,6 +264,7 @@ const filledOf = ({
   from,
   onAccept,
   guessText,
+  yours,
 }: {
   readonly label: string;
   readonly text: string;
@@ -269,7 +274,18 @@ const filledOf = ({
   readonly from: string | undefined;
   readonly onAccept: ((guess: Guess) => void) | undefined;
   readonly guessText: ((guess: Guess) => string) | undefined;
+  readonly yours: boolean;
 }): ReactNode => {
+  // What the person set is theirs: plain, never a fill's spark or guess over it.
+  if (yours && text)
+    return (
+      <Fill
+        label={label}
+        how="typed"
+        value={text}
+        why={[whole && whole !== text ? whole : "", W.setByYou].filter(Boolean).join(" · ")}
+      />
+    );
   if (guess && (guess.how === "guess" || !text))
     return (
       <Fill
@@ -318,7 +334,8 @@ export const PlaceCell = ({
       whole={placeOf(picture)}
       guess={guess}
       needed={needed}
-      from={W.fromFile}
+      from={W.fromGps}
+      yours={setByYou(picture, PLACE_FACTS)}
       {...(onAccept ? { onAccept } : {})}
     />
   );
@@ -353,6 +370,7 @@ export const TimeCell = ({
     guess={guess}
     needed={needed}
     from={W.fromFile}
+    yours={setByYou(picture, TIME_FACTS)}
     guessText={(g) => (g.taken ? guessTime(g.taken, g.zone, how) : g.text)}
     {...(onAccept ? { onAccept } : {})}
   />

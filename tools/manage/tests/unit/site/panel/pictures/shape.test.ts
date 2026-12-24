@@ -4,6 +4,7 @@
 import { describe, expect, test } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import {
+  blockedShort,
   groupsOf,
   needsPlace,
   passes,
@@ -60,7 +61,7 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
     );
     expect(bare.sync).toBe("blocked");
     expect(bare.needs).toEqual(["zone", "place", "words"]);
-    expect(bare.syncWhy).toBe("Needs a time zone, a place and words before it can go up");
+    expect(bare.syncWhy).toBe("Needs a zone, a place and words");
     const skipped = stateOf(picture("c.jpg", {}, { outOf: "skip" }), JUDGE);
     expect(skipped).toMatchObject({ on: false, canTick: true, needs: [] });
     expect(skipped.offWhy).toBe("Left off by you. Tick to put it back");
@@ -89,11 +90,107 @@ describe("a picture's state", { tags: ["smoke"] }, () => {
       },
     });
     expect(stateOf(held, JUDGE)).toMatchObject({ sync: "blocked", syncWhy: "no rights" });
+    // Held edits and accepted guesses count: a file the sync blocks for gaps the held facts fill
+    // goes as it will be, new or changed; a gap still missing is said in the panel's words.
+    const filled = (id: string, facts: Record<string, unknown>, where = "local") =>
+      picture(id, facts, {
+        where,
+        stack: {
+          files: [{ file: `/f/${id}`, name: id }],
+          standings: [{ to: ALBUM, status: "blocked", why: ["no place", "no alt text"] }],
+          sources: [],
+        },
+      });
+    expect(stateOf(filled("i.jpg", FULL), JUDGE)).toMatchObject({ sync: "new", needs: [] });
+    expect(stateOf(filled("j.jpg", FULL, "both"), JUDGE)).toMatchObject({ sync: "changed" });
+    expect(stateOf(filled("k.jpg", FULL), JUDGE).syncWhy).toBeUndefined();
+    const { town: _t, ...noTown } = FULL;
+    expect(stateOf(filled("l.jpg", noTown), JUDGE)).toMatchObject({
+      sync: "blocked",
+      syncWhy: "Needs a place",
+    });
+    const unreleased = picture("m.jpg", FULL, {
+      stack: {
+        files: [{ file: "/f/m.jpg", name: "m.jpg" }],
+        standings: [{ to: ALBUM, status: "blocked", why: ["no alt text", "no release for Ana"] }],
+        sources: [],
+      },
+    });
+    expect(stateOf(unreleased, JUDGE)).toMatchObject({
+      sync: "blocked",
+      syncWhy: "Needs a release for Ana",
+    });
     // A client gallery asks for no words, and no place.
     expect(
       stateOf(picture("h.jpg", {}, { mark: "new" }), { ...JUDGE, placed: false, wantsAlt: false })
         .needs,
     ).toEqual([]);
+  });
+});
+
+/** Every set that can be made of some things, the empty one too. */
+const sets = <T>(all: readonly T[]): T[][] => {
+  let got: T[][] = [[]];
+  for (const x of all) got = got.concat(got.map((g) => [...g, x]));
+  return got;
+};
+
+describe("a blocked picture's word at a glance", { tags: ["smoke"] }, () => {
+  /** The longest the word may be: it has a tile's width, and the hover has the rest. */
+  const LONGEST = 24;
+  const NEEDS = ["time", "zone", "place", "words"] as const;
+  const OTHERS = [
+    "no release for Ana Maria de la Cruz",
+    "needs an export from Lightroom (Sync never sends a RAW)",
+    "needs an export (360 camera file)",
+    "needs a JPEG export for the site",
+    "no rights",
+  ];
+
+  test("is its first need, and how many more the hover names", () => {
+    expect(blockedShort(["place"], [])).toBe("Needs a place");
+    expect(blockedShort(["place", "words"], [])).toBe("Needs a place +1");
+    expect(blockedShort(["time", "zone", "place", "words"], [OTHERS[1] as string])).toBe(
+      "Needs an export +4",
+    );
+    expect(blockedShort([], [OTHERS[0] as string])).toBe("Needs a release");
+    expect(blockedShort([], [OTHERS[1] as string])).toBe("Needs an export");
+    expect(blockedShort([], [OTHERS[2] as string, OTHERS[3] as string])).toBe("Needs an export +1");
+    expect(blockedShort([], ["no rights"])).toBe("Blocked");
+    expect(blockedShort([], [])).toBe("Blocked");
+  });
+
+  test("stays short for every reason and every combination of them", () => {
+    // Every set of needs with every set of the sync's other reasons.
+    for (const needs of sets(NEEDS))
+      for (const others of sets(OTHERS))
+        expect(blockedShort(needs, others).length).toBeLessThanOrEqual(LONGEST);
+  });
+
+  test("goes with the reasons whole on a picture's state", () => {
+    const { town: _t, alt: _a, ...bare } = FULL;
+    const raw = picture("IMG_1.CR3", bare, {
+      stack: {
+        files: [{ file: "/f/IMG_1.CR3", name: "IMG_1.CR3" }],
+        standings: [
+          {
+            to: ALBUM,
+            status: "blocked",
+            why: [
+              "no place",
+              "no alt text",
+              "needs an export from Lightroom (Sync never sends a RAW)",
+            ],
+          },
+        ],
+        sources: [],
+      },
+    });
+    expect(stateOf(raw, JUDGE)).toMatchObject({
+      sync: "blocked",
+      syncWhy: "Needs a place and words; needs an export from Lightroom (Sync never sends a RAW)",
+      syncWord: "Needs an export +2",
+    });
   });
 });
 

@@ -64,7 +64,18 @@ export const writeCook = (
   stamp: string,
   text: string,
 ): CookFile => {
-  const { file } = cookOf(content, address);
+  const { file, which } = cookOf(content, address);
+  // The site reads a recipe's facts from the top: a recipe without them is refused, not written.
+  if (which === "recipe" && text.trim() !== "") {
+    const top = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(text);
+    // Nothing between the lines is no facts yet, which the site reads as none.
+    const doc = top ? parseDocument(top[1] ?? "") : undefined;
+    const facts: unknown = doc && !doc.errors.length ? (doc.toJS() ?? {}) : undefined;
+    if (typeof facts !== "object" || facts === null || Array.isArray(facts))
+      throw new InputError(
+        `${file} needs its facts at the top, between --- lines, as the site reads them: nothing was written`,
+      );
+  }
   const at = join(content, file);
   const was = existsSync(at) ? readFileSync(at, "utf8") : "";
   if (stampOf(was) !== stamp) throw new StaleError(`${file} changed since the panel read it`);

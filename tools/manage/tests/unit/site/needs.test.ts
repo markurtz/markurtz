@@ -36,7 +36,7 @@ describe("what needs you", { tags: ["smoke"] }, () => {
     const talk = needs.filter((n) => n.address === `/${TALK}/`);
     expect(talk.find((n) => n.kind === "failed")?.message).toMatch(/unknown orgs label "nobody"/);
     expect(talk.filter((n) => n.kind === "draft").map((n) => n.message)).toEqual([
-      "a0.jpg waits as a draft: it has no alt text",
+      "a0.jpg waits as a draft: it has no words",
       "a1.jpg waits as a draft",
     ]);
     // Only the pages asked about.

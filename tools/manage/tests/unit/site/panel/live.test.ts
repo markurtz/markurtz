@@ -120,6 +120,10 @@ beforeEach(() => {
       return "error" in tool.changes
         ? Response.json(tool.changes, { status: 500 })
         : Response.json(tool.changes);
+    if (path === "/changes/delete-page" || path === "/changes/put-back")
+      return tool.undo === 200
+        ? Response.json(path.endsWith("put-back") ? { put: true } : [])
+        : Response.json({ error: "moved" }, { status: tool.undo });
     if (path.startsWith("/changes/undo"))
       return tool.undo === 200
         ? Response.json([])
@@ -175,6 +179,7 @@ beforeEach(() => {
           what: "content: update About",
           url: "https://github.com/x/y/pull/3",
         },
+        { at: "2026-12-21T01:00:00Z", kind: "deleted", what: "notes.md · About", trash: "t2" },
       ]);
     if (path === "/activity")
       return Response.json([
@@ -191,6 +196,13 @@ beforeEach(() => {
           kind: "publish",
           what: "content: update About",
           url: "https://x/pull/3",
+        },
+        {
+          at: "2026-12-22T01:00:00Z",
+          kind: "deleted",
+          what: "New",
+          folder: "lab/new",
+          trash: "t1",
         },
       ]);
     return Response.json({ error: "no route" }, { status: 404 });
@@ -530,6 +542,63 @@ describe("Changes", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Couldn't read it: moved")).toBeTruthy();
   });
 
+  test("a new page is deleted as a whole, after asking; Keep leaves it", async () => {
+    const fresh = {
+      folder: "lab/new",
+      address: "/lab/new/",
+      title: "New",
+      files: [
+        { file: "lab/new/notes.md", how: "added" as const, stamp: "n1" },
+        { file: "lab/new/page.yaml", how: "added" as const, stamp: "n2" },
+      ],
+    };
+    tool.changes = { ...VIEW, changes: [fresh] };
+    draw("changes");
+    const del = await screen.findByRole("button", { name: "Delete New, a new page" });
+    // No Undo a file at a time: the page goes as a whole, or not at all.
+    expect(screen.queryByRole("button", { name: /^Undo .* on New$/ })).toBeNull();
+    fireEvent.click(del);
+    const ask = screen.getByRole("group", { name: /Delete New\? Its files go to the trash/ });
+    const keep = within(ask).getByRole("button", { name: "Keep my changes" });
+    await waitFor(() => expect(document.activeElement).toBe(keep));
+    fireEvent.keyDown(keep, { key: "Tab" });
+    fireEvent.keyDown(keep, { key: "Escape" });
+    expect(screen.queryByRole("group")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(del));
+    expect(tool.calls).not.toContain("POST /changes/delete-page");
+    fireEvent.click(del);
+    fireEvent.click(
+      within(screen.getByRole("group")).getByRole("button", { name: "Keep my changes" }),
+    );
+    expect(screen.queryByRole("group")).toBeNull();
+    fireEvent.click(del);
+    fireEvent.click(
+      within(screen.getByRole("group")).getByRole("button", { name: "Delete this new page" }),
+    );
+    expect(await screen.findByText("New is in the trash. Activity can put it back.")).toBeTruthy();
+    expect(tool.bodies.at(-1)).toEqual({
+      folder: "lab/new",
+      files: [
+        { file: "lab/new/notes.md", stamp: "n1" },
+        { file: "lab/new/page.yaml", stamp: "n2" },
+      ],
+    });
+    await idle();
+    tool.undo = 409;
+    fireEvent.click(screen.getByRole("button", { name: "Delete New, a new page" }));
+    fireEvent.click(
+      within(screen.getByRole("group")).getByRole("button", { name: "Delete this new page" }),
+    );
+    expect(await screen.findByText(/changed since it was read/)).toBeTruthy();
+    await idle();
+    tool.undo = 500;
+    fireEvent.click(screen.getByRole("button", { name: "Delete New, a new page" }));
+    fireEvent.click(
+      within(screen.getByRole("group")).getByRole("button", { name: "Delete this new page" }),
+    );
+    expect(await screen.findByText("Couldn't read it: moved")).toBeTruthy();
+  });
+
   test("a check opens its row on its page; a page's name opens it; this page's opens here", async () => {
     const { go } = draw("changes");
     fireEvent.click(await screen.findByRole("button", { name: /A talk/ }));
@@ -853,11 +922,30 @@ describe("the menu's screens", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("link", { name: "content: update About" }).getAttribute("href")).toBe(
       "https://github.com/x/y/pull/3",
     );
+    // A file an Undo took away is put back from the page's History too.
+    const read = tool.calls.filter((c) => c.startsWith("GET /history")).length;
+    fireEvent.click(screen.getByRole("button", { name: "Put back notes.md · About" }));
+    await waitFor(() =>
+      expect(tool.calls.filter((c) => c.startsWith("GET /history")).length).toBeGreaterThan(read),
+    );
     cleanup();
     const { go } = draw("activity");
     fireEvent.click(await screen.findByRole("button", { name: "About me" }));
     expect(go).toHaveBeenCalledWith({ name: "page" });
     expect(screen.getByText("Published")).toBeTruthy();
+    // A deleted page has nowhere to open; Put back brings it from the trash.
+    expect(screen.getByText("Deleted")).toBeTruthy();
+    tool.undo = 400;
+    fireEvent.click(screen.getByRole("button", { name: "Put back New" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    tool.undo = 200;
+    const asked = tool.calls.filter((c) => c === "GET /activity").length;
+    fireEvent.click(screen.getByRole("button", { name: "Put back New" }));
+    await waitFor(() =>
+      expect(tool.calls.filter((c) => c === "GET /activity").length).toBeGreaterThan(asked),
+    );
+    expect(tool.bodies.at(-1)).toEqual({ trash: "t1" });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   test("empty, and unread", async () => {

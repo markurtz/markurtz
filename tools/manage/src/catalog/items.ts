@@ -23,6 +23,8 @@ import {
   type YAMLSeq,
 } from "yaml";
 import {
+  coverFile,
+  hasCovers,
   type ItemKind,
   itemPath,
   ITEMS,
@@ -344,6 +346,31 @@ export const dropCovers = (item: Item, gone: readonly number[]): void => {
   const covers = was.filter((c) => !gone.includes(c as number));
   if (covers.length !== was.length)
     editFacts(file, { "top.covers": covers.length ? covers : null });
+};
+
+/**
+ * Keeps the cover a page shows while it has none chosen: one that opens with its first picture
+ * would open with another once a file earlier than it goes on, so that first picture is written
+ * as its cover then. A page with covers, or whose first picture stays first, is left as it is.
+ *
+ * @param path The item's page path.
+ * @param before Its record as the page shows it now.
+ * @param after Its record once the files go on.
+ * @returns The cover written, if one was.
+ */
+export const keepCover = (
+  path: string,
+  before: MediaRecord,
+  after: MediaRecord,
+): number | undefined => {
+  if (!hasCovers(path)) return undefined;
+  const file = itemFileOf(itemOf(path));
+  if (!file || !existsSync(file)) return undefined;
+  const covers = (readFacts(file)["top"] as { covers?: unknown[] } | undefined)?.covers ?? [];
+  const shown = coverFile(before)?.n;
+  if (covers.length || shown === undefined || coverFile(after)?.n === shown) return undefined;
+  editFacts(file, { "top.covers": [shown] });
+  return shown;
 };
 
 /**

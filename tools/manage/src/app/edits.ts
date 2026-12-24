@@ -36,7 +36,16 @@ import { type Fact, FACT_NAMES } from "../meta/facts.ts";
 import type { Change } from "../meta/engine.ts";
 import type { FixResult } from "../meta/fix.ts";
 import { InputError, type Job } from "../shared/job.ts";
-import { type LogEntry, logWrite, markUndone, undoable, type Wrote } from "./history/log.ts";
+import {
+  type LogEntry,
+  logWrite,
+  markUndone,
+  recoverWriting,
+  startWriting,
+  stoppedTitle,
+  undoable,
+  type Wrote,
+} from "./history/log.ts";
 import { foldersOf, readLocal } from "./albums/local.ts";
 import { Previews } from "./previews.ts";
 import { type AppContext, checked, inFolders } from "./server.ts";
@@ -222,6 +231,8 @@ const recordChange = (input: TagChangeInput, job: Job): TagChange | undefined =>
 
 /** The API's writes, mounted beside the rest of it. */
 export const editApiOf = (ctx: AppContext) => {
+  // A write to files that never ended, as when the app closed mid-write, is listed in History.
+  recoverWriting(ctx.localFile);
   const kept = new Previews<Kept>("");
   const keep = (preview: Kept): string => kept.keep(preview);
   const folders = (): readonly string[] => foldersOf(readLocal(ctx.localFile));
@@ -237,15 +248,25 @@ export const editApiOf = (ctx: AppContext) => {
     job: Job,
     more: { undoes?: string; after?: () => void; begin?: () => void } = {},
   ) => {
-    const done = await writeEdits(tool, plan, job);
+    // Each file's undo is kept before it is written, so a write that never ends is still listed.
+    const writing = startWriting(ctx.localFile, title);
+    let done: Awaited<ReturnType<typeof writeEdits>>;
+    try {
+      done = await writeEdits(tool, plan, job, writing.add);
+    } catch (error) {
+      // Refused before a file was written, or cut off by a fault: what it wrote is listed now.
+      writing.settle();
+      throw error;
+    }
+    const stopped = done.stopped !== undefined;
     // The files are written: a refusal from here on can't put the preview back.
     more.begin?.();
     // Logged before the records change, so the files' writes are kept even if it fails; an
     // entry that may have changed records isn't undone here.
-    const records = more.after !== undefined && !done.failed.length;
+    const records = more.after !== undefined && !done.failed.length && !stopped;
     const entry = done.undo.length
       ? logWrite(ctx.localFile, {
-          title,
+          title: stopped ? stoppedTitle(title) : title,
           files: done.written,
           undo: done.undo,
           wrote: done.wrote.map(({ file, field, to }) => ({ file, field, to })),
@@ -253,7 +274,10 @@ export const editApiOf = (ctx: AppContext) => {
           ...(records ? { records: true as const } : {}),
         })
       : undefined;
+    writing.drop();
     if (records) more.after?.();
+    // Stopped: what it wrote is in History with its Undo, and the rest is still to write.
+    if (stopped) throw done.stopped;
     return { done, entry };
   };
 

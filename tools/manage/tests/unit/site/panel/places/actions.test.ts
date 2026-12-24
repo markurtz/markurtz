@@ -270,6 +270,19 @@ describe("Set place", { tags: ["smoke"] }, () => {
     expect(calls.at(-1)?.at).toContain("/places/near?lat=-54.81&lon=-68.31");
   });
 
+  test("refuses a point no place on Earth has, and 0, 0, without asking for a town", async () => {
+    draw(SetPlace, [pic("a.jpg")]);
+    const box = screen.getByPlaceholderText("Town, or lat, lon");
+    for (const value of ["91, 200", "0, 0"]) {
+      const asked = calls.length;
+      fireEvent.change(box, { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "Find" }));
+      expect(screen.getByRole("alert").textContent).toBe("That is not a place on Earth.");
+      expect(calls.length).toBe(asked);
+      expect(screen.getByRole("button", { name: /^Put / })).toHaveProperty("disabled", true);
+    }
+  });
+
   test("says when no town has the name", async () => {
     town = null;
     draw(SetPlace, [pic("a.jpg")]);

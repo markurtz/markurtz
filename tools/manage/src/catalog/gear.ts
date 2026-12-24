@@ -269,10 +269,10 @@ export const learnGear = (shots: readonly Shot[], dry: boolean): NewGear[] => {
   return fresh;
 };
 
-/** New gear in a line of a run's output: where each went, or the line to add by hand. */
+/** Gear Toolkit lacks, in a line of a run's output: where it would go, or the line to add by hand. */
 export const newGearText = (g: NewGear): string =>
   g.to
-    ? `${g.name} (added to Toolkit's ${g.to})`
+    ? `${g.name} (Toolkit's ${g.to} could list it)`
     : `${g.name} (not on Toolkit: add "${g.name}" to a group of its gear row, or its name as \`exif\` on the item it is)`;
 
 /** The names that come up, most used first, then in the order they came. */

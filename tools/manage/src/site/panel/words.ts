@@ -25,6 +25,7 @@ export const WORDS = {
   loading: "Reading the page…",
   saving: "Saving…",
   saved: "Saved",
+  unsaved: (n: number): string => (n === 1 ? "1 field not saved" : `${n} fields not saved`),
   failed: "Couldn't save",
   clash:
     "The file changed outside the Site manager. Your words are kept here; type again to save them over it.",
@@ -127,7 +128,16 @@ export const LIVE_WORDS = {
   undo: "Undo",
   undoOf: (what: string, where: string): string => `Undo ${what} on ${where}`,
   undoAll: "Undo all",
-  undoAllAsk: "Put every page back as it is live? This can't be undone here.",
+  undoAllAsk:
+    "Put every page back as it is live? Changes to pages on the site can't be undone here. New pages and files go to the trash.",
+  deleteNew: "Delete this new page",
+  deleteNewOf: (title: string): string => `Delete ${title}, a new page`,
+  deleteAsk: (title: string): string =>
+    `Delete ${title}? Its files go to the trash, and Activity can put it back.`,
+  deleting: "Deleting…",
+  deleted: (title: string): string => `${title} is in the trash. Activity can put it back.`,
+  putBack: "Put back",
+  putBackOf: (title: string): string => `Put back ${title}`,
   keep: "Keep my changes",
   undoing: "Putting it back…",
   pageNew: "new page",
@@ -180,6 +190,7 @@ export const LIVE_WORDS = {
     sync: "Synced",
     commit: "Committed",
     publish: "Published",
+    deleted: "Deleted",
     edit: "Edited pictures",
   },
 } as const;
@@ -203,6 +214,7 @@ export const CHANGED_WORDS = {
 /** The Pictures row's words. */
 export const PICTURE_WORDS = {
   pictures: "Pictures",
+  notKept: (why: string): string => `Edits not kept on this Mac: ${why}`,
   reading: "Reading the pictures…",
   unread: (why: string): string => `The pictures can't be read: ${why}`,
   none: "No pictures yet. Add pictures attaches a folder of yours.",
@@ -210,7 +222,7 @@ export const PICTURE_WORDS = {
   show: "Show",
   filter: {
     all: "All",
-    alt: "No alt text",
+    alt: "No words",
     draft: "Drafts",
     waiting: "Waiting for Stage",
     off: "Off the page",
@@ -218,7 +230,7 @@ export const PICTURE_WORDS = {
   mark: { new: "New", changed: "Changed", leaving: "Leaving" },
   off: "Off the page",
   draft: "Draft",
-  noAlt: "No alt text",
+  noAlt: "No words",
   here: "On this machine only",
   cover: "Cover",
   picked: (n: number): string => `${n} picked`,
@@ -233,6 +245,20 @@ export const PICTURE_WORDS = {
   detachOf: (path: string): string => `Detach ${path}`,
   attached: "Folder attached. Its pictures join the page.",
   detached: (path: string): string => `${path} detached. Its pictures leave the page.`,
+  detachAsk: (path: string, drops: readonly string[]): string =>
+    `Detach ${path}? Its pictures leave the page; the files stay where they are.${
+      drops.length ? ` Its settings go too: ${drops.join(", ")}.` : ""
+    }`,
+  keepFolder: "Keep it",
+  undoDetach: (path: string): string => `Attach ${path} again`,
+  reattached: (path: string): string => `${path} attached again, with its settings.`,
+  drops: {
+    skip: (n: number): string => `${n} ${n === 1 ? "file" : "files"} left out`,
+    take: (n: number): string => `${n} ${n === 1 ? "file" : "files"} ticked by hand`,
+    select: "its own Include rule",
+    skipFolders: (n: number): string => `${n} ${n === 1 ? "folder" : "folders"} left out`,
+    subfolders: "leaving out its subfolders",
+  },
   pickFolder: "Pick a folder",
   filmOf: (name: string): string => `${name}, played from its file`,
   oldWaits:
@@ -280,11 +306,10 @@ export const PICTURE_WORDS = {
   sending: "Sending…",
   heldOut: (n: number): string =>
     `${n} ${n === 1 ? "picture is" : "pictures are"} left out of this Stage:`,
-  asDrafts: "Stage them anyway, as drafts the site doesn't show until they have alt text",
+  asDrafts: "Stage them anyway, as drafts the site doesn't show until they have words",
   besides: "Stage also changes:",
   newTags: (tags: readonly string[]): string =>
     `New tags join the site's labels: ${tags.join(", ")}`,
-  newGear: (gear: string): string => `Gear: ${gear}`,
   pageFacts: (facts: readonly string[]): string => `This page's facts: ${facts.join(", ")}`,
   saveEdits: "Save edits",
   heldEdit: (title: string): string => `${title}: waiting for Save edits.`,
@@ -522,6 +547,7 @@ export const TIME_WORDS = {
   find: "Find",
   findHint: "Town, or lat, lon",
   notFound: (q: string): string => `No town called ${q}.`,
+  notOnEarth: "That is not a place on Earth.",
   putHere: (n: number): string => (n === 1 ? "Put it here" : `Put ${n} here`),
   siteTown: "Pictures on the site only keep the town, not the exact spot.",
   acceptGuesses: (n: number): string => `Accept ${n} ${n === 1 ? "guess" : "guesses"}`,
@@ -536,7 +562,19 @@ export const TIME_WORDS = {
   camerasSwitch: "Cameras",
   map: "Map",
   noPlaceCount: (n: number): string => `${n} without a place`,
-  clockOff: (shift: string, zone?: string): string => `${shift}${zone ? ` · ${zone}` : ""}`,
+  clockOff: (ms: number, zone?: string): string => {
+    const minutes = Math.round(Math.abs(ms) / 60_000);
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    const size = [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
+    return `Clock looks ${size} ${ms > 0 ? "behind" : "ahead"}${zone ? ` · ${zone}` : ""}`;
+  },
+  clockWhyTrack: (n: number): string =>
+    `Its GPS meets your track at ${n} ${n === 1 ? "picture" : "pictures"} only once moved`,
+  clockAgrees: "Clock agrees",
+  clockRef: "Others read against it",
+  clockUnknown: "Nothing to compare",
+  clockNoZone: "No zone · nothing to compare",
   clockWhy: (n: number, other: string): string =>
     `Reads off against the ${other} at ${n} shared ${n === 1 ? "moment" : "moments"}:`,
   applyClock: "Apply",

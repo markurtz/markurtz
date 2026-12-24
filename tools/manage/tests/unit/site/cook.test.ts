@@ -21,7 +21,10 @@ const content = (): string => {
   page("lab/projects/bench", "title: Bench\nfacts:\n  sub: builds\n");
   page("about", "title: About\n");
   page("empty", "");
-  writeFileSync(join(at, "lab/recipes/biscuits/recipe.cook"), "Mix @flour{2%cups}.\n");
+  writeFileSync(
+    join(at, "lab/recipes/biscuits/recipe.cook"),
+    "---\nservings: 6\n---\n\nMix @flour{2%cups}.\n",
+  );
   return at;
 };
 
@@ -32,8 +35,8 @@ describe("a page's Cooklang file", { tags: ["smoke"] }, () => {
       address: "/lab/recipes/biscuits/",
       file: "lab/recipes/biscuits/recipe.cook",
       which: "recipe",
-      text: "Mix @flour{2%cups}.\n",
-      stamp: stampOf("Mix @flour{2%cups}.\n"),
+      text: "---\nservings: 6\n---\n\nMix @flour{2%cups}.\n",
+      stamp: stampOf("---\nservings: 6\n---\n\nMix @flour{2%cups}.\n"),
     });
     expect(readCook(at, "/lab/projects/bench/")).toMatchObject({
       file: "lab/projects/bench/guide.cook",
@@ -65,5 +68,23 @@ describe("a page's Cooklang file", { tags: ["smoke"] }, () => {
     const fresh = content();
     writeCook(fresh, "/lab/projects/bench/", stampOf(""), "");
     expect(existsSync(join(fresh, "lab/projects/bench/guide.cook"))).toBe(false);
+  });
+
+  test("a recipe without its facts at the top is refused, the file left as it was", () => {
+    const at = content();
+    const was = readCook(at, "/lab/recipes/biscuits/");
+    for (const text of [
+      "Mix @flour{2%cups}.",
+      "---\n- a list\n---\nMix.",
+      "---\nservings: [8\n---\nMix.",
+    ])
+      expect(() => writeCook(at, "/lab/recipes/biscuits/", was.stamp, text)).toThrow(
+        "lab/recipes/biscuits/recipe.cook needs its facts at the top, between --- lines, as the site reads them: nothing was written",
+      );
+    expect(readCook(at, "/lab/recipes/biscuits/").text).toBe(was.text);
+    // Facts still to come, between the lines, are fine.
+    expect(writeCook(at, "/lab/recipes/biscuits/", was.stamp, "---\n\n---\nMix.").text).toBe(
+      "---\n\n---\nMix.\n",
+    );
   });
 });

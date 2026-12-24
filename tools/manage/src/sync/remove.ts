@@ -52,7 +52,7 @@ export interface FilesRemoved {
   /** The files, by number (an item's) or by name (a gallery's). */
   readonly removed: readonly (number | string)[];
   /** The album's camera and lenses facts the removal changes. */
-  readonly albumFacts: Readonly<Record<string, string | null>>;
+  readonly albumFacts: Readonly<Record<string, string>>;
   readonly written: boolean;
 }
 
@@ -83,7 +83,7 @@ export const removeFiles = async (
   if (wrong !== undefined) throw new InputError(`${item.path}: ${wrong} isn't a file number`);
   const gone = named(record, names, item.path);
   const kept = without(record, gone);
-  const facts = item.kind === "album" ? albumFactsFor(item.path, kept.files, gone) : undefined;
+  const facts = item.kind === "album" ? albumFactsFor(item.path, kept.files) : undefined;
   const result = (written: boolean): FilesRemoved => ({
     path: item.path,
     removed: gone.map((f) => f.n),

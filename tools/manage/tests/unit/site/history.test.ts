@@ -42,6 +42,20 @@ describe("a page's History", { tags: ["smoke"] }, () => {
     expect(saves.all().map((h) => h.what)).toEqual(["p6", "p5", "p4"]);
   });
 
+  test("a page deleted offers its put back until it is put back, in its History too", () => {
+    const saves = saveLog(log());
+    saves.add("lab/new", ["Title"], at(0));
+    saves.deleted("lab/new", "New", "t1", at(1));
+    saves.published(["about"], "content: update About", "https://x/pull/3", {}, at(2));
+    expect(saves.of("lab/new")).toEqual([
+      { at: at(1).toISOString(), kind: "deleted", what: "New", folder: "lab/new", trash: "t1" },
+      { at: at(0).toISOString(), kind: "save", what: "Title", folder: "lab/new" },
+    ]);
+    saves.putBack("t1", at(3));
+    expect(saves.of("lab/new")[0]).not.toHaveProperty("trash");
+    expect(saves.all().map((h) => h.kind)).toEqual(["publish", "deleted", "save"]);
+  });
+
   test("saves of the same fields close together are one line; others stand apart", () => {
     const file = log();
     const saves = saveLog(file);

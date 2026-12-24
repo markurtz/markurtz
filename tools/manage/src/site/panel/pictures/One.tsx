@@ -108,7 +108,12 @@ export const One = ({
         <h3 className="pw-one-name" tabIndex={-1}>
           {name}
         </h3>
-        <States at={item.state.lives} sync={item.state.sync} why={item.state.syncWhy} />
+        <States
+          at={item.state.lives}
+          sync={item.state.sync}
+          why={item.state.syncWhy}
+          word={false}
+        />
         <span className="pw-bar-gap" />
         {onStep ? (
           <>
@@ -144,6 +149,9 @@ export const One = ({
           </button>
         )}
       </header>
+      {item.state.sync === "blocked" && item.state.syncWhy ? (
+        <p className="pw-one-blocked">{item.state.syncWhy}</p>
+      ) : null}
       <div className="pw-one-body">
         <figure
           className="pw-big"

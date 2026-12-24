@@ -45,7 +45,7 @@ import type { Facts } from "../meta/facts.ts";
 import { type AlbumFacts, albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { learnTags } from "../catalog/labels.ts";
-import { startedRecord } from "../catalog/items.ts";
+import { keepCover, startedRecord } from "../catalog/items.ts";
 import {
   allRecords,
   emptyRecord,
@@ -376,10 +376,10 @@ export interface ItemPlan {
   /** People named with no model release, by file name. */
   readonly unreleased: Readonly<Record<string, readonly string[]>>;
   readonly newTags: readonly string[];
-  /** Cameras and lenses Toolkit doesn't list: added to it, or to add by hand. */
+  /** Cameras and lenses of the files that change that Toolkit doesn't list, to add by hand. */
   readonly newGear: readonly string[];
-  /** The album's camera and lenses facts the run writes. */
-  readonly albumFacts: Readonly<Record<string, string | null>>;
+  /** The album's empty camera and lenses facts the run fills. */
+  readonly albumFacts: Readonly<Record<string, string>>;
   /** Whether the run sends every file again (Force). */
   readonly forced: boolean;
   /** Why nothing can go: a person with no release, or gaps the run doesn't allow. */
@@ -387,7 +387,6 @@ export interface ItemPlan {
   /** What sending needs. */
   readonly diff: Diff<Upload>;
   readonly record: MediaRecord;
-  readonly shots: readonly Shot[];
   readonly facts: AlbumFacts | undefined;
   readonly tagsMode: TagMode;
 }
@@ -710,7 +709,7 @@ const planItem = async (
     }),
     ...diff.notPassing,
   ];
-  // Gear with no home on Toolkit is only listed, so it is listed for the files that change.
+  // Toolkit is a page of its own: gear it lacks is only listed, for the files that change.
   const changed = new Set(
     todo
       .map((s) => s.candidate as Upload)
@@ -719,7 +718,7 @@ const planItem = async (
       .map(gearKey),
   );
   const newGear = learnGear(shots, true)
-    .filter((g) => g.to || changed.has(gearKey(g.name)))
+    .filter((g) => changed.has(gearKey(g.name)))
     .map(newGearText);
   const facts =
     item.kind === "album"
@@ -764,7 +763,6 @@ const planItem = async (
     ...(blocked ? { blocked } : {}),
     diff,
     record: item,
-    shots,
     facts,
     tagsMode: mode,
   };
@@ -837,19 +835,12 @@ export const planSync = async (
   return { host: storage.name, items, stamps: await stampsOf(files, items) };
 };
 
-/** Brings an item's gear up to date when no file changes: Toolkit and the album's facts. */
+/** Fills the album's empty camera and lenses facts when no file changes. */
 const updateGear = (plan: ItemPlan, job: Job): ItemResult => {
   const result = { path: plan.path, counts: plan.counts, sent: 0 };
-  if (!plan.newGear.length && !plan.facts) return { ...result, written: false };
-  learnGear(plan.shots, false);
+  if (!Object.keys(plan.albumFacts).length) return { ...result, written: false };
   writeFacts(plan.facts);
-  writeRecord(
-    plan.path,
-    withRun(plan.record, byOf(job, "sync"), [
-      ...plan.newGear.map((g) => `new gear: ${g}`),
-      ...factNotes(plan.facts),
-    ]),
-  );
+  writeRecord(plan.path, withRun(plan.record, byOf(job, "sync"), factNotes(plan.facts)));
   return { ...result, written: true };
 };
 
@@ -898,6 +889,8 @@ const sendItem = async (
   if (!todo.length) return updateGear(plan, job);
   if (plan.makes) await newItem({ kind: "album", from: plan.folder }, job);
   const item = readRecord(path) ?? plan.record;
+  // A page with no cover chosen keeps the one it shows, whatever comes before it.
+  keepCover(path, item, recordAfter({ ...plan, record: item }));
   // The record is written after each file, so a run that stops can be run again.
   learnTags(
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
@@ -924,12 +917,11 @@ const sendItem = async (
     save(entry(await sendFile(tool, storage, fileKey(path, s.n), u, entry({ version: "" }), over)));
     step(u.name);
   });
-  // Toolkit and the album's facts change once every file is sent, with the run that says so.
-  learnGear(plan.shots, false);
+  // The album's empty facts are filled once every file is sent, with the run that says so.
   writeFacts(plan.facts);
   const ran = withRun(current, byOf(job, "sync"), [
     ...(plan.newTags.length ? [`new tags: ${plan.newTags.join(", ")}`] : []),
-    ...plan.newGear.map((g) => `new gear: ${g}`),
+    ...plan.newGear.map((g) => `gear not on Toolkit: ${g}`),
     ...factNotes(plan.facts),
     ...(Object.keys(plan.gaps).length
       ? [`sent with gaps: ${Object.keys(plan.gaps).join(", ")}`]

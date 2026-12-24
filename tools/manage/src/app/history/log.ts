@@ -8,10 +8,22 @@
  * deleted without forgetting how to undo. A write to files goes in the history of every album
  * those files go to.
  *
+ * A write to files is kept as it goes too (`history/writing-<n>.json`, the undo of each file just
+ * before it is written), so one that never ends, as when the app is closed mid-write, is listed in
+ * History with its Undo at the next start.
+ *
  * @module
  */
 
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import type { FileEdit } from "../../meta/edit.ts";
 import { InputError } from "../../shared/job.ts";
@@ -217,3 +229,98 @@ export const markUndone = (localFile: string, id: string, by: string): void => {
     );
   }
 };
+
+/** How an entry for a write that stopped before its last file is titled. */
+export const stoppedTitle = (title: string): string => `${title} (stopped partway)`;
+
+/** A write to files kept as it goes, until it is logged whole. */
+export interface Writing {
+  /** Keeps what puts a file back, before that file is written. */
+  readonly add: (undo: readonly FileEdit[]) => void;
+  /** The write was logged as it ended: nothing more to keep. */
+  readonly drop: () => void;
+  /** The write ended in a fault: what it wrote so far is listed, stopped partway. */
+  readonly settle: () => LogEntry | undefined;
+}
+
+/** The writes kept as they go, by a number of their own. */
+let writings = 0;
+
+/** A write to files that never ended, as kept so far, by the process that wrote it. */
+const writingFiles = (localFile: string): { file: string; pid: number }[] => {
+  const dir = historyDir(localFile);
+  return existsSync(dir)
+    ? readdirSync(dir).flatMap((f) => {
+        const pid = /^writing-(\d+)-\d+\.json$/u.exec(f)?.[1];
+        return pid ? [{ file: join(dir, f), pid: Number(pid) }] : [];
+      })
+    : [];
+};
+
+/** Whether another copy of the tool, still running, is writing: its journal is its own. */
+const runningElsewhere = (pid: number): boolean => {
+  if (pid === process.pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // Not allowed to signal it: it is there, someone else's.
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+/** Whether another copy of the tool, still running, is writing into files now. */
+export const writingElsewhere = (localFile: string): boolean =>
+  writingFiles(localFile).some(({ pid }) => runningElsewhere(pid));
+
+/**
+ * Lists one kept write in History, stopped partway, then lets the journal go. Each whole line
+ * counts: a last line cut short as the app closed is the only one left out.
+ */
+const settleWriting = (localFile: string, file: string, now: Date): LogEntry | undefined => {
+  const [head = "", ...lines] = readFileSync(file, "utf8").split("\n").filter(Boolean);
+  let title = "Edits";
+  try {
+    title = (JSON.parse(head) as { title: string }).title;
+  } catch {
+    // Its title cut short: listed by a plain name.
+  }
+  const undo = lines.flatMap((l): FileEdit[] => {
+    try {
+      return JSON.parse(l) as FileEdit[];
+    } catch {
+      return [];
+    }
+  });
+  const entry = undo.length
+    ? logWrite(localFile, { title: stoppedTitle(title), files: undo.length, undo, wrote: [] }, now)
+    : undefined;
+  rmSync(file, { force: true });
+  return entry;
+};
+
+/** Starts keeping a write to files as it goes: its title, then each file's undo as it comes. */
+export const startWriting = (localFile: string, title: string): Writing => {
+  writings += 1;
+  mkdirSync(historyDir(localFile), { recursive: true });
+  const file = join(historyDir(localFile), `writing-${process.pid}-${writings}.json`);
+  writeFileSync(file, `${JSON.stringify({ title })}\n`);
+  return {
+    add: (undo) => {
+      if (undo.length) appendFileSync(file, `${JSON.stringify(undo)}\n`);
+    },
+    drop: () => rmSync(file, { force: true }),
+    settle: () => settleWriting(localFile, file, new Date()),
+  };
+};
+
+/**
+ * Lists in History each write to files that never ended: every file it was about to write, with
+ * its Undo (a file it hadn't written yet is put back as it is, which changes nothing).
+ */
+export const recoverWriting = (localFile: string, now = new Date()): LogEntry[] =>
+  writingFiles(localFile).flatMap(({ file, pid }) => {
+    if (runningElsewhere(pid)) return [];
+    const entry = settleWriting(localFile, file, now);
+    return entry ? [entry] : [];
+  });

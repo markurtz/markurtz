@@ -11,6 +11,11 @@
  * A shared moment is a picture of each camera taken within minutes of each other once the shift
  * is made, and not at places far apart when both know theirs.
  *
+ * A camera whose pictures keep their own GPS is read against the location history too: a clock
+ * whose points meet the track only once moved is off by that much, even with no other camera to
+ * compare. Each stream says how its clock stands: off, agreeing, the one read against, or
+ * unknown, with nothing to compare.
+ *
  * @module
  */
 
@@ -36,7 +41,17 @@ export interface ClockFix {
   /** The camera read against, by name. */
   readonly against: string;
   readonly moments: readonly Moment[];
+  /** What showed it: moments shared with another camera, or the pictures' GPS against the track. */
+  readonly by?: "moments" | "track";
+  /** By the track: how many of its pictures meet it once moved. */
+  readonly met?: number;
 }
+
+/** How a camera's clock stands: off, agreeing, the one read against, or nothing to compare. */
+export type ClockState = "off" | "agrees" | "ref" | "unknown";
+
+/** A point of the location history: its moment in ms, then where. */
+export type TrackPoint = readonly [at: number, lat: number, lon: number];
 
 /** One camera's pictures, in time order. */
 export interface Stream {
@@ -50,6 +65,8 @@ export interface Stream {
   readonly zoneless: number;
   /** Its clock's suggested fix, when it is off. */
   readonly fix?: ClockFix;
+  /** How its clock stands, as its column head says it. */
+  readonly clock?: ClockState;
 }
 
 /** How near in time two pictures are to be the same moment, first loosely, then once refined. */
@@ -212,14 +229,98 @@ export const clockFix = (own: Stream, ref: Stream): ClockFix | undefined => {
   };
 };
 
+/** How near a picture's GPS point must be to the track at its moment to meet it. */
+export const TRACK_METERS = 3000;
+
+/** The longest gap between two points of the track that it is read across. */
+const TRACK_GAP_MS = 30 * 60_000;
+
+/** Where the track was at a moment, between its two nearest points; none past a gap. */
+const onTrack = (
+  track: readonly TrackPoint[],
+  at: number,
+): { lat: number; lon: number } | undefined => {
+  let lo = 0;
+  let hi = track.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((track[mid] as TrackPoint)[0] < at) lo = mid + 1;
+    else hi = mid;
+  }
+  const b = track[lo];
+  const a = track[lo - 1];
+  if (!a || !b) {
+    const end = a ?? b;
+    return end && Math.abs(end[0] - at) <= TRACK_GAP_MS ? { lat: end[1], lon: end[2] } : undefined;
+  }
+  if (b[0] - a[0] > TRACK_GAP_MS) return undefined;
+  const f = b[0] === a[0] ? 0 : (at - a[0]) / (b[0] - a[0]);
+  return { lat: a[1] + (b[1] - a[1]) * f, lon: a[2] + (b[2] - a[2]) * f };
+};
+
+/** How many of some pictures' GPS points the track meets, their moments moved by `ms`. */
+const metAt = (
+  located: readonly (readonly [number, Spot])[],
+  track: readonly TrackPoint[],
+  ms: number,
+): number =>
+  located.filter(([at, s]) => {
+    const there = onTrack(track, at + ms);
+    return (
+      there !== undefined &&
+      meters(there, { lat: s.lat as number, lon: s.lon as number }) <= TRACK_METERS
+    );
+  }).length;
+
+/**
+ * A camera's clock read against the track by its own GPS points: the shift that makes them meet
+ * it (80 % or more, when under half meet it as it is, and no other shift far off does nearly as
+ * well, as when standing still), or `agrees` when they meet it as they are; none with too few
+ * pictures with a point and a time, or no track there.
+ */
+export const trackClock = (
+  own: Stream,
+  zone: string | undefined,
+  track: readonly TrackPoint[],
+): ClockFix | "agrees" | undefined => {
+  if (!track.length) return undefined;
+  const located = own.spots.flatMap((s) => {
+    const at = s.lat !== undefined && s.lon !== undefined ? momentOf(s, zone) : undefined;
+    return at === undefined ? [] : [[at, s] as const];
+  });
+  if (located.length < FEWEST_MOMENTS) return undefined;
+  const scored = SHIFTS.map((ms) => [ms, metAt(located, track, ms)] as const);
+  const asIs = scored.find(([ms]) => ms === 0)?.[1] ?? 0;
+  const enough = (n: number): boolean => n >= FEWEST_MOMENTS && n >= located.length * 0.8;
+  if (enough(asIs)) return "agrees";
+  if (asIs * 2 >= located.length) return undefined;
+  const ranked = scored.toSorted((a, b) => b[1] - a[1] || Math.abs(a[0]) - Math.abs(b[0]));
+  const [best, met] = ranked[0] as (typeof scored)[number];
+  if (!enough(met)) return undefined;
+  const other = ranked.find(([ms]) => Math.abs(ms - best) > OTHER_ANSWER_MS)?.[1] ?? 0;
+  if (other * 2 > met) return undefined;
+  return {
+    ms: best,
+    ...(!own.zone && zone ? { zone } : {}),
+    against: "",
+    moments: [],
+    by: "track",
+    met,
+  };
+};
+
 /** The name of a camera with no name known. */
 export const NO_CAMERA = "";
 
 /**
  * The pictures as one stream per camera, most pictures first, each read against the stream with
- * a zone and the most pictures for its clock.
+ * a zone and the most pictures for its clock, else another with a zone that proves it.
  */
-export const streamsOf = (spots: readonly Spot[], unnamed: string): Stream[] => {
+export const streamsOf = (
+  spots: readonly Spot[],
+  unnamed: string,
+  track: readonly TrackPoint[] = [],
+): Stream[] => {
   // A site-only picture knows its camera by name only: it joins the camera of that name.
   const named = new Map<string, string>();
   for (const s of spots) {
@@ -248,9 +349,38 @@ export const streamsOf = (spots: readonly Spot[], unnamed: string): Stream[] => 
         b.spots.length - a.spots.length,
     );
   const ref = bare.find((s) => s.key !== NO_CAMERA && s.zone) ?? bare.find((s) => s.zone);
-  return bare.map((s) => {
-    if (!ref || s === ref || s.key === NO_CAMERA) return s;
-    const fix = clockFix(s, ref);
-    return fix ? Object.assign({}, s, { fix }) : s;
+  // Each stream with how its clock stands set on it.
+  const told = (s: Stream, clock: ClockState, fix?: ClockFix): Stream =>
+    Object.assign({}, s, fix ? { fix, clock } : { clock });
+  return bare.map((s): Stream => {
+    if (s.key === NO_CAMERA) return s;
+    // A camera that kept no zone is read in the one the others keep.
+    const zone = s.zone ?? ref?.zone;
+    const byTrack = trackClock(s, zone, track);
+    if (s === ref) {
+      // The one read against: put right only by its own GPS against the track.
+      if (byTrack && byTrack !== "agrees") return told(s, "off", byTrack);
+      return told(s, byTrack === "agrees" ? "agrees" : "ref");
+    }
+    // Read against the camera with the most pictures first, then any other that keeps a zone: one
+    // that shares no proof with the first may share it with another.
+    const fix = [ref, ...bare.filter((o) => o !== ref && o !== s && o.zone && o.key !== NO_CAMERA)]
+      .map((r) => (r ? clockFix(s, r) : undefined))
+      .find(Boolean);
+    if (fix) return told(s, "off", { ...fix, by: "moments" });
+    if (byTrack && byTrack !== "agrees") return told(s, "off", byTrack);
+    const agrees = byTrack === "agrees" || (ref !== undefined && sharesAsIs(s, ref));
+    return told(s, agrees ? "agrees" : "unknown");
   });
+};
+
+/** Whether a camera shares enough moments with the one read against as its clock reads now. */
+const sharesAsIs = (own: Stream, ref: Stream): boolean => {
+  const refAt = ref.spots
+    .flatMap((s) => {
+      const at = momentOf(s, ref.zone);
+      return at === undefined ? [] : [[at, s] as const];
+    })
+    .toSorted((a, b) => a[0] - b[0]);
+  return momentsAt(own.spots, refAt, 0, own.zone ?? ref.zone, MATCH_MS).length >= FEWEST_MOMENTS;
 };

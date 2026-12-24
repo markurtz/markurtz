@@ -69,6 +69,8 @@ export interface PictureState {
   readonly sync?: Syncing;
   /** What it needs before it can go up, when it is blocked. */
   readonly syncWhy?: string;
+  /** Its few words at a glance, beside or under it; the hover has syncWhy whole. */
+  readonly syncWord?: string;
   readonly needs: readonly Need[];
 }
 
@@ -107,8 +109,55 @@ export interface Judge {
 }
 
 /**
+ * The sync's reasons for a block that the panel works out itself from the facts as they will be
+ * (held edits and accepted guesses applied): a time, its zone, a place and the words.
+ */
+const GAP_REASONS: Readonly<Record<string, Need>> = {
+  "no time": "time",
+  "no time zone": "zone",
+  "no place": "place",
+  "no alt text": "words",
+};
+
+/** A reason the sync gives that the facts don't settle, in the panel's words. */
+const reasonWords = (why: string): string =>
+  why.startsWith("no release for ") ? W.needsRelease(why.slice("no release for ".length)) : why;
+
+/** A reason the sync gives, as a few words at a glance; its full words are on the hover. */
+const reasonShort = (why: string): string =>
+  why.startsWith("no release for ")
+    ? W.needsReleaseShort
+    : /^needs (an|a JPEG) export/u.test(why)
+      ? W.needsExport
+      : W.blocked;
+
+/**
+ * A blocked picture's word at a glance, short enough for a tile: "Needs a place", "Needs a place
+ * +2", "Needs an export +2".
+ */
+export const blockedShort = (needs: readonly Need[], others: readonly string[]): string => {
+  // What typing can't fix comes first: a RAW still needs its export once its place is filled.
+  const all = [...others.map(reasonShort), ...needs.map((x) => W.needsOne(W.need[x]))];
+  return W.blockedShort(all[0] ?? W.blocked, Math.max(all.length - 1, 0));
+};
+
+/**
+ * The sync's reasons for holding a picture back, in the panel's one wording: "Needs a place and
+ * words", "Needs a release for Ana".
+ */
+export const blockWords = (reasons: readonly string[]): string => {
+  const needs = reasons.flatMap((r) => (r in GAP_REASONS ? [GAP_REASONS[r] as Need] : []));
+  return [
+    ...(needs.length ? [W.needsWords(needs.map((x) => W.need[x]))] : []),
+    ...reasons.filter((r) => !(r in GAP_REASONS)).map(reasonWords),
+  ].join("; ");
+};
+
+/**
  * A picture's state: its tick, where it lives, how it stands against the site, and what it needs.
  * A picture that would go up but lacks what the site needs is blocked, and says what it needs.
+ * It is judged on what it will be: the sync's own gaps are read from the files, which get the
+ * held edits only at Publish, so those are worked out here from the facts shown instead.
  */
 export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): PictureState => {
   const standing = p.stack?.standings.find((s) => s.to === album);
@@ -116,18 +165,27 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): Picture
   const on = p.outOf === undefined && !ruled && p.mark !== "leaving";
   // A picture left off needs nothing: it doesn't go up.
   const needs = on ? needsOf(p, placed, wantsAlt) : [];
-  const goes = on && (p.mark === "new" || p.mark === "changed" || standing?.status === "blocked");
-  const blocked = goes && (needs.length > 0 || standing?.status === "blocked");
+  const syncBlocks = standing?.status === "blocked";
+  const others = syncBlocks ? (standing.why ?? []).filter((w) => !(w in GAP_REASONS)) : [];
+  // Blocked by the sync for gaps alone: once filled, it goes as new, or as a change to the site's.
+  const mark = p.mark ?? (syncBlocks ? (p.where === "local" ? "new" : "changed") : undefined);
+  const goes = on && (mark === "new" || mark === "changed");
+  const blocked =
+    goes && (needs.length > 0 || others.length > 0 || (syncBlocks && !standing.why?.length));
   const sync: Syncing | undefined = blocked
     ? "blocked"
-    : p.mark === "new"
+    : mark === "new"
       ? "new"
-      : p.mark === "changed"
+      : mark === "changed"
         ? "changed"
         : undefined;
   const offWhy = on
     ? undefined
     : W.offWhy[p.mark === "leaving" ? "leaving" : ruled ? "rule" : (p.outOf ?? "skip")];
+  const why = [
+    ...(needs.length ? [W.needsWords(needs.map((x) => W.need[x]))] : []),
+    ...others.map(reasonWords),
+  ].join("; ");
   return {
     on,
     ...(offWhy ? { offWhy } : {}),
@@ -135,15 +193,23 @@ export const stateOf = (p: Picture, { album, placed, wantsAlt }: Judge): Picture
     ...(ruled ? { ruled } : {}),
     lives: LIVES[p.where],
     ...(sync ? { sync } : {}),
-    ...(blocked
-      ? {
-          syncWhy: needs.length
-            ? W.needsWords(needs.map((x) => W.need[x]))
-            : (standing?.why ?? []).join("; "),
-        }
-      : {}),
+    ...(blocked && why ? { syncWhy: why, syncWord: blockedShort(needs, others) } : {}),
     needs,
   };
+};
+
+/** The facts a picture's time is. */
+export const TIME_FACTS = ["taken", "zone"] as const;
+
+/**
+ * Whether the person set some of these facts in an edit waiting: the facts shown differ from its
+ * own files'. A picture the site alone has can't say, so it reads as not.
+ */
+export const setByYou = (p: Picture, facts: readonly string[]): boolean => {
+  const own = p.stack?.facts as unknown as Readonly<Record<string, unknown>> | undefined;
+  if (!own) return false;
+  const now = p.facts as unknown as Readonly<Record<string, unknown>>;
+  return facts.some((f) => own[f] !== now[f]);
 };
 
 /** A picture's words: its alt text, which is its caption too unless it has one of its own. */
