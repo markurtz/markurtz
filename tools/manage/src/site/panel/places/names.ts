@@ -3,7 +3,7 @@
 
 /**
  * Place names for points, so no screen shows raw coordinates: the town nearest a point, from the
- * places routes, asked once for each spot about a kilometre across and kept for the session. A
+ * places routes, asked once for each spot about a kilometer across and kept for the session. A
  * point with no town near says how far the nearest one is; with none known, it reads as degrees
  * such as `64.8°S 63.5°W`.
  *
@@ -23,7 +23,7 @@ export interface LatLon {
   readonly lon: number;
 }
 
-/** The spot a point is asked for by: two decimals, about a kilometre. */
+/** The spot a point is asked for by: two decimals, about a kilometer. */
 export const spotKey = (p: LatLon): string => `${p.lat.toFixed(2)},${p.lon.toFixed(2)}`;
 
 /** A point in degrees, such as `64.82°S 63.49°W`. */
