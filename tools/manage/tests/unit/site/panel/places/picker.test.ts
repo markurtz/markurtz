@@ -91,7 +91,7 @@ beforeEach(() => {
           ? { places: online, ...(offline ? { offline } : {}) }
           : { places: here },
       );
-    if (at === "GET /places/near") return Response.json({ name: near, town: null });
+    if (at === "GET /places/near") return Response.json({ name: near, town: null, region: null });
     if (at === "GET /places/yours")
       return Response.json({ places: [{ name: "Port Lockroy", lat: -64.82, lon: -63.49 }] });
     if (at === "GET /places/online") return Response.json({ resumes: Date.UTC(2026, 11, 24, 20) });
@@ -128,6 +128,12 @@ const draw = async (
     );
   });
   return { onHold, onDone, box: screen.getByRole("searchbox") };
+};
+
+/** Waits for the country at the pin to be asked for and answered. */
+const landed = async (): Promise<void> => {
+  await waitFor(() => expect(calls.at(-1)?.at).toMatch(/^GET \/places\/near/));
+  await act(async () => {});
 };
 
 /** Types into the box, and waits out the pause before the place service is asked. */
@@ -244,8 +250,40 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     expect(own.getAttribute("aria-pressed")).toBe("true");
     // The picture has its own GPS point: it keeps it unless Replace is ticked.
     expect(screen.getByRole("checkbox", { name: "Replace this picture's GPS" })).toBeTruthy();
+    // A name of its own takes the country its pin is in, so the picture still has a place.
+    await landed();
     fireEvent.click(screen.getByRole("button", { name: "Set place" }));
-    expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({ location: "Our camp" });
+    expect(onHold.mock.calls[0]?.[0][0]?.edit).toEqual({
+      files: ["/p/a.jpg"],
+      set: { location: "Our camp", country: "Antarctica", countryCode: "AQ" },
+      clear: ["town", "state"],
+    });
+  });
+
+  test("a name of its own with no country to be found leaves each picture's country as it is", async () => {
+    here = [];
+    online = [];
+    near = null;
+    const opener = document.body.appendChild(document.createElement("button"));
+    opener.focus();
+    const { onHold, onDone, box } = await draw([
+      pic("a.jpg", { lat: -64.8, lon: -63.5, town: "Port Lockroy", country: "Antarctica" }),
+    ]);
+    await type(box, "Port Lock");
+    fireEvent.click(await screen.findByRole("button", { name: /Use “Port Lock”/ }));
+    await landed();
+    fireEvent.click(screen.getByRole("button", { name: "Set place" }));
+    expect(onHold.mock.calls[0]?.[0][0]?.edit).toEqual({
+      files: ["/p/a.jpg"],
+      set: { location: "Port Lock" },
+      clear: ["town", "state"],
+    });
+    // Closed, the control that opened it has the focus again.
+    expect(onDone).toHaveBeenCalled();
+    cleanup();
+    await act(async () => {});
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
   });
 
   test("Replace moves a picture's own GPS point; the rest are named", async () => {
@@ -306,11 +344,14 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     const map = seen.maps.at(-1);
     act(() => map?.fire("load"));
     act(() => map?.fire("click", { lngLat: { lat: -64.8256, lng: -63.4942 } }));
+    await landed();
     fireEvent.click(screen.getByRole("button", { name: "Set place" }));
     expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({
       lat: "-64.8256",
       lon: "-63.4942",
       location: "Port Lockroy",
+      country: "Antarctica",
+      countryCode: "AQ",
     });
   });
 

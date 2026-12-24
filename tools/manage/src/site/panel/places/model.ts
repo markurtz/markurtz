@@ -180,11 +180,19 @@ const SITE_PLACE = new Set(["location", "town", "state", "country", "countryCode
 export const placeEdits = (
   spots: readonly Spot[],
   town: Town,
-  { replace = false }: { readonly replace?: boolean } = {},
+  {
+    replace = false,
+    keepCountry = false,
+  }: { readonly replace?: boolean; readonly keepCountry?: boolean } = {},
 ): Held[] => {
   const reach = reachable(spots);
   if (!reach.length) return [];
-  const { set, clear } = townSet(town);
+  const all = townSet(town);
+  const { set } = all;
+  // A name of your own whose country isn't known leaves each picture the country it has.
+  const clear = keepCountry
+    ? all.clear.filter((f) => f !== "country" && f !== "countryCode")
+    : all.clear;
   const title = W.placeSet(townText(town), reach.length);
   const local = reach.filter((s) => s.files.length);
   const site = reach.flatMap((s) => (!s.files.length && s.cloud ? [s.cloud] : []));

@@ -195,6 +195,22 @@ export const PlacePicker = ({
   const [replace, setReplace] = useState(false);
   const [yours, setYours] = useState<readonly Found[]>([]);
   const asked = useRef(0);
+  const [land, setLand] = useState<{ key: string; country?: string; countryCode?: string }>({
+    key: "",
+  });
+  // The control that opened the picker gets the focus back when it closes.
+  const [opener] = useState(() => document.activeElement);
+  const root = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const form = root.current;
+    return () => {
+      // Once it is gone from the page, not while it is only drawn again.
+      queueMicrotask(() => {
+        if (!form?.isConnected && opener instanceof HTMLElement && opener.isConnected)
+          opener.focus();
+      });
+    };
+  }, [opener]);
 
   // The first picture's point is where the pin starts.
   const start = reach.find((s) => s.lat !== undefined && s.lon !== undefined);
@@ -286,6 +302,32 @@ export const PlacePicker = ({
   const choose = picked
     ? { ...picked, ...(pin && picked.kind !== "region" ? pin : {}) }
     : undefined;
+  // A place with no country of its own, a name typed or a point on the map, takes the country
+  // its pin is in: the place service's, else the outline's.
+  const landKey =
+    choose && !choose.country && choose.kind !== "region" && pin ? `${pin.lat},${pin.lon}` : "";
+  useEffect(() => {
+    if (!landKey) return undefined;
+    let live = true;
+    const [lat, lon] = landKey.split(",");
+    void media<{ name: NearName | null; region: string | null }>(
+      `/places/near?lat=${lat}&lon=${lon}`,
+    )
+      .then((got) => {
+        const country = got.name?.country ?? got.region ?? undefined;
+        if (live)
+          setLand({
+            key: landKey,
+            ...(country ? { country } : {}),
+            ...(got.name?.countryCode ? { countryCode: got.name.countryCode } : {}),
+          });
+        return got;
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [landKey]);
   const keeps = reach.filter(ownGps);
   const accepts = reach.flatMap((s) => guesses?.get(s.picture.id)?.place?.accept ?? []);
 
@@ -303,8 +345,20 @@ export const PlacePicker = ({
 
   const set = (): void => {
     if (!choose) return;
-    const town = townOf(choose);
-    onHold(placeEdits(reach, town, { replace }), W.placeSet(townText(town), reach.length));
+    const own = townOf(choose);
+    const there = landKey && land.key === landKey ? land : undefined;
+    const town: Town =
+      own.country || !there?.country
+        ? own
+        : {
+            ...own,
+            country: there.country,
+            ...(there.countryCode ? { countryCode: there.countryCode } : {}),
+          };
+    onHold(
+      placeEdits(reach, town, { replace, keepCountry: !town.country }),
+      W.placeSet(townText(town), reach.length),
+    );
     // A named place is remembered, so it is found first next time.
     if ((town.location ?? town.town) && town.lat !== undefined && town.lon !== undefined)
       void media("/places/remember", {
@@ -334,6 +388,7 @@ export const PlacePicker = ({
 
   return (
     <form
+      ref={root}
       className="tp-act pl-pick"
       aria-label={W.place}
       onSubmit={(e) => {
