@@ -19,7 +19,7 @@ import { type FileEdit, factsWith } from "../../meta/edit.ts";
 import type { Facts } from "../../meta/facts.ts";
 import { kindOf } from "../../meta/files.ts";
 import { WIDTHS } from "../../sync/make/image.ts";
-import { isTicked, readTicked, type TickedList } from "../../sync/ticked.ts";
+import { isTicked, printsOf, readTicked, type TickedList } from "../../sync/ticked.ts";
 import { CACHE_DIR } from "../cache.ts";
 import { checkStop, type Job } from "../../shared/job.ts";
 import { type FolderView, type Scanner, scanFolder, type Stack } from "../scan.ts";
@@ -285,15 +285,22 @@ export const albumMedia = async (
   }
   const used = new Set<number>();
   const pictures: Picture[] = [];
+  // What the folders hold, by their pixels: a picture of the site's that is among them is never
+  // taken for another file of its name (two cameras, a counter rolled over).
+  const here = printsOf(views.flatMap((v) => v.stacks));
+  /** The site's entry of a name, unless its own picture is in the folders under another. */
+  const named = (file: string): number | undefined => {
+    const i = byName.get(basename(file).toLowerCase());
+    const print = i === undefined ? undefined : cloud[i]?.entry.fingerprint;
+    return print !== undefined && here.has(print) ? undefined : i;
+  };
   const failed = views.flatMap((v) => v.unchecked).find((u) => u.to === id);
   let attention = 0;
   // A folder beneath one of the album's that goes elsewhere is left out.
   for (const stack of views.flatMap((v) => v.stacks).filter(ours)) {
     const at =
       (stack.fingerprint === undefined ? undefined : byPrint.get(stack.fingerprint)) ??
-      stack.files
-        .map((f) => byName.get(basename(f.file).toLowerCase()))
-        .find((n) => n !== undefined);
+      stack.files.map((f) => named(f.file)).find((n) => n !== undefined);
     const match = at === undefined || used.has(at) ? undefined : cloud[at];
     if (match) used.add(at as number);
     const own = stack.standings.find((s) => s.to === id);
@@ -304,7 +311,11 @@ export const albumMedia = async (
     const view = factsWith(stack.facts, files, held);
     const fingerprint = stack.fingerprint ?? match?.entry.fingerprint;
     const on = files.some((file) =>
-      isTicked(ticked, { file, name: basename(file), ...(fingerprint ? { fingerprint } : {}) }),
+      isTicked(
+        ticked,
+        { file, name: basename(file), ...(fingerprint ? { fingerprint } : {}) },
+        here,
+      ),
     );
     const from = fromOf(stack.facts, view);
     const small =
@@ -330,8 +341,8 @@ export const albumMedia = async (
   const allHere = folders.length > 0 && connected.length === outer.length;
   for (const [i, c] of cloud.entries())
     if (!used.has(i)) {
+      // By its pixels, else its name: it has no file here to be known by.
       const on = isTicked(ticked, {
-        file: c.entry.name,
         name: c.entry.name,
         ...(c.entry.fingerprint ? { fingerprint: c.entry.fingerprint } : {}),
       });
@@ -344,6 +355,9 @@ export const albumMedia = async (
         standing: on
           ? { state: "on", ticked: true, ...(allHere ? { missing: true as const } : {}) }
           : { state: "off", ticked: false, off: "leaving" },
+        // Unticked, it leaves at the next send, as one whose file is here does; ticked, it
+        // stays whether or not its file is here: nothing comes off without an untick.
+        ...(on ? {} : { mark: "leaving" as const }),
         ...dayOf(c.facts),
         ...shapeOf(c.entry),
         cloud: c.entry,

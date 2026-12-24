@@ -16,7 +16,7 @@
  * - same: nothing changed.
  * - missing: in the record, gone from the folder; reported and left alone.
  *
- * A published picture that no longer passes the select rule is reported, never removed.
+ * A published picture no longer ticked is reported, never removed here.
  *
  * @module
  */
@@ -46,7 +46,7 @@ export interface Candidate {
   readonly fingerprint: string;
   /** Its capture time, `YYYY-MM-DD HH:MM:SS`, for numbering new files in time order. */
   readonly taken?: string | undefined;
-  /** Whether it passes the select rule. */
+  /** Whether it is ticked for the item. */
   readonly passes: boolean;
 }
 
@@ -65,9 +65,9 @@ export interface Step<C extends Candidate = Candidate> {
 export interface Diff<C extends Candidate = Candidate> {
   /** Every file's outcome: the folder's files that pass, then the record's missing files. */
   readonly steps: readonly Step<C>[];
-  /** Published files whose picture no longer passes the rule. */
+  /** Published files whose picture is no longer ticked. */
   readonly notPassing: readonly RecordFile[];
-  /** How many of the folder's pictures the rule left out. */
+  /** How many of the folder's pictures aren't ticked. */
   readonly leftOut: number;
 }
 
@@ -101,7 +101,7 @@ export const copiesOf = (path: string, f: RecordFile): string[] => {
  *
  * @param path The item's page path.
  * @param record Its record.
- * @param candidates The folder's files, passing the rule or not.
+ * @param candidates The folder's files, ticked or not.
  * @param on What the run must know of a known file: the version its copies should have, the
  *   record's file as the run would write it (to see if its details changed), and whether the
  *   host has its copies.

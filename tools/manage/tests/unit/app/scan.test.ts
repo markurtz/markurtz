@@ -438,6 +438,15 @@ describe("reading a folder", { tags: ["smoke"], timeout: 60_000 }, () => {
           `Checking ${root.split("/").at(-1) as string}`,
         ]),
       );
+      // Read once, the library answers from its cache: the bar is the folder's own 4 to check,
+      // and the read takes no part of it.
+      const again: [number, number, string][] = [];
+      await scanFolder(scanner(), root, [root], {
+        progress: (d, t, l) => again.push([d, t, l]),
+      });
+      expect(new Set(again.map(([, t]) => t))).toEqual(new Set([4]));
+      expect(again.filter(([, , l]) => l === "Reading files").every(([d]) => d === 0)).toBe(true);
+      expect(again.at(-1)?.[0]).toBe(4);
     } finally {
       spy.mockRestore();
     }

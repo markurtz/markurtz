@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import type { AlbumSync } from "../../../../../src/app/sync/plan.ts";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
-import { besidesOf, cloudChanges } from "../../../../../src/site/panel/pictures/model.ts";
+import {
+  besidesOf,
+  cloudChanges,
+  tickPictures,
+} from "../../../../../src/site/panel/pictures/model.ts";
 import {
   camerasOf,
   gearOf,
@@ -101,5 +105,43 @@ describe("the pictures' words", { tags: ["smoke"] }, () => {
     expect(W.newN(2)).toBe("2 new");
     expect(W.changedN(1)).toBe("1 changed");
     expect(W.written(2)).toBe("Written into 2 files");
+  });
+});
+
+describe("a tick as the list is told it", { tags: ["smoke"] }, () => {
+  test("a file edited since it went up goes with the site's copy of it", async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal("fetch", (_url: string, init: { body: string }) => {
+      sent.push(JSON.parse(init.body));
+      return Promise.resolve(Response.json({ stamp: "next" }));
+    });
+    const file = { file: "/shots/a.jpg", name: "a.jpg", kind: "image" };
+    const edited = {
+      fingerprint: "b".repeat(64),
+      stack: { files: [file, { ...file, file: "/shots/a.cr3", kind: "source" }] },
+      cloud: { name: "a.jpg", fingerprint: "a".repeat(64) },
+    } as unknown as Picture;
+    const same = { ...edited, fingerprint: "a".repeat(64) } as Picture;
+    // One only the site has is known by the site's name.
+    const sites = { id: "antarctica#4", cloud: { name: "d.jpg" } } as unknown as Picture;
+    try {
+      expect(
+        await tickPictures("studio/albums/antarctica", "was", [edited, same, sites], false),
+      ).toBe("next");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(sent).toEqual([
+      {
+        album: "studio/albums/antarctica",
+        stamp: "was",
+        off: [
+          { fingerprint: "b".repeat(64), name: "a.jpg", file: "/shots/a.jpg" },
+          { fingerprint: "a".repeat(64), name: "a.jpg" },
+          { fingerprint: "a".repeat(64), name: "a.jpg", file: "/shots/a.jpg" },
+          { name: "d.jpg" },
+        ],
+      },
+    ]);
   });
 });

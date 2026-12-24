@@ -165,26 +165,39 @@ const withSidecar = (raw: Read, side: Read, path: string): Read => {
   };
 };
 
+// Structures too, so each face region's name keeps its type.
+const READ_ARGS = ["-n", "-G1", "-api", "struct=2", ...READ_TAGS];
+
+/** The files a read asks exiftool of: those meta fixes, and the sidecars of the RAWs. */
+const asked = (files: readonly string[]) => {
+  const take = files.filter((f) => fixable(kindOf(f)));
+  const sides = new Map<string, string>();
+  for (const f of take) {
+    const s = kindOf(f) === "raw" ? sidecarOf(f) : undefined;
+    if (s) sides.set(f, s);
+  }
+  return { take, sides, all: [...take, ...sides.values()] };
+};
+
+/**
+ * How many files a read of these still has to ask exiftool of: what its progress counts. A tool
+ * that remembers its answers has none to ask of a library it has read.
+ */
+export const unreadOf = (tool: ExifTool, files: readonly string[]): number =>
+  tool.unread(READ_ARGS, asked(files).all).length;
+
 /**
  * Reads every file meta fixes, with the sidecars of RAW files, reporting its progress in files
- * read and stopping between batches when the job is stopped.
+ * it had to ask of and stopping between batches when the job is stopped.
  */
 export const readFiles = async (
   tool: ExifTool,
   files: readonly string[],
   job: Job = {},
 ): Promise<ReadResult> => {
-  const take = files.filter((f) => fixable(kindOf(f)));
+  const { take, sides, all } = asked(files);
   const skipped = files.filter((f) => !fixable(kindOf(f)) && kindOf(f) !== "sidecar");
-  const sides = new Map<string, string>();
-  for (const f of take) {
-    const s = kindOf(f) === "raw" ? sidecarOf(f) : undefined;
-    if (s) sides.set(f, s);
-  }
-  const all = [...take, ...sides.values()];
-  // Structures too, so each face region's name keeps its type.
-  const args = ["-n", "-G1", "-api", "struct=2", ...READ_TAGS];
-  const rows = await askAll<Row>(tool, args, all, job);
+  const rows = await askAll<Row>(tool, READ_ARGS, all, job);
   const byFile = new Map(rows.map((r) => [String(r["SourceFile"]), readRow(r)]));
   const reads = take.flatMap((f) => {
     const r = byFile.get(f);

@@ -100,7 +100,8 @@ import {
   type Upload,
 } from "./record.ts";
 import { NO_ROUTES, type Routes } from "./settings.ts";
-import { notePrints, tickedTest } from "./ticked.ts";
+import { pinNumbers } from "./picks.ts";
+import { notePrints, printsOf, tickedTest } from "./ticked.ts";
 
 /** How many uploads run at once. */
 export const UPLOADS = 4;
@@ -342,6 +343,15 @@ export interface Held {
   readonly why: readonly string[];
 }
 
+/** Words a file's own facts would put on the site in place of other words there. */
+export interface WordsReplaced {
+  readonly field: (typeof WORD_FIELDS)[number];
+  /** What the site has now. */
+  readonly site: string;
+  /** What the file says; empty when it says nothing. */
+  readonly file: string;
+}
+
 /** One step of a run as the app shows it: a file's outcome and number. */
 export interface StepView {
   readonly outcome: Outcome;
@@ -349,7 +359,19 @@ export interface StepView {
   readonly name: string;
   /** A renamed file's name before. */
   readonly was?: string;
+  /** The site's words this step replaces with the file's, so a preview names each. */
+  readonly replaces?: readonly WordsReplaced[];
 }
+
+/** The words of a picture on the site, which a sync never replaces without saying so. */
+const WORD_FIELDS = ["title", "headline", "caption", "alt"] as const;
+
+/** The site's words that an entry as a run would write it replaces. */
+export const wordsReplaced = (before: RecordFile, next: RecordFile): WordsReplaced[] =>
+  WORD_FIELDS.flatMap((field) => {
+    const site = before[field];
+    return site && site !== next[field] ? [{ field, site, file: next[field] ?? "" }] : [];
+  });
 
 /** What a run will do to one item, worked out and sent nothing. */
 export interface ItemPlan {
@@ -368,9 +390,9 @@ export interface ItemPlan {
   /** Files held back for what they lack, when the run holds those back and sends the rest. */
   readonly held: readonly Held[];
   readonly counts: Partial<Record<Outcome, number>>;
-  /** How many of the folder's pictures the rule left out. */
+  /** How many of the folder's pictures aren't ticked. */
   readonly leftOut: number;
-  /** Published files the rule now leaves out: they stay until removed by name. */
+  /** Published files no longer ticked: they stay until removed by name. */
   readonly notPassing: readonly number[];
   /** Each file that doesn't go, and why. */
   readonly kept: readonly string[];
@@ -570,14 +592,17 @@ const planItem = async (
       ),
   ].toSorted();
   // Only what is ticked goes: pictures, films, PDFs and downloads alike.
-  const ticked = tickedTest(path);
+  const ticked = tickedTest(path, undefined, undefined, printsOf(read.uploads));
   const candidates = read.uploads
     .filter((u) => takes.includes(u.kind))
     .map((u) => Object.assign(u, { passes: ticked(u) }));
   const hosted = new Set(await storage.list(`${path}/`));
+  /** A known file's entry as the run would write it. */
+  const entryOf = (c: Upload, before: RecordFile): RecordFile =>
+    entryFor(c, before.n, madeOf(before), before, mode, item.kind);
   const whole: Diff<Upload> = diffItem(path, item, candidates, {
     version: versionOf,
-    entry: (c, before) => entryFor(c, before.n, madeOf(before), before, mode, item.kind),
+    entry: entryOf,
     hosted: (k) => hosted.has(k),
     force: input.force === true,
     added: input.added === true,
@@ -629,7 +654,7 @@ const planItem = async (
   );
   // What the record names once this run is done: changed files as they are now, the rest as
   // recorded (so a run after one that stopped partway still adds their gear), and the published
-  // files the rule now leaves out, which stay on the site.
+  // files no longer ticked, which stay on the site until removed.
   const shots: Shot[] = [
     ...diff.steps.flatMap((s): Shot[] => {
       const u = s.candidate as Upload | undefined;
@@ -670,12 +695,19 @@ const planItem = async (
     ...(makes ? { makes } : {}),
     ...(started ? { starts: started.draft ? ("draft" as const) : ("live" as const) } : {}),
     held,
-    steps: diff.steps.map((s) => ({
-      outcome: s.outcome,
-      n: s.n,
-      name: (s.candidate ?? (s.before as RecordFile)).name,
-      ...(s.outcome === "renamed" ? { was: (s.before as RecordFile).name } : {}),
-    })),
+    steps: diff.steps.map((s) => {
+      const replaces =
+        s.candidate && s.before && changes(s.outcome)
+          ? wordsReplaced(s.before, entryOf(s.candidate, s.before))
+          : [];
+      return {
+        outcome: s.outcome,
+        n: s.n,
+        name: (s.candidate ?? (s.before as RecordFile)).name,
+        ...(s.outcome === "renamed" ? { was: (s.before as RecordFile).name } : {}),
+        ...(replaces.length ? { replaces } : {}),
+      };
+    }),
     counts: countsOf(diff.steps),
     leftOut: diff.leftOut,
     notPassing: diff.notPassing.map((f) => f.n),
@@ -901,6 +933,16 @@ const sendItem = async (
       const u = s.candidate as Upload | undefined;
       return u ? [{ file: u.file, name: u.name, fingerprint: u.fingerprint }] : [];
     }),
+  );
+  // A pick the page made by fingerprint, before the picture had its number, takes the number.
+  await pinNumbers(
+    path,
+    new Map(
+      diff.steps.flatMap((s) => {
+        const u = s.candidate as Upload | undefined;
+        return u && changes(s.outcome) ? [[u.fingerprint, s.n] as const] : [];
+      }),
+    ),
   );
   return { path, counts: plan.counts, sent: up.length, written: true };
 };

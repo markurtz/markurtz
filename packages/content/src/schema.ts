@@ -73,6 +73,16 @@ export const itemRefSchema = z.union([
 /** A picture or film of the page, by number or id. */
 export type ItemRef = z.infer<typeof itemRefSchema>;
 
+/**
+ * A picture's fingerprint, the sha256 of its pixels in hex: an album's or project's page names a
+ * picture by it until the picture is sent and has its number, which takes its place.
+ */
+export const FINGERPRINT = /^[0-9a-f]{64}$/;
+
+/** Whether a reference names a picture by its fingerprint, waiting for its number. */
+export const isFingerprint = (ref: ItemRef): ref is string =>
+  typeof ref === "string" && FINGERPRINT.test(ref);
+
 /** A local time without an offset, to the minute or second: `2024-12-28T09:25`. */
 export const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/;
 

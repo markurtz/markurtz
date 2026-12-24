@@ -426,9 +426,11 @@ const Unmatched = ({
   useEffect(() => {
     if (!needs.length) return undefined;
     let live = true;
+    // A read the page no longer wants stops, so the app stops reading for it.
+    const gone = new AbortController();
     readJson<{ pictures: Picture[] }>(
       `/albums/media?${new URLSearchParams({ id: path })}`,
-      undefined,
+      { signal: gone.signal },
       MEDIA_API,
     )
       .then((got) => {
@@ -442,6 +444,7 @@ const Unmatched = ({
       .catch((e: unknown) => live && setUnread((e as Error).message));
     return () => {
       live = false;
+      gone.abort();
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again after each write
   }, [path, stamp, needs.length]);
