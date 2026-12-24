@@ -42,7 +42,9 @@ export const PICK_WORDS = {
   notOnEarth: "That is not a place on Earth.",
   replace: "Replace this picture's GPS",
   replaceMany: (n: number): string =>
-    `Replace the GPS of ${n === 1 ? "the picture" : `the ${n} pictures`} that have their own`,
+    n === 1
+      ? "Replace the GPS of the picture that has its own"
+      : `Replace the GPS of the ${n} pictures that have their own`,
   replaceTip:
     "Off: a picture with its own GPS point keeps it and takes only the place's name. On: it moves to the place's point.",
   keeps: (names: string, more: number): string =>

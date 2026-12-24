@@ -185,7 +185,8 @@ label.tp-all {
 .tp-all b {
   min-width: 0;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .tp-all input {
@@ -629,6 +630,29 @@ label.tp-all {
 .pl-replace small {
   color: var(--k-muted);
   font-size: 0.72rem;
+}
+
+.pl-replace label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* A checkbox, whatever box the picker is drawn in (the bulk bar sizes its fields wide). */
+.manage .pl-replace input {
+  flex: none;
+  width: 16px;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--k-accent);
+}
+
+.pl-replace small {
+  flex-basis: 100%;
 }
 
 .pl-offer-k {

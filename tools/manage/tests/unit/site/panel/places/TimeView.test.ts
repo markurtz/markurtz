@@ -331,6 +331,15 @@ describe("working through it", { tags: ["smoke"] }, () => {
     ]);
     fireEvent.click(screen.getByRole("button", { name: "2 odd times" }));
     expect([...(onSelect.mock.calls[0]?.[0] ?? [])]).toEqual(["/p/old.jpg", "/p/ahead.jpg"]);
+  });
+
+  test("a camera's fix leaves a clock far off for a look", async () => {
+    const { onHold } = await draw("wide", new Set(), [
+      ...PICTURES,
+      pic("GX_old.MP4", "HERO", { taken: "1970-01-01 00:00:00" }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(onHold.mock.calls[0]?.[1]).toBe("GoPro HERO12 clock shifted for 4 pictures");
     await settle();
   });
 

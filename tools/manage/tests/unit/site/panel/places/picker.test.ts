@@ -322,6 +322,9 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     offline = "unreachable";
     await type(box, "Nekos");
     await screen.findByText("Offline: showing places on this Mac");
+    offline = "off";
+    await type(box, "Nekoss");
+    await screen.findByText("Online lookups are off");
   });
 
   test("shows what one picture has now, with where it came from; Cancel closes", async () => {

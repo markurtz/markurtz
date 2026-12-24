@@ -476,11 +476,13 @@ export const PlacePicker = ({
           ) : null}
         </p>
       ) : null}
-      {offline && offline.why !== "off" ? (
+      {offline ? (
         <p className="tp-quiet">
-          {offline.why === "limit" && offline.resumes
-            ? W.limit(clockOf(offline.resumes))
-            : W.offline}
+          {offline.why === "off"
+            ? W.off
+            : offline.why === "limit" && offline.resumes
+              ? W.limit(clockOf(offline.resumes))
+              : W.offline}
         </p>
       ) : null}
       <p className="tp-act-foot">

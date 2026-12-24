@@ -602,11 +602,15 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
 
   // Both are offered only beside a fix.
   const apply = (s: Stream, fix: ClockFix): void => {
-    const edits = timeEdits(s.spots, {
-      kind: "clock",
-      ms: fix.ms,
-      ...(fix.zone ? { zone: fix.zone } : {}),
-    });
+    // A clock far off (1970, 2031) is its own error: the camera's fix leaves it for a look.
+    const edits = timeEdits(
+      s.spots.filter((p) => !odd.includes(p)),
+      {
+        kind: "clock",
+        ms: fix.ms,
+        ...(fix.zone ? { zone: fix.zone } : {}),
+      },
+    );
     onHold(edits, W.clockApplied(s.name, edits.length));
   };
   const dismiss = (s: Stream, fix: ClockFix): void => {
