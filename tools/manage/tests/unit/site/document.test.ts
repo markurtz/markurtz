@@ -12,6 +12,7 @@ import {
   pictureKeysIn,
   shownFilesIn,
   readPage,
+  siteIn,
   rowOf,
   StaleError,
   stampOf,
@@ -57,6 +58,16 @@ body:
 `;
 
 describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
+  test("the settings are read once while their words stay, and again once they change", () => {
+    const dir = content({ "site.yaml": "labels:\n  orgs: [a]\n" });
+    const first = siteIn(dir);
+    expect(siteIn(dir)).toBe(first);
+    writeFileSync(join(dir, "site.yaml"), "labels:\n  orgs: [a, b]\n");
+    expect(siteIn(dir).labels.get("orgs")?.values).toEqual(["a", "b"]);
+    // Another content folder's settings are its own.
+    expect(siteIn(content({ "site.yaml": "labels: {}\n" })).labels.get("orgs")).toBeUndefined();
+  });
+
   test("is Details, Facts, each body row in order, then Pictures", () => {
     const dir = content({
       "studio/albums/drake/page.yaml": ALBUM,

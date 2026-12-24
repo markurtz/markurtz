@@ -306,8 +306,18 @@ export const siteFileIn = (content: string): { raw: unknown; stamp: string } => 
   return { raw: parsed(text, SITE_NAME).toJS(), stamp: stampOf(text) };
 };
 
-/** The settings of a content folder, read. */
-export const siteIn = (content: string): Site => readSite(siteFileIn(content).raw);
+/** The settings last read, by their file's words: every page's check reads them. */
+let siteRead: { readonly file: string; readonly text: string; readonly site: Site } | undefined;
+
+/** The settings of a content folder, read; read again only once their file's words change. */
+export const siteIn = (content: string): Site => {
+  const file = join(content, SITE_NAME);
+  const text = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  if (siteRead && siteRead.file === file && siteRead.text === text) return siteRead.site;
+  const site = readSite(siteFileIn(content).raw);
+  if (text !== undefined) siteRead = { file, text, site };
+  return site;
+};
 
 /** The name of every page's document. */
 const PAGE_FILE = "page.yaml";

@@ -709,10 +709,9 @@ describe("Changes", { tags: ["smoke"] }, () => {
       p.folder === "about"
         ? {
             ...p,
-            files: p.files.map((f) => ({
-              ...f,
-              fields: f.fields?.filter((x) => x.name !== "Title"),
-            })),
+            files: p.files.map((f) =>
+              f.fields ? { ...f, fields: f.fields.filter((x) => x.name !== "Title") } : f,
+            ),
           }
         : p,
     );

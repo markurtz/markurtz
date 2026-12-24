@@ -45,7 +45,7 @@ export const FillMark = ({
   readonly fill: ToFill | undefined;
   readonly label: string;
   readonly save: EditorProps["save"];
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
 }) => {
   if (!fill) return children;
   const guess = "guess" in fill;
