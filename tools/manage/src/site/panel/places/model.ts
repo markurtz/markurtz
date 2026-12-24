@@ -77,7 +77,8 @@ export const spotOf = (picture: Picture): Spot => {
   const lat = numberOf(f.lat);
   const lon = numberOf(f.lon);
   const zone = f.zone ?? stamp?.zone;
-  const cameraName = picture.stack?.gear?.find((g) => g.kind === "camera")?.name;
+  const cameraName =
+    picture.stack?.gear?.find((g) => g.kind === "camera")?.name ?? picture.cloud?.camera;
   const camera = picture.stack?.camera ?? cameraName;
   return {
     picture,
@@ -253,6 +254,12 @@ export interface Suggestion {
   readonly target: number;
   readonly set: Readonly<Record<string, string>>;
   readonly reasons: readonly string[];
+  /** Each reason with the facts it is for, and whether its source is sure. */
+  readonly notes: readonly {
+    readonly reason: string;
+    readonly facts: readonly string[];
+    readonly sure?: true;
+  }[];
 }
 
 /** A fill's suggestions as edits: one a picture, with the reasons in its words. */

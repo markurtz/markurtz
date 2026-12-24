@@ -132,6 +132,8 @@ export interface CloudEntry {
   readonly preview?: string;
   /** Sent as HDR: the site has HDR copies of it. */
   readonly hdr?: true;
+  /** The camera its record names, such as "EOS R8"; the cloud keeps no serial. */
+  readonly camera?: string;
   /**
    * Where a film's 1080p copy plays from on the media host. A client gallery's films are private,
    * so they have none.

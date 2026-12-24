@@ -42,6 +42,10 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
         target: 3,
         set: { lat: "-64.7", lon: "-63.9", town: "Petermann Island", zone: "-03:00" },
         reasons: ["from IMG_5214.CR3, 4 min before", "the time zone where it was taken (X)"],
+        notes: [
+          { reason: "from IMG_5214.CR3, 4 min before", facts: ["place"] },
+          { reason: "the time zone where it was taken (X)", facts: ["zone"], sure: true },
+        ],
       },
       "place",
     );
@@ -63,6 +67,7 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
         target: 0,
         set: { lat: "1", lon: "2", town: "T" },
         reasons: ["from the track at its time"],
+        notes: [{ reason: "from the track at its time", facts: ["place"], sure: true }],
       },
       "place",
     );
@@ -74,7 +79,12 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
     });
     const time = guessedOf(
       spot,
-      { target: 0, set: { zone: "-03:00" }, reasons: ["the time zone where it was taken (Y)"] },
+      {
+        target: 0,
+        set: { zone: "-03:00" },
+        reasons: ["the time zone where it was taken (Y)"],
+        notes: [{ reason: "the time zone where it was taken (Y)", facts: ["zone"], sure: true }],
+      },
       "time",
     );
     expect(time).toMatchObject({
@@ -86,7 +96,9 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
   });
 
   test("a town named from the file's GPS says so; a camera clock off is a guess", () => {
-    expect(guessedOf(spot, { target: 0, set: { town: "U" }, reasons: [] }, "place")).toEqual({
+    expect(
+      guessedOf(spot, { target: 0, set: { town: "U" }, reasons: [], notes: [] }, "place"),
+    ).toEqual({
       how: "auto",
       text: "U",
       reasons: ["From GPS in the file"],
@@ -97,12 +109,20 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
         target: 0,
         set: { taken: "2024-12-24 16:10:00" },
         reasons: ["the camera clock looks +3h off: the track fits only after moving it"],
+        notes: [
+          {
+            reason: "the camera clock looks +3h off: the track fits only after moving it",
+            facts: ["taken"],
+          },
+        ],
       },
       "time",
     );
     expect(time?.how).toBe("guess");
     expect(time?.accept).toHaveLength(1);
-    expect(guessedOf(spot, { target: 0, set: { town: "U" }, reasons: [] }, "time")).toBeUndefined();
+    expect(
+      guessedOf(spot, { target: 0, set: { town: "U" }, reasons: [], notes: [] }, "time"),
+    ).toBeUndefined();
   });
 });
 
@@ -115,8 +135,13 @@ describe("the page's guesses", { tags: ["smoke"] }, () => {
       asked.push(JSON.parse(String(init?.body)));
       return Response.json({
         suggestions: [
-          { target: 0, set: { lat: "1", lon: "2", town: "T" }, reasons: ["from X, 1 min after"] },
-          { target: 5, set: { town: "lost" }, reasons: [] },
+          {
+            target: 0,
+            set: { lat: "1", lon: "2", town: "T" },
+            reasons: ["from X, 1 min after"],
+            notes: [{ reason: "from X, 1 min after", facts: ["place"] }],
+          },
+          { target: 5, set: { town: "lost" }, reasons: [], notes: [] },
         ],
         gaps: [],
       });

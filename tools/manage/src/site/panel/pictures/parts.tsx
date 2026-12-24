@@ -90,6 +90,29 @@ export const toggled = (
   return next;
 };
 
+/** A picture's thumbnail alone: its web copy, or the site's preview while that loads or fails. */
+export const Thumb = ({
+  picture,
+  className,
+}: {
+  readonly picture: Picture;
+  readonly className: string;
+}) => {
+  const src = thumbOf(picture);
+  const preview = picture.cloud?.preview;
+  const [failed, setFailed] = useState(false);
+  return (
+    <span
+      className={className}
+      style={preview ? { backgroundImage: `url("${preview}")` } : undefined}
+    >
+      {src && !failed ? (
+        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+      ) : null}
+    </span>
+  );
+};
+
 /**
  * A picture's thumbnail: opens the picture, with its select mark in the corner (shown on hover,
  * and always once something is selected).

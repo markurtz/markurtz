@@ -27,9 +27,21 @@
   flex: 1;
 }
 
+.tp-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--k-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The chip stays small to the eye; its button is a full 24 px to the pointer. */
 .tp-chip {
   position: relative;
   display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   padding: 0;
   background: none;
   border: 0;
@@ -161,6 +173,11 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
+  min-height: 24px;
+}
+
+label.tp-all {
+  cursor: pointer;
 }
 
 .tp-all b {
@@ -171,6 +188,9 @@
 }
 
 .tp-all input {
+  flex: none;
+  width: 16px;
+  height: 16px;
   margin: 0;
   accent-color: var(--k-accent);
 }
@@ -250,7 +270,15 @@
   vertical-align: top;
 }
 
+.tp-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: center / cover no-repeat;
+}
+
 .tp-th img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -322,6 +350,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 24px;
   padding: 4px 9px;
   color: var(--k-ink);
   font-size: 0.72rem;
@@ -380,8 +409,14 @@
   box-shadow: 0 0 0 3px var(--k-accent-soft);
 }
 
-.tp-field input {
+.tp-act > .k-seg,
+.tp-keep .k-seg {
+  align-self: flex-start;
+}
+
+.manage .tp-field input {
   flex: 1;
+  box-shadow: none;
   min-width: 0;
   padding: 5px 0;
   color: var(--k-ink);
@@ -389,6 +424,12 @@
   background: none;
   border: 0;
   outline: none;
+}
+
+.manage .tp-field input:focus,
+.manage .tp-field input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .tp-field input::placeholder {

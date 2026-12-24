@@ -25,7 +25,7 @@ import { Seg, Tip } from "../kit/parts.tsx";
 import { type Held, media } from "../pictures/model.ts";
 import { TIME_WORDS as W } from "../words.ts";
 import type { Guesses } from "./guesses.ts";
-import { shortTime } from "./time-text.ts";
+import { movedText } from "./time-text.ts";
 import {
   movedOf,
   placeEdits,
@@ -236,18 +236,26 @@ export const ShiftTime = ({ spots, onHold, onDone }: ActionProps) => {
           )}
           {preview.length ? (
             <ul className="tp-preview" aria-label={W.shift}>
-              {preview.slice(0, PREVIEW_ROWS).map(({ s, moved }) => (
-                <li key={s.picture.id}>
-                  <b>{s.name}</b>
-                  <span>{shortTime(s.taken as string, s.zone)}</span>
-                  <Icon name="right" />
-                  <span className="to">{shortTime(moved.taken, moved.zone ?? s.zone)}</span>
-                </li>
-              ))}
+              {preview.slice(0, PREVIEW_ROWS).map(({ s, moved }) => {
+                const [from, to] = movedText(
+                  { taken: s.taken as string, zone: s.zone },
+                  { taken: moved.taken, zone: moved.zone ?? s.zone },
+                );
+                return (
+                  <li key={s.picture.id}>
+                    <b title={s.name}>{s.name}</b>
+                    <span>{from}</span>
+                    <Icon name="right" />
+                    <span className="to">{to}</span>
+                  </li>
+                );
+              })}
               {preview.length > PREVIEW_ROWS ? (
                 <li className="more">{W.more(preview.length - PREVIEW_ROWS)}</li>
               ) : null}
             </ul>
+          ) : op ? (
+            <p className="tp-quiet">{W.nothing}</p>
           ) : null}
         </>
       ) : (

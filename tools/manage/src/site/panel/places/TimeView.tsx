@@ -25,8 +25,9 @@ import type { Picture } from "../../../app/albums/types.ts";
 import { shiftText } from "../../../meta/times.ts";
 import { useDock } from "../kit/dock.ts";
 import { Icon } from "../kit/icons.tsx";
-import { Chip, Tip } from "../kit/parts.tsx";
+import { Chip, Hint, Tip } from "../kit/parts.tsx";
 import type { Pin } from "../map/pins.ts";
+import { Thumb as PictureThumb } from "../pictures/parts.tsx";
 import { type Held, media, thumbOf } from "../pictures/model.ts";
 import { TIME_WORDS as W } from "../words.ts";
 import { shortTime } from "./actions.tsx";
@@ -118,7 +119,11 @@ const Thumb = ({
       onDoubleClick={onOpen}
       onKeyDown={key}
     >
-      {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <Icon name="image" />}
+      {src || spot.picture.cloud?.preview ? (
+        <PictureThumb picture={spot.picture} className="tp-img" />
+      ) : (
+        <Icon name="image" />
+      )}
     </button>
   );
 };
@@ -141,8 +146,11 @@ const Head = ({
   const why = fix
     ? [
         W.clockWhy(fix.moments.length, fix.against),
-        ...fix.moments.slice(0, 4).map((m) => `${m.own.name} ≈ ${m.ref.name}`),
-      ].join("\n")
+        fix.moments
+          .slice(0, 4)
+          .map((m) => `${m.own.name} ≈ ${m.ref.name}`)
+          .join("; "),
+      ].join(" ")
     : undefined;
   return (
     <th scope="col" className={fix ? "tp-cam off" : "tp-cam"}>
@@ -161,8 +169,10 @@ const Head = ({
       </span>
       {fix ? (
         <span className="tp-fix">
-          <span className="tp-fix-val" title={why}>
-            <Icon name="spark" />
+          <span className="tp-fix-val">
+            <Hint text={why ?? ""}>
+              <Icon name="spark" />
+            </Hint>
             {W.clockOff(shiftText(fix.ms), fix.zone ? zoneText(fix.zone) : undefined)}
           </span>
           <button
@@ -320,7 +330,7 @@ const Columns = ({
         <thead>
           <tr>
             <th scope="col" className="tp-hr">
-              <span title={W.zoneOfRows}>{zoneText(zone)}</span>
+              <Hint text={`${W.zoneOfRows}: ${zoneText(zone)}`}>{zoneText(zone)}</Hint>
             </th>
             {streams.map((s) => (
               <Head
@@ -408,11 +418,13 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
   );
   const zone = useMemo(() => rowsZone(streams), [streams]);
   const { rows, untimed } = useMemo(() => rowsOf(streams, zone), [streams, zone]);
+  // A camera with no picture in the rows has no column: its pictures are among those without a time.
+  const timed = streams.filter((s) => rows.some((r) => r.cells.has(s.key)));
 
   // Panel: one column at a time. Wide: every column, the map on Map. Full: the map beside.
   const [one, setOne] = useState<string>();
   const [mapOn, setMapOn] = useState<boolean>();
-  const shownOne = one ?? streams[0]?.key ?? LOCATION;
+  const shownOne = one ?? timed[0]?.key ?? LOCATION;
   const map = dock === "panel" ? shownOne === MAP : (mapOn ?? dock === "full");
 
   const apply = (s: Stream): void => {
@@ -432,12 +444,21 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
     dock === "panel"
       ? shownOne === LOCATION || shownOne === MAP
         ? []
-        : streams.filter((s) => s.key === shownOne)
-      : streams;
+        : timed.filter((s) => s.key === shownOne)
+      : timed;
+  // One camera by itself shows only its own hours.
+  const shownRows =
+    dock === "panel" && cols.length === 1
+      ? rows
+          .filter((r) => r.cells.has(cols[0]?.key ?? ""))
+          .map((r, i, all) =>
+            Object.assign({}, r, { firstOfDay: i === 0 || all[i - 1]?.day !== r.day }),
+          )
+      : rows;
   const columns = (
     <Columns
       streams={cols}
-      rows={rows}
+      rows={shownRows}
       zone={zone}
       path={path}
       location={dock !== "panel" || shownOne === LOCATION}
@@ -457,7 +478,7 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
       <div className="tp-switch" role="toolbar" aria-label={W.camerasSwitch}>
         {dock === "panel" ? (
           <>
-            {streams.map((s) => (
+            {timed.map((s) => (
               <button
                 key={s.key}
                 type="button"
@@ -468,7 +489,12 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
                 <Chip icon="camera" on={shownOne === s.key}>
                   {s.key === NO_CAMERA ? W.noCamera : s.name}
                 </Chip>
-                {s.fix ? <i className="tp-dot" title={W.clockOffShort} /> : null}
+                {s.fix ? (
+                  <>
+                    <i className="tp-dot" aria-hidden="true" />
+                    <span className="vh">{`, ${W.clockOffShort}`}</span>
+                  </>
+                ) : null}
               </button>
             ))}
             <button
@@ -483,6 +509,12 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
             </button>
           </>
         ) : null}
+        {dock === "panel" ? null : (
+          <span className="tp-sum">
+            {W.summary(spots.length, timed.length)}
+            {timed.some((s) => s.fix) ? <Tip text={W.clockOffTip} /> : null}
+          </span>
+        )}
         <span className="tp-fsp" />
         {untimed.length ? (
           <button

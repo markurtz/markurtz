@@ -170,9 +170,9 @@ describe("a fill's suggestions", { tags: ["smoke"] }, () => {
     const spots = [spotOf(pic("a")), spotOf(pic("b"))];
     expect(
       fillEdits(spots, [
-        { target: 0, set: { lat: "1", lon: "2" }, reasons: ["Timeline", "neighbor"] },
-        { target: 1, set: {}, reasons: [] },
-        { target: 5, set: { lat: "1" }, reasons: [] },
+        { target: 0, set: { lat: "1", lon: "2" }, reasons: ["Timeline", "neighbor"], notes: [] },
+        { target: 1, set: {}, reasons: [], notes: [] },
+        { target: 5, set: { lat: "1" }, reasons: [], notes: [] },
       ]),
     ).toEqual([
       {
