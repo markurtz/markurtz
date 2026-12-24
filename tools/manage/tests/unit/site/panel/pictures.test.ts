@@ -245,9 +245,13 @@ afterEach(() => {
 const PAGE = { address: `/${ALBUM}/`, folder: ALBUM, stamp: "p1" } as PageView;
 
 /** Draws the row with these covers. */
+/** The panel's read of the page again, as the row's editor asks for it. */
+const reread = vi.fn<() => void>();
+
 const draw = (covers: number[] = [1], page: PageView = PAGE, dock: Dock = "panel") => {
   const save = vi.fn<(edits: readonly unknown[]) => void>();
   const go = vi.fn<(to: unknown) => void>();
+  reread.mockClear();
   const row: Row = { id: "pictures", kind: "pictures", text: "", count: 4, covers };
   render(
     createElement(
@@ -274,6 +278,7 @@ const Framed = (props: Pick<EditorProps, "page" | "row" | "save" | "go">) => {
       : null,
     createElement(Pictures, {
       ...props,
+      again: reread,
       typing: undefined,
       onTyping: () => undefined,
       inner: setInner,
@@ -607,6 +612,8 @@ describe("the bar", { tags: ["smoke"] }, () => {
     // Choose's List ticks a row as its Grid ticks a tile.
     fireEvent.click(tick("d.jpg"));
     await waitFor(() => expect(heard("POST /albums/ticked")).toHaveLength(1));
+    // The page is read again, for its own count of its pictures.
+    await waitFor(() => expect(reread).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "Open d.jpg" }));
     expect(await screen.findByRole("region", { name: "d.jpg" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
@@ -1639,7 +1646,7 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
           : p,
       ),
     };
-    drawIn("fill");
+    const { go: went } = drawIn("fill");
     await grid();
     // One picture has a Keywords group of its own while it has any.
     fireEvent.click(screen.getByRole("button", { name: "Open a.jpg" }));
@@ -1647,6 +1654,10 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     expect(within(one).getByText("Keywords")).toBeTruthy();
     expect(within(one).getByRole("button", { name: "Keyword boat" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
+    // Renaming it for every picture is Settings' Tags: the menu goes there.
+    fireEvent.click(menuOf("Tag Ana").getByRole("button", { name: "Rename everywhere…" }));
+    expect(went).toHaveBeenCalledWith({ name: "tool", tool: "tags" });
+    expect(screen.queryByRole("dialog")).toBeNull();
     // Moved to another root, its path kept.
     fireEvent.click(menuOf("Tag Ana").getByRole("button", { name: "Move to Scene" }));
     expect(await screen.findByText("Tag Ana moved to Scene: saved for Publish")).toBeTruthy();

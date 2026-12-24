@@ -288,7 +288,7 @@ export const Name = ({
       {small || marked ? (
         <small>
           {marked ? <Marks state={s} /> : null}
-          {small}
+          {small ? <span className="pw-name-more">{small}</span> : null}
         </small>
       ) : null}
     </span>

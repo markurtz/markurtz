@@ -20,6 +20,7 @@ import {
 import { InputError } from "../../../src/shared/job.ts";
 import { formatYaml } from "../../../src/shared/yaml.ts";
 import { scratch } from "../../helpers/media.ts";
+import { tick, untick } from "../../helpers/sync.ts";
 
 /** A content folder holding these files, by path. */
 const content = (files: Record<string, string>): string => {
@@ -91,6 +92,20 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
       ].map((r) => Object.assign(r, { under: "body.2", anchor: "neko" })),
       { id: "pictures", kind: "pictures", text: "", count: 2, covers: [] },
     ]);
+  });
+
+  test("Pictures counts the ticked pictures once any are ticked here, else the site's", () => {
+    const dir = content({
+      "studio/albums/drake/page.yaml": ALBUM,
+      "studio/albums/drake/media.yaml": "files:\n  - n: 1\n  - n: 2\n",
+    });
+    const count = () =>
+      readPage(dir, "/studio/albums/drake/").rows?.find((r) => r.kind === "pictures")?.count;
+    expect(count()).toBe(2);
+    tick("studio/albums/drake", ["/f/a.jpg", "/f/b.jpg", "/f/c.jpg"]);
+    expect(count()).toBe(3);
+    untick("studio/albums/drake", ["/f/a.jpg", "/f/b.jpg", "/f/c.jpg"]);
+    expect(count()).toBe(0);
   });
 
   test("Pictures carries the covers; a page whose kind takes pictures has it before its first", () => {

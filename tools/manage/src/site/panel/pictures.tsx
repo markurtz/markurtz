@@ -58,7 +58,7 @@ import { Check } from "./pictures/Check.tsx";
 import { ChooseView } from "./pictures/Grid.tsx";
 import { EDITORS, EditorsProvider } from "./pictures/editors.tsx";
 import { List } from "./pictures/List.tsx";
-import { TagsProvider, useTagsFrom } from "./pictures/Tags.tsx";
+import { TAGS_SCREEN, TagsProvider, useTagsFrom } from "./pictures/Tags.tsx";
 import { One } from "./pictures/One.tsx";
 import { type BulkTool, type Item, useCalls, type ViewProps } from "./pictures/parts.tsx";
 import { type How, picked } from "./pictures/select.ts";
@@ -122,12 +122,18 @@ export interface WorkspaceProps {
   readonly sections?: readonly string[];
   /** The page's address, for where the site uses each picture; none for a client gallery. */
   readonly address?: string;
+  /** Told once a tick or untick is kept: the page's own count of its pictures is read again. */
+  readonly onTicked?: () => void;
+  /** Opens Settings' Tags, where a tag is renamed for every picture. */
+  readonly onTagsScreen?: () => void;
 }
 
 /** The Pictures row's editor. */
-export const Pictures = ({ page, row, save, inner }: EditorProps) => (
+export const Pictures = ({ page, row, save, inner, again, go }: EditorProps) => (
   <PictureWorkspace
     {...(inner ? { inner } : {})}
+    {...(again ? { onTicked: again } : {})}
+    {...(go ? { onTagsScreen: () => go({ name: "tool", tool: TAGS_SCREEN }) } : {})}
     album={albumOf(page.folder)}
     {...(page.address ? { address: page.address } : {})}
     // Group by section: the section each picture lands in, as the page's body has them.
@@ -212,6 +218,8 @@ export const PictureWorkspace = ({
   sectionOf,
   sections,
   address,
+  onTicked,
+  onTagsScreen,
 }: WorkspaceProps) => {
   const dock = useDock();
   const { media: got, error, again } = usePictures(album, stamp);
@@ -256,7 +264,7 @@ export const PictureWorkspace = ({
     [album, placed, wantsAlt, ticking],
   );
   const items = useItems(pictures, judge);
-  const tagsFrom = useTagsFrom(pictures);
+  const tagsFrom = useTagsFrom(pictures, onTagsScreen);
   // A client gallery takes every photo: Fill in has them all.
   const fillItems = useMemo(() => (send ? items : items.filter((x) => x.state.on)), [items, send]);
   const fillPictures = useMemo(() => fillItems.map((x) => x.picture), [fillItems]);
@@ -477,6 +485,7 @@ export const PictureWorkspace = ({
         say(on ? W.ticked(can.length) : W.unticked(can.length));
         copies.again();
         again();
+        onTicked?.();
         return undefined;
       })
       .catch((e: unknown) => {

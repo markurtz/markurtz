@@ -139,7 +139,12 @@ export interface TagsFrom {
   readonly recent: readonly string[];
   /** Notes a tag as used, for Recent. */
   readonly used: (tag: string) => void;
+  /** Opens Settings' Tags, where a tag is renamed for every picture; none where it can't open. */
+  readonly everywhere?: (() => void) | undefined;
 }
+
+/** Settings' Tags screen, by its id. */
+export const TAGS_SCREEN = "tags";
 
 /* v8 ignore start -- a stand-in: the workspace always gives its own */
 const From = createContext<TagsFrom>({ options: [], recent: [], used: () => undefined });
@@ -149,13 +154,14 @@ const From = createContext<TagsFrom>({ options: [], recent: [], used: () => unde
 export const TagsProvider = From.Provider;
 
 /** The workspace's tags for its pickers: those in use on its pictures, and those used last. */
-export const useTagsFrom = (pictures: readonly Picture[]): TagsFrom => {
+export const useTagsFrom = (pictures: readonly Picture[], everywhere?: () => void): TagsFrom => {
   const options = useMemo(() => optionsOf(pictures), [pictures]);
   const [recent, setRecent] = useState(readRecent);
   return useMemo(
     () => ({
       options,
       recent,
+      everywhere,
       used: (tag: string) =>
         setRecent((was) => {
           const next = withRecent(was, tag);
@@ -167,7 +173,7 @@ export const useTagsFrom = (pictures: readonly Picture[]): TagsFrom => {
           return next;
         }),
     }),
-    [options, recent],
+    [options, recent, everywhere],
   );
 };
 
@@ -380,6 +386,7 @@ export const TagChip = ({
   readonly onEdit: OnTags | undefined;
 }) => {
   const { ref, open, toggle, pop } = usePop();
+  const { everywhere } = useContext(From);
   const [changing, setChanging] = useState(false);
   const name = leafOf(tag);
   const [group = "", ...path] = tag.split("|");
@@ -440,6 +447,18 @@ export const TagChip = ({
                   {W.moveTagTo(W[g])}
                 </button>
               ))}
+              {everywhere ? (
+                <button
+                  type="button"
+                  title={W.renameEverywhereHow}
+                  onClick={() => {
+                    done();
+                    everywhere();
+                  }}
+                >
+                  {W.renameEverywhere}
+                </button>
+              ) : null}
               <button
                 type="button"
                 data-danger=""

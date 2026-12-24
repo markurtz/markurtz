@@ -774,10 +774,23 @@ textarea.pw-words {
 
 /* The line under the name takes the room the name leaves, never widening the name's column. */
 .pw-table .pw-c-name small {
+  display: flex;
   flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
   overflow: visible;
   white-space: normal;
   contain: inline-size;
+}
+
+/* What follows a name's marks keeps to one line: beside them where it fits, else under them. */
+.pw-name-more {
+  flex: 1 1 8ch;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .pw-table .pw-c-place {

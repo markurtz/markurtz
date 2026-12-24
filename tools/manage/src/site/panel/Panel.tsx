@@ -668,6 +668,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             onTyping={onTyping}
             go={go}
             inner={setInner}
+            again={read}
           />
           {rowToolsOf(row.kind).map(({ id, Part }) => (
             <Part key={id} page={page} row={row} save={save} typing={typing} onTyping={onTyping} />

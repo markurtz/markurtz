@@ -138,6 +138,8 @@ export const WORKSPACE_WORDS = {
   changeTag: "Change to…",
   changeTagTo: (tag: string): string => `Change ${tag} to`,
   moveTagTo: (root: string): string => `Move to ${root}`,
+  renameEverywhere: "Rename everywhere…",
+  renameEverywhereHow: "In Settings, under Tags",
   removeTagHere: "Remove",
   tagChanged: (was: string, now: string): string => `Tag ${was} changed to ${now}`,
   tagMoved: (tag: string, root: string): string => `Tag ${tag} moved to ${root}`,
