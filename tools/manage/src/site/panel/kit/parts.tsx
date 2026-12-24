@@ -242,10 +242,38 @@ export const Menu = ({
   );
 };
 
+/** The gap between a hint's icon and its words, and the least room kept from the window's edge. */
+const HINT_GAP = 4;
+const HINT_EDGE = 8;
+
+/**
+ * Where a hint's words go for its icon: under it, right edges in line, or over it when the window has
+ * no room below; never past the window's edge. Fixed to the window, as the words draw in the top
+ * layer, over any row, card or panel edge that would cut them.
+ */
+export const hintAt = (
+  icon: Pick<DOMRect, "top" | "bottom" | "left" | "right">,
+  words: Pick<DOMRect, "width" | "height">,
+  view: { readonly width: number; readonly height: number },
+): { readonly top: number; readonly left: number } => {
+  const below = icon.bottom + HINT_GAP;
+  const top =
+    below + words.height <= view.height - HINT_EDGE ||
+    icon.top - HINT_GAP - words.height < HINT_EDGE
+      ? below
+      : icon.top - HINT_GAP - words.height;
+  const left = Math.min(
+    Math.max(HINT_EDGE, icon.right - words.width),
+    view.width - HINT_EDGE - words.width,
+  );
+  return { top: Math.round(top), left: Math.round(Math.max(HINT_EDGE, left)) };
+};
+
 /**
  * What a hover says, made for every hand: a small button around an icon that shows its words on
  * hover, on focus (the keyboard) and on a tap (touch), and hides them again on Escape or on
- * leaving. A screen reader reads the words as the button's name.
+ * leaving. A screen reader reads the words as the button's name. The words draw in the top layer
+ * (a popover), so a row's, a table's or the panel's edge never cuts them.
  */
 export const Hint = ({
   text,
@@ -257,11 +285,39 @@ export const Hint = ({
   readonly children: ReactNode;
 }) => {
   const [shown, setShown] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const words = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = words.current;
+    const at = button.current;
+    // Where popovers draw in the top layer; elsewhere (an old browser, a test's page) the words
+    // stay under the icon. A hidden hint has no words to place.
+    if (!el || !at || typeof el.showPopover !== "function") return undefined;
+    // Taken out of the page as it hides, the words leave the top layer with it.
+    el.showPopover();
+    const place = (): void => {
+      const { top, left } = hintAt(at.getBoundingClientRect(), el.getBoundingClientRect(), {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+      el.style.top = `${top}px`;
+      el.style.left = `${left}px`;
+    };
+    place();
+    // A scroll or a resize moves the icon: the words go with it.
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [shown]);
   return (
     <span className={className ? `k-hint ${className}` : "k-hint"}>
       <button
         type="button"
         className="k-hint-button"
+        ref={button}
         aria-label={text}
         onMouseEnter={() => setShown(true)}
         onMouseLeave={() => setShown(false)}
@@ -278,7 +334,7 @@ export const Hint = ({
         {children}
       </button>
       {shown ? (
-        <span className="k-tooltip" aria-hidden="true">
+        <span className="k-tooltip" aria-hidden="true" popover="manual" ref={words}>
           {text}
         </span>
       ) : null}
