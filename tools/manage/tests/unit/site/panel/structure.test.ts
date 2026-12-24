@@ -254,6 +254,21 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     ).toBe(true);
     fireEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
     await waitFor(() => expect(sections().at(-2)).toBe(last));
+    const first = sections()[0] as string;
+    fireEvent.click((await rows()).getByRole("button", { name: `${first}: more` }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
+    await waitFor(() => expect(sections()[1]).toBe(first));
+    expect(screen.getByText(`${first} moved down.`).getAttribute("aria-live")).toBe("polite");
+  });
+
+  test("a card's menu opens its section too", async () => {
+    open("/");
+    const list = await rows();
+    fireEvent.click(list.getByRole("button", { name: "Shared on stage and on air: more" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    expect(
+      await screen.findByRole("heading", { name: /Section|Shared on stage and on air/ }),
+    ).toBeTruthy();
   });
 
   test("a card's title opens its section", async () => {
