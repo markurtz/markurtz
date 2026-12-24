@@ -10,9 +10,11 @@
  * @module
  */
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef } from "react";
+import { removingKey, useKept } from "./kept.ts";
 import { formOf, placesOf, rulesOf, spanOf } from "@markurtz/content/rows";
 import type { EditorProps } from "../registry.ts";
+import { Tip } from "../kit/parts.tsx";
 import { Typed, TypingContext, useTyped } from "../fields/typed.tsx";
 import { bodyIndex, bodyOf, kindOfPage, moveEdit, moveNow, rowNow, savingBy } from "./PageRows.tsx";
 import { hasPictures } from "./sections.ts";
@@ -32,7 +34,14 @@ export const rowData = (props: EditorProps): Record<string, unknown> => {
 /** Move up, Move down and Remove, as the page's form allows; Remove asks once more. */
 export const RowActions = (props: EditorProps & { readonly still?: boolean }) => {
   const { page, row, save, saveBy, go } = props;
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useKept(removingKey(page.address, row.id), false);
+  // Asked from the card's menu or here, the sheet comes into sight with its Remove in focus.
+  const sure = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!asking) return;
+    sure.current?.scrollIntoView({ block: "nearest" });
+    sure.current?.focus({ preventScroll: true });
+  }, [asking]);
   const saveNow = savingBy(page, save, saveBy);
   const n = bodyIndex(row.id);
   const kind = kindOfPage(page);
@@ -86,7 +95,9 @@ export const RowActions = (props: EditorProps & { readonly still?: boolean }) =>
           <button
             type="button"
             className="pill danger"
+            ref={sure}
             onClick={() => {
+              setAsking(false);
               saveNow((now) => {
                 const from = rowNow(body, n, bodyOf(now));
                 return from === undefined
@@ -124,7 +135,10 @@ const RowLine = ({
   const id = useId();
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <div className="field-head">
+        <label htmlFor={id}>{label}</label>
+        {help ? <Tip text={help} /> : null}
+      </div>
       <Typed
         id={id}
         field={field}
@@ -133,9 +147,9 @@ const RowLine = ({
         {...(help && { "aria-describedby": `${id}-help` })}
       />
       {help ? (
-        <p className="field-help" id={`${id}-help`}>
+        <span className="vh" id={`${id}-help`}>
           {help}
-        </p>
+        </span>
       ) : null}
     </div>
   );
@@ -340,7 +354,10 @@ const Words = ({
   );
   return (
     <div className="field">
-      <label htmlFor={id}>{STRUCTURE.words}</label>
+      <div className="field-head">
+        <label htmlFor={id}>{STRUCTURE.words}</label>
+        <Tip text={STRUCTURE.wordsHelp} />
+      </div>
       <div className="md-tools" role="toolbar" aria-label={STRUCTURE.words} aria-controls={id}>
         {tool("bold", STRUCTURE.bold, "B")}
         {tool("italic", STRUCTURE.italic, "I")}
@@ -348,12 +365,15 @@ const Words = ({
         {tool("list", STRUCTURE.list, "•")}
       </div>
       <textarea id={id} rows={8} aria-describedby={`${id}-help`} {...typed} />
-      <p className="field-help" id={`${id}-help`}>
+      <span className="vh" id={`${id}-help`}>
         {STRUCTURE.wordsHelp}
-      </p>
+      </span>
       {held.length > 0 ? (
         <fieldset className="held" aria-label={STRUCTURE.held}>
-          <p className="field-help">{STRUCTURE.heldHelp}</p>
+          <legend className="field-head">
+            {STRUCTURE.held}
+            <Tip text={STRUCTURE.heldHelp} />
+          </legend>
           <ul className="items">
             {held.map((h) => (
               <li key={`${h.start}-${h.text}`} className="item">
@@ -376,3 +396,9 @@ const Words = ({
     </div>
   );
 };
+
+/**
+ * A place row's screen, a map or a line of places: where it sits, Move and Remove. What it shows
+ * comes from the page's pictures, so it has nothing else to set here.
+ */
+export const PlaceEditor = (props: EditorProps) => <RowActions {...props} />;

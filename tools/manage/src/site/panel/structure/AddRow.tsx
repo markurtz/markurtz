@@ -13,23 +13,25 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { Kind } from "@markurtz/content/kinds";
+import type { Picture } from "../../../app/albums/types.ts";
 import { addAt, formOf, PICKED } from "@markurtz/content/rows";
 import { Icon } from "../icon.tsx";
+import { Seg } from "../kit/parts.tsx";
 import type { Edit, PageView } from "../api.ts";
 import type { Screen } from "../state.ts";
 import { Picker, useFound } from "./Cards.tsx";
 import { bodyOf } from "./PageRows.tsx";
 import { usePagePictures } from "./SectionCards.tsx";
-import { daysOf } from "./SectionScreen.tsx";
-import { refOf, sectionsOf } from "./sections.ts";
+import { daysOf, placesOf, tagsOf } from "./SectionScreen.tsx";
+import { hasPictures, refOf, sectionsOf, viewOf } from "./sections.ts";
 import { SECTION_SCREEN, STRUCTURE } from "./words.ts";
 
 /** One kind of row the page takes, as the form offers it. */
 interface Choice {
   readonly id: string;
   readonly name: string;
-  /** What the form asks for: a title, words, both, or a first card to pick. */
-  readonly asks: "title" | "words" | "both" | "pick";
+  /** What the form asks for: a title, words, both, a first card to pick, or nothing. */
+  readonly asks: "title" | "words" | "both" | "pick" | "none";
   /** The rows it writes, from what was typed (or the address picked, as the words). */
   readonly rows: (title: string, words: string) => unknown[];
 }
@@ -86,6 +88,14 @@ export const choicesOf = (kind: Kind): readonly Choice[] => {
         { id: "text", name: STRUCTURE.addText, asks: "words", rows: (_, w) => [{ text: w }] },
         { id: "note", name: STRUCTURE.addNote, asks: "words", rows: (_, w) => [{ note: w }] },
         { id: "cards", name: STRUCTURE.addCards, asks: "pick", rows: (_, p) => [{ cards: [p] }] },
+        // A route map of every place the page's pictures were taken in, as a row of its own (on
+        // a page by time, at the time its first picture was taken).
+        {
+          id: "map",
+          name: STRUCTURE.addMap,
+          asks: "none",
+          rows: (_, first) => [{ place: "page", look: "route-map", ...(first && { time: first }) }],
+        },
       ];
     default:
       return [];
@@ -94,46 +104,106 @@ export const choicesOf = (kind: Kind): readonly Choice[] => {
 
 /** Whether a choice has what it needs typed. */
 const ready = (choice: Choice, title: string, words: string): boolean =>
-  (choice.asks === "words" || choice.asks === "pick" || title.trim() !== "") &&
-  (choice.asks === "title" || choice.id === "section" || words.trim() !== "");
+  choice.asks === "none" ||
+  ((choice.asks === "words" || choice.asks === "pick" || title.trim() !== "") &&
+    (choice.asks === "title" || choice.id === "section" || words.trim() !== ""));
+
+/** When the first of the pictures was taken, as a page's time writes it: `2024-12-23T08:00`. */
+export const firstTaken = (pictures: readonly Picture[]): string | undefined =>
+  pictures
+    .map((p) => viewOf(p).taken?.slice(0, 16).replace(" ", "T"))
+    .filter((t): t is string => t !== undefined && t.length === 16)
+    .toSorted()[0];
+
+/** What a new section takes its pictures by, and the value picked. */
+export interface NewRule {
+  readonly by: "day" | "place" | "tag";
+  readonly value: string;
+}
+
+/** A new section's rule as the page's document writes it. */
+export const ruleRow = (rule: NewRule): Record<string, unknown> => {
+  if (rule.by === "day") return { from: rule.value, to: rule.value };
+  if (rule.by === "place") return { places: [rule.value] };
+  const at = rule.value.indexOf(":");
+  return { [rule.value.slice(0, at)]: [rule.value.slice(at + 1)] };
+};
 
 /**
- * The day a new section on a page laid out by time takes its pictures from: a page by time needs
- * each section's rule, so the section is written with its first one. Its days are those of the
- * pictures on the site; the first a section doesn't start on yet is picked to begin with.
+ * What a new section on a page laid out by time takes its pictures by: a page by time needs each
+ * section's rule, so the section is written with its first one: a day of the pictures going on the
+ * page, or a place or a tag of those on the site. A day starts on the first no section starts on.
  */
-const SectionDay = ({
+const SectionRule = ({
   page,
   id,
-  day,
-  onDay,
+  rule,
+  onRule,
 }: {
   readonly page: PageView;
   readonly id: string;
-  readonly day: string | undefined;
-  readonly onDay: (day: string | undefined) => void;
+  readonly rule: NewRule | undefined;
+  readonly onRule: (rule: NewRule | undefined) => void;
 }) => {
   const pictures = usePagePictures(page);
-  const days = pictures ? daysOf(pictures.filter((p) => refOf(p) !== undefined)) : undefined;
-  const first = days?.[0]?.value;
+  // The site's build refuses a place or tag no picture on the site has: those come from the
+  // pictures there, a day from every picture going on the page.
+  const onSite = pictures?.filter((p) => refOf(p) !== undefined);
+  const [by, setBy] = useState<NewRule["by"]>("day");
+  const values =
+    pictures && onSite
+      ? by === "day"
+        ? daysOf(pictures)
+        : by === "place"
+          ? placesOf(onSite)
+          : tagsOf(onSite)
+      : undefined;
   const taken = new Set(sectionsOf(page).map((s) => String(s.rule?.from ?? "")));
-  const start = days?.find((d) => !taken.has(d.value))?.value ?? first;
+  const start =
+    (by === "day" ? values?.find((d) => !taken.has(d.value)) : undefined)?.value ??
+    values?.[0]?.value;
   useEffect(() => {
-    if (day === undefined && start !== undefined) onDay(start);
-  }, [day, start, onDay]);
-  if (!days) return <p className="quiet">{SECTION_SCREEN.reading}</p>;
-  if (!days.length) return <p className="quiet">{STRUCTURE.sectionNeedsPictures}</p>;
+    if ((rule === undefined || rule.by !== by) && start !== undefined) onRule({ by, value: start });
+  }, [rule, by, start, onRule]);
+  if (!pictures) return <p className="quiet">{SECTION_SCREEN.reading}</p>;
+  if (!daysOf(pictures).length && !placesOf(pictures).length && !tagsOf(pictures).length)
+    return <p className="quiet">{STRUCTURE.sectionNeedsPictures}</p>;
   return (
-    <div className="field">
-      <label htmlFor={`${id}-day`}>{STRUCTURE.sectionDay}</label>
-      <select id={`${id}-day`} value={day ?? start} onChange={(e) => onDay(e.target.value)}>
-        {days.map((d) => (
-          <option key={d.value} value={d.value}>
-            {`${d.words} · ${d.count}`}
-          </option>
-        ))}
-      </select>
-    </div>
+    <>
+      <div className="field">
+        <Seg
+          label={STRUCTURE.sectionBy}
+          options={[
+            { value: "day", label: STRUCTURE.byDay, icon: "calendar" },
+            { value: "place", label: STRUCTURE.byPlace, icon: "pin" },
+            { value: "tag", label: STRUCTURE.byTag, icon: "tag" },
+          ]}
+          value={by}
+          onChange={(next) => {
+            setBy(next);
+            onRule(undefined);
+          }}
+        />
+      </div>
+      {values?.length ? (
+        <div className="field">
+          <label htmlFor={`${id}-rule`}>{STRUCTURE.sectionDay}</label>
+          <select
+            id={`${id}-rule`}
+            value={rule?.by === by ? rule.value : (start ?? "")}
+            onChange={(e) => onRule({ by, value: e.target.value })}
+          >
+            {values.map((d) => (
+              <option key={d.value} value={d.value}>
+                {`${d.words} · ${d.count}`}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : (
+        <p className="quiet">{STRUCTURE.noneBy}</p>
+      )}
+    </>
   );
 };
 
@@ -160,7 +230,14 @@ export const AddRow = ({
   readonly save: (edits: readonly Edit[]) => void;
   readonly go: (screen: Screen) => void;
 }) => {
-  const choices = choicesOf(kind);
+  // A map shows where the page's pictures were taken: only a page with pictures offers one, and
+  // on a page by time, only once a picture has its time, which places the map among them.
+  const timed = (page.doc?.["flow"] ?? kind.shape.flow) === "time";
+  const pictures = usePagePictures(page);
+  const first = timed ? firstTaken(pictures ?? []) : undefined;
+  const choices = choicesOf(kind).filter(
+    (c) => c.id !== "map" || (hasPictures(page) && (!timed || first !== undefined)),
+  );
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState(0);
   const [title, setTitle] = useState("");
@@ -170,10 +247,14 @@ export const AddRow = ({
   const form = useRef<HTMLFormElement>(null);
   const choice = choices[Math.min(picked, choices.length - 1)];
   const asks = choice?.asks;
-  // A section on a page by time is written with its first rule: a day of its pictures.
-  const byDay = choice?.id === "section" && formOf(kind) === "entry" && kind.shape.flow === "time";
-  const [day, setDay] = useState<string>();
-  // The form opens for typing: its first box takes the focus, and again when the choice changes.
+  // A section on a page by time is written with its first rule: a day, place or tag.
+  const byRule = choice?.id === "section" && formOf(kind) === "entry" && kind.shape.flow === "time";
+  const [rule, setRule] = useState<NewRule>();
+  // The form opens in sight, for typing: its first box takes the focus, and again when the choice
+  // changes. It opens at the end of the page, often past the bottom of the panel.
+  useEffect(() => {
+    if (open) form.current?.scrollIntoView?.({ block: "nearest" });
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const box = form.current?.querySelector<HTMLElement>(
@@ -192,7 +273,7 @@ export const AddRow = ({
       setOpen(false);
       setTitle("");
       setWords("");
-      setDay(undefined);
+      setRule(undefined);
       button.current?.focus({ preventScroll: true });
     };
     el.addEventListener("keydown", onKey);
@@ -203,20 +284,28 @@ export const AddRow = ({
     setOpen(false);
     setTitle("");
     setWords("");
-    setDay(undefined);
+    setRule(undefined);
     button.current?.focus({ preventScroll: true });
   };
   const add = (pick?: string): void => {
-    const at = addAt(kind, bodyOf(page));
-    const made = choice.rows(title.trim(), pick ?? words.trim());
-    const rows = byDay
-      ? made.map((r, i) => (i === 0 ? { ...(r as object), from: day, to: day } : r))
-      : made;
+    const body = bodyOf(page);
+    // A row after a section's heading is that section's: a map of the whole page goes before the
+    // first one, a row of its own; on a page by time its time places it.
+    const lead = body.findIndex((r) => typeof r === "object" && r !== null && "section" in r);
+    const at = choice.id === "map" && !timed && lead >= 0 ? lead : addAt(kind, body);
+    const made = choice.rows(
+      title.trim(),
+      pick ?? (choice.id === "map" ? (first ?? "") : words.trim()),
+    );
+    const rows =
+      byRule && rule
+        ? made.map((r, i) => (i === 0 ? { ...(r as object), ...ruleRow(rule) } : r))
+        : made;
     save([{ path: ["body", at], insert: rows }]);
     setOpen(false);
     setTitle("");
     setWords("");
-    setDay(undefined);
+    setRule(undefined);
     go({ name: "row", row: `body.${at}` });
   };
   return (
@@ -240,7 +329,7 @@ export const AddRow = ({
           aria-label={STRUCTURE.add}
           onSubmit={(e) => {
             e.preventDefault();
-            if (ready(choice, title, words) && (!byDay || day)) add();
+            if (ready(choice, title, words) && (!byRule || rule)) add();
           }}
         >
           {choices.length > 1 ? (
@@ -273,7 +362,7 @@ export const AddRow = ({
               />
             </div>
           ) : null}
-          {byDay ? <SectionDay page={page} id={id} day={day} onDay={setDay} /> : null}
+          {byRule ? <SectionRule page={page} id={id} rule={rule} onRule={setRule} /> : null}
           {choice.asks === "words" || choice.asks === "both" ? (
             <div className="field">
               <label htmlFor={`${id}-words`}>{STRUCTURE.words}</label>
@@ -290,7 +379,7 @@ export const AddRow = ({
               <button
                 type="submit"
                 className="pill primary"
-                disabled={!ready(choice, title, words) || (byDay && !day)}
+                disabled={!ready(choice, title, words) || (byRule && !rule)}
               >
                 {choice.name}
               </button>

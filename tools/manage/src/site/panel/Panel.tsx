@@ -46,9 +46,9 @@ import {
 } from "./kit/dock.ts";
 import { BackTo } from "./kit/parts.tsx";
 import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
-import { EntryScreen } from "./structure/EntryScreen.tsx";
+import { EntryForm, EntryScreen } from "./structure/EntryScreen.tsx";
 import { entryOf } from "./structure/EntryList.tsx";
-import { PageRows, takeMoved } from "./structure/PageRows.tsx";
+import { isListedEntry, listsEntries, PageRows, takeMoved } from "./structure/PageRows.tsx";
 import {
   ChangedContext,
   ChecksContext,
@@ -572,8 +572,19 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   );
 
   const asked = place.screen;
+  // At Full, the page's first screen is its outline beside its first row, not one stretched
+  // column.
+  // A list page keeps its table across the whole width.
+  const landing =
+    dock === "full" &&
+    asked.name === "page" &&
+    page?.file &&
+    !listsEntries(page) &&
+    !isListedEntry(page)
+      ? page.rows[0]
+      : undefined;
   const row =
-    asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : undefined;
+    asked.name === "row" && page?.file ? page.rows.find((r) => r.id === asked.row) : landing;
   const tool = asked.name === "tool" ? screenOf(asked.tool) : undefined;
   // A screen Settings lists steps back to Settings; any other to the page's list.
   const toSettings = tool?.settings === true && screenOf(SETTINGS) !== undefined;
@@ -683,7 +694,12 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     if (row) {
       const shown = (
         <>
-          <Back to={inner?.to ?? title} onBack={inner ? inner.back : () => go({ name: "page" })} />
+          {landing && !inner ? null : (
+            <Back
+              to={inner?.to ?? title}
+              onBack={inner ? inner.back : () => go({ name: "page" })}
+            />
+          )}
           <Heading text={rowHeading(row)} />
           <RowChecks row={row.id} />
           <RowEditor
@@ -705,6 +721,11 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       return dock === "full" ? (
         <div className="split">
           <nav className="split-outline" aria-label={WORDS.outline}>
+            {landing
+              ? listPartsOf().map(({ id, Part }) => (
+                  <Part key={id} address={address} page={page} go={go} changed={changed} />
+                ))
+              : null}
             <PageRows
               page={page}
               cameFrom={undefined}
@@ -720,6 +741,40 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
         shown
       );
     }
+    const parts = listPartsOf().map(({ id, Part }) => (
+      <Part key={id} address={address} page={page} go={go} changed={changed} />
+    ));
+    // An entry a list page lists opens on the same entry screen as its row there, then its body.
+    if (isListedEntry(page)) {
+      const form = (
+        <EntryForm
+          address={page.address}
+          typing={typing}
+          onTyping={onTyping}
+          go={go}
+          heading
+          fallback={<Heading text={title} />}
+        />
+      );
+      const rows = (
+        <PageRows page={page} cameFrom={cameFrom} go={go} save={save} saveBy={save} formAbove />
+      );
+      return dock === "full" ? (
+        <div className="split">
+          <nav className="split-outline" aria-label={WORDS.outline}>
+            {parts}
+            {rows}
+          </nav>
+          <div className="split-main">{form}</div>
+        </div>
+      ) : (
+        <>
+          {form}
+          {parts}
+          {rows}
+        </>
+      );
+    }
     return (
       <>
         {/* A card just moved keeps the focus on its menu, which PageRows puts back. */}
@@ -729,9 +784,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             cameFrom === undefined && backTo === undefined && takeMoved(page.address) === undefined
           }
         />
-        {listPartsOf().map(({ id, Part }) => (
-          <Part key={id} address={address} page={page} go={go} changed={changed} />
-        ))}
+        {parts}
         <PageRows page={page} cameFrom={cameFrom} go={go} save={save} saveBy={save} />
       </>
     );

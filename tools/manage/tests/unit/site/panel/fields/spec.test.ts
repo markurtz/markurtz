@@ -3,6 +3,7 @@
 
 // A kind's facts form, made from the rules the site builds with, and its values checked as the
 // site's build checks them.
+import { plainly } from "../../../../../src/site/panel/fields/words.ts";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
@@ -50,11 +51,12 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     expect(words("software", "facts.lang")).toContain("C#");
   });
 
-  test("is the kind's dates and tags, then its own keys, each drawn as its rule says", () => {
+  test("is the kind's dates, priority and tags, then its own keys, each drawn as its rule says", () => {
     expect(shape("talk")).toEqual([
       "date:date!",
       "until:date",
-      "tags:labels!",
+      "priority:priority",
+      "tags:tags!",
       "facts.venue:text!",
       "facts.yt:text",
       "facts.img:picture",
@@ -113,7 +115,7 @@ describe("a facts form", { tags: ["smoke"] }, () => {
   test("leaves out the keys other screens hold, and can hold only some keys", () => {
     for (const kind of KINDS)
       for (const f of specsOf(kind, SITE))
-        expect(["title", "summary", "pin", "priority", "order", "facts.steps"]).not.toContain(f.id);
+        expect(["title", "summary", "pin", "order", "facts.steps"]).not.toContain(f.id);
     expect(specsOf(kindNamed("talk"), SITE, ["venue", "date"]).map((f) => f.id)).toEqual([
       "date",
       "facts.venue",
@@ -139,6 +141,7 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     expect(specsOf(odd, SITE).map((f) => `${f.id}:${f.type}${f.required ? "!" : ""}`)).toEqual([
       "date:date!",
       "until:date",
+      "priority:priority",
       "tags:list",
       "facts.size:choice",
       "facts.half:number",
@@ -146,6 +149,41 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     ]);
     const plain = { ...kindNamed("about"), facts: () => ({ tags: z.array(z.string()) }) };
     expect(specsOf(plain, SITE).map((f) => f.id)).toEqual(["tags"]);
+  });
+
+  test("takes the priorities a kind allows, and says what each does", () => {
+    const priority = (kind: string) =>
+      specsOf(kindNamed(kind), SITE).find((f) => f.id === "priority");
+    expect(priority("album")?.choices?.map((c) => c.value)).toEqual(["1", "2", "3"]);
+    // Software narrows it to 1 or 2, and its hover says only those.
+    expect(priority("software")?.choices?.map((c) => c.value)).toEqual(["1", "2"]);
+    expect(priority("software")?.help).toBe(
+      "How large its card is in its list: 1 a third of a row, 2 two thirds. A higher one comes first on Home.",
+    );
+    expect(priority("album")?.help).toContain("3 the whole row");
+    // A page with no date of its own (Home) has none.
+    expect(specsOf(kindNamed("about"), SITE).some((f) => f.id === "priority")).toBe(false);
+  });
+
+  test("says a rule's message in the site's words, never in zod's own", () => {
+    expect(plainly("Invalid input: expected number, received string")).toBe("a number");
+    expect(plainly("Invalid input: expected string, received number")).toBe("words");
+    expect(plainly("Too small: expected number to be >=0")).toBe("0 or more");
+    expect(plainly("Too small: expected number to be >0")).toBe("more than 0");
+    expect(plainly("Too big: expected number to be <=5")).toBe("5 or less");
+    expect(plainly("Too big: expected number to be <5")).toBe("less than 5");
+    expect(plainly("Too small: expected string to have >=1 characters")).toBe("words");
+    expect(plainly("Too big: expected string to have <=80 characters")).toBe("80 letters at most");
+    expect(plainly("Too small: expected array to have >=1 items")).toBe("at least 1");
+    expect(plainly('Invalid option: expected one of "a"|"b"')).toBe("one of a, b");
+    expect(plainly("Invalid input: expected boolean, received string")).toBe("on or off");
+    expect(plainly("Invalid input: expected array, received string")).toBe("one or more");
+    expect(plainly("Invalid input")).toBe("a value the site takes");
+    expect(plainly("until is before date")).toBe("a day on or after the date");
+    // The site's own words stay as they are.
+    expect(plainly("a day the calendar has, such as 2024-02-29")).toBe(
+      "a day the calendar has, such as 2024-02-29",
+    );
   });
 
   test("names a key with no hint from the key itself", () => {

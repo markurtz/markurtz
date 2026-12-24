@@ -8,7 +8,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Hono } from "hono";
 import { createElement } from "react";
 import { parse } from "yaml";
@@ -26,6 +26,9 @@ import {
   readKept,
   useFocusBack,
 } from "../../../../src/site/panel/structure/kept.ts";
+import { forgetKept } from "../../../../src/site/panel/pictures/model.ts";
+import { readPage } from "../../../../src/app/page/file.ts";
+import { ruleRow } from "../../../../src/site/panel/structure/AddRow.tsx";
 import { forgetRead } from "../../../../src/site/panel/structure/SectionCards.tsx";
 import {
   daysOf,
@@ -38,13 +41,16 @@ import {
   hasPictures,
   itemOf,
   onPage,
+  pickOf,
+  picksUnsent,
   refOf,
   sectionOfPicture,
   sectionsOf,
   shortWhen,
+  splitRows,
   tookOf,
 } from "../../../../src/site/panel/structure/sections.ts";
-import { coversOf, layoutOf } from "../../../../src/site/panel/structure/TopScreen.tsx";
+import { coversOf, coversKept, layoutOf } from "../../../../src/site/panel/structure/TopScreen.tsx";
 import { siteCopy } from "../../../helpers/site.ts";
 
 registerStructure();
@@ -68,6 +74,7 @@ const pic = (
     id: `/p/${name}`,
     where: entry ? "both" : "local",
     facts,
+    view: facts,
     stack: {
       facts,
       files: [{ file: `/p/${name}`, name, kind: name.endsWith(".mp4") ? "video" : "photo" }],
@@ -98,6 +105,12 @@ const SHOWN = PICTURES.slice(0, -1);
 
 let content = "";
 let mediaFails = false;
+/** What the tool suggests for the album, when a test says; none by default. */
+let suggest: Record<string, unknown> | undefined;
+/** The edits held on this machine for the album, as the tool serves them. */
+let heldEdits: unknown[] = [];
+/** The suggestions accepted, as their calls' bodies. */
+let accepted: unknown[] = [];
 /** The album's pictures as the tool serves them. */
 let served: Picture[] = PICTURES;
 
@@ -116,6 +129,19 @@ const serve = (): void => {
     )
     .onError((e, c) => c.json({ error: e.message }, e instanceof InputError ? 400 : 500));
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    if (url.includes("/held?")) return Promise.resolve(Response.json({ held: heldEdits }));
+    if (url.includes("/albums/suggest")) {
+      if (!suggest) return Promise.resolve(new Response("no", { status: 404 }));
+      if (init?.method === "POST") {
+        accepted.push(JSON.parse(String(init.body)));
+        return url.includes("/gear") && accepted.length > 2
+          ? Promise.resolve(Response.json({ error: "Toolkit is busy" }, { status: 400 }))
+          : Promise.resolve(
+              Response.json(url.includes("/gear") ? { to: "Lenses › Telephoto" } : { added: true }),
+            );
+      }
+      return Promise.resolve(Response.json(suggest));
+    }
     if (url.includes("/albums/media")) {
       if (mediaFails) return Promise.resolve(new Response("no", { status: 502 }));
       const media = { album: "antarctica", pictures: served, offline: [] } as unknown as AlbumMedia;
@@ -181,6 +207,10 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
   vi.stubGlobal("innerWidth", 1440);
   mediaFails = false;
+  suggest = undefined;
+  accepted = [];
+  heldEdits = [];
+  forgetKept();
   served = PICTURES;
   forgetRead();
   serve();
@@ -222,13 +252,16 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
   test("each picture lands in the first section that takes it, the rest in Everything else", () => {
     const page = view(parse(PAGE) as Record<string, unknown>);
     expect(hasPictures(page)).toBe(true);
+    // Home's pictures are its portrait and art: its sections hold words and cards.
+    expect(hasPictures(view({}, "home"))).toBe(false);
     expect(sectionsOf(page).map((s) => s.n)).toEqual([1, 3, 4, 5]);
     const took = tookOf(page, SHOWN);
     expect(took.sections.get(1)?.pictures.map((p) => p.id)).toEqual(["/p/a.jpg", "/p/b.jpg"]);
     // Picked by hand, a picture an earlier section took counts as taken earlier.
     expect(took.sections.get(3)).toMatchObject({ match: 2, earlier: 1 });
     expect(took.rest.map((p) => p.id)).toEqual(["/p/e.jpg", "/p/f.jpg", "/p/g.jpg"]);
-    expect(PICTURES.map(onPage)).toEqual([true, true, true, true, true, true, true, false]);
+    // One unticked leaves the site at the next Send: it is off the page already.
+    expect(PICTURES.map(onPage)).toEqual([true, true, true, true, true, false, true, false]);
     const of = sectionOfPicture(page);
     expect(SHOWN.map(of)).toEqual([
       "The Drake",
@@ -340,6 +373,10 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
     expect(layoutOf({}, "art")).toBe("behind");
     expect(coversOf({ covers: [3, "p1", null] })).toEqual([3, "p1"]);
     expect(coversOf({})).toEqual([]);
+    // The workspace changes covers by number: one named by its fingerprint stays where it was.
+    expect(coversKept([3, "f", 1], [1, 2])).toEqual([1, "f", 2]);
+    expect(coversKept([1, 2, "f"], [2, 1])).toEqual([2, 1, "f"]);
+    expect(coversKept(["f"], [])).toEqual(["f"]);
     expect(readKept("missing", 1)).toBe(1);
     sessionStorage.setItem("manage:kept:bad", "{");
     expect(readKept("bad", 2)).toBe(2);
@@ -392,6 +429,247 @@ describe("the album's cards", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("sections over every ticked picture", { tags: ["smoke"] }, () => {
+  test("a rule by day, place and tag counts ticked pictures by their held, unsaved edits", async () => {
+    // Three pictures ticked to go up, not on the site yet, whose files say nothing: the edits
+    // held on this machine give one a day, one a place and one a tag.
+    const fresh = (name: string): Picture =>
+      ({
+        ...pic(name, {}),
+        mark: "new",
+        standing: { state: "blocked", ticked: true, needs: ["words"] },
+      }) as Picture;
+    served = [fresh("x.jpg"), fresh("y.jpg"), fresh("z.jpg"), pic("off.jpg", {}, undefined, false)];
+    heldEdits = [
+      {
+        title: "Time",
+        edit: { files: ["/p/x.jpg"], set: { taken: "2024-12-24 09:00:00", zone: "-03:00" } },
+      },
+      {
+        title: "Place",
+        edit: { files: ["/p/y.jpg"], set: { town: "Port Lockroy", country: "Antarctica" } },
+      },
+      { title: "Tag", edit: { files: ["/p/z.jpg"], add: ["what|Animals|Penguins"] } },
+    ];
+    put(
+      "title: Silence\nbody:\n  - section: Day\n    from: 2024-12-24\n    to: 2024-12-24\n  - section: Place\n    places: [Port Lockroy]\n  - section: Tag\n    what: [Animals|Penguins]\n",
+    );
+    open();
+    await (await rows()).findByRole("button", { name: "Day" });
+    await waitFor(() => expect(card("Day").textContent).toContain("1 picture"));
+    expect(card("Place").textContent).toContain("1 picture");
+    expect(card("Tag").textContent).toContain("1 picture");
+    // Each still needs something to go up (a place, its words): a red dot and a count say so.
+    expect(card("Day").textContent).toContain("1 blocked");
+    expect(card("Day").querySelector("[data-blocked]")).toBeTruthy();
+    // Nothing is left for Everything else: the picture not ticked isn't on the page.
+    const rest = screen.getByText("Everything else").closest(".card-box") as HTMLElement;
+    expect(rest.textContent).toContain("0 pictures");
+  });
+
+  test("a ticked picture is on the page, blocked or not, read by its facts as they will be", () => {
+    const seen = {
+      ...pic("w.jpg", {}),
+      view: { who: [], what: [], scene: [], town: "Ushuaia" },
+      standing: { state: "blocked", ticked: true, needs: ["words"] },
+    } as unknown as Picture;
+    expect(onPage(seen)).toBe(true);
+    expect(itemOf(seen).place).toMatchObject({ town: "Ushuaia" });
+    expect(onPage(pic("u.jpg", {}, "9", false))).toBe(false);
+  });
+});
+
+/** How many pictures the screen marks as not on the site yet. */
+const marked = (): number => screen.queryAllByText("Not on the site yet").length;
+
+describe("picks of pictures not on the site yet", { tags: ["smoke"] }, () => {
+  const PRINT = "ab".repeat(32);
+  /** Ticked to go up, with its pixels' fingerprint; not sent yet. */
+  const unsent = { ...pic("n.jpg", {}), fingerprint: PRINT } as Picture;
+
+  test("a pick is the picture's number, else its fingerprint where the page takes one", () => {
+    expect(pickOf(PICTURES[0] as Picture, true)).toBe(1);
+    expect(pickOf(unsent, true)).toBe(PRINT);
+    // A client gallery's page takes none, and neither does a picture whose pixels aren't read.
+    expect(pickOf(unsent, false)).toBeUndefined();
+    expect(pickOf(pic("m.jpg", {}), true)).toBeUndefined();
+    expect(pickOf({ ...unsent, fingerprint: "short" } as Picture, true)).toBeUndefined();
+    expect(itemOf(unsent).id).toBe(PRINT);
+    expect(picksUnsent(view({}))).toBe(true);
+    expect(picksUnsent(view({}, "gallery"))).toBe(false);
+  });
+
+  test("a cover not sent yet is written by its fingerprint, and marked", async () => {
+    served = [...PICTURES, unsent];
+    open();
+    fireEvent.click((await rows()).getByRole("button", { name: /^Layout and cover/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose covers" }));
+    const tile = await screen.findByRole("checkbox", { name: "Cover n.jpg" });
+    expect((tile as HTMLInputElement).disabled).toBe(false);
+    expect(marked()).toBe(1);
+    fireEvent.click(tile);
+    await waitFor(() => expect(doc()["covers"]).toEqual([PRINT]));
+    // Among the covers it reads by its name, marked too; the site takes the page.
+    await waitFor(() => expect(marked()).toBe(2));
+    expect(screen.getByRole("list", { name: "Covers" }).textContent).toContain("n.jpg");
+    expect(readPage(FOLDER).problems).toEqual([]);
+    fireEvent.click(await screen.findByRole("button", { name: "Take n.jpg off the covers" }));
+    await waitFor(() => expect(doc()["covers"]).toBeUndefined());
+  });
+
+  test("a section's pick not sent yet is written by its fingerprint, and counts in it", async () => {
+    served = [...PICTURES, unsent];
+    open();
+    fireEvent.click((await rows()).getByRole("button", { name: "Ana" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pick by hand" }));
+    const box = await screen.findByRole("checkbox", { name: "In this section: n.jpg" });
+    expect((box as HTMLInputElement).disabled).toBe(false);
+    expect(marked()).toBeGreaterThan(0);
+    fireEvent.click(box);
+    await waitFor(() =>
+      expect(body().find((r) => r["section"] === "Ana")?.["items"]).toEqual([PRINT]),
+    );
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("checkbox", { name: "In this section: n.jpg" }) as HTMLInputElement)
+          .checked,
+      ).toBe(true),
+    );
+    expect(readPage(FOLDER).problems).toEqual([]);
+  });
+});
+
+describe("splitting Everything else", { tags: ["sanity"] }, () => {
+  test("makes one titled section a day, or a place, of its pictures on the site", async () => {
+    put("title: Silence\nbody:\n  - text: Ending 2024 in Antarctica.\n  - section: Empty\n");
+    open();
+    const list = await rows();
+    const rest = (await list.findByText("Everything else")).closest(".card-box") as HTMLElement;
+    await waitFor(() => expect(rest.textContent).toContain("pictures"));
+    fireEvent.click(within(rest).getByRole("button", { name: /More|Menu|Everything else/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Split by day" }));
+    await waitFor(() =>
+      expect(body().slice(2)).toEqual([
+        { section: "Dec 24", from: "2024-12-24", to: "2024-12-24" },
+        { section: "Dec 25", from: "2024-12-25", to: "2024-12-25" },
+        { section: "Dec 26", from: "2024-12-26", to: "2024-12-26" },
+      ]),
+    );
+    // It opens the first new section, to rename.
+    expect(await screen.findByRole("heading", { name: "Dec 24" })).toBeTruthy();
+  });
+
+  test("Split by place writes one section a place", async () => {
+    put("title: Silence\nbody:\n  - text: Ending 2024 in Antarctica.\n  - section: Empty\n");
+    open();
+    const list = await rows();
+    const rest = (await list.findByText("Everything else")).closest(".card-box") as HTMLElement;
+    await waitFor(() => expect(rest.textContent).toContain("pictures"));
+    fireEvent.click(within(rest).getByRole("button", { name: /More|Menu|Everything else/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Split by place" }));
+    await waitFor(() =>
+      expect(body().slice(2)).toEqual([
+        { section: "Ushuaia", places: ["Ushuaia"] },
+        { section: "Port Lockroy", places: ["Port Lockroy"] },
+      ]),
+    );
+    expect(await screen.findByRole("heading", { name: "Ushuaia" })).toBeTruthy();
+  });
+
+  test("by place, the most exact place each picture names; none offered for one place", () => {
+    const by = splitRows(SHOWN, "place");
+    expect(by).toEqual([
+      { section: "Ushuaia", places: ["Ushuaia"] },
+      { section: "Port Lockroy", places: ["Port Lockroy"] },
+    ]);
+    // A picture not on the site yet, or with no place, splits nothing.
+    expect(splitRows(SHOWN.slice(0, 2), "place")).toEqual([]);
+    expect(splitRows([], "day")).toEqual([]);
+  });
+});
+
+describe("the album's suggestions", { tags: ["sanity"] }, () => {
+  test("tags the lists lack and gear Toolkit lacks, each added with one press", async () => {
+    suggest = {
+      gear: [
+        { kind: "lens", name: "RF800mm F11", to: "Lenses › Telephoto" },
+        { kind: "camera", name: "Apple iPhone 15 Pro" },
+        { kind: "camera", name: "GoPro HERO12", to: "Cameras › Action" },
+      ],
+      lists: { who: [], what: [], scene: ["Sea"] },
+    };
+    open();
+    const tags = await screen.findByRole("list", { name: "New tags" });
+    // Ana is on one picture the page shows; Sea is on its list already.
+    expect(tags.textContent).toContain("New tag: Who › Crew › Ana");
+    expect(tags.textContent).toContain("on 1 picture");
+    expect(tags.textContent).not.toContain("Sea");
+    const gear = screen.getByRole("list", { name: "New gear" });
+    expect(gear.textContent).toContain("New lens: RF800mm F11");
+    expect(gear.textContent).toContain("Toolkit › Lenses › Telephoto");
+    // A phone Toolkit has no group for can't be added here; its hover says where to.
+    expect(within(gear).getByRole("button", { name: /no group for it yet/ })).toBeTruthy();
+    // Nothing was written by asking.
+    expect(accepted).toEqual([]);
+    fireEvent.click(within(tags).getByRole("button", { name: "Add to the site's list" }));
+    await waitFor(() => expect(accepted).toEqual([{ tag: "who|Crew|Ana" }]));
+    await waitFor(() => expect(screen.queryByRole("list", { name: "New tags" })).toBeNull());
+    // It says what it did, and the focus moves on to the next Add.
+    const said = within(document.querySelector("[data-card='suggest']") as HTMLElement).getByRole(
+      "status",
+    );
+    expect(said.textContent).toBe("Added Who › Crew › Ana to the site's list");
+    const next = within(gear).getAllByRole("button", { name: "Add to Toolkit" })[0] as HTMLElement;
+    expect(document.activeElement).toBe(next);
+    fireEvent.click(next);
+    await waitFor(() => expect(gear.textContent).not.toContain("RF800mm"));
+    expect(said.textContent).toBe("Added RF800mm F11 to Toolkit › Lenses › Telephoto");
+    // One that fails says why, and stays.
+    fireEvent.click(within(gear).getByRole("button", { name: "Add to Toolkit" }));
+    expect((await within(gear).findByRole("alert")).textContent).toBe("Toolkit is busy");
+    expect(gear.textContent).toContain("GoPro HERO12");
+  });
+
+  test("the last one added, the card stays to say so, with the focus", async () => {
+    suggest = { gear: [], lists: { who: [], what: [], scene: ["Sea"] } };
+    open();
+    const tags = await screen.findByRole("list", { name: "New tags" });
+    fireEvent.click(within(tags).getByRole("button", { name: "Add to the site's list" }));
+    const said = await within(
+      document.querySelector("[data-card='suggest']") as HTMLElement,
+    ).findByText(/^Added Who › Crew › Ana/);
+    await waitFor(() => expect(document.activeElement).toBe(said));
+    // The site reloads for the write: what was said still stands, with the focus.
+    cleanup();
+    suggest = { gear: [], lists: { who: ["Crew|Ana"], what: [], scene: ["Sea"] } };
+    open();
+    const again = await screen.findByText(/^Added Who › Crew › Ana/);
+    await waitFor(() => expect(document.activeElement).toBe(again));
+  });
+
+  test("a page with nothing to suggest shows no card", async () => {
+    suggest = { gear: [], lists: { who: ["Crew|Ana"], what: [], scene: ["Sea"] } };
+    open();
+    await (await rows()).findByRole("button", { name: "The Drake" });
+    await waitFor(() => expect(card("The Drake").textContent).toContain("2 pictures"));
+    expect(document.querySelector("[data-card='suggest']")).toBeNull();
+  });
+});
+
+/** Lets the panel's reads after a write finish. */
+const settle = (): Promise<void> => act(() => new Promise<void>((r) => setTimeout(r, 50)));
+
+const addMap = async (): Promise<void> => {
+  open();
+  fireEvent.click(await (await rows()).findByRole("button", { name: "Add a section" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Map" }));
+  const map = screen.getByRole("button", { name: "Map" });
+  await act(async () => {
+    fireEvent.click(map);
+    await new Promise((r) => setTimeout(r, 300));
+  });
+};
+
 describe("a new section on an album", { tags: ["sanity"] }, () => {
   test("is written with a day of its pictures, the first no section starts on", async () => {
     open();
@@ -409,6 +687,72 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
         to: "2024-12-26",
       }),
     );
+  });
+
+  test("takes its pictures by a place or a tag straight away, of its pictures on the site", async () => {
+    open();
+    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a section" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Section" }));
+    const adding = within(screen.getByRole("form", { name: "Add a section" }));
+    fireEvent.change(adding.getByLabelText("Title"), { target: { value: "Crew" } });
+    fireEvent.click(await adding.findByRole("radio", { name: "Tag" }));
+    const tag = (await adding.findByLabelText("Its pictures from")) as HTMLSelectElement;
+    fireEvent.change(tag, { target: { value: "who:Crew|Ana" } });
+    fireEvent.submit(tag.closest("form") as HTMLFormElement);
+    await waitFor(() => expect(body().at(-1)).toEqual({ section: "Crew", who: ["Crew|Ana"] }));
+    // By place: the site's build knows a place only from its pictures there, so one ticked to go
+    // up but not there yet (Antarctica) isn't offered.
+    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
+    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a section" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Section" }));
+    const again = within(screen.getByRole("form", { name: "Add a section" }));
+    fireEvent.change(again.getByLabelText("Title"), { target: { value: "Huts" } });
+    fireEvent.click(await again.findByRole("radio", { name: "Place" }));
+    const place = (await again.findByLabelText("Its pictures from")) as HTMLSelectElement;
+    expect([...place.options].map((o) => o.value)).not.toContain("Antarctica");
+    fireEvent.change(place, { target: { value: "Port Lockroy" } });
+    fireEvent.submit(place.closest("form") as HTMLFormElement);
+    await waitFor(() =>
+      expect(body().at(-1)).toEqual({ section: "Huts", places: ["Port Lockroy"] }),
+    );
+  });
+
+  test("a rule row for each way a section takes pictures", () => {
+    expect(ruleRow({ by: "day", value: "2024-12-24" })).toEqual({
+      from: "2024-12-24",
+      to: "2024-12-24",
+    });
+    expect(ruleRow({ by: "place", value: "Ushuaia" })).toEqual({ places: ["Ushuaia"] });
+    expect(ruleRow({ by: "tag", value: "scene:Sea" })).toEqual({ scene: ["Sea"] });
+  });
+
+  test("a map is a row of its own: before the first section on a page as written", async () => {
+    put("title: Silence\nflow: written\nbody:\n  - text: Ending 2024.\n  - section: Huts\n");
+    await addMap();
+    await waitFor(() =>
+      expect(body()).toEqual([
+        { text: "Ending 2024." },
+        { place: "page", look: "route-map" },
+        { section: "Huts" },
+      ]),
+    );
+    // It opens the map's own screen.
+    expect(await screen.findByRole("button", { name: "Remove" })).toBeTruthy();
+    await settle();
+  });
+
+  test("on a page by time, a map sits at its first picture's time, and its screen removes it", async () => {
+    await addMap();
+    await waitFor(() =>
+      expect(body()).toContainEqual({ place: "page", look: "route-map", time: "2024-12-24T09:00" }),
+    );
+    // The site takes the page as it is: every row placed.
+    expect(readPage(FOLDER).problems.join(" ")).not.toMatch(/places each row|body/);
+    await screen.findByRole("heading", { name: /Map|Place/ });
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Remove/ }));
+    await waitFor(() => expect(body().some((r) => "place" in r)).toBe(false));
+    await settle();
   });
 
   test("waits for pictures on the site; Escape puts the form away", async () => {
@@ -431,6 +775,8 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
     fireEvent.click(await (await rows()).findByRole("button", { name: "Add a section" }));
     fireEvent.click(screen.getByRole("radio", { name: "Section" }));
     expect(screen.getByText("Reading the pictures…")).toBeTruthy();
+    // The edits held on this machine still come in, with nothing to change.
+    await act(() => new Promise((done) => setTimeout(done, 0)));
   });
 });
 

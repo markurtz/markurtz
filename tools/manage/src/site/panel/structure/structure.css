@@ -261,3 +261,39 @@ label.switch input {
   margin: 0;
   font-weight: 600;
 }
+
+/* Suggestions: one line each, its words then its one-press Add. */
+.k-suggests {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.k-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.k-suggest-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  flex: 1 1 12em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.k-suggest .field-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* What the last Add did: nothing, and no room, until one is done. */
+.k-said {
+  display: block;
+}
+
+.k-said:empty {
+  margin: 0;
+}

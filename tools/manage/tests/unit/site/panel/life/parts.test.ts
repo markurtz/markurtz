@@ -167,6 +167,20 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
     expect(container.innerHTML).toBe("");
   });
 
+  test("shows nothing when the tool can't be reached either", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const { container } = render(
+      createElement(EntryLife, {
+        address: "/x/",
+        title: "X",
+        stamp: "s",
+        save: vi.fn<(edits: unknown) => void>(),
+      }),
+    );
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(container.innerHTML).toBe("");
+  });
+
   test("the Draft switch writes draft: true, and takes the key away when switched off", async () => {
     const save = entry();
     const sw = await screen.findByRole("switch", { name: LIFE.draft });

@@ -70,7 +70,7 @@ const labelFields = (site: Site): Map<string, LabelField[]> => {
       at.push({
         kind,
         path: f.path,
-        many: f.type === "labels",
+        many: f.type === "labels" || f.type === "tags",
       });
       out.set(f.labels, at);
     }

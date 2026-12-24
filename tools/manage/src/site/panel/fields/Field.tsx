@@ -21,7 +21,7 @@ import {
 } from "react";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { Icon } from "../icon.tsx";
-import { Seg, Tip } from "../kit/parts.tsx";
+import { Chip, Seg, Tip } from "../kit/parts.tsx";
 import type { PageLink, StagedFile } from "../api.ts";
 import type { FieldSpec } from "./spec.ts";
 import { Typed } from "./typed.tsx";
@@ -31,6 +31,7 @@ import {
   foundWords,
   itemName,
   lacksWords,
+  pickDay,
   pictureWords,
   removeOne,
 } from "./words.ts";
@@ -172,7 +173,10 @@ const Frame = ({
   const name = (
     <>
       {spec.label}
-      {spec.required ? null : <span className="field-optional"> {FIELD_WORDS.optional}</span>}
+      {/* A priority always has one: 1 when none is written. */}
+      {spec.required || spec.type === "priority" ? null : (
+        <span className="field-optional"> {FIELD_WORDS.optional}</span>
+      )}
     </>
   );
   const tip = spec.help ? <Tip text={spec.help} /> : null;
@@ -826,6 +830,140 @@ const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, strin
   );
 };
 
+/** A whole day as page.yaml writes it, which a calendar can show. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * A date: typed (a year, a month or a day, as the key takes), or picked from the calendar beside
+ * it, which writes a whole day and opens on the one typed.
+ */
+const DateBox = ({
+  spec,
+  value,
+  onChange,
+  control,
+}: FieldProps & { readonly control: ReturnType<typeof controlProps> }) => {
+  const calendar = useRef<HTMLInputElement>(null);
+  const text = asText(value);
+  return (
+    <span className="field-date">
+      <Typed
+        {...control}
+        field={spec.id}
+        value={text}
+        commit={(words) => onChange(typedValue(spec, words))}
+      />
+      <button
+        type="button"
+        className="k-icon-button field-date-pick"
+        aria-label={pickDay(spec.label)}
+        title={pickDay(spec.label)}
+        onClick={() => {
+          const box = calendar.current as HTMLInputElement;
+          box.value = DAY.test(text) ? text : "";
+          try {
+            box.showPicker();
+          } catch {
+            // A browser with no picker to show: the box takes the focus, to type or arrow in.
+            box.focus();
+          }
+        }}
+      >
+        <Icon name="calendar" />
+      </button>
+      <input
+        ref={calendar}
+        type="date"
+        className="field-date-calendar"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          if (DAY.test(e.target.value)) onChange(e.target.value);
+        }}
+      />
+    </span>
+  );
+};
+
+/**
+ * A page's tags: the ones it has as chips, each taken off by its cross, and more found by typing,
+ * from the site's list for them. Only a tag the list holds can be added, so nothing the site would
+ * refuse is written; one written by hand that it lacks says so on its chip.
+ */
+const Tags = ({ spec, value, onChange }: FieldProps) => {
+  const picked = asList(value).map(asText);
+  const [finding, setFinding] = useState(false);
+  const [query, setQuery] = useState("");
+  const choices = spec.choices ?? [];
+  const wordsOf = (v: string): string => choices.find((c) => c.value === v)?.words ?? v;
+  const q = query.trim().toLowerCase();
+  const matches = choices
+    .filter((c) => !picked.includes(c.value))
+    .filter((c) => !q || `${c.words} ${c.value}`.toLowerCase().includes(q));
+  const listId = useId();
+  const add = (v: string): void => {
+    onChange([...picked, v]);
+    setQuery("");
+  };
+  return (
+    <div className="field-tags">
+      {picked.map((v) => (
+        <Chip
+          key={v}
+          icon="tag"
+          {...(choices.some((c) => c.value === v) ? {} : { title: FIELD_WORDS.notListed })}
+          onRemove={() => onChange(picked.filter((x) => x !== v))}
+        >
+          {wordsOf(v)}
+        </Chip>
+      ))}
+      {finding ? (
+        <span className="finder field-tags-find">
+          <input
+            type="search"
+            className="search-box"
+            aria-label={FIELD_WORDS.findTag}
+            aria-controls={listId}
+            placeholder={FIELD_WORDS.findTag}
+            // The finder opens on a press of its add button, so it takes the focus at once.
+            // oxlint-disable-next-line jsx-a11y/no-autofocus
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && matches[0]) {
+                e.preventDefault();
+                add(matches[0].value);
+              }
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                e.nativeEvent.stopImmediatePropagation();
+                setFinding(false);
+              }
+            }}
+          />
+          <ul className="links" id={listId} aria-label={FIELD_WORDS.findTag}>
+            {matches.slice(0, 8).map((c) => (
+              <li key={c.value}>
+                <button type="button" className="pick" onClick={() => add(c.value)}>
+                  <span className="row-name">{c.words}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <output className="quiet">
+            {matches.length ? foundWords(matches.length) : FIELD_WORDS.noTag}
+          </output>
+        </span>
+      ) : (
+        <button type="button" className="add" onClick={() => setFinding(true)}>
+          <Icon name="plus" /> {FIELD_WORDS.addTag}
+        </button>
+      )}
+    </div>
+  );
+};
+
 /** Most words a segmented control holds, across its choices, before it is a menu instead. */
 const SHORT_WORDS = 36;
 
@@ -845,9 +983,32 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
   const id = useId();
   const control = controlProps(spec, id, error);
   switch (spec.type) {
+    case "date":
+      return (
+        <Frame spec={spec} id={id} error={error}>
+          <DateBox {...props} control={control} />
+        </Frame>
+      );
+    case "priority":
+      // One number of a few, 1 the default: picking 1 takes the key out.
+      return (
+        <Frame spec={spec} id={id} error={error} group>
+          <Seg
+            label={spec.label}
+            options={(spec.choices ?? []).map((c) => ({ value: c.value, label: c.words }))}
+            value={value === undefined ? "1" : asText(value)}
+            onChange={(v) => onChange(v === "1" ? undefined : Number(v))}
+          />
+        </Frame>
+      );
+    case "tags":
+      return (
+        <Frame spec={spec} id={id} error={error} group>
+          <Tags {...props} />
+        </Frame>
+      );
     case "text":
     case "link":
-    case "date":
     case "markdown":
       return (
         <Frame spec={spec} id={id} error={error}>

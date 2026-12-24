@@ -24,6 +24,13 @@ export const readKept = <T>(key: string, initial: T, store: Storage = sessionSto
   }
 };
 
+/** Where a row's screen keeps that Remove was asked, so a card's menu can open it asking. */
+export const removingKey = (address: string, row: string): string => `${address}#${row}:removing`;
+
+/** Keeps a value for a screen not drawn yet, such as Remove asked from a card's menu. */
+export const keep = <T>(key: string, value: T): void =>
+  sessionStorage.setItem(keyOf(key), JSON.stringify(value));
+
 /** A value of a screen's state, kept across the site's reload under a key: the page and the row. */
 export const useKept = <T>(key: string, initial: T): [T, (next: T) => void] => {
   const [value, setValue] = useState<T>(() => readKept(key, initial));

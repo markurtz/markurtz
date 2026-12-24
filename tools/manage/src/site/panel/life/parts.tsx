@@ -54,6 +54,8 @@ export const useLife = (address: string, stamp: string | undefined): Life | unde
   const [life, setLife] = useState<Life>();
   useEffect(() => {
     let live = true;
+    // A read that fails (the tool gone, the page moved) leaves the page with no life to show, as
+    // one the server refuses does.
     const load = async (): Promise<void> => {
       // Offline, the page's life is unknown: the parts that use it stay hidden.
       const got = await readLife(address, stamp).catch(() => undefined);

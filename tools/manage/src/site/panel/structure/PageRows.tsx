@@ -27,6 +27,7 @@ import {
   isDoor,
   landingOf,
   listedKinds,
+  LISTS,
   pickedOf,
   picksOf,
   placesOf,
@@ -51,6 +52,7 @@ import type { Screen } from "../state.ts";
 import { rowWords, WORDS } from "../words.ts";
 import { AddRow } from "./AddRow.tsx";
 import { EntryList } from "./EntryList.tsx";
+import { keep, removingKey } from "./kept.ts";
 import { STRUCTURE } from "./words.ts";
 
 /** The n of a body row's id (`body.<n>`), or undefined for any other row. */
@@ -75,6 +77,26 @@ export const kindOfPage = (page: PageView): Kind | undefined =>
     : page.kind
       ? kindNamed(page.kind)
       : undefined;
+
+/**
+ * Whether a page's first screen lists entries (a list page, or Professional's lists), which take
+ * the panel's whole width as a table at Full.
+ */
+export const listsEntries = (page: PageView): boolean => {
+  const kind = kindOfPage(page);
+  const form = kind ? formOf(kind) : "entry";
+  return form === "list" || form === "lists";
+};
+
+/** The kinds whose entries a list page lists, which open on the entry's own screen. */
+const LISTED: ReadonlySet<string> = new Set(Object.values(LISTS).map((l) => l.kind));
+
+/**
+ * Whether a page is an entry a list page lists, other than an album (whose first screen is its
+ * pictures'): its own page opens on the same entry screen its row in the list does, then its body.
+ */
+export const isListedEntry = (page: PageView): boolean =>
+  page.kind !== undefined && page.kind !== "album" && LISTED.has(page.kind);
 
 /** Where the moved card is kept across the site's reload. */
 const MOVED_KEY = "manage:moved";
@@ -316,6 +338,8 @@ export interface PageRowsProps {
   readonly topFirst?: ReactNode;
   /** What sits between Top and Body: a client gallery's Links. */
   readonly between?: ReactNode;
+  /** Leaves Details and Facts out of Top, for an entry whose form shows them above. */
+  readonly formAbove?: boolean;
 }
 
 export const PageRows = ({
@@ -327,6 +351,7 @@ export const PageRows = ({
   open,
   topFirst,
   between,
+  formAbove,
 }: PageRowsProps) => {
   // A card just moved takes the focus, not the row stepped back from before it moved.
   const cameFrom = takeMoved(page.address) === undefined ? stepped : undefined;
@@ -376,7 +401,11 @@ export const PageRows = ({
 
   // A recipe's ingredients and steps are a card of the body the recipe always has.
   const top = page.rows.filter(
-    (r) => bodyIndex(r.id) === undefined && r.kind !== "pictures" && r.kind !== "cook",
+    (r) =>
+      bodyIndex(r.id) === undefined &&
+      r.kind !== "pictures" &&
+      r.kind !== "cook" &&
+      !(formAbove && (r.kind === "details" || r.kind === "facts")),
   );
   const cooks = page.rows.filter((r) => r.kind === "cook");
   /** A row the page always has where it is, as a locked card: a list page's list, a recipe. */
@@ -525,6 +554,19 @@ export const PageRows = ({
                         icon: "down" as const,
                         disabled: down === undefined,
                         onPick: () => down !== undefined && move(n, down),
+                      },
+                    ]
+                  : []),
+                // Remove opens the section's screen with its Remove asked, which says what goes.
+                ...(section && rules.removes
+                  ? [
+                      {
+                        label: STRUCTURE.remove,
+                        icon: "trash" as const,
+                        onPick: () => {
+                          keep(removingKey(page.address, section.id), true);
+                          go({ name: "row", row: section.id });
+                        },
                       },
                     ]
                   : []),

@@ -9,6 +9,7 @@
  */
 
 import { type ChangeEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Tip } from "./kit/parts.tsx";
 import { detailsPartsOf, type EditorProps } from "./registry.ts";
 import type { Typing } from "./state.ts";
 import { SUMMARY_SHOWN, WORDS } from "./words.ts";
@@ -117,12 +118,16 @@ const TopField = ({
   };
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <div className="field-head">
+        <label htmlFor={id}>{label}</label>
+        {help ? <Tip text={help} /> : null}
+      </div>
       {multiline ? <textarea rows={3} {...shared} /> : <input type="text" {...shared} />}
+      {/* What it takes is the info icon's hover, and the field's description. */}
       {help ? (
-        <p className="field-help" id={`${id}-help`}>
+        <span className="vh" id={`${id}-help`}>
           {help}
-        </p>
+        </span>
       ) : null}
       {long ? <LongTitle id={`${id}-long`} title={text} /> : null}
     </div>

@@ -44,7 +44,7 @@ import { factsWith, type FileEdit } from "../meta/edit.ts";
 import type { Facts } from "../meta/facts.ts";
 import { type AlbumFacts, albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { gearKey } from "@markurtz/media-contract/gear";
-import { learnTags } from "../catalog/labels.ts";
+import { learnTags, listedTags, readTagLists, type TagLists } from "../catalog/labels.ts";
 import { keepCover, startedRecord } from "../catalog/items.ts";
 import {
   allRecords,
@@ -179,6 +179,17 @@ const PUBLISHED = [
   "license",
   "software",
 ] as const satisfies readonly (keyof RecordFile)[];
+
+/**
+ * A record entry with the tags the site's lists lack taken off, unless it had them already: they
+ * stay off its record and its copies until they are added, so the site still builds and a tag
+ * waiting is no change.
+ */
+const listedOnly = (e: RecordFile, lists: TagLists, before?: RecordFile): RecordFile => {
+  const { tags: _, ...rest } = e;
+  const tags = listedTags(e.tags, lists, before?.tags);
+  return tags ? { ...rest, tags } : rest;
+};
 
 /** What a picture's or film's copies say, from its record entry: its place without the pin too. */
 export const publishedOf = (entry: RecordFile): string => {
@@ -597,9 +608,10 @@ const planItem = async (
     .filter((u) => takes.includes(u.kind))
     .map((u) => Object.assign(u, { passes: ticked(u) }));
   const hosted = new Set(await storage.list(`${path}/`));
-  /** A known file's entry as the run would write it. */
+  const lists: TagLists = readTagLists();
+  /** A known file's entry as the run would write it: a tag the lists lack stays off it. */
   const entryOf = (c: Upload, before: RecordFile): RecordFile =>
-    entryFor(c, before.n, madeOf(before), before, mode, item.kind);
+    listedOnly(entryFor(c, before.n, madeOf(before), before, mode, item.kind), lists, before);
   const whole: Diff<Upload> = diffItem(path, item, candidates, {
     version: versionOf,
     entry: entryOf,
@@ -849,12 +861,10 @@ const sendItem = async (
   const item = readRecord(path) ?? plan.record;
   // A page with no cover chosen keeps the one it shows, whatever comes before it.
   keepCover(path, item, recordAfter({ ...plan, record: item }));
-  learnTags(
-    todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
-    false,
-  );
+  const lists = readTagLists();
   // Each file's entry goes to the record's journal as it is sent, and the record is written now
   // and then, so a run that stops can be run again without the record growing slower to write.
+  // A tag the site's lists lack stays off it (see holdUnlisted) until the album's page adds it.
   let current: MediaRecord = item;
   let unwritten = 0;
   let since = Date.now();
@@ -882,13 +892,20 @@ const sendItem = async (
       if (!uploads(s.outcome)) {
         const before = s.before as RecordFile;
         // oxlint-disable-next-line no-await-in-loop -- in order, each into the journal
-        await save(entryFor(s.candidate as Upload, s.n, madeOf(before), before, mode, item.kind));
+        await save(
+          listedOnly(
+            entryFor(s.candidate as Upload, s.n, madeOf(before), before, mode, item.kind),
+            lists,
+            before,
+          ),
+        );
       }
     const step = stepper(job, up.length);
     await pool(up, UPLOADS, async (s) => {
       const u = s.candidate as Upload;
       checkStop(job);
-      const entry = (made: Made): RecordFile => entryFor(u, s.n, made, s.before, mode, item.kind);
+      const entry = (made: Made): RecordFile =>
+        listedOnly(entryFor(u, s.n, made, s.before, mode, item.kind), lists, s.before);
       // Forced over the same pixels, its copies take another version, so caches fetch them anew.
       const over = plan.forced && s.outcome === "repaired" ? s.before?.version : undefined;
       await save(

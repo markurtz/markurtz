@@ -31,7 +31,7 @@ import { checkFacts, type FieldSpec, type Short, specsOf, valueAt, withValue } f
 import { fillAt, FillLine, FillMark, shownValue } from "./tofill.tsx";
 import { TypingContext } from "./typed.tsx";
 import { useUnsaved } from "../unsaved.ts";
-import { FIELD_WORDS, neededWords, noFileWords, noPictureWords } from "./words.ts";
+import { FIELD_WORDS, neededWords, noFileWords, noPictureWords, plainly } from "./words.ts";
 
 /** What a form reads once: the settings, every page, and the names other pages keep. */
 interface FormData {
@@ -171,6 +171,7 @@ export interface FactGroup {
 const WIDE = new Set<FieldSpec["type"]>([
   "markdown",
   "labels",
+  "tags",
   "list",
   "pages",
   "names",
@@ -185,11 +186,11 @@ const WIDE = new Set<FieldSpec["type"]>([
 export const isWide = (spec: FieldSpec): boolean => WIDE.has(spec.type);
 
 /**
- * Which group a field sits in: its dates on the card, links and pictures with the files, tags in
+ * Which group a field sits in: its dates and priority on the card, links and pictures with the files, tags in
  * the page's settings, and the kind's own facts as its details.
  */
 export const groupOf = (spec: FieldSpec): FactGroupId =>
-  spec.id === "date" || spec.id === "until"
+  spec.id === "date" || spec.id === "until" || spec.id === "priority"
     ? "card"
     : spec.id === "tags"
       ? "settings"
@@ -241,7 +242,10 @@ export const FactsForm = ({
   // A value the site would refuse isn't written: the foot says so too.
   useUnsaved([...held.values()].filter((h) => h.refused).length);
   const errors = useMemo(() => {
-    const found = checkFacts(kindNamed(kind), site, checked);
+    // The site's messages, said plainly: never zod's own words.
+    const found = new Map(
+      [...checkFacts(kindNamed(kind), site, checked)].map(([k, m]) => [k, plainly(m)]),
+    );
     for (const spec of fields) {
       const refused = held.get(spec.id)?.refused === true;
       for (const [id, problem] of fileProblems(spec, valueAt(checked, spec.path), files, pictures))

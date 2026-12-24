@@ -1001,6 +1001,15 @@ describe("one picture", { tags: ["smoke"] }, () => {
     await focused("button", "Open a.jpg");
   });
 
+  test("a cover not sent yet, named by its fingerprint, stays as the covers change", async () => {
+    const print = "ab".repeat(32);
+    const { save } = draw([1], { ...PAGE, doc: { ...PAGE.doc, covers: [print, 1] } });
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Open c.jpg" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add to the covers" }));
+    expect(save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [print, 1, 2] }]);
+  });
+
   test("a cover is set, added to the slideshow or taken off", async () => {
     const { save } = draw([1]);
     await grid();

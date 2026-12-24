@@ -238,6 +238,18 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     expect(takeMoved("/")).toBeUndefined();
   });
 
+  test("a card's menu Remove opens the section's screen, asking once more", async () => {
+    open("/");
+    const list = await rows();
+    const last = sections().at(-1) as string;
+    fireEvent.click(list.getByRole("button", { name: `${last}: more` }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+    await screen.findByRole("heading", { name: last });
+    // Nothing goes until the screen's own Remove is pressed.
+    expect(sections()).toContain(last);
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Remove/));
+  });
+
   test("the last card can't move down; the first can't move up", async () => {
     open("/");
     const list = await rows();
@@ -310,6 +322,12 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     );
     // No grips: the order is the sort's.
     expect(await screen.findByText("Priority, then newest")).toBeTruthy();
+    // On Home, the count's hover says what a row holds.
+    expect(
+      screen.getByRole("button", {
+        name: "Home shows 3 cards to a row; a fourth starts a second row.",
+      }),
+    ).toBeTruthy();
     expect(screen.queryAllByRole("button", { name: /^Move / })).toEqual([]);
     fireEvent.click(await screen.findByRole("checkbox", { name: "speculators" }));
     await waitFor(() => expect(body()[5]?.["cards"]).toHaveLength(2));
@@ -388,16 +406,38 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(body().at(-1)?.["limit"]).toBe(2));
     fireEvent.change(limit, { target: { value: "none" } });
     await waitFor(() => expect(body().at(-1)?.["limit"]).toBeUndefined());
-    // By hand starts from the cards the rule shows now, once the entries are read.
-    await waitFor(() => {
-      fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
-      expect(Array.isArray(body().at(-1)?.["cards"])).toBe(true);
-    });
+    // By hand shows the cards the rule shows now, and writes nothing until they are chosen.
+    fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
+    const would = await screen.findByRole("list", { name: "What it would show" });
+    expect(body().at(-1)?.["cards"]).toBe("talk");
+    // Looking back at the rule leaves it as it was.
+    fireEvent.click(screen.getByRole("radio", { name: "By rule" }));
+    expect(screen.queryByRole("list", { name: "What it would show" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("list", { name: "What it would show" })).getAllByRole("listitem")
+          .length,
+      ).toBeGreaterThan(0),
+    );
+    expect(would).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Pick these by hand" }));
+    await waitFor(() => expect(Array.isArray(body().at(-1)?.["cards"])).toBe(true));
     expect(body().at(-1)?.["where"]).toBeUndefined();
-    // And back to a rule of the same kind, as many as were picked.
-    const picked = (body().at(-1)?.["cards"] as unknown[] | undefined)?.length ?? 0;
+    const picks = body().at(-1)?.["cards"] as unknown[];
+    // A look at the rule keeps the picks; only Show by rule writes it, as many as were picked.
     fireEvent.click(await screen.findByRole("radio", { name: "By rule" }));
-    await waitFor(() => expect(body().at(-1)).toMatchObject({ cards: "talk", limit: picked }));
+    expect(
+      await screen.findByText(`The ${picks.length} newest talks, highest priority first`),
+    ).toBeTruthy();
+    expect(body().at(-1)?.["cards"]).toEqual(picks);
+    fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
+    expect(body().at(-1)?.["cards"]).toEqual(picks);
+    fireEvent.click(screen.getByRole("radio", { name: "By rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show by rule" }));
+    await waitFor(() =>
+      expect(body().at(-1)).toMatchObject({ cards: "talk", limit: picks.length }),
+    );
   });
 });
 
@@ -572,6 +612,26 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(body("about")[1]?.["text"]).toBe("- Here now"));
   });
 
+  test("an entry's own page opens on its entry screen, then its body, at every width", async () => {
+    const folder = "lab/projects/queen-bed";
+    open(`/${folder}/`);
+    // Card, Details and Page settings as its row in the list opens them; no Details or Facts row.
+    expect(await screen.findByRole("region", { name: "Card" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: /^Title/ })).toBeTruthy();
+    const list = await rows();
+    expect(list.queryByRole("button", { name: /^Details/ })).toBeNull();
+    expect(list.queryByRole("button", { name: /^Facts/ })).toBeNull();
+    expect(list.getByRole("button", { name: "Add a section" })).toBeTruthy();
+    cleanup();
+    // At Full, its rows are the outline beside the entry's form.
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    open(`/${folder}/`);
+    const outline = await screen.findByRole("navigation", { name: "The page" });
+    expect(within(outline).getByRole("button", { name: "Add a section" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Card" })).toBeTruthy();
+    expect(within(outline).queryByRole("region", { name: "Card" })).toBeNull();
+  });
+
   test("an entry's page: a tip, a width, a note added, and cards from their first pick", async () => {
     const folder = "lab/projects/queen-bed";
     put(
@@ -613,7 +673,9 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Add a section" }));
     fireEvent.click(screen.getByRole("radio", { name: "Section" }));
-    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Build" } });
+    // The entry's own Title is on its screen too, above its rows.
+    const adding = within(screen.getByRole("form", { name: "Add a section" }));
+    fireEvent.change(adding.getByLabelText("Title"), { target: { value: "Build" } });
     fireEvent.submit(screen.getByRole("form", { name: "Add a section" }));
     await waitFor(() => expect(body(folder)[3]).toEqual({ section: "Build" }));
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));

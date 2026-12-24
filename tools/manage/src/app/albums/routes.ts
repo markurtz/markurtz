@@ -15,6 +15,8 @@ import { z } from "zod";
 import { galleriesIn } from "../../catalog/links.ts";
 import { allItems } from "../../catalog/items.ts";
 import { albumFactsFor } from "../../catalog/album-gear.ts";
+import { acceptGear, gearToSuggest } from "../../catalog/gear.ts";
+import { acceptTag, isPlainName, isPlainTag, readTagLists } from "../../catalog/labels.ts";
 import { itemOf, readableRecords, readRecord } from "../../catalog/records.ts";
 import { readTicked, type TickedList, tickedStamp, writeTicked } from "../../sync/ticked.ts";
 import { clientFromEnv } from "../../shared/client.ts";
@@ -28,6 +30,9 @@ import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
 import { sharedReads } from "./reads.ts";
 import { cloudThumb, type ThumbSources } from "./thumbs.ts";
+
+/** Why words can't go in a list of the site's. */
+const NOT_PLAIN = "one line of words, with no empty part and no space at either end";
 import type { AlbumId } from "./types.ts";
 
 /** The media host's addresses, when this machine names one; none where it names none. */
@@ -160,6 +165,44 @@ export const albumApiOf = (ctx: AppContext) => {
         const facts = albumFactsFor(album, readRecord(album)?.files ?? []);
         return c.json({ ...facts?.changed, ...facts?.guesses });
       })
+      // What the album's pictures would add outside its page, as suggestions: tags the site's
+      // lists lack (held off its record until accepted) and gear Toolkit lacks.
+      .get("/albums/suggest", checked("query", id), (c) => {
+        const album = c.req.valid("query").id;
+        const gear =
+          itemOf(album).kind === "album" ? gearToSuggest(readRecord(album)?.files ?? []) : [];
+        return c.json({ gear, lists: readTagLists() });
+      })
+      .post(
+        "/albums/suggest/tag",
+        checked(
+          "json",
+          z.strictObject({
+            tag: z
+              .string()
+              .regex(/^(who|what|scene)\|/, "a tag is who|name, what|name or scene|name")
+              .refine((t) => isPlainTag(t.slice(t.indexOf("|") + 1)), NOT_PLAIN),
+          }),
+        ),
+        (c) => c.json({ added: acceptTag(c.req.valid("json").tag) }),
+      )
+      .post(
+        "/albums/suggest/gear",
+        checked(
+          "json",
+          z.strictObject({
+            kind: z.enum(["camera", "lens"]),
+            name: z.string().refine(isPlainName, NOT_PLAIN),
+          }),
+        ),
+        (c) => {
+          const { kind, name } = c.req.valid("json");
+          const added = acceptGear(kind, name);
+          if (!added?.to)
+            throw new InputError(`Toolkit has no group for ${name}: add it on Toolkit's page`);
+          return c.json(added);
+        },
+      )
       .get("/albums/tree", checked("query", z.object({ path: z.string().min(1) })), (c) => {
         const local = readLocal(ctx.localFile);
         const { path } = c.req.valid("query");

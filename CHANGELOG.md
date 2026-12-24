@@ -155,6 +155,17 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a camera whose clock shares no moment with the one with the most pictures is read against another that keeps a zone, so a GoPro behind by hours is found by the phone's pictures
 - a picture reaching the site no longer writes Toolkit or replaces an album's typed camera and lenses: a Sync lists gear Toolkit lacks in its notes, fills only empty facts, and the Facts row shows what the pictures say beside a typed fact as a guess to accept
 - every control in the Site manager's panel is at least 24 px to press, its hint icons, counts and placeholders read at 4.5:1 in both themes, and a hint's words draw over any row or panel edge. A window too narrow for the site beside the panel can set the panel aside to see the site, and a save's reload no longer shows the site full width for a moment
+- an album's Facts pick dates from a calendar beside the box, set its priority (1, 2 or 3, its hover saying what each does) and add its tags by typing from the site's list; every entry's Card group sets its priority too, with only the numbers its kind takes
+- a field's help is its info hover alone, never a sentence under it as well
+- a Home row's By hand and By rule show what the other way would hold, and change the row only when its button is pressed, so a look never drops the picks; the count's hover says a row holds three
+- a section's menu has Remove beside Edit and Move, Home's sections no longer offer album layouts or picture picks, and Add a row opens its form in sight
+- a field the site refuses says why in the site's words, never the rule's raw message
+- an album's Rename is off with the reason as its hint, the delete sheet names the files that go with it, and Escape in an open step closes that step only
+- a tag a picture brings that the site's lists lack stays off its record and its web copies until the album's page has it added, so the site still builds; the page suggests it, and a camera or lens Toolkit lacks, with one press to add
+- Everything else splits into one titled section a day or a place, a map is a row of its own, and Full opens a page as its outline beside its first row
+- an entry's own page opens on the same entry screen as its row in the list (card preview, Card, Details, Page settings), then its body rows; at Full its rows sit beside it
+- sections count every ticked picture by its facts as they will be (edits held on this machine included), mark one that still needs something with a red dot and a count, say how many an earlier section took, and a new section takes its pictures by a day, place or tag straight away
+- Site manager: on an album or a project, a picture that is ticked but not on the site yet can be picked for a section by hand or chosen as a cover; it is marked "Not on the site yet" and takes its number once it is sent.
 
 ## [0.4.0] - 2026-12-17
 

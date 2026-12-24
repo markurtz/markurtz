@@ -54,6 +54,7 @@ import { refuseInDev } from "../shared/dev.ts";
 import { InputError } from "../shared/job.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
 import { writeYaml, writeYamlAsync } from "../shared/yaml.ts";
+import { holdUnlisted } from "./labels.ts";
 
 /** An item: its kind, short name and page path. */
 export interface Item {
@@ -340,12 +341,31 @@ export const recordText = (path: string, r: MediaRecord): string => {
   return `# ${path}: its files and history, written by the Site manager.\n${quoteAmbiguous(new Document(ordered)).toString({ lineWidth: 0 })}`;
 };
 
-/** A record checked, its file made ready to write. */
-const toWrite = (path: string, r: MediaRecord): { file: string; text: string } => {
+/** The record on disk, to compare a write with; none when it is missing or can't be read. */
+const onDisk = (path: string): MediaRecord | undefined => {
+  try {
+    return readRecord(path);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * A record checked, its file made ready to write.
+ *
+ * @param was The record it replaces, to tell the tags it adds; the one on disk when left out.
+ */
+const toWrite = (
+  path: string,
+  r: MediaRecord,
+  was = onDisk(path),
+): { file: string; text: string } => {
   refuseInDev(`writing ${path}'s record`);
   // A select rule older records kept is read and left out: what goes is the ticked list now.
   const { select: _select, ...rest } = r;
-  const checked = recordSchema.parse(rest);
+  // A tag it adds that the site's lists lack is held off the record as a suggestion, so the
+  // site still builds.
+  const checked = recordSchema.parse(holdUnlisted(rest, was));
   const file = recordPath(path);
   mkdirSync(dirname(file), { recursive: true });
   return { file, text: recordText(path, checked) };
@@ -357,9 +377,13 @@ const written = (path: string): void => {
   rmSync(journalBase(path), { force: true });
 };
 
-/** Writes one item's record, checked first, and empties its journal. */
-export const writeRecord = (path: string, r: MediaRecord): void => {
-  const { file, text } = toWrite(path, r);
+/**
+ * Writes one item's record, checked first, and empties its journal.
+ *
+ * @param was The record it replaces, to tell the tags it adds; the one on disk when left out.
+ */
+export const writeRecord = (path: string, r: MediaRecord, was = onDisk(path)): void => {
+  const { file, text } = toWrite(path, r, was);
   writeYaml(file, text);
   written(path);
 };
@@ -393,7 +417,7 @@ export const writeRecordAsync = async (
  */
 export const moveRecord = (from: string, to: string, r: MediaRecord): void => {
   const old = recordPath(from);
-  writeRecord(to, r);
+  writeRecord(to, r, onDisk(from));
   if (old === recordPath(to)) return;
   rmSync(old, { force: true });
   if (existsSync(dirname(old)) && !readdirSync(dirname(old)).length) rmdirSync(dirname(old));

@@ -82,6 +82,7 @@ import {
 import { Send } from "./pictures/Stage.tsx";
 import { useBackgroundCopies } from "./pictures/copies.ts";
 import { WORKSPACE_WORDS as W } from "./pictures/words.ts";
+import { coversOf, coversKept } from "./structure/TopScreen.tsx";
 
 /** The album a page is, as the live view names it. */
 export { albumOf } from "./pictures/model.ts";
@@ -134,10 +135,12 @@ export const Pictures = ({ page, row, save, inner, go }: EditorProps) => (
     sections={sectionNamesOf(page)}
     stamp={page.stamp}
     covers={row.covers ?? []}
-    // The last cover taken off takes the list off: a page's covers, when it has any, are one or more.
-    onCover={(next) =>
-      save([next.length ? { path: ["covers"], value: next } : { path: ["covers"] }])
-    }
+    // The last cover taken off takes the list off: a page's covers, when it has any, are one or
+    // more. A cover not sent yet, which the workspace doesn't list, stays a cover.
+    onCover={(numbers) => {
+      const next = coversKept(coversOf(page.doc ?? {}), numbers);
+      save([next.length ? { path: ["covers"], value: next } : { path: ["covers"] }]);
+    }}
   />
 );
 
