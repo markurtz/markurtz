@@ -48,6 +48,17 @@ describe("a reload the panel causes", { tags: ["sanity"] }, () => {
       settings,
       `albums:\n  studio/albums/antarctica:\n    - path: ${shots}\ntimeline: []\n`,
     );
+    // Only ticked pictures go up, and a new folder's files wait unticked: one is ticked already.
+    mkdirSync(join(local, "ticked"));
+    writeFileSync(
+      join(local, "ticked", `${encodeURIComponent("studio/albums/antarctica")}.json`),
+      JSON.stringify({
+        version: 1,
+        stamp: "start",
+        from: "new",
+        ticked: [{ name: "b.jpg", file: join(shots, "b.jpg") }],
+      }),
+    );
     site = siteToRun();
     const launched = await launch({
       ...process.env,
