@@ -9,8 +9,7 @@
  * - Shift time moves the clock reading by a shift such as `+1h` or `-30m`, or gives a zone,
  *   keeping the moment or the clock reading, typed or from each picture's place. It shows what
  *   the first pictures' times become before anything is held.
- * - Set place finds a town by name, or the town nearest a point typed as `lat, lon`, and puts the
- *   pictures there; it also accepts the best guesses among them at once.
+ * - Set place is the place picker (picker.tsx), under the name these views know it by.
  *
  * A picture the site alone has takes every edit, but keeps a town, not the exact spot.
  *
@@ -24,20 +23,9 @@ import { Icon } from "../kit/icons.tsx";
 import { Seg, Tip } from "../kit/parts.tsx";
 import { type Held, media } from "../pictures/model.ts";
 import { TIME_WORDS as W } from "../words.ts";
-import type { Guesses } from "./guesses.ts";
+import { PlacePicker, type PlacePickerProps } from "./picker.tsx";
 import { movedText } from "./time-text.ts";
-import {
-  movedOf,
-  placeEdits,
-  parsePoint,
-  reachable,
-  type Spot,
-  spotOf,
-  type TimeOp,
-  timeEdits,
-  type Town,
-  townText,
-} from "./model.ts";
+import { movedOf, reachable, type Spot, spotOf, type TimeOp, timeEdits } from "./model.ts";
 
 export { shortTime } from "./time-text.ts";
 
@@ -278,123 +266,9 @@ export const ShiftTime = ({ spots, onHold, onDone }: ActionProps) => {
   );
 };
 
-/** What Set place is given besides the pictures: their guesses, to accept them at once. */
-export interface SetPlaceProps extends ActionProps {
-  readonly guesses?: ReadonlyMap<string, Guesses>;
-}
+/** What Set place is given: the place picker's props. */
+export type SetPlaceProps = PlacePickerProps;
 
-/** Set place: a town found by name or nearest a point, for some pictures. */
-export const SetPlace = ({ spots, onHold, onDone, guesses }: SetPlaceProps) => {
-  const id = useId();
-  const [where, setWhere] = useState("");
-  const [town, setTown] = useState<Town>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const run = useRun(setBusy, setError);
-  const reach = reachable(spots);
-  const siteOnly = reach.some((s) => !s.files.length);
-  const accepts = reach.flatMap((s) => guesses?.get(s.picture.id)?.place?.accept ?? []);
-
-  const find = (e: FormEvent): void => {
-    e.preventDefault();
-    const q = where.trim();
-    if (!q || busy) return;
-    const point = parsePoint(q);
-    if (point === "off") {
-      setTown(undefined);
-      setError(W.notOnEarth);
-      return;
-    }
-    void run(async () => {
-      const got = await media<{ town: Town | null }>(
-        point
-          ? `/places/near?lat=${point.lat}&lon=${point.lon}`
-          : `/places/town?${new URLSearchParams({ q })}`,
-        undefined,
-      );
-      // A point keeps the point typed, with the names of the town nearest it.
-      if (point) setTown({ ...got.town, ...point });
-      else if (got.town) setTown(got.town);
-      else {
-        setTown(undefined);
-        setError(W.notFound(q));
-      }
-    });
-  };
-  // Put is offered only once a town is found.
-  const put = (): void => {
-    onHold(placeEdits(reach, town as Town), W.placed(reach.length));
-    onDone();
-  };
-
-  return (
-    <form className="tp-act" onSubmit={find} aria-label={W.setPlace} aria-busy={busy}>
-      <Head icon="pin" name={W.setPlace} n={reach.length} />
-      <label className="tp-field" htmlFor={id}>
-        <span className="vh">{W.findHint}</span>
-        <input
-          id={id}
-          value={where}
-          placeholder={W.findHint}
-          autoComplete="off"
-          spellCheck={false}
-          // oxlint-disable-next-line jsx-a11y/no-autofocus -- the form opens to be typed in
-          autoFocus
-          onChange={(e) => {
-            setWhere(e.target.value);
-            setTown(undefined);
-            setError(undefined);
-          }}
-        />
-        <button
-          type="submit"
-          className="k-icon-button"
-          title={W.find}
-          aria-label={W.find}
-          disabled={busy || !where.trim()}
-        >
-          <Icon name="search" />
-        </button>
-      </label>
-      {town ? (
-        <p className="tp-found">
-          <Icon name="pin" />
-          <span>{townText(town)}</span>
-          {siteOnly ? <Tip text={W.siteTown} /> : null}
-        </p>
-      ) : null}
-      {error ? (
-        <p className="tp-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      <p className="tp-act-foot">
-        {accepts.length ? (
-          <button
-            type="button"
-            className="tp-btn guess"
-            onClick={() => {
-              onHold(accepts, W.accepted(accepts.length));
-              onDone();
-            }}
-          >
-            <Icon name="check" />
-            {W.acceptGuesses(accepts.length)}
-          </button>
-        ) : null}
-        <span className="tp-fsp" />
-        <button type="button" className="tp-btn" onClick={onDone}>
-          {W.cancel}
-        </button>
-        <button
-          type="button"
-          className="tp-btn primary"
-          disabled={!town || !reach.length}
-          onClick={put}
-        >
-          {W.putHere(reach.length)}
-        </button>
-      </p>
-    </form>
-  );
-};
+/** Set place: the place picker, under the name the picture screens know it by. */
+export const SetPlace = PlacePicker;
+export { PlacePicker, type PlacePickerProps };

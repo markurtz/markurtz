@@ -401,7 +401,8 @@ export const pinsOf = async (
   const found = await Promise.all(
     [...code].map(async ([town, cc]): Promise<[string, Town] | undefined> => {
       if (!cc && had[town]) return [town, had[town]];
-      const at = await places.named(cc ? `${town},${cc}` : town);
+      // A town in exiftool's towns, else a named place set by hand before.
+      const at = (await places.named(cc ? `${town},${cc}` : town)) ?? (await places.located(town));
       return at?.at
         ? [
             town,

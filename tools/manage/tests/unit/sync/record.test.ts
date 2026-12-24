@@ -105,7 +105,8 @@ describe("a picture's facts in the record", { tags: ["sanity"] }, () => {
   });
 
   test("what it lacks", () => {
-    expect(gapsOf(pic())).toEqual(["time", "place", "alt text"]);
+    // A place is never needed: a picture goes up with a named place, a region, or none.
+    expect(gapsOf(pic())).toEqual(["time", "alt text"]);
     expect(gapsOf(pic({ taken: "2024-12-28 09:25:01", country: "Chile" }))).toEqual([
       "time zone",
       "alt text",
@@ -122,7 +123,7 @@ describe("a picture's facts in the record", { tags: ["sanity"] }, () => {
       expect(gapsOf(pic(), undefined, item)).toEqual(["alt text"]);
       expect(gapsOf(pic({ alt: "Me" }), undefined, item)).toEqual([]);
     }
-    expect(gapsOf(pic(), undefined, "album")).toEqual(["time", "place", "alt text"]);
+    expect(gapsOf(pic(), undefined, "album")).toEqual(["time", "alt text"]);
   });
 });
 

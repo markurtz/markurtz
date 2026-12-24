@@ -70,12 +70,13 @@ export const rowsOf = (
   return { rows, untimed };
 };
 
-/** A day as a row's head says it: `Tue, Dec 24`. */
-export const dayText = (day: string): string =>
+/** A day as a row's head says it: `Tue, Dec 24`, with `, 2024` when the rows span years. */
+export const dayText = (day: string, year = false): string =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", {
     weekday: "short",
     month: "short",
     day: "numeric",
+    ...(year ? { year: "numeric" as const } : {}),
     timeZone: "UTC",
   });
 

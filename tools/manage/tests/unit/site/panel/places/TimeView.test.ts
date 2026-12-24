@@ -77,7 +77,7 @@ beforeEach(() => {
         timeline: true,
         points: [[Date.UTC(2024, 11, 24, 12, 40), -64.82, -63.49]],
       });
-    if (path === "/places/near") return Response.json({ town: { town: "Port Lockroy", km: 1 } });
+    if (path === "/places/near") return Response.json({ name: { location: "Port Lockroy" } });
     if (path === "/places/countries")
       return Response.json({ type: "FeatureCollection", features: [] });
     if (path === "/places/fill") return Response.json({ suggestions: [], gaps: [] });
@@ -98,7 +98,11 @@ const settle = () =>
   });
 
 /** Draws the view at a width, once its asks have answered; what it held, selected and opened. */
-const draw = async (dock: Dock, selected: ReadonlySet<string> = new Set()) => {
+const draw = async (
+  dock: Dock,
+  selected: ReadonlySet<string> = new Set(),
+  pictures: readonly Picture[] = PICTURES,
+) => {
   const onHold = vi.fn<(edits: readonly Held[], words: string) => void>();
   const onSelect = vi.fn<(next: ReadonlySet<string>) => void>();
   const onOpen = vi.fn<(id: string) => void>();
@@ -106,7 +110,7 @@ const draw = async (dock: Dock, selected: ReadonlySet<string> = new Set()) => {
     createElement(
       DockContext.Provider,
       { value: dock },
-      createElement(TimeView, { pictures: PICTURES, held: [], onHold, selected, onSelect, onOpen }),
+      createElement(TimeView, { pictures, held: [], onHold, selected, onSelect, onOpen }),
     ),
   );
   await settle();
@@ -264,5 +268,142 @@ describe("Full", { tags: ["smoke"] }, () => {
       }),
     );
     expect(screen.getByText("No pictures with a time match the filter.")).toBeTruthy();
+  });
+});
+
+describe("working through it", { tags: ["smoke"] }, () => {
+  test("a day's menu shifts the day or one camera of it, or sets its place", async () => {
+    const { onHold } = await draw("wide");
+    fireEvent.click(screen.getByRole("button", { name: "Tue, Dec 24: shift or place" }));
+    expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
+      "Shift the day (8)",
+      "Shift Canon EOS R8 (4)",
+      "Shift GoPro HERO12 (4)",
+      "Set place for the day (8)",
+    ]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Shift GoPro HERO12 (4)" }));
+    fireEvent.change(screen.getByLabelText("Shift by"), { target: { value: "+2h 59m" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Shift time" }));
+    expect(onHold.mock.calls[0]?.[0].map((h) => h.edit.files[0])).toEqual([
+      "/p/GX_0.MP4",
+      "/p/GX_1.MP4",
+      "/p/GX_2.MP4",
+      "/p/GX_3.MP4",
+    ]);
+    expect(screen.queryByRole("form", { name: "Shift time" })).toBeNull();
+    // The next day's menu has no camera of its own to offer: it has one.
+    fireEvent.click(screen.getByRole("button", { name: "Wed, Dec 25: shift or place" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Set place for the day (1)" }));
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    await settle();
+  });
+
+  test("Escape clears the selection, but not from a field", async () => {
+    const { onSelect } = await draw("wide", new Set(["/p/IMG_0.CR3"]));
+    fireEvent.keyDown(screen.getByRole("button", { name: /^IMG_1\.CR3/ }), { key: "Escape" });
+    expect(onSelect.mock.calls[0]?.[0].size).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Tue, Dec 24: shift or place" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Shift the day (8)" }));
+    fireEvent.keyDown(screen.getByLabelText("Shift by"), { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("button", { name: /^IMG_1\.CR3/ }), { key: "a" });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    await settle();
+  });
+
+  test("a column whose clock is off says each picture's time; days say their year across years", async () => {
+    await draw("wide", new Set(), [
+      ...PICTURES,
+      pic("old.jpg", "R8", { taken: "1970-01-01 00:00:00", zone: "-03:00" }),
+    ]);
+    expect(screen.getAllByText("06:39").length).toBeGreaterThan(0);
+    expect(screen.getByText("Tue, Dec 24, 2024")).toBeTruthy();
+    expect(screen.getByText("Thu, Jan 1, 1970")).toBeTruthy();
+    await settle();
+  });
+
+  test("clocks far off are a chip that selects them", async () => {
+    const { onSelect } = await draw("wide", new Set(), [
+      ...PICTURES,
+      pic("old.jpg", "R8", { taken: "1970-01-01 00:00:00" }),
+      pic("ahead.jpg", "R8", { taken: "2031-06-01 12:00:00" }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "2 odd times" }));
+    expect([...(onSelect.mock.calls[0]?.[0] ?? [])]).toEqual(["/p/old.jpg", "/p/ahead.jpg"]);
+  });
+
+  test("a camera's fix leaves a clock far off for a look", async () => {
+    const { onHold } = await draw("wide", new Set(), [
+      ...PICTURES,
+      pic("GX_old.MP4", "HERO", { taken: "1970-01-01 00:00:00" }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(onHold.mock.calls[0]?.[1]).toBe("GoPro HERO12 clock shifted for 4 pictures");
+    await settle();
+  });
+
+  test("the map: a cluster's pictures to select or place, and those far from the rest", async () => {
+    const far = pic("paris.jpg", "R8", {
+      taken: "2024-12-26 10:00:00",
+      zone: "+01:00",
+      lat: 48.85,
+      lon: 2.35,
+    });
+    const near = [1, 2, 3].map((i) =>
+      pic(`ice${i}.jpg`, "R8", {
+        taken: `2024-12-24 1${i}:30:00`,
+        zone: "-03:00",
+        lat: -64.8,
+        lon: -63.5,
+      }),
+    );
+    const { onSelect, onHold } = await draw("full", new Set(["/p/IMG_1.CR3"]), [
+      ...PICTURES,
+      ...near,
+      far,
+    ]);
+    const m = seen.maps[0] as FakeMap;
+    act(() => m.fire("load"));
+    expect(screen.getByText("Far from the rest:")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "paris.jpg" }));
+    expect(m.easeTo).toHaveBeenLastCalledWith({ center: [2.35, 48.85], zoom: 8 });
+    seen.leaves = [
+      { properties: { id: "/p/ice1.jpg" } },
+      { properties: { id: "/p/ice2.jpg" } },
+      {},
+    ];
+    await act(async () =>
+      m.fire("click clusters", {
+        features: [{ properties: { cluster_id: 7, point_count: 2 } }],
+        lngLat: { lat: -64.8, lng: -63.5 },
+      }),
+    );
+    const group = screen.getByRole("region", { name: "2 pictures here" });
+    expect(within(group).getByText("ice1.jpg, ice2.jpg")).toBeTruthy();
+    fireEvent.click(within(group).getByRole("button", { name: "Select these" }));
+    expect([...(onSelect.mock.calls[0]?.[0] ?? [])]).toEqual([
+      "/p/IMG_1.CR3",
+      "/p/ice1.jpg",
+      "/p/ice2.jpg",
+    ]);
+    fireEvent.click(within(group).getByRole("button", { name: "Set place here" }));
+    // The picker opens on the cluster's spot, named by the place service.
+    fireEvent.click(await within(group).findByRole("button", { name: /^Port Lockroy/ }));
+    fireEvent.click(within(group).getByRole("button", { name: "Set place" }));
+    expect(onHold.mock.calls[0]?.[0][0]?.edit).toMatchObject({
+      files: ["/p/IMG_1.CR3"],
+      set: { lat: "-64.8", lon: "-63.5", location: "Port Lockroy" },
+    });
+    // A cluster with nothing to give, or a click with no cluster, changes nothing.
+    await act(async () =>
+      m.fire("click clusters", { features: [{ properties: {} }], lngLat: { lat: 0, lng: 0 } }),
+    );
+    fireEvent.click(within(group).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: "2 pictures here" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(m.easeTo).toHaveBeenLastCalledWith({ zoom: 4 });
+    fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+    await settle();
   });
 });

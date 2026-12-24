@@ -24,7 +24,8 @@ const appWith = (timeline: string[], more: Partial<AppContext> = {}) => {
     mode: { dev: false },
     localFile: local,
     jobs: new Jobs(),
-    scanner: {} as AppContext["scanner"],
+    // The places routes are made with the app: they keep the place lookups on the gazetteer.
+    scanner: { places: {} } as AppContext["scanner"],
     ...more,
   };
   const ask = async (path: string, method = "GET") =>

@@ -81,20 +81,27 @@ export const localAt = (ms: number, zone: string, hundredths: boolean): string =
 export const shiftLocal = (local: string, ms: number): string =>
   wallText(wallMs(local) + ms, local.includes("."));
 
-/** A shift such as `+1h02m`, `-30m`, `+45s`, `-1h` or `+01:02`, in ms; nothing if it isn't one. */
+/**
+ * A shift such as `+1h02m`, `+2h 59m`, `+1h30`, `+1.5h`, `-30m`, `+45s` or `+01:02`, in ms;
+ * nothing if it isn't one.
+ */
 export const parseShift = (text: string): number | undefined => {
-  const t = text.trim();
-  const sign = t.startsWith("-") ? -1 : 1;
-  const body = t.replace(/^[+-]/, "");
+  const t = text.trim().toLowerCase().replaceAll(/\s+/g, "");
+  const sign = t.startsWith("-") || t.startsWith("\u2212") ? -1 : 1;
+  const body = t.replace(/^[+\u2212-]/, "");
   const clock = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(body);
   if (clock) {
     const [, h, m, s] = clock;
     return sign * ((Number(h) * 60 + Number(m)) * 60 + Number(s ?? 0)) * 1000;
   }
-  const units = /^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(body);
-  if (!units || body === "") return undefined;
-  const [, d, h, m, s] = units.map((u) => Number(u ?? 0));
-  return sign * ((((d ?? 0) * 24 + (h ?? 0)) * 60 + (m ?? 0)) * 60 + (s ?? 0)) * 1000;
+  // Each unit may carry a fraction (`1.5h`); minutes after hours may leave off their `m` (`1h30`).
+  const n = String.raw`(\d+(?:\.\d+)?)`;
+  const units = new RegExp(`^(?:${n}d)?(?:${n}h)?(?:${n}m|(\\d{1,2})$)?(?:${n}s)?$`).exec(body);
+  if (!units || body === "" || /^\d+$/.test(body)) return undefined;
+  if (units[4] && !units[2]) return undefined;
+  const [, d, h, m, bare, s] = units.map((u) => Number(u ?? 0));
+  const ms = ((((d ?? 0) * 24 + (h ?? 0)) * 60 + (m ?? 0) + (bare ?? 0)) * 60 + (s ?? 0)) * 1000;
+  return sign * Math.round(ms);
 };
 
 /** A shift for people: `+1h02m`. */

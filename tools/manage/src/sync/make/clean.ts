@@ -224,6 +224,7 @@ export const SHOWN = new Set([
   "XMP-tiff:Model",
   "XMP-exifEX:LensModel",
   "XMP-exif:DateTimeOriginal",
+  "XMP-iptcCore:Location",
   "XMP-photoshop:City",
   "XMP-photoshop:State",
   "XMP-photoshop:Country",

@@ -220,9 +220,9 @@ beforeEach(() => {
       });
     if (path === "/places/fill") return Response.json({ suggestions: tool.fill, gaps: [] });
     if (path === "/places/path") return Response.json({ points: [] });
-    if (path === "/places/town")
+    if (path === "/places/search")
       return Response.json({
-        town: { town: "Ushuaia", country: "Argentina", lat: -54.8, lon: -68.3 },
+        places: [{ kind: "town", name: "Ushuaia", country: "Argentina", lat: -54.8, lon: -68.3 }],
       });
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
@@ -1725,15 +1725,13 @@ describe("every way through the tools", { tags: ["sanity"] }, () => {
     fireEvent.submit(within(bulk).getByRole("form"));
     await waitFor(() => expect(within(bulk).queryByRole("form")).toBeNull());
     fireEvent.click(within(bulk).getByRole("button", { name: "Place" }));
-    fireEvent.change(within(bulk).getByPlaceholderText("Town, or lat, lon"), {
-      target: { value: "Ushuaia" },
-    });
-    fireEvent.submit(within(bulk).getByRole("form"));
-    fireEvent.click(await within(bulk).findByRole("button", { name: "Put it here" }));
+    fireEvent.change(within(bulk).getByRole("searchbox"), { target: { value: "Ushuaia" } });
+    fireEvent.click(await within(bulk).findByRole("button", { name: /^Ushuaia.*Town/ }));
+    fireEvent.click(within(bulk).getByRole("button", { name: "Set place" }));
     await waitFor(() => expect(within(bulk).queryByRole("form")).toBeNull());
     // Escape in Set place closes it as well.
     fireEvent.click(within(bulk).getByRole("button", { name: "Place" }));
-    fireEvent.keyDown(within(bulk).getByPlaceholderText("Town, or lat, lon"), { key: "Escape" });
+    fireEvent.keyDown(within(bulk).getByRole("searchbox"), { key: "Escape" });
     expect(within(bulk).queryByRole("form")).toBeNull();
   });
 
@@ -2052,7 +2050,9 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "a" });
     const taken = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     taken.preventDefault();
-    (document.activeElement as HTMLElement).dispatchEvent(taken);
+    act(() => {
+      (document.activeElement as HTMLElement).dispatchEvent(taken);
+    });
     expect(screen.getByRole("dialog", { name: "Place of a.jpg" })).toBe(box);
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Place of a.jpg" })).toBeNull();
@@ -2097,6 +2097,7 @@ describe("every way's last turn", { tags: ["sanity"] }, () => {
     expect(await screen.findByRole("dialog", { name: "Place of b.jpg" })).toBeTruthy();
     fireEvent.click(within(rowOf("b.jpg")).getByRole("button", { name: "Add a time to b.jpg" }));
     expect(await screen.findByRole("dialog", { name: "Time of b.jpg" })).toBeTruthy();
+    await idle();
   });
 
   test("a disclosure closes on Escape, its button focused, or on a press outside", async () => {
