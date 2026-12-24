@@ -319,7 +319,8 @@ export const albumMedia = async (
     const from = fromOf(stack.facts, view);
     const small =
       kindOf(stack.id) === "image" && stack.width !== undefined && stack.width < WIDTHS[0];
-    const standing = standingOf(status, own?.why ?? [], on);
+    const stood = standingOf(status, own?.why ?? [], on);
+    const standing = match ? { ...stood, staged: true as const } : stood;
     pictures.push({
       id: stack.id,
       where: match ? "both" : "local",
@@ -352,8 +353,13 @@ export const albumMedia = async (
         view: c.facts,
         ...(c.entry.fingerprint ? { fingerprint: c.entry.fingerprint } : {}),
         standing: on
-          ? { state: "on", ticked: true, ...(allHere ? { missing: true as const } : {}) }
-          : { state: "off", ticked: false, off: "leaving" },
+          ? {
+              state: "on",
+              ticked: true,
+              staged: true,
+              ...(allHere ? { missing: true as const } : {}),
+            }
+          : { state: "off", ticked: false, off: "leaving", staged: true },
         // Unticked, it leaves at the next send, as one whose file is here does; ticked, it
         // stays whether or not its file is here: nothing comes off without an untick.
         ...(on ? {} : { mark: "leaving" as const }),

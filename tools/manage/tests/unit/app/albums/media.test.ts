@@ -262,6 +262,11 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
       ["shoot-2/IMG_0001.jpg", "local", false],
     ];
     expect(await read()).toEqual(apart);
+    // Sent, the page's own is in its record here; the other is not.
+    const staged = (await albumMedia(s, local, ANT, side(s))).pictures.map(
+      (p) => p.standing.staged,
+    );
+    expect(staged).toEqual([true, undefined]);
     // And nothing of the other folder's goes up, or stands in for the page's own.
     await syncNow([one, two], { to: ANT });
     expect(readRecord(ANT)?.files).toHaveLength(1);
@@ -286,6 +291,8 @@ describe("an album's media", { tags: ["smoke"], timeout: 60_000 }, () => {
     const media = await albumMedia(s, local, ANT, side(s));
     const by = (name: string) => media.pictures.find((p) => p.id.endsWith(`/${name}`));
     expect(by("a.jpg")?.standing).toMatchObject({ state: "up", ticked: true });
+    // Not sent yet: it has no number, and the dev site doesn't draw it.
+    expect(by("a.jpg")?.standing).not.toHaveProperty("staged");
     expect(by("b.jpg")?.standing).toMatchObject({ state: "off", ticked: false, off: "unticked" });
     expect(by("c.jpg")?.standing).toMatchObject({ state: "off", ticked: false });
     expect(by("notes.pdf")?.outOf).toBe("kind");

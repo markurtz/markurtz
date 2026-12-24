@@ -193,6 +193,12 @@ export interface PictureStanding {
   readonly missing?: true;
   /** A picture smaller than the site's smallest copy: it can't be shown well. */
   readonly tooSmall?: true;
+  /**
+   * In the page's record on this machine: it has its number and its web copies, so the dev site
+   * draws it and a section or the covers can name it by number. Whether the live site has it yet
+   * is Changes' to say.
+   */
+  readonly staged?: true;
 }
 
 /** How many of an album's pictures stand each way: the one count every stage and screen shows. */
