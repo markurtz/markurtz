@@ -184,6 +184,22 @@ export const LIVE_WORDS = {
   },
 } as const;
 
+/** Changes' words, by page and part. */
+export const CHANGED_WORDS = {
+  part: {
+    top: "Top",
+    body: "Body",
+    pictures: "Pictures",
+    settings: "Page settings",
+    files: "Files",
+  },
+  count: (n: number): string => `${n} ${n === 1 ? "change" : "changes"}`,
+  blocked: (why: string): string => `Held back: ${why}`,
+  originals: (n: number): string =>
+    `${n} ${n === 1 ? "edit" : "edits"} to write into the originals`,
+  originalsHow: "Publish writes them into the photo files first",
+} as const;
+
 /** The Pictures row's words. */
 export const PICTURE_WORDS = {
   pictures: "Pictures",
@@ -204,24 +220,19 @@ export const PICTURE_WORDS = {
   draft: "Draft",
   noAlt: "No alt text",
   here: "On this machine only",
-  cloudOnly: "Its folder isn't attached",
   cover: "Cover",
-  pick: (name: string): string => `Pick ${name}`,
   picked: (n: number): string => `${n} picked`,
-  altAll: "Alt text for all",
   tagAll: "Add a tag to all",
   apply: "Apply",
-  unpick: "Unpick all",
-  altAllDone: (n: number): string => `Alt text for ${n} pictures`,
   addPictures: "Add pictures",
   addHow:
-    "The folders on this machine whose pictures join this page. Stage makes their web copies; Detach leaves the files where they are.",
+    "The folders on this machine whose pictures join this page. Their web copies are made as you go; Detach leaves the files where they are.",
   folders: "Folders attached",
   noFolders: "No folder is attached yet.",
   detach: "Detach",
   detachOf: (path: string): string => `Detach ${path}`,
-  attached: "Folder attached. Stage makes its pictures' web copies.",
-  detached: (path: string): string => `${path} detached. Its pictures leave at the next Stage.`,
+  attached: "Folder attached. Its pictures join the page.",
+  detached: (path: string): string => `${path} detached. Its pictures leave the page.`,
   pickFolder: "Pick a folder",
   filmOf: (name: string): string => `${name}, played from its file`,
   oldWaits:
@@ -245,28 +256,13 @@ export const PICTURE_WORDS = {
     `${name} · ${files.toLocaleString("en-US")} ${files === 1 ? "file" : "files"}`,
   goesBy: (name: string, albums: readonly string[]): string =>
     `${name} is attached by itself, to ${albums.join(", ")}`,
-  insideSaved: "Saved. The next Stage takes the folders as ticked.",
+  insideSaved: "Saved. The folders as ticked join the page.",
   stage: "Stage",
-  stageN: (n: number): string => `Stage ${n}`,
   looking: "Looking at what Stage would do…",
-  stageSays: (c: { add: number; change: number; off: number }): string =>
-    c.add + c.change + c.off === 0
-      ? "Nothing new to stage."
-      : [
-          c.add ? `${c.add} to add` : "",
-          c.change ? `${c.change} to change` : "",
-          c.off ? `${c.off} to take off` : "",
-        ]
-          .filter(Boolean)
-          .join(", ") + ".",
   leftOut: (n: number, rule: string): string =>
     `${n} ${n === 1 ? "picture stays" : "pictures stay"} off: the page takes ${rule}.`,
-  stageThen: "The copies are made on this machine. Publish uploads them.",
-  stageNow: "Stage now",
-  staging: "Staging…",
   staged: "Staged. Publish uploads the copies.",
   send: "Send",
-  sendN: (n: number): string => `Send ${n}`,
   sendSays: (c: { add: number; change: number; off: number }): string =>
     c.add + c.change + c.off === 0
       ? "Nothing new to send."
@@ -280,19 +276,8 @@ export const PICTURE_WORDS = {
   sendThen:
     "The photos go to the gallery now, and the client sees them on their link at once. Publish has nothing to do with it.",
   sendNow: "Send now",
-  waitingSend: "Waiting to send",
   sent: "Sent. The client sees it on their link now.",
   sending: "Sending…",
-  stagedSays: (c: { add: number; change: number; off: number }, drafts: number): string =>
-    `Staged: ${[
-      c.add ? `${c.add} added` : "",
-      c.change ? `${c.change} changed` : "",
-      c.off ? `${c.off} taken off` : "",
-    ]
-      .filter(Boolean)
-      .join(
-        ", ",
-      )}${drafts ? `, ${drafts} as ${drafts === 1 ? "a draft" : "drafts"}` : ""}. Publish uploads the copies.`,
   heldOut: (n: number): string =>
     `${n} ${n === 1 ? "picture is" : "pictures are"} left out of this Stage:`,
   asDrafts: "Stage them anyway, as drafts the site doesn't show until they have alt text",
@@ -302,27 +287,25 @@ export const PICTURE_WORDS = {
   newGear: (gear: string): string => `Gear: ${gear}`,
   pageFacts: (facts: readonly string[]): string => `This page's facts: ${facts.join(", ")}`,
   saveEdits: "Save edits",
-  waitingEdits: (n: number): string =>
-    `${n} ${n === 1 ? "edit waits" : "edits wait"} to be written into the photo files.`,
   heldEdit: (title: string): string => `${title}: waiting for Save edits.`,
   discard: "Discard edits",
   discarded: "Edits discarded. The photo files are as they were.",
   waitAway: (n: number): string =>
-    `${n} ${n === 1 ? "edit" : "edits"} made on the site ${n === 1 ? "waits" : "wait"} for ${n === 1 ? "its picture's" : "their pictures'"} folder: Save edits offers ${n === 1 ? "it" : "them"} once the folder is attached and plugged in.`,
+    `${n} ${n === 1 ? "edit" : "edits"} made on the site ${n === 1 ? "waits" : "wait"} for ${n === 1 ? "its picture's" : "their pictures'"} folder: Publish offers ${n === 1 ? "it" : "them"} once the folder is attached and plugged in.`,
   editsOf: (n: number): string => `${n} edits to pictures`,
   saveSays: (files: number): string =>
     `These go into ${files} photo ${files === 1 ? "file" : "files"}:`,
-  saveThen: "They're written into your original files. Stage then carries them to the page.",
+  saveThen: "They're written into your original files.",
   writeN: (files: number): string => `Write into ${files} ${files === 1 ? "file" : "files"}`,
   saving: "Writing…",
   savedSays: (files: number): string =>
-    `Written into ${files} photo ${files === 1 ? "file" : "files"}. Stage carries them to the page.`,
+    `Written into ${files} photo ${files === 1 ? "file" : "files"}.`,
   nothing: "nothing",
   conflictsHead: "These stay as they are, since the edits set them back and forth:",
   conflictOf: (field: string, name: string, values: readonly string[]): string =>
     name ? `${field} of ${name}: ${values.join(", ")}` : values.join(", "),
   failedHead: (failed: number, written: number): string =>
-    `${failed} ${failed === 1 ? "file" : "files"} couldn't be written${written ? `; the other ${written} ${written === 1 ? "was" : "were"}` : ""}. The edits to ${failed === 1 ? "it" : "them"} still wait in Save edits:`,
+    `${failed} ${failed === 1 ? "file" : "files"} couldn't be written${written ? `; the other ${written} ${written === 1 ? "was" : "were"}` : ""}. The edits to ${failed === 1 ? "it" : "them"} still wait for Publish:`,
   failedOf: (name: string, error: string): string => `${name}: ${error}`,
   saveOnSite: (n: number): string =>
     `On the site, for ${n} ${n === 1 ? "picture" : "pictures"} with no folder here:`,
@@ -336,20 +319,10 @@ export const PICTURE_WORDS = {
     `${files ? `Written into ${files} photo ${files === 1 ? "file" : "files"}, and` : "Written"} on the site for ${site} ${site === 1 ? "picture" : "pictures"}.`,
   /** Back to the grid, where no panel Back steps there (a client gallery's screen). */
   back: "Back to pictures",
-  detailsOf: (name: string): string => `Picture ${name}`,
   alt: "Alt text",
   caption: "Caption",
-  altOf: (name: string): string => `Alt text of ${name}`,
-  captionOf: (name: string): string => `Caption of ${name}`,
-  onSiteOnly:
-    "Only the site has this picture: Save edits stages its words for Publish, and writes them into its files once its folder is attached.",
-  onGalleryOnly:
-    "Only the client gallery has this photo: it keeps tags, the town and the time. Attach its folder (Add pictures) for its words.",
   tags: "Tags",
-  noTags: "No tags.",
   group: { who: "Who", what: "What", scene: "Scene" },
-  tagGroup: "Tag group",
-  newTag: "New tag",
   add: "Add",
   remove: "Remove",
   removeTag: (tag: string): string => `Remove tag ${tag}`,
@@ -360,16 +333,8 @@ export const PICTURE_WORDS = {
   map: "Open on a map",
   setCover: "Set as cover",
   makeCover: "Make it the only cover",
-  addCover: "Add to the cover slideshow",
-  firstCover: "Show it first",
   unCover: "Take off as cover",
-  offSlideshow: "Take out of the cover slideshow",
-  coverSet: "Cover set.",
-  coverOff: "Taken off the covers.",
-  takeOff: "Take off the page",
   putBack: "Put back on the page",
-  tookOff: (name: string): string => `${name} goes at the next Stage.`,
-  putBackDone: (name: string): string => `${name} comes back at the next Stage.`,
   offline: (folders: readonly string[]): string =>
     `Not here now: ${folders.join(", ")}. Plug the drive in to see its pictures.`,
 } as const;
@@ -776,7 +741,7 @@ export const INCLUDE_WORDS = {
     keyword: "Files with the keyword you type below.",
   },
   unrecorded: (site: string): string =>
-    `Include, for the whole page: the site's default (${site}). Its first Stage makes the page's record, and then the rule can be changed here.`,
+    `Include, for the whole page: the site's default (${site}). Once its first web copies are made, the rule can be changed here.`,
   siteDefault: "The site's default",
   pageRule: "The page's rule",
   aboveNow: (above: string, now: string | undefined): string =>
@@ -788,12 +753,12 @@ export const INCLUDE_WORDS = {
   apply: "Apply",
   savedPage: (rule: string | undefined): string =>
     rule
-      ? `The page now takes ${rule}. The next Stage follows it.`
-      : "The page now takes the site's default. The next Stage follows it.",
+      ? `The page now takes ${rule}. Its pictures follow it.`
+      : "The page now takes the site's default. Its pictures follow it.",
   savedFolder: (path: string, rule: string | undefined): string =>
     rule
-      ? `${path} now gives ${rule}. The next Stage follows it.`
-      : `${path} now follows the page's rule. The next Stage follows it.`,
+      ? `${path} now gives ${rule}. Its pictures follow it.`
+      : `${path} now follows the page's rule. Its pictures follow it.`,
 } as const;
 
 /** A picture's facts as Save edits and Undo name them. */

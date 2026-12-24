@@ -29,7 +29,7 @@ import { entryFor, gapsOf, madeOf, unreleasedIn, type Upload } from "../sync/rec
 import { galleryDiff, galleryKeeps } from "../sync/gallery.ts";
 import { parseRule, passes, ruleFor, type Rule } from "../sync/select.ts";
 import { versionOf } from "../sync/send.ts";
-import { type Route, skips } from "../sync/settings.ts";
+import { type Route, goesAnyway, skips } from "../sync/settings.ts";
 
 /**
  * Each status, by its group. Missing (a file the record has that the host lacks) comes from the
@@ -148,13 +148,17 @@ const withItem = (
   to: string,
   record: MediaRecord,
   uploads: readonly Upload[],
-  select: string | undefined,
+  place: Pick<Route, "select" | "skip" | "take" | "off">,
 ): { files: Map<string, Standing>; absent: Absent[] } => {
-  const { rule } = ruleFor({ folder: select, item: record.select });
+  const { rule } = ruleFor({ folder: place.select, item: record.select });
   const candidates = uploads
     .filter((u) => ITEMS[record.kind].takes.includes(u.kind))
     // As sync marks them: each place sets whether a file passes its own rule.
-    .map((u) => Object.assign(u, { passes: u.kind !== "image" || passes(rule, u.facts) }));
+    .map((u) =>
+      Object.assign(u, {
+        passes: u.kind !== "image" || goesAnyway(place, basename(u.file)) || passes(rule, u.facts),
+      }),
+    );
   const diff = diffItem(to, record, candidates, {
     // As a sync in the default tag mode (add) would see it; a run in another mode shows as
     // its next default sync would.
@@ -216,17 +220,18 @@ const withGallery = (
   to: string,
   gallery: Gallery | undefined,
   uploads: readonly Upload[],
-  select: string | undefined,
+  place: Pick<Route, "select" | "skip" | "take" | "off">,
 ): { files: Map<string, Standing>; absent: Absent[] } => {
-  const rule: Rule = select === undefined ? {} : parseRule(select);
+  const rule: Rule = place.select === undefined ? {} : parseRule(place.select);
   const files = new Map<string, Standing>();
   const sent = new Set(gallery?.photos.flatMap((p) => [p.fp, p.file]));
   const going: Upload[] = [];
   for (const u of uploads) {
     // The same reasons sync keeps a file out by; one the rule leaves out is only not selected.
-    const why = galleryKeeps(u, rule);
+    const taken = goesAnyway(place, basename(u.file));
+    const why = galleryKeeps(u, rule, taken);
     if (u.kind !== "image" && u.kind !== "video") continue;
-    if (!passes(rule, u.facts))
+    if (!taken && !passes(rule, u.facts))
       files.set(
         u.file,
         standing(to, sent.has(u.fingerprint) || sent.has(u.name) ? "deselected" : "not selected"),
@@ -261,7 +266,7 @@ export const standingsOf = async (
 ): Promise<Standings> => {
   const problems: string[] = [];
   const matched = routes.length ? undefined : matchItem(sources.records, read.uploads);
-  const places: readonly Pick<Route, "item" | "select" | "skip" | "off">[] = routes.length
+  const places: readonly Pick<Route, "item" | "select" | "skip" | "take" | "off">[] = routes.length
     ? routes
     : matched === undefined
       ? []
@@ -278,7 +283,7 @@ export const standingsOf = async (
     try {
       if (item.kind === "gallery")
         // oxlint-disable-next-line no-await-in-loop -- a folder goes to few places
-        got = withGallery(item.path, await sources.gallery(item.slug), uploads, place.select);
+        got = withGallery(item.path, await sources.gallery(item.slug), uploads, place);
       else {
         const broken = sources.broken?.find((b) => b.path === item.path);
         if (broken) {
@@ -293,7 +298,7 @@ export const standingsOf = async (
           failed.push({ to: item.path, reason: "it has no record yet", noRecord: true });
           continue;
         }
-        got = withItem(item.path, record, uploads, place.select);
+        got = withItem(item.path, record, uploads, place);
       }
     } catch (error) {
       problems.push(`${item.path}: ${whyUnread(error)}`);

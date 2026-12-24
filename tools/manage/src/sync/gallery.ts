@@ -553,12 +553,12 @@ const sends = (o: Outcome): boolean => o === "new" || o === "re-edited" || o ===
  * Why a file of the folder stays out of a client gallery, or nothing for one that goes: the one
  * list sync and the app's statuses both keep to.
  */
-export const galleryKeeps = (u: Upload, rule: Rule): string | undefined => {
+export const galleryKeeps = (u: Upload, rule: Rule, taken = false): string | undefined => {
   if (u.kind !== "image" && u.kind !== "video")
     return "a client gallery takes pictures and films only, so it stays";
   if (UNSIZED.test(u.name)) return "export it as a JPEG to send it";
   if (!u.facts.taken) return "it has no capture time; set one first";
-  if (!passes(rule, u.facts)) return `it doesn't pass ${ruleText(rule)}`;
+  if (!taken && !passes(rule, u.facts)) return `it doesn't pass ${ruleText(rule)}`;
   if (statSync(u.file).size > PUT_LIMIT_BYTES)
     return `it is over ${Math.floor(PUT_LIMIT_BYTES / 1024 ** 3)} GB, too big for one upload, so it stays; export a smaller copy to send it`;
   return undefined;
@@ -944,6 +944,8 @@ export const planGallery = async (
   input: {
     readonly select?: string | undefined;
     readonly force?: boolean | undefined;
+    /** The files that go whatever the rule says: ticked in by hand. */
+    readonly taken?: readonly string[] | undefined;
   },
   job: Job = {},
 ): Promise<GalleryPlan> => {
@@ -983,7 +985,7 @@ export const planGallery = async (
       );
   const uploads: Upload[] = [];
   for (const u of read.uploads) {
-    const why = galleryKeeps(u, rule);
+    const why = galleryKeeps(u, rule, input.taken?.includes(u.file));
     if (why) left.push(`${u.file}: ${why}`);
     else uploads.push(u);
   }

@@ -43,6 +43,8 @@ import { registerStructure } from "./structure/index.ts";
 import structureStyles from "./structure/structure.css?inline";
 import sectionStyles from "./structure/sections.css?inline";
 import timeStyles from "./places/time.css?inline";
+import pictureStyles from "./pictures/pictures.css?inline";
+import changedStyles from "./changed.css?inline";
 import { Gear } from "./gear/Gear.tsx";
 import { Settings } from "./settings/Settings.tsx";
 import { SETTINGS_WORDS } from "./settings/words.ts";
@@ -202,7 +204,9 @@ ${fieldStyles}
 ${structureStyles}
 ${sectionStyles}
 ${timeStyles}
-${lifeStyles}`;
+${lifeStyles}
+${pictureStyles}
+${changedStyles}`;
   canvas.append(sheet);
   const box = doc.createElement("div");
   box.className = "manage";

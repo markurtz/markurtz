@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+import { describe, expect, test } from "vitest";
+import type { Picture } from "../../../../../src/app/albums/types.ts";
+import {
+  groupsOf,
+  needsPlace,
+  passes,
+  sorted,
+  stateOf,
+  timeOf,
+} from "../../../../../src/site/panel/pictures/shape.ts";
+
+const ALBUM = "studio/albums/drake";
+const JUDGE = { album: ALBUM, placed: true, wantsAlt: true };
+
+/** A picture with files here, with these facts and these fields besides. */
+const picture = (
+  id: string,
+  facts: Record<string, unknown> = {},
+  more: Record<string, unknown> = {},
+): Picture =>
+  ({
+    id: `/f/${id}`,
+    where: "local",
+    facts: { who: [], what: [], scene: [], keywords: [], ...facts },
+    stack: { files: [{ file: `/f/${id}`, name: id }], standings: [], sources: [] },
+    ...more,
+  }) as unknown as Picture;
+
+/** The names of some pictures, in their order. */
+const names = (xs: readonly { picture: Picture }[]) => xs.map((x) => x.picture.id.slice(3));
+
+/** A filter's check that finds nothing left to check. */
+const none = () => false;
+
+const FULL = { alt: "Ice", taken: "2024:12:24 10:18:00", zone: "-03:00", town: "Ushuaia" };
+
+describe("what a page asks of its pictures", { tags: ["smoke"] }, () => {
+  test("a time and a place, except on Home, a talk's and a post's pages", () => {
+    expect(needsPlace(ALBUM)).toBe(true);
+    expect(needsPlace("home")).toBe(false);
+    expect(needsPlace("blog/posts/a-post")).toBe(false);
+  });
+});
+
+describe("a picture's state", { tags: ["smoke"] }, () => {
+  test("ticked unless left off, by you, by the rule, or leaving; what it needs only if it goes", () => {
+    expect(stateOf(picture("a.jpg", FULL, { mark: "new" }), JUDGE)).toEqual({
+      on: true,
+      canTick: true,
+      lives: "mac",
+      sync: "new",
+      needs: [],
+    });
+    const bare = stateOf(
+      picture("b.jpg", { taken: "2024:12:24 10:18:00" }, { mark: "new" }),
+      JUDGE,
+    );
+    expect(bare.sync).toBe("blocked");
+    expect(bare.needs).toEqual(["zone", "place", "words"]);
+    expect(bare.syncWhy).toBe("Needs a time zone, a place and words before it can go up");
+    const skipped = stateOf(picture("c.jpg", {}, { outOf: "skip" }), JUDGE);
+    expect(skipped).toMatchObject({ on: false, canTick: true, needs: [] });
+    expect(skipped.offWhy).toBe("Left off by you. Tick to put it back");
+    const ruled = stateOf(
+      picture("d.jpg", FULL, {
+        stack: {
+          files: [{ file: "/f/d.jpg", name: "d.jpg" }],
+          standings: [{ to: ALBUM, status: "not selected" }],
+          sources: [],
+        },
+      }),
+      JUDGE,
+    );
+    expect(ruled).toMatchObject({ on: false, canTick: true, ruled: true });
+    expect(stateOf(picture("e.jpg", FULL, { mark: "leaving" }), JUDGE).offWhy).toBe(
+      "Leaves the site at Publish",
+    );
+    // On the site only, it can't be left off here; a standing the sync blocks says why.
+    const site = picture("f.jpg", FULL, { where: "cloud", stack: undefined });
+    expect(stateOf(site, JUDGE)).toMatchObject({ on: true, canTick: false, lives: "site" });
+    const held = picture("g.jpg", FULL, {
+      stack: {
+        files: [{ file: "/f/g.jpg", name: "g.jpg" }],
+        standings: [{ to: ALBUM, status: "blocked", why: ["no rights"] }],
+        sources: [],
+      },
+    });
+    expect(stateOf(held, JUDGE)).toMatchObject({ sync: "blocked", syncWhy: "no rights" });
+    // A client gallery asks for no words, and no place.
+    expect(
+      stateOf(picture("h.jpg", {}, { mark: "new" }), { ...JUDGE, placed: false, wantsAlt: false })
+        .needs,
+    ).toEqual([]);
+  });
+});
+
+describe("the views' order", { tags: ["smoke"] }, () => {
+  const a = picture("a.jpg", { ...FULL, rating: 2 });
+  const b = picture("b.jpg", {
+    ...FULL,
+    taken: "2024:12:25 09:00:00",
+    town: "Port Lockroy",
+    rating: 5,
+  });
+  const c = picture("c.jpg", { alt: "Sea" });
+  const items = [b, c, a].map((p) => ({ picture: p, state: stateOf(p, JUDGE) }));
+  const sectionOf = (p: Picture) => (p.id === c.id ? "Sea" : "Land");
+
+  test("a time whole, beside its day, or short", () => {
+    expect(timeOf(a)).toBe("Dec 24, 10:18 \u221203:00");
+    expect(timeOf(a, "zone")).toBe("10:18 \u221203:00");
+    expect(timeOf(a, "short")).toBe("10:18");
+    expect(timeOf(c)).toBe("");
+  });
+
+  test("sorted by time, name, rating or state, ties as they came", () => {
+    expect(names(sorted(items, "time"))).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+    expect(names(sorted(items, "name"))).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+    expect(names(sorted(items, "rating"))).toEqual(["b.jpg", "a.jpg", "c.jpg"]);
+    expect(names(sorted(items, "state"))).toEqual(["c.jpg", "b.jpg", "a.jpg"]);
+  });
+
+  test("grouped by day, its place beside it, by place, or none; what has none comes last", () => {
+    expect(groupsOf(items, "day", "time").map((g) => [g.title, g.more, g.items.length])).toEqual([
+      ["Day 1 · Tue, Dec 24", "Ushuaia", 1],
+      ["Day 2 · Wed, Dec 25", "Port Lockroy", 1],
+      ["No time", undefined, 1],
+    ]);
+    expect(groupsOf(items, "place", "time").map((g) => g.title)).toEqual([
+      "Ushuaia",
+      "Port Lockroy",
+      "No place",
+    ]);
+    expect(groupsOf(items, "none", "name").map((g) => g.items.length)).toEqual([3]);
+    // Sections in the page's order.
+    expect(
+      groupsOf(items, "section", "time", sectionOf, ["Sea", "Land"]).map((g) => g.title),
+    ).toEqual(["Sea", "Land"]);
+  });
+
+  test("filtered by state, a tag, what's left to check, or a search over names, words and places", () => {
+    const [x] = items as [(typeof items)[number]];
+    expect(passes(x.picture, x.state, { state: "ticked" }, none)).toBe(true);
+    expect(passes(x.picture, x.state, { state: "off" }, none)).toBe(false);
+    expect(passes(x.picture, x.state, { state: "mac" }, none)).toBe(true);
+    expect(passes(x.picture, x.state, { check: true }, none)).toBe(false);
+    expect(passes(x.picture, x.state, { check: true }, () => true)).toBe(true);
+    expect(passes(x.picture, x.state, { search: "lockroy" }, none)).toBe(true);
+    expect(passes(x.picture, x.state, { search: "ushuaia" }, none)).toBe(false);
+    expect(passes(x.picture, x.state, { tag: "who|Ana" }, none)).toBe(false);
+  });
+});

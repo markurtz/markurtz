@@ -40,6 +40,7 @@ import {
 } from "@markurtz/media-contract/records";
 import { folderTitle, type Made as MadeItem, newItem, slugOf } from "../catalog/new.ts";
 import { learnGear, newGearText, recordName, type Shot } from "../catalog/gear.ts";
+import { factsWith, type FileEdit } from "../meta/edit.ts";
 import type { Facts } from "../meta/facts.ts";
 import { type AlbumFacts, albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { gearKey } from "@markurtz/media-contract/gear";
@@ -94,7 +95,7 @@ import {
   type Upload,
 } from "./record.ts";
 import { passes, ruleFor, ruleText } from "./select.ts";
-import { NO_ROUTES, type Routes, skips } from "./settings.ts";
+import { NO_ROUTES, type Route, type Routes, goesAnyway, skips } from "./settings.ts";
 
 /** How many uploads run at once. */
 export const UPLOADS = 4;
@@ -315,6 +316,16 @@ export interface SyncInput {
    * record's other files aren't counted missing.
    */
   readonly added?: boolean;
+  /**
+   * Edits of the files that wait to be written: each picture goes up with its facts as they will
+   * read once they are, and its files stay as they are.
+   */
+  readonly held?: readonly FileEdit[];
+  /**
+   * Edits that waited and were dropped: what they set comes from the files again, not from the
+   * record the copies made with them wrote, so a Discard takes them off the site too.
+   */
+  readonly dropped?: readonly FileEdit[];
 }
 
 /** A file held back from a run, and why: as the Sync preview lists it, unticked. */
@@ -434,6 +445,8 @@ interface Target {
   readonly folderRule?: string;
   /** Each folder's own rule, when the folders that go to one item give different ones. */
   readonly rules?: Readonly<Record<string, string | undefined>>;
+  /** The files that go whatever the rule says: on their folder's take list. */
+  readonly taken?: readonly string[];
 }
 
 /**
@@ -453,10 +466,15 @@ export const targetsOf = (
     const going = routes(folder);
     const kept = (skip: { skip: readonly string[] } | undefined): string[] =>
       own.filter((f) => !skip || !skips(skip, basename(f)));
+    const taken = (r: Route | undefined): { taken?: string[] } => {
+      const t = r ? own.filter((f) => goesAnyway(r, basename(f))) : [];
+      return t.length ? { taken: t } : {};
+    };
     if (to !== undefined) {
       const path = itemOf(to).path;
-      const left = kept(going.find((r) => itemOf(r.item).path === path));
-      return left.length ? [{ files: left, to: path }] : [];
+      const route = going.find((r) => itemOf(r.item).path === path);
+      const left = kept(route);
+      return left.length ? [{ files: left, to: path, ...taken(route) }] : [];
     }
     if (!going.length) return [{ files: own }];
     return going.flatMap((r) => {
@@ -464,7 +482,7 @@ export const targetsOf = (
       return left.length
         ? [
             Object.assign(
-              { files: left, to: itemOf(r.item).path },
+              { files: left, to: itemOf(r.item).path, ...taken(r) },
               r.select === undefined ? {} : { folderRule: r.select },
             ),
           ]
@@ -480,9 +498,11 @@ export const targetsOf = (
     }
     const was = out[same] as Target;
     // Every folder keeps its own rule as it joins; the map goes when they all agree.
+    const both = [...(was.taken ?? []), ...(t.taken ?? [])];
     out[same] = {
       files: [...was.files, ...t.files],
       to: t.to as string,
+      ...(both.length ? { taken: both } : {}),
       rules: {
         ...(was.rules ?? { [dirname(was.files[0] as string)]: was.folderRule }),
         [dirname(t.files[0] as string)]: t.folderRule,
@@ -493,9 +513,63 @@ export const targetsOf = (
     const all = Object.values(t.rules ?? {});
     if (!t.rules || !all.every((r) => r === all[0])) return t;
     // One rule after all: the target takes it whole.
-    const one: Target = { files: t.files, to: t.to as string };
+    const one: Target = Object.assign(
+      { files: t.files, to: t.to as string },
+      t.taken ? { taken: t.taken } : {},
+    );
     return all[0] === undefined ? one : Object.assign(one, { folderRule: all[0] });
   });
+};
+
+/** A folder as read, each picture's facts as the edits waiting for its files will leave them. */
+const withHeldEdits = <T extends { readonly uploads: readonly Upload[] }>(
+  read: T,
+  held: readonly FileEdit[] | undefined,
+): T =>
+  held?.length
+    ? Object.assign({}, read, {
+        uploads: read.uploads.map((u) =>
+          u.kind === "image" || u.kind === "video"
+            ? Object.assign({}, u, { facts: factsWith(u.facts, [u.file], held) })
+            : u,
+        ),
+      })
+    : read;
+
+/** The record fields an edit's facts are written as. */
+const WORDS = ["title", "headline", "caption", "alt"] as const;
+
+/**
+ * A record with what the dropped edits set taken out of its entries for their files: their words
+ * and, for a tag added or taken away, the tags, so each comes from the file again.
+ */
+export const withoutDropped = (
+  record: MediaRecord,
+  read: readonly Upload[],
+  dropped: readonly FileEdit[] | undefined,
+): { readonly record: MediaRecord; readonly undone: ReadonlySet<string> } => {
+  if (!dropped?.length) return { record, undone: new Set() };
+  const forget = new Map<string, Set<string>>();
+  for (const e of dropped) {
+    const fields = [...Object.keys(e.set ?? {}), ...(e.clear ?? [])].filter((k) =>
+      (WORDS as readonly string[]).includes(k),
+    );
+    if (e.add?.length || e.remove?.length) fields.push("tags");
+    for (const u of read.filter((x) => e.files.includes(x.file)))
+      forget.set(u.name, new Set([...(forget.get(u.name) ?? []), ...fields]));
+  }
+  const undone = new Set(record.files.filter((f) => forget.has(f.name)).map((f) => f.name));
+  if (!undone.size) return { record, undone };
+  return {
+    record: Object.assign({}, record, {
+      files: record.files.map((f) => {
+        const gone = forget.get(f.name);
+        if (!gone) return f;
+        return Object.fromEntries(Object.entries(f).filter(([k]) => !gone.has(k))) as RecordFile;
+      }),
+    }),
+    undone,
+  };
 };
 
 /** Whether a target is a client gallery. */
@@ -511,7 +585,7 @@ const planItem = async (
 ): Promise<ItemPlan> => {
   const mode = input.tagsMode ?? "add";
   const folder = dirname(target.files[0] as string);
-  const read = await readFolder({ tool, places }, target.files);
+  const read = withHeldEdits(await readFolder({ tool, places }, target.files), input.held);
   // Which item: the one named, else the one sharing these files, else the folder's album.
   let path = target.to ?? matchItem(allRecords(), read.uploads);
   // An item the site has a file for starts from an empty record at its first Sync.
@@ -529,7 +603,11 @@ const planItem = async (
       record = emptyRecord("album", false);
     }
   }
-  const item = record as MediaRecord;
+  const { record: item, undone } = withoutDropped(
+    record as MediaRecord,
+    read.uploads,
+    input.dropped,
+  );
   const takes = ITEMS[item.kind].takes;
   const pick = (folderRule: string | undefined) => {
     try {
@@ -557,12 +635,14 @@ const planItem = async (
           `${u.file}: ${/^[aeiou]/.test(item.kind) ? "an" : "a"} ${item.kind} takes no ${KIND_WORDS[u.kind]}, so it stays`,
       ),
   ].toSorted();
-  // The rule picks pictures, as Lightroom rates them; films, PDFs and downloads all go.
+  // The rule picks pictures, as Lightroom rates them; films, PDFs and downloads all go, and so
+  // does a picture ticked in by hand.
+  const taken = new Set(target.taken);
   const candidates = read.uploads
     .filter((u) => takes.includes(u.kind))
     .map((u) =>
       Object.assign(u, {
-        passes: u.kind !== "image" || passes(ruleOf(u.file), u.facts),
+        passes: u.kind !== "image" || taken.has(u.file) || passes(ruleOf(u.file), u.facts),
       }),
     );
   const hosted = new Set(await storage.list(`${path}/`));
@@ -596,6 +676,9 @@ const planItem = async (
         ...(input.allowGaps === true ? [] : (allGaps[u.name] ?? []).map((g) => `no ${g}`)),
         ...(allUnsigned[u.name] ?? []).map((w) => `no release for ${w}`),
       ];
+      // One whose words came off with a dropped edit goes anyway, a draft off the site, so the
+      // words leave the site with the edit.
+      if (undone.has(u.name) && why.every((w) => w === "no alt text")) continue;
       if (why.length) held.push({ name: u.name, file: u.file, outcome: s.outcome, why });
     }
   const out = new Set(held.map((h) => h.file));
@@ -603,7 +686,12 @@ const planItem = async (
     ? { ...whole, steps: whole.steps.filter((s) => !out.has((s.candidate as Upload)?.file)) }
     : whole;
   const going = (k: string) => !held.some((h) => h.name === k);
-  const gaps = Object.fromEntries(Object.entries(allGaps).filter(([k]) => going(k)));
+  // A draft for a dropped edit lacks its alt text by design: no gap that blocks the run.
+  const gaps = Object.fromEntries(
+    Object.entries(allGaps).filter(
+      ([k, g]) => going(k) && !(undone.has(k) && g.every((w) => w === "alt text")),
+    ),
+  );
   const unsigned = Object.fromEntries(Object.entries(allUnsigned).filter(([k]) => going(k)));
   const todo = diff.steps.filter((s) => changes(s.outcome));
   const newTags = learnTags(
@@ -726,6 +814,7 @@ export const planSync = async (
                 ...input,
                 select: input.select ?? t.folderRule,
                 force: input.force,
+                taken: t.taken,
               },
               job,
             )

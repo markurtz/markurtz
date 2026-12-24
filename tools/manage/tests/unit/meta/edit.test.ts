@@ -5,7 +5,15 @@
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { checkEdits, planEdits, undoOf, valueOf, writeEdits } from "../../../src/meta/edit.ts";
+import {
+  checkEdits,
+  factsWith,
+  planEdits,
+  undoOf,
+  valueOf,
+  writeEdits,
+} from "../../../src/meta/edit.ts";
+import { noFacts } from "../../../src/meta/facts.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { withExifTool } from "../../../src/shared/run.ts";
 import { picture, raw, scratch, sidecar, tagsOf } from "../../helpers/media.ts";
@@ -194,5 +202,52 @@ describe("edits", { tags: ["sanity"], timeout: 60_000 }, () => {
       expect(done.undo.map((u) => u.files)).toEqual([[a]]);
       expect(undoOf({ ...plan.plan, writes: [] })).toEqual([]);
     });
+  });
+});
+
+describe("facts with the edits waiting for them", { tags: ["smoke"] }, () => {
+  test("each edit naming one of the files laid over them in order; others left alone", () => {
+    const was = {
+      ...noFacts(),
+      alt: "Ice",
+      caption: "On deck",
+      who: ["People|Ana"],
+      what: ["birds|albatross"],
+    };
+    const now = factsWith(
+      was,
+      ["/f/a.jpg", "/f/a.CR3"],
+      [
+        { files: ["/f/a.CR3"], set: { alt: "Pack ice", taken: "2024-12-24 10:00:00 -03:00" } },
+        { files: ["/f/b.jpg"], set: { alt: "Not mine" } },
+        {
+          files: ["/f/a.jpg"],
+          clear: ["caption"],
+          remove: ["who|People"],
+          add: ["scene|Glacier", "kayak"],
+        },
+        { files: ["/f/a.jpg"], set: { alt: "Pack ice, again" } },
+      ],
+    );
+    expect(now).toMatchObject({
+      alt: "Pack ice, again",
+      taken: "2024-12-24 10:00:00",
+      zone: "-03:00",
+      who: [],
+      what: ["birds|albatross"],
+      scene: ["Glacier"],
+      keywords: ["kayak"],
+    });
+    expect(now).not.toHaveProperty("caption");
+    // The facts read are left as they were; none that names no file of it gives them back.
+    expect(was.caption).toBe("On deck");
+    expect(was.who).toEqual(["People|Ana"]);
+    expect(factsWith(was, ["/f/c.jpg"], [{ files: ["/f/a.jpg"], set: { alt: "x" } }])).toBe(was);
+  });
+
+  test("an edit with a value the files can't take is refused, as its write would be", () => {
+    expect(() =>
+      factsWith(noFacts(), ["/f/a.jpg"], [{ files: ["/f/a.jpg"], set: { rating: "9" } }]),
+    ).toThrow(InputError);
   });
 });

@@ -1,0 +1,136 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * Changes by page and part (changed.tsx): a card for each page, its parts as rows with an icon,
+ * each change a line with its Undo on hover.
+ */
+
+.ch-page {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+}
+
+.ch-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.ch-head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ch-open {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.ch-open:hover {
+  text-decoration: underline;
+}
+
+.ch-blocked {
+  display: inline-grid;
+  color: var(--k-red);
+  cursor: help;
+}
+
+.ch-count {
+  color: var(--k-faint);
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+.ch-parts,
+.ch-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-part {
+  display: grid;
+  grid-template-columns: 18px 7.5rem minmax(0, 1fr);
+  gap: 2px 8px;
+  align-items: start;
+  padding: 6px 0;
+  border-top: 1px solid var(--k-line);
+}
+
+.ch-part > .ic {
+  margin-top: 6px;
+  color: var(--k-muted);
+}
+
+.ch-part-name {
+  padding-top: 4px;
+  color: var(--k-muted);
+  font-size: 0.8rem;
+}
+
+.ch-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font-size: 0.84rem;
+}
+
+.ch-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.ch-undo {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--k-muted);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ch-line:hover .ch-undo,
+.ch-undo:focus-visible {
+  opacity: 1;
+}
+
+.ch-undo:hover {
+  color: var(--k-ink);
+  background: var(--k-hover);
+}
+
+.panel[data-dock="panel"] .ch-part {
+  grid-template-columns: 18px minmax(0, 1fr);
+}
+
+.panel[data-dock="panel"] .ch-lines {
+  grid-column: 2;
+}
+
+@media (hover: none) {
+  .ch-undo {
+    opacity: 1;
+  }
+}
