@@ -6,6 +6,10 @@
  * a muted gray for words, hairlines, teal for what is picked or filled for you, amber for a best
  * guess, red for what is needed. One icon set at 15 px; help on hover, never a sentence.
  *
+ * For every hand and eye: whatever can be pressed is at least 24 px each way (a native check, a
+ * select, a box, a title that opens), words and the icons that carry help reach 4.5:1 on their
+ * ground in both themes (only what is turned off is fainter), and no text is under 11 px.
+ *
  * Widths: `.panel[data-dock]` is panel, wide or full, and `.screen` is a size container, so a part
  * lays out for the room it has: `.k-cols` goes to two columns past 560 px, and `.k-only-panel`,
  * `.k-past-panel` and `.k-only-full` show a part at some widths only.
@@ -14,7 +18,12 @@
 .manage {
   --k-ink: var(--color-ink);
   --k-muted: var(--color-ink-muted);
-  --k-faint: color-mix(in srgb, var(--color-ink-muted) 60%, transparent);
+  /* Hint icons, chevrons, counts, placeholders: quiet, yet as readable as the muted words. */
+  --k-faint: var(--color-ink-muted);
+  /* What is turned off, which needs no contrast. */
+  --k-off: color-mix(in srgb, var(--color-ink-muted) 60%, transparent);
+  /* The least size of whatever can be pressed. */
+  --k-target: 24px;
   --k-line: var(--color-line);
   --k-hover: var(--color-surface-hover);
   --k-sunken: var(--color-surface-sunken);
@@ -67,7 +76,7 @@
   margin: 0;
   color: var(--k-muted);
   font-family: var(--font-display);
-  font-size: 0.66rem;
+  font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -92,7 +101,7 @@
 }
 
 .k-add:disabled {
-  color: var(--k-faint);
+  color: var(--k-off);
   cursor: default;
 }
 
@@ -292,7 +301,7 @@
 }
 
 .k-menu-list button:disabled {
-  color: var(--k-faint);
+  color: var(--k-off);
   cursor: default;
 }
 
@@ -380,9 +389,9 @@
 .k-accept {
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-right: -3px;
+  width: var(--k-target);
+  height: var(--k-target);
+  margin: -3px -6px -3px -3px;
   padding: 0;
   color: var(--k-amber);
   background: none;
@@ -403,8 +412,8 @@
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: var(--k-target);
+  height: var(--k-target);
 }
 
 .k-tick input {
@@ -422,7 +431,7 @@
   height: 15px;
   color: transparent;
   background: var(--color-surface-raised);
-  border: 1.5px solid color-mix(in srgb, var(--k-muted) 60%, transparent);
+  border: 1.5px solid var(--k-muted);
   border-radius: 4px;
   pointer-events: none;
 }
@@ -566,7 +575,9 @@
 .k-chip button {
   display: inline-grid;
   place-items: center;
-  margin-right: -4px;
+  min-width: var(--k-target);
+  min-height: var(--k-target);
+  margin: -5px -9px -5px -5px;
   padding: 1px;
   color: var(--k-muted);
   background: none;
@@ -721,4 +732,46 @@
   background: var(--color-ink);
   border-radius: 6px;
   pointer-events: none;
+}
+
+/* In the top layer, placed by its icon (Hint in parts.tsx): nothing it sits in can cut it. */
+.k-tooltip[popover] {
+  position: fixed;
+  inset: auto;
+  top: 0;
+  left: 0;
+  margin: 0;
+  overflow: visible;
+  border: 0;
+}
+
+/* ---------- Native controls ---------- */
+
+/*
+ * Every native control in the panel, at the least size a hand can press. Low in weight (`:where`),
+ * so a part that hides its own input under a drawn one (a tick, a chip, a segment) keeps its sizes.
+ */
+.manage :where(input[type="checkbox"], input[type="radio"]) {
+  width: 18px;
+  height: 18px;
+  margin: 3px;
+  accent-color: var(--k-accent);
+}
+
+.manage :where(label:has(> input[type="checkbox"], > input[type="radio"])) {
+  min-height: var(--k-target);
+}
+
+.manage
+  :where(
+    select,
+    textarea,
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"])
+  ) {
+  min-height: var(--k-target);
+}
+
+.manage ::placeholder {
+  color: var(--k-faint);
+  opacity: 1;
 }

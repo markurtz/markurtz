@@ -418,7 +418,25 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   const [changed, setChanged] = useState(0);
   const view = useViewWidth();
   const width = dockWidth(dock, view);
-  useDockedSite(dock, width);
+  // A window too narrow for the site beside the panel gives the panel all of it: then the site can
+  // be seen with the panel set aside, kept as it is, until Back to the panel.
+  const crowded = dockWidth("panel", view) >= view;
+  const [aside, setAside] = useState(false);
+  const peeking = aside && crowded;
+  useDockedSite(peeking ? "panel" : dock, peeking ? 0 : width);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const seeButton = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  const setPanelAside = (on: boolean): void => {
+    toggled.current = true;
+    setAside(on);
+  };
+  useEffect(() => {
+    // The focus goes with the panel: to Back to the panel, or to See the site again.
+    if (!toggled.current) return;
+    toggled.current = false;
+    (peeking ? backButton : seeButton).current?.focus();
+  }, [peeking]);
 
   // The row stepped back from, whose button takes the focus again on the list.
   const [cameFrom, setCameFrom] = useState<string>();
@@ -597,6 +615,12 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   useEffect(() => {
     onKeys({
       back: () => {
+        // Set aside for the site, Escape brings the panel back before it steps or closes.
+        if (peeking) {
+          toggled.current = true;
+          setAside(false);
+          return true;
+        }
         if (screen.name === "row" && inner) {
           inner.back();
           return true;
@@ -607,7 +631,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       },
       search: () => go({ name: "search" }),
     });
-  }, [onKeys, screen, go, toolBack, inner]);
+  }, [onKeys, screen, go, toolBack, inner, peeking]);
   useEffect(() => () => onKeys(undefined), [onKeys]);
 
   const title = page?.file ? page.title || page.file : WORDS.name;
@@ -725,7 +749,24 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     <DockContext value={dock}>
       <ChecksContext value={failed}>
         <Outline target={target} />
-        <section className="panel" aria-label={WORDS.name} data-dock={dock} style={{ width }}>
+        {peeking ? (
+          <button
+            type="button"
+            className="panel-back"
+            ref={backButton}
+            onClick={() => setPanelAside(false)}
+          >
+            <Icon name="dock" />
+            <span>{WORDS.backToPanel}</span>
+          </button>
+        ) : null}
+        <section
+          className="panel"
+          aria-label={WORDS.name}
+          data-dock={dock}
+          style={{ width }}
+          hidden={peeking}
+        >
           <header className="head">
             <p className="crumbs" title={crumbs.join(" / ")}>
               {crumbs.map((c, i) =>
@@ -753,6 +794,18 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
                 <Icon name="search" />
               </button>
               <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
+              {crowded ? (
+                <button
+                  type="button"
+                  className="tool"
+                  ref={seeButton}
+                  aria-label={WORDS.seeSite}
+                  title={WORDS.seeSite}
+                  onClick={() => setPanelAside(true)}
+                >
+                  <Icon name="eye" />
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="tool"
