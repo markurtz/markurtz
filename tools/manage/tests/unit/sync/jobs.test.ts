@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { editFacts } from "../../../src/catalog/items.ts";
+import { acceptTag } from "../../../src/catalog/labels.ts";
 import { newItem } from "../../../src/catalog/new.ts";
 import { readRecord } from "../../../src/catalog/records.ts";
 import { setItem } from "../../../src/catalog/set.ts";
@@ -43,7 +44,7 @@ import {
   video,
   type Tags,
 } from "../../helpers/media.ts";
-import { content, putRecord, siteCopy } from "../../helpers/site.ts";
+import { content, listTags, putRecord, siteCopy } from "../../helpers/site.ts";
 import { previewed, refused, syncNow } from "../../helpers/sync.ts";
 
 let site = "";
@@ -170,9 +171,11 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       taken: "2024-12-28T10:00:00-03:00",
       place: { town: "Ushuaia", country: "Argentina", code: "AR" },
       alt: "A penguin",
-      tags: { what: ["seal"] },
       widths: [48],
     });
+    // The site's lists lack seal, so it stays off the record until it is added: the site still
+    // builds, and nothing outside the album changed.
+    expect(r.files[1]).not.toHaveProperty("tags");
     expect(r.runs[0]).toMatchObject({
       command: "media app: sync",
       counts: { new: 3 },
@@ -180,16 +183,23 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(r.runs[1]).toMatchObject({ notes: ["made"] });
     expect(hosted(ANT)).toHaveLength(3);
-    expect(content(site, "site.yaml")).toMatch(/- seal/);
+    expect(content(site, "site.yaml")).not.toContain("seal");
 
-    // A second run finds the album by its pictures, and nothing to do.
+    // A second run finds the album by its pictures, and nothing to do: a tag waiting is no change.
     const again = await syncNow([d]);
     expect(only(again.plan)).toMatchObject({ path: ANT, counts: { same: 3 } });
     expect(again.plan.items[0]).not.toHaveProperty("makes");
     expect(again.results).toEqual([{ path: ANT, counts: { same: 3 }, sent: 0, written: false }]);
+    // Once seal is on its list, the next run puts it on the picture, and in its copies.
+    expect(acceptTag("what|seal")).toBe(true);
+    expect(acceptTag("what|seal")).toBe(false);
+    expect(content(site, "site.yaml")).toMatch(/- seal/);
+    expect(only((await syncNow([d])).plan).counts).toEqual({ same: 2, repaired: 1 });
+    expect(record(ANT).files[1]).toMatchObject({ tags: { what: ["seal"] } });
   });
 
   test("each outcome, and a published picture that no longer passes", async () => {
+    listTags(site, { what: ["seal", "ice"], who: ["Smith family|Ana", "Pets|Rex"] });
     const d = await folder();
     await newItem({ kind: "album", name: ANT, from: d });
     await syncNow([d]);
@@ -257,6 +267,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 
   test("never sends a named person with no model release, even with gaps allowed", async () => {
+    listTags(site, { what: ["seal", "ice"], who: ["Smith family|Ana", "Pets|Rex"] });
     const d = join(scratch(), "People");
     mkdirSync(d);
     const who = { "XMP-lr:HierarchicalSubject": ["Who|Smith family|Ana", "Who|Pets|Rex"] };
@@ -507,6 +518,7 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
   );
 
   test("a record's files keep their words, and tags join by the mode", async () => {
+    listTags(site, { what: ["seal", "ice"], who: ["Smith family|Ana", "Pets|Rex"] });
     const d = await folder();
     putRecord(site, ANT, { kind: "album" });
     await syncNow([d], { to: ANT });

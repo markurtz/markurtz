@@ -7,12 +7,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { newItem } from "../../../src/catalog/new.ts";
-import { allRecords } from "../../../src/catalog/records.ts";
+import { acceptTag, holdUnlisted, listedTags } from "../../../src/catalog/labels.ts";
+import { allRecords, readRecord, writeRecord } from "../../../src/catalog/records.ts";
 import { setItem, switchItem } from "../../../src/catalog/set.ts";
 import { mergeTags, renameTag, retireTags } from "../../../src/catalog/tags.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { picture, scratch, video } from "../../helpers/media.ts";
-import { content, imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
+import { content, imageEntry, listTags, putRecord, siteCopy } from "../../helpers/site.ts";
 import { refused } from "../../helpers/sync.ts";
 
 let site = "";
@@ -411,6 +412,49 @@ describe("catalog live and draft", { tags: ["sanity"] }, () => {
 });
 
 describe("catalog tags", { tags: ["sanity"] }, () => {
+  test("a record keeps a tag the lists lack off its files, unless a file had it", () => {
+    antarctica();
+    listTags(site, { what: ["penguin"] });
+    const was = readRecord(ANT);
+    if (!was) throw new Error("no record");
+    // 01 had Wildlife already, so it stays; 02's new seal waits, and so does 03's new Bo.
+    const next = {
+      ...was,
+      files: was.files.map((f) =>
+        f.n === 1
+          ? { ...f, tags: { ...f.tags, what: ["penguin", "seal"] } }
+          : f.n === 3
+            ? { ...f, tags: { who: ["Bo"] } }
+            : f,
+      ),
+    };
+    const site0 = content(site, "site.yaml");
+    writeRecord(ANT, next);
+    const after = readRecord(ANT);
+    expect(after?.files[0]?.tags).toEqual({ what: ["penguin"], scene: ["Wildlife"] });
+    expect(after?.files[1]?.tags).toEqual({ what: ["penguins"] });
+    expect(after?.files[2]).not.toHaveProperty("tags");
+    expect(content(site, "site.yaml")).toBe(site0);
+    // A record with no tags passes as it is, and so does one with nothing new.
+    const bare = {
+      ...was,
+      files: was.files.map((f) =>
+        Object.fromEntries(Object.entries(f).filter(([k]) => k !== "tags")),
+      ),
+    };
+    expect(holdUnlisted(bare as never)).toBe(bare);
+    expect(holdUnlisted(was, was)).toBe(was);
+    expect(listedTags(undefined, { who: [], what: [], scene: [] })).toBeUndefined();
+    // Added to its list, a tag stays on from then on.
+    expect(acceptTag("what|seal")).toBe(true);
+    writeRecord(ANT, next);
+    expect(readRecord(ANT)?.files[0]?.tags).toEqual({
+      what: ["penguin", "seal"],
+      scene: ["Wildlife"],
+    });
+    expect(() => acceptTag("seal")).toThrow("is not a tag");
+  });
+
   test("renames, merges and retires tags in records and lists", () => {
     antarctica();
     writeFileSync(

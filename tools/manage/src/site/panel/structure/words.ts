@@ -185,3 +185,29 @@ export const TOP = {
   notOnSite: "A cover once it is on the site",
   reading: "Reading the pictures…",
 } as const;
+
+/** The suggestions' words: what an album's pictures would add outside its page. */
+export const SUGGEST = {
+  title: "Suggested",
+  why: "What these pictures would add outside this page. Nothing changes there until you add it.",
+  tags: "New tags",
+  gear: "New gear",
+  addList: "Add to the site's list",
+  addToolkit: "Add to Toolkit",
+  noHome: "Toolkit has no group for it yet: add it on Toolkit's page.",
+  goesTo: (to: string): string => `Toolkit › ${to}`,
+  onPictures: (n: number): string => (n === 1 ? "on 1 picture" : `on ${n} pictures`),
+} as const;
+
+/** The group names a tag reads with. */
+const GROUP_WORDS: Readonly<Record<string, string>> = { who: "Who", what: "What", scene: "Scene" };
+
+/** A tag to suggest, in words: "New tag: What › Animals › Penguins". */
+export const tagWords = (tag: string): string => {
+  const [group = "", ...path] = tag.split("|");
+  return `New tag: ${[GROUP_WORDS[group] ?? group, ...path].join(" › ")}`;
+};
+
+/** A camera or lens to suggest, in words: "New lens: RF100-500mm". */
+export const gearWords = (kind: "camera" | "lens", name: string): string =>
+  `${kind === "camera" ? "New camera" : "New lens"}: ${name}`;

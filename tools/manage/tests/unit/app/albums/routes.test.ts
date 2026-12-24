@@ -6,6 +6,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { parse } from "yaml";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import { filmUrlOf } from "../../../../src/app/albums/routes.ts";
 import { CachedExifTool, Caches } from "../../../../src/app/cache.ts";
@@ -16,7 +17,7 @@ import { Gazetteer } from "../../../../src/meta/places.ts";
 import type { Storage } from "../../../../src/storage.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { photo, scratch } from "../../../helpers/media.ts";
-import { imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
+import { content, imageEntry, putRecord, siteCopy } from "../../../helpers/site.ts";
 
 const KEY = "launch-key";
 const PORT = 5199;
@@ -94,6 +95,10 @@ const ask = (path: string, init: RequestInit = {}) => {
 const json = async <T = Record<string, unknown>>(path: string, init?: RequestInit): Promise<T> =>
   (await (await ask(path, init)).json()) as T;
 
+/** A POST of a JSON body. */
+const post = (path: string, body: unknown) =>
+  ask(path, { method: "POST", body: JSON.stringify(body) });
+
 describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("list the albums, and read one's media as a job", async () => {
     putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
@@ -166,6 +171,50 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     // A page with no record, or a client gallery, has no gear to guess from.
     expect(await json("/albums/gear?id=studio/albums/nowhere")).toEqual({});
     expect(await json("/albums/gear?id=studio/clients/lee-party")).toEqual({});
+  });
+
+  test("an album suggests the gear Toolkit lacks and gives the tag lists; Add is one press", async () => {
+    putRecord(site, ANT, {
+      kind: "album",
+      next: 3,
+      files: [
+        { ...imageEntry(1), camera: "EOS R8", lens: "RF800mm F11" },
+        { ...imageEntry(2), camera: "Apple iPhone 15 Pro" },
+      ],
+    });
+    const toolkit = content(site, "toolkit/page.yaml");
+    type Said = {
+      gear: { kind: string; name: string; to?: string }[];
+      lists: Record<string, string[]>;
+    };
+    const said = await json<Said>(`/albums/suggest?id=${ANT}`);
+    expect(said.lists).toEqual({ who: [], what: [], scene: [] });
+    // A lens Toolkit has a group for says where it would go; a phone, with no group, says none.
+    expect(said.gear).toEqual([
+      { kind: "camera", name: "Apple iPhone 15 Pro" },
+      { kind: "lens", name: "RF800mm F11", to: "Lenses › Telephoto" },
+    ]);
+    // Asking changes nothing outside the album.
+    expect(content(site, "toolkit/page.yaml")).toBe(toolkit);
+    expect(
+      await (await post("/albums/suggest/tag", { tag: "what|Animals|Penguins" })).json(),
+    ).toEqual({
+      added: true,
+    });
+    expect(parse(content(site, "site.yaml"))).toMatchObject({
+      labels: { media: { what: ["Animals|Penguins"] } },
+    });
+    expect((await post("/albums/suggest/tag", { tag: "penguins" })).status).toBe(400);
+    const added = await post("/albums/suggest/gear", { kind: "lens", name: "RF800mm F11" });
+    expect(await added.json()).toEqual({ name: "RF800mm F11", to: "Lenses › Telephoto" });
+    expect(content(site, "toolkit/page.yaml")).toContain("RF800mm F11");
+    const phone = await post("/albums/suggest/gear", {
+      kind: "camera",
+      name: "Apple iPhone 15 Pro",
+    });
+    expect(phone.status).toBe(400);
+    // A client gallery has no gear to suggest.
+    expect((await json<Said>("/albums/suggest?id=studio/clients/lee-party")).gear).toEqual([]);
   });
 
   test("one broken record leaves the list standing, and its album says it can't be checked", async () => {

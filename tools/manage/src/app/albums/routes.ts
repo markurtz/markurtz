@@ -15,6 +15,8 @@ import { z } from "zod";
 import { galleriesIn } from "../../catalog/links.ts";
 import { allItems } from "../../catalog/items.ts";
 import { albumFactsFor } from "../../catalog/album-gear.ts";
+import { acceptGear, gearToSuggest } from "../../catalog/gear.ts";
+import { acceptTag, readTagLists } from "../../catalog/labels.ts";
 import { itemOf, readableRecords, readRecord } from "../../catalog/records.ts";
 import { defaultRule, ruleText } from "../../sync/select.ts";
 import { clientFromEnv } from "../../shared/client.ts";
@@ -104,6 +106,33 @@ export const albumApiOf = (ctx: AppContext) => {
         const facts = albumFactsFor(album, readRecord(album)?.files ?? []);
         return c.json({ ...facts?.changed, ...facts?.guesses });
       })
+      // What the album's pictures would add outside its page, as suggestions: tags the site's
+      // lists lack (held off its record until accepted) and gear Toolkit lacks.
+      .get("/albums/suggest", checked("query", id), (c) => {
+        const album = c.req.valid("query").id;
+        const gear =
+          itemOf(album).kind === "album" ? gearToSuggest(readRecord(album)?.files ?? []) : [];
+        return c.json({ gear, lists: readTagLists() });
+      })
+      .post(
+        "/albums/suggest/tag",
+        checked("json", z.strictObject({ tag: z.string().regex(/^(who|what|scene)\|.+/) })),
+        (c) => c.json({ added: acceptTag(c.req.valid("json").tag) }),
+      )
+      .post(
+        "/albums/suggest/gear",
+        checked(
+          "json",
+          z.strictObject({ kind: z.enum(["camera", "lens"]), name: z.string().min(1) }),
+        ),
+        (c) => {
+          const { kind, name } = c.req.valid("json");
+          const added = acceptGear(kind, name);
+          if (!added?.to)
+            throw new InputError(`Toolkit has no group for ${name}: add it on Toolkit's page`);
+          return c.json(added);
+        },
+      )
       .get("/albums/tree", checked("query", z.object({ path: z.string().min(1) })), (c) => {
         const local = readLocal(ctx.localFile);
         const { path } = c.req.valid("query");

@@ -30,6 +30,7 @@ import { refuseInDev } from "../shared/dev.ts";
 import { InputError } from "../shared/job.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
 import { writeYaml } from "../shared/yaml.ts";
+import { holdUnlisted } from "./labels.ts";
 
 /** An item: its kind, short name and page path. */
 export interface Item {
@@ -175,10 +176,27 @@ export const recordText = (path: string, r: MediaRecord): string => {
   return `# ${path}: its files and history, written by the Site manager.\n${quoteAmbiguous(new Document(ordered)).toString({ lineWidth: 0 })}`;
 };
 
-/** Writes one item's record, checked first. */
-export const writeRecord = (path: string, r: MediaRecord): void => {
+/** The record on disk, to compare a write with; none when it is missing or can't be read. */
+const onDisk = (path: string): MediaRecord | undefined => {
+  try {
+    return readRecord(path);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Writes one item's record, checked first.
+ *
+ * @param path The item's page path.
+ * @param r The record to write.
+ * @param was The record it replaces, to tell the tags it adds; the one on disk when left out.
+ */
+export const writeRecord = (path: string, r: MediaRecord, was = onDisk(path)): void => {
   refuseInDev(`writing ${path}'s record`);
-  const checked = recordSchema.parse(r);
+  // A tag it adds that the site's lists lack is held off the record as a suggestion, so the
+  // site still builds.
+  const checked = recordSchema.parse(holdUnlisted(r, was));
   const file = recordPath(path);
   mkdirSync(dirname(file), { recursive: true });
   writeYaml(file, recordText(path, checked));
@@ -190,7 +208,7 @@ export const writeRecord = (path: string, r: MediaRecord): void => {
  */
 export const moveRecord = (from: string, to: string, r: MediaRecord): void => {
   const old = recordPath(from);
-  writeRecord(to, r);
+  writeRecord(to, r, onDisk(from));
   if (old === recordPath(to)) return;
   rmSync(old, { force: true });
   if (existsSync(dirname(old)) && !readdirSync(dirname(old)).length) rmdirSync(dirname(old));

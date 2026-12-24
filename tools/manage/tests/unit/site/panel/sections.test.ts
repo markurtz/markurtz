@@ -89,6 +89,10 @@ const SHOWN = PICTURES.slice(0, -1);
 
 let content = "";
 let mediaFails = false;
+/** What the tool suggests for the album, when a test says; none by default. */
+let suggest: Record<string, unknown> | undefined;
+/** The suggestions accepted, as their calls' bodies. */
+let accepted: unknown[] = [];
 /** The album's pictures as the tool serves them. */
 let served: Picture[] = PICTURES;
 
@@ -107,6 +111,16 @@ const serve = (): void => {
     )
     .onError((e, c) => c.json({ error: e.message }, e instanceof InputError ? 400 : 500));
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    if (url.includes("/albums/suggest")) {
+      if (!suggest) return Promise.resolve(new Response("no", { status: 404 }));
+      if (init?.method === "POST") {
+        accepted.push(JSON.parse(String(init.body)));
+        return url.includes("/gear") && accepted.length > 2
+          ? Promise.resolve(Response.json({ error: "Toolkit is busy" }, { status: 400 }))
+          : Promise.resolve(Response.json({ added: true }));
+      }
+      return Promise.resolve(Response.json(suggest));
+    }
     if (url.includes("/albums/media")) {
       if (mediaFails) return Promise.resolve(new Response("no", { status: 502 }));
       const media = { album: "antarctica", pictures: served, offline: [] } as unknown as AlbumMedia;
@@ -172,6 +186,8 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
   vi.stubGlobal("innerWidth", 1440);
   mediaFails = false;
+  suggest = undefined;
+  accepted = [];
   served = PICTURES;
   forgetRead();
   serve();
@@ -382,6 +398,51 @@ describe("the album's cards", { tags: ["sanity"] }, () => {
     open();
     await (await rows()).findByRole("button", { name: "The Drake" });
     expect(card("The Drake").textContent).not.toContain("pictures");
+  });
+});
+
+describe("the album's suggestions", { tags: ["sanity"] }, () => {
+  test("tags the lists lack and gear Toolkit lacks, each added with one press", async () => {
+    suggest = {
+      gear: [
+        { kind: "lens", name: "RF800mm F11", to: "Lenses › Telephoto" },
+        { kind: "camera", name: "Apple iPhone 15 Pro" },
+        { kind: "camera", name: "GoPro HERO12", to: "Cameras › Action" },
+      ],
+      lists: { who: [], what: [], scene: ["Sea"] },
+    };
+    open();
+    const tags = await screen.findByRole("list", { name: "New tags" });
+    // Ana is on one picture the page shows; Sea is on its list already.
+    expect(tags.textContent).toContain("New tag: Who › Crew › Ana");
+    expect(tags.textContent).toContain("on 1 picture");
+    expect(tags.textContent).not.toContain("Sea");
+    const gear = screen.getByRole("list", { name: "New gear" });
+    expect(gear.textContent).toContain("New lens: RF800mm F11");
+    expect(gear.textContent).toContain("Toolkit › Lenses › Telephoto");
+    // A phone Toolkit has no group for can't be added here; its hover says where to.
+    expect(within(gear).getByRole("button", { name: /no group for it yet/ })).toBeTruthy();
+    // Nothing was written by asking.
+    expect(accepted).toEqual([]);
+    fireEvent.click(within(tags).getByRole("button", { name: "Add to the site's list" }));
+    await waitFor(() => expect(accepted).toEqual([{ tag: "who|Crew|Ana" }]));
+    await waitFor(() => expect(screen.queryByRole("list", { name: "New tags" })).toBeNull());
+    fireEvent.click(
+      within(gear).getAllByRole("button", { name: "Add to Toolkit" })[0] as HTMLElement,
+    );
+    await waitFor(() => expect(gear.textContent).not.toContain("RF800mm"));
+    // One that fails says why, and stays.
+    fireEvent.click(within(gear).getByRole("button", { name: "Add to Toolkit" }));
+    expect((await within(gear).findByRole("alert")).textContent).toBe("Toolkit is busy");
+    expect(gear.textContent).toContain("GoPro HERO12");
+  });
+
+  test("a page with nothing to suggest shows no card", async () => {
+    suggest = { gear: [], lists: { who: ["Crew|Ana"], what: [], scene: ["Sea"] } };
+    open();
+    await (await rows()).findByRole("button", { name: "The Drake" });
+    await waitFor(() => expect(card("The Drake").textContent).toContain("2 pictures"));
+    expect(document.querySelector("[data-card='suggest']")).toBeNull();
   });
 });
 

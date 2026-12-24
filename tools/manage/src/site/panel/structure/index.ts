@@ -16,6 +16,7 @@ import { addBodyPart, addRowCardPart, addSectionPart, editRows } from "../regist
 import { CardsEditor } from "./Cards.tsx";
 import { SectionEditor, WordsEditor } from "./editors.tsx";
 import { RestCard, SectionMeta, SectionPreview } from "./SectionCards.tsx";
+import { SuggestCard } from "./Suggest.tsx";
 import { TopScreen } from "./TopScreen.tsx";
 
 export const registerStructure = (): void => {
@@ -27,4 +28,5 @@ export const registerStructure = (): void => {
   addSectionPart({ id: "gear", order: 5, Part: GearSection, takes: takesGear });
   addSectionPart({ id: "pictures", order: 100, Part: SectionPreview, Meta: SectionMeta });
   addBodyPart({ id: "rest", order: 100, Part: RestCard });
+  addBodyPart({ id: "suggest", order: 110, Part: SuggestCard });
 };

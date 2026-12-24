@@ -3,7 +3,9 @@
 
 /**
  * The tags the site allows on files, by group, from its settings file (`labels.media` in
- * src/content/site.yaml). A tag catalog adds joins its list, so the site takes it.
+ * src/content/site.yaml). A tag typed on purpose (catalog's set, an edit in the panel) joins its
+ * list. A tag a picture's file brings that the lists lack never joins by itself: it is held off the
+ * picture's record, so the site still builds, and the album's page suggests it until it is added.
  *
  * @module
  */
@@ -11,7 +13,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMap, isSeq, parse, parseDocument, type Document } from "yaml";
-import { TAG_GROUPS, type TagGroup } from "@markurtz/media-contract/records";
+import { type MediaRecord, TAG_GROUPS, type TagGroup } from "@markurtz/media-contract/records";
 import { labelsFrom, type LabelOf } from "@markurtz/content/kinds";
 import { readSite, type Site, SITE_NAME, valuesOf } from "@markurtz/content/site";
 import { contentDir } from "../shared/site.ts";
@@ -72,4 +74,76 @@ export const learnTags = (
     }
   if (fresh.length && !dry) writeTagLists(lists);
   return fresh;
+};
+
+/** A file's tags, by group, as a record holds them. */
+type FileTags = NonNullable<MediaRecord["files"][number]["tags"]>;
+
+/**
+ * A file's tags with those the site's lists lack taken off, unless the file had them already.
+ *
+ * @param tags The tags it is to have.
+ * @param lists The site's lists.
+ * @param had The tags it has now, which stay whatever the lists say.
+ * @returns The tags it may have; none when none are left.
+ */
+export const listedTags = (
+  tags: FileTags | undefined,
+  lists: TagLists,
+  had: FileTags = {},
+): FileTags | undefined => {
+  if (!tags) return undefined;
+  const kept = Object.fromEntries(
+    TAG_GROUPS.flatMap((g) => {
+      const names = (tags[g] ?? []).filter(
+        (name) => lists[g].includes(name) || (had[g] ?? []).includes(name),
+      );
+      return names.length ? [[g, names]] : [];
+    }),
+  ) as FileTags;
+  return Object.keys(kept).length ? kept : undefined;
+};
+
+/**
+ * A record as it may be written: each tag it adds to a file that the site's lists lack is taken
+ * off, so the site still builds; the album's page suggests it until it is added to its list. A tag
+ * the file had already stays as it was. Every record write passes through here.
+ *
+ * @param record The record about to be written.
+ * @param was The record it replaces, if any.
+ * @returns The record to write: the same one when nothing is held.
+ */
+export const holdUnlisted = (record: MediaRecord, was?: MediaRecord): MediaRecord => {
+  if (!record.files.some((f) => f.tags)) return record;
+  const lists = readTagLists();
+  const had = new Map((was?.files ?? []).map((f) => [f.n, f.tags ?? {}]));
+  let changed = false;
+  const files = record.files.map((f) => {
+    const tags = listedTags(f.tags, lists, had.get(f.n));
+    if (JSON.stringify(tags) === JSON.stringify(f.tags)) return f;
+    changed = true;
+    const { tags: _, ...rest } = f;
+    return tags ? { ...rest, tags } : rest;
+  });
+  return changed ? ({ ...record, files } as MediaRecord) : record;
+};
+
+/**
+ * Adds a tag to its group's list, as accepting its suggestion does; the next sync puts it on the
+ * pictures whose files carry it.
+ *
+ * @param tag `group|path`, such as `what|Animals|Penguins`.
+ * @returns Whether the list lacked it.
+ */
+export const acceptTag = (tag: string): boolean => {
+  const at = tag.indexOf("|");
+  const group = TAG_GROUPS.find((g) => g === tag.slice(0, at));
+  const name = tag.slice(at + 1);
+  if (!group || !name)
+    throw new Error(`"${tag}" is not a tag: use who|name, what|name or scene|name`);
+  const lists = readTagLists();
+  if (lists[group].includes(name)) return false;
+  lists[group].push(name);
+  writeTagLists(lists);
+  return true;
 };
