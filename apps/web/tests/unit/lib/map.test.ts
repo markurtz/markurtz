@@ -61,12 +61,16 @@ describe("the world map", { tags: ["sanity"] }, () => {
       { pin: [37.1, -113.6], photos: 200 }, // St. George, Utah
       { pin: [36.17, -115.14], photos: 2 }, // Las Vegas, Nevada
       { pin: [21.16, -86.85], photos: 20 }, // Cancún, on Quintana Roo's coast
+      { pin: [21.31, -157.86], photos: 3 }, // Honolulu, just off Hawaii's simplified shore
       { pin: [0, -140], photos: 5 }, // the open Pacific
     ]);
     const by = new Map(shades.map((r) => [r.name, r]));
-    expect([...by.keys()].toSorted()).toEqual(["Nevada", "Quintana Roo", "Utah"]);
+    expect([...by.keys()].toSorted()).toEqual(["Hawaii", "Nevada", "Quintana Roo", "Utah"]);
     expect(by.get("Utah")?.level).toBe(3);
     expect(by.get("Nevada")?.level).toBe(1);
     expect(by.get("Utah")?.d).toMatch(/^M[\d.]+ [\d.]+L.*Z$/);
+    // With no more than one photo anywhere, every region takes the deepest shade.
+    const one = regionPaths(WORLD, 1200, [{ pin: [37.1, -113.6], photos: 1 }]);
+    expect(one.map((r) => [r.name, r.level])).toEqual([["Utah", 3]]);
   });
 });
