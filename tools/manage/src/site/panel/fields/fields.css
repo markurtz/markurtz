@@ -1003,3 +1003,59 @@ fieldset.field > legend .k-tip,
   color: var(--k-faint);
   font-size: 0.72rem;
 }
+
+/* ---------- The recipe's card (cook/CookCard.tsx) ---------- */
+
+.cook-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The Cooklang, colored and read-only, its first lines; it opens the editor. */
+.cook-card-text {
+  position: relative;
+  display: block;
+  max-height: 11.5em;
+  overflow: hidden;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  background: var(--k-sunken);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cook-card-text:hover {
+  border-color: var(--k-line);
+}
+
+.cook-card-text::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2.5em;
+  background: linear-gradient(transparent, var(--k-sunken));
+  content: "";
+}
+
+.cook-card-text .cook-colors {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--k-ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cook-card-note {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  color: var(--k-muted);
+  font-size: var(--text-sm);
+}
