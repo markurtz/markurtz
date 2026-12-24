@@ -21,6 +21,9 @@ export const WORKSPACE_WORDS = {
     fill: "Add words, tags, places and times.",
     publish: "Write the originals and put the changes live.",
   },
+  /** A client gallery's last stage: Send, to the client bucket. */
+  sendStage: "Send",
+  sendHow: "Put the photos in the client bucket, for the client.",
   chooseSays: (all: number, on: number): string => `${all} · ${on} ticked`,
   fillSays: (check: number): string => (check ? `${check} to check` : "All filled"),
   publishSays: (changes: number): string => (changes ? n(changes, "change") : "Nothing new"),
@@ -141,6 +144,8 @@ export const WORKSPACE_WORDS = {
 
   none: "No pictures yet. Folders attaches one of yours.",
   noneShown: "None match. Clear filters to see every picture.",
+  /** A section's, when it takes none of the page's pictures. */
+  noneHere: "No pictures here yet.",
   reading: "Reading the pictures…",
   unread: (why: string): string => `The pictures can't be read: ${why}`,
   offline: (folders: readonly string[]): string => `Not plugged in: ${folders.join(", ")}`,

@@ -57,7 +57,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - experiments are a kind of page of their own, under Lab, with a list page and a page for each
 - sections over a page's pictures: a section's `items` pick pictures by hand on top of its rule, its `look` lays its pictures out as a grid, a row, wide or with a route map of its places, and `rest: hidden` leaves Everything else, the pictures no section took, off the page
 - the Site manager shows an album's or client gallery's sections as cards with their rules as chips and a strip of the pictures each takes, ending with Everything else; a section's screen sets its title, layout, rules, words and hand picks, and Top's Layout and cover picks how the page opens and its covers
-- a client gallery's screen in the Site manager is laid out as its page: its details and Layout and cover in Top, its Links, then its sections
+- a client gallery's screen in the Site manager is laid out as its page: its details and Layout and cover in Top, its Links, then its sections. While a gallery is open, the foot's Publish is its Send, and the last stage of its photos is Send
+- a section's screen lists its pictures in the picture workspace's List view, sorted by time
 
 ### Changed
 

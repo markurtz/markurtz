@@ -26,13 +26,17 @@ export const Stages = ({
   stage,
   counts,
   onStage,
+  send = false,
 }: {
   readonly stage: Stage;
+  /** A client gallery's: its last stage is Send. */
+  readonly send?: boolean;
   /** Each stage's count, in words: `37 · 30 ticked`. */
   readonly counts: Readonly<Record<Stage, string>>;
   readonly onStage: (stage: Stage) => void;
 }) => {
   const at = STAGES.indexOf(stage);
+  const nameOf = (s: Stage): string => (send && s === "publish" ? W.sendStage : W.stage[s]);
   return (
     <nav className="pw-stages" aria-label={W.stages}>
       <ol>
@@ -41,12 +45,12 @@ export const Stages = ({
             <button
               type="button"
               aria-current={i === at ? "step" : undefined}
-              aria-label={`${W.stage[s]}: ${counts[s]}`}
-              title={`${W.stageHow[s]} ${counts[s]}`}
+              aria-label={`${nameOf(s)}: ${counts[s]}`}
+              title={`${send && s === "publish" ? W.sendHow : W.stageHow[s]} ${counts[s]}`}
               onClick={() => onStage(s)}
             >
               <b aria-hidden="true">{i < at ? <Icon name="check" /> : i + 1}</b>
-              <span>{W.stage[s]}</span>
+              <span>{nameOf(s)}</span>
               <small>{counts[s]}</small>
             </button>
           </li>
