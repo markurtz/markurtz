@@ -25,8 +25,9 @@ import {
   spanOf,
 } from "@markurtz/content/rows";
 import { GALLERY, galleryKind } from "../../clients/kind.ts";
-import type { IconName } from "../kit/icons.tsx";
-import { Card, Group, type MenuItem, Row as RowLine } from "../kit/parts.tsx";
+
+import { Icon, type IconName } from "../kit/icons.tsx";
+import { Card, Group, Lock, type MenuItem, Row as RowLine } from "../kit/parts.tsx";
 import type { Edit, PageView, Row } from "../api.ts";
 import {
   bodyPartsOf,
@@ -244,8 +245,11 @@ const PageRow = ({
   go,
   sub,
   here,
+  label,
   children,
 }: {
+  /** What the row is called, in place of its kind's name. */
+  readonly label?: string;
   /** The row open beside the list, at Full. */
   readonly here?: boolean;
   readonly row: Row;
@@ -267,7 +271,7 @@ const PageRow = ({
     >
       <RowLine
         icon={ROW_ICONS[row.kind]}
-        label={words.name}
+        label={label ?? words.name}
         preview={words.detail}
         marks={failed ? <span className="row-fails">{WORDS.checkFails}</span> : undefined}
         onOpen={() => go({ name: "row", row: row.id })}
@@ -401,6 +405,18 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
             {top.map((r) => (
               <PageRow key={r.id} row={r} focus={r.id === cameFrom} here={r.id === open} go={go} />
             ))}
+            {kind?.top === "art" ? (
+              <li className="row-item">
+                <div className="k-row static">
+                  <Icon name="image" />
+                  <span className="k-row-label">{STRUCTURE.art}</span>
+                  <span className="k-row-preview">{STRUCTURE.artDrawn}</span>
+                  <span className="k-row-marks">
+                    <Lock why={STRUCTURE.artWhy} />
+                  </span>
+                </div>
+              </li>
+            ) : null}
           </ul>
         </Group>
       ) : null}
@@ -511,11 +527,20 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
         </Group>
       ) : null}
       {after.length ? (
-        <ul className="rows" aria-label={STRUCTURE.media}>
-          {after.map((r) => (
-            <PageRow key={r.id} row={r} focus={r.id === cameFrom} here={r.id === open} go={go} />
-          ))}
-        </ul>
+        <Group label={STRUCTURE.media}>
+          <ul className="rows" aria-label={STRUCTURE.media}>
+            {after.map((r) => (
+              <PageRow
+                key={r.id}
+                row={r}
+                focus={r.id === cameFrom}
+                here={r.id === open}
+                go={go}
+                {...(kind?.name === "home" && { label: STRUCTURE.sitePictures })}
+              />
+            ))}
+          </ul>
+        </Group>
       ) : null}
     </section>
   );

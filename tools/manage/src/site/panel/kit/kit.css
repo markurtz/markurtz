@@ -650,3 +650,12 @@
 .k-row[data-failed] .k-row-label {
   color: var(--color-warning);
 }
+
+/* A row that opens nothing: a part the page type draws for itself. */
+.k-row.static {
+  cursor: default;
+}
+
+.k-row.static:hover {
+  background: none;
+}
