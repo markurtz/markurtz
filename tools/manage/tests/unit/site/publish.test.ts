@@ -18,6 +18,7 @@ import {
   publish,
   type PublishContext,
   standingOf,
+  takeBack,
   titleOf,
 } from "../../../src/site/publish.ts";
 import { stagedIn } from "../../../src/site/stage.ts";
@@ -654,5 +655,114 @@ describe("where a published pull request stands", { tags: ["smoke"] }, () => {
     expect(await standingOf(ctxOf(), 7)).toEqual({ state: "merged", live: false });
     answer({ state: "CLOSED" });
     expect(await standingOf(ctxOf(), 7)).toEqual({ state: "closed" });
+  });
+});
+
+describe("take back", { tags: ["smoke"] }, () => {
+  /** A Publish that went live: About changed and a page added, merged into main as `merged`. */
+  const live = (): string => {
+    write(repo.content, {
+      "about/page.yaml": "title: About me\n",
+      "lab/new/page.yaml": "title: New\n",
+    });
+    git(repo.root, "add", "-A");
+    git(repo.root, "commit", "--quiet", "-m", "content: update About");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    git(repo.root, "fetch", "--quiet", "origin");
+    return git(repo.root, "rev-parse", "HEAD").trim();
+  };
+  /** A Publish that went live, made now, by its commit. */
+  const liveSha = (): string => {
+    write(repo.content, { "about/page.yaml": "title: About, sent\n" });
+    git(repo.root, "commit", "--quiet", "-am", "content: about");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    return git(repo.root, "rev-parse", "HEAD").trim();
+  };
+  /** The stand-in gh: the pull request as `state`, and any take back's own pull requests. */
+  const gh = (state: string, merged: string | undefined, open: unknown[] = []) =>
+    repo.answer((args) => {
+      if (args[0] === "pr" && args[1] === "view")
+        return {
+          out: JSON.stringify({
+            state,
+            title: "content: update About",
+            mergeCommit: merged ? { oid: merged } : null,
+          }),
+        };
+      if (args[0] === "pr" && args[1] === "list") return { out: JSON.stringify(open) };
+      if (args[0] === "pr" && args[1] === "create")
+        return { out: "https://github.com/markurtz/markurtz/pull/8\n" };
+      return undefined;
+    });
+
+  test("opens a pull request that puts each file back as it was, for Mark to merge", async () => {
+    gh("MERGED", live());
+    const back = await takeBack(ctxOf(), 5);
+    expect(back).toEqual({
+      number: 8,
+      url: "https://github.com/markurtz/markurtz/pull/8",
+      title: "Take back: content: update About",
+      folders: ["about", "lab/new"],
+    });
+    expect(changedOn("content/take-back-5")).toEqual([
+      `${PREFIX}/about/page.yaml`,
+      `${PREFIX}/lab/new/page.yaml`,
+    ]);
+    expect(git(repo.root, "show", `origin/content/take-back-5:${PREFIX}/about/page.yaml`)).toBe(
+      "title: About\n",
+    );
+    // This copy keeps its files; it never sets auto-merge.
+    expect(readFileSync(join(repo.content, "about/page.yaml"), "utf8")).toBe("title: About me\n");
+    expect(repo.gh.some((c) => c.args.includes("--auto"))).toBe(false);
+    const body = repo.gh.find((c) => c.args[1] === "create")?.input ?? "";
+    expect(body).toContain("Takes back #5");
+    // Asked again while that one is open: it says where it is.
+    gh("MERGED", git(repo.root, "rev-parse", "HEAD").trim(), [
+      { number: 8, url: "u", state: "OPEN" },
+    ]);
+    await expect(takeBack(ctxOf(), 5)).rejects.toThrow(/on its way already, in pull request #8/);
+    // Closed, a later one goes beside it.
+    gh("MERGED", git(repo.root, "rev-parse", "HEAD").trim(), [
+      { number: 8, url: "u", state: "CLOSED" },
+    ]);
+    await takeBack(ctxOf(), 5);
+    expect(changedOn("content/take-back-5-2")).toHaveLength(2);
+  });
+
+  test("refused when not live, when it changed no page, or when main changed its files since", async () => {
+    gh("OPEN", undefined);
+    await expect(takeBack(ctxOf(), 5)).rejects.toThrow(/isn't live: close it on GitHub instead/);
+    const offline: PublishContext = {
+      ...ctxOf(),
+      run: async (cmd, args) =>
+        cmd === "git" && args[0] === "fetch"
+          ? { code: 128, out: "", err: "no network" }
+          : repo.run(cmd, args),
+    };
+    await expect(takeBack(offline, 5)).rejects.toThrow(/couldn't reach GitHub to fetch main/);
+    repo.answer((args) =>
+      args[1] === "view"
+        ? { out: JSON.stringify({ state: "MERGED", title: "t", mergeCommit: { oid: liveSha() } }) }
+        : args[1] === "create"
+          ? { out: "something else\n" }
+          : args[1] === "list"
+            ? { out: "[]" }
+            : undefined,
+    );
+    await expect(takeBack(ctxOf(), 4)).rejects.toThrow(/gh pr create named no pull request/);
+    write(repo.root, { "notes.md": "code\n" });
+    git(repo.root, "add", "-A");
+    git(repo.root, "commit", "--quiet", "-m", "docs: notes");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    gh("MERGED", git(repo.root, "rev-parse", "HEAD").trim());
+    await expect(takeBack(ctxOf(), 6)).rejects.toThrow(/changed no page/);
+    const merged = live();
+    write(repo.content, { "about/page.yaml": "title: About, later\n" });
+    git(repo.root, "commit", "--quiet", "-am", "content: later");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    gh("MERGED", merged);
+    await expect(takeBack(ctxOf(), 5)).rejects.toThrow(
+      "about/page.yaml changed on main since: take it back by hand",
+    );
   });
 });

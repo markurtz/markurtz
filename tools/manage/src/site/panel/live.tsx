@@ -40,6 +40,7 @@ import {
   startPublish,
   deleteNewPage,
   putBack,
+  takeBack,
   undoAll,
   undoChange,
   withHeld,
@@ -1122,6 +1123,50 @@ const PutBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => 
   );
 };
 
+/** A live Publish's Take back: opens the pull request that puts its pages back, for Mark to merge. */
+const TakeBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => void }) => {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const [opened, setOpened] = useState<{ number: number; url: string }>();
+  const number = h.kind === "publish" ? Number(/\/pull\/(\d+)$/.exec(h.url ?? "")?.[1]) : NaN;
+  if (!Number.isInteger(number)) return null;
+  const back = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      setOpened(await takeBack(number));
+      setFailed(undefined);
+      onDone();
+    } catch (e) {
+      setFailed((e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <span className="live-actions">
+      {opened ? (
+        <a className="live-link" href={opened.url} target="_blank" rel="noopener noreferrer">
+          {W.takenBack(opened.number)}
+        </a>
+      ) : (
+        <button
+          type="button"
+          className="action"
+          aria-disabled={busy || undefined}
+          aria-label={W.takeBackOf(h.what)}
+          onClick={busy ? undefined : () => void back()}
+        >
+          {W.takeBack}
+        </button>
+      )}
+      {failed ? (
+        <span className="live-detail" role="alert">
+          {failed}
+        </span>
+      ) : null}
+    </span>
+  );
+};
+
 /** Needs you: failing checks, held marks and draft pictures across the site, page by page. */
 const NeedsScreen = (props: ToolProps) => {
   const { value, error } = useRead<Need[]>(NEEDS, props.changed);
@@ -1223,7 +1268,13 @@ const HistoryScreen = (props: ToolProps) => {
           <Line
             key={`${l.h.at} ${l.h.kind} ${l.h.what}`}
             h={l.h}
-            after={<PutBack h={l.h} onDone={() => readAgain((n) => n + 1)} />}
+            after={
+              l.h.kind === "publish" ? (
+                <TakeBack h={l.h} onDone={() => readAgain((n) => n + 1)} />
+              ) : (
+                <PutBack h={l.h} onDone={() => readAgain((n) => n + 1)} />
+              )
+            }
           />
         ) : (
           <Line

@@ -76,6 +76,7 @@ import {
   type PublishContext,
   type Published,
   standingOf,
+  takeBack,
 } from "./publish.ts";
 import { stagedIn, stageFile } from "./stage.ts";
 import type { Check } from "./integration.ts";
@@ -193,7 +194,12 @@ export const siteApiOf = (ctx: SiteContext) => {
             facts: z.record(z.string(), z.unknown()).optional(),
           }),
         ),
-        (c) => c.json(newEntry(ctx.content, c.req.valid("json"))),
+        (c) => {
+          const asked = c.req.valid("json");
+          const made = newEntry(ctx.content, asked);
+          if (made.ok) saves.made(made.folder, asked.title);
+          return c.json(made);
+        },
       )
       .post(
         "/new/folder",
@@ -216,7 +222,9 @@ export const siteApiOf = (ctx: SiteContext) => {
         ),
         (c) => {
           const { address: at, title, slug } = c.req.valid("json");
-          return c.json(duplicateEntry(ctx.content, at, title, slug));
+          const made = duplicateEntry(ctx.content, at, title, slug);
+          if (made.ok) saves.made(made.folder, title);
+          return c.json(made);
         },
       )
       .get(
@@ -578,6 +586,17 @@ export const siteApiOf = (ctx: SiteContext) => {
         if (publishing.state !== "running") publishing = { state: "idle" };
         return c.json(publishing);
       })
+      // A Publish that went live, taken back: a pull request that puts its pages back.
+      .post(
+        "/publish/take-back",
+        checked("json", z.strictObject({ number: z.number().int().positive() })),
+        (c) =>
+          answered(c, async () => {
+            const back = await takeBack(site, c.req.valid("json").number);
+            saves.tookBack(back.folders, back.title, back.url);
+            return back;
+          }),
+      )
       .get("/published/:number", async (c) => {
         const number = Number(c.req.param("number"));
         if (!Number.isInteger(number) || number < 1)

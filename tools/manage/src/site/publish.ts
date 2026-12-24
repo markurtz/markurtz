@@ -392,10 +392,12 @@ const linesOf = (changes: readonly PageChanges[]): string[] =>
  * Content ticked under Type of Change. Every other box stays as the template has it, the Use of
  * AI ones too: those are Mark's to tick on the pull request.
  */
-export const bodyOf = (root: string, changes: readonly PageChanges[]): string => {
+export const bodyOf = (root: string, changes: readonly PageChanges[]): string =>
+  templated(root, `Published from the Site manager.\n\n${linesOf(changes).join("\n")}`);
+
+/** The repository's pull request template with its description written and Content ticked. */
+const templated = (root: string, said: string): string => {
   const file = join(root, ".github", "PULL_REQUEST_TEMPLATE.md");
-  const lines = linesOf(changes).join("\n");
-  const said = `Published from the Site manager.\n\n${lines}`;
   if (!existsSync(file)) return `## Description\n\n${said}\n`;
   return readFileSync(file, "utf8")
     .replace(/(## Description\s*\n\s*\n)-[ \t]*\n/, `$1${said}\n`)
@@ -465,7 +467,7 @@ const branchFor = async (ctx: PublishContext) => {
 const commitOf = async (
   ctx: PublishContext,
   base: string,
-  files: readonly { readonly path: string; readonly gone: boolean }[],
+  files: readonly { readonly path: string; readonly gone: boolean; readonly blob?: string }[],
   message: string,
   parents: readonly string[],
 ): Promise<{ commit?: string; tree: string; blobs: Record<string, string> }> => {
@@ -479,8 +481,11 @@ const commitOf = async (
         // oxlint-disable-next-line no-await-in-loop -- one file at a time into the scratch index
         await must(ctx.run, "git", ["update-index", "--force-remove", "--", f.path], { env });
       else {
-        // oxlint-disable-next-line no-await-in-loop -- as above
-        const blob = (await must(ctx.run, "git", ["hash-object", "-w", "--", f.path])).trim();
+        // A version git has already, or the file as it is here.
+        const blob =
+          f.blob ??
+          // oxlint-disable-next-line no-await-in-loop -- as above
+          (await must(ctx.run, "git", ["hash-object", "-w", "--", f.path])).trim();
         blobs[f.path] = blob;
         // Content files are never executable: each goes in as a plain file.
         // oxlint-disable-next-line no-await-in-loop -- as above
@@ -675,6 +680,133 @@ const commitAndOpen = async (
     uploaded,
     files: files.map((f) => f.path),
   };
+};
+
+/** A Publish taken back: the pull request that puts its files back as they were before it. */
+export interface TookBack {
+  readonly number: number;
+  readonly url: string;
+  readonly title: string;
+  /** The page folders it puts back. */
+  readonly folders: readonly string[];
+}
+
+/**
+ * The branch a take back goes on: the first `content/take-back-<n>` with no branch yet. One whose
+ * pull request is open says it is on its way; one taken back and closed before is left as it is.
+ */
+const takeBackBranch = async (ctx: PublishContext, number: number): Promise<string> => {
+  for (let n = 1; ; n++) {
+    const branch = `${BRANCH_PREFIX}take-back-${number}${n === 1 ? "" : `-${n}`}`;
+    // oxlint-disable-next-line no-await-in-loop -- the branches in turn, until a free one
+    if (!(await remoteHead(ctx, branch))) return branch;
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    const pr = await prFrom(ctx, branch);
+    if (pr?.state === "OPEN")
+      throw new InputError(`this is on its way already, in pull request #${pr.number}`);
+  }
+};
+
+/**
+ * Takes back a Publish that went live: a pull request over main that puts each content file it
+ * changed back as it was before it, made with a scratch index (this copy's files stay as they
+ * are). It is left for Mark to merge.
+ *
+ * @throws InputError when the pull request isn't live, changed no content, or main changed one of
+ *   its files since (taking it back would undo that too); RunError when git or gh can't.
+ */
+export const takeBack = async (ctx: PublishContext, number: number): Promise<TookBack> => {
+  refuseInDev("taking back a Publish");
+  await must(ctx.run, "git", ["fetch", "--quiet", "origin", MAIN]).catch((e: unknown) => {
+    throw new RunError(`couldn't reach GitHub to fetch ${MAIN}: ${(e as Error).message}`);
+  });
+  const pr = JSON.parse(
+    await must(ctx.run, "gh", ["pr", "view", String(number), "--json", "state,title,mergeCommit"]),
+  ) as { state: string; title: string; mergeCommit?: { oid: string } | null };
+  const merged = pr.mergeCommit?.oid;
+  if (pr.state !== "MERGED" || !merged)
+    throw new InputError(`pull request #${number} isn't live: close it on GitHub instead`);
+  const changed = (
+    await must(ctx.run, "git", [
+      "diff",
+      "--name-status",
+      "--no-renames",
+      `${merged}^`,
+      merged,
+      "--",
+      ctx.prefix,
+    ])
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => {
+      const [how = "", path = ""] = l.split("\t");
+      return { added: how === "A", path };
+    });
+  if (changed.length === 0) throw new InputError(`pull request #${number} changed no page`);
+  const since = (
+    await must(ctx.run, "git", [
+      "diff",
+      "--name-only",
+      merged,
+      LIVE,
+      "--",
+      ...changed.map((f) => f.path),
+    ])
+  )
+    .split("\n")
+    .filter(Boolean);
+  if (since.length)
+    throw new InputError(
+      `${since.map((f) => posix.relative(ctx.prefix, f)).join(", ")} changed on main since: take ${since.length === 1 ? "it" : "them"} back by hand`,
+    );
+  const files = await Promise.all(
+    changed.map(async (f) =>
+      f.added
+        ? { path: f.path, gone: true }
+        : {
+            path: f.path,
+            gone: false,
+            blob: (await must(ctx.run, "git", ["rev-parse", `${merged}^:${f.path}`])).trim(),
+          },
+    ),
+  );
+  const whole = `Take back: ${pr.title}`;
+  const title = whole.length <= TITLE_MAX ? whole : `${whole.slice(0, TITLE_MAX - 1).trimEnd()}…`;
+  const branch = await takeBackBranch(ctx, number);
+  const base = (await must(ctx.run, "git", ["rev-parse", `${LIVE}^{commit}`])).trim();
+  const named = changed.map((f) => `- ${posix.relative(ctx.prefix, f.path)}`).join("\n");
+  // Main has each file as the pull request left it, so putting them back always changes it.
+  const { commit } = await commitOf(ctx, base, files, `${title}\n\n${named}\n`, [base]);
+  await must(ctx.run, "git", [
+    "push",
+    "--quiet",
+    "origin",
+    `${commit as string}:refs/heads/${branch}`,
+  ]);
+  const out = await must(
+    ctx.run,
+    "gh",
+    ["pr", "create", "--base", MAIN, "--head", branch, "--title", title, "--body-file", "-"],
+    {
+      input: templated(
+        ctx.root,
+        `Takes back #${number} from the Site manager: these files go back as they were before it.\n\n${named}`,
+      ),
+    },
+  );
+  const url = out.trim().split("\n").at(-1) as string;
+  const opened = /\/pull\/(\d+)$/.exec(url)?.[1];
+  if (!opened) throw new RunError(`gh pr create named no pull request: ${url}`);
+  const folders = [
+    ...new Set(
+      changed.flatMap((f) => {
+        const dir = posix.dirname(posix.relative(ctx.prefix, f.path));
+        return dir === "." ? [] : [dir];
+      }),
+    ),
+  ];
+  return { number: Number(opened), url, title, folders };
 };
 
 /** Where a published pull request stands, for the panel's foot. */

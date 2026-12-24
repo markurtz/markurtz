@@ -125,6 +125,10 @@ beforeEach(() => {
     const path = url.replace("/_manage/api/site", "");
     tool.calls.push(`${init?.method ?? "GET"} ${path}`);
     if (init?.body) tool.bodies.push(JSON.parse(String(init.body)));
+    if (path === "/publish/take-back")
+      return tool.undo === 200
+        ? Response.json({ number: 9, url: "https://github.com/x/y/pull/9" })
+        : Response.json({ error: "pull request #3 isn't live" }, { status: 400 });
     if (path === "/needs/pages")
       return Response.json([
         { album: "studio/albums/ice", address: "/studio/albums/ice/", title: "Ice" },
@@ -1163,6 +1167,16 @@ describe("the menu's screens", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("link", { name: "content: update About" }).getAttribute("href")).toBe(
       "https://github.com/x/y/pull/3",
     );
+    // Take back opens the pull request that puts the page back, and links it.
+    tool.undo = 400;
+    fireEvent.click(screen.getByRole("button", { name: "Take back content: update About" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    tool.undo = 200;
+    fireEvent.click(screen.getByRole("button", { name: "Take back content: update About" }));
+    expect(
+      (await screen.findByRole("link", { name: "Pull request #9" })).getAttribute("href"),
+    ).toBe("https://github.com/x/y/pull/9");
+    expect(tool.bodies.at(-1)).toEqual({ number: 3 });
     // Put back from History reads History again.
     const read = tool.calls.filter((c) => c.startsWith("GET /history")).length;
     fireEvent.click(screen.getByRole("button", { name: "Put back Old notes" }));

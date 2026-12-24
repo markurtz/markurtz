@@ -301,6 +301,17 @@ export const deleteNewPage = async (
 };
 
 /** Puts what an undo took away back from the trash. */
+/** Takes back a Publish that went live: opens the pull request that puts its pages back. */
+export const takeBack = async (number: number): Promise<{ number: number; url: string }> => {
+  const res = await fetch(`${SITE_API}/publish/take-back`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ number }),
+  });
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as { number: number; url: string };
+};
+
 export const putBack = async (trash: string): Promise<void> => {
   const res = await fetch(`${SITE_API}/changes/put-back`, {
     method: "POST",
