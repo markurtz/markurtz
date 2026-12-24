@@ -42,11 +42,12 @@ export type Word = (typeof WORDS)[number];
 /** One thing the panel lists for a page. */
 export interface Row {
   /**
-   * Stable for the page: `details`, `pictures`, `galleries` (the Clients page's client galleries),
+   * Stable for the page: `details`, `top` (its layout and covers, on a page with pictures),
+   * `pictures`, `galleries` (the Clients page's client galleries),
    * or `body.<n>` for the nth row of the body.
    */
   readonly id: string;
-  readonly kind: "details" | "facts" | "pictures" | "galleries" | Word;
+  readonly kind: "details" | "top" | "facts" | "pictures" | "galleries" | Word;
   /** What the row says, in a line: a title, a text's first line, a list's kind. */
   readonly text: string;
   /** How many: pictures on the page, or a media row's or a cards row's entries. */
@@ -230,6 +231,7 @@ export const PAGE_KEYS = new Set([
   "covers",
   "facts",
   "body",
+  "rest",
 ]);
 
 /**
@@ -356,6 +358,18 @@ const pageFolder = (content: string, address: string): string | undefined => {
 };
 
 /** The rows the panel lists for a page document: Details, its body's rows, then its Pictures. */
+/**
+ * A page's Layout and cover row: its layout as written, else its kind's, and its covers by number.
+ */
+export const topRow = (doc: Readonly<Record<string, unknown>>, fallback = ""): Row => ({
+  id: "top",
+  kind: "top",
+  text: typeof doc["top"] === "string" ? doc["top"] : fallback,
+  covers: Array.isArray(doc["covers"])
+    ? doc["covers"].filter((n): n is number => Number.isInteger(n))
+    : [],
+});
+
 /** The Clients page's folder, which lists the client galleries. */
 export const CLIENTS = ITEMS.gallery.folder;
 
@@ -381,6 +395,9 @@ const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): 
     : [];
   return [
     { id: "details", kind: "details", text: title },
+    // A page with pictures opens with its layout and covers, Top's Layout and cover, unless it
+    // opens with the site's drawn art.
+    ...(pictures === undefined || kind?.top === "art" ? [] : [topRow(doc, kind?.top)]),
     ...(facts ? [{ id: "facts", kind: "facts", text: "" } as const] : []),
     // The Clients page holds every client gallery: they live outside the repo, beside it.
     ...(folder === CLIENTS ? [{ id: "galleries", kind: "galleries", text: "" } as const] : []),

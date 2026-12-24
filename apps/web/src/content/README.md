@@ -46,12 +46,13 @@ Every `page.yaml` takes these keys, in this order. A kind may narrow one (a post
 | `until` | When it ended, for a span, written like date. |
 | `tags` | What it's about: its filters on the site. |
 | `draft` | Left out of every page while set. |
-| `pin` | Shown first, with a pin, in its list. Lists show pinned entries first, then the newest; no file sets the order by hand. |
+| `pin` | Shown first, with a pin, in its list. |
 | `priority` | How large its card is in its list: 1 (the default), 2 or 3. |
 | `top` | How its page opens: `behind` (the cover fills the top), `film`, `side` or `plain`. Each kind has its own default; Home and the site's own pages open with their drawing, which is theirs alone and not written. |
 | `covers` | The pictures its top shows, by their numbers in its media.yaml. The first is its card's picture and its link preview; more cross-fade in turn. |
 | `facts` | Its kind's own keys (Facts by kind, below). |
 | `body` | Its page, top to bottom: one row per section, text, note, picture run, place, cards, gear list or Cooklang file (Body rows, below). |
+| `rest` | `hidden` leaves Everything else off the page: the pictures no section took. Written after body. |
 
 ## Body rows
 
@@ -59,7 +60,7 @@ Every `page.yaml` takes these keys, in this order. A kind may narrow one (a post
 
 | Row | Its other keys | What it is |
 |---|---|---|
-| `section` | `from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`, `items` | Starts a section, with its title as the row's words. On a page laid out by time it takes the pictures its rule matches (`from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`, `items`; every part given must match). |
+| `section` | `from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`, `items`, `look` | Starts a section, with its title as the row's words. On a page laid out by time it takes the pictures its rule matches (`from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`; every part given must match), and `items` picks pictures by hand on top of them. A picture goes to the first section that takes it. On a written page it takes only `items`. Its `look` lays its pictures out: `grid` (the default), `row`, `wide` or `map`. |
 | `text` | none | Words, in Markdown. On an album, project or recipe the first text row is the page's intro, under its top. |
 | `note` | none | A note, in Markdown, set apart from the words. |
 | `media` | `caption` | Pictures or films, by their numbers in media.yaml (`media: [3, 4]`), with an optional `caption`. |
@@ -337,7 +338,7 @@ A post published elsewhere is a folder like a hosted post's, with no body and wi
 2. Give its facts a `build:`, `design:` or `code:`, or more than one: each is a part of the project, even as `{}`. A part's `status` takes a `projects.badge` label; a build also takes `materials`, `time`, `dims` and `cost`, and a design `plans` and `files`. The tools a build uses come from its guide (`guide.cook`), where each is marked with `#`.
 3. Write the write-up in its first `text` row, in Markdown: the words before any `## ` heading are the first part's. A later part's words go under `## The plans` (the design) or `## The code`, in that order, and no other `## ` heading may appear.
 4. Its photos are in its media record, `media.yaml` beside its page document, which the Site manager keeps (Media and tags, below); until it has one, its card shows the coming-soon picture.
-5. It joins the list by its date, newest first. Run `mise run serve`, check `/lab/projects/<slug>`, then run `mise run check` and commit.
+5. `order` places it in the list. Run `mise run serve`, check `/lab/projects/<slug>`, then run `mise run check` and commit.
 
 ### Add a recipe
 

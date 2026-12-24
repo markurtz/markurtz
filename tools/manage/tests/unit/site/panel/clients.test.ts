@@ -5,13 +5,14 @@
 // The Clients page's Client galleries row over a stand-in tool: the list, one gallery (show it on
 // the site, its details, its links, Delete), its photos with Send, and a new gallery. Every step
 // that changes the client bucket or a link is looked at first and runs as shown.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AlbumRow } from "../../../../src/app/albums/types.ts";
 import type { LinkRow } from "../../../../src/catalog/links.ts";
 import type { GalleryDetails } from "../../../../src/site/clients/routes.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
+import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import {
   Galleries,
   linkLine,
@@ -129,7 +130,10 @@ beforeEach(() => {
           folder: "/p/alex-sam",
           here: true,
           stamp: "s1",
-          page: { ...GALLERY_PAGE, rows: [] },
+          page: {
+            ...GALLERY_PAGE,
+            rows: [{ id: "top", kind: "top", text: "behind", covers: [] }],
+          },
         });
       case "PUT /clients/details":
         if (tool.write === "clash" || body?.["stamp"] !== tool.details.stamp)
@@ -221,7 +225,7 @@ afterEach(() => {
 
 const PAGE = { address: "/studio/clients/", folder: "studio/clients", stamp: "p1" } as PageView;
 
-const draw = () => {
+const draw = (inner?: EditorProps["inner"]) => {
   const row: Row = { id: "galleries", kind: "galleries", text: "" };
   render(
     createElement(Galleries, {
@@ -230,6 +234,7 @@ const draw = () => {
       save: () => undefined,
       typing: undefined,
       onTyping: () => undefined,
+      ...(inner && { inner }),
     }),
   );
 };
@@ -332,7 +337,9 @@ describe("one gallery", { tags: ["smoke"] }, () => {
     expect(
       (screen.getByRole("button", { name: "Show on the site" }) as HTMLButtonElement).disabled,
     ).toBe(true);
-    expect(screen.getByText(/Send its photos first/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show on the site" }).title).toMatch(
+      /Send its photos first/,
+    );
     expect(screen.queryByRole("heading", { name: "Links" })).toBeNull();
     expect(screen.getByText("Nothing sent yet · No folder attached")).toBeTruthy();
   });
@@ -418,17 +425,41 @@ describe("its details", { tags: ["smoke"] }, () => {
 });
 
 describe("its page", { tags: ["smoke"] }, () => {
-  test("opens from the gallery, and goes back to it", async () => {
+  test("is the gallery's screen: Top, its Links, then Body; a row opens and goes back", async () => {
     draw();
-    const gallery = await openGallery();
-    fireEvent.click(within(gallery).getByRole("button", { name: "Page" }));
-    const page = await screen.findByRole("region", { name: "Page of Alex and Sam" });
-    expect(page.textContent).toContain("No rows yet");
-    fireEvent.click(within(page).getByRole("button", { name: "Back to Alex and Sam" }));
-    expect(await screen.findByRole("region", { name: "Client gallery Alex and Sam" })).toBeTruthy();
+    await openGallery();
+    const top = await screen.findByRole("button", { name: /^Layout and cover/ });
+    fireEvent.click(top);
+    fireEvent.click(await screen.findByRole("button", { name: "Back to Alex and Sam" }));
+    expect(await screen.findByRole("list", { name: "Links" })).toBeTruthy();
+    cleanup();
     tool.fail.add("GET /clients/layout");
-    fireEvent.click(screen.getByRole("button", { name: "Page" }));
+    draw();
+    await openGallery();
     expect((await screen.findByRole("alert")).textContent).toContain("refused");
+    // Its details and Links still show.
+    expect(await screen.findByRole("list", { name: "Links" })).toBeTruthy();
+  });
+});
+
+describe("in the panel", { tags: ["smoke"] }, () => {
+  test("the panel's Back steps from a row of its page to the gallery, then to the list", async () => {
+    const backs: (InnerBack | undefined)[] = [];
+    draw((b) => backs.push(b));
+    await openGallery();
+    expect(screen.queryByRole("button", { name: "Back to galleries" })).toBeNull();
+    await waitFor(() => expect(backs.at(-1)?.to).toBe("Client galleries"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Layout and cover/ }));
+    expect(screen.queryByRole("button", { name: "Back to Alex and Sam" })).toBeNull();
+    await waitFor(() => expect(backs.at(-1)?.to).toBe("Alex and Sam"));
+    act(() => backs.at(-1)?.back());
+    expect(await screen.findByRole("list", { name: "Links" })).toBeTruthy();
+    await waitFor(() => expect(backs.at(-1)?.to).toBe("Client galleries"));
+    act(() => backs.at(-1)?.back());
+    expect(await screen.findByRole("list", { name: "Client galleries" })).toBeTruthy();
+    expect(backs.at(-1)).toBeUndefined();
+    cleanup();
+    expect(backs.at(-1)).toBeUndefined();
   });
 });
 
@@ -450,7 +481,7 @@ describe("its links", { tags: ["smoke"] }, () => {
     // The question takes the focus on its safe answer; Keep it goes back to the links.
     expect(document.activeElement).toBe(within(asked).getByRole("button", { name: "Keep it" }));
     fireEvent.click(within(asked).getByRole("button", { name: "Keep it" }));
-    await waitFor(() => expect(document.activeElement?.textContent).toBe("Links"));
+    await waitFor(() => expect(document.activeElement?.className).toBe("cl-links"));
     expect(live?.textContent).toContain("For Alex");
     expect(live?.textContent).toContain("made 2026-12-01 · ends 2026-12-15 · downloads · 1 share");
     expect(revoked?.textContent).toContain("L2");
@@ -488,6 +519,11 @@ describe("its links", { tags: ["smoke"] }, () => {
     draw();
     await openGallery();
     await screen.findByRole("list", { name: "Links" });
+    // Add a link opens its form; Cancel puts it away.
+    fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("form", { name: "New link" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
     fireEvent.click(screen.getByLabelText("Let the client download the originals"));
     fireEvent.change(screen.getByLabelText("Days it works"), { target: { value: "30" } });
     fireEvent.change(screen.getByLabelText("Note"), { target: { value: " For Sam " } });
@@ -509,6 +545,7 @@ describe("its links", { tags: ["smoke"] }, () => {
       expect(writeText).toHaveBeenCalledWith("https://markurtz.com/studio/clients/#n.m"),
     );
     // A link that only shows the photos, with no end; refused.
+    fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
     fireEvent.click(screen.getByRole("button", { name: "Look first" }));
     // Looked at on the dev bucket: it says so.
     expect((await screen.findByRole("group")).textContent).toContain(

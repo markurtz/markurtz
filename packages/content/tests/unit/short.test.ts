@@ -263,7 +263,7 @@ describe("readPage", { tags: ["smoke"] }, () => {
       "body.1: a row starts with one of: section, text, note, media, place, cards, gear, cook",
       "body.2: a row has one word, not text and note",
       "body.3.caption: a text row takes id, width, after, before, time, end, not caption",
-      "body.4.width: a section row takes id, from, to, places, who, what, scene, camera, kind, items, not width",
+      "body.4.width: a section row takes id, from, to, places, who, what, scene, camera, kind, items, look, not width",
     ]);
     expect(issues({ facts: [1], body: { text: "x" } })).toEqual([
       "facts: facts is a list of the kind's own keys",
@@ -371,6 +371,29 @@ describe("writePage", { tags: ["smoke"] }, () => {
   test("the album reads and writes back as written", () => {
     const { page } = readPage(ALBUM, time);
     expect(writePage(page as ModelPage, time, own)).toEqual(ALBUM);
+  });
+
+  test("a section's look and a hidden Everything else read and write back as written", () => {
+    const shown = {
+      title: "T",
+      date: "2024",
+      body: [{ section: "Kayaks", scene: ["Kayak"], items: [3], look: "row" }],
+      rest: "hidden",
+    };
+    const { page, issues: none } = readPage(shown, time);
+    expect(none).toEqual([]);
+    expect(page["rest"]).toBe("hidden");
+    expect(page["sections"]).toEqual([
+      { id: "kayaks", title: "Kayaks", rule: { scene: ["Kayak"], items: [3] }, look: "row" },
+    ]);
+    expect(Object.keys(writePage(page as ModelPage, time, []))).toEqual([
+      "title",
+      "date",
+      "body",
+      "rest",
+    ]);
+    expect(writePage(page as ModelPage, time, [])).toEqual(shown);
+    expect(readPage({ ...shown, rest: "gone" }, time).where(["rest"])).toEqual(["rest"]);
   });
 
   test("ids the reader wouldn't make are written, and only those", () => {

@@ -224,6 +224,7 @@ const rowSection = (c: Context, row: Row, flat: boolean): HTMLElement => {
   // A section's id is the page's to choose, so the timeline's own ids keep clear of the page's.
   section.id = `row-${row.id}`;
   section.dataset["row"] = row.id;
+  if (row.kind === "section" && row.section.look) section.dataset["look"] = row.section.look;
   const title = flat ? undefined : rowTitle(c, row);
   section.className = title === undefined ? "cg-plain" : "rail ptl-m";
   const box = document.createElement("div");

@@ -15,6 +15,8 @@ import { formOf, placesOf, rulesOf, spanOf } from "@markurtz/content/rows";
 import type { EditorProps } from "../registry.ts";
 import { Typed, TypingContext, useTyped } from "../fields/typed.tsx";
 import { bodyIndex, bodyOf, kindOfPage, moveEdit, moveNow, rowNow, savingBy } from "./PageRows.tsx";
+import { hasPictures } from "./sections.ts";
+import { SectionScreen } from "./SectionScreen.tsx";
 import { STRUCTURE } from "./words.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -26,9 +28,6 @@ export const rowData = (props: EditorProps): Record<string, unknown> => {
   const row = n === undefined ? undefined : bodyOf(props.page)[n];
   return isRecord(row) ? row : {};
 };
-
-/** A date as words, as the page's document gives it. */
-const dateWords = (v: unknown): string => (v === undefined ? "" : String(v));
 
 /** Move up, Move down and Remove, as the page's form allows; Remove asks once more. */
 export const RowActions = (props: EditorProps) => {
@@ -141,17 +140,18 @@ const RowLine = ({
   );
 };
 
-/** A section: its title, and on a page laid out by time, the dates and places of its pictures. */
-export const SectionEditor = (props: EditorProps) => {
+/**
+ * A section: on a page with pictures, its screen of rules and pictures; else its title.
+ */
+export const SectionEditor = (props: EditorProps) =>
+  hasPictures(props.page) ? <SectionScreen {...props} /> : <PlainSection {...props} />;
+
+/** A section of a page without pictures: its title. */
+const PlainSection = (props: EditorProps) => {
   const { page, row, save, typing, onTyping } = props;
   const n = bodyIndex(row.id) as number;
   const data = rowData(props);
-  const kind = kindOfPage(page);
-  const byTime = kind?.shape.flow === "time";
   const under = spanOf(bodyOf(page), n) - 1;
-  const set = (key: string) => (words: string) =>
-    save([{ path: ["body", n, key], value: words.trim() === "" ? undefined : words }]);
-  const places = Array.isArray(data["places"]) ? (data["places"] as unknown[]).map(String) : [];
   return (
     <TypingContext value={{ typing, onTyping }}>
       <div className="fields">
@@ -162,67 +162,10 @@ export const SectionEditor = (props: EditorProps) => {
           value={typeof data["section"] === "string" ? data["section"] : ""}
           write={(words) => words.trim() && save([{ path: ["body", n, "section"], value: words }])}
         />
-        {byTime ? (
-          <fieldset className="field group">
-            <legend>{STRUCTURE.byRule}</legend>
-            <RowLine
-              label={STRUCTURE.from}
-              field="from"
-              value={dateWords(data["from"])}
-              write={set("from")}
-            />
-            <RowLine
-              label={STRUCTURE.to}
-              field="to"
-              value={dateWords(data["to"])}
-              write={set("to")}
-            />
-            <PlacesField
-              value={places}
-              write={(next) =>
-                save([{ path: ["body", n, "places"], value: next.length > 0 ? next : undefined }])
-              }
-            />
-          </fieldset>
-        ) : null}
         <p className="quiet">{STRUCTURE.rowsUnder(under)}</p>
         <RowActions {...props} />
       </div>
     </TypingContext>
-  );
-};
-
-/** A section's places, one per line. */
-const PlacesField = ({
-  value,
-  write,
-}: {
-  readonly value: readonly string[];
-  readonly write: (next: string[]) => void;
-}) => {
-  const id = useId();
-  return (
-    <div className="field">
-      <label htmlFor={id}>{STRUCTURE.places}</label>
-      <Typed
-        id={id}
-        field="places"
-        rows={3}
-        value={value.join("\n")}
-        aria-describedby={`${id}-help`}
-        commit={(words) =>
-          write(
-            words
-              .split("\n")
-              .map((w) => w.trim())
-              .filter(Boolean),
-          )
-        }
-      />
-      <p className="field-help" id={`${id}-help`}>
-        {STRUCTURE.placesHelp}
-      </p>
-    </div>
   );
 };
 

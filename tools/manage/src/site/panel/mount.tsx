@@ -41,6 +41,7 @@ import { Facts } from "./fields/Facts.tsx";
 import { Cook } from "./cook/Cook.tsx";
 import { registerStructure } from "./structure/index.ts";
 import structureStyles from "./structure/structure.css?inline";
+import sectionStyles from "./structure/sections.css?inline";
 import timeStyles from "./places/time.css?inline";
 import { Gear } from "./gear/Gear.tsx";
 import { Settings } from "./settings/Settings.tsx";
@@ -193,7 +194,15 @@ const failed = (doc: Document): boolean => {
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
-  sheet.textContent = `${scoped(tokens)}\n${maps}\n${styles}\n${kitStyles}\n${fieldStyles}\n${structureStyles}\n${timeStyles}\n${lifeStyles}`;
+  sheet.textContent = `${scoped(tokens)}
+${maps}
+${styles}
+${kitStyles}
+${fieldStyles}
+${structureStyles}
+${sectionStyles}
+${timeStyles}
+${lifeStyles}`;
   canvas.append(sheet);
   const box = doc.createElement("div");
   box.className = "manage";

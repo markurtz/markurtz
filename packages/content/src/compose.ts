@@ -169,8 +169,14 @@ const bounds = (rule: Rule): { from?: string; to?: string } => ({
 const anyOf = (want: readonly string[] | undefined, have: readonly string[]): boolean =>
   want === undefined || have.some((v) => want.includes(v));
 
-/** Whether a section's rule takes an item: every part it gives must match. */
+/**
+ * Whether a section's rule takes an item: one it picks by hand (`items`), or one every other part
+ * it gives matches. A rule of hand picks alone takes those only.
+ */
 export const ruleMatches = (rule: Rule, item: ComposeItem): boolean => {
+  if (rule.items?.includes(item.id)) return true;
+  const { items: _, ...parts } = rule;
+  if (Object.keys(parts).length === 0) return false;
   const { from, to } = bounds(rule);
   if (from !== undefined || to !== undefined) {
     if (!item.taken) return false;
@@ -183,8 +189,7 @@ export const ruleMatches = (rule: Rule, item: ComposeItem): boolean => {
     anyOf(rule.what, valuesOf(item, "what")) &&
     anyOf(rule.scene, valuesOf(item, "scene")) &&
     anyOf(rule.camera, item.camera ? [item.camera] : []) &&
-    (rule.kind === undefined || rule.kind === item.kind) &&
-    (rule.items === undefined || rule.items.includes(item.id))
+    (rule.kind === undefined || rule.kind === item.kind)
   );
 };
 
@@ -220,6 +225,22 @@ export const itemWidth = (item: ComposeItem): Width => capped(item, item.priorit
 /** A width for an item, at most two columns when it is portrait. */
 const capped = (item: ComposeItem, width: Width): Width =>
   item.portrait ? (Math.min(width, 2) as Width) : width;
+
+/** An item's width in a section: the full row in a wide section, else its own. */
+const widthIn = (item: ComposeItem, section: Section | undefined): Width =>
+  section?.look === "wide" ? capped(item, 3) : itemWidth(item);
+
+/**
+ * The map a section with the `map` look shows first: a route map of its pictures' places. Its id
+ * is the section's with `-map` after it.
+ */
+export const mapBlockOf = (section: Section): Block => ({
+  id: `${section.id}-map`,
+  type: "place",
+  places: { section: section.id },
+  look: "route-map",
+  at: { start: section.id },
+});
 
 /** A block's width: its own, else the whole row. */
 export const blockWidth = (block: Block): Width => block.width ?? 3;
@@ -323,7 +344,7 @@ const blocksAlone = (layout: PageLayout, view: View, sort: Sort): Row[] => {
     (view.words ?? "").trim() !== "" ||
     FACETS.some((f) => (view.filters?.[f] ?? []).length > 0) ||
     view.only !== undefined;
-  if (on) return [];
+  if (on || layout.rest === "hidden") return [];
   const timed = layout.blocks
     .flatMap((block) =>
       block.at && "time" in block.at ? [{ block, at: wallTime(block.at.time) }] : [],
@@ -373,7 +394,8 @@ const byTimeRows = (
   const beside = new Map<ItemRef, { before: Block[]; after: Block[] }>();
   const edges = new Map<string, { start: Block[]; end: Block[] }>();
   const timed = new Map<Draft, { block: Block; at: string }[]>();
-  for (const block of layout.blocks) {
+  const maps = layout.sections.filter((sec) => sec.look === "map").map(mapBlockOf);
+  for (const block of [...maps, ...layout.blocks]) {
     const at = block.at as At;
     if ("before" in at || "after" in at) {
       const ref = "before" in at ? at.before : at.after;
@@ -404,6 +426,8 @@ const byTimeRows = (
   const newest = sort === "newest";
   const rows: { row: Row; key: string }[] = [];
   for (const draft of drafts.values()) {
+    // Everything else hidden: only the sections' rows show.
+    if (layout.rest === "hidden" && !draft.section) continue;
     const shown = draft.items.filter((i) => kept.has(i));
     if (shown.length === 0) continue;
     // Items and timed blocks in time order, then each item with its blocks beside it.
@@ -426,7 +450,7 @@ const byTimeRows = (
       const lead = newest ? side?.after : side?.before;
       const then = newest ? side?.before : side?.after;
       for (const b of lead ?? []) cells.push({ kind: "block", block: b, width: blockWidth(b) });
-      cells.push({ kind: "item", item: entry.item, width: itemWidth(entry.item) });
+      cells.push({ kind: "item", item: entry.item, width: widthIn(entry.item, draft.section) });
       for (const b of then ?? []) cells.push({ kind: "block", block: b, width: blockWidth(b) });
     }
     const edge = draft.section && edges.get(draft.section.id);
@@ -499,8 +523,9 @@ const spanOf = (
 
 /**
  * The rows of a page laid out as written: the blocks before the first section, then each section
- * with its own, in the order written. A run of media shows the pictures the filters leave; any
- * picture no run names follows at the end.
+ * with its own and the pictures it picks by hand, in the order written. A run of media shows the
+ * pictures the filters leave; any picture no run or section names follows at the end, unless the
+ * page hides it (`rest: hidden`).
  */
 const written = (
   layout: PageLayout,
@@ -510,17 +535,28 @@ const written = (
 ): Row[] => {
   const byId = new Map(all.map((i) => [i.id, i]));
   const named = new Set<ItemRef>();
-  const cellsOf = (block: Block): Cell[] => {
-    if (block.type !== "media") return [{ kind: "block", block, width: blockWidth(block) }];
-    const shown = block.items.flatMap((ref) => {
+  const sectionOfBlock = (block: Block): Section | undefined => {
+    const at = block.at;
+    const id = at && ("start" in at ? at.start : "end" in at ? at.end : undefined);
+    return layout.sections.find((sec) => sec.id === id);
+  };
+  /** The items of some refs that show, each named. */
+  const shownOf = (refs: readonly ItemRef[]): ComposeItem[] =>
+    refs.flatMap((ref) => {
       named.add(ref);
       const item = byId.get(ref);
       return item && kept.has(item) ? [item] : [];
     });
-    return shown.map((item) => ({
+  const cellsOf = (block: Block): Cell[] => {
+    if (block.type !== "media") return [{ kind: "block", block, width: blockWidth(block) }];
+    const section = sectionOfBlock(block);
+    return shownOf(block.items).map((item) => ({
       kind: "item",
       item,
-      width: block.width === undefined ? itemWidth(item) : capped(item, block.width),
+      width:
+        block.width !== undefined && section?.look !== "wide"
+          ? capped(item, block.width)
+          : widthIn(item, section),
     }));
   };
   const lead: Cell[] = [];
@@ -530,7 +566,8 @@ const written = (
   const add = (to: Map<string, Cell[]>, id: string, cells: Cell[]): void => {
     to.set(id, [...(to.get(id) ?? []), ...cells]);
   };
-  for (const block of layout.blocks) {
+  const maps = layout.sections.filter((sec) => sec.look === "map").map(mapBlockOf);
+  for (const block of [...maps, ...layout.blocks]) {
     const at = block.at;
     const cells = cellsOf(block);
     if (at && "start" in at) add(starts, at.start, cells);
@@ -540,12 +577,27 @@ const written = (
   const rows: Row[] = [];
   if (lead.length) rows.push({ kind: "group", id: "lead", group: null, cells: lead });
   for (const section of layout.sections) {
-    const cells = [...(starts.get(section.id) ?? []), ...(ends.get(section.id) ?? [])];
+    // Its hand picks follow what is written in it, in time order; one a run names already stays there.
+    const picks = shownOf((section.rule?.items ?? []).filter((ref) => !named.has(ref))).toSorted(
+      byTime,
+    );
+    const cells = [
+      ...(starts.get(section.id) ?? []),
+      ...(ends.get(section.id) ?? []),
+      ...(sort === "newest" ? picks.toReversed() : picks).map((item): Cell => ({
+        kind: "item",
+        item,
+        width: widthIn(item, section),
+      })),
+    ];
     // A section keeps its heading and words when nothing shows inside it, but not when it has none.
     if (cells.length || section.title || section.text)
       rows.push({ kind: "section", id: section.id, section, span: null, cells });
   }
-  const rest = all.filter((i) => !named.has(i.id) && kept.has(i)).toSorted(byTime);
+  const rest =
+    layout.rest === "hidden"
+      ? []
+      : all.filter((i) => !named.has(i.id) && kept.has(i)).toSorted(byTime);
   if (rest.length)
     rows.push({
       kind: "group",

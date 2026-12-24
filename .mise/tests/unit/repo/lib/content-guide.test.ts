@@ -218,7 +218,7 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
 
   test("works from sources with no comments at all", () => {
     const bare = contentGuide("", SITE);
-    expect(bare).toContain(`| \`order\` | yes | a whole number | ${SHARED["order"]} |`);
+    expect(bare).toContain(`| \`stars\` | no | a whole number | ${SHARED["stars"]} |`);
     expect(bare).toContain("| `updated` | yes | text |  |");
   });
 
