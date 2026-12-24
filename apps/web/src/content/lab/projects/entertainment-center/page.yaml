@@ -6,7 +6,6 @@ tags:
   - time-lapse
   - video
 priority: 3
-order: 8
 facts:
   type: woodworking
   gear:

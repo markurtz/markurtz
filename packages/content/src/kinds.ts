@@ -16,6 +16,7 @@
 import { z } from "zod";
 import { ITEMS } from "@markurtz/media-contract/records";
 import { ID, pageSchema, type Layout } from "./schema.ts";
+import { DAY, realDay } from "./dates.ts";
 import { SHARED_KEYS, type PageShape } from "./short.ts";
 import { valuesOf, type Site } from "./site.ts";
 
@@ -33,8 +34,6 @@ const video = z
 const onePicture = z
   .union([z.number().int().positive(), text])
   .meta({ "x-takes": "a file of the page's own by number, or a site picture such as home/01" });
-/** Where an entry sits in its list. */
-const order = z.number().int().positive();
 /** A page's address inside the site, such as /professional/software/guidellm. */
 const address = z
   .string()
@@ -50,21 +49,18 @@ const madeThere = address.meta({
 });
 /** A piece of gear, by its name on Toolkit (or one of its exif names there). */
 const gearName = text.meta({ "x-takes": "a name on Toolkit", "x-names": "toolkit" });
-/** A year alone: an entry dated by its year. */
-const yearOnly = z.preprocess(
-  (v) => (typeof v === "number" ? String(v) : v),
+/**
+ * When an entry was or began, as exact as it is known: a day (`2024-06-12`), or a month or a year
+ * until the day is. Lists order by it, newest first, so a day orders it among the others it shares
+ * a year or a month with.
+ */
+const entryDate = z.preprocess(
+  (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v) : v),
   z
     .string()
-    .regex(/^\d{4}$/, "a year, such as 2024")
-    .meta({ "x-takes": "a year, such as 2024" }),
-);
-/** A year or a month: `2024` or `2024-10`. */
-const yearOrMonth = z.preprocess(
-  (v) => (typeof v === "number" ? String(v) : v),
-  z
-    .string()
-    .regex(/^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/, "a year or a month, such as 2024 or 2024-10")
-    .meta({ "x-takes": "a year or a month, such as 2024 or 2024-10" }),
+    .regex(DAY, "a day, such as 2024-06-12, or a month or a year until the day is known")
+    .refine(realDay, "a day the calendar has")
+    .meta({ "x-takes": "a day, such as 2024-06-12, or a month or a year until the day is known" }),
 );
 /** One day, as YAML may give it (a Date for an unquoted day). */
 const oneDay = z.preprocess(
@@ -139,8 +135,8 @@ const written: PageShape = { flow: "written", intro: false };
 /** Laid out as written, the first text row its intro. */
 const story: PageShape = { flow: "written", intro: true };
 
-/** A card-only entry's shared keys: dated by year, in its list's order. */
-const entryKeys = { date: yearOnly, order, summary: text.optional() };
+/** A card-only entry's shared keys: its date and summary. */
+const entryKeys = { date: entryDate, summary: text.optional() };
 
 /** A page of its own that is no entry: no date needed. */
 const pageKeys = { date: z.undefined({ error: "a page of its own takes no date" }).optional() };
@@ -180,9 +176,8 @@ export const EXPERIENCE = kind({
   media: false,
   page: false,
   facts: () => ({
-    date: yearOnly,
-    until: yearOnly.optional(),
-    order,
+    date: entryDate,
+    until: entryDate.optional(),
     /** A school, listed under Education. */
     school: z.literal(true).optional(),
     /** Each title held there, newest first. */
@@ -301,7 +296,7 @@ export const TALK = kind({
   nouns: { noun: "talks", one: "talk", label: "Talks" },
   facts: (label) => ({
     ...entryKeys,
-    date: yearOrMonth,
+    date: entryDate,
     priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     tags: z.array(label("talks.kind")).min(1),
     venue: text,
@@ -328,8 +323,7 @@ export const PROJECT = kind({
     const status = label("projects.badge").optional();
     const link = z.strictObject({ label: text, url }).optional();
     return {
-      date: yearOnly,
-      order,
+      date: entryDate,
       summary: text,
       tags: z.array(label("projects.tag")).default([]),
       yt: video.optional(),

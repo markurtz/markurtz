@@ -14,7 +14,7 @@ import { Inside, type InsideChange, OldMove } from "../folders.tsx";
 import { IncludeField } from "../include.tsx";
 import { INCLUDE_WORDS as INCLUDE, PICTURE_WORDS as W } from "../words.ts";
 import { changeLocal, media } from "./model.ts";
-import { useScreen } from "./Details.tsx";
+import { useScreen } from "./screen.ts";
 
 /** Add pictures: the folders of this machine's attached to the page, and one more picked. */
 export const Add = ({
@@ -46,6 +46,7 @@ export const Add = ({
     let live = true;
     media<{ local: Local; waits?: readonly string[] | null }>("/local", undefined)
       .then(({ local, waits: old }) => {
+        /* v8 ignore next -- the answer after the screen was left */
         if (!live) return undefined;
         setFolders(local.albums[album] ?? []);
         setWaits(old ?? null);

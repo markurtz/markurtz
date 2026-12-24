@@ -188,6 +188,15 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     const f = view.stacks.find((s) => s.id.endsWith("f.jpg"));
     expect(f?.standings[0]).toEqual({ to: ANT, status: "blocked", why: ["no alt text"] });
+    // Ticked in by hand, a file the rule leaves out stands as any other that goes.
+    const taken = await scanFolder(
+      scanner(),
+      root,
+      [root],
+      {},
+      only(d, { item: ANT, skip: [], take: ["d.jpg"] }),
+    );
+    expect(statuses(taken)["d.jpg"]).not.toEqual(["not selected"]);
     expect(f?.day).toBe("2024-12-28");
     expect(view.stacks.find((x) => x.id.endsWith("h.jpg"))?.standings[0]?.why).toEqual([
       "no release for Alex",

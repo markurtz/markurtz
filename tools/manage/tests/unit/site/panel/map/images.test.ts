@@ -22,15 +22,35 @@ const pixel = (image: ReturnType<typeof pinImage>, x: number, y: number): number
 
 describe("the pin images", { tags: ["smoke"] }, () => {
   test("each kind, selected or not, by name", () => {
-    expect(PIN_KINDS).toEqual(["known", "moved"]);
+    expect(PIN_KINDS).toEqual(["known", "moved", "guess"]);
     expect(pinImages(LIGHT).map(([name]) => name)).toEqual([
       "pin-known",
       "pin-known-picked",
       "pin-moved",
       "pin-moved-picked",
+      "pin-guess",
+      "pin-guess-picked",
     ]);
     expect(imageName("moved", true)).toBe("pin-moved-picked");
     expect(rgbOf("#2f8c87")).toEqual([47, 140, 135]);
+  });
+
+  test("a best guess: a hollow disc in a dashed amber ring", () => {
+    const image = pinImage("guess", false, LIGHT);
+    const at = (x: number, y: number) => {
+      const i = (y * image.width + x) * 4;
+      return Array.from(image.data.slice(i, i + 4));
+    };
+    const mid = image.width / 2;
+    // The middle is the background; round the ring, some slices are left out.
+    expect(at(mid, mid).slice(0, 3)).toEqual(rgbOf(LIGHT.bg));
+    const ring = Array.from({ length: 64 }, (_, k) => {
+      const a = (k / 64) * 2 * Math.PI;
+      const r = 6 * PIXEL_RATIO;
+      return at(Math.floor(mid + r * Math.cos(a)), Math.floor(mid + r * Math.sin(a)))[3] ?? 0;
+    });
+    expect(ring.some((alpha) => alpha === 0)).toBe(true);
+    expect(ring.some((alpha) => alpha > 200)).toBe(true);
   });
 
   test("a known pin: an ink disc in a teal ring, clear outside", () => {

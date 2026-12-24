@@ -22,8 +22,14 @@ import { readRecord } from "../../../src/catalog/records.ts";
 import { setItem } from "../../../src/catalog/set.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
-import { type ItemPlan, planSync, recordAfter, sendSync } from "../../../src/sync/send.ts";
-import { type Route, type Routes } from "../../../src/sync/settings.ts";
+import {
+  type ItemPlan,
+  planSync,
+  recordAfter,
+  sendSync,
+  withoutDropped,
+} from "../../../src/sync/send.ts";
+import { type Route, type Routes, goesAnyway } from "../../../src/sync/settings.ts";
 import {
   fakePdftoppm,
   other,
@@ -349,6 +355,77 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(gapsToo.held.map((h) => h.name)).toEqual(["c.jpg"]);
   });
 
+  test("edits waiting for the files go up with the pictures, the files left as they are", async () => {
+    const d = join(scratch(), "Waiting");
+    mkdirSync(d);
+    await photo(
+      d,
+      "b.jpg",
+      good("2024:12:28 09:00:00", { "XMP-iptcCore:AltTextAccessibility": "" }),
+      { color: "#654321" },
+    );
+    const to = "studio/albums/waiting";
+    putRecord(site, to, { kind: "album" });
+    const b = join(d, "b.jpg");
+    const before = readFileSync(b);
+    // Its words waiting for Publish: it goes now, with them.
+    const plan = only(
+      await planSync([d], {
+        to,
+        holdBlocked: true,
+        held: [{ files: [b], set: { alt: "A seal on the ice" } }],
+      }),
+    );
+    expect(plan.held).toEqual([]);
+    expect(plan.counts).toEqual({ new: 1 });
+    // Without them, as before: held back for what it lacks.
+    expect(only(await planSync([d], { to, holdBlocked: true })).held.map((h) => h.name)).toEqual([
+      "b.jpg",
+    ]);
+    expect(readFileSync(b).equals(before)).toBe(true);
+    // Sent with them, then the edit dropped: its words come off the site, the picture a draft.
+    const held = [{ files: [b], set: { alt: "A seal on the ice" } }];
+    await syncNow([d], { to, holdBlocked: true, held });
+    expect(readRecord(to)?.files[0]).toMatchObject({ alt: "A seal on the ice" });
+    expect(readRecord(to)?.files[0]?.draft).toBeUndefined();
+    // Asked without the edit alone, the record's words stand, and the picture is the same.
+    expect(only(await planSync([d], { to, holdBlocked: true })).counts).toEqual({ same: 1 });
+    const undone = await syncNow([d], { to, holdBlocked: true, dropped: held });
+    expect(only(undone.plan).held).toEqual([]);
+    const after = readRecord(to)?.files[0];
+    expect(after?.alt).toBeUndefined();
+    expect(after?.draft).toBe(true);
+    expect(readFileSync(b).equals(before)).toBe(true);
+  });
+
+  test("a dropped edit's words and tags come off its file's entry alone", () => {
+    const had = {
+      kind: "album",
+      next: 3,
+      files: [
+        { n: 1, name: "a.jpg", alt: "Seal", caption: "On ice", tags: ["what|Seal"] },
+        { n: 2, name: "b.jpg", alt: "Berg" },
+      ],
+    } as unknown as Parameters<typeof withoutDropped>[0];
+    const read = [
+      { file: "/f/a.jpg", name: "a.jpg" },
+      { file: "/f/c.jpg", name: "c.jpg" },
+    ] as unknown as Parameters<typeof withoutDropped>[1];
+    const out = withoutDropped(had, read, [
+      { files: ["/f/a.jpg"], set: { alt: "Seal", town: "Ushuaia" }, add: ["what|Seal"] },
+      // Never sent: its file has no entry.
+      { files: ["/f/c.jpg"], set: { alt: "New" } },
+    ]);
+    expect([...out.undone]).toEqual(["a.jpg"]);
+    expect(out.record.files).toEqual([
+      { n: 1, name: "a.jpg", caption: "On ice" },
+      { n: 2, name: "b.jpg", alt: "Berg" },
+    ]);
+    const none = withoutDropped(had, read, [{ files: ["/f/c.jpg"], clear: ["alt"] }]);
+    expect(none.record).toBe(had);
+    expect(withoutDropped(had, read, undefined).record).toBe(had);
+  });
+
   test(
     "a town's center comes from its name, else from the nearest town to the picture",
     { timeout: 60_000 },
@@ -488,6 +565,27 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     );
     // A folder attached to nothing goes to the item that has its files, skipping nothing.
     expect(only(await planSync([d])).counts).toEqual({ new: 3 });
+  });
+
+  test("a file on its folder's take list goes whatever the rule says; the skip list wins", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    // d.jpg has one star: the default rule leaves it out until it is ticked in by hand.
+    expect(only(await planSync([d], { routes: under(d, { item: ANT, skip: [] }) })).counts).toEqual(
+      { new: 3 },
+    );
+    const taken = only(
+      await planSync([d], { routes: under(d, { item: ANT, skip: [], take: ["D.JPG"] }) }),
+    );
+    expect(taken.counts).toEqual({ new: 4 });
+    expect(
+      only(
+        await planSync([d], { routes: under(d, { item: ANT, skip: ["d.jpg"], take: ["d.jpg"] }) }),
+      ).counts,
+    ).toEqual({ new: 3 });
+    expect(goesAnyway({ skip: [], take: ["d.jpg"] }, "D.jpg")).toBe(true);
+    expect(goesAnyway({ skip: ["d.jpg"], take: ["d.jpg"] }, "d.jpg")).toBe(false);
+    expect(goesAnyway({ skip: [], take: ["d.jpg"], off: true }, "d.jpg")).toBe(false);
   });
 
   test("refuses what it can't send", async () => {

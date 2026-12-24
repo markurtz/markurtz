@@ -2,29 +2,29 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * A run of cards. Picked by hand: its cards in order (drag a grip, or the arrow keys, to reorder;
- * × takes one off), each card's own words where it is a door to a page of the site, a picker to add
- * one (its kind's entries, newest first, the picked ones marked) and its "see all" link. A card
- * that names a draft, or no page, is flagged. By rule: the kind, how many, the filters a list page
- * offers and, on a list page, its entries as a Table.
+ * A run of cards: which cards, by hand or by rule, and how they're ordered. By hand: the kind's
+ * entries in the site's order, each with a tick (a door to a page of the site with its own words on
+ * its card). By rule: the kind and how many. Either way the order comes from the sort, the same
+ * the site uses (highest priority, then newest): nothing is ordered by hand. A card that names a
+ * draft, or no page, is flagged; a "see all" link goes under the cards. A list page's own list
+ * takes only the filters its list offers.
  *
  * @module
  */
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { kindAt, kindNamed } from "@markurtz/content/kinds";
 import { formOf, isDoor, listedKinds, pickedOf, PICKED } from "@markurtz/content/rows";
-import { readSite, type Site } from "@markurtz/content/site";
 import { Icon } from "../icon.tsx";
-import { type PageLink, type PageView, readPages, readSettings } from "../api.ts";
+import { Seg, Tip } from "../kit/parts.tsx";
+import { CARDS } from "./entry-words.ts";
+import { type PageLink, type PageView, readPages } from "../api.ts";
 import type { EditorProps } from "../registry.ts";
 import { Typed, TypingContext } from "../fields/typed.tsx";
 import type { Entry } from "./api.ts";
-import { useEntries } from "./EntryList.tsx";
+import { useEntries, useSite } from "./EntryList.tsx";
 import { bodyIndex, bodyOf, kindOfPage, savingBy } from "./PageRows.tsx";
 import { RowActions, rowData } from "./editors.tsx";
-import { Said, useSortable } from "./sortable.tsx";
-import { Table } from "./Table.tsx";
 import { STRUCTURE } from "./words.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -168,7 +168,7 @@ export const useFound = (kinds: readonly string[]) => {
   );
 };
 
-/** A hand-picked run of cards. */
+/** A hand-picked run of cards: every card it could take, in the site's order, each with a tick. */
 const Picks = (
   props: EditorProps & { readonly n: number; readonly data: Record<string, unknown> },
 ) => {
@@ -177,27 +177,30 @@ const Picks = (
   const picks = picksIn(data["cards"]);
   const doors = picks.length > 0 && picks.every((p) => isDoor(p.path));
   const found = useFound(kindsFor(picks));
+  const [query, setQuery] = useState("");
   const all = useMemo(
     () => new Map([...found.doors, ...found.entries].map((f) => [f.path, f])),
     [found],
   );
-  const sort = useSortable({
-    count: picks.length,
-    placesOf: (i) =>
-      Array.from({ length: picks.length + 1 }, (_, to) => to).filter(
-        (to) => to !== i && to !== i + 1,
-      ),
-    nameOf: (i) => all.get(picks[i]?.path ?? "")?.title ?? picks[i]?.path ?? "",
-    // By card, against the cards as the writes before left them.
-    onMove: (i, to) =>
-      saveNow((now) => {
-        const at = picksNow(now, n);
-        const from = at.indexOf(picks[i]?.path ?? "");
-        const before = to < picks.length ? at.indexOf(picks[to]?.path ?? "") : at.length;
-        if (from < 0 || before < 0 || before === from || before === from + 1) return undefined;
-        return [{ path: ["body", n, "cards", from], moveTo: before > from ? before - 1 : before }];
-      }),
-  });
+  const picked = new Map(picks.map((p) => [p.path, p]));
+  const pool = doors ? found.doors : found.entries;
+  // Picked cards no page has any more stay in reach, to take off.
+  const gone = picks.filter(
+    (p) => !all.has(p.path) && (found.entries.length > 0 || found.doors.length > 0),
+  );
+  const q = query.trim().toLowerCase();
+  const shown = pool.filter((f) => !q || f.title.toLowerCase().includes(q) || picked.has(f.path));
+  const tick = (path: string, on: boolean): void =>
+    saveNow((now) => {
+      const at = picksNow(now, n);
+      if (on)
+        return at.includes(path)
+          ? undefined
+          : [{ path: ["body", n, "cards", at.length], insert: [path] }];
+      const i = at.indexOf(path);
+      // A run keeps one card at least: its last can't be taken off.
+      return i < 0 || at.length === 1 ? undefined : [{ path: ["body", n, "cards", i] }];
+    });
   const more = linkOf(data["more"]);
   const writeMore = (words: string, address: string): void =>
     save([
@@ -206,94 +209,119 @@ const Picks = (
         value: words.trim() && address.trim() ? `[${words.trim()}](${address.trim()})` : undefined,
       },
     ]);
-  const pool = doors || picks.length === 0 ? [...found.doors, ...found.entries] : found.entries;
+  const searchId = useId();
   return (
     <>
-      <fieldset className="field">
-        <legend>{STRUCTURE.cards}</legend>
-        {picks.length === 0 ? <p className="quiet">{STRUCTURE.cardsNone}</p> : null}
-        <ul className="rows pick-rows">
-          {picks.map((p, i) => {
-            const hit = all.get(p.path);
-            const title = hit?.title ?? p.path;
-            return (
-              <li
-                key={p.path}
-                ref={sort.rowRef(i)}
-                className="row-item"
-                data-lifted={sort.lifted === i || undefined}
-                data-drop={sort.line === i || undefined}
-              >
-                <div className="row-line">
-                  <button
-                    type="button"
-                    className="grip"
-                    aria-label={STRUCTURE.move(title)}
-                    aria-describedby="manage-move-help"
-                    {...sort.gripProps(i)}
-                  >
-                    <svg className="grip-dots" viewBox="0 0 8 14" aria-hidden="true">
-                      {[2, 7, 12].flatMap((y) => [
-                        <circle key={`a${y}`} cx="2" cy={y} r="1.2" />,
-                        <circle key={`b${y}`} cx="6" cy={y} r="1.2" />,
-                      ])}
-                    </svg>
-                  </button>
-                  <span className="pick-name">
-                    <span className="row-name">{title}</span>
-                    {hit?.draft ? (
-                      <span className="tag draft" title={STRUCTURE.draftHelp}>
-                        {STRUCTURE.draft}
-                      </span>
-                    ) : null}
-                    {!hit && (found.entries.length > 0 || found.doors.length > 0) ? (
-                      <span className="tag missing" title={STRUCTURE.missingHelp}>
-                        {STRUCTURE.missing}
-                      </span>
-                    ) : null}
-                  </span>
-                  <button
-                    type="button"
-                    className="tool small"
-                    aria-label={STRUCTURE.takeOff(title)}
-                    title={STRUCTURE.takeOff(title)}
-                    disabled={picks.length === 1}
-                    onClick={() =>
-                      saveNow((now) => {
-                        const at = picksNow(now, n).indexOf(p.path);
-                        return at < 0 ? undefined : [{ path: ["body", n, "cards", at] }];
-                      })
-                    }
-                  >
-                    <Icon name="x" />
-                  </button>
-                </div>
-                {doors ? <DoorWords n={n} i={i} pick={p} title={title} save={save} /> : null}
-              </li>
-            );
-          })}
-          {sort.line === picks.length ? (
-            <li className="row-item drop-end" aria-hidden="true" />
-          ) : null}
-        </ul>
-        <Said words={sort.said} />
-        <p className="said-help" id="manage-move-help">
-          {STRUCTURE.moveHelp}
-        </p>
-      </fieldset>
-      <Picker
-        found={pool}
-        picked={new Set(picks.map((p) => p.path))}
-        onPick={(path) =>
-          saveNow((now) => [
-            { path: ["body", n, "cards", picksNow(now, n).length], insert: [path] },
-          ])
-        }
-      />
+      <div className="cards-pick-head">
+        <span className="cards-count">{STRUCTURE.picks(picks.length, CARDS.picked)}</span>
+        {pool.length > SEARCH_PAST ? (
+          <label className="list-search" htmlFor={searchId}>
+            <Icon name="search" />
+            <span className="vh">{CARDS.find}</span>
+            <input
+              id={searchId}
+              type="search"
+              value={query}
+              placeholder={CARDS.find}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+        ) : null}
+      </div>
+      <ul className="cards-picks" aria-label={CARDS.which}>
+        {gone.map((p) => (
+          <li key={p.path}>
+            <PickLine
+              title={p.path}
+              on
+              last={picks.length === 1}
+              mark={
+                <span className="tag missing" title={STRUCTURE.missingHelp}>
+                  {STRUCTURE.missing}
+                </span>
+              }
+              onTick={(on) => tick(p.path, on)}
+            />
+          </li>
+        ))}
+        {shown.map((f) => {
+          const on = picked.has(f.path);
+          const i = picks.findIndex((p) => p.path === f.path);
+          return (
+            <li key={f.path}>
+              <PickLine
+                title={f.title}
+                detail={f.date?.slice(0, 4)}
+                on={on}
+                last={on && picks.length === 1}
+                mark={
+                  f.draft ? (
+                    <span className="tag draft" title={STRUCTURE.draftHelp}>
+                      {STRUCTURE.draft}
+                    </span>
+                  ) : undefined
+                }
+                onTick={(next) => tick(f.path, next)}
+              />
+              {doors && on ? (
+                <DoorWords
+                  n={n}
+                  i={i}
+                  pick={picked.get(f.path) as Pick}
+                  title={f.title}
+                  save={save}
+                />
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {shown.length === 0 && gone.length === 0 ? (
+        <p className="quiet">{STRUCTURE.pickNone}</p>
+      ) : null}
       {doors ? null : <MoreLink more={more} write={writeMore} />}
     </>
   );
 };
+
+/** How many a hand-picked run's list holds before it can be searched. */
+const SEARCH_PAST = 8;
+
+/** One card a run could take: its tick, its title and year, and a mark. */
+const PickLine = ({
+  title,
+  detail,
+  on,
+  last,
+  mark,
+  onTick,
+}: {
+  readonly title: string;
+  readonly detail?: string | undefined;
+  readonly on: boolean;
+  /** The run's only card: it can't be taken off. */
+  readonly last: boolean;
+  readonly mark?: ReactNode;
+  readonly onTick: (on: boolean) => void;
+}) => (
+  <label className="cards-pick" data-on={on || undefined} title={last ? CARDS.lastOne : undefined}>
+    <span className="k-tick">
+      <input
+        type="checkbox"
+        checked={on}
+        disabled={last}
+        aria-label={title}
+        onChange={(e) => onTick(e.target.checked)}
+      />
+      <span aria-hidden="true">
+        <Icon name="check" />
+      </span>
+    </span>
+    <span className="cards-pick-title">{title}</span>
+    {mark}
+    {detail ? <span className="cards-pick-detail">{detail}</span> : null}
+  </label>
+);
 
 /** A door's own words on its card. */
 const DoorWords = ({
@@ -380,81 +408,53 @@ const MoreLink = ({
   );
 };
 
-/** The filters a kind's list can offer, from site.yaml. */
-const useSite = (): Site | undefined => {
-  const [site, setSite] = useState<Site>();
-  useEffect(() => {
-    let live = true;
-    void readSettings()
-      .then((s) => live && setSite(readSite(s.raw)))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  return site;
+/** A rule run's kind, in the words its kind names its entries by. */
+const nounsOf = (kindName: string): string => {
+  try {
+    return kindNamed(kindName).nouns?.noun ?? kindName;
+  } catch {
+    return kindName;
+  }
 };
 
-/** Cards by rule: every entry of a kind. */
-const Rule = (
-  props: EditorProps & { readonly n: number; readonly data: Record<string, unknown> },
-) => {
-  const { page, n, data, save, go } = props;
+/**
+ * The cards a rule shows now, as a hand-picked run starts from them: the kind's entries that
+ * aren't drafts, the highest priority first and then in the site's order, as many as it shows.
+ */
+export const shownByRule = (list: readonly Entry[], limit: number): string[] =>
+  list
+    .filter((e) => !e.draft)
+    .map((e, i) => ({ e, i }))
+    .toSorted((a, b) => level(b.e) - level(a.e) || a.i - b.i)
+    .slice(0, limit)
+    .map(({ e }) => e.path);
+
+/** An entry's level on Home: its priority, or 3 when pinned with none, else 1. */
+const level = (e: Entry): number => e.priority ?? (e.pin ? 3 : 1);
+
+/** A list page's own list: only the filters the site's list offers. */
+const ListSettings = ({
+  n,
+  data,
+  save,
+}: {
+  readonly n: number;
+  readonly data: Record<string, unknown>;
+  readonly save: EditorProps["save"];
+}) => {
   const kindName = String(data["cards"]);
-  const where = isRecord(data["where"]) ? data["where"] : undefined;
-  const kind = kindOfPage(page);
-  // A list page's list, or one of Professional's, shows every entry: its Table, no count.
-  const form = kind === undefined ? undefined : formOf(kind);
-  const list = (form === "list" && n === 0) || form === "lists";
   const site = useSite();
-  const { entries } = useEntries(listedKinds(kindName), where);
-  const nouns = (() => {
-    try {
-      return kindNamed(kindName).nouns?.noun ?? kindName;
-    } catch {
-      return kindName;
-    }
-  })();
   const filters = Array.isArray(data["filters"]) ? (data["filters"] as unknown[]).map(String) : [];
   const groups = [...(site?.filters.get(kindName)?.entries() ?? [])];
-  const id = useId();
   return (
     <>
-      <p className="row-summary">
-        {STRUCTURE.ruleOf(nouns)}
-        {where
-          ? ` · ${STRUCTURE.narrowed} ${Object.entries(where)
-              .map(([k, v]) => `${k}: ${String(v)}`)
-              .join(", ")}`
-          : ""}
-      </p>
-      {list ? null : (
-        <div className="field">
-          <label htmlFor={id}>{STRUCTURE.limit}</label>
-          <Typed
-            id={id}
-            field="limit"
-            inputMode="numeric"
-            value={data["limit"] === undefined ? "" : String(data["limit"])}
-            aria-describedby={`${id}-help`}
-            commit={(w) => {
-              const v = Number(w.trim());
-              save([
-                {
-                  path: ["body", n, "limit"],
-                  value: w.trim() && Number.isInteger(v) && v > 0 ? v : undefined,
-                },
-              ]);
-            }}
-          />
-          <p className="field-help" id={`${id}-help`}>
-            {STRUCTURE.limitHelp}
-          </p>
-        </div>
-      )}
-      {list && groups.length > 0 ? (
+      <p className="row-summary">{STRUCTURE.ruleOf(nounsOf(kindName))}</p>
+      {groups.length > 0 ? (
         <fieldset className="field">
-          <legend>{STRUCTURE.filters}</legend>
+          <legend>
+            {STRUCTURE.filters}
+            <Tip text={STRUCTURE.filtersHelp} />
+          </legend>
           <div className="chips">
             {groups.map(([param, group]) => (
               <label key={param} className="chip">
@@ -474,37 +474,111 @@ const Rule = (
               </label>
             ))}
           </div>
-          <p className="field-help">{STRUCTURE.filtersHelp}</p>
         </fieldset>
       ) : null}
-      {list ? (
-        <Table kinds={listedKinds(kindName)} where={where} go={go} />
-      ) : (
-        <div className="row-actions">
-          <button
-            type="button"
-            className="pill"
-            aria-describedby={`${id}-hand`}
-            disabled={!entries}
-            onClick={() => {
-              const limit = typeof data["limit"] === "number" ? data["limit"] : 3;
-              const shown = newestFirst(entries?.entries ?? []).filter((e) => !e.draft);
-              const { cards: _, where: _w, limit: _l, filters: _f, ...keep } = data;
-              save([
-                {
-                  path: ["body", n],
-                  value: { cards: shown.slice(0, limit).map((e) => e.path), ...keep },
-                },
-              ]);
-            }}
-          >
-            {STRUCTURE.byHand}
-          </button>
-          <p className="field-help" id={`${id}-hand`}>
-            {STRUCTURE.byHandHelp}
-          </p>
+    </>
+  );
+};
+
+/** Cards by rule: the kind's entries, as many as it shows. */
+const Rule = ({
+  n,
+  data,
+  save,
+}: {
+  readonly n: number;
+  readonly data: Record<string, unknown>;
+  readonly save: EditorProps["save"];
+}) => {
+  const kindName = String(data["cards"]);
+  const where = isRecord(data["where"]) ? data["where"] : undefined;
+  const id = useId();
+  return (
+    <div className="k-cols">
+      <div className="field">
+        <div className="field-head">
+          <span className="field-label">{CARDS.kind}</span>
         </div>
-      )}
+        <p className="cards-value">
+          {STRUCTURE.ruleOf(nounsOf(kindName))}
+          {where
+            ? ` · ${STRUCTURE.narrowed} ${Object.entries(where)
+                .map(([k, v]) => `${k}: ${String(v)}`)
+                .join(", ")}`
+            : ""}
+        </p>
+      </div>
+      <div className="field">
+        <div className="field-head">
+          <label htmlFor={id}>{STRUCTURE.limit}</label>
+          <Tip text={STRUCTURE.limitHelp} />
+        </div>
+        <Typed
+          id={id}
+          field="limit"
+          inputMode="numeric"
+          className="cards-limit"
+          value={data["limit"] === undefined ? "" : String(data["limit"])}
+          commit={(w) => {
+            const v = Number(w.trim());
+            save([
+              {
+                path: ["body", n, "limit"],
+                value: w.trim() && Number.isInteger(v) && v > 0 ? v : undefined,
+              },
+            ]);
+          }}
+        />
+      </div>
+    </div>
+  );
+};
+
+/** Which cards a run shows, by hand or by rule, and the sort they show in. */
+const Which = (
+  props: EditorProps & { readonly n: number; readonly data: Record<string, unknown> },
+) => {
+  const { n, data, save } = props;
+  const hand = Array.isArray(data["cards"]);
+  const picks = hand ? picksIn(data["cards"]) : [];
+  const doors = picks.length > 0 && picks.every((p) => isDoor(p.path));
+  // The kind a hand-picked run's cards are, for its rule; a rule's own.
+  const kindName = hand
+    ? (pickedOf(picks.find((p) => !isDoor(p.path))?.path ?? "")?.kinds[0] ?? "")
+    : String(data["cards"]);
+  const { entries } = useEntries(kindName ? listedKinds(kindName) : []);
+  const { cards: _, where: _w, limit: _l, filters: _f, ...keep } = data;
+  // The segmented control calls with the other way only.
+  const choose = (way: "hand" | "rule"): void => {
+    if (way === "rule")
+      save([{ path: ["body", n], value: { cards: kindName, limit: picks.length, ...keep } }]);
+    else {
+      const limit = typeof data["limit"] === "number" ? data["limit"] : 3;
+      const shown = shownByRule(entries?.entries ?? [], limit);
+      if (shown.length > 0) save([{ path: ["body", n], value: { cards: shown, ...keep } }]);
+    }
+  };
+  return (
+    <>
+      <div className="cards-which">
+        {doors ? null : (
+          <Seg
+            label={CARDS.which}
+            options={[
+              { value: "hand", label: CARDS.byHand },
+              { value: "rule", label: CARDS.byRule },
+            ]}
+            value={hand ? "hand" : "rule"}
+            onChange={(way) => choose(way)}
+          />
+        )}
+        <span className="cards-sort">
+          <Icon name="sort" />
+          <span>{CARDS.sort}</span>
+          <Tip text={CARDS.sortTip} />
+        </span>
+      </div>
+      {hand ? <Picks {...props} n={n} data={data} /> : <Rule n={n} data={data} save={save} />}
     </>
   );
 };
@@ -513,13 +587,17 @@ const Rule = (
 export const CardsEditor = (props: EditorProps) => {
   const n = bodyIndex(props.row.id) as number;
   const data = rowData(props);
+  const kind = kindOfPage(props.page);
+  // A list page's list, or one of Professional's, shows every entry: only its filters here.
+  const form = kind === undefined ? undefined : formOf(kind);
+  const list = !Array.isArray(data["cards"]) && ((form === "list" && n === 0) || form === "lists");
   return (
     <TypingContext value={{ typing: props.typing, onTyping: props.onTyping }}>
-      <div className="fields">
-        {Array.isArray(data["cards"]) ? (
-          <Picks {...props} n={n} data={data} />
+      <div className="fields cards-screen">
+        {list ? (
+          <ListSettings n={n} data={data} save={props.save} />
         ) : (
-          <Rule {...props} n={n} data={data} />
+          <Which {...props} n={n} data={data} />
         )}
         <RowActions {...props} />
       </div>

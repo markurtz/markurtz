@@ -1,8 +1,7 @@
 title: How to Sparsify BERT for Better CPU Performance & Smaller File Size
-date: 2021-10
+date: 2021-10-11
 tags:
   - webinar
-order: 26
 facts:
   venue: Neural Magic tutorial
   yt: HodkEuQDBWA

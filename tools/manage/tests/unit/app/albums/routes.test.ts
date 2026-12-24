@@ -189,9 +189,12 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     });
     expect(again.status).toBe(304);
     expect((await ask(`/albums/thumb?album=${ANT}&entry=7`)).status).toBe(400);
-    // With the buckets .env names: here, the local ones, which have no copies.
+    // With the buckets .env names: here, the local ones, which have no copies, so the picture's
+    // blurred preview stands in.
     ctx = { ...ctx, thumbs: { dir: scratch() } };
-    expect((await ask(`/albums/thumb?album=${ANT}&entry=1`)).status).toBe(400);
+    const blurred = await ask(`/albums/thumb?album=${ANT}&entry=1`);
+    expect(blurred.status).toBe(200);
+    expect(blurred.headers.get("content-type")).toBe("image/webp");
     expect((await ask("/albums/thumb?album=studio/clients/lee&entry=p1")).status).toBe(400);
   });
 

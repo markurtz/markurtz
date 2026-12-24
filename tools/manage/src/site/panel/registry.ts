@@ -3,13 +3,14 @@
 
 /**
  * What fills the panel's frame: the editor for each kind of row, the screens the head's menu opens
- * and the parts of the foot. The frame draws the head, the screens, Back, the width and the keys;
+ * and the parts of the foot. The frame draws the head, the screens, Back, the width and the keys
+ * (a screen reads the width with kit/dock.ts's useDock);
  * each part registers here, so a new part never changes the frame.
  *
  * @module
  */
 
-import { type ComponentType, createContext, useContext, useEffect } from "react";
+import { type ComponentType, createContext, useContext } from "react";
 import type { Failed } from "../document.ts";
 import type { Edit, PageView, Row } from "./api.ts";
 import type { Screen, Typing } from "./state.ts";
@@ -168,6 +169,73 @@ const details = partsOf<EditorProps>();
 export const addDetailsPart = details.add;
 export const detailsPartsOf = details.list;
 
+/** What a part of a section's card is given: the page, and the section's place in its body. */
+export interface SectionPartProps {
+  readonly page: PageView;
+  /** The section's place in the page's body (its `body.<n>` row). */
+  readonly n: number;
+  readonly go: (screen: Screen) => void;
+}
+
+/** What a section card's meta is given: the card's own count of rows, to show when it has none. */
+export interface SectionMetaProps extends SectionPartProps {
+  readonly fallback: string;
+}
+
+/**
+ * A part of a section's card on the first screen, drawn above the section's rows, such as the
+ * pictures a section's rules take. It draws nothing on a page it isn't for. `Meta`, the first
+ * part to give one, draws what the card holds in place of its count of rows (`fallback`), and
+ * shows the fallback itself on a page it isn't for, or until it knows.
+ */
+export type SectionPart = Placed<SectionPartProps> & {
+  readonly Meta?: ComponentType<SectionMetaProps>;
+  /** Whether the part draws the section's rows itself at Wide and Full, in place of its list. */
+  readonly takes?: (page: PageView, n: number) => boolean;
+};
+const sectionParts = partsOf<SectionPartProps>() as {
+  add: (part: SectionPart) => void;
+  list: () => SectionPart[];
+};
+export const addSectionPart = sectionParts.add;
+export const sectionPartsOf = sectionParts.list;
+
+/** What a part of the page's body is given. */
+export interface BodyPartProps {
+  readonly page: PageView;
+  readonly go: (screen: Screen) => void;
+  readonly save: (edits: readonly Edit[]) => void;
+  readonly saveBy?: (make: MakeEdits) => void;
+}
+
+/**
+ * A part of the first screen's Body after its sections' cards, before "Add a row", such as the
+ * closing card that takes every picture no section did. It draws nothing on a page it isn't for.
+ */
+export type BodyPart = Placed<BodyPartProps>;
+const bodyParts = partsOf<BodyPartProps>();
+export const addBodyPart = bodyParts.add;
+export const bodyPartsOf = bodyParts.list;
+
+/** What a part of a locked row's card is given. */
+export interface RowCardProps {
+  readonly page: PageView;
+  readonly row: Row;
+  readonly go: (screen: Screen) => void;
+}
+
+/**
+ * A part of the card a row the page always has is drawn as on the first screen (a list page's
+ * list, a recipe), inside the card, for the kinds of row it names.
+ */
+export type RowCardPart = Placed<RowCardProps> & { readonly kinds: readonly Row["kind"][] };
+const rowCardParts = new Map<string, RowCardPart>();
+export const addRowCardPart = (part: RowCardPart): void => void rowCardParts.set(part.id, part);
+export const rowCardPartsOf = (kind: Row["kind"]): RowCardPart[] =>
+  [...rowCardParts.values()]
+    .filter((t) => t.kinds.includes(kind))
+    .toSorted((a, b) => a.order - b.order);
+
 /** A tool under a row's editor, such as Duplicate; it says which kinds of row it is for. */
 export type RowTool = Placed<EditorProps> & { readonly kinds: readonly Row["kind"][] };
 const rowTools = new Map<string, RowTool>();
@@ -190,19 +258,6 @@ export const addSearchPart = searches.add;
 export const searchPartsOf = searches.list;
 
 export type { Failed } from "../document.ts";
-
-/**
- * Asks for the panel's Wide size while the screen that calls it is drawn, as a map or a table
- * does: leaving the screen gives back the width the panel had. The Wide button still wins: a
- * press while a screen asks is kept as the panel's own size.
- */
-export const WideContext = createContext<() => () => void>(() => () => undefined);
-
-/** Shows the panel Wide while the calling screen is drawn and `on` holds. */
-export const useWide = (on = true): void => {
-  const ask = useContext(WideContext);
-  useEffect(() => (on ? ask() : undefined), [ask, on]);
-};
 
 /** The checks that fail on the page the panel shows, as the frame hands them down. */
 export const ChecksContext = createContext<readonly Failed[]>([]);

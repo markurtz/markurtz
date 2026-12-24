@@ -1,12 +1,11 @@
 title: llm-compressor
 summary: Quantization and sparsity for LLMs, ready to serve in vLLM.
-date: 2024
+date: 2024-08-08
 tags:
   - quantization
   - sparsity
 pin: true
 priority: 2
-order: 1
 facts:
   repo: vllm-project/llm-compressor
   kind: library

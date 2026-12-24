@@ -2,23 +2,24 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The page's list, as its first screen shows it: Details and the page's other parts, then its body
- * in order, each row under the section it sits in, then Pictures. A row that may move has a grip
- * (drag it, or pick it up with Space and carry it with the arrow keys); a section moves with the
- * rows under it. "+ Add a row" ends the list with the rows this page takes. On a list page, its
- * list of entries shows under its row, in the site's order.
+ * The page's first screen, laid out as the page is: its Top (title and summary, and the parts of
+ * the page above its body), then its Body, each section a card holding its rows, in the order the
+ * page shows them. A card's menu moves it up or down; a part every page of its type has is locked,
+ * and hovering the lock says why. Nothing is ordered by hand otherwise: a list keeps the site's
+ * order. "Add a row" ends the body with the rows this page takes.
  *
  * @module
  */
 
 import {
-  type FocusEvent,
+  createElement,
+  Fragment,
   type ReactNode,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { kindNamed, type Kind } from "@markurtz/content/kinds";
 import {
@@ -33,14 +34,23 @@ import {
   spanOf,
 } from "@markurtz/content/rows";
 import { GALLERY, galleryKind } from "../../clients/kind.ts";
-import { Icon } from "../icon.tsx";
+
+import { useDock } from "../kit/dock.ts";
+import { Icon, type IconName } from "../kit/icons.tsx";
+import { Card, Group, Lock, type MenuItem, Row as RowLine } from "../kit/parts.tsx";
 import type { Edit, PageView, Row } from "../api.ts";
-import { ChecksContext, type MakeEdits } from "../registry.ts";
+import {
+  bodyPartsOf,
+  ChecksContext,
+  type MakeEdits,
+  rowCardPartsOf,
+  type SectionMetaProps,
+  sectionPartsOf,
+} from "../registry.ts";
 import type { Screen } from "../state.ts";
 import { rowWords, WORDS } from "../words.ts";
 import { AddRow } from "./AddRow.tsx";
 import { EntryList } from "./EntryList.tsx";
-import { Said, useSortable } from "./sortable.tsx";
 import { STRUCTURE } from "./words.ts";
 
 /** The n of a body row's id (`body.<n>`), or undefined for any other row. */
@@ -66,22 +76,22 @@ export const kindOfPage = (page: PageView): Kind | undefined =>
       ? kindNamed(page.kind)
       : undefined;
 
-/** Where the moved row's grip is kept across the site's reload. */
-const GRIP_KEY = "manage:grip";
+/** Where the moved card is kept across the site's reload. */
+const MOVED_KEY = "manage:moved";
 
-/** How long a kept grip waits for its page to draw again (ms). */
-const GRIP_MS = 30_000;
+/** How long a kept move waits for its page to draw again (ms). */
+const MOVED_MS = 30_000;
 
-/** Keeps where a row moved to, for its grip to take the focus there. */
-export const keepGrip = (address: string, at: number, now = Date.now()): void =>
-  sessionStorage.setItem(GRIP_KEY, JSON.stringify({ address, at, now }));
+/** Keeps where a card moved to, for its menu button to take the focus there. */
+export const keepMoved = (address: string, at: number, now = Date.now()): void =>
+  sessionStorage.setItem(MOVED_KEY, JSON.stringify({ address, at, now }));
 
-/** No grip kept: the list was left, or the row's focus is no longer wanted. */
-export const dropGrip = (): void => sessionStorage.removeItem(GRIP_KEY);
+/** No move kept: the list was left, or the card's focus is no longer wanted. */
+export const dropMoved = (): void => sessionStorage.removeItem(MOVED_KEY);
 
-/** Where a row of this page moved to, if one did a moment ago. */
-export const takeGrip = (address: string, now = Date.now()): number | undefined => {
-  const raw = sessionStorage.getItem(GRIP_KEY);
+/** Where a card of this page moved to, if one did a moment ago. */
+export const takeMoved = (address: string, now = Date.now()): number | undefined => {
+  const raw = sessionStorage.getItem(MOVED_KEY);
   if (raw === null) return undefined;
   let kept: unknown;
   try {
@@ -91,7 +101,7 @@ export const takeGrip = (address: string, now = Date.now()): number | undefined 
   }
   if (!isRecord(kept) || kept["address"] !== address) return undefined;
   const at = kept["at"];
-  return typeof at === "number" && typeof kept["now"] === "number" && now - kept["now"] < GRIP_MS
+  return typeof at === "number" && typeof kept["now"] === "number" && now - kept["now"] < MOVED_MS
     ? at
     : undefined;
 };
@@ -156,48 +166,57 @@ export const moveNow = (
   return moveEdit(now, from, at);
 };
 
-/** Six dots: what to hold to drag a row. */
-const Grip = () => (
-  <svg className="grip-dots" viewBox="0 0 8 14" aria-hidden="true">
-    {[2, 7, 12].flatMap((y) => [
-      <circle key={`a${y}`} cx="2" cy={y} r="1.2" />,
-      <circle key={`b${y}`} cx="6" cy={y} r="1.2" />,
-    ])}
-  </svg>
-);
+/**
+ * The places a run can move to by one step, up and down: the nearest place before it, and the
+ * nearest after it (past the run below), as {@link placesOf} allows them.
+ */
+export const stepsOf = (
+  places: readonly number[],
+  n: number,
+): { readonly up?: number; readonly down?: number } => {
+  const up = places.findLast((p) => p < n);
+  const down = places.find((p) => p > n);
+  return { ...(up !== undefined && { up }), ...(down !== undefined && { down }) };
+};
 
-/** A row's button: it steps to the row's screen; the one stepped back from takes the focus. */
-const RowButton = ({
-  row,
-  focus,
-  onClick,
-  onKeyDown,
-  children,
-}: {
-  /** The row's id: one a check fails on is marked amber. */
-  readonly row: string;
-  readonly focus: boolean;
-  readonly onClick: () => void;
-  readonly onKeyDown?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
-  readonly children: ReactNode;
-}) => {
-  const ref = useRef<HTMLButtonElement>(null);
-  const failed = useFails(row);
-  useLayoutEffect(() => {
-    if (focus) ref.current?.focus({ preventScroll: true });
-  }, [focus]);
-  return (
-    <button
-      type="button"
-      className="row"
-      ref={ref}
-      onClick={onClick}
-      onKeyDown={onKeyDown}
-      {...(failed ? { "data-failed": "" } : {})}
-    >
-      {children}
-    </button>
-  );
+/**
+ * The body's runs as the panel lists them: a section with the rows under it, or the rows before
+ * the first section. Each holds the body places of its rows, the first a section's own.
+ */
+export const runsOfRows = (
+  byBody: ReadonlyMap<number, Row>,
+): { readonly at: number; readonly section: boolean; readonly rows: number[] }[] => {
+  const runs: { at: number; section: boolean; rows: number[] }[] = [];
+  for (const n of [...byBody.keys()].toSorted((a, b) => a - b)) {
+    const section = byBody.get(n)?.kind === "section";
+    const last = runs.at(-1);
+    if (section || !last) runs.push({ at: n, section, rows: [n] });
+    else last.rows.push(n);
+  }
+  return runs;
+};
+
+/** What a section's card holds: the first registered part's say, or its count of rows. */
+const SectionMeta = (props: SectionMetaProps) => {
+  const Meta = sectionPartsOf().find((p) => p.Meta)?.Meta;
+  return Meta ? createElement(Meta, props) : props.fallback;
+};
+
+/** The icon of each kind of row. */
+const ROW_ICONS: Readonly<Record<Row["kind"], IconName>> = {
+  details: "heading",
+  top: "image",
+  facts: "info",
+  pictures: "image",
+  galleries: "folder",
+  section: "heading",
+  text: "text",
+  note: "note",
+  media: "image",
+  place: "map",
+  cards: "cards",
+  gear: "gear",
+  cook: "book",
 };
 
 /** Whether a check fails on the row (a held mark only warns, and isn't marked on the list). */
@@ -236,17 +255,50 @@ export const cardsWords = (data: unknown): string | undefined => {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** What a row says in the list: its kind, then what it says or how many. */
-const RowText = ({ row, data }: { readonly row: Row; readonly data?: unknown }) => {
+/** A row of the first screen: its icon, its kind, and what it says or how many. */
+const PageRow = ({
+  row,
+  data,
+  focus,
+  go,
+  sub,
+  here,
+  label,
+  children,
+}: {
+  /** What the row is called, in place of its kind's name. */
+  readonly label?: string;
+  /** The row open beside the list, at Full. */
+  readonly here?: boolean;
+  readonly row: Row;
+  readonly data?: unknown;
+  readonly focus: boolean;
+  readonly go: (screen: Screen) => void;
+  readonly sub?: boolean;
+  /** What shows under the row: a list's entries. */
+  readonly children?: ReactNode;
+}) => {
   const words = rowWords(row);
   if (row.kind === "cards") words.detail = cardsWords(data) ?? words.detail;
+  const failed = useFails(row.id);
   return (
-    <>
-      <span className="row-name">{words.name}</span>
-      {useFails(row.id) ? <span className="row-fails">{WORDS.checkFails}</span> : null}
-      {words.detail ? <span className="row-detail">{words.detail}</span> : <span />}
-      <Icon name="arrow-right" />
-    </>
+    <li
+      className={failed ? "row-item failed" : "row-item"}
+      data-row={row.id}
+      {...(here && { "data-open": "" })}
+    >
+      <RowLine
+        icon={ROW_ICONS[row.kind]}
+        label={label ?? words.name}
+        preview={words.detail}
+        marks={failed ? <span className="row-fails">{WORDS.checkFails}</span> : undefined}
+        onOpen={() => go({ name: "row", row: row.id })}
+        current={focus}
+        failed={failed}
+        {...(sub && { sub })}
+      />
+      {children}
+    </li>
   );
 };
 
@@ -258,138 +310,285 @@ export interface PageRowsProps {
   readonly save: (edits: readonly Edit[]) => void;
   /** Writes edits made from the page as the writes before them left it (see EditorProps). */
   readonly saveBy?: (make: MakeEdits) => void;
+  /** The row open beside this list, at Full: marked as the one shown. */
+  readonly open?: string;
+  /** What Top shows above its rows, on a page whose details live elsewhere: a client gallery's. */
+  readonly topFirst?: ReactNode;
+  /** What sits between Top and Body: a client gallery's Links. */
+  readonly between?: ReactNode;
 }
 
-export const PageRows = ({ page, cameFrom, go, save, saveBy }: PageRowsProps) => {
+export const PageRows = ({
+  page,
+  cameFrom: stepped,
+  go,
+  save,
+  saveBy,
+  open,
+  topFirst,
+  between,
+}: PageRowsProps) => {
+  // A card just moved takes the focus, not the row stepped back from before it moved.
+  const cameFrom = takeMoved(page.address) === undefined ? stepped : undefined;
   const saveNow = savingBy(page, save, saveBy);
+  const dock = useDock();
+  const checks = useContext(ChecksContext);
+  const fails = (id: string): boolean => checks.some((f) => f.row === id && !f.warn);
   const body = bodyOf(page);
   const kind = kindOfPage(page);
   const form = kind ? formOf(kind) : "entry";
-  // The body's rows the panel lists, in body order, each with its place in the body.
-  const listed = useMemo(
+  // The body's rows the panel lists, by their place in the body.
+  const byBody = useMemo(
     () =>
-      page.rows.flatMap((r) => {
-        const n = bodyIndex(r.id);
-        return n === undefined ? [] : [{ row: r, n }];
-      }),
+      new Map(
+        page.rows.flatMap((r) => {
+          const n = bodyIndex(r.id);
+          return n === undefined ? [] : [[n, r] as const];
+        }),
+      ),
     [page.rows],
   );
-  const byBody = (n: number): Row | undefined => listed.find((l) => l.n === n)?.row;
   const nameOf = (n: number): string => {
-    const r = byBody(n);
+    const r = byBody.get(n);
     return r ? (r.kind === "section" ? r.text || rowWords(r).name : rowWords(r).name) : "";
   };
-  const sort = useSortable({
-    count: body.length,
-    placesOf: (n) => (kind ? placesOf(kind, body, n) : []),
-    nameOf,
-    onMove: (n, to) =>
-      saveNow((now) => {
-        const edit = moveNow(body, n, to, bodyOf(now));
-        if (edit) keepGrip(page.address, edit.moveTo as number);
-        return edit && [edit];
-      }),
-  });
-  // The moved row's grip takes the focus again where it lands: as the write answers, and again
-  // once the site's reload after it draws the panel anew. The focus going on to another part of
-  // the page forgets it; the panel taken down for the reload (no part after it) keeps it.
-  const rowList = useRef<HTMLUListElement>(null);
-  const grip = (n: number) => {
-    const props = sort.gripProps(n);
-    return Object.assign({}, props, {
-      onBlur: (e: FocusEvent<HTMLButtonElement>): void => {
-        // Its own grip, at its new place, taking the focus keeps it.
-        const to = e.relatedTarget;
-        if (to instanceof Element && !to.hasAttribute("data-grip")) dropGrip();
-        props.onBlur();
-      },
+  // What a screen reader hears of the last move.
+  const [said, setSaid] = useState("");
+  const move = (n: number, to: number): void => {
+    setSaid(to < n ? STRUCTURE.movedUp(nameOf(n)) : STRUCTURE.movedDown(nameOf(n)));
+    saveNow((now) => {
+      const edit = moveNow(body, n, to, bodyOf(now));
+      if (edit) keepMoved(page.address, edit.moveTo as number);
+      return edit && [edit];
     });
   };
+  // The moved card's menu button takes the focus again where it lands: as the write answers, and
+  // again once the site's reload after it draws the panel anew. The focus going on to another part
+  // of the panel forgets it; the panel taken down for the reload (no part after it) keeps it.
+  const cards = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const at = takeGrip(page.address);
+    const at = takeMoved(page.address);
     if (at === undefined) return;
-    rowList.current
-      ?.querySelector<HTMLElement>(`[data-grip="${at}"]`)
+    cards.current
+      ?.querySelector<HTMLElement>(`[data-card="${at}"] .k-menu > button`)
       ?.focus({ preventScroll: true });
   }, [page]);
 
-  const before = page.rows.filter((r) => bodyIndex(r.id) === undefined && r.kind !== "pictures");
-  const after = page.rows.filter((r) => r.kind === "pictures");
-  const plain = (r: Row) => (
-    <li key={r.id} className="row-item">
-      <div className="row-line">
-        <span className="grip-space" />
-        <RowButton
-          row={r.id}
-          focus={r.id === cameFrom}
-          onClick={() => go({ name: "row", row: r.id })}
-        >
-          <RowText row={r} />
-        </RowButton>
-      </div>
-    </li>
+  // A recipe's ingredients and steps are a card of the body the recipe always has.
+  const top = page.rows.filter(
+    (r) => bodyIndex(r.id) === undefined && r.kind !== "pictures" && r.kind !== "cook",
   );
+  const cooks = page.rows.filter((r) => r.kind === "cook");
+  /** A row the page always has where it is, as a locked card: a list page's list, a recipe. */
+  const lockedCard = (r: Row, data?: Record<string, unknown>) => (
+    <div key={r.id} className="card-box" {...(r.id === open && { "data-open": "" })}>
+      <Card
+        title={r.kind === "cards" ? (cardsWords(data) ?? rowWords(r).name) : rowWords(r).name}
+        icon={ROW_ICONS[r.kind]}
+        locked={STRUCTURE.locked(kind?.nouns?.one ?? STRUCTURE.page)}
+        onOpen={() => go({ name: "row", row: r.id })}
+        current={r.id === cameFrom}
+        failed={fails(r.id)}
+      >
+        {rowCardPartsOf(r.kind).map(({ id, Part }) => (
+          <Part key={id} page={page} row={r} go={go} />
+        ))}
+        {r.kind === "cards" && typeof data?.["cards"] === "string" ? (
+          <EntryList
+            kinds={listedKinds(String(data["cards"]))}
+            where={data["where"] as Record<string, unknown>}
+            go={go}
+            onTable={() => go({ name: "row", row: r.id })}
+            cameFrom={cameFrom}
+          />
+        ) : null}
+      </Card>
+    </div>
+  );
+  const after = page.rows.filter((r) => r.kind === "pictures");
+  const row = (n: number, sub: boolean) => {
+    // Every number a run holds is one of the body's rows the panel lists.
+    const r = byBody.get(n) as Row;
+    // Each list of Professional's sections shows its entries.
+    const list = form === "lists" && r.kind === "cards";
+    const data = body[n] as Record<string, unknown> | undefined;
+    return (
+      <PageRow
+        key={r.id}
+        row={r}
+        data={data}
+        focus={r.id === cameFrom}
+        here={r.id === open}
+        go={go}
+        sub={sub}
+      >
+        {list && typeof data?.["cards"] === "string" ? (
+          <EntryList
+            kinds={listedKinds(String(data["cards"]))}
+            where={data["where"] as Record<string, unknown>}
+            go={go}
+            onTable={() => go({ name: "row", row: r.id })}
+            cameFrom={cameFrom}
+          />
+        ) : null}
+      </PageRow>
+    );
+  };
 
   return (
-    <>
-      <ul className="rows" aria-label={WORDS.rows} ref={rowList}>
-        {before.map(plain)}
-        {listed.map(({ row, n }) => {
-          const moves = kind !== undefined && rulesOf(kind, body, n).moves;
-          // A list page's list, and each list of Professional's sections, shows its entries.
-          const list = ((form === "list" && n === 0) || form === "lists") && row.kind === "cards";
-          const name = nameOf(n);
-          return (
-            <li
-              key={row.id}
-              ref={sort.rowRef(n)}
-              className={row.under ? "row-item under" : "row-item"}
-              data-lifted={sort.lifted === n || undefined}
-              data-drop={sort.line === n || undefined}
-            >
-              <div className="row-line">
-                {moves ? (
-                  <button
-                    type="button"
-                    className="grip"
-                    aria-label={STRUCTURE.move(name)}
-                    aria-describedby="manage-move-help"
-                    data-grip={n}
-                    {...grip(n)}
-                  >
-                    <Grip />
-                  </button>
-                ) : (
-                  <span className="grip-space" />
-                )}
-                <RowButton
-                  row={row.id}
-                  focus={row.id === cameFrom}
-                  onClick={() => go({ name: "row", row: row.id })}
-                  {...(moves && { onKeyDown: sort.rowKeys(n) })}
+    <section className="page-rows" aria-label={WORDS.rows}>
+      {top.length || topFirst ? (
+        <Group label={STRUCTURE.top}>
+          {topFirst}
+          <ul className="rows" aria-label={STRUCTURE.top}>
+            {top.map((r) => (
+              <PageRow key={r.id} row={r} focus={r.id === cameFrom} here={r.id === open} go={go} />
+            ))}
+            {kind?.top === "art" ? (
+              <li className="row-item">
+                <div className="k-row static">
+                  <Icon name="image" />
+                  <span className="k-row-label">{STRUCTURE.art}</span>
+                  <span className="k-row-preview">{STRUCTURE.artDrawn}</span>
+                  <span className="k-row-marks">
+                    <Lock why={STRUCTURE.artWhy} />
+                  </span>
+                </div>
+              </li>
+            ) : null}
+          </ul>
+        </Group>
+      ) : null}
+      {between}
+      {byBody.size || cooks.length || kind ? (
+        <Group label={STRUCTURE.body}>
+          <div
+            className="k-cards"
+            ref={cards}
+            onBlur={(e) => {
+              // Its own menu, at its new place, taking the focus keeps it.
+              const to = e.relatedTarget;
+              const at = takeMoved(page.address);
+              if (to instanceof Element && !to.closest(`[data-card="${at}"]`)) dropMoved();
+            }}
+          >
+            {runsOfRows(byBody).map((run) => {
+              const n = run.at;
+              const rows = run.rows;
+              if (!run.section) {
+                // A list page's list comes first, as its own locked card.
+                const first = byBody.get(n);
+                const listed = form === "list" && n === 0 && first?.kind === "cards";
+                const loose = listed ? rows.slice(1) : rows;
+                return (
+                  <Fragment key={`loose-${n}`}>
+                    {listed && first ? lockedCard(first, body[0] as Record<string, unknown>) : null}
+                    {loose.length ? (
+                      <ul className="rows" aria-label={STRUCTURE.loose}>
+                        {loose.map((i) => row(i, false))}
+                      </ul>
+                    ) : null}
+                  </Fragment>
+                );
+              }
+              const section = byBody.get(n);
+              const rules = kind ? rulesOf(kind, body, n) : { moves: false, removes: false };
+              const { up, down } = rules.moves && kind ? stepsOf(placesOf(kind, body, n), n) : {};
+              const name = nameOf(n);
+              const menu: MenuItem[] = [
+                ...(section
+                  ? [
+                      {
+                        label: STRUCTURE.edit,
+                        icon: "edit" as const,
+                        onPick: () => go({ name: "row", row: section.id }),
+                      },
+                    ]
+                  : []),
+                ...(rules.moves
+                  ? [
+                      {
+                        label: STRUCTURE.moveUp,
+                        icon: "up" as const,
+                        disabled: up === undefined,
+                        onPick: () => up !== undefined && move(n, up),
+                      },
+                      {
+                        label: STRUCTURE.moveDown,
+                        icon: "down" as const,
+                        disabled: down === undefined,
+                        onPick: () => down !== undefined && move(n, down),
+                      },
+                    ]
+                  : []),
+              ];
+              return (
+                <div
+                  key={section?.id ?? n}
+                  data-card={n}
+                  className="card-box"
+                  {...(section && section.id === open && { "data-open": "" })}
                 >
-                  <RowText row={row} data={body[n]} />
-                </RowButton>
-              </div>
-              {list && typeof (body[n] as Record<string, unknown>)["cards"] === "string" ? (
-                <EntryList
-                  kinds={listedKinds(String((body[n] as Record<string, unknown>)["cards"]))}
-                  where={(body[n] as Record<string, unknown>)["where"] as Record<string, unknown>}
-                  go={go}
-                  onTable={() => go({ name: "row", row: row.id })}
-                />
-              ) : null}
-            </li>
-          );
-        })}
-        {sort.line === body.length ? <li className="row-item drop-end" aria-hidden="true" /> : null}
-        {after.map(plain)}
-      </ul>
-      <p className="said-help" id="manage-move-help">
-        {STRUCTURE.moveHelp}
-      </p>
-      <Said words={sort.said} />
-      {kind ? <AddRow page={page} kind={kind} save={save} go={go} /> : null}
-    </>
+                  <Card
+                    title={name}
+                    icon="heading"
+                    meta={
+                      <SectionMeta
+                        page={page}
+                        n={n}
+                        go={go}
+                        fallback={STRUCTURE.rowsIn(rows.length - 1)}
+                      />
+                    }
+                    {...(!rules.moves && !rules.removes
+                      ? { locked: STRUCTURE.locked(kind?.nouns?.one ?? STRUCTURE.page) }
+                      : { menu })}
+                    {...(section && {
+                      onOpen: () => go({ name: "row", row: section.id }),
+                      current: section.id === cameFrom,
+                      failed: fails(section.id),
+                    })}
+                  >
+                    {sectionPartsOf().map(({ id, Part }) => (
+                      <Part key={id} page={page} n={n} go={go} />
+                    ))}
+                    {rows.length > 1 &&
+                    !(dock !== "panel" && sectionPartsOf().some((p) => p.takes?.(page, n))) ? (
+                      <ul className="rows" aria-label={name}>
+                        {rows.slice(1).map((i) => row(i, true))}
+                      </ul>
+                    ) : null}
+                  </Card>
+                </div>
+              );
+            })}
+          </div>
+          {cooks.length ? <div className="k-cards">{cooks.map((r) => lockedCard(r))}</div> : null}
+          {bodyPartsOf().map(({ id, Part }) => (
+            <Part key={id} page={page} go={go} save={save} {...(saveBy && { saveBy })} />
+          ))}
+          {kind ? <AddRow page={page} kind={kind} save={save} go={go} /> : null}
+          <output className="said" aria-live="polite">
+            {said}
+          </output>
+        </Group>
+      ) : null}
+      {after.length ? (
+        <Group label={STRUCTURE.media}>
+          <ul className="rows" aria-label={STRUCTURE.media}>
+            {after.map((r) => (
+              <PageRow
+                key={r.id}
+                row={r}
+                focus={r.id === cameFrom}
+                here={r.id === open}
+                go={go}
+                {...(kind?.name === "home" && { label: STRUCTURE.sitePictures })}
+              />
+            ))}
+          </ul>
+        </Group>
+      ) : null}
+    </section>
   );
 };

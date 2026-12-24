@@ -35,6 +35,7 @@ import {
 import { albumMedia, type CloudSide } from "../albums/media.ts";
 import { isIn, type Local, routesOf } from "../albums/local.ts";
 import type { AlbumId, Change, Picture } from "../albums/types.ts";
+import type { FileEdit } from "../../meta/edit.ts";
 import { galleryFolderIn, leavingIn, readPage } from "../page/file.ts";
 import type { Scanner } from "../scan.ts";
 
@@ -156,6 +157,13 @@ export interface AlbumSyncInput {
   readonly sendWaiting?: readonly string[] | undefined;
   /** The album's cloud edits waiting to be written back (read by the server, not sent by the page). */
   readonly waiting?: readonly Change[] | undefined;
+  /**
+   * Edits of the pictures' files waiting for Publish: the copies go up as the files will read
+   * once they are written, so the site shows them now. Nothing is written into the files.
+   */
+  readonly held?: readonly FileEdit[] | undefined;
+  /** Edits that waited and were dropped: their words and tags come from the files again. */
+  readonly dropped?: readonly FileEdit[] | undefined;
 }
 
 /** Every step of a plan as a line, with its local file. */
@@ -322,6 +330,8 @@ export const planAlbum = async (
           ...(input.tagsMode === undefined ? {} : { tagsMode: input.tagsMode }),
           ...(input.allowGaps === undefined ? {} : { allowGaps: input.allowGaps }),
           ...(input.force === undefined ? {} : { force: input.force }),
+          ...(input.held?.length ? { held: input.held } : {}),
+          ...(input.dropped?.length ? { dropped: input.dropped } : {}),
           // What can't go is listed apart, unticked, and the rest goes.
           holdBlocked: true,
         },

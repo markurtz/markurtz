@@ -5,7 +5,6 @@ tags:
   - quantization
   - sparsity
   - speculative decoding
-order: 4
 facts:
   owner: RedHatAI
   kind: models

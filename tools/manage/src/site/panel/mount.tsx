@@ -19,6 +19,7 @@ import { createRoot, type Root } from "react-dom/client";
 import tokens from "@markurtz/tokens/tokens.css?inline";
 import maps from "maplibre-gl/dist/maplibre-gl.css?inline";
 import styles from "./panel.css?inline";
+import kitStyles from "./kit/kit.css?inline";
 import { HOLD_MS, PROBLEM_MARK } from "../keys.ts";
 import { checkPage } from "./api.ts";
 import fieldStyles from "./fields/fields.css?inline";
@@ -40,6 +41,10 @@ import { Facts } from "./fields/Facts.tsx";
 import { Cook } from "./cook/Cook.tsx";
 import { registerStructure } from "./structure/index.ts";
 import structureStyles from "./structure/structure.css?inline";
+import sectionStyles from "./structure/sections.css?inline";
+import timeStyles from "./places/time.css?inline";
+import pictureStyles from "./pictures/pictures.css?inline";
+import changedStyles from "./changed.css?inline";
 import { Gear } from "./gear/Gear.tsx";
 import { Settings } from "./settings/Settings.tsx";
 import { SETTINGS_WORDS } from "./settings/words.ts";
@@ -90,6 +95,17 @@ export const IDLE_MS = 1000;
 
 /** The tokens, set on the panel's own root rather than the page's, which the shadow root can't see. */
 export const scoped = (css: string): string => css.replaceAll(":root", ".manage");
+
+/** Whether the site has a dialog or a pop-over of its own open, which Escape closes. */
+export const siteHasEscape = (doc: Document): boolean => {
+  if (doc.querySelector("dialog[open]")) return true;
+  try {
+    return doc.querySelector(":popover-open") !== null;
+  } catch {
+    // A browser that knows no pop-overs has none open.
+    return false;
+  }
+};
 
 /** Whether a key press is ⌥E (by the key's place: ⌥E types an accent on a Mac). */
 export const isToggleKey = (e: KeyboardEvent): boolean =>
@@ -180,7 +196,17 @@ const failed = (doc: Document): boolean => {
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
-  sheet.textContent = `${scoped(tokens)}\n${maps}\n${styles}\n${fieldStyles}\n${structureStyles}\n${lifeStyles}`;
+  sheet.textContent = `${scoped(tokens)}
+${maps}
+${styles}
+${kitStyles}
+${fieldStyles}
+${structureStyles}
+${sectionStyles}
+${timeStyles}
+${lifeStyles}
+${pictureStyles}
+${changedStyles}`;
   canvas.append(sheet);
   const box = doc.createElement("div");
   box.className = "manage";
@@ -347,9 +373,6 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
       return;
     }
     if (!root) opener = openerOf(doc);
-    // The site's header stays in reach: the panel starts below it.
-    const header = doc.querySelector("body > header, header")?.getBoundingClientRect().bottom ?? 0;
-    box.style.setProperty("--site-top", `${Math.max(0, Math.round(header))}px`);
     root ??= createRoot(box);
     root.render(
       <StrictMode>
@@ -378,6 +401,9 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
       e.preventDefault();
       e.stopPropagation();
       keys.search();
+    } else if (e.key === "Escape" && open && siteHasEscape(doc)) {
+      // The site's own dialog (its menu, search, a photo) takes Escape; the panel stays open.
+      steppedBack = true;
     } else if (e.key === "Escape" && open) {
       // Escape steps back a screen; on the first screen it closes the panel. Astro closes the app
       // on Escape too, but only while its toolbar shows: closing() keeps it from undoing a step.

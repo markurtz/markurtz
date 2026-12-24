@@ -14,6 +14,7 @@ import {
   isToggleKey,
   mount,
   scoped,
+  siteHasEscape,
 } from "../../../../src/site/panel/mount.tsx";
 import { CHANGED, type PageCheck } from "../../../../src/site/integration.ts";
 import { FIELD_KEY, HELD_KEYS, PROBLEM_MARK, STOP_HOLDING } from "../../../../src/site/keys.ts";
@@ -181,21 +182,6 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     expect(again.host.toggle).toHaveBeenCalledWith(true);
   });
 
-  test("starts below the site's header", () => {
-    const header = document.createElement("header");
-    header.getBoundingClientRect = () => ({ bottom: 68.6 }) as DOMRect;
-    document.body.append(header);
-    const { host: h, shadow } = host();
-    h.toggle(true);
-    const box = shadow.querySelector<HTMLElement>(".manage");
-    expect(box?.style.getPropertyValue("--site-top")).toBe("69px");
-    // With no header, it starts at the top.
-    header.remove();
-    h.toggle(false);
-    h.toggle(true);
-    expect(box?.style.getPropertyValue("--site-top")).toBe("0px");
-  });
-
   test("gives the focus back to what had it on the page, though Astro hides the panel first", async () => {
     const link = document.createElement("a");
     link.href = "/a/";
@@ -251,7 +237,7 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     // Escape on a later screen steps back, and Astro keeps it open.
     await focusIn();
     press({ metaKey: true, key: "k" });
-    await waitFor(() => expect(shadow.querySelector("button.back")).toBeTruthy());
+    await waitFor(() => expect(shadow.querySelector("button.k-back")).toBeTruthy());
     press({ key: "Escape" });
     h.toggle(false);
     expect(shadow.querySelector(".panel")).toBeTruthy();
@@ -280,7 +266,7 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
       h.toggle(true);
       await waitFor(() => expect(shadow.querySelector(".rows")).toBeTruthy());
       expect(press({ ctrlKey: true, key: "k" })).toBe(false);
-      await waitFor(() => expect(shadow.querySelector("button.back")).toBeTruthy());
+      await waitFor(() => expect(shadow.querySelector("button.k-back")).toBeTruthy());
       expect(site).toHaveBeenCalledOnce();
     } finally {
       globalThis.removeEventListener("keydown", site);
@@ -294,11 +280,19 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     h.toggle(true);
     await waitFor(() => expect(shadow.querySelector(".rows")).toBeTruthy());
     press({ metaKey: true, key: "k" });
-    await waitFor(() => expect(shadow.querySelector("button.back")).toBeTruthy());
+    await waitFor(() => expect(shadow.querySelector("button.k-back")).toBeTruthy());
     press({ key: "Escape" });
     await waitFor(() => expect(shadow.querySelector('[data-screen="page"]')).toBeTruthy());
     expect(mounted.closing()).toBe(false);
     expect(mounted.closing()).toBe(true);
+    // A dialog of the site's own open (its menu, say): Escape is the site's, and the panel stays.
+    const menu = document.createElement("dialog");
+    menu.setAttribute("open", "");
+    document.body.append(menu);
+    press({ key: "Escape" });
+    expect(h.toggle).not.toHaveBeenLastCalledWith(false);
+    expect(mounted.closing()).toBe(false);
+    menu.remove();
     press({ key: "Escape" });
     expect(h.toggle).toHaveBeenLastCalledWith(false);
     expect(mounted.closing()).toBe(true);
@@ -395,7 +389,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("on a page the site couldn't draw, reloads into the page put right, even mid-field", async () => {
     const { mounted, host: h, shadow } = await opened();
-    draw(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
     const field = await waitFor(() => {
       const found = shadow.querySelector<HTMLElement>("input, textarea");
       if (!found) throw new Error("not drawn");
@@ -457,7 +451,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
       ),
     );
     expect(h.reload).not.toHaveBeenCalled();
-    expect(shadow.querySelector(".row[data-failed]")?.textContent).toContain("Details");
+    expect(shadow.querySelector("[data-failed]")?.textContent).toContain("Details");
     // Closed and opened again before a reload, the panel still says so.
     draw(() => mounted.toggled(false));
     h.toggle(true);
@@ -470,7 +464,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("waits while a field of the panel's has the focus, and reloads once it is left", async () => {
     const { mounted, host: h, shadow } = await opened();
-    draw(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
     const fields = await waitFor(() => {
       const found = [...shadow.querySelectorAll<HTMLElement>("input, textarea")];
       if (found.length < 2) throw new Error("not drawn");
@@ -510,7 +504,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("reloads as the panel closes on a field it was waiting on", async () => {
     const { mounted, host: h, shadow } = await opened();
-    draw(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
     const field = await waitFor(() => {
       const found = shadow.querySelector<HTMLElement>("textarea");
       if (!found) throw new Error("not drawn");
@@ -594,7 +588,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("keeps the field being typed in as the page goes, and puts it back with the keys held", async () => {
     const first = await opened();
-    draw(() => first.shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => first.shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
     const summary = await waitFor(() => {
       const found = first.shadow.querySelector<HTMLTextAreaElement>("textarea");
       if (!found) throw new Error("not drawn");
@@ -682,5 +676,22 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the site's own Escape", { tags: ["smoke"] }, () => {
+  test("a dialog or pop-over of the site's open has it; a browser with no pop-overs has none", () => {
+    expect(siteHasEscape(document)).toBe(false);
+    const dialog = document.body.appendChild(document.createElement("dialog"));
+    dialog.setAttribute("open", "");
+    expect(siteHasEscape(document)).toBe(true);
+    dialog.remove();
+    const old = {
+      querySelector: (q: string) => {
+        if (q === ":popover-open") throw new SyntaxError(q);
+        return null;
+      },
+    } as unknown as Document;
+    expect(siteHasEscape(old)).toBe(false);
   });
 });

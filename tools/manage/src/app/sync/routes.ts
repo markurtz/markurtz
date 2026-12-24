@@ -20,6 +20,8 @@ import { TAG_MODES } from "../../catalog/set.ts";
 import { clientFromEnv } from "../../shared/client.ts";
 import { InputError } from "../../shared/job.ts";
 import { readWaiting } from "../cloud-edit/waiting.ts";
+import { editSchema } from "../edits.ts";
+import type { FileEdit } from "../../meta/edit.ts";
 import { readDrafts } from "../page/drafts.ts";
 import { readLocal } from "../albums/local.ts";
 import { type AppContext, checked } from "../server.ts";
@@ -68,17 +70,25 @@ export const syncApiOf = (ctx: AppContext) => {
           allowGaps: z.boolean().optional(),
           force: z.boolean().optional(),
           sendWaiting: z.array(z.string()).optional(),
+          held: z.array(editSchema).optional(),
+          dropped: z.array(editSchema).optional(),
         }),
       ),
       async (c) => {
-        const { album, ...asked } = c.req.valid("json");
+        const { album, held, dropped, ...asked } = c.req.valid("json");
         // Edits from the old media window lay a gallery's page out once it is converted: a Send
         // before then would leave them out.
         if (readDrafts(ctx.localFile)[album])
           throw new InputError(
             "layout edits from the old media window wait for this gallery: convert its page in the panel first",
           );
-        const input = { ...asked, waiting: readWaiting(ctx.localFile, album) };
+        // Held edits only lay facts over the pictures read: no file is read or written for them.
+        const input = {
+          ...asked,
+          ...(held?.length ? { held: held as FileEdit[] } : {}),
+          ...(dropped?.length ? { dropped: dropped as FileEdit[] } : {}),
+          waiting: readWaiting(ctx.localFile, album),
+        };
         const local = readLocal(ctx.localFile);
         const side = { records: allRecords(), gallery: ctx.scanner.gallery };
         const {

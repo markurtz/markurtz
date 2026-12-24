@@ -16,21 +16,17 @@ import type { Local } from "../../../app/albums/local.ts";
 import type { AlbumSync } from "../../../app/sync/plan.ts";
 import { MEDIA_API, readJson } from "../api.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
+import type { Stage } from "./Bar.tsx";
+import type { BarState } from "./shape.ts";
 
-/** What the grid shows. */
-export type Filter = "all" | "alt" | "draft" | "waiting" | "off";
-
-/** The filters, in order. */
-export const FILTERS: readonly Filter[] = ["all", "alt", "draft", "waiting", "off"];
-
-/** Where the row stands: the grid, a picture's details, Add pictures, Stage's or Save's look. */
+/**
+ * Where the workspace stands: its views, one picture on a screen of its own (at the Panel width),
+ * or Folders (attach folders and set the Include rule).
+ */
 export type View =
-  | { readonly name: "grid" }
+  | { readonly name: "work" }
   | { readonly name: "one"; readonly id: string }
-  | { readonly name: "add" }
-  | { readonly name: "stage" }
-  | { readonly name: "save" }
-  | { readonly name: "places" };
+  | { readonly name: "add" };
 
 /** A media route's answer, or its reason as an error. */
 export const media = <T>(path: string, body?: unknown, method = "POST"): Promise<T> =>
@@ -46,36 +42,12 @@ export const numberOf = (p: Picture): number | undefined => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
-/** A picture's name, as its tile and details say it. */
-export const nameOf = (p: Picture): string =>
-  p.stack?.files[0]?.name ?? p.cloud?.name ?? p.id.slice(p.id.lastIndexOf("#") + 1);
-
 /** Whether a picture is off the page: its file is on its folder's skip list. */
 export const isOff = (p: Picture): boolean => p.outOf === "skip";
 
-/**
- * What a picture's tile says of it, in words, most pressing first.
- *
- * @param wantsAlt Whether its page asks for alt text: a client gallery's photos go without.
- */
-export const statesOf = (p: Picture, covers: readonly number[], wantsAlt = true): string[] => [
-  ...(isOff(p) ? [W.off] : []),
-  ...(p.mark ? [W.mark[p.mark]] : []),
-  ...(p.cloud?.draft ? [W.draft] : []),
-  ...(wantsAlt && !p.facts.alt ? [W.noAlt] : []),
-  ...(p.where === "local" && !p.mark ? [W.here] : []),
-  ...(p.where === "cloud" ? [W.cloudOnly] : []),
-  ...(numberOf(p) !== undefined && covers.includes(numberOf(p) as number) ? [W.cover] : []),
-];
-
-/** Whether a picture passes a filter. */
-export const passes = (p: Picture, filter: Filter): boolean => {
-  if (filter === "alt") return !p.facts.alt;
-  if (filter === "draft") return p.cloud?.draft === true;
-  if (filter === "waiting") return p.mark !== undefined;
-  if (filter === "off") return isOff(p);
-  return true;
-};
+/** A picture's name, as its tile and details say it. */
+export const nameOf = (p: Picture): string =>
+  p.stack?.files[0]?.name ?? p.cloud?.name ?? p.id.slice(p.id.lastIndexOf("#") + 1);
 
 /** A picture's thumbnail: its own file's, else the site's copy. */
 export const thumbOf = (p: Picture): string | undefined => {
@@ -110,10 +82,6 @@ export interface FileEdit {
   readonly add?: readonly string[];
   readonly remove?: readonly string[];
 }
-
-/** A text's edit for some files: set, or cleared when empty. */
-export const textEdit = (files: readonly string[], fact: string, value: string): FileEdit =>
-  value.trim() ? { files, set: { [fact]: value.trim() } } : { files, clear: [fact] };
 
 /** An edit waiting for Save edits: its words, and what it does to which files. */
 export interface Held {
@@ -189,6 +157,12 @@ interface Kept {
   readonly view: View;
   readonly said?: string | undefined;
   readonly held: readonly Held[];
+  /** The stage shown: Choose, Fill in or Publish. */
+  readonly stage?: Stage;
+  /** The views' bar: which view, its group and sort, and the filters. */
+  readonly bar?: BarState;
+  /** The picture open in place or in the drawer, past the Panel width. */
+  readonly open?: string | undefined;
 }
 
 const KEPT = "manage.pictures.";
@@ -201,7 +175,7 @@ const keptCache = new Map<string, Kept>();
 const keptOf = (album: string): Kept => {
   const cached = keptCache.get(album);
   if (cached) return cached;
-  let kept: Kept = { view: { name: "grid" }, held: [] };
+  let kept: Kept = { view: { name: "work" }, held: [] };
   try {
     const raw = sessionStorage.getItem(KEPT + album);
     if (raw) kept = JSON.parse(raw) as Kept;
@@ -225,7 +199,7 @@ export const keep = (album: string, change: (k: Kept) => Kept): void => {
 };
 
 /**
- * Forgets what every album's row kept, as a test starts afresh; `reload` keeps the stored part,
+ * Forgets what every album's workspace kept, as a test starts afresh; `reload` keeps the stored part,
  * as a page load does.
  */
 export const forgetKept = (reload = false): void => {
@@ -238,6 +212,9 @@ export const forgetKept = (reload = false): void => {
   }
 };
 
+/** The edits waiting in an album's workspace for Publish, as this tab kept them. */
+export const heldFor = (album: string): readonly Held[] => keptOf(album).held;
+
 /** What the row keeps for an album, followed as it changes. */
 export const useKept = (album: string): Kept =>
   useSyncExternalStore(
@@ -248,8 +225,8 @@ export const useKept = (album: string): Kept =>
     () => keptOf(album),
   );
 
-/** Whether an album's grid shows, rather than one of its screens (a picture, Send). */
-export const useOnGrid = (album: string): boolean => useKept(album).view.name === "grid";
+/** Whether an album's views show, rather than one of its screens (a picture, Folders). */
+export const useOnGrid = (album: string): boolean => useKept(album).view.name === "work";
 
 /** A picture's facts with the edits waiting applied, as its details show them. */
 export const withHeld = (p: Picture, held: readonly Held[]): Picture => {
@@ -291,12 +268,17 @@ export const coversWith = (
   return others;
 };
 
-/** The local settings with a picture's files on, or off, their folder's skip list. */
+/**
+ * The local settings with a picture's files on, or off, their folder's skip list. Ticked on, the
+ * files of `take` (pictures the Include rule leaves out) go on its take list too, so they go
+ * whatever the rule says; left off, they come off it.
+ */
 export const skipped = (
   local: Local,
   album: string,
   files: readonly string[],
   off: boolean,
+  take: readonly string[] = [],
 ): Local => {
   const folders = local.albums[album] ?? [];
   return {
@@ -309,11 +291,22 @@ export const skipped = (
           .map((file) => file.slice(f.path.length + 1));
         if (!names.length) return f;
         const skip = new Set(f.skip);
+        const taken = new Set(f.take);
         for (const name of names) {
-          if (off) skip.add(name);
-          else skip.delete(name);
+          if (off) {
+            skip.add(name);
+            taken.delete(name);
+          } else {
+            skip.delete(name);
+            if (take.includes(`${f.path}/${name}`)) taken.add(name);
+          }
         }
-        return Object.assign({}, f, { skip: [...skip].toSorted() });
+        const { take: _take, ...rest } = f;
+        return Object.assign(
+          rest,
+          { skip: [...skip].toSorted() },
+          taken.size ? { take: [...taken].toSorted() } : {},
+        );
       }),
     },
   };

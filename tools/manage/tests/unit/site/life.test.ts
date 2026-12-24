@@ -72,7 +72,6 @@ body:
 const GUIDELLM = `title: GuideLLM
 summary: Benchmark LLM deployments.
 date: 2024
-order: 1
 facts:
   repo: vllm-project/guidellm
   kind: library
@@ -83,7 +82,6 @@ facts:
 
 const ROLE = `title: Red Hat
 date: 2025
-order: 1
 facts:
   titles: [Member of Technical Staff]
   built:
@@ -97,10 +95,7 @@ const FILES: Record<string, string> = {
   "professional/page.yaml": "title: Professional\nbody:\n  - cards: experience\n",
   "professional/software/page.yaml": "title: Software\nbody:\n  - cards: software\n",
   "professional/software/guidellm/page.yaml": GUIDELLM,
-  "professional/software/guidellm-extra/page.yaml": GUIDELLM.replace("GuideLLM", "Extra").replace(
-    "order: 1",
-    "order: 4",
-  ),
+  "professional/software/guidellm-extra/page.yaml": GUIDELLM.replace("GuideLLM", "Extra"),
   "professional/experience/red-hat/page.yaml": ROLE,
   "lab/recipes/page.yaml": "title: Recipes\nbody:\n  - cards: recipe\n",
   "lab/recipes/rolls/page.yaml": "title: Dinner Rolls\nfacts:\n  course: bread\n",
@@ -112,7 +107,6 @@ const FILES: Record<string, string> = {
 summary: A table.
 date: 2019
 pin: true
-order: 3
 covers: [1]
 facts:
   type: woodworking
@@ -162,6 +156,35 @@ describe("what uses a page", { tags: ["smoke"] }, () => {
       ["/", "card", "Elsewhere"],
       // A role is shown only as a card: it is seen at its card on its list.
       ["/professional/#red-hat", "list", "built"],
+    ]);
+  });
+
+  test("says where each of a page's pictures shows: a cover, a card, a run in a section", () => {
+    const dir = content({
+      ...FILES,
+      "page.yaml": `covers: [1]\n${HOME}`,
+      "lab/recipes/rolls/page.yaml": "title: Dinner Rolls\nfacts:\n  img: home/02\n",
+      "lab/recipes/chili/page.yaml": "title: Chili\nfacts:\n  img: lab/projects/table/01\n",
+    });
+    expect(lifeOf(dir, "/").pictures).toEqual([
+      { n: 1, address: "/", title: "Mark Kurtz", as: "cover" },
+      { n: 2, address: "/lab/recipes/rolls/", title: "Dinner Rolls", as: "card" },
+    ]);
+    expect(lifeOf(dir, "/lab/projects/table/").pictures).toEqual([
+      { n: 1, address: "/lab/projects/table/", title: "Table", as: "cover" },
+      { n: 1, address: "/lab/projects/table/", title: "Table", as: "body" },
+      { n: 2, address: "/lab/projects/table/", title: "Table", as: "body" },
+      { n: 1, address: "/lab/recipes/chili/", title: "Chili", as: "card" },
+    ]);
+    const shown = content({
+      ...FILES,
+      "lab/projects/table/page.yaml":
+        "title: Table\nbody:\n  - nothing\n  - section: Glue up\n  - media: [3, other/01]\n",
+      // A page with nothing written yet names no pictures.
+      "lab/projects/bench/page.yaml": "",
+    });
+    expect(lifeOf(shown, "/lab/projects/table/").pictures).toEqual([
+      { n: 3, address: "/lab/projects/table/", title: "Table", as: "body", where: "Glue up" },
     ]);
   });
 
@@ -349,12 +372,12 @@ body:
 });
 
 describe("new", { tags: ["sanity"] }, () => {
-  test("asks for a kind's required facts, and starts its date and place in the list", () => {
+  test("asks for a kind's required facts, and starts its date", () => {
     const dir = content();
     expect(newForm(dir, "software", NOW)).toMatchObject({
       kind: "software",
       asks: ["summary", "kind", "role", "status", "org", "repo"],
-      starts: { date: 2026, order: 5 },
+      starts: { date: "2026-12-23" },
     });
     expect(newForm(dir, "software", NOW).choices["kind"]).toEqual({
       values: [
@@ -423,9 +446,8 @@ describe("new", { tags: ["sanity"] }, () => {
     });
     expect(readIn(dir, "professional/software/guidellm-2/page.yaml")).toBe(`title: GuideLLM
 summary: Again.
-date: 2026
+date: 2026-12-23
 draft: true
-order: 5
 facts:
   kind: tool
   role: Creator
@@ -519,7 +541,6 @@ describe("duplicate", { tags: ["sanity"] }, () => {
 summary: A table.
 date: 2019
 draft: true
-order: 4
 facts:
   type: woodworking
   build: {}

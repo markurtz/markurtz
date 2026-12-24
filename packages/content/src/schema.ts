@@ -122,7 +122,10 @@ export const MEDIA_KINDS = ["photo", "film"] as const;
 /** A picture or a film. */
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
-/** Which pictures and films a section holds. Every part given must match. */
+/**
+ * Which pictures and films a section holds: those every part given besides `items` matches, and
+ * the ones `items` picks by hand on top of them.
+ */
 export const ruleSchema = z
   .strictObject({
     /** From this day or local time on. */
@@ -137,7 +140,7 @@ export const ruleSchema = z
     /** Taken with one of these cameras, by the name its record gives. */
     camera: z.array(text).min(1).optional(),
     kind: z.enum(MEDIA_KINDS).optional(),
-    /** These pictures and films, by number. */
+    /** These pictures and films too, by number, whatever the other parts say. */
     items: z.array(itemRefSchema).min(1).optional(),
   })
   .refine((r) => Object.keys(r).length > 0, { error: "a rule needs at least one part" });
@@ -146,16 +149,30 @@ export const ruleSchema = z
 export type Rule = z.infer<typeof ruleSchema>;
 
 /**
+ * How a section's pictures sit on the page: in the page's grid (the default), in one row that
+ * scrolls, each the page's full width, or under a map of where they were taken.
+ */
+export const SECTION_LOOKS = ["grid", "row", "wide", "map"] as const;
+
+/** How a section's pictures sit. */
+export type SectionLook = (typeof SECTION_LOOKS)[number];
+
+/**
  * A section: in a page laid out by time, a titled group of pictures and films its rule pulls out
- * of their days; in a written page, a heading and words, holding the blocks written into it.
+ * of their days; in a written page, a heading and words, holding the blocks written into it and
+ * the pictures it picks by hand.
  */
 export const sectionSchema = z.strictObject({
   id: idSchema,
   title: text.optional(),
   /** Its words, in Markdown. */
   text: text.optional(),
-  /** Which pictures and films it holds: needed in a page laid out by time, refused in a written one. */
+  /**
+   * Which pictures and films it holds: needed in a page laid out by time; in a written one, only
+   * the pictures it picks by hand (`items`).
+   */
   rule: ruleSchema.optional(),
+  look: z.enum(SECTION_LOOKS).optional(),
 });
 
 /** A section. */
@@ -342,7 +359,10 @@ export const FLOWS = ["time", "written"] as const;
 /** By time taken, or as written. */
 export type Flow = (typeof FLOWS)[number];
 
-/** The layout keys every page document has, with the blocks it takes. */
+/**
+ * The layout keys every page document has, with the blocks it takes. `rest` set to `hidden` leaves
+ * the pictures and films no section takes (the body's closing Everything else) off the page's body.
+ */
 const layoutWith = <B extends z.ZodType>(block: B) => ({
   top: topSchema.optional(),
   /** Words under the top, in Markdown. */
@@ -350,6 +370,7 @@ const layoutWith = <B extends z.ZodType>(block: B) => ({
   flow: z.enum(FLOWS).default("time"),
   sections: z.array(sectionSchema).default([]),
   blocks: z.array(block).default([]),
+  rest: z.literal("hidden").optional(),
 });
 
 /** The layout keys every site page document has. */
@@ -376,8 +397,6 @@ export const sharedShape = {
   /** Left out of every page while set. */
   draft: z.literal(true).optional(),
   tags: z.array(text).optional(),
-  /** Where it sits in its list, when the list isn't sorted by date. */
-  order: z.number().int().positive().optional(),
 };
 
 /** The problems with a layout that the document alone shows: ids, `at`s and dates. */
@@ -409,11 +428,12 @@ const layoutIssues = (
         path: ["sections", i, "rule"],
         message: `section "${s.id}": a page laid out by time needs each section's rule`,
       });
-    if (doc.flow === "written" && s.rule)
+    const ruled = Object.keys(s.rule ?? {}).filter((k) => k !== "items");
+    if (doc.flow === "written" && ruled.length > 0)
       ctx.addIssue({
         code: "custom",
-        path: ["sections", i, "rule"],
-        message: `section "${s.id}": a written page's sections hold what is written into them, so they take no rule`,
+        path: ["sections", i, "rule", ruled[0] as string],
+        message: `section "${s.id}": a written page's sections hold what is written into them and the pictures they pick by hand (items), so they take no other rule`,
       });
     const { from, to } = s.rule ?? {};
     if (from !== undefined && to !== undefined) {
@@ -546,6 +566,6 @@ export const galleryPageSchema = z
 export type GalleryPage = z.output<typeof galleryPageSchema>;
 
 /** The layout part of any page document, as compose() reads it: a client gallery's, or a site page's. */
-export type PageLayout = Pick<GalleryPage, "top" | "intro" | "flow" | "sections"> & {
+export type PageLayout = Pick<GalleryPage, "top" | "intro" | "flow" | "sections" | "rest"> & {
   readonly blocks: readonly Block[];
 };

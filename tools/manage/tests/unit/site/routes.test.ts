@@ -365,16 +365,15 @@ const drop = (fields: Record<string, string | File>) => {
 const sentAs = (name: string) => drop({ address: "/about/", file: new File(["x"], name) });
 
 describe("what can't be read is refused, not a fault", { tags: ["smoke"] }, () => {
-  test("a body that isn't JSON or a form, and a kind no list has, answer 400", async () => {
+  test("a body that isn't JSON or a form answers 400", async () => {
     const bad = await Promise.all(
-      ["/page", "/entries/order", "/labels"].map(async (path) => {
+      ["/page", "/labels"].map(async (path) => {
         const res = await call(path, { method: "PUT", body: "{not json" });
         return [path, res.status];
       }),
     );
     expect(bad).toEqual([
       ["/page", 400],
-      ["/entries/order", 400],
       ["/labels", 400],
     ]);
     const form = await app.request("/api/site/stage", {

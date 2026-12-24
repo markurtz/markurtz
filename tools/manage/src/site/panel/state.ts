@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The panel's own state: which screen it shows, its width, and how the last write went. The site
- * reloads as its files change, so what the panel must keep across a reload is saved in the
- * browser: its width and size between launches (localStorage), and while the same page is shown,
+ * The panel's own state: which screen it shows and how the last write went (its width is
+ * kit/dock.ts's). The site reloads as its files change, so what the panel must keep across a
+ * reload is saved in the browser: whether it is open, and while the same page is shown,
  * its screen, the field being typed in and any words not written yet (sessionStorage).
  *
  * @module
@@ -44,12 +44,6 @@ export interface Typing {
  */
 export const RELOAD_MS = 10_000;
 
-/** The panel's size, kept between launches. */
-export interface Size {
-  readonly width: number;
-  readonly wide: boolean;
-}
-
 /** Where the panel was on a page, kept while the same page is shown. */
 export interface Place {
   readonly address: string;
@@ -57,30 +51,10 @@ export interface Place {
   readonly typing?: Typing;
 }
 
-/** The narrowest the panel goes, and its width at first. */
-export const MIN_WIDTH = 320;
-export const START_WIDTH = 400;
-
-/** How much of the window the panel leaves for the site, at the least. */
-export const SITE_ROOM = 240;
-
-/** How far an arrow key moves the panel's edge, in pixels. */
-export const STEP = 16;
-
-/** The widest the panel may be dragged in a window this wide. */
-export const maxWidth = (view: number): number => Math.max(MIN_WIDTH, view - SITE_ROOM);
-
-/** The panel's width as shown: its own, or about half the window when wide, kept in range. */
-export const shownWidth = (size: Size, view: number): number => {
-  const want = size.wide ? Math.max(Math.round(view / 2), size.width) : size.width;
-  return Math.min(maxWidth(view), Math.max(MIN_WIDTH, want));
-};
-
 /** The step back from a screen: the page's list, or nothing from the list itself. */
 export const backOf = (screen: Screen): Screen | undefined =>
   screen.name === "page" ? undefined : { name: "page" };
 
-const SIZE_KEY = "manage:panel";
 const PLACE_KEY = "manage:place";
 const OPEN_KEY = "manage:open";
 
@@ -96,16 +70,6 @@ const readKey = (store: Storage, key: string): unknown => {
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** The panel's size as last kept. */
-export const readSize = (store: Storage = localStorage): Size => {
-  const kept = readKey(store, SIZE_KEY);
-  const width = isRecord(kept) && typeof kept["width"] === "number" ? kept["width"] : START_WIDTH;
-  return { width: Math.max(MIN_WIDTH, width), wide: isRecord(kept) && kept["wide"] === true };
-};
-
-export const keepSize = (size: Size, store: Storage = localStorage): void =>
-  store.setItem(SIZE_KEY, JSON.stringify(size));
 
 /** Whether the panel was open, so a reload or the next page opens it again. */
 export const readOpen = (store: Storage = sessionStorage): boolean =>

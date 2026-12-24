@@ -129,6 +129,7 @@ export const SHARED: Readonly<Record<string, string>> = {
   covers:
     "The pictures its top shows, by their numbers in its media.yaml. The first is its card's picture and its link preview; more cross-fade in turn.",
   facts: "Its kind's own keys (Facts by kind, below).",
+  rest: "`hidden` leaves Everything else off the page: the pictures no section took. Written after body.",
   body: "Its page, top to bottom: one row per section, text, note, picture run, place, cards, gear list or Cooklang file (Body rows, below).",
   org: "The organization it was for: one of the `orgs` labels.",
   venue: "Where it was published or given.",
@@ -185,7 +186,7 @@ export const KIND_WORDS: Readonly<Record<string, string>> = {
 /** What each kind of body row is. */
 export const ROWS: Readonly<Record<RowWord, string>> = {
   section:
-    "Starts a section, with its title as the row's words. On a page laid out by time it takes the pictures its rule matches (`from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`, `items`; every part given must match).",
+    "Starts a section, with its title as the row's words. On a page laid out by time it takes the pictures its rule matches (`from`, `to`, `places`, `who`, `what`, `scene`, `camera`, `kind`; every part given must match), and `items` picks pictures by hand on top of them. A picture goes to the first section that takes it. On a written page it takes only `items`. Its `look` lays its pictures out: `grid` (the default), `row`, `wide` or `map`.",
   text: "Words, in Markdown. On an album, project or recipe the first text row is the page's intro, under its top.",
   note: "A note, in Markdown, set apart from the words.",
   media:

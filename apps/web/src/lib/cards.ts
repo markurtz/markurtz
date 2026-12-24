@@ -68,9 +68,9 @@ export const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice
 /** A site section's name: Professional, Lab or Studio. */
 export const sectionName = (section: string): string => t(`nav.${section}` as UiKey);
 
-/** A talk's date line: "Oct 2025" when its month is known, else its year. */
+/** A talk's date line: "Oct 2025" when its month or day is known, else its year. */
 export const talkWhen = (k: { readonly date: string }): string =>
-  k.date.length === 4 ? k.date : month(`${k.date}-01`);
+  k.date.length === 4 ? k.date : month(`${k.date.slice(0, 7)}-01`);
 
 /** A talk's kind as its card names it: Talk, Lecture, Webinar or Podcast. */
 export const talkKind = (k: { readonly tags: readonly string[] }): string =>
@@ -271,6 +271,15 @@ export const homeLevel = (r: {
   readonly pin?: boolean | undefined;
 }): number => r.priority ?? (r.pin ? 3 : 1);
 
+/** A Home row's cards in its sort: the highest level first, then in list order (newest first). */
+const bySort = <T extends { readonly r: Parameters<typeof homeLevel>[0] }>(
+  list: readonly T[],
+): T[] =>
+  list
+    .map((c, i) => ({ c, i }))
+    .toSorted((a, b) => homeLevel(b.c.r) - homeLevel(a.c.r) || a.i - b.i)
+    .map(({ c }) => c);
+
 /** A Home row's candidates, in list order, with the key each is named by. */
 const homeCandidates = (
   kind: HomeKind,
@@ -293,9 +302,9 @@ const homeCandidates = (
 };
 
 /**
- * The records a Home row shows. Home's own file names them by hand, in order; a row it doesn't name
- * takes the highest level first (3, then 2, then 1) and the newest first within a level, so it only
- * reaches down a level when the one above hasn't enough.
+ * The records a Home row shows, the highest level first (3, then 2, then 1) and the newest first
+ * within a level. Home's own file may pick them by hand, and they show in that same order; a row
+ * it doesn't pick reaches down a level only when the one above hasn't enough.
  *
  * @param kind The row's kind.
  * @param picks The ids, slugs or post titles Home's file names for the row, if any.
@@ -315,13 +324,13 @@ export const homePicks = (
     const known = new Set(all.map((c) => c.key));
     const missing = picks.filter((k) => !known.has(k));
     if (missing.length > 0) throw new Error(`${file} picks no ${kind} named ${missing.join(", ")}`);
-    return [...picks];
+    // Picked by hand, shown in the same order as a row by rule: nothing is ordered by hand.
+    const picked = new Set(picks);
+    return bySort(all.filter((c) => picked.has(c.key))).map(({ key }) => key);
   }
-  return all
-    .map((c, i) => ({ c, i }))
-    .toSorted((a, b) => homeLevel(b.c.r) - homeLevel(a.c.r) || a.i - b.i)
+  return bySort(all)
     .slice(0, n)
-    .map(({ c }) => c.key);
+    .map(({ key }) => key);
 };
 
 /**

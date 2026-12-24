@@ -15,6 +15,7 @@
 import { useId, useMemo, useState } from "react";
 import type { EditorProps } from "../registry.ts";
 import { Icon } from "../icon.tsx";
+import { Menu, Tip } from "../kit/parts.tsx";
 import { Typed, TypingContext } from "../fields/typed.tsx";
 import { FIELD_WORDS } from "../fields/words.ts";
 import { AddButton } from "../fields/Field.tsx";
@@ -167,7 +168,7 @@ const moved = <T,>(list: readonly T[], from: number, by: -1 | 1): T[] => {
   return next;
 };
 
-/** Move up, Move down and Remove for one item. */
+/** Move up, Move down and Remove for one item, in its menu. */
 const Tools = ({
   name,
   n,
@@ -181,37 +182,14 @@ const Tools = ({
   readonly onMove: (by: -1 | 1) => void;
   readonly onRemove: () => void;
 }) => (
-  <span className="item-tools">
-    <button
-      type="button"
-      className="tool small"
-      aria-label={`${FIELD_WORDS.up}: ${name}`}
-      title={FIELD_WORDS.up}
-      disabled={n === 0}
-      onClick={() => onMove(-1)}
-    >
-      <Icon name="chevron-down" flip />
-    </button>
-    <button
-      type="button"
-      className="tool small"
-      aria-label={`${FIELD_WORDS.down}: ${name}`}
-      title={FIELD_WORDS.down}
-      disabled={n === count - 1}
-      onClick={() => onMove(1)}
-    >
-      <Icon name="chevron-down" />
-    </button>
-    <button
-      type="button"
-      className="tool small"
-      aria-label={`${FIELD_WORDS.remove}: ${name}`}
-      title={FIELD_WORDS.remove}
-      onClick={onRemove}
-    >
-      <Icon name="x" />
-    </button>
-  </span>
+  <Menu
+    label={GEAR_WORDS.more(name)}
+    items={[
+      { label: FIELD_WORDS.up, icon: "up", disabled: n === 0, onPick: () => onMove(-1) },
+      { label: FIELD_WORDS.down, icon: "down", disabled: n === count - 1, onPick: () => onMove(1) },
+      { label: FIELD_WORDS.remove, icon: "trash", danger: true, onPick: onRemove },
+    ]}
+  />
 );
 
 /** A list of things: each a name and why, moved, taken out and added to. */
@@ -233,13 +211,14 @@ const Things = ({
   readonly onChange: (next: readonly Thing[]) => void;
 }) => (
   <>
-    <ol className="items">
+    <ol className="items things">
       {things.map((t, n) => {
         const name = t.name || thingName(list, n);
         const problem = problems.get(`${at}.${n}`);
         return (
           <li key={t[KEY]} className="item thing">
             <Typed
+              className="thing-name"
               field={`${field}.${n}.name`}
               aria-label={`${GEAR_WORDS.thing}, ${thingName(list, n)}`}
               aria-invalid={problem ? true : undefined}
@@ -250,6 +229,7 @@ const Things = ({
               }
             />
             <Typed
+              className="thing-why"
               field={`${field}.${n}.why`}
               aria-label={`${GEAR_WORDS.why}, ${thingName(list, n)}`}
               placeholder={GEAR_WORDS.why}
@@ -271,7 +251,7 @@ const Things = ({
               </p>
             ) : null}
             {t.exif?.length ? (
-              <p className="field-help item-note">{`${GEAR_WORDS.alsoNamed}: ${t.exif.join(", ")}`}</p>
+              <p className="quiet item-note">{`${GEAR_WORDS.alsoNamed}: ${t.exif.join(", ")}`}</p>
             ) : null}
           </li>
         );
@@ -305,7 +285,10 @@ const Line = ({
     .join(" ");
   return (
     <div className="field" data-invalid={problem ? true : undefined}>
-      <label htmlFor={id}>{label}</label>
+      <div className="field-head">
+        <label htmlFor={id}>{label}</label>
+        {help ? <Tip text={help} /> : null}
+      </div>
       <Typed
         id={id}
         field={field}
@@ -316,9 +299,9 @@ const Line = ({
         {...(described && { "aria-describedby": described })}
       />
       {help ? (
-        <p className="field-help" id={`${id}-help`}>
+        <span className="vh" id={`${id}-help`}>
           {help}
-        </p>
+        </span>
       ) : null}
       {problem ? (
         <p className="field-error" id={`${id}-error`} role="alert">
@@ -375,22 +358,24 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
 
   return (
     <TypingContext.Provider value={typingState}>
-      <form className="fields" onSubmit={(e) => e.preventDefault()} noValidate>
-        <Line
-          field="gear.name"
-          label={GEAR_WORDS.name}
-          value={run.name}
-          problem={problems.get("name")}
-          commit={(words) => change({ ...run, name: words })}
-        />
-        <Line
-          field="gear.summary"
-          label={GEAR_WORDS.summary}
-          help={GEAR_WORDS.summaryHelp}
-          value={run.summary}
-          problem={problems.get("summary")}
-          commit={(words) => change({ ...run, summary: words })}
-        />
+      <form className="fields gear-form" onSubmit={(e) => e.preventDefault()} noValidate>
+        <div className="k-cols">
+          <Line
+            field="gear.name"
+            label={GEAR_WORDS.name}
+            value={run.name}
+            problem={problems.get("name")}
+            commit={(words) => change({ ...run, name: words })}
+          />
+          <Line
+            field="gear.summary"
+            label={GEAR_WORDS.summary}
+            help={GEAR_WORDS.summaryHelp}
+            value={run.summary}
+            problem={problems.get("summary")}
+            commit={(words) => change({ ...run, summary: words })}
+          />
+        </div>
         <div className="field field-switch">
           <label>
             <input
@@ -403,14 +388,18 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
             />
             {GEAR_WORDS.hidden}
           </label>
-          <p className="field-help" id={`${groupsId}-hidden`}>
+          <Tip text={GEAR_WORDS.hiddenHelp} />
+          <span className="vh" id={`${groupsId}-hidden`}>
             {GEAR_WORDS.hiddenHelp}
-          </p>
+          </span>
         </div>
         <section className="gear-groups" aria-labelledby={groupsId}>
-          <h3 id={groupsId} className="sub-title">
-            {GEAR_WORDS.groups}
-          </h3>
+          <div className="field-head">
+            <h3 id={groupsId} className="sub-title">
+              {GEAR_WORDS.groups}
+            </h3>
+            <Tip text={GEAR_WORDS.fromPictures} />
+          </div>
           {run.groups.map((g, i) => {
             const label = g.name || `${GEAR_WORDS.group} ${i + 1}`;
             const empty = problems.get(`group.${i}.things`);
@@ -421,7 +410,7 @@ export const Gear = ({ page, row, save, typing, onTyping }: EditorProps) => {
                 data-invalid={empty ? true : undefined}
               >
                 <legend>{label}</legend>
-                <div className="item">
+                <div className="item group-head">
                   <Line
                     field={`gear.group.${i}`}
                     label={GEAR_WORDS.groupName}

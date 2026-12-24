@@ -2,14 +2,13 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The panel's side of the entries routes: a kind's entries in the site's order, and a new order for
- * a list page's entries.
+ * The panel's side of the entries route: a kind's entries in the site's order.
  *
  * @module
  */
 
 import { SITE_API } from "../api.ts";
-import type { Entries, Entry } from "../../entries.ts";
+import type { Entries } from "../../entries.ts";
 
 export type { Entries, Entry } from "../../entries.ts";
 
@@ -33,17 +32,4 @@ export const readEntries = async (
   const res = await fetch(`${SITE_API}/entries?${query}`);
   if (!res.ok) throw new Error(await reasonOf(res));
   return (await res.json()) as Entries;
-};
-
-/** Puts a list's entries in this order, over the versions read. */
-export const writeOrder = async (entries: readonly Entry[]): Promise<void> => {
-  const res = await fetch(`${SITE_API}/entries/order`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      folders: entries.map((e) => e.folder),
-      stamps: Object.fromEntries(entries.map((e) => [e.folder, e.stamp])),
-    }),
-  });
-  if (!res.ok) throw new Error(await reasonOf(res));
 };

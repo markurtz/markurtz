@@ -364,15 +364,6 @@ export const renameItemFile = (item: Item, slug: string): string => {
   return join(moveTo, PAGE_NAME);
 };
 
-/** The highest `order` among Lab's projects, so a new one goes last. */
-export const lastOrder = (): number =>
-  Math.max(
-    0,
-    ...itemsIn("project", PLACES.project as string).map(
-      ({ file }) => Number(readFacts(file)["order"]) || 0,
-    ),
-  );
-
 /**
  * Writes a new item's page document, in its short form.
  *

@@ -21,6 +21,7 @@ import {
 } from "react";
 import { gearKey } from "@markurtz/media-contract/gear";
 import { Icon } from "../icon.tsx";
+import { Seg, Tip } from "../kit/parts.tsx";
 import type { PageLink, StagedFile } from "../api.ts";
 import type { FieldSpec } from "./spec.ts";
 import { Typed } from "./typed.tsx";
@@ -166,18 +167,21 @@ const Frame = ({
   const described = [spec.help ? `${id}-help` : "", error ? `${id}-error` : ""]
     .filter(Boolean)
     .join(" ");
+  // What a field takes is a hover on an info icon beside its name, never a sentence under it;
+  // a screen reader still hears it, as the control's description.
   const name = (
     <>
       {spec.label}
       {spec.required ? null : <span className="field-optional"> {FIELD_WORDS.optional}</span>}
     </>
   );
+  const tip = spec.help ? <Tip text={spec.help} /> : null;
   const notes = (
     <>
       {spec.help ? (
-        <p className="field-help" id={`${id}-help`}>
+        <span className="vh" id={`${id}-help`}>
           {spec.help}
-        </p>
+        </span>
       ) : null}
       {error ? (
         <p className="field-error" id={`${id}-error`} role="alert">
@@ -193,14 +197,20 @@ const Frame = ({
         data-invalid={error ? true : undefined}
         aria-describedby={described || undefined}
       >
-        <legend>{name}</legend>
+        <legend>
+          {name}
+          {tip}
+        </legend>
         {children}
         {notes}
       </fieldset>
     );
   return (
     <div className="field" data-invalid={error ? true : undefined}>
-      <label htmlFor={id}>{name}</label>
+      <div className="field-head">
+        <label htmlFor={id}>{name}</label>
+        {tip}
+      </div>
       {children}
       {notes}
     </div>
@@ -816,6 +826,19 @@ const Group = (props: FieldProps & { readonly errors?: ReadonlyMap<string, strin
   );
 };
 
+/** Most words a segmented control holds, across its choices, before it is a menu instead. */
+const SHORT_WORDS = 36;
+
+/**
+ * Whether a choice is short enough to show every option at once, as a segmented control: one the
+ * page must make (there is no "none" to pick), of at most four options of few words.
+ */
+export const isShortChoice = (spec: FieldSpec): boolean =>
+  spec.required &&
+  (spec.choices?.length ?? 0) >= 2 &&
+  (spec.choices?.length ?? 0) <= 4 &&
+  (spec.choices ?? []).reduce((n, c) => n + c.words.length, 0) <= SHORT_WORDS;
+
 /** One field, drawn as its spec says. */
 export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string, string> }) => {
   const { spec, value, onChange, error } = props;
@@ -855,6 +878,21 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
       );
     case "label":
     case "choice":
+      // A short choice the page must make is a segmented control; a longer or optional one a menu.
+      if (
+        isShortChoice(spec) &&
+        (value === undefined || spec.choices?.some((c) => c.value === asText(value)))
+      )
+        return (
+          <Frame spec={spec} id={id} error={error} group>
+            <Seg
+              label={spec.label}
+              options={(spec.choices ?? []).map((c) => ({ value: c.value, label: c.words }))}
+              value={value === undefined ? undefined : asText(value)}
+              onChange={(v) => onChange(v)}
+            />
+          </Frame>
+        );
       return (
         <Frame spec={spec} id={id} error={error}>
           <select
@@ -922,10 +960,11 @@ export const Field = (props: FieldProps & { readonly errors?: ReadonlyMap<string
             />
             {spec.label}
           </label>
+          {spec.help ? <Tip text={spec.help} /> : null}
           {spec.help ? (
-            <p className="field-help" id={`${id}-help`}>
+            <span className="vh" id={`${id}-help`}>
               {spec.help}
-            </p>
+            </span>
           ) : null}
           {error ? (
             <p className="field-error" id={`${id}-error`} role="alert">

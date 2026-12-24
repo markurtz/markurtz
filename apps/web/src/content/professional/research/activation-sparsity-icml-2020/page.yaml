@@ -1,9 +1,8 @@
 title: Inducing and Exploiting Activation Sparsity for Fast Inference on Deep Neural Networks
-date: 2020
+date: 2020-07-12
 tags:
   - sparsity
 pin: true
-order: 14
 facts:
   kind: Paper
   authors: "**M. Kurtz**, J. Kopinsky, R. Gelashvili, A. Matveev, J. Carr, M. Goin, W. Leiserson, S. Moore, N. Shavit, D. Alistarh"

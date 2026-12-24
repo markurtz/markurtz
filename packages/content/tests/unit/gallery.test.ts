@@ -82,6 +82,32 @@ describe("pageForPhotos", { tags: ["sanity"] }, () => {
     expect(shared.blocks.map((b) => b.id)).toEqual(["before-p2", "rings-end", "town"]);
   });
 
+  test("a section's picks narrow to the photos left, and its other parts stay without them", () => {
+    const both = galleryPageSchema.parse({
+      sections: [{ id: "mixed", rule: { scene: ["Getting ready|Rings"], items: ["p3"] } }],
+    });
+    expect(pageForPhotos(both, [PHOTOS[1] as Photo], PHOTOS).sections).toEqual([
+      { id: "mixed", rule: { scene: ["Getting ready|Rings"] } },
+    ]);
+    expect(pageForPhotos(both, [PHOTOS[2] as Photo], PHOTOS).sections).toEqual([
+      { id: "mixed", rule: { scene: ["Getting ready|Rings"], items: ["p3"] } },
+    ]);
+  });
+
+  test("a written section keeps its picks shared, and goes with its last one", () => {
+    const picks = galleryPageSchema.parse({
+      flow: "written",
+      sections: [
+        { id: "best", title: "Best", rule: { items: ["p1"] } },
+        { id: "none", title: "None" },
+      ],
+    });
+    expect(pageForPhotos(picks, [PHOTOS[0] as Photo], PHOTOS).sections.map((s) => s.id)).toEqual([
+      "best",
+    ]);
+    expect(pageForPhotos(picks, [PHOTOS[1] as Photo], PHOTOS).sections).toEqual([]);
+  });
+
   test("a block at a time stays only with a photo in the part of the day it sits in", () => {
     // 15:00 sits by p2, the last photo before it that day, in the first part.
     expect(pageForPhotos(page, [PHOTOS[3] as Photo], PHOTOS).blocks.map((b) => b.id)).toEqual([]);

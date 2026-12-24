@@ -192,7 +192,9 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
     for (const row of facts.split("\n").filter((line) => /^\| `[^`]+` \| (?:yes|no) \|/.test(line)))
       expect(row).not.toMatch(/\|\s*\|$/);
     expect(facts).not.toContain("any value");
-    expect(facts).toContain("| `date` | yes | a year, such as 2024 |");
+    expect(facts).toContain(
+      "| `date` | yes | a day, such as 2024-06-12, or a month or a year until the day is known |",
+    );
     expect(facts).toContain("| `repo` | no | a GitHub repository, such as vllm-project/guidellm |");
     expect(facts).toContain("a list of a page's address, such as /professional/software/guidellm");
     expect(facts).toContain("| `kind` | yes | one of the software.kind labels |");
@@ -218,7 +220,7 @@ describe("contentGuide", { tags: ["sanity"] }, () => {
 
   test("works from sources with no comments at all", () => {
     const bare = contentGuide("", SITE);
-    expect(bare).toContain(`| \`order\` | yes | a whole number | ${SHARED["order"]} |`);
+    expect(bare).toContain(`| \`stars\` | no | a whole number | ${SHARED["stars"]} |`);
     expect(bare).toContain("| `updated` | yes | text |  |");
   });
 

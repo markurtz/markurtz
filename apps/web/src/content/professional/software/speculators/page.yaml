@@ -1,11 +1,10 @@
 title: speculators
 summary: "Speculative decoding for vLLM: faster generation, same outputs."
-date: 2025
+date: 2025-05-01
 tags:
   - speculative decoding
 pin: true
 priority: 2
-order: 2
 facts:
   repo: vllm-project/speculators
   kind: library

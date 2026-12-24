@@ -5,7 +5,7 @@
 // The page's structure in the panel, over the tool's own routes and a copy of the site's content:
 // rows under their sections, moved by the keyboard, added and taken out; the section, words and
 // cards screens; a list page's entries, their order and the Table.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -19,24 +19,28 @@ import { siteApiOf } from "../../../../src/site/routes.ts";
 import { type PageView, SITE_API } from "../../../../src/site/panel/api.ts";
 import { Panel, type PanelProps } from "../../../../src/site/panel/Panel.tsx";
 import { registerStructure } from "../../../../src/site/panel/structure/index.ts";
+import { registerLife } from "../../../../src/site/panel/life/index.ts";
 import { heldIn, marked, settle } from "../../../../src/site/panel/structure/editors.tsx";
-import { entryOf, movedTo } from "../../../../src/site/panel/structure/EntryList.tsx";
+import { entryOf } from "../../../../src/site/panel/structure/EntryList.tsx";
 import {
   bodyOf,
   cardsWords,
-  dropGrip,
-  keepGrip,
+  dropMoved,
+  keepMoved,
   moveEdit,
   moveNow,
   rowNow,
   savingBy,
-  takeGrip,
+  stepsOf,
+  takeMoved,
 } from "../../../../src/site/panel/structure/PageRows.tsx";
 import { linkOf, picksIn } from "../../../../src/site/panel/structure/Cards.tsx";
-import { nearest, placeAt } from "../../../../src/site/panel/structure/sortable.tsx";
 import { siteCopy } from "../../../helpers/site.ts";
+import { NEW_TITLE_KEY } from "../../../../src/site/panel/life/parts.tsx";
 
 registerStructure();
+// An entry's Page settings show what every page's Details does: Draft, Used by, Rename, Delete.
+registerLife();
 
 let content = "";
 
@@ -96,10 +100,7 @@ const open = (address: string) => {
 
 /** The page's list, once read. */
 const rows = async () =>
-  within(await screen.findByRole("list", { name: "What can change on this page" }));
-
-const key = (el: Element, k: string, more: Partial<KeyboardEventInit> = {}) =>
-  fireEvent.keyDown(el, { key: k, ...more });
+  within(await screen.findByRole("region", { name: "What can change on this page" }));
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
@@ -134,19 +135,26 @@ describe("helpers", { tags: ["smoke"] }, () => {
     expect(save.mock.calls).toEqual([[[{ path: ["body", 4], insert: [{}] }]]]);
   });
 
-  test("a moved row's grip is kept for its page, for a moment, until the list is left", () => {
-    keepGrip("/", 3, 1000);
-    expect(takeGrip("/about/", 1000)).toBeUndefined();
-    expect(takeGrip("/", 2000)).toBe(3);
-    expect(takeGrip("/", 2000)).toBe(3);
-    dropGrip();
-    expect(takeGrip("/", 2000)).toBeUndefined();
-    keepGrip("/", 3, 1000);
-    expect(takeGrip("/", 60_000)).toBeUndefined();
-    sessionStorage.setItem("manage:grip", "{");
-    expect(takeGrip("/")).toBeUndefined();
-    sessionStorage.setItem("manage:grip", JSON.stringify({ address: "/", at: "x", now: 1 }));
-    expect(takeGrip("/", 2)).toBeUndefined();
+  test("a moved card is kept for its page, for a moment, until it takes the focus", () => {
+    keepMoved("/", 3, 1000);
+    expect(takeMoved("/about/", 1000)).toBeUndefined();
+    expect(takeMoved("/", 2000)).toBe(3);
+    expect(takeMoved("/", 2000)).toBe(3);
+    dropMoved();
+    expect(takeMoved("/", 2000)).toBeUndefined();
+    keepMoved("/", 3, 1000);
+    expect(takeMoved("/", 60_000)).toBeUndefined();
+    sessionStorage.setItem("manage:moved", "{");
+    expect(takeMoved("/")).toBeUndefined();
+    sessionStorage.setItem("manage:moved", JSON.stringify({ address: "/", at: "x", now: 1 }));
+    expect(takeMoved("/", 2)).toBeUndefined();
+  });
+
+  test("a card moves one step: before the card above, or after the card below", () => {
+    expect(stepsOf([0, 5, 9, 12], 5)).toEqual({ up: 0, down: 9 });
+    expect(stepsOf([5, 9], 0)).toEqual({ down: 5 });
+    expect(stepsOf([0, 3], 9)).toEqual({ up: 3 });
+    expect(stepsOf([], 2)).toEqual({});
   });
 
   test("held marks, the toolbar's marks, moves and picks", () => {
@@ -161,8 +169,6 @@ describe("helpers", { tags: ["smoke"] }, () => {
     expect(marked("a b", 2, 3, "bold")).toEqual({ words: "a **b**", start: 4, end: 5 });
     expect(marked("a", 0, 1, "link").words).toBe("[a](https://)");
     expect(marked("x\ny", 2, 3, "list")).toEqual({ words: "x\n- y", start: 2, end: 5 });
-    expect(movedTo(["a", "b", "c"], 0, 3)).toEqual(["b", "c", "a"]);
-    expect(movedTo(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
     expect(entryOf("entry:a/b")).toBe("a/b");
     expect(entryOf("body.1")).toBeUndefined();
     expect(moveEdit([{ section: "A" }, { text: "a" }, { section: "B" }], 0, 3)).toEqual({
@@ -196,135 +202,72 @@ describe("helpers", { tags: ["smoke"] }, () => {
     expect(cardsWords({ cards: "experience" })).toBe("Every one of the roles");
     expect(cardsWords({ cards: [] })).toBeUndefined();
     expect(cardsWords("x")).toBeUndefined();
-    expect(
-      placeAt(
-        [
-          { top: 0, height: 10 },
-          { top: 10, height: 10 },
-        ],
-        16,
-      ),
-    ).toBe(2);
-    expect(nearest([0, 2, 3], 1, 2)).toBe(2);
   });
 });
 
 describe("Home's rows", { tags: ["sanity"] }, () => {
-  test("sections hold their rows; a section moves up by the keyboard, with its rows", async () => {
+  test("sections are cards holding their rows; a card's menu moves it, with its rows", async () => {
     open("/");
     const list = await rows();
     // Software's run comes first; the lab's projects are three too.
     expect(list.getAllByRole("button", { name: /3 projects/ })).toHaveLength(2);
-    const items = list.getAllByRole("listitem");
-    expect(items.some((li) => li.classList.contains("under"))).toBe(true);
-    const grip = list.getByRole("button", { name: "Move Shared on stage and on air" });
-    // Picked up, it goes down and back up, then down once more and is put back by Escape.
-    key(grip, " ");
-    expect(screen.getByText(/Shared on stage and on air picked up/)).toBeTruthy();
-    key(grip, "ArrowDown");
-    key(grip, "ArrowUp");
-    expect(screen.getByText("Shared on stage and on air put back where it was.")).toBeTruthy();
-    key(grip, "ArrowDown");
-    key(grip, "Escape");
-    // Put down where it was, it stays.
-    key(grip, " ");
-    key(grip, " ");
-    key(grip, "Enter");
-    key(grip, "Tab");
-    // Picked up and left, it is put down where it was.
-    key(grip, " ");
-    fireEvent.blur(grip);
-    expect(grip.getAttribute("aria-pressed")).toBe("false");
-    // Nothing moved yet.
-    expect(body().filter((r) => "section" in r)[2]?.["section"]).toBe("Shared on stage and on air");
-    key(grip, " ");
-    key(grip, "ArrowUp");
-    key(grip, "x");
-    key(grip, " ");
+    const card = list.getByRole("article", { name: "Shared on stage and on air" });
+    expect(within(card).getAllByRole("button", { name: /Cards/ }).length).toBeGreaterThan(0);
+    fireEvent.click(within(card).getByRole("button", { name: "Shared on stage and on air: more" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
     await waitFor(() =>
       expect(body().filter((r) => "section" in r)[1]?.["section"]).toBe(
         "Shared on stage and on air",
       ),
     );
-    expect(screen.getByText(/Shared on stage and on air: before Built in the open\./)).toBeTruthy();
-    // Its grip has the focus where it landed, as it will once the site's reload draws it anew.
+    // Its menu has the focus where it landed, as it will once the site's reload draws it anew.
     await waitFor(() =>
       expect(document.activeElement?.getAttribute("aria-label")).toBe(
-        "Move Shared on stage and on air",
+        "Shared on stage and on air: more",
       ),
     );
     // The focus going on elsewhere forgets it; the panel taken down (no next part) keeps it.
     const moved = document.activeElement as HTMLElement;
     fireEvent.blur(moved);
-    expect(takeGrip("/")).toBeDefined();
+    expect(takeMoved("/")).toBeDefined();
     fireEvent.blur(moved, { relatedTarget: document.body });
-    expect(takeGrip("/")).toBeUndefined();
+    expect(takeMoved("/")).toBeUndefined();
   });
 
-  test("Alt with an arrow, twice with the write answered between: two moves, one grip", async () => {
-    open("/");
-    const grip = (await rows()).getByRole("button", { name: "Move Captured on the road" });
-    key(grip, "ArrowUp", { altKey: true });
-    await waitFor(() => expect(sections().at(-2)).toBe("Captured on the road"));
-    await waitFor(() =>
-      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Captured on the road"),
-    );
-    key(document.activeElement as HTMLElement, "ArrowUp", { altKey: true });
-    await waitFor(() => expect(sections().at(-3)).toBe("Captured on the road"));
-    await waitFor(() =>
-      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Captured on the road"),
-    );
-    // The focus going from one grip to another keeps the one kept; to any other part, it goes.
-    const other = screen.getByRole("button", { name: "Move Shared on stage and on air" });
-    fireEvent.blur(document.activeElement as HTMLElement, { relatedTarget: other });
-    expect(takeGrip("/")).toBeDefined();
-  });
-
-  test("moves faster than the writes: each moves the row it names", async () => {
+  test("the last card can't move down; the first can't move up", async () => {
     open("/");
     const list = await rows();
-    const grip = list.getByRole("button", { name: "Move Written between projects" });
-    // Up twice before the first write answers: the second asks for a place the first already
-    // took it past, so it writes nothing, and no other section moves in its stead.
-    key(grip, "ArrowUp", { altKey: true });
-    key(grip, "ArrowUp", { altKey: true });
-    await waitFor(() => expect(sections().at(-2)).toBe("Written between projects"));
-    await act(() => new Promise((r) => setTimeout(r, 200)));
-    expect(sections().slice(-3)).toEqual([
-      "Made in the lab",
-      "Written between projects",
-      "Captured on the road",
-    ]);
+    const last = sections().at(-1) as string;
+    fireEvent.click(list.getByRole("button", { name: `${last}: more` }));
+    expect(
+      (screen.getByRole("menuitem", { name: "Move down" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
+    await waitFor(() => expect(sections().at(-2)).toBe(last));
+    const first = sections()[0] as string;
+    fireEvent.click((await rows()).getByRole("button", { name: `${first}: more` }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
+    await waitFor(() => expect(sections()[1]).toBe(first));
+    expect(screen.getByText(`${first} moved down.`).getAttribute("aria-live")).toBe("polite");
   });
 
-  test("Alt with an arrow moves a section at once; a row that stays has no grip", async () => {
+  test("a card's menu opens its section too", async () => {
     open("/");
     const list = await rows();
-    const grip = list.getByRole("button", { name: "Move Written between projects" });
-    key(grip, "ArrowUp", { altKey: true });
-    await waitFor(() => expect(sections().at(-2)).toBe("Written between projects"));
-    const button = (await rows()).getByRole("button", { name: /^Section\s*Made in the lab/ });
-    key(button, "ArrowDown", { altKey: true });
-    key(button, "x", { altKey: true });
-    await waitFor(() => expect(sections().at(-3)).toBe("Made in the lab"));
-    // Its cards stay with their section: no grip.
-    expect(list.queryByRole("button", { name: /^Move Cards/ })).toBeNull();
+    fireEvent.click(list.getByRole("button", { name: "Shared on stage and on air: more" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    expect(
+      await screen.findByRole("heading", { name: /Section|Shared on stage and on air/ }),
+    ).toBeTruthy();
   });
 
-  test("dragging a section drops it where the pointer lets go", async () => {
+  test("a card's title opens its section", async () => {
     open("/");
     const list = await rows();
-    // jsdom draws nothing, so every row sits at the top: a pointer far down is past them all.
-    const grip = list.getByRole("button", { name: "Move Built in the open" });
-    fireEvent.pointerDown(grip, { button: 0, pointerId: 1 });
-    fireEvent.pointerMove(grip, { pointerId: 1, clientY: 5000 });
-    fireEvent.pointerUp(grip, { pointerId: 1 });
-    await waitFor(() => expect(sections().at(-1)).toBe("Built in the open"));
-    fireEvent.pointerDown(grip, { button: 2, pointerId: 1 });
-    fireEvent.pointerMove(grip, { pointerId: 1, clientY: 0 });
-    fireEvent.pointerUp(grip, { pointerId: 1 });
-    fireEvent.pointerCancel(grip, { pointerId: 1 });
-    fireEvent.blur(grip);
+    fireEvent.click(list.getByRole("button", { name: "Shared on stage and on air" }));
+    expect(
+      await screen.findByRole("heading", { name: /Section|Shared on stage and on air/ }),
+    ).toBeTruthy();
   });
 
   test("+ Add a row: a section of one kind's cards, the newest three", async () => {
@@ -356,23 +299,23 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
 });
 
 describe("the cards screen", { tags: ["sanity"] }, () => {
-  test("hand-picked: take one off, add one, reorder, and its see-all link", async () => {
+  test("hand-picked: ticked in the site's order, one off, one on, and its see-all link", async () => {
     open("/");
     fireEvent.click(
       (await rows()).getAllByRole("button", { name: /3 projects/ })[0] as HTMLElement,
     );
-    const off = await screen.findByRole("button", { name: "Take speculators off" });
-    fireEvent.click(off);
+    // No grips: the order is the sort's.
+    expect(await screen.findByText("Priority, then newest")).toBeTruthy();
+    expect(screen.queryAllByRole("button", { name: /^Move / })).toEqual([]);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "speculators" }));
     await waitFor(() => expect(body()[5]?.["cards"]).toHaveLength(2));
-    const search = await screen.findByRole("searchbox", { name: "Add a card" });
-    fireEvent.change(search, { target: { value: "git-versioned" } });
-    fireEvent.click(await screen.findByRole("button", { name: /^git-versioned/ }));
+    const find = screen.getByRole("searchbox", { name: "Find" });
+    fireEvent.change(find, { target: { value: "git-versioned" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "git-versioned" }));
     await waitFor(() => expect(cardsAt(5).at(-1)).toBe("/professional/software/git-versioned"));
-    fireEvent.change(search, { target: { value: "no such title at all" } });
-    expect(screen.getByText("Nothing matches.")).toBeTruthy();
-    const grip = await screen.findByRole("button", { name: "Move guidellm" });
-    key(grip, "ArrowUp", { altKey: true });
-    await waitFor(() => expect(cardsAt(5)[0]).toBe("/professional/software/guidellm"));
+    fireEvent.change(find, { target: { value: "no such title at all" } });
+    // The picked ones stay in sight whatever is typed.
+    expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(3);
     fireEvent.change(screen.getByLabelText("Words"), { target: { value: "All the software" } });
     await waitFor(() =>
       expect(body()[5]?.["more"]).toBe("[All the software](/professional/software)"),
@@ -388,25 +331,19 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     fireEvent.click(
       (await rows()).getAllByRole("button", { name: /3 projects/ })[0] as HTMLElement,
     );
-    const search = await screen.findByRole("searchbox", { name: "Add a card" });
-    fireEvent.change(search, { target: { value: "git-versioned" } });
-    const add = await screen.findByRole("button", { name: /^git-versioned/ });
-    // Taken off, then added and moved, all before the first write answers: the cards as shown
-    // are still three.
-    fireEvent.click(screen.getByRole("button", { name: "Take llm-compressor off" }));
+    const add = await screen.findByRole("checkbox", { name: "git-versioned" });
+    // Taken off, then added, all before the first write answers.
+    fireEvent.click(screen.getByRole("checkbox", { name: "llm-compressor" }));
     fireEvent.click(add);
-    key(screen.getByRole("button", { name: "Move speculators" }), "ArrowUp", { altKey: true });
-    // The same card twice, and moved once gone: each finds it gone and writes nothing.
-    fireEvent.click(screen.getByRole("button", { name: "Take llm-compressor off" }));
-    key(screen.getByRole("button", { name: "Move llm-compressor" }), "ArrowDown", { altKey: true });
+    // The same card twice: the second finds it gone and writes nothing.
+    fireEvent.click(screen.getByRole("checkbox", { name: "llm-compressor" }));
     await waitFor(() =>
-      expect(cardsAt(5)).toEqual([
-        "/professional/software/speculators",
-        "/professional/software/guidellm",
+      expect(cardsAt(5).toSorted()).toEqual([
         "/professional/software/git-versioned",
+        "/professional/software/guidellm",
+        "/professional/software/speculators",
       ]),
     );
-    expect(screen.queryByText(/past the end/)).toBeNull();
   });
 
   test("a draft and an address no page has are marked; doors take their own words", async () => {
@@ -424,6 +361,9 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     fireEvent.click((await rows()).getByRole("button", { name: /4 projects/ }));
     expect(await screen.findByText("Not found")).toBeTruthy();
     expect(await screen.findByText("Draft")).toBeTruthy();
+    // An address no page has comes off like any other.
+    fireEvent.click(screen.getByRole("checkbox", { name: "/professional/software/gone" }));
+    await waitFor(() => expect(cardsAt(5)).not.toContain("/professional/software/gone"));
     fireEvent.click(screen.getByRole("button", { name: "Back to Mark Kurtz" }));
     fireEvent.click((await rows()).getByRole("button", { name: /3 pages/ }));
     const words = await screen.findByLabelText("Words on Studio's card");
@@ -433,7 +373,7 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(cardsAt(2)[2]).toBe("/studio"));
   });
 
-  test("by rule: how many, and picked by hand from the newest", async () => {
+  test("by rule: how many; by hand from what it shows, and back", async () => {
     const home = readFileSync(join(content, "page.yaml"), "utf8");
     put("", `${home}  - section: Talks\n  - cards: talk\n    where: { org: neural-magic }\n`);
     open("/");
@@ -444,32 +384,26 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(body().at(-1)?.["limit"]).toBe(2));
     fireEvent.change(limit, { target: { value: "none" } });
     await waitFor(() => expect(body().at(-1)?.["limit"]).toBeUndefined());
-    const hand = screen.getByRole("button", { name: "Pick by hand" });
-    await waitFor(() => expect((hand as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(hand);
-    await waitFor(() => expect(Array.isArray(body().at(-1)?.["cards"])).toBe(true));
+    // By hand starts from the cards the rule shows now, once the entries are read.
+    await waitFor(() => {
+      fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
+      expect(Array.isArray(body().at(-1)?.["cards"])).toBe(true);
+    });
     expect(body().at(-1)?.["where"]).toBeUndefined();
+    // And back to a rule of the same kind, as many as were picked.
+    const picked = (body().at(-1)?.["cards"] as unknown[] | undefined)?.length ?? 0;
+    fireEvent.click(await screen.findByRole("radio", { name: "By rule" }));
+    await waitFor(() => expect(body().at(-1)).toMatchObject({ cards: "talk", limit: picked }));
   });
 });
 
 describe("a list page", { tags: ["sanity"] }, () => {
-  test("its entries in order: Alt and an arrow moves one, written as each entry's order", async () => {
+  test("its entries in the site's order, with no grips; one opens its own screen", async () => {
     open("/professional/software/");
     const list = within(await screen.findByRole("list", { name: "software" }));
-    expect(screen.getByText(/Drag to set their order/)).toBeTruthy();
-    const first = list.getAllByRole("button", { name: /^(?!Move )/ })[0] as HTMLElement;
-    const name = first.textContent ?? "";
-    key(first, "ArrowDown", { altKey: true });
-    await waitFor(
-      () =>
-        expect(
-          within(screen.getByRole("list", { name: "software" })).getAllByRole("button", {
-            name: /^(?!Move )/,
-          })[1]?.textContent,
-        ).toBe(name),
-      // The move is written, then the list read again: on a loaded machine that takes a while.
-      { timeout: 5000 },
-    );
+    expect(screen.getByRole("toolbar", { name: "List tools" })).toBeTruthy();
+    expect(list.queryAllByRole("button", { name: /^Move / })).toEqual([]);
+    const first = list.getAllByRole("button")[0] as HTMLElement;
     // A card-only entry opens its own screen; Back returns to the list.
     fireEvent.click(first);
     expect(await screen.findByRole("heading", { level: 2 })).toBeTruthy();
@@ -497,19 +431,35 @@ describe("a list page", { tags: ["sanity"] }, () => {
     expect(doc(folder)["title"]).toBe("GuideLLM");
   });
 
-  test("a failed write of the order says why, and reads them again", async () => {
+  test("search, a filter and a sort change what the panel shows; its settings, the filters", async () => {
     open("/professional/software/");
-    const list = within(await screen.findByRole("list", { name: "software" }));
-    const grip = list.getAllByRole("button", { name: /^Move / })[0] as HTMLElement;
-    const stale = join(content, "professional/software/guidellm/page.yaml");
-    writeFileSync(stale, `${readFileSync(stale, "utf8")}# changed\n`);
-    key(grip, "ArrowDown", { altKey: true });
-    expect(await screen.findByText(/changed since the panel read it/)).toBeTruthy();
-  });
-
-  test("its list's screen: filters on the list, and the Table", async () => {
-    open("/professional/software/");
-    fireEvent.click(await screen.findByRole("button", { name: "Table" }));
+    const list = await screen.findByRole("list", { name: "software" });
+    const names = () =>
+      within(list)
+        .getAllByRole("button")
+        .map((b) => b.textContent ?? "");
+    const all = names().length;
+    expect(screen.getByText(`${all} entries`)).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search" }), {
+      target: { value: "guide" },
+    });
+    expect(names()).toHaveLength(1);
+    expect(screen.getByText(`1 of ${all}`)).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search" }), { target: { value: "" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter" }), {
+      target: { value: "pinned" },
+    });
+    expect(names().length).toBeLessThan(all);
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter" }), { target: { value: "" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
+      target: { value: "title" },
+    });
+    const sorted = names();
+    expect(sorted).toEqual(sorted.toSorted((a, b) => a.localeCompare(b)));
+    // Nothing was written: the order is the panel's alone.
+    expect(body("professional/software")[0]?.["filters"]).toBeDefined();
+    // Its settings: the filters the site's list offers.
+    fireEvent.click(screen.getByRole("button", { name: "List settings" }));
     const role = await screen.findByRole("checkbox", { name: "Built at" });
     fireEvent.click(role);
     await waitFor(() =>
@@ -517,32 +467,32 @@ describe("a list page", { tags: ["sanity"] }, () => {
     );
     fireEvent.click(role);
     await waitFor(() => expect(body("professional/software")[0]?.["filters"]).toContain("role"));
-    const table = await screen.findByRole("table");
-    const title = within(table).getAllByRole("textbox")[0] as HTMLInputElement;
-    fireEvent.change(title, { target: { value: "A new name" } });
-    await waitFor(
-      () =>
-        expect(
-          ["llm-compressor", "guidellm", "speculators"].some(
-            (s) => doc(`professional/software/${s}`)["title"] === "A new name",
-          ),
-        ).toBe(true),
-      { timeout: 3000 },
-    );
   });
 
-  test("Professional: each section's roles or schools, in order", async () => {
+  test("Professional: each section's roles or schools, in the site's order", async () => {
     open("/professional/");
     const lists = await screen.findAllByRole("list", { name: "experience" });
     expect(lists.length).toBeGreaterThan(1);
-    expect(
-      within(lists[0] as HTMLElement).getAllByRole("button", { name: /^Move / }).length,
-    ).toBeGreaterThan(0);
+    expect(within(lists[0] as HTMLElement).getAllByRole("button").length).toBeGreaterThan(0);
   });
 
-  test("posts list newest first, with no grips", async () => {
+  test("the list's card and a section's List settings open the list's own screen", async () => {
+    open("/professional/software/");
+    const card = await screen.findByRole("article", { name: /projects/ });
+    fireEvent.click(within(card).getAllByRole("button")[0] as HTMLElement);
+    expect(await screen.findByText(/Filters on the list/)).toBeTruthy();
+    cleanup();
+    open("/professional/");
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "List settings" }))[0] as HTMLElement,
+    );
+    // Its roles' rule, with no filters to pick.
+    await waitFor(() => expect(document.querySelector(".row-summary")).toBeTruthy());
+  });
+
+  test("posts list with no grips", async () => {
     open("/blog/");
-    expect(await screen.findByText("Listed newest first, by date.")).toBeTruthy();
+    expect(await screen.findByRole("toolbar", { name: "List tools" })).toBeTruthy();
     expect(
       within(screen.getByRole("list", { name: /post/ })).queryAllByRole("button", {
         name: /^Move /,
@@ -568,7 +518,7 @@ describe("sections and words", { tags: ["sanity"] }, () => {
       "title: About\nbody:\n  - section: Hi\n  - text: Built ⟦in 2020⟧ here [confirm the year].\n  - section: More\n  - text: Second.\n  - section: Find me elsewhere\n",
     );
     open("/about/");
-    fireEvent.click((await rows()).getByRole("button", { name: /^Section\s*More/ }));
+    fireEvent.click((await rows()).getByRole("button", { name: "More" }));
     const title = await screen.findByLabelText("Title");
     expect(screen.getByText("1 row under it.")).toBeTruthy();
     fireEvent.change(title, { target: { value: "Later" } });
@@ -598,7 +548,7 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(body("about")[1]?.["text"]).toBe("**Built** in 2020 here."));
     // The heading stays where it is.
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
-    fireEvent.click((await rows()).getByRole("button", { name: /^Section\s*Hi/ }));
+    fireEvent.click((await rows()).getByRole("button", { name: "Hi" }));
     expect(await screen.findByText("Where this page needs it: it stays.")).toBeTruthy();
   });
 
@@ -645,15 +595,15 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Add a row" }));
     fireEvent.click(screen.getByRole("radio", { name: "Cards" }));
+    // Found by its title as typed.
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Add a card" }), {
+      target: { value: "stud" },
+    });
     fireEvent.click(await screen.findByRole("button", { name: /^Studio/ }));
     await waitFor(() => expect(body(folder)[2]).toEqual({ cards: ["/studio"] }));
-    // With one card left, it can't be taken off, nor moved: picked up, it stays down.
-    const off = await screen.findByRole("button", { name: "Take Studio off" });
-    expect((off as HTMLButtonElement).disabled).toBe(true);
-    const grip = screen.getByRole("button", { name: "Move Studio" });
-    key(grip, " ");
-    key(grip, "x");
-    expect(grip.getAttribute("aria-pressed")).toBe("false");
+    // With one card left, it can't be taken off.
+    const off = await screen.findByRole("checkbox", { name: "Studio" });
+    expect((off as HTMLInputElement).disabled).toBe(true);
 
     // A section and words, added at the end.
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
@@ -669,90 +619,104 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     fireEvent.submit(screen.getByRole("form", { name: "Add a row" }));
     await waitFor(() => expect(body(folder)[4]).toEqual({ text: "Cut." }));
   });
+});
 
-  test("a section on a page laid out by time: its dates and places", async () => {
-    const folder = "studio/albums/antarctica";
-    put(
-      folder,
-      `${readFileSync(join(content, folder, "page.yaml"), "utf8")}  - section: Day one\n    from: 2024-12-24\n`,
-    );
-    open(`/${folder}/`);
-    fireEvent.click((await rows()).getByRole("button", { name: /^Section\s*Day one/ }));
-    const to = await screen.findByLabelText("To");
-    expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2024-12-24");
-    fireEvent.change(to, { target: { value: "2024-12-25" } });
-    await waitFor(() => expect(body(folder).at(-1)?.["to"]).toBe("2024-12-25"));
-    fireEvent.change(to, { target: { value: "" } });
-    await waitFor(() => expect(body(folder).at(-1)?.["to"]).toBeUndefined());
-    const places = screen.getByLabelText("Places");
-    fireEvent.change(places, { target: { value: "Port Lockroy\n\n Neko Harbour " } });
-    await waitFor(() =>
-      expect(body(folder).at(-1)?.["places"]).toEqual(["Port Lockroy", "Neko Harbour"]),
-    );
-    fireEvent.change(places, { target: { value: "" } });
-    await waitFor(() => expect(body(folder).at(-1)?.["places"]).toBeUndefined());
-    act(() => undefined);
+describe("the table", { tags: ["sanity"] }, () => {
+  test("at Wide: each entry's title, years, labels and pin; a line opens its entry", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("wide"));
+    open("/professional/software/");
+    const table = within(await screen.findByRole("table", { name: "software" }));
+    expect(table.getByRole("columnheader", { name: "Kind" })).toBeTruthy();
+    const line = table.getByRole("button", { name: "guidellm" }).closest("tr") as HTMLElement;
+    expect(line.textContent).toContain("2024");
+    expect(within(line).getByText("Pinned")).toBeTruthy();
+    // A card-only entry opens its own screen, its card first.
+    fireEvent.click(table.getByRole("button", { name: "guidellm" }));
+    expect(await screen.findByRole("heading", { name: "guidellm" })).toBeTruthy();
+    expect(screen.getByRole("figure", { name: "Its card" }).textContent).toContain("Libraries");
+    expect(screen.getByRole("radiogroup", { name: "Kind" })).toBeTruthy();
+  });
+
+  test("at Wide an entry with a page of its own links to it; at Full it opens beside", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("wide"));
+    open("/blog/");
+    const table = within(await screen.findByRole("table"));
+    expect(table.getAllByRole("link").length).toBeGreaterThan(0);
+    cleanup();
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    open("/blog/");
+    const full = within(await screen.findByRole("table"));
+    expect(full.queryAllByRole("link")).toEqual([]);
+    const second = full.getAllByRole("button")[1] as HTMLElement;
+    const title = second.textContent ?? "";
+    fireEvent.click(second);
+    expect(second.closest("tr")?.getAttribute("aria-current")).toBe("true");
+    expect(await screen.findByRole("region", { name: title })).toBeTruthy();
+    expect(await screen.findByRole("group", { name: /^Card/ }).catch(() => null)).toBeDefined();
   });
 });
 
-describe("the Table", { tags: ["sanity"] }, () => {
-  test("each entry's title, date, labels, pin and draft, written to its own file", async () => {
+describe("an entry's screen and its way back", { tags: ["sanity"] }, () => {
+  test("Back gives the focus to the entry's row; at Wide to its title in the table", async () => {
     open("/professional/software/");
-    fireEvent.click(await screen.findByRole("button", { name: "Table" }));
-    const table = within(await screen.findByRole("table"));
-    const folder = "professional/software/guidellm";
-    const was = doc(folder)["title"];
-    fireEvent.change(table.getByRole("textbox", { name: `Title: ${String(was)}` }), {
-      target: { value: " " },
-    });
-    const date = table.getByRole("textbox", { name: "Date: guidellm" });
-    fireEvent.change(date, { target: { value: "2023" } });
-    await waitFor(() => expect(doc(folder)["date"]).toBe(2023));
-    fireEvent.change(date, { target: { value: "2023-05" } });
-    await waitFor(() => expect(doc(folder)["date"]).toBe("2023-05"));
-    const pin = table.getByRole("checkbox", { name: "Pinned: guidellm" });
-    fireEvent.click(pin);
-    await waitFor(() => expect(doc(folder)["pin"]).toBeUndefined());
-    fireEvent.click(table.getByRole("checkbox", { name: "Draft: guidellm" }));
-    await waitFor(() => expect(doc(folder)["draft"]).toBe(true));
-    const select = table
-      .getAllByRole("combobox")
-      .find((c) => c.getAttribute("aria-label")?.endsWith(": guidellm")) as HTMLSelectElement;
-    const other = [...select.options].find((o) => o.value && o.value !== select.value);
-    fireEvent.change(select, { target: { value: other?.value } });
+    const list = within(await screen.findByRole("list", { name: "software" }));
+    fireEvent.click(list.getByRole("button", { name: /^guidellm/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Back/ }));
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^guidellm/));
+    cleanup();
+    localStorage.setItem("manage:dock", JSON.stringify("wide"));
+    open("/professional/software/");
+    const table = within(await screen.findByRole("table", { name: "software" }));
+    fireEvent.click(table.getByRole("button", { name: "guidellm" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Back/ }));
     await waitFor(() =>
-      expect(JSON.stringify(doc(folder)["facts"])).toContain(String(other?.value)),
+      expect(document.activeElement).toBe(
+        within(screen.getByRole("table", { name: "software" })).getByRole("button", {
+          name: "guidellm",
+        }),
+      ),
     );
-    // A card-only entry's details open from its row.
-    fireEvent.click(table.getByRole("button", { name: "Details: guidellm" }));
-    expect(await screen.findByRole("heading", { name: "guidellm" })).toBeTruthy();
   });
 
-  test("a write refused for a changed file says so; a page of its own links to it", async () => {
-    open("/blog/");
-    fireEvent.click(await screen.findByRole("button", { name: "Table" }));
-    const table = within(await screen.findByRole("table"));
-    expect(table.getAllByRole("link").length).toBeGreaterThan(0);
-    const posts = join(content, "blog/posts");
-    const folder = readdirSync(posts)
-      .filter((f) => !f.startsWith("_") && !f.endsWith(".yaml"))
-      .toSorted()
-      .at(-1) as string;
-    const title = String(doc(`blog/posts/${folder}`)["title"]);
-    const file = join(posts, folder, "page.yaml");
-    writeFileSync(file, `${readFileSync(file, "utf8")}# changed\n`);
-    fireEvent.change(table.getByRole("textbox", { name: `Title: ${title}` }), {
-      target: { value: "Renamed" },
-    });
-    expect(
-      await screen.findByText(/changed outside the panel/, undefined, { timeout: 3000 }),
-    ).toBeTruthy();
-    // A write that can't be sent says why.
-    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
-    fireEvent.change(table.getByRole("textbox", { name: `Title: ${title}` }), {
-      target: { value: "Again" },
-    });
-    expect(await screen.findByText(/offline/, undefined, { timeout: 3000 })).toBeTruthy();
+  test("pinned by its switch, an empty title not written, typed beside the table at Full", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    open("/professional/software/");
+    const table = within(await screen.findByRole("table", { name: "software" }));
+    fireEvent.click(table.getByRole("button", { name: "guidellm" }));
+    const folder = "professional/software/guidellm";
+    const pinned = await screen.findByRole("switch", { name: "Pinned" });
+    const was = doc(folder)["pin"] === true;
+    fireEvent.click(pinned);
+    await waitFor(() => expect(doc(folder)["pin"] === true).toBe(!was));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: " " } });
+    await act(() => new Promise((r) => setTimeout(r, 700)));
+    expect(doc(folder)["title"]).toBe("guidellm");
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Benchmarks." } });
+    await waitFor(() => expect(doc(folder)["summary"]).toBe("Benchmarks."));
+    // Its page settings: what every page's Details shows.
+    const settings = screen.getByRole("region", { name: "Page settings" });
+    expect(within(settings).getByRole("switch", { name: /Draft/ })).toBeTruthy();
+  });
+
+  test("New starts the kind's new entry, its title typed afresh", async () => {
+    sessionStorage.setItem(NEW_TITLE_KEY, "Left over");
+    open("/professional/software/");
+    fireEvent.click(await screen.findByRole("button", { name: "New" }));
+    expect(sessionStorage.getItem(NEW_TITLE_KEY)).toBeNull();
+    expect(await screen.findByRole("heading", { level: 2 })).toBeTruthy();
+  });
+});
+
+describe("a facts page", { tags: ["sanity"] }, () => {
+  test("Toolkit's sections of gear: rows at Panel, one table each past it", async () => {
+    open("/toolkit/");
+    expect(await screen.findByRole("list", { name: "Photography" })).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    cleanup();
+    localStorage.setItem("manage:dock", JSON.stringify("wide"));
+    open("/toolkit/");
+    expect((await screen.findAllByRole("table")).length).toBeGreaterThan(1);
+    expect(screen.queryByRole("list", { name: "Photography" })).toBeNull();
   });
 });
 
@@ -802,16 +766,15 @@ describe("other pages' rows", { tags: ["sanity"] }, () => {
     open("/");
     fireEvent.click((await rows()).getByRole("button", { name: /gadgets/ }));
     expect(await screen.findByText("Every one of the gadgets")).toBeTruthy();
-    // The picker still works, with no pages of their own to offer.
+    // A hand-picked row still opens, with nothing to offer.
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
     fireEvent.click(
       (await rows()).getAllByRole("button", { name: /3 projects/ })[0] as HTMLElement,
     );
-    expect(await screen.findByRole("searchbox", { name: "Add a card" })).toBeTruthy();
-    // The Table of a list page, with no settings to read.
+    expect(await screen.findByRole("list", { name: "Which cards" })).toBeTruthy();
+    // A list page's list, with no settings to read.
     cleanup();
     open("/professional/software/");
-    fireEvent.click((await rows()).getByRole("button", { name: /Every one of the/ }));
     expect(await screen.findAllByText(/Couldn't read the entries: Bad gateway/)).not.toHaveLength(
       0,
     );

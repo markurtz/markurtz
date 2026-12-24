@@ -1,7 +1,6 @@
 title: Tax return file combiner
 summary: Windows app that views and combines Office and PDF files to finish tax returns without printing and rescanning.
 date: 2012
-order: 17
 facts:
   owner: mueller-prost
   kind: app

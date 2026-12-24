@@ -193,6 +193,43 @@ const withoutTags = (facts: Facts, tags: readonly TagSpec[]): Facts => {
   return out;
 };
 
+/** Facts with a checked edit laid over them, as its write would leave them. */
+const withChecked = (was: Facts, w: Omit<Checked, "files">): Facts => {
+  const facts: Facts = {
+    ...was,
+    who: [...was.who],
+    what: [...was.what],
+    scene: [...was.scene],
+    keywords: [...was.keywords],
+  };
+  for (const fact of w.clear) {
+    delete (facts as Partial<Facts>)[fact];
+    if (isTagGroup(fact) || fact === "keywords") facts[fact] = [];
+  }
+  for (const [fact, v] of w.set) {
+    setFact(facts, fact, v.value);
+    if (v.zone && !w.set.has("zone") && !w.clear.has("zone")) facts.zone = v.zone;
+  }
+  return addTags(withoutTags(facts, w.remove), w.add);
+};
+
+/**
+ * A picture's facts as they will be once these edits are written: each edit that names one of
+ * its files laid over them, in order. Nothing is read or written; an edit that can't be checked
+ * is refused, as its write would be.
+ *
+ * @throws InputError for an edit with a bad value.
+ */
+export const factsWith = (
+  facts: Facts,
+  files: readonly string[],
+  edits: readonly FileEdit[],
+): Facts => {
+  const own = edits.filter((e) => e.files.some((f) => files.includes(f)));
+  if (!own.length) return facts;
+  return checkEdits(own).reduce((was, w) => withChecked(was, w), facts);
+};
+
 /** A file's size and modified time, or nothing for one that's gone. */
 export const stampOf = (file: string): Stamp | undefined => {
   const s = statSync(file, { throwIfNoEntry: false });
@@ -266,21 +303,12 @@ export const planEdits = async (
     if (!members.length) return [];
     const unit = { members, why: [] };
     const scope = new Set<Fact>();
-    let facts = merged(unit);
-    for (const fact of w.clear) {
-      delete (facts as Partial<Facts>)[fact];
-      if (isTagGroup(fact) || fact === "keywords") facts[fact] = [];
-      scope.add(fact);
-    }
+    const facts = withChecked(merged(unit), w);
+    for (const fact of w.clear) scope.add(fact);
     for (const [fact, v] of w.set) {
-      setFact(facts, fact, v.value);
       scope.add(fact);
-      if (v.zone && !w.set.has("zone") && !w.clear.has("zone")) {
-        facts.zone = v.zone;
-        scope.add("zone");
-      }
+      if (v.zone && !w.set.has("zone") && !w.clear.has("zone")) scope.add("zone");
     }
-    facts = addTags(withoutTags(facts, w.remove), w.add);
     for (const t of [...w.add, ...w.remove]) scope.add(t.group);
     return [{ w, unit, facts, scope }];
   });

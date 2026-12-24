@@ -32,7 +32,7 @@ const withProject = (slug: string, text: string): string => {
 
 /** A project's page document: its keys, its facts, then its words as the first text row. */
 const file = (facts: string, intro = ""): string =>
-  `title: A stool\nsummary: A stool.\ndate: 2024\ntags: []\norder: 9001\nfacts:\n  type: woodworking\n${facts.replace(/^/gm, "  ")}\n${
+  `title: A stool\nsummary: A stool.\ndate: 2024\ntags: []\nfacts:\n  type: woodworking\n${facts.replace(/^/gm, "  ")}\n${
     intro
       ? `body:\n  - text: |\n${intro.trim().replace(/^/gm, "      ").replace(/^ +$/gm, "")}\n`
       : ""

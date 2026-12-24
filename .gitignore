@@ -339,3 +339,5 @@ tools/manage/.local/
 # A client gallery's description, kept beside its photos and never committed.
 gallery.yaml
 gallery.yml
+# A Site manager write in progress (written whole, then renamed over the file it replaces).
+*.writing

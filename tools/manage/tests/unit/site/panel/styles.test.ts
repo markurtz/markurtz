@@ -10,7 +10,14 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
 const PANEL = join(import.meta.dirname, "../../../../src/site/panel");
-const SHEETS = ["panel.css", "fields/fields.css", "life/life.css", "structure/structure.css"];
+const SHEETS = [
+  "panel.css",
+  "fields/fields.css",
+  "life/life.css",
+  "structure/structure.css",
+  "pictures/pictures.css",
+  "changed.css",
+];
 
 /** One rule: its selectors, its declarations, and the at-rule it sits in, if any. */
 interface Rule {

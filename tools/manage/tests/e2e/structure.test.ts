@@ -26,10 +26,6 @@ const FOCUSED_IN_PANEL =
 const bodyOf = (file: string): Record<string, unknown>[] =>
   (parse(readFileSync(file, "utf8")) as { body: Record<string, unknown>[] }).body;
 
-/** The order a talk's file holds now. */
-const orderOf = (file: string): number =>
-  (parse(readFileSync(file, "utf8")) as { order: number }).order;
-
 describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
   let app: ChildProcess | undefined;
   let browser: Browser | undefined;
@@ -74,7 +70,7 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
       await open(tries - 1);
     };
     await open(5);
-    return { panel, rows: panel.getByRole("list", { name: "What can change on this page" }) };
+    return { panel, rows: panel.getByRole("region", { name: "What can change on this page" }) };
   };
 
   test(
@@ -89,12 +85,12 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
       const home = join(site, "src/content/page.yaml");
       const { panel, rows } = await opened(page, "/");
 
-      // Built in the open: take speculators off, pick git-versioned.
+      // Built in the open: untick speculators, tick git-versioned.
       await rows
         .getByRole("button", { name: /3 projects/ })
         .first()
         .click();
-      await panel.getByRole("button", { name: /^Take speculators off/ }).click();
+      await panel.getByRole("checkbox", { name: "speculators" }).click();
       await expect
         .poll(() => JSON.stringify(bodyOf(home)[5]?.["cards"]), { timeout: 10_000 })
         .toBe(
@@ -103,8 +99,7 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
             "/professional/software/guidellm",
           ]),
         );
-      await panel.getByRole("searchbox", { name: "Add a card" }).fill("git-versioned");
-      await panel.getByRole("button", { name: /^git-versioned/ }).click();
+      await panel.getByRole("checkbox", { name: "git-versioned" }).click();
       await expect
         .poll(() => (bodyOf(home)[5]?.["cards"] as string[] | undefined)?.at(-1), {
           timeout: 10_000,
@@ -115,14 +110,12 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
         .poll(() => page.locator("main").getByText("git-versioned").count(), { timeout: 20_000 })
         .toBeGreaterThan(0);
 
-      // Back on the list, "Shared on stage and on air" moves above "Built in the open" by the keyboard.
+      // Back on the list, "Shared on stage and on air" moves above "Built in the open" by its card's menu.
       // The edit reloads the page; the panel opens again on the same screen.
       await panel.getByRole("button", { name: "Back" }).click();
-      const grip = panel.getByRole("button", { name: "Move Shared on stage and on air" });
-      await grip.focus();
-      await page.keyboard.press("Space");
-      await page.keyboard.press("ArrowUp");
-      await page.keyboard.press("Space");
+      const more = panel.getByRole("button", { name: "Shared on stage and on air: more" });
+      await more.click();
+      await panel.getByRole("menuitem", { name: "Move up" }).click();
       await expect
         .poll(
           () =>
@@ -156,17 +149,18 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
           { timeout: 20_000 },
         )
         .toBe(true);
-      await panel.getByRole("button", { name: "Move Shared on stage and on air" }).waitFor();
-      // Drawn anew, the moved row's grip has the focus where it landed.
+      await more.waitFor();
+      // Drawn anew, the moved card's menu has the focus where it landed.
       await expect
         .poll(() => page.evaluate<string | null | undefined>(FOCUSED_IN_PANEL), { timeout: 10_000 })
-        .toBe("Move Shared on stage and on air");
-      // And it moves again from there: Alt with an arrow key, back below "Built in the open".
+        .toBe("Shared on stage and on air: more");
+      // And it moves again from there, back below "Built in the open".
       const sectionsNow = () =>
         bodyOf(home)
           .filter((r) => "section" in r)
           .map((r) => r["section"]);
-      await page.keyboard.press("Alt+ArrowDown");
+      await page.keyboard.press("Enter");
+      await panel.getByRole("menuitem", { name: "Move down" }).click();
       await expect
         .poll(() => sectionsNow().slice(1, 3), { timeout: 10_000 })
         .toEqual(["Built in the open", "Shared on stage and on air"]);
@@ -185,7 +179,7 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
         .toBe(true);
       await expect
         .poll(() => page.evaluate<string | null | undefined>(FOCUSED_IN_PANEL), { timeout: 10_000 })
-        .toBe("Move Shared on stage and on air");
+        .toBe("Shared on stage and on air: more");
 
       // + Add a row: a section of albums, the newest three.
       await panel.getByRole("button", { name: "Add a row" }).click();
@@ -205,36 +199,4 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
       expect(faults).toEqual([]);
     },
   );
-
-  test("Speaking: a talk moves down its list", { timeout: 120_000 }, async () => {
-    const page = await (browser as Browser).newPage({ viewport: { width: 1440, height: 900 } });
-    await page.goto(start);
-    await page.waitForURL(`${base}/`);
-    const { panel } = await opened(page, "/professional/speaking/");
-    const list = panel.getByRole("list", { name: "talk" });
-    const first = list.getByRole("button").nth(1);
-    const name = (await first.textContent()) ?? "";
-    const grip = list.getByRole("button", { name: /^Move / }).first();
-    const folder = join(site, "src/content/professional/speaking");
-    const firstName = (await grip.getAttribute("aria-label"))?.replace(/^Move /, "") ?? "";
-    expect(name).toContain(firstName);
-    await first.focus();
-    await page.keyboard.press("Alt+ArrowDown");
-    // The second talk now holds the first place.
-    await expect
-      .poll(
-        async () =>
-          (await list
-            .getByRole("button", { name: /^Move / })
-            .nth(1)
-            .getAttribute("aria-label")) ?? "",
-        {
-          timeout: 10_000,
-        },
-      )
-      .toBe(`Move ${firstName}`);
-    const orders = readFileSync(join(folder, "page.yaml"), "utf8");
-    expect(orders).toContain("cards: talk");
-    expect(typeof orderOf(join(folder, "what-survives-compression/page.yaml"))).toBe("number");
-  });
 });

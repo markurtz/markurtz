@@ -1,8 +1,7 @@
 title: "Sparse*BERT: Sparse Models Generalize To New Tasks and Domains"
-date: 2022
+date: 2022-05-25
 tags:
   - sparsity
-order: 11
 facts:
   kind: Paper
   authors: D. Campos, A. Marques, T. Nguyen, **M. Kurtz**, C. Zhai

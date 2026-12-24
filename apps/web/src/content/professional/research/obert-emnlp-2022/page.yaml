@@ -1,9 +1,8 @@
 title: "The Optimal BERT Surgeon: Scalable and Accurate Second-Order Pruning for Large Language Models"
-date: 2022
+date: 2022-12-07
 tags:
   - pruning
   - sparsity
-order: 9
 facts:
   kind: Paper
   authors: E. Kurtic, D. Campos, T. Nguyen, E. Frantar, **M. Kurtz**, B. Fineran, M. Goin, D. Alistarh

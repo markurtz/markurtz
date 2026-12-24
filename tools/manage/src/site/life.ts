@@ -190,6 +190,20 @@ export interface Life {
   /** The kinds a + New on this page makes: the kinds its cards rows list. */
   readonly makes: readonly string[];
   readonly usedBy: readonly Use[];
+  /** Where each of the page's own pictures shows on the site, by its number. */
+  readonly pictures: readonly PictureUse[];
+}
+
+/** One place a page's picture shows: a page's cover, an entry's card, or a run in a body. */
+export interface PictureUse {
+  /** The picture's number in the page's own media. */
+  readonly n: number;
+  /** The page it shows on, at its address on the site. */
+  readonly address: string;
+  readonly title: string;
+  readonly as: "cover" | "card" | "body";
+  /** For a run in a body, the section it is under, if any. */
+  readonly where?: string;
 }
 
 /** One place that names a page. */
@@ -255,6 +269,45 @@ const usesOf = (pages: Pages, folder: string): Use[] =>
     where: p.where,
   }));
 
+/** The key a page's pictures go by from elsewhere: `home` for Home, else its folder. */
+const pictureKeyOf = (folder: string): string => folder || "home";
+
+/** Where each of a page's own pictures shows: covers, card pictures and runs, on any page. */
+const picturesUsedOf = (pages: Pages, folder: string): PictureUse[] => {
+  const key = pictureKeyOf(folder);
+  return pages.folders.flatMap((from) => {
+    const data = pages.data.get(from);
+    if (!isRecord(data)) return [];
+    // A number names a picture of the page's own; a key such as home/01 names any page's.
+    const named = (v: unknown): number | undefined => {
+      if (typeof v === "number") return from === folder ? v : undefined;
+      const m = typeof v === "string" ? /^(.+)\/(\d+)$/.exec(v) : null;
+      return m && m[1] === key ? Number(m[2]) : undefined;
+    };
+    const at = { address: shownAt(from), title: titleOf(pages, from) };
+    const uses: PictureUse[] = [];
+    const covers = Array.isArray(data["covers"]) ? data["covers"] : [];
+    for (const c of covers) {
+      const n = named(c);
+      if (n !== undefined) uses.push({ n, ...at, as: "cover" });
+    }
+    const img = named(factsOf(data)["img"]);
+    if (img !== undefined) uses.push({ n: img, ...at, as: "card" });
+    let section: string | undefined;
+    for (const row of Array.isArray(data["body"]) ? data["body"] : []) {
+      if (!isRecord(row)) continue;
+      if (typeof row["section"] === "string") section = row["section"];
+      const run = Array.isArray(row["media"]) ? row["media"] : [];
+      for (const m of run) {
+        const n = named(m);
+        if (n !== undefined)
+          uses.push({ n, ...at, as: "body", ...(section && { where: section }) });
+      }
+    }
+    return uses;
+  });
+};
+
 /** What a page's life holds: its kind and slug, whether it is a draft, what names it. */
 export const lifeOf = (content: string, address: string): Life => {
   const pages = readPages(content);
@@ -281,6 +334,7 @@ export const lifeOf = (content: string, address: string): Life => {
     fixed: at.kind ? fixedOf(content, at.folder) : "it is one of the site's own pages",
     makes: [...new Set(makes)],
     usedBy: usesOf(pages, at.folder),
+    pictures: picturesUsedOf(pages, at.folder),
   };
 };
 
@@ -682,26 +736,12 @@ const plainly = (message: string): string =>
       : message;
 
 /** A kind's date for today: a day, a month or a year, whichever its rule takes. */
-const today = (kind: Kind, site: Site, now: Date): string | number | undefined => {
+const today = (kind: Kind, site: Site, now: Date): string | undefined => {
   const date = kind.facts(labelsFrom(site))["date"];
   if (!date) return undefined;
   const day = now.toISOString().slice(0, 10);
-  const found = [day, day.slice(0, 7), day.slice(0, 4)].find((d) => z.safeParse(date, d).success);
-  // A year is written as a number, as every page writes one.
-  return found?.length === 4 ? Number(found) : found;
+  return [day, day.slice(0, 7), day.slice(0, 4)].find((d) => z.safeParse(date, d).success);
 };
-
-/** The next place in a kind's list: after every entry there. */
-const nextOrder = (pages: Pages, kind: Kind): number =>
-  Math.max(
-    0,
-    ...pages.folders
-      .filter((f) => f.startsWith(`${baseOf(kind)}/`))
-      .map((f) => {
-        const data = pages.data.get(f);
-        return isRecord(data) ? Number(data["order"]) || 0 : 0;
-      }),
-  ) + 1;
 
 /** A kind by its name, among the kinds of entry. */
 const entryKind = (name: string): Kind => {
@@ -711,14 +751,13 @@ const entryKind = (name: string): Kind => {
 };
 
 /** The page a new entry starts as, before what was asked is filled in. */
-const startOf = (pages: Pages, kind: Kind, site: Site, now: Date): Record<string, unknown> => {
+const startOf = (kind: Kind, site: Site, now: Date): Record<string, unknown> => {
   const own = kind.facts(labelsFrom(site));
-  // A kind that narrows its date gets today as it dates entries; any other entry, the year.
+  // Each kind gets today as it dates entries: a day where its rule takes one.
   const date = today(kind, site, now) ?? Number(now.getUTCFullYear());
   const needs = problemsOf(kind, site, { title: "-" });
   return {
     ...(("date" in own || "date" in needs) && { date }),
-    ...("order" in own && { order: nextOrder(pages, kind) }),
     ...TEMPLATE_FACTS[kind.name],
   };
 };
@@ -777,7 +816,7 @@ export const newForm = (content: string, name: string, now: Date = new Date()): 
   const kind = entryKind(name);
   const site = siteOf(content);
   const pages = readPages(content);
-  const starts = startOf(pages, kind, site, now);
+  const starts = startOf(kind, site, now);
   const missing = problemsOf(kind, site, shortOf({ title: "-", ...starts }));
   const asks = [
     ...Object.keys(missing).filter((k) => k && k !== "title" && !(k in starts)),
@@ -909,7 +948,7 @@ export const newEntry = (content: string, making: Making, now: Date = new Date()
   const { servings, ...facts } = making.facts ?? {};
   const keys: Record<string, unknown> = {
     title,
-    ...startOf(pages, kind, site, now),
+    ...startOf(kind, site, now),
     ...facts,
     draft: true,
   };
@@ -1009,7 +1048,6 @@ export const duplicateEntry = (
   setShared(doc, "draft", true);
   withoutMedia(doc);
   const data = doc.toJS() as Record<string, unknown>;
-  if (data["order"] !== undefined) doc.set("order", nextOrder(pages, kind));
   const at = folderFor(pages, kind, name, slug, data["date"]);
   if (at.problem || !at.folder) return { ok: false, problems: { slug: at.problem as string } };
   const writes: Writes = new Map([[pageFileOf(at.folder), wordsOf(was, doc)]]);

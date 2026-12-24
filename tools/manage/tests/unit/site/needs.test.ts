@@ -11,7 +11,7 @@ import { RECORD, scratchRepo, TALK } from "../../helpers/repo.ts";
 
 const SITE = "labels:\n  orgs: [mit]\n  talks:\n    kind: [talk]\n";
 const GOOD_TALK =
-  "title: A talk\ndate: 2026-10\ntags: [talk]\norder: 1\nfacts:\n  venue: A hall\n  org: mit\n";
+  "title: A talk\ndate: 2026-10\ntags: [talk]\nfacts:\n  venue: A hall\n  org: mit\n";
 
 describe("what needs you", { tags: ["smoke"] }, () => {
   test("failing checks, held marks and drafts, page by page, Home first", () => {

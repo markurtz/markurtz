@@ -86,7 +86,7 @@ describe("a gallery's page on the timeline", { tags: ["sanity"] }, () => {
     expect(q('[data-block="first-look"]').style.gridRowEnd).toBe("span 3");
   });
 
-  test("a titled section shows its title and words; a block a filter leaves without its photo goes", async () => {
+  test("a titled section shows its title, words and look; a block a filter leaves without its photo goes", async () => {
     const page = {
       ...SECTIONED,
       sections: [
@@ -94,12 +94,15 @@ describe("a gallery's page on the timeline", { tags: ["sanity"] }, () => {
           id: "vows",
           title: "The vows",
           text: "Under the oak.",
+          look: "wide",
           rule: SECTIONED.sections[0]?.rule,
         },
       ],
     };
     await openPortal(fakeWorker({ gallery: withPage(page) }));
     expect(q("#row-vows h2").firstChild?.textContent).toBe("The vows");
+    expect(q("#row-vows").dataset["look"]).toBe("wide");
+    expect(q("#row-part-b").dataset["look"]).toBeUndefined();
     expect(q("#row-vows .cg-words").textContent).toBe("Under the oak.");
     q('.cg-pop .chip[data-f="delivery"][data-v="2"]').click();
     expect(rows()).toEqual(["row-part-b: p4"]);

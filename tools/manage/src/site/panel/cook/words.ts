@@ -28,4 +28,9 @@ export const COOK_WORDS = {
   use: "Use this",
   replace: "Replace the recipe with this",
   cancel: "Cancel",
+  // The recipe's card on the first screen.
+  empty: "Empty",
+  counts: (ingredients: number, steps: number): string =>
+    `${ingredients} ${ingredients === 1 ? "ingredient" : "ingredients"} · ${steps} ${steps === 1 ? "step" : "steps"}`,
+  drawsFrom: "The page's ingredients and steps come from this text",
 } as const;

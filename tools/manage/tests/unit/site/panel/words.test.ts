@@ -41,7 +41,6 @@ describe("a row's words", { tags: ["smoke"] }, () => {
 
 describe("a gallery's Send", { tags: ["smoke"] }, () => {
   test("says what goes up, or that nothing does", () => {
-    expect(PICTURE_WORDS.sendN(2)).toBe("Send 2");
     expect(PICTURE_WORDS.sendSays({ add: 0, change: 0, off: 0 })).toBe("Nothing new to send.");
     expect(PICTURE_WORDS.sendSays({ add: 2, change: 1, off: 3 })).toBe(
       "2 to add, 1 to change, 3 to take off.",

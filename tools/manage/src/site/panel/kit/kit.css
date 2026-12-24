@@ -1,0 +1,708 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/*
+ * The parts every screen is built from (parts.tsx): one quiet system in the brand's tokens. Ink and
+ * a muted gray for words, hairlines, teal for what is picked or filled for you, amber for a best
+ * guess, red for what is needed. One icon set at 15 px; help on hover, never a sentence.
+ *
+ * Widths: `.panel[data-dock]` is panel, wide or full, and `.screen` is a size container, so a part
+ * lays out for the room it has: `.k-cols` goes to two columns past 560 px, and `.k-only-panel`,
+ * `.k-past-panel` and `.k-only-full` show a part at some widths only.
+ */
+
+.manage {
+  --k-ink: var(--color-ink);
+  --k-muted: var(--color-ink-muted);
+  --k-faint: color-mix(in srgb, var(--color-ink-muted) 60%, transparent);
+  --k-line: var(--color-line);
+  --k-hover: var(--color-surface-hover);
+  --k-sunken: var(--color-surface-sunken);
+  --k-accent: var(--color-link);
+  --k-accent-soft: color-mix(in srgb, var(--color-link) 12%, var(--color-surface-raised));
+  --k-amber: var(--color-warning);
+  --k-amber-soft: color-mix(in srgb, var(--color-warning) 14%, var(--color-surface-raised));
+  --k-red: var(--color-danger);
+  --k-red-soft: color-mix(in srgb, var(--color-danger) 9%, var(--color-surface-raised));
+  --k-radius: 8px;
+}
+
+.manage .ic {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.manage .ic.flip {
+  transform: rotate(180deg);
+}
+
+.manage .screen {
+  container: screen / inline-size;
+}
+
+/* ---------- Groups and rows ---------- */
+
+.k-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.k-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  margin: 0 0 var(--space-1);
+}
+
+.k-label h3 {
+  flex: 1;
+  margin: 0;
+  color: var(--k-muted);
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.k-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  color: var(--k-accent);
+  font: inherit;
+  font-weight: 500;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.k-add:hover {
+  background: var(--k-hover);
+}
+
+.k-add:disabled {
+  color: var(--k-faint);
+  cursor: default;
+}
+
+.k-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 6px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.k-row.sub {
+  min-height: 32px;
+  padding: 4px 6px;
+}
+
+.k-row:hover {
+  background: var(--k-hover);
+}
+
+.k-row > .ic:first-child {
+  color: var(--k-muted);
+}
+
+.k-row > .ic:last-child {
+  width: 13px;
+  height: 13px;
+  color: var(--k-faint);
+}
+
+.k-row-label {
+  flex: none;
+  font-weight: 500;
+}
+
+.k-row-preview {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 4px;
+  color: var(--k-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.k-row-preview:not(:has(*)) {
+  display: block;
+}
+
+.k-row-marks {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--k-muted);
+}
+
+/* ---------- Cards ---------- */
+
+.k-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px 6px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+}
+
+.k-card + .k-card {
+  margin-top: var(--space-2);
+}
+
+.k-card.rest {
+  background: var(--k-sunken);
+  border-style: dashed;
+}
+
+.k-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 2px 0 0 4px;
+}
+
+.k-card-head > .ic {
+  color: var(--k-muted);
+}
+
+.k-card-head h4 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.k-card-meta {
+  flex: none;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.k-lock,
+.k-tip {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--k-faint);
+  cursor: help;
+}
+
+.k-tip .ic {
+  width: 13px;
+  height: 13px;
+}
+
+/* ---------- Menus and small buttons ---------- */
+
+.k-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--k-muted);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.k-icon-button:hover,
+.k-icon-button[aria-expanded="true"] {
+  color: var(--k-ink);
+  background: var(--k-hover);
+}
+
+.k-menu {
+  position: relative;
+}
+
+.k-menu-list {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  min-width: 180px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+  box-shadow: var(--shadow-overlay);
+}
+
+.k-menu-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.k-menu-list button:hover,
+.k-menu-list button:focus-visible {
+  background: var(--k-hover);
+  outline: none;
+}
+
+.k-menu-list button:disabled {
+  color: var(--k-faint);
+  cursor: default;
+}
+
+.k-menu-list button[data-danger] {
+  color: var(--k-red);
+}
+
+.k-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  max-width: 100%;
+  margin: 0 0 0 -4px;
+  padding: 4px 8px 4px 4px;
+  color: var(--k-muted);
+  font: inherit;
+  font-weight: 500;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.k-back span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.k-back:hover {
+  color: var(--k-ink);
+  background: var(--k-hover);
+}
+
+/* ---------- Fill marks ---------- */
+
+.k-fill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.k-fill-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.k-fill .ic {
+  width: 11px;
+  height: 11px;
+}
+
+.k-fill.auto .ic {
+  color: var(--k-accent);
+}
+
+.k-fill.guess {
+  color: color-mix(in srgb, var(--k-amber) 75%, var(--k-ink));
+  background: var(--k-amber-soft);
+  cursor: help;
+}
+
+.k-guess {
+  color: var(--k-amber);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.k-fill.need {
+  min-width: 56px;
+  height: 18px;
+  background: var(--k-red-soft);
+  border: 1px dashed color-mix(in srgb, var(--k-red) 45%, transparent);
+  cursor: help;
+}
+
+.k-accept {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: -3px;
+  padding: 0;
+  color: var(--k-amber);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.k-accept:hover {
+  color: var(--color-surface-raised);
+  background: var(--k-amber);
+}
+
+/* ---------- Picture state ---------- */
+
+.k-tick {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+
+.k-tick input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.k-tick span {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  color: transparent;
+  background: var(--color-surface-raised);
+  border: 1.5px solid color-mix(in srgb, var(--k-muted) 60%, transparent);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.k-tick input:checked + span {
+  color: var(--color-on-accent, #fff);
+  background: var(--k-accent);
+  border-color: var(--k-accent);
+}
+
+.k-tick input:focus-visible + span {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.k-tick span .ic {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.5;
+}
+
+.k-states {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.k-state {
+  display: inline-grid;
+  place-items: center;
+  color: var(--k-faint);
+  cursor: help;
+}
+
+.k-state .ic {
+  width: 13px;
+  height: 13px;
+}
+
+.k-state.sync.new {
+  color: var(--k-accent);
+}
+
+.k-state.sync.changed {
+  color: color-mix(in srgb, var(--k-accent) 40%, var(--color-selected));
+}
+
+.k-state.sync.blocked {
+  color: var(--k-red);
+}
+
+/* ---------- Small controls ---------- */
+
+.k-seg {
+  display: inline-flex;
+  gap: 1px;
+  padding: 2px;
+  background: var(--k-sunken);
+  border-radius: 7px;
+}
+
+.k-seg label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  color: var(--k-muted);
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.k-seg label.on {
+  color: var(--k-ink);
+  background: var(--color-surface-raised);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--k-ink) 18%, transparent);
+}
+
+.k-seg label:has(:focus-visible) {
+  outline: var(--focus-ring);
+}
+
+.k-seg input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.k-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  color: var(--k-ink);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: 999px;
+}
+
+.k-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.k-chip .ic {
+  width: 12px;
+  height: 12px;
+  color: var(--k-muted);
+}
+
+.k-chip.on {
+  color: color-mix(in srgb, var(--k-accent) 70%, var(--k-ink));
+  background: var(--k-accent-soft);
+  border-color: color-mix(in srgb, var(--k-accent) 30%, transparent);
+}
+
+.k-chip.on .ic {
+  color: var(--k-accent);
+}
+
+.k-chip button {
+  display: inline-grid;
+  place-items: center;
+  margin-right: -4px;
+  padding: 1px;
+  color: var(--k-muted);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.k-thumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.k-thumbs img {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  background: var(--k-sunken);
+  border-radius: 4px;
+}
+
+.k-thumbs.md img {
+  width: 34px;
+  height: 34px;
+}
+
+.k-more {
+  margin-left: 2px;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+}
+
+/* ---------- Widths ---------- */
+
+.k-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+}
+
+@container screen (min-width: 560px) {
+  .k-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .k-cols > .k-span {
+    grid-column: 1 / -1;
+  }
+}
+
+.panel:not([data-dock="panel"]) .k-only-panel,
+.panel[data-dock="panel"] .k-past-panel,
+.panel:not([data-dock="full"]) .k-only-full {
+  display: none !important;
+}
+
+/* A card's title, when it opens the card's own screen. */
+.k-card-open {
+  max-width: 100%;
+  min-height: 28px;
+  overflow: hidden;
+  padding: 4px 6px;
+  margin-left: -6px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.k-card-open:hover {
+  background: var(--k-hover);
+}
+
+.k-card-open[data-failed] {
+  color: var(--color-warning);
+}
+
+/* The body's cards, one under another. */
+.k-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Rows in a group or a card take the width they are given, never more. */
+.k-group .rows,
+.k-card .rows {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.k-row[data-failed] .k-row-label {
+  color: var(--color-warning);
+}
+
+/* A row that opens nothing: a part the page type draws for itself. */
+.k-row.static {
+  cursor: default;
+}
+
+.k-row.static:hover {
+  background: none;
+}
+
+/* ---------- Hints: words on hover, focus or a tap ---------- */
+
+.k-hint {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.k-hint-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: help;
+}
+
+.k-hint-button:hover {
+  background: var(--k-hover);
+}
+
+.k-tooltip {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  right: 0;
+  width: max-content;
+  max-width: 16rem;
+  padding: 6px 8px;
+  color: var(--color-surface-raised);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: normal;
+  text-align: left;
+  background: var(--color-ink);
+  border-radius: 6px;
+  pointer-events: none;
+}
