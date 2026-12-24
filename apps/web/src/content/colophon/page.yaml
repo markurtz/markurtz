@@ -12,11 +12,11 @@ facts:
     - [Page, "#F8FAFC"]
     - [Dark page, "#0B1220"]
   build:
-    - [Built with, Astro, code, "https://astro.build"]
-    - [Hosted on, Cloudflare Workers, monitor, "https://workers.cloudflare.com"]
-    - [Photos on, Cloudflare R2, image, "https://developers.cloudflare.com/r2/"]
-    - [Map from, Natural Earth, map, "https://www.naturalearthdata.com"]
-    - [Search by, Pagefind, search, "https://pagefind.app"]
+    - [Built with, Astro, code, 'https://astro.build']
+    - [Hosted on, Cloudflare Workers, monitor, 'https://workers.cloudflare.com']
+    - [Photos on, Cloudflare R2, image, 'https://developers.cloudflare.com/r2/']
+    - [Map from, Natural Earth, map, 'https://www.naturalearthdata.com']
+    - [Search by, Pagefind, search, 'https://pagefind.app']
 body:
   - section: How this site is made
   - section: Type and color

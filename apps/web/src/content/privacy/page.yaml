@@ -2,32 +2,12 @@ title: Privacy
 summary: What this site collects, why and for how long.
 facts:
   collected:
-    - [
-        "Server logs, kept by Cloudflare",
-        Keep the site secure and running,
-        "[Set by Cloudflare](https://www.cloudflare.com/privacypolicy/)",
-      ]
+    - ["Server logs, kept by Cloudflare", Keep the site secure and running, "[Set by Cloudflare](https://www.cloudflare.com/privacypolicy/)"]
     - [Page counts, See what people read, "Kept by Cloudflare, with no cookies, for six months"]
-    - [
-        "Your light or dark theme choice, in your browser's storage",
-        Show the theme you picked on your next visit,
-        Until you clear your browser's data. It never leaves your browser,
-      ]
-    - [
-        "A private gallery link you open, in your browser's storage",
-        Open your gallery again from Studio,
-        Until you use Forget on this browser or clear your browser's data,
-      ]
-    - [
-        A cookie for each private gallery link you open,
-        Let your browser load that gallery's photos. It goes only to this site's gallery addresses,
-        "30 days from your last visit, or until the link expires if that's sooner",
-      ]
-    - [
-        "Your choices on a recipe, in your browser's storage",
-        "Keep your scale, units and swaps, and the recipes, steps and timers in your cooking dock",
-        Until you clear your browser's data. They never leave your browser,
-      ]
+    - ["Your light or dark theme choice, in your browser's storage", Show the theme you picked on your next visit, Until you clear your browser's data. It never leaves your browser]
+    - ["A private gallery link you open, in your browser's storage", Open your gallery again from Studio, Until you use Forget on this browser or clear your browser's data]
+    - [A cookie for each private gallery link you open, Let your browser load that gallery's photos. It goes only to this site's gallery addresses, "30 days from your last visit, or until the link expires if that's sooner"]
+    - ["Your choices on a recipe, in your browser's storage", "Keep your scale, units and swaps, and the recipes, steps and timers in your cooking dock", Until you clear your browser's data. They never leave your browser]
 body:
   - section: Who else sees a visit
   - text: |-
