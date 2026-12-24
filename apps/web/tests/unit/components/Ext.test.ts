@@ -42,7 +42,11 @@ describe("every outside link carries the mark", { tags: ["sanity"] }, () => {
   test.each([
     ["a button to another site", "Btn.astro", { href: "https://x.test/", label: "Out" }],
     ["an open-source repo", "RepoCard.astro", { repo: content.software.find((r) => !r.closed) }],
-    ["a closed-source repo", "RepoCard.astro", { repo: content.software.find((r) => r.closed) }],
+    [
+      "a closed-source repo",
+      "RepoCard.astro",
+      { repo: content.software.find((r) => r.closed && r.url) },
+    ],
     [
       "a paper hosted elsewhere",
       "ResearchEntry.astro",
