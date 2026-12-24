@@ -15,6 +15,7 @@ import type { AlbumMedia, Change, Picture } from "../../../app/albums/types.ts";
 import type { Local } from "../../../app/albums/local.ts";
 import type { AlbumSync } from "../../../app/sync/plan.ts";
 import { MEDIA_API, readJson } from "../api.ts";
+import { hearNews } from "../news.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
 import type { Stage } from "./Bar.tsx";
 import type { BarState } from "./shape.ts";
@@ -318,7 +319,11 @@ export const changeLocal = async (change: (local: Local) => Local): Promise<void
   await media<unknown>("/local", { local: change(local), stamp }, "PUT");
 };
 
-/** The page's pictures, read again on each write. */
+/** How long the page waits after a library folder changes before it reads its pictures again,
+ * so a folder filling up (Lightroom exporting) is read once it pauses, in ms. */
+export const NEWS_SETTLE_MS = 500;
+
+/** The page's pictures, read again on each write and as files come and go in the library. */
 export const usePictures = (
   album: string,
   changed: string,
@@ -343,6 +348,20 @@ export const usePictures = (
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again on each write
   }, [album, changed, asked]);
+  // A file added to, changed in or gone from a folder (or a folder gone or back) shows without a
+  // reload. The tool tells of every library folder; reading this album again is cheap.
+  useEffect(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const soon = (): void => {
+      clearTimeout(wait);
+      wait = setTimeout(() => setAsked((n) => n + 1), NEWS_SETTLE_MS);
+    };
+    const stops = [hearNews("changed", soon), hearNews("library", soon)];
+    return () => {
+      clearTimeout(wait);
+      for (const stop of stops) stop();
+    };
+  }, []);
   return { media: state.media, error: state.error, again: () => setAsked((n) => n + 1) };
 };
 

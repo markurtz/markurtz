@@ -93,6 +93,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- a file added to, changed in or taken from a library folder shows on the Site manager's Pictures without a reload, about a second after the folder goes quiet: the page now listens for the folder news the tool already sent
 - a file dropped on a page's place in the Site manager is written to disk as it arrives instead of held whole in memory, so a film of gigabytes can be staged
 - the host check and clean-up never take away a file written to the media host in the last 30 days, which another clone's unpublished work may name
 - the Site manager's media address for the dev site serves staged pictures only to a browser holding this launch's key, as the rest of the Site manager does
