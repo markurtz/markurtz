@@ -52,6 +52,7 @@ import {
   itemOf,
   journalFileEntry,
   logRun,
+  setJournalAside,
   readRecord,
   recordPath,
   withFile,
@@ -918,11 +919,14 @@ const sendItem = async (
   let unwritten = 0;
   let since = Date.now();
   let writing: Promise<void> = Promise.resolve();
+  // Each write holds the files journalled so far, set aside: those sent while it is written
+  // stay in the journal until the next.
   const write = (): Promise<void> => {
     const now = current;
+    const aside = setJournalAside(path) ?? null;
     unwritten = 0;
     since = Date.now();
-    writing = writing.then(() => writeRecordAsync(path, now));
+    writing = writing.then(() => writeRecordAsync(path, now, aside));
     return writing;
   };
   const save = async (f: RecordFile): Promise<void> => {
@@ -932,6 +936,7 @@ const sendItem = async (
     if (unwritten >= WRITE_EVERY.files || Date.now() - since >= WRITE_EVERY.ms) await write();
   };
   const up = todo.filter((s) => uploads(s.outcome));
+  let went = 0;
   try {
     for (const s of todo)
       if (!uploads(s.outcome)) {
@@ -949,13 +954,19 @@ const sendItem = async (
       await save(
         entry(await sendFile(tool, storage, fileKey(path, s.n), u, entry({ version: "" }), over)),
       );
+      went += 1;
       step(u.name);
     });
   } catch (error) {
-    // What was sent is written before the run stops, so the record says so at once; the journal
-    // stays until that write lands.
+    // What was sent is written before the run stops, with a run that says how far it got, so the
+    // record says so at once; the journal stays until that write lands.
     await Promise.allSettled([writing]);
-    if (unwritten) await Promise.allSettled([write()]);
+    if (!went && !unwritten) throw error;
+    current = withRun(current, byOf(job, "sync"), [
+      `stopped after ${went} of ${up.length} files: ${(error as Error).message.split("\n")[0]}`,
+    ]);
+    logRun(path, current.runs[0] as (typeof current.runs)[0]);
+    await Promise.allSettled([write()]);
     throw error;
   }
   await writing;

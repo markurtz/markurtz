@@ -12,7 +12,9 @@
  * one line a file, and writes the record now and then and at its end: a record of thousands of
  * files rewritten after every file made a big album's first sync slow down as it went. A sync
  * that stops leaves its journal, and the next read of the record folds it in, so nothing already
- * sent goes again. Each write of the record empties its journal.
+ * sent goes again; over a record another writer changed since, only the files it lacks. A write
+ * from such a read empties the journal; a sync's own write while it sends takes away only the
+ * lines that write holds.
  *
  * A record is parsed once while its file is unchanged: every read after that answers from memory.
  *
@@ -26,11 +28,12 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmdirSync,
   rmSync,
-  statSync,
+  writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { Document, parse, visit, type Node } from "yaml";
 import {
   ITEM_KINDS,
@@ -151,15 +154,44 @@ export const localDir = (): string => {
 const nameOfRecord = (file: string): string =>
   createHash("sha256").update(file).digest("hex").slice(0, 24);
 
-/** The journal a sync keeps of a record's files as it sends them. */
-export const journalFile = (path: string): string =>
-  join(localDir(), "sync", `${nameOfRecord(recordPath(path))}.jsonl`);
+/** Where a record's journal files are kept, by the record file's own name. */
+const journalStem = (path: string): string =>
+  join(localDir(), "sync", nameOfRecord(recordPath(path)));
 
-/** The files a stopped sync's journal holds, in the order it sent them; a line cut short is passed by. */
-const journalled = (path: string): RecordFile[] => {
-  const file = journalFile(path);
-  if (!existsSync(file)) return [];
-  return readFileSync(file, "utf8")
+/** The journal a sync keeps of a record's files as it sends them: the part being added to. */
+export const journalFile = (path: string): string => `${journalStem(path)}.jsonl`;
+
+/**
+ * What the record file held when its journal began, as a hash ("none" for no file): a journal
+ * is folded in whole only over that record, so a change made since by another writer stands.
+ */
+const journalBase = (path: string): string => `${journalStem(path)}.base`;
+
+/** A record file's contents as a hash, or "none" when there is no file. */
+const recordHash = (file: string): string =>
+  existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "none";
+
+/**
+ * Every part of a record's journal, oldest first: those set aside for a write still landing
+ * (`<stem>.<n>.jsonl`), then the one being added to.
+ */
+const journalParts = (path: string): string[] => {
+  const stem = journalStem(path);
+  const dir = dirname(stem);
+  if (!existsSync(dir)) return [];
+  const own = `${basename(stem)}.`;
+  const aside = readdirSync(dir)
+    .filter((f) => f.startsWith(own) && /^\d+\.jsonl$/.test(f.slice(own.length)))
+    .toSorted(
+      (a, b) => Number.parseInt(a.slice(own.length), 10) - Number.parseInt(b.slice(own.length), 10),
+    )
+    .map((f) => join(dir, f));
+  return [...aside, journalFile(path)].filter((f) => existsSync(f));
+};
+
+/** A journal part's files, in the order sent; a line cut short is passed by. */
+const partFiles = (file: string): RecordFile[] =>
+  readFileSync(file, "utf8")
     .split("\n")
     .flatMap((line) => {
       if (!line.trim()) return [];
@@ -171,6 +203,20 @@ const journalled = (path: string): RecordFile[] => {
         return [];
       }
     });
+
+/**
+ * The files a sync's journal holds that a read folds in. Over the record the journal began with,
+ * all of them; over a record another writer changed since, only files the record doesn't have
+ * yet, so nothing it changed is put back.
+ */
+const journalled = (path: string, record: MediaRecord | undefined): RecordFile[] => {
+  const parts = journalParts(path);
+  if (!parts.length) return [];
+  const sent = parts.flatMap(partFiles);
+  const base = existsSync(journalBase(path)) ? readFileSync(journalBase(path), "utf8") : undefined;
+  if (base === recordHash(recordPath(path))) return sent;
+  const has = new Set(record?.files.map((f) => f.n));
+  return sent.filter((f) => !has.has(f.n));
 };
 
 /** Puts a file into a record by its number, keeping the files in number order. */
@@ -187,11 +233,32 @@ export const withFile = (r: MediaRecord, f: RecordFile): MediaRecord => ({
 export const journalFileEntry = (path: string, f: RecordFile): void => {
   const file = journalFile(path);
   mkdirSync(dirname(file), { recursive: true });
+  // A new journal notes the record it begins over.
+  if (!existsSync(journalBase(path)))
+    writeFileSync(journalBase(path), recordHash(recordPath(path)));
   appendFileSync(file, `${JSON.stringify(f)}\n`);
 };
 
-/** What a record file was parsed as, while its file is unchanged. */
-const parsed = new Map<string, { size: number; mtime: number; record: MediaRecord }>();
+let asides = 0;
+
+/**
+ * Sets the journal being added to aside for a write of the record that holds its files: the
+ * files journalled from now on go to a new part, which that write leaves in place.
+ *
+ * @returns The part set aside, for {@link writeRecordAsync} to take away once its write lands;
+ *   none when nothing was journalled.
+ */
+export const setJournalAside = (path: string): string | undefined => {
+  const file = journalFile(path);
+  if (!existsSync(file)) return undefined;
+  asides += 1;
+  const aside = `${journalStem(path)}.${Date.now() * 1000 + (asides % 1000)}.jsonl`;
+  renameSync(file, aside);
+  return aside;
+};
+
+/** What a record file was parsed as, by its contents' hash: one parse while the file is unchanged. */
+const parsed = new Map<string, { hash: string; record: MediaRecord }>();
 
 /** Freezes a record all through, so one kept for every reader can't be changed by one of them. */
 const frozen = <T>(value: T): T => {
@@ -204,17 +271,19 @@ const frozen = <T>(value: T): T => {
 
 /** One record file, parsed and checked: from memory while the file is unchanged. */
 const parseRecord = (path: string, file: string): MediaRecord => {
-  const at = statSync(file);
+  const bytes = readFileSync(file);
+  // Hashing the file is far quicker than parsing and checking it.
+  const hash = createHash("sha256").update(bytes).digest("hex");
   const hit = parsed.get(file);
-  if (hit && hit.size === at.size && hit.mtime === at.mtimeMs) return hit.record;
-  const checked = recordSchema.safeParse(parse(readFileSync(file, "utf8")));
+  if (hit?.hash === hash) return hit.record;
+  const checked = recordSchema.safeParse(parse(bytes.toString("utf8")));
   if (!checked.success)
     throw new RecordError(
       recordFile(pageFolder(path)),
       checked.error.issues.map((i) => ({ at: i.path.join(".") || "the file", message: i.message })),
     );
   const record = frozen(checked.data);
-  parsed.set(file, { size: at.size, mtime: at.mtimeMs, record });
+  parsed.set(file, { hash, record });
   return record;
 };
 
@@ -226,11 +295,10 @@ const parseRecord = (path: string, file: string): MediaRecord => {
  */
 export const readRecord = (path: string): MediaRecord | undefined => {
   const file = recordPath(path);
-  const sent = journalled(path);
-  if (!existsSync(file))
-    return sent.length ? sent.reduce(withFile, emptyRecord(itemOf(path).kind, false)) : undefined;
-  const record = parseRecord(path, file);
-  return sent.length ? sent.reduce(withFile, record) : record;
+  const record = existsSync(file) ? parseRecord(path, file) : undefined;
+  const sent = journalled(path, record);
+  if (!sent.length) return record;
+  return sent.reduce(withFile, record ?? emptyRecord(itemOf(path).kind, false));
 };
 
 /** Text the site's YAML reader (Astro's, which reads timestamps) would take for a date unless quoted. */
@@ -282,9 +350,10 @@ const toWrite = (path: string, r: MediaRecord): { file: string; text: string } =
   return { file, text: recordText(path, checked) };
 };
 
-/** Once a record is written, its journal's files are in it. */
+/** Once a record is written from a read that folded its journal in, the journal's files are in it. */
 const written = (path: string): void => {
-  rmSync(journalFile(path), { force: true });
+  for (const part of journalParts(path)) rmSync(part, { force: true });
+  rmSync(journalBase(path), { force: true });
 };
 
 /** Writes one item's record, checked first, and empties its journal. */
@@ -297,11 +366,22 @@ export const writeRecord = (path: string, r: MediaRecord): void => {
 /**
  * Writes one item's record as {@link writeRecord} does, its formatter run beside the server, so
  * the app and the dev site go on answering while a big record is laid out.
+ *
+ * @param aside A sync's write while it goes on sending: the journal part set aside for it
+ *   ({@link setJournalAside}), which is all this write takes away; the files journalled while it
+ *   was written stay journalled. Without one, the whole journal goes.
  */
-export const writeRecordAsync = async (path: string, r: MediaRecord): Promise<void> => {
+export const writeRecordAsync = async (
+  path: string,
+  r: MediaRecord,
+  aside?: string | null,
+): Promise<void> => {
   const { file, text } = toWrite(path, r);
-  await writeYamlAsync(file, text);
-  written(path);
+  const out = await writeYamlAsync(file, text);
+  if (aside === undefined) return written(path);
+  // The journal goes on over the record just written.
+  writeFileSync(journalBase(path), createHash("sha256").update(out).digest("hex"));
+  if (aside !== null) rmSync(aside, { force: true });
 };
 
 /**

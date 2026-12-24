@@ -87,8 +87,14 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the client API limits each link to 100 new shares a day on top of 30 an hour, and says when to try again
 - every CI job runs behind the firewall without sudo, except the ones that install browsers
 
+- a Sync of a big album goes at an even pace: each file is kept in a journal on this machine as it goes, and `media.yaml` is written every 200 files or 30 seconds and at the end, so a first sync of 3,000 pictures takes about a minute, not half an hour, and the Site manager keeps answering while it runs. A Sync that stops leaves its journal, and the next one sends only what is left
+- a page's `media.yaml` keeps only its last 10 runs, in counts and notes; each sync's full run, with every file's outcome, is kept on this machine in `tools/manage/.local/history/runs/`. Older records, whose runs list every file, still read
+- opening a big album, and its Sync preview, read each picture's HDR and colour space from the folder's cache instead of from its pixels each time, and a parsed `media.yaml` is kept until its file changes: an album of 3,000 opens again in about a second
+
 ### Fixed
 
+- the Site manager's media address for the dev site serves staged pictures only to a browser holding this launch's key, as the rest of the Site manager does
+- a client gallery's `gallery.json`, runs and link list are written only over the version read (R2 by its ETag), so a Sync, a new link and an edit in the cloud at the same time lose nothing: a link or run tries again, and a Sync or edit whose page changed since its preview says to look again
 - client galleries: Play on the Map tab plays the film instead of stopping, a message shown while the photo viewer is open comes back to the page when it closes, and a second press of "Download all" while its files start is ignored
 - a client gallery shown on the dev site runs its share pages, subset shares and share Delete as the client portal does
 - Save edits keeps what didn't write, lists each file that failed and why, and lists the facts the photo files disagree on, instead of dropping them as written

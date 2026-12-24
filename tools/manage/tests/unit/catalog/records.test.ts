@@ -15,8 +15,10 @@ import {
   recordPath,
   RUNS_KEPT,
   runLogFile,
+  setJournalAside,
   withRun,
   writeRecord,
+  writeRecordAsync,
 } from "../../../src/catalog/records.ts";
 import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
 
@@ -32,6 +34,10 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
 });
+
+/** A record's file entry, as a sync journals it. */
+const entry = (n: number) =>
+  ({ ...imageEntry(n), name: `IMG_${n}.jpg` }) as Parameters<typeof journalFileEntry>[1];
 
 /** A run of an older record: each file's outcome on it. */
 const oldRun = (i: number) => ({
@@ -110,6 +116,46 @@ describe("media records", { tags: ["smoke"] }, () => {
     vi.stubEnv("MEDIA_SITE", siteCopy());
     expect(journalFile(ANT)).not.toBe(ours);
     expect(readRecord(ANT)).toBeUndefined();
+  });
+
+  test("a sync's write while it sends keeps the files journalled as it was written", async () => {
+    putRecord(site, ANT, { kind: "album", files: [], next: 1 });
+    for (let n = 1; n <= 50; n += 1) journalFileEntry(ANT, entry(n));
+    const snapshot = readRecord(ANT)!;
+    const aside = setJournalAside(ANT);
+    const writing = writeRecordAsync(ANT, snapshot, aside ?? null);
+    // Sent while the record is written.
+    journalFileEntry(ANT, entry(51));
+    await writing;
+    expect(readRecord(ANT)?.files.map((f) => f.n)).toEqual(
+      Array.from({ length: 51 }, (_, i) => i + 1),
+    );
+    // The record file holds the first 50, the journal the one after.
+    expect(
+      (parse(readFileSync(recordPath(ANT), "utf8")) as { files: unknown[] }).files,
+    ).toHaveLength(50);
+    expect(existsSync(journalFile(ANT))).toBe(true);
+    expect(setJournalAside(ANT)).toBeDefined();
+    expect(setJournalAside(ANT)).toBeUndefined();
+  });
+
+  test("a journal is folded over a record changed since only for the files it lacks", () => {
+    putRecord(site, ANT, { kind: "album", files: [imageEntry(1)], next: 2 });
+    const old = { ...readRecord(ANT)!.files[0]!, alt: "old words" };
+    journalFileEntry(ANT, old);
+    journalFileEntry(ANT, { ...old, n: 2, name: "IMG_0002.jpg" });
+    expect(readRecord(ANT)?.files[0]?.alt).toBe("old words");
+    // The panel's own writer changes the record file.
+    putRecord(site, ANT, {
+      kind: "album",
+      files: [imageEntry(1, { alt: "new words typed in the panel" })],
+      next: 2,
+    });
+    const read = readRecord(ANT)!;
+    expect(read.files.map((f) => [f.n, f.alt])).toEqual([
+      [1, "new words typed in the panel"],
+      [2, "old words"],
+    ]);
   });
 
   test("a journal with no record yet reads as a new record of its files", () => {

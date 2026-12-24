@@ -699,9 +699,13 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
         },
       }),
     ).rejects.toThrow("stopped");
-    // What went up before the stop is in the record, written as the run stopped.
+    // What went up before the stop is in the record, written as the run stopped, with a run that
+    // says how far it got.
     const kept = record(ANT).files.length;
     expect(kept).toBeGreaterThan(0);
+    expect(record(ANT).runs[0]?.["notes"]).toEqual([
+      expect.stringMatching(/^stopped after \d of 3 files: stopped$/),
+    ]);
     expect(hosted(ANT).length).toBe(kept);
     // A run that stopped with its journal unwritten (the app killed) is folded in by the next read.
     const f = readRecord(ANT)?.files[0];
