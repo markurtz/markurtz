@@ -259,6 +259,9 @@ export const searchPartsOf = searches.list;
 
 export type { Failed } from "../document.ts";
 
+/** A count that moves as anything is written, so what reads Changes reads it again. */
+export const ChangedContext = createContext(0);
+
 /** The checks that fail on the page the panel shows, as the frame hands them down. */
 export const ChecksContext = createContext<readonly Failed[]>([]);
 
