@@ -100,6 +100,7 @@ import {
   type Upload,
 } from "./record.ts";
 import { NO_ROUTES, type Routes } from "./settings.ts";
+import { pinNumbers } from "./picks.ts";
 import { notePrints, tickedTest } from "./ticked.ts";
 
 /** How many uploads run at once. */
@@ -930,6 +931,16 @@ const sendItem = async (
       const u = s.candidate as Upload | undefined;
       return u ? [{ file: u.file, name: u.name, fingerprint: u.fingerprint }] : [];
     }),
+  );
+  // A pick the page made by fingerprint, before the picture had its number, takes the number.
+  await pinNumbers(
+    path,
+    new Map(
+      diff.steps.flatMap((s) => {
+        const u = s.candidate as Upload | undefined;
+        return u && changes(s.outcome) ? [[u.fingerprint, s.n] as const] : [];
+      }),
+    ),
   );
   return { path, counts: plan.counts, sent: up.length, written: true };
 };
