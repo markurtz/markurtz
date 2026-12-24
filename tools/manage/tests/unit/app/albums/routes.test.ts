@@ -205,6 +205,23 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
       labels: { media: { what: ["Animals|Penguins"] } },
     });
     expect((await post("/albums/suggest/tag", { tag: "penguins" })).status).toBe(400);
+    // Words the site's lists can't hold are refused, and the file stays as it was.
+    const lists = content(site, "site.yaml");
+    const refused = await Promise.all([
+      ...[
+        "what|  ",
+        "scene|a||b|",
+        "who|Ana\nBo",
+        " what|x",
+        "what| Seals",
+        "who|[Clients]|Ana",
+      ].map((tag) => post("/albums/suggest/tag", { tag })),
+      ...["", " RF50mm", "RF50mm\nF1.8"].map((name) =>
+        post("/albums/suggest/gear", { kind: "lens", name }),
+      ),
+    ]);
+    expect(refused.map((r) => r.status)).toEqual(Array.from({ length: 9 }, () => 400));
+    expect(content(site, "site.yaml")).toBe(lists);
     const added = await post("/albums/suggest/gear", { kind: "lens", name: "RF800mm F11" });
     expect(await added.json()).toEqual({ name: "RF800mm F11", to: "Lenses › Telephoto" });
     expect(content(site, "toolkit/page.yaml")).toContain("RF800mm F11");

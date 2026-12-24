@@ -16,7 +16,7 @@ import { galleriesIn } from "../../catalog/links.ts";
 import { allItems } from "../../catalog/items.ts";
 import { albumFactsFor } from "../../catalog/album-gear.ts";
 import { acceptGear, gearToSuggest } from "../../catalog/gear.ts";
-import { acceptTag, readTagLists } from "../../catalog/labels.ts";
+import { acceptTag, isPlainName, isPlainTag, readTagLists } from "../../catalog/labels.ts";
 import { itemOf, readableRecords, readRecord } from "../../catalog/records.ts";
 import { defaultRule, ruleText } from "../../sync/select.ts";
 import { clientFromEnv } from "../../shared/client.ts";
@@ -29,6 +29,9 @@ import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
 import { cloudThumb, type ThumbSources } from "./thumbs.ts";
+
+/** Why words can't go in a list of the site's. */
+const NOT_PLAIN = "one line of words, with no empty part and no space at either end";
 import type { AlbumId } from "./types.ts";
 
 /** The media host's addresses, when this machine names one; none where it names none. */
@@ -116,14 +119,25 @@ export const albumApiOf = (ctx: AppContext) => {
       })
       .post(
         "/albums/suggest/tag",
-        checked("json", z.strictObject({ tag: z.string().regex(/^(who|what|scene)\|.+/) })),
+        checked(
+          "json",
+          z.strictObject({
+            tag: z
+              .string()
+              .regex(/^(who|what|scene)\|/, "a tag is who|name, what|name or scene|name")
+              .refine((t) => isPlainTag(t.slice(t.indexOf("|") + 1)), NOT_PLAIN),
+          }),
+        ),
         (c) => c.json({ added: acceptTag(c.req.valid("json").tag) }),
       )
       .post(
         "/albums/suggest/gear",
         checked(
           "json",
-          z.strictObject({ kind: z.enum(["camera", "lens"]), name: z.string().min(1) }),
+          z.strictObject({
+            kind: z.enum(["camera", "lens"]),
+            name: z.string().refine(isPlainName, NOT_PLAIN),
+          }),
         ),
         (c) => {
           const { kind, name } = c.req.valid("json");

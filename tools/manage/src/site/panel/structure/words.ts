@@ -208,7 +208,13 @@ export const SUGGEST = {
   noHome: "Toolkit has no group for it yet: add it on Toolkit's page.",
   goesTo: (to: string): string => `Toolkit › ${to}`,
   onPictures: (n: number): string => (n === 1 ? "on 1 picture" : `on ${n} pictures`),
+  /** What an Add did, said once it is done: "Added What › Animals › Penguins to the site's list". */
+  added: (what: string, where: string): string => `Added ${what} to ${where}`,
+  siteList: "the site's list",
 } as const;
+
+/** A tag, a camera or a lens, by itself: "What › Animals › Penguins", "RF100-500mm". */
+export const offerName = (words: string): string => words.slice(words.indexOf(": ") + 2);
 
 /** The group names a tag reads with. */
 const GROUP_WORDS: Readonly<Record<string, string>> = { who: "Who", what: "What", scene: "Scene" };

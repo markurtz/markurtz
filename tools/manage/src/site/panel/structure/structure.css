@@ -277,3 +277,12 @@ label.switch input {
   flex-basis: 100%;
   margin: 0;
 }
+
+/* What the last Add did: nothing, and no room, until one is done. */
+.k-said {
+  display: block;
+}
+
+.k-said:empty {
+  margin: 0;
+}

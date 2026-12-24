@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMap, isSeq, parse, parseDocument, type Document } from "yaml";
 import { type MediaRecord, TAG_GROUPS, type TagGroup } from "@markurtz/media-contract/records";
+import { publicPath } from "@markurtz/media-contract/tags";
 import { labelsFrom, type LabelOf } from "@markurtz/content/kinds";
 import { readSite, type Site, SITE_NAME, valuesOf } from "@markurtz/content/site";
 import { contentDir } from "../shared/site.ts";
@@ -129,6 +130,19 @@ export const holdUnlisted = (record: MediaRecord, was?: MediaRecord): MediaRecor
 };
 
 /**
+ * Whether words can stand as a tag in the site's lists: one line, each level of its path written
+ * once trimmed, none empty or only organizing Lightroom's tree, as `Crew|Ana`.
+ */
+export const isPlainTag = (name: string): boolean =>
+  name !== "" && !/\p{Cc}/u.test(name) && publicPath(name) === name;
+
+/**
+ * Whether words can stand as a name in a list of the site's: one line, trimmed, not empty.
+ */
+export const isPlainName = (name: string): boolean =>
+  name !== "" && !/\p{Cc}/u.test(name) && name.trim() === name;
+
+/**
  * Adds a tag to its group's list, as accepting its suggestion does; the next sync puts it on the
  * pictures whose files carry it.
  *
@@ -139,7 +153,7 @@ export const acceptTag = (tag: string): boolean => {
   const at = tag.indexOf("|");
   const group = TAG_GROUPS.find((g) => g === tag.slice(0, at));
   const name = tag.slice(at + 1);
-  if (!group || !name)
+  if (!group || !isPlainTag(name))
     throw new Error(`"${tag}" is not a tag: use who|name, what|name or scene|name`);
   const lists = readTagLists();
   if (lists[group].includes(name)) return false;

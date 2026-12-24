@@ -11,7 +11,7 @@
  * @module
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TAG_GROUPS, type TagGroup } from "@markurtz/media-contract/records";
 import { publicPaths } from "@markurtz/media-contract/tags";
 import type { Picture } from "../../../app/albums/types.ts";
@@ -21,7 +21,7 @@ import { media } from "../pictures/model.ts";
 import type { BodyPartProps } from "../registry.ts";
 import { usePagePictures } from "./SectionCards.tsx";
 import { albumOfPage, hasPictures } from "./sections.ts";
-import { SUGGEST as W, gearWords, tagWords } from "./words.ts";
+import { SUGGEST as W, gearWords, offerName, tagWords } from "./words.ts";
 
 /** A camera or lens Toolkit lacks: its name, its kind, and the group it would join there. */
 export interface GearOffer {
@@ -72,12 +72,15 @@ export const tagsToSuggest = (
  */
 export const useSuggestions = (
   page: PageView,
-): { tags: TagOffer[]; gear: readonly GearOffer[]; accept: Accept } | undefined => {
+):
+  | { tags: TagOffer[]; gear: readonly GearOffer[]; accept: Accept; added?: string | undefined }
+  | undefined => {
   const album = albumOfPage(page);
   const shown = hasPictures(page);
   const pictures = usePagePictures(page);
   const [got, setGot] = useState<{ key: string; said: Suggested }>();
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
+  const [added, setAdded] = useState<string>();
   const key = `${album}#${page.stamp}`;
   useEffect(() => {
     if (!shown) return undefined;
@@ -92,14 +95,21 @@ export const useSuggestions = (
   }, [album, key, shown]);
   if (!shown || !got) return undefined;
   const accept: Accept = async (what) => {
-    if (what.tag !== undefined) await media("/albums/suggest/tag", { tag: what.tag });
-    else await media("/albums/suggest/gear", { kind: what.gear.kind, name: what.gear.name });
+    if (what.tag !== undefined) {
+      await media("/albums/suggest/tag", { tag: what.tag });
+      setAdded(W.added(offerName(tagWords(what.tag)), W.siteList));
+    } else {
+      const { kind, name } = what.gear;
+      const went = await media<{ to: string }>("/albums/suggest/gear", { kind, name });
+      setAdded(W.added(name, W.goesTo(went.to)));
+    }
     setDone((d) => new Set([...d, what.tag ?? `${what.gear?.kind}|${what.gear?.name}`]));
   };
   return {
     tags: tagsToSuggest(pictures ?? [], got.said.lists).filter((t) => !done.has(t.tag)),
     gear: got.said.gear.filter((g) => !done.has(`${g.kind}|${g.name}`)),
     accept,
+    added,
   };
 };
 
@@ -207,12 +217,24 @@ export const TagOffers = ({
  */
 export const SuggestCard = ({ page }: BodyPartProps) => {
   const said = useSuggestions(page);
-  if (!said || (said.tags.length === 0 && said.gear.length === 0)) return null;
+  const box = useRef<HTMLDivElement>(null);
+  const status = useRef<HTMLOutputElement>(null);
+  // Once an Add is done its line goes: the focus moves on to the next Add, else to what was said.
+  const added = said?.added;
+  useEffect(() => {
+    if (!added) return;
+    const next = box.current?.querySelector<HTMLButtonElement>(".k-suggest button");
+    (next ?? status.current)?.focus({ preventScroll: true });
+  }, [added]);
+  if (!said || (said.tags.length === 0 && said.gear.length === 0 && !added)) return null;
   return (
-    <div className="card-box" data-card="suggest">
+    <div className="card-box" data-card="suggest" ref={box}>
       <Card title={W.title} icon="spark" meta={<Tip text={W.why} />}>
         <TagOffers tags={said.tags} accept={said.accept} />
         <GearOffers gear={said.gear} accept={said.accept} />
+        <output className="quiet k-said" tabIndex={-1} ref={status}>
+          {added}
+        </output>
       </Card>
     </div>
   );
