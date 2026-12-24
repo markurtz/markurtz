@@ -85,7 +85,8 @@ const saidLine = (file: FileChange, s: Said, i: number): Line => {
         file,
         said: { kind: "pictures", how: s.how, ns: s.ns },
         words: W.pictures[s.how](s.ns.length),
-        detail: W.names(s.names),
+        // Every picture that leaves the page is named, so none comes off the site unnoticed.
+        detail: s.how === "removed" ? s.names.join(", ") : W.names(s.names),
         name: W.group.pictures,
       };
     case "aspect": {

@@ -193,6 +193,24 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
     expect(shown(page)).toEqual([["pictures", ["Tags on 5 pictures (1, 2, 3 and 2 more)"]]]);
   });
 
+  test("pictures taken off the page are each named, however many", () => {
+    const names = ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"];
+    const page = {
+      ...PAGE,
+      files: [
+        {
+          file: "a/media.yaml",
+          how: "changed",
+          stamp: "s",
+          said: [{ kind: "pictures", how: "removed", ns: [1, 2, 3, 4, 5], names }],
+        },
+      ],
+    } as unknown as PageChanges;
+    expect(shown(page)).toEqual([
+      ["pictures", ["5 pictures taken off the page (a.jpg, b.jpg, c.jpg, d.jpg, e.jpg)"]],
+    ]);
+  });
+
   test("a page's card: opened by its name, its checks on hover, every Undo in view, its held edits", () => {
     const onOpen = vi.fn<() => void>();
     const onOpenPictures = vi.fn<() => void>();
