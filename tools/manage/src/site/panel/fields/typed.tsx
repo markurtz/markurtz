@@ -108,7 +108,13 @@ export const useTyped = (field: string, value: string, commit: (words: string) =
     timer.current = setTimeout(flush, PAUSE_MS);
   };
 
-  return { ref, value: text, onChange, onBlur: flush };
+  // Left, the field's words are written and it is no longer the one being typed in: the site's
+  // reload after the write doesn't put the focus back in it.
+  const leave = (): void => {
+    flush();
+    onTyping(undefined);
+  };
+  return { ref, value: text, onChange, onBlur: leave };
 };
 
 /** One typed line, or several with `rows`. */
