@@ -11,7 +11,7 @@
  * @module
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { TAG_GROUPS, type TagGroup } from "@markurtz/media-contract/records";
 import { publicPaths } from "@markurtz/media-contract/tags";
 import type { Picture } from "../../../app/albums/types.ts";
@@ -19,6 +19,7 @@ import type { PageView } from "../api.ts";
 import { Card, Tip } from "../kit/parts.tsx";
 import { media } from "../pictures/model.ts";
 import type { BodyPartProps } from "../registry.ts";
+import { keepFocus, useFocusBack, useKept } from "./kept.ts";
 import { usePagePictures } from "./SectionCards.tsx";
 import { albumOfPage, hasPictures } from "./sections.ts";
 import { SUGGEST as W, gearWords, offerName, tagWords } from "./words.ts";
@@ -66,6 +67,12 @@ export const tagsToSuggest = (
   return [...counts].map(([tag, n]) => ({ tag, pictures: n }));
 };
 
+/** The name the card's kept focus goes by. */
+const SUGGEST_FOCUS = "suggest";
+
+/** How long what an Add did stays said (ms). */
+const SAID_MS = 60_000;
+
 /**
  * An album's suggestions, read again with each version of its page; none for a page that holds no
  * pictures, or while they are read.
@@ -80,7 +87,19 @@ export const useSuggestions = (
   const pictures = usePagePictures(page);
   const [got, setGot] = useState<{ key: string; said: Suggested }>();
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
-  const [added, setAdded] = useState<string>();
+  // What the last Add did is said across the reload its write brings, for a minute.
+  const [last, setLast] = useKept<{ words: string; at: number } | undefined>(
+    `${album}#suggest:added`,
+    undefined,
+  );
+  const setAdded = (words: string): void => {
+    // The line added goes: the focus moves on, now and once the site has reloaded.
+    keepFocus(SUGGEST_FOCUS);
+    setLast({ words, at: Date.now() });
+  };
+  // Old by the time the card is drawn, it isn't said again.
+  const [drawn] = useState(() => Date.now());
+  const added = last && drawn - last.at < SAID_MS ? last.words : undefined;
   const key = `${album}#${page.stamp}`;
   useEffect(() => {
     if (!shown) return undefined;
@@ -217,22 +236,17 @@ export const TagOffers = ({
  */
 export const SuggestCard = ({ page }: BodyPartProps) => {
   const said = useSuggestions(page);
-  const box = useRef<HTMLDivElement>(null);
-  const status = useRef<HTMLOutputElement>(null);
-  // Once an Add is done its line goes: the focus moves on to the next Add, else to what was said.
+  // Once an Add is done its line goes: the focus moves on to the next Add, else to what was said,
+  // and again once the site has reloaded for the write.
+  const box = useFocusBack<HTMLDivElement>(SUGGEST_FOCUS, ".k-suggest button, .k-said");
   const added = said?.added;
-  useEffect(() => {
-    if (!added) return;
-    const next = box.current?.querySelector<HTMLButtonElement>(".k-suggest button");
-    (next ?? status.current)?.focus({ preventScroll: true });
-  }, [added]);
   if (!said || (said.tags.length === 0 && said.gear.length === 0 && !added)) return null;
   return (
     <div className="card-box" data-card="suggest" ref={box}>
       <Card title={W.title} icon="spark" meta={<Tip text={W.why} />}>
         <TagOffers tags={said.tags} accept={said.accept} />
         <GearOffers gear={said.gear} accept={said.accept} />
-        <output className="quiet k-said" tabIndex={-1} ref={status}>
+        <output className="quiet k-said" tabIndex={-1}>
           {added}
         </output>
       </Card>

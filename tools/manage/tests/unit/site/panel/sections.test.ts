@@ -639,6 +639,12 @@ describe("the album's suggestions", { tags: ["sanity"] }, () => {
       document.querySelector("[data-card='suggest']") as HTMLElement,
     ).findByText(/^Added Who › Crew › Ana/);
     await waitFor(() => expect(document.activeElement).toBe(said));
+    // The site reloads for the write: what was said still stands, with the focus.
+    cleanup();
+    suggest = { gear: [], lists: { who: ["Crew|Ana"], what: [], scene: ["Sea"] } };
+    open();
+    const again = await screen.findByText(/^Added Who › Crew › Ana/);
+    await waitFor(() => expect(document.activeElement).toBe(again));
   });
 
   test("a page with nothing to suggest shows no card", async () => {
