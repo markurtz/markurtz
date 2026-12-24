@@ -72,6 +72,22 @@ test.describe("a client link", () => {
     },
   );
 
+  for (const theme of THEMES)
+    test(
+      `a selection's download menu can be read in ${theme}`,
+      { tag: ["@sanity"] },
+      async ({ page, open }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        await open();
+        await page.locator("[data-select]").click();
+        await page.locator('li[data-photo="p2"] .pick').click();
+        await page.locator("[data-sel-download]").click();
+        await expect(page.locator("[data-dl-menu]")).toBeVisible();
+        await expect(page.locator('[data-dl-menu] a[data-dl="share"]')).toBeFocused();
+        expect(await axeViolations(page)).toEqual([]);
+      },
+    );
+
   test("a view-only link offers no download", { tag: ["@sanity"] }, async ({ page, open }) => {
     await open("wedding", { download: false });
     await expect(page.locator("[data-download-view]")).toBeHidden();
