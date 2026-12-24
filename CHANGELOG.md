@@ -54,6 +54,9 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager's Summary field says where each kind of page's summary shows on the site, and isn't offered on roles, papers, talks or recipes, whose summary the site shows nowhere
 - every kind of page can be a draft: the dev site shows it, and a build leaves out its page, the cards and list items that name it, and any recipe that uses it names it as a plain ingredient
 - experiments are a kind of page of their own, under Lab, with a list page and a page for each
+- sections over a page's pictures: a section's `items` pick pictures by hand on top of its rule, its `look` lays its pictures out as a grid, a row, wide or with a route map of its places, and `rest: hidden` leaves Everything else, the pictures no section took, off the page
+- the Site manager shows an album's or client gallery's sections as cards with their rules as chips and a strip of the pictures each takes, ending with Everything else; a section's screen sets its title, layout, rules, words and hand picks, and Top's Layout and cover picks how the page opens and its covers
+- a client gallery's screen in the Site manager is laid out as its page: its details and Layout and cover in Top, its Links, then its sections
 
 ### Changed
 

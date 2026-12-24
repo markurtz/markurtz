@@ -136,7 +136,10 @@ const card = (name: string): HTMLElement =>
 
 /** jsdom has no ResizeObserver: a strip measures its width once. */
 class Watch {
-  constructor(private readonly heard: () => void) {}
+  private readonly heard: () => void;
+  constructor(heard: () => void) {
+    this.heard = heard;
+  }
   observe(): void {
     this.heard();
   }

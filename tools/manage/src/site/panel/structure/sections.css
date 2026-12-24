@@ -415,20 +415,63 @@
 }
 
 /* A client gallery's screen: its details in Top, and its Links as rows. */
-.cl-details { border: 0; margin: 0 0 8px; padding: 0; min-width: 0; display: grid; gap: 8px; }
-.cl-links:focus { outline: none; }
-.k-links { list-style: none; margin: 0; padding: 0; }
+.cl-details {
+  border: 0;
+  margin: 0 0 8px;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.cl-links:focus {
+  outline: none;
+}
+.k-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 .k-link {
-  display: grid; grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr) auto; align-items: center;
-  gap: 8px; min-height: 36px; border-bottom: 1px solid var(--k-line);
+  display: grid;
+  grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  border-bottom: 1px solid var(--k-line);
 }
-.k-link > .ic { color: var(--k-muted); }
-.k-link-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-link > .ic {
+  color: var(--k-muted);
+}
+.k-link-name {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .k-link-line {
-  color: var(--k-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  display: inline-flex; gap: 6px; align-items: center; min-width: 0;
+  color: var(--k-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
 }
-.k-link[data-state="revoked"] .k-link-name, .k-link[data-state="expired"] .k-link-name { color: var(--k-muted); }
-.k-link-do { display: inline-flex; gap: 2px; }
-.k-link-do [data-danger]:hover { color: var(--k-red); }
-.cl-links .cl-form { display: grid; gap: 8px; padding: 8px 0; }
+.k-link[data-state="revoked"] .k-link-name,
+.k-link[data-state="expired"] .k-link-name {
+  color: var(--k-muted);
+}
+.k-link-do {
+  display: inline-flex;
+  gap: 2px;
+}
+.k-link-do [data-danger]:hover {
+  color: var(--k-red);
+}
+.cl-links .cl-form {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+}
