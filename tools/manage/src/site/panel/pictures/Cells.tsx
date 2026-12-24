@@ -18,8 +18,9 @@ import { Icon } from "../kit/icons.tsx";
 import { shortTime } from "../places/time-text.ts";
 import { type FileEdit, nameOf as nameOfPicture } from "./model.ts";
 import { Popover } from "./Popover.tsx";
+import { placeLine } from "../places/line.ts";
 import { PLACE_FACTS } from "../places/model.ts";
-import { gearOf, type Guess, placeOf, setByYou, tagsOf, TIME_FACTS, timeOf } from "./shape.ts";
+import { gearOf, type Guess, setByYou, tagsOf, TIME_FACTS, timeOf } from "./shape.ts";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** An edit of a picture's files, kept for Publish, with its words for History. */
@@ -391,7 +392,7 @@ const filledOf = ({
   );
 };
 
-/** A picture's place, as it was filled; a point no place is named for reads as its degrees. */
+/** A picture's place, as it was filled: its name and its point, or its point alone. */
 export const PlaceCell = ({
   picture,
   guess,
@@ -401,7 +402,7 @@ export const PlaceCell = ({
   editor,
 }: {
   readonly picture: Picture;
-  /** The first name alone, the rest in the hover. */
+  /** For a row: the short name and the point to a tenth; every name is in the hover. */
   readonly short?: boolean;
   readonly guess?: Guess | undefined;
   readonly needed: boolean;
@@ -413,16 +414,20 @@ export const PlaceCell = ({
   const { edit, pop } = useEditor(W.placeOf(name), editor, (v) =>
     v ? W.changePlace(name, v) : W.addPlace(name),
   );
+  // Its name and its point together, as every view says a place; none reads as empty.
+  const yours = setByYou(picture, PLACE_FACTS);
+  const line = placeLine(picture, { yours });
+  const has = line.name !== undefined || line.point !== undefined;
   return (
     <>
       <Filled
         label={W.place}
-        text={placeOf(picture, short)}
-        whole={placeOf(picture)}
+        text={has ? (short ? line.short : line.whole) : ""}
+        whole={line.whole}
         guess={guess}
         needed={needed}
-        from={W.fromGps}
-        yours={setByYou(picture, PLACE_FACTS)}
+        {...(line.source === "file" && line.sourceText ? { from: line.sourceText } : {})}
+        yours={yours}
         edit={edit}
         {...(onAccept ? { onAccept } : {})}
       />

@@ -16,6 +16,7 @@ import type { Picture } from "../../../app/albums/types.ts";
 import type { Lives, Syncing } from "../kit/parts.tsx";
 import { nameOf } from "./model.ts";
 import { degrees } from "../places/names.ts";
+import { dayText } from "../places/rows.ts";
 import { fillKind, matches, type Staged } from "./stages.ts";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
@@ -271,13 +272,13 @@ export const wordsOf = (p: Picture): string => p.facts.alt ?? "";
  * A picture's place, in words: its named place, else its town, else its state, then its country;
  * short, the first alone.
  */
-export const placeOf = (p: Picture, short = false): string => {
+export const placeOf = (p: Picture): string => {
   const { town, state, country, lat, lon } = p.facts;
   const { location } = p.facts as { readonly location?: string };
   const all = [location ?? town ?? state, country].filter(Boolean);
   // A point no town is named for reads as its degrees.
   if (!all.length) return lat === undefined || lon === undefined ? "" : degrees({ lat, lon });
-  return (short ? all.slice(0, 1) : all).join(", ");
+  return all.join(", ");
 };
 
 /** A picture's camera, as its file names it. */
@@ -364,18 +365,9 @@ export interface Grouped<T> {
   readonly items: readonly T[];
 }
 
-/** A day as a group head says it: `Dec 24`. */
-const dayWords = (day: string): string => {
-  const [y, m, d] = day.split("-").map(Number);
-  return y && m && d
-    ? new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        timeZone: "UTC",
-      })
-    : day;
-};
+/** A day as a group head says it: `Tue, Dec 24`, with its year when the list spans years. */
+const dayWords = (day: string, year: boolean): string =>
+  /^\d{4}-\d{2}-\d{2}$/.test(day) ? dayText(day, year) : day;
 
 /** The places a run of pictures is at, most first, for a day's head. */
 const mostPlace = (pictures: readonly Picture[]): string | undefined => {
@@ -426,6 +418,8 @@ export const groupsOf = <T extends { readonly picture: Picture; readonly state: 
     const tb = firstTime(byKey.get(b) ?? []);
     return ta < tb ? -1 : ta > tb ? 1 : a.localeCompare(b);
   });
+  // A list that spans years says each day's year: 1970 beside 2024 reads as what it is.
+  const years = group === "day" && new Set(keys.filter(Boolean).map((k) => k.slice(0, 4))).size > 1;
   return keys.map((k, i) => {
     const xs = byKey.get(k) ?? [];
     const more = group === "day" && k ? mostPlace(xs.map((x) => x.picture)) : undefined;
@@ -433,7 +427,7 @@ export const groupsOf = <T extends { readonly picture: Picture; readonly state: 
       key: k || "\u0000none",
       title: k
         ? group === "day"
-          ? W.dayN(i + 1, dayWords(k))
+          ? W.dayN(i + 1, dayWords(k, years))
           : k
         : W.noGroup[group as Exclude<GroupBy, "none">],
       items: sorted(xs, sort),

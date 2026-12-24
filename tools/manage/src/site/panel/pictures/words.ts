@@ -130,7 +130,6 @@ export const WORKSPACE_WORDS = {
   noPlace: "No place",
   noTime: "No time",
   fromFile: "From the file",
-  fromGps: "From GPS in the file",
   setByYou: "Set by you",
   gearHow: "From the file, matched to Toolkit",
   cover: "Cover",

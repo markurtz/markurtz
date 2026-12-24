@@ -37,10 +37,10 @@ describe("where a place came from", { tags: ["smoke"] }, () => {
   });
 
   test("the file's own place says GPS in the file; a fill's keeps its spark", () => {
-    const own = picture({ town: "Ushuaia", country: "Argentina" });
+    const own = picture({ town: "Ushuaia", country: "Argentina", lat: -54.8, lon: -68.3 });
     const file = render(h(PlaceCell, { picture: own, needed: true, short: true }));
     expect((file.container.querySelector(".k-fill") as HTMLElement).title).toBe(
-      "Ushuaia, Argentina · From GPS in the file",
+      "Ushuaia, Argentina · 54.80°S 68.30°W · From GPS in the file",
     );
     cleanup();
     const filled = render(h(PlaceCell, { picture: picture({}), guess: TRACK, needed: true }));
@@ -49,7 +49,23 @@ describe("where a place came from", { tags: ["smoke"] }, () => {
     // A place the file has, that a fill also gave: the fill's spark, its own words.
     const both = render(h(PlaceCell, { picture: own, guess: TRACK, needed: true }));
     const fill = both.container.querySelector(".k-fill") as HTMLElement;
-    expect([fill.className, fill.textContent]).toEqual(["k-fill auto", "Ushuaia, Argentina"]);
+    expect([fill.className, fill.textContent]).toEqual([
+      "k-fill auto",
+      "Ushuaia, Argentina · 54.80°S 68.30°W",
+    ]);
+  });
+
+  test("a named place shows its name and its point together; a point alone, its degrees", () => {
+    const named = picture({ location: "Neko Harbor", countryCode: "AQ", lat: -64.84, lon: -62.53 });
+    const row = render(h(PlaceCell, { picture: named, needed: false, short: true }));
+    const fill = row.container.querySelector(".k-fill") as HTMLElement;
+    expect(fill.textContent).toBe("Neko Harbor, AQ · 64.8°S 62.5°W");
+    expect(fill.title).toBe("Neko Harbor · 64.84°S 62.53°W · From GPS in the file");
+    cleanup();
+    const point = render(
+      h(PlaceCell, { picture: picture({ lat: -64.84, lon: -62.53 }), needed: false }),
+    );
+    expect(point.container.querySelector(".k-fill")?.textContent).toBe("64.84°S 62.53°W");
   });
 
   test("a time you shifted is yours too", () => {

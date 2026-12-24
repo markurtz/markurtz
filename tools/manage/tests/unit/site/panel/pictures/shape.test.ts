@@ -157,6 +157,15 @@ describe("the views' order", { tags: ["smoke"] }, () => {
       ["Day 2 · Wed, Dec 25", "Port Lockroy", 1],
       ["No time", undefined, 1],
     ]);
+    // A list that spans years says each day's year.
+    const old = picture("o.jpg", { ...FULL, taken: "1970:01:01 00:00:00" });
+    const spans = [...items, { picture: old, state: stateOf(old, JUDGE) }];
+    expect(groupsOf(spans, "day", "time").map((g) => g.title)).toEqual([
+      "Day 1 · Thu, Jan 1, 1970",
+      "Day 2 · Tue, Dec 24, 2024",
+      "Day 3 · Wed, Dec 25, 2024",
+      "No time",
+    ]);
     expect(groupsOf(items, "place", "time").map((g) => g.title)).toEqual([
       "Ushuaia",
       "Port Lockroy",

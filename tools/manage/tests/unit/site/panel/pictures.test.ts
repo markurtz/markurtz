@@ -401,7 +401,7 @@ describe("the workspace", { tags: ["smoke"] }, () => {
     expect(screen.getByLabelText("Words for b.jpg").hasAttribute("data-need")).toBe(true);
     expect(screen.getByLabelText("Words for a.jpg").hasAttribute("data-need")).toBe(false);
     expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Ice");
-    expect(within(rowOf("a.jpg")).getByText("Ushuaia")).toBeTruthy();
+    expect(within(rowOf("a.jpg")).getByText("Ushuaia, Argentina · 54.8°S 68.3°W")).toBeTruthy();
     expect(within(rowOf("a.jpg")).getByText("Ana")).toBeTruthy();
   });
 
@@ -882,7 +882,7 @@ describe("best guesses", { tags: ["regression"] }, () => {
     await waitFor(() =>
       expect(within(rowOf("b.jpg")).queryByRole("button", { name: "Accept Place" })).toBeNull(),
     );
-    expect(within(rowOf("b.jpg")).getByText("64.80°S 62.90°W")).toBeTruthy();
+    expect(within(rowOf("b.jpg")).getByText("64.8°S 62.9°W")).toBeTruthy();
     // A point is a place: no town is asked for.
     expect(within(rowOf("b.jpg")).queryByText(/town/)).toBeNull();
     await waitFor(() =>
@@ -898,7 +898,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Open a.jpg" }));
     const one = await screen.findByRole("region", { name: "a.jpg" });
     expect(within(one).getByLabelText("Words for a.jpg").tagName).toBe("TEXTAREA");
-    expect(within(one).getByText("Ushuaia, Argentina")).toBeTruthy();
+    expect(within(one).getByText("Ushuaia, Argentina · 54.80°S 68.30°W")).toBeTruthy();
     // Where the site uses it, each a link to that page.
     const used = await within(one).findByRole("region", { name: "Used in" });
     expect(within(used).getByRole("link").getAttribute("href")).toBe("/");
