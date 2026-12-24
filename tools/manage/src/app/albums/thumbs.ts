@@ -43,7 +43,7 @@ export interface CloudThumb {
 const keyOf = (
   ref: CloudRef,
   sources: ThumbSources,
-): { storage: Storage; key: string; type: CloudThumb["type"] } => {
+): { storage: Storage; key: string; type: CloudThumb["type"]; preview?: string } => {
   const item = itemOf(ref.album);
   if (item.kind === "gallery")
     return {
@@ -59,23 +59,44 @@ const keyOf = (
     return { storage: sources.media(), key: posterFile(at, file.version), type: "image/jpeg" };
   const width = file.widths?.toSorted((a, b) => a - b)[0];
   if (width === undefined) throw new InputError(`${item.path}/${ref.entry} has no picture to show`);
-  return { storage: sources.media(), key: imageFile(at, file.version, width), type: "image/webp" };
+  return {
+    storage: sources.media(),
+    key: imageFile(at, file.version, width),
+    type: "image/webp",
+    ...(file.preview && { preview: file.preview }),
+  };
 };
+
+/** The bytes of a record's small blurred preview, a WebP data address. */
+const previewBytes = (preview: string | undefined): Uint8Array | undefined =>
+  preview === undefined
+    ? undefined
+    : Buffer.from(preview.slice(preview.indexOf(",") + 1), "base64");
 
 /**
  * A cloud picture's thumbnail, fetched once and kept.
  *
+ * When the host has no copy or can't be reached, a picture's blurred preview from its record
+ * stands in.
+ *
  * @throws InputError for a picture the cloud doesn't have, or one with no picture to show.
  */
 export const cloudThumb = async (ref: CloudRef, sources: ThumbSources): Promise<CloudThumb> => {
-  const { storage, key, type } = keyOf(ref, sources);
+  const { storage, key, type, preview } = keyOf(ref, sources);
   const dir = sources.dir ?? join(LOCAL_DIR, "thumbs");
   const name = createHash("sha256").update(`${storage.name}\n${key}`).digest("hex").slice(0, 32);
   const file = join(dir, `${name}.${type === "image/jpeg" ? "jpg" : "webp"}`);
-  if (!existsSync(file)) {
-    const bytes = await storage.bytes(key);
-    if (!bytes) throw new InputError(`no copy in storage at ${key}`);
+  if (existsSync(file)) return { file, type };
+  const bytes = await storage.bytes(key).catch(() => undefined);
+  if (bytes) {
     writeWhole(file, bytes);
+    return { file, type };
   }
-  return { file, type };
+  // The host can't be reached, or has no copy yet: the record's blurred preview stands in, kept
+  // apart so the real copy is fetched the next time.
+  const blurred = previewBytes(preview);
+  if (!blurred) throw new InputError(`no copy in storage at ${key}`);
+  const stand = join(dir, `${name}.preview.webp`);
+  writeWhole(stand, blurred);
+  return { file: stand, type: "image/webp" };
 };
