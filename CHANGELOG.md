@@ -126,6 +126,8 @@ All notable changes to markurtz are documented in this file. The format follows 
 - one Lightroom keyword is one tag: the paths of its parents and its flat copy no longer join the site's labels as tags of their own, and the parents' paths stay in the file when tags are written
 - a section card counts its pictures only when it has some, instead of "0 pictures" on every Home section
 - Top reads Details, the page art (or Layout and cover), then Facts on every page
+- a page with no cover chosen keeps the picture it opens with: a tick or a web copy of an earlier picture writes the first one as its cover instead of taking its place
+- a camera whose clock shares no moment with the one with the most pictures is read against another that keeps a zone, so a GoPro behind by hours is found by the phone's pictures
 - a picture reaching the site no longer writes Toolkit or replaces an album's typed camera and lenses: a Sync lists gear Toolkit lacks in its notes, fills only empty facts, and the Facts row shows what the pictures say beside a typed fact as a guess to accept
 
 ## [0.4.0] - 2026-12-17
