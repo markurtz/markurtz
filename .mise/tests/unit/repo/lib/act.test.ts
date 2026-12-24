@@ -28,6 +28,7 @@ import {
   readFixture,
   REFUSED,
   removeContainers,
+  RUN_LABEL,
   refusalLine,
   refusedHosts,
   type Result,
@@ -364,22 +365,28 @@ describe("main", { tags: ["sanity"] }, () => {
     );
     // Each stopped run takes down the containers act left: two plans, two removals.
     expect(base.calls.filter((call) => call === "docker rm -f c1 c2")).toHaveLength(2);
+    // The clean-up asks for this run's label alone, the one the container runs carry.
+    const label = /--label (\S+)/.exec(
+      base.calls.find((c) => c.startsWith("act workflow_call")) ?? "",
+    )?.[1];
+    expect(label).toMatch(new RegExp(`^${RUN_LABEL}=[0-9a-f-]{36}$`));
+    expect(base.calls).toContain(`docker ps -aq --filter label=${label}`);
   });
 });
 
 describe("removeContainers", { tags: ["sanity"] }, () => {
-  test("removes act's containers, and asks nothing more when there are none", () => {
+  test("removes the run's containers, by its label, and asks nothing more when there are none", () => {
     const some = fake({ "docker ps": { status: 0, stdout: "a\nb\n" } });
-    removeContainers(some, {});
-    expect(some.calls).toEqual(["docker ps -aq --filter name=^act-", "docker rm -f a b"]);
+    removeContainers(some, {}, "run=1");
+    expect(some.calls).toEqual(["docker ps -aq --filter label=run=1", "docker rm -f a b"]);
     const none = fake();
-    removeContainers(none, {});
-    expect(none.calls).toEqual(["docker ps -aq --filter name=^act-"]);
+    removeContainers(none, {}, "run=1");
+    expect(none.calls).toEqual(["docker ps -aq --filter label=run=1"]);
   });
 });
 
 describe("networkFlags", { tags: ["sanity"] }, () => {
-  const flags = networkFlags(8123, 9456);
+  const flags = networkFlags(8123, 9456, "run=1");
   /** The `--env` values, by name. */
   const env = Object.fromEntries(
     flags.flatMap((flag, i) =>
@@ -399,7 +406,7 @@ describe("networkFlags", { tags: ["sanity"] }, () => {
 
   test("names the host on Linux too, and serves act's cache where the containers reach it", () => {
     expect(flags.join(" ")).toContain(
-      "--container-options --add-host=host.docker.internal:host-gateway",
+      "--container-options --add-host=host.docker.internal:host-gateway --label run=1",
     );
     expect(flags.join(" ")).toContain(
       "--cache-server-addr 0.0.0.0 --cache-server-port 9456 " +

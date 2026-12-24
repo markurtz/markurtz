@@ -47,6 +47,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -115,7 +116,7 @@ export type Run = (
 const TIME_LIMIT = fileURLToPath(new URL("time-limit.ts", import.meta.url));
 
 /** How long a command stopped at its limit has to end (act stops its containers) before SIGKILL. */
-export const GRACE_MS = 30_000;
+export const GRACE_MS = 60_000;
 
 /** Runs a command for real; one with `limitMs` runs through time-limit.ts. */
 export const shell: Run = (cmd, args, opts = {}) => {
@@ -202,7 +203,7 @@ export const freePort = (): Promise<number> =>
  * cache on `cachePort` at an address the containers reach without it. Plans start no
  * container, so they get none.
  */
-export const networkFlags = (port: number, cachePort: number): string[] => {
+export const networkFlags = (port: number, cachePort: number, label: string): string[] => {
   const proxy = `http://${HOST_ALIAS}:${port}`;
   // .test names are reserved for tests and never resolve; the tests' mock servers answer them.
   const direct = ["localhost", "127.0.0.1", "::1", HOST_ALIAS, ".test"].join(",");
@@ -219,7 +220,8 @@ export const networkFlags = (port: number, cachePort: number): string[] => {
   return [
     ...Object.entries(env).flatMap(([name, value]) => ["--env", `${name}=${value}`]),
     "--container-options",
-    `--add-host=${HOST_ALIAS}:host-gateway`,
+    // The label marks this run's containers, so a clean-up takes down only these.
+    `--add-host=${HOST_ALIAS}:host-gateway --label ${label}`,
     "--cache-server-addr",
     "0.0.0.0",
     "--cache-server-port",
@@ -396,9 +398,12 @@ export const prepare = (dir: string, fixture: Fixture, run: Run): string => {
   return event;
 };
 
-/** Removes the containers act made (named `act-…`), running or stopped. */
-export const removeContainers = (run: Run, env: NodeJS.ProcessEnv): void => {
-  const ids = run("docker", ["ps", "-aq", "--filter", "name=^act-"], { env })
+/** The label act.ts puts on a run's containers, with a value unique to the run. */
+export const RUN_LABEL = "com.markurtz.act-run";
+
+/** Removes the containers carrying `label`, running or stopped: one run's, and no other's. */
+export const removeContainers = (run: Run, env: NodeJS.ProcessEnv, label: string): void => {
+  const ids = run("docker", ["ps", "-aq", "--filter", `label=${label}`], { env })
     .stdout.split("\n")
     .filter(Boolean);
   if (ids.length > 0) run("docker", ["rm", "-f", ...ids], { env });
@@ -447,7 +452,8 @@ export const main = async (
   writeFileSync(refusedLog, "");
   const cachePort = await freePort();
   const proxy = await start(hostsFile, refusedLog);
-  const network = networkFlags(proxy.port, cachePort);
+  const label = `${RUN_LABEL}=${randomUUID()}`;
+  const network = networkFlags(proxy.port, cachePort, label);
   const temp = mkdtempSync(join(tmpdir(), "act-"));
   const dir = join(temp, "repo");
   // A token GitHub refuses fails every action fetch, where none fetches public actions fine.
@@ -487,7 +493,7 @@ export const main = async (
         },
       );
       // A run stopped at its limit may have been killed before act took its containers down.
-      if (result.timedOut) removeContainers(run, actEnv);
+      if (result.timedOut) removeContainers(run, actEnv, label);
       const seen = readFileSync(refusedLog, "utf8");
       const blocked = refusedHosts(seen.slice(logged), unneeded);
       logged = seen.length;
