@@ -459,3 +459,385 @@ table.weights td:last-child {
   outline: 2px solid var(--color-link);
   outline-offset: 2px;
 }
+
+/* ---------- Grouped facts (an entry's screen, the Facts row) ---------- */
+
+/* Groups of fields, a quiet label over each; fields sit two to a line once there is room. */
+.facts-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.facts-form .k-group {
+  gap: var(--space-2);
+}
+
+.facts-form .k-cols {
+  align-items: start;
+}
+
+/* What a field takes is a hover on the info icon beside its name. */
+.field-tip {
+  display: inline-flex;
+  margin-left: 4px;
+  vertical-align: -2px;
+  color: var(--k-faint);
+  cursor: help;
+}
+
+.field-tip:hover {
+  color: var(--k-muted);
+}
+
+.field .k-seg {
+  align-self: start;
+  max-width: 100%;
+}
+
+/* ---------- A list page's list (structure/EntryList.tsx, Table.tsx) ---------- */
+
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Search, filter, sort, list settings and New, on one line. */
+.list-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.list-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--k-muted);
+  background: var(--k-sunken);
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+
+.list-search:focus-within {
+  background: var(--color-surface-raised);
+  border-color: var(--k-line);
+}
+
+.list-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  color: var(--k-ink);
+  font: inherit;
+  background: none;
+  border: 0;
+  outline: none;
+}
+
+/* A filter or a sort: its icon over a native menu, its words shown once there's room. */
+.list-pick {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--k-muted);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.list-pick:hover,
+.list-pick[data-on] {
+  color: var(--k-ink);
+  background: var(--k-hover);
+}
+
+.list-pick[data-on] .ic {
+  color: var(--k-accent);
+}
+
+.list-pick:has(:focus-visible) {
+  outline: var(--focus-ring);
+}
+
+.list-pick select {
+  max-width: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  background: none;
+  border: 0;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+}
+
+/* Past the Panel width the picked filter and sort show their words. */
+.panel:not([data-dock="panel"]) .list-pick select {
+  max-width: 14em;
+}
+
+/* At the Panel width the menu covers its icon, to open it from anywhere on it. */
+.panel[data-dock="panel"] .list-pick select {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  opacity: 0;
+}
+
+.list-new {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  color: var(--color-on-accent);
+  font: inherit;
+  font-weight: 600;
+  background: var(--k-accent);
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.list-new:hover {
+  filter: brightness(1.08);
+}
+
+.list-count {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--k-faint);
+  font-size: 0.72rem;
+}
+
+.entry-rows {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry-rows .row-item + .row-item {
+  border-top: 1px solid color-mix(in srgb, var(--k-line) 60%, transparent);
+}
+
+.entry-pin {
+  display: inline-flex;
+  color: var(--k-amber);
+}
+
+.entry-pin .ic {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+
+/* The table: hairlines, quiet heads, the open entry marked. */
+.entry-table-box {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+}
+
+.entry-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.entry-table th,
+.entry-table td {
+  height: 34px;
+  padding: 0 10px;
+  text-align: start;
+  white-space: nowrap;
+  vertical-align: middle;
+  border-bottom: 1px solid color-mix(in srgb, var(--k-line) 60%, transparent);
+}
+
+.entry-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.entry-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 30px;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+  background: var(--k-sunken);
+}
+
+.entry-table td {
+  color: var(--k-muted);
+}
+
+.entry-table tbody th {
+  font-weight: 500;
+}
+
+.entry-table tbody tr:hover {
+  background: var(--k-hover);
+}
+
+.entry-table tbody tr[aria-current] {
+  background: var(--k-accent-soft);
+  box-shadow: inset 2px 0 0 var(--k-accent);
+}
+
+.entry-table .tag {
+  margin-left: 6px;
+}
+
+.entry-table-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 22em;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.entry-table-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entry-table-open .ic {
+  width: 12px;
+  height: 12px;
+  color: var(--k-faint);
+}
+
+.entry-table-open:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A line's button covers the line, so anywhere on it opens the entry. */
+.entry-table tbody tr {
+  position: relative;
+}
+
+.entry-table-open::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.entry-table .entry-table-mark {
+  width: 1%;
+  text-align: center;
+}
+
+.entry-table thead .entry-table-mark .ic {
+  width: 13px;
+  height: 13px;
+}
+
+.entry-table-years {
+  font-variant-numeric: tabular-nums;
+}
+
+/* At Full: the table, and the open entry's form beside it. */
+.list-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.list-open {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+}
+
+/* ---------- An entry's screen (structure/EntryScreen.tsx) ---------- */
+
+/* Its card, as the site's list draws it. */
+.entry-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 var(--space-4);
+  padding: 12px 14px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--k-ink) 6%, transparent);
+}
+
+.entry-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+}
+
+.entry-card-meta span:first-child {
+  color: var(--k-ink);
+  font-weight: 600;
+}
+
+.entry-card-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.entry-card-title:focus {
+  outline: none;
+}
+
+.entry-card-summary {
+  color: var(--k-muted);
+  line-height: 1.4;
+}
+
+.entry-card-pin {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  color: var(--k-amber);
+}
+
+.entry-card-pin .ic {
+  fill: currentColor;
+}
+
+.entry-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

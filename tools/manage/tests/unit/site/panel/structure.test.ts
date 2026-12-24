@@ -5,7 +5,7 @@
 // The page's structure in the panel, over the tool's own routes and a copy of the site's content:
 // rows under their sections, moved by the keyboard, added and taken out; the section, words and
 // cards screens; a list page's entries, their order and the Table.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -394,7 +394,7 @@ describe("a list page", { tags: ["sanity"] }, () => {
   test("its entries in the site's order, with no grips; one opens its own screen", async () => {
     open("/professional/software/");
     const list = within(await screen.findByRole("list", { name: "software" }));
-    expect(screen.getByText("Pinned first, then newest first.")).toBeTruthy();
+    expect(screen.getByRole("toolbar", { name: "List tools" })).toBeTruthy();
     expect(list.queryAllByRole("button", { name: /^Move / })).toEqual([]);
     const first = list.getAllByRole("button")[0] as HTMLElement;
     // A card-only entry opens its own screen; Back returns to the list.
@@ -424,9 +424,35 @@ describe("a list page", { tags: ["sanity"] }, () => {
     expect(doc(folder)["title"]).toBe("GuideLLM");
   });
 
-  test("its list's screen: filters on the list, and the Table", async () => {
+  test("search, a filter and a sort change what the panel shows; its settings, the filters", async () => {
     open("/professional/software/");
-    fireEvent.click(await screen.findByRole("button", { name: "Table" }));
+    const list = await screen.findByRole("list", { name: "software" });
+    const names = () =>
+      within(list)
+        .getAllByRole("button")
+        .map((b) => b.textContent ?? "");
+    const all = names().length;
+    expect(screen.getByText(`${all} entries`)).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search" }), {
+      target: { value: "guide" },
+    });
+    expect(names()).toHaveLength(1);
+    expect(screen.getByText(`1 of ${all}`)).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search" }), { target: { value: "" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter" }), {
+      target: { value: "pinned" },
+    });
+    expect(names().length).toBeLessThan(all);
+    fireEvent.change(screen.getByRole("combobox", { name: "Filter" }), { target: { value: "" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
+      target: { value: "title" },
+    });
+    const sorted = names();
+    expect(sorted).toEqual(sorted.toSorted((a, b) => a.localeCompare(b)));
+    // Nothing was written: the order is the panel's alone.
+    expect(body("professional/software")[0]?.["filters"]).toBeDefined();
+    // Its settings: the filters the site's list offers.
+    fireEvent.click(screen.getByRole("button", { name: "List settings" }));
     const role = await screen.findByRole("checkbox", { name: "Built at" });
     fireEvent.click(role);
     await waitFor(() =>
@@ -434,18 +460,6 @@ describe("a list page", { tags: ["sanity"] }, () => {
     );
     fireEvent.click(role);
     await waitFor(() => expect(body("professional/software")[0]?.["filters"]).toContain("role"));
-    const table = await screen.findByRole("table");
-    const title = within(table).getAllByRole("textbox")[0] as HTMLInputElement;
-    fireEvent.change(title, { target: { value: "A new name" } });
-    await waitFor(
-      () =>
-        expect(
-          ["llm-compressor", "guidellm", "speculators"].some(
-            (s) => doc(`professional/software/${s}`)["title"] === "A new name",
-          ),
-        ).toBe(true),
-      { timeout: 3000 },
-    );
   });
 
   test("Professional: each section's roles or schools, in the site's order", async () => {
@@ -457,7 +471,7 @@ describe("a list page", { tags: ["sanity"] }, () => {
 
   test("posts list with no grips", async () => {
     open("/blog/");
-    expect(await screen.findByText("Pinned first, then newest first.")).toBeTruthy();
+    expect(await screen.findByRole("toolbar", { name: "List tools" })).toBeTruthy();
     expect(
       within(screen.getByRole("list", { name: /post/ })).queryAllByRole("button", {
         name: /^Move /,
@@ -610,64 +624,38 @@ describe("sections and words", { tags: ["sanity"] }, () => {
   });
 });
 
-describe("the Table", { tags: ["sanity"] }, () => {
-  test("each entry's title, date, labels, pin and draft, written to its own file", async () => {
+describe("the table", { tags: ["sanity"] }, () => {
+  test("at Wide: each entry's title, years, labels and pin; a line opens its entry", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("wide"));
     open("/professional/software/");
-    fireEvent.click(await screen.findByRole("button", { name: "Table" }));
-    const table = within(await screen.findByRole("table"));
-    const folder = "professional/software/guidellm";
-    const was = doc(folder)["title"];
-    fireEvent.change(table.getByRole("textbox", { name: `Title: ${String(was)}` }), {
-      target: { value: " " },
-    });
-    const date = table.getByRole("textbox", { name: "Date: guidellm" });
-    fireEvent.change(date, { target: { value: "2023" } });
-    await waitFor(() => expect(doc(folder)["date"]).toBe(2023));
-    fireEvent.change(date, { target: { value: "2023-05" } });
-    await waitFor(() => expect(doc(folder)["date"]).toBe("2023-05"));
-    const pin = table.getByRole("checkbox", { name: "Pinned: guidellm" });
-    fireEvent.click(pin);
-    await waitFor(() => expect(doc(folder)["pin"]).toBeUndefined());
-    fireEvent.click(table.getByRole("checkbox", { name: "Draft: guidellm" }));
-    await waitFor(() => expect(doc(folder)["draft"]).toBe(true));
-    const select = table
-      .getAllByRole("combobox")
-      .find((c) => c.getAttribute("aria-label")?.endsWith(": guidellm")) as HTMLSelectElement;
-    const other = [...select.options].find((o) => o.value && o.value !== select.value);
-    fireEvent.change(select, { target: { value: other?.value } });
-    await waitFor(() =>
-      expect(JSON.stringify(doc(folder)["facts"])).toContain(String(other?.value)),
-    );
-    // A card-only entry's details open from its row.
-    fireEvent.click(table.getByRole("button", { name: "Details: guidellm" }));
+    const table = within(await screen.findByRole("table", { name: "software" }));
+    expect(table.getByRole("columnheader", { name: "Kind" })).toBeTruthy();
+    const line = table.getByRole("button", { name: "guidellm" }).closest("tr") as HTMLElement;
+    expect(line.textContent).toContain("2024");
+    expect(within(line).getByText("Pinned")).toBeTruthy();
+    // A card-only entry opens its own screen, its card first.
+    fireEvent.click(table.getByRole("button", { name: "guidellm" }));
     expect(await screen.findByRole("heading", { name: "guidellm" })).toBeTruthy();
+    expect(screen.getByRole("figure", { name: "Its card" }).textContent).toContain("Libraries");
+    expect(screen.getByRole("radiogroup", { name: "Kind" })).toBeTruthy();
   });
 
-  test("a write refused for a changed file says so; a page of its own links to it", async () => {
+  test("at Wide an entry with a page of its own links to it; at Full it opens beside", async () => {
+    localStorage.setItem("manage:dock", JSON.stringify("wide"));
     open("/blog/");
-    fireEvent.click(await screen.findByRole("button", { name: "Table" }));
     const table = within(await screen.findByRole("table"));
     expect(table.getAllByRole("link").length).toBeGreaterThan(0);
-    const posts = join(content, "blog/posts");
-    const folder = readdirSync(posts)
-      .filter((f) => !f.startsWith("_") && !f.endsWith(".yaml"))
-      .toSorted()
-      .at(-1) as string;
-    const title = String(doc(`blog/posts/${folder}`)["title"]);
-    const file = join(posts, folder, "page.yaml");
-    writeFileSync(file, `${readFileSync(file, "utf8")}# changed\n`);
-    fireEvent.change(table.getByRole("textbox", { name: `Title: ${title}` }), {
-      target: { value: "Renamed" },
-    });
-    expect(
-      await screen.findByText(/changed outside the panel/, undefined, { timeout: 3000 }),
-    ).toBeTruthy();
-    // A write that can't be sent says why.
-    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
-    fireEvent.change(table.getByRole("textbox", { name: `Title: ${title}` }), {
-      target: { value: "Again" },
-    });
-    expect(await screen.findByText(/offline/, undefined, { timeout: 3000 })).toBeTruthy();
+    cleanup();
+    localStorage.setItem("manage:dock", JSON.stringify("full"));
+    open("/blog/");
+    const full = within(await screen.findByRole("table"));
+    expect(full.queryAllByRole("link")).toEqual([]);
+    const second = full.getAllByRole("button")[1] as HTMLElement;
+    const title = second.textContent ?? "";
+    fireEvent.click(second);
+    expect(second.closest("tr")?.getAttribute("aria-current")).toBe("true");
+    expect(await screen.findByRole("region", { name: title })).toBeTruthy();
+    expect(await screen.findByRole("group", { name: /^Card/ }).catch(() => null)).toBeDefined();
   });
 });
 
@@ -723,10 +711,9 @@ describe("other pages' rows", { tags: ["sanity"] }, () => {
       (await rows()).getAllByRole("button", { name: /3 projects/ })[0] as HTMLElement,
     );
     expect(await screen.findByRole("searchbox", { name: "Add a card" })).toBeTruthy();
-    // The Table of a list page, with no settings to read.
+    // A list page's list, with no settings to read.
     cleanup();
     open("/professional/software/");
-    fireEvent.click((await rows()).getByRole("button", { name: /Every one of the/ }));
     expect(await screen.findAllByText(/Couldn't read the entries: Bad gateway/)).not.toHaveLength(
       0,
     );

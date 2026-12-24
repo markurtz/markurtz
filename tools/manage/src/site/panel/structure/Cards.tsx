@@ -24,7 +24,6 @@ import { useEntries } from "./EntryList.tsx";
 import { bodyIndex, bodyOf, kindOfPage, savingBy } from "./PageRows.tsx";
 import { RowActions, rowData } from "./editors.tsx";
 import { Said, useSortable } from "./sortable.tsx";
-import { Table } from "./Table.tsx";
 import { STRUCTURE } from "./words.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -399,7 +398,7 @@ const useSite = (): Site | undefined => {
 const Rule = (
   props: EditorProps & { readonly n: number; readonly data: Record<string, unknown> },
 ) => {
-  const { page, n, data, save, go } = props;
+  const { page, n, data, save } = props;
   const kindName = String(data["cards"]);
   const where = isRecord(data["where"]) ? data["where"] : undefined;
   const kind = kindOfPage(page);
@@ -477,9 +476,7 @@ const Rule = (
           <p className="field-help">{STRUCTURE.filtersHelp}</p>
         </fieldset>
       ) : null}
-      {list ? (
-        <Table kinds={listedKinds(kindName)} where={where} go={go} />
-      ) : (
+      {list ? null : (
         <div className="row-actions">
           <button
             type="button"

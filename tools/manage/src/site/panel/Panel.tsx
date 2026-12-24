@@ -609,7 +609,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       return (
         <>
           <Back to={title} onBack={() => go({ name: "page" })} />
-          <EntryScreen folder={entry} typing={typing} onTyping={onTyping} />
+          <EntryScreen folder={entry} typing={typing} onTyping={onTyping} go={go} />
         </>
       );
     if (row) {
