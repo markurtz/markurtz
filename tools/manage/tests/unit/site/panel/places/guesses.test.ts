@@ -77,7 +77,12 @@ describe("a suggestion's place or time", { tags: ["smoke"] }, () => {
       { target: 0, set: { zone: "-03:00" }, reasons: ["the time zone where it was taken (Y)"] },
       "time",
     );
-    expect(time).toMatchObject({ how: "auto", text: "2024-12-24 13:10:00 -03:00" });
+    expect(time).toMatchObject({
+      how: "auto",
+      text: "Dec 24 13:10 −03:00",
+      taken: "2024-12-24 13:10:00",
+      zone: "-03:00",
+    });
   });
 
   test("a town named from the file's GPS says so; a camera clock off is a guess", () => {

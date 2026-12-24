@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Picture } from "../../../app/albums/types.ts";
 import { type Held, media } from "../pictures/model.ts";
+import { shortTime } from "./time-text.ts";
 import {
   fillEdits,
   PLACE_FACTS,
@@ -37,6 +38,9 @@ export interface Guessed {
   readonly reasons: readonly string[];
   /** The edits that accept it: only on a guess. */
   readonly accept?: readonly Held[];
+  /** A time's clock reading and zone, for a view to say in its own short form. */
+  readonly taken?: string;
+  readonly zone?: string;
   /** Where a place puts the picture, for its pin. */
   readonly at?: { readonly lat: number; readonly lon: number };
 }
@@ -90,7 +94,12 @@ export const guessedOf = (
     : [];
   const shown = reasons.length ? reasons : part === "place" ? ["from GPS in the file"] : [];
   const how: GuessHow = !reasons.length || sure(reasons) ? "auto" : "guess";
-  const text = part === "place" ? placeText(after) : timeText(after);
+  const text =
+    part === "place"
+      ? placeText(after)
+      : after.taken
+        ? shortTime(after.taken, after.zone)
+        : timeText(after);
   const accept = fillEdits([spot], [{ ...found, target: 0, set }]);
   const at =
     part === "place" && after.lat !== undefined && after.lon !== undefined
@@ -102,6 +111,8 @@ export const guessedOf = (
     reasons: shown.map(said),
     ...(how === "guess" ? { accept } : {}),
     ...(at ? { at } : {}),
+    ...(part === "time" && after.taken ? { taken: after.taken } : {}),
+    ...(part === "time" && after.zone ? { zone: after.zone } : {}),
   };
 };
 
