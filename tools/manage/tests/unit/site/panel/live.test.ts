@@ -213,6 +213,8 @@ beforeEach(() => {
           url: "https://github.com/x/y/pull/3",
         },
         { at: "2026-12-21T01:00:00Z", kind: "deleted", what: "notes.md · About", trash: "t2" },
+        // A Publish whose pull request isn't known: nothing to take back.
+        { at: "2026-12-20T01:00:00Z", kind: "publish", what: "content: an early send" },
       ]);
     if (path === "/activity")
       return Response.json([
@@ -1219,6 +1221,8 @@ describe("the menu's screens", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("link", { name: "content: update About" }).getAttribute("href")).toBe(
       "https://github.com/x/y/pull/3",
     );
+    expect(screen.getByText("content: an early send")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Take back content: an early send" })).toBeNull();
     // Take back opens the pull request that puts the page back, and links it.
     tool.undo = 400;
     fireEvent.click(screen.getByRole("button", { name: "Take back content: update About" }));
