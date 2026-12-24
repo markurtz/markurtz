@@ -316,9 +316,9 @@ export const SetPlace = ({ spots, onHold, onDone, guesses }: SetPlaceProps) => {
       }
     });
   };
+  // Put is offered only once a town is found.
   const put = (): void => {
-    if (!town) return;
-    onHold(placeEdits(reach, town), W.placed(reach.length));
+    onHold(placeEdits(reach, town as Town), W.placed(reach.length));
     onDone();
   };
 

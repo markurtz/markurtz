@@ -168,6 +168,8 @@ beforeEach(() => {
       return Response.json({ id: "e1", changes: tool.changes, conflicts: tool.conflicts });
     if (path === "/previews/e1/write") return Response.json(tool.wrote);
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
+    if (path === "/places/path") return Response.json({ timeline: false, points: [] });
+    if (path === "/places/fill") return Response.json({ suggestions: [], gaps: [] });
     if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
     if (path === "/albums/tree") return Response.json(tool.tree);
     if (path === "/albums/rule") return Response.json(tool.rule);
@@ -772,8 +774,65 @@ describe("Time and place", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Time and place" }));
     expect(await screen.findByRole("region", { name: "Time and place" })).toBeTruthy();
     await focused("heading", "Time and place");
+    // None has a time: the chip picks them all.
+    fireEvent.click(screen.getByRole("button", { name: /without a time/ }));
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     await focused("button", "Time and place");
+  });
+});
+
+describe("Time and place, timed", { tags: ["smoke"] }, () => {
+  test("a picture opens on a double click", async () => {
+    const [first, ...rest] = PICTURES as [Picture, ...Picture[]];
+    tool.media = {
+      ...MEDIA,
+      pictures: [{ ...first, facts: { ...first.facts, taken: "2024-12-24 10:00:00" } }, ...rest],
+    };
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Time and place" }));
+    fireEvent.doubleClick(await screen.findByRole("button", { name: /^a\.jpg, Dec 24/ }));
+    expect(await screen.findByRole("heading", { name: "Picture a.jpg" })).toBeTruthy();
+  });
+});
+
+/** A picture with files here, from a camera, taken at a clock reading. */
+const shot = (name: string, camera: string, taken: string, zone?: string): Picture =>
+  ({
+    id: `/f/${name}`,
+    where: "local",
+    facts: facts({ taken, ...(zone ? { zone } : {}) }),
+    stack: {
+      files: [{ file: `/f/${name}`, name }],
+      facts: facts({ taken, ...(zone ? { zone } : {}) }),
+      camera,
+      gear: [{ kind: "camera", name: camera }],
+    },
+  }) as unknown as Picture;
+
+describe("Time and place, two cameras", { tags: ["smoke"] }, () => {
+  test("a clock that's off is applied, and waits for Save edits", async () => {
+    const times = ["09:39", "12:26", "16:02"];
+    tool.media = {
+      ...MEDIA,
+      pictures: [
+        ...times.map((t, i) => shot(`r${i}.jpg`, "R8", `2024-12-24 ${t}:00`, "-03:00")),
+        ...times.map((t, i) =>
+          shot(
+            `g${i}.jpg`,
+            "HERO",
+            `2024-12-24 ${String(Number(t.slice(0, 2)) - 3).padStart(2, "0")}${t.slice(2)}:00`,
+          ),
+        ),
+      ],
+    };
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Time and place" }));
+    // At Panel width one camera shows at a time: the one whose clock is off.
+    fireEvent.click(await screen.findByRole("button", { name: "HERO, Clock looks off" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("HERO clock shifted for 3 pictures")).toBeTruthy();
   });
 });
 

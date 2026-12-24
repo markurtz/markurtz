@@ -110,6 +110,21 @@ describe("the streams", { tags: ["smoke"] }, () => {
     expect(bare[0]?.fix).toBeUndefined();
   });
 
+  test("moments loosely near but none within minutes once refined are no fix", () => {
+    // Each GoPro picture 6 or 7 min off the R8's after +3h, either way: near at a quarter hour,
+    // but the minute the moments agree on leaves each of them minutes away.
+    const off = [-7, -6, 6, 7];
+    const times = ["09:39", "12:26", "16:02", "17:40"];
+    const own = times.map((t, i) => {
+      const [h, m] = t.split(":").map(Number) as [number, number];
+      const at = h * 60 + m - 180 + (off[i] as number);
+      const wall = `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`;
+      return pic(`J${i}`, "HERO", { taken: `2024-12-24 ${wall}:00` });
+    });
+    const streams = streamsOf([...r8(R8_TIMES), ...own, pic("u", "HERO", {})].map(spotOf), "?");
+    expect(streams.find((s) => s.key === "HERO")?.fix).toBeUndefined();
+  });
+
   test("two right clocks used at different times of day get no fix", () => {
     const morning = r8(every20(8));
     const evening = every20(18).map((t, i) =>
@@ -186,6 +201,18 @@ describe("the rows", { tags: ["smoke"] }, () => {
     expect(rows[0]?.cells.get("HERO")).toHaveLength(1);
     expect(untimed.map((s) => s.name)).toEqual(["n"]);
     expect(rowsZone([])).toBe("+00:00");
+  });
+
+  test("the zone most pictures keep wins, for a stream and for the rows", () => {
+    const streams = streamsOf(
+      [
+        ...r8(["09:39", "10:18"]),
+        pic("x", "R8", { taken: "2024-12-24 12:00:00", zone: "+01:00" }),
+      ].map(spotOf),
+      "?",
+    );
+    expect(streams[0]?.zone).toBe("-03:00");
+    expect(rowsZone(streams)).toBe("-03:00");
   });
 
   test("a day and the history's point in an hour", () => {

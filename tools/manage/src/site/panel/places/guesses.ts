@@ -112,15 +112,17 @@ export const guessedOf = (
   };
 };
 
-/** The place and time facts a picture's edits waiting have changed, as the fill takes them. */
+/**
+ * The place and time facts a picture's edits waiting have changed, as the fill takes them. Only
+ * pictures with files here are asked about, so each has its own files' facts.
+ */
 const knownOf = (s: Spot): { file: string; set: Record<string, string> } | undefined => {
-  const own = s.picture.stack?.facts as Record<string, unknown> | undefined;
+  const own = s.picture.stack?.facts as unknown as Record<string, unknown>;
   const now = s.picture.facts as unknown as Record<string, unknown>;
-  if (!own || !s.files[0]) return undefined;
   const set: Record<string, string> = {};
   for (const f of [...PLACE_FACTS, ...TIME_FACTS])
     if (own[f] !== now[f]) set[f] = now[f] === undefined ? "" : String(now[f]);
-  return Object.keys(set).length ? { file: s.files[0], set } : undefined;
+  return Object.keys(set).length ? { file: s.files[0] as string, set } : undefined;
 };
 
 /** Whether a picture lacks a place or a time Fill in could give. */
