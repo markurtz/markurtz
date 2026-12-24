@@ -124,7 +124,7 @@ const Opened = ({
   readonly id: string;
   readonly children: ReactNode;
   /** Escape in it closes it, and only it: the panel stays on its screen. */
-  readonly onClose?: () => void;
+  readonly onClose: () => void;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -132,8 +132,7 @@ const Opened = ({
     ref.current?.scrollIntoView({ block: "nearest" });
   }, []);
   useEffect(() => {
-    const el = ref.current;
-    if (!el || !onClose) return undefined;
+    const el = ref.current as HTMLDivElement;
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       e.preventDefault();
@@ -256,7 +255,6 @@ const Rename = ({ life }: { readonly life: Life }) => {
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const checkButton = useRef<HTMLButtonElement>(null);
-  if (life.fixed) return <p className="quiet">{`${LIFE.rename}: ${life.fixed}.`}</p>;
   const check = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
     // Each try's answer replaces the last one's: nothing of it stays while this one is asked.

@@ -859,8 +859,7 @@ const DateBox = ({
         aria-label={pickDay(spec.label)}
         title={pickDay(spec.label)}
         onClick={() => {
-          const box = calendar.current;
-          if (!box) return;
+          const box = calendar.current as HTMLInputElement;
           box.value = DAY.test(text) ? text : "";
           try {
             box.showPicker();

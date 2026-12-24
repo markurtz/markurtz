@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { newItem } from "../../../src/catalog/new.ts";
 import { acceptTag, holdUnlisted, listedTags } from "../../../src/catalog/labels.ts";
-import { allRecords, readRecord, writeRecord } from "../../../src/catalog/records.ts";
+import { allRecords, readRecord, recordPath, writeRecord } from "../../../src/catalog/records.ts";
 import { setItem, switchItem } from "../../../src/catalog/set.ts";
 import { mergeTags, renameTag, retireTags } from "../../../src/catalog/tags.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -453,6 +453,11 @@ describe("catalog tags", { tags: ["sanity"] }, () => {
       scene: ["Wildlife"],
     });
     expect(() => acceptTag("seal")).toThrow("is not a tag");
+    expect(() => acceptTag("what|a||b")).toThrow("is not a tag");
+    // Over a file that can't be read there is nothing a file had: only listed tags are written.
+    writeFileSync(recordPath(ANT), "files: [");
+    writeRecord(ANT, next);
+    expect(readRecord(ANT)?.files[2]).not.toHaveProperty("tags");
   });
 
   test("renames, merges and retires tags in records and lists", () => {

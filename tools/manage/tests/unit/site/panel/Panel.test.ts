@@ -15,6 +15,7 @@ import {
   addDetailsPart,
   addFoot,
   addRowCardPart,
+  addListPart,
   addSectionPart,
   addRowTool,
   addScreen,
@@ -919,10 +920,13 @@ describe("the first screen's seams, and the outline at Full", { tags: ["smoke"] 
 
   test("at Full, the page opens as its outline beside its first row, with no Back", async () => {
     localStorage.setItem("manage:dock", JSON.stringify("full"));
+    addListPart({ id: "t-list", order: 1, Part: () => createElement("p", null, "list part") });
     serve(PAGE);
     open();
     const outline = await screen.findByRole("navigation", { name: "The page" });
     expect(outline.querySelector("[data-open]")?.textContent).toContain("Details");
+    // What stands above a page's rows stands above its outline.
+    expect(within(outline).getByText("list part")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Details" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Back/ })).toBeNull();
   });

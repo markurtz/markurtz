@@ -234,6 +234,18 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     expect(takeMoved("/")).toBeUndefined();
   });
 
+  test("a card's menu Remove opens the section's screen, asking once more", async () => {
+    open("/");
+    const list = await rows();
+    const last = sections().at(-1) as string;
+    fireEvent.click(list.getByRole("button", { name: `${last}: more` }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+    await screen.findByRole("heading", { name: last });
+    // Nothing goes until the screen's own Remove is pressed.
+    expect(sections()).toContain(last);
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Remove/));
+  });
+
   test("the last card can't move down; the first can't move up", async () => {
     open("/");
     const list = await rows();

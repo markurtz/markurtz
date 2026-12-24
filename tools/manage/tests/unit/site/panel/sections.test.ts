@@ -492,6 +492,23 @@ describe("splitting Everything else", { tags: ["sanity"] }, () => {
     expect(await screen.findByRole("heading", { name: "Dec 24" })).toBeTruthy();
   });
 
+  test("Split by place writes one section a place", async () => {
+    put("title: Silence\nbody:\n  - text: Ending 2024 in Antarctica.\n  - section: Empty\n");
+    open();
+    const list = await rows();
+    const rest = (await list.findByText("Everything else")).closest(".card-box") as HTMLElement;
+    await waitFor(() => expect(rest.textContent).toContain("pictures"));
+    fireEvent.click(within(rest).getByRole("button", { name: /More|Menu|Everything else/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Split by place" }));
+    await waitFor(() =>
+      expect(body().slice(2)).toEqual([
+        { section: "Ushuaia", places: ["Ushuaia"] },
+        { section: "Port Lockroy", places: ["Port Lockroy"] },
+      ]),
+    );
+    expect(await screen.findByRole("heading", { name: "Ushuaia" })).toBeTruthy();
+  });
+
   test("by place, the most exact place each picture names; none offered for one place", () => {
     const by = splitRows(SHOWN, "place");
     expect(by).toEqual([
