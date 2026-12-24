@@ -48,6 +48,7 @@ const facts = (more: Record<string, unknown> = {}) =>
 const stackOf = (file: string, more: Record<string, unknown> = {}) =>
   ({
     files: [{ file, name: file.split("/").at(-1) }],
+    facts: facts(),
     standings: [],
     sources: [],
     ...more,
