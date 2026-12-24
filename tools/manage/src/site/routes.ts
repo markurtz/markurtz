@@ -20,6 +20,7 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
 import { toolkitNamesIn } from "../catalog/gear.ts";
+import { readFolder } from "../catalog/new.ts";
 import { readCook, writeCook } from "./cook.ts";
 import { entriesApiOf } from "./entries.ts";
 import { changeLabel, labelsIn } from "./labels.ts";
@@ -55,6 +56,7 @@ import {
   duplicateEntry,
   duplicateRow,
   lifeOf,
+  albumFrom,
   newEntry,
   newForm,
   PlanChangedError,
@@ -189,6 +191,15 @@ export const siteApiOf = (ctx: SiteContext) => {
           }),
         ),
         (c) => c.json(newEntry(ctx.content, c.req.valid("json"))),
+      )
+      .post(
+        "/new/folder",
+        checked("json", z.strictObject({ path: z.string().min(1) })),
+        async (c) => {
+          const { path } = c.req.valid("json");
+          if (!existsSync(path)) throw new InputError(`no folder at ${path}`);
+          return c.json(albumFrom(await readFolder(path)));
+        },
       )
       .post(
         "/duplicate",

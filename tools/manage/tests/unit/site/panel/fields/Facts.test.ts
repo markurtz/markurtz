@@ -189,6 +189,27 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
     );
   });
 
+  test("a new draft's fact to fill in shows empty, and a guess can be kept as it is", async () => {
+    const p = props({
+      ...TALK,
+      doc: { ...DOC, facts: { venue: "[confirm the venue]", org: "personal" } },
+      toFill: [{ path: ["facts", "venue"] }, { path: ["facts", "org"], guess: "personal" }],
+    });
+    render(createElement(Facts, p));
+    const venue = await screen.findByLabelText<HTMLInputElement>(/^Venue/);
+    // Never the mark's own words in the field: To fill in stands above it.
+    expect(venue.value).toBe("");
+    expect(
+      screen.getByText(
+        "1 fact to fill in · 1 guess to keep or change before this draft can go live",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("To fill in")).toBeTruthy();
+    expect(screen.getByText("A guess")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep the guess for Organization" }));
+    expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "org"], value: "personal" }]);
+  });
+
   test("says why the settings can't be read, and when the page has no facts", async () => {
     vi.mocked(api.readSettings).mockRejectedValue(new Error("down"));
     render(createElement(Facts, props()));

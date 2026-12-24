@@ -75,3 +75,18 @@ export const foundWords = (n: number): string => (n === 1 ? "1 found" : `${n} fo
 
 /** A required field left empty. */
 export const neededWords = (label: string): string => `${label} is needed.`;
+
+/** A new draft's facts still to fill in, and the guesses New made for it. */
+export const TO_FILL = {
+  fill: "To fill in",
+  guess: "A guess",
+  keep: "Keep",
+  keepOf: (label: string): string => `Keep the guess for ${label}`,
+  line: (fill: number, guesses: number): string =>
+    [
+      fill ? `${fill} ${fill === 1 ? "fact" : "facts"} to fill in` : "",
+      guesses ? `${guesses} ${guesses === 1 ? "guess" : "guesses"} to keep or change` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ") + " before this draft can go live",
+} as const;

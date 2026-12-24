@@ -20,6 +20,7 @@ import type { StagedFile } from "../stage.ts";
 export type { Edit, NoPage, PageLink, PageView, Row } from "../document.ts";
 export type { FieldChange, FileChange, PageChanges } from "../changes.ts";
 export type { Said, SaidKey } from "../said.ts";
+export type { ToFill } from "../fill.ts";
 export type { Need } from "../needs.ts";
 export type { PageCheck, Published, Standing } from "../publish.ts";
 export type { Publishing } from "../routes.ts";
