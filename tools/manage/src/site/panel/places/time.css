@@ -578,3 +578,230 @@ label.tp-all {
   width: 13px;
   height: 13px;
 }
+
+/* ---------- The place picker ---------- */
+
+.tp-act.pl-pick {
+  width: min(380px, 100%);
+}
+
+.pl-now,
+.pl-choice,
+.pl-replace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+}
+
+.pl-now-k,
+.pl-src-words,
+.pl-offer-k,
+.pl-replace small {
+  color: var(--k-muted);
+  font-size: 0.72rem;
+}
+
+.pl-offer-k {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+}
+
+.pl-looking {
+  padding-right: 6px;
+  color: var(--k-faint);
+  font-size: 0.7rem;
+}
+
+.pl-results {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--k-line);
+  border-radius: 7px;
+}
+
+.manage .pl-results button {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--k-target);
+  padding: 4px 6px;
+  color: var(--k-ink);
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.pl-results button span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pl-results small {
+  color: var(--k-muted);
+  font-size: 0.7rem;
+}
+
+.pl-results .ic {
+  flex: none;
+  margin-top: 2px;
+  color: var(--k-muted);
+}
+
+.manage .pl-results li.active button,
+.manage .pl-results button:hover {
+  background: var(--k-hover);
+}
+
+.manage .pl-results button[aria-pressed="true"] {
+  background: var(--k-accent-soft);
+}
+
+.pl-offer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pl-credit {
+  margin: 0;
+  color: var(--k-faint);
+  font-size: 0.66rem;
+  text-align: right;
+}
+
+/* A place's line: names bold, the point apart, the spark or ? first. */
+.pl-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  min-width: 0;
+}
+
+.pl-line b {
+  font-weight: 600;
+}
+
+.pl-pt {
+  color: var(--k-muted);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-src .ic {
+  width: 12px;
+  height: 12px;
+  color: var(--k-muted);
+}
+
+.pl-line.guess,
+.pl-q {
+  color: var(--k-amber);
+}
+
+.pl-q {
+  font-weight: 700;
+}
+
+/* The mini map. */
+.pl-mini {
+  position: relative;
+  height: 160px;
+  overflow: hidden;
+  border: 1px solid var(--k-line);
+  border-radius: 7px;
+}
+
+.pl-mini-box {
+  position: absolute;
+  inset: 0;
+}
+
+.pl-mini.editable .pl-mini-box {
+  cursor: crosshair;
+}
+
+.pl-mini-zoom {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pl-mini-zoom .k-icon-button {
+  background: var(--color-surface-raised);
+}
+
+/* ---------- A picture's time fields ---------- */
+
+.tf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 0;
+  font-size: 0.78rem;
+  border: 0;
+}
+
+.tf legend {
+  margin-bottom: 4px;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+}
+
+.tf label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tf label span {
+  color: var(--k-muted);
+  font-size: 0.7rem;
+}
+
+.manage .tf input {
+  min-height: var(--k-target);
+  padding: 2px 6px;
+  color: var(--k-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+}
+
+.tf-nudge {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tf-nudge .tp-btn {
+  min-width: var(--k-target);
+  min-height: var(--k-target);
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tf .tp-error {
+  flex-basis: 100%;
+}

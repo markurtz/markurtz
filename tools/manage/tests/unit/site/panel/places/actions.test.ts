@@ -2,19 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 // @vitest-environment jsdom
 
-// Shift time and Set place over a stand-in tool: what each previews, what it holds (for files
+// Shift time over a stand-in tool: what each previews, what it holds (for files
 // here and for pictures the site alone has), and what it says when nothing changes.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Picture } from "../../../../../src/app/albums/types.ts";
 import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
-import {
-  SetPlace,
-  ShiftTime,
-  shortTime,
-  spotsOf,
-} from "../../../../../src/site/panel/places/actions.tsx";
+import { ShiftTime, shortTime, spotsOf } from "../../../../../src/site/panel/places/actions.tsx";
 import { movedText } from "../../../../../src/site/panel/places/time-text.ts";
 import type { Guesses } from "../../../../../src/site/panel/places/guesses.ts";
 
@@ -47,23 +42,17 @@ const PICTURES = [
 ];
 
 let calls: { at: string; body?: unknown }[];
-let town: Record<string, unknown> | null;
-/** The zones' names the tool gives, and whether finding a town fails. */
+/** The zones' names the tool gives. */
 let zoneNames: string[];
-let townFails: boolean;
 
 beforeEach(() => {
   calls = [];
-  town = { lat: -54.8, lon: -68.3, town: "Ushuaia", country: "Argentina", countryCode: "AR" };
   zoneNames = ["America/Argentina/Ushuaia"];
-  townFails = false;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const [path = ""] = url.replace("/_manage/api", "").split("?");
     const at = `${init?.method ?? "GET"} ${path}`;
     const body = init?.body ? (JSON.parse(String(init.body)) as unknown) : undefined;
     calls.push({ at: url, ...(body ? { body } : {}) });
-    if (townFails) return Response.json({ error: "The tool stopped." }, { status: 500 });
-    if (at === "GET /places/town" || at === "GET /places/near") return Response.json({ town });
     if (at === "POST /places/zones") return Response.json({ zones: ["-03:00"], names: zoneNames });
     return Response.json({ error: `no ${at}` }, { status: 404 });
   });
@@ -76,7 +65,7 @@ afterEach(() => {
 
 /** Draws one action over some pictures; what it held and whether it closed. */
 const draw = (
-  of: typeof ShiftTime | typeof SetPlace,
+  of: typeof ShiftTime,
   pictures: readonly Picture[] = PICTURES,
   guesses?: ReadonlyMap<string, Guesses>,
 ) => {
@@ -148,7 +137,7 @@ describe("Shift time", { tags: ["smoke"] }, () => {
     const box = screen.getByPlaceholderText("+1h, -30m, +1d");
     fireEvent.change(box, { target: { value: "soon" } });
     fireEvent.submit(box.closest("form") as HTMLFormElement);
-    expect(screen.getByRole("alert").textContent).toBe("Write a shift such as +1h or -30m.");
+    expect(screen.getByRole("alert").textContent).toBe("Write it like +2h59m");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onHold).not.toHaveBeenCalled();
     expect(onDone).toHaveBeenCalled();
@@ -220,98 +209,5 @@ describe("Shift time", { tags: ["smoke"] }, () => {
   test("says so when none have a time", () => {
     draw(ShiftTime, [pic("n.jpg")]);
     expect(screen.getByText("None of these have a time to shift.")).toBeTruthy();
-  });
-});
-
-describe("Set place", { tags: ["smoke"] }, () => {
-  test("finds a town and puts every picture there, the site's copy by town alone", async () => {
-    const { onHold, onDone } = draw(SetPlace, [pic("a.jpg"), site("e.jpg")]);
-    const box = screen.getByPlaceholderText("Town, or lat, lon");
-    fireEvent.change(box, { target: { value: "Ushuaia" } });
-    fireEvent.click(screen.getByRole("button", { name: "Find" }));
-    await screen.findByText("Ushuaia, Argentina");
-    expect(
-      screen.getByRole("button", {
-        name: "Pictures on the site only keep the town, not the exact spot.",
-      }),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Put 2 here" }));
-    const [edits, words] = onHold.mock.calls[0] ?? [];
-    expect(words).toBe("Place set for 2 pictures");
-    expect(edits?.map((h) => h.edit)).toEqual([
-      {
-        files: ["/p/a.jpg"],
-        set: {
-          lat: "-54.8",
-          lon: "-68.3",
-          town: "Ushuaia",
-          country: "Argentina",
-          countryCode: "AR",
-        },
-        clear: ["state"],
-      },
-      {
-        files: [],
-        cloud: [{ album: "a", entry: "9" }],
-        set: { town: "Ushuaia", country: "Argentina", countryCode: "AR" },
-        clear: ["state"],
-      },
-    ]);
-    expect(onDone).toHaveBeenCalled();
-  });
-
-  test("a point keeps the point typed, with the nearest town's names", async () => {
-    draw(SetPlace, [pic("a.jpg")]);
-    fireEvent.change(screen.getByPlaceholderText("Town, or lat, lon"), {
-      target: { value: "-54.81, -68.31" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Find" }));
-    await screen.findByText("Ushuaia, Argentina");
-    expect(calls.at(-1)?.at).toContain("/places/near?lat=-54.81&lon=-68.31");
-  });
-
-  test("refuses a point no place on Earth has, and 0, 0, without asking for a town", async () => {
-    draw(SetPlace, [pic("a.jpg")]);
-    const box = screen.getByPlaceholderText("Town, or lat, lon");
-    for (const value of ["91, 200", "0, 0"]) {
-      const asked = calls.length;
-      fireEvent.change(box, { target: { value } });
-      fireEvent.click(screen.getByRole("button", { name: "Find" }));
-      expect(screen.getByRole("alert").textContent).toBe("That is not a place on Earth.");
-      expect(calls.length).toBe(asked);
-      expect(screen.getByRole("button", { name: /^Put / })).toHaveProperty("disabled", true);
-    }
-  });
-
-  test("says when no town has the name", async () => {
-    town = null;
-    draw(SetPlace, [pic("a.jpg")]);
-    fireEvent.change(screen.getByPlaceholderText("Town, or lat, lon"), {
-      target: { value: "Nowhere" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Find" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("No town called Nowhere.");
-  });
-
-  test("finds nothing typed; says why when the tool can't answer", async () => {
-    townFails = true;
-    draw(SetPlace, [pic("a.jpg")]);
-    const box = screen.getByPlaceholderText("Town, or lat, lon");
-    fireEvent.submit(box.closest("form") as HTMLFormElement);
-    expect(calls).toEqual([]);
-    fireEvent.change(box, { target: { value: "Ushuaia" } });
-    fireEvent.click(screen.getByRole("button", { name: "Find" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("The tool stopped.");
-  });
-
-  test("accepts the pictures' best guesses at once", () => {
-    const accept: Held[] = [{ title: "Place for a.jpg", edit: { files: ["/p/a.jpg"], set: {} } }];
-    const { onHold } = draw(
-      SetPlace,
-      [pic("a.jpg")],
-      new Map([["/p/a.jpg", { place: { how: "guess", text: "Ushuaia", reasons: [], accept } }]]),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Accept 1 guess" }));
-    expect(onHold).toHaveBeenCalledWith(accept, "1 guess accepted");
   });
 });

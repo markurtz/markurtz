@@ -23,6 +23,7 @@ import {
 import type { CloudRef, FileEdit, Held } from "../pictures/model.ts";
 import { PLACE_WORDS as W } from "../words.ts";
 import { degrees } from "./names.ts";
+import { TIME_FIELD_WORDS } from "./words.ts";
 
 /** The facts a place is, as one. */
 export const PLACE_FACTS = [
@@ -35,10 +36,12 @@ export const PLACE_FACTS = [
   "countryCode",
 ] as const;
 
-/** A town as the places routes find one. */
+/** A place as the picker sets it: a named place or a town, a region, and its point. */
 export interface Town {
   readonly lat?: number;
   readonly lon?: number;
+  /** A named place with no town needed, such as "Neko Harbor". */
+  readonly location?: string;
   readonly town?: string;
   readonly state?: string;
   readonly country?: string;
@@ -62,6 +65,7 @@ export interface Spot {
   /** Its clock reading, `YYYY-MM-DD HH:MM:SS`. */
   readonly taken?: string;
   readonly zone?: string;
+  readonly location?: string;
   readonly town?: string;
   readonly country?: string;
 }
@@ -98,6 +102,7 @@ export const spotOf = (picture: Picture): Spot => {
     ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}),
     ...(stamp ? { taken: stamp.local.slice(0, 19) } : {}),
     ...(zone ? { zone } : {}),
+    ...(f.location ? { location: f.location } : {}),
     ...(f.town ? { town: f.town } : {}),
     ...(f.country ? { country: f.country } : {}),
   };
@@ -105,7 +110,7 @@ export const spotOf = (picture: Picture): Spot => {
 
 /** A picture's place in words: its town and country, its point, or none. */
 export const placeText = (s: Spot): string => {
-  const named = [s.town, s.country].filter(Boolean).join(", ");
+  const named = [s.location ?? s.town, s.country].filter(Boolean).join(", ");
   if (named) return named;
   return s.lat !== undefined && s.lon !== undefined
     ? degrees({ lat: s.lat, lon: s.lon })
@@ -144,24 +149,39 @@ export const townSet = (town: Town): { set: Record<string, string>; clear: strin
   return { set, clear };
 };
 
-/** A town in words: its name and country, or its point. */
+/** A place in words: its name, town and country, or its point. */
 export const townText = (town: Town): string =>
-  [town.town, town.state, town.country].filter(Boolean).join(", ") ||
-  `${town.lat ?? 0}, ${town.lon ?? 0}`;
+  [town.location, town.town, town.state, town.country].filter(Boolean).join(", ") ||
+  (town.lat !== undefined && town.lon !== undefined
+    ? degrees({ lat: town.lat, lon: town.lon })
+    : W.noPlace);
+
+/** Whether a picture has a GPS point of its own, from its file. */
+export const ownGps = (s: Spot): boolean => {
+  const own = s.picture.stack?.facts as Partial<Picture["facts"]> | undefined;
+  return own?.lat !== undefined && own.lon !== undefined;
+};
 
 /** The pictures an edit can reach: those with files here, and those the site alone has. */
 export const reachable = (spots: readonly Spot[]): Spot[] =>
   spots.filter((s) => s.files.length || s.cloud);
 
 /** Where one picture's edit goes: its files, or its copy on the site. */
-const targetOf = (s: Spot): Pick<FileEdit, "files" | "cloud"> =>
+export const targetOf = (s: Spot): Pick<FileEdit, "files" | "cloud"> =>
   s.files.length ? { files: s.files } : { files: [], cloud: s.cloud ? [s.cloud] : [] };
 
 /** The facts of a place the site keeps without the file: all but the exact point. */
-const SITE_PLACE = new Set(["town", "state", "country", "countryCode"]);
+const SITE_PLACE = new Set(["location", "town", "state", "country", "countryCode"]);
 
-/** The edits that put some pictures at a town: one for them all. */
-export const placeEdits = (spots: readonly Spot[], town: Town): Held[] => {
+/**
+ * The edits that put some pictures at a place: one for them all. A picture with its own GPS point
+ * keeps it and takes only the place's names, unless `replace` says to move it to the place's point.
+ */
+export const placeEdits = (
+  spots: readonly Spot[],
+  town: Town,
+  { replace = false }: { readonly replace?: boolean } = {},
+): Held[] => {
   const reach = reachable(spots);
   if (!reach.length) return [];
   const { set, clear } = townSet(town);
@@ -171,12 +191,10 @@ export const placeEdits = (spots: readonly Spot[], town: Town): Held[] => {
   // The site keeps a town, not the exact point: that needs the picture's own file.
   const siteSet = Object.fromEntries(Object.entries(set).filter(([f]) => SITE_PLACE.has(f)));
   const siteClear = clear.filter((f) => SITE_PLACE.has(f));
-  // A group's town names where its pictures were; a picture's own GPS point stays its own. Only a
-  // picture picked alone takes the town's point over its file's.
-  const pointed = (s: Spot): boolean => {
-    const own = s.picture.stack?.facts as Partial<Picture["facts"]> | undefined;
-    return reach.length > 1 && own?.lat !== undefined && own.lon !== undefined;
-  };
+  // A place names where its pictures were; a picture's own GPS point stays its own unless the
+  // picker's Replace says otherwise. A place with no point of its own leaves every point alone.
+  const noPoint = town.lat === undefined || town.lon === undefined;
+  const pointed = (s: Spot): boolean => noPoint || (!replace && ownGps(s));
   const named = local.filter(pointed);
   const moved = local.filter((s) => !pointed(s));
   const one = (group: readonly Spot[], to: Record<string, string>, off: readonly string[]) =>
@@ -300,3 +318,14 @@ export const fillEdits = (spots: readonly Spot[], found: readonly Suggestion[]):
       },
     ];
   });
+
+/** The edit that gives one picture a time and zone of its own, or none when they are as they are. */
+export const timeSetEdits = (s: Spot, taken: string, zone?: string): Held[] => {
+  if (!reachable([s]).length) return [];
+  const set: Record<string, string> = {};
+  if (taken !== s.taken) set["taken"] = taken;
+  if (zone && zone !== s.zone) set["zone"] = zone;
+  return Object.keys(set).length
+    ? [{ title: TIME_FIELD_WORDS.set(s.name), edit: { ...targetOf(s), set } }]
+    : [];
+};
