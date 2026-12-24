@@ -330,6 +330,21 @@
   font-size: 0.82rem;
   line-height: 1.35;
 }
+.cg-dl small[hidden] {
+  display: none;
+}
+/* A selection's line on how many of its photos have a print file, under its choices. */
+.cg-dl-note {
+  margin: 4px 10px 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.cg-dl-note[hidden] {
+  display: none;
+}
 .cg-sheet {
   width: min(440px, calc(100vw - 32px));
   padding: 22px 24px;

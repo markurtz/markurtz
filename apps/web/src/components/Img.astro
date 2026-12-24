@@ -10,10 +10,10 @@
 // its record sits in a `.pic` wrapper over that preview, which shows while it loads;
 // the wrapper takes the photo's place in every layout, and the photo fills it.
 //
-// A large view (`hdr`) offers an HDR photo's HDR copies to HDR screens, in a `picture` whose first
-// source asks `(dynamic-range: high)`; every other screen, and every card, gets the WebP. `full`
-// lets it use the screen's whole headroom, `soft` keeps it near the page's white; the light theme
-// keeps every photo near its white (01-base.css).
+// A large view or an album's grid (`hdr`) offers an HDR photo's HDR copies to HDR screens, in a
+// `picture` whose first source asks `(dynamic-range: high)`; every other screen, and every card,
+// gets the WebP. `full` lets it use the screen's whole headroom in either theme, `soft` keeps it
+// near the page's white (01-base.css).
 //
 // A photo from the media host says so by its address, so the footer names the photos' license on
 // its page (src/lib/licenses.ts).

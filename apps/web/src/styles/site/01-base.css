@@ -121,19 +121,15 @@ picture {
 
 /*
  * How bright an HDR photo's highlights may go on an HDR screen: near the page's white, except in
- * the photo viewer and on a photo's own page in the dark theme, which use the screen's whole
- * headroom. Only the large views load HDR copies at all (Img.astro's `hdr`).
+ * the photo viewer and on a photo's own page, which use the screen's whole headroom in either
+ * theme. Album grids load HDR copies too but stay near the white, like every other img; cards,
+ * rows and lists load only SDR copies (Img.astro's `hdr`).
  */
 img {
   dynamic-range-limit: constrained;
 }
-:root[data-theme="dark"] :is(.pv-frame img, img.hdr-full) {
+:is(.pv-frame img, img.hdr-full) {
   dynamic-range-limit: no-limit;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) :is(.pv-frame img, img.hdr-full) {
-    dynamic-range-limit: no-limit;
-  }
 }
 button,
 input,

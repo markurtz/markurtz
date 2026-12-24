@@ -13,7 +13,12 @@
  * @module
  */
 
-import { HDR_SIZE, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
+import {
+  HDR_SIZE,
+  HDR_THUMB_SIZE,
+  type Gallery,
+  type Photo,
+} from "@markurtz/media-contract/gallery";
 import {
   compose,
   sectionOf,
@@ -58,6 +63,20 @@ export const pageOf = (g: Gallery): GalleryPage => ({
   ...(g.page as Partial<GalleryPage> | undefined),
 });
 
+/**
+ * An HDR photo's grid image: its HDR copy for HDR screens, its WebP for every other. The page
+ * keeps it near its white, as every img is (01-base.css).
+ */
+const hdrPicture = (src: string, img: HTMLImageElement): HTMLPictureElement => {
+  const picture = document.createElement("picture");
+  const source = document.createElement("source");
+  source.media = "(dynamic-range: high)";
+  source.type = "image/jpeg";
+  source.srcset = src;
+  picture.append(source, img);
+  return picture;
+};
+
 /** One photo's tile, the nth of its gallery. */
 const tile = (p: Portal, s: Session, photo: Photo, n: number): HTMLElement => {
   const { title } = s.gallery;
@@ -66,7 +85,7 @@ const tile = (p: Portal, s: Session, photo: Photo, n: number): HTMLElement => {
   const a = $<HTMLAnchorElement>("a[data-lightbox]", li) as HTMLAnchorElement;
   a.href = photoUrl(s, photo.id, "web");
   a.dataset["full"] = photoUrl(s, photo.id, "web");
-  // The viewer shows an HDR photo's HDR copy on an HDR screen; the grid stays SDR.
+  // The viewer shows an HDR photo's HDR copy on an HDR screen, with the screen's whole headroom.
   if (photo.hdr) a.dataset["fullHdr"] = photoUrl(s, photo.id, HDR_SIZE);
   a.dataset["caption"] = title;
   const { film } = photo;
@@ -81,7 +100,7 @@ const tile = (p: Portal, s: Session, photo: Photo, n: number): HTMLElement => {
   const img = image(photoUrl(s, photo.id, "thumb"), p.t(film ? "altFilm" : "alt", { n, title }));
   img.width = photo.w;
   img.height = photo.h;
-  a.append(img);
+  a.append(photo.hdr ? hdrPicture(photoUrl(s, photo.id, HDR_THUMB_SIZE), img) : img);
   const pick = $<HTMLButtonElement>(".pick", li) as HTMLButtonElement;
   pick.hidden = p.isShare && !p.canDownload();
   pick.setAttribute("aria-label", p.t(film ? "pickFilm" : "pick", { n }));

@@ -4,7 +4,7 @@
 // Shared setup for the portal's browser tests: the site's own `test`, with the portal running on
 // this machine, a wedding of 36 real pictures in its bucket, and links minted for each test.
 import { join } from "node:path";
-import { keys, type Gallery } from "@markurtz/media-contract/gallery";
+import { keys, ZIPS, type Gallery } from "@markurtz/media-contract/gallery";
 import type { Page } from "@playwright/test";
 import sharp from "sharp";
 import { test as base } from "../../apps/web/tests/helpers/e2e";
@@ -20,7 +20,10 @@ const PARTS = [
 export const PER_PART = 12;
 export const PHOTOS = PARTS.length * PER_PART;
 
-/** A wedding in three parts and two deliveries, every third photo a tall one. */
+/**
+ * A wedding in three parts and two deliveries, every third photo a tall one. The second photo is
+ * HDR, and the second and third have print files.
+ */
 const WEDDING: Gallery = {
   id: "wedding",
   title: "Alex and Sam",
@@ -41,6 +44,8 @@ const WEDDING: Gallery = {
     delivery: i < PER_PART ? "1" : "2",
     file: `IMG_${i + 1}.jpg`,
     what: [i % 2 === 0 ? "Candid" : "Portrait"],
+    ...(i === 1 ? { hdr: true as const, shareHdr: true as const } : {}),
+    ...(i === 1 || i === 2 ? { print: { file: `IMG_${i + 1}.tif`, bytes: 9 } } : {}),
   })),
 };
 
@@ -52,6 +57,7 @@ const seed = async ({ env }: Portal): Promise<void> => {
   const wide = await picture(300, 200).webp().toBuffer();
   const tall = await picture(200, 300).webp().toBuffer();
   const crop = await picture(300, 157).jpeg().toBuffer();
+  const jpeg = await picture(300, 200).jpeg().toBuffer();
   const galleries: Gallery[] = [
     WEDDING,
     {
@@ -63,7 +69,10 @@ const seed = async ({ env }: Portal): Promise<void> => {
   ];
   const files: [string, Buffer | string][] = [];
   for (const g of galleries) {
-    files.push([keys.gallery(g.id), JSON.stringify(g)], [keys.zip(g.id), "a zip"]);
+    files.push(
+      [keys.gallery(g.id), JSON.stringify(g)],
+      ...ZIPS.map((z): [string, string] => [keys.zip(g.id, z), `a ${z} zip`]),
+    );
     for (const p of g.photos) {
       const body = p.w > p.h ? wide : tall;
       files.push(
@@ -71,7 +80,11 @@ const seed = async ({ env }: Portal): Promise<void> => {
         [keys.size(g.id, "web", p.id), body],
         [keys.size(g.id, "crop", p.id), crop],
         [keys.original(g.id, p.id), body],
+        [keys.share(g.id, p.id), jpeg],
+        [keys.screen(g.id, p.id), jpeg],
       );
+      if (p.hdr) files.push([keys.hdr(g.id, p.id), jpeg], [keys.hdrThumb(g.id, p.id), jpeg]);
+      if (p.print) files.push([keys.print(g.id, p.id), "a print file"]);
     }
   }
   await Promise.all(files.map(([key, body]) => env.PHOTOS.put(key, body)));
