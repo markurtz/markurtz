@@ -402,9 +402,10 @@ label.tp-all {
   height: clamp(200px, 32vh, 320px);
 }
 
+/* At the map's top, clear of its credit, which takes the foot and wraps in a narrow panel. */
 .tp-map-chip {
   position: absolute;
-  bottom: 10px;
+  top: 10px;
   left: 10px;
   display: inline-flex;
   align-items: center;
