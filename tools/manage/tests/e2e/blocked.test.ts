@@ -194,6 +194,26 @@ describe("a blocked picture's words", { tags: ["sanity"] }, () => {
           .map((e) => e.textContent);
       })()`);
       expect(cut, `times cut at ${dock} ${width}`).toEqual([]);
+      // The stage bar's words keep clear of each other and inside the bar; the table's places and
+      // times are whole, on a second line where one is long.
+      const faults = await page.evaluate(`(() => {
+        const find = ${FIND};
+        const root = find(document);
+        const out = [];
+        const bar = root.querySelector(".pw-stages").getBoundingClientRect();
+        const stages = [...root.querySelectorAll(".pw-stages button")].map((b) =>
+          b.getBoundingClientRect(),
+        );
+        stages.forEach((r, i) => {
+          if (i && r.left < stages[i - 1].right - 1) out.push("stage " + (i + 1) + " runs over");
+          if (r.right > bar.right + 1) out.push("stage " + (i + 1) + " leaves the bar");
+        });
+        const whole = ".pw-stages small, .pw-stage-words > span, .pw-table .pw-cell-edit > span";
+        for (const e of root.querySelectorAll(whole))
+          if (e.scrollWidth > e.clientWidth + 1) out.push("cut: " + e.textContent);
+        return out;
+      })()`);
+      expect(faults, `at ${dock} ${width}`).toEqual([]);
       await page.close();
     },
   );
@@ -217,12 +237,12 @@ describe("a blocked picture's words", { tags: ["sanity"] }, () => {
       await ask.waitFor();
       const boxes = await ask.evaluate((e) => {
         // oxlint-disable-next-line unicorn/consistent-function-scoping -- it runs in the page
-        const of = (x: Element) => {
+        const of = (x: typeof e) => {
           const r = x.getBoundingClientRect();
           return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
         };
-        const path = e.closest("li")?.querySelector(".pic-path") as Element;
-        return { ask: of(e), words: of(e.querySelector("legend") as Element), path: of(path) };
+        const path = e.closest("li")?.querySelector(".pic-path") as typeof e;
+        return { ask: of(e), words: of(e.querySelector("legend") as typeof e), path: of(path) };
       });
       expect(inside(boxes.words, boxes.ask)).toBe(true);
       // Its words are below the box's border, not on it; the folder's path keeps its line.

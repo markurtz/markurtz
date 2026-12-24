@@ -78,13 +78,14 @@ export const One = ({
   const film = p.stack?.files.find((f) => f.kind === "video")?.file;
   const root = useRef<HTMLElement>(null);
   // Opened, the picture takes the focus at its name, and its arrows step through the view. On a
-  // screen of its own it opens at the top, its Back and name in view, however far down it was.
+  // screen of its own it opens at the top, its Back and name in view, however far down it was;
+  // under its row or beside the list it is brought into view.
   useEffect(() => {
     root.current?.querySelector<HTMLElement>(".pw-one-name")?.focus({ preventScroll: true });
     if (mode === "screen") {
       const screen = root.current?.closest(".screen");
       if (screen) screen.scrollTop = 0;
-    } else if (mode === "drawer") root.current?.scrollIntoView?.({ block: "nearest" });
+    } else root.current?.scrollIntoView?.({ block: "nearest" });
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- again for each picture
   }, [p.id, mode]);
   // Escape closes it; the arrows step through the view, unless a box is being typed in.
@@ -170,7 +171,11 @@ export const One = ({
           </>
         ) : null}
       </p>
-      {!look && item.state.sync === "blocked" && item.state.syncWhy ? (
+      {/* Said whole here only where the mark beside the stars says it short. */}
+      {!look &&
+      item.state.sync === "blocked" &&
+      item.state.syncWhy &&
+      item.state.syncWhy !== item.state.syncWord ? (
         <p className="pw-one-blocked">{item.state.syncWhy}</p>
       ) : null}
       <div className="pw-one-body">

@@ -47,6 +47,7 @@ import {
   tickPictures,
   useKept,
   usePictures,
+  useWaiting,
   type View,
   waitingFor,
   withHeld,
@@ -86,6 +87,7 @@ import {
   type Stage,
   stageOf,
 } from "./pictures/stages.ts";
+import { dropRow, keepRow, keptRow } from "./pictures/screen.ts";
 import { Send } from "./pictures/Stage.tsx";
 import { useBackgroundCopies } from "./pictures/copies.ts";
 import { WORKSPACE_WORDS as W } from "./pictures/words.ts";
@@ -250,6 +252,7 @@ export const PictureWorkspace = ({
   /** Where the focus goes once the views show again: what was opened from them. */
   const backTo = useRef<string>(undefined);
   const copies = useBackgroundCopies(album, !send, kept.held);
+  const staged = useWaiting(album, got, !send);
 
   const pictures = useMemo(
     () => (got?.pictures ?? []).filter((p) => !only || only(p)).map((p) => withHeld(p, held)),
@@ -257,11 +260,11 @@ export const PictureWorkspace = ({
   );
   const judge = useCallback(
     (p: Picture): PictureState => {
-      const s = stateOf(p, { album, placed, wantsAlt });
+      const s = stateOf(p, { album, placed, wantsAlt, waiting: staged });
       const on = ticking.get(p.id);
       return on === undefined ? s : tickedState(p, s, on, placed, wantsAlt);
     },
-    [album, placed, wantsAlt, ticking],
+    [album, placed, wantsAlt, ticking, staged],
   );
   const items = useItems(pictures, judge);
   const tagsFrom = useTagsFrom(pictures, onTagsScreen);
@@ -406,6 +409,32 @@ export const PictureWorkspace = ({
     return () => cancelAnimationFrame(frame);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- on each return to the views
   }, [view.name]);
+  // The row with the focus as the site's page goes takes it again once the pictures are back.
+  useEffect(() => {
+    const keepIt = (): void => keepRow(album, root.current);
+    globalThis.addEventListener("pagehide", keepIt);
+    return () => globalThis.removeEventListener("pagehide", keepIt);
+  }, [album]);
+  const read = got !== undefined;
+  useEffect(() => {
+    const id = read ? keptRow(album) : undefined;
+    if (!id) return undefined;
+    // Its row may draw a frame or two after the pictures are read.
+    let tries = 30;
+    let frame = 0;
+    const find = (): void => {
+      const row = root.current
+        ?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(id)}"]`)
+        ?.closest<HTMLElement>("[data-row]");
+      if (row) {
+        dropRow();
+        row.focus();
+      } else if ((tries -= 1) > 0) frame = requestAnimationFrame(find);
+      else dropRow();
+    };
+    frame = requestAnimationFrame(find);
+    return () => cancelAnimationFrame(frame);
+  }, [album, read]);
   // Escape clears the selection first, before it steps back.
   const anySelected = selected.size > 0;
   useEffect(() => {
@@ -535,7 +564,7 @@ export const PictureWorkspace = ({
         usedIn={sectionOf?.(item.picture)}
         page={address === undefined ? undefined : { address, stamp }}
         wantsAlt={wantsAlt}
-        ticks={!send}
+        ticks={!send && stage === "choose"}
         editors={EDITORS}
       />
     );

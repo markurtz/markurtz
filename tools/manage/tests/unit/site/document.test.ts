@@ -99,8 +99,10 @@ describe("a page as the panel lists it", { tags: ["smoke"] }, () => {
       "studio/albums/drake/page.yaml": ALBUM,
       "studio/albums/drake/media.yaml": "files:\n  - n: 1\n  - n: 2\n",
     });
-    const count = () =>
-      readPage(dir, "/studio/albums/drake/").rows?.find((r) => r.kind === "pictures")?.count;
+    const count = () => {
+      const page = readPage(dir, "/studio/albums/drake/");
+      return page.file ? page.rows?.find((r) => r.kind === "pictures")?.count : undefined;
+    };
     expect(count()).toBe(2);
     tick("studio/albums/drake", ["/f/a.jpg", "/f/b.jpg", "/f/c.jpg"]);
     expect(count()).toBe(3);

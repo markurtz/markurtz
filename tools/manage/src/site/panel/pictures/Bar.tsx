@@ -84,8 +84,10 @@ export const Stages = ({
                 onClick={() => onStage(s)}
               >
                 <b aria-hidden="true">{done ? <Icon name="check" /> : i + 1}</b>
-                <span>{nameOf(s)}</span>
-                <small aria-hidden="true">{said[s]}</small>
+                <span className="pw-stage-words">
+                  <span>{nameOf(s)}</span>
+                  <small aria-hidden="true">{said[s]}</small>
+                </span>
               </button>
             </li>
           );

@@ -66,7 +66,7 @@
 
 .pw-stages li:not(:last-child)::after {
   flex: 1;
-  min-width: 12px;
+  min-width: 6px;
   height: 1px;
   background: var(--k-line);
   content: "";
@@ -74,8 +74,9 @@
 
 .pw-stages button {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
+  min-width: 0;
   gap: 7px;
   min-height: 32px;
   padding: 2px 8px 2px 2px;
@@ -93,8 +94,19 @@
   background: var(--k-hover);
 }
 
+/* A stage's name and what it says: on one line, or the second under the first where it is narrow. */
+.pw-stage-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 7px;
+  min-width: 0;
+  text-align: left;
+}
+
 .pw-stages b {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: 20px;
   height: 20px;
@@ -794,11 +806,18 @@ textarea.pw-words {
 }
 
 .pw-table .pw-c-place {
-  width: 8rem;
+  width: 10.5rem;
 }
 
 .pw-table .pw-c-time {
-  width: 6.75rem;
+  width: 8.5rem;
+}
+
+/* A place or a time too long for its column takes a second line rather than being cut. */
+.pw-table .pw-cell-edit > span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .pw-table .pw-c-tags {
@@ -806,7 +825,7 @@ textarea.pw-words {
 }
 
 .pw-table.full .pw-c-place {
-  width: 7rem;
+  width: 10rem;
 }
 
 .pw-table.full .pw-c-tags {
@@ -814,7 +833,7 @@ textarea.pw-words {
 }
 
 .pw-table.full .pw-c-time {
-  width: 6.5rem;
+  width: 8.5rem;
 }
 
 .pw-table.full .pw-c-gear {
@@ -985,6 +1004,8 @@ textarea.pw-words {
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+  /* Brought into view clear of the pinned bars and the table's head above, and the foot's bar below. */
+  scroll-margin: calc(var(--pw-bars, 0px) + 40px) 0 72px;
 }
 
 .pw-one.inline {
@@ -993,8 +1014,8 @@ textarea.pw-words {
 
 .pw-drawer {
   position: sticky;
-  top: 48px;
-  max-height: calc(100vh - 160px);
+  top: calc(var(--pw-bars, 0px) + 8px);
+  max-height: calc(100vh - var(--pw-bars, 0px) - 176px);
   padding: var(--space-3);
   overflow: auto;
   border: 1px solid var(--k-line);
@@ -1821,7 +1842,7 @@ textarea.pw-words {
 
 /* A tag that can change is a button; a plain keyword is drawn quieter, outlined. */
 button.pw-tag {
-  min-height: 20px;
+  min-height: 24px;
   font: inherit;
   font-size: 0.74rem;
   color: inherit;

@@ -149,6 +149,8 @@ interface Tool {
   calls: { at: string; body?: unknown }[];
   changes: unknown[];
   waiting: unknown[];
+  /** The numbers of the page's pictures whose web copies wait for Publish. */
+  staged: number[];
   tree: unknown;
   local: Local;
   waits: string[] | null;
@@ -172,6 +174,7 @@ beforeEach(() => {
     calls: [],
     changes: [{ file: "/f/a.jpg", field: "alt", from: "Ice", to: "Pack ice" }],
     waiting: [],
+    staged: [],
     tree: { path: "/f", files: 2, subfolders: [] },
     local: LOCAL,
     waits: null,
@@ -227,6 +230,7 @@ beforeEach(() => {
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
     if (path === "/albums/tree") return Response.json(tool.tree);
+    if (path === "/site/staged") return Response.json({ numbers: tool.staged });
     if (path === "/album-sync/preview") return Response.json({ id: "c1", sync: tool.sync });
     if (path === "/cloud-edit/preview")
       return Response.json({
@@ -793,6 +797,56 @@ describe("filling in", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Fill in b.jpg" }));
     // At Panel, its own screen.
     expect(await screen.findByRole("heading", { name: "b.jpg" })).toBeTruthy();
+  });
+
+  test("a picture whose web copies wait for Publish still goes up", async () => {
+    tool.staged = [1];
+    drawIn("check");
+    await screen.findByRole("region", { name: "Check" });
+    // a.jpg is made and waits; b.jpg is blocked; neither is on the live site yet.
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("region", { name: "Goes up" })).getByText("1 picture"),
+      ).toBeTruthy(),
+    );
+    expect(stage("Check").getAttribute("aria-label")).toBe("Check: 1 go up");
+    expect(heard("GET /site/staged")).toHaveLength(1);
+  });
+
+  test("what waits can't be read: the pictures stand as the album has them", async () => {
+    tool.fail.add("GET /site/staged");
+    drawIn("check");
+    await screen.findByRole("region", { name: "Check" });
+    await idle();
+    expect(stage("Check").getAttribute("aria-label")).toBe("Check: Nothing new");
+  });
+
+  test("the row with the focus as the site's page goes has it again once the pictures are back", async () => {
+    drawIn("fill");
+    await grid();
+    const row = rowOf("b.jpg");
+    row.focus();
+    globalThis.dispatchEvent(new Event("pagehide"));
+    cleanup();
+    drawIn("fill");
+    await grid();
+    await waitFor(() => expect(document.activeElement).toBe(rowOf("b.jpg")));
+    // Kept once: drawn again later, the list takes no focus of its own.
+    cleanup();
+    drawIn("fill");
+    await grid();
+    await idle();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  test("a row kept that the list no longer has is forgotten", async () => {
+    sessionStorage.setItem(
+      "manage:picture-row",
+      JSON.stringify({ album: ALBUM, id: "/f/gone.jpg", at: Date.now() }),
+    );
+    drawIn("fill");
+    await grid();
+    await waitFor(() => expect(sessionStorage.getItem("manage:picture-row")).toBeNull());
   });
 
   test("a picture only the site has: its words are written on the site", async () => {
@@ -1578,6 +1632,12 @@ describe("every way through the views", { tags: ["sanity"] }, () => {
     // Enter keeps what was typed; Shift-Enter is a new line.
     fireEvent.keyDown(words, { key: "Enter" });
     expect(await screen.findByText("Words of b.jpg: saved for Publish")).toBeTruthy();
+    // Fill in ticks nothing, on one picture too; in Choose the picture open has its tick.
+    expect(within(one).queryByRole("checkbox")).toBeNull();
+    fireEvent.keyDown(one, { key: "Escape" });
+    toStage("Choose");
+    fireEvent.click(await screen.findByRole("button", { name: "Open b.jpg" }));
+    one = await screen.findByRole("region", { name: "b.jpg" });
     fireEvent.click(within(one).getByRole("checkbox", { name: "b.jpg goes on the site" }));
     await idle();
     expect(heard("POST /albums/ticked")[0]?.body).toMatchObject({

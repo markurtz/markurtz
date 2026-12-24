@@ -16,6 +16,9 @@ import { hintAt } from "../kit/parts.tsx";
 /** Whether the browser draws popovers in the top layer; elsewhere (a test's page) one sits in the page. */
 const TOP = typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
 
+/** The least room kept between a form and the window's edge or the panel's foot. */
+const EDGE = 8;
+
 /** A form in the top layer, beside its anchor. */
 export const Popover = ({
   anchor,
@@ -47,13 +50,21 @@ export const Popover = ({
     if (TOP) el.showPopover();
     const place = (): void => {
       if (!TOP) return;
-      const p = hintAt(at.getBoundingClientRect(), el.getBoundingClientRect(), {
+      // The panel's foot is the floor: a form from a low row opens over its anchor, and one too
+      // tall for either side stays whole above the foot.
+      const foot = (el.getRootNode() as ParentNode).querySelector(".foot");
+      const floor = foot ? foot.getBoundingClientRect().top : window.innerHeight;
+      const size = el.getBoundingClientRect();
+      const p = hintAt(at.getBoundingClientRect(), size, {
         width: window.innerWidth,
-        height: window.innerHeight,
+        height: floor,
       });
-      el.style.top = `${p.top}px`;
+      el.style.top = `${Math.max(EDGE, Math.min(p.top, floor - EDGE - size.height))}px`;
       el.style.left = `${p.left}px`;
     };
+    // It is placed again as it grows (a list of tags found, a place's map).
+    const grown = TOP && typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    grown?.observe(el);
     /* v8 ignore stop */
     place();
     // The box it opens to be typed in, where it marks one; else its first control.
@@ -64,6 +75,8 @@ export const Popover = ({
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     return () => {
+      /* v8 ignore next -- only where the browser draws popovers */
+      grown?.disconnect();
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
