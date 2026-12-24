@@ -800,7 +800,7 @@ describe("the first screen's seams, and the outline at Full", { tags: ["smoke"] 
     addSectionPart({
       id: "t-section",
       order: 1,
-      meta: (_, n) => (n === 0 ? "12 pictures" : undefined),
+      Meta: ({ n, fallback }) => createElement("span", null, n === 0 ? "12 pictures" : fallback),
       Part: ({ n }) => createElement("p", null, `section part ${n}`),
     });
     addBodyPart({ id: "t-body", order: 1, Part: () => createElement("p", null, "body part") });
