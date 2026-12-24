@@ -209,13 +209,13 @@ export const EXTERNAL = kind({
     until: z.undefined({ error: "a post is dated one day: leave until out" }).optional(),
     section: label("posts.section"),
     sub: label("posts.sub"),
-    /** Where it was published, such as a company blog. */
     /**
      * The job or school I wrote it in, when its date picks the wrong one: Professional counts it
      * there, and the Blog's Written at filter finds it. Left out, a professional post goes to the
      * job its date falls in.
      */
     org: label("orgs").optional(),
+    /** Where it was published, such as a company blog. */
     source: text,
     url: url.optional(),
     /** No copy is left online: listed with no link and an Archived label. */

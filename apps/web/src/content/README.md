@@ -229,6 +229,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `section` | yes | one of the posts.section labels | The blog section it's listed under. |
 | `sub` | yes | one of the posts.sub labels | The topic it's listed under. |
 | `img` | no | a file of the page's own by number, or a site picture such as home/01 | Its card's picture, by its key, such as home/01 for one of Home's. |
+| `org` | no | one of the orgs labels | The job or school I wrote it in, when its date picks the wrong one: Professional counts it there, and the Blog's Written at filter finds it. Left out, a professional post goes to the job its date falls in. |
 | `read` | no | a whole number | Minutes to read; 4 when it isn't given. |
 | `list` | no | `explainers`, `notes` | The blog list it also shows in: `explainers` or `notes`. |
 | `first ran` | no | text | Where it first ran, as a Markdown link (`[Medium](https://…)`), or the name alone when no copy is online: the post says so, and points search engines at the original. |
@@ -240,6 +241,7 @@ Each kind's own keys, written under `facts`. A shared key a kind narrows is list
 | `date` | yes | a day, or a month when the day isn't known | When it was, or began: YYYY, YYYY-MM or YYYY-MM-DD. |
 | `section` | yes | one of the posts.section labels | The blog section it's listed under. |
 | `sub` | yes | one of the posts.sub labels | The topic it's listed under. |
+| `org` | no | one of the orgs labels | The job or school I wrote it in, when its date picks the wrong one: Professional counts it there, and the Blog's Written at filter finds it. Left out, a professional post goes to the job its date falls in. |
 | `source` | yes | text | Where it was published, such as a company blog. |
 | `url` | no | an https address | Where it lives. |
 | `archived` | no | `true` | No copy is left online: listed with no link and an Archived label. |
@@ -310,6 +312,7 @@ A filter value is often a label, but its words are written only here, never in `
 | `recipe` | `diet` | Diet | vegetarian (Vegetarian), vegan (Vegan), gluten-free (Gluten-free), dairy-free (Dairy-free), nut-free (Nut-free) |
 | `experiment` | `status` | Status | Running, Done, Dropped |
 | `album` | `region` | Region | Polar, Europe, Americas, Africa and Middle East |
+| `post` | `role` | Written at | from the entries |
 | `post` | `section` | Section | professional (Professional), lab (Lab), studio (Studio) |
 | `post` | `sub` | Topic | software (Software), research (Research), projects (Projects), recipes (Recipes), experiments (Experiments), travel (Travel) |
 
