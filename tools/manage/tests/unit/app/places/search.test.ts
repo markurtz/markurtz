@@ -162,6 +162,16 @@ describe("finding a place", { tags: ["smoke"] }, () => {
     expect(await again.locate("Pari")).toBeUndefined();
   });
 
+  test("a later word of a name matches too, after a name's start", async () => {
+    const search = make("none");
+    search.remember({ name: "Neko Harbor", lat: -64.84, lon: -62.53 });
+    search.remember({ name: "Harbor Point", lat: -64.8, lon: -63.5 });
+    expect((await search.search("harb")).places.map((p) => p.name)).toEqual([
+      "Harbor Point",
+      "Neko Harbor",
+    ]);
+  });
+
   test("remembers the most recently used, up to a limit", () => {
     const search = make("none");
     for (let i = 0; i <= REMEMBER_MAX; i += 1)

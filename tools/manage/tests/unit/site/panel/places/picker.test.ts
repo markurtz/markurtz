@@ -321,10 +321,56 @@ describe("the place picker", { tags: ["smoke"] }, () => {
     expect((await screen.findByText(/Online lookups resume at/)).textContent).toMatch(/\d/);
     offline = "unreachable";
     await type(box, "Nekos");
-    await screen.findByText("Offline: showing places on this Mac");
+    expect(await screen.findByText("Offline: showing places on this Mac")).toBeTruthy();
     offline = "off";
     await type(box, "Nekoss");
     await screen.findByText("Online lookups are off");
+  });
+
+  test("when the tool can't answer: the typed name, the point unnamed, and nothing set before a pick", async () => {
+    offline = "limit";
+    const { onHold, box } = await draw([pic("a.jpg")]);
+    // Keys with nothing to pick, and a form sent with nothing picked, do nothing.
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.submit(box.closest("form") as HTMLFormElement);
+    expect(onHold).not.toHaveBeenCalled();
+    vi.stubGlobal("fetch", async () => Response.json({ error: "stopped" }, { status: 500 }));
+    await type(box, "Neko");
+    const own = await screen.findByRole("button", { name: /Use “Neko”/ });
+    // A press keeps the focus in the box.
+    expect(fireEvent.mouseDown(own)).toBe(false);
+    fireEvent.change(box, { target: { value: "-64.84, -62.53" } });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Use “Neko”/ })).toBeNull());
+    // A click on the map with nothing picked is a point of its own.
+    fireEvent.change(box, { target: { value: "" } });
+    const map = seen.maps.at(-1);
+    act(() => map?.fire("load"));
+    act(() => map?.fire("click", { lngLat: { lat: -64.8, lng: -63.5 } }));
+    fireEvent.click(screen.getByRole("button", { name: "Set place" }));
+    expect(onHold.mock.calls[0]?.[0][0]?.edit.set).toEqual({ lat: "-64.8", lon: "-63.5" });
+  });
+
+  test("an answer for words since changed is let go", async () => {
+    const { box } = await draw([pic("a.jpg")]);
+    here = [USHUAIA];
+    fireEvent.change(box, { target: { value: "Ush" } });
+    here = [NEKO];
+    fireEvent.change(box, { target: { value: "Nek" } });
+    await screen.findByText("Neko Harbor");
+    expect(screen.queryByText("Ushuaia")).toBeNull();
+  });
+
+  test("lookups out: when they resume can't be read, it says only that they are out", async () => {
+    offline = "limit";
+    const { box } = await draw([pic("a.jpg")]);
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
+      url.includes("/places/online")
+        ? Response.json({ error: "stopped" }, { status: 500 })
+        : real(url, init),
+    );
+    await type(box, "Neko");
+    expect(await screen.findByText("Offline: showing places on this Mac")).toBeTruthy();
   });
 
   test("shows what one picture has now, with where it came from; Cancel closes", async () => {

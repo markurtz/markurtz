@@ -16,6 +16,7 @@ import {
   spanOf,
   spotOf,
   timeEdits,
+  timeSetEdits,
   timeText,
   townSet,
   townText,
@@ -135,6 +136,17 @@ describe("a place", { tags: ["smoke"] }, () => {
 describe("a time", { tags: ["smoke"] }, () => {
   const at = spotOf(pic("a", { taken: "2024-12-24 10:00:00", zone: "-03:00" }));
   const bare = spotOf(pic("b", { taken: "2024-12-24 10:00:00" }));
+
+  test("a time of its own: one edit, none when nothing changes or nothing can be written", () => {
+    expect(timeSetEdits(at, "2024-12-24 11:00:00")).toEqual([
+      {
+        title: "Time set for a",
+        edit: { files: ["/p/a", "/p/a.xmp"], set: { taken: "2024-12-24 11:00:00" } },
+      },
+    ]);
+    expect(timeSetEdits(at, "2024-12-24 10:00:00", "-03:00")).toEqual([]);
+    expect(timeSetEdits({ ...at, files: [] }, "2024-12-24 11:00:00")).toEqual([]);
+  });
 
   test("shifted, or given a zone keeping the moment or the clock reading", () => {
     expect(movedOf(spotOf(pic("n")), { kind: "shift", ms: 1 })).toBeUndefined();

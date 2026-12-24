@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Place names from the GeoNames web service, with a stubbed service: nothing here calls the network.
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -12,6 +12,7 @@ import {
   GeoNamesService,
   HOUR_LIMIT,
   IN_FLIGHT,
+  SPOTS_KEPT,
   spotOf,
 } from "../../../src/meta/online.ts";
 
@@ -170,6 +171,66 @@ describe("online place names", { tags: ["sanity"] }, () => {
     });
     expect(await day.search("paris")).toBe("limit");
     expect(day.resumes()).toBe(now + 86_400_000);
+  });
+
+  test("the day's credits used, read from the file, rest it until the day turns", async () => {
+    const now = Date.UTC(2026, 11, 24, 10, 5);
+    const file = join(scratch(), "names.json");
+    const hour = Date.UTC(2026, 11, 24, 10);
+    writeFileSync(
+      file,
+      JSON.stringify({ use: { hour, inHour: 0, day: "2026-12-24", inDay: DAY_LIMIT } }),
+    );
+    const s = service(stub(() => ({})).fetcher, { file, now: () => now });
+    expect(s.state()).toBe("limit");
+    expect(s.resumes()).toBe(Date.UTC(2026, 11, 25));
+    expect(service(stub(() => ({})).fetcher).resumes()).toBeUndefined();
+  });
+
+  test("calls waiting their turn stop once the credits run out meanwhile", async () => {
+    const now = Date.UTC(2026, 11, 24, 10, 5);
+    const file = join(scratch(), "names.json");
+    const hour = Date.UTC(2026, 11, 24, 10);
+    // Room for three nearby calls: two fly first and the other two wait their turn. The third
+    // spends the last credits, so the fourth, though it was let in to wait, asks nothing.
+    writeFileSync(
+      file,
+      JSON.stringify({ use: { hour, inHour: HOUR_LIMIT - 12, day: "2026-12-24", inDay: 0 } }),
+    );
+    const { asked, fetcher } = stub(() => ({ geonames: [] }));
+    const s = service(fetcher, { file, now: () => now });
+    const got = await Promise.all(
+      Array.from({ length: 4 }, (_, i) => s.nameAt({ lat: i, lon: 0 })),
+    );
+    expect(got).toEqual(["limit", "limit", "limit", "limit"]);
+    expect(asked.map((u) => u.pathname)).toEqual([
+      "/findNearbyJSON",
+      "/findNearbyJSON",
+      "/findNearbyJSON",
+    ]);
+  });
+
+  test("the ocean asked at the limit says so; a row with no point is no place", async () => {
+    const { fetcher } = stub((path) =>
+      path === "oceanJSON"
+        ? { status: { value: 19 } }
+        : { geonames: [{ name: "Nowhere", lat: "", lng: "x", fcl: "P", fcode: "PPL" }] },
+    );
+    expect(await service(fetcher).nameAt({ lat: -58, lon: -65 })).toBe("limit");
+  });
+
+  test("keeps at most its limit of spots, the least recently asked going first", async () => {
+    const file = join(scratch(), "names.json");
+    const spots = Array.from({ length: SPOTS_KEPT }, (_, i) => [`s${i}`, null]);
+    writeFileSync(file, JSON.stringify({ spots }));
+    const { fetcher } = stub(() => ({ geonames: [NEKO] }));
+    const s = service(fetcher, { file });
+    await s.nameAt({ lat: 1, lon: 1 });
+    s.save();
+    const kept = JSON.parse(readFileSync(file, "utf8")).spots as [string, unknown][];
+    expect(kept).toHaveLength(SPOTS_KEPT);
+    expect(kept[0]?.[0]).toBe("s1");
+    expect(kept.at(-1)?.[0]).toBe(spotOf({ lat: 1, lon: 1 }));
   });
 
   test("searches are asked once a session, and never kept on disk", async () => {
