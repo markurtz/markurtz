@@ -73,7 +73,7 @@ const fakeS3 = (): { fetch: typeof fetch; objects: Map<string, Uint8Array>; auth
     const prefix = url.searchParams.get("prefix") ?? "";
     const keys = [...objects.keys()].filter((k) => k.startsWith(prefix));
     return new Response(
-      `<ListBucketResult>${keys.map((k) => `<Contents><Key>${k}</Key></Contents>`).join("")}<IsTruncated>false</IsTruncated></ListBucketResult>`,
+      `<ListBucketResult>${keys.map((k) => `<Contents><Key>${k}</Key><LastModified>2026-12-01T10:00:00.000Z</LastModified><Size>1</Size></Contents>`).join("")}<IsTruncated>false</IsTruncated></ListBucketResult>`,
     );
   };
   return { fetch: handler as typeof fetch, objects, auth };
@@ -97,6 +97,16 @@ const drivers: [string, () => Storage][] = [
 ];
 
 describe.each(drivers)("the %s storage driver", { tags: ["sanity"] }, (_name, make) => {
+  test("lists files with when each was last written", async () => {
+    const s = make();
+    await s.put("a/2.txt", bytes("2"), "text/plain");
+    await s.put("a/1.txt", bytes("1"), "text/plain");
+    await s.put("b/3.txt", bytes("3"), "text/plain");
+    const aged = await (s.listAged as NonNullable<Storage["listAged"]>)("a/");
+    expect(aged.map((o) => o.key)).toEqual(["a/1.txt", "a/2.txt"]);
+    for (const o of aged) expect(Number.isFinite(o.at)).toBe(true);
+  });
+
   test("writes a file only over the version it read, or only when there is none", async () => {
     const s = make();
     expect(await s.readTagged?.("a/x.json")).toBeUndefined();
@@ -489,6 +499,23 @@ describe("R2 uploads that fail or are large", { tags: ["regression"] }, () => {
 });
 
 describe("staged copies", { tags: ["smoke"] }, () => {
+  test("are as new as their newer copy, and a host with no dates leaves them dateless", async () => {
+    const here = localStorage(mkdtempSync(join(tmpdir(), "media-")));
+    const there = localStorage(mkdtempSync(join(tmpdir(), "media-")));
+    await there.put("a/x.webp", bytes("old"), "image/webp");
+    await here.put("a/x.webp", bytes("new"), "image/webp");
+    await there.put("a/y.webp", bytes("y"), "image/webp");
+    const both = await (stagedStorage(here, there).listAged as NonNullable<Storage["listAged"]>)(
+      "a/",
+    );
+    expect(both.map((o) => o.key)).toEqual(["a/x.webp", "a/y.webp"]);
+    const { listAged: _l, ...plain } = there;
+    const blind = await (stagedStorage(here, plain).listAged as NonNullable<Storage["listAged"]>)(
+      "a/",
+    );
+    expect(blind.map((o) => Number.isNaN(o.at))).toEqual([true, true]);
+  });
+
   test("go into the staging folder and read from it first, then the host", async () => {
     const here = mkdtempSync(join(tmpdir(), "staged-"));
     const there = mkdtempSync(join(tmpdir(), "host-"));

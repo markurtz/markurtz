@@ -52,6 +52,11 @@ export interface Storage {
   save(key: string, path: string): Promise<boolean>;
   /** Every key that starts with a prefix, sorted. */
   list(prefix?: string): Promise<string[]>;
+  /**
+   * Every key that starts with a prefix, sorted, with when its file was last written (ms since
+   * 1970). A driver that can't tell has none.
+   */
+  listAged?(prefix?: string): Promise<{ readonly key: string; readonly at: number }[]>;
   /** Removes one file; a file that is already gone is not an error. */
   delete(key: string): Promise<void>;
   /** The public address of a key. */
@@ -148,6 +153,12 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
       .map((f) => relative(dir, f).split("\\").join("/"))
       .filter((k) => k.startsWith(prefix))
       .toSorted();
+  },
+  async listAged(prefix = "") {
+    const keys = await this.list(prefix);
+    return Promise.all(
+      keys.map(async (key) => ({ key, at: (await stat(join(dir, key))).mtimeMs })),
+    );
   },
   async delete(key) {
     await rm(join(dir, checkKey(key)), { force: true });
@@ -340,6 +351,36 @@ export const r2Storage = (o: R2Options): Storage => {
     }
   };
   const publicUrl = o.publicUrl.endsWith("/") ? o.publicUrl : `${o.publicUrl}/`;
+  /** Every object under a prefix, sorted, with when it was last written (none: not a number). */
+  const listed = async (prefix = ""): Promise<{ key: string; at: number }[]> => {
+    // One page after another: each page names the token for the next.
+    const page = async (token: string): Promise<{ key: string; at: number }[]> => {
+      const q = new URLSearchParams({
+        "list-type": "2",
+        prefix,
+        ...(token ? { "continuation-token": token } : {}),
+      });
+      const res = await call("GET", "", "", {}, `?${q}`);
+      if (!res.ok) {
+        await discard(res);
+        throw new Error(`R2 list failed: ${res.status}`);
+      }
+      const xml = await res.text();
+      const objects = [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map((m) => {
+        const part = m[1] ?? "";
+        const when = /<LastModified>([^<]*)<\/LastModified>/.exec(part)?.[1];
+        return {
+          key: unescapeXml(/<Key>([^<]*)<\/Key>/.exec(part)?.[1] ?? ""),
+          at: when === undefined ? Number.NaN : Date.parse(when),
+        };
+      });
+      const next = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+        ? unescapeXml(/<NextContinuationToken>([^<]*)</.exec(xml)?.[1] ?? "")
+        : "";
+      return next ? [...objects, ...(await page(next))] : objects;
+    };
+    return (await page("")).toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  };
   return {
     name: `r2 (${o.bucket})`,
     async put(key, body, type, signal) {
@@ -410,28 +451,8 @@ export const r2Storage = (o: R2Options): Storage => {
       await pipeline(Readable.fromWeb(res.body as NodeStream), createWriteStream(path));
       return true;
     },
-    async list(prefix = "") {
-      // One page after another: each page names the token for the next.
-      const page = async (token: string): Promise<string[]> => {
-        const q = new URLSearchParams({
-          "list-type": "2",
-          prefix,
-          ...(token ? { "continuation-token": token } : {}),
-        });
-        const res = await call("GET", "", "", {}, `?${q}`);
-        if (!res.ok) {
-          await discard(res);
-          throw new Error(`R2 list failed: ${res.status}`);
-        }
-        const xml = await res.text();
-        const keys = [...xml.matchAll(/<Key>([^<]*)<\/Key>/g)].map((m) => unescapeXml(m[1] ?? ""));
-        const next = /<IsTruncated>true<\/IsTruncated>/.test(xml)
-          ? unescapeXml(/<NextContinuationToken>([^<]*)</.exec(xml)?.[1] ?? "")
-          : "";
-        return next ? [...keys, ...(await page(next))] : keys;
-      };
-      return (await page("")).toSorted();
-    },
+    list: async (prefix = "") => (await listed(prefix)).map((o) => o.key),
+    listAged: listed,
     async delete(key) {
       // S3 answers 204 whether or not the file was there.
       const res = await call("DELETE", `/${checkKey(key)}`);
@@ -442,6 +463,18 @@ export const r2Storage = (o: R2Options): Storage => {
     url: (key) => `${publicUrl}${checkKey(key)}`,
   };
 };
+
+/**
+ * Every key under a prefix with when its file was last written; a driver that can't tell gives
+ * each one no time (not a number), which nothing reads as old.
+ */
+export const agedOf = async (
+  storage: Storage,
+  prefix?: string,
+): Promise<{ readonly key: string; readonly at: number }[]> =>
+  storage.listAged
+    ? storage.listAged(prefix)
+    : (await storage.list(prefix)).map((key) => ({ key, at: Number.NaN }));
 
 /**
  * Where the Site manager stages web copies, set while it runs: copies are made into this folder by
@@ -464,6 +497,13 @@ export const stagedStorage = (staged: Storage, host: Storage): Storage => ({
   list: async (prefix) => {
     const [here, there] = await Promise.all([staged.list(prefix), host.list(prefix)]);
     return [...new Set([...here, ...there])].toSorted();
+  },
+  // A file staged here and on the host is as new as its newer copy.
+  listAged: async (prefix) => {
+    const [here, there] = await Promise.all([agedOf(staged, prefix), agedOf(host, prefix)]);
+    const at = new Map<string, number>();
+    for (const o of [...there, ...here]) at.set(o.key, Math.max(at.get(o.key) ?? o.at, o.at));
+    return [...at.keys()].toSorted().map((key) => ({ key, at: at.get(key) as number }));
   },
   delete: async (key) => {
     await staged.delete(key);

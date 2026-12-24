@@ -93,6 +93,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 
 ### Fixed
 
+- the host check and clean-up never take away a file written to the media host in the last 30 days, which another clone's unpublished work may name
 - the Site manager's media address for the dev site serves staged pictures only to a browser holding this launch's key, as the rest of the Site manager does
 - a client gallery's `gallery.json`, runs and link list are written only over the version read (R2 by its ETag), so a Sync, a new link and an edit in the cloud at the same time lose nothing: a link or run tries again, and a Sync or edit whose page changed since its preview says to look again
 - client galleries: Play on the Map tab plays the film instead of stopping, a message shown while the photo viewer is open comes back to the page when it closes, and a second press of "Download all" while its files start is ignored
