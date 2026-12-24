@@ -19,6 +19,7 @@ export type {
   NewForm,
   PlannedChange,
   RenamePlan,
+  PictureUse,
   Use,
 } from "../../life.ts";
 

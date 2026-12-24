@@ -85,12 +85,12 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
       const home = join(site, "src/content/page.yaml");
       const { panel, rows } = await opened(page, "/");
 
-      // Built in the open: take speculators off, pick git-versioned.
+      // Built in the open: untick speculators, tick git-versioned.
       await rows
         .getByRole("button", { name: /3 projects/ })
         .first()
         .click();
-      await panel.getByRole("button", { name: /^Take speculators off/ }).click();
+      await panel.getByRole("checkbox", { name: "speculators" }).click();
       await expect
         .poll(() => JSON.stringify(bodyOf(home)[5]?.["cards"]), { timeout: 10_000 })
         .toBe(
@@ -99,8 +99,7 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
             "/professional/software/guidellm",
           ]),
         );
-      await panel.getByRole("searchbox", { name: "Add a card" }).fill("git-versioned");
-      await panel.getByRole("button", { name: /^git-versioned/ }).click();
+      await panel.getByRole("checkbox", { name: "git-versioned" }).click();
       await expect
         .poll(() => (bodyOf(home)[5]?.["cards"] as string[] | undefined)?.at(-1), {
           timeout: 10_000,

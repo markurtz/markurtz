@@ -267,3 +267,36 @@ export const importRecipe = (pasted: string): string => {
   const facts = serves ? `---\nservings: ${serves}\n---\n\n` : "";
   return `${facts}${[...first, ...marked].join("\n\n")}\n`;
 };
+
+/** An ingredient's name, as a mark writes it: `@flour{2%cups}` or `@salt` gives flour, salt. */
+const nameOf = (mark: string): string =>
+  mark
+    .replace(/^@\??(?:\.\/)?/, "")
+    .replace(/\{[^}]*\}$/, "")
+    .trim()
+    .toLowerCase();
+
+/**
+ * How much a recipe holds, as its page will count it: its ingredients, each once, and its steps,
+ * each a run of lines with words in it (not a tip, a section's heading or its facts).
+ */
+export const countsOf = (
+  text: string,
+): { readonly ingredients: number; readonly steps: number } => {
+  const names = new Set(
+    tokens(text)
+      .filter((t) => t.part === "ingredient")
+      .map((t) => nameOf(t.text)),
+  );
+  const lines = text.split("\n");
+  const start = lines[0] === "---" ? lines.indexOf("---", 1) + 1 : 0;
+  let steps = 0;
+  let inStep = false;
+  for (const line of lines.slice(start)) {
+    const words = line.replace(/--.*$/, "").trim();
+    const step = words !== "" && !words.startsWith(">") && !/^=+/.test(words);
+    if (step && !inStep) steps++;
+    inStep = step;
+  }
+  return { ingredients: names.size, steps };
+};

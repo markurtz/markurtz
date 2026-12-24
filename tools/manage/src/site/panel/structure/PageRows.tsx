@@ -35,6 +35,7 @@ import {
 } from "@markurtz/content/rows";
 import { GALLERY, galleryKind } from "../../clients/kind.ts";
 
+import { useDock } from "../kit/dock.ts";
 import { Icon, type IconName } from "../kit/icons.tsx";
 import { Card, Group, Lock, type MenuItem, Row as RowLine } from "../kit/parts.tsx";
 import type { Edit, PageView, Row } from "../api.ts";
@@ -330,6 +331,7 @@ export const PageRows = ({
   // A card just moved takes the focus, not the row stepped back from before it moved.
   const cameFrom = takeMoved(page.address) === undefined ? stepped : undefined;
   const saveNow = savingBy(page, save, saveBy);
+  const dock = useDock();
   const checks = useContext(ChecksContext);
   const fails = (id: string): boolean => checks.some((f) => f.row === id && !f.warn);
   const body = bodyOf(page);
@@ -397,6 +399,7 @@ export const PageRows = ({
             where={data["where"] as Record<string, unknown>}
             go={go}
             onTable={() => go({ name: "row", row: r.id })}
+            cameFrom={cameFrom}
           />
         ) : null}
       </Card>
@@ -404,8 +407,8 @@ export const PageRows = ({
   );
   const after = page.rows.filter((r) => r.kind === "pictures");
   const row = (n: number, sub: boolean) => {
-    const r = byBody.get(n);
-    if (!r) return null;
+    // Every number a run holds is one of the body's rows the panel lists.
+    const r = byBody.get(n) as Row;
     // Each list of Professional's sections shows its entries.
     const list = form === "lists" && r.kind === "cards";
     const data = body[n] as Record<string, unknown> | undefined;
@@ -425,6 +428,7 @@ export const PageRows = ({
             where={data["where"] as Record<string, unknown>}
             go={go}
             onTable={() => go({ name: "row", row: r.id })}
+            cameFrom={cameFrom}
           />
         ) : null}
       </PageRow>
@@ -548,7 +552,8 @@ export const PageRows = ({
                     {sectionPartsOf().map(({ id, Part }) => (
                       <Part key={id} page={page} n={n} go={go} />
                     ))}
-                    {rows.length > 1 ? (
+                    {rows.length > 1 &&
+                    !(dock !== "panel" && sectionPartsOf().some((p) => p.takes?.(page, n))) ? (
                       <ul className="rows" aria-label={name}>
                         {rows.slice(1).map((i) => row(i, true))}
                       </ul>

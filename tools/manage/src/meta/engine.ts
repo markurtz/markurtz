@@ -83,6 +83,8 @@ export interface Guess {
   readonly file: string;
   readonly facts: readonly string[];
   readonly reason: string;
+  /** Its source is sure, not a best guess: the track at the picture's time, or a zone's place. */
+  readonly sure?: true;
   /** The round of the fixes that made it, for the chain of reasons. */
   readonly round?: number;
 }
@@ -406,8 +408,14 @@ export const planFix = async (
   const planned: Planned[] = units.map((unit) => ({ unit, facts: merged(unit), guesses: [] }));
   const lead = (p: Planned): string => p.unit.members[0]?.info.file ?? "";
   let round = 0;
-  const guess = (p: Planned, facts: string[], reason: string): void => {
-    p.guesses.push({ file: lead(p), facts, reason, ...(round ? { round } : {}) });
+  const guess = (p: Planned, facts: string[], reason: string, sure = false): void => {
+    p.guesses.push({
+      file: lead(p),
+      facts,
+      reason,
+      ...(sure ? { sure: true as const } : {}),
+      ...(round ? { round } : {}),
+    });
   };
   const timed = planned.filter((p) => !p.unit.members.every((m) => m.info.kind === "pdf"));
   const times = options.only.has("times");
@@ -473,7 +481,7 @@ export const planFix = async (
       const point = at === undefined ? undefined : trackAt(track, at);
       if (point && set(p, { lat: point.lat, lon: point.lon })) {
         known.add(p);
-        guess(p, ["place"], "from the track at its time");
+        guess(p, ["place"], "from the track at its time", true);
       }
     }
     const byNumber = new Map<string, Placed[]>();
@@ -535,7 +543,7 @@ export const planFix = async (
           zone = zoneFromTimeline(options.track, p.facts.taken);
           why = "the phone's time zone in the Timeline then";
         }
-        if (zone && set(p, { zone })) guess(p, ["zone"], why);
+        if (zone && set(p, { zone })) guess(p, ["zone"], why, true);
       }),
     );
     for (const p of timed) {

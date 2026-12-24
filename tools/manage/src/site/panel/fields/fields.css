@@ -386,37 +386,84 @@ table.weights td:last-child {
   text-align: end;
 }
 
-/* A Toolkit thing: its name over why, with its tools beside both. */
+/* A Toolkit thing: its name and why on one line where there's room, its menu beside them. */
 .item.thing {
   grid-template-areas:
     "name tools"
     "why tools"
     "note note";
   grid-template-columns: minmax(0, 1fr) auto;
-  padding-bottom: var(--space-2);
+  gap: 4px var(--space-1);
+  padding: 4px 0;
   border-bottom: 1px solid var(--color-line);
 }
 
-.item.thing > input:first-child {
+.items.things {
+  gap: 0;
+}
+
+.item.thing > .thing-name {
   grid-area: name;
 }
 
-.item.thing > input:nth-child(2) {
+.item.thing > .thing-why {
   grid-area: why;
 }
 
-.item.thing > .item-tools {
+.item.thing > .k-menu {
   grid-area: tools;
   align-self: start;
 }
 
 .item.thing > .item-note {
   grid-area: note;
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+@container screen (min-width: 560px) {
+  .item.thing {
+    grid-template-areas:
+      "name why tools"
+      "note note note";
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  }
 }
 
 .gear-groups {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
+}
+
+.gear-form .item input {
+  min-height: 32px;
+  padding: 4px var(--space-2);
+  font-size: 0.875rem;
+}
+
+.gear-form .thing-why:placeholder-shown {
+  border-style: dashed;
+}
+
+.gear-form fieldset.field.group {
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}
+
+.gear-form .group-head {
+  align-items: end;
+}
+
+.gear-form .group-head .field {
+  gap: 2px;
+}
+
+.gear-form .field-head .sub-title {
+  margin: 0;
+}
+
+.field-switch .k-tip {
+  margin-inline-start: var(--space-1);
 }
 
 /* One picture: its number in the page's own media, and the place a picture is dropped. */
@@ -458,4 +505,694 @@ table.weights td:last-child {
 .drop:focus-within {
   outline: 2px solid var(--color-link);
   outline-offset: 2px;
+}
+
+/* ---------- Grouped facts (an entry's screen, the Facts row) ---------- */
+
+/* Groups of fields, a quiet label over each; fields sit two to a line once there is room. */
+.facts-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.facts-form .k-group {
+  gap: var(--space-2);
+}
+
+.facts-form .k-cols {
+  align-items: start;
+}
+
+/* A field's name, and the hover that says what it takes, on one line. */
+.field-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.field-head .k-tip,
+fieldset.field > legend .k-tip,
+.field-switch .k-tip {
+  margin-left: 2px;
+  vertical-align: middle;
+}
+
+.field-switch:has(> .k-hint) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.field .k-seg {
+  justify-self: start;
+  align-self: start;
+  max-width: 100%;
+}
+
+/* ---------- A list page's list (structure/EntryList.tsx, Table.tsx) ---------- */
+
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Search, filter, sort, list settings and New, on one line. */
+.list-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.list-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--k-muted);
+  background: var(--k-sunken);
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+
+.list-search:focus-within {
+  background: var(--color-surface-raised);
+  border-color: var(--k-line);
+}
+
+.list-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  color: var(--k-ink);
+  font: inherit;
+  background: none;
+  border: 0;
+  outline: none;
+}
+
+/* A filter or a sort: its icon over a native menu, its words shown once there's room. */
+.list-pick {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--k-muted);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.list-pick:hover,
+.list-pick[data-on] {
+  color: var(--k-ink);
+  background: var(--k-hover);
+}
+
+.list-pick[data-on] .ic {
+  color: var(--k-accent);
+}
+
+.list-pick:has(:focus-visible) {
+  outline: var(--focus-ring);
+}
+
+.list-pick select {
+  max-width: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  background: none;
+  border: 0;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+}
+
+/* Past the Panel width the picked filter and sort show their words. */
+.panel:not([data-dock="panel"]) .list-pick select {
+  max-width: 14em;
+}
+
+/* At the Panel width the menu covers its icon, to open it from anywhere on it. */
+.panel[data-dock="panel"] .list-pick select {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  opacity: 0;
+}
+
+.list-new {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  color: var(--color-on-accent);
+  font: inherit;
+  font-weight: 600;
+  background: var(--k-accent);
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.list-new:hover {
+  filter: brightness(1.08);
+}
+
+.list-count {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--k-faint);
+  font-size: 0.72rem;
+}
+
+.entry-rows {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry-rows .row-item + .row-item {
+  border-top: 1px solid color-mix(in srgb, var(--k-line) 60%, transparent);
+}
+
+.entry-pin {
+  display: inline-flex;
+  color: var(--k-amber);
+}
+
+.entry-pin .ic {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+
+/* The table: hairlines, quiet heads, the open entry marked. */
+.entry-table-box {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+}
+
+.entry-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.entry-table th,
+.entry-table td {
+  height: 34px;
+  padding: 0 10px;
+  text-align: start;
+  white-space: nowrap;
+  vertical-align: middle;
+  border-bottom: 1px solid color-mix(in srgb, var(--k-line) 60%, transparent);
+}
+
+.entry-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.entry-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 30px;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+  background: var(--k-sunken);
+}
+
+.entry-table td {
+  color: var(--k-muted);
+}
+
+.entry-table tbody th {
+  font-weight: 500;
+}
+
+.entry-table tbody tr:hover {
+  background: var(--k-hover);
+}
+
+.entry-table tbody tr[aria-current] {
+  background: var(--k-accent-soft);
+  box-shadow: inset 2px 0 0 var(--k-accent);
+}
+
+.entry-table .tag {
+  margin-left: 6px;
+}
+
+.entry-table-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 22em;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.entry-table-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entry-table-open .ic {
+  width: 12px;
+  height: 12px;
+  color: var(--k-faint);
+}
+
+.entry-table-open:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A line's button covers the line, so anywhere on it opens the entry. */
+.entry-table tbody tr {
+  position: relative;
+}
+
+.entry-table-open::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.entry-table .entry-table-mark {
+  width: 1%;
+  text-align: center;
+}
+
+.entry-table thead .entry-table-mark .ic {
+  width: 13px;
+  height: 13px;
+}
+
+.entry-table-years {
+  font-variant-numeric: tabular-nums;
+}
+
+/* At Full: the table, and the open entry's form beside it. */
+.list-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.list-open {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+}
+
+/* ---------- An entry's screen (structure/EntryScreen.tsx) ---------- */
+
+/* Its card, as the site's list draws it. */
+.entry-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 var(--space-4);
+  padding: 12px 14px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--k-ink) 6%, transparent);
+}
+
+.entry-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+}
+
+.entry-card-meta span:first-child {
+  color: var(--k-ink);
+  font-weight: 600;
+}
+
+.entry-card-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.entry-card-title:focus {
+  outline: none;
+}
+
+.entry-card-summary {
+  color: var(--k-muted);
+  line-height: 1.4;
+}
+
+.entry-card-pin {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  color: var(--k-amber);
+}
+
+.entry-card-pin .ic {
+  fill: currentColor;
+}
+
+.entry-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* ---------- The cards screen (structure/Cards.tsx) ---------- */
+
+.cards-screen {
+  gap: var(--space-3);
+}
+
+/* By hand or by rule, and the sort the cards show in. */
+.cards-which {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cards-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--k-muted);
+  font-size: var(--text-sm);
+}
+
+.cards-value {
+  margin: 0;
+  padding: 6px 0;
+  color: var(--k-muted);
+}
+
+.field-label {
+  font-weight: 600;
+}
+
+.cards-limit {
+  max-width: 8em;
+}
+
+.cards-pick-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cards-count {
+  flex: none;
+  color: var(--k-muted);
+  font-size: var(--text-sm);
+}
+
+.cards-pick-head .list-search {
+  flex: 1;
+}
+
+/* Every card the row could take, a tick on each: picked ones bold. */
+.cards-picks {
+  display: grid;
+  max-height: min(56vh, 520px);
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--k-line);
+  border-radius: var(--k-radius);
+}
+
+.cards-picks > li + li {
+  border-top: 1px solid color-mix(in srgb, var(--k-line) 60%, transparent);
+}
+
+.cards-pick {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cards-pick:hover {
+  background: var(--k-hover);
+}
+
+.cards-pick-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--k-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cards-pick[data-on] .cards-pick-title {
+  color: var(--k-ink);
+  font-weight: 500;
+}
+
+.cards-pick-detail {
+  flex: none;
+  color: var(--k-faint);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.cards-picks .door-words {
+  margin: 0 8px 8px 34px;
+}
+
+/* ---------- Compact fields on an entry's screen, the Facts row and the cards screen ---------- */
+
+.facts-form .field,
+.cards-screen .field {
+  gap: 3px;
+}
+
+.facts-form .field label,
+.facts-form fieldset.field > legend,
+.cards-screen .field label,
+.cards-screen fieldset.field > legend,
+.facts-form .field-label,
+.cards-screen .field-label {
+  color: var(--k-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.facts-form .field-switch label {
+  color: var(--k-ink);
+  font-size: inherit;
+}
+
+.facts-form .field input:not([type="checkbox"], [type="radio"]),
+.facts-form .field textarea,
+.facts-form .field select,
+.cards-screen .field input:not([type="checkbox"], [type="radio"]) {
+  min-height: 32px;
+  padding: 5px 9px;
+  border-color: var(--k-line);
+  border-radius: 6px;
+}
+
+.facts-form .field input:not([type="checkbox"], [type="radio"]):hover,
+.facts-form .field textarea:hover,
+.facts-form .field select:hover {
+  border-color: var(--color-line-strong);
+}
+
+.facts-form .field-optional {
+  color: var(--k-faint);
+  font-size: 0.72rem;
+}
+
+/* ---------- The recipe's card (cook/CookCard.tsx) ---------- */
+
+.cook-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The Cooklang, colored and read-only, its first lines; it opens the editor. */
+.cook-card-text {
+  position: relative;
+  display: block;
+  max-height: 11.5em;
+  overflow: hidden;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  background: var(--k-sunken);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cook-card-text:hover {
+  border-color: var(--k-line);
+}
+
+.cook-card-text::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2.5em;
+  background: linear-gradient(transparent, var(--k-sunken));
+  content: "";
+}
+
+.cook-card-text .cook-colors {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--k-ink);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cook-card-note {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  color: var(--k-muted);
+  font-size: var(--text-sm);
+}
+
+/* A Toolkit group: its name is its heading, typed in place; its legend and label are for readers. */
+.gear-form fieldset.field.group > legend,
+.gear-form .group-head label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gear-form .group-head input {
+  font-weight: 600;
+  background: transparent;
+  border-color: transparent;
+}
+
+.gear-form .group-head input:hover,
+.gear-form .group-head input:focus {
+  border-color: var(--color-line-strong);
+}
+
+.gear-form .add {
+  justify-self: start;
+  min-height: 28px;
+  padding: 2px var(--space-2);
+  font-size: 0.8125rem;
+  border-style: none;
+}
+
+/* A section of Toolkit gear past Panel: one table, its counts to the right. */
+.gear-table-box {
+  margin-top: var(--space-1);
+}
+
+.gear-table .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.gear-table .gear-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gear-table {
+  table-layout: fixed;
+}
+
+.gear-table thead th:first-child {
+  width: 12rem;
+}
+
+.gear-table thead th.num {
+  width: 7.5rem;
+}
+
+/* An entry's row: its title first, its line in what's left; either ends in an ellipsis. */
+.entry-rows > li {
+  min-width: 0;
+}
+
+.entry-rows .k-row-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry-rows .k-row-preview {
+  display: block;
+  flex: 1 1 0;
+  min-width: 4.5em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Beside the open entry on a narrower screen, the table keeps its first three columns. */
+@container screen (max-width: 1300px) {
+  .list-split .entry-table [data-col="3"] {
+    display: none;
+  }
+}
+
+/* A segmented choice wraps in a narrow column rather than running past it. */
+.field .k-seg {
+  flex-wrap: wrap;
 }

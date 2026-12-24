@@ -10,9 +10,18 @@
  * @module
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { kindNamed } from "@markurtz/content/kinds";
-import { readSite, type Site } from "@markurtz/content/site";
+import type { Site } from "@markurtz/content/site";
+import { siteWithOrgs } from "./orgs.ts";
 import {
   type Edit,
   type NoPage,
@@ -27,11 +36,15 @@ import {
 } from "../api.ts";
 import type { Typing } from "../state.ts";
 import { WORDS } from "../words.ts";
-import { FactsForm } from "./Facts.tsx";
+import { type FactGroup, FactsForm } from "./Facts.tsx";
 import { NamesContext, PagesContext, StageContext } from "./Field.tsx";
-import { specsOf } from "./spec.ts";
+import { type FieldSpec, specsOf } from "./spec.ts";
 import { TypingContext } from "./typed.tsx";
 import { FIELD_WORDS } from "./words.ts";
+
+/** Whether an edit sets a value whole, which can be made again over a changed file. */
+const isWhole = (edit: Edit): boolean =>
+  edit.moveTo === undefined && edit.insert === undefined && edit.count === undefined;
 
 /** How the entry's last write went. */
 type Saved = "idle" | "saving" | "saved" | "clash" | { readonly failed: string };
@@ -47,15 +60,35 @@ const sayOf = (s: Saved): string =>
           ? ""
           : `${WORDS.failed}: ${s.failed}`;
 
+/** How what an entry's screen draws around its form writes: after the form's writes before it. */
+export const EntrySave = createContext<(edits: readonly Edit[]) => void>(() => undefined);
+
+/** What an entry's screen lays out around its facts, once the entry is read. */
+export interface EntryLayout {
+  /** What shows before the form: the entry's card as the site draws it. */
+  readonly before?: ReactNode;
+  /** The groups the form is laid out in, with what each shows around its fields. */
+  readonly groups?: readonly FactGroup[];
+}
+
 export const EntryFacts = ({
   address,
   typing,
   onTyping,
+  layout,
+  fallback,
 }: {
   /** The entry's folder's address, such as /professional/speaking/genai-at-scale. */
   readonly address: string;
   readonly typing?: Typing | undefined;
   readonly onTyping?: (typing: Typing | undefined) => void;
+  /**
+   * Lays the screen out around the form, given the entry as read and its kind's fields. What it
+   * draws writes by {@link EntrySave}, one write after another, as every write of the form goes.
+   */
+  readonly layout?: (page: PageView, fields: readonly FieldSpec[]) => EntryLayout;
+  /** What shows over the form until the entry is read, or when it can't be: its heading. */
+  readonly fallback?: ReactNode;
 }) => {
   const [page, setPage] = useState<PageView | NoPage>();
   const [site, setSite] = useState<Site>();
@@ -73,10 +106,11 @@ export const EntryFacts = ({
           readPages(),
           readNames(),
         ]);
+        const named = await siteWithOrgs(s.raw);
         if (!live) return;
         latest.current = p;
         setPage(p);
-        setSite(readSite(s.raw));
+        setSite(named);
         setPages(all);
         setNames(known);
       } catch (e) {
@@ -95,7 +129,19 @@ export const EntryFacts = ({
         const now = latest.current;
         if (now?.file === undefined) return undefined;
         setSaved("saving");
-        const wrote = await writePage(address, now.stamp, edits);
+        let wrote = await writePage(address, now.stamp, edits).catch((e: unknown) => ({
+          ok: false as const,
+          clash: false as const,
+          message: e instanceof Error ? e.message : String(e),
+        }));
+        // The file changed beside the panel: values set whole (a title, a fact) go once more over
+        // it as it is now; a move or an insert, made against what was shown, doesn't.
+        if (!wrote.ok && wrote.clash && wrote.page.file !== undefined && edits.every(isWhole))
+          wrote = await writePage(address, wrote.page.stamp, edits).catch((e: unknown) => ({
+            ok: false as const,
+            clash: false as const,
+            message: e instanceof Error ? e.message : String(e),
+          }));
         if (wrote.ok || wrote.clash) {
           latest.current = wrote.page;
           setPage(wrote.page);
@@ -117,29 +163,43 @@ export const EntryFacts = ({
   );
   if (!page || !site)
     return (
-      <p className="quiet">{typeof saved === "object" ? sayOf(saved) : FIELD_WORDS.loading}</p>
+      <>
+        {fallback}
+        <p className="quiet">{typeof saved === "object" ? sayOf(saved) : FIELD_WORDS.loading}</p>
+      </>
     );
-  if (page.file === undefined || !page.kind) return <p className="quiet">{FIELD_WORDS.noFields}</p>;
+  if (page.file === undefined || !page.kind)
+    return (
+      <>
+        {fallback}
+        <p className="quiet">{FIELD_WORDS.noFields}</p>
+      </>
+    );
   const fields = specsOf(kindNamed(page.kind), site);
+  const laid = layout?.(page, fields);
   return (
-    <TypingContext.Provider value={typingState}>
-      <PagesContext.Provider value={pages}>
-        <NamesContext.Provider value={names}>
-          <StageContext.Provider value={stager}>
-            <FactsForm
-              fields={fields}
-              site={site}
-              kind={page.kind}
-              doc={page.doc}
-              files={page.files}
-              save={save}
-            />
-          </StageContext.Provider>
-        </NamesContext.Provider>
-        <output className="status" data-status={typeof saved === "object" ? "failed" : saved}>
-          {sayOf(saved)}
-        </output>
-      </PagesContext.Provider>
-    </TypingContext.Provider>
+    <EntrySave value={save}>
+      <TypingContext.Provider value={typingState}>
+        <PagesContext.Provider value={pages}>
+          <NamesContext.Provider value={names}>
+            <StageContext.Provider value={stager}>
+              {laid?.before}
+              <FactsForm
+                fields={fields}
+                site={site}
+                kind={page.kind}
+                doc={page.doc}
+                files={page.files}
+                save={save}
+                {...(laid?.groups && { groups: laid.groups })}
+              />
+            </StageContext.Provider>
+          </NamesContext.Provider>
+          <output className="status" data-status={typeof saved === "object" ? "failed" : saved}>
+            {sayOf(saved)}
+          </output>
+        </PagesContext.Provider>
+      </TypingContext.Provider>
+    </EntrySave>
   );
 };

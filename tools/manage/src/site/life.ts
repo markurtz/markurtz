@@ -190,6 +190,20 @@ export interface Life {
   /** The kinds a + New on this page makes: the kinds its cards rows list. */
   readonly makes: readonly string[];
   readonly usedBy: readonly Use[];
+  /** Where each of the page's own pictures shows on the site, by its number. */
+  readonly pictures: readonly PictureUse[];
+}
+
+/** One place a page's picture shows: a page's cover, an entry's card, or a run in a body. */
+export interface PictureUse {
+  /** The picture's number in the page's own media. */
+  readonly n: number;
+  /** The page it shows on, at its address on the site. */
+  readonly address: string;
+  readonly title: string;
+  readonly as: "cover" | "card" | "body";
+  /** For a run in a body, the section it is under, if any. */
+  readonly where?: string;
 }
 
 /** One place that names a page. */
@@ -255,6 +269,45 @@ const usesOf = (pages: Pages, folder: string): Use[] =>
     where: p.where,
   }));
 
+/** The key a page's pictures go by from elsewhere: `home` for Home, else its folder. */
+const pictureKeyOf = (folder: string): string => folder || "home";
+
+/** Where each of a page's own pictures shows: covers, card pictures and runs, on any page. */
+const picturesUsedOf = (pages: Pages, folder: string): PictureUse[] => {
+  const key = pictureKeyOf(folder);
+  return pages.folders.flatMap((from) => {
+    const data = pages.data.get(from);
+    if (!isRecord(data)) return [];
+    // A number names a picture of the page's own; a key such as home/01 names any page's.
+    const named = (v: unknown): number | undefined => {
+      if (typeof v === "number") return from === folder ? v : undefined;
+      const m = typeof v === "string" ? /^(.+)\/(\d+)$/.exec(v) : null;
+      return m && m[1] === key ? Number(m[2]) : undefined;
+    };
+    const at = { address: shownAt(from), title: titleOf(pages, from) };
+    const uses: PictureUse[] = [];
+    const covers = Array.isArray(data["covers"]) ? data["covers"] : [];
+    for (const c of covers) {
+      const n = named(c);
+      if (n !== undefined) uses.push({ n, ...at, as: "cover" });
+    }
+    const img = named(factsOf(data)["img"]);
+    if (img !== undefined) uses.push({ n: img, ...at, as: "card" });
+    let section: string | undefined;
+    for (const row of Array.isArray(data["body"]) ? data["body"] : []) {
+      if (!isRecord(row)) continue;
+      if (typeof row["section"] === "string") section = row["section"];
+      const run = Array.isArray(row["media"]) ? row["media"] : [];
+      for (const m of run) {
+        const n = named(m);
+        if (n !== undefined)
+          uses.push({ n, ...at, as: "body", ...(section && { where: section }) });
+      }
+    }
+    return uses;
+  });
+};
+
 /** What a page's life holds: its kind and slug, whether it is a draft, what names it. */
 export const lifeOf = (content: string, address: string): Life => {
   const pages = readPages(content);
@@ -281,6 +334,7 @@ export const lifeOf = (content: string, address: string): Life => {
     fixed: at.kind ? fixedOf(content, at.folder) : "it is one of the site's own pages",
     makes: [...new Set(makes)],
     usedBy: usesOf(pages, at.folder),
+    pictures: picturesUsedOf(pages, at.folder),
   };
 };
 
