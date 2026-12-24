@@ -3,10 +3,11 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A talk card, on the sized card base with no frame: its recording's real thumbnail with a play
-// button; or, for a talk with no recording, its own picture (a title slide) or one of the
-// talk drawings. The whole card follows its link: a recording plays in place, else the event page or
-// the slides open. A talk with slides gets a button that opens them, and a talk with an event
-// links its event page under the venue.
+// button; or, for a talk with no recording, its own picture (a title slide, marked when its
+// recording is still to come) or one of the talk drawings. The whole card follows its link: a
+// recording plays in place, else the event page or the slides open. Under the title: where it was,
+// who I gave it with on a line of its own, then one row of small buttons: where I worked then,
+// Watch, the slides and the event page, each only when the talk has it.
 import Icon from "@markurtz/icons/Icon.astro";
 import ArtPic from "./ArtPic.astro";
 import Ext from "./Ext.astro";
@@ -15,9 +16,10 @@ import PhotoCard from "./PhotoCard.astro";
 import RoleChip from "./RoleChip.astro";
 import VideoButton from "./VideoButton.astro";
 import { useTranslations } from "../i18n/utils";
-import { eventLabel, talkKind, talkWhen } from "../lib/cards";
+import { eventLabel, talkKind, talkLines, talkWhen } from "../lib/cards";
 import type { Talk } from "../lib/content";
 import { talkArt } from "../lib/items";
+import { roleChip } from "../lib/roles";
 
 interface Props {
   talk: Talk;
@@ -32,14 +34,18 @@ const sizes =
 // Its slides are on the media host, so their address is already a full one.
 const slides = k.slides;
 const to = k.event ?? slides;
+const youtube = k.yt ? `https://www.youtube.com/watch?v=${encodeURIComponent(k.yt)}` : undefined;
+const { where, who } = talkLines(k.venue);
+const chip = roleChip(Astro.locals.ctx, k.org);
 ---
 
 <PhotoCard
   id={withId ? k.id : ""}
-  href={k.yt ? `https://www.youtube.com/watch?v=${encodeURIComponent(k.yt)}` : (to ?? "")}
+  href={youtube ?? to ?? ""}
   eye={`${talkKind(k)} · ${talkWhen(k)}`}
   title={k.title}
-  desc={k.venue}
+  desc={where}
+  badge={!k.yt && k.slides ? t("talk.soon") : ""}
   bare
   external={Boolean(k.yt) || Boolean(k.event)}
   plays={Boolean(k.yt)}
@@ -55,10 +61,16 @@ const to = k.event ?? slides;
       )}
     </div>
   )}
-  {!k.yt && k.slides && <p class="talk-soon muted">{t("talk.soon")}</p>}
-  {(k.event || slides || k.org) && (
+  {who && <p class="talk-with">{who}</p>}
+  {(chip || youtube || slides || k.event) && (
     <p class="talk-event">
       <RoleChip org={k.org} />
+      {youtube && (
+        <a class="btn btn--sm" href={youtube} rel="noopener" data-plays>
+          <Icon name="play" />
+          {t("talk.watch")}
+        </a>
+      )}
       {slides && (
         <a class="btn btn--sm" href={slides}>
           <Icon name="file" />
@@ -66,7 +78,7 @@ const to = k.event ?? slides;
         </a>
       )}
       {k.event && (
-        <a href={k.event} rel="noopener">
+        <a class="btn btn--sm" href={k.event} rel="noopener">
           {label}
           <Ext />
         </a>

@@ -1,10 +1,10 @@
 title: model releases
-summary: Quantized and sparse LLMs on Hugging Face, ready to serve with vLLM.
+summary: Quantized and sparse LLMs on Hugging Face, ready to serve with vLLM. Became Red Hat's optimized models.
 date: 2024
 tags:
   - quantization
   - sparsity
-order: 4
+order: 5
 facts:
   owner: neuralmagic
   kind: models

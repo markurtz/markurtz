@@ -29,4 +29,14 @@ describe("roleChip and postRole", { tags: ["sanity"] }, () => {
   test("a lab or studio post has no job", () => {
     expect(postRole({ date: "2021-04-11", section: "lab" })).toBeUndefined();
   });
+
+  test("a post's own job wins over its date; personal has none", () => {
+    expect(postRole({ date: "2025-01-30", section: "professional", org: "neural-magic" })).toBe(
+      "neural-magic",
+    );
+    expect(postRole({ date: "2021-04-11", section: "lab", org: "burst" })).toBe("burst");
+    expect(
+      postRole({ date: "2024-06-18", section: "professional", org: "personal" }),
+    ).toBeUndefined();
+  });
 });

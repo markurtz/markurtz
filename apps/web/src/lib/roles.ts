@@ -35,13 +35,14 @@ export const roleChip = (ctx: PageContext, org: string | undefined): RoleChip | 
 };
 
 /**
- * The role a professional post was written in, by its date: the job whose years hold its year. In
- * a year two jobs share, the later one, which the earlier one handed over to. Posts from the lab or
- * the studio, and those from years between jobs, have none.
+ * The role a post was written in: the one it names, if any; else, for a professional post, the job
+ * whose years hold its date, and in a year two jobs share, the later one, which the earlier one
+ * handed over to. Other posts, and those from years between jobs, have none.
  *
  * @param p The post.
  */
-export const postRole = (p: Pick<Post, "date" | "section">): string | undefined => {
+export const postRole = (p: Pick<Post, "date" | "section" | "org">): string | undefined => {
+  if (p.org) return p.org === "personal" ? undefined : p.org;
   if (p.section !== "professional") return undefined;
   const year = yearOf(p.date);
   return content.roles

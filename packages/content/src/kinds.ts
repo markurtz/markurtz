@@ -210,6 +210,12 @@ export const EXTERNAL = kind({
     section: label("posts.section"),
     sub: label("posts.sub"),
     /** Where it was published, such as a company blog. */
+    /**
+     * The job or school I wrote it in, when its date picks the wrong one: Professional counts it
+     * there, and the Blog's Written at filter finds it. Left out, a professional post goes to the
+     * job its date falls in.
+     */
+    org: label("orgs").optional(),
     source: text,
     url: url.optional(),
     /** No copy is left online: listed with no link and an Archived label. */
@@ -396,6 +402,12 @@ export const POST = kind({
     section: label("posts.section"),
     sub: label("posts.sub"),
     img: onePicture.optional(),
+    /**
+     * The job or school I wrote it in, when its date picks the wrong one: Professional counts it
+     * there, and the Blog's Written at filter finds it. Left out, a professional post goes to the
+     * job its date falls in.
+     */
+    org: label("orgs").optional(),
     read: z.number().int().positive().optional(),
     list: z.enum(["explainers", "notes"]).optional(),
     /**

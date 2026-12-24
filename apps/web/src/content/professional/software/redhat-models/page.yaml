@@ -1,0 +1,15 @@
+title: Optimized Model Repository
+summary: Quantized, pruned, and speculative LLMs on Hugging Face, validated to serve with vLLM on Red Hat AI.
+date: 2025
+tags:
+  - quantization
+  - sparsity
+  - speculative decoding
+order: 4
+facts:
+  owner: RedHatAI
+  kind: models
+  role: Lead
+  status: Active
+  org: red-hat
+  url: https://huggingface.co/RedHatAI
