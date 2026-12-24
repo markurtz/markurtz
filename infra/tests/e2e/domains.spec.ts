@@ -48,7 +48,7 @@ for (const path of ["/dev", "/dev/studio/?from=test"])
       const res = await request.get(`https://markurtz.com${path}`, { maxRedirects: 0 });
       expect(res.status()).toBe(MOVED);
       expect(res.headers()["location"]).toBe(
-        `https://dev.markurtz.com${path.slice("/dev".length)}`,
+        `https://dev.markurtz.com${path.slice("/dev".length) || "/"}`,
       );
     },
   );
