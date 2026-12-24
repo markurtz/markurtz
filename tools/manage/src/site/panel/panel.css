@@ -1258,7 +1258,18 @@ fieldset.lib-form {
 
 /* The folders inside an attached folder, on Add pictures. */
 .pic-folder {
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* Detach's question takes a line of its own under the folder, its words inside its box. */
+.pic-folder .live-ask {
+  grid-column: 1 / -1;
+}
+
+.pic-folder .live-ask legend {
+  float: left;
+  width: 100%;
+  padding: 0;
 }
 
 .pic-inside {

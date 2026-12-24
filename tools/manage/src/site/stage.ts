@@ -28,6 +28,19 @@ import { typeOf } from "./media.ts";
 /** The copies waiting in a staging folder, by their keys on the host. */
 export const stagedIn = (dir: string): Promise<string[]> => localStorage(dir).list();
 
+/**
+ * The numbers of a page's pictures whose copies wait in a staging folder: they are in the page's
+ * record on this machine and go to the host at the next Publish.
+ */
+export const stagedNumbers = async (dir: string, page: string): Promise<number[]> =>
+  [
+    ...new Set(
+      (await stagedIn(dir))
+        .filter((key) => pageOfKey(key) === page)
+        .map((key) => Number(key.split("/").at(-2))),
+    ),
+  ].toSorted((a, b) => a - b);
+
 /** What an upload did: the copies sent, and those dropped because no record names them now. */
 export interface Uploaded {
   readonly sent: readonly string[];

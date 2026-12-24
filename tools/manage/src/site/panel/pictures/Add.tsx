@@ -2,20 +2,24 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Add pictures: the folders of this machine attached to a page, the folders inside each, and one
- * more folder picked. Every file in them is listed for the page; which go is ticked on Choose.
+ * Folders: the folders of this machine attached to a page, and one more picked. Every file in an
+ * attached folder, and in the folders inside it, is listed in Choose; only what is ticked there
+ * goes up. Detach asks first, and the folder can be attached again.
  *
  * @module
  */
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { Attached, Local } from "../../../app/albums/local.ts";
-import { Inside, OldMove } from "../folders.tsx";
+import { OldMove } from "../folders.tsx";
 import { PICTURE_WORDS as W } from "../words.ts";
 import { changeLocal, media } from "./model.ts";
 import { useScreen } from "./screen.ts";
+import { WORKSPACE_WORDS } from "./words.ts";
 
-/** Add pictures: the folders of this machine's attached to the page, and one more picked. */
+const FOLDERS = WORKSPACE_WORDS.foldersScreen;
+
+/** Folders: the folders of this machine attached to the page, and one more picked. */
 export const Add = ({
   album,
   onBack,
@@ -29,8 +33,6 @@ export const Add = ({
   const [busy, setBusy] = useState(false);
   const [folders, setFolders] = useState<readonly Attached[]>();
   const [waits, setWaits] = useState<readonly string[] | null>(null);
-  // The folder whose settings are open, by its path.
-  const [open, setOpen] = useState<string>();
   const heading = useScreen(onBack);
   const pickButton = useRef<HTMLButtonElement>(null);
   const [asked, setAsked] = useState(0);
@@ -138,9 +140,9 @@ export const Add = ({
   return (
     <section className="pic-add" aria-labelledby={hid}>
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>
-        {W.addPictures}
+        {FOLDERS.head}
       </h3>
-      <p>{W.addHow}</p>
+      <p className="quiet">{FOLDERS.how}</p>
       {waits?.length ? (
         <OldMove
           waits={waits}
@@ -155,15 +157,6 @@ export const Add = ({
           {folders.map(({ path: f }) => (
             <li key={f} className="live-line pic-folder">
               <span className="pic-path">{f}</span>
-              <button
-                type="button"
-                className="action"
-                aria-expanded={open === f}
-                aria-label={W.insideFor(f)}
-                onClick={() => setOpen(open === f ? undefined : f)}
-              >
-                {W.inside}
-              </button>
               <button
                 type="button"
                 className="action"
@@ -199,7 +192,6 @@ export const Add = ({
                   </div>
                 </fieldset>
               ) : null}
-              {open === f ? <Inside folder={{ path: f }} /> : null}
             </li>
           ))}
         </ul>

@@ -62,8 +62,7 @@ describe("what the pictures need", { tags: ["smoke"] }, () => {
     held = [{ title: "Words of c.jpg", edit: { files: ["/f/c.jpg"], set: { alt: "Seals" } } }];
     expect((await pictureNeedsOf(PAGE)).map((n) => [n.kind, n.message, n.row])).toEqual([
       ["blocked", "1 picture · Needs words", "pictures"],
-      ["blocked", "1 picture · Needs a place", "pictures"],
-      ["blocked", "1 picture · Needs a time and a place", "pictures"],
+      ["blocked", "1 picture · Needs a time", "pictures"],
     ]);
   });
 

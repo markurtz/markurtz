@@ -2,58 +2,14 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The folders inside an attached folder, on Add pictures, each with how many files it holds: they
- * all go with it, every file listed for ticking. A folder attached by itself goes where it says,
- * so it shows its albums. A drive that isn't plugged in has nothing to show.
+ * The folder settings from the old .env, on Folders, while they wait to move.
  *
  * @module
  */
 
-import { type CSSProperties, useEffect, useState } from "react";
-import type { Attached } from "../../app/albums/local.ts";
-import type { FolderTree } from "../../app/albums/types.ts";
+import { useState } from "react";
 import { MEDIA_API, readJson } from "./api.ts";
 import { PICTURE_WORDS as W } from "./words.ts";
-
-/** The folders inside one attached folder. */
-export const Inside = ({ folder }: { readonly folder: Attached }) => {
-  const [tree, setTree] = useState<FolderTree | { error: string }>();
-  useEffect(() => {
-    let live = true;
-    readJson<FolderTree>(
-      `/albums/tree?${new URLSearchParams({ path: folder.path })}`,
-      undefined,
-      MEDIA_API,
-    )
-      .then((t) => live && setTree(t))
-      .catch((e: unknown) => live && setTree({ error: (e as Error).message }));
-    return () => {
-      live = false;
-    };
-  }, [folder.path]);
-  if (!tree) return <p className="quiet">{W.readingInside}</p>;
-  if ("error" in tree) return <p role="alert">{tree.error}</p>;
-  if (tree.offline) return <p className="quiet">{W.unplugged}</p>;
-  return tree.subfolders.length ? (
-    <ul className="pic-tree" aria-label={W.insideOf(folder.path)}>
-      {tree.subfolders.map((s) => {
-        const name = s.path.split("/").at(-1) as string;
-        const depth = { "--depth": s.path.split("/").length - 1 } as CSSProperties;
-        return (
-          <li key={s.path} style={depth}>
-            {s.attached ? (
-              <span className="quiet">{W.goesBy(name, s.attached)}</span>
-            ) : (
-              <span>{W.insideLine(name, s.files)}</span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  ) : (
-    <p className="quiet">{W.noInside}</p>
-  );
-};
 
 /**
  * The folder settings from the old .env, while they wait to move: a library folder they name

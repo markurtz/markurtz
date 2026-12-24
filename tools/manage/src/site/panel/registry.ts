@@ -43,6 +43,11 @@ export interface EditorProps {
    * screen.
    */
   readonly inner?: (back: InnerBack | undefined) => void;
+  /**
+   * Reads the page again: something outside its file changed what its rows show, such as which
+   * of its pictures are ticked.
+   */
+  readonly again?: () => void;
 }
 
 /** Where the panel's Back goes from a screen inside a row's editor. */

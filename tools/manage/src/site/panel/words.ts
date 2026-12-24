@@ -377,9 +377,6 @@ export const PICTURE_WORDS = {
   picked: (n: number): string => `${n} picked`,
   tagAll: "Add a tag to all",
   apply: "Apply",
-  addPictures: "Add pictures",
-  addHow:
-    "The folders on this machine whose pictures join this page. Their web copies are made as you go; Detach leaves the files where they are.",
   folders: "Folders attached",
   noFolders: "No folder is attached yet.",
   detach: "Detach",
@@ -403,16 +400,6 @@ export const PICTURE_WORDS = {
   keepWaiting: "Keep waiting",
   movedOld: (dropped: number, report: string): string =>
     `Moved the folder settings from .env.${dropped ? ` ${dropped} not kept whole.` : ""} The full report is in ${report}.`,
-  inside: "Settings",
-  insideFor: (path: string): string => `Settings for ${path}`,
-  insideOf: (path: string): string => `The folders inside ${path}`,
-  readingInside: "Reading the folders inside…",
-  unplugged: "Its drive isn't plugged in, so the folders inside can't be shown.",
-  noInside: "It has no folders inside.",
-  insideLine: (name: string, files: number): string =>
-    `${name} · ${files.toLocaleString("en-US")} ${files === 1 ? "file" : "files"}`,
-  goesBy: (name: string, albums: readonly string[]): string =>
-    `${name} is attached by itself, to ${albums.join(", ")}`,
   stage: "Stage",
   looking: "Looking at what Stage would do…",
   leftOut: (n: number): string =>
@@ -952,6 +939,8 @@ export const UNDO_WORDS = {
   undone: "Undone",
   cant: "Can't be undone here",
 } as const;
+
+/** Include: which files of a page's folders go on it. */
 
 /** A picture's facts as Save edits and Undo name them. */
 export const FACT_WORDS: Readonly<Record<string, string>> = {

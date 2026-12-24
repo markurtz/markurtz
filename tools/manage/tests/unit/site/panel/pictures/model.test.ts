@@ -9,7 +9,6 @@ import {
   cloudChanges,
   tickPictures,
 } from "../../../../../src/site/panel/pictures/model.ts";
-import { parseTag } from "../../../../../src/site/panel/pictures/Cells.tsx";
 import {
   camerasOf,
   gearOf,
@@ -72,14 +71,6 @@ describe("what a run changes besides the pictures", { tags: ["smoke"] }, () => {
   });
 });
 
-describe("a tag typed", { tags: ["smoke"] }, () => {
-  test("in its group, or the one typed in front; nothing for nothing", () => {
-    expect(parseTag("  ", "what")).toBeUndefined();
-    expect(parseTag("Ice", "what")).toBe("what|Ice");
-    expect(parseTag("who: Ana", "what")).toBe("who|Ana");
-  });
-});
-
 describe("cameras and gear", { tags: ["smoke"] }, () => {
   test("cameras most pictures first; gear by Toolkit's names; a day headed by its most place", () => {
     const pictures = [
@@ -110,7 +101,7 @@ describe("the pictures' words", { tags: ["smoke"] }, () => {
     expect(P.offline(["/Volumes/A"])).toContain("/Volumes/A");
     expect(P.heldEdit("Words")).toBe("Words: waiting for Save edits.");
     const W = WORKSPACE_WORDS;
-    expect(W.shownOf(2, 5)).toContain("2");
+    expect(W.picturesN(2)).toContain("2");
     expect(W.newN(2)).toBe("2 new");
     expect(W.changedN(1)).toBe("1 changed");
     expect(W.written(2)).toBe("Written into 2 files");

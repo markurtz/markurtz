@@ -870,7 +870,6 @@ describe("a section's screen", { tags: ["sanity"] }, () => {
     // The List alone, with a search: no views to switch, no grouping, sorting or filters.
     expect(screen.queryByRole("radiogroup", { name: VIEWS })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Group by/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: SEARCH }));
     fireEvent.change(await screen.findByRole("searchbox", { name: SEARCH }), {
       target: { value: "nothing like it" },
     });

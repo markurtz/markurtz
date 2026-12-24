@@ -17,12 +17,12 @@ import type { AlbumSync } from "../../../app/sync/plan.ts";
 import { MEDIA_API, readJson, reasonOf } from "../api.ts";
 import { hearNews } from "../news.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
-import type { Stage } from "./Bar.tsx";
+import type { ChooseBar, Stage } from "./stages.ts";
 import { blockWords, type BarState } from "./shape.ts";
 
 /**
  * Where the workspace stands: its views, one picture on a screen of its own (at the Panel width),
- * or Folders (attach folders).
+ * or Folders (attach and detach folders).
  */
 export type View =
   | { readonly name: "work" }
@@ -159,10 +159,16 @@ interface Kept {
   readonly view: View;
   readonly said?: string | undefined;
   readonly held: readonly Held[];
-  /** The stage shown: Choose, Fill in or Publish. */
-  readonly stage?: Stage;
-  /** The views' bar: which view, its group and sort, and the filters. */
+  /** The stage shown: Choose, Fill in or Check (an older panel's Publish reads as Check). */
+  readonly stage?: Stage | "publish";
+  /** Choose's bar: its view, its sort, and its filters. */
+  readonly choose?: ChooseBar;
+  /** Fill in's bar: which view, its group and sort, and the filters. */
   readonly bar?: BarState;
+  /** Fill in's filter was set from Check: it clears as Fill in is left. */
+  readonly fromCheck?: boolean;
+  /** The picture the focus goes back to as its own screen closes: its page draws for it. */
+  readonly back?: string | undefined;
   /** The picture open in place or in the drawer, past the Panel width. */
   readonly open?: string | undefined;
 }
@@ -492,10 +498,12 @@ export const withHeld = (p: Picture, held: readonly Held[]): Picture => {
     for (const [k, v] of Object.entries(edit.set ?? {})) next[k] = v;
     for (const k of edit.clear ?? []) delete next[k];
     for (const tag of [...(edit.add ?? []), ...(edit.remove ?? [])]) {
-      const [g, ...rest] = tag.split("|");
-      const name = rest.join("|");
-      const list = (next[g as string] as readonly string[] | undefined) ?? [];
-      next[g as string] = edit.add?.includes(tag)
+      // A plain keyword is named with no group in front.
+      const cut = tag.indexOf("|");
+      const g = cut < 0 ? "keywords" : tag.slice(0, cut);
+      const name = tag.slice(cut + 1);
+      const list = (next[g] as readonly string[] | undefined) ?? [];
+      next[g] = edit.add?.includes(tag)
         ? [...list.filter((t) => t !== name), name]
         : list.filter((t) => t !== name);
     }
@@ -517,28 +525,42 @@ export const coversWith = (
   return others;
 };
 
-/** A picture as the ticked list names it: by its fingerprint and each of its files. */
-const tickedOf = (p: Picture): { fingerprint?: string; name: string; file?: string }[] => {
-  const entry = (name: string, file?: string) =>
-    Object.assign(
-      p.fingerprint ? { fingerprint: p.fingerprint } : {},
-      { name },
-      file === undefined ? {} : { file },
-    );
-  const files = (p.stack?.files ?? []).filter((f) => f.kind !== "source");
-  if (!files.length) return [entry(p.cloud?.name ?? nameOf(p))];
-  // A file edited since it went up has other pixels than the site's copy: the site's goes with
-  // it, so a tick or an untick is of the picture, whichever the list knows it by.
-  const sites =
-    p.cloud?.fingerprint && p.cloud.fingerprint !== p.fingerprint
-      ? [{ fingerprint: p.cloud.fingerprint, name: p.cloud.name }]
-      : [];
-  return [...files.map((f) => entry(f.file.slice(f.file.lastIndexOf("/") + 1), f.file)), ...sites];
-};
+/** A picture as the ticked list names it: its fingerprint first, then each of its own files. */
+export interface TickRef {
+  readonly fingerprint?: string;
+  readonly name: string;
+  readonly file?: string;
+}
+
+/** The pictures' refs for the ticked list: each file of a picture's own here, or its name on the site. */
+export const tickRefs = (pictures: readonly Picture[]): TickRef[] =>
+  pictures.flatMap((p) => {
+    const fp = p.fingerprint ? { fingerprint: p.fingerprint } : {};
+    const files = (p.stack?.files ?? []).filter((f) => f.kind !== "source");
+    if (!files.length) return [Object.assign({ name: p.cloud?.name ?? nameOf(p) }, fp)];
+    // A file edited since it went up has other pixels than the site's copy: the site's goes with
+    // it, so a tick or an untick is of the picture, whichever the list knows it by.
+    const sites =
+      p.cloud?.fingerprint && p.cloud.fingerprint !== p.fingerprint
+        ? [{ fingerprint: p.cloud.fingerprint, name: p.cloud.name }]
+        : [];
+    return [
+      ...files.map((f) =>
+        Object.assign({ name: f.file.slice(f.file.lastIndexOf("/") + 1), file: f.file }, fp),
+      ),
+      ...sites,
+    ];
+  });
+
+/** A refusal of a tick: the list moved since it was read. */
+interface TickRefused {
+  readonly stamp: string;
+}
 
 /**
- * Ticks pictures for the page, or unticks them, over the list's stamp as read; written over by
- * another tab since, it tries once more over the list as it is now.
+ * Ticks pictures for the site, or unticks them: the album's ticked list, which is all that goes
+ * up, changes over the version read. Another window's change since is read and the tick made
+ * over it once more. Answers the list's new version.
  */
 export const tickPictures = async (
   album: string,
@@ -546,18 +568,17 @@ export const tickPictures = async (
   pictures: readonly Picture[],
   on: boolean,
 ): Promise<string> => {
-  const entries = pictures.flatMap(tickedOf);
-  const body = (over: string) => ({ album, stamp: over, [on ? "on" : "off"]: entries });
-  try {
-    return (await media<{ stamp: string }>("/albums/ticked", body(stamp))).stamp;
-  } catch {
-    const now = await media<{ stamp: string }>(
-      `/albums/ticked?${new URLSearchParams({ album })}`,
-      undefined,
-      "GET",
-    );
-    return (await media<{ stamp: string }>("/albums/ticked", body(now.stamp))).stamp;
-  }
+  const refs = tickRefs(pictures);
+  const send = (over: string) =>
+    fetch(`${MEDIA_API}/albums/ticked`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ album, stamp: over, ...(on ? { on: refs } : { off: refs }) }),
+    });
+  let res = await send(stamp);
+  if (res.status === 409) res = await send(((await res.json()) as TickRefused).stamp);
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return ((await res.json()) as { stamp: string }).stamp;
 };
 
 /** Changes the local settings, over the version read. */
@@ -569,6 +590,29 @@ export const changeLocal = async (change: (local: Local) => Local): Promise<void
 /** How long the page waits after a library folder changes before it reads its pictures again,
  * so a folder filling up (Lightroom exporting) is read once it pauses, in ms. */
 export const NEWS_SETTLE_MS = 500;
+
+/** No picture waits. */
+const NONE_WAIT: ReadonlySet<number> = new Set();
+
+/**
+ * The numbers of the page's pictures whose web copies wait on this machine for Publish, read again
+ * with the pictures (`read` is theirs as last read). A client gallery stages nothing: `on` is off.
+ */
+export const useWaiting = (album: string, read: unknown, on: boolean): ReadonlySet<number> => {
+  const [waiting, setWaiting] = useState<{ of: string; numbers: ReadonlySet<number> }>();
+  useEffect(() => {
+    if (!on || read === undefined) return undefined;
+    let live = true;
+    readJson<{ numbers: readonly number[] }>(`/staged?${new URLSearchParams({ page: album })}`)
+      .then((got) => live && setWaiting({ of: album, numbers: new Set(got.numbers) }))
+      // Unknown, it says nothing: the pictures stand as the album's read has them.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [album, read, on]);
+  return on && waiting?.of === album ? waiting.numbers : NONE_WAIT;
+};
 
 /** The page's pictures, read again on each write and as files come and go in the library. */
 export const usePictures = (

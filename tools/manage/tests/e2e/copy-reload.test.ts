@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// The panel across the reloads it causes, on a copy of the site in its own dev server: ticking a
-// picture makes its web copy, which reloads the page once the field being typed in is left, and
+// The panel across the reloads it causes, on a copy of the site in its own dev server: ticking
+// pictures makes their web copies, which reloads the page once the field being typed in is left, and
 // the panel comes back open on the same screen with the words kept.
 import type { ChildProcess } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -48,17 +48,6 @@ describe("a reload the panel causes", { tags: ["sanity"] }, () => {
       settings,
       `albums:\n  studio/albums/antarctica:\n    - path: ${shots}\ntimeline: []\n`,
     );
-    // Only ticked pictures go up, and a new folder's files wait unticked: one is ticked already.
-    mkdirSync(join(local, "ticked"));
-    writeFileSync(
-      join(local, "ticked", `${encodeURIComponent("studio/albums/antarctica")}.json`),
-      JSON.stringify({
-        version: 1,
-        stamp: "start",
-        from: "new",
-        ticked: [{ name: "b.jpg", file: join(shots, "b.jpg") }],
-      }),
-    );
     site = siteToRun();
     const launched = await launch({
       ...process.env,
@@ -103,19 +92,19 @@ describe("a reload the panel causes", { tags: ["sanity"] }, () => {
       .getByRole("button", { name: /Pictures/ })
       .first()
       .click();
-    await panel.getByRole("button", { name: /^Choose: 2 · 1 ticked/ }).waitFor({ timeout: 30_000 });
+    await panel.getByRole("button", { name: "Choose: 0 ticked" }).waitFor({ timeout: 30_000 });
     const before = loads;
-    await panel
-      .getByRole("checkbox", { name: /a\.jpg/ })
-      .first()
-      .click({ force: true });
+    // Both are ticked in Choose; their words are typed in Fill in.
+    await panel.getByRole("checkbox", { name: /^Tick Day 1/ }).click({ force: true });
+    await panel.getByRole("button", { name: "Choose: 2 ticked" }).waitFor({ timeout: 30_000 });
+    await panel.getByRole("button", { name: /^Fill in:/ }).click();
     // Typing as the copy is made: the page waits for the field to be left, then reloads.
     const words = panel.getByRole("textbox", { name: "Words for b.jpg" });
     await words.click();
     await words.pressSequentially("Seal on a floe", { delay: 40 });
     await page.waitForTimeout(3000);
     expect(loads).toBe(before);
-    await words.press("Tab");
+    await words.press("Shift+Tab");
     await panel
       .getByRole("listitem")
       .filter({ hasText: "a.jpg" })
@@ -126,11 +115,20 @@ describe("a reload the panel causes", { tags: ["sanity"] }, () => {
     await expect
       .poll(() => words.inputValue(), { timeout: 30_000 })
       .toBe("A penguinSeal on a floe");
-    expect(
-      await panel
-        .getByRole("checkbox", { name: /a\.jpg/ })
-        .first()
-        .isChecked(),
-    ).toBe(true);
+    await panel.getByRole("button", { name: "Choose: 2 ticked" }).waitFor({ timeout: 30_000 });
+    // The focus is back in the list where it was left, not on the screen's heading.
+    await expect
+      .poll(
+        () =>
+          panel.evaluate((e) => {
+            const at = (e.getRootNode() as unknown as { activeElement: typeof e | null })
+              .activeElement;
+            return at?.closest("[data-row]") != null;
+          }),
+        { timeout: 15_000 },
+      )
+      .toBe(true);
+    // Made and waiting for Publish, both still go up.
+    await panel.getByRole("button", { name: "Check: 2 go up" }).waitFor({ timeout: 30_000 });
   });
 });

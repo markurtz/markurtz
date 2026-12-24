@@ -18,6 +18,7 @@ import { isMap, isScalar, isSeq, type Document, parseDocument, type YAMLMap } fr
 import { keepLines } from "../catalog/items.ts";
 import { InputError } from "../shared/job.ts";
 import { formatYaml, writeWhole } from "../shared/yaml.ts";
+import { readTicked } from "../sync/ticked.ts";
 import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
 import { type Look, MAP_LOOKS } from "@markurtz/content/schema";
 import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
@@ -52,7 +53,7 @@ export interface Row {
   readonly kind: "details" | "top" | "facts" | "pictures" | "galleries" | Word;
   /** What the row says, in a line: a title, a text's first line, a list's kind. */
   readonly text: string;
-  /** How many: pictures on the page, or a media row's or a cards row's entries. */
+  /** How many: a page's ticked pictures (the site's, until any are ticked), or a media row's or a cards row's entries. */
   readonly count?: number | undefined;
   /** A place row drawn as a map. */
   readonly map?: true;
@@ -411,9 +412,13 @@ const rowsIn = (content: string, folder: string, doc: Record<string, unknown>): 
       : [];
   // A page whose kind takes pictures has Pictures before its first: Add pictures starts there.
   const item = parseItemPath(pathOfFolder(folder))?.kind;
-  const pictures =
+  const sent =
     picturesIn(join(content, folder)) ??
     (item && item !== "gallery" && ITEMS[item].takes.includes("image") ? 0 : undefined);
+  // Its count is the pictures ticked to go on the page, once any were ticked or unticked here;
+  // until then, those the site has. The list is only looked at: none is started by this read.
+  const list = item && sent !== undefined ? readTicked(pathOfFolder(folder), () => []) : undefined;
+  const pictures = list?.stamp ? list.ticked.length : sent;
   const covers = Array.isArray(doc["covers"])
     ? doc["covers"].filter((n): n is number => Number.isInteger(n))
     : [];

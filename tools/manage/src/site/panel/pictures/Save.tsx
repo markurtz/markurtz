@@ -23,6 +23,16 @@ import {
   type WriteAnswer,
 } from "./model.ts";
 import { useScreen } from "./screen.ts";
+import { WORKSPACE_WORDS as SAVE } from "./words.ts";
+
+/** A preview's changes by the fact they change, in the order each first comes. */
+export const byField = <T extends { readonly field: string }>(
+  changes: readonly T[],
+): [string, T[]][] => {
+  const out = new Map<string, T[]>();
+  for (const c of changes) out.set(c.field, [...(out.get(c.field) ?? []), c]);
+  return [...out];
+};
 
 /**
  * Save edits: what the edits waiting write, looked at first. Edits to files go into them; edits
@@ -145,10 +155,17 @@ export const Save = ({
       {shown?.files && !failures ? (
         <>
           <p>{W.saveSays(files)}</p>
-          <ul className="checks" aria-label={W.saveSays(files)}>
-            {shown.files.changes.map((c) => (
-              <li key={`${c.file}\u0000${c.field}`}>
-                {`${factWords(c.field)} of ${c.file.split("/").at(-1) as string}: ${shownValue(c.from)} → ${shownValue(c.to)}`}
+          <ul className="checks pw-save-groups" aria-label={W.saveSays(files)}>
+            {byField(shown.files.changes).map(([field, lines]) => (
+              <li key={field}>
+                <b>{SAVE.fieldOn(factWords(field), new Set(lines.map((c) => c.file)).size)}</b>
+                <ul>
+                  {lines.map((c) => (
+                    <li key={`${c.file}\u0000${c.field}`}>
+                      {`${c.file.split("/").at(-1) as string}: ${shownValue(c.from)} → ${shownValue(c.to)}`}
+                    </li>
+                  ))}
+                </ul>
               </li>
             ))}
           </ul>

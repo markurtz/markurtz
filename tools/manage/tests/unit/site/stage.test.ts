@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import type { MediaRecord } from "@markurtz/media-contract/records";
 import { localStorage, type Storage } from "../../../src/storage.ts";
-import { stagedIn, stageFile, uploadStaged } from "../../../src/site/stage.ts";
+import { stagedIn, stagedNumbers, stageFile, uploadStaged } from "../../../src/site/stage.ts";
 import { planSync, sendSync } from "../../../src/sync/send.ts";
 import { readTicked } from "../../../src/sync/ticked.ts";
 
@@ -108,6 +108,17 @@ describe("uploading what's staged", { tags: ["smoke"] }, () => {
       uploadStaged(dir, host, [record("studio/albums/a")], { signal: stop.signal }),
     ).rejects.toThrow(/abort/i);
     expect(await stagedIn(dir)).toEqual(KEPT);
+  });
+
+  test("a page's pictures whose copies wait are named by their numbers, once each", async () => {
+    const dir = staging([
+      "studio/albums/a/02/480-0a1b2c3d.webp",
+      "studio/albums/a/02/960-0a1b2c3d.webp",
+      "studio/albums/a/01/480-0a1b2c3d.webp",
+      "studio/albums/ab/07/480-0a1b2c3d.webp",
+    ]);
+    expect(await stagedNumbers(dir, "studio/albums/a")).toEqual([1, 2]);
+    expect(await stagedNumbers(dir, "studio/albums/none")).toEqual([]);
   });
 });
 
