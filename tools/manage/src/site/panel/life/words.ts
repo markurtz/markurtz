@@ -7,13 +7,29 @@
  * @module
  */
 
+import type { FolderFacts } from "../../../catalog/new.ts";
 import type { PictureUse, Use } from "./api.ts";
+
+/** A count with its noun: `1 picture`, `12 pictures`. */
+const counted = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/** A day as this machine says it, from `YYYY-MM-DD…`. */
+const dayOf = (at: string): string =>
+  new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" }).format(
+    new Date(`${at.slice(0, 10)}T00:00:00Z`),
+  );
+
+/** The days a folder's pictures were taken over: one day, or its first to its last. */
+const dayRange = (first: string, last: string | undefined): string =>
+  !last || last.slice(0, 10) === first.slice(0, 10)
+    ? dayOf(first)
+    : `${dayOf(first)} to ${dayOf(last)}`;
 
 export const LIFE = {
   draft: "Draft",
   draftHelp:
-    "Left out of the built site: its lists, the home page, feeds, search and the sitemap. The dev site still shows it.",
-  draftMark: "Draft: not on the built site",
+    "Left out of the live site: its lists, the home page, feeds, search and the sitemap. The preview on this Mac still shows it.",
+  draftMark: "Draft: not on the live site",
   usedBy: "Used by",
   usedByNone: "No other page points here.",
   usedIn: "Used in",
@@ -25,7 +41,7 @@ export const LIFE = {
   duplicateGo: "Make the copy",
   rename: "Rename",
   renameHelp: "The last part of its address. Every page that points here is changed with it.",
-  slug: "Slug",
+  slug: "Page address",
   renameCheck: "See what changes",
   renameGo: (slug: string): string => `Rename to ${slug}`,
   renameNone: "No other page points here: only its address changes.",
@@ -47,9 +63,28 @@ export const LIFE = {
   changed: "A file changed since this was shown. Here is what it changes now.",
   failed: "Couldn't do it",
   makeNew: (one: string): string => `New ${one}`,
-  newHelp: "Made as a draft from what this asks. Fill in the rest on its page.",
+  newAny: "New page",
+  newHelp: "Made as a draft from its title and date. Fill in the rest on its page.",
   newTitle: "Title",
-  newSlug: "Slug",
+  newDate: "Date",
+  pickFolder: "Choose the trip's folder…",
+  pickAgain: "Choose another folder…",
+  readingFolder: "Reading the folder…",
+  foundIn: (f: FolderFacts): string =>
+    [
+      [
+        f.files - f.videos ? counted(f.files - f.videos, "picture") : "",
+        f.videos ? counted(f.videos, "video") : "",
+      ]
+        .filter(Boolean)
+        .join(" and ") || "No pictures found",
+      f.first ? dayRange(f.first, f.last) : "",
+      f.cameras.join(", "),
+      f.towns.map((t) => t.town).join(", "),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  newSlug: "Page address",
   newSlugHelp: "Left empty, it is made from the title.",
   newGo: "Make the draft",
   choose: "Choose…",
@@ -83,14 +118,14 @@ const KEY_WORDS: Readonly<Record<string, string>> = {
   repo: "Repository (owner/name)",
   authors: "Authors",
   venue: "Venue",
-  tags: "Kinds",
+  tags: "Tags",
   titles: "Title held",
   course: "Course",
   type: "Type",
   section: "Section",
   sub: "Subsection",
   source: "Published at",
-  url: "Address",
+  url: "Web address",
   question: "Question",
   setup: "Setup",
   region: "Region",

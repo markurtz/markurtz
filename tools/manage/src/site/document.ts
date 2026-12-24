@@ -22,6 +22,7 @@ import { addressOf, folderOf, kindAt } from "@markurtz/content/kinds";
 import { readSite, type Site, SITE_NAME } from "@markurtz/content/site";
 import { fileKey, ITEMS, parseItemPath, pathOfFolder } from "@markurtz/media-contract/records";
 import { checksOf, type Failed } from "./checks.ts";
+import { clearGuess, type ToFill, toFillIn } from "./fill.ts";
 import { specsOf } from "./panel/fields/spec.ts";
 
 /** The words a row of a page's body starts with, in the order the format lists them. */
@@ -80,6 +81,8 @@ export interface PageView {
   readonly failed?: readonly Failed[];
   /** The numbers of its own files the site shows, which a fact may name; none with no media.yaml. */
   readonly files?: readonly number[];
+  /** Facts a new draft was made without, still to fill in or guessed; none once all are. */
+  readonly toFill?: readonly ToFill[];
 }
 
 export type { Failed } from "./checks.ts";
@@ -303,8 +306,18 @@ export const siteFileIn = (content: string): { raw: unknown; stamp: string } => 
   return { raw: parsed(text, SITE_NAME).toJS(), stamp: stampOf(text) };
 };
 
-/** The settings of a content folder, read. */
-export const siteIn = (content: string): Site => readSite(siteFileIn(content).raw);
+/** The settings last read, by their file's words: every page's check reads them. */
+let siteRead: { readonly file: string; readonly text: string; readonly site: Site } | undefined;
+
+/** The settings of a content folder, read; read again only once their file's words change. */
+export const siteIn = (content: string): Site => {
+  const file = join(content, SITE_NAME);
+  const text = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  if (siteRead && siteRead.file === file && siteRead.text === text) return siteRead.site;
+  const site = readSite(siteFileIn(content).raw);
+  if (text !== undefined) siteRead = { file, text, site };
+  return site;
+};
 
 /** The name of every page's document. */
 const PAGE_FILE = "page.yaml";
@@ -450,8 +463,10 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
   if (folder === undefined || file === undefined || !existsSync(join(content, file)))
     return { address, file: undefined };
   const text = readFileSync(join(content, file), "utf8");
-  const data: unknown = parsed(text, file).toJS();
+  const read = parsed(text, file);
+  const data: unknown = read.toJS();
   const doc = isRecord(data) ? data : {};
+  const toFill = toFillIn(read);
   const title = typeof doc["title"] === "string" ? doc["title"] : "";
   const kind = kindAt(folder, isRecord(doc["facts"]) ? doc["facts"] : {});
   const rows = rowsIn(content, folder, doc);
@@ -469,6 +484,7 @@ export const readPage = (content: string, address: string): PageView | NoPage =>
     doc,
     ...(failed.length ? { failed } : {}),
     ...(files === undefined ? {} : { files }),
+    ...(toFill.length ? { toFill } : {}),
   };
 };
 
@@ -491,6 +507,8 @@ export const editDocument = (
     if (at.length === 0) throw new InputError("a change names no key");
     if (typeof at[0] !== "string" || !keys.has(at[0]))
       throw new InputError(`${what} has no ${String(at[0])}`);
+    // A fact written is a fact looked at: a guess New made for it is a guess no more.
+    clearGuess(doc, at);
     if (edit.insert !== undefined || edit.moveTo !== undefined || (edit.count ?? 1) !== 1)
       listEdit(doc, edit);
     else if (

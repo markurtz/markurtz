@@ -53,18 +53,13 @@ import {
   pointersIn,
 } from "@markurtz/content/pointers";
 import { readPage as readShort, SHARED_KEYS } from "@markurtz/content/short";
-import {
-  readSite,
-  SITE_NAME,
-  type Site,
-  valuesOf,
-  wordsOf as wordsIn,
-} from "@markurtz/content/site";
+import { readSite, SITE_NAME, type Site, valuesOf } from "@markurtz/content/site";
 import { z } from "zod";
 import { keepLines } from "../catalog/items.ts";
-import { slugOf } from "../catalog/new.ts";
+import { albumFacts, type FolderFacts, slugOf } from "../catalog/new.ts";
 import { InputError } from "../shared/job.ts";
 import { formatYaml } from "../shared/yaml.ts";
+import { confirmMark, markGuess, wordsOfKey } from "./fill.ts";
 import {
   pageFileOf,
   pageFolders,
@@ -692,7 +687,10 @@ export interface Choices {
 /** What + New asks for a kind: the keys a new entry can't be made without. */
 export interface NewForm {
   readonly kind: string;
-  /** Facts asked, beyond the title: the kind's required keys and any its rule needs one of. */
+  /**
+   * Facts asked, beyond the title and date: only what can't be held for later (a link's address,
+   * a project's repository, a recipe's servings). Every other fact is guessed or held.
+   */
   readonly asks: readonly string[];
   /** For each key asked that takes a label, its values. */
   readonly choices: Readonly<Record<string, Choices>>;
@@ -704,6 +702,10 @@ export interface NewForm {
   readonly numbers: readonly string[];
   /** What an asked key is filled in with at first: the value most entries of the kind share. */
   readonly suggests: Readonly<Record<string, string>>;
+  /** How the kind dates its entries, for New's date: none for a kind that takes no date. */
+  readonly date?: "day" | "month" | "year" | undefined;
+  /** Whether New starts it from a folder of pictures: an album. */
+  readonly folder?: true;
 }
 
 /** Keys a kind's rule needs one of, asked at New beside its required keys. */
@@ -800,15 +802,79 @@ const labelOf = (schema: z.ZodType): { path: string; many: boolean } | undefined
   return typeof path === "string" ? { path, many: own instanceof z.ZodArray } : undefined;
 };
 
+/** A key's value in an entry's page, at the top or under its facts. */
+const valueIn = (data: unknown, key: string): unknown =>
+  isRecord(data)
+    ? (data[key] ?? (isRecord(data["facts"]) ? data["facts"][key] : undefined))
+    : undefined;
+
+/** The entries of a kind as their pages read, drafts too, and never a folder kept aside (`_…`). */
+const entriesOf = (pages: Pages, kind: Kind): unknown[] =>
+  pages.folders
+    .filter((f) => f.startsWith(`${baseOf(kind)}/`) && !ownSlug(f).startsWith("_"))
+    .map((f) => pages.data.get(f));
+
+/** A label's value most entries of a kind take, or its list's first: New's guess for it. */
+const likeliest = (pages: Pages, kind: Kind, key: string, values: readonly string[]): string => {
+  const counts = new Map<string, number>();
+  for (const data of entriesOf(pages, kind)) {
+    const value = valueIn(data, key);
+    for (const v of Array.isArray(value) ? value : [value])
+      if (typeof v === "string" && values.includes(v)) counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  const [best] = [...counts].toSorted((a, b) => b[1] - a[1]);
+  return best?.[0] ?? (values[0] as string);
+};
+
+/** What New fills a fact in with before it is looked at: held, so the draft waits for it. */
+interface Filled {
+  readonly keys: Record<string, unknown>;
+  /** The labels guessed, by key: each gets its mark in a comment beside it. */
+  readonly guessed: readonly string[];
+  /** The keys it found nothing for that the site takes: New asks them. */
+  readonly left: readonly string[];
+}
+
 /**
- * A label's words: site.yaml's, or, for an organization it lists by its slug alone, the title of
- * the role or school at that slug (`red-hat` reads Red Hat).
+ * Fills in every fact a draft needs that wasn't given: a label with the value most entries take,
+ * a word fact (or a list of words) with its held mark. A key no such value clears is left to ask.
  */
-const labelWords = (pages: Pages, site: Site, path: string, value: string): string => {
-  const words = wordsIn(site, path, value);
-  if (words !== value || path !== "orgs") return words;
-  const role = pages.folders.find((f) => f.startsWith("professional/") && ownSlug(f) === value);
-  return role ? titleOf(pages, role) : value;
+const fillIn = (
+  kind: Kind,
+  site: Site,
+  pages: Pages,
+  given: Readonly<Record<string, unknown>>,
+): Filled => {
+  const keys: Record<string, unknown> = { ...given };
+  const own = kind.facts(labelsFrom(site));
+  const guessed: string[] = [];
+  const left: string[] = [];
+  const asked = new Set(["", "title", "date", "slug", ...(EITHER[kind.name] ?? [])]);
+  for (const key of Object.keys(problemsOf(kind, site, shortOf(keys)))) {
+    // What was typed stays as typed, for its problem to show at its field.
+    if (asked.has(key) || given[key] !== undefined) continue;
+    const label = own[key] === undefined ? undefined : labelOf(own[key] as z.ZodType);
+    const values = label ? valuesOf(site, label.path) : [];
+    const mark = confirmMark(wordsOfKey(key));
+    // A label takes the value most entries do; a word fact one more than half share, or its mark.
+    const guess = label
+      ? values.length > 0
+        ? likeliest(pages, kind, key, values)
+        : undefined
+      : sharedValues(pages, kind, [key])[key];
+    const guesses =
+      guess === undefined ? [] : label?.many ? [[guess]] : [guess, ...(label ? [] : [[guess]])];
+    const tries = [...guesses, ...(label ? [] : [mark, [mark]])];
+    const fits = tries.find(
+      (value) => !(key in problemsOf(kind, site, shortOf({ ...keys, [key]: value }))),
+    );
+    if (fits === undefined) left.push(key);
+    else {
+      keys[key] = fits;
+      if (guesses.includes(fits)) guessed.push(key);
+    }
+  }
+  return { keys, guessed, left };
 };
 
 /** What + New asks for a kind, and what it starts with. */
@@ -817,21 +883,15 @@ export const newForm = (content: string, name: string, now: Date = new Date()): 
   const site = siteOf(content);
   const pages = readPages(content);
   const starts = startOf(kind, site, now);
-  const missing = problemsOf(kind, site, shortOf({ title: "-", ...starts }));
-  const asks = [
-    ...Object.keys(missing).filter((k) => k && k !== "title" && !(k in starts)),
-    ...(EITHER[kind.name] ?? []),
-  ];
+  // A draft needs only its title and date: whatever else can be guessed or held is, not asked.
+  const { left } = fillIn(kind, site, pages, { title: "-", ...starts });
+  const asks = [...left, ...(EITHER[kind.name] ?? [])];
   const own = kind.facts(labelsFrom(site));
+  // A label is asked only when its list in the settings is empty, so there is nothing to guess.
   const choices = Object.fromEntries(
     asks.flatMap((key) => {
       const label = own[key] === undefined ? undefined : labelOf(own[key] as z.ZodType);
-      if (!label) return [];
-      const values = valuesOf(site, label.path).map((value) => ({
-        value,
-        words: labelWords(pages, site, label.path, value),
-      }));
-      return [[key, { values, many: label.many }]];
+      return label ? [[key, { values: [], many: label.many }]] : [];
     }),
   );
   const lists = asks.filter(
@@ -844,11 +904,38 @@ export const newForm = (content: string, name: string, now: Date = new Date()): 
     asks: [...asks, ...numbers],
     choices,
     lists,
-    starts,
+    starts: { ...starts, ...(kind.cook === "recipe" && { servings: SERVES }) },
     numbers,
     suggests: sharedValues(pages, kind, words),
+    date: dateOf(starts["date"]),
+    ...(kind.name === "album" && { folder: true as const }),
   };
 };
+
+/** A date's precision by its length: a year, a month, or a day. */
+const PRECISION: Readonly<Record<number, NewForm["date"]>> = { 4: "year", 7: "month", 10: "day" };
+
+/**
+ * How a kind dates its entries, by the date New starts it with: a kind with no rule of its own
+ * starts with the year, and takes any day.
+ */
+const dateOf = (date: unknown): NewForm["date"] =>
+  typeof date === "string" ? PRECISION[date.length] : date === undefined ? undefined : "day";
+
+/**
+ * A date as typed at New, cut to what a kind's rule takes (a day typed for a kind dated by the
+ * month keeps its month). Anything else is sent as typed, for the rule to say what is wrong.
+ */
+const dateFor = (start: unknown, typed: unknown): unknown => {
+  const text = typeof typed === "string" ? typed.trim() : "";
+  if (!text) return start;
+  return typeof start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(text)
+    ? text.slice(0, start.length)
+    : text;
+};
+
+/** How many a new recipe serves until its page says otherwise. */
+const SERVES = 4;
 
 /**
  * The value most entries of a kind share for each key, where more than half of them do: every
@@ -945,25 +1032,67 @@ export const newEntry = (content: string, making: Making, now: Date = new Date()
   const pages = readPages(content);
   const title = making.title.trim();
   if (!title) return { ok: false, problems: { title: "a page needs a title" } };
-  const { servings, ...facts } = making.facts ?? {};
-  const keys: Record<string, unknown> = {
+  const { servings, date, ...facts } = making.facts ?? {};
+  const start = startOf(kind, site, now);
+  const given: Record<string, unknown> = {
     title,
-    ...startOf(kind, site, now),
-    ...facts,
+    ...start,
+    ...("date" in start && { date: dateFor(start["date"], date) }),
+    ...Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== "" && v !== undefined)),
     draft: true,
   };
-  const page = shortOf(keys);
+  const { keys, guessed } = fillIn(kind, site, pages, given);
+  // Its facts go in the order its kind lists them, typed or held alike.
+  const order = Object.keys(kind.facts(labelsFrom(site)));
+  const at = (k: string): number => (order.includes(k) ? order.indexOf(k) : order.length);
+  const page = shortOf(
+    Object.fromEntries(Object.entries(keys).toSorted(([a], [b]) => at(a) - at(b))),
+  );
   const problems = problemsOf(kind, site, page);
-  const serves = Number(servings);
+  const serves = servings === undefined || servings === "" ? SERVES : Number(servings);
   if (kind.cook === "recipe" && !(Number.isInteger(serves) && serves > 0))
     problems["servings"] = "a whole number of servings, such as 4";
-  const at = folderFor(pages, kind, title, making.slug, keys["date"]);
-  if (at.problem) problems["slug"] = at.problem;
-  if (Object.keys(problems).length > 0 || !at.folder) return { ok: false, problems };
-  const writes: Writes = new Map([[pageFileOf(at.folder), new Document(page).toString(PRINT)]]);
-  if (kind.cook === "recipe") writes.set(`${at.folder}/recipe.cook`, recipeStart(serves));
+  const to = folderFor(pages, kind, title, making.slug, keys["date"]);
+  if (to.problem) problems["slug"] = to.problem;
+  if (Object.keys(problems).length > 0 || !to.folder) return { ok: false, problems };
+  const doc = new Document(page);
+  for (const key of guessed)
+    markGuess(doc, SHARED.has(key) ? [key] : ["facts", key], wordsOfKey(key));
+  const writes: Writes = new Map([[pageFileOf(to.folder), doc.toString(PRINT)]]);
+  if (kind.cook === "recipe") writes.set(`${to.folder}/recipe.cook`, recipeStart(serves));
   writeChange(content, writes);
-  return made(pages, kind, at.folder);
+  return made(pages, kind, to.folder);
+};
+
+/** What a new album starts with from the folder its pictures are in. */
+export interface FromFolder {
+  /** What the folder's files say: how many, their dates, cameras and towns. */
+  readonly found: FolderFacts;
+  /** A title from the folder's name. */
+  readonly title: string;
+  /** The facts its files tell, by key, for New to send with what is typed. */
+  readonly facts: Readonly<Record<string, unknown>>;
+}
+
+/** A value New holds for later, from a template: a fact to confirm or a guess. */
+const HELD_VALUE = /\[confirm|⟦/;
+
+/**
+ * What a new album's folder tells New: its dates, kinds of picture, region, place, cameras and
+ * lenses. What the files can't tell is left for New to fill in as it does for any draft.
+ */
+export const albumFrom = (found: FolderFacts): FromFolder => {
+  const timed = found.first && found.last ? found : { ...found, first: "", last: "" };
+  const facts = Object.fromEntries(
+    Object.entries(albumFacts(found.title, timed)).filter(
+      ([key, value]) =>
+        key !== "title" &&
+        key !== "intro" &&
+        value !== "" &&
+        !(typeof value === "string" && HELD_VALUE.test(value)),
+    ),
+  );
+  return { found, title: found.title, facts };
 };
 
 /** An entry made, with where the site goes to show it. */

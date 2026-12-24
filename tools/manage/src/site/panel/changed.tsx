@@ -2,74 +2,181 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Changes, grouped by page and then by part: each page a card (its title opens it), each part of
- * it a row (Top, Body, Pictures, Page settings, Files) saying what changed, with Undo. A page a
- * check holds back is marked, its hover saying what it needs; a page's pictures say how many
- * edits wait to be written into the originals.
+ * Changes, grouped by page and then by what changed: each page a card (its title opens it), its
+ * changes in groups (Pictures, Page, Photo files; the site's own under Site settings), each line
+ * saying what changed in the panel's terms ("Words on 2 pictures", "Venue: MIT → Stanford"), each
+ * with its Undo in view. A page a check holds back is marked, its hover saying what it needs; a
+ * page's pictures say how many edits wait to be written into the originals. A page's tick says
+ * whether Publish takes it.
  *
  * @module
  */
 
 import type { ReactNode } from "react";
 import type { FieldChange, FileChange, PageChanges } from "../changes.ts";
+import type { ShownChanges } from "./api.ts";
 import type { PageCheck } from "../publish.ts";
+import type { Said, SaidKey } from "../said.ts";
 import { Icon, type IconName } from "./kit/icons.tsx";
-import { albumOf, heldFor } from "./pictures/model.ts";
 import { CHANGED_WORDS as W, LIVE_WORDS as L } from "./words.ts";
 
-/** A part of a page, as Changes groups its changes. */
-export type Part = "top" | "body" | "pictures" | "settings" | "files";
+/** A group of a page's changes, as Changes shows them. */
+export type Group = "pictures" | "page" | "files" | "settings";
 
-/** The parts in the order a page shows them. */
-export const PARTS: readonly Part[] = ["top", "body", "pictures", "settings", "files"];
+/** The groups in the order a page shows them. */
+export const GROUPS: readonly Group[] = ["pictures", "page", "files", "settings"];
 
-const ICONS: Readonly<Record<Part, IconName>> = {
-  top: "heading",
-  body: "text",
+const ICONS: Readonly<Record<Group, IconName>> = {
   pictures: "image",
-  settings: "gear",
+  page: "text",
   files: "file",
+  settings: "gear",
 };
 
-/** The page.yaml keys of a page's top: its title, summary, layout and covers. */
-const TOP = new Set(["title", "summary", "top", "cover", "covers", "layout"]);
-
-/** The part a change belongs to: page.yaml's by its key, media.yaml's pictures, else files. */
-export const partOf = (file: string, field?: FieldChange): Part => {
-  const name = file.slice(file.lastIndexOf("/") + 1);
-  if (name === "media.yaml") return "pictures";
-  if (name !== "page.yaml") return "files";
-  if (!field) return "settings";
-  const key = field.path[0] ?? "";
-  if (TOP.has(key)) return "top";
-  if (key === "body") return "body";
-  return "settings";
-};
-
-/** One change in a part: a field of page.yaml, or a whole file. */
-export interface Changed {
+/** One line of Changes: what changed, in words, and what its Undo puts back. */
+export interface Line {
+  readonly key: string;
   readonly file: FileChange;
+  /** A page.yaml field it undoes alone. */
   readonly field?: FieldChange;
+  /** A part of some pictures, or a setting, it undoes alone. */
+  readonly said?: SaidKey;
   readonly words: string;
+  /** The pictures it touched, or the values as live has them and as they are here. */
+  readonly detail?: string;
+  /** What it is, short, for its Undo's name. */
+  readonly name: string;
 }
 
-/** A page's changes in its parts, in order, each part's changes in the order they came. */
-export const partsOf = (
-  page: PageChanges,
-  words: (f: FieldChange) => string,
-): { part: Part; changes: Changed[] }[] => {
-  const by = new Map<Part, Changed[]>();
-  for (const file of page.files) {
-    const items: Changed[] = file.fields?.length
-      ? file.fields.map((field) => ({ file, field, words: words(field) }))
-      : [{ file, words: `${file.file.split("/").at(-1) as string} ${L[file.how]}` }];
-    for (const c of items) {
-      const part = partOf(file.file, c.field);
-      by.set(part, [...(by.get(part) ?? []), c]);
-    }
+/** A file's name, from its path. */
+const baseOf = (file: string): string => file.slice(file.lastIndexOf("/") + 1);
+
+/** A page.yaml field's line. */
+const fieldLine = (file: FileChange, f: FieldChange): Line => {
+  const key = f.path[0] ?? "";
+  const base = { key: `${file.file} ${f.path.join(".")}`, file, field: f, name: f.name };
+  if (key === "covers" || key === "cover") return { ...base, words: W.cover[f.how] };
+  // Gear came or went, and nothing else in the body: which, and where it sits.
+  if (key === "body" && f.gear?.length)
+    return {
+      ...base,
+      words: W.gear(
+        f.gear.flatMap((g) => g.added),
+        f.gear.flatMap((g) => g.removed),
+      ),
+      detail: [...new Set(f.gear.map((g) => g.where))].join(", "),
+    };
+  if (key === "layout") return { ...base, words: W.layout };
+  if (key === "body" && f.rows) {
+    const moved = W.sections(f.rows);
+    return { ...base, words: moved ? `${f.name}: ${moved}` : W.field(f.name, f.how) };
   }
-  return PARTS.flatMap((part) => (by.has(part) ? [{ part, changes: by.get(part) ?? [] }] : []));
+  const detail = W.moved(f.was, f.now);
+  return { ...base, words: W.field(f.name, f.how), ...(detail ? { detail } : {}) };
 };
+
+/** A media record's or the settings' line. */
+const saidLine = (file: FileChange, s: Said, i: number): Line => {
+  const key = `${file.file} said ${i}`;
+  switch (s.kind) {
+    case "pictures":
+      return {
+        key,
+        file,
+        said: { kind: "pictures", how: s.how, ns: s.ns },
+        words: W.pictures[s.how](s.ns.length),
+        detail: W.names(s.names),
+        name: W.group.pictures,
+      };
+    case "aspect": {
+      const words =
+        s.aspect === "draft" && s.to === "draft"
+          ? W.drafted(s.ns.length)
+          : s.aspect === "draft" && s.to === "shown"
+            ? W.undrafted(s.ns.length)
+            : W.aspect[s.aspect](s.ns.length);
+      const detail = s.aspect === "place" && s.to ? `→ ${s.to}` : W.names(s.names);
+      return {
+        key,
+        file,
+        said: { kind: "aspect", aspect: s.aspect, ns: s.ns },
+        words,
+        detail,
+        name: words,
+      };
+    }
+    case "list": {
+      const words = W.list(s.path, s.added.length, s.removed.length);
+      return {
+        key,
+        file,
+        ...(s.path.length >= 2 ? { said: { kind: "setting" as const, path: s.path } } : {}),
+        words,
+        detail: W.listValues(s.path, s.added, s.removed),
+        name: words,
+      };
+    }
+    case "setting": {
+      const words = W.setting(s.path);
+      return {
+        key,
+        file,
+        ...(s.path.length >= 2 ? { said: { kind: "setting" as const, path: s.path } } : {}),
+        words,
+        name: words,
+      };
+    }
+    default:
+      return { key, file, words: W.record, name: W.record };
+  }
+};
+
+/** A file's lines: its fields, what its record or the settings say, or the file as a whole. */
+const fileLines = (file: FileChange): Line[] => {
+  if (file.fields?.length) return file.fields.map((f) => fieldLine(file, f));
+  if (file.said?.length) return file.said.map((s, i) => saidLine(file, s, i));
+  const name = baseOf(file.file);
+  const words =
+    name === "page.yaml"
+      ? file.how === "added"
+        ? W.newPage
+        : file.how === "removed"
+          ? W.gonePage
+          : W.field(L.changes, "changed")
+      : W.file(name, file.how);
+  return [{ key: file.file, file, words, name: words }];
+};
+
+/** The group a file's lines go in. */
+const groupOf = (page: PageChanges, file: FileChange): Group =>
+  page.folder === undefined ? "settings" : baseOf(file.file) === "media.yaml" ? "pictures" : "page";
+
+/** A page's changes in their groups, in order, each group's lines in the order they came. */
+export const linesOf = (page: PageChanges): { group: Group; lines: Line[] }[] => {
+  const by = new Map<Group, Line[]>();
+  for (const file of page.files) {
+    const group = groupOf(page, file);
+    by.set(group, [...(by.get(group) ?? []), ...fileLines(file)]);
+  }
+  return GROUPS.flatMap((group) => (by.has(group) ? [{ group, lines: by.get(group) ?? [] }] : []));
+};
+
+/**
+ * How many edits wait in a page's pictures to be written into the originals, as the tool keeps
+ * them: the same whether or not this tab has opened the page's workspace.
+ */
+export const heldOn = (page: ShownChanges): number => page.held ?? 0;
+
+/**
+ * How many changes a page has, as its card counts them: one for each line, and one for its
+ * edits waiting to be written into the originals, however many.
+ */
+export const linesIn = (page: ShownChanges): number =>
+  linesOf(page).reduce((n, g) => n + g.lines.length, 0) + (heldOn(page) ? 1 : 0);
+
+/** The id of the word that says why a part's tick can't be taken off. */
+const tiedId = (page: PageChanges): string =>
+  `ch-tied-${page.folder ?? "settings"}`.replaceAll("/", "-");
 
 /** Whether a page is new here: live has never had its page.yaml. */
 export const isNewPage = (page: PageChanges): boolean =>
@@ -77,44 +184,70 @@ export const isNewPage = (page: PageChanges): boolean =>
   page.folder !== "" &&
   page.files.some((f) => f.file === `${page.folder}/page.yaml` && f.how === "added");
 
+/** Whether Publish takes a page, and whether that can be changed here. */
+export interface Choosing {
+  readonly chosen: boolean;
+  /** The page going that needs it, by its name: it goes whatever is ticked. */
+  readonly needed?: string | undefined;
+  /** Why it stays here whatever is ticked: a draft with facts still to confirm. */
+  readonly waits?: string | undefined;
+  readonly onChoose: (chosen: boolean) => void;
+}
+
 /** A page's card in Changes. */
 export const PageCard = ({
   page,
   name,
   title,
   checks,
-  fieldWords,
   busy,
+  choosing,
   onOpen,
+  onOpenPictures,
   onUndo,
   onDelete,
   children,
 }: {
-  readonly page: PageChanges;
+  readonly page: ShownChanges;
   /** Its name, and whether Publish brings it in or takes it away. */
   readonly name: ReactNode;
   /** The same name as plain words, for the buttons' names. */
   readonly title: string;
   /** The checks that hold it back. */
   readonly checks: readonly PageCheck[];
-  readonly fieldWords: (f: FieldChange) => string;
   readonly busy: boolean;
+  /** Its tick for Publish, when Publish can take pages one at a time. */
+  readonly choosing?: Choosing | undefined;
   readonly onOpen: (() => void) | undefined;
-  readonly onUndo: (from: HTMLButtonElement, file: FileChange, field?: FieldChange) => void;
+  /** Opens its pictures, where the edits waiting for the originals are written or dropped. */
+  readonly onOpenPictures?: (() => void) | undefined;
+  readonly onUndo: (from: HTMLButtonElement, line: Line) => void;
   /** A new page, one live never had, is taken away as a whole, never a file at a time. */
   readonly onDelete?: (from: HTMLButtonElement) => void;
   /** What follows the card's lines: a question about it. */
   readonly children?: ReactNode;
 }) => {
-  const parts = partsOf(page, fieldWords);
+  const groups = linesOf(page);
   const fresh = onDelete !== undefined && isNewPage(page);
-  const held = page.folder === undefined ? [] : heldFor(albumOf(page.folder));
-  const count = parts.reduce((n, p) => n + p.changes.length, 0) + held.length;
+  const held = heldOn(page);
+  const count = linesIn(page);
   const blocked = checks.length ? checks.map((c) => c.message).join("; ") : undefined;
   return (
     <section className="ch-page" aria-label={title}>
       <header className="ch-head">
-        <h3>
+        {choosing ? (
+          <input
+            type="checkbox"
+            className="ch-choose"
+            checked={choosing.chosen}
+            disabled={busy || choosing.waits !== undefined}
+            title={choosing.needed === undefined ? choosing.waits : L.neededBy(choosing.needed)}
+            aria-label={L.chooseOf(title)}
+            aria-describedby={choosing.needed === undefined ? undefined : tiedId(page)}
+            onChange={(e) => choosing.onChoose(e.currentTarget.checked)}
+          />
+        ) : null}
+        <h3 title={title}>
           {onOpen ? (
             <button type="button" className="ch-open" onClick={onOpen}>
               {name}
@@ -129,31 +262,41 @@ export const PageCard = ({
             <span className="vh">{W.blocked(blocked)}</span>
           </span>
         ) : null}
+        {choosing?.waits && onOpen ? (
+          <button type="button" className="ch-undo" title={choosing.waits} onClick={onOpen}>
+            {L.fillIn}
+          </button>
+        ) : null}
+        {choosing?.needed === undefined ? null : (
+          <small className="ch-tied" id={tiedId(page)}>
+            {L.goesWith(choosing.needed)}
+          </small>
+        )}
         <span className="ch-count">{W.count(count)}</span>
       </header>
       <ul className="ch-parts">
-        {parts.map(({ part, changes }) => (
-          <li key={part} className="ch-part">
-            <Icon name={ICONS[part]} />
-            <span className="ch-part-name">{W.part[part]}</span>
+        {groups.map(({ group, lines }) => (
+          <li key={group} className="ch-part">
+            <Icon name={ICONS[group]} />
+            <span className="ch-part-name">{W.group[group]}</span>
             <ul className="ch-lines">
-              {changes.map((c) => (
-                <li key={`${c.file.file} ${c.field?.path.join(".") ?? ""}`} className="ch-line">
-                  <span className="ch-words">{c.words}</span>
+              {lines.map((line) => (
+                <li key={line.key} className="ch-line">
+                  <span className="ch-words">
+                    {line.words}
+                    {line.detail ? <small className="ch-detail">{line.detail}</small> : null}
+                  </span>
                   {fresh ? null : (
                     <button
                       type="button"
                       className="ch-undo"
-                      disabled={busy}
+                      // Kept in reach while an undo runs, so focus and the next key stay here.
+                      aria-disabled={busy || undefined}
                       data-undo=""
-                      title={L.undo}
-                      aria-label={L.undoOf(
-                        c.field?.name ?? (c.file.file.split("/").at(-1) as string),
-                        title,
-                      )}
-                      onClick={(e) => onUndo(e.currentTarget, c.file, c.field)}
+                      aria-label={L.undoOf(line.name, title)}
+                      onClick={(e) => (busy ? undefined : onUndo(e.currentTarget, line))}
                     >
-                      <Icon name="undo" />
+                      {L.undo}
                     </button>
                   )}
                 </li>
@@ -161,13 +304,26 @@ export const PageCard = ({
             </ul>
           </li>
         ))}
-        {held.length ? (
+        {held ? (
           <li className="ch-part">
-            <Icon name={ICONS.pictures} />
-            <span className="ch-part-name">{W.part.pictures}</span>
+            <Icon name={ICONS.files} />
+            <span className="ch-part-name">{W.group.files}</span>
             <ul className="ch-lines">
-              <li className="ch-line" title={W.originalsHow}>
-                <span className="ch-words">{W.originals(held.length)}</span>
+              <li className="ch-line">
+                <span className="ch-words" title={W.originalsHow}>
+                  {W.originals(held)}
+                </span>
+                {onOpenPictures ? (
+                  <button
+                    type="button"
+                    className="ch-undo"
+                    aria-disabled={busy || undefined}
+                    aria-label={W.openPicturesOf(title)}
+                    onClick={busy ? undefined : onOpenPictures}
+                  >
+                    {W.openPictures}
+                  </button>
+                ) : null}
               </li>
             </ul>
           </li>
@@ -181,9 +337,9 @@ export const PageCard = ({
             data-danger=""
             data-undo=""
             data-delete={page.folder}
-            disabled={busy}
+            aria-disabled={busy || undefined}
             aria-label={L.deleteNewOf(title)}
-            onClick={(e) => onDelete?.(e.currentTarget)}
+            onClick={(e) => (busy ? undefined : onDelete?.(e.currentTarget))}
           >
             {L.deleteNew}
           </button>

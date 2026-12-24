@@ -191,6 +191,7 @@ export const EntryFacts = ({
                 doc={page.doc}
                 files={page.files}
                 save={save}
+                toFill={page.toFill}
                 {...(laid?.groups && { groups: laid.groups })}
               />
             </StageContext.Provider>

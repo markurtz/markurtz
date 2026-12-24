@@ -315,6 +315,36 @@ describe("Search", { tags: ["smoke"] }, () => {
     expect(await screen.findByRole("heading", { name: "Antarctica" })).toBeTruthy();
   });
 
+  test("by keyboard: ↓ steps into the results, ↑ back to the box, Enter opens the first", async () => {
+    serve(PAGE);
+    const { keys } = open();
+    await screen.findByRole("heading", { name: "Antarctica" });
+    act(() => keys.search());
+    const links = await screen.findAllByRole("link");
+    const box = screen.getByRole("searchbox", { name: "Go to a page" });
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(links[0]);
+    fireEvent.keyDown(links[0] as HTMLElement, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(links[1]);
+    fireEvent.keyDown(links[1] as HTMLElement, { key: "ArrowDown" });
+    fireEvent.keyDown(links[2] as HTMLElement, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(links[2]);
+    fireEvent.keyDown(links[2] as HTMLElement, { key: "x" });
+    fireEvent.keyDown(links[2] as HTMLElement, { key: "ArrowUp" });
+    fireEvent.keyDown(links[1] as HTMLElement, { key: "ArrowUp" });
+    fireEvent.keyDown(links[0] as HTMLElement, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(box);
+    const opened = vi.fn<(e: Event) => void>((e) => e.preventDefault());
+    links[0]?.addEventListener("click", opened);
+    fireEvent.keyDown(box, { key: "x" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(opened).toHaveBeenCalledTimes(1);
+    // With nothing found, the keys do nothing.
+    fireEvent.change(box, { target: { value: "zzz" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
   test("opens from the head, and a failed list reads as none", async () => {
     const site = serve(PAGE);
     site.pagesFail = true;
@@ -687,6 +717,7 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
       failed: [
         { row: "details", message: "a page needs a title" },
         { row: "details", message: "a held mark", warn: true },
+        { row: "details", message: "Course is still to fill in", warn: true, fill: true },
         { row: "body.0", message: "other" },
       ],
     });
@@ -699,7 +730,7 @@ describe("the head's menu, its screens and the foot", { tags: ["smoke"] }, () =>
     expect(details.hasAttribute("data-failed")).toBe(true);
     expect(details.textContent).toContain("Check fails");
     fireEvent.click(details);
-    // Its screen lists why, a held mark apart; its editor reads them too.
+    // Its screen lists why, a held mark apart, and not a fact to fill in (its field says so).
     const checks = await screen.findByRole("list", { name: "Checks on this part" });
     expect(
       [...checks.querySelectorAll("li")].map((l) => [l.textContent, l.hasAttribute("data-warn")]),

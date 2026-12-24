@@ -13,10 +13,13 @@ import type { Failed } from "../../../src/site/checks.ts";
 import { RunError } from "../../../src/site/git.ts";
 import {
   bodyOf,
+  liveTextsOf,
+  namesPage,
   planPublish,
   publish,
   type PublishContext,
   standingOf,
+  takeBack,
   titleOf,
 } from "../../../src/site/publish.ts";
 import { stagedIn } from "../../../src/site/stage.ts";
@@ -156,7 +159,8 @@ describe("publish", { tags: ["smoke"] }, () => {
       /## Description\n\nPublished from the Site manager\.\n\n- Mark Kurtz \(\/\): page\.yaml changed\n/,
     );
     expect(create?.input).toContain("- [x] Content (words)");
-    expect(create?.input).toContain("- [x] No AI tools were used");
+    // The Use of AI boxes are Mark's to tick on the pull request.
+    expect(create?.input).toContain("- [ ] No AI tools were used");
     expect(create?.input).toContain("- [ ] Fix");
     expect(repo.gh.find((g) => g.args[1] === "merge")?.args).toEqual([
       "pr",
@@ -448,6 +452,166 @@ describe("what Publish leaves alone", { tags: ["smoke"] }, () => {
     expect(done.unmerged).toMatch(/clean status/);
   });
 
+  test("a page at a time: only its files and pictures go; the rest stay here for later", async () => {
+    write(repo.content, {
+      "about/page.yaml": "title: About me\n",
+      [`${TALK}/media.yaml`]: RECORD(1),
+      "page.yaml": "title: Mark Kurtz\nsummary: Hello.\n",
+    });
+    stage(`${TALK}/01/480-0a1b2c30.webp`);
+    const plan = await planPublish(ctxOf(), all);
+    const talk = plan.changes.filter((p) => p.folder === TALK);
+    const shown = talk.flatMap((p) => p.files.map((f) => ({ file: f.file, stamp: f.stamp })));
+    const done = await publish(ctxOf(), all, {}, shown);
+    expect(done.files).toEqual([`${PREFIX}/${TALK}/media.yaml`]);
+    expect(done.folders).toEqual([TALK]);
+    expect(done.title).toBe("content: update A talk");
+    expect(done.uploaded.sent).toEqual([`${TALK}/01/480-0a1b2c30.webp`]);
+    git(repo.root, "fetch", "--quiet", "origin");
+    expect(changedOn("content/2026-12-23")).toEqual([`${PREFIX}/${TALK}/media.yaml`]);
+    // Home and About wait here, as they were.
+    expect(readFileSync(join(repo.content, "about/page.yaml"), "utf8")).toBe("title: About me\n");
+  });
+
+  test("a page goes whole, with the settings it uses and the new page it points at", async () => {
+    write(repo.content, {
+      "site.yaml": "labels:\n  media:\n    what: [Penguins]\n",
+      [`${TALK}/page.yaml`]:
+        "title: A talk\ndate: 2026-10\ntags: [Penguins]\nsummary: See /lab/new/\n",
+      "lab/new/page.yaml": "title: New\n",
+    });
+    const plan = await planPublish(ctxOf(), all);
+    expect(plan.ties).toEqual([
+      { page: TALK, needs: null, why: "settings" },
+      { page: TALK, needs: "lab/new", why: "page" },
+    ]);
+    const only = (folder: string | undefined) =>
+      plan.changes
+        .filter((p) => p.folder === folder)
+        .flatMap((p) => p.files.map((f) => ({ file: f.file, stamp: f.stamp })));
+    await expect(publish(ctxOf(), all, {}, only(TALK))).rejects.toThrow(
+      /the site's settings and New must go too/,
+    );
+    // Half a page is a page that moved since it was shown.
+    await expect(
+      publish(ctxOf(), all, {}, [{ file: "nowhere/page.yaml", stamp: "x" }]),
+    ).rejects.toThrow(/Changes moved/);
+    const done = await publish(ctxOf(), all, {}, [
+      ...only(TALK),
+      ...only(undefined),
+      ...only("lab/new"),
+    ]);
+    expect(done.files.toSorted()).toEqual(
+      [
+        `${PREFIX}/${TALK}/page.yaml`,
+        `${PREFIX}/lab/new/page.yaml`,
+        `${PREFIX}/site.yaml`,
+      ].toSorted(),
+    );
+  });
+
+  test("a page moved or taken away goes with the pages that stop naming it, and values dropped", async () => {
+    // Live has About pointing at the talk, and a recipe using a tag the settings list.
+    write(repo.content, {
+      "about/page.yaml": "title: About\nsummary: See /professional/speaking/a-talk/\n",
+      "site.yaml": "labels:\n  media:\n    what: [Penguins]\n",
+      "lab/recipes/stew/page.yaml": "title: Stew\ntags: [Penguins]\n",
+    });
+    git(repo.root, "add", "-A");
+    git(repo.root, "commit", "--quiet", "-m", "live");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    git(repo.root, "fetch", "--quiet", "origin");
+    // Here: the talk moved to b-talk (About now names it there), and Penguins is dropped.
+    rmSync(join(repo.content, TALK), { recursive: true });
+    write(repo.content, {
+      "professional/speaking/b-talk/page.yaml": "title: A talk\ndate: 2026-10\n",
+      "about/page.yaml": "title: About\nsummary: See /professional/speaking/b-talk/\n",
+      "site.yaml": "labels:\n  media:\n    what: []\n",
+      "lab/recipes/stew/page.yaml": "title: Stew\n",
+    });
+    const plan = await planPublish(ctxOf(), () => [
+      "",
+      "about",
+      "professional/speaking/b-talk",
+      "lab/recipes/stew",
+    ]);
+    expect(plan.ties).toEqual(
+      expect.arrayContaining([
+        { page: "about", needs: "professional/speaking/b-talk", why: "page" },
+        { page: null, needs: "lab/recipes/stew", why: "drops" },
+        { page: TALK, needs: "about", why: "stops" },
+        { page: TALK, needs: "professional/speaking/b-talk", why: "moved" },
+        { page: "professional/speaking/b-talk", needs: TALK, why: "moved" },
+      ]),
+    );
+    const only = (folder: string | undefined) =>
+      plan.changes
+        .filter((p) => p.folder === folder)
+        .flatMap((p) => p.files.map((f) => ({ file: f.file, stamp: f.stamp })));
+    // Half of the move alone is refused, and so are the settings without the recipe.
+    await expect(publish(ctxOf(), all, {}, only(TALK))).rejects.toThrow(/must go too/);
+    await expect(publish(ctxOf(), all, {}, only(undefined))).rejects.toThrow(/Stew must go too/);
+  });
+
+  test("a page is named by its address as pages write it, without the slash, and only whole", async () => {
+    write(repo.content, {
+      "page.yaml": `title: Mark Kurtz\nbody:\n  - cards: [/${TALK}, /lab/bed-frame]\n`,
+      "lab/bed/page.yaml": "title: Bed\n",
+      "lab/bed-frame/page.yaml": "title: Bed frame\n",
+    });
+    git(repo.root, "add", "-A");
+    git(repo.root, "commit", "--quiet", "-m", "live");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    git(repo.root, "fetch", "--quiet", "origin");
+    // Here the talk and the bed are taken away; Home stops naming the talk, and still names the frame.
+    rmSync(join(repo.content, TALK), { recursive: true });
+    rmSync(join(repo.content, "lab/bed"), { recursive: true });
+    write(repo.content, { "page.yaml": "title: Mark Kurtz\nbody:\n  - cards: [/lab/bed-frame]\n" });
+    const plan = await planPublish(ctxOf(), () => ["", "about", "lab/bed-frame"]);
+    expect(plan.ties).toContainEqual({ page: TALK, needs: "", why: "stops" });
+    expect(plan.ties.filter((t) => t.page === "lab/bed")).toEqual([]);
+  });
+
+  test("a page's address names it whole, with or without its slash; Home's is named by none", () => {
+    expect(namesPage(["/lab/bed"], "lab/bed")).toBe(true);
+    expect(namesPage(["See /lab/bed/ first"], "lab/bed")).toBe(true);
+    expect(namesPage(["/lab/bed-frame", "/lab/bed.jpg", "/lab/beds"], "lab/bed")).toBe(false);
+    expect(namesPage(["lab/bed"], "lab/bed")).toBe(true);
+    expect(namesPage(["/", "/lab/bed"], "")).toBe(false);
+  });
+
+  test("a page file live has that doesn't read names nothing", async () => {
+    const texts = await liveTextsOf(
+      { run: async () => ({ code: 0, out: "title: [\n", err: "" }), content: "", prefix: PREFIX },
+      [
+        { folder: "a", title: "A", files: [{ file: "a/page.yaml", how: "changed" }] },
+        { folder: undefined, title: "site.yaml", files: [{ file: "site.yaml", how: "changed" }] },
+      ],
+    );
+    expect(texts).toEqual(new Map([["a/page.yaml", new Set()]]));
+  });
+
+  test("a draft with facts still to confirm stays here until they are filled in", async () => {
+    write(repo.content, {
+      "about/page.yaml": "title: About me\n",
+      "lab/new/page.yaml": 'title: New\ndraft: true\nsummary: "[confirm the summary]"\n',
+    });
+    const held = { row: "details", message: "Summary is still to fill in", warn: true as const };
+    const plan = await planPublish(
+      { ...ctxOf(), checks: (f) => (f === "lab/new" ? [held] : []) },
+      () => [...all(), "lab/new"],
+    );
+    expect(plan.unfilled).toEqual(["lab/new"]);
+    // It says so once, under Fill in first: not as a held mark that goes live.
+    expect(plan.warnings).toEqual([]);
+    const draft = plan.changes
+      .filter((p) => p.folder === "lab/new")
+      .flatMap((p) => p.files.map((f) => ({ file: f.file, stamp: f.stamp })));
+    await expect(publish(ctxOf(), all, {}, draft)).rejects.toThrow(/fill in New first/);
+    // With nothing chosen, Publish takes everything but the draft.
+    expect((await publish(ctxOf(), all)).files).toEqual([`${PREFIX}/about/page.yaml`]);
+  });
+
   test("a page that comes or goes checks every page; Settings too", async () => {
     write(repo.content, { "lab/new/page.yaml": "title: New\n" });
     const seen: string[] = [];
@@ -525,5 +689,114 @@ describe("where a published pull request stands", { tags: ["smoke"] }, () => {
     expect(await standingOf(ctxOf(), 7)).toEqual({ state: "merged", live: false });
     answer({ state: "CLOSED" });
     expect(await standingOf(ctxOf(), 7)).toEqual({ state: "closed" });
+  });
+});
+
+/** A Publish that went live: About changed and a page added, merged into main as `merged`. */
+const live = (): string => {
+  write(repo.content, {
+    "about/page.yaml": "title: About me\n",
+    "lab/new/page.yaml": "title: New\n",
+  });
+  git(repo.root, "add", "-A");
+  git(repo.root, "commit", "--quiet", "-m", "content: update About");
+  git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+  git(repo.root, "fetch", "--quiet", "origin");
+  return git(repo.root, "rev-parse", "HEAD").trim();
+};
+/** A Publish that went live, made now, by its commit. */
+const liveSha = (): string => {
+  write(repo.content, { "about/page.yaml": "title: About, sent\n" });
+  git(repo.root, "commit", "--quiet", "-am", "content: about");
+  git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+  return git(repo.root, "rev-parse", "HEAD").trim();
+};
+/** The stand-in gh: the pull request as `state`, and any take back's own pull requests. */
+const gh = (state: string, merged: string | undefined, open: unknown[] = []) =>
+  repo.answer((args) => {
+    if (args[0] === "pr" && args[1] === "view")
+      return {
+        out: JSON.stringify({
+          state,
+          title: "content: update About",
+          mergeCommit: merged ? { oid: merged } : null,
+        }),
+      };
+    if (args[0] === "pr" && args[1] === "list") return { out: JSON.stringify(open) };
+    if (args[0] === "pr" && args[1] === "create")
+      return { out: "https://github.com/markurtz/markurtz/pull/8\n" };
+    return undefined;
+  });
+
+describe("take back", { tags: ["smoke"] }, () => {
+  test("opens a pull request that puts each file back as it was, for Mark to merge", async () => {
+    gh("MERGED", live());
+    const back = await takeBack(ctxOf(), 5);
+    expect(back).toEqual({
+      number: 8,
+      url: "https://github.com/markurtz/markurtz/pull/8",
+      title: "Take back: content: update About",
+      folders: ["about", "lab/new"],
+    });
+    expect(changedOn("content/take-back-5")).toEqual([
+      `${PREFIX}/about/page.yaml`,
+      `${PREFIX}/lab/new/page.yaml`,
+    ]);
+    expect(git(repo.root, "show", `origin/content/take-back-5:${PREFIX}/about/page.yaml`)).toBe(
+      "title: About\n",
+    );
+    // This copy keeps its files; it never sets auto-merge.
+    expect(readFileSync(join(repo.content, "about/page.yaml"), "utf8")).toBe("title: About me\n");
+    expect(repo.gh.some((c) => c.args.includes("--auto"))).toBe(false);
+    const body = repo.gh.find((c) => c.args[1] === "create")?.input ?? "";
+    expect(body).toContain("Takes back #5");
+    // Asked again while that one is open: it says where it is.
+    gh("MERGED", git(repo.root, "rev-parse", "HEAD").trim(), [
+      { number: 8, url: "u", state: "OPEN" },
+    ]);
+    await expect(takeBack(ctxOf(), 5)).rejects.toThrow(/on its way already, in pull request #8/);
+    // Closed, a later one goes beside it.
+    gh("MERGED", git(repo.root, "rev-parse", "HEAD").trim(), [
+      { number: 8, url: "u", state: "CLOSED" },
+    ]);
+    await takeBack(ctxOf(), 5);
+    expect(changedOn("content/take-back-5-2")).toHaveLength(2);
+  });
+
+  test("refused when not live, when it changed no page, or when main changed its files since", async () => {
+    gh("OPEN", undefined);
+    await expect(takeBack(ctxOf(), 5)).rejects.toThrow(/isn't live: close it on GitHub instead/);
+    const offline: PublishContext = {
+      ...ctxOf(),
+      run: async (cmd, args) =>
+        cmd === "git" && args[0] === "fetch"
+          ? { code: 128, out: "", err: "no network" }
+          : repo.run(cmd, args),
+    };
+    await expect(takeBack(offline, 5)).rejects.toThrow(/couldn't reach GitHub to fetch main/);
+    repo.answer((args) =>
+      args[1] === "view"
+        ? { out: JSON.stringify({ state: "MERGED", title: "t", mergeCommit: { oid: liveSha() } }) }
+        : args[1] === "create"
+          ? { out: "something else\n" }
+          : args[1] === "list"
+            ? { out: "[]" }
+            : undefined,
+    );
+    await expect(takeBack(ctxOf(), 4)).rejects.toThrow(/gh pr create named no pull request/);
+    write(repo.root, { "notes.md": "code\n" });
+    git(repo.root, "add", "-A");
+    git(repo.root, "commit", "--quiet", "-m", "docs: notes");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    gh("MERGED", git(repo.root, "rev-parse", "HEAD").trim());
+    await expect(takeBack(ctxOf(), 6)).rejects.toThrow(/changed no page/);
+    const merged = live();
+    write(repo.content, { "about/page.yaml": "title: About, later\n" });
+    git(repo.root, "commit", "--quiet", "-am", "content: later");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    gh("MERGED", merged);
+    await expect(takeBack(ctxOf(), 5)).rejects.toThrow(
+      "about/page.yaml changed on main since: take it back by hand",
+    );
   });
 });

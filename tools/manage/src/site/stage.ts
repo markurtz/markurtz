@@ -44,6 +44,8 @@ const pageOfKey = (key: string): string => key.split("/").slice(0, -2).join("/")
  * dropped, so a run that stops loses nothing.
  *
  * @param records The records as they are now: a staged copy none of them names is dropped.
+ * @param only The pages whose copies go now, by their page paths (`studio/albums/a`): the copies
+ *   of every other page stay staged for a later Publish. Every page when left out.
  * @throws When a copy can't be sent: the run stops, and what wasn't sent stays staged.
  */
 export const uploadStaged = async (
@@ -51,11 +53,13 @@ export const uploadStaged = async (
   host: Storage,
   records: Parameters<typeof keysOf>[0] = allRecords(),
   job: Job = {},
+  only?: ReadonlySet<string>,
 ): Promise<Uploaded> => {
   const staged = localStorage(dir);
   const keys = await staged.list();
   const named = keysOf(records);
-  const send = keys.filter((k) => named.has(k));
+  const going = only ? keysOf(records.filter((r) => only.has(r.path))) : named;
+  const send = keys.filter((k) => going.has(k));
   const dropped = keys.filter((k) => !named.has(k));
   const lost = [...new Set(dropped.map(pageOfKey))].toSorted();
   if (job.dryRun) return { sent: send, dropped, lost };

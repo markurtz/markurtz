@@ -50,6 +50,7 @@ import { EntryScreen } from "./structure/EntryScreen.tsx";
 import { entryOf } from "./structure/EntryList.tsx";
 import { PageRows, takeMoved } from "./structure/PageRows.tsx";
 import {
+  ChangedContext,
   ChecksContext,
   type EditorProps,
   editorOf,
@@ -179,7 +180,8 @@ const Heading = ({ text, focus = true }: { readonly text: string; readonly focus
  * warns.
  */
 const RowChecks = ({ row }: { readonly row: string }) => {
-  const checks = useContext(ChecksContext).filter((f) => f.row === row);
+  // A fact to confirm shows once, on its field.
+  const checks = useContext(ChecksContext).filter((f) => f.row === row && !f.fill);
   if (checks.length === 0) return null;
   return (
     <ul className="checks" aria-label={WORDS.checks}>
@@ -224,6 +226,30 @@ const Search = ({
   const found = (pages ?? []).filter(
     (p) => !q || p.title.toLowerCase().includes(q) || p.address.includes(q),
   );
+  const results = useRef<HTMLUListElement>(null);
+  /** The results' links, in order. */
+  const links = (): HTMLAnchorElement[] => [...(results.current?.querySelectorAll("a") ?? [])];
+  // By keyboard: Enter in the box opens the first result, ↓ steps into them.
+  const fromBox = (e: KeyboardEvent<HTMLInputElement>): void => {
+    const [first] = links();
+    if (!first) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      first.click();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+  // ↑ and ↓ move through the results; ↑ from the first goes back to the box.
+  const inResults = (e: KeyboardEvent<HTMLAnchorElement>): void => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const all = links();
+    const at = all.indexOf(e.currentTarget);
+    e.preventDefault();
+    const to = e.key === "ArrowDown" ? Math.min(at + 1, all.length - 1) : at - 1;
+    (to < 0 ? box.current : all[to])?.focus();
+  };
   return (
     <>
       <Back to={title} onBack={onBack} />
@@ -235,12 +261,13 @@ const Search = ({
         aria-label={WORDS.searchLabel}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={fromBox}
       />
       {pages && found.length === 0 ? <p className="quiet">{WORDS.searchNone}</p> : null}
-      <ul className="links" aria-label={WORDS.searchLabel}>
+      <ul className="links" aria-label={WORDS.searchLabel} ref={results}>
         {found.slice(0, 50).map((p) => (
           <li key={p.address}>
-            <a href={p.address}>
+            <a href={p.address} onKeyDown={inResults}>
               <span className="row-name">{p.title}</span>
               <span className="row-detail">{p.address}</span>
             </a>
@@ -722,124 +749,128 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   ];
   return (
     <DockContext value={dock}>
-      <ChecksContext value={failed}>
-        <Outline target={target} />
-        {peeking ? (
-          <button
-            type="button"
-            className="panel-back"
-            ref={backButton}
-            onClick={() => setPanelAside(false)}
+      <ChangedContext value={changed}>
+        <ChecksContext value={failed}>
+          <Outline target={target} />
+          {peeking ? (
+            <button
+              type="button"
+              className="panel-back"
+              ref={backButton}
+              onClick={() => setPanelAside(false)}
+            >
+              <Icon name="dock" />
+              <span>{WORDS.backToPanel}</span>
+            </button>
+          ) : null}
+          <section
+            className="panel"
+            aria-label={WORDS.name}
+            data-dock={dock}
+            style={{ width }}
+            hidden={peeking}
           >
-            <Icon name="dock" />
-            <span>{WORDS.backToPanel}</span>
-          </button>
-        ) : null}
-        <section
-          className="panel"
-          aria-label={WORDS.name}
-          data-dock={dock}
-          style={{ width }}
-          hidden={peeking}
-        >
-          <header className="head">
-            <p className="crumbs" title={crumbs.join(" / ")}>
-              {crumbs.map((c, i) =>
-                i === crumbs.length - 1 ? (
-                  <b key={c}>{c}</b>
-                ) : (
-                  <Fragment key={c}>
-                    <span className="crumb">{c}</span>
-                    <span className="crumb-sep" aria-hidden="true">
-                      /
-                    </span>
-                  </Fragment>
-                ),
-              )}
-            </p>
-            <div className="head-tools">
-              <button
-                type="button"
-                className="tool"
-                ref={searchButton}
-                aria-label={WORDS.search}
-                title={`${WORDS.search} (⌘K)`}
-                onClick={() => go({ name: "search" })}
-              >
-                <Icon name="search" />
-              </button>
-              <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
-              {crowded ? (
+            <header className="head">
+              <p className="crumbs" title={crumbs.join(" / ")}>
+                {crumbs.map((c, i) =>
+                  i === crumbs.length - 1 ? (
+                    <b key={c}>{c}</b>
+                  ) : (
+                    <Fragment key={c}>
+                      <span className="crumb">{c}</span>
+                      <span className="crumb-sep" aria-hidden="true">
+                        /
+                      </span>
+                    </Fragment>
+                  ),
+                )}
+              </p>
+              <div className="head-tools">
                 <button
                   type="button"
                   className="tool"
-                  ref={seeButton}
-                  aria-label={WORDS.seeSite}
-                  title={WORDS.seeSite}
-                  onClick={() => setPanelAside(true)}
+                  ref={searchButton}
+                  aria-label={WORDS.search}
+                  title={`${WORDS.search} (⌘K)`}
+                  onClick={() => go({ name: "search" })}
                 >
-                  <Icon name="eye" />
+                  <Icon name="search" />
                 </button>
-              ) : null}
-              <button
-                type="button"
-                className="tool"
-                aria-label={WORDS.width(DOCK_WORDS[dock])}
-                title={WORDS.widthTip(DOCK_WORDS[dock], DOCK_WORDS[nextDock(dock)])}
-                onClick={widen}
-              >
-                <Icon
-                  name={dock === "panel" ? "dock" : dock === "wide" ? "dock-wide" : "dock-full"}
-                />
-              </button>
-              <button
-                type="button"
-                className="tool"
-                aria-label={WORDS.close}
-                title={`${WORDS.close} (⌥E)`}
-                onClick={onClose}
-              >
-                <Icon name="close" />
-              </button>
-            </div>
-          </header>
-          {/* A screen of its own each time, so a new one opens at its top, its Back in view. */}
-          <div
-            className="screen"
-            data-screen={screen.name}
-            {...(dock === "full" && row && { "data-split": "" })}
-            key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
-          >
-            <UnsavedContext.Provider value={tellUnsaved}>{body}</UnsavedContext.Provider>
-          </div>
-          <footer className="foot">
-            {problem ? (
-              <output className="status" data-status="refused">
-                <Icon name="alert" />
-                <span>{WORDS.refused(problem.text)}</span>
-              </output>
-            ) : unsavedCount > 0 && (status.kind === "idle" || status.kind === "saved") ? (
-              <output className="status" data-status="refused">
-                <Icon name="alert" />
-                <span>{WORDS.unsaved(unsavedCount)}</span>
-              </output>
-            ) : (
-              <output className="status" data-status={status.kind}>
-                {status.kind === "saved" || status.kind === "idle" ? <Icon name="check" /> : null}
-                {status.kind === "failed" || status.kind === "clash" ? <Icon name="alert" /> : null}
-                <span>{statusWords(status)}</span>
-              </output>
-            )}
-            {feet.length > 0 ? (
-              <div className="foot-parts">
-                {feet.map(({ id, Part }) => (
-                  <Part key={id} address={address} page={shown} go={go} changed={changed} />
-                ))}
+                <HeadMenu button={menuButton} onPick={(id) => go({ name: "tool", tool: id })} />
+                {crowded ? (
+                  <button
+                    type="button"
+                    className="tool"
+                    ref={seeButton}
+                    aria-label={WORDS.seeSite}
+                    title={WORDS.seeSite}
+                    onClick={() => setPanelAside(true)}
+                  >
+                    <Icon name="eye" />
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="tool"
+                  aria-label={WORDS.width(DOCK_WORDS[dock])}
+                  title={WORDS.widthTip(DOCK_WORDS[dock], DOCK_WORDS[nextDock(dock)])}
+                  onClick={widen}
+                >
+                  <Icon
+                    name={dock === "panel" ? "dock" : dock === "wide" ? "dock-wide" : "dock-full"}
+                  />
+                </button>
+                <button
+                  type="button"
+                  className="tool"
+                  aria-label={WORDS.close}
+                  title={`${WORDS.close} (⌥E)`}
+                  onClick={onClose}
+                >
+                  <Icon name="close" />
+                </button>
               </div>
-            ) : null}
-          </footer>
-        </section>
-      </ChecksContext>
+            </header>
+            {/* A screen of its own each time, so a new one opens at its top, its Back in view. */}
+            <div
+              className="screen"
+              data-screen={screen.name}
+              {...(dock === "full" && row && { "data-split": "" })}
+              key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
+            >
+              <UnsavedContext.Provider value={tellUnsaved}>{body}</UnsavedContext.Provider>
+            </div>
+            <footer className="foot">
+              {problem ? (
+                <output className="status" data-status="refused">
+                  <Icon name="alert" />
+                  <span>{WORDS.refused(problem.text)}</span>
+                </output>
+              ) : unsavedCount > 0 && (status.kind === "idle" || status.kind === "saved") ? (
+                <output className="status" data-status="refused">
+                  <Icon name="alert" />
+                  <span>{WORDS.unsaved(unsavedCount)}</span>
+                </output>
+              ) : (
+                <output className="status" data-status={status.kind}>
+                  {status.kind === "saved" || status.kind === "idle" ? <Icon name="check" /> : null}
+                  {status.kind === "failed" || status.kind === "clash" ? (
+                    <Icon name="alert" />
+                  ) : null}
+                  <span>{statusWords(status)}</span>
+                </output>
+              )}
+              {feet.length > 0 ? (
+                <div className="foot-parts">
+                  {feet.map(({ id, Part }) => (
+                    <Part key={id} address={address} page={shown} go={go} changed={changed} />
+                  ))}
+                </div>
+              ) : null}
+            </footer>
+          </section>
+        </ChecksContext>
+      </ChangedContext>
     </DockContext>
   );
 };

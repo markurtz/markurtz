@@ -24,7 +24,8 @@ import { editSchema } from "../edits.ts";
 import type { FileEdit } from "../../meta/edit.ts";
 import { readDrafts } from "../page/drafts.ts";
 import { readHeld } from "../albums/held.ts";
-import { readLocal } from "../albums/local.ts";
+import { keptBeside, readLocal } from "../albums/local.ts";
+import { saveLog } from "../../site/history.ts";
 import { type AppContext, checked } from "../server.ts";
 import { deleteAlbum, newAlbum, setDetails } from "./albums.ts";
 import { keeperOf } from "./keep.ts";
@@ -227,7 +228,16 @@ export const syncApiOf = (ctx: AppContext) => {
           c.req.raw.signal,
           `New link to ${path}`,
           (job) => linkGallery(path, opts, job),
-          (job) => linkGallery(path, opts, job),
+          async (job) => {
+            const made = await linkGallery(path, opts, job);
+            // Activity says the link was made, by whom it is for.
+            if (!job.dryRun)
+              saveLog(keptBeside(ctx.localFile).saves).linked(
+                path,
+                opts.note || path.slice(path.lastIndexOf("/") + 1),
+              );
+            return made;
+          },
         );
         return c.json({ ...head, link: found });
       },

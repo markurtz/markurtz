@@ -6,7 +6,7 @@
  * the page above its body), then its Body, each section a card holding its rows, in the order the
  * page shows them. A card's menu moves it up or down; a part every page of its type has is locked,
  * and hovering the lock says why. Nothing is ordered by hand otherwise: a list keeps the site's
- * order. "Add a row" ends the body with the rows this page takes.
+ * order. "Add a section" ends the body with the rows this page takes.
  *
  * @module
  */

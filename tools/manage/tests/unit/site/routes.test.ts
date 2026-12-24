@@ -16,7 +16,7 @@ import { stampOf } from "../../../src/site/document.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import * as stage from "../../../src/site/stage.ts";
 import { probe } from "../../../src/sync/make/video.ts";
-import { scratch } from "../../helpers/media.ts";
+import { picture, scratch } from "../../helpers/media.ts";
 
 vi.mock("../../../src/site/stage.ts", async (real) => ({
   ...(await real<typeof stage>()),
@@ -163,8 +163,21 @@ describe("the panel's routes for an entry's life", { tags: ["sanity"] }, () => {
       kind: "recipe",
       usedBy: [{ address: "/lab/recipes/chili/", form: "cook" }],
     });
-    expect(await json(call("/new?kind=recipe"))).toMatchObject({ asks: ["course", "servings"] });
+    expect(await json(call("/new?kind=recipe"))).toMatchObject({ asks: ["servings"] });
     expect((await call("/life?address=%2Fnowhere%2F")).status).toBe(400);
+  });
+
+  test("read what a new album's folder holds, or say there is no such folder", async () => {
+    const dir = scratch();
+    await picture(dir, "a.jpg", {
+      "ExifIFD:DateTimeOriginal": "2025:01:04 10:00:00",
+      "IFD0:Model": "Canon EOS R8",
+    });
+    expect(await json(post("/new/folder", { path: dir }))).toMatchObject({
+      found: { files: 1, first: "2025-01-04 10:00:00" },
+      facts: { date: "2025-01-04", camera: expect.stringContaining("EOS R8") },
+    });
+    expect((await post("/new/folder", { path: join(dir, "gone") })).status).toBe(400);
   });
 
   test("make and copy an entry, and copy a row", async () => {

@@ -81,6 +81,63 @@ const settled = async (): Promise<Record<string, unknown>> => {
 };
 
 describe("the panel's live routes", { tags: ["smoke"] }, () => {
+  test("a page made and a Publish taken back go in Activity, in words", async () => {
+    const made = await call("/new", {
+      kind: "talk",
+      title: "Fresh notes",
+      facts: { date: "2026-11" },
+    });
+    expect(made.body).toMatchObject({ ok: true });
+    write(repo.content, { "about/page.yaml": "title: About me\n" });
+    git(repo.root, "commit", "--quiet", "-am", "content: update About");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    const merged = git(repo.root, "rev-parse", "HEAD").trim();
+    repo.answer((args) => {
+      if (args[1] === "view")
+        return {
+          out: JSON.stringify({
+            state: "MERGED",
+            title: "content: update About",
+            mergeCommit: { oid: merged },
+          }),
+        };
+      if (args[1] === "list") return { out: "[]" };
+      if (args[1] === "create") return { out: "https://github.com/markurtz/markurtz/pull/11\n" };
+      return undefined;
+    });
+    // What goes back is read first, sending nothing; a number that isn't one is refused.
+    expect((await call("/publish/take-back/9")).body).toEqual({
+      number: 9,
+      title: "content: update About",
+      files: [{ file: "about/page.yaml", added: false }],
+    });
+    expect((await call("/publish/take-back/x")).status).toBe(400);
+    expect((await call("/publish/take-back", { number: 9 })).body).toMatchObject({ number: 11 });
+    const seen = (await call("/activity")).body as unknown as { kind: string; what: string }[];
+    expect(seen.slice(0, 2).map((h) => [h.kind, h.what])).toEqual([
+      ["took back", "Take back: content: update About"],
+      ["made", "Fresh notes"],
+    ]);
+  });
+
+  test("Needs you's pages with pictures to read; a line's undo needs its stamp", async () => {
+    expect((await call("/needs/pages")).body).toEqual(expect.any(Array));
+    const undo = await call("/changes/undo", {
+      file: "media.yaml",
+      said: { kind: "pictures", how: "added", ns: [1] },
+    });
+    expect([undo.status, undo.body["error"]]).toEqual([
+      400,
+      "a change's undo needs the file's stamp",
+    ]);
+    const late = await call("/changes/undo", {
+      file: "about/media.yaml",
+      stamp: "old",
+      said: { kind: "pictures", how: "added", ns: [1] },
+    });
+    expect(late.status).toBe(409);
+  });
+
   test("Changes lists what differs, with its checks and what's staged; Undo puts it back", async () => {
     expect((await call("/changes")).body).toMatchObject({
       changes: [],

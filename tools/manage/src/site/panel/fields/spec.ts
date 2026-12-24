@@ -132,16 +132,23 @@ const isUrl = (s: z.ZodType): boolean =>
 const isAddress = (meta: Record<string, unknown>): boolean =>
   typeof meta["x-takes"] === "string" && meta["x-takes"].includes("page's address");
 
+/** A key written as a word, for a value no list or filter names: `professional` reads "Professional". */
+const keyWords = (value: string): string =>
+  /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(value)
+    ? `${value.charAt(0).toUpperCase()}${value.slice(1).replaceAll("-", " ")}`
+    : value;
+
 /**
  * The choices of a list in site.yaml, in its order, with their words: the list's own, or else the
- * words a filter group of the kind gives the value (a project's `3d-printing` reads "3D printing").
+ * words a filter group of the kind gives the value (a project's `3d-printing` reads "3D printing"),
+ * or else the key itself as a word, never the raw key.
  */
 const choicesOf = (site: Site, list: string, kind: string): Choice[] => {
   const groups = [...(site.filters.get(kind)?.values() ?? [])];
   return (site.labels.get(list)?.values ?? []).map((value) => {
     const own = wordsOf(site, list, value);
     const filtered = groups.find((g) => g.values.words[value] !== undefined)?.values.words[value];
-    return { value, words: own === value && filtered ? filtered : own };
+    return { value, words: own !== value ? own : (filtered ?? keyWords(value)) };
   });
 };
 

@@ -318,6 +318,13 @@ describe("engine", { tags: ["sanity"] }, () => {
     expect(progress).toEqual([1, 2, 3]);
     expect(existsSync(`${files[3] as string}_original`)).toBe(false);
     expect(tagsOf(files[2] as string, "-XMP-photoshop:City")["XMP-photoshop:City"]).toBe("Ushuaia");
+    // A fault that is no Stop is thrown on, not said as stopped.
+    const fault = new Error("disk gone");
+    await expect(
+      writePlan(tool, plan, {}, () => {
+        throw fault;
+      }),
+    ).rejects.toBe(fault);
   });
 });
 

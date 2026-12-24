@@ -20,6 +20,7 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { checked } from "../app/server.ts";
 import { toolkitNamesIn } from "../catalog/gear.ts";
+import { readFolder } from "../catalog/new.ts";
 import { readCook, writeCook } from "./cook.ts";
 import { entriesApiOf } from "./entries.ts";
 import { changeLabel, labelsIn } from "./labels.ts";
@@ -31,6 +32,8 @@ import { catchUp } from "./catchup.ts";
 import {
   changesOf,
   deletePage,
+  heldPages,
+  liveText,
   type PageChanges,
   putBack,
   trashName,
@@ -54,13 +57,15 @@ import {
   duplicateEntry,
   duplicateRow,
   lifeOf,
+  albumFrom,
   newEntry,
   newForm,
   PlanChangedError,
   renameEntry,
   renamePlan,
 } from "./life.ts";
-import { needsOf } from "./needs.ts";
+import { needsOf, needsPages } from "./needs.ts";
+import { SAID_KEY, undoSaid } from "./said.ts";
 import { must, runnerIn, RunError, type Runner } from "./git.ts";
 import { editNames } from "./names.ts";
 import { activityOf, historyOf, saveLog } from "./history.ts";
@@ -71,6 +76,8 @@ import {
   type PublishContext,
   type Published,
   standingOf,
+  takeBack,
+  takeBackPlan,
 } from "./publish.ts";
 import { stagedIn, stageFile } from "./stage.ts";
 import type { Check } from "./integration.ts";
@@ -91,6 +98,8 @@ export interface SiteContext {
   readonly saves: string;
   /** Draws a page in the site's dev server, to say whether the site still can. */
   readonly check?: Check;
+  /** How many picture edits each album holds for Publish; none held when left out. */
+  readonly held?: () => Readonly<Record<string, number>>;
 }
 
 /** An address on the site. */
@@ -186,7 +195,21 @@ export const siteApiOf = (ctx: SiteContext) => {
             facts: z.record(z.string(), z.unknown()).optional(),
           }),
         ),
-        (c) => c.json(newEntry(ctx.content, c.req.valid("json"))),
+        (c) => {
+          const asked = c.req.valid("json");
+          const made = newEntry(ctx.content, asked);
+          if (made.ok) saves.made(made.folder, asked.title);
+          return c.json(made);
+        },
+      )
+      .post(
+        "/new/folder",
+        checked("json", z.strictObject({ path: z.string().min(1) })),
+        async (c) => {
+          const { path } = c.req.valid("json");
+          if (!existsSync(path)) throw new InputError(`no folder at ${path}`);
+          return c.json(albumFrom(await readFolder(path)));
+        },
       )
       .post(
         "/duplicate",
@@ -200,7 +223,9 @@ export const siteApiOf = (ctx: SiteContext) => {
         ),
         (c) => {
           const { address: at, title, slug } = c.req.valid("json");
-          return c.json(duplicateEntry(ctx.content, at, title, slug));
+          const made = duplicateEntry(ctx.content, at, title, slug);
+          if (made.ok) saves.made(made.folder, title);
+          return c.json(made);
         },
       )
       .get(
@@ -398,7 +423,11 @@ export const siteApiOf = (ctx: SiteContext) => {
       )
       .get("/changes", async (c) => {
         const plan = await planPublish(site, all);
-        return c.json({ ...plan, staged: (await stagedIn(site.staged)).length });
+        return c.json({
+          ...plan,
+          staged: (await stagedIn(site.staged)).length,
+          held: heldPages(ctx.content, ctx.held?.() ?? {}),
+        });
       })
       .post(
         "/changes/undo",
@@ -408,12 +437,16 @@ export const siteApiOf = (ctx: SiteContext) => {
             file: z.string().min(1),
             stamp: z.string().min(1).optional(),
             path: z.array(z.string().min(1)).min(1).optional(),
+            said: SAID_KEY.optional(),
           }),
         ),
         async (c) => {
-          const { file, stamp, path } = c.req.valid("json");
+          const { file, stamp, path, said } = c.req.valid("json");
           try {
-            if (path) {
+            if (said) {
+              if (!stamp) throw new InputError("a change's undo needs the file's stamp");
+              undoSaid(ctx.content, file, stamp, await liveText(site, file), said);
+            } else if (path) {
               if (!stamp) throw new InputError("a field's undo needs the file's stamp");
               await undoField(site, file, stamp, path);
             } else {
@@ -554,6 +587,23 @@ export const siteApiOf = (ctx: SiteContext) => {
         if (publishing.state !== "running") publishing = { state: "idle" };
         return c.json(publishing);
       })
+      // A Publish that went live, taken back: first what goes back, then the pull request.
+      .get("/publish/take-back/:number", (c) => {
+        const number = Number(c.req.param("number"));
+        if (!Number.isInteger(number) || number < 1)
+          throw new InputError("a pull request's number");
+        return answered(c, () => takeBackPlan(site, number));
+      })
+      .post(
+        "/publish/take-back",
+        checked("json", z.strictObject({ number: z.number().int().positive() })),
+        (c) =>
+          answered(c, async () => {
+            const back = await takeBack(site, c.req.valid("json").number);
+            saves.tookBack(back.folders, back.title, back.url);
+            return back;
+          }),
+      )
       .get("/published/:number", async (c) => {
         const number = Number(c.req.param("number"));
         if (!Number.isInteger(number) || number < 1)
@@ -575,6 +625,7 @@ export const siteApiOf = (ctx: SiteContext) => {
       .get("/catch-up", (c) => answered(c, () => catchUp(site)))
       .post("/catch-up", (c) => answered(c, () => catchUp(site, { write: true, fetch: true })))
       .get("/needs", (c) => c.json(needsOf(ctx.content, all())))
+      .get("/needs/pages", (c) => c.json(needsPages(ctx.content, all())))
       .get("/activity", (c) => {
         const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
         return c.json(

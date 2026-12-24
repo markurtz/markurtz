@@ -1182,12 +1182,45 @@ fieldset.field > legend .k-tip,
   white-space: nowrap;
 }
 
+/* Beside the title while it fits whole, else on its own line under it; cut only past the row. */
 .entry-rows .k-row-preview {
   display: block;
-  flex: 1 1 0;
-  min-width: 4.5em;
+  flex: 1 0 auto;
+  max-width: 100%;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Its marks (how it stands, a draft, a pin) take a line of their own under the title, so the
+   title keeps the row's width at Panel. */
+.entry-rows .k-row {
+  position: relative;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding-right: calc(6px + 13px + 9px);
+  padding-left: calc(6px + 15px + 9px);
+}
+
+/* The two icons stand at the first line's ends, so every line wraps in line with the title. */
+.entry-rows .k-row > .ic:first-child,
+.entry-rows .k-row > .ic:last-child {
+  position: absolute;
+  top: 9px;
+}
+
+.entry-rows .k-row > .ic:first-child {
+  left: 6px;
+}
+
+.entry-rows .k-row > .ic:last-child {
+  top: 10px;
+  right: 6px;
+}
+
+.entry-rows .k-row-marks {
+  flex-basis: 100%;
+  order: 1;
 }
 
 /* Beside the open entry on a narrower screen, the table keeps its first three columns. */
@@ -1200,4 +1233,44 @@ fieldset.field > legend .k-tip,
 /* A segmented choice wraps in a narrow column rather than running past it. */
 .field .k-seg {
   flex-wrap: wrap;
+}
+
+/* A new draft's fact still to fill in, or a guess to keep: the word stands above its field. */
+.fill-field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.fill-mark {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.fill-word {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.fill-keep {
+  min-width: var(--k-target);
+  min-height: var(--k-target);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fill-line {
+  margin: 0 0 var(--space-2);
+  color: var(--color-warning);
+  font-size: var(--text-sm);
 }

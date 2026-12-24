@@ -19,6 +19,7 @@ import { kindAt, KINDS } from "@markurtz/content/kinds";
 import { checked } from "../app/server.ts";
 import { InputError } from "../shared/job.ts";
 import { pageFileOf, pageFolders, shownAt, stampOf } from "./document.ts";
+import { type ListState, standingsOf } from "./needs.ts";
 
 /** One entry of a kind. */
 export interface Entry {
@@ -44,6 +45,10 @@ export interface Entry {
   readonly stamp: string;
   /** Its own keys, as written under facts. */
   readonly facts: Readonly<Record<string, unknown>>;
+  /** How many pictures its record lists, when it keeps one. */
+  readonly pictures?: number;
+  /** How it stands, as Needs you judges it: no pictures (an album), something to check, or ready. */
+  readonly state?: ListState;
 }
 
 /** A kind's entries, in the site's order. */
@@ -122,9 +127,15 @@ export const readEntries = (
   for (const k of kinds)
     if (!KINDS.some((kind) => kind.name === k)) throw new InputError(`no kind "${k}"`);
   const posts = kinds.every((k) => BY_DATE.has(k));
-  const entries = entriesIn(content, kinds)
+  const found = entriesIn(content, kinds)
     .filter((e) => matches(e, where))
     .toSorted(posts ? byDate : (a, b) => siteOrder({ ...a, id: a.folder }, { ...b, id: b.folder }));
+  const standings = standingsOf(
+    content,
+    pageFolders(content),
+    found.map((e) => e.folder),
+  );
+  const entries = found.map((e): Entry => Object.assign({}, e, standings.get(e.folder)));
   return { kinds, entries };
 };
 

@@ -8,7 +8,8 @@
  * @module
  */
 
-import type { PageChanges } from "../changes.ts";
+import type { HeldPage, PageChanges } from "../changes.ts";
+import type { SaidKey } from "../said.ts";
 import type { Edit, NoPage, PageLink, PageView } from "../document.ts";
 import type { Happened } from "../history.ts";
 import type { PublishPlan, Standing } from "../publish.ts";
@@ -17,7 +18,9 @@ import type { PageCheck } from "../integration.ts";
 import type { StagedFile } from "../stage.ts";
 
 export type { Edit, NoPage, PageLink, PageView, Row } from "../document.ts";
-export type { FieldChange, FileChange, PageChanges } from "../changes.ts";
+export type { FieldChange, FileChange, HeldPage, PageChanges } from "../changes.ts";
+export type { Said, SaidKey } from "../said.ts";
+export type { ToFill } from "../fill.ts";
 export type { Need } from "../needs.ts";
 export type { PageCheck, Published, Standing } from "../publish.ts";
 export type { Publishing } from "../routes.ts";
@@ -193,7 +196,45 @@ export const readLabels = async (): Promise<Labels> => {
 export const changeLabel = (stamp: string, list: string, change: LabelChange) =>
   put<Labels & { readonly changed: number }>("labels", { stamp, list, change }, "labels");
 /** Changes: what differs from live, the checks in the way, the held marks, the staged pictures. */
-export type ChangesView = PublishPlan & { readonly staged: number };
+export type ChangesView = Omit<PublishPlan, "ties" | "unfilled" | "every" | "changes"> &
+  Partial<Pick<PublishPlan, "ties" | "unfilled" | "every">> & {
+    readonly staged: number;
+    /** Each page's changes, with how many picture edits it holds for Publish. */
+    readonly changes: readonly ShownChanges[];
+    /** The pages with picture edits held, as the tool reads them. */
+    readonly held?: readonly HeldPage[];
+  };
+
+/** A page's changes as Changes shows them: its files, and the picture edits it holds. */
+export type ShownChanges = PageChanges & { readonly held?: number };
+
+/**
+ * Changes with the held picture edits on their pages' cards: a page whose only change they are is
+ * listed too, in its place by folder, the settings last.
+ */
+export const withHeld = (view: ChangesView): ChangesView => {
+  const held = new Map((view.held ?? []).map((h) => [h.folder, h]));
+  if (held.size === 0) return view;
+  const listed = new Set(view.changes.map((p) => p.folder));
+  const changes: ShownChanges[] = view.changes.map((p) => {
+    const h = p.folder === undefined ? undefined : held.get(p.folder);
+    return h ? Object.assign({}, p, { held: h.held }) : p;
+  });
+  for (const h of held.values())
+    if (!listed.has(h.folder))
+      changes.push({
+        folder: h.folder,
+        address: h.address,
+        title: h.title,
+        files: [],
+        held: h.held,
+      });
+  return Object.assign({}, view, {
+    changes: changes.toSorted((a, b) =>
+      a.folder === undefined ? 1 : b.folder === undefined ? -1 : a.folder.localeCompare(b.folder),
+    ),
+  });
+};
 
 /** A JSON call's answer, or its reason as an error; the panel's routes unless `base` says. */
 export const readJson = async <T>(
@@ -220,11 +261,17 @@ export const undoChange = async (
   file: string,
   stamp: string | undefined,
   path?: readonly (string | number)[],
+  said?: SaidKey,
 ): Promise<readonly PageChanges[] | undefined> => {
   const res = await fetch(`${SITE_API}/changes/undo`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ file, ...(stamp ? { stamp } : {}), ...(path ? { path } : {}) }),
+    body: JSON.stringify({
+      file,
+      ...(stamp ? { stamp } : {}),
+      ...(path ? { path } : {}),
+      ...(said ? { said } : {}),
+    }),
   });
   if (res.status === 409) return undefined;
   if (!res.ok) throw new Error(await reasonOf(res));
@@ -258,6 +305,31 @@ export const deleteNewPage = async (
   if (res.status === 409) return undefined;
   if (!res.ok) throw new Error(await reasonOf(res));
   return (await res.json()) as PageChanges[];
+};
+
+/** What taking back a Publish puts back, read before anything is sent. */
+export interface TakeBackPlan {
+  readonly number: number;
+  readonly title: string;
+  readonly files: readonly { readonly file: string; readonly added: boolean }[];
+}
+
+/** Reads what taking back pull request `number` would put back; refused as the take back is. */
+export const takeBackPlan = async (number: number): Promise<TakeBackPlan> => {
+  const res = await fetch(`${SITE_API}/publish/take-back/${number}`);
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as TakeBackPlan;
+};
+
+/** Takes back a Publish that went live: opens the pull request that puts its pages back. */
+export const takeBack = async (number: number): Promise<{ number: number; url: string }> => {
+  const res = await fetch(`${SITE_API}/publish/take-back`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ number }),
+  });
+  if (!res.ok) throw new Error(await reasonOf(res));
+  return (await res.json()) as { number: number; url: string };
 };
 
 /** Puts what an undo took away back from the trash. */

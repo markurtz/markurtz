@@ -32,9 +32,19 @@ const open = (): Document => parseDocument(readFileSync(file(), "utf8"));
  */
 export const labelValues = (path: string): string[] => [...valuesOf(siteSettings(), path)];
 
+/** The settings last read, by their file's words: every page's check reads them. */
+let settingsRead: { readonly file: string; readonly text: string; readonly site: Site } | undefined;
+
 /** The site's settings, as the site reads them; none when it has no settings file. */
-const siteSettings = (): Site =>
-  readSite(existsSync(file()) ? parse(readFileSync(file(), "utf8")) : { labels: {} });
+const siteSettings = (): Site => {
+  const at = file();
+  if (!existsSync(at)) return readSite({ labels: {} });
+  const text = readFileSync(at, "utf8");
+  if (settingsRead?.file === at && settingsRead.text === text) return settingsRead.site;
+  const site = readSite(parse(text));
+  settingsRead = { file: at, text, site };
+  return site;
+};
 
 /** The checks of the labels a page's keys take, as the site's build makes them. */
 export const labelChecks = (): LabelOf => labelsFrom(siteSettings());

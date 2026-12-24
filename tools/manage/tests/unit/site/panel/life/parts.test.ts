@@ -25,9 +25,12 @@ import {
   openMade,
   PageLife,
   UsedIn,
+  NewMenu,
   SearchNew,
 } from "../../../../../src/site/panel/life/parts.tsx";
-import { LIFE, pictureUseWords, usedWords } from "../../../../../src/site/panel/life/words.ts";
+import { registerLife } from "../../../../../src/site/panel/life/index.ts";
+import { LIFE, ONE, pictureUseWords, usedWords } from "../../../../../src/site/panel/life/words.ts";
+import { menuOf, type ToolProps } from "../../../../../src/site/panel/registry.ts";
 import type { PageView, Row } from "../../../../../src/site/panel/api.ts";
 
 const LIFE_OF: Life = {
@@ -586,13 +589,27 @@ describe("DetailsLife, PageLife and SearchNew", { tags: ["sanity"] }, () => {
 
   test("Search offers a new page of any kind, called what was typed", () => {
     const go = vi.fn<(to: unknown) => void>();
-    const { container, rerender } = render(createElement(SearchNew, { query: "", go }));
-    expect(container.innerHTML).toBe("");
+    const { rerender } = render(createElement(SearchNew, { query: "", go }));
+    // Nothing typed: New page opens the menu's New, with every kind.
+    fireEvent.click(screen.getByRole("button", { name: `+ ${LIFE.newAny}` }));
+    expect(go).toHaveBeenLastCalledWith({ name: "tool", tool: "new" });
     rerender(createElement(SearchNew, { query: "Biscuits", go }));
     const part = screen.getByRole("region", { name: LIFE.searchNew("Biscuits") });
     fireEvent.click(within(part).getByRole("button", { name: "New recipe" }));
     expect(go).toHaveBeenCalledWith({ name: "tool", tool: "new-recipe" });
     expect(sessionStorage.getItem(NEW_TITLE_KEY)).toBe("Biscuits");
+  });
+
+  test("New in the head's menu offers every kind, with no title carried", () => {
+    const go = vi.fn<ToolProps["go"]>();
+    sessionStorage.setItem(NEW_TITLE_KEY, "Old words");
+    render(createElement(NewMenu, { address: "/", page: undefined, go, changed: 0 }));
+    expect(screen.getAllByRole("button").length).toBe(Object.keys(ONE).length);
+    fireEvent.click(screen.getByRole("button", { name: "New album" }));
+    expect(go).toHaveBeenCalledWith({ name: "tool", tool: "new-album" });
+    expect(sessionStorage.getItem(NEW_TITLE_KEY)).toBeNull();
+    registerLife();
+    expect(menuOf()[0]).toMatchObject({ id: "new", name: LIFE.newAny });
   });
 });
 

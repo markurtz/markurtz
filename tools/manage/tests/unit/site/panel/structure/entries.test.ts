@@ -85,6 +85,8 @@ describe("a list's entries", { tags: ["smoke"] }, () => {
     expect(filterEntries(list, "pinned", [KIND]).map((e) => e.folder)).toEqual(["b"]);
     expect(filterEntries(list, "kind=library", [KIND]).map((e) => e.folder)).toEqual(["b"]);
     expect(filterEntries(list, "gone=x", [KIND])).toEqual([]);
+    const stood = [entry("d", { state: "to check" }), entry("e", { state: "ready" })];
+    expect(filterEntries(stood, "state:to check", [KIND]).map((e) => e.folder)).toEqual(["d"]);
     expect(filterEntries(list, "", [KIND])).toHaveLength(3);
   });
 

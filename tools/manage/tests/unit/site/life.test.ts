@@ -55,6 +55,9 @@ const SITE = `labels:
   posts:
     section: [lab]
     sub: [projects]
+  studio:
+    kind: [photo, video]
+    region: [Americas, Polar]
 `;
 
 const HOME = `title: Mark Kurtz
@@ -372,40 +375,61 @@ body:
 });
 
 describe("new", { tags: ["sanity"] }, () => {
-  test("asks for a kind's required facts, and starts its date", () => {
+  test("asks only what can't be held for later, and starts its date", () => {
     const dir = content();
+    // Every other fact a draft needs is guessed or held: a software entry is asked its repo.
     expect(newForm(dir, "software", NOW)).toMatchObject({
       kind: "software",
-      asks: ["summary", "kind", "role", "status", "org", "repo"],
+      asks: ["repo"],
+      choices: {},
       starts: { date: "2026-12-23" },
+      date: "day",
     });
-    expect(newForm(dir, "software", NOW).choices["kind"]).toEqual({
-      values: [
-        { value: "library", words: "library" },
-        { value: "tool", words: "tool" },
-      ],
-      many: false,
-    });
-    expect(Object.keys(newForm(dir, "software", NOW).choices)).toEqual([
-      "kind",
-      "role",
-      "status",
-      "org",
-    ]);
-    expect(newForm(dir, "talk", NOW).choices["tags"]).toMatchObject({ many: true });
-    expect(newForm(dir, "external", NOW)).toMatchObject({
-      kind: "external",
-      asks: ["section", "sub", "source", "url"],
-      starts: { date: "2026-12-23" },
-    });
-    // A recipe is asked how many it serves, for its Cooklang.
+    expect(newForm(dir, "external", NOW)).toMatchObject({ asks: ["url"], date: "day" });
+    // A recipe is asked how many it serves, for its Cooklang, four to start; any day dates it.
     expect(newForm(dir, "recipe", NOW)).toMatchObject({
       kind: "recipe",
-      asks: ["course", "servings"],
+      asks: ["servings"],
       numbers: ["servings"],
-      starts: { date: 2026 },
+      starts: { date: 2026, servings: 4 },
+      date: "day",
+    });
+    expect(newForm(dir, "recipe", NOW)).not.toHaveProperty("folder");
+    // A label whose list is empty can't be guessed: it is asked, with nothing to choose yet.
+    const bare = content({
+      ...FILES,
+      "site.yaml": SITE.replace(
+        "  projects:\n    type: [woodworking]\n",
+        "  projects:\n    type: []\n",
+      ),
+    });
+    expect(newForm(bare, "project", NOW)).toMatchObject({
+      asks: ["type"],
+      choices: { type: { values: [], many: false } },
     });
     expect(() => newForm(dir, "home", NOW)).toThrow(/no kind of entry/);
+  });
+
+  test("an album starts from its folder, and a kind's date takes what its rule takes", () => {
+    const dir = content({
+      ...FILES,
+      "studio/albums/trip/page.yaml":
+        "title: Trip\nsummary: A trip.\ndate: 2024-12-23\ntags: [photo]\nfacts:\n  region: Polar\n  place: Ice\n  camera: R8\n  editor: Lightroom\n",
+    });
+    expect(newForm(dir, "album", NOW)).toMatchObject({ folder: true, date: "day" });
+    const made = newEntry(dir, { kind: "album", title: "Ice", facts: { date: "2025-01-04" } }, NOW);
+    expect(made.ok ? {} : made.problems).toEqual({});
+    expect(made).toMatchObject({ ok: true, folder: "studio/albums/ice" });
+    expect(readIn(dir, "studio/albums/ice/page.yaml")).toContain("date: 2025-01-04\n");
+    // Nothing typed: it keeps the day New started with.
+    expect(
+      newEntry(dir, { kind: "album", title: "Ice two", facts: { date: " " } }, NOW),
+    ).toMatchObject({ ok: true });
+    expect(readIn(dir, "studio/albums/ice-two/page.yaml")).toContain("date: 2026\n");
+    // Its region is the one most albums take.
+    expect(readIn(dir, "studio/albums/ice/page.yaml")).toContain(
+      "region: Polar # [confirm the region]",
+    );
   });
 
   test("starts a fact with the value most of its kind's entries share, if most share one", () => {
@@ -449,21 +473,20 @@ summary: Again.
 date: 2026-12-23
 draft: true
 facts:
+  repo: a/b
   kind: tool
   role: Creator
   status: Active
   org: red-hat
-  repo: a/b
 `);
   });
 
   test("names each problem by key, and writes nothing", () => {
     const dir = content();
+    // A value typed stays as typed, for its problem to show; only what is left out is held.
     const made = newEntry(dir, { kind: "software", title: "Café", facts: { kind: "nope" } }, NOW);
     expect(made.ok).toBe(false);
-    expect(Object.keys(made.ok ? {} : made.problems)).toEqual(
-      expect.arrayContaining(["summary", "kind", "role", "status", "org"]),
-    );
+    expect(Object.keys(made.ok ? {} : made.problems)).toEqual(expect.arrayContaining(["kind", ""]));
     expect(existsSync(join(dir, "professional/software/cafe"))).toBe(false);
     expect(newEntry(dir, { kind: "recipe", title: "  " }, NOW)).toEqual({
       ok: false,
@@ -497,7 +520,7 @@ facts:
   test("a recipe gets its Cooklang to fill, and a post its month in its folder", () => {
     const dir = content();
     expect(
-      newEntry(dir, { kind: "recipe", title: "Crème brûlée", facts: { course: "main" } }),
+      newEntry(dir, { kind: "recipe", title: "Crème brûlée", facts: { servings: "none" } }),
     ).toMatchObject({ ok: false, problems: { servings: expect.stringMatching(/whole number/) } });
     const recipe = newEntry(dir, {
       kind: "recipe",
@@ -525,6 +548,41 @@ facts:
     );
     // Another month's post has the address /blog/a-post already.
     expect(post).toMatchObject({ ok: true, folder: "blog/posts/2026-12-a-post-2" });
+    // A post's date is a day: a month typed is no day, and says so at its field.
+    expect(
+      newEntry(dir, { kind: "post", title: "Later", facts: { date: "2026-05" } }, NOW),
+    ).toMatchObject({ ok: false, problems: { date: expect.any(String) } });
+  });
+
+  test("holds every fact left out: a word fact marked, a label guessed with its mark beside", () => {
+    const dir = content();
+    const made = newEntry(
+      dir,
+      { kind: "software", title: "Held", facts: { repo: "a/b", date: "2025-02-03" } },
+      NOW,
+    );
+    expect(made).toMatchObject({ ok: true, folder: "professional/software/held" });
+    const text = readIn(dir, "professional/software/held/page.yaml");
+    expect(text).toBe(`title: Held
+summary: "[confirm the summary]"
+date: 2025-02-03
+draft: true
+facts:
+  repo: a/b
+  kind: library # [confirm the kind]
+  role: Creator # [confirm the role]
+  status: Active # [confirm the status]
+  org: neural-magic # [confirm the org]
+`);
+    // The draft's screen lists them: a fact to fill in, and each guess with its value.
+    const page = readPage(dir, "/professional/software/held/");
+    expect("toFill" in page && page.toFill).toEqual([
+      { path: ["summary"] },
+      { path: ["facts", "kind"], guess: "library" },
+      { path: ["facts", "role"], guess: "Creator" },
+      { path: ["facts", "status"], guess: "Active" },
+      { path: ["facts", "org"], guess: "neural-magic" },
+    ]);
   });
 });
 

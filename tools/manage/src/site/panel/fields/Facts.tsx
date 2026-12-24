@@ -21,12 +21,14 @@ import {
   readPages,
   readSettings,
   stagePicture,
+  type ToFill,
 } from "../api.ts";
 import { Fill, Group } from "../kit/parts.tsx";
 import { albumOf } from "../pictures/model.ts";
 import type { EditorProps } from "../registry.ts";
 import { Field, NamesContext, PagesContext, StageContext } from "./Field.tsx";
 import { checkFacts, type FieldSpec, type Short, specsOf, valueAt, withValue } from "./spec.ts";
+import { fillAt, FillLine, FillMark, shownValue } from "./tofill.tsx";
 import { TypingContext } from "./typed.tsx";
 import { useUnsaved } from "../unsaved.ts";
 import { FIELD_WORDS, neededWords, noFileWords, noPictureWords } from "./words.ts";
@@ -204,6 +206,7 @@ export const FactsForm = ({
   files,
   save,
   groups,
+  toFill,
   guesses,
 }: {
   readonly fields: readonly FieldSpec[];
@@ -219,6 +222,8 @@ export const FactsForm = ({
    * before and after its fields; none draws the fields in one run, as the kind lists them.
    */
   readonly groups?: readonly FactGroup[];
+  /** A new draft's facts still to fill in or guessed, each shown so at its field. */
+  readonly toFill?: readonly ToFill[] | undefined;
   /** A best guess for a field, by its id, shown beside it with Accept while the field says otherwise. */
   readonly guesses?: Readonly<Record<string, string>> | undefined;
 }) => {
@@ -274,7 +279,8 @@ export const FactsForm = ({
   };
 
   const field = (spec: FieldSpec) => {
-    const value = valueAt(shown, spec.path);
+    // A fact still to fill in shows as nothing written yet, never its mark's words.
+    const value = shownValue(valueAt(shown, spec.path));
     const refused = held.get(spec.id)?.refused === true;
     // A needed field emptied says so, in place of the site's word on a missing value.
     const error =
@@ -282,14 +288,20 @@ export const FactsForm = ({
         ? neededWords(spec.label)
         : (errors.get(spec.id) ?? (held.get(spec.id)?.whole ? errors.get("") : undefined));
     const drawn = (
-      <Field
+      <FillMark
         key={spec.id}
-        spec={spec}
-        value={value}
-        onChange={(v) => change(spec, v)}
-        error={error && (refused ? `${FIELD_WORDS.refused} ${error}` : error)}
-        errors={errors}
-      />
+        fill={held.has(spec.id) ? undefined : fillAt(toFill, spec.path)}
+        label={spec.label}
+        save={save}
+      >
+        <Field
+          spec={spec}
+          value={value}
+          onChange={(v) => change(spec, v)}
+          error={error && (refused ? `${FIELD_WORDS.refused} ${error}` : error)}
+          errors={errors}
+        />
+      </FillMark>
     );
     const guess = guesses?.[spec.id];
     const guessed =
@@ -322,6 +334,7 @@ export const FactsForm = ({
     // Not a form element: each field writes as it changes, and a group's own parts (such as an
     // entry's Duplicate) are forms of their own, which a form can't hold.
     <div className={groups ? "fields facts-form" : "fields"}>
+      <FillLine toFill={toFill} />
       {/* A rule broken in the file is said at the top; one a change would break, at that field. */}
       {errors.get("") && ![...held.values()].some((h) => h.whole) ? (
         <p className="field-error" role="alert">
@@ -372,6 +385,7 @@ export const Facts = ({ page, save, typing, onTyping }: EditorProps) => {
               files={page.files}
               save={save}
               groups={FACT_GROUPS}
+              toFill={page.toFill}
               guesses={guesses}
             />
           </StageContext.Provider>
