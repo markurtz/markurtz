@@ -11,7 +11,16 @@
  * @module
  */
 
-import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
+import {
+  createElement,
+  Fragment,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { kindNamed, type Kind } from "@markurtz/content/kinds";
 import {
   formOf,
@@ -25,14 +34,16 @@ import {
   spanOf,
 } from "@markurtz/content/rows";
 import { GALLERY, galleryKind } from "../../clients/kind.ts";
-import type { IconName } from "../kit/icons.tsx";
-import { Card, Group, type MenuItem, Row as RowLine } from "../kit/parts.tsx";
+
+import { Icon, type IconName } from "../kit/icons.tsx";
+import { Card, Group, Lock, type MenuItem, Row as RowLine } from "../kit/parts.tsx";
 import type { Edit, PageView, Row } from "../api.ts";
 import {
   bodyPartsOf,
   ChecksContext,
   type MakeEdits,
   rowCardPartsOf,
+  type SectionMetaProps,
   sectionPartsOf,
 } from "../registry.ts";
 import type { Screen } from "../state.ts";
@@ -184,6 +195,12 @@ export const runsOfRows = (
   return runs;
 };
 
+/** What a section's card holds: the first registered part's say, or its count of rows. */
+const SectionMeta = (props: SectionMetaProps) => {
+  const Meta = sectionPartsOf().find((p) => p.Meta)?.Meta;
+  return Meta ? createElement(Meta, props) : props.fallback;
+};
+
 /** The icon of each kind of row. */
 const ROW_ICONS: Readonly<Record<Row["kind"], IconName>> = {
   details: "heading",
@@ -244,8 +261,11 @@ const PageRow = ({
   go,
   sub,
   here,
+  label,
   children,
 }: {
+  /** What the row is called, in place of its kind's name. */
+  readonly label?: string;
   /** The row open beside the list, at Full. */
   readonly here?: boolean;
   readonly row: Row;
@@ -267,7 +287,7 @@ const PageRow = ({
     >
       <RowLine
         icon={ROW_ICONS[row.kind]}
-        label={words.name}
+        label={label ?? words.name}
         preview={words.detail}
         marks={failed ? <span className="row-fails">{WORDS.checkFails}</span> : undefined}
         onOpen={() => go({ name: "row", row: row.id })}
@@ -316,12 +336,16 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
     const r = byBody.get(n);
     return r ? (r.kind === "section" ? r.text || rowWords(r).name : rowWords(r).name) : "";
   };
-  const move = (n: number, to: number): void =>
+  // What a screen reader hears of the last move.
+  const [said, setSaid] = useState("");
+  const move = (n: number, to: number): void => {
+    setSaid(to < n ? STRUCTURE.movedUp(nameOf(n)) : STRUCTURE.movedDown(nameOf(n)));
     saveNow((now) => {
       const edit = moveNow(body, n, to, bodyOf(now));
       if (edit) keepMoved(page.address, edit.moveTo as number);
       return edit && [edit];
     });
+  };
   // The moved card's menu button takes the focus again where it lands: as the write answers, and
   // again once the site's reload after it draws the panel anew. The focus going on to another part
   // of the panel forgets it; the panel taken down for the reload (no part after it) keeps it.
@@ -401,6 +425,18 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
             {top.map((r) => (
               <PageRow key={r.id} row={r} focus={r.id === cameFrom} here={r.id === open} go={go} />
             ))}
+            {kind?.top === "art" ? (
+              <li className="row-item">
+                <div className="k-row static">
+                  <Icon name="image" />
+                  <span className="k-row-label">{STRUCTURE.art}</span>
+                  <span className="k-row-preview">{STRUCTURE.artDrawn}</span>
+                  <span className="k-row-marks">
+                    <Lock why={STRUCTURE.artWhy} />
+                  </span>
+                </div>
+              </li>
+            ) : null}
           </ul>
         </Group>
       ) : null}
@@ -477,9 +513,12 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
                     title={name}
                     icon="heading"
                     meta={
-                      sectionPartsOf()
-                        .map((p) => p.meta?.(page, n))
-                        .find((m) => m !== undefined) ?? STRUCTURE.rowsIn(rows.length - 1)
+                      <SectionMeta
+                        page={page}
+                        n={n}
+                        go={go}
+                        fallback={STRUCTURE.rowsIn(rows.length - 1)}
+                      />
                     }
                     {...(!rules.moves && !rules.removes
                       ? { locked: STRUCTURE.locked(kind?.nouns?.one ?? STRUCTURE.page) }
@@ -508,14 +547,26 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
             <Part key={id} page={page} go={go} save={save} {...(saveBy && { saveBy })} />
           ))}
           {kind ? <AddRow page={page} kind={kind} save={save} go={go} /> : null}
+          <output className="said" aria-live="polite">
+            {said}
+          </output>
         </Group>
       ) : null}
       {after.length ? (
-        <ul className="rows" aria-label={STRUCTURE.media}>
-          {after.map((r) => (
-            <PageRow key={r.id} row={r} focus={r.id === cameFrom} here={r.id === open} go={go} />
-          ))}
-        </ul>
+        <Group label={STRUCTURE.media}>
+          <ul className="rows" aria-label={STRUCTURE.media}>
+            {after.map((r) => (
+              <PageRow
+                key={r.id}
+                row={r}
+                focus={r.id === cameFrom}
+                here={r.id === open}
+                go={go}
+                {...(kind?.name === "home" && { label: STRUCTURE.sitePictures })}
+              />
+            ))}
+          </ul>
+        </Group>
       ) : null}
     </section>
   );

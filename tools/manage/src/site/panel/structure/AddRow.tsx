@@ -171,7 +171,7 @@ export const AddRow = ({
     <div className="add-row">
       <button
         type="button"
-        className="pill"
+        className="k-add"
         ref={button}
         aria-expanded={open}
         aria-controls={`${id}-form`}

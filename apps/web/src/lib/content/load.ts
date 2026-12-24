@@ -224,7 +224,7 @@ const ordered = <T extends object>(
   return entries
     .map((e) => e.data)
     .toSorted(by)
-    .map((data, i) => ({ ...data, order: i + 1 }));
+    .map((data, i) => Object.assign({}, data, { order: i + 1 }));
 };
 
 /** The site's identity in English. */

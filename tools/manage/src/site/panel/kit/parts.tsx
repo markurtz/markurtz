@@ -242,12 +242,55 @@ export const Menu = ({
   );
 };
 
+/**
+ * What a hover says, made for every hand: a small button around an icon that shows its words on
+ * hover, on focus (the keyboard) and on a tap (touch), and hides them again on Escape or on
+ * leaving. A screen reader reads the words as the button's name.
+ */
+export const Hint = ({
+  text,
+  className,
+  children,
+}: {
+  readonly text: string;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) => {
+  const [shown, setShown] = useState(false);
+  return (
+    <span className={className ? `k-hint ${className}` : "k-hint"}>
+      <button
+        type="button"
+        className="k-hint-button"
+        aria-label={text}
+        onMouseEnter={() => setShown(true)}
+        onMouseLeave={() => setShown(false)}
+        onFocus={() => setShown(true)}
+        onBlur={() => setShown(false)}
+        onClick={() => setShown(true)}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || !shown) return;
+          // The words go; the panel's Escape (a step back) waits for the next press.
+          e.stopPropagation();
+          setShown(false);
+        }}
+      >
+        {children}
+      </button>
+      {shown ? (
+        <span className="k-tooltip" aria-hidden="true">
+          {text}
+        </span>
+      ) : null}
+    </span>
+  );
+};
+
 /** A lock on a part every page of its type has: hovering it says why. */
 export const Lock = ({ why }: { readonly why: string }) => (
-  <span className="k-lock" title={why}>
+  <Hint text={why} className="k-lock">
     <Icon name="lock" />
-    <span className="vh">{why}</span>
-  </span>
+  </Hint>
 );
 
 /**
@@ -359,17 +402,21 @@ export const Fill = ({
 }) => {
   if (how === "need")
     return (
-      <span className="k-fill need" title={why}>
+      <Hint text={why ?? `${label ?? ""} needed`.trim()} className="k-fill need">
         <span className="vh">{`${label ?? ""} needed`.trim()}</span>
-      </span>
+      </Hint>
     );
   return (
-    <span className={`k-fill ${how}`} title={why}>
-      {how === "auto" ? <Icon name="spark" /> : null}
+    <span className={`k-fill ${how}`}>
+      {how === "auto" ? (
+        <Hint text={why ?? "Filled for you"}>
+          <Icon name="spark" />
+        </Hint>
+      ) : null}
       {how === "guess" ? (
-        <b className="k-guess" aria-label="Best guess">
-          ?
-        </b>
+        <Hint text={why ? `Best guess: ${why}` : "Best guess"}>
+          <b className="k-guess">?</b>
+        </Hint>
       ) : null}
       <span className="k-fill-value">{value}</span>
       {how === "guess" && onAccept ? (
@@ -428,10 +475,9 @@ const LIVES: Readonly<Record<Lives, readonly [IconName, string]>> = {
 export const Where = ({ at }: { readonly at: Lives }) => {
   const [icon, words] = LIVES[at];
   return (
-    <span className="k-state where" title={words}>
+    <Hint text={words} className="k-state where">
       <Icon name={icon} />
-      <span className="vh">{words}</span>
-    </span>
+    </Hint>
   );
 };
 
@@ -449,10 +495,9 @@ export const Sync = ({ state, why }: { readonly state: Syncing; readonly why?: s
   const [icon, words] = SYNCS[state];
   const said = why ? `${words}: ${why}` : words;
   return (
-    <span className={`k-state sync ${state}`} title={said}>
+    <Hint text={said} className={`k-state sync ${state}`}>
       <Icon name={icon} />
-      <span className="vh">{said}</span>
-    </span>
+    </Hint>
   );
 };
 
@@ -563,10 +608,9 @@ export const Tip = ({
   readonly text: string;
   readonly icon?: IconName;
 }) => (
-  <span className="k-tip" title={text}>
+  <Hint text={text} className="k-tip">
     <Icon name={icon} />
-    <span className="vh">{text}</span>
-  </span>
+  </Hint>
 );
 
 /** The one way back, named for where it goes. */

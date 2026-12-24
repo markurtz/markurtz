@@ -14,6 +14,7 @@ import {
   CHANGED,
   catcherOf,
   checkerOf,
+  dockedCss,
   ICON,
   isOwn,
   originOf,
@@ -226,6 +227,27 @@ describe("the integration", { tags: ["smoke"] }, () => {
     expect(out?.code).toContain('from "react/jsx-runtime"');
     expect(out?.map).toBeDefined();
     expect(plugin.enforce).toBe("pre");
+  });
+
+  test("asks the page's root for the site's own width rules, in a dev server only", () => {
+    const plugin = dockedCss("/panel/");
+    const transform = plugin.transform as (
+      code: string,
+      id: string,
+    ) => { code: string; map: null } | null;
+    const css = "@media (min-width: 40rem) { a { width: 50vw; } }";
+    expect(plugin.apply).toBe("serve");
+    expect(transform(css, "/site/a.css")?.code).toContain("@container");
+    expect(transform(css, "/site/a.astro?astro&type=style&lang.css")?.code).toContain("@container");
+    for (const id of [
+      "/site/a.ts",
+      "/site/a.css?inline",
+      "/panel/kit.css",
+      "/repo/node_modules/pkg/a.css",
+      `/repo${join("/", "node_modules", "pkg", "b.css")}`,
+    ])
+      expect(transform(css, id)).toBeNull();
+    expect(transform("a { color: red; }", "/site/b.css")).toBeNull();
   });
 });
 

@@ -177,13 +177,19 @@ export interface SectionPartProps {
   readonly go: (screen: Screen) => void;
 }
 
+/** What a section card's meta is given: the card's own count of rows, to show when it has none. */
+export interface SectionMetaProps extends SectionPartProps {
+  readonly fallback: string;
+}
+
 /**
  * A part of a section's card on the first screen, drawn above the section's rows, such as the
- * pictures a section's rules take. It draws nothing on a page it isn't for. `meta`, when it
- * answers, says what the card holds in place of its count of rows.
+ * pictures a section's rules take. It draws nothing on a page it isn't for. `Meta`, the first
+ * part to give one, draws what the card holds in place of its count of rows (`fallback`), and
+ * shows the fallback itself on a page it isn't for, or until it knows.
  */
 export type SectionPart = Placed<SectionPartProps> & {
-  readonly meta?: (page: PageView, n: number) => string | undefined;
+  readonly Meta?: ComponentType<SectionMetaProps>;
 };
 const sectionParts = partsOf<SectionPartProps>() as {
   add: (part: SectionPart) => void;
