@@ -188,7 +188,16 @@ export const LIVE_WORDS = {
   closed: "The pull request was closed without merging.",
   done: "Done",
   noNeeds: "Nothing needs you.",
-  needKinds: { failed: "Check fails", held: "Held mark", draft: "Draft picture" },
+  needKinds: {
+    failed: "Check fails",
+    held: "Held mark",
+    draft: "Draft picture",
+    page: "Draft",
+    empty: "Empty",
+    blocked: "Blocked",
+    guess: "To check",
+  },
+  readingPictures: "Reading the pictures…",
   noHistory: "Nothing has happened to this page yet.",
   noActivity: "Nothing has happened yet.",
   happened: {
@@ -309,6 +318,13 @@ export const CHANGED_WORDS = {
   },
   newPage: "A new page",
   gonePage: "The page taken off the site",
+} as const;
+
+/** Needs you's words for what the pictures need. */
+export const NEEDED_WORDS = {
+  blocked: (n: number, why: string): string => `${n} ${n === 1 ? "picture" : "pictures"} · ${why}`,
+  blockedWhy: "Blocked",
+  guesses: (n: number): string => `${n} best ${n === 1 ? "guess" : "guesses"} to check`,
 } as const;
 
 /** The Pictures row's words. */

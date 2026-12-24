@@ -61,7 +61,7 @@ import {
   renameEntry,
   renamePlan,
 } from "./life.ts";
-import { needsOf } from "./needs.ts";
+import { needsOf, needsPages } from "./needs.ts";
 import { SAID_KEY, undoSaid } from "./said.ts";
 import { must, runnerIn, RunError, type Runner } from "./git.ts";
 import { editNames } from "./names.ts";
@@ -581,6 +581,7 @@ export const siteApiOf = (ctx: SiteContext) => {
       .get("/catch-up", (c) => answered(c, () => catchUp(site)))
       .post("/catch-up", (c) => answered(c, () => catchUp(site, { write: true, fetch: true })))
       .get("/needs", (c) => c.json(needsOf(ctx.content, all())))
+      .get("/needs/pages", (c) => c.json(needsPages(ctx.content, all())))
       .get("/activity", (c) => {
         const titles = new Map(pagesIn(ctx.content).map((p) => [p.address, p.title]));
         return c.json(

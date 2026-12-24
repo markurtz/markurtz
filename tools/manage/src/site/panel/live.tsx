@@ -46,6 +46,7 @@ import {
 import { Icon } from "./icon.tsx";
 import { albumOf } from "./pictures.tsx";
 import { type Choosing, type Line, linesIn, PageCard } from "./changed.tsx";
+import { allNeeds, usePictureNeeds } from "./needed.ts";
 import { usePublishAs } from "./publishAs.ts";
 import { addFoot, addScreen, type ToolProps } from "./registry.ts";
 import { keepPlace, type Screen } from "./state.ts";
@@ -1045,13 +1046,20 @@ const PutBack = ({ h, onDone }: { readonly h: Happening; readonly onDone: () => 
 /** Needs you: failing checks, held marks and draft pictures across the site, page by page. */
 const NeedsScreen = (props: ToolProps) => {
   const { value, error } = useRead<Need[]>(NEEDS, props.changed);
+  const pictures = usePictureNeeds(props.changed);
   if (!value) return <p className="quiet">{error ? `${W.unreadable}: ${error}` : W.reading}</p>;
-  if (value.length === 0) return <p className="quiet">{W.noNeeds}</p>;
-  const pages = [...new Set(value.map((n) => n.address))];
+  const every = allNeeds(value, pictures.needs ?? []);
+  const reading = pictures.reading ? (
+    <p className="quiet" aria-live="polite">
+      {W.readingPictures}
+    </p>
+  ) : null;
+  if (every.length === 0) return reading ?? <p className="quiet">{W.noNeeds}</p>;
+  const pages = [...new Set(every.map((n) => n.address))];
   return (
     <>
       {pages.map((address) => {
-        const here = value.filter((n) => n.address === address);
+        const here = every.filter((n) => n.address === address);
         const title = (here[0] as Need).title;
         return (
           <section className="live-part" key={address}>
@@ -1062,7 +1070,7 @@ const NeedsScreen = (props: ToolProps) => {
                   <button
                     type="button"
                     className="live-item"
-                    data-warn={n.kind === "failed" ? undefined : ""}
+                    data-warn={n.kind === "failed" || n.kind === "blocked" ? undefined : ""}
                     onClick={() => openAt(props, n.address, { name: "row", row: n.row })}
                   >
                     <span className="row-name">{W.needKinds[n.kind]}</span>
@@ -1074,6 +1082,7 @@ const NeedsScreen = (props: ToolProps) => {
           </section>
         );
       })}
+      {reading}
     </>
   );
 };
