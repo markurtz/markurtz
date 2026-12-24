@@ -258,13 +258,21 @@ const WORDS: ToolbarWords = {
 
   <div class="cg-toast" role="status" data-toast hidden></div>
 
-  <div class="cg-dl" popover data-dl-menu role="menu" aria-label={str("downloadAs")}>
-    {(["share", "screen", "print"] as const).map((d) => (
-      <a role="menuitem" data-dl={d}>
-        <strong>{str(`dl.${d}`)}</strong>
-        <small>{str(`dl.${d}.help`)}</small>
-      </a>
-    ))}
+  <div class="cg-dl" popover data-dl-menu>
+    <div role="menu" aria-label={str("downloadAs")} aria-describedby="cg-dl-note">
+      {(["share", "screen", "print"] as const).map((d) => (
+        <a role="menuitem" data-dl={d}>
+          <strong>{str(`dl.${d}`)}</strong>
+          <small data-help>{str(`dl.${d}.help`)}</small>
+          {d !== "print" && (
+            <small data-help-hdr hidden>
+              {str(`dl.${d}.help.hdr`)}
+            </small>
+          )}
+        </a>
+      ))}
+    </div>
+    <p class="cg-dl-note" id="cg-dl-note" data-dl-note hidden></p>
   </div>
 
   <template data-tpl="tile">

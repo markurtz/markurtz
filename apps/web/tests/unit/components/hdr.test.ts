@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // HDR photos: the large views offer an HDR photo's HDR copies to HDR screens only, in a picture
-// whose first source asks for a high dynamic range; cards, grids and SDR photos stay as they were.
+// whose first source asks for a high dynamic range, and so do album grids; cards and SDR photos
+// stay as they were.
 import { describe, expect, test } from "vitest";
 import { HDR_KEY, SDR_KEY, withHdrPhoto } from "../../helpers/hdr";
 
@@ -60,14 +61,34 @@ describe("HDR photos", { tags: ["sanity"] }, () => {
     expect(chips).not.toContain("HDR");
   });
 
-  test("an album's grid stays SDR; its HDR photo opens the viewer in HDR", async () => {
+  test("an album's grid offers HDR screens its HDR photo, kept near the white; SDR stay WebP", async () => {
     const { renderRoute } = await withHdrPhoto(() => import("../../helpers/pages"));
     const { doc } = await renderRoute("studio/albums/[slug]/index.astro", { slug: "hdr-album" });
-    expect(doc.querySelector(".gallery picture, .gallery source")).toBeNull();
+    const sources = [...doc.querySelectorAll(".gallery picture > source")];
+    expect(sources).toHaveLength(1);
+    expect(sources[0]?.getAttribute("media")).toBe("(dynamic-range: high)");
+    expect(sources[0]?.getAttribute("srcset")).toMatch(/hdr-album\/01\/480-0123abcd-hdr\.jpg 480w/);
+    expect(doc.querySelector(".gallery picture > img")?.className).toBe("hdr-soft");
+    expect(doc.querySelector(".gallery img.hdr-full")).toBeNull();
     const links = [...doc.querySelectorAll(".gallery [data-lightbox]")].map((a) =>
       a.hasAttribute("data-full-hdr"),
     );
     expect(links).toEqual([true, false]);
+  });
+
+  test("the viewer and a photo's own page use the whole headroom in both themes", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const css = await readFile(
+      new URL("../../../src/styles/site/01-base.css", import.meta.url),
+      "utf8",
+    );
+    const rules = [...css.matchAll(/([^{}]+)\{[^}]*dynamic-range-limit:\s*([\w-]+)/g)].map(
+      ([, selector, limit]) => [(selector ?? "").trim().split("\n").at(-1), limit],
+    );
+    expect(rules).toEqual([
+      ["img", "constrained"],
+      [":is(.pv-frame img, img.hdr-full)", "no-limit"],
+    ]);
   });
 
   test("a YouTube picture has no HDR copy", async () => {

@@ -11,9 +11,10 @@
  * - `POST /clients/api/session`: the gallery page sends the token from its address (`#<token>`,
  *   or `/s/<token>`) once; the answer is the gallery as that link sees it, and a cookie scoped to
  *   that link's own paths, so photos load as plain images.
- * - `GET /clients/api/t/<id>/photo/<photo>/<thumb|web|web-hdr|original|share|screen|print>`
- *   (web-hdr only for an HDR photo; share, screen and print are a photo's downloads, print only
- *   when it has a print file) and `GET /clients/api/t/<id>/zip`.
+ * - `GET /clients/api/t/<id>/photo/<photo>/<thumb|web|thumb-hdr|web-hdr|original|share|screen|print>`
+ *   (thumb-hdr and web-hdr only for an HDR photo; share, screen and print are a photo's downloads, print only
+ *   when it has a print file) and `GET /clients/api/t/<id>/zip/<share|screen>`, a whole gallery's
+ *   Share or Screen downloads in one zip.
  * - `GET|POST /clients/api/t/<id>/shares` and `DELETE /clients/api/t/<id>/shares/<share>`: the
  *   shares a client link has made.
  * - `GET /s/<token>`: the share page, with its preview tags, and `GET /s/<token>/preview.jpg`.
@@ -30,10 +31,13 @@ import {
   downloadName,
   downloadsOf,
   HDR_SIZE,
+  HDR_THUMB_SIZE,
   keys,
   PHOTO_ID,
   SIZES,
   viewOf,
+  ZIPS,
+  zipName,
   type Gallery,
 } from "@markurtz/media-contract/gallery";
 import { readGalleryPage } from "@markurtz/content/checks";
@@ -446,26 +450,37 @@ app.get(`${API}/t/:id/photo/:photo/:size`, async (c) => {
   // A player asks for a film in pieces, so it can start at once and seek.
   if (filmCopy !== undefined)
     return (await film(c, keys.film(link.claims.gallery, photo, filmCopy))) ?? refuse(c);
-  // An HDR photo's HDR viewer copy, which only an HDR photo has.
-  if (size === HDR_SIZE)
-    return entry.hdr
-      ? ((await copy(c, keys.hdr(link.claims.gallery, photo), "image/jpeg")) ?? refuse(c))
-      : refuse(c);
+  // An HDR photo's HDR viewer and grid copies, which only an HDR photo has.
+  if (size === HDR_SIZE || size === HDR_THUMB_SIZE) {
+    if (!entry.hdr) return refuse(c);
+    const key = size === HDR_SIZE ? keys.hdr : keys.hdrThumb;
+    const made = await copy(c, key(link.claims.gallery, photo), "image/jpeg");
+    if (made) return made;
+    // A photo sent before grid copies had HDR has its plain one until its next Sync: a picture
+    // whose source fails shows nothing, so the grid gets that instead.
+    if (size === HDR_THUMB_SIZE) {
+      const plain = keys.size(link.claims.gallery, "thumb", photo);
+      return (await copy(c, plain, SIZES.thumb.type)) ?? refuse(c);
+    }
+    return refuse(c);
+  }
   if (size !== "thumb" && size !== "web") return refuse(c);
   return (
     (await copy(c, keys.size(link.claims.gallery, size, photo), SIZES[size].type)) ?? refuse(c)
   );
 });
 
-app.get(`${API}/t/:id/zip`, async (c) => {
+app.get(`${API}/t/:id/zip/:zip`, async (c) => {
   const link = await linkFor(c);
-  // The ready-made zip is the whole gallery, so only a link to the whole gallery may have it.
-  if (!link || !canDownload(link) || link.record?.photos != null) return refuse(c);
-  const body = await read(c, keys.zip(link.claims.gallery));
+  const zip = ZIPS.find((z) => z === c.req.param("zip"));
+  // The ready-made zips are the whole gallery, so only a link to the whole gallery may have one.
+  if (!link || zip === undefined || !canDownload(link) || link.record?.photos != null)
+    return refuse(c);
+  const body = await read(c, keys.zip(link.claims.gallery, zip));
   // Too big for one, or a new one is on its way: the page then downloads photo by photo.
   if (!body) return c.json({ error: "This gallery has no zip." }, 404);
   return object(body, "application/zip", NO_STORE, {
-    "content-disposition": attachment(`${link.gallery.id}.zip`),
+    "content-disposition": attachment(zipName(link.gallery.id, zip)),
   });
 });
 

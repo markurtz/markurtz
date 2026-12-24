@@ -164,14 +164,40 @@ describe("photos", { tags: ["sanity"] }, () => {
     expect(await viaCookie.text()).toBe("thumb p2");
   });
 
-  it("serves an HDR photo's HDR viewer copy, and refuses it for an SDR photo", async () => {
+  it.each([
+    ["web-hdr", "hdr p2"],
+    ["thumb-hdr", "hdr thumb p2"],
+  ])("serves an HDR photo's %s copy, and refuses it for an SDR photo", async (size, body) => {
     const env = makeEnv();
     const link = await clientLink(false);
-    const res = await call(env, ...photo(link.id, "p2", "web-hdr", link.token));
+    const res = await call(env, ...photo(link.id, "p2", size, link.token));
     expect(res.status).toBe(200);
-    expect(await res.text()).toBe("hdr p2");
+    expect(await res.text()).toBe(body);
     expect(res.headers.get("content-type")).toBe("image/jpeg");
-    expect(await refusal(call(env, ...photo(link.id, "p1", "web-hdr", link.token)))).toEqual(
+    expect(await refusal(call(env, ...photo(link.id, "p1", size, link.token)))).toEqual(REFUSAL);
+  });
+
+  it("answers an HDR grid copy not made yet with the plain grid copy, so the tile still shows", async () => {
+    const files = sampleFiles();
+    delete files[keys.hdrThumb("sample", "p2")];
+    delete files[keys.hdr("sample", "p2")];
+    const env = makeEnv(files);
+    const link = await clientLink(false);
+    const res = await call(env, ...photo(link.id, "p2", "thumb-hdr", link.token));
+    expect([res.status, res.headers.get("content-type"), await res.text()]).toEqual([
+      200,
+      "image/webp",
+      "thumb p2",
+    ]);
+    // With neither copy there, it is refused like any missing file.
+    const bare = sampleFiles();
+    delete bare[keys.hdrThumb("sample", "p2")];
+    delete bare[keys.size("sample", "thumb", "p2")];
+    expect(
+      await refusal(call(makeEnv(bare), ...photo(link.id, "p2", "thumb-hdr", link.token))),
+    ).toEqual(REFUSAL);
+    // The viewer's copy has no stand-in: every HDR photo has had one since it was sent.
+    expect(await refusal(call(env, ...photo(link.id, "p2", "web-hdr", link.token)))).toEqual(
       REFUSAL,
     );
   });
@@ -193,15 +219,35 @@ describe("photos", { tags: ["sanity"] }, () => {
       REFUSAL,
     );
     expect(
-      await refusal(call(env, `/clients/api/t/${viewer.id}/zip`, { token: viewer.token })),
+      await refusal(call(env, `/clients/api/t/${viewer.id}/zip/screen`, { token: viewer.token })),
     ).toEqual(REFUSAL);
     const owner = await clientLink(true);
     const original = await call(env, ...photo(owner.id, "p1", "original", owner.token));
     expect(original.headers.get("content-disposition")).toBe(
       "attachment; filename=\"DSC_0001.jpg\"; filename*=UTF-8''DSC_0001.jpg",
     );
+    expect(
+      (await call(env, `/clients/api/t/${owner.id}/zip/screen`, { token: owner.token })).status,
+    ).toBe(200);
+  });
+
+  it("gives a whole gallery's Share zip and Screen zip by name, and nothing else as a zip", async () => {
+    const env = makeEnv();
+    const owner = await clientLink(true);
+    const zip = async (kind: string) => {
+      const res = await call(env, `/clients/api/t/${owner.id}/zip/${kind}`, { token: owner.token });
+      return [
+        res.status,
+        res.headers.get("content-disposition")?.split(";")[1]?.trim(),
+        await res.text(),
+      ];
+    };
+    expect(await zip("share")).toEqual([200, 'filename="sample-2048.zip"', "share zip"]);
+    expect(await zip("screen")).toEqual([200, 'filename="sample.zip"', "zip"]);
+    // Print files never go in a zip, and the old address without a kind is gone.
+    expect((await zip("print"))[0]).toBe(403);
     expect((await call(env, `/clients/api/t/${owner.id}/zip`, { token: owner.token })).status).toBe(
-      200,
+      404,
     );
   });
 
@@ -253,7 +299,7 @@ describe("photos", { tags: ["sanity"] }, () => {
     const env = makeEnv();
     const get = vi.spyOn(env.PHOTOS, "get");
     const owner = await clientLink(true);
-    const zip = `/clients/api/t/${owner.id}/zip`;
+    const zip = `/clients/api/t/${owner.id}/zip/screen`;
     const whole = await call(env, zip, { token: owner.token });
     const size = (await whole.clone().text()).length;
     expect(whole.headers.get("content-length")).toBe(String(size));
@@ -263,7 +309,7 @@ describe("photos", { tags: ["sanity"] }, () => {
     expect(head.headers.get("content-length")).toBe(String(size));
     expect(head.headers.get("content-type")).toBe("application/zip");
     expect(await head.text()).toBe("");
-    expect(get.mock.calls.map(([key]) => key)).not.toContain(keys.zip(GALLERY.id));
+    expect(get.mock.calls.map(([key]) => key)).not.toContain(keys.zip(GALLERY.id, "screen"));
     const original = await call(env, ...photo(owner.id, "p1", "original", owner.token));
     expect(original.headers.get("content-length")).toBe(String((await original.text()).length));
   });
@@ -308,7 +354,7 @@ describe("what browsers may keep", { tags: ["sanity"] }, () => {
     });
     for (const res of [
       await call(env, ...photo(owner.id, "p1", "original", owner.token)),
-      await call(env, `/clients/api/t/${owner.id}/zip`, { token: owner.token }),
+      await call(env, `/clients/api/t/${owner.id}/zip/screen`, { token: owner.token }),
       await call(env, `/s/${share.token}/preview.jpg`),
       made,
       await call(env, "/clients/api/session", { method: "POST", token: owner.token }),
@@ -351,7 +397,7 @@ describe("shares", { tags: ["sanity"] }, () => {
       REFUSAL,
     );
     expect(
-      await refusal(call(env, `/clients/api/t/${share.id}/zip`, { token: share.token })),
+      await refusal(call(env, `/clients/api/t/${share.id}/zip/screen`, { token: share.token })),
     ).toEqual(REFUSAL);
     expect(
       await refusal(
@@ -373,7 +419,7 @@ describe("shares", { tags: ["sanity"] }, () => {
     const share = await makeShare(env, owner, { photos: ["p2", "p1"], download: true });
     expect((await call(env, ...photo(share.id, "p1", "original", share.token))).status).toBe(200);
     expect(
-      await refusal(call(env, `/clients/api/t/${share.id}/zip`, { token: share.token })),
+      await refusal(call(env, `/clients/api/t/${share.id}/zip/screen`, { token: share.token })),
     ).toEqual(REFUSAL);
     expect(await refusal(call(env, ...photo(share.id, "p3", "web", share.token)))).toEqual(REFUSAL);
     const session = await call(env, "/clients/api/session", { method: "POST", token: share.token });
@@ -390,9 +436,9 @@ describe("shares", { tags: ["sanity"] }, () => {
     const env = makeEnv();
     const owner = await clientLink(true);
     const share = await makeShare(env, owner, { download: true });
-    expect((await call(env, `/clients/api/t/${share.id}/zip`, { token: share.token })).status).toBe(
-      200,
-    );
+    expect(
+      (await call(env, `/clients/api/t/${share.id}/zip/screen`, { token: share.token })).status,
+    ).toBe(200);
   });
 
   it("are listed newest first and deleted for good, leaving the others working", async () => {
@@ -674,7 +720,7 @@ describe("what isn't there", { tags: ["regression"] }, () => {
     const { token } = owner;
     expect(await refusal(call(env, ...photo(owner.id, "p1", "web", token)))).toEqual(REFUSAL);
     expect(await refusal(call(env, ...photo(owner.id, "p1", "original", token)))).toEqual(REFUSAL);
-    expect(await refusal(call(env, `/clients/api/t/${owner.id}/zip`, { token }))).toEqual({
+    expect(await refusal(call(env, `/clients/api/t/${owner.id}/zip/screen`, { token }))).toEqual({
       status: 404,
       body: { error: "This gallery has no zip." },
     });
@@ -691,7 +737,7 @@ describe("what isn't there", { tags: ["regression"] }, () => {
   });
 
   it("a link id that can't be one is refused", async () => {
-    expect((await call(makeEnv(), "/clients/api/t/short/zip")).status).toBe(403);
+    expect((await call(makeEnv(), "/clients/api/t/short/zip/screen")).status).toBe(403);
   });
 });
 

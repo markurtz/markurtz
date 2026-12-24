@@ -15,7 +15,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { keys } from "@markurtz/media-contract/gallery";
+import { keys, ZIPS } from "@markurtz/media-contract/gallery";
 import { dirname } from "node:path";
 import { itemOf } from "../../catalog/records.ts";
 import { gather } from "../../meta/files.ts";
@@ -61,14 +61,14 @@ const itemView = (p: ItemPlan) => ({
 });
 
 /**
- * Whether this run leaves a gallery without its "Download all" zip: a photo left out of it (or
+ * Whether this run leaves a gallery without its "Download all" zips: a photo left out of it (or
  * gone from the folder) counts as missing, and a gallery with a missing photo gets no zip, while
  * a change to its photos takes the old zip down.
  */
 const dropsZip = (p: GalleryPlan): boolean =>
   p.todo &&
   p.gallerySteps.some((s) => s.outcome === "missing") &&
-  (!p.hosted.includes(keys.zip(p.id)) ||
+  (ZIPS.some((z) => !p.hosted.includes(keys.zip(p.id, z))) ||
     p.gallerySteps.some(
       (s) =>
         !IDLE.has(s.outcome) && (s.outcome !== "repaired" || s.before?.file !== s.upload?.name),

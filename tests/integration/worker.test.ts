@@ -73,7 +73,7 @@ describe("the client Worker in the Workers runtime", { tags: ["sanity"] }, () =>
     const photo = await ask(`/clients/api/t/${owner.id}/photo/p1/web`, owner.token);
     expect(photo.headers.get("content-type")).toBe("image/webp");
     expect((await photo.text()).length).toBeGreaterThan(0);
-    expect((await ask(`/clients/api/t/${owner.id}/zip`, owner.token)).status).toBe(200);
+    expect((await ask(`/clients/api/t/${owner.id}/zip/screen`, owner.token)).status).toBe(200);
   });
 
   test("the built share page carries the share's preview, and every link in it still works", async () => {

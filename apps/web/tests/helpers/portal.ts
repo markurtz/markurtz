@@ -87,7 +87,7 @@ export const fakeWorker = ({
   kind?: "client" | "share";
   gallery?: Gallery;
   refuse?: boolean;
-  /** Whether the gallery has its ready-made zip. */
+  /** Whether the gallery has its ready-made zips. */
   zip?: boolean;
   /** Whether its list of shares lags behind, as KV's listings do, until catchUp(). */
   lag?: boolean;
@@ -111,7 +111,8 @@ export const fakeWorker = ({
       if (url.endsWith("/countries.json") && countries !== undefined)
         return Response.json(countries);
       if (url === "/clients/api/session") return Response.json(session);
-      if (url === `${BASE}zip` && zip) return new Response(null);
+      if ((url === `${BASE}zip/share` || url === `${BASE}zip/screen`) && zip)
+        return new Response(null);
       if (url === `${BASE}shares` && method === "POST") {
         const body = JSON.parse(String(init.body)) as {
           photos: string[] | null;

@@ -26,7 +26,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { entryFiles, keys, type Gallery } from "@markurtz/media-contract/gallery";
+import { entryFiles, keys, ZIPS, type Gallery } from "@markurtz/media-contract/gallery";
 import { imageFile, posterFile } from "@markurtz/media-contract/files";
 import {
   fileKey,
@@ -356,7 +356,7 @@ const publicFiles = async (storage: Storage, path?: string): Promise<string[]> =
 const galleryStrays = (gallery: Gallery, files: readonly string[]): string[] => {
   const known = new Set([
     keys.gallery(gallery.id),
-    keys.zip(gallery.id),
+    ...ZIPS.map((z) => keys.zip(gallery.id, z)),
     ledgerKey(gallery.id),
     runsKey(gallery.id),
     ...gallery.photos.flatMap((p) => entryFiles(gallery.id, p)),
