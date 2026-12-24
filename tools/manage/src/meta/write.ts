@@ -46,7 +46,17 @@ const underOf = (path: string): string =>
  * the group as the file spells it, and paths outside the three groups are left alone.
  */
 export const treeFor = (tree: readonly string[], facts: Facts): string[] => {
-  const out = tree.filter((p) => !groupOf(p));
+  // A parent's own path, as Lightroom writes it beside its child's, stays while the child does.
+  const parent = (p: string): boolean => {
+    const group = groupOf(p) as (typeof TAG_GROUPS)[number] | undefined;
+    const under = underOf(p);
+    return (
+      group !== undefined &&
+      under !== "" &&
+      facts[group].some((t) => t.toLowerCase().startsWith(`${under}|`))
+    );
+  };
+  const out = tree.filter((p) => !groupOf(p) || parent(p));
   for (const group of TAG_GROUPS)
     for (const tag of facts[group]) {
       const kept = tree.find((p) => groupOf(p) === group && underOf(p) === tag.toLowerCase());
