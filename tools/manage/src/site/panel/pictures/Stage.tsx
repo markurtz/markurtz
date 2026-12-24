@@ -92,7 +92,7 @@ export const Send = ({
             "leftOut" in part && part.leftOut
               ? [
                   <p key={`${part.path}-left`} className="quiet">
-                    {W.leftOut(part.leftOut, part.rule)}
+                    {W.leftOut(part.leftOut)}
                   </p>,
                 ]
               : [],

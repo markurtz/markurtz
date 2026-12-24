@@ -15,6 +15,7 @@ import type { AlbumMedia, Change, Picture } from "../../../app/albums/types.ts";
 import type { Local } from "../../../app/albums/local.ts";
 import type { AlbumSync } from "../../../app/sync/plan.ts";
 import { MEDIA_API, readJson, reasonOf } from "../api.ts";
+import { hearNews } from "../news.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
 import type { ChooseBar, Stage } from "./stages.ts";
 import { blockWords, type BarState } from "./shape.ts";
@@ -42,11 +43,8 @@ export const numberOf = (p: Picture): number | undefined => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
-/** Whether a picture is off the page: not ticked (an older answer: on its folder's skip list). */
-export const isOff = (p: Picture): boolean => {
-  const standing = (p as Picture & { readonly standing?: { readonly ticked: boolean } }).standing;
-  return standing ? !standing.ticked : p.outOf === "skip";
-};
+/** Whether a picture is off the page: it isn't ticked for it. */
+export const isOff = (p: Picture): boolean => !p.standing.ticked;
 
 /** A picture's name, as its tile and details say it. */
 export const nameOf = (p: Picture): string =>
@@ -516,21 +514,23 @@ export const coversWith = (
   return others;
 };
 
-/** A picture as the ticked list names it: its fingerprint first, then its file and file name. */
+/** A picture as the ticked list names it: its fingerprint first, then each of its own files. */
 export interface TickRef {
   readonly fingerprint?: string;
   readonly name: string;
-  readonly file: string;
+  readonly file?: string;
 }
 
-/** The pictures' refs for the ticked list: each file of a picture's own here. */
+/** The pictures' refs for the ticked list: each file of a picture's own here, or its name on the site. */
 export const tickRefs = (pictures: readonly Picture[]): TickRef[] =>
   pictures.flatMap((p) => {
-    const fingerprint =
-      (p as Picture & { readonly fingerprint?: string }).fingerprint ?? p.cloud?.fingerprint;
-    return (p.stack?.files.slice(0, 1) ?? []).map(({ name, file }) =>
-      fingerprint ? { fingerprint, name, file } : { name, file },
-    );
+    const fp = p.fingerprint ? { fingerprint: p.fingerprint } : {};
+    const files = (p.stack?.files ?? []).filter((f) => f.kind !== "source");
+    return files.length
+      ? files.map((f) =>
+          Object.assign({ name: f.file.slice(f.file.lastIndexOf("/") + 1), file: f.file }, fp),
+        )
+      : [Object.assign({ name: p.cloud?.name ?? nameOf(p) }, fp)];
   });
 
 /** A refusal of a tick: the list moved since it was read. */
@@ -568,7 +568,11 @@ export const changeLocal = async (change: (local: Local) => Local): Promise<void
   await media<unknown>("/local", { local: change(local), stamp }, "PUT");
 };
 
-/** The page's pictures, read again on each write. */
+/** How long the page waits after a library folder changes before it reads its pictures again,
+ * so a folder filling up (Lightroom exporting) is read once it pauses, in ms. */
+export const NEWS_SETTLE_MS = 500;
+
+/** The page's pictures, read again on each write and as files come and go in the library. */
 export const usePictures = (
   album: string,
   changed: string,
@@ -593,6 +597,20 @@ export const usePictures = (
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- read again on each write
   }, [album, changed, asked]);
+  // A file added to, changed in or gone from a folder (or a folder gone or back) shows without a
+  // reload. The tool tells of every library folder; reading this album again is cheap.
+  useEffect(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const soon = (): void => {
+      clearTimeout(wait);
+      wait = setTimeout(() => setAsked((n) => n + 1), NEWS_SETTLE_MS);
+    };
+    const stops = [hearNews("changed", soon), hearNews("library", soon)];
+    return () => {
+      clearTimeout(wait);
+      for (const stop of stops) stop();
+    };
+  }, []);
   return { media: state.media, error: state.error, again: () => setAsked((n) => n + 1) };
 };
 

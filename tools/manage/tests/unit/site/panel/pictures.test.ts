@@ -67,6 +67,7 @@ const PICTURES: Picture[] = [
       lon: -68.3,
     }),
     stack: stackOf("/f/a.jpg"),
+    standing: { state: "on", ticked: true },
     cloud: {
       ref: { album: ALBUM, entry: "1" },
       name: "a.jpg",
@@ -80,22 +81,29 @@ const PICTURES: Picture[] = [
     mark: "new",
     facts: facts(),
     stack: stackOf("/f/b.jpg"),
+    standing: { state: "up", ticked: true },
   },
   {
     id: `${ALBUM}#2`,
     where: "cloud",
     facts: facts({ alt: "Sea" }),
     cloud: { ref: { album: ALBUM, entry: "2" }, name: "c.jpg", kind: "image", draft: true },
+    standing: { state: "on", ticked: true },
   },
   {
     id: "/f/d.jpg",
     where: "local",
-    outOf: "skip",
     facts: facts({ alt: "Rock" }),
-    stack: stackOf("/f/d.jpg"),
+    stack: stackOf("/f/d.jpg", { standings: [{ to: ALBUM, status: "not selected" }] }),
+    standing: { state: "off", ticked: false, off: "unticked" },
   },
-  { id: `${ALBUM}#gone`, where: "cloud", facts: facts({ alt: "Gone" }) },
-];
+  {
+    id: `${ALBUM}#gone`,
+    where: "cloud",
+    facts: facts({ alt: "Gone" }),
+    standing: { state: "on", ticked: true },
+  },
+] as unknown as Picture[];
 
 const MEDIA = {
   album: ALBUM,
@@ -106,14 +114,13 @@ const MEDIA = {
   problems: [],
   unsure: [],
   duplicates: [],
-} as AlbumMedia;
+  counts: { all: 5, ticked: 3 },
+  skipped: { count: 0, names: [] },
+} as unknown as AlbumMedia;
 
 const LOCAL: Local = {
   albums: {
-    [ALBUM]: [
-      { path: "/f", skip: ["d.jpg"] },
-      { path: "/g", skip: [] },
-    ],
+    [ALBUM]: [{ path: "/f" }, { path: "/g" }],
   },
   timeline: [],
 };
@@ -126,7 +133,7 @@ const SYNC = (more: Record<string, unknown> = {}) => ({
   remove: [],
   writeBack: [],
   parts: [
-    { kind: "item", path: ALBUM, rule: "3+ stars", leftOut: 4 },
+    { kind: "item", path: ALBUM, leftOut: 4 },
     { kind: "gallery", path: "g" },
   ],
   offline: [],
@@ -145,7 +152,6 @@ interface Tool {
   tree: unknown;
   local: Local;
   waits: string[] | null;
-  rule: unknown;
   wrote: unknown;
   conflicts: unknown[];
   fill: unknown[];
@@ -169,7 +175,6 @@ beforeEach(() => {
     tree: { path: "/f", files: 2, subfolders: [] },
     local: LOCAL,
     waits: null,
-    rule: { gallery: false, recorded: true, site: "3+ stars, not private" },
     wrote: { written: 1, failed: [] },
     conflicts: [],
     fill: [],
@@ -222,14 +227,6 @@ beforeEach(() => {
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
     if (path === "/albums/tree") return Response.json(tool.tree);
-    if (path === "/albums/rule") return Response.json(tool.rule);
-    if (path === "/albums/details") {
-      // The record as the run will write it.
-      const { select } = (JSON.parse(String(init?.body)) as { set: { select: string } }).set;
-      const { select: _was, ...rest } = tool.rule as { select?: string };
-      tool.rule = select === "default" ? rest : { ...rest, select };
-      return Response.json({ id: "d1" });
-    }
     if (path === "/album-sync/preview") return Response.json({ id: "c1", sync: tool.sync });
     if (path === "/cloud-edit/preview")
       return Response.json({
@@ -721,6 +718,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
           id: "/f/e.jpg",
           mark: "leaving",
           stack: stackOf("/f/e.jpg"),
+          standing: { state: "off", ticked: false, off: "leaving" },
         },
         {
           ...(PICTURES[0] as Picture),
@@ -734,6 +732,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
             zone: "-03:00",
           }),
           stack: stackOf("/f/n.jpg"),
+          standing: { state: "up", ticked: true },
         },
         { ...(PICTURES[1] as Picture), id: "/f/m.jpg", stack: stackOf("/f/m.jpg") },
       ],
@@ -1266,7 +1265,7 @@ describe("Folders", { tags: ["smoke"] }, () => {
     await focused("heading", "Folders");
     const list = await screen.findByRole("list", { name: "Folders attached" });
     expect([...list.querySelectorAll(".pic-path")].map((e) => e.textContent)).toEqual(["/f", "/g"]);
-    // Detach asks first, naming the settings that go with the folder; Keep it writes nothing.
+    // Detach asks first; Keep it writes nothing.
     fireEvent.click(screen.getByRole("button", { name: "Detach /f" }));
     const ask = screen.getByRole("group", { name: /^Detach \/f\?/ });
     expect(ask.querySelector("legend")?.textContent).toBe(
@@ -1296,11 +1295,11 @@ describe("Folders", { tags: ["smoke"] }, () => {
       local: { albums: { [ALBUM]: [{ path: "/g" }] } },
     });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Pick a folder" }));
-    // Attach it again: back where it was, with every setting it had.
+    // Attach it again: back where it was.
     fireEvent.click(screen.getByRole("button", { name: "Attach /f again" }));
     expect(await screen.findByText("/f attached again.")).toBeTruthy();
     expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: { albums: { [ALBUM]: [{ path: "/f", skip: ["d.jpg"] }, { path: "/g" }] } },
+      local: { albums: { [ALBUM]: [{ path: "/f" }, { path: "/g" }] } },
     });
     expect(screen.queryByRole("button", { name: "Attach /f again" })).toBeNull();
     expect(PICTURE_WORDS.detachAsk("/h")).toBe(
@@ -1311,7 +1310,7 @@ describe("Folders", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     expect(await screen.findByText("Folder attached. Its pictures join the page.")).toBeTruthy();
     expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: { albums: { [ALBUM]: [{ path: "/f" }, { path: "/g" }, { path: "/new", skip: [] }] } },
+      local: { albums: { [ALBUM]: [{ path: "/f" }, { path: "/g" }, { path: "/new" }] } },
     });
     tool.paths = [];
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
@@ -1337,7 +1336,7 @@ describe("Folders", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Pick a folder" }));
     await waitFor(() => expect(heard("PUT /local")).toHaveLength(1));
     expect(heard("PUT /local")[0]?.body).toMatchObject({
-      local: { albums: { "studio/albums/new": [{ path: "/new", skip: [] }] } },
+      local: { albums: { "studio/albums/new": [{ path: "/new" }] } },
     });
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     tool.fail.add("GET /local");

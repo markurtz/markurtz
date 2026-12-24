@@ -56,8 +56,13 @@ const SEARCH = "Search pictures";
 const FOLDER = "studio/albums/antarctica";
 const ADDRESS = `/${FOLDER}/`;
 
-/** A picture of the album: on the site when it has a number. */
-const pic = (name: string, given: Record<string, unknown>, entry?: string): Picture => {
+/** A picture of the album: on the site when it has a number; ticked unless said. */
+const pic = (
+  name: string,
+  given: Record<string, unknown>,
+  entry?: string,
+  ticked = true,
+): Picture => {
   const facts = { who: [], what: [], scene: [], ...given };
   return {
     id: `/p/${name}`,
@@ -68,6 +73,9 @@ const pic = (name: string, given: Record<string, unknown>, entry?: string): Pict
       files: [{ file: `/p/${name}`, name, kind: name.endsWith(".mp4") ? "video" : "photo" }],
       standings: [],
     },
+    standing: ticked
+      ? { state: entry ? "on" : "up", ticked }
+      : { state: "off", ticked, off: entry ? "leaving" : "unticked" },
     ...(entry && { cloud: { ref: { album: "antarctica", entry }, name, kind: "photo" } }),
   } as unknown as Picture;
 };
@@ -78,10 +86,11 @@ const PICTURES: Picture[] = [
   pic("c.jpg", { taken: "2024-12-25 10:00:00", town: "Port Lockroy", alt: "Huts" }, "3"),
   pic("d.mp4", { taken: "2024-12-26 07:00:00", who: ["Crew|Ana"] }, "4"),
   { ...pic("e.jpg", { country: "Antarctica" }), mark: "new" } as Picture,
-  { ...pic("f.jpg", {}, "6"), outOf: "skip" } as Picture,
+  // Unticked: it leaves the site at the next Send.
+  pic("f.jpg", {}, "6", false),
   pic("g.jpg", {}, "7"),
   // In an attached folder, neither on the site nor ticked to go up: not on the page.
-  pic("h.jpg", { taken: "2024-12-24 12:00:00" }),
+  pic("h.jpg", { taken: "2024-12-24 12:00:00" }, undefined, false),
 ];
 
 /** The pictures that go on the page: every one but the last. */

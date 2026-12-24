@@ -63,7 +63,7 @@ beforeEach(async () => {
   const trip = join(d, "trip");
   mkdirSync(trip);
   local = join(d, "settings.yaml");
-  saveLocal({ ...EMPTY, albums: { [ANT]: [{ path: trip, skip: [] }] } }, local);
+  saveLocal({ ...EMPTY, albums: { [ANT]: [{ path: trip }] } }, local);
   ctx = {
     key: KEY,
     port: PORT,

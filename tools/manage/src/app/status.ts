@@ -12,7 +12,6 @@
  * @module
  */
 
-import { basename } from "node:path";
 import { keys, type Gallery, type Photo } from "@markurtz/media-contract/gallery";
 import {
   ITEMS,
@@ -27,9 +26,9 @@ import { diffItem, matchItem } from "../sync/match.ts";
 import type { Folder } from "../sync/read.ts";
 import { entryFor, gapsOf, madeOf, unreleasedIn, type Upload } from "../sync/record.ts";
 import { galleryDiff, galleryKeeps } from "../sync/gallery.ts";
-import { parseRule, passes, ruleFor, type Rule } from "../sync/select.ts";
 import { versionOf } from "../sync/send.ts";
-import { type Route, goesAnyway, skips } from "../sync/settings.ts";
+import type { Route } from "../sync/settings.ts";
+import { tickedTest } from "../sync/ticked.ts";
 
 /**
  * Each status, by its group. Missing (a file the record has that the host lacks) comes from the
@@ -148,17 +147,16 @@ const withItem = (
   to: string,
   record: MediaRecord,
   uploads: readonly Upload[],
-  place: Pick<Route, "select" | "skip" | "take" | "off">,
 ): { files: Map<string, Standing>; absent: Absent[] } => {
-  const { rule } = ruleFor({ folder: place.select, item: record.select });
+  // As sync marks them: a file goes only when it is ticked for the item.
+  const ticked = tickedTest(
+    to,
+    undefined,
+    record.files.map((f) => ({ name: f.name, fingerprint: f.fingerprint })),
+  );
   const candidates = uploads
     .filter((u) => ITEMS[record.kind].takes.includes(u.kind))
-    // As sync marks them: each place sets whether a file passes its own rule.
-    .map((u) =>
-      Object.assign(u, {
-        passes: u.kind !== "image" || goesAnyway(place, basename(u.file)) || passes(rule, u.facts),
-      }),
-    );
+    .map((u) => Object.assign({}, u, { passes: ticked(u) }));
   const diff = diffItem(to, record, candidates, {
     // As a sync in the default tag mode (add) would see it; a run in another mode shows as
     // its next default sync would.
@@ -220,18 +218,21 @@ const withGallery = (
   to: string,
   gallery: Gallery | undefined,
   uploads: readonly Upload[],
-  place: Pick<Route, "select" | "skip" | "take" | "off">,
 ): { files: Map<string, Standing>; absent: Absent[] } => {
-  const rule: Rule = place.select === undefined ? {} : parseRule(place.select);
+  const photos = gallery?.photos ?? [];
+  const ticked = tickedTest(
+    to,
+    () => photos.map((p) => ({ fingerprint: p.fp, name: p.file })),
+    photos.map((p) => ({ name: p.file, fingerprint: p.fp })),
+  );
   const files = new Map<string, Standing>();
   const sent = new Set(gallery?.photos.flatMap((p) => [p.fp, p.file]));
   const going: Upload[] = [];
   for (const u of uploads) {
-    // The same reasons sync keeps a file out by; one the rule leaves out is only not selected.
-    const taken = goesAnyway(place, basename(u.file));
-    const why = galleryKeeps(u, rule, taken);
+    // The same reasons sync keeps a file out by; one not ticked is only not selected.
     if (u.kind !== "image" && u.kind !== "video") continue;
-    if (!taken && !passes(rule, u.facts))
+    const why = galleryKeeps(u);
+    if (!ticked(u))
       files.set(
         u.file,
         standing(to, sent.has(u.fingerprint) || sent.has(u.name) ? "deselected" : "not selected"),
@@ -244,7 +245,7 @@ const withGallery = (
   // As if every copy were hosted: only the photos themselves are compared, so a rename shows.
   for (const s of galleryDiff(going, gallery, EVERY))
     if (!s.upload) {
-      // A photo the rule now leaves out is deselected, not missing.
+      // A photo now unticked is deselected, not missing.
       const was = s.before as Photo;
       if (!here.has(was.file) && !(was.fp && here.has(was.fp))) absent.push({ to, name: was.file });
     } else if (s.outcome === "new") files.set(s.upload.file, standing(to, "ready"));
@@ -266,24 +267,23 @@ export const standingsOf = async (
 ): Promise<Standings> => {
   const problems: string[] = [];
   const matched = routes.length ? undefined : matchItem(sources.records, read.uploads);
-  const places: readonly Pick<Route, "item" | "select" | "skip" | "take" | "off">[] = routes.length
+  const places: readonly Route[] = routes.length
     ? routes
     : matched === undefined
       ? []
-      : [{ item: matched, skip: [] }];
+      : [{ item: matched }];
   const files: Record<string, Standing[]> = {};
   const absent: Absent[] = [];
   const worked: string[] = [];
   const failed: Unchecked[] = [];
   for (const place of places) {
     const item = itemOf(place.item);
-    // A file on the place's skip list never goes there, so it has no standing with it.
-    const uploads = read.uploads.filter((u) => !skips(place, basename(u.file)));
+    const { uploads } = read;
     let got;
     try {
       if (item.kind === "gallery")
         // oxlint-disable-next-line no-await-in-loop -- a folder goes to few places
-        got = withGallery(item.path, await sources.gallery(item.slug), uploads, place);
+        got = withGallery(item.path, await sources.gallery(item.slug), uploads);
       else {
         const broken = sources.broken?.find((b) => b.path === item.path);
         if (broken) {
@@ -298,7 +298,7 @@ export const standingsOf = async (
           failed.push({ to: item.path, reason: "it has no record yet", noRecord: true });
           continue;
         }
-        got = withItem(item.path, record, uploads, place);
+        got = withItem(item.path, record, uploads);
       }
     } catch (error) {
       problems.push(`${item.path}: ${whyUnread(error)}`);

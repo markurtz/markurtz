@@ -29,7 +29,7 @@ let ctx: AppContext;
 
 /** Writes the local settings, with these Timeline files. */
 const settings = (timeline: string[] = []): void =>
-  saveLocal({ ...EMPTY, albums: { [ANT]: [{ path: pics, skip: [] }] }, timeline }, local);
+  saveLocal({ ...EMPTY, albums: { [ANT]: [{ path: pics }] }, timeline }, local);
 
 beforeEach(() => {
   site = scratch();

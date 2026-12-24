@@ -101,7 +101,7 @@ export const Add = ({
             ...(local.albums[album] ?? []),
             ...paths
               .filter((path) => !(local.albums[album] ?? []).some((f) => f.path === path))
-              .map((path) => ({ path, skip: [] })),
+              .map((path) => ({ path })),
           ],
         },
       }));

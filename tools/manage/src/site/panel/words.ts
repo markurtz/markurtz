@@ -263,8 +263,8 @@ export const PICTURE_WORDS = {
     `Moved the folder settings from .env.${dropped ? ` ${dropped} not kept whole.` : ""} The full report is in ${report}.`,
   stage: "Stage",
   looking: "Looking at what Stage would do…",
-  leftOut: (n: number, rule: string): string =>
-    `${n} ${n === 1 ? "picture stays" : "pictures stay"} off: the page takes ${rule}.`,
+  leftOut: (n: number): string =>
+    `${n} ${n === 1 ? "picture stays" : "pictures stay"} off: ${n === 1 ? "it isn't" : "they aren't"} ticked.`,
   staged: "Staged. Publish uploads the copies.",
   send: "Send",
   sendSays: (c: { add: number; change: number; off: number }): string =>

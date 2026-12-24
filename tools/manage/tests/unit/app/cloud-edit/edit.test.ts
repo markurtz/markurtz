@@ -561,6 +561,19 @@ describe("writing a cloud edit", { tags: ["smoke"], timeout: 30_000 }, () => {
     await expect(writeCloud(plan, place)).rejects.toThrow(
       `${LEE} changed since the preview: preview it again`,
     );
+    // Another write that lands between the check and this write: this one writes nothing.
+    await lee();
+    const again = await planCloud(LEE, [edit(["b"], { add: ["who|Ana"] }, LEE)], place);
+    const racing = {
+      ...place,
+      client: () => ({ ...localStorage(client), putIf: async () => false }),
+    };
+    await expect(writeCloud(again, racing)).rejects.toThrow(
+      `${LEE} changed since the preview: preview it again`,
+    );
+    expect(
+      (await readJson<Gallery>(localStorage(client), keys.gallery("lee")))?.photos[1]?.who,
+    ).toBeUndefined();
   });
 
   test("stamps a film's copies and knows a download has none", () => {

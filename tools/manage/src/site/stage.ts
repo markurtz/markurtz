@@ -22,6 +22,7 @@ import { checkStop, InputError, type Job, stepper } from "../shared/job.ts";
 import { pool } from "../shared/pool.ts";
 import { localStorage, type Storage } from "../storage.ts";
 import { planSync, sendSync, UPLOADS } from "../sync/send.ts";
+import { readTicked, writeTicked } from "../sync/ticked.ts";
 import { typeOf } from "./media.ts";
 
 /** The copies waiting in a staging folder, by their keys on the host. */
@@ -97,12 +98,10 @@ export const stageFile = async (
 ): Promise<StagedFile> => {
   const path = pathOfFolder(folder);
   const name = basename(file);
-  // A file dropped on its place goes whatever its stars: it was picked by hand.
-  const plan = await planSync(
-    [file],
-    { to: path, select: "every file", allowGaps: true, added: true },
-    job,
-  );
+  // A file dropped on its place is ticked: it was picked by hand.
+  const { stamp } = readTicked(path);
+  writeTicked(path, { on: [{ name }] }, stamp);
+  const plan = await planSync([file], { to: path, allowGaps: true, added: true }, job);
   const [item] = plan.items;
   const step =
     item?.kind === "item" && !item.blocked ? item.steps.find((s) => s.name === name) : undefined;
