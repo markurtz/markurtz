@@ -217,6 +217,17 @@ const momentOf = (p: Planned): number | undefined => {
   return utc ? wallMs(utc) : undefined;
 };
 
+/** Of some units with a time and zone, the one taken nearest an instant. */
+const nearestTo = (zoned: readonly Planned[], at: number): Planned | undefined => {
+  let best: Planned | undefined;
+  let gap = Infinity;
+  for (const z of zoned) {
+    const away = Math.abs((momentOf(z) as number) - at);
+    if (away < gap) [best, gap] = [z, away];
+  }
+  return best;
+};
+
 /** Whole and half hours from -12:00 to +14:00, in minutes. */
 const ZONES = Array.from({ length: 53 }, (_, i) => (i - 24) * 30);
 
@@ -606,6 +617,18 @@ export const planFix = async (
         if (zone && set(p, { zone })) guess(p, ["zone"], why, true);
       }),
     );
+    // A video that kept only a UTC time, with no place to read a zone from, is shown in the zone
+    // of the file taken nearest it: its own camera's first, so a phone's videos follow its photos.
+    const zoned = timed.filter((p) => p.facts.taken && p.facts.zone);
+    for (const p of timed) {
+      const at = p.facts.taken || p.facts.zone ? undefined : momentOf(p);
+      if (at === undefined) continue;
+      const cam = cameraKey(p);
+      const own = cam === undefined ? [] : zoned.filter((z) => cameraKey(z) === cam);
+      const near = nearestTo(own.length ? own : zoned, at);
+      if (near?.facts.zone && set(p, { zone: near.facts.zone }))
+        guess(p, ["zone"], `the time zone of ${basename(lead(near))}, taken nearest it`);
+    }
     for (const p of timed) {
       const utc = utcOf(p.unit);
       if (!p.facts.taken && utc && p.facts.zone) set(p, { taken: fromUtc(utc, p.facts.zone) });
