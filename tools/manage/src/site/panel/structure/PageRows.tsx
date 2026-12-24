@@ -11,7 +11,15 @@
  * @module
  */
 
-import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
+import {
+  createElement,
+  Fragment,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { kindNamed, type Kind } from "@markurtz/content/kinds";
 import {
   formOf,
@@ -34,6 +42,7 @@ import {
   ChecksContext,
   type MakeEdits,
   rowCardPartsOf,
+  type SectionMetaProps,
   sectionPartsOf,
 } from "../registry.ts";
 import type { Screen } from "../state.ts";
@@ -183,6 +192,12 @@ export const runsOfRows = (
     else last.rows.push(n);
   }
   return runs;
+};
+
+/** What a section's card holds: the first registered part's say, or its count of rows. */
+const SectionMeta = (props: SectionMetaProps) => {
+  const Meta = sectionPartsOf().find((p) => p.Meta)?.Meta;
+  return Meta ? createElement(Meta, props) : props.fallback;
 };
 
 /** The icon of each kind of row. */
@@ -493,9 +508,12 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
                     title={name}
                     icon="heading"
                     meta={
-                      sectionPartsOf()
-                        .map((p) => p.meta?.(page, n))
-                        .find((m) => m !== undefined) ?? STRUCTURE.rowsIn(rows.length - 1)
+                      <SectionMeta
+                        page={page}
+                        n={n}
+                        go={go}
+                        fallback={STRUCTURE.rowsIn(rows.length - 1)}
+                      />
                     }
                     {...(!rules.moves && !rules.removes
                       ? { locked: STRUCTURE.locked(kind?.nouns?.one ?? STRUCTURE.page) }
