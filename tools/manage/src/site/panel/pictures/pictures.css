@@ -597,6 +597,11 @@
   white-space: normal;
 }
 
+.pw-name .pw-blocked {
+  overflow: visible;
+  white-space: normal;
+}
+
 /* ---------- Words and tags ---------- */
 
 .pw-words {
@@ -858,8 +863,10 @@ textarea.pw-words {
   column-gap: 6px;
 }
 
+/* The line under the name takes the room the name leaves, never widening the name's column. */
 .pw-table .pw-c-name small {
   grid-column: 1 / -1;
+  contain: inline-size;
 }
 
 .pw-table .pw-c-words {
