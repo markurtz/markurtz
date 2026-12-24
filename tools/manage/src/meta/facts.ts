@@ -171,6 +171,11 @@ export const READ_TAGS = [
   "-ExifIFD:DateTimeOriginal",
   "-ExifIFD:SubSecTimeOriginal",
   "-ExifIFD:OffsetTimeOriginal",
+  // Read only to be moved with the time taken: a file's times agree once written.
+  "-ExifIFD:CreateDate",
+  "-ExifIFD:SubSecTimeDigitized",
+  "-ExifIFD:OffsetTimeDigitized",
+  "-XMP-xmp:CreateDate",
   "-ExifIFD:ColorSpace",
   "-ExifIFD:LensModel",
   "-ExifIFD:SerialNumber",
@@ -342,7 +347,8 @@ export const readRow = (row: Row): Read => {
   };
   const lat = num("Composite:GPSLatitude");
   const lon = num("Composite:GPSLongitude");
-  if (lat !== undefined && lon !== undefined) {
+  // 0, 0 is what a camera writes with no GPS fix: no place at all.
+  if (lat !== undefined && lon !== undefined && !(lat === 0 && lon === 0)) {
     set("lat", lat, "Composite:GPSLatitude");
     set("lon", lon, "Composite:GPSLongitude");
   }
@@ -388,6 +394,12 @@ export const readRow = (row: Row): Read => {
     }
     for (const part of path.split("|")) leaves.add(part.trim().toLowerCase());
   }
+  // Lightroom writes each keyword's parents as paths of their own (What|Animals beside
+  // What|Animals|Penguins): a path another one goes on from is that one's parent, not a tag.
+  for (const group of TAG_GROUPS)
+    facts[group] = facts[group].filter(
+      (t) => !facts[group].some((o) => o.toLowerCase().startsWith(`${t.toLowerCase()}|`)),
+    );
   const flatTag = ["XMP-dc:Subject", "IPTC:Keywords", "PDF:Keywords"].find(
     (t) => list(row[t]).length > 0,
   );

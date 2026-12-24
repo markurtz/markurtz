@@ -150,6 +150,24 @@ describe("the album routes", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect((await ask("/albums/media")).status).toBe(400);
   });
 
+  test("an album's gear says what its pictures on the site were taken with, beside typed facts", async () => {
+    // Antarctica's facts say "Canon EOS R8", typed; its pictures on the site also have a phone's.
+    putRecord(site, ANT, {
+      kind: "album",
+      next: 3,
+      files: [
+        { ...imageEntry(1), camera: "EOS R8" },
+        { ...imageEntry(2), camera: "Apple iPhone 15 Pro" },
+      ],
+    });
+    expect(await json(`/albums/gear?id=${ANT}`)).toEqual({
+      camera: "EOS R8 and Apple iPhone 15 Pro",
+    });
+    // A page with no record, or a client gallery, has no gear to guess from.
+    expect(await json("/albums/gear?id=studio/albums/nowhere")).toEqual({});
+    expect(await json("/albums/gear?id=studio/clients/lee-party")).toEqual({});
+  });
+
   test("one broken record leaves the list standing, and its album says it can't be checked", async () => {
     putRecord(site, ANT, { kind: "album", next: 2, files: [imageEntry(1)] });
     const broken = "studio/albums/iceland-2025";

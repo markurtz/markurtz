@@ -17,6 +17,7 @@ import {
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
+import { editFacts } from "../../../src/catalog/items.ts";
 import { newItem } from "../../../src/catalog/new.ts";
 import { readRecord } from "../../../src/catalog/records.ts";
 import { setItem } from "../../../src/catalog/set.ts";
@@ -44,11 +45,6 @@ import {
 } from "../../helpers/media.ts";
 import { content, putRecord, siteCopy } from "../../helpers/site.ts";
 import { previewed, refused, syncNow } from "../../helpers/sync.ts";
-import { formatYaml } from "../../../src/shared/yaml.ts";
-
-/** Toolkit's lines, but for the two lists new gear joins. */
-const untouched = (text: string): string[] =>
-  text.split("\n").filter((l) => !/Canon bodies:|APS-C:|RF-S18-150mm/.test(l));
 
 let site = "";
 
@@ -874,7 +870,7 @@ const shot = (make: string, model: string, lens?: string): Tags => ({
 });
 
 describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
-  test("records take Toolkit's names, new gear joins Toolkit, and the album's facts fill in", async () => {
+  test("records take Toolkit's names, Toolkit is never written, and only empty album facts fill in", async () => {
     const d = join(scratch(), "Antarctica");
     mkdirSync(d);
     const r5 = shot("Canon", "Canon EOS R5m2", "RF100-500mm F4.5-7.1 L IS USM");
@@ -890,21 +886,23 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
       color: "#454545",
     });
     putRecord(site, ANT, { kind: "album" });
+    const albumFile = join(site, "src/content/studio/albums/antarctica/page.yaml");
+    // A new album: no camera or lenses typed yet.
+    editFacts(albumFile, { camera: null, lenses: null });
     const toolkit = content(site, "toolkit/page.yaml");
     const CAMERAS = "EOS R5 Mark II, EOS R6 Mark II and Google Pixel 9 Pro";
 
     const dry = only(await planSync([d], { to: ANT }, { dryRun: true }));
     expect(dry.newGear).toEqual(
       expect.arrayContaining([
-        "EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)",
-        "RF-S10-18mm F4.5-6.3 IS STM (added to Toolkit's Lenses › APS-C)",
+        "EOS R6 Mark II (Toolkit's Cameras › Canon bodies could list it)",
+        "RF-S10-18mm F4.5-6.3 IS STM (Toolkit's Lenses › APS-C could list it)",
         expect.stringContaining(
           'Google Pixel 9 Pro (not on Toolkit: add "Google Pixel 9 Pro" to a group',
         ),
       ]),
     );
     expect(dry.albumFacts).toMatchObject({ camera: CAMERAS });
-    expect(content(site, "toolkit/page.yaml")).toBe(toolkit);
 
     await syncNow([d], { to: ANT });
     const files = record(ANT).files;
@@ -915,25 +913,19 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
       "Google Pixel 9 Pro",
     ]);
     expect(files[0]).toMatchObject({ lens: "RF100-500mm F4.5-7.1 L IS USM" });
-    const after = content(site, "toolkit/page.yaml");
-    expect(after).toContain("EOS R50 V, EOS R6 Mark II]\n");
-    // The longer APS-C list stays on its line, as the repo's formatter keeps it; every line the
-    // new gear didn't touch stays as it was, and the file passes the format check.
-    expect(after).toContain(
-      "APS-C: [RF-S18-150mm F3.5-6.3 IS STM, RF-S18-45mm F4.5-6.3 IS STM, RF-S10-18mm F4.5-6.3 IS STM]\n",
-    );
-    expect(untouched(after)).toEqual(untouched(toolkit));
-    expect(formatYaml("page.yaml", after)).toBe(after);
-    const album = (
-      parse(content(site, "studio/albums/antarctica/page.yaml")) as {
-        facts: Record<string, string>;
-      }
-    ).facts;
-    expect(album["camera"]).toBe(CAMERAS);
-    expect(album["lenses"]).toBe("RF100-500mm F4.5-7.1 L IS USM and RF-S10-18mm F4.5-6.3 IS STM");
+    // Toolkit is a page of its own: a picture going up never changes it.
+    expect(content(site, "toolkit/page.yaml")).toBe(toolkit);
+    const facts = (): Record<string, string> =>
+      (
+        parse(content(site, "studio/albums/antarctica/page.yaml")) as {
+          facts: Record<string, string>;
+        }
+      ).facts;
+    expect(facts()["camera"]).toBe(CAMERAS);
+    expect(facts()["lenses"]).toBe("RF100-500mm F4.5-7.1 L IS USM and RF-S10-18mm F4.5-6.3 IS STM");
     expect(record(ANT).runs[0]).toMatchObject({
       notes: expect.arrayContaining([
-        expect.stringContaining("new gear: EOS R6 Mark II"),
+        expect.stringContaining("gear not on Toolkit: EOS R6 Mark II"),
         `album's camera: ${CAMERAS}`,
       ]),
     });
@@ -943,53 +935,56 @@ describe("cameras and lenses", { tags: ["sanity"], timeout: 60_000 }, () => {
     expect(only(again.plan)).toMatchObject({ newGear: [], albumFacts: {} });
     expect(again.results[0]).toMatchObject({ written: false });
 
-    // Nothing to send, but Toolkit lost a camera and the album's fact was typed over: a run puts
-    // both back.
-    const kit = join(site, "src/content/toolkit/page.yaml");
-    writeFileSync(kit, after.replace(", EOS R6 Mark II]", "]"));
-    const albumFile = join(site, "src/content/studio/albums/antarctica/page.yaml");
-    writeFileSync(
-      albumFile,
-      content(site, "studio/albums/antarctica/page.yaml").replace(
-        /^ {2}camera: .*$/m,
-        "  camera: Typed by hand",
-      ),
+    // A fact typed by hand stays as typed, run after run.
+    const typed = content(site, "studio/albums/antarctica/page.yaml").replace(
+      /^ {2}camera: .*$/m,
+      "  camera: Typed by hand",
     );
+    writeFileSync(albumFile, typed);
     const look = only(await planSync([d], { to: ANT }, { dryRun: true }));
-    expect(look.newGear).toEqual(["EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)"]);
-    expect(look.albumFacts).toEqual({ camera: CAMERAS });
-    expect(content(site, "toolkit/page.yaml")).not.toContain("EOS R6 Mark II");
+    expect(look.albumFacts).toEqual({});
+    const kept = await syncNow([d], { to: ANT });
+    expect(kept.results[0]).toMatchObject({ sent: 0, written: false });
+    expect(content(site, "studio/albums/antarctica/page.yaml")).toBe(typed);
+
+    // An emptied fact is filled again, with no file sent.
+    editFacts(albumFile, { camera: null });
     const fixed = await syncNow([d], { to: ANT });
     expect(fixed.results[0]).toMatchObject({ sent: 0, written: true });
-    expect(content(site, "toolkit/page.yaml")).toBe(after);
-    expect(record(ANT).runs[0]).toMatchObject({
-      notes: [
-        "new gear: EOS R6 Mark II (added to Toolkit's Cameras › Canon bodies)",
-        `album's camera: ${CAMERAS}`,
-      ],
-    });
-    const back = parse(content(site, "studio/albums/antarctica/page.yaml")) as {
-      facts: Record<string, string>;
-    };
-    expect(back.facts["camera"]).toBe(CAMERAS);
+    expect(record(ANT).runs[0]).toMatchObject({ notes: [`album's camera: ${CAMERAS}`] });
+    expect(facts()["camera"]).toBe(CAMERAS);
 
     // A picture the rule now leaves out stays on the site, so its camera stays in the facts.
     const strict = only(await planSync([d], { to: ANT, select: "keyword none-has-this" }));
     expect(strict.albumFacts).toEqual({});
 
-    // Taking out the only R6 picture takes the R6 off the album's facts.
+    // Taking out the only R6 picture leaves the typed facts as they are.
     const removed = await previewed(
       (job) => removeFiles(ANT, ["3"], job),
       (preview) => preview.removed,
     );
-    expect(removed.albumFacts).toMatchObject({ camera: "EOS R5 Mark II and Google Pixel 9 Pro" });
-    expect(record(ANT).runs[0]).toMatchObject({
-      command: "media app: remove",
-      notes: [
-        "album's camera: EOS R5 Mark II and Google Pixel 9 Pro",
-        "album's lenses: RF100-500mm F4.5-7.1 L IS USM",
-      ],
-    });
+    expect(removed.albumFacts).toEqual({});
+    expect(facts()["camera"]).toBe(CAMERAS);
+  });
+});
+
+describe("Lightroom keywords", { tags: ["regression"], timeout: 60_000 }, () => {
+  test("one keyword joins the site's labels as one tag, not its parents or its flat copy", async () => {
+    const d = join(scratch(), "Antarctica");
+    mkdirSync(d);
+    await photo(
+      d,
+      "a.jpg",
+      good("2024:12:28 09:00:00", {
+        "XMP-lr:HierarchicalSubject": ["What", "What|Animals", "What|Animals|Penguins"],
+        "XMP-dc:Subject": ["What", "Animals", "Penguins"],
+      }),
+      { color: "#123456" },
+    );
+    putRecord(site, ANT, { kind: "album" });
+    expect(only(await planSync([d], { to: ANT }, { dryRun: true })).newTags).toEqual([
+      "what|Animals|Penguins",
+    ]);
   });
 });
 
