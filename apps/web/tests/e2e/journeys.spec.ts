@@ -85,7 +85,7 @@ test.describe("lists", { tag: "@sanity" }, () => {
       await expect(page).toHaveURL(to);
     });
 
-  test("a role's chip lands on its card, and All software opens the list filtered to the role", async ({
+  test("a role's chip lands on its card, and its counts open each list filtered to the role", async ({
     page,
   }) => {
     await page.goto("./professional/");
@@ -102,6 +102,13 @@ test.describe("lists", { tag: "@sanity" }, () => {
     await all.click();
     await expect(page).toHaveURL(new RegExp(`[?&]role=${role}`));
     await expect(page.locator("[data-groups] .card:visible").first()).toBeVisible();
+    // A role's posts open the Blog filtered to it, by the same Written at filter as its chip.
+    await page.goto("./professional/");
+    const posts = page.locator("#neural-magic .built-all a").last();
+    const shown = Number((await posts.textContent())?.match(/\d+/)?.[0]);
+    await posts.click();
+    await expect(page).toHaveURL(/blog\/\?role=neural-magic$/);
+    await expect(page.locator("[data-groups] .card:visible")).toHaveCount(shown);
   });
 
   test("a project's gear chip opens Toolkit at that piece, marked", async ({ page }) => {

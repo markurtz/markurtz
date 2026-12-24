@@ -27,7 +27,7 @@ describe("professional/speaking.astro", { tags: ["sanity"] }, () => {
       /<a class="stretch" href="https:\/\/changelog\.com\/practicalai\/221" rel="noopener"/,
     );
     expect(body).toMatch(
-      /<p class="talk-event"><a href="https:\/\/www\.redhat\.com\/en\/events\/webinar\/redhat-ai-day-of-learning/,
+      /<p class="talk-event">.*?<a href="https:\/\/www\.redhat\.com\/en\/events\/webinar\/redhat-ai-day-of-learning/s,
     );
   });
 

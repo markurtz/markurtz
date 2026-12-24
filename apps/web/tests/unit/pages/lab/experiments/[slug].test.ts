@@ -102,11 +102,11 @@ describe("lab/experiments/[slug].astro", { tags: ["sanity"] }, () => {
     expect(words.textContent).toContain("The gap opened.");
   });
 
-  test("the pages it goes with, each by its own title", async () => {
+  test("the pages it goes with, each by its own title, as picture cards", async () => {
     const { doc } = await pages.renderRoute(FILE, { slug: "four-bit" });
     const related = doc.querySelector('[aria-labelledby="related-h"]') as HTMLElement;
     expect(related.querySelector("h2")?.textContent?.trim()).toBe(t("experiment.related"));
-    expect([...related.querySelectorAll(".sc-t a")].map((a) => a.getAttribute("href"))).toEqual([
+    expect([...related.querySelectorAll(".hm-t a")].map((a) => a.getAttribute("href"))).toEqual([
       "../../../professional/software/#guidellm",
       "../../../about/",
     ]);

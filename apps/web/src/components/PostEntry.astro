@@ -6,11 +6,13 @@
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
 import Img from "./Img.astro";
+import RoleChip from "./RoleChip.astro";
 import RowCard from "./RowCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { cap, fill, postArchivedCopy, postLinkText, postUrl, sectionName } from "../lib/cards";
 import type { Post } from "../lib/content";
 import { longDate, month } from "../lib/html";
+import { postRole } from "../lib/roles";
 
 interface Props {
   post: Post;
@@ -33,6 +35,7 @@ const source = p.source ?? "";
     <span class={`badge${p.hosted ? " badge--paper" : ""}`}>
       {p.hosted ? t("post.here") : <Held text={source} />}
     </span>
+    <RoleChip org={postRole(p)} />
     <span class="row-where">
       {sectionName(p.section)} · {cap(p.sub)}
     </span>

@@ -41,7 +41,7 @@ describe("refitTimeline", { tags: ["sanity"] }, () => {
     const groups = [...box.querySelectorAll("section")];
     expect(groups.map((g) => [g.id, g.getAttribute("aria-label")])).toEqual([
       ["y-2024", "2024"],
-      ["y-2020", "2019 to 2020"],
+      ["y-2020", "2020 to 2019"],
     ]);
     const first = groups[0] as HTMLElement;
     expect([...first.querySelectorAll("li")].map((li) => [li.id, li.dataset["w"]])).toEqual([

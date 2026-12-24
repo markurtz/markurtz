@@ -18,7 +18,9 @@ describe("TalkCard", { tags: ["sanity"] }, () => {
     const c = await card({});
     expect(c.id).toBe("a-talk");
     expect(c.querySelector("a.video[data-yt]")?.getAttribute("data-yt")).toBe("abcdefghijk");
-    expect(c.querySelector(".talk-event")).toBeNull();
+    // Its links row holds only where I gave it: no slides, no event page.
+    expect(c.querySelector(".talk-event a.chip--role")?.textContent?.trim()).toBe("Red Hat");
+    expect(c.querySelectorAll(".talk-event a")).toHaveLength(1);
     // The title plays the same video, and without script leads to it on YouTube.
     const title = c.querySelector(".tile-title a.stretch") as HTMLElement;
     expect(title.hasAttribute("data-plays")).toBe(true);
@@ -32,7 +34,9 @@ describe("TalkCard", { tags: ["sanity"] }, () => {
     const a = c.querySelector(".tile-title a.stretch") as HTMLElement;
     expect(a.getAttribute("href")).toBe("https://event.test/");
     expect(a.hasAttribute("data-plays")).toBe(false);
-    expect(c.querySelector(".talk-event a")?.getAttribute("href")).toBe("https://event.test/");
+    expect(c.querySelector(".talk-event a[rel=noopener]")?.getAttribute("href")).toBe(
+      "https://event.test/",
+    );
   });
 
   test("a talk with only slides leads to them; one with nowhere to go is not a link", async () => {

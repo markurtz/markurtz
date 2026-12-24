@@ -12,6 +12,7 @@ import ArtPic from "./ArtPic.astro";
 import Ext from "./Ext.astro";
 import Img from "./Img.astro";
 import PhotoCard from "./PhotoCard.astro";
+import RoleChip from "./RoleChip.astro";
 import VideoButton from "./VideoButton.astro";
 import { useTranslations } from "../i18n/utils";
 import { eventLabel, talkKind, talkWhen } from "../lib/cards";
@@ -55,8 +56,9 @@ const to = k.event ?? slides;
     </div>
   )}
   {!k.yt && k.slides && <p class="talk-soon muted">{t("talk.soon")}</p>}
-  {(k.event || slides) && (
+  {(k.event || slides || k.org) && (
     <p class="talk-event">
+      <RoleChip org={k.org} />
       {slides && (
         <a class="btn btn--sm" href={slides}>
           <Icon name="file" />

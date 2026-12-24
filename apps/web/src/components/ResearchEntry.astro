@@ -5,6 +5,7 @@
 // One paper or patent: kind, venue and citations, a Cite button on papers, then title and authors.
 import Held from "./Held.astro";
 import Icon from "@markurtz/icons/Icon.astro";
+import RoleChip from "./RoleChip.astro";
 import RowCard from "./RowCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { citation, fill, researchLink, venueOf } from "../lib/cards";
@@ -34,6 +35,7 @@ const cites = citesOf(p);
     <span class={`badge badge--${slug(p.kind)}`}>
       {p.kind === "Report" ? t("research.report") : p.kind}
     </span>
+    <RoleChip org={p.org} />
     {venueOf(p) && (
       <span class="row-where">
         <Held text={venueOf(p)} />
