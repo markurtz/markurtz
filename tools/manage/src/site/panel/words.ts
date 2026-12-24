@@ -537,7 +537,19 @@ export const TIME_WORDS = {
   camerasSwitch: "Cameras",
   map: "Map",
   noPlaceCount: (n: number): string => `${n} without a place`,
-  clockOff: (shift: string, zone?: string): string => `${shift}${zone ? ` · ${zone}` : ""}`,
+  clockOff: (ms: number, zone?: string): string => {
+    const minutes = Math.round(Math.abs(ms) / 60_000);
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    const size = [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
+    return `Clock looks ${size} ${ms > 0 ? "behind" : "ahead"}${zone ? ` · ${zone}` : ""}`;
+  },
+  clockWhyTrack: (n: number): string =>
+    `Its GPS meets your track at ${n} ${n === 1 ? "picture" : "pictures"} only once moved`,
+  clockAgrees: "Clock agrees",
+  clockRef: "Others read against it",
+  clockUnknown: "Nothing to compare",
+  clockNoZone: "No zone · nothing to compare",
   clockWhy: (n: number, other: string): string =>
     `Reads off against the ${other} at ${n} shared ${n === 1 ? "moment" : "moments"}:`,
   applyClock: "Apply",

@@ -390,6 +390,25 @@ describe("rounds", { tags: ["sanity"] }, () => {
     expect(changesOf(await fix([zoneless], { track: timeline }), "z.jpg").zone).toBe("-03:00");
   });
 
+  test("a zone a track fits is guessed only where the track's place there keeps it", async () => {
+    const d = scratch();
+    // Two days from Ushuaia across the Drake Passage, a point every 20 min: its middle is at sea,
+    // and one picture with no zone fits it at almost any zone.
+    const start = Date.UTC(2024, 11, 24, 0);
+    const points = Array.from({ length: 145 }, (_, i) => ({
+      at: start + i * 1_200_000,
+      lat: -54.8 - i * 0.05,
+      lon: -68.3 + i * 0.01,
+    }));
+    const zoneless = await picture(d, "GOPR1121.JPG", time("2024:12:24 07:00:00"));
+    const zone = changesOf(
+      await fix([zoneless], { track: { points, zones: [] } }),
+      "GOPR1121.JPG",
+    ).zone;
+    // Never a zone nine hours from the place it puts the picture: Ushuaia's, or none.
+    expect([undefined, "-03:00"]).toContain(zone);
+  });
+
   test("a time zone that changes in the night is read at the film's moment", async () => {
     const d = scratch();
     // A placed photo at 07:10 UTC, the morning the clocks went forward in New York, lends its

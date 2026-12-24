@@ -244,8 +244,8 @@ const fitTrack = (
   items: readonly Planned[],
   track: readonly TrackPoint[],
   local: number | undefined,
-): { zone?: number; shiftHours?: number } => {
-  const out: { zone?: number; shiftHours?: number } = {};
+): { zone?: number; zones?: number[]; shiftHours?: number } => {
+  const out: { zone?: number; zones?: number[]; shiftHours?: number } = {};
   const zoneless = items.filter((i) => i.facts.taken && !i.facts.zone);
   if (zoneless.length) {
     const scored = ZONES.map((z) => {
@@ -260,7 +260,11 @@ const fitTrack = (
         b[2] - a[2],
     );
     const best = scored[0] as readonly [number, number, number];
-    if (fits(best[1], zoneless.length)) out.zone = best[0];
+    if (fits(best[1], zoneless.length)) {
+      out.zone = best[0];
+      // Every zone that fits as well, best first: a short span of pictures fits many.
+      out.zones = scored.filter((z) => z[1] === best[1]).map((z) => z[0]);
+    }
   }
   const zoned = items.filter((i) => i.facts.zone && momentOf(i) !== undefined);
   const onTrack = zoned.filter((i) => trackAt(track, momentOf(i) as number)).length;
@@ -273,6 +277,37 @@ const fitTrack = (
         if (out.shiftHours === undefined && fits(n, zoned.length)) out.shiftHours = s;
       }
   return out;
+};
+
+/**
+ * Of the zones a track fits some pictures at, best first, the one the track's own places keep: at
+ * that zone, the track puts each picture where the zone is kept (a town near enough to know its
+ * zone). One the places say nothing of (all at sea) stands only when it is the one zone that fits.
+ * None when none agrees, so a fit never guesses a zone hours from where it puts the pictures.
+ */
+const agreeingZone = async (
+  pictures: readonly Planned[],
+  zones: readonly number[],
+  track: readonly TrackPoint[],
+  gazetteer: Gazetteer,
+): Promise<string | undefined> => {
+  /* oxlint-disable no-await-in-loop -- the best zone first, stopping at the first that agrees */
+  for (const minutes of zones) {
+    const zone = zoneOf(minutes);
+    let known = 0;
+    let agree = 0;
+    for (const p of pictures) {
+      const at = instant(p.facts.taken as string, zone);
+      const where = trackAt(track, at);
+      const there = where ? await gazetteer.nearest(where) : undefined;
+      if (!there?.timeZone || (there.km ?? 0) > REGION_KM) continue;
+      known += 1;
+      if (offsetAt(there.timeZone, at) === zone) agree += 1;
+    }
+    if (known ? agree === known : zones.length === 1) return zone;
+  }
+  /* oxlint-enable no-await-in-loop */
+  return undefined;
 };
 
 /** The facts a fix kind covers, as a set. */
@@ -451,11 +486,13 @@ export const planFix = async (
       // A Timeline keeps the phone's own zones, which the zone round reads for each picture: a
       // track that long fits every zone, so a fit would only guess.
       if (fit.zone !== undefined && !options.track.zones.length) {
-        const zone = zoneOf(fit.zone);
-        for (const p of unplaced.filter((u) => u.facts.taken && !u.facts.zone)) {
-          p.facts.zone = zone;
-          guess(p, ["zone"], `the track fits these photos' times at ${zone}`);
-        }
+        const zoneless = unplaced.filter((u) => u.facts.taken && !u.facts.zone);
+        const zone = await agreeingZone(zoneless, fit.zones ?? [fit.zone], track, gazetteer);
+        if (zone !== undefined)
+          for (const p of zoneless) {
+            p.facts.zone = zone;
+            guess(p, ["zone"], `the track fits these photos' times at ${zone}`);
+          }
       }
       if (fit.shiftHours !== undefined) {
         const ms = fit.shiftHours * 3_600_000;

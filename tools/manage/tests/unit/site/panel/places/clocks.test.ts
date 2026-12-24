@@ -228,3 +228,59 @@ describe("the rows", { tags: ["smoke"] }, () => {
     expect(pointIn(path, from + 2 * 3_600_000)).toBeUndefined();
   });
 });
+
+/** Where the test's ship was at a moment. */
+const lonAt = (at: number) => -68.3 + ((at - Date.UTC(2024, 11, 24, 8)) / 600_000) * 0.05;
+
+/** A ship going east from Ushuaia: a point every 10 min from 08:00 UTC, about 3 km apart. */
+const TRACK = Array.from({ length: 100 }, (_, i) => {
+  const at = Date.UTC(2024, 11, 24, 8) + i * 600_000;
+  return [at, -54.8, -68.3 + i * 0.05] as const;
+});
+/** The GoPro's pictures, at true local times (−03:00), with GPS, the clock 3 h behind, no zone. */
+const located = (times: readonly string[]) =>
+  times.map((t, i) => {
+    const [h, m] = t.split(":").map(Number) as [number, number];
+    const truth = Date.UTC(2024, 11, 24, h + 3, m);
+    const wall = `${String(h - 3).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    return pic(`GOPR${i}.JPG`, "HERO", {
+      taken: `2024-12-24 ${wall}:00`,
+      lat: -54.8,
+      lon: lonAt(truth),
+    });
+  });
+
+describe("a camera's clock read against the track", { tags: ["smoke"] }, () => {
+  // The R8 shoots at other times of day: no shared moments.
+  const apart = r8(["06:01", "06:30"]).concat(r8(["07:10"]));
+
+  test("a GPS point that meets the track only after a shift is a clock off, said as one", () => {
+    const streams = streamsOf(
+      [...apart, ...located(["10:05", "11:40", "13:15", "14:50"])].map(spotOf),
+      "?",
+      TRACK,
+    );
+    const go = streams.find((s) => s.key === "HERO");
+    expect(go?.clock).toBe("off");
+    expect(go?.fix).toMatchObject({ ms: 3 * 3_600_000, zone: "-03:00", by: "track" });
+  });
+
+  test("one that meets it as it is agrees; one with nothing to read against says so", () => {
+    const right = located(["10:05", "11:40", "13:15"]).map((p) =>
+      pic(p.stack?.files[0]?.file.slice(3) ?? "", "HERO", {
+        ...p.facts,
+        taken: (p.facts.taken as string).replace(
+          / (\d\d)/,
+          (_, h: string) => ` ${String(Number(h) + 3).padStart(2, "0")}`,
+        ),
+        zone: "-03:00",
+      }),
+    );
+    expect(
+      streamsOf([...apart, ...right].map(spotOf), "?", TRACK).find((s) => s.key === "HERO")?.clock,
+    ).toBe("agrees");
+    const lone = streamsOf([...apart, ...gopro(["10:05", "11:40"])].map(spotOf), "?");
+    expect(lone.find((s) => s.key === "HERO")?.clock).toBe("unknown");
+    expect(lone.find((s) => s.key === "R8")?.clock).toBe("ref");
+  });
+});

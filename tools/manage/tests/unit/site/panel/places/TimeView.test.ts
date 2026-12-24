@@ -120,11 +120,12 @@ describe("Wide", { tags: ["smoke"] }, () => {
     const heads = within(table)
       .getAllByRole("columnheader")
       .map((h) => h.textContent);
-    expect(heads[1]).toContain("Canon EOS R8");
+    expect(heads[1]).toContain("−03:00 · 6");
+    expect(heads[1]).toContain("Others read against it");
     expect(heads[1]).toContain("−03:00 · 6");
     expect(heads[2]).toContain("GoPro HERO12");
     expect(heads[2]).toContain("no zone · 4");
-    expect(heads[2]).toContain("+3h · −03:00");
+    expect(heads[2]).toContain("Clock looks 3 h behind · −03:00");
     expect(heads[3]).toContain("Location");
     expect(screen.getByText("Tue, Dec 24")).toBeTruthy();
     expect(screen.getByText("Wed, Dec 25")).toBeTruthy();
