@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * A page's sections as filters over its pictures, as the panel shows them: which section each
+ * picture lands in (the first whose rule takes it, else Everything else), how many each rule
+ * takes and how many of those an earlier section took first, and a section's rule as chips. The
+ * site lays the page out with the same rules (compose.ts), so the panel and the page agree.
+ *
+ * @module
+ */
+
+import { ruleMatches, type ComposeItem } from "@markurtz/content/compose";
+import type { Rule, Section } from "@markurtz/content/schema";
+import { readPage } from "@markurtz/content/short";
+import { PHOTO_ID } from "@markurtz/media-contract/gallery";
+import { publicPaths, tagLeaf } from "@markurtz/media-contract/tags";
+import type { Picture } from "../../../app/albums/types.ts";
+import type { IconName } from "../kit/icons.tsx";
+import { GALLERY } from "../../clients/kind.ts";
+import type { PageView } from "../api.ts";
+import { albumOf } from "../pictures/model.ts";
+import { bodyOf, kindOfPage } from "./PageRows.tsx";
+import { SECTIONS } from "./words.ts";
+
+/** A picture's name in its page's document: its number on the site, or a client photo's id. */
+export const refOf = (p: Picture): number | string | undefined => {
+  const entry = p.cloud?.ref.entry;
+  if (entry === undefined) return undefined;
+  const n = Number(entry);
+  if (Number.isInteger(n) && n > 0) return n;
+  return PHOTO_ID.test(entry) ? entry : undefined;
+};
+
+/** A picture as compose() reads it: its time, town, tags and kind, from its facts. */
+export const itemOf = (p: Picture): ComposeItem => {
+  const f = p.facts;
+  const taken = f.taken && `${f.taken.slice(0, 19).replace(" ", "T")}${f.zone ?? ""}`;
+  const who = publicPaths(f.who);
+  const what = publicPaths(f.what);
+  const scene = publicPaths(f.scene);
+  return {
+    id: refOf(p) ?? p.id,
+    kind: p.cloud?.kind === "video" || p.stack?.files[0]?.kind === "video" ? "film" : "photo",
+    ...(taken && { taken }),
+    ...((f.town ?? f.state ?? f.country) !== undefined && {
+      place: { town: f.town, state: f.state, country: f.country },
+    }),
+    ...(who.length > 0 && { who }),
+    ...(what.length > 0 && { what }),
+    ...(scene.length > 0 && { scene }),
+  };
+};
+
+/** A page's sections as the model reads them, each with the body row it starts at. */
+export const sectionsOf = (page: PageView): readonly (Section & { readonly n: number })[] => {
+  const kind = kindOfPage(page);
+  if (!kind) return [];
+  const read = readPage(page.doc, kind.shape);
+  const sections = (read.page["sections"] ?? []) as Section[];
+  return sections.map((s, i) => Object.assign(s, { n: read.where(["sections", i])[1] as number }));
+};
+
+/** The album a page's pictures are in: a client gallery's path, else its page path. */
+export const albumOfPage = (page: PageView): string =>
+  page.kind === GALLERY ? page.address : albumOf(page.folder);
+
+/** Whether a page's body holds its pictures: a kind with pictures of its own. */
+export const hasPictures = (page: PageView): boolean => kindOfPage(page)?.media === true;
+
+/** Whether the page hides Everything else. */
+export const restHidden = (page: PageView): boolean => page.doc["rest"] === "hidden";
+
+/** The section a picture lands in, by its title (Everything else when none takes it). */
+export const sectionOfPicture = (page: PageView): ((p: Picture) => string) => {
+  const sections = sectionsOf(page).filter((s) => s.rule);
+  return (p) => {
+    const item = itemOf(p);
+    const s = sections.find((sec) => ruleMatches(sec.rule as Rule, item));
+    return s ? (s.title ?? SECTIONS.untitled) : SECTIONS.rest;
+  };
+};
+
+/** What a section takes, of a page's pictures. */
+export interface Took {
+  /** Those that land in it. */
+  readonly pictures: readonly Picture[];
+  /** How many its rule takes in all. */
+  readonly match: number;
+  /** How many of those an earlier section took first. */
+  readonly earlier: number;
+}
+
+/**
+ * What each section takes, by its body row, and Everything else (`rest`): the pictures no section
+ * took. A written page's sections take only their picks.
+ */
+export const tookOf = (
+  page: PageView,
+  pictures: readonly Picture[],
+): { readonly sections: ReadonlyMap<number, Took>; readonly rest: readonly Picture[] } => {
+  const sections = sectionsOf(page);
+  const items = pictures.map((p) => ({ p, item: itemOf(p) }));
+  const owner = new Map<Picture, number>();
+  const out = new Map<number, Took>();
+  for (const s of sections) {
+    const taking = s.rule ? items.filter(({ item }) => ruleMatches(s.rule as Rule, item)) : [];
+    const mine = taking.filter(({ p }) => !owner.has(p));
+    for (const { p } of mine) owner.set(p, s.n);
+    out.set(s.n, {
+      pictures: mine.map(({ p }) => p),
+      match: taking.length,
+      earlier: taking.length - mine.length,
+    });
+  }
+  return { sections: out, rest: pictures.filter((p) => !owner.has(p)) };
+};
+
+/** One part of a rule as a chip: its icon, its words, and the rule without it. */
+export interface RuleChip {
+  /** The part's key in the rule, and for a list, the value. */
+  readonly key: keyof Rule;
+  readonly value?: string;
+  readonly icon: IconName;
+  readonly words: string;
+  /** What a hover says: the part in full. */
+  readonly title: string;
+}
+
+/** A day or a time, short: `Dec 24`, `Dec 24 14:00`. */
+export const shortWhen = (when: string): string => {
+  const [day, time] = when.split("T");
+  const [y, m, d] = (day as string).split("-");
+  if (!m) return y as string;
+  const month = new Date(Date.UTC(2000, Number(m) - 1, 1)).toLocaleString("en-US", {
+    month: "short",
+    timeZone: "UTC",
+  });
+  const date = d ? `${month} ${Number(d)}` : `${month} ${y}`;
+  return time ? `${date} ${time.slice(0, 5)}` : date;
+};
+
+/** The span a rule's from and to give, in words: one day, or from one to the other. */
+const spanWords = (from: string | undefined, to: string | undefined): string => {
+  if (from !== undefined && to !== undefined)
+    return from === to ? shortWhen(from) : SECTIONS.span(shortWhen(from), shortWhen(to));
+  return from !== undefined ? SECTIONS.from(shortWhen(from)) : SECTIONS.to(shortWhen(to ?? ""));
+};
+
+/** Chip groups of a rule, by key, with the words their hover starts with. */
+const LISTS: readonly { key: keyof Rule; icon: IconName; what: string }[] = [
+  { key: "places", icon: "pin", what: SECTIONS.place },
+  { key: "who", icon: "tag", what: SECTIONS.who },
+  { key: "what", icon: "tag", what: SECTIONS.what },
+  { key: "scene", icon: "tag", what: SECTIONS.scene },
+  { key: "camera", icon: "camera", what: SECTIONS.camera },
+];
+
+/** A rule as chips: its span, each place and tag, its kind, and its picks. */
+export const chipsOf = (rule: Rule | undefined): RuleChip[] => {
+  if (!rule) return [];
+  const chips: RuleChip[] = [];
+  if (rule.from !== undefined || rule.to !== undefined) {
+    const words = spanWords(rule.from, rule.to);
+    chips.push({ key: "from", icon: "clock", words, title: `${SECTIONS.when}: ${words}` });
+  }
+  for (const { key, icon, what } of LISTS)
+    for (const value of (rule[key] as readonly string[] | undefined) ?? [])
+      chips.push({ key, value, icon, words: tagLeaf(value), title: `${what}: ${value}` });
+  if (rule.kind !== undefined) {
+    const words = rule.kind === "film" ? SECTIONS.films : SECTIONS.photos;
+    chips.push({ key: "kind", icon: rule.kind === "film" ? "film" : "image", words, title: words });
+  }
+  if (rule.items?.length) {
+    const words = SECTIONS.picked(rule.items.length);
+    chips.push({ key: "items", icon: "check", words, title: SECTIONS.pickedTitle });
+  }
+  return chips;
+};
+
+/** The section's row, as written, by its place in the body. */
+export const sectionRow = (page: PageView, n: number): Readonly<Record<string, unknown>> => {
+  const row = bodyOf(page)[n];
+  return typeof row === "object" && row !== null && !Array.isArray(row)
+    ? (row as Record<string, unknown>)
+    : {};
+};

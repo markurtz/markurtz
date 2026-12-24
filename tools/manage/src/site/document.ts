@@ -230,6 +230,7 @@ export const PAGE_KEYS = new Set([
   "covers",
   "facts",
   "body",
+  "rest",
 ]);
 
 /**

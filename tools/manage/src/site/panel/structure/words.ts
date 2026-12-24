@@ -118,3 +118,31 @@ export const STRUCTURE = {
   noEntries: "None yet.",
   entryFacts: "Details",
 } as const;
+
+/** Every word of a page's sections as filters over its pictures, its closing card and its top. */
+export const SECTIONS = {
+  rest: "Everything else",
+  untitled: "Untitled section",
+  pictures: (n: number): string => (n === 1 ? "1 picture" : `${n} pictures`),
+  restWhy: "Always last: every picture no section above took.",
+  hidden: "Hidden",
+  takes: "Takes",
+  restHidden: "Hidden: these pictures are left off the page.",
+  hide: "Hide on the page",
+  show: "Show on the page",
+  // A rule's chips.
+  when: "When",
+  span: (from: string, to: string): string => `${from} – ${to}`,
+  from: (when: string): string => `From ${when}`,
+  to: (when: string): string => `Until ${when}`,
+  place: "Place",
+  who: "Who",
+  what: "What",
+  scene: "Scene",
+  camera: "Camera",
+  photos: "Photos",
+  films: "Films",
+  picked: (n: number): string => `Picked · ${n}`,
+  pickedTitle: "Picked by hand, on top of the rules",
+  noRule: "No rules yet",
+} as const;

@@ -64,7 +64,7 @@ export const GALLERY_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** The keys of its page, the only ones a layout edit may change. */
-const PAGE_KEYS: ReadonlySet<string> = new Set(["flow", "top", "covers", "body"]);
+const PAGE_KEYS: ReadonlySet<string> = new Set(["flow", "top", "covers", "body", "rest"]);
 
 /** The keys only the long form has, which converting takes out. */
 const LONG_KEYS = ["intro", "sections", "blocks", "top", "flow"] as const;

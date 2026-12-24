@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: Copyright contributors to the markurtz project */
+
+/* A page's sections as filters over its pictures: a section card's rule and pictures, the closing
+   Everything else, and the section's own screen. Built on the kit's tokens (kit/kit.css). */
+
+/* A section card's rule chips, then its pictures. */
+.k-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 4px 4px;
+}
+
+.k-rule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* A strip of thumbnails as wide as its card; the last place says how many more. */
+.k-strip {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.k-strip > img,
+.k-strip-none,
+.k-strip-more {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 5px;
+}
+
+.k-strip > img {
+  object-fit: cover;
+  background: var(--k-sunken);
+}
+
+.k-strip-none {
+  background: var(--k-sunken);
+}
+
+.k-strip-more {
+  display: grid;
+  place-items: center;
+  color: var(--k-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--k-sunken);
+}
+
+.k-card.rest .k-strip {
+  padding: 0 4px 4px;
+}
+
+/* Everything else hidden: the card stays, quieter, its pictures dimmed. */
+.k-rest-hidden .k-strip {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
