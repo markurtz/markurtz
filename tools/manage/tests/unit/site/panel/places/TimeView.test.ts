@@ -178,7 +178,13 @@ describe("Panel", { tags: ["smoke"] }, () => {
       within(switcher)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Canon EOS R8", "GoPro HERO12", "Location", "1 without a time", "Map"]);
+    ).toEqual([
+      "Canon EOS R8",
+      "GoPro HERO12, Clock looks off",
+      "Location",
+      "1 without a time",
+      "Map",
+    ]);
     expect(screen.getAllByRole("columnheader")).toHaveLength(2);
     // The R8 by itself: 09, 12, 14, 16 and the next day's 08; not the GoPro's early hours.
     expect(screen.queryByText("06:00")).toBeNull();

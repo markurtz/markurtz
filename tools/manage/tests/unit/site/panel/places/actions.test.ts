@@ -161,7 +161,9 @@ describe("Shift time", { tags: ["smoke"] }, () => {
     expect(screen.getByText("14:00 +01:00")).toBeTruthy();
     expect(screen.getByText("10:00 −03:00")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Keep the clock" }));
-    expect(screen.getByTitle("The clock reading stays; the moment moves.")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "The clock reading stays; the moment moves." }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Shift 2" }));
     expect(onHold.mock.calls[0]?.[0].map((h) => h.edit.set)).toEqual([
       { zone: "+01:00" },
@@ -211,7 +213,9 @@ describe("Set place", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Find" }));
     await screen.findByText("Ushuaia, Argentina");
     expect(
-      screen.getByTitle("Pictures on the site only keep the town, not the exact spot."),
+      screen.getByRole("button", {
+        name: "Pictures on the site only keep the town, not the exact spot.",
+      }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Put 2 here" }));
     const [edits, words] = onHold.mock.calls[0] ?? [];

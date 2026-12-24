@@ -36,9 +36,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The chip stays small to the eye; its button is a full 24 px to the pointer. */
 .tp-chip {
   position: relative;
   display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   padding: 0;
   background: none;
   border: 0;
@@ -170,6 +173,11 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
+  min-height: 24px;
+}
+
+label.tp-all {
+  cursor: pointer;
 }
 
 .tp-all b {
@@ -180,6 +188,9 @@
 }
 
 .tp-all input {
+  flex: none;
+  width: 16px;
+  height: 16px;
   margin: 0;
   accent-color: var(--k-accent);
 }
@@ -339,6 +350,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 24px;
   padding: 4px 9px;
   color: var(--k-ink);
   font-size: 0.72rem;

@@ -766,11 +766,12 @@ describe("a write that doesn't go through whole", { tags: ["smoke"] }, () => {
 });
 
 describe("Time and place", { tags: ["smoke"] }, () => {
-  test("opens from the grid with every picture; Back returns to the grid", async () => {
+  test("opens from the grid, headed and focused; Back returns to the grid", async () => {
     draw();
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Time and place" }));
     expect(await screen.findByRole("region", { name: "Time and place" })).toBeTruthy();
+    await focused("heading", "Time and place");
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     await focused("button", "Time and place");
   });

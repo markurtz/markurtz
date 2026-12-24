@@ -25,7 +25,7 @@ import type { Picture } from "../../../app/albums/types.ts";
 import { shiftText } from "../../../meta/times.ts";
 import { useDock } from "../kit/dock.ts";
 import { Icon } from "../kit/icons.tsx";
-import { Chip, Tip } from "../kit/parts.tsx";
+import { Chip, Hint, Tip } from "../kit/parts.tsx";
 import type { Pin } from "../map/pins.ts";
 import { Thumb as PictureThumb } from "../pictures/Details.tsx";
 import { type Held, media, thumbOf } from "../pictures/model.ts";
@@ -146,8 +146,11 @@ const Head = ({
   const why = fix
     ? [
         W.clockWhy(fix.moments.length, fix.against),
-        ...fix.moments.slice(0, 4).map((m) => `${m.own.name} ≈ ${m.ref.name}`),
-      ].join("\n")
+        fix.moments
+          .slice(0, 4)
+          .map((m) => `${m.own.name} ≈ ${m.ref.name}`)
+          .join("; "),
+      ].join(" ")
     : undefined;
   return (
     <th scope="col" className={fix ? "tp-cam off" : "tp-cam"}>
@@ -166,8 +169,10 @@ const Head = ({
       </span>
       {fix ? (
         <span className="tp-fix">
-          <span className="tp-fix-val" title={why}>
-            <Icon name="spark" />
+          <span className="tp-fix-val">
+            <Hint text={why ?? ""}>
+              <Icon name="spark" />
+            </Hint>
             {W.clockOff(shiftText(fix.ms), fix.zone ? zoneText(fix.zone) : undefined)}
           </span>
           <button
@@ -325,7 +330,7 @@ const Columns = ({
         <thead>
           <tr>
             <th scope="col" className="tp-hr">
-              <span title={W.zoneOfRows}>{zoneText(zone)}</span>
+              <Hint text={`${W.zoneOfRows}: ${zoneText(zone)}`}>{zoneText(zone)}</Hint>
             </th>
             {streams.map((s) => (
               <Head
@@ -484,7 +489,12 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
                 <Chip icon="camera" on={shownOne === s.key}>
                   {s.key === NO_CAMERA ? W.noCamera : s.name}
                 </Chip>
-                {s.fix ? <i className="tp-dot" title={W.clockOffShort} /> : null}
+                {s.fix ? (
+                  <>
+                    <i className="tp-dot" aria-hidden="true" />
+                    <span className="vh">{`, ${W.clockOffShort}`}</span>
+                  </>
+                ) : null}
               </button>
             ))}
             <button

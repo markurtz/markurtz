@@ -27,6 +27,13 @@ const pic = (name: string, camera: string | undefined, facts: Record<string, unk
     },
   }) as unknown as Picture;
 
+/** Nine clock readings 20 min apart from an hour. */
+const every20 = (from: number) =>
+  Array.from({ length: 9 }, (_, i) => {
+    const m = from * 60 + i * 20;
+    return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  });
+
 /** The R8's pictures, zoned, at these clock readings on Dec 24. */
 const r8 = (times: readonly string[]) =>
   times.map((t, i) => pic(`IMG_${i}.CR3`, "R8", { taken: `2024-12-24 ${t}:00`, zone: "-03:00" }));
@@ -101,6 +108,35 @@ describe("the streams", { tags: ["smoke"] }, () => {
     expect(streamsOf([...r8(R8_TIMES), ...agree].map(spotOf), "?")[1]?.fix).toBeUndefined();
     const bare = streamsOf(gopro(R8_TIMES).map(spotOf), "?");
     expect(bare[0]?.fix).toBeUndefined();
+  });
+
+  test("two right clocks used at different times of day get no fix", () => {
+    const morning = r8(every20(8));
+    const evening = every20(18).map((t, i) =>
+      pic(`E${i}`, "HERO", { taken: `2024-12-24 ${t}:00`, zone: "-03:00" }),
+    );
+    expect(streamsOf([...morning, ...evening].map(spotOf), "?")[1]?.fix).toBeUndefined();
+  });
+
+  test("one burst against one picture is one moment, not three", () => {
+    const burst = ["12:00", "12:01", "12:02"].map((t, i) =>
+      pic(`B${i}`, "HERO", { taken: `2024-12-24 ${t}:00`, zone: "-03:00" }),
+    );
+    const one = pic("IMG_9.CR3", "R8", { taken: "2024-12-24 14:31:00", zone: "-03:00" });
+    const others = r8(["07:00", "08:10", "20:40"]);
+    const streams = streamsOf([...others, one, ...burst].map(spotOf), "?");
+    expect(streams.find((s) => s.key === "HERO")?.fix).toBeUndefined();
+  });
+
+  test("moments from one sitting stand only when their places agree too", () => {
+    const sitting = ["09:39", "09:52", "10:03", "10:18"];
+    const ref = r8(sitting).map((p, i) => pic(`S${i}`, "R8", { ...p.facts, lat: -64, lon: -63 }));
+    const off = gopro(sitting);
+    expect(streamsOf([...ref, ...off].map(spotOf), "?")[1]?.fix).toBeUndefined();
+    const placed = off.map((p, i) => pic(`P${i}`, "HERO", { ...p.facts, lat: -64.001, lon: -63 }));
+    expect(streamsOf([...ref, ...placed].map(spotOf), "?")[1]?.fix).toMatchObject({
+      ms: 3 * 3_600_000,
+    });
   });
 
   test("pictures far apart are not the same moment", () => {

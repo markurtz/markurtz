@@ -59,6 +59,15 @@ export const MATCH_MS = 3 * 60_000;
 /** How far apart two pictures may be and still be the same moment, when both know their place. */
 export const MOMENT_METERS = 2000;
 
+/** The longest gap between a camera's pictures that still counts as one sitting. */
+export const SITTING_GAP_MS = 45 * 60_000;
+
+/**
+ * How far a runner-up shift must be from the best to count as another answer: a camera shooting
+ * to a steady rhythm lines up at many shifts, and none of them is proof.
+ */
+const OTHER_ANSWER_MS = 30 * 60_000;
+
 /** The fewest shared moments a fix stands on. */
 export const FEWEST_MOMENTS = 3;
 
@@ -82,8 +91,8 @@ export const momentOf = (s: Spot, zone?: string): number | undefined => {
   return z ? instant(s.taken, z) : wallMs(s.taken);
 };
 
-/** The nearest of some sorted moments to one, by halves. */
-const nearest = (sorted: readonly (readonly [number, Spot])[], at: number) => {
+/** The first index of some sorted moments at or after one, by halves. */
+const firstFrom = (sorted: readonly (readonly [number, Spot])[], at: number): number => {
   let lo = 0;
   let hi = sorted.length;
   while (lo < hi) {
@@ -91,12 +100,16 @@ const nearest = (sorted: readonly (readonly [number, Spot])[], at: number) => {
     if ((sorted[mid] as readonly [number, Spot])[0] < at) lo = mid + 1;
     else hi = mid;
   }
-  const after = sorted[lo];
-  const before = sorted[lo - 1];
-  if (!before) return after;
-  if (!after) return before;
-  return at - before[0] <= after[0] - at ? before : after;
+  return lo;
 };
+
+/** Whether two pictures were both placed, and near each other. */
+const placedNear = (a: Spot, b: Spot): boolean =>
+  a.lat !== undefined &&
+  a.lon !== undefined &&
+  b.lat !== undefined &&
+  b.lon !== undefined &&
+  meters({ lat: a.lat, lon: a.lon }, { lat: b.lat, lon: b.lon }) <= MOMENT_METERS;
 
 /** Whether two pictures are far apart, when both know their place. */
 const farApart = (a: Spot, b: Spot): boolean =>
@@ -106,22 +119,44 @@ const farApart = (a: Spot, b: Spot): boolean =>
   b.lon !== undefined &&
   meters({ lat: a.lat, lon: a.lon }, { lat: b.lat, lon: b.lon }) > MOMENT_METERS;
 
-/** The shared moments of a camera's pictures with the stream read against, once shifted. */
+/**
+ * The shared moments of a camera's pictures with the stream read against, once shifted: each
+ * picture of either side in one moment at most, the nearest pairs first.
+ */
 const momentsAt = (
   own: readonly Spot[],
   ref: readonly (readonly [number, Spot])[],
   ms: number,
   zone: string | undefined,
   within: number,
-): Moment[] =>
-  own.flatMap((s): Moment[] => {
+): Moment[] => {
+  const pairs: Moment[] = [];
+  for (const s of own) {
     const at = momentOf(s, zone);
-    if (at === undefined) return [];
-    const near = nearest(ref, at + ms);
-    if (!near) return [];
-    const apart = Math.abs(near[0] - (at + ms));
-    return apart <= within && !farApart(near[1], s) ? [{ ref: near[1], own: s, apart }] : [];
-  });
+    if (at === undefined) continue;
+    for (let i = firstFrom(ref, at + ms - within); i < ref.length; i++) {
+      const [t, r] = ref[i] as readonly [number, Spot];
+      if (t > at + ms + within) break;
+      if (!farApart(r, s)) pairs.push({ ref: r, own: s, apart: Math.abs(t - (at + ms)) });
+    }
+  }
+  const usedRef = new Set<Spot>();
+  const usedOwn = new Set<Spot>();
+  return pairs
+    .toSorted((x, y) => x.apart - y.apart)
+    .filter((m) => {
+      if (usedRef.has(m.ref) || usedOwn.has(m.own)) return false;
+      usedRef.add(m.ref);
+      usedOwn.add(m.own);
+      return true;
+    });
+};
+
+/** How many sittings some moments come from: a camera's pictures with no long gap between. */
+const sittingsOf = (moments: readonly Moment[], zone: string | undefined): number => {
+  const at = moments.map((m) => momentOf(m.own, zone) as number).toSorted((x, y) => x - y);
+  return at.filter((t, i) => i === 0 || t - (at[i - 1] as number) > SITTING_GAP_MS).length;
+};
 
 /** The median of some numbers. */
 const median = (values: readonly number[]): number => {
@@ -149,10 +184,14 @@ export const clockFix = (own: Stream, ref: Stream): ClockFix | undefined => {
   if (refAt.length < FEWEST_MOMENTS) return undefined;
   const scored = SHIFTS.map((ms) => [ms, momentsAt(own.spots, refAt, ms, zone, LOOSE_MS)] as const);
   const asIs = scored.find(([ms]) => ms === 0)?.[1].length ?? 0;
-  const [best, loose] = scored.toSorted(
+  const ranked = scored.toSorted(
     (a, b) => b[1].length - a[1].length || Math.abs(a[0]) - Math.abs(b[0]),
-  )[0] as (typeof scored)[number];
+  );
+  const [best, loose] = ranked[0] as (typeof scored)[number];
   if (best === 0 || loose.length < FEWEST_MOMENTS || loose.length < asIs * 2 + 1) return undefined;
+  // One answer only: another shift that lines up over half as well leaves the clock unproven.
+  const other = ranked.find(([ms]) => Math.abs(ms - best) > OTHER_ANSWER_MS)?.[1].length ?? 0;
+  if (other * 2 > loose.length) return undefined;
   // To the minute: the gaps the loose moments leave, their middle one.
   const exact = median(
     loose.map((m) => (momentOf(m.ref, ref.zone) as number) - (momentOf(m.own, zone) as number)),
@@ -160,6 +199,10 @@ export const clockFix = (own: Stream, ref: Stream): ClockFix | undefined => {
   const ms = Math.round(exact / 60_000) * 60_000;
   const moments = momentsAt(own.spots, refAt, ms, zone, MATCH_MS);
   if (moments.length < FEWEST_MOMENTS) return undefined;
+  // Moments from one sitting alone could be any two sittings slid together, unless the places
+  // agree too.
+  const placed = moments.filter((m) => placedNear(m.ref, m.own)).length;
+  if (sittingsOf(moments, zone) < 2 && placed < FEWEST_MOMENTS) return undefined;
   const takesZone = !own.zone && ref.zone !== undefined;
   return {
     ms,

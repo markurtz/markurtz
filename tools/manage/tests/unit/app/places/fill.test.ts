@@ -47,6 +47,8 @@ describe("filling places and times", { tags: ["sanity"], timeout: 60_000 }, () =
         set: expect.objectContaining({ lat: "-54.8", lon: "-68.3", town: "Ushuaia" }),
         was: expect.objectContaining({ lat: "" }),
         reasons: [expect.stringContaining("IMG_0100.jpg")],
+        // Lent by a neighbor: a guess, not sure.
+        notes: [{ reason: expect.stringContaining("IMG_0100.jpg"), facts: ["place"] }],
       },
     ]);
     expect(filled.gaps).toEqual([0, 2]);

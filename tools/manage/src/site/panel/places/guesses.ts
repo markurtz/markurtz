@@ -54,12 +54,8 @@ export interface Guesses {
 /** The time facts a fill sets. */
 const TIME_FACTS = ["taken", "zone"] as const;
 
-/** The reasons that are a sure source, not a guess: the track, the file's own GPS, a zone's place. */
-const SURE = [/^from the track at its time$/, /^the time zone where it was taken/, /^the phone's/];
-
-/** Whether a fill's reasons, all of them, are sure. */
-const sure = (reasons: readonly string[]): boolean =>
-  reasons.every((r) => SURE.some((s) => s.test(r)));
+/** The facts a note is about that make it a time's, not a place's. */
+const TIME_NOTE_FACTS: ReadonlySet<string> = new Set(["taken", "zone"]);
 
 /** A reason as a hover says it: a sentence. */
 const said = (reason: string): string => {
@@ -87,13 +83,13 @@ export const guessedOf = (
     facts: { ...spot.picture.facts, ...set } as Picture["facts"],
   });
   // A town named from the file's own GPS, near enough, has no reason: it is from the file.
-  const reasons = found.reasons.length
-    ? found.reasons.filter((r) =>
-        part === "place" ? !/zone|clock|times at/.test(r) : /zone|clock|times at/.test(r),
-      )
-    : [];
+  const notes = found.notes.filter(
+    (n) => n.facts.some((f) => TIME_NOTE_FACTS.has(f)) === (part === "time"),
+  );
+  const reasons = notes.map((n) => n.reason);
   const shown = reasons.length ? reasons : part === "place" ? ["from GPS in the file"] : [];
-  const how: GuessHow = !reasons.length || sure(reasons) ? "auto" : "guess";
+  // Sure when every source says so (or none is named: the file's own GPS).
+  const how: GuessHow = notes.every((n) => n.sure) ? "auto" : "guess";
   const text =
     part === "place"
       ? placeText(after)
