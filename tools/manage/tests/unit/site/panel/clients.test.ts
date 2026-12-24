@@ -12,6 +12,7 @@ import type { AlbumRow } from "../../../../src/app/albums/types.ts";
 import type { LinkRow } from "../../../../src/catalog/links.ts";
 import type { GalleryDetails } from "../../../../src/site/clients/routes.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
+import { usePublishAs } from "../../../../src/site/panel/publishAs.ts";
 import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import {
   Galleries,
@@ -241,6 +242,14 @@ const draw = (inner?: EditorProps["inner"]) => {
 
 /** What the tool heard at a route, last first. */
 const heard = (at: string) => tool.calls.filter((c) => c.at === at).toReversed();
+
+/** The panel's foot as a gallery changes it: its Publish, when something stands in for it. */
+const Foot = () => {
+  const as = usePublishAs();
+  return as
+    ? createElement("button", { type: "button", onClick: as.go }, `Foot: ${as.label}`)
+    : null;
+};
 
 /** Opens a gallery from the list. */
 const openGallery = async (name = "Alex and Sam") => {
@@ -636,13 +645,29 @@ describe("its photos", { tags: ["smoke"] }, () => {
     // Only the gallery has it: no words are asked for.
     expect(screen.queryByLabelText("Words for p3.jpg")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Publish: / }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Send: / }));
     expect(await screen.findByText("1 to add.")).toBeTruthy();
     expect(screen.getByText(/The photos go to the gallery now/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Send now" }));
     expect(await screen.findByText("Sent. The client sees it on their link now.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to Alex and Sam" }));
     expect(await screen.findByRole("region", { name: "Client gallery Alex and Sam" })).toBeTruthy();
+  });
+
+  test("the foot's Publish is the gallery's Send while it is open, and opens it", async () => {
+    draw();
+    render(createElement(Foot));
+    expect(screen.queryByRole("button", { name: "Foot: Send" })).toBeNull();
+    await openGallery();
+    fireEvent.click(screen.getByRole("button", { name: "Foot: Send" }));
+    expect(await screen.findByRole("region", { name: "Photos of Alex and Sam" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Send" })).toBeTruthy();
+    // Back on the list, no gallery is open: Publish is the site's again.
+    fireEvent.click(screen.getByRole("button", { name: "Back to Alex and Sam" }));
+    // Once its page is read, so the Back pressed is the one drawn to stay.
+    await screen.findByRole("button", { name: "Add a row" });
+    fireEvent.click(screen.getByRole("button", { name: "Back to galleries" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Foot: Send" })).toBeNull());
   });
 });
 

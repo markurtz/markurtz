@@ -35,8 +35,9 @@ import { Icon } from "./kit/icons.tsx";
 import { Add, Group } from "./kit/parts.tsx";
 import { GalleryPage, readLayout } from "./layout.tsx";
 import { PictureGrid } from "./pictures.tsx";
-import { useOnGrid } from "./pictures/model.ts";
-import { CLIENT_WORDS as W } from "./words.ts";
+import { keep as keepPictures, useOnGrid } from "./pictures/model.ts";
+import { setPublishAs } from "./publishAs.ts";
+import { CLIENT_WORDS as W, PICTURE_WORDS } from "./words.ts";
 
 /** Where the row stands: every gallery, one, its photos, or a new one. */
 type View =
@@ -861,6 +862,20 @@ export const Galleries = ({ inner }: Partial<EditorProps>) => {
     else inner({ to: W.galleries, back: toList });
   }, [inner, oneOpen, rowBack, toList]);
   useEffect(() => () => inner?.(undefined), [inner]);
+  // A gallery open, or its photos: the foot's Publish is its Send, which opens the photos at Send.
+  const openId = view.name === "one" || view.name === "photos" ? view.id : undefined;
+  const openTitle = openId === undefined ? "" : (rowOf(openId)?.title ?? openId);
+  useEffect(() => {
+    if (openId === undefined) return undefined;
+    setPublishAs({
+      label: PICTURE_WORDS.send,
+      go: () => {
+        keepPictures(pathOf(openId), (k) => ({ ...k, view: { name: "work" }, stage: "publish" }));
+        setView({ name: "photos", id: openId, title: openTitle });
+      },
+    });
+    return () => setPublishAs(undefined);
+  }, [openId, openTitle]);
 
   if (list.error) return <p role="alert">{W.unread(list.error)}</p>;
   if (!list.value) return <p className="quiet">{W.reading}</p>;

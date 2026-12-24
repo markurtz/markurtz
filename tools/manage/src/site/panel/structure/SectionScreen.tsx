@@ -13,7 +13,7 @@
  * @module
  */
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ruleMatches } from "@markurtz/content/compose";
 import { spanOf } from "@markurtz/content/rows";
 import type { Rule, SectionLook } from "@markurtz/content/schema";
@@ -24,6 +24,7 @@ import { useDock } from "../kit/dock.ts";
 import { Icon, type IconName } from "../kit/icons.tsx";
 import { Add, Chip, Group, Row, Seg, Tip } from "../kit/parts.tsx";
 import { nameOf, thumbOf } from "../pictures/model.ts";
+import { PictureWorkspace } from "../pictures.tsx";
 import type { EditorProps } from "../registry.ts";
 import { rowWords } from "../words.ts";
 import { RowActions, rowData } from "./editors.tsx";
@@ -33,12 +34,16 @@ import { usePagePictures } from "./SectionCards.tsx";
 import {
   chipsOf,
   itemOf,
+  albumOfPage,
   refOf,
+  sectionNamesOf,
+  sectionOfPicture,
   type RuleChip,
   sectionsOf,
   shortWhen,
   tookOf,
 } from "./sections.ts";
+import { coversOf } from "./TopScreen.tsx";
 import { SECTION_SCREEN as W } from "./words.ts";
 
 /** The looks a section offers, in order. */
@@ -404,6 +409,36 @@ const Inside = (props: EditorProps & { readonly sectionId: string | undefined })
   );
 };
 
+/**
+ * A section's pictures in the workspace's List view, sorted by time, with every view's tools. The
+ * workspace reads the pictures itself: the section's are those it takes, by id, one a line.
+ */
+const SectionList = ({ ids, ...props }: EditorProps & { readonly ids: string }) => {
+  const { page, save, inner } = props;
+  // Kept by the ids it holds, so the workspace sorts its pictures again only as they change.
+  const only = useMemo(() => {
+    const these = new Set(ids.split("\n"));
+    return (p: Picture): boolean => these.has(p.id);
+  }, [ids]);
+  return (
+    <PictureWorkspace
+      album={albumOfPage(page)}
+      stamp={page.stamp}
+      covers={coversOf(page.doc).filter((c): c is number => typeof c === "number")}
+      onCover={(next) =>
+        save([next.length ? { path: ["covers"], value: next } : { path: ["covers"] }])
+      }
+      bare
+      view="list"
+      only={only}
+      sectionOf={sectionOfPicture(page)}
+      sections={sectionNamesOf(page)}
+      {...(page.address ? { address: page.address } : {})}
+      {...(inner ? { inner } : {})}
+    />
+  );
+};
+
 /** A section's screen on a page with pictures. */
 export const SectionScreen = (props: EditorProps) => {
   const { page, row, save, typing, onTyping } = props;
@@ -534,9 +569,11 @@ export const SectionScreen = (props: EditorProps) => {
             />
           }
         >
-          {took && mine ? (
+          {took && mine && !picking ? (
+            <SectionList {...props} ids={mine.pictures.map((p) => p.id).join("\n")} />
+          ) : took && mine ? (
             <Pictures
-              shown={picking ? [...mine.pictures, ...took.rest] : mine.pictures}
+              shown={[...mine.pictures, ...took.rest]}
               picking={picking}
               isIn={(p) => inSection.has(p)}
               byRule={byRule}

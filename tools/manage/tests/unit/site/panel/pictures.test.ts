@@ -305,7 +305,8 @@ const heads = () =>
   [...document.querySelectorAll(".pw-group")].map((g) => g.getAttribute("aria-label"));
 
 /** Opens the Publish stage. */
-const publishStage = () => fireEvent.click(screen.getByRole("button", { name: /^Publish: / }));
+/** Opens the last stage: Publish, or Send for a client gallery. */
+const publishStage = (name = /^Publish: /) => fireEvent.click(screen.getByRole("button", { name }));
 
 /** Opens the bar's Filter and picks a state. */
 const showState = (state: string) => {
@@ -1115,7 +1116,7 @@ describe("a client gallery", { tags: ["smoke"] }, () => {
     expect(screen.queryByLabelText("Words for b.jpg")).toBeNull();
     expect(screen.queryByRole("button", { name: "Set as cover" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
-    publishStage();
+    publishStage(/^Send: /);
     expect(await screen.findByRole("button", { name: /^Send/ })).toBeTruthy();
     // No web copies are made for a gallery.
     await act(() => new Promise((r) => setTimeout(r, COPIES_WAIT * 1.5)));
@@ -1732,7 +1733,7 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
       }),
     );
     await grid();
-    publishStage();
+    publishStage(/^Send: /);
     expect(await screen.findByRole("button", { name: /^Send/ })).toBeTruthy();
     fireEvent.keyDown(screen.getByRole("heading", { name: "Send" }), { key: "Escape" });
     expect(await screen.findByRole("button", { name: /^Fill in/, current: "step" })).toBeTruthy();
