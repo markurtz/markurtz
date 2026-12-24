@@ -50,7 +50,7 @@ test.describe("a client link", () => {
   });
 
   test(
-    "downloads a photo under its own name from its menu, and the whole gallery as one zip",
+    "downloads a photo under its own name from its menu, and the whole gallery as the zip picked",
     { tag: ["@sanity"] },
     async ({ page, open }) => {
       await open();
@@ -63,9 +63,12 @@ test.describe("a client link", () => {
       const photo = await one;
       expect(photo.suggestedFilename()).toBe("IMG_2.jpg");
       expect(await photo.failure()).toBeNull();
-      const all = page.waitForEvent("download");
+      // Download all asks Share or Screen, never Print, and takes that zip.
       await page.locator("[data-download-view]").click();
-      expect((await all).suggestedFilename()).toMatch(/\.zip$/);
+      await expect(page.locator("[data-dl-menu] a[data-dl]:visible")).toHaveCount(2);
+      const all = page.waitForEvent("download");
+      await page.locator('[data-dl-menu] [data-dl="share"]').click();
+      expect((await all).suggestedFilename()).toMatch(/-2048\.zip$/);
     },
   );
 
@@ -113,14 +116,15 @@ test.describe("when something is wrong", { tag: ["@sanity"] }, () => {
     open,
     portal,
   }) => {
-    const zip = keys.zip("engagement");
+    const zip = keys.zip("engagement", "screen");
     await portal.env.PHOTOS.delete(zip);
     await open("engagement");
     const one = page.waitForEvent("download");
     await page.locator("[data-download-view]").click();
+    await page.locator('[data-dl-menu] [data-dl="screen"]').click();
     expect((await one).suggestedFilename()).toBe("IMG_1.jpg");
     await expect(page.locator("[data-title]")).toBeVisible();
-    await portal.env.PHOTOS.put(zip, "a zip");
+    await portal.env.PHOTOS.put(zip, "a screen zip");
   });
 
   for (const theme of THEMES)

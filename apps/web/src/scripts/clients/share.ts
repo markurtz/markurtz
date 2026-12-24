@@ -3,13 +3,20 @@
 
 /**
  * Sharing and downloading what is showing or selected: the share sheet, which makes a link and
- * copies it, and downloads, as the ready-made zip for a whole gallery or one photo at a time.
+ * copies it, and downloads, as Share or Screen JPEGs (or a selection's print files): the
+ * ready-made zip of that kind for a whole gallery, or one photo at a time.
  *
  * @module
  */
 
-import { downloadName } from "@markurtz/media-contract/gallery";
-import { startDownload } from "./download";
+import {
+  downloadName,
+  downloadsOf,
+  type Download,
+  type Photo,
+  type Zip,
+} from "@markurtz/media-contract/gallery";
+import { openSetDownloads, startDownload } from "./download";
 import { anyOn, shown } from "./filter";
 import { failure, noteMade, recountLinks, type MadeLink } from "./links";
 import { LONG_TOAST_MS, type Portal } from "./page";
@@ -103,29 +110,61 @@ export const makeSheet = (p: Portal): Sheet => {
   };
 };
 
-/** Starts one download per photo, a little apart, so the browser asks once and keeps up. */
-export const downloadEach = (p: Portal, s: Session, ids: readonly string[]): void => {
+/**
+ * Starts one download per photo, a little apart, so the browser asks once and keeps up: each
+ * photo's download `d` (its full-size JPEG where it has no such file), and each film as it is.
+ */
+export const downloadEach = (
+  p: Portal,
+  s: Session,
+  ids: readonly string[],
+  d: Download = "screen",
+): void => {
   p.toast(ids.length === 1 ? p.t("startDownload") : p.t("startDownloads", { n: ids.length }));
   for (const [i, id] of ids.entries())
     setTimeout(() => {
       const photo = s.gallery.photos.find((x) => x.id === id);
       if (!photo) return;
-      // A photo downloads full size, as the zip has it; a film as it is.
-      if (photo.film) startDownload(photoUrl(s, id, "original"), photo.file);
-      else startDownload(photoUrl(s, id, "screen"), downloadName(photo, "screen"));
+      if (photo.film) {
+        startDownload(photoUrl(s, id, "original"), photo.file);
+        return;
+      }
+      const as = downloadsOf(photo).includes(d) ? d : "screen";
+      startDownload(photoUrl(s, id, as), downloadName(photo, as));
     }, i * DOWNLOAD_GAP_MS);
 };
 
+/** The photos of some ids, in their order. */
+const photosOf = (s: Session, ids: readonly string[]): Photo[] =>
+  ids.flatMap((id) => s.gallery.photos.filter((x) => x.id === id));
+
+/** Answers a selection's download: the menu asks Share, Screen or (when all have one) Print. */
+export const downloadSelected = (
+  p: Portal,
+  s: Session,
+  button: HTMLElement,
+  ids: readonly string[],
+): void =>
+  openSetDownloads(p, button, photosOf(s, ids), { print: true }, (d) => downloadEach(p, s, ids, d));
+
 /**
- * Downloads what is showing: the zip for a whole gallery with nothing filtered out, or photo by
- * photo. The zip is asked about first: opening an address that has none would leave the gallery.
+ * Downloads what is showing, as Share or Screen, picked from the menu beside the button: the zip
+ * of that kind for a whole gallery with nothing filtered out, or photo by photo. The zip is asked
+ * about first: opening an address that has none would leave the gallery.
  */
-export const downloadShown = async (p: Portal, s: Session): Promise<void> => {
+export const downloadShown = (p: Portal, s: Session, button: HTMLElement): void => {
   const ids = shown(p).map((x) => x.id);
+  openSetDownloads(p, button, photosOf(s, ids), { print: false }, (d) => {
+    void zipOrEach(p, s, ids, d as Zip);
+  });
+};
+
+/** Downloads a whole gallery's zip of one kind where it has one, else photo by photo. */
+const zipOrEach = async (p: Portal, s: Session, ids: readonly string[], z: Zip): Promise<void> => {
   if (s.link.whole && !anyOn(p)) {
-    const res = await ask(`${s.base}zip`, { method: "HEAD" });
+    const res = await ask(`${s.base}zip/${z}`, { method: "HEAD" });
     if (res?.ok) {
-      location.assign(`${s.base}zip`);
+      location.assign(`${s.base}zip/${z}`);
       return;
     }
     if (res?.status !== NO_ZIP) {
@@ -133,5 +172,5 @@ export const downloadShown = async (p: Portal, s: Session): Promise<void> => {
       return;
     }
   }
-  downloadEach(p, s, ids);
+  downloadEach(p, s, ids, z);
 };

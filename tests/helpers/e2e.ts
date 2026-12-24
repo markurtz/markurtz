@@ -4,7 +4,7 @@
 // Shared setup for the portal's browser tests: the site's own `test`, with the portal running on
 // this machine, a wedding of 36 real pictures in its bucket, and links minted for each test.
 import { join } from "node:path";
-import { keys, type Gallery } from "@markurtz/media-contract/gallery";
+import { keys, ZIPS, type Gallery } from "@markurtz/media-contract/gallery";
 import type { Page } from "@playwright/test";
 import sharp from "sharp";
 import { test as base } from "../../apps/web/tests/helpers/e2e";
@@ -63,7 +63,10 @@ const seed = async ({ env }: Portal): Promise<void> => {
   ];
   const files: [string, Buffer | string][] = [];
   for (const g of galleries) {
-    files.push([keys.gallery(g.id), JSON.stringify(g)], [keys.zip(g.id), "a zip"]);
+    files.push(
+      [keys.gallery(g.id), JSON.stringify(g)],
+      ...ZIPS.map((z): [string, string] => [keys.zip(g.id, z), `a ${z} zip`]),
+    );
     for (const p of g.photos) {
       const body = p.w > p.h ? wide : tall;
       files.push(

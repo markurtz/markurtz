@@ -12,7 +12,7 @@ const choices = (): string[][] =>
   [...q("[data-dl-menu]").querySelectorAll<HTMLAnchorElement>("a[data-dl]:not([hidden])")].map(
     (a) => [
       a.querySelector("strong")?.textContent ?? "",
-      a.querySelector("small")?.textContent ?? "",
+      a.querySelector("small:not([hidden])")?.textContent ?? "",
       new URL(a.href, "https://x").pathname,
       a.download,
     ],
@@ -68,13 +68,31 @@ describe("a photo's download menu", { tags: ["sanity"] }, () => {
       ],
       ["Print", "A 16-bit TIFF for high-end printing.", `${BASE}photo/p1/print`, "IMG_1.tif"],
     ]);
-    expect(q("[data-dl-menu]").getAttribute("aria-label")).toBe("Download as");
+    expect(q('[data-dl-menu] [role="menu"]').getAttribute("aria-label")).toBe("Download as");
     q('[data-dl-menu] a[data-dl="screen"]').dispatchEvent(
       new MouseEvent("click", { bubbles: true, cancelable: true }),
     );
     expect(shown).toEqual(["show", "hide"]);
     q('[data-photo-dl][data-photo="p2"]').click();
     expect(choices().map((c) => c[0])).toEqual(["Share", "Screen"]);
+  });
+
+  test("an HDR photo's Share and Screen lines say it is HDR; Print and SDR photos' don't", async () => {
+    const photos = GALLERY.photos.map((p) =>
+      p.id === "p1" ? { ...p, hdr: true as const, print: { file: "p1.tif", bytes: 9 } } : p,
+    );
+    await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
+    q('[data-photo-dl][data-photo="p1"]').click();
+    expect(choices().map((c) => c[1])).toEqual([
+      "A smaller JPEG for messages and social media. HDR on phones that show it.",
+      "The full-size JPEG, for screens and print shops. HDR on screens that show it.",
+      "A 16-bit TIFF for high-end printing.",
+    ]);
+    q('[data-photo-dl][data-photo="p2"]').click();
+    expect(choices().map((c) => c[1])).toEqual([
+      "A smaller JPEG for messages and social media.",
+      "The full-size JPEG, for screens and print shops.",
+    ]);
   });
 
   test("a film's downloads as it is, with no menu", async () => {

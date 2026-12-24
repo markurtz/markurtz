@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // The share sheet, worded by how many photos it shares, the link it makes and copies, and
-// downloads: one by one for a selection or a filter, and the zip for all of a whole link.
-import { afterEach, describe, expect, test, vi } from "vitest";
+// downloads, as the kind picked from the menu: one by one for a selection or a filter, and that
+// kind's zip for all of a whole link.
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   BASE,
   fakeWorker,
@@ -128,11 +129,38 @@ describe("the share sheet", { tags: ["sanity"] }, () => {
   });
 });
 
+/** The download menu's choices that show, by the download each is. */
+const offered = (): string[] =>
+  [...document.querySelectorAll<HTMLElement>("[data-dl-menu] a[data-dl]:not([hidden])")].map(
+    (a) => a.dataset["dl"] as string,
+  );
+
+/** The lines under the menu's choices that show. */
+const lines = (): string[] =>
+  [...document.querySelectorAll("[data-dl-menu] a[data-dl]:not([hidden]) small:not([hidden])")].map(
+    (x) => x.textContent ?? "",
+  );
+
+/** Picks a download from the open menu. */
+const pick = (d: string): void => {
+  q(`[data-dl-menu] a[data-dl="${d}"]`).dispatchEvent(
+    new MouseEvent("click", { bubbles: true, cancelable: true }),
+  );
+};
+
 describe("downloads", { tags: ["sanity"] }, () => {
   // Each photo's download starts on a timer: every test lets them run before it ends, so none
-  // fires after the page is gone.
+  // fires after the page is gone. jsdom has no popovers yet; every browser the portal supports does.
+  beforeEach(() => {
+    HTMLElement.prototype.showPopover = () => undefined;
+    HTMLElement.prototype.hidePopover = () => undefined;
+  });
   afterEach(() => {
     vi.useRealTimers();
+    // @ts-expect-error -- put back as jsdom has it, with none
+    delete HTMLElement.prototype.showPopover;
+    // @ts-expect-error -- as above
+    delete HTMLElement.prototype.hidePopover;
   });
 
   test("one by one, a film downloads as it is, and a photo gone since the press is skipped", () => {
@@ -168,19 +196,37 @@ describe("downloads", { tags: ["sanity"] }, () => {
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => undefined);
     q("[data-download-view]").click();
+    pick("share");
     await flush();
     expect(toast()).toBe("Starting 4 downloads. Your browser may ask once to allow them.");
     // The four start a little apart; the test waits for the last, so none starts after it ends.
     await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(4), { timeout: 3000 });
     worker.fail(403);
     q("[data-download-view]").click();
+    pick("screen");
     await flush();
     expect(toast()).toBe("This link isn't answering any more. Reload the page to open it again.");
     expect(assign).not.toHaveBeenCalled();
   });
 
-  test("go one by one for a selection or a filter, and as the zip for all of a whole link", async () => {
-    const { assign } = await openPortal(fakeWorker());
+  test("Download all asks Share or Screen, never Print, and takes that zip", async () => {
+    const photos = GALLERY.photos.map((p) => ({ ...p, print: { file: `${p.id}.tif`, bytes: 9 } }));
+    const { assign } = await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
+    q("[data-download-view]").click();
+    expect(offered()).toEqual(["share", "screen"]);
+    expect(q("[data-dl-note]").hidden).toBe(true);
+    pick("share");
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(`${BASE}zip/share`));
+    q("[data-download-view]").click();
+    pick("screen");
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(`${BASE}zip/screen`));
+  });
+
+  test("a selection asks Share, Screen, or Print when every photo has one, and gets that file", async () => {
+    const photos = GALLERY.photos.map((p) =>
+      p.id === "p4" ? p : { ...p, print: { file: `${p.id}.tif`, bytes: 9 } },
+    );
+    await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const clicked: string[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
@@ -188,26 +234,66 @@ describe("downloads", { tags: ["sanity"] }, () => {
     ) {
       clicked.push(`${new URL(this.href, "https://x").pathname} ${this.download}`);
     });
-    q("[data-download-view]").click();
-    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(`${BASE}zip`));
+    q('[data-photo="p2"] .pick').click();
+    q('[data-photo="p3"] .pick').click();
+    q("[data-sel-download]").click();
+    expect(offered()).toEqual(["share", "screen", "print"]);
+    expect(q("[data-dl-note]").hidden).toBe(true);
+    pick("print");
+    vi.runAllTimers();
+    expect(clicked).toEqual([`${BASE}photo/p2/print p2.tif`, `${BASE}photo/p3/print p3.tif`]);
+    // One without a print file: Print is left out, and a line says how many have one.
+    q('[data-photo="p4"] .pick').click();
+    q("[data-sel-download]").click();
+    expect(offered()).toEqual(["share", "screen"]);
+    expect(q("[data-dl-note]").hidden).toBe(false);
+    expect(q("[data-dl-note]").textContent).toBe("2 of these 3 photos have a print file.");
+    pick("share");
+    vi.runAllTimers();
+    expect(clicked.slice(2)).toEqual([
+      `${BASE}photo/p2/share p2-2048.jpg`,
+      `${BASE}photo/p3/share p3-2048.jpg`,
+      `${BASE}photo/p4/share p4-2048.jpg`,
+    ]);
+    vi.useRealTimers();
+  });
 
+  test("a set's lines say HDR when any photo in it is HDR", async () => {
+    const photos = GALLERY.photos.map((p) => (p.id === "p3" ? { ...p, hdr: true as const } : p));
+    await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
     q('[data-photo="p2"] .pick').click();
     q("[data-sel-download]").click();
-    expect(toast()).toBe("Starting 1 download.");
-    vi.runAllTimers();
-    expect(clicked).toEqual([`${BASE}photo/p2/screen p2.jpg`]);
-    q("[data-sel-clear]").click();
+    expect(lines()).toEqual([
+      "A smaller JPEG for messages and social media.",
+      "The full-size JPEG, for screens and print shops.",
+    ]);
+    q('[data-photo="p3"] .pick').click();
+    q("[data-sel-download]").click();
+    expect(lines()).toEqual([
+      "A smaller JPEG for messages and social media. HDR on phones that show it.",
+      "The full-size JPEG, for screens and print shops. HDR on screens that show it.",
+    ]);
+    q("[data-download-view]").click();
+    expect(lines()[0]).toMatch(/HDR on phones/);
+  });
 
+  test("a filter goes one by one, as the download picked", async () => {
+    await openPortal(fakeWorker());
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const clicked: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(`${new URL(this.href, "https://x").pathname} ${this.download}`);
+    });
     const search = q<HTMLInputElement>("#cg-q");
     search.value = "garden";
     search.dispatchEvent(new Event("input"));
     q("[data-download-view]").click();
+    pick("screen");
     expect(toast()).toBe("Starting 2 downloads. Your browser may ask once to allow them.");
     vi.runAllTimers();
-    expect(clicked.slice(1)).toEqual([
-      `${BASE}photo/p3/screen p3.jpg`,
-      `${BASE}photo/p4/screen p4.jpg`,
-    ]);
+    expect(clicked).toEqual([`${BASE}photo/p3/screen p3.jpg`, `${BASE}photo/p4/screen p4.jpg`]);
     vi.useRealTimers();
   });
 });

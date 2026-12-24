@@ -436,10 +436,15 @@ export const ui = {
     "words.clients.downloadAs": "Download as",
     "words.clients.dl.share": "Share",
     "words.clients.dl.share.help": "A smaller JPEG for messages and social media.",
+    "words.clients.dl.share.help.hdr":
+      "A smaller JPEG for messages and social media. HDR on phones that show it.",
     "words.clients.dl.screen": "Screen",
     "words.clients.dl.screen.help": "The full-size JPEG, for screens and print shops.",
+    "words.clients.dl.screen.help.hdr":
+      "The full-size JPEG, for screens and print shops. HDR on screens that show it.",
     "words.clients.dl.print": "Print",
     "words.clients.dl.print.help": "A 16-bit TIFF for high-end printing.",
+    "words.clients.dl.printSome": "{n} of these {total} photos have a print file.",
     "words.clients.sharePhoto": "Share this photo",
     "words.clients.shareFilm": "Share this film",
     "words.clients.linksMade": "Links you've made · {n}",

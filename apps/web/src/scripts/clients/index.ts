@@ -26,7 +26,7 @@ import { copyLink, countLinks, deleteLink, showLinks } from "./links";
 import { findPortal, focusLost, type Portal } from "./page";
 import { isToken, openSession, type Session } from "./session";
 import { initDownloads, openDownloads } from "./download";
-import { downloadEach, downloadShown, makeSheet, type Sheet } from "./share";
+import { downloadSelected, downloadShown, makeSheet, type Sheet } from "./share";
 import { forget, loadSaved, save, type Saved } from "./store";
 
 /** The page every refused link lands on. */
@@ -188,9 +188,9 @@ const actions = (
       },
     ],
     ["[data-sel-share]", () => sheet?.open([...state.selected])],
-    ["[data-sel-download]", (_, s) => downloadEach(p, s, [...state.selected])],
+    ["[data-sel-download]", (b, s) => downloadSelected(p, s, b, [...state.selected])],
     ["[data-share-view]", () => sheet?.open(anyOn(p) ? shown(p).map((x) => x.id) : null)],
-    ["[data-download-view]", (_, s) => void downloadShown(p, s)],
+    ["[data-download-view]", (b, s) => downloadShown(p, s, b)],
     ["[data-open-links]", (_, s) => void showLinks(p, s)],
     [
       "[data-to-gallery]",
