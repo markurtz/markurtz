@@ -3,19 +3,18 @@ summary: What this site collects, why and for how long.
 facts:
   collected:
     - ["Server logs, kept by Cloudflare", Keep the site secure and running, "[Set by Cloudflare](https://www.cloudflare.com/privacypolicy/)"]
-    - [Page counts, See what people read, "Kept by Cloudflare, with no cookies, for six months"]
-    - ["Your light or dark theme choice, in your browser's storage", Show the theme you picked on your next visit, Until you clear your browser's data. It never leaves your browser]
-    - ["A private gallery link you open, in your browser's storage", Open your gallery again from Studio, Until you use Forget on this browser or clear your browser's data]
-    - [A cookie for each private gallery link you open, Let your browser load that gallery's photos. It goes only to this site's gallery addresses, "30 days from your last visit, or until the link expires if that's sooner"]
-    - ["Your choices on a recipe, in your browser's storage", "Keep your scale, units and swaps, and the recipes, steps and timers in your cooking dock", Until you clear your browser's data. They never leave your browser]
+    - ["Page counts, kept by Cloudflare", See what people read, "Six months, with no cookies"]
+    - ["Your theme choice, in your browser", Show it again on your next visit, Until you clear your browser's data]
+    - ["Private gallery links you open, in your browser", Reopen your galleries from Studio, Until you choose Forget or clear your browser's data]
+    - [A cookie for each private gallery link, Load that gallery's photos. It's sent only to the gallery's own addresses, "30 days after your last visit, or when the link expires, if sooner"]
+    - ["Your recipe settings and cooking dock, in your browser", "Keep your scale, units, swaps, steps and timers", Until you clear your browser's data]
 body:
+  - text: Anything saved in your browser stays there.
   - section: Who else sees a visit
   - text: |-
-      - **Cloudflare Workers** hosts the site, so it sees each page request: your IP address and browser. It also checks private gallery and share links. A share link's address is in Cloudflare's edge logs, like any page's address; the Worker keeps no logs of its own. A gallery link from me keeps its key out of them.
-      - **Cloudflare Web Analytics** counts page views without cookies and without tracking you across sites. It never runs on a private gallery or share page.
-      - **Cloudflare R2** serves the photos and films, and sees the same when one loads.
-      - **YouTube** serves the thumbnail on every video card, so it sees the same when a page with a video loads. The player loads from YouTube's privacy-enhanced domain, and only after you press play.
+      - **Cloudflare Workers** hosts the site and checks gallery and share links, so it sees each request: your IP address and browser. Share link addresses land in Cloudflare's logs like any page's, but a gallery link from me keeps its key out. The Worker keeps no logs of its own.
+      - **Cloudflare Web Analytics** counts page views without cookies or cross-site tracking, and never runs on gallery or share pages.
+      - **Cloudflare R2** serves the photos and films, so it sees the same when one loads.
+      - **YouTube** serves video thumbnails, so it sees the same when a page with one loads. Its player loads from YouTube's privacy-enhanced domain, only after you press play.
   - text: Following a link from this site tells the next site only that you came from markurtz.com. From a private gallery or share page, it tells it nothing.
-  - text: The fonts are served from this site, not from a font service.
-  - text: Search runs in your browser. What you type isn't sent anywhere.
-  - text: The map is drawn by this site, so no map company sees your visit.
+  - text: Fonts, search and the map all come from this site, so no font, search or map company sees your visit. What you search for never leaves your browser.

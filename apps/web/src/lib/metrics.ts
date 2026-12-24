@@ -6,8 +6,8 @@
  * citations, fetched once per build when FETCH_METRICS is 1 (the deploy sets it, so the weekly
  * deploy refreshes them). Any other build, and any build whose fetch fails, uses the last numbers
  * stored in `siteConfig.metrics`. Counts of papers, patents and talks come from the stored items.
- * CI's egress firewall leaves Google Scholar out on purpose, so a deploy keeps the stored citation
- * counts; update `citations` in src/site.config.ts by hand when they change.
+ * Google Scholar refuses GitHub's runners (403), so a deploy usually keeps the stored citation
+ * count and says so in a warning on the run; update `citations` in src/site.config.ts by hand.
  *
  * @module
  */
@@ -115,7 +115,9 @@ const attempt = async <T>(what: string, run: () => Promise<T>): Promise<T | unde
   try {
     return await run();
   } catch (error) {
-    console.warn(`metrics: ${what} not fetched, using the stored number (${String(error)})`);
+    const why = `metrics: ${what} not fetched, using the stored number (${String(error)})`;
+    // On GitHub Actions the warning also shows on the run's summary, so a refused fetch is seen.
+    console.warn(env("GITHUB_ACTIONS") === "true" ? `::warning title=Stored numbers::${why}` : why);
     return undefined;
   }
 };

@@ -217,13 +217,13 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     expect(list.getAllByRole("button", { name: /3 projects/ })).toHaveLength(2);
     const items = list.getAllByRole("listitem");
     expect(items.some((li) => li.classList.contains("under"))).toBe(true);
-    const grip = list.getByRole("button", { name: "Move Shared on stage" });
+    const grip = list.getByRole("button", { name: "Move Shared on stage and on air" });
     // Picked up, it goes down and back up, then down once more and is put back by Escape.
     key(grip, " ");
-    expect(screen.getByText(/Shared on stage picked up/)).toBeTruthy();
+    expect(screen.getByText(/Shared on stage and on air picked up/)).toBeTruthy();
     key(grip, "ArrowDown");
     key(grip, "ArrowUp");
-    expect(screen.getByText("Shared on stage put back where it was.")).toBeTruthy();
+    expect(screen.getByText("Shared on stage and on air put back where it was.")).toBeTruthy();
     key(grip, "ArrowDown");
     key(grip, "Escape");
     // Put down where it was, it stays.
@@ -236,18 +236,18 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     fireEvent.blur(grip);
     expect(grip.getAttribute("aria-pressed")).toBe("false");
     // Nothing moved yet.
-    expect(body().filter((r) => "section" in r)[2]?.["section"]).toBe("Shared on stage");
+    expect(body().filter((r) => "section" in r)[2]?.["section"]).toBe("Shared on stage and on air");
     key(grip, " ");
     key(grip, "ArrowUp");
     key(grip, "x");
     key(grip, " ");
     await waitFor(() =>
-      expect(body().filter((r) => "section" in r)[1]?.["section"]).toBe("Shared on stage"),
+      expect(body().filter((r) => "section" in r)[1]?.["section"]).toBe("Shared on stage and on air"),
     );
-    expect(screen.getByText(/Shared on stage: before Built in the open\./)).toBeTruthy();
+    expect(screen.getByText(/Shared on stage and on air: before Built in the open\./)).toBeTruthy();
     // Its grip has the focus where it landed, as it will once the site's reload draws it anew.
     await waitFor(() =>
-      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Shared on stage"),
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Shared on stage and on air"),
     );
     // The focus going on elsewhere forgets it; the panel taken down (no next part) keeps it.
     const moved = document.activeElement as HTMLElement;
@@ -271,7 +271,7 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
       expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Captured on the road"),
     );
     // The focus going from one grip to another keeps the one kept; to any other part, it goes.
-    const other = screen.getByRole("button", { name: "Move Shared on stage" });
+    const other = screen.getByRole("button", { name: "Move Shared on stage and on air" });
     fireEvent.blur(document.activeElement as HTMLElement, { relatedTarget: other });
     expect(takeGrip("/")).toBeDefined();
   });

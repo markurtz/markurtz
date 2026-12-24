@@ -23,14 +23,12 @@ body:
   - section: Build
   - section: Licenses
   - text: |-
-      The code behind this site is open source under the [Apache License 2.0](https://github.com/markurtz/markurtz/blob/main/LICENSE), and so are the code snippets in posts. Its documentation is licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+      The site's code, and the code in my posts, is open source under the [Apache License 2.0](https://github.com/markurtz/markurtz/blob/main/LICENSE). Its docs are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-      My public photos and films are licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), so you can use them for non-commercial work with credit.
+      My public photos and films are [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): use them for non-commercial work, with credit.
 
-      My writing, art and brand, including my name and logo, are all rights reserved ([notice](https://github.com/markurtz/markurtz/blob/main/LICENSES/LicenseRef-AllRightsReserved.txt)).
+      My writing, art, name and logo are all rights reserved ([notice](https://github.com/markurtz/markurtz/blob/main/LICENSES/LicenseRef-AllRightsReserved.txt)). Video thumbnails come from YouTube and belong to each video's owner.
 
-      Video thumbnails load from YouTube and belong to each video's owner.
-
-      To use something another way, ask through the [site report form](https://github.com/markurtz/markurtz/issues/new?template=bug_report.yml) and choose "Request permission".
+      For any other use, ask through the [site report form](https://github.com/markurtz/markurtz/issues/new?template=bug_report.yml) and pick "Request permission".
   - section: HDR photos
   - text: "Some of my photos are HDR: exported with a gain map, their highlights can shine brighter than the page's white. On an HDR screen, Safari, Chrome and Edge show them in HDR in the photo viewer, on a photo's own page and at the top of a post or project. Firefox, other screens and every card show the same photo in standard range."
