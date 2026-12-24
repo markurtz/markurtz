@@ -18,7 +18,15 @@ import type { PageView } from "../api.ts";
 import { Card, Chip, Tip } from "../kit/parts.tsx";
 import { isOff, media, thumbOf } from "../pictures/model.ts";
 import type { BodyPartProps, SectionMetaProps, SectionPartProps } from "../registry.ts";
-import { albumOfPage, chipsOf, hasPictures, restHidden, sectionsOf, tookOf } from "./sections.ts";
+import {
+  albumOfPage,
+  chipsOf,
+  hasPictures,
+  onPage,
+  restHidden,
+  sectionsOf,
+  tookOf,
+} from "./sections.ts";
 import { SECTIONS } from "./words.ts";
 
 /** The pictures read for each album at a version of its page, shared by the page's cards. */
@@ -28,7 +36,8 @@ const read = new Map<string, Promise<AlbumMedia>>();
 export const forgetRead = (): void => read.clear();
 
 /**
- * The pictures that go on the page (those not taken off it), read once for each version of the
+ * The pictures that go on the page (on the site, or ticked to go up, and not taken off it), read
+ * once for each version of the
  * page, whichever card asks first; undefined until they are read, and when they can't be.
  */
 export const usePagePictures = (page: PageView): readonly Picture[] | undefined => {
@@ -42,7 +51,9 @@ export const usePagePictures = (page: PageView): readonly Picture[] | undefined 
       media<AlbumMedia>(`/albums/media?${new URLSearchParams({ id: album })}`, undefined, "GET");
     read.set(key, asked);
     asked
-      .then((m) => live && setGot({ key, pictures: m.pictures.filter((p) => !isOff(p)) }))
+      .then(
+        (m) => live && setGot({ key, pictures: m.pictures.filter((p) => !isOff(p) && onPage(p)) }),
+      )
       // A page whose pictures can't be read shows its cards without them.
       .catch(() => read.delete(key));
     return () => {

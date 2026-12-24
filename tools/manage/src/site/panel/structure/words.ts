@@ -45,6 +45,8 @@ export const STRUCTURE = {
   // The section screen.
   sectionTitle: "Title",
   sectionTitleHelp: "The heading, and its jump link.",
+  sectionDay: "Its pictures from",
+  sectionNeedsPictures: "A section here takes its pictures by day: add pictures to the page first.",
   rowsUnder: (n: number): string =>
     n === 0 ? "Nothing under it yet." : n === 1 ? "1 row under it." : `${n} rows under it.`,
   // The words screen.

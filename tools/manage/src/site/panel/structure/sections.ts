@@ -68,6 +68,13 @@ export const albumOfPage = (page: PageView): string =>
 /** Whether a page's body holds its pictures: a kind with pictures of its own. */
 export const hasPictures = (page: PageView): boolean => kindOfPage(page)?.media === true;
 
+/**
+ * Whether a picture goes on the page: on the site and staying there, or ticked to go up at the next
+ * Publish. Files in the attached folders that are neither don't count.
+ */
+export const onPage = (p: Picture): boolean =>
+  p.mark === "new" || (p.cloud !== undefined && p.cloud.draft !== true && p.mark !== "leaving");
+
 /** Whether the page hides Everything else. */
 export const restHidden = (page: PageView): boolean => page.doc["rest"] === "hidden";
 

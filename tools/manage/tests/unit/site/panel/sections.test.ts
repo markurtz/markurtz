@@ -32,6 +32,7 @@ import {
   chipsOf,
   hasPictures,
   itemOf,
+  onPage,
   refOf,
   sectionOfPicture,
   sectionsOf,
@@ -63,13 +64,20 @@ const PICTURES: Picture[] = [
   pic("b.jpg", { taken: "2024-12-24 18:30:00", zone: "-03:00", scene: ["Sea"] }, "2"),
   pic("c.jpg", { taken: "2024-12-25 10:00:00", town: "Port Lockroy", alt: "Huts" }, "3"),
   pic("d.mp4", { taken: "2024-12-26 07:00:00", who: ["Crew|Ana"] }, "4"),
-  pic("e.jpg", { country: "Antarctica" }),
+  { ...pic("e.jpg", { country: "Antarctica" }), mark: "new" } as Picture,
   { ...pic("f.jpg", {}, "6"), outOf: "skip" } as Picture,
   pic("g.jpg", {}, "7"),
+  // In an attached folder, neither on the site nor ticked to go up: not on the page.
+  pic("h.jpg", { taken: "2024-12-24 12:00:00" }),
 ];
+
+/** The pictures that go on the page: every one but the last. */
+const SHOWN = PICTURES.slice(0, -1);
 
 let content = "";
 let mediaFails = false;
+/** The album's pictures as the tool serves them. */
+let served: Picture[] = PICTURES;
 
 /** The tool's site routes over a fresh copy of the content, and the album's pictures. */
 const serve = (): void => {
@@ -88,7 +96,7 @@ const serve = (): void => {
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     if (url.includes("/albums/media")) {
       if (mediaFails) return Promise.resolve(new Response("no", { status: 502 }));
-      const media = { album: "antarctica", pictures: PICTURES } as unknown as AlbumMedia;
+      const media = { album: "antarctica", pictures: served } as unknown as AlbumMedia;
       return Promise.resolve(Response.json(media));
     }
     return api.request(url.replace(SITE_API, ""), init);
@@ -151,6 +159,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
   vi.stubGlobal("innerWidth", 1440);
   mediaFails = false;
+  served = PICTURES;
   forgetRead();
   serve();
   put();
@@ -186,13 +195,14 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
     const page = view(parse(PAGE) as Record<string, unknown>);
     expect(hasPictures(page)).toBe(true);
     expect(sectionsOf(page).map((s) => s.n)).toEqual([1, 3, 4, 5]);
-    const took = tookOf(page, PICTURES);
+    const took = tookOf(page, SHOWN);
     expect(took.sections.get(1)?.pictures.map((p) => p.id)).toEqual(["/p/a.jpg", "/p/b.jpg"]);
     // Picked by hand, a picture an earlier section took counts as taken earlier.
     expect(took.sections.get(3)).toMatchObject({ match: 2, earlier: 1 });
     expect(took.rest.map((p) => p.id)).toEqual(["/p/e.jpg", "/p/f.jpg", "/p/g.jpg"]);
+    expect(PICTURES.map(onPage)).toEqual([true, true, true, true, true, true, true, false]);
     const of = sectionOfPicture(page);
-    expect(PICTURES.map(of)).toEqual([
+    expect(SHOWN.map(of)).toEqual([
       "The Drake",
       "The Drake",
       "Lockroy",
@@ -204,7 +214,7 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
     // A page that can't be read has no sections; one without a kind has none either.
     expect(sectionsOf(view({ body: "x" }, ""))).toEqual([]);
     expect(
-      sectionOfPicture(view({ body: [{ section: "A", from: "2024" }] }))(PICTURES[4] as Picture),
+      sectionOfPicture(view({ body: [{ section: "A", from: "2024" }] }))(SHOWN[4] as Picture),
     ).toBe("Everything else");
   });
 
@@ -255,13 +265,13 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
   });
 
   test("the values to pick a rule from, counted", () => {
-    expect(daysOf(PICTURES).map((c) => [c.value, c.count])).toEqual([
+    expect(daysOf(SHOWN).map((c) => [c.value, c.count])).toEqual([
       ["2024-12-24", 2],
       ["2024-12-25", 1],
       ["2024-12-26", 1],
     ]);
-    expect(placesOf(PICTURES).map((c) => c.value)).toContain("Port Lockroy");
-    expect(tagsOf(PICTURES).map((c) => c.value)).toEqual(
+    expect(placesOf(SHOWN).map((c) => c.value)).toContain("Port Lockroy");
+    expect(tagsOf(SHOWN).map((c) => c.value)).toEqual(
       expect.arrayContaining(["scene:Sea", "who:Crew|Ana"]),
     );
   });
@@ -313,6 +323,44 @@ describe("the album's cards", { tags: ["sanity"] }, () => {
     open();
     await (await rows()).findByRole("button", { name: "The Drake" });
     expect(card("The Drake").textContent).not.toContain("pictures");
+  });
+});
+
+describe("a new section on an album", { tags: ["sanity"] }, () => {
+  test("is written with a day of its pictures, the first no section starts on", async () => {
+    open();
+    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Section" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Lockroy day" } });
+    const day = (await screen.findByLabelText("Its pictures from")) as HTMLSelectElement;
+    await waitFor(() => expect(day.value).toBe("2024-12-25"));
+    fireEvent.change(day, { target: { value: "2024-12-26" } });
+    fireEvent.submit(day.closest("form") as HTMLFormElement);
+    await waitFor(() =>
+      expect(body().at(-1)).toEqual({ section: "Lockroy day", from: "2024-12-26", to: "2024-12-26" }),
+    );
+  });
+
+  test("waits for pictures on the site; Escape puts the form away", async () => {
+    served = [PICTURES.at(-1) as Picture];
+    open();
+    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Section" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Later" } });
+    expect(await screen.findByText(/add pictures to the page first/)).toBeTruthy();
+    const form = screen.getByRole("form", { name: "Add a row" });
+    fireEvent.submit(form);
+    expect(body()).toHaveLength(6);
+    fireEvent.keyDown(form, { key: "Escape" });
+    expect(screen.queryByRole("form", { name: "Add a row" })).toBeNull();
+  });
+
+  test("says it is reading the pictures until they come", async () => {
+    mediaFails = true;
+    open();
+    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Section" }));
+    expect(screen.getByText("Reading the pictures…")).toBeTruthy();
   });
 });
 
