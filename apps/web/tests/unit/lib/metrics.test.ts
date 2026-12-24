@@ -176,13 +176,16 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
 
   test("a failed fetch warns and keeps the stored numbers", async () => {
     const printed = captureConsole();
-    const m = await fresh([
-      http.get(
-        "https://api.github.com/repos/:owner/:name",
-        () => new HttpResponse(null, { status: 403 }),
-      ),
-      http.get(scholarUrl(), () => HttpResponse.text("<p>Are you a robot?</p>")),
-    ]);
+    const m = await fresh(
+      [
+        http.get(
+          "https://api.github.com/repos/:owner/:name",
+          () => new HttpResponse(null, { status: 403 }),
+        ),
+        http.get(scholarUrl(), () => HttpResponse.text("<p>Are you a robot?</p>")),
+      ],
+      { GITHUB_ACTIONS: undefined },
+    );
     expect(m.STARS).toBe(siteConfig.metrics.stars);
     expect(m.CITATIONS).toBe(siteConfig.metrics.citations);
     expect(printed.warn).toEqual([
@@ -190,6 +193,24 @@ describe("fetching the numbers (FETCH_METRICS=1)", { tags: ["regression"] }, () 
         /^metrics: GitHub stars not fetched, using the stored number \(Error: https:\/\/api\.github\.com\/repos\/.*: 403\)$/,
       ),
       expect.stringMatching(/^metrics: Scholar citations not fetched.*robot check/),
+    ]);
+  });
+
+  test("on GitHub Actions, a refused fetch is a warning on the run", async () => {
+    const printed = captureConsole();
+    await fresh(
+      [
+        http.get("https://api.github.com/repos/:owner/:name", () =>
+          HttpResponse.json({ stargazers_count: 1 }),
+        ),
+        http.get(scholarUrl(), () => new HttpResponse(null, { status: 403 })),
+      ],
+      { GITHUB_ACTIONS: "true" },
+    );
+    expect(printed.warn).toEqual([
+      expect.stringMatching(
+        /^::warning title=Stored numbers::metrics: Scholar citations not fetched, using the stored number \(Error: .*: 403\)$/,
+      ),
     ]);
   });
 

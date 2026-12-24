@@ -86,6 +86,9 @@ jobs:
         env:
           WEB_PREVIEW: "1"
           SITE_URL: https://dev.markurtz.com/
+          # The same fetched numbers as markurtz.com, so a fetch that breaks shows on dev first.
+          FETCH_METRICS: "1"
+          GITHUB_TOKEN: ${{ github.token }}
         run: mise run build --block web
       # The work is in .github/scripts/deploy.mjs, with its tests. Content that waits, or a content
       # merge older than what is live, sets the site output to false: nothing of the site deploys.

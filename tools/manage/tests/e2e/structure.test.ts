@@ -115,10 +115,10 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
         .poll(() => page.locator("main").getByText("git-versioned").count(), { timeout: 20_000 })
         .toBeGreaterThan(0);
 
-      // Back on the list, "Shared on stage" moves above "Built in the open" by the keyboard.
+      // Back on the list, "Shared on stage and on air" moves above "Built in the open" by the keyboard.
       // The edit reloads the page; the panel opens again on the same screen.
       await panel.getByRole("button", { name: "Back" }).click();
-      const grip = panel.getByRole("button", { name: "Move Shared on stage" });
+      const grip = panel.getByRole("button", { name: "Move Shared on stage and on air" });
       await grip.focus();
       await page.keyboard.press("Space");
       await page.keyboard.press("ArrowUp");
@@ -135,7 +135,7 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
         )
         .toEqual([
           "Take it apart. Make it better.",
-          "Shared on stage",
+          "Shared on stage and on air",
           "Built in the open",
           "Published and patented",
           "Made in the lab",
@@ -149,15 +149,18 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
             page
               .locator("main h2")
               .allTextContents()
-              .then((all) => all.indexOf("Shared on stage") < all.indexOf("Built in the open")),
+              .then(
+                (all) =>
+                  all.indexOf("Shared on stage and on air") < all.indexOf("Built in the open"),
+              ),
           { timeout: 20_000 },
         )
         .toBe(true);
-      await panel.getByRole("button", { name: "Move Shared on stage" }).waitFor();
+      await panel.getByRole("button", { name: "Move Shared on stage and on air" }).waitFor();
       // Drawn anew, the moved row's grip has the focus where it landed.
       await expect
         .poll(() => page.evaluate<string | null | undefined>(FOCUSED_IN_PANEL), { timeout: 10_000 })
-        .toBe("Move Shared on stage");
+        .toBe("Move Shared on stage and on air");
       // And it moves again from there: Alt with an arrow key, back below "Built in the open".
       const sectionsNow = () =>
         bodyOf(home)
@@ -166,20 +169,23 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
       await page.keyboard.press("Alt+ArrowDown");
       await expect
         .poll(() => sectionsNow().slice(1, 3), { timeout: 10_000 })
-        .toEqual(["Built in the open", "Shared on stage"]);
+        .toEqual(["Built in the open", "Shared on stage and on air"]);
       await expect
         .poll(
           () =>
             page
               .locator("main h2")
               .allTextContents()
-              .then((all) => all.indexOf("Shared on stage") > all.indexOf("Built in the open")),
+              .then(
+                (all) =>
+                  all.indexOf("Shared on stage and on air") > all.indexOf("Built in the open"),
+              ),
           { timeout: 20_000 },
         )
         .toBe(true);
       await expect
         .poll(() => page.evaluate<string | null | undefined>(FOCUSED_IN_PANEL), { timeout: 10_000 })
-        .toBe("Move Shared on stage");
+        .toBe("Move Shared on stage and on air");
 
       // + Add a row: a section of albums, the newest three.
       await panel.getByRole("button", { name: "Add a row" }).click();
