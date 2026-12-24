@@ -347,7 +347,8 @@ export const readRow = (row: Row): Read => {
   };
   const lat = num("Composite:GPSLatitude");
   const lon = num("Composite:GPSLongitude");
-  if (lat !== undefined && lon !== undefined) {
+  // 0, 0 is what a camera writes with no GPS fix: no place at all.
+  if (lat !== undefined && lon !== undefined && !(lat === 0 && lon === 0)) {
     set("lat", lat, "Composite:GPSLatitude");
     set("lon", lon, "Composite:GPSLongitude");
   }

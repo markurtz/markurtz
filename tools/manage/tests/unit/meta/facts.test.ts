@@ -17,7 +17,22 @@ import {
   same,
 } from "../../../src/meta/facts.ts";
 
+/** The facts of a photo whose GPS reads this point. */
+const at = (lat: number, lon: number) =>
+  readRow({
+    SourceFile: "/p/IMG_2.jpg",
+    "File:FileType": "JPEG",
+    "Composite:GPSLatitude": lat,
+    "Composite:GPSLongitude": lon,
+  }).facts;
+
 describe("facts", { tags: ["sanity"] }, () => {
+  test("GPS of 0, 0 is a camera with no fix, so no place", () => {
+    expect(at(0, 0)).not.toHaveProperty("lat");
+    expect(at(0, 0)).not.toHaveProperty("lon");
+    expect(at(0, 9.5)).toMatchObject({ lat: 0, lon: 9.5 });
+  });
+
   test("a photo's facts and where each came from", () => {
     const r = readRow({
       SourceFile: "/p/IMG_1.jpg",

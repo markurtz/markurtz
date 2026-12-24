@@ -108,13 +108,20 @@ export const placeText = (s: Spot): string => {
 export const timeText = (s: Spot): string =>
   s.taken ? `${s.taken}${s.zone ? ` ${s.zone}` : ""}` : W.noTime;
 
-/** A point typed as `lat, lon`, or nothing. */
-export const parsePoint = (text: string): { lat: number; lon: number } | undefined => {
+/** Whether a latitude and longitude are a place on Earth a camera could have been: not 0, 0. */
+const isPoint = (lat: number, lon: number): boolean =>
+  Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
+
+/**
+ * A point typed as `lat, lon`; "off" for one no place on Earth has (past 90 or 180 degrees) or
+ * 0, 0, which is what a camera writes with no GPS fix; nothing for other words.
+ */
+export const parsePoint = (text: string): { lat: number; lon: number } | "off" | undefined => {
   const m = /^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(text);
   if (!m) return undefined;
   const lat = Number(m[1]);
   const lon = Number(m[2]);
-  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : undefined;
+  return isPoint(lat, lon) ? { lat, lon } : "off";
 };
 
 /** A town's facts, as an edit sets them: each one it names, the rest cleared. */
