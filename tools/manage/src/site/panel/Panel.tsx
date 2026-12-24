@@ -118,16 +118,15 @@ const sectionOf = (address: string): string | undefined => {
 /** What the foot says of the last write. */
 const statusWords = (status: Status): string => {
   switch (status.kind) {
-    case "saving":
-      return WORDS.saving;
+    case "idle":
     case "saved":
       return WORDS.saved;
+    case "saving":
+      return WORDS.saving;
     case "failed":
       return `${WORDS.failed}: ${status.message}`;
     case "clash":
       return WORDS.clash;
-    default:
-      return "";
   }
 };
 
@@ -752,7 +751,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
               <output className="status" data-status={status.kind}>
                 {status.kind === "saved" || status.kind === "idle" ? <Icon name="check" /> : null}
                 {status.kind === "failed" || status.kind === "clash" ? <Icon name="alert" /> : null}
-                <span>{status.kind === "idle" ? WORDS.saved : statusWords(status)}</span>
+                <span>{statusWords(status)}</span>
               </output>
             )}
             {feet.length > 0 ? (

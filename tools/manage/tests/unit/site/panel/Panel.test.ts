@@ -150,9 +150,9 @@ describe("the page's list", { tags: ["smoke"] }, () => {
     const heading = await screen.findByRole("heading", { name: "Antarctica" });
     expect(document.activeElement).toBe(heading);
     expect(region().querySelector(".crumbs b")?.textContent).toBe("Antarctica");
-    const rows = within(
-      screen.getByRole("region", { name: "What can change on this page" }),
-    ).getAllByRole("button");
+    const rows = within(screen.getByRole("region", { name: "What can change on this page" }))
+      .getAllByRole("button")
+      .filter((b) => !b.classList.contains("k-hint-button"));
     expect(rows.map((r) => r.textContent)).toEqual(["DetailsAntarctica", "Gear", "Pictures2"]);
     expect(region().style.width).toBe("480px");
   });

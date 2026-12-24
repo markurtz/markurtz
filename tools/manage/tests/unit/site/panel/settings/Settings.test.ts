@@ -60,6 +60,16 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
+/** Settings drawn anew with the open lists kept as given: whether Software kind is open. */
+const openWith = async (kept: string): Promise<string | null> => {
+  sessionStorage.setItem("manage:open-lists", kept);
+  cleanup();
+  render(createElement(Settings, { changed: 0, go }));
+  return (await screen.findByRole("button", { name: /Software kind/ })).getAttribute(
+    "aria-expanded",
+  );
+};
+
 describe("Settings' labels", { tags: ["smoke"] }, () => {
   test("say they are reading, then show each value with its pages", async () => {
     render(createElement(Settings, { changed: 0, go }));
@@ -90,6 +100,9 @@ describe("Settings' labels", { tags: ["smoke"] }, () => {
       (await screen.findByRole("button", { name: /Software kind/ })).getAttribute("aria-expanded"),
     ).toBe("false");
     expect(list.isConnected).toBe(false);
+    // A broken note, or one that isn't a list, opens none.
+    expect(await openWith("{")).toBe("false");
+    expect(await openWith('"x"')).toBe("false");
   });
 
   test("rename a value, saying on how many pages, and merge one into a value there", async () => {

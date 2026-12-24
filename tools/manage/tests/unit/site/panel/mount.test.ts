@@ -14,6 +14,7 @@ import {
   isToggleKey,
   mount,
   scoped,
+  siteHasEscape,
 } from "../../../../src/site/panel/mount.tsx";
 import { CHANGED, type PageCheck } from "../../../../src/site/integration.ts";
 import { FIELD_KEY, HELD_KEYS, PROBLEM_MARK, STOP_HOLDING } from "../../../../src/site/keys.ts";
@@ -284,6 +285,14 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     await waitFor(() => expect(shadow.querySelector('[data-screen="page"]')).toBeTruthy());
     expect(mounted.closing()).toBe(false);
     expect(mounted.closing()).toBe(true);
+    // A dialog of the site's own open (its menu, say): Escape is the site's, and the panel stays.
+    const menu = document.createElement("dialog");
+    menu.setAttribute("open", "");
+    document.body.append(menu);
+    press({ key: "Escape" });
+    expect(h.toggle).not.toHaveBeenLastCalledWith(false);
+    expect(mounted.closing()).toBe(false);
+    menu.remove();
     press({ key: "Escape" });
     expect(h.toggle).toHaveBeenLastCalledWith(false);
     expect(mounted.closing()).toBe(true);
@@ -667,5 +676,22 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the site's own Escape", { tags: ["smoke"] }, () => {
+  test("a dialog or pop-over of the site's open has it; a browser with no pop-overs has none", () => {
+    expect(siteHasEscape(document)).toBe(false);
+    const dialog = document.body.appendChild(document.createElement("dialog"));
+    dialog.setAttribute("open", "");
+    expect(siteHasEscape(document)).toBe(true);
+    dialog.remove();
+    const old = {
+      querySelector: (q: string) => {
+        if (q === ":popover-open") throw new SyntaxError(q);
+        return null;
+      },
+    } as unknown as Document;
+    expect(siteHasEscape(old)).toBe(false);
   });
 });

@@ -32,6 +32,8 @@ export const STRUCTURE = {
   locked: (page: string): string => `Every ${page} has this part, where it is`,
   moveUp: "Move up",
   moveDown: "Move down",
+  movedUp: (name: string): string => `${name} moved up.`,
+  movedDown: (name: string): string => `${name} moved down.`,
   remove: "Remove",
   removeSection: (rows: number): string =>
     rows === 0
