@@ -342,7 +342,9 @@ describe("the panel across the site's reloads", { tags: ["sanity"] }, () => {
         await expect
           .poll(() => page.getByRole("heading", { level: 1 }).textContent(), { timeout: 15_000 })
           .toContain("Coffee table");
-        await expect.poll(() => panel.getByRole("status").textContent()).not.toContain("Toolkit");
+        await expect
+          .poll(() => panel.getByRole("status").filter({ hasText: "Toolkit" }).count())
+          .toBe(0);
       } finally {
         // Put back whatever happened, so a later case starts on a page that draws.
         await write(undefined);
