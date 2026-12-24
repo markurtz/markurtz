@@ -82,6 +82,7 @@ describe("names and dates", { tags: ["sanity"] }, () => {
   test.each([
     [{ date: "2025" }, "2025"],
     [{ date: "2025-10" }, "Oct 2025"],
+    [{ date: "2025-10-16" }, "Oct 2025"],
   ])("a talk dated %j is %s", (k, when) => {
     expect(talkWhen(k)).toBe(when);
   });

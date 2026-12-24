@@ -68,9 +68,9 @@ export const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice
 /** A site section's name: Professional, Lab or Studio. */
 export const sectionName = (section: string): string => t(`nav.${section}` as UiKey);
 
-/** A talk's date line: "Oct 2025" when its month is known, else its year. */
+/** A talk's date line: "Oct 2025" when its month or day is known, else its year. */
 export const talkWhen = (k: { readonly date: string }): string =>
-  k.date.length === 4 ? k.date : month(`${k.date}-01`);
+  k.date.length === 4 ? k.date : month(`${k.date.slice(0, 7)}-01`);
 
 /** A talk's kind as its card names it: Talk, Lecture, Webinar or Podcast. */
 export const talkKind = (k: { readonly tags: readonly string[] }): string =>
