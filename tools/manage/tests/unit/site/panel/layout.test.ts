@@ -192,12 +192,9 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     expect(within(region()).getByRole("button", { name: /^Layout and cover/ })).toBeTruthy();
     expect(region().querySelector("[data-card='rest']")?.textContent).toContain("Everything else");
     cleanup();
-    writeFileSync(
-      file,
-      "flow: written\nbody:\n  - section: A\n  - place: { section: a }\n    id: map\n",
-    );
+    writeFileSync(file, "flow: written\nbody:\n  - section: A\n  - media: [1]\n    id: run\n");
     await draw();
-    fireEvent.click(within(region()).getByRole("button", { name: /^(Map|Place)/ }));
+    fireEvent.click(within(region()).getByRole("button", { name: /^(Pictures|Media|Run)/ }));
     expect(
       await screen.findByText("This part is edited in a later version of the panel."),
     ).toBeTruthy();

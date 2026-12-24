@@ -13,6 +13,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { Kind } from "@markurtz/content/kinds";
+import type { Picture } from "../../../app/albums/types.ts";
 import { addAt, formOf, PICKED } from "@markurtz/content/rows";
 import { Icon } from "../icon.tsx";
 import { Seg } from "../kit/parts.tsx";
@@ -22,7 +23,7 @@ import { Picker, useFound } from "./Cards.tsx";
 import { bodyOf } from "./PageRows.tsx";
 import { usePagePictures } from "./SectionCards.tsx";
 import { daysOf, placesOf, tagsOf } from "./SectionScreen.tsx";
-import { hasPictures, refOf, sectionsOf } from "./sections.ts";
+import { hasPictures, refOf, sectionsOf, viewOf } from "./sections.ts";
 import { SECTION_SCREEN, STRUCTURE } from "./words.ts";
 
 /** One kind of row the page takes, as the form offers it. */
@@ -87,12 +88,13 @@ export const choicesOf = (kind: Kind): readonly Choice[] => {
         { id: "text", name: STRUCTURE.addText, asks: "words", rows: (_, w) => [{ text: w }] },
         { id: "note", name: STRUCTURE.addNote, asks: "words", rows: (_, w) => [{ note: w }] },
         { id: "cards", name: STRUCTURE.addCards, asks: "pick", rows: (_, p) => [{ cards: [p] }] },
-        // A route map of every place the page's pictures were taken in, as a row of its own.
+        // A route map of every place the page's pictures were taken in, as a row of its own (on
+        // a page by time, at the time its first picture was taken).
         {
           id: "map",
           name: STRUCTURE.addMap,
           asks: "none",
-          rows: () => [{ place: "page", look: "route-map" }],
+          rows: (_, first) => [{ place: "page", look: "route-map", ...(first && { time: first }) }],
         },
       ];
     default:
@@ -105,6 +107,13 @@ const ready = (choice: Choice, title: string, words: string): boolean =>
   choice.asks === "none" ||
   ((choice.asks === "words" || choice.asks === "pick" || title.trim() !== "") &&
     (choice.asks === "title" || choice.id === "section" || words.trim() !== ""));
+
+/** When the first of the pictures was taken, as a page's time writes it: `2024-12-23T08:00`. */
+export const firstTaken = (pictures: readonly Picture[]): string | undefined =>
+  pictures
+    .map((p) => viewOf(p).taken?.slice(0, 16).replace(" ", "T"))
+    .filter((t): t is string => t !== undefined && t.length === 16)
+    .toSorted()[0];
 
 /** What a new section takes its pictures by, and the value picked. */
 export interface NewRule {
@@ -221,8 +230,14 @@ export const AddRow = ({
   readonly save: (edits: readonly Edit[]) => void;
   readonly go: (screen: Screen) => void;
 }) => {
-  // A map shows where the page's pictures were taken: only a page with pictures offers one.
-  const choices = choicesOf(kind).filter((c) => c.id !== "map" || hasPictures(page));
+  // A map shows where the page's pictures were taken: only a page with pictures offers one, and
+  // on a page by time, only once a picture has its time, which places the map among them.
+  const timed = (page.doc?.["flow"] ?? kind.shape.flow) === "time";
+  const pictures = usePagePictures(page);
+  const first = timed ? firstTaken(pictures ?? []) : undefined;
+  const choices = choicesOf(kind).filter(
+    (c) => c.id !== "map" || (hasPictures(page) && (!timed || first !== undefined)),
+  );
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState(0);
   const [title, setTitle] = useState("");
@@ -275,10 +290,13 @@ export const AddRow = ({
   const add = (pick?: string): void => {
     const body = bodyOf(page);
     // A row after a section's heading is that section's: a map of the whole page goes before the
-    // first one, a row of its own.
-    const first = body.findIndex((r) => typeof r === "object" && r !== null && "section" in r);
-    const at = choice.id === "map" && first >= 0 ? first : addAt(kind, body);
-    const made = choice.rows(title.trim(), pick ?? words.trim());
+    // first one, a row of its own; on a page by time its time places it.
+    const lead = body.findIndex((r) => typeof r === "object" && r !== null && "section" in r);
+    const at = choice.id === "map" && !timed && lead >= 0 ? lead : addAt(kind, body);
+    const made = choice.rows(
+      title.trim(),
+      pick ?? (choice.id === "map" ? (first ?? "") : words.trim()),
+    );
     const rows =
       byRule && rule
         ? made.map((r, i) => (i === 0 ? { ...(r as object), ...ruleRow(rule) } : r))

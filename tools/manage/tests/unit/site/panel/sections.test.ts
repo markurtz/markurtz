@@ -27,6 +27,7 @@ import {
   useFocusBack,
 } from "../../../../src/site/panel/structure/kept.ts";
 import { forgetKept } from "../../../../src/site/panel/pictures/model.ts";
+import { readPage } from "../../../../src/app/page/file.ts";
 import { ruleRow } from "../../../../src/site/panel/structure/AddRow.tsx";
 import { forgetRead } from "../../../../src/site/panel/structure/SectionCards.tsx";
 import {
@@ -123,7 +124,9 @@ const serve = (): void => {
         accepted.push(JSON.parse(String(init.body)));
         return url.includes("/gear") && accepted.length > 2
           ? Promise.resolve(Response.json({ error: "Toolkit is busy" }, { status: 400 }))
-          : Promise.resolve(Response.json({ added: true }));
+          : Promise.resolve(
+              Response.json(url.includes("/gear") ? { to: "Lenses › Telephoto" } : { added: true }),
+            );
       }
       return Promise.resolve(Response.json(suggest));
     }
@@ -527,14 +530,31 @@ describe("the album's suggestions", { tags: ["sanity"] }, () => {
     fireEvent.click(within(tags).getByRole("button", { name: "Add to the site's list" }));
     await waitFor(() => expect(accepted).toEqual([{ tag: "who|Crew|Ana" }]));
     await waitFor(() => expect(screen.queryByRole("list", { name: "New tags" })).toBeNull());
-    fireEvent.click(
-      within(gear).getAllByRole("button", { name: "Add to Toolkit" })[0] as HTMLElement,
+    // It says what it did, and the focus moves on to the next Add.
+    const said = within(document.querySelector("[data-card='suggest']") as HTMLElement).getByRole(
+      "status",
     );
+    expect(said.textContent).toBe("Added Who › Crew › Ana to the site's list");
+    const next = within(gear).getAllByRole("button", { name: "Add to Toolkit" })[0] as HTMLElement;
+    expect(document.activeElement).toBe(next);
+    fireEvent.click(next);
     await waitFor(() => expect(gear.textContent).not.toContain("RF800mm"));
+    expect(said.textContent).toBe("Added RF800mm F11 to Toolkit › Lenses › Telephoto");
     // One that fails says why, and stays.
     fireEvent.click(within(gear).getByRole("button", { name: "Add to Toolkit" }));
     expect((await within(gear).findByRole("alert")).textContent).toBe("Toolkit is busy");
     expect(gear.textContent).toContain("GoPro HERO12");
+  });
+
+  test("the last one added, the card stays to say so, with the focus", async () => {
+    suggest = { gear: [], lists: { who: [], what: [], scene: ["Sea"] } };
+    open();
+    const tags = await screen.findByRole("list", { name: "New tags" });
+    fireEvent.click(within(tags).getByRole("button", { name: "Add to the site's list" }));
+    const said = await within(
+      document.querySelector("[data-card='suggest']") as HTMLElement,
+    ).findByText(/^Added Who › Crew › Ana/);
+    await waitFor(() => expect(document.activeElement).toBe(said));
   });
 
   test("a page with nothing to suggest shows no card", async () => {
@@ -545,6 +565,20 @@ describe("the album's suggestions", { tags: ["sanity"] }, () => {
     expect(document.querySelector("[data-card='suggest']")).toBeNull();
   });
 });
+
+/** Lets the panel's reads after a write finish. */
+const settle = (): Promise<void> => act(() => new Promise<void>((r) => setTimeout(r, 50)));
+
+const addMap = async (): Promise<void> => {
+  open();
+  fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Map" }));
+  const map = screen.getByRole("button", { name: "Map" });
+  await act(async () => {
+    fireEvent.click(map);
+    await new Promise((r) => setTimeout(r, 300));
+  });
+};
 
 describe("a new section on an album", { tags: ["sanity"] }, () => {
   test("is written with a day of its pictures, the first no section starts on", async () => {
@@ -602,18 +636,33 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
     expect(ruleRow({ by: "tag", value: "scene:Sea" })).toEqual({ scene: ["Sea"] });
   });
 
-  test("a map is a row of its own, before the first section", async () => {
-    open();
-    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Map" }));
-    fireEvent.click(screen.getByRole("button", { name: "Map" }));
+  test("a map is a row of its own: before the first section on a page as written", async () => {
+    put("title: Silence\nflow: written\nbody:\n  - text: Ending 2024.\n  - section: Huts\n");
+    await addMap();
     await waitFor(() =>
-      expect(body().slice(0, 3)).toEqual([
-        { text: "Ending 2024 in Antarctica." },
+      expect(body()).toEqual([
+        { text: "Ending 2024." },
         { place: "page", look: "route-map" },
-        { section: "The Drake", from: "2024-12-24", to: "2024-12-24" },
+        { section: "Huts" },
       ]),
     );
+    // It opens the map's own screen.
+    expect(await screen.findByRole("button", { name: "Remove" })).toBeTruthy();
+    await settle();
+  });
+
+  test("on a page by time, a map sits at its first picture's time, and its screen removes it", async () => {
+    await addMap();
+    await waitFor(() =>
+      expect(body()).toContainEqual({ place: "page", look: "route-map", time: "2024-12-24T09:00" }),
+    );
+    // The site takes the page as it is: every row placed.
+    expect(readPage(FOLDER).problems.join(" ")).not.toMatch(/places each row|body/);
+    await screen.findByRole("heading", { name: /Map|Place/ });
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Remove/ }));
+    await waitFor(() => expect(body().some((r) => "place" in r)).toBe(false));
+    await settle();
   });
 
   test("waits for pictures on the site; Escape puts the form away", async () => {

@@ -396,3 +396,9 @@ const Words = ({
     </div>
   );
 };
+
+/**
+ * A place row's screen, a map or a line of places: where it sits, Move and Remove. What it shows
+ * comes from the page's pictures, so it has nothing else to set here.
+ */
+export const PlaceEditor = (props: EditorProps) => <RowActions {...props} />;
