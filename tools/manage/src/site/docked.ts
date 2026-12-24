@@ -14,6 +14,31 @@
  * @module
  */
 
+/** The panel's widths, narrowest first. */
+export const DOCKS = ["panel", "wide", "full"] as const;
+
+/** One of the panel's widths. */
+export type Dock = (typeof DOCKS)[number];
+
+/** The narrowest the panel goes at its Panel width, in pixels. */
+export const MIN_PANEL = 360;
+
+/** The least room the site keeps beside the panel at Wide, in pixels. */
+export const MIN_SITE = 320;
+
+/** Where the width the panel had last is kept (local storage), and whether it is open (session). */
+export const DOCK_KEY = "manage:dock";
+export const OPEN_KEY = "manage:open";
+
+/** The panel's width in pixels at a dock width, in a window this wide. */
+export const dockWidth = (dock: Dock, view: number): number => {
+  if (dock === "full") return view;
+  const want =
+    dock === "panel" ? Math.max(MIN_PANEL, Math.round(view / 3)) : Math.round((view * 2) / 3);
+  // A window too narrow for the site beside it gives the panel all of it.
+  return want > view - MIN_SITE ? view : want;
+};
+
 /** A media query that asks only about width: `(min-width: 900px)`, `(width <= 600px)`, joined by `and`. */
 const WIDTH_ONLY =
   /^\s*\(\s*(?:(?:min|max)-width\s*:\s*[\d.]+[a-z%]*|width\s*[<>]=?\s*[\d.]+[a-z%]*|[\d.]+[a-z%]*\s*[<>]=?\s*width(?:\s*[<>]=?\s*[\d.]+[a-z%]*)?)\s*\)(?:\s+and\s+\(\s*(?:(?:min|max)-width\s*:\s*[\d.]+[a-z%]*|width\s*[<>]=?\s*[\d.]+[a-z%]*)\s*\))*\s*$/i;
@@ -45,5 +70,15 @@ html.manage-docked .cg-toast{left:calc((100vw - var(--manage-dock,0px)) / 2)}
 html[data-manage-dock="full"]{overflow:hidden}
 @media (prefers-reduced-motion:reduce){html.manage-docked{transition:none}}`;
 
-/** The script, first in the head, that puts the page's own rules in before the site draws. */
-export const DOCKED_SCRIPT = `{const s=document.createElement("style");s.dataset.manage="docked";s.textContent=${JSON.stringify(DOCKED_CSS)};document.head.prepend(s)}`;
+/**
+ * Narrows the page's root for the panel before the site draws, when the panel was open (a save's
+ * reload, the next page): as dockWidth works it out and as the panel itself sets it (kit/dock.ts),
+ * so the site never draws the whole window wide for a moment and then narrows.
+ */
+const DOCK_EARLY = `try{if(JSON.parse(sessionStorage.getItem(${JSON.stringify(OPEN_KEY)}))===true){let k;try{k=JSON.parse(localStorage.getItem(${JSON.stringify(DOCK_KEY)})??"null")}catch{}const d=${JSON.stringify(DOCKS)}.includes(k)?k:"panel";const v=innerWidth;let w=d==="full"?v:d==="panel"?Math.max(${MIN_PANEL},Math.round(v/3)):Math.round(v*2/3);if(w>v-${MIN_SITE})w=v;const r=document.documentElement;r.classList.add("manage-docked");r.dataset.manageDock=d;r.style.setProperty("--manage-dock",w+"px")}}catch{}`;
+
+/**
+ * The script, first in the head, that puts the page's own rules in before the site draws, and
+ * gives the panel its room at once when it was open.
+ */
+export const DOCKED_SCRIPT = `{const s=document.createElement("style");s.dataset.manage="docked";s.textContent=${JSON.stringify(DOCKED_CSS)};document.head.prepend(s);${DOCK_EARLY}}`;
