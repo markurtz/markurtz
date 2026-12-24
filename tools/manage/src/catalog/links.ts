@@ -24,7 +24,7 @@ import {
   type LedgerEntry,
   ledgerKey,
   readJson,
-  writeJson,
+  updateJson,
 } from "../shared/client.ts";
 import { itemOf } from "./records.ts";
 
@@ -65,8 +65,11 @@ export const makeLink = async (
     claims.expires === undefined ? {} : { expires: claims.expires },
     opts.note === undefined ? {} : { note: opts.note },
   );
-  const ledger = (await readJson<LedgerEntry[]>(client.storage, ledgerKey(gallery))) ?? [];
-  await writeJson(client.storage, ledgerKey(gallery), [...ledger, entry]);
+  // Added to the ledger as it is now, so two links made at once both stay listed.
+  await updateJson<LedgerEntry[]>(client.storage, ledgerKey(gallery), (ledger) => [
+    ...(ledger ?? []),
+    entry,
+  ]);
   return entry;
 };
 

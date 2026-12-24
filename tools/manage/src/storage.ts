@@ -56,6 +56,18 @@ export interface Storage {
   delete(key: string): Promise<void>;
   /** The public address of a key. */
   url(key: string): string;
+  /**
+   * A text file's contents with a tag naming this version of it, for {@link Storage.putIf};
+   * undefined when it doesn't exist. A driver that can't tell versions apart has none.
+   */
+  readTagged?(key: string): Promise<{ readonly text: string; readonly tag: string } | undefined>;
+  /**
+   * Writes one file only if it is still the version a tag names, or, with no tag, only if there
+   * is none yet.
+   *
+   * @returns false when the file changed since (or exists, with no tag), writing nothing.
+   */
+  putIf?(key: string, body: Uint8Array, type: string, tag: string | undefined): Promise<boolean>;
 }
 
 /** Rejects keys that could escape the folder or bucket. */
@@ -64,6 +76,9 @@ export const checkKey = (key: string): string => {
     throw new Error(`Bad media key: ${key}`);
   return key;
 };
+
+/** A local file's version tag: its contents' hash. */
+const tagOf = (text: string): string => createHash("sha256").update(text).digest("hex");
 
 /** The local driver: files in a folder, served by the site under `media/`. */
 export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
@@ -88,6 +103,17 @@ export const localStorage = (dir: string, publicBase = "media/"): Storage => ({
     } catch {
       return undefined;
     }
+  },
+  async readTagged(key) {
+    const text = await this.read(key);
+    return text === undefined ? undefined : { text, tag: tagOf(text) };
+  },
+  async putIf(key, body, type, tag) {
+    // One machine writes a local folder: what is there now is compared, then written.
+    const now = await this.read(key);
+    if ((now === undefined ? undefined : tagOf(now)) !== tag) return false;
+    await this.put(key, body, type);
+    return true;
   },
   async bytes(key) {
     try {
@@ -345,6 +371,30 @@ export const r2Storage = (o: R2Options): Storage => {
       if (!res.ok) throw new Error(`R2 get ${key} failed: ${res.status}`);
       return res.text();
     },
+    async readTagged(key) {
+      const res = await call("GET", `/${checkKey(key)}`);
+      if (!res.ok) await discard(res);
+      if (res.status === 404) return undefined;
+      if (!res.ok) throw new Error(`R2 get ${key} failed: ${res.status}`);
+      const tag = res.headers.get("etag");
+      if (!tag) throw new Error(`R2 get ${key} gave no ETag`);
+      return { text: await res.text(), tag };
+    },
+    async putIf(key, body, type, tag) {
+      // R2 writes only if the object is still the version named, or, with If-None-Match, absent.
+      const res = await call("PUT", `/${checkKey(key)}`, body, {
+        "content-type": type,
+        "cache-control": o.cacheControl ?? "public, max-age=31536000, immutable",
+        ...(tag === undefined ? { "if-none-match": "*" } : { "if-match": tag }),
+      });
+      if (res.status === 412) {
+        await discard(res);
+        return false;
+      }
+      if (!res.ok) throw new Error(`R2 put ${key} failed: ${res.status} ${await res.text()}`);
+      await discard(res);
+      return true;
+    },
     async bytes(key) {
       const res = await call("GET", `/${checkKey(key)}`);
       if (!res.ok) await discard(res);
@@ -445,17 +495,21 @@ export const stoppable = (host: Storage, signal: AbortSignal | undefined): Stora
     : host;
 
 /** A host that refuses to change while Dev is on (see shared/dev.ts); reading goes on as before. */
-export const liveHost = (host: Storage): Storage => ({
-  ...host,
-  put: async (key, body, type, signal) => {
-    refuseInDev(`uploading ${key}`);
-    return host.put(key, body, type, signal);
-  },
-  delete: async (key) => {
-    refuseInDev(`removing ${key}`);
-    return host.delete(key);
-  },
-});
+export const liveHost = (host: Storage): Storage => {
+  // Every write goes through put, so Dev is asked: no conditional write of its own.
+  const { putIf: _conditional, ...rest } = host;
+  return {
+    ...rest,
+    put: async (key, body, type, signal) => {
+      refuseInDev(`uploading ${key}`);
+      return host.put(key, body, type, signal);
+    },
+    delete: async (key) => {
+      refuseInDev(`removing ${key}`);
+      return host.delete(key);
+    },
+  };
+};
 
 /** The host the environment names, never staged: where Publish uploads to. */
 export const hostFromEnv = (

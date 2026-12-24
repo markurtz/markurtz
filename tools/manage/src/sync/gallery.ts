@@ -55,7 +55,15 @@ import { folderTitle } from "../catalog/new.ts";
 import { noFacts, type Facts } from "../meta/facts.ts";
 import { kindOf, stemOf } from "../meta/files.ts";
 import { Gazetteer } from "../meta/places.ts";
-import { clientFromEnv, readJson, runsKey, writeJson } from "../shared/client.ts";
+import {
+  clientFromEnv,
+  readJson,
+  readTaggedJson,
+  runsKey,
+  type Tagged,
+  updateJson,
+  writeJsonIf,
+} from "../shared/client.ts";
 import { byOf, checkStop, confirmed, InputError, type Job, stepper } from "../shared/job.ts";
 import type { ExifTool } from "../shared/exiftool.ts";
 import { count } from "../shared/words.ts";
@@ -940,6 +948,8 @@ export interface GalleryPlan {
   /** The pins of its photos' towns. */
   readonly places: Readonly<Record<string, Town>>;
   readonly previous: Gallery | undefined;
+  /** The tag of the gallery.json version read, so Send writes over that one only. */
+  readonly previousTag?: string;
   readonly runs: readonly GalleryRun[];
   readonly hosted: readonly string[];
   readonly zipFits: boolean;
@@ -1017,7 +1027,8 @@ export const planGallery = async (
     else uploads.push(u);
   }
 
-  const previous = await readJson<Gallery>(storage, keys.gallery(id));
+  const page = await readTaggedJson<Gallery>(storage, keys.gallery(id));
+  const previous = page.value;
   const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
   const hosted = new Set(await storage.list(`galleries/${id}/`));
   const steps = galleryDiff(uploads, previous, hosted, input.force === true);
@@ -1120,6 +1131,7 @@ export const planGallery = async (
     yaml,
     places,
     previous,
+    ...(page.tag === undefined ? {} : { previousTag: page.tag }),
     runs,
     hosted: [...hosted],
     zipFits,
@@ -1204,7 +1216,16 @@ export const sendGallery = async (
       ),
   );
   await pool(changed, POOL, (kind) => storage.delete(keys.zip(id, kind)));
-  await writeJson(storage, keys.gallery(id), gallery);
+  // Written over the version the preview read only: another write since (a second tab, an edit
+  // in the cloud) is never lost under this one.
+  const read: Tagged<unknown> =
+    plan.previousTag === undefined
+      ? { value: previous }
+      : { value: previous, tag: plan.previousTag };
+  if (!(await writeJsonIf(storage, keys.gallery(id), gallery, read)))
+    throw new InputError(
+      `${plan.path} changed since the preview, so its page wasn't written: look again and Sync`,
+    );
   // A re-edit can leave files the new entry doesn't have, such as a film's 4K copy.
   const obsolete = up.flatMap((s) => {
     if (!s.before) return [];
@@ -1234,7 +1255,7 @@ export const sendGallery = async (
       plan.gallerySteps.map((s) => [s.upload?.name ?? (s.before as Photo).file, s.outcome]),
     ),
   };
-  await writeJson(storage, runsKey(id), [run, ...runs]);
+  await updateJson<GalleryRun[]>(storage, runsKey(id), (now) => [run, ...(now ?? [])]);
   return done(up.length, zipNote);
 };
 
@@ -1327,7 +1348,6 @@ export const removePhotos = async (
   job.begin?.();
   const out = new Set(gone.map((p) => p.id));
   await pool(ZIPS, POOL, (kind) => storage.delete(keys.zip(id, kind)));
-  const runs = (await readJson<GalleryRun[]>(storage, runsKey(id))) ?? [];
   const run: GalleryRun = {
     at: `${new Date().toISOString().slice(0, 19)}Z`,
     command: byOf(job, "remove"),
@@ -1336,8 +1356,10 @@ export const removePhotos = async (
     retired: [...out],
   };
   // Kept before gallery.json changes, so the ids are never free for a new photo.
-  await writeJson(storage, runsKey(id), [run, ...runs]);
-  await writeJson(storage, keys.gallery(id), galleryWithout(gallery, out));
+  await updateJson<GalleryRun[]>(storage, runsKey(id), (now) => [run, ...(now ?? [])]);
+  await updateJson<Gallery>(storage, keys.gallery(id), (now) =>
+    galleryWithout(now ?? gallery, out),
+  );
   try {
     await pool(
       gone.flatMap((p) => entryFiles(id, p)),

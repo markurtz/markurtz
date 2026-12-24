@@ -65,7 +65,7 @@ import { CLIENT_USAGE, cleanFilm, type Source } from "../../../src/sync/make/cle
 import { siteCopy } from "../../helpers/site.ts";
 import { previewed, refused, syncNow } from "../../helpers/sync.ts";
 import { InputError } from "../../../src/shared/job.ts";
-import { planSync } from "../../../src/sync/send.ts";
+import { planSync, sendSync } from "../../../src/sync/send.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
 
 let bucket = "";
@@ -1347,6 +1347,24 @@ describe("syncing to a gallery", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(kept.kept.join("\n")).toMatch(/clip\.mp4: it goes with a still of the same name/);
     expect(kept.kept.join("\n")).toMatch(/p3\.jpg: it is over 4 GB, too big for one upload/);
     expect(galleryJson().photos.map((p) => p.file)).toEqual(["p1.jpg", "clip.jpg", "p2.jpg"]);
+  });
+
+  test("a write to gallery.json after the preview is kept, and this run's page is not written", async () => {
+    const d = await party();
+    await send(d);
+    await photo(d, "p4.jpg", at("2026:06:14 21:00:00"), { color: "#444444" });
+    const p = await planSync([d], { to: G });
+    const theirs = { ...galleryJson(), title: "Lee's party, renamed elsewhere" };
+    await expect(
+      sendSync(p, {
+        // Another writer, once the photos start going up (after the preview's check).
+        progress: (done) => {
+          if (done) writeFileSync(join(bucket, keys.gallery("lee-party")), JSON.stringify(theirs));
+        },
+      }),
+    ).rejects.toThrow(`${G} changed since the preview, so its page wasn't written`);
+    expect(galleryJson().title).toBe(theirs.title);
+    expect(galleryJson().photos).toHaveLength(3);
   });
 
   test("a run can be stopped between photos", async () => {
