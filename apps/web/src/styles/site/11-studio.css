@@ -330,6 +330,30 @@
   overflow: visible;
   background: none;
 }
+/* A section with the row look (`look: row`): its photos in one row that scrolls sideways, each as
+   tall as a one-column landscape photo and as wide as its shape; a note or map in it is a card of
+   words in the row, where it sits. */
+[data-look="row"] .gallery.pgrid {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+[data-look="row"] .pgrid > li {
+  flex: none;
+  height: var(--pg-row);
+  scroll-snap-align: start;
+}
+[data-look="row"] .pgrid > .pg-l,
+[data-look="row"] .pgrid > .pg-p {
+  contain: none;
+  aspect-ratio: var(--r);
+}
+[data-look="row"] .pgrid > .pg-b {
+  width: min(80cqi, 42ch);
+  overflow-y: auto;
+}
 .pg-head {
   max-width: 68ch;
   margin-bottom: var(--space-4);

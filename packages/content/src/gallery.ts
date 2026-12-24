@@ -34,7 +34,8 @@ export const galleryItem = (photo: Photo): ComposeItem => ({
  * The welcome note is for the whole gallery, so a link to some of it has none, and a block at a
  * time stays only when one of its photos is in the same part of that day as the photo it sits by.
  * A written page's words before its first section are for the whole gallery too, and its section
- * stays only while a run of media in it keeps a photo, so its title and words go with its photos.
+ * stays only while a run of media in it, or its own picks, keeps a photo, so its title and words go
+ * with its photos.
  *
  * @param page The gallery's page document.
  * @param photos The photos the link sees.
@@ -59,21 +60,25 @@ export const pageForPhotos = (
   const shownParts = new Set(photos.map((p) => `${wallTime(p.taken).slice(0, 10)} ${p.part}`));
   const has = (ref: string | number): boolean => ids.has(ref);
   const covers = page.top?.covers?.filter(has) ?? [];
+  // A section's hand picks narrow to the photos left; one of picks alone that keeps none goes.
   const narrowed = page.sections.flatMap((s) => {
     const items = s.rule?.items?.filter(has);
     if (!s.rule || items === undefined) return [s];
-    return items.length > 0 ? [{ ...s, rule: { ...s.rule, items } }] : [];
+    const { items: _, ...parts } = s.rule;
+    if (items.length > 0) return [{ ...s, rule: { ...parts, items } }];
+    return Object.keys(parts).length > 0 ? [{ ...s, rule: parts }] : [];
   });
   // A section that owns no photo left shows nothing; dropping it changes no other section's photos.
   const owned = new Set(sectionOf(narrowed, photos.map(galleryItem)).values());
-  // A written section owns the photos of the runs of media at its start or end.
-  const runIn = new Set(
-    page.blocks.flatMap((b) => {
+  // A written section owns the photos it picks and those of the runs of media at its start or end.
+  const runIn = new Set([
+    ...page.blocks.flatMap((b) => {
       const at = b.at;
       const section = at && ("start" in at ? at.start : "end" in at ? at.end : undefined);
       return b.type === "media" && section !== undefined && b.items.some(has) ? [section] : [];
     }),
-  );
+    ...narrowed.filter((s) => s.rule?.items?.length).map((s) => s.id),
+  ]);
   const sections =
     page.flow === "written"
       ? narrowed.filter((s) => whole || runIn.has(s.id))

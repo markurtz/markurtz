@@ -236,7 +236,7 @@ describe("sections and blocks", { tags: ["sanity"] }, () => {
         ],
       }),
     ).toEqual([
-      'sections.0.rule: section "why": a written page\'s sections hold what is written into them, so they take no rule',
+      'sections.0.rule.kind: section "why": a written page\'s sections hold what is written into them and the pictures they pick by hand (items), so they take no other rule',
       'blocks.0.at: block "a": a written page\'s blocks sit in order, or at the start or end of a section',
       'blocks.2.items: block "c": 2 is in another run of media already',
       'blocks.2.at: block "c": a written page\'s blocks sit in order, or at the start or end of a section',
