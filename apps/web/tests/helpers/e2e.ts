@@ -113,12 +113,15 @@ const answer = async (route: Route): Promise<void> => {
 /**
  * Routes a page's requests: local addresses pass, the image hosts get fixtures (or, with `live`,
  * the network), and any other outside request is stopped and returned for the test to fail on.
+ * `data:` and `blob:` addresses never leave the page (WebKit routes blob ones too; their URL has no
+ * host), so they pass.
  */
 export const offlineMedia = async (page: Page, live = false): Promise<string[]> => {
   const outside: string[] = [];
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
-    if (url.protocol === "data:" || LOCAL.test(url.host)) return route.continue();
+    if (url.protocol === "data:" || url.protocol === "blob:" || LOCAL.test(url.host))
+      return route.continue();
     if (IMAGE_HOSTS.has(url.host)) return live ? route.continue() : answer(route);
     outside.push(url.href);
     return route.abort("blockedbyclient");

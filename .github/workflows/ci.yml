@@ -372,6 +372,8 @@ jobs:
           # The site's, the joined tests' and the Site manager's e2e install their browsers' system
           # packages; no other block's e2e installs a browser, so none other keeps sudo.
           enable-sudo: ${{ matrix.block == 'web' || matrix.block == 'tests' || matrix.block == 'manage' }}
+          # infra's live checks ask dev.markurtz.com for its answer too.
+          allow: ${{ matrix.block == 'infra' && 'dev.markurtz.com' || '' }}
       # What the build stage made, back in its dist/ and tested as is: no rebuild. The site's
       # tests and the joined tests run against the site's build; infra's check the live domains,
       # and the Site manager's start the app itself, so they need none.

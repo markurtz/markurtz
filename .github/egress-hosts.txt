@@ -72,7 +72,7 @@ api.cloudflare.com              Cloudflare's API: the infra plan and apply, Work
 *.r2.cloudflarestorage.com      R2, where OpenTofu keeps its state
 
 [dev]
-dev.markurtz.com                The dev site: the nightly portal check and the dev deploy's check
+dev.markurtz.com                The dev site: the nightly portal and infra checks, and the dev deploy's check
 
 [unneeded]
 ppa.launchpadcontent.net        An apt source in act's runner image (git's); apt goes on without it
