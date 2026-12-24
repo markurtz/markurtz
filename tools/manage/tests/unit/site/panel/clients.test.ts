@@ -5,13 +5,14 @@
 // The Clients page's Client galleries row over a stand-in tool: the list, one gallery (show it on
 // the site, its details, its links, Delete), its photos with Send, and a new gallery. Every step
 // that changes the client bucket or a link is looked at first and runs as shown.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AlbumRow } from "../../../../src/app/albums/types.ts";
 import type { LinkRow } from "../../../../src/catalog/links.ts";
 import type { GalleryDetails } from "../../../../src/site/clients/routes.ts";
 import type { PageView, Row } from "../../../../src/site/panel/api.ts";
+import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry.ts";
 import {
   Galleries,
   linkLine,
@@ -224,7 +225,7 @@ afterEach(() => {
 
 const PAGE = { address: "/studio/clients/", folder: "studio/clients", stamp: "p1" } as PageView;
 
-const draw = () => {
+const draw = (inner?: EditorProps["inner"]) => {
   const row: Row = { id: "galleries", kind: "galleries", text: "" };
   render(
     createElement(Galleries, {
@@ -233,6 +234,7 @@ const draw = () => {
       save: () => undefined,
       typing: undefined,
       onTyping: () => undefined,
+      ...(inner && { inner }),
     }),
   );
 };
@@ -437,6 +439,27 @@ describe("its page", { tags: ["smoke"] }, () => {
     expect((await screen.findByRole("alert")).textContent).toContain("refused");
     // Its details and Links still show.
     expect(await screen.findByRole("list", { name: "Links" })).toBeTruthy();
+  });
+});
+
+describe("in the panel", { tags: ["smoke"] }, () => {
+  test("the panel's Back steps from a row of its page to the gallery, then to the list", async () => {
+    const backs: (InnerBack | undefined)[] = [];
+    draw((b) => backs.push(b));
+    await openGallery();
+    expect(screen.queryByRole("button", { name: "Back to galleries" })).toBeNull();
+    await waitFor(() => expect(backs.at(-1)?.to).toBe("Client galleries"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Layout and cover/ }));
+    expect(screen.queryByRole("button", { name: "Back to Alex and Sam" })).toBeNull();
+    await waitFor(() => expect(backs.at(-1)?.to).toBe("Alex and Sam"));
+    act(() => backs.at(-1)?.back());
+    expect(await screen.findByRole("list", { name: "Links" })).toBeTruthy();
+    await waitFor(() => expect(backs.at(-1)?.to).toBe("Client galleries"));
+    act(() => backs.at(-1)?.back());
+    expect(await screen.findByRole("list", { name: "Client galleries" })).toBeTruthy();
+    expect(backs.at(-1)).toBeUndefined();
+    cleanup();
+    expect(backs.at(-1)).toBeUndefined();
   });
 });
 

@@ -30,6 +30,7 @@ import type { LinkRow, NewLink } from "../../catalog/links.ts";
 import type { GalleryDetails } from "../clients/routes.ts";
 import type { Deleted, MadeAlbum } from "../../app/sync/albums.ts";
 import { MEDIA_API, readJson } from "./api.ts";
+import type { EditorProps } from "./registry.ts";
 import { Icon } from "./kit/icons.tsx";
 import { Add, Group } from "./kit/parts.tsx";
 import { GalleryPage, readLayout } from "./layout.tsx";
@@ -485,8 +486,13 @@ const One = ({
   onBack,
   onPhotos,
   onGone,
+  inPanel = false,
+  onRow,
 }: {
   readonly row: AlbumRow | undefined;
+  /** In the panel, whose Back steps back from the gallery and from its page's rows. */
+  readonly inPanel?: boolean;
+  readonly onRow?: (back: (() => void) | undefined, title: string) => void;
   readonly onBack: () => void;
   readonly onPhotos: (title: string) => void;
   readonly onGone: () => void;
@@ -546,6 +552,12 @@ const One = ({
     };
     queue.current = queue.current.then(step, step);
   };
+  // Its name for the panel's Back from a row of its page.
+  const named = details.value?.title ?? row?.title ?? "";
+  const titled = useCallback(
+    (back: (() => void) | undefined) => onRow?.(back, named),
+    [onRow, named],
+  );
   if (!row) return <p className="quiet">{W.gone}</p>;
   const d = details.value;
   const editable = d?.folder !== undefined && d.here && d.problem === undefined;
@@ -553,9 +565,11 @@ const One = ({
   const title = d?.title ?? row.title;
   const head = (
     <>
-      <button type="button" className="action" onClick={onBack}>
-        {W.back}
-      </button>
+      {inPanel ? null : (
+        <button type="button" className="action" onClick={onBack}>
+          {W.back}
+        </button>
+      )}
       <ScreenHead text={title} />
       <p className="quiet">
         {row.empty ? W.notSent : W.photosSent(row.count)} · {W.folders(row.folders)}
@@ -661,6 +675,7 @@ const One = ({
   );
   const around = {
     head,
+    ...(inPanel && { onRow: titled }),
     topFirst: detailFields,
     between: row.empty ? undefined : <Links id={id} />,
     after,
@@ -816,7 +831,10 @@ const Photos = ({
 };
 
 /** The Client galleries row's editor. */
-export const Galleries = () => {
+export const Galleries = ({ inner }: Partial<EditorProps>) => {
+  // In the panel, its Back steps back here: from a row of a gallery's page to the gallery, from a
+  // gallery to the list. Drawn alone, each screen has its own Back.
+  const [rowBack, setRowBack] = useState<{ readonly back: () => void; readonly title: string }>();
   const list = useRead(() => media<AlbumList>("/albums", undefined), "galleries");
   const [view, setView] = useState<View>(() => {
     const shown = shownGallery();
@@ -826,10 +844,23 @@ export const Galleries = () => {
   // What the last step said, on the list: that a gallery was deleted.
   const [said, setSaid] = useState<string>();
   const rowOf = (id: string): AlbumRow | undefined => galleries.find((g) => g.id === pathOf(id));
-  const toList = (): void => {
+  const toList = useCallback((): void => {
     sessionStorage.removeItem(SHOWN_KEY);
+    setRowBack(undefined);
     setView({ name: "list" });
-  };
+  }, []);
+  const onRow = useCallback(
+    (back: (() => void) | undefined, title: string) => setRowBack(back && { back, title }),
+    [],
+  );
+  const oneOpen = view.name === "one";
+  useEffect(() => {
+    if (!inner) return;
+    if (!oneOpen) inner(undefined);
+    else if (rowBack) inner({ to: rowBack.title, back: rowBack.back });
+    else inner({ to: W.galleries, back: toList });
+  }, [inner, oneOpen, rowBack, toList]);
+  useEffect(() => () => inner?.(undefined), [inner]);
 
   if (list.error) return <p role="alert">{W.unread(list.error)}</p>;
   if (!list.value) return <p className="quiet">{W.reading}</p>;
@@ -859,6 +890,8 @@ export const Galleries = () => {
       <One
         key={view.id}
         row={rowOf(view.id)}
+        inPanel={inner !== undefined}
+        onRow={onRow}
         onBack={toList}
         onPhotos={(title) => setView({ name: "photos", id: view.id, title })}
         onGone={() => {

@@ -206,6 +206,8 @@ export interface Around {
   readonly topFirst?: ReactNode;
   readonly between?: ReactNode;
   readonly after?: ReactNode;
+  /** Told the way back from a row's screen while one is open, for the panel's own Back. */
+  readonly onRow?: (back: (() => void) | undefined) => void;
 }
 
 /** A gallery's Page screen. */
@@ -271,15 +273,22 @@ export const GalleryPage = ({
 
   const page = layout.page;
   const row = at.name === "row" ? page?.rows.find((r) => r.id === at.row) : undefined;
+  const onRow = around?.onRow;
+  const rowOpen = row?.id;
+  useEffect(() => {
+    onRow?.(rowOpen === undefined ? undefined : () => setAt({ name: "rows", from: rowOpen }));
+  }, [onRow, rowOpen]);
   const ready = page !== undefined && !layout.converting;
 
   return (
     <section className="cl-one" aria-label={around ? W.galleryOf(title) : W.layoutOf(title)}>
       {row && page ? (
         <>
-          <button type="button" className="action" onClick={() => go({ name: "page" })}>
-            {around ? W.backTo(title) : W.backToPage}
-          </button>
+          {around?.onRow ? null : (
+            <button type="button" className="action" onClick={() => go({ name: "page" })}>
+              {around ? W.backTo(title) : W.backToPage}
+            </button>
+          )}
           <Head key={row.id} text={rowWords(row).name} />
           <RowScreen
             page={page}
