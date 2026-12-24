@@ -258,6 +258,29 @@ describe("downloads", { tags: ["sanity"] }, () => {
     vi.useRealTimers();
   });
 
+  test("a selection of films alone has nothing to choose, so it downloads them at once", async () => {
+    const photos = GALLERY.photos.map((p) =>
+      p.id === "p2"
+        ? { ...p, file: "clip.mov", film: { copies: [1080 as const], duration: "0:09" } }
+        : p,
+    );
+    await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const clicked: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(`${new URL(this.href, "https://x").pathname} ${this.download}`);
+    });
+    const show = vi.spyOn(HTMLElement.prototype, "showPopover");
+    q('[data-photo="p2"] .pick').click();
+    q("[data-sel-download]").click();
+    vi.runAllTimers();
+    expect(show).not.toHaveBeenCalled();
+    expect(clicked).toEqual([`${BASE}photo/p2/original clip.mov`]);
+    vi.useRealTimers();
+  });
+
   test("a set's lines say HDR when any photo in it is HDR", async () => {
     const photos = GALLERY.photos.map((p) => (p.id === "p3" ? { ...p, hdr: true as const } : p));
     await openPortal(fakeWorker({ gallery: { ...GALLERY, photos } }));
