@@ -816,7 +816,8 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     const ask = await screen.findByRole("group");
     expect(ask.textContent).toContain("where it found 1 photo or film.");
     expect(heard("POST /albums/new")[0]?.body).toMatchObject({ folders: [{ path: "/p/jo" }] });
-    act(() => (inner.mock.lastCall?.[0] as { back: () => void }).back());
+    const last = inner.mock.lastCall?.[0];
+    act(() => last?.back());
     expect(await screen.findByRole("list", { name: "Client galleries" })).toBeTruthy();
   });
 });
