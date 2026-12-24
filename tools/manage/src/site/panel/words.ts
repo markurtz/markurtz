@@ -290,6 +290,13 @@ export const PICTURE_WORDS = {
         ]
           .filter(Boolean)
           .join(", ") + ".",
+  /** A gallery's photos ticked to go, said when some or all stay off. */
+  sendTicked: (t: { readonly ticked: number; readonly of: number }): string =>
+    t.ticked === 0
+      ? t.of === 1
+        ? "Its photo isn't ticked yet. Tick it under Choose to send it."
+        : `None of its ${t.of} photos is ticked yet. Tick the ones to send under Choose.`
+      : `${t.ticked} of its ${t.of} photos ${t.ticked === 1 ? "is" : "are"} ticked to go. The rest stay off.`,
   sendThen:
     "The photos go to the gallery now, and the client sees them on their link at once. Publish has nothing to do with it.",
   sendNow: "Send now",
@@ -517,7 +524,7 @@ export const CLIENT_WORDS = {
     titled?: string,
     found?: number,
   ): string =>
-    `Makes ${path} from ${folders.join(", ")}${found === undefined ? "" : `, where it found ${found === 1 ? "1 photo or film" : `${found} photos and films`}`}.${titled ? ` Its title goes in ${titled}.` : ""} Nothing goes to the client site until its first Send.`,
+    `Makes ${path} from ${folders.join(", ")}${found === undefined ? "" : `, where it found ${found === 1 ? "1 photo or film" : `${found} photos and films`}`}.${titled ? ` Its title goes in ${titled}.` : ""} No photo is ticked yet: tick the ones to send under Photos. Nothing goes to the client site until Send.`,
   folder: "Folder",
   folderHelp: "Pick it, or paste its path",
   makeIt: "Make it",

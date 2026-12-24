@@ -217,7 +217,22 @@ beforeEach(() => {
       case "POST /album-sync/preview":
         return Response.json({
           id: "c-send",
-          sync: { send: [{}], update: [], remove: [], parts: [], writeBack: [], offline: [] },
+          sync: {
+            send: [{}],
+            update: [],
+            remove: [],
+            parts: [
+              {
+                kind: "gallery",
+                path: "studio/clients/alex-sam",
+                ticked: { ticked: 1, of: 3 },
+                counts: {},
+                kept: [],
+              },
+            ],
+            writeBack: [],
+            offline: [],
+          },
         });
       default:
         if (path.startsWith("/cloud/"))
@@ -731,6 +746,8 @@ describe("its photos", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Send: / }));
     expect(await screen.findByText("1 to add.")).toBeTruthy();
+    // Only the photos ticked for it go, and it says how many stay off.
+    expect(screen.getByText("1 of its 3 photos is ticked to go. The rest stay off.")).toBeTruthy();
     expect(screen.getByText(/The photos go to the gallery now/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Send now" }));
     expect(await screen.findByText("Sent. The client sees it on their link now.")).toBeTruthy();
@@ -772,7 +789,7 @@ describe("New gallery", { tags: ["smoke"] }, () => {
     fireEvent.click(look);
     const ask = await screen.findByRole("group");
     expect(ask.textContent).toContain(
-      "Makes studio/clients/jo-lee from /p/jo, where it found 40 photos and films. Its title goes in /p/jo/gallery.yaml. Nothing goes to the client site until its first Send.",
+      "Makes studio/clients/jo-lee from /p/jo, where it found 40 photos and films. Its title goes in /p/jo/gallery.yaml. No photo is ticked yet: tick the ones to send under Photos. Nothing goes to the client site until Send.",
     );
     expect(heard("POST /albums/new")[0]?.body).toEqual({
       kind: "gallery",

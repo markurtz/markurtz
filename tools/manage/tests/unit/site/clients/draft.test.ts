@@ -13,6 +13,7 @@ import type { Scanner } from "../../../../src/app/scan.ts";
 import { galleryReader } from "../../../../src/app/status.ts";
 import { Gazetteer } from "../../../../src/meta/places.ts";
 import { draftClient, drafter } from "../../../../src/site/clients/draft.ts";
+import { writeTicked } from "../../../../src/sync/ticked.ts";
 import { probe } from "../../../../src/sync/make/video.ts";
 import { photo, scratch } from "../../../helpers/media.ts";
 import { siteCopy } from "../../../helpers/site.ts";
@@ -54,7 +55,7 @@ beforeEach(async () => {
       { color },
     );
   local = join(d, "settings.yaml");
-  saveLocal({ ...EMPTY, albums: { [LEE]: [{ path: party, skip: [] }] } }, local);
+  saveLocal({ ...EMPTY, albums: { [LEE]: [{ path: party }] } }, local);
   scanner = { tool, places: new Gazetteer(tool), probe, gallery: galleryReader(false) };
 });
 
@@ -71,6 +72,9 @@ describe("a gallery's draft", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("holds what its first Send would send, with no zips, and nothing in the client storage", async () => {
     const dir = scratch();
     const draft = drafter({ scanner, localFile: local, dir });
+    // A new gallery starts with nothing ticked, so a first Send would put up no page.
+    expect(await draft("lee-party", {})).toBeUndefined();
+    writeTicked(LEE, { on: [{ name: "a.jpg" }, { name: "b.jpg" }] }, "");
     const reading = await draft("lee-party", {});
     const page = JSON.parse(
       new TextDecoder().decode((await reading?.bytes(keys.gallery("lee-party"))) as Uint8Array),
@@ -93,7 +97,7 @@ describe("a gallery's draft", { tags: ["sanity"], timeout: 60_000 }, () => {
   test("is none for a folder with nothing to send", async () => {
     const empty = join(scratch(), "empty");
     mkdirSync(empty);
-    saveLocal({ ...EMPTY, albums: { [LEE]: [{ path: empty, skip: [] }] } }, local);
+    saveLocal({ ...EMPTY, albums: { [LEE]: [{ path: empty }] } }, local);
     expect(await drafter({ scanner, localFile: local })("lee-party", {})).toBeUndefined();
   });
 

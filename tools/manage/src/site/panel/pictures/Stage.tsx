@@ -65,6 +65,11 @@ export const Send = ({
       {counts && look && "id" in look ? (
         <>
           <p>{W.sendSays(counts)}</p>
+          {look.sync.parts.flatMap((part) =>
+            "ticked" in part && part.ticked.ticked < part.ticked.of
+              ? [<p key={`${part.path}-ticked`}>{W.sendTicked(part.ticked)}</p>]
+              : [],
+          )}
           {held.length ? (
             <>
               <p>{W.heldOut(held.length)}</p>

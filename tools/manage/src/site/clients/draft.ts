@@ -3,7 +3,7 @@
 
 /**
  * A client gallery not sent yet, made into a draft so the dev site can show it as its first Send
- * would: the same plan and the same photos' sizes, sent into a folder of the preview's own
+ * would: the same plan, only the photos ticked for it, and the same photos' sizes, sent into a folder of the preview's own
  * instead of the client storage. Nothing reaches the client bucket, and the draft makes no
  * "Download all" zips. A draft is made again from the folder each time the gallery is shown;
  * photos that didn't change since are kept.
@@ -14,6 +14,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { keys } from "@markurtz/media-contract/gallery";
 import { allRecords } from "../../catalog/records.ts";
 import { readLocal } from "../../app/albums/local.ts";
 import type { Scanner } from "../../app/scan.ts";
@@ -71,6 +72,9 @@ export const drafter = (options: DraftOptions) => {
     const planned = await planAlbum(options.scanner, local, album, side, {}, { ...job, client });
     if (!planned.plan) return undefined;
     await runAlbum(planned, { ...job, client });
-    return readingOf(client.storage);
+    // With none of its photos ticked, a first Send would put no page up: there is nothing to show.
+    return (await client.storage.bytes(keys.gallery(gallery)))
+      ? readingOf(client.storage)
+      : undefined;
   };
 };
