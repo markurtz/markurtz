@@ -47,6 +47,8 @@ const b = buildWork({
   ],
 } as Partial<Work>);
 const c = buildWork({ slug: "c" } as Partial<Work>);
+/** An album with these photos. */
+const shot = (w: Work, photos: string[]): Work => ({ ...w, photos });
 
 describe("places", { tags: ["sanity"] }, () => {
   test("groups the albums' places by country, by name, splitting countries with several", () => {
@@ -80,7 +82,6 @@ describe("places", { tags: ["sanity"] }, () => {
   });
 
   test("counts the photos and how many have a place, leaving out placeholders", () => {
-    const shot = (w: Work, photos: string[]): Work => ({ ...w, photos });
     const works = [
       shot(a, ["studio/a/01", "studio/a/02"]),
       shot(b, ["studio/b/02", "studio/b/03", "studio/b/04"]),
