@@ -245,6 +245,8 @@ const Filled = ({
 /** The element with focus, inside the panel's shadow root too. */
 const focused = (): Element | null => {
   let at = document.activeElement;
+  // The panel lives in a shadow root on the site; the tests draw it in the page itself.
+  /* v8 ignore next */
   while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
   return at;
 };

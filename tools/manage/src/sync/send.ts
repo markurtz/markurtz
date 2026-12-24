@@ -543,7 +543,7 @@ const WORDS = ["title", "headline", "caption", "alt"] as const;
  * A record with what the dropped edits set taken out of its entries for their files: their words
  * and, for a tag added or taken away, the tags, so each comes from the file again.
  */
-const withoutDropped = (
+export const withoutDropped = (
   record: MediaRecord,
   read: readonly Upload[],
   dropped: readonly FileEdit[] | undefined,

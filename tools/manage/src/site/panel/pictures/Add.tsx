@@ -46,6 +46,7 @@ export const Add = ({
     let live = true;
     media<{ local: Local; waits?: readonly string[] | null }>("/local", undefined)
       .then(({ local, waits: old }) => {
+        /* v8 ignore next -- the answer after the screen was left */
         if (!live) return undefined;
         setFolders(local.albums[album] ?? []);
         setWaits(old ?? null);

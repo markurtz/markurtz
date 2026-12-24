@@ -120,13 +120,11 @@ export const WORKSPACE_WORDS = {
   coverAdd: "Add to the covers",
   usedIn: "Used in",
   usedCover: "Cover",
-  usedSection: (title: string): string => title,
   crop: "The 16:9 card crop",
   filmOf: (name: string): string => `${name}, played from its file`,
   previous: "Previous",
   next: "Next",
   close: "Close",
-  onePicture: (name: string): string => name,
 
   offWhy: {
     skip: "Left off by you. Tick to put it back",

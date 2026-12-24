@@ -46,9 +46,6 @@ export const numberOf = (p: Picture): number | undefined => {
 export const nameOf = (p: Picture): string =>
   p.stack?.files[0]?.name ?? p.cloud?.name ?? p.id.slice(p.id.lastIndexOf("#") + 1);
 
-/** Whether a picture is off the page: its file is on its folder's skip list. */
-export const isOff = (p: Picture): boolean => p.outOf === "skip";
-
 /** A picture's thumbnail: its own file's, else the site's copy. */
 export const thumbOf = (p: Picture): string | undefined => {
   const file = p.stack?.files[0]?.file;
@@ -82,10 +79,6 @@ export interface FileEdit {
   readonly add?: readonly string[];
   readonly remove?: readonly string[];
 }
-
-/** A text's edit for some files: set, or cleared when empty. */
-export const textEdit = (files: readonly string[], fact: string, value: string): FileEdit =>
-  value.trim() ? { files, set: { [fact]: value.trim() } } : { files, clear: [fact] };
 
 /** An edit waiting for Save edits: its words, and what it does to which files. */
 export interface Held {

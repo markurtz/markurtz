@@ -199,15 +199,10 @@ export const PICTURE_WORDS = {
   draft: "Draft",
   noAlt: "No alt text",
   here: "On this machine only",
-  cloudOnly: "Its folder isn't attached",
   cover: "Cover",
-  pick: (name: string): string => `Pick ${name}`,
   picked: (n: number): string => `${n} picked`,
-  altAll: "Alt text for all",
   tagAll: "Add a tag to all",
   apply: "Apply",
-  unpick: "Unpick all",
-  altAllDone: (n: number): string => `Alt text for ${n} pictures`,
   addPictures: "Add pictures",
   addHow:
     "The folders on this machine whose pictures join this page. Their web copies are made as you go; Detach leaves the files where they are.",
@@ -242,26 +237,11 @@ export const PICTURE_WORDS = {
     `${name} is attached by itself, to ${albums.join(", ")}`,
   insideSaved: "Saved. The folders as ticked join the page.",
   stage: "Stage",
-  stageN: (n: number): string => `Stage ${n}`,
   looking: "Looking at what Stage would do…",
-  stageSays: (c: { add: number; change: number; off: number }): string =>
-    c.add + c.change + c.off === 0
-      ? "Nothing new to stage."
-      : [
-          c.add ? `${c.add} to add` : "",
-          c.change ? `${c.change} to change` : "",
-          c.off ? `${c.off} to take off` : "",
-        ]
-          .filter(Boolean)
-          .join(", ") + ".",
   leftOut: (n: number, rule: string): string =>
     `${n} ${n === 1 ? "picture stays" : "pictures stay"} off: the page takes ${rule}.`,
-  stageThen: "The copies are made on this machine. Publish uploads them.",
-  stageNow: "Stage now",
-  staging: "Staging…",
   staged: "Staged. Publish uploads the copies.",
   send: "Send",
-  sendN: (n: number): string => `Send ${n}`,
   sendSays: (c: { add: number; change: number; off: number }): string =>
     c.add + c.change + c.off === 0
       ? "Nothing new to send."
@@ -275,19 +255,8 @@ export const PICTURE_WORDS = {
   sendThen:
     "The photos go to the gallery now, and the client sees them on their link at once. Publish has nothing to do with it.",
   sendNow: "Send now",
-  waitingSend: "Waiting to send",
   sent: "Sent. The client sees it on their link now.",
   sending: "Sending…",
-  stagedSays: (c: { add: number; change: number; off: number }, drafts: number): string =>
-    `Staged: ${[
-      c.add ? `${c.add} added` : "",
-      c.change ? `${c.change} changed` : "",
-      c.off ? `${c.off} taken off` : "",
-    ]
-      .filter(Boolean)
-      .join(
-        ", ",
-      )}${drafts ? `, ${drafts} as ${drafts === 1 ? "a draft" : "drafts"}` : ""}. Publish uploads the copies.`,
   heldOut: (n: number): string =>
     `${n} ${n === 1 ? "picture is" : "pictures are"} left out of this Stage:`,
   asDrafts: "Stage them anyway, as drafts the site doesn't show until they have alt text",
@@ -297,8 +266,6 @@ export const PICTURE_WORDS = {
   newGear: (gear: string): string => `Gear: ${gear}`,
   pageFacts: (facts: readonly string[]): string => `This page's facts: ${facts.join(", ")}`,
   saveEdits: "Save edits",
-  waitingEdits: (n: number): string =>
-    `${n} ${n === 1 ? "edit waits" : "edits wait"} to be written into the photo files.`,
   heldEdit: (title: string): string => `${title}: waiting for Save edits.`,
   discard: "Discard edits",
   discarded: "Edits discarded. The photo files are as they were.",
@@ -331,20 +298,10 @@ export const PICTURE_WORDS = {
     `${files ? `Written into ${files} photo ${files === 1 ? "file" : "files"}, and` : "Written"} on the site for ${site} ${site === 1 ? "picture" : "pictures"}.`,
   /** Back to the grid, where no panel Back steps there (a client gallery's screen). */
   back: "Back to pictures",
-  detailsOf: (name: string): string => `Picture ${name}`,
   alt: "Alt text",
   caption: "Caption",
-  altOf: (name: string): string => `Alt text of ${name}`,
-  captionOf: (name: string): string => `Caption of ${name}`,
-  onSiteOnly:
-    "Only the site has this picture: Save edits stages its words for Publish, and writes them into its files once its folder is attached.",
-  onGalleryOnly:
-    "Only the client gallery has this photo: it keeps tags, the town and the time. Attach its folder (Add pictures) for its words.",
   tags: "Tags",
-  noTags: "No tags.",
   group: { who: "Who", what: "What", scene: "Scene" },
-  tagGroup: "Tag group",
-  newTag: "New tag",
   add: "Add",
   remove: "Remove",
   removeTag: (tag: string): string => `Remove tag ${tag}`,
@@ -355,16 +312,8 @@ export const PICTURE_WORDS = {
   map: "Open on a map",
   setCover: "Set as cover",
   makeCover: "Make it the only cover",
-  addCover: "Add to the cover slideshow",
-  firstCover: "Show it first",
   unCover: "Take off as cover",
-  offSlideshow: "Take out of the cover slideshow",
-  coverSet: "Cover set.",
-  coverOff: "Taken off the covers.",
-  takeOff: "Take off the page",
   putBack: "Put back on the page",
-  tookOff: (name: string): string => `${name} goes at the next Stage.`,
-  putBackDone: (name: string): string => `${name} comes back at the next Stage.`,
   offline: (folders: readonly string[]): string =>
     `Not here now: ${folders.join(", ")}. Plug the drive in to see its pictures.`,
 } as const;

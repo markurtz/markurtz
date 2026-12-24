@@ -18,10 +18,12 @@ import type { EditorProps, InnerBack } from "../../../../src/site/panel/registry
 import { DockContext, type Dock } from "../../../../src/site/panel/kit/dock.ts";
 import { PictureGrid, Pictures } from "../../../../src/site/panel/pictures.tsx";
 import { COPIES_WAIT } from "../../../../src/site/panel/pictures/copies.ts";
+import { Send } from "../../../../src/site/panel/pictures/Stage.tsx";
 import {
   albumOf,
   coversWith,
   forgetKept,
+  keep,
   heldAfter,
   heldOfWaiting,
   skipped,
@@ -189,6 +191,11 @@ beforeEach(() => {
         pictures: [{ n: 1, address: "/", title: "Home", as: "card", where: "home/01" }],
       });
     if (path === "/places/fill") return Response.json({ suggestions: tool.fill, gaps: [] });
+    if (path === "/places/path") return Response.json({ points: [] });
+    if (path === "/places/town")
+      return Response.json({
+        town: { town: "Ushuaia", country: "Argentina", lat: -54.8, lon: -68.3 },
+      });
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
     if (path === "/albums/tree") return Response.json(tool.tree);
@@ -805,6 +812,7 @@ describe("one picture", { tags: ["smoke"] }, () => {
     fireEvent.click(await screen.findByRole("button", { name: "Set as cover" }));
     expect(none.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [2] }]);
     expect(coversWith([3, 2], 2, "first")).toEqual([2, 3]);
+    expect(coversWith([3, 2], 2, "only")).toEqual([2]);
   });
 
   test("at Wide, it opens in place under its row; at Full, in the drawer beside the list", async () => {
@@ -1566,5 +1574,459 @@ describe("Include", { tags: ["smoke"] }, () => {
     await grid();
     fireEvent.click(screen.getByRole("button", { name: "Folders" }));
     expect((await screen.findByRole("alert")).textContent).toBe("GET /albums/rule refused");
+  });
+});
+
+describe("every way through the views", { tags: ["sanity"] }, () => {
+  test("Grid: select, open and tick a tile", async () => {
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("radio", { name: "Grid" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select a.jpg" }));
+    expect(screen.getByRole("region", { name: "1 selected" })).toBeTruthy();
+    fireEvent.click(tick("b.jpg"));
+    await idle();
+    expect(lastLocal().albums[ALBUM]?.[0]?.skip).toContain("b.jpg");
+    fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
+    expect(await screen.findByRole("region", { name: "b.jpg" })).toBeTruthy();
+  });
+
+  test("at Wide: the table's tick and words; a group's tools; Escape in a box keeps the selection", async () => {
+    draw([1], PAGE, "wide");
+    await grid();
+    fireEvent.click(tick("b.jpg"));
+    await idle();
+    expect(lastLocal().albums[ALBUM]?.[0]?.skip).toContain("b.jpg");
+    wordsOf("a.jpg", "");
+    expect(await screen.findByText("Words of a.jpg: saved for Publish")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Tag" })[0] as HTMLElement);
+    const bulk = await screen.findByRole("region", { name: /selected$/ });
+    const box = within(bulk).getByRole("textbox");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(within(bulk).queryByRole("textbox")).toBeNull();
+    fireEvent.keyDown(screen.getByLabelText("Words for a.jpg"), { key: "Escape" });
+    expect(screen.getByRole("region", { name: /selected$/ })).toBeTruthy();
+    fireEvent.click(within(bulk).getByRole("button", { name: "Tick" }));
+    await idle();
+    expect(lastLocal().albums[ALBUM]?.[0]?.skip ?? []).not.toContain("a.jpg");
+  });
+
+  test("at Panel: a group's tools are a menu", async () => {
+    draw();
+    await grid();
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Shift times, set place, tag all" })[0] as HTMLElement,
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Set place" }));
+    const bulk = await screen.findByRole("region", { name: /selected$/ });
+    expect(within(bulk).getByRole("button", { name: "Place" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    fireEvent.click(within(bulk).getByRole("button", { name: "Place" }));
+  });
+
+  test("one picture: Next, its tick and its words", async () => {
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Open a.jpg" }));
+    let one = await screen.findByRole("region", { name: "a.jpg" });
+    fireEvent.click(within(one).getByRole("button", { name: "Next" }));
+    one = await screen.findByRole("region", { name: "b.jpg" });
+    const words = within(one).getByLabelText("Words for b.jpg");
+    fireEvent.focus(words);
+    fireEvent.change(words, { target: { value: "Seal" } });
+    // Enter keeps what was typed; Shift-Enter is a new line.
+    fireEvent.keyDown(words, { key: "Enter" });
+    expect(await screen.findByText("Words of b.jpg: saved for Publish")).toBeTruthy();
+    fireEvent.click(within(one).getByRole("checkbox", { name: "b.jpg goes on the site" }));
+    await idle();
+    expect(lastLocal().albums[ALBUM]?.[0]?.skip).toContain("b.jpg");
+  });
+
+  test("a tag typed in a row: Enter adds it, Escape leaves it, leaving the box adds it", async () => {
+    draw();
+    await grid();
+    const row = rowOf("b.jpg");
+    fireEvent.click(within(row).getByRole("button", { name: "Add a tag to b.jpg" }));
+    let box = within(row).getByRole("textbox", { name: /tag/i });
+    fireEvent.change(box, { target: { value: "Seal" } });
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(within(row).queryByRole("textbox", { name: /tag/i })).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Add a tag to b.jpg" }));
+    box = within(row).getByRole("textbox", { name: /tag/i });
+    fireEvent.change(box, { target: { value: "Ice" } });
+    fireEvent.blur(box);
+    expect(await screen.findByText("Tag Ice added: saved for Publish")).toBeTruthy();
+  });
+
+  test("the bar: a camera picked and back to any; the search box closes when left empty", async () => {
+    tool.media = {
+      ...MEDIA,
+      pictures: MEDIA.pictures.map((p, i) =>
+        p.stack
+          ? Object.assign({}, p, {
+              stack: Object.assign({}, p.stack, { gear: cameraGear(i ? "R8" : "GoPro") }),
+            })
+          : p,
+      ),
+    };
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.change(screen.getByLabelText("Camera"), { target: { value: "R8" } });
+    fireEvent.change(screen.getByLabelText("Camera"), { target: { value: "" } });
+    // A press outside closes the filter.
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByLabelText("Camera")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Search pictures" }));
+    const search = screen.getByRole("searchbox");
+    fireEvent.blur(search);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+});
+
+describe("every way through the stages", { tags: ["sanity"] }, () => {
+  test("a client gallery's Send: what it holds back, as drafts, what else it changes; refusals", async () => {
+    tool.sync = SYNC({
+      send: [{ name: "b.jpg", held: ["no alt text"] }],
+      parts: [
+        {
+          kind: "item",
+          path: ALBUM,
+          rule: "3+ stars",
+          newTags: ["scene|Harbor"],
+          newGear: [],
+        },
+      ],
+    });
+    const back = vi.fn<() => void>();
+    render(
+      createElement(Send, { album: "studio/clients/lee", onBack: back, onDone: () => undefined }),
+    );
+    expect(await screen.findByText("b.jpg: no alt text")).toBeTruthy();
+    expect(screen.getByText("New tags join the site's labels: Scene: Harbor")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox"));
+    await waitFor(() =>
+      expect(heard("POST /album-sync/preview")[0]?.body).toMatchObject({ allowGaps: true }),
+    );
+    tool.fail.add("POST /cloud/c1/run");
+    fireEvent.click(await screen.findByRole("button", { name: /^Send/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe("POST /cloud/c1/run refused");
+    fireEvent.keyDown(screen.getByRole("heading"), { key: "Escape" });
+    expect(back).toHaveBeenCalled();
+    cleanup();
+    tool.fail.add("POST /album-sync/preview");
+    render(
+      createElement(Send, { album: "studio/clients/lee", onBack: back, onDone: () => undefined }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe("POST /album-sync/preview refused");
+  });
+
+  test("a gallery's Send steps back to Fill in", async () => {
+    render(
+      createElement(PictureGrid, {
+        album: "studio/clients/lee",
+        stamp: "s",
+        covers: [],
+        send: true,
+      }),
+    );
+    await grid();
+    publishStage();
+    expect(await screen.findByRole("button", { name: /^Send/ })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("heading", { name: "Send" }), { key: "Escape" });
+    expect(await screen.findByRole("button", { name: /^Fill in/, current: "step" })).toBeTruthy();
+  });
+
+  test("Save originals has its own Back without the panel's; a preview or a write refused", async () => {
+    render(createElement(PictureGrid, { album: ALBUM, stamp: "s", covers: [1] }));
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    publishStage();
+    tool.fail.add("POST /edits");
+    fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("POST /edits refused");
+    fireEvent.click(screen.getByRole("button", { name: "Back to Publish" }));
+    tool.fail.delete("POST /edits");
+    fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
+    tool.fail.add("POST /previews/e1/write");
+    fireEvent.click(await screen.findByRole("button", { name: "Write into 1 file" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("refused");
+    fireEvent.keyDown(screen.getByRole("heading", { name: /^Save/ }), { key: "Escape" });
+    expect(await screen.findByRole("button", { name: "Save originals only" })).toBeTruthy();
+  });
+
+  test("Escape on Discard's question keeps the edits", async () => {
+    draw();
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    publishStage();
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
+    const ask = screen.getByRole("group", { name: "Discard 1 edit?" });
+    fireEvent.keyDown(within(ask).getByRole("button", { name: "Discard edits" }), { key: "Tab" });
+    fireEvent.keyDown(within(ask).getByRole("button", { name: "Discard edits" }), {
+      key: "Escape",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Keep" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Keep" }), { key: "Escape" });
+    expect(screen.getByText("1 edit to write into 1 file")).toBeTruthy();
+  });
+});
+
+/** The first group's own box, that selects it whole. */
+const whole = () =>
+  screen
+    .getAllByRole("checkbox", { name: /^Select / })
+    .find((c) => !c.getAttribute("aria-label")?.endsWith(".jpg")) as HTMLElement;
+
+/** A camera as a picture's gear names it. */
+const cameraGear = (name: string) => [{ kind: "camera", name }];
+
+/** The pictures with files here, each taken at this time. */
+const timed = (): AlbumMedia => ({
+  ...MEDIA,
+  pictures: MEDIA.pictures.map((p, i) =>
+    p.stack
+      ? Object.assign({}, p, {
+          facts: Object.assign({}, p.facts, { taken: `2024-12-24 1${i}:00:00`, zone: "-03:00" }),
+        })
+      : p,
+  ),
+});
+
+describe("every way through the tools", { tags: ["sanity"] }, () => {
+  test("Time and place opens a picture; Shift time and Set place close once they hold", async () => {
+    tool.media = timed();
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("radio", { name: "Time and place" }));
+    const thumbs = await screen.findAllByRole("button", { name: /^a\.jpg, / });
+    const img = document.querySelector(".tp-img img");
+    if (img) fireEvent.error(img);
+    fireEvent.doubleClick(thumbs[0] as HTMLElement);
+    expect(await screen.findByRole("region", { name: "a.jpg" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Pictures" }));
+    await grid();
+    fireEvent.click(screen.getByRole("radio", { name: "List" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select a.jpg" }));
+    const bulk = screen.getByRole("region", { name: "1 selected" });
+    fireEvent.click(within(bulk).getByRole("button", { name: "Shift time" }));
+    fireEvent.change(within(bulk).getByLabelText("Shift by"), { target: { value: "+1h" } });
+    fireEvent.submit(within(bulk).getByRole("form"));
+    await waitFor(() => expect(within(bulk).queryByRole("form")).toBeNull());
+    fireEvent.click(within(bulk).getByRole("button", { name: "Place" }));
+    fireEvent.change(within(bulk).getByPlaceholderText("Town, or lat, lon"), {
+      target: { value: "Ushuaia" },
+    });
+    fireEvent.submit(within(bulk).getByRole("form"));
+    fireEvent.click(await within(bulk).findByRole("button", { name: "Put it here" }));
+    await waitFor(() => expect(within(bulk).queryByRole("form")).toBeNull());
+    // Escape in Set place closes it as well.
+    fireEvent.click(within(bulk).getByRole("button", { name: "Place" }));
+    fireEvent.keyDown(within(bulk).getByPlaceholderText("Town, or lat, lon"), { key: "Escape" });
+    expect(within(bulk).queryByRole("form")).toBeNull();
+  });
+
+  test("at Wide, a picture opened as a screen goes in place under its row", async () => {
+    keep(ALBUM, (k) => ({ ...k, view: { name: "one", id: "/f/b.jpg" } }));
+    draw([1], PAGE, "wide");
+    expect(await screen.findByRole("region", { name: "b.jpg" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open b.jpg" })).toBeTruthy();
+  });
+
+  test("a word typed in a line goes on Enter; guesses filled for you, and times guessed", async () => {
+    tool.fill = [0, 1, 2, 3].map((target) => ({
+      target,
+      set: { town: "Ushuaia", country: "Argentina", taken: "2024-12-24 10:00:00", zone: "-03:00" },
+      reasons: ["from a.jpg"],
+      notes: [
+        { reason: "from a.jpg", facts: ["place"], sure: true },
+        { reason: "near", facts: ["taken"] },
+      ],
+    }));
+    draw([1], PAGE, "wide");
+    await grid();
+    await within(rowOf("b.jpg")).findByRole("button", { name: "Accept Time" });
+    const words = screen.getByLabelText("Words for b.jpg");
+    fireEvent.focus(words);
+    fireEvent.change(words, { target: { value: "Seal" } });
+    fireEvent.keyDown(words, { key: "Enter" });
+    expect(await screen.findByText("Words of b.jpg: saved for Publish")).toBeTruthy();
+    cleanup();
+    draw();
+    await grid();
+    await within(rowOf("b.jpg")).findByRole("button", { name: "Accept Time" });
+  });
+});
+
+describe("the room the list has", { tags: ["sanity"] }, () => {
+  test("rows where a table would be tight; every column where Full has the room", async () => {
+    let seen: ((e: { contentRect: { width: number } }[]) => void) | undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(f: typeof seen) {
+          seen = f;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    draw([1], PAGE, "full");
+    await grid();
+    act(() => seen?.([{ contentRect: { width: 700 } }]));
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(rowOf("a.jpg").tagName).toBe("LI");
+    act(() => seen?.([{ contentRect: { width: 1200 } }]));
+    expect(screen.getByRole("columnheader", { name: "Gear" })).toBeTruthy();
+    act(() => seen?.([{ contentRect: { width: 900 } }]));
+    expect(screen.queryByRole("columnheader", { name: "Gear" })).toBeNull();
+  });
+});
+
+describe("the copies' memory", { tags: ["sanity"] }, () => {
+  test("what they carried, unreadable, is none; a change while they run is made next", async () => {
+    sessionStorage.setItem(`manage:carried:${ALBUM}`, "{not json");
+    let answer: (() => void) | undefined;
+    const slow = new Promise<void>((r) => {
+      answer = r;
+    });
+    const plain = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.includes("/album-sync/preview") && heard("POST /album-sync/preview").length === 0)
+        await slow;
+      return plain(url, init);
+    });
+    draw();
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    await act(() => new Promise((r) => setTimeout(r, COPIES_WAIT * 1.5)));
+    wordsOf("a.jpg", "Berg");
+    await act(() => new Promise((r) => setTimeout(r, COPIES_WAIT * 1.5)));
+    answer?.();
+    await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(2), {
+      timeout: COPIES_WAIT * 8,
+    });
+    expect(heard("POST /album-sync/preview")[0]?.body).toMatchObject({
+      held: [{ set: { alt: "Pack ice" } }, { set: { alt: "Berg" } }],
+    });
+  });
+});
+
+describe("every way's other turn", { tags: ["sanity"] }, () => {
+  test("keys besides Escape leave each box be; a selection undone; grouped by camera; ticked", async () => {
+    draw();
+    await grid();
+    const select = screen.getByRole("checkbox", { name: "Select a.jpg" });
+    fireEvent.click(select);
+    const bulk = screen.getByRole("region", { name: "1 selected" });
+    fireEvent.click(within(bulk).getByRole("button", { name: "Shift time" }));
+    fireEvent.keyDown(within(bulk).getByRole("form"), { key: "a" });
+    expect(within(bulk).getByRole("form")).toBeTruthy();
+    fireEvent.click(within(bulk).getByRole("button", { name: "Tags" }));
+    fireEvent.keyDown(within(bulk).getByRole("textbox"), { key: "a" });
+    expect(within(bulk).getByRole("textbox")).toBeTruthy();
+    fireEvent.click(select);
+    expect(screen.queryByRole("region", { name: /selected$/ })).toBeNull();
+    fireEvent.click(whole());
+    fireEvent.click(whole());
+    expect(screen.queryByRole("region", { name: /selected$/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.keyDown(screen.getByLabelText("State"), { key: "a" });
+    fireEvent.change(screen.getByLabelText("State"), { target: { value: "ticked" } });
+    expect(screen.queryByRole("button", { name: "Open d.jpg" })).toBeNull();
+    fireEvent.keyDown(screen.getByLabelText("State"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Search pictures" }));
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "a" });
+    expect(screen.getByRole("searchbox")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Group by" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Camera" }));
+    expect(heads()).toContain("No camera");
+  });
+
+  test("an empty tag adds nothing; Next past the last stays; a cover set alone; ticks of the site's own", async () => {
+    draw();
+    await grid();
+    const row = rowOf("b.jpg");
+    fireEvent.click(within(row).getByRole("button", { name: "Add a tag to b.jpg" }));
+    fireEvent.keyDown(within(row).getByRole("textbox", { name: /tag/i }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select c.jpg" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "1 selected" })).getByRole("button", {
+        name: "Tick",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    const names = screen.getAllByRole("button", { name: /^Open / }).map((b) => b.title);
+    fireEvent.click(screen.getByRole("button", { name: `Open ${names.at(-1)}` }));
+    const one = await screen.findByRole("region", { name: names.at(-1) as string });
+    fireEvent.keyDown(one, { key: "ArrowRight" });
+    expect(screen.getByRole("region", { name: names.at(-1) as string })).toBe(one);
+    await idle();
+  });
+
+  test("at Wide, a picture opened in place closes; Write and Send pressed twice go once", async () => {
+    draw([1], PAGE, "wide");
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: "b.jpg" })).toBeNull();
+    // Its Open, pressed again, closes it as well.
+    fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
+    await screen.findByRole("region", { name: "b.jpg" });
+    fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "b.jpg" })).toBeNull());
+    wordsOf("a.jpg", "Pack ice");
+    publishStage();
+    fireEvent.click(screen.getByRole("button", { name: "Save originals only" }));
+    const write = await screen.findByRole("button", { name: "Write into 1 file" });
+    fireEvent.click(write);
+    fireEvent.click(write);
+    expect(await screen.findByText("Written into 1 photo file.")).toBeTruthy();
+    expect(heard("POST /previews/e1/write")).toHaveLength(1);
+    cleanup();
+    render(
+      createElement(Send, {
+        album: "studio/clients/lee",
+        onBack: () => undefined,
+        onDone: () => undefined,
+      }),
+    );
+    const send = await screen.findByRole("button", { name: /^Send/ });
+    fireEvent.click(send);
+    fireEvent.click(send);
+    await idle();
+    expect(heard("POST /cloud/c1/run")).toHaveLength(1);
+  });
+
+  test("a client gallery's tag makes no copies; a guess's time in full at Full", async () => {
+    render(
+      createElement(PictureGrid, {
+        album: "studio/clients/lee",
+        stamp: "s",
+        covers: [],
+        send: true,
+      }),
+    );
+    await grid();
+    const row = rowOf("b.jpg");
+    fireEvent.click(within(row).getByRole("button", { name: "Add a tag to b.jpg" }));
+    const box = within(row).getByRole("textbox", { name: /tag/i });
+    fireEvent.change(box, { target: { value: "Seal" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await act(() => new Promise((r) => setTimeout(r, COPIES_WAIT * 1.5)));
+    expect(heard("POST /album-sync/preview")).toHaveLength(0);
+    cleanup();
+    tool.fill = [0, 1, 2, 3].map((target) => ({
+      target,
+      set: { taken: "2024-12-24 10:00:00", zone: "-03:00" },
+      reasons: ["near"],
+      notes: [{ reason: "near", facts: ["taken"] }],
+    }));
+    draw([1], PAGE, "full");
+    await grid();
+    fireEvent.click(screen.getByRole("button", { name: "Open b.jpg" }));
+    expect(await screen.findAllByRole("button", { name: "Accept Time" })).toBeTruthy();
   });
 });

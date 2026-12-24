@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * Stage: what making a page's web copies on this machine adds, leaves out and changes, looked at
- * first, then made in one press. Publish uploads them.
+ * A client gallery's Send: what its photos would add, leave out and change, looked at first, then
+ * sent straight to the client bucket in one press.
  *
  * @module
  */
@@ -14,21 +14,13 @@ import { PICTURE_WORDS as W } from "../words.ts";
 import { besidesOf, countsOf, heldOf, media } from "./model.ts";
 import { useScreen } from "./screen.ts";
 
-/**
- * Stage: what the next copies are, looked at first, then made on this machine. For a client
- * gallery it is Send: its photos go straight to the client bucket, as they always have.
- */
-export const Stage = ({
+/** A client gallery's Send: its photos go straight to the client bucket, as they always have. */
+export const Send = ({
   album,
-  send,
-  noAlt,
   onBack,
   onDone,
 }: {
   readonly album: string;
-  readonly send: boolean;
-  /** How many of the pictures waiting have no alt text: drafts, if they go. */
-  readonly noAlt: number;
   readonly onBack: () => void;
   readonly onDone: (said: string) => void;
 }) => {
@@ -55,7 +47,7 @@ export const Stage = ({
     setBusy(true);
     try {
       await media<unknown>(`/cloud/${id}/run`, {});
-      onDone(send ? W.sent : W.stagedSays(counts, drafts ? noAlt : 0));
+      onDone(W.sent);
     } catch (e) {
       setLook({ error: (e as Error).message });
       setBusy(false);
@@ -66,13 +58,13 @@ export const Stage = ({
   return (
     <section className="pic-stage" aria-labelledby={hid} aria-busy={busy || look === undefined}>
       <h3 id={hid} className="live-head" tabIndex={-1} ref={heading}>
-        {send ? W.send : W.stage}
+        {W.send}
       </h3>
       {look === undefined ? <p className="quiet">{W.looking}</p> : null}
       {look && "error" in look ? <p role="alert">{look.error}</p> : null}
       {counts && look && "id" in look ? (
         <>
-          <p>{send ? W.sendSays(counts) : W.stageSays(counts)}</p>
+          <p>{W.sendSays(counts)}</p>
           {held.length ? (
             <>
               <p>{W.heldOut(held.length)}</p>
@@ -124,7 +116,7 @@ export const Stage = ({
                 ]
               : [],
           )}
-          <p className="quiet">{send ? W.sendThen : W.stageThen}</p>
+          <p className="quiet">{W.sendThen}</p>
           <button
             type="button"
             className="action"
@@ -133,7 +125,7 @@ export const Stage = ({
             aria-disabled={busy}
             onClick={() => void run(look.id)}
           >
-            {busy ? (send ? W.sending : W.staging) : send ? W.sendNow : W.stageNow}
+            {busy ? W.sending : W.sendNow}
           </button>
         </>
       ) : null}

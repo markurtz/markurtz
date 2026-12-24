@@ -220,10 +220,13 @@ label.tp-all {
   background: var(--k-amber-soft);
 }
 
+/* In a narrow camera column Apply wraps under the value rather than past the column's edge. */
 .tp-fix {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   margin-top: 5px;
 }
 
@@ -234,7 +237,6 @@ label.tp-all {
   color: color-mix(in srgb, var(--k-amber) 80%, var(--k-ink));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
   cursor: help;
 }
 

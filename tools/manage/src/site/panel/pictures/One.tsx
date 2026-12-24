@@ -78,6 +78,7 @@ export const One = ({
   // Escape closes it; the arrows step through the view, unless a box is being typed in.
   useEffect(() => {
     const at = root.current;
+    /* v8 ignore next -- a guard: the screen is drawn before its effect runs */
     if (!at) return undefined;
     const key = (e: KeyboardEvent): void => {
       const typing = (e.target as HTMLElement).closest("input, textarea, select");

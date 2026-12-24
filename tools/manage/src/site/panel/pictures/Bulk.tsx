@@ -167,6 +167,7 @@ const Drawn = ({
   });
   useEffect(() => {
     const at = box.current;
+    /* v8 ignore next -- a guard: the box is drawn before its effect runs */
     if (!at) return undefined;
     const key = (e: globalThis.KeyboardEvent): void => {
       if (e.key !== "Escape") return;

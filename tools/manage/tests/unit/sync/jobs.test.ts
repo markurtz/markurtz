@@ -22,7 +22,13 @@ import { readRecord } from "../../../src/catalog/records.ts";
 import { setItem } from "../../../src/catalog/set.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
-import { type ItemPlan, planSync, recordAfter, sendSync } from "../../../src/sync/send.ts";
+import {
+  type ItemPlan,
+  planSync,
+  recordAfter,
+  sendSync,
+  withoutDropped,
+} from "../../../src/sync/send.ts";
 import { type Route, type Routes, goesAnyway } from "../../../src/sync/settings.ts";
 import {
   fakePdftoppm,
@@ -390,6 +396,34 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(after?.alt).toBeUndefined();
     expect(after?.draft).toBe(true);
     expect(readFileSync(b).equals(before)).toBe(true);
+  });
+
+  test("a dropped edit's words and tags come off its file's entry alone", () => {
+    const had = {
+      kind: "album",
+      next: 3,
+      files: [
+        { n: 1, name: "a.jpg", alt: "Seal", caption: "On ice", tags: ["what|Seal"] },
+        { n: 2, name: "b.jpg", alt: "Berg" },
+      ],
+    } as unknown as Parameters<typeof withoutDropped>[0];
+    const read = [
+      { file: "/f/a.jpg", name: "a.jpg" },
+      { file: "/f/c.jpg", name: "c.jpg" },
+    ] as unknown as Parameters<typeof withoutDropped>[1];
+    const out = withoutDropped(had, read, [
+      { files: ["/f/a.jpg"], set: { alt: "Seal", town: "Ushuaia" }, add: ["what|Seal"] },
+      // Never sent: its file has no entry.
+      { files: ["/f/c.jpg"], set: { alt: "New" } },
+    ]);
+    expect([...out.undone]).toEqual(["a.jpg"]);
+    expect(out.record.files).toEqual([
+      { n: 1, name: "a.jpg", caption: "On ice" },
+      { n: 2, name: "b.jpg", alt: "Berg" },
+    ]);
+    const none = withoutDropped(had, read, [{ files: ["/f/c.jpg"], clear: ["alt"] }]);
+    expect(none.record).toBe(had);
+    expect(withoutDropped(had, read, undefined).record).toBe(had);
   });
 
   test(
