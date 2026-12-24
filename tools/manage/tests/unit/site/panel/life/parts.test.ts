@@ -23,12 +23,14 @@ import {
   NEW_TITLE_KEY,
   listsMake,
   PageLife,
+  UsedIn,
   SearchNew,
 } from "../../../../../src/site/panel/life/parts.tsx";
-import { LIFE, usedWords } from "../../../../../src/site/panel/life/words.ts";
+import { LIFE, pictureUseWords, usedWords } from "../../../../../src/site/panel/life/words.ts";
 import type { PageView, Row } from "../../../../../src/site/panel/api.ts";
 
 const LIFE_OF: Life = {
+  pictures: [],
   address: "/lab/recipes/guacamole/",
   folder: "lab/recipes/guacamole",
   kind: "recipe",
@@ -615,5 +617,38 @@ describe("a step the dev site's reload cuts short", { tags: ["sanity"] }, () => 
     fireEvent.click(screen.getByRole("button", { name: LIFE.renameGo("buns") }));
     await screen.findByRole("alert");
     expect(sessionStorage.getItem("manage:going")).toBeNull();
+  });
+});
+
+describe("Used in, for one picture", { tags: ["sanity"] }, () => {
+  test("each place it shows links there; one nowhere says so", async () => {
+    answers = {
+      "/life": {
+        body: {
+          ...LIFE_OF,
+          pictures: [
+            { n: 1, address: "/", title: "Mark Kurtz", as: "cover" },
+            { n: 1, address: "/lab/recipes/rolls/", title: "Rolls", as: "card" },
+            { n: 2, address: "/lab/recipes/rolls/", title: "Rolls", as: "body" },
+          ],
+        },
+      },
+    };
+    render(createElement(UsedIn, { address: "/", stamp: "s1", n: 1 }));
+    const used = await screen.findByRole("region", { name: LIFE.usedIn });
+    expect(
+      within(used).getByRole("link", { name: "Portrait on Home and About" }).getAttribute("href"),
+    ).toBe("/");
+    expect(within(used).getByRole("link", { name: "Card picture for Rolls" })).toBeTruthy();
+    cleanup();
+    render(createElement(UsedIn, { address: "/", stamp: "s1", n: 3 }));
+    expect(await screen.findByText(LIFE.notUsed)).toBeTruthy();
+  });
+
+  test("its words: a cover, a card, a run in a section or in the body", () => {
+    const at = { n: 1, address: "/lab/projects/table/", title: "Table" };
+    expect(pictureUseWords({ ...at, as: "cover" })).toBe("Cover of Table");
+    expect(pictureUseWords({ ...at, as: "body", where: "Glue up" })).toBe("In Glue up on Table");
+    expect(pictureUseWords({ ...at, as: "body" })).toBe("In the body of Table");
   });
 });

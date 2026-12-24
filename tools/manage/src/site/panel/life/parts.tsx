@@ -35,7 +35,7 @@ import {
   rename,
   type RenamePlan,
 } from "./api.ts";
-import { LIFE, ONE, usedWords } from "./words.ts";
+import { LIFE, ONE, pictureUseWords, usedWords } from "./words.ts";
 
 /** Where + New keeps the title Search was given, for the New screen to start with. */
 export const NEW_TITLE_KEY = "manage:new-title";
@@ -490,6 +490,40 @@ export const listsMake = (page: PageView | undefined): ReadonlySet<string> => {
       const makes = typeof cards === "string" && listedKinds(cards).find((k) => k in ONE);
       return makes ? [makes] : [];
     }),
+  );
+};
+
+/**
+ * Used in, for one of a page's pictures: each place it shows, as a link there, or Not used yet.
+ * The one-picture view draws it.
+ */
+export const UsedIn = ({
+  address,
+  stamp,
+  n,
+}: {
+  readonly address: string;
+  readonly stamp: string | undefined;
+  readonly n: number;
+}) => {
+  const life = useLife(address, stamp);
+  if (!life) return null;
+  const uses = life.pictures.filter((u) => u.n === n);
+  return (
+    <section className="life-part" aria-label={LIFE.usedIn}>
+      <h3 className="life-heading">{LIFE.usedIn}</h3>
+      {uses.length ? (
+        <ul className="life-list">
+          {uses.map((u) => (
+            <li key={`${u.address}:${u.as}:${u.where ?? ""}`}>
+              <a href={u.address}>{pictureUseWords(u)}</a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="quiet">{LIFE.notUsed}</p>
+      )}
+    </section>
   );
 };
 
