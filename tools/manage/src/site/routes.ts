@@ -76,6 +76,8 @@ import {
   standingOf,
 } from "./publish.ts";
 import { stagedIn, stageFile } from "./stage.ts";
+import { dropTicked } from "../sync/ticked.ts";
+import { RECORD_NAME } from "@markurtz/media-contract/records";
 import type { Check } from "./integration.ts";
 
 /** What the routes need; everything but the content folder has its usual default. */
@@ -140,6 +142,20 @@ const dropRefusal = (name: string, why: string): string =>
     : why.replaceAll(/\/\S*\/manage-drop-[^/]+\//gu, "");
 
 const stale = (error: unknown): error is StaleError => error instanceof StaleError;
+
+/**
+ * After a page's record is put back as live has it, its ticked list starts again from it: the
+ * pictures live has are ticked, so one unticked since stays on the page, and one ticked since,
+ * which the undo took off the page, isn't put up again by itself.
+ */
+const tickAsLive = (file: string): void => {
+  if (basename(file) !== RECORD_NAME) return;
+  try {
+    dropTicked(dirname(file).split(sep).join("/"));
+  } catch {
+    // Not an item's record (a file of that name elsewhere): it has no list.
+  }
+};
 
 export const siteApiOf = (ctx: SiteContext) => {
   const all = (): string[] => pageFolders(ctx.content);
@@ -427,6 +443,7 @@ export const siteApiOf = (ctx: SiteContext) => {
               );
               const name = trashName();
               await undoFile(site, file, stamp, join(trash, name));
+              tickAsLive(file);
               noteTrashed(page, name, `${basename(file)} · ${page?.title ?? file}`);
             }
           } catch (error) {
@@ -462,9 +479,11 @@ export const siteApiOf = (ctx: SiteContext) => {
           const pages = await changesOf(site);
           for (const page of pages) {
             const name = trashName();
-            for (const f of files.filter((g) => page.files.some((h) => h.file === g.file)))
+            for (const f of files.filter((g) => page.files.some((h) => h.file === g.file))) {
               // oxlint-disable-next-line no-await-in-loop -- one file at a time
               await undoFile(site, f.file, f.stamp, join(trash, name));
+              tickAsLive(f.file);
+            }
             noteTrashed(page, name, page.title);
           }
           return c.json(await changesOf(site));
