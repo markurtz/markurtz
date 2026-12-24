@@ -214,6 +214,57 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect([still.sync.send, still.sync.update, still.sync.remove]).toEqual([[], [], []]);
   });
 
+  test("lays the edits kept for Publish over the files, asked or not: typed words never go back", async () => {
+    const app = appOf(ctx);
+    const d = await folder("Antarctica");
+    await makeTrip(app, d);
+    await call(
+      app,
+      `/cloud/${(await call<SyncPreview>(app, "/album-sync/preview", { album: ANT })).id}/run`,
+      {},
+    );
+    // Words typed for a.jpg, not yet written into it, go to the site with its copies.
+    const held = [
+      { title: "Words of a.jpg", edit: { files: [join(d, "a.jpg")], set: { alt: "A seal" } } },
+    ];
+    const copies = await call<SyncPreview>(app, "/album-sync/preview", {
+      album: ANT,
+      held: held.map((h) => h.edit),
+    });
+    await call(app, `/cloud/${copies.id}/run`, {});
+    expect(readRecord(ANT)?.files[0]?.alt).toBe("A seal");
+    // Another window, or a sync that names no edits, reads the ones this machine keeps.
+    const res = await app.request("/api/held", {
+      method: "PUT",
+      headers: {
+        host: `127.0.0.1:${PORT}`,
+        cookie: `${KEY_COOKIE}=${KEY}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ album: ANT, held, carried: [] }),
+    });
+    expect(res.ok).toBe(true);
+    const plain = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    expect([plain.sync.send, plain.sync.update]).toEqual([[], []]);
+  });
+
+  test("one Sync of an album at a time: a second waits, kept, until the first ends", async () => {
+    const app = appOf(ctx);
+    const d = await folder("Antarctica");
+    await makeTrip(app, d);
+    const one = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    const two = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
+    const first = call(app, `/cloud/${one.id}/run`, {});
+    await expect(call(app, `/cloud/${two.id}/run`, {})).rejects.toThrow(
+      "Sync antarctica waits: another one is running for this album",
+    );
+    await first;
+    // Kept, it is checked again once the first has ended: what it showed has changed since.
+    await expect(call(app, `/cloud/${two.id}/run`, {})).rejects.toThrow(
+      "changed since the preview",
+    );
+  });
+
   test("leaves out the pictures unticked, and keeps on the site the ones told to stay", async () => {
     const app = appOf(ctx);
     const d = await folder("Antarctica");
