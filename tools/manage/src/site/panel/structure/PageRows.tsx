@@ -393,8 +393,8 @@ export const PageRows = ({ page, cameFrom: stepped, go, save, saveBy, open }: Pa
   );
   const after = page.rows.filter((r) => r.kind === "pictures");
   const row = (n: number, sub: boolean) => {
-    const r = byBody.get(n);
-    if (!r) return null;
+    // Every number a run holds is one of the body's rows the panel lists.
+    const r = byBody.get(n) as Row;
     // Each list of Professional's sections shows its entries.
     const list = form === "lists" && r.kind === "cards";
     const data = body[n] as Record<string, unknown> | undefined;
