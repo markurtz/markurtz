@@ -103,3 +103,10 @@ export const OnlineSetting = () => {
     </fieldset>
   );
 };
+
+/** The setting as a screen of its own, listed in Settings beside Location history. */
+export const PlacesOnline = () => (
+  <div className="lh">
+    <OnlineSetting />
+  </div>
+);

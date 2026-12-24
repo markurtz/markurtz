@@ -61,6 +61,7 @@ export const PICK_WORDS = {
     `Place ${name}: ${n} ${n === 1 ? "picture" : "pictures"}`,
   acceptGuesses: (n: number): string => `Accept ${n} ${n === 1 ? "guess" : "guesses"}`,
   accepted: (n: number): string => `${n} ${n === 1 ? "guess" : "guesses"} accepted`,
+  onlineName: "Place names",
   online: "Look places up online",
   onlineTip:
     "When on, the place picker and place names send a picture's rounded point, or the words you type, to GeoNames, with your account name. Nothing else about the picture is sent.",

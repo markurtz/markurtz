@@ -7,7 +7,10 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { OnlineSetting } from "../../../../../src/site/panel/places/OnlineSetting.tsx";
+import {
+  OnlineSetting,
+  PlacesOnline,
+} from "../../../../../src/site/panel/places/OnlineSetting.tsx";
 
 let state: Record<string, unknown>;
 let puts: unknown[];
@@ -45,7 +48,7 @@ afterEach(() => {
 
 const draw = async () => {
   await act(async () => {
-    render(createElement(OnlineSetting));
+    render(createElement(PlacesOnline));
   });
 };
 

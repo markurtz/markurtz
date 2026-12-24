@@ -33,6 +33,8 @@ import { addLive } from "./live.tsx";
 import { Pictures } from "./pictures.tsx";
 import { Galleries } from "./clients.tsx";
 import { LocationHistory } from "./places/History.tsx";
+import { PlacesOnline } from "./places/OnlineSetting.tsx";
+import { PICK_WORDS } from "./places/words.ts";
 import { Faces, Tags } from "./library.tsx";
 import { Storage, WritesTo } from "./upkeep.tsx";
 import { HISTORY_WORDS, LIBRARY_WORDS, UPKEEP_WORDS } from "./words.ts";
@@ -146,6 +148,14 @@ addScreen({
   menu: false,
   settings: true,
   Screen: LocationHistory,
+});
+addScreen({
+  id: "places-online",
+  name: PICK_WORDS.onlineName,
+  order: 10.5,
+  menu: false,
+  settings: true,
+  Screen: PlacesOnline,
 });
 addScreen({
   id: "writes-to",
