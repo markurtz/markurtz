@@ -50,10 +50,14 @@ import {
   allRecords,
   emptyRecord,
   itemOf,
+  journalFileEntry,
+  logRun,
   readRecord,
   recordPath,
+  withFile,
   withRun,
   writeRecord,
+  writeRecordAsync,
 } from "../catalog/records.ts";
 import { TAG_MODES } from "../catalog/set.ts";
 import { gather } from "../meta/files.ts";
@@ -81,7 +85,7 @@ import {
 import { makeCover, MADE_PDF } from "./make/pdf.ts";
 import { filmArgs, MADE_VIDEO, makeFilm, type Probe } from "./make/video.ts";
 import { changes, diffItem, matchItem, uploads, type Diff, type Step } from "./match.ts";
-import { readFolder } from "./read.ts";
+import { readFolder, type Readers } from "./read.ts";
 import {
   cameraOf,
   entryFor,
@@ -130,12 +134,14 @@ export const countsOf = (steps: readonly Step[]): Partial<Record<Outcome, number
   return out;
 };
 
-/** Puts a file into a record by its number, keeping the files in number order. */
-export const withFile = (r: MediaRecord, f: RecordFile): MediaRecord => ({
-  ...r,
-  files: [...r.files.filter((x) => x.n !== f.n), f].toSorted((a, b) => a.n - b.n),
-  next: Math.max(r.next, f.n + 1),
-});
+export { withFile } from "../catalog/records.ts";
+
+/**
+ * How often a sync writes the record while it sends: after this many files, or this many ms,
+ * whichever comes first. Between writes each file's entry is kept in the record's journal. The
+ * tests set it lower.
+ */
+export const WRITE_EVERY: { files: number; ms: number } = { files: 200, ms: 30_000 };
 
 /** A picture's or PDF cover's copies as the record keeps them. */
 const madeFromCopies = (version: string, c: Copies): Made => ({
@@ -577,15 +583,14 @@ const isGallery = (t: Target): boolean => t.to !== undefined && itemOf(t.to).kin
 
 /** Plans one item's files. */
 const planItem = async (
-  tool: ExifTool,
-  places: Gazetteer,
+  readers: Readers,
   storage: Storage,
   target: Target,
   input: SyncInput,
 ): Promise<ItemPlan> => {
   const mode = input.tagsMode ?? "add";
   const folder = dirname(target.files[0] as string);
-  const read = withHeldEdits(await readFolder({ tool, places }, target.files), input.held);
+  const read = withHeldEdits(await readFolder(readers, target.files), input.held);
   // Which item: the one named, else the one sharing these files, else the folder's album.
   let path = target.to ?? matchItem(allRecords(), read.uploads);
   // An item the site has a file for starts from an empty record at its first Sync.
@@ -773,12 +778,15 @@ const planItem = async (
 /**
  * Works out what a sync of some files and folders will do, sending nothing.
  *
+ * @param readers How the files are read: the app's, which answer from its caches; else an
+ *   exiftool of the run's own.
  * @throws InputError for a request that can't be sent as asked.
  */
 export const planSync = async (
   paths: readonly string[],
   input: SyncInput = {},
   job: Job = {},
+  readers?: Omit<Readers, "places"> & Partial<Pick<Readers, "places">>,
 ): Promise<SyncPlan> => {
   const mode = input.tagsMode ?? "add";
   if (!TAG_MODES.includes(mode))
@@ -799,15 +807,14 @@ export const planSync = async (
   if (pub) noDevHost(job, `sending ${pub.to ?? "public pictures"}`);
   const storage = storageFromEnv();
   const step = stepper(job, targets.length);
-  const items = await withExifTool(async (tool) => {
-    const places = new Gazetteer(tool);
+  const planAll = async (read: Readers): Promise<(ItemPlan | GalleryPlan)[]> => {
     const out: (ItemPlan | GalleryPlan)[] = [];
     for (const t of targets) {
       /* oxlint-disable no-await-in-loop -- one item at a time, one exiftool */
       out.push(
         isGallery(t)
           ? await planGallery(
-              tool,
+              read.tool,
               t.files,
               t.to as string,
               {
@@ -818,13 +825,16 @@ export const planSync = async (
               },
               job,
             )
-          : await planItem(tool, places, storage, t, input),
+          : await planItem(read, storage, t, input),
       );
       /* oxlint-enable no-await-in-loop */
       step(t.to ?? dirname(t.files[0] as string));
     }
     return out;
-  });
+  };
+  const items = readers
+    ? await planAll({ ...readers, places: readers.places ?? new Gazetteer(readers.tool) })
+    : await withExifTool((tool) => planAll({ tool, places: new Gazetteer(tool) }));
   const seen = new Map<string, string>();
   for (const p of items) {
     const was = seen.get(p.path);
@@ -898,54 +908,74 @@ const sendItem = async (
   if (!todo.length) return updateGear(plan, job);
   if (plan.makes) await newItem({ kind: "album", from: plan.folder }, job);
   const item = readRecord(path) ?? plan.record;
-  // The record is written after each file, so a run that stops can be run again.
   learnTags(
     todo.flatMap((s) => fileTags((s.candidate as Upload).facts)),
     false,
   );
+  // Each file's entry goes to the record's journal as it is sent, and the record is written now
+  // and then, so a run that stops can be run again without the record growing slower to write.
   let current: MediaRecord = item;
-  const save = (f: RecordFile): void => {
-    current = withFile(current, f);
-    writeRecord(path, current);
+  let unwritten = 0;
+  let since = Date.now();
+  let writing: Promise<void> = Promise.resolve();
+  const write = (): Promise<void> => {
+    const now = current;
+    unwritten = 0;
+    since = Date.now();
+    writing = writing.then(() => writeRecordAsync(path, now));
+    return writing;
   };
-  for (const s of todo)
-    if (!uploads(s.outcome)) {
-      const before = s.before as RecordFile;
-      save(entryFor(s.candidate as Upload, s.n, madeOf(before), before, mode, item.kind));
-    }
+  const save = async (f: RecordFile): Promise<void> => {
+    current = withFile(current, f);
+    journalFileEntry(path, f);
+    unwritten += 1;
+    if (unwritten >= WRITE_EVERY.files || Date.now() - since >= WRITE_EVERY.ms) await write();
+  };
   const up = todo.filter((s) => uploads(s.outcome));
-  const step = stepper(job, up.length);
-  await pool(up, UPLOADS, async (s) => {
-    const u = s.candidate as Upload;
-    checkStop(job);
-    const entry = (made: Made): RecordFile => entryFor(u, s.n, made, s.before, mode, item.kind);
-    // Forced over the same pixels, its copies take another version, so caches fetch them anew.
-    const over = plan.forced && s.outcome === "repaired" ? s.before?.version : undefined;
-    save(entry(await sendFile(tool, storage, fileKey(path, s.n), u, entry({ version: "" }), over)));
-    step(u.name);
-  });
+  try {
+    for (const s of todo)
+      if (!uploads(s.outcome)) {
+        const before = s.before as RecordFile;
+        // oxlint-disable-next-line no-await-in-loop -- in order, each into the journal
+        await save(entryFor(s.candidate as Upload, s.n, madeOf(before), before, mode, item.kind));
+      }
+    const step = stepper(job, up.length);
+    await pool(up, UPLOADS, async (s) => {
+      const u = s.candidate as Upload;
+      checkStop(job);
+      const entry = (made: Made): RecordFile => entryFor(u, s.n, made, s.before, mode, item.kind);
+      // Forced over the same pixels, its copies take another version, so caches fetch them anew.
+      const over = plan.forced && s.outcome === "repaired" ? s.before?.version : undefined;
+      await save(
+        entry(await sendFile(tool, storage, fileKey(path, s.n), u, entry({ version: "" }), over)),
+      );
+      step(u.name);
+    });
+  } catch (error) {
+    // What was sent is written before the run stops, so the record says so at once; the journal
+    // stays until that write lands.
+    await Promise.allSettled([writing]);
+    if (unwritten) await Promise.allSettled([write()]);
+    throw error;
+  }
+  await writing;
   // Toolkit and the album's facts change once every file is sent, with the run that says so.
   learnGear(plan.shots, false);
   writeFacts(plan.facts);
-  const ran = withRun(current, byOf(job, "sync"), [
+  const notes = [
     ...(plan.newTags.length ? [`new tags: ${plan.newTags.join(", ")}`] : []),
     ...plan.newGear.map((g) => `new gear: ${g}`),
     ...factNotes(plan.facts),
     ...(Object.keys(plan.gaps).length
       ? [`sent with gaps: ${Object.keys(plan.gaps).join(", ")}`]
       : []),
-  ]);
-  const [run, ...older] = ran.runs;
-  writeRecord(path, {
-    ...ran,
-    runs: [
-      {
-        ...(run as (typeof ran.runs)[0]),
-        counts: plan.counts,
-        files: Object.fromEntries(diff.steps.map((s) => [fileNumber(s.n), s.outcome])),
-      },
-      ...older,
-    ],
+  ];
+  const ran = withRun(current, byOf(job, "sync"), notes, undefined, plan.counts);
+  await writeRecordAsync(path, ran);
+  // The run in full, each file's outcome with it, is kept on this machine, not in the record.
+  logRun(path, {
+    ...(ran.runs[0] as (typeof ran.runs)[0]),
+    files: Object.fromEntries(diff.steps.map((s) => [fileNumber(s.n), s.outcome])),
   });
   return { path, counts: plan.counts, sent: up.length, written: true };
 };

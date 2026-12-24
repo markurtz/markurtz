@@ -12,7 +12,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isMap, isScalar, isSeq, type Document, parseDocument, type YAMLMap } from "yaml";
 import { keepLines } from "../catalog/items.ts";
@@ -175,28 +175,35 @@ export const underOf = (rows: readonly Row[]): Row[] => {
   });
 };
 
-/** How many files a page's media record lists; undefined for a page with none. */
-export const picturesIn = (folder: string): number | undefined => {
+/** A media record's files as parsed, while its file is unchanged: a big album's is slow to parse. */
+const recordFiles = new Map<string, { size: number; mtime: number; files: unknown[] }>();
+
+/** A page folder's media.yaml's files, parsed once while the file is unchanged; none without one. */
+const filesOfRecord = (folder: string): unknown[] | undefined => {
   const file = join(folder, "media.yaml");
-  if (!existsSync(file)) return undefined;
-  const files: unknown = parseDocument(readFileSync(file, "utf8")).get("files");
-  return isSeq(files) ? files.items.length : 0;
+  const at = statSync(file, { throwIfNoEntry: false });
+  if (!at) return undefined;
+  const hit = recordFiles.get(file);
+  if (hit && hit.size === at.size && hit.mtime === at.mtimeMs) return hit.files;
+  const got: unknown = parseDocument(readFileSync(file, "utf8")).toJS()?.files;
+  const files = Array.isArray(got) ? got : [];
+  recordFiles.set(file, { size: at.size, mtime: at.mtimeMs, files });
+  return files;
 };
+
+/** How many files a page's media record lists; undefined for a page with none. */
+export const picturesIn = (folder: string): number | undefined => filesOfRecord(folder)?.length;
 
 /**
  * The numbers of the files a page folder's media.yaml shows on the site: those not drafts. None
  * when it has no media.yaml.
  */
-export const shownFilesIn = (folder: string, kind?: string): number[] | undefined => {
-  const file = join(folder, "media.yaml");
-  if (!existsSync(file)) return undefined;
-  const files: unknown = parseDocument(readFileSync(file, "utf8")).toJS()?.files;
-  return (Array.isArray(files) ? files : [])
-    .filter((f): f is Record<string, unknown> => isRecord(f) && f["draft"] !== true)
+export const shownFilesIn = (folder: string, kind?: string): number[] | undefined =>
+  filesOfRecord(folder)
+    ?.filter((f): f is Record<string, unknown> => isRecord(f) && f["draft"] !== true)
     .filter((f) => kind === undefined || f["kind"] === kind)
     .map((f) => f["n"])
     .filter((n): n is number => Number.isInteger(n));
-};
 
 /**
  * Every picture the site shows, by its key (`home/01`, `studio/albums/antarctica/03`): what a page

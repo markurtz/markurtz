@@ -5,13 +5,32 @@
  * Reading and writing items' media records: one YAML file per item, `media.yaml` in its page
  * folder in the site (`src/content/<page path>/media.yaml`, a hosted post's folder with its month
  * in front), checked with the same schema the site reads them with. Every change adds a run to
- * the record's history, newest first.
+ * the record's history, newest first; the record keeps only the last few, and a sync's full run,
+ * with each file's outcome, goes to the run log on this machine instead.
+ *
+ * A sync that sends many files keeps each file's entry in a journal on this machine as it goes,
+ * one line a file, and writes the record now and then and at its end: a record of thousands of
+ * files rewritten after every file made a big album's first sync slow down as it went. A sync
+ * that stops leaves its journal, and the next read of the record folds it in, so nothing already
+ * sent goes again. Each write of the record empties its journal.
+ *
+ * A record is parsed once while its file is unchanged: every read after that answers from memory.
  *
  * @module
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { createHash } from "node:crypto";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import { Document, parse, visit, type Node } from "yaml";
 import {
   ITEM_KINDS,
@@ -21,15 +40,17 @@ import {
   itemPath,
   pathOfFolder,
   recordFile,
+  recordFileSchema,
   recordSchema,
   type ItemKind,
   type MediaRecord,
+  type RecordFile,
   type Run,
 } from "@markurtz/media-contract/records";
 import { refuseInDev } from "../shared/dev.ts";
 import { InputError } from "../shared/job.ts";
 import { contentDir, siteDir } from "../shared/site.ts";
-import { writeYaml } from "../shared/yaml.ts";
+import { writeYaml, writeYamlAsync } from "../shared/yaml.ts";
 
 /** An item: its kind, short name and page path. */
 export interface Item {
@@ -118,21 +139,98 @@ export const whyUnread = (error: unknown): string =>
     : (error as Error).message;
 
 /**
- * One item's record, checked.
- *
- * @returns The record, or undefined when the item has none yet.
- * @throws When the file does not hold a valid record, naming it.
+ * The folder this machine keeps the Site manager's state in, never committed: the local
+ * settings' folder (`MEDIA_LOCAL`'s, for the tests), else `tools/manage/.local`.
  */
-export const readRecord = (path: string): MediaRecord | undefined => {
-  const file = recordPath(path);
-  if (!existsSync(file)) return undefined;
+export const localDir = (): string => {
+  const own = process.env["MEDIA_LOCAL"];
+  return own ? dirname(own) : resolve(import.meta.dirname, "../../.local");
+};
+
+/** A record file's own name in a folder of this machine's: one site's record never takes another's. */
+const nameOfRecord = (file: string): string =>
+  createHash("sha256").update(file).digest("hex").slice(0, 24);
+
+/** The journal a sync keeps of a record's files as it sends them. */
+export const journalFile = (path: string): string =>
+  join(localDir(), "sync", `${nameOfRecord(recordPath(path))}.jsonl`);
+
+/** The files a stopped sync's journal holds, in the order it sent them; a line cut short is passed by. */
+const journalled = (path: string): RecordFile[] => {
+  const file = journalFile(path);
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .flatMap((line) => {
+      if (!line.trim()) return [];
+      try {
+        const got = recordFileSchema.safeParse(JSON.parse(line));
+        return got.success ? [got.data] : [];
+      } catch {
+        // The last line of a sync that stopped as it wrote.
+        return [];
+      }
+    });
+};
+
+/** Puts a file into a record by its number, keeping the files in number order. */
+export const withFile = (r: MediaRecord, f: RecordFile): MediaRecord => ({
+  ...r,
+  files: [...r.files.filter((x) => x.n !== f.n), f].toSorted((a, b) => a.n - b.n),
+  next: Math.max(r.next, f.n + 1),
+});
+
+/**
+ * Keeps one file's new entry in its record's journal, for {@link readRecord} to fold in until the
+ * record is next written.
+ */
+export const journalFileEntry = (path: string, f: RecordFile): void => {
+  const file = journalFile(path);
+  mkdirSync(dirname(file), { recursive: true });
+  appendFileSync(file, `${JSON.stringify(f)}\n`);
+};
+
+/** What a record file was parsed as, while its file is unchanged. */
+const parsed = new Map<string, { size: number; mtime: number; record: MediaRecord }>();
+
+/** Freezes a record all through, so one kept for every reader can't be changed by one of them. */
+const frozen = <T>(value: T): T => {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    for (const v of Object.values(value)) frozen(v);
+    Object.freeze(value);
+  }
+  return value;
+};
+
+/** One record file, parsed and checked: from memory while the file is unchanged. */
+const parseRecord = (path: string, file: string): MediaRecord => {
+  const at = statSync(file);
+  const hit = parsed.get(file);
+  if (hit && hit.size === at.size && hit.mtime === at.mtimeMs) return hit.record;
   const checked = recordSchema.safeParse(parse(readFileSync(file, "utf8")));
   if (!checked.success)
     throw new RecordError(
       recordFile(pageFolder(path)),
       checked.error.issues.map((i) => ({ at: i.path.join(".") || "the file", message: i.message })),
     );
-  return checked.data;
+  const record = frozen(checked.data);
+  parsed.set(file, { size: at.size, mtime: at.mtimeMs, record });
+  return record;
+};
+
+/**
+ * One item's record, checked, with the files a stopped sync's journal holds folded in.
+ *
+ * @returns The record, or undefined when the item has none yet.
+ * @throws When the file does not hold a valid record, naming it.
+ */
+export const readRecord = (path: string): MediaRecord | undefined => {
+  const file = recordPath(path);
+  const sent = journalled(path);
+  if (!existsSync(file))
+    return sent.length ? sent.reduce(withFile, emptyRecord(itemOf(path).kind, false)) : undefined;
+  const record = parseRecord(path, file);
+  return sent.length ? sent.reduce(withFile, record) : record;
 };
 
 /** Text the site's YAML reader (Astro's, which reads timestamps) would take for a date unless quoted. */
@@ -175,13 +273,35 @@ export const recordText = (path: string, r: MediaRecord): string => {
   return `# ${path}: its files and history, written by the Site manager.\n${quoteAmbiguous(new Document(ordered)).toString({ lineWidth: 0 })}`;
 };
 
-/** Writes one item's record, checked first. */
-export const writeRecord = (path: string, r: MediaRecord): void => {
+/** A record checked, its file made ready to write. */
+const toWrite = (path: string, r: MediaRecord): { file: string; text: string } => {
   refuseInDev(`writing ${path}'s record`);
   const checked = recordSchema.parse(r);
   const file = recordPath(path);
   mkdirSync(dirname(file), { recursive: true });
-  writeYaml(file, recordText(path, checked));
+  return { file, text: recordText(path, checked) };
+};
+
+/** Once a record is written, its journal's files are in it. */
+const written = (path: string): void => {
+  rmSync(journalFile(path), { force: true });
+};
+
+/** Writes one item's record, checked first, and empties its journal. */
+export const writeRecord = (path: string, r: MediaRecord): void => {
+  const { file, text } = toWrite(path, r);
+  writeYaml(file, text);
+  written(path);
+};
+
+/**
+ * Writes one item's record as {@link writeRecord} does, its formatter run beside the server, so
+ * the app and the dev site go on answering while a big record is laid out.
+ */
+export const writeRecordAsync = async (path: string, r: MediaRecord): Promise<void> => {
+  const { file, text } = toWrite(path, r);
+  await writeYamlAsync(file, text);
+  written(path);
 };
 
 /**
@@ -242,8 +362,13 @@ export const emptyRecord = (kind: ItemKind, draft: boolean): MediaRecord => ({
   runs: [],
 });
 
+/** How many runs a record keeps: the newest. Each sync's full run is in the run log. */
+export const RUNS_KEPT = 10;
+
 /**
- * A record with one more run in its history, newest first.
+ * A record with one more run in its history, newest first, keeping the last {@link RUNS_KEPT}.
+ * A run kept in the record says what it did in counts and notes; each file's outcome, which an
+ * older record kept on its runs, is left out of them.
  *
  * @param r The record.
  * @param command What ran it, such as `media app: sync`.
@@ -255,11 +380,25 @@ export const withRun = (
   command: string,
   notes: readonly string[],
   at: Date = new Date(),
+  counts?: Run["counts"],
 ): MediaRecord => {
   const run: Run = {
     at: `${at.toISOString().slice(0, 19)}Z`,
     command,
+    ...(counts && Object.keys(counts).length ? { counts } : {}),
     ...(notes.length ? { notes: [...notes] } : {}),
   };
-  return { ...r, runs: [run, ...r.runs] };
+  const older = r.runs.slice(0, RUNS_KEPT - 1).map(({ files: _files, ...kept }) => kept);
+  return { ...r, runs: [run, ...older] };
+};
+
+/** An item's run log: every run of sync that changed its record, in full, on this machine. */
+export const runLogFile = (path: string): string =>
+  join(localDir(), "history", "runs", `${encodeURIComponent(path)}.jsonl`);
+
+/** Keeps a run, in full, in its item's run log. */
+export const logRun = (path: string, run: Run): void => {
+  const file = runLogFile(path);
+  mkdirSync(dirname(file), { recursive: true });
+  appendFileSync(file, `${JSON.stringify({ item: path, ...run })}\n`);
 };

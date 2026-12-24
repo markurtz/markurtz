@@ -260,8 +260,10 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     // Kept a draft by an older run, though it has alt text now.
     const record = readRecord(ANT) as NonNullable<ReturnType<typeof readRecord>>;
     const { draft: _draft, ...live } = record;
-    for (const f of record.files) Object.assign(f, { draft: true });
-    writeRecord(ANT, { ...live, files: record.files });
+    writeRecord(ANT, {
+      ...live,
+      files: record.files.map((f) => Object.assign({}, f, { draft: true })),
+    });
     const shown = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     expect(shown.sync.update.map((l) => [l.name, l.outcome, l.live])).toEqual([
       ["a.jpg", "details changed", true],

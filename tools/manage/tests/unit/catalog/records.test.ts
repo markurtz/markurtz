@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+// Media records: their run history kept short, a sync's journal folded in, and one parse while a
+// record's file is unchanged.
+import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { parse } from "yaml";
+import {
+  journalFile,
+  journalFileEntry,
+  logRun,
+  readRecord,
+  recordPath,
+  RUNS_KEPT,
+  runLogFile,
+  withRun,
+  writeRecord,
+} from "../../../src/catalog/records.ts";
+import { imageEntry, putRecord, siteCopy } from "../../helpers/site.ts";
+
+const ANT = "studio/albums/antarctica";
+let site = "";
+
+beforeEach(() => {
+  site = siteCopy();
+  vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MEDIA_LOCAL", join(site, "local", "settings.yaml"));
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+/** A run of an older record: each file's outcome on it. */
+const oldRun = (i: number) => ({
+  at: `2024-12-${String(i + 1).padStart(2, "0")}T10:00:00Z`,
+  command: "media app: sync",
+  counts: { new: 1 },
+  files: { "01": "new" as const },
+});
+
+describe("media records", { tags: ["smoke"] }, () => {
+  test("an older record, its runs with each file's outcome, still reads", () => {
+    putRecord(site, ANT, { kind: "album", files: [imageEntry(1)], next: 2, runs: [oldRun(0)] });
+    expect(readRecord(ANT)?.runs[0]).toMatchObject({ files: { "01": "new" } });
+  });
+
+  test("a new run keeps the last few, in counts and notes, with no file's outcome", () => {
+    const runs = Array.from({ length: 14 }, (_, i) => oldRun(13 - i));
+    putRecord(site, ANT, { kind: "album", files: [imageEntry(1)], next: 2, runs });
+    const r = readRecord(ANT);
+    const ran = withRun(
+      r!,
+      "media app: sync",
+      ["new tags: seal"],
+      new Date("2025-01-01T00:00:00Z"),
+      {
+        same: 1,
+      },
+    );
+    expect(ran.runs).toHaveLength(RUNS_KEPT);
+    expect(ran.runs[0]).toEqual({
+      at: "2025-01-01T00:00:00Z",
+      command: "media app: sync",
+      counts: { same: 1 },
+      notes: ["new tags: seal"],
+    });
+    expect(ran.runs.every((run) => !("files" in run))).toBe(true);
+    expect(ran.runs[1]?.at).toBe(runs[0]?.at);
+    // No counts and no notes: neither is written.
+    expect(withRun(r!, "media app: set", [], new Date(0), {}).runs[0]).toEqual({
+      at: "1970-01-01T00:00:00Z",
+      command: "media app: set",
+    });
+    writeRecord(ANT, ran);
+    expect((parse(readFileSync(recordPath(ANT), "utf8")) as { runs: unknown[] }).runs).toHaveLength(
+      RUNS_KEPT,
+    );
+  });
+
+  test("the run log keeps each run in full, one line each, on this machine", () => {
+    logRun(ANT, { ...oldRun(0) });
+    logRun(ANT, { ...oldRun(1) });
+    const lines = readFileSync(runLogFile(ANT), "utf8").trim().split("\n");
+    expect(lines.map((l) => JSON.parse(l))).toEqual([
+      { item: ANT, ...oldRun(0) },
+      { item: ANT, ...oldRun(1) },
+    ]);
+    expect(runLogFile(ANT).startsWith(join(site, "local"))).toBe(true);
+  });
+
+  test("a journal's files are folded into a read until the record is written", () => {
+    putRecord(site, ANT, { kind: "album", files: [imageEntry(1)], next: 2 });
+    journalFileEntry(ANT, readRecord(ANT)!.files[0]!);
+    const two = { ...readRecord(ANT)!.files[0]!, n: 2, name: "IMG_0002.jpg" };
+    journalFileEntry(ANT, two);
+    // A line cut short as the app stopped is passed by.
+    writeFileSync(journalFile(ANT), `${readFileSync(journalFile(ANT), "utf8")}{"n": 3, "ki`);
+    const read = readRecord(ANT)!;
+    expect(read.files.map((f) => f.n)).toEqual([1, 2]);
+    expect(read.next).toBe(3);
+    writeRecord(ANT, read);
+    expect(existsSync(journalFile(ANT))).toBe(false);
+    expect(readRecord(ANT)?.files.map((f) => f.n)).toEqual([1, 2]);
+    // One site's journal is never another's.
+    journalFileEntry(ANT, two);
+    const ours = journalFile(ANT);
+    vi.stubEnv("MEDIA_SITE", siteCopy());
+    expect(journalFile(ANT)).not.toBe(ours);
+    expect(readRecord(ANT)).toBeUndefined();
+  });
+
+  test("a journal with no record yet reads as a new record of its files", () => {
+    const f = { ...imageEntry(1) } as Parameters<typeof journalFileEntry>[1];
+    journalFileEntry(ANT, f);
+    expect(readRecord(ANT)).toMatchObject({ kind: "album", files: [{ n: 1 }], next: 2 });
+  });
+
+  test("a record is parsed once while its file is unchanged, and can't be changed by a reader", () => {
+    const file = putRecord(site, ANT, { kind: "album", files: [imageEntry(1)], next: 2 });
+    const first = readRecord(ANT)!;
+    expect(readRecord(ANT)).toBe(first);
+    expect(() => {
+      (first.files as unknown[]).push(1);
+    }).toThrow(TypeError);
+    putRecord(site, ANT, { kind: "album", files: [imageEntry(1), imageEntry(2)], next: 3 });
+    // The same size and time would read as unchanged: the test sets a new time.
+    utimesSync(file, new Date(), new Date(Date.now() + 5000));
+    expect(readRecord(ANT)?.files).toHaveLength(2);
+  });
+});

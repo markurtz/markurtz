@@ -19,6 +19,8 @@ import { dev } from "astro";
 import { Hono } from "hono";
 import { Gazetteer } from "../meta/places.ts";
 import { fileHash } from "../sync/make/file.ts";
+import { hasGainMap } from "../sync/make/image.ts";
+import { isWide } from "../sync/read.ts";
 import { probe } from "../sync/make/video.ts";
 import { claimPort, thisMachine } from "./busy.ts";
 import { CachedExifTool, Caches } from "./cache.ts";
@@ -117,6 +119,8 @@ const main = async (): Promise<void> => {
       places: new Gazetteer(tool),
       probe: (file) => caches.answer(file, "ffprobe", () => probe(file)),
       hash: (file) => caches.answer(file, "sha256", () => fileHash(file)),
+      hdr: (file) => caches.answer(file, "hdr", () => hasGainMap(file)),
+      wide: (file) => caches.answer(file, "wide", () => isWide(file)),
       gallery: (id) => (mode.dev ? galleries.dev : galleries.production)(id),
     },
     forgetGalleries: () => {

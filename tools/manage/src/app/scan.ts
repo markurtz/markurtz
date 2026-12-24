@@ -189,6 +189,8 @@ export interface Scanner {
   readonly places: Gazetteer;
   readonly probe: (file: string) => Promise<Probe>;
   readonly hash?: (file: string) => Promise<string>;
+  readonly hdr?: (file: string) => Promise<boolean>;
+  readonly wide?: (file: string) => Promise<boolean>;
   readonly gallery: Sources["gallery"];
 }
 

@@ -18,7 +18,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse } from "yaml";
 import { newItem } from "../../../src/catalog/new.ts";
-import { readRecord } from "../../../src/catalog/records.ts";
+import {
+  journalFile,
+  journalFileEntry,
+  readRecord,
+  runLogFile,
+} from "../../../src/catalog/records.ts";
 import { setItem } from "../../../src/catalog/set.ts";
 import { InputError } from "../../../src/shared/job.ts";
 import { removeFiles } from "../../../src/sync/remove.ts";
@@ -28,6 +33,7 @@ import {
   recordAfter,
   sendSync,
   withoutDropped,
+  WRITE_EVERY,
 } from "../../../src/sync/send.ts";
 import { type Route, type Routes, goesAnyway } from "../../../src/sync/settings.ts";
 import {
@@ -119,9 +125,17 @@ const only = (plan: { items: readonly unknown[] }): ItemPlan => plan.items[0] as
 /** Each step's outcome, number and name. */
 const steps = (p: ItemPlan) => p.steps.map((s) => [s.outcome, s.n, s.name]);
 
+/** An item's run log, oldest first. */
+const runLog = (path: string): Record<string, unknown>[] =>
+  readFileSync(runLogFile(path), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as Record<string, unknown>);
+
 beforeEach(() => {
   site = siteCopy();
   vi.stubEnv("MEDIA_SITE", site);
+  vi.stubEnv("MEDIA_LOCAL", join(site, "local", "settings.yaml"));
   vi.stubEnv("MEDIA_DRIVER", "");
 });
 
@@ -177,12 +191,18 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       tags: { what: ["seal"] },
       widths: [48],
     });
-    expect(r.runs[0]).toMatchObject({
+    expect(r.runs[0]).toEqual({
+      at: expect.any(String),
       command: "media app: sync",
       counts: { new: 3 },
-      files: { "01": "new", "02": "new", "03": "new" },
+      notes: expect.any(Array),
     });
     expect(r.runs[1]).toMatchObject({ notes: ["made"] });
+    // Each file's outcome is in the run log on this machine, not in the record.
+    expect(runLog(ANT).at(-1)).toMatchObject({
+      command: "media app: sync",
+      files: { "01": "new", "02": "new", "03": "new" },
+    });
     expect(hosted(ANT)).toHaveLength(3);
     expect(content(site, "site.yaml")).toMatch(/- seal/);
 
@@ -623,6 +643,77 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await expect(sendSync(plan, { signal: stop.signal })).rejects.toThrow("stopped");
   });
 
+  test("a run keeps each file in its journal and writes the record at its end", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    const plan = await planSync([d], { to: ANT });
+    const seen: { onDisk: number; read: number }[] = [];
+    await sendSync(plan, {
+      progress: (done) => {
+        if (done)
+          seen.push({
+            onDisk: (record(ANT).files ?? []).length,
+            read: readRecord(ANT)?.files.length ?? 0,
+          });
+      },
+    });
+    // While it sends, the record file is as it was, and a read folds the journal in.
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((s) => s.onDisk === 0)).toBe(true);
+    expect(seen.at(-1)?.read).toBe(3);
+    expect(record(ANT).files).toHaveLength(3);
+    expect(existsSync(journalFile(ANT))).toBe(false);
+  });
+
+  test("a long run writes the record now and then as it goes", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    const plan = await planSync([d], { to: ANT });
+    const onDisk: number[] = [];
+    const was = { ...WRITE_EVERY };
+    Object.assign(WRITE_EVERY, { files: 2 });
+    try {
+      await sendSync(plan, {
+        progress: (done) => {
+          if (done) onDisk.push((record(ANT).files ?? []).length);
+        },
+      });
+    } finally {
+      Object.assign(WRITE_EVERY, was);
+    }
+    // Written after the second file, then at the end.
+    expect(onDisk.at(-1)).toBeGreaterThanOrEqual(2);
+    expect(record(ANT).files).toHaveLength(3);
+  });
+
+  test("a run stopped partway keeps what it sent, and the next run sends none of it again", async () => {
+    const d = await folder();
+    putRecord(site, ANT, { kind: "album" });
+    const plan = await planSync([d], { to: ANT });
+    const stop = new AbortController();
+    await expect(
+      sendSync(plan, {
+        signal: stop.signal,
+        progress: (done) => {
+          if (done) stop.abort(new Error("stopped"));
+        },
+      }),
+    ).rejects.toThrow("stopped");
+    // What went up before the stop is in the record, written as the run stopped.
+    const kept = record(ANT).files.length;
+    expect(kept).toBeGreaterThan(0);
+    expect(hosted(ANT).length).toBe(kept);
+    // A run that stopped with its journal unwritten (the app killed) is folded in by the next read.
+    const f = readRecord(ANT)?.files[0];
+    putRecord(site, ANT, { kind: "album" });
+    journalFileEntry(ANT, f as NonNullable<typeof f>);
+    expect(readRecord(ANT)?.files).toEqual([f]);
+    const again = await syncNow([d], { to: ANT });
+    expect(only(again.plan).counts).toMatchObject({ same: 1, new: 2 });
+    expect(record(ANT).files).toHaveLength(3);
+    expect(existsSync(journalFile(ANT))).toBe(false);
+  });
+
   test("folders that go to one item go together, each by its own rule", async () => {
     const d = await folder();
     const day2 = join(d, "Day 2");
@@ -1031,10 +1122,9 @@ describe("removing files", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(covers()).toBeUndefined();
     expect(r.list).toEqual([1]);
     expect(r.next).toBe(4);
-    expect(r.runs[0]).toMatchObject({
-      counts: { removed: 2 },
-      files: { "02": "removed", "03": "removed" },
-    });
+    expect(r.runs[0]).toMatchObject({ counts: { removed: 2 } });
+    expect(r.runs[0]).not.toHaveProperty("files");
+    expect(runLog(ANT).at(-1)).toMatchObject({ files: { "02": "removed", "03": "removed" } });
 
     putRecord(site, "studio/albums/empty", { kind: "album" });
     await refused(removeFiles("studio/albums/empty", ["1"]), "its files are none yet");

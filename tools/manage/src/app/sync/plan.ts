@@ -336,6 +336,7 @@ export const planAlbum = async (
           holdBlocked: true,
         },
         job,
+        scanner,
       )
     : undefined;
   const lines = plan?.items.flatMap(linesOf) ?? [];

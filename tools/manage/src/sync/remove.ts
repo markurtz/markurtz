@@ -10,7 +10,7 @@
 import { fileNumber, type MediaRecord, type RecordFile } from "@markurtz/media-contract/records";
 import { albumFactsFor, factNotes, writeFacts } from "../catalog/album-gear.ts";
 import { dropCovers } from "../catalog/items.ts";
-import { itemOf, readRecord, withRun, writeRecord } from "../catalog/records.ts";
+import { itemOf, logRun, readRecord, withRun, writeRecord } from "../catalog/records.ts";
 import { byOf, confirmed, InputError, type Job } from "../shared/job.ts";
 import { removePhotos, type RemoveBy } from "./gallery.ts";
 
@@ -102,18 +102,14 @@ export const removeFiles = async (
     item,
     gone.map((f) => f.n),
   );
-  const ran = withRun(kept, byOf(job, "remove"), factNotes(facts));
-  const [latest, ...older] = ran.runs;
-  writeRecord(item.path, {
-    ...ran,
-    runs: [
-      {
-        ...(latest as (typeof ran.runs)[0]),
-        counts: { removed: gone.length },
-        files: Object.fromEntries(gone.map((f) => [fileNumber(f.n), "removed" as const])),
-      },
-      ...older,
-    ],
+  const ran = withRun(kept, byOf(job, "remove"), factNotes(facts), undefined, {
+    removed: gone.length,
+  });
+  writeRecord(item.path, ran);
+  // The run in full, each file it took out with it, is kept on this machine, not in the record.
+  logRun(item.path, {
+    ...(ran.runs[0] as (typeof ran.runs)[0]),
+    files: Object.fromEntries(gone.map((f) => [fileNumber(f.n), "removed" as const])),
   });
   return result(true);
 };

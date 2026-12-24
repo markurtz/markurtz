@@ -266,8 +266,12 @@ describe("statuses", { tags: ["smoke"], timeout: 60_000 }, () => {
     await syncNow([d], { to: ANT, allowGaps: true });
     // Kept a draft by an older run, though it has alt text now.
     const record = readRecord(ANT) as NonNullable<ReturnType<typeof readRecord>>;
-    Object.assign(record.files.find((f) => f.name === "ready.jpg") as object, { draft: true });
-    writeRecord(ANT, record);
+    writeRecord(ANT, {
+      ...record,
+      files: record.files.map((f) =>
+        f.name === "ready.jpg" ? Object.assign({}, f, { draft: true }) : f,
+      ),
+    });
     const view = await scanFolder(scanner(), d, [d], {}, only(d, { item: ANT, skip: [] }));
     const of = (name: string) => view.stacks.find((x) => x.id.endsWith(name))?.standings[0];
     expect(of("held.jpg")).toEqual({ to: ANT, status: "blocked", why: ["no alt text"] });

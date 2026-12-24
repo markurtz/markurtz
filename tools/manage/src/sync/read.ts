@@ -66,6 +66,12 @@ export interface Readers {
   readonly probe?: (file: string) => Promise<Probe>;
   /** A whole file's fingerprint, for PDFs and downloads; the app's answers from its cache. */
   readonly hash?: (file: string) => Promise<string>;
+  /**
+   * Whether a picture has an HDR gain map, and whether its colours are wider than sRGB: each a
+   * read of the picture's pixels' header, which the app answers from its cache.
+   */
+  readonly hdr?: (file: string) => Promise<boolean>;
+  readonly wide?: (file: string) => Promise<boolean>;
 }
 
 /** Whether a picture's profile is turned into Display P3 for the site; a file sharp can't read isn't. */
@@ -89,7 +95,7 @@ const leaderOf = (u: Unit): Read => u.members[0] as Read;
  *   stops it between batches.
  */
 export const readFolder = async (
-  { tool, places, probe = probeFilm, hash = fileHash }: Readers,
+  { tool, places, probe = probeFilm, hash = fileHash, hdr = hasGainMap, wide = isWide }: Readers,
   files: readonly string[],
   job: Job = {},
 ): Promise<Folder> => {
@@ -205,9 +211,9 @@ export const readFolder = async (
       ),
       ...(film ? { probe: film } : {}),
       // oxlint-disable-next-line no-await-in-loop -- a header read, one picture at a time
-      ...(!film && (await hasGainMap(lead.file)) ? { hdr: true } : {}),
+      ...(!film && (await hdr(lead.file)) ? { hdr: true } : {}),
       // oxlint-disable-next-line no-await-in-loop -- a header read, one picture at a time
-      ...(!film && (await isWide(lead.file)) ? { wide: true } : {}),
+      ...(!film && (await wide(lead.file)) ? { wide: true } : {}),
       ...(!film && print ? { print } : {}),
       ...(town?.at ? { pin: [town.at.lat, town.at.lon] as const } : {}),
     });
