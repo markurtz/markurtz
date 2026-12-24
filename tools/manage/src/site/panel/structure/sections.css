@@ -160,7 +160,7 @@
   border-radius: 999px;
 }
 
-.k-span {
+.k-day-span {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 6px 8px;
@@ -169,22 +169,22 @@
   font-size: 0.75rem;
 }
 
-.k-span input {
+.k-day-span input {
   min-height: 28px;
   font: inherit;
 }
 
-.k-span button {
+.k-day-span button {
   grid-column: 2;
   justify-self: start;
 }
 
 @container screen (min-width: 560px) {
-  .k-span {
+  .k-day-span {
     grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
   }
 
-  .k-span button {
+  .k-day-span button {
     grid-column: auto;
   }
 }

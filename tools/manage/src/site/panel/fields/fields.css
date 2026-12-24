@@ -570,6 +570,8 @@ table.weights td:last-child {
   align-items: center;
   gap: 2px;
   min-width: 0;
+  /* As tall as an info mark, so a name with one lines up with its neighbour's. */
+  min-height: 24px;
 }
 
 .field-head .k-tip,

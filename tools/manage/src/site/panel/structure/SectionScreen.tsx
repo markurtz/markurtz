@@ -224,7 +224,7 @@ const AddRule = ({
       )}
       {adding === "day" ? (
         <form
-          className="k-span"
+          className="k-day-span"
           onSubmit={(e) => {
             e.preventDefault();
             if (from.trim() || to.trim())
