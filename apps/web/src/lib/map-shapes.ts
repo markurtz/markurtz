@@ -18,7 +18,9 @@ export interface Outline {
 }
 
 /** The site's names for countries Natural Earth names otherwise. */
-const ALIASES: Record<string, string> = { "United States": "United States of America" };
+const ALIASES: Record<string, string> = {
+  "United States": "United States of America",
+};
 
 /** The world's width in map units; the height follows from the projection. */
 export const WORLD_W = 1000;
@@ -102,6 +104,20 @@ const simplify = (pts: readonly [number, number][], tol: number): [number, numbe
   return pts.filter((_, i) => keep[i]);
 };
 
+/** A ring as an SVG path, simplified to `tol` map units. */
+const ringPath = (pts: readonly [number, number][], tol: number, digits: number): string => {
+  // Each half keeps its two ends, so a ring (four points at least) keeps three or more.
+  const half = Math.floor(pts.length / 2);
+  const line = [
+    ...simplify(pts.slice(0, half + 1), tol).slice(0, -1),
+    ...simplify(pts.slice(half), tol),
+  ];
+  return `M${line.map(([x, y]) => `${x.toFixed(digits)} ${y.toFixed(digits)}`).join("L")}Z`;
+};
+
+/** How many decimals a view's paths keep: more the closer it is. */
+const digitsFor = (view: View): number => (view[2] > 300 ? 1 : view[2] > 30 ? 2 : 3);
+
 /** One country path on a view. */
 export interface CountryPath {
   readonly name: string;
@@ -124,7 +140,7 @@ export const countryPaths = (
   outlines: readonly Outline[],
 ): CountryPath[] => {
   const tol = (view[2] / px) * 0.6;
-  const digits = view[2] > 300 ? 1 : view[2] > 30 ? 2 : 3;
+  const digits = digitsFor(view);
   const [vx, vy, vw, vh] = view;
   const pad = vw * 0.1;
   const pinsByOutline = new Map<string, Pin[]>();
@@ -141,13 +157,7 @@ export const countryPaths = (
       const ys = pts.map((p) => p[1]);
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       if (!inView(x0, x1, y0, y1) || Math.max(x1 - x0, y1 - y0) < tol * 1.5) continue;
-      // Each half keeps its two ends, so a ring (four points at least) keeps three or more.
-      const half = Math.floor(pts.length / 2);
-      const line = [
-        ...simplify(pts.slice(0, half + 1), tol).slice(0, -1),
-        ...simplify(pts.slice(half), tol),
-      ];
-      const d = `M${line.map(([x, y]) => `${x.toFixed(digits)} ${y.toFixed(digits)}`).join("L")}Z`;
+      const d = ringPath(pts, tol, digits);
       // Only the rings with a pin are tinted, so a visited country's far-off parts stay plain.
       const has = pins.some(([x, y]) => x >= x0 - 2 && x <= x1 + 2 && y >= y0 - 2 && y <= y1 + 2);
       (has ? on : off).push(d);
@@ -156,5 +166,101 @@ export const countryPaths = (
     if (off.length > 0) drawn.push({ name: c.n, d: off.join(""), visited: false });
     if (on.length > 0) drawn.push({ name: c.n, d: on.join(""), visited: true });
     return drawn;
+  });
+};
+
+/**
+ * One state, province or other first-level region: its name and its polygons' outer rings, each a
+ * flat list of longitudes and latitudes (lon, lat, lon, lat, ...), so the file stays small.
+ */
+export interface RegionOutline {
+  readonly n: string;
+  readonly p: readonly (readonly number[])[];
+}
+
+/** A place on the map with how many photos were taken there. */
+export interface Spot {
+  readonly pin: Pin;
+  readonly photos: number;
+}
+
+/** One region with photos in it, drawn for a view, and how deep its shade is (1 to 3). */
+export interface RegionPath {
+  readonly name: string;
+  readonly d: string;
+  readonly photos: number;
+  readonly level: 1 | 2 | 3;
+}
+
+/** Whether a point (lon, lat) is inside a flat ring, by the even-odd rule. */
+const inside = (lon: number, lat: number, ring: readonly number[]): boolean => {
+  let hit = false;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const xi = ring[i] as number;
+    const yi = ring[i + 1] as number;
+    const xj = ring[j] as number;
+    const yj = ring[j + 1] as number;
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+};
+
+/** How far a point is from a ring's nearest corner, in degrees. */
+const near = (lon: number, lat: number, ring: readonly number[]): number => {
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i += 2)
+    best = Math.min(best, Math.hypot((ring[i] as number) - lon, (ring[i + 1] as number) - lat));
+  return best;
+};
+
+/** A town on the coast can sit just off a region's simplified edge: this far still counts. */
+const SHORE = 0.4;
+
+/**
+ * The regions that hold some places, each shaded by how many photos were taken in it: the more
+ * photos, the deeper, on a log scale so one big trip doesn't wash the rest out. A place in no region
+ * the outlines know (the open sea, or a region too small to keep) shades none: its country's tint
+ * still shows it.
+ *
+ * @param view What the map shows.
+ * @param px The map's width on screen, in pixels.
+ * @param spots The places, each with its number of photos.
+ * @param outlines The regions' outlines.
+ */
+export const regionPaths = (
+  view: View,
+  px: number,
+  spots: readonly Spot[],
+  outlines: readonly RegionOutline[],
+): RegionPath[] => {
+  const photos = new Map<RegionOutline, number>();
+  for (const { pin, photos: n } of spots) {
+    const [lat, lon] = pin;
+    let found = outlines.find((r) => r.p.some((ring) => inside(lon, lat, ring)));
+    if (!found) {
+      let best = SHORE;
+      for (const r of outlines)
+        for (const ring of r.p) {
+          const d = near(lon, lat, ring);
+          if (d < best) [best, found] = [d, r];
+        }
+    }
+    if (found) photos.set(found, (photos.get(found) ?? 0) + n);
+  }
+  const most = Math.max(1, ...photos.values());
+  const tol = (view[2] / px) * 0.6;
+  const digits = digitsFor(view);
+  return [...photos].map(([r, n]) => {
+    const d = r.p
+      .map((ring) => {
+        const pts: [number, number][] = [];
+        for (let i = 0; i < ring.length; i += 2)
+          pts.push(project([ring[i + 1] as number, ring[i] as number]));
+        return ringPath(pts, tol, digits);
+      })
+      .join("");
+    const share = most > 1 ? Math.log(Math.max(n, 1)) / Math.log(most) : 1;
+    const level = share > 2 / 3 ? 3 : share > 1 / 3 ? 2 : 1;
+    return { name: r.n, d, photos: n, level };
   });
 };

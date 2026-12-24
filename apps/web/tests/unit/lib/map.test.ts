@@ -4,7 +4,15 @@
 // The site's own world map: pins projected onto it, views fitted around pins, and each country's
 // outline drawn for a view, simplified to its scale, with the visited parts apart.
 import { describe, expect, test } from "vitest";
-import { countryPaths, fit, project, WORLD, WORLD_H, WORLD_W } from "../../../src/lib/map";
+import {
+  countryPaths,
+  fit,
+  project,
+  regionPaths,
+  WORLD,
+  WORLD_H,
+  WORLD_W,
+} from "../../../src/lib/map";
 
 describe("the world map", { tags: ["sanity"] }, () => {
   test("projects the date line to the edges and the north above the south", () => {
@@ -46,5 +54,19 @@ describe("the world map", { tags: ["sanity"] }, () => {
     const tiny = countryPaths([500, 200, 3, 1.5], 1200, new Map());
     expect(tiny.length).toBeGreaterThan(0);
     expect(tiny.every((p) => /\.\d{3} /.test(p.d))).toBe(true);
+  });
+
+  test("shades the regions with photos, deeper with more, and a coastal town's too", () => {
+    const shades = regionPaths(WORLD, 1200, [
+      { pin: [37.1, -113.6], photos: 200 }, // St. George, Utah
+      { pin: [36.17, -115.14], photos: 2 }, // Las Vegas, Nevada
+      { pin: [21.16, -86.85], photos: 20 }, // Cancún, on Quintana Roo's coast
+      { pin: [0, -140], photos: 5 }, // the open Pacific
+    ]);
+    const by = new Map(shades.map((r) => [r.name, r]));
+    expect([...by.keys()].toSorted()).toEqual(["Nevada", "Quintana Roo", "Utah"]);
+    expect(by.get("Utah")?.level).toBe(3);
+    expect(by.get("Nevada")?.level).toBe(1);
+    expect(by.get("Utah")?.d).toMatch(/^M[\d.]+ [\d.]+L.*Z$/);
   });
 });

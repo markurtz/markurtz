@@ -1275,6 +1275,20 @@
   fill: color-mix(in srgb, var(--map-teal) 11%, transparent);
   stroke: none;
 }
+/* States and provinces with photos: deeper the more photos, with a faint border between them */
+.smap-r {
+  fill: color-mix(in srgb, var(--map-teal) 32%, transparent);
+  stroke: color-mix(in srgb, var(--map-teal) 55%, transparent);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.smap-r--2 {
+  fill: color-mix(in srgb, var(--map-teal) 48%, transparent);
+}
+.smap-r--3 {
+  fill: color-mix(in srgb, var(--map-teal) 66%, transparent);
+}
 .smap-mk {
   fill: none;
   stroke: var(--map-teal);
