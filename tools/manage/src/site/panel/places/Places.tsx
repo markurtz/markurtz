@@ -16,7 +16,6 @@ import { parseShift, zoneFor } from "../../../meta/times.ts";
 import type { Pin } from "../map/pins.ts";
 import { useScreen } from "../pictures/Details.tsx";
 import { type Held, media, withHeld } from "../pictures/model.ts";
-import { useWide } from "../registry.ts";
 import { PLACE_WORDS as W } from "../words.ts";
 import {
   fillEdits,
@@ -88,7 +87,6 @@ const Box = ({
 
 /** Places and times for the pictures of a page. */
 export const Places = ({ pictures, held, onHold, onBack }: PlacesProps) => {
-  useWide();
   const heading = useScreen(onBack);
   const hid = useId();
   const keepName = useId();

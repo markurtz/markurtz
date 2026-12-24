@@ -121,7 +121,7 @@ describe("a gallery's page, in the short form", { tags: ["smoke"] }, () => {
     writeFileSync(file, "title: Lee wedding # theirs\nbody:\n  - text: Welcome!\n");
     const heard = await draw();
     expect(document.activeElement?.textContent).toBe("Page of Lee wedding");
-    const rows = within(region()).getByRole("list", { name: "What can change on this page" });
+    const rows = within(region()).getByRole("region", { name: "What can change on this page" });
     fireEvent.click(within(rows).getByRole("button", { name: /^Text/ }));
     const words = await screen.findByRole("textbox");
     expect(document.activeElement?.tagName).toBe("H3");

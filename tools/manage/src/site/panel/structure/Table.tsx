@@ -16,7 +16,6 @@ import { readSite, type Site } from "@markurtz/content/site";
 import { type Edit, readSettings, writePage } from "../api.ts";
 import { type FieldSpec, specsOf, valueAt } from "../fields/spec.ts";
 import { Typed } from "../fields/typed.tsx";
-import { useWide } from "../registry.ts";
 import type { Screen } from "../state.ts";
 import type { Entry } from "./api.ts";
 import { entryRow, Marks, useEntries } from "./EntryList.tsx";
@@ -44,7 +43,6 @@ export const Table = ({
   readonly where?: Readonly<Record<string, unknown>> | undefined;
   readonly go?: ((screen: Screen) => void) | undefined;
 }) => {
-  useWide();
   const { entries, failed, read } = useEntries(kinds, where);
   const [site, setSite] = useState<Site>();
   const [problem, setProblem] = useState<string>();

@@ -12,7 +12,6 @@ import type { Picture } from "../../../../../src/app/albums/types.ts";
 import type { Held } from "../../../../../src/site/panel/pictures/model.ts";
 import { Places } from "../../../../../src/site/panel/places/Places.tsx";
 import { FIT_PADDING } from "../../../../../src/site/panel/places/PlaceMap.tsx";
-import { WideContext } from "../../../../../src/site/panel/registry.ts";
 import { type FakeMap, forgetMaps, seen } from "../../../../helpers/maps.ts";
 
 vi.mock("maplibre-gl", async () => (await import("../../../../helpers/maps.ts")).fakeMapLibre());
@@ -117,15 +116,8 @@ afterEach(() => {
 const draw = (held: Held[] = [], pictures: Picture[] = PICTURES) => {
   const onHold = vi.fn<(edits: readonly Held[], said: string) => void>();
   const onBack = vi.fn<() => void>();
-  const ask = vi.fn<() => () => void>(() => () => undefined);
-  render(
-    createElement(
-      WideContext,
-      { value: ask },
-      createElement(Places, { pictures, held, onHold, onBack }),
-    ),
-  );
-  return { onHold, onBack, ask };
+  render(createElement(Places, { pictures, held, onHold, onBack }));
+  return { onHold, onBack };
 };
 
 /** The stand-in map, once it has loaded. */
@@ -147,11 +139,10 @@ const pick = (...names: string[]): void => {
 };
 
 describe("the map and the table", { tags: ["smoke"] }, () => {
-  test("asks for Wide, draws the pins and the rows, and a pin picks its picture", async () => {
-    const { ask, onBack } = draw([
+  test("draws the pins and the rows, and a pin picks its picture", async () => {
+    const { onBack } = draw([
       { title: "moved", edit: { files: ["/p/b.jpg"], set: { lat: "-54.9", lon: "-68.1" } } },
     ]);
-    expect(ask).toHaveBeenCalled();
     expect(await screen.findByRole("heading", { name: "Places and times" })).toBeTruthy();
     const m = loaded();
     expect(m.sources["streets"]).toBeTruthy();

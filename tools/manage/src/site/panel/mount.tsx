@@ -19,6 +19,7 @@ import { createRoot, type Root } from "react-dom/client";
 import tokens from "@markurtz/tokens/tokens.css?inline";
 import maps from "maplibre-gl/dist/maplibre-gl.css?inline";
 import styles from "./panel.css?inline";
+import kitStyles from "./kit/kit.css?inline";
 import { HOLD_MS, PROBLEM_MARK } from "../keys.ts";
 import { checkPage } from "./api.ts";
 import fieldStyles from "./fields/fields.css?inline";
@@ -180,7 +181,7 @@ const failed = (doc: Document): boolean => {
 
 export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document): Mounted => {
   const sheet = doc.createElement("style");
-  sheet.textContent = `${scoped(tokens)}\n${maps}\n${styles}\n${fieldStyles}\n${structureStyles}\n${lifeStyles}`;
+  sheet.textContent = `${scoped(tokens)}\n${maps}\n${styles}\n${kitStyles}\n${fieldStyles}\n${structureStyles}\n${lifeStyles}`;
   canvas.append(sheet);
   const box = doc.createElement("div");
   box.className = "manage";
@@ -347,9 +348,6 @@ export const mount = (canvas: ShadowRoot, host: Host, doc: Document = document):
       return;
     }
     if (!root) opener = openerOf(doc);
-    // The site's header stays in reach: the panel starts below it.
-    const header = doc.querySelector("body > header, header")?.getBoundingClientRect().bottom ?? 0;
-    box.style.setProperty("--site-top", `${Math.max(0, Math.round(header))}px`);
     root ??= createRoot(box);
     root.render(
       <StrictMode>

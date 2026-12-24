@@ -2,19 +2,20 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 /**
- * The panel: one labeled region floating at the right edge of the site, about the page the site
- * shows. Its first screen lists what can change on the page; picking a row steps to its fields,
- * outlines it on the site and scrolls there, and Back (or Escape) returns. It never goes deeper than
- * two steps. The head names the page and holds Search, Wide and Close; the foot says how the
- * last write went. Its edge drags (or takes the arrow keys) to set its width, kept between launches.
+ * The panel: one labeled region docked at the right edge of the window, about the page the site
+ * shows, with the site narrowing beside it. Its first screen follows the page: Top, then Body;
+ * picking a row steps to its fields, outlines it on the site and scrolls there, and Back (named
+ * for where it goes, or Escape) returns. It never goes deeper than two steps. The head names where
+ * it is and holds Search, the menu, the width (Panel, Wide or Full, kept between launches) and
+ * Close; the foot says Saved, with Changes and Publish.
  *
  * @module
  */
 
 import {
+  Fragment,
   createElement,
   type KeyboardEvent,
-  type PointerEvent,
   type RefObject,
   useCallback,
   useContext,
@@ -34,10 +35,20 @@ import {
   writePage,
 } from "./api.ts";
 import { Icon } from "./icon.tsx";
+import {
+  type Dock,
+  DockContext,
+  dockWidth,
+  keepDock,
+  nextDock,
+  readDock,
+  useDockedSite,
+} from "./kit/dock.ts";
+import { BackTo } from "./kit/parts.tsx";
 import { cardOf, Outline, showOnSite, targetOf } from "./outline.tsx";
 import { EntryScreen } from "./structure/EntryScreen.tsx";
 import { entryOf } from "./structure/EntryList.tsx";
-import { PageRows, takeGrip } from "./structure/PageRows.tsx";
+import { PageRows, takeMoved } from "./structure/PageRows.tsx";
 import {
   ChecksContext,
   type EditorProps,
@@ -50,24 +61,16 @@ import {
   screenOf,
   searchPartsOf,
   SETTINGS,
-  WideContext,
   type InnerBack,
 } from "./registry.ts";
 import { isField } from "./reload.ts";
 import {
   backOf,
   keepPlace,
-  keepSize,
-  maxWidth,
-  MIN_WIDTH,
   type Place,
   readPlace,
-  readSize,
   type Screen,
-  type Size,
-  shownWidth,
   type Status,
-  STEP,
   type Typing,
 } from "./state.ts";
 import { rowWords, WORDS } from "./words.ts";
@@ -103,6 +106,15 @@ export interface PanelKeys {
 /** No checks failing. */
 const NO_FAILS: NonNullable<PageView["failed"]> = [];
 
+/** The width button's words for each width. */
+const DOCK_WORDS: Readonly<Record<Dock, string>> = { panel: "Panel", wide: "Wide", full: "Full" };
+
+/** The section a page sits in, by its address: "Studio" for /studio/albums/antarctica/. */
+const sectionOf = (address: string): string | undefined => {
+  const first = address.split("/").find(Boolean);
+  return first ? first.charAt(0).toUpperCase() + first.slice(1) : undefined;
+};
+
 /** What the foot says of the last write. */
 const statusWords = (status: Status): string => {
   switch (status.kind) {
@@ -128,55 +140,6 @@ const useViewWidth = (): number => {
     return () => globalThis.removeEventListener("resize", heard);
   }, []);
   return view;
-};
-
-/** The panel's edge: dragged, or moved with the arrow keys, Home and End, it sets the width. */
-const Edge = ({
-  width,
-  max,
-  onWidth,
-}: {
-  readonly width: number;
-  readonly max: number;
-  readonly onWidth: (width: number) => void;
-}) => {
-  const from = useRef<{ x: number; width: number }>(undefined);
-  const to = (w: number): void => onWidth(Math.round(Math.min(max, Math.max(MIN_WIDTH, w))));
-  const keys = (e: KeyboardEvent<HTMLDivElement>): void => {
-    const by: Record<string, number> = { ArrowLeft: STEP, ArrowRight: -STEP };
-    if (e.key in by) to(width + (by[e.key] as number));
-    else if (e.key === "Home") to(MIN_WIDTH);
-    else if (e.key === "End") to(max);
-    else return;
-    e.preventDefault();
-  };
-  // The WAI-ARIA window splitter: a focusable separator with its value. An <hr> can't hold the
-  // line drawn while it's held, so it's a div with the role.
-  /* oxlint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/prefer-tag-over-role -- a focusable separator is a widget */
-  return (
-    <div
-      className="edge"
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={WORDS.resize}
-      aria-valuemin={MIN_WIDTH}
-      aria-valuemax={max}
-      aria-valuenow={width}
-      tabIndex={0}
-      onKeyDown={keys}
-      onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        from.current = { x: e.clientX, width };
-      }}
-      onPointerMove={(e: PointerEvent<HTMLDivElement>) => {
-        if (from.current) to(from.current.width - (e.clientX - from.current.x));
-      }}
-      onPointerUp={() => {
-        from.current = undefined;
-      }}
-    />
-  );
-  /* oxlint-enable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/prefer-tag-over-role */
 };
 
 /** Puts the focus on an element as it is drawn, when asked to. */
@@ -228,13 +191,8 @@ const RowChecks = ({ row }: { readonly row: string }) => {
   );
 };
 
-/** The way back to the page's list. */
-const Back = ({ to, onBack }: { readonly to: string; readonly onBack: () => void }) => (
-  <button type="button" className="back" onClick={onBack} aria-label={`${WORDS.back} to ${to}`}>
-    <Icon name="arrow-left" />
-    <span>{WORDS.back}</span>
-  </button>
-);
+/** The one way back, named for where it goes. */
+const Back = BackTo;
 
 /** Search: every page, by title or address, each a link the site goes to. */
 const Search = ({
@@ -414,26 +372,13 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   const [page, setPage] = useState<PageView | NoPage>();
   const [unread, setUnread] = useState<string>();
   const [place, setPlace] = useState<Place>(() => readPlace(address));
-  const [size, setSize] = useState<Size>(readSize);
-  // Screens asking for Wide now (a map, a table), and the Wide button's press while one asks.
-  const [asking, setAsking] = useState(0);
-  const [pressed, setPressed] = useState<boolean>();
-  const askWide = useCallback((): (() => void) => {
-    setAsking((n) => n + 1);
-    return () => {
-      setAsking((n) => n - 1);
-    };
-  }, []);
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- the press holds only while a screen asks
-    if (asking === 0) setPressed(undefined);
-  }, [asking]);
-  const wide = pressed ?? (size.wide || asking > 0);
+  const [dock, setDock] = useState<Dock>(readDock);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   // Each write made and each content file heard changing, for the screens that read again on it.
   const [changed, setChanged] = useState(0);
   const view = useViewWidth();
-  const width = shownWidth({ ...size, wide }, view);
+  const width = dockWidth(dock, view);
+  useDockedSite(dock, width);
 
   // The row stepped back from, whose button takes the focus again on the list.
   const [cameFrom, setCameFrom] = useState<string>();
@@ -493,9 +438,10 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
     },
     [address],
   );
-  const resize = (next: Size): void => {
-    keepSize(next);
-    setSize(next);
+  const widen = (): void => {
+    const next = nextDock(dock);
+    keepDock(next);
+    setDock(next);
   };
 
   // The page, read again when its document or media record changes outside a write of the panel's.
@@ -689,11 +635,11 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
       );
     return (
       <>
-        {/* A row just moved keeps the focus on its grip, which PageRows puts back. */}
+        {/* A card just moved keeps the focus on its menu, which PageRows puts back. */}
         <Heading
           text={title}
           focus={
-            cameFrom === undefined && backTo === undefined && takeGrip(page.address) === undefined
+            cameFrom === undefined && backTo === undefined && takeMoved(page.address) === undefined
           }
         />
         {listPartsOf().map(({ id, Part }) => (
@@ -706,21 +652,34 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
 
   const feet = footOf();
   const shown = page?.file ? page : undefined;
+  // Where the panel is: the page's section, the page, and the screen open on it.
+  const section = sectionOf(address);
+  const here = screen.name === "search" ? WORDS.searchLabel : tool ? tool.name : undefined;
+  const crumbs = [
+    ...(section && section !== title ? [section] : []),
+    title,
+    ...(here ? [here] : []),
+  ];
   return (
-    <WideContext value={askWide}>
+    <DockContext value={dock}>
       <ChecksContext value={failed}>
         <Outline target={target} />
-        <section className="panel" aria-label={WORDS.name} style={{ width }}>
-          <Edge
-            width={width}
-            max={maxWidth(view)}
-            onWidth={(w) => resize({ width: w, wide: false })}
-          />
+        <section className="panel" aria-label={WORDS.name} data-dock={dock} style={{ width }}>
           <header className="head">
-            <div className="names">
-              <p className="brand">{WORDS.name}</p>
-              {page?.file ? <p className="page-name">{title}</p> : null}
-            </div>
+            <p className="crumbs" title={crumbs.join(" / ")}>
+              {crumbs.map((c, i) =>
+                i === crumbs.length - 1 ? (
+                  <b key={c}>{c}</b>
+                ) : (
+                  <Fragment key={c}>
+                    <span className="crumb">{c}</span>
+                    <span className="crumb-sep" aria-hidden="true">
+                      /
+                    </span>
+                  </Fragment>
+                ),
+              )}
+            </p>
             <div className="head-tools">
               <button
                 type="button"
@@ -736,15 +695,13 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
               <button
                 type="button"
                 className="tool"
-                aria-label={WORDS.wide}
-                aria-pressed={wide}
-                title={WORDS.wide}
-                onClick={() => {
-                  if (asking > 0) setPressed(!wide);
-                  resize({ ...size, wide: !wide });
-                }}
+                aria-label={WORDS.width(DOCK_WORDS[dock])}
+                title={WORDS.widthTip(DOCK_WORDS[dock], DOCK_WORDS[nextDock(dock)])}
+                onClick={widen}
               >
-                <Icon name="monitor" />
+                <Icon
+                  name={dock === "panel" ? "dock" : dock === "wide" ? "dock-wide" : "dock-full"}
+                />
               </button>
               <button
                 type="button"
@@ -753,7 +710,7 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
                 title={`${WORDS.close} (⌥E)`}
                 onClick={onClose}
               >
-                <Icon name="x" />
+                <Icon name="close" />
               </button>
             </div>
           </header>
@@ -768,11 +725,14 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           <footer className="foot">
             {problem ? (
               <output className="status" data-status="refused">
-                {WORDS.refused(problem.text)}
+                <Icon name="alert" />
+                <span>{WORDS.refused(problem.text)}</span>
               </output>
             ) : (
               <output className="status" data-status={status.kind}>
-                {statusWords(status)}
+                {status.kind === "saved" || status.kind === "idle" ? <Icon name="check" /> : null}
+                {status.kind === "failed" || status.kind === "clash" ? <Icon name="alert" /> : null}
+                <span>{status.kind === "idle" ? WORDS.saved : statusWords(status)}</span>
               </output>
             )}
             {feet.length > 0 ? (
@@ -785,6 +745,6 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
           </footer>
         </section>
       </ChecksContext>
-    </WideContext>
+    </DockContext>
   );
 };

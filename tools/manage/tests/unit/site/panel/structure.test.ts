@@ -24,13 +24,14 @@ import { entryOf } from "../../../../src/site/panel/structure/EntryList.tsx";
 import {
   bodyOf,
   cardsWords,
-  dropGrip,
-  keepGrip,
+  dropMoved,
+  keepMoved,
   moveEdit,
   moveNow,
   rowNow,
   savingBy,
-  takeGrip,
+  stepsOf,
+  takeMoved,
 } from "../../../../src/site/panel/structure/PageRows.tsx";
 import { linkOf, picksIn } from "../../../../src/site/panel/structure/Cards.tsx";
 import { nearest, placeAt } from "../../../../src/site/panel/structure/sortable.tsx";
@@ -96,7 +97,7 @@ const open = (address: string) => {
 
 /** The page's list, once read. */
 const rows = async () =>
-  within(await screen.findByRole("list", { name: "What can change on this page" }));
+  within(await screen.findByRole("region", { name: "What can change on this page" }));
 
 const key = (el: Element, k: string, more: Partial<KeyboardEventInit> = {}) =>
   fireEvent.keyDown(el, { key: k, ...more });
@@ -134,19 +135,26 @@ describe("helpers", { tags: ["smoke"] }, () => {
     expect(save.mock.calls).toEqual([[[{ path: ["body", 4], insert: [{}] }]]]);
   });
 
-  test("a moved row's grip is kept for its page, for a moment, until the list is left", () => {
-    keepGrip("/", 3, 1000);
-    expect(takeGrip("/about/", 1000)).toBeUndefined();
-    expect(takeGrip("/", 2000)).toBe(3);
-    expect(takeGrip("/", 2000)).toBe(3);
-    dropGrip();
-    expect(takeGrip("/", 2000)).toBeUndefined();
-    keepGrip("/", 3, 1000);
-    expect(takeGrip("/", 60_000)).toBeUndefined();
-    sessionStorage.setItem("manage:grip", "{");
-    expect(takeGrip("/")).toBeUndefined();
-    sessionStorage.setItem("manage:grip", JSON.stringify({ address: "/", at: "x", now: 1 }));
-    expect(takeGrip("/", 2)).toBeUndefined();
+  test("a moved card is kept for its page, for a moment, until it takes the focus", () => {
+    keepMoved("/", 3, 1000);
+    expect(takeMoved("/about/", 1000)).toBeUndefined();
+    expect(takeMoved("/", 2000)).toBe(3);
+    expect(takeMoved("/", 2000)).toBe(3);
+    dropMoved();
+    expect(takeMoved("/", 2000)).toBeUndefined();
+    keepMoved("/", 3, 1000);
+    expect(takeMoved("/", 60_000)).toBeUndefined();
+    sessionStorage.setItem("manage:moved", "{");
+    expect(takeMoved("/")).toBeUndefined();
+    sessionStorage.setItem("manage:moved", JSON.stringify({ address: "/", at: "x", now: 1 }));
+    expect(takeMoved("/", 2)).toBeUndefined();
+  });
+
+  test("a card moves one step: before the card above, or after the card below", () => {
+    expect(stepsOf([0, 5, 9, 12], 5)).toEqual({ up: 0, down: 9 });
+    expect(stepsOf([5, 9], 0)).toEqual({ down: 5 });
+    expect(stepsOf([0, 3], 9)).toEqual({ up: 3 });
+    expect(stepsOf([], 2)).toEqual({});
   });
 
   test("held marks, the toolbar's marks, moves and picks", () => {
@@ -208,117 +216,47 @@ describe("helpers", { tags: ["smoke"] }, () => {
 });
 
 describe("Home's rows", { tags: ["sanity"] }, () => {
-  test("sections hold their rows; a section moves up by the keyboard, with its rows", async () => {
+  test("sections are cards holding their rows; a card's menu moves it, with its rows", async () => {
     open("/");
     const list = await rows();
     // Software's run comes first; the lab's projects are three too.
     expect(list.getAllByRole("button", { name: /3 projects/ })).toHaveLength(2);
-    const items = list.getAllByRole("listitem");
-    expect(items.some((li) => li.classList.contains("under"))).toBe(true);
-    const grip = list.getByRole("button", { name: "Move Shared on stage" });
-    // Picked up, it goes down and back up, then down once more and is put back by Escape.
-    key(grip, " ");
-    expect(screen.getByText(/Shared on stage picked up/)).toBeTruthy();
-    key(grip, "ArrowDown");
-    key(grip, "ArrowUp");
-    expect(screen.getByText("Shared on stage put back where it was.")).toBeTruthy();
-    key(grip, "ArrowDown");
-    key(grip, "Escape");
-    // Put down where it was, it stays.
-    key(grip, " ");
-    key(grip, " ");
-    key(grip, "Enter");
-    key(grip, "Tab");
-    // Picked up and left, it is put down where it was.
-    key(grip, " ");
-    fireEvent.blur(grip);
-    expect(grip.getAttribute("aria-pressed")).toBe("false");
-    // Nothing moved yet.
-    expect(body().filter((r) => "section" in r)[2]?.["section"]).toBe("Shared on stage");
-    key(grip, " ");
-    key(grip, "ArrowUp");
-    key(grip, "x");
-    key(grip, " ");
+    const card = list.getByRole("article", { name: "Shared on stage" });
+    expect(within(card).getAllByRole("button", { name: /Cards/ }).length).toBeGreaterThan(0);
+    fireEvent.click(within(card).getByRole("button", { name: "Shared on stage: more" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
     await waitFor(() =>
       expect(body().filter((r) => "section" in r)[1]?.["section"]).toBe("Shared on stage"),
     );
-    expect(screen.getByText(/Shared on stage: before Built in the open\./)).toBeTruthy();
-    // Its grip has the focus where it landed, as it will once the site's reload draws it anew.
+    // Its menu has the focus where it landed, as it will once the site's reload draws it anew.
     await waitFor(() =>
-      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Shared on stage"),
+      expect(document.activeElement?.getAttribute("aria-label")).toBe("Shared on stage: more"),
     );
     // The focus going on elsewhere forgets it; the panel taken down (no next part) keeps it.
     const moved = document.activeElement as HTMLElement;
     fireEvent.blur(moved);
-    expect(takeGrip("/")).toBeDefined();
+    expect(takeMoved("/")).toBeDefined();
     fireEvent.blur(moved, { relatedTarget: document.body });
-    expect(takeGrip("/")).toBeUndefined();
+    expect(takeMoved("/")).toBeUndefined();
   });
 
-  test("Alt with an arrow, twice with the write answered between: two moves, one grip", async () => {
-    open("/");
-    const grip = (await rows()).getByRole("button", { name: "Move Captured on the road" });
-    key(grip, "ArrowUp", { altKey: true });
-    await waitFor(() => expect(sections().at(-2)).toBe("Captured on the road"));
-    await waitFor(() =>
-      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Captured on the road"),
-    );
-    key(document.activeElement as HTMLElement, "ArrowUp", { altKey: true });
-    await waitFor(() => expect(sections().at(-3)).toBe("Captured on the road"));
-    await waitFor(() =>
-      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Captured on the road"),
-    );
-    // The focus going from one grip to another keeps the one kept; to any other part, it goes.
-    const other = screen.getByRole("button", { name: "Move Shared on stage" });
-    fireEvent.blur(document.activeElement as HTMLElement, { relatedTarget: other });
-    expect(takeGrip("/")).toBeDefined();
-  });
-
-  test("moves faster than the writes: each moves the row it names", async () => {
+  test("the last card can't move down; the first can't move up", async () => {
     open("/");
     const list = await rows();
-    const grip = list.getByRole("button", { name: "Move Written between projects" });
-    // Up twice before the first write answers: the second asks for a place the first already
-    // took it past, so it writes nothing, and no other section moves in its stead.
-    key(grip, "ArrowUp", { altKey: true });
-    key(grip, "ArrowUp", { altKey: true });
-    await waitFor(() => expect(sections().at(-2)).toBe("Written between projects"));
-    await act(() => new Promise((r) => setTimeout(r, 200)));
-    expect(sections().slice(-3)).toEqual([
-      "Made in the lab",
-      "Written between projects",
-      "Captured on the road",
-    ]);
+    const last = sections().at(-1) as string;
+    fireEvent.click(list.getByRole("button", { name: `${last}: more` }));
+    expect(
+      (screen.getByRole("menuitem", { name: "Move down" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
+    await waitFor(() => expect(sections().at(-2)).toBe(last));
   });
 
-  test("Alt with an arrow moves a section at once; a row that stays has no grip", async () => {
+  test("a card's title opens its section", async () => {
     open("/");
     const list = await rows();
-    const grip = list.getByRole("button", { name: "Move Written between projects" });
-    key(grip, "ArrowUp", { altKey: true });
-    await waitFor(() => expect(sections().at(-2)).toBe("Written between projects"));
-    const button = (await rows()).getByRole("button", { name: /^Section\s*Made in the lab/ });
-    key(button, "ArrowDown", { altKey: true });
-    key(button, "x", { altKey: true });
-    await waitFor(() => expect(sections().at(-3)).toBe("Made in the lab"));
-    // Its cards stay with their section: no grip.
-    expect(list.queryByRole("button", { name: /^Move Cards/ })).toBeNull();
-  });
-
-  test("dragging a section drops it where the pointer lets go", async () => {
-    open("/");
-    const list = await rows();
-    // jsdom draws nothing, so every row sits at the top: a pointer far down is past them all.
-    const grip = list.getByRole("button", { name: "Move Built in the open" });
-    fireEvent.pointerDown(grip, { button: 0, pointerId: 1 });
-    fireEvent.pointerMove(grip, { pointerId: 1, clientY: 5000 });
-    fireEvent.pointerUp(grip, { pointerId: 1 });
-    await waitFor(() => expect(sections().at(-1)).toBe("Built in the open"));
-    fireEvent.pointerDown(grip, { button: 2, pointerId: 1 });
-    fireEvent.pointerMove(grip, { pointerId: 1, clientY: 0 });
-    fireEvent.pointerUp(grip, { pointerId: 1 });
-    fireEvent.pointerCancel(grip, { pointerId: 1 });
-    fireEvent.blur(grip);
+    fireEvent.click(list.getByRole("button", { name: "Shared on stage" }));
+    expect(await screen.findByRole("heading", { name: /Section|Shared on stage/ })).toBeTruthy();
   });
 
   test("+ Add a row: a section of one kind's cards, the newest three", async () => {
@@ -539,7 +477,7 @@ describe("sections and words", { tags: ["sanity"] }, () => {
       "title: About\nbody:\n  - section: Hi\n  - text: Built ⟦in 2020⟧ here [confirm the year].\n  - section: More\n  - text: Second.\n  - section: Find me elsewhere\n",
     );
     open("/about/");
-    fireEvent.click((await rows()).getByRole("button", { name: /^Section\s*More/ }));
+    fireEvent.click((await rows()).getByRole("button", { name: "More" }));
     const title = await screen.findByLabelText("Title");
     expect(screen.getByText("1 row under it.")).toBeTruthy();
     fireEvent.change(title, { target: { value: "Later" } });
@@ -569,7 +507,7 @@ describe("sections and words", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(body("about")[1]?.["text"]).toBe("**Built** in 2020 here."));
     // The heading stays where it is.
     fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
-    fireEvent.click((await rows()).getByRole("button", { name: /^Section\s*Hi/ }));
+    fireEvent.click((await rows()).getByRole("button", { name: "Hi" }));
     expect(await screen.findByText("Where this page needs it: it stays.")).toBeTruthy();
   });
 
@@ -648,7 +586,7 @@ describe("sections and words", { tags: ["sanity"] }, () => {
       `${readFileSync(join(content, folder, "page.yaml"), "utf8")}  - section: Day one\n    from: 2024-12-24\n`,
     );
     open(`/${folder}/`);
-    fireEvent.click((await rows()).getByRole("button", { name: /^Section\s*Day one/ }));
+    fireEvent.click((await rows()).getByRole("button", { name: "Day one" }));
     const to = await screen.findByLabelText("To");
     expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2024-12-24");
     fireEvent.change(to, { target: { value: "2024-12-25" } });

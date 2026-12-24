@@ -4,8 +4,8 @@
 /*
  * The panel in the brand's own terms, as the media window sets them: the site's tokens (scoped to
  * .manage), Inter for what it says and Geist Mono for labels, teal for what is picked or working,
- * hairline lines and the shared spacing scale. It floats at the right edge, clear of Astro's
- * toolbar at the foot of the window, and the site behind it works as it does for visitors.
+ * hairline lines and the shared spacing scale. It is docked at the window's right edge, top to
+ * bottom, and the site narrows beside it (kit/dock.ts), working as it does for visitors.
  */
 
 .manage {
@@ -31,44 +31,25 @@
 .panel {
   position: fixed;
   z-index: 2000000002;
-  /* Below the site's own header (its menu and theme switch stay in reach), measured as it opens. */
-  top: calc(var(--site-top, 0px) + var(--panel-gap));
-  right: var(--panel-gap);
-  /* Clear of Astro's toolbar, which sits along the foot of the window. */
-  bottom: calc(var(--space-9) + var(--space-3));
+  inset: 0 0 0 auto;
   display: grid;
   /* One column as wide as the panel: long words shrink inside it, never widen it. */
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
-  max-width: calc(100vw - 2 * var(--panel-gap));
+  max-width: 100vw;
   background: var(--color-surface-raised);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-overlay);
+  border-left: 1px solid var(--color-line);
 }
 
-/* The edge to drag: a thin strip along the panel's left side, a line when held or focused. */
-.edge {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(-1 * var(--space-1));
-  width: var(--space-2);
-  cursor: col-resize;
-  touch-action: none;
+.panel[data-dock="full"] {
+  border-left: 0;
 }
 
-.edge:hover::after,
-.edge:focus-visible::after {
-  content: "";
-  position: absolute;
-  inset: var(--space-3) calc(var(--space-1) - 1px);
-  border-left: 2px solid var(--color-mark);
-}
-
-.edge:focus-visible {
-  outline: none;
+@media (prefers-reduced-motion: no-preference) {
+  .panel {
+    transition: width var(--duration-fast) var(--ease-out);
+  }
 }
 
 .head {
@@ -76,30 +57,49 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  min-height: calc(var(--target) + 2 * var(--space-2));
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--color-line);
 }
 
-.names {
+/* Where the screen is: the page's part of the site, the page, and the screen, the last in bold. */
+.crumbs {
+  display: flex;
   flex: 1;
-  min-width: 0;
-}
-
-.page-name {
+  align-items: baseline;
   overflow: hidden;
+  min-width: 0;
   margin: 0;
-  font-weight: 600;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.brand {
-  margin: 0;
-  color: var(--color-ink-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.crumb {
+  flex: 0 1 auto;
+  min-width: 2rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crumb-sep {
+  flex: none;
+}
+
+.crumbs b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-ink);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.crumb-sep {
+  padding: 0 var(--space-1);
+  color: var(--color-line-strong, var(--color-ink-muted));
 }
 
 .head-tools {
@@ -285,15 +285,28 @@
   font-size: var(--text-sm);
 }
 
+/* One line: how the last write went on the left, Changes and Publish on the right. */
 .foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  justify-content: space-between;
   min-width: 0;
   min-height: var(--target);
   padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--color-line);
 }
 
+.foot .status {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
 .status {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   overflow-wrap: anywhere;
   margin: 0;
   color: var(--color-ink-muted);
@@ -304,6 +317,12 @@
 .status[data-status="clash"],
 .status[data-status="refused"] {
   color: var(--color-warning);
+}
+
+.status .ic {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
 }
 
 /* Around the part of the site being edited: it takes no clicks. */
@@ -369,7 +388,7 @@
   gap: var(--space-2);
   align-items: center;
   justify-content: flex-end;
-  margin-top: var(--space-2);
+  margin-left: auto;
 }
 
 /* A row a check fails on: amber, with the words on its screen. */

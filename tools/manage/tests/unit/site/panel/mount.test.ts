@@ -181,21 +181,6 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     expect(again.host.toggle).toHaveBeenCalledWith(true);
   });
 
-  test("starts below the site's header", () => {
-    const header = document.createElement("header");
-    header.getBoundingClientRect = () => ({ bottom: 68.6 }) as DOMRect;
-    document.body.append(header);
-    const { host: h, shadow } = host();
-    h.toggle(true);
-    const box = shadow.querySelector<HTMLElement>(".manage");
-    expect(box?.style.getPropertyValue("--site-top")).toBe("69px");
-    // With no header, it starts at the top.
-    header.remove();
-    h.toggle(false);
-    h.toggle(true);
-    expect(box?.style.getPropertyValue("--site-top")).toBe("0px");
-  });
-
   test("gives the focus back to what had it on the page, though Astro hides the panel first", async () => {
     const link = document.createElement("a");
     link.href = "/a/";
@@ -251,7 +236,7 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     // Escape on a later screen steps back, and Astro keeps it open.
     await focusIn();
     press({ metaKey: true, key: "k" });
-    await waitFor(() => expect(shadow.querySelector("button.back")).toBeTruthy());
+    await waitFor(() => expect(shadow.querySelector("button.k-back")).toBeTruthy());
     press({ key: "Escape" });
     h.toggle(false);
     expect(shadow.querySelector(".panel")).toBeTruthy();
@@ -280,7 +265,7 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
       h.toggle(true);
       await waitFor(() => expect(shadow.querySelector(".rows")).toBeTruthy());
       expect(press({ ctrlKey: true, key: "k" })).toBe(false);
-      await waitFor(() => expect(shadow.querySelector("button.back")).toBeTruthy());
+      await waitFor(() => expect(shadow.querySelector("button.k-back")).toBeTruthy());
       expect(site).toHaveBeenCalledOnce();
     } finally {
       globalThis.removeEventListener("keydown", site);
@@ -294,7 +279,7 @@ describe("the mounted panel", { tags: ["smoke"] }, () => {
     h.toggle(true);
     await waitFor(() => expect(shadow.querySelector(".rows")).toBeTruthy());
     press({ metaKey: true, key: "k" });
-    await waitFor(() => expect(shadow.querySelector("button.back")).toBeTruthy());
+    await waitFor(() => expect(shadow.querySelector("button.k-back")).toBeTruthy());
     press({ key: "Escape" });
     await waitFor(() => expect(shadow.querySelector('[data-screen="page"]')).toBeTruthy());
     expect(mounted.closing()).toBe(false);
@@ -395,7 +380,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("on a page the site couldn't draw, reloads into the page put right, even mid-field", async () => {
     const { mounted, host: h, shadow } = await opened();
-    draw(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
     const field = await waitFor(() => {
       const found = shadow.querySelector<HTMLElement>("input, textarea");
       if (!found) throw new Error("not drawn");
@@ -457,7 +442,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
       ),
     );
     expect(h.reload).not.toHaveBeenCalled();
-    expect(shadow.querySelector(".row[data-failed]")?.textContent).toContain("Details");
+    expect(shadow.querySelector("[data-failed]")?.textContent).toContain("Details");
     // Closed and opened again before a reload, the panel still says so.
     draw(() => mounted.toggled(false));
     h.toggle(true);
@@ -470,7 +455,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("waits while a field of the panel's has the focus, and reloads once it is left", async () => {
     const { mounted, host: h, shadow } = await opened();
-    draw(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
     const fields = await waitFor(() => {
       const found = [...shadow.querySelectorAll<HTMLElement>("input, textarea")];
       if (found.length < 2) throw new Error("not drawn");
@@ -510,7 +495,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("reloads as the panel closes on a field it was waiting on", async () => {
     const { mounted, host: h, shadow } = await opened();
-    draw(() => shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
     const field = await waitFor(() => {
       const found = shadow.querySelector<HTMLElement>("textarea");
       if (!found) throw new Error("not drawn");
@@ -594,7 +579,7 @@ describe("the site's reload under the open panel", { tags: ["smoke"] }, () => {
 
   test("keeps the field being typed in as the page goes, and puts it back with the keys held", async () => {
     const first = await opened();
-    draw(() => first.shadow.querySelector<HTMLButtonElement>(".row")?.click());
+    draw(() => first.shadow.querySelector<HTMLButtonElement>(".k-row")?.click());
     const summary = await waitFor(() => {
       const found = first.shadow.querySelector<HTMLTextAreaElement>("textarea");
       if (!found) throw new Error("not drawn");

@@ -1,0 +1,584 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The parts every screen is built from, so the panel reads as one quiet system:
+ *
+ * - {@link Group}: a small label over a run of rows or cards, with an action on its right.
+ * - {@link Row}: an icon, a label, a one-line preview (words or thumbnails) and a chevron.
+ * - {@link Card}: a body section: its title, a count, a menu (or a lock with why), its rows.
+ * - {@link Fill}: a value, and how it was filled: from the file or typed, filled for you, a best
+ *   guess to accept, or needed with nothing to guess from.
+ * - {@link Tick}, {@link Where}, {@link Sync}: a picture's state, one icon each, words on hover.
+ * - {@link Seg}, {@link Chip}, {@link Thumbs}, {@link Tip}, {@link BackTo}.
+ *
+ * Help is a hover on an icon, never a sentence on the screen; words are short and plain.
+ *
+ * @module
+ */
+
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Icon, type IconName } from "./icons.tsx";
+
+/** A small label over a run of rows or cards, with an action on its right. */
+export const Group = ({
+  label,
+  action,
+  children,
+}: {
+  readonly label: string;
+  readonly action?: ReactNode;
+  readonly children?: ReactNode;
+}) => {
+  const id = useId();
+  return (
+    <section className="k-group" aria-labelledby={id}>
+      <div className="k-label">
+        <h3 id={id}>{label}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+};
+
+/** A quiet action in a label or under a run: an icon and a few words. */
+export const Add = ({
+  label,
+  onClick,
+  icon = "plus",
+  disabled,
+}: {
+  readonly label: string;
+  readonly onClick: () => void;
+  readonly icon?: IconName;
+  readonly disabled?: boolean;
+}) => (
+  <button type="button" className="k-add" onClick={onClick} disabled={disabled}>
+    <Icon name={icon} />
+    <span>{label}</span>
+  </button>
+);
+
+/**
+ * A row that opens what it holds: an icon, a label, a one-line preview, marks, and a chevron. A
+ * link goes to another page of the site; a button opens a screen of the panel.
+ */
+export const Row = ({
+  icon,
+  label,
+  preview,
+  marks,
+  onOpen,
+  href,
+  sub,
+  current,
+  title,
+  failed,
+}: {
+  /** A check fails on what it holds: marked amber. */
+  readonly failed?: boolean;
+  readonly icon: IconName;
+  readonly label: string;
+  /** What it holds, in a line: words, or thumbnails. */
+  readonly preview?: ReactNode;
+  /** Small marks after the preview: a pin, a state icon, a count. */
+  readonly marks?: ReactNode;
+  readonly onOpen?: () => void;
+  readonly href?: string;
+  /** A row inside a card: a little tighter. */
+  readonly sub?: boolean;
+  /** The row just stepped back from, which takes the focus again. */
+  readonly current?: boolean;
+  /** What a hover says, when the label alone doesn't. */
+  readonly title?: string;
+}) => {
+  const ref = useRef<HTMLButtonElement & HTMLAnchorElement>(null);
+  useLayoutEffect(() => {
+    if (current) ref.current?.focus({ preventScroll: false });
+  }, [current]);
+  const inner = (
+    <>
+      <Icon name={icon} />
+      <span className="k-row-label">{label}</span>
+      <span className="k-row-preview">{preview}</span>
+      {marks ? <span className="k-row-marks">{marks}</span> : null}
+      <Icon name={href ? "external" : "right"} />
+    </>
+  );
+  const cls = sub ? "k-row sub" : "k-row";
+  return href ? (
+    <a className={cls} href={href} ref={ref} title={title}>
+      {inner}
+    </a>
+  ) : (
+    <button
+      type="button"
+      className={cls}
+      onClick={onOpen}
+      ref={ref}
+      title={title}
+      {...(failed && { "data-failed": "" })}
+    >
+      {inner}
+    </button>
+  );
+};
+
+/** One action of a card's menu. */
+export interface MenuItem {
+  readonly label: string;
+  readonly icon?: IconName;
+  readonly onPick: () => void;
+  readonly disabled?: boolean;
+  /** An action that takes something away, drawn in red. */
+  readonly danger?: boolean;
+}
+
+/**
+ * A small menu button (WAI-ARIA): opens on click, Enter, Space or ↓; the arrows, Home and End move
+ * between items; Escape or Tab closes it, and Escape gives the focus back to the button.
+ */
+export const Menu = ({
+  label,
+  items,
+  icon = "dots",
+}: {
+  readonly label: string;
+  readonly items: readonly MenuItem[];
+  readonly icon?: IconName;
+}) => {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const id = useId();
+  useLayoutEffect(() => {
+    if (open) list.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  }, [open]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e: Event): void => {
+      const path = e.composedPath();
+      if (
+        !path.includes(list.current as EventTarget) &&
+        !path.includes(button.current as EventTarget)
+      )
+        setOpen(false);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [open]);
+  const close = (focus: boolean): void => {
+    setOpen(false);
+    if (focus) button.current?.focus({ preventScroll: true });
+  };
+  return (
+    <span className="k-menu">
+      <button
+        type="button"
+        className="k-icon-button"
+        ref={button}
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+      >
+        <Icon name={icon} />
+      </button>
+      {open ? (
+        <ul
+          className="k-menu-list"
+          role="menu"
+          id={id}
+          ref={list}
+          onKeyDown={(e) => {
+            const all = [
+              ...(list.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []),
+            ];
+            const at = all.indexOf(e.target as HTMLButtonElement);
+            const to: Record<string, number> = {
+              ArrowDown: (at + 1) % all.length,
+              ArrowUp: (at - 1 + all.length) % all.length,
+              Home: 0,
+              End: all.length - 1,
+            };
+            if (e.key in to) all[to[e.key] as number]?.focus();
+            else if (e.key === "Escape") close(true);
+            else if (e.key === "Tab") close(false);
+            else return;
+            if (e.key !== "Tab") e.preventDefault();
+            e.stopPropagation();
+          }}
+        >
+          {items.map((item) => (
+            <li key={item.label} role="none">
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                disabled={item.disabled}
+                data-danger={item.danger || undefined}
+                onClick={() => {
+                  close(true);
+                  item.onPick();
+                }}
+              >
+                {item.icon ? <Icon name={item.icon} /> : null}
+                {item.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </span>
+  );
+};
+
+/** A lock on a part every page of its type has: hovering it says why. */
+export const Lock = ({ why }: { readonly why: string }) => (
+  <span className="k-lock" title={why}>
+    <Icon name="lock" />
+    <span className="vh">{why}</span>
+  </span>
+);
+
+/**
+ * A section of the body: its title, what it holds (a count), and its menu (rename, move up or down,
+ * remove), or a lock with why for a part the page type always has. A closing card (Everything
+ * else) is drawn quieter.
+ */
+export const Card = ({
+  title,
+  icon,
+  meta,
+  locked,
+  menu,
+  rest,
+  onOpen,
+  current,
+  failed,
+  children,
+}: {
+  readonly title: string;
+  /** A check fails on the card's own part: its title is marked amber. */
+  readonly failed?: boolean;
+  /** Opens the card's own screen, from its title. */
+  readonly onOpen?: () => void;
+  /** The card just stepped back from, whose title takes the focus again. */
+  readonly current?: boolean;
+  readonly icon?: IconName;
+  readonly meta?: ReactNode;
+  /** Why it can't be taken away or moved, for a part the page type always has. */
+  readonly locked?: string;
+  readonly menu?: readonly MenuItem[];
+  readonly rest?: boolean;
+  readonly children?: ReactNode;
+}) => (
+  <article className={rest ? "k-card rest" : "k-card"} aria-label={title}>
+    <header className="k-card-head">
+      {icon ? <Icon name={icon} /> : null}
+      <h4>
+        {onOpen ? (
+          <CardOpen onOpen={onOpen} current={current} failed={failed}>
+            {title}
+          </CardOpen>
+        ) : (
+          title
+        )}
+      </h4>
+      {meta ? <span className="k-card-meta">{meta}</span> : null}
+      {locked ? (
+        <Lock why={locked} />
+      ) : menu?.length ? (
+        <Menu label={`${title}: more`} items={menu} />
+      ) : null}
+    </header>
+    {children}
+  </article>
+);
+
+/** A card's title as a button that opens its screen; the one stepped back from takes the focus. */
+const CardOpen = ({
+  onOpen,
+  current,
+  failed,
+  children,
+}: {
+  readonly onOpen: () => void;
+  readonly current?: boolean | undefined;
+  readonly failed?: boolean | undefined;
+  readonly children: ReactNode;
+}) => {
+  const ref = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (current) ref.current?.focus({ preventScroll: false });
+  }, [current]);
+  return (
+    <button
+      type="button"
+      className="k-card-open"
+      ref={ref}
+      onClick={onOpen}
+      {...(failed && { "data-failed": "" })}
+    >
+      {children}
+    </button>
+  );
+};
+
+/** How a value was filled. */
+export type How = "file" | "typed" | "auto" | "guess" | "need";
+
+/**
+ * A value with how it was filled: plain from the file or typed; a small teal spark when it was
+ * filled for you (hover says where from); a soft amber chip with "?" for a best guess (hover gives
+ * the reasons, ✓ accepts it); a dashed red box when it's needed and nothing can guess it.
+ */
+export const Fill = ({
+  value,
+  how = "file",
+  why,
+  onAccept,
+  label,
+}: {
+  readonly value?: ReactNode;
+  readonly how?: How;
+  /** Where it came from, or why it is the best guess, or what is needed. */
+  readonly why?: string;
+  readonly onAccept?: () => void;
+  /** What the value is, for a screen reader: "Place". */
+  readonly label?: string;
+}) => {
+  if (how === "need")
+    return (
+      <span className="k-fill need" title={why}>
+        <span className="vh">{`${label ?? ""} needed`.trim()}</span>
+      </span>
+    );
+  return (
+    <span className={`k-fill ${how}`} title={why}>
+      {how === "auto" ? <Icon name="spark" /> : null}
+      {how === "guess" ? (
+        <b className="k-guess" aria-label="Best guess">
+          ?
+        </b>
+      ) : null}
+      <span className="k-fill-value">{value}</span>
+      {how === "guess" && onAccept ? (
+        <button
+          type="button"
+          className="k-accept"
+          aria-label={`Accept ${label ?? "the guess"}`}
+          title="Accept"
+          onClick={onAccept}
+        >
+          <Icon name="check" />
+        </button>
+      ) : null}
+    </span>
+  );
+};
+
+/** A picture's tick: whether it goes on the site; hovering one left off says why. */
+export const Tick = ({
+  on,
+  label,
+  why,
+  onChange,
+}: {
+  readonly on: boolean;
+  /** Which picture, for a screen reader. */
+  readonly label: string;
+  /** Why it is left off, or what ticking it does. */
+  readonly why?: string;
+  readonly onChange?: (on: boolean) => void;
+}) => (
+  <label className="k-tick" title={why ?? (on ? "Goes on the site" : "Left off the site")}>
+    <input
+      type="checkbox"
+      checked={on}
+      aria-label={label}
+      disabled={!onChange}
+      onChange={(e) => onChange?.(e.target.checked)}
+    />
+    <span aria-hidden="true">
+      <Icon name="check" />
+    </span>
+  </label>
+);
+
+/** Where a picture lives. */
+export type Lives = "both" | "mac" | "site";
+
+const LIVES: Readonly<Record<Lives, readonly [IconName, string]>> = {
+  both: ["both", "On this Mac and the site"],
+  mac: ["laptop", "On this Mac only"],
+  site: ["cloud", "On the site only"],
+};
+
+/** Where a picture lives, as one icon: words on hover. */
+export const Where = ({ at }: { readonly at: Lives }) => {
+  const [icon, words] = LIVES[at];
+  return (
+    <span className="k-state where" title={words}>
+      <Icon name={icon} />
+      <span className="vh">{words}</span>
+    </span>
+  );
+};
+
+/** How a picture stands against the site. */
+export type Syncing = "new" | "changed" | "blocked";
+
+const SYNCS: Readonly<Record<Syncing, readonly [IconName, string]>> = {
+  new: ["plus", "New: goes up at Publish"],
+  changed: ["edit", "Changed: updates at Publish"],
+  blocked: ["alert", "Blocked"],
+};
+
+/** A picture's sync state, as one icon: words on hover, and what a blocked one needs. */
+export const Sync = ({ state, why }: { readonly state: Syncing; readonly why?: string }) => {
+  const [icon, words] = SYNCS[state];
+  const said = why ? `${words}: ${why}` : words;
+  return (
+    <span className={`k-state sync ${state}`} title={said}>
+      <Icon name={icon} />
+      <span className="vh">{said}</span>
+    </span>
+  );
+};
+
+/** A picture's state icons, after its name: where it lives, then its sync state if any. */
+export const PictureState = ({
+  at,
+  sync,
+  why,
+}: {
+  readonly at: Lives;
+  readonly sync?: Syncing | undefined;
+  readonly why?: string | undefined;
+}) => (
+  <span className="k-states">
+    <Where at={at} />
+    {sync ? <Sync state={sync} {...(why ? { why } : {})} /> : null}
+  </span>
+);
+
+/** A short choice as a segmented control: a radio group. */
+export const Seg = <T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  readonly label: string;
+  readonly options: readonly {
+    readonly value: T;
+    readonly label: string;
+    readonly icon?: IconName;
+  }[];
+  readonly value: T | undefined;
+  readonly onChange: (value: T) => void;
+}) => {
+  const name = useId();
+  return (
+    <span className="k-seg" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <label key={o.value} className={o.value === value ? "on" : undefined} title={o.label}>
+          <input
+            type="radio"
+            name={name}
+            value={o.value}
+            checked={o.value === value}
+            onChange={() => onChange(o.value)}
+          />
+          {o.icon ? <Icon name={o.icon} /> : null}
+          {o.icon && o.label ? <span className="k-seg-words">{o.label}</span> : o.label}
+        </label>
+      ))}
+    </span>
+  );
+};
+
+/** A rule or filter as a chip: an icon and its words, with a way to take it off. */
+export const Chip = ({
+  icon,
+  children,
+  on,
+  onRemove,
+  title,
+}: {
+  readonly icon?: IconName;
+  readonly children: ReactNode;
+  readonly on?: boolean;
+  readonly onRemove?: () => void;
+  readonly title?: string;
+}) => (
+  <span className={on ? "k-chip on" : "k-chip"} title={title}>
+    {icon ? <Icon name={icon} /> : null}
+    <span>{children}</span>
+    {onRemove ? (
+      <button type="button" aria-label={`Take off ${String(children)}`} onClick={onRemove}>
+        <Icon name="close" />
+      </button>
+    ) : null}
+  </span>
+);
+
+/** A run of thumbnails, then "+N" for the rest. */
+export const Thumbs = ({
+  srcs,
+  total,
+  size = "sm",
+}: {
+  readonly srcs: readonly string[];
+  /** How many there are in all; the rest after those shown read "+N". */
+  readonly total?: number;
+  readonly size?: "sm" | "md";
+}) => {
+  const more = (total ?? srcs.length) - srcs.length;
+  return (
+    <span className={`k-thumbs ${size}`}>
+      {srcs.map((src) => (
+        <img key={src} src={src} alt="" loading="lazy" decoding="async" />
+      ))}
+      {more > 0 ? <span className="k-more">{`+${more}`}</span> : null}
+    </span>
+  );
+};
+
+/** An info icon whose hover says what a sentence on the screen would have. */
+export const Tip = ({
+  text,
+  icon = "info",
+}: {
+  readonly text: string;
+  readonly icon?: IconName;
+}) => (
+  <span className="k-tip" title={text}>
+    <Icon name={icon} />
+    <span className="vh">{text}</span>
+  </span>
+);
+
+/** The one way back, named for where it goes. */
+export const BackTo = ({ to, onBack }: { readonly to: string; readonly onBack: () => void }) => (
+  <button
+    type="button"
+    className="k-back"
+    onClick={onBack}
+    aria-label={`Back to ${to}`}
+    title="Back (Esc)"
+  >
+    <Icon name="left" />
+    <span>{to}</span>
+  </button>
+);

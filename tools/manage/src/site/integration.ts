@@ -26,6 +26,7 @@ import { icon } from "@markurtz/icons";
 import type { AstroIntegration } from "astro";
 import { type Plugin, transformWithOxc } from "vite";
 import { isWorkers } from "./clients/preview.ts";
+import { DOCKED_SCRIPT, toContainer } from "./docked.ts";
 import { headsOf } from "./heads.ts";
 import { HOLD_SCRIPT } from "./keys.ts";
 
@@ -200,6 +201,29 @@ export const panelJsx = (dir: string = PANEL_DIR): Plugin => ({
   },
 });
 
+/**
+ * The site's stylesheets as the docked panel needs them: their width rules ask the page's root,
+ * which narrows beside the panel, rather than the window (docked.ts). The panel's own styles, and
+ * any a package brings, are left as they are.
+ */
+export const dockedCss = (panel: string = PANEL_DIR): Plugin => ({
+  name: "@markurtz/manage:docked-css",
+  apply: "serve",
+  transform(code, id) {
+    const [path = "", query = ""] = id.split("?");
+    const css = path.endsWith(".css") || /(?:^|&)lang\.css(?:&|$)/.test(query);
+    if (!css || /(?:^|&)inline(?:&|$)/.test(query)) return null;
+    if (
+      path.startsWith(panel) ||
+      path.includes(`${sep}node_modules${sep}`) ||
+      path.includes("/node_modules/")
+    )
+      return null;
+    const next = toContainer(code);
+    return next === code ? null : { code: next, map: null };
+  },
+});
+
 /** The page's own script that holds the site's reloads for the panel, from before it starts. */
 export const HOLD_RELOADS = `import ${JSON.stringify(`${PANEL_DIR}hold.ts`)};`;
 
@@ -213,6 +237,7 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
     "astro:config:setup": ({ command, addDevToolbarApp, injectScript, updateConfig }) => {
       if (command !== "dev") return;
       injectScript("head-inline", HOLD_SCRIPT);
+      injectScript("head-inline", DOCKED_SCRIPT);
       injectScript("page", HOLD_RELOADS);
       addDevToolbarApp({
         id: APP_ID,
@@ -223,7 +248,7 @@ export const siteManager = (manager: Manager): AstroIntegration => ({
       updateConfig({
         devToolbar: { enabled: true },
         vite: {
-          plugins: [panelJsx()],
+          plugins: [panelJsx(), dockedCss()],
           define: { "import.meta.env.PUBLIC_MEDIA_BASE": JSON.stringify(manager.mediaBase) },
           // The panel's packages are found at start, not on its first open (which would reload).
           optimizeDeps: { entries: [`${PANEL_DIR}toolbar.ts`] },

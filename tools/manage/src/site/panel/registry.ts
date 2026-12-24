@@ -3,13 +3,14 @@
 
 /**
  * What fills the panel's frame: the editor for each kind of row, the screens the head's menu opens
- * and the parts of the foot. The frame draws the head, the screens, Back, the width and the keys;
+ * and the parts of the foot. The frame draws the head, the screens, Back, the width and the keys
+ * (a screen reads the width with kit/dock.ts's useDock);
  * each part registers here, so a new part never changes the frame.
  *
  * @module
  */
 
-import { type ComponentType, createContext, useContext, useEffect } from "react";
+import { type ComponentType, createContext, useContext } from "react";
 import type { Failed } from "../document.ts";
 import type { Edit, PageView, Row } from "./api.ts";
 import type { Screen, Typing } from "./state.ts";
@@ -190,19 +191,6 @@ export const addSearchPart = searches.add;
 export const searchPartsOf = searches.list;
 
 export type { Failed } from "../document.ts";
-
-/**
- * Asks for the panel's Wide size while the screen that calls it is drawn, as a map or a table
- * does: leaving the screen gives back the width the panel had. The Wide button still wins: a
- * press while a screen asks is kept as the panel's own size.
- */
-export const WideContext = createContext<() => () => void>(() => () => undefined);
-
-/** Shows the panel Wide while the calling screen is drawn and `on` holds. */
-export const useWide = (on = true): void => {
-  const ask = useContext(WideContext);
-  useEffect(() => (on ? ask() : undefined), [ask, on]);
-};
 
 /** The checks that fail on the page the panel shows, as the frame hands them down. */
 export const ChecksContext = createContext<readonly Failed[]>([]);
