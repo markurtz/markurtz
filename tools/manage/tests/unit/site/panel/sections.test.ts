@@ -50,7 +50,7 @@ import {
   splitRows,
   tookOf,
 } from "../../../../src/site/panel/structure/sections.ts";
-import { coversOf, coversWith, layoutOf } from "../../../../src/site/panel/structure/TopScreen.tsx";
+import { coversOf, coversKept, layoutOf } from "../../../../src/site/panel/structure/TopScreen.tsx";
 import { siteCopy } from "../../../helpers/site.ts";
 
 registerStructure();
@@ -374,8 +374,9 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
     expect(coversOf({ covers: [3, "p1", null] })).toEqual([3, "p1"]);
     expect(coversOf({})).toEqual([]);
     // The workspace changes covers by number: one named by its fingerprint stays where it was.
-    expect(coversWith([3, "f", 1], [1, 2])).toEqual(["f", 1, 2]);
-    expect(coversWith(["f"], [])).toEqual(["f"]);
+    expect(coversKept([3, "f", 1], [1, 2])).toEqual([1, "f", 2]);
+    expect(coversKept([1, 2, "f"], [2, 1])).toEqual([2, 1, "f"]);
+    expect(coversKept(["f"], [])).toEqual(["f"]);
     expect(readKept("missing", 1)).toBe(1);
     sessionStorage.setItem("manage:kept:bad", "{");
     expect(readKept("bad", 2)).toBe(2);

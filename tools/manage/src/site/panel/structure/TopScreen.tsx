@@ -79,17 +79,19 @@ export const coversOf = (doc: Readonly<Record<string, unknown>>): (number | stri
     : [];
 
 /**
- * A page's covers once the pictures workspace, which knows covers by number, changed them: the
- * numbers it kept in their order, the covers it doesn't know (one not sent yet, by its
- * fingerprint) where they were, then the numbers it added.
+ * A page's covers once the pictures workspace, which knows covers by number, changed them: its
+ * numbers in its order, with each cover it doesn't know (one not sent yet, by its fingerprint)
+ * put back at the place it had.
  */
-export const coversWith = (
+export const coversKept = (
   all: readonly (number | string)[],
   numbers: readonly number[],
-): (number | string)[] => [
-  ...all.filter((c) => typeof c !== "number" || numbers.includes(c)),
-  ...numbers.filter((n) => !all.includes(n)),
-];
+): (number | string)[] => {
+  const next: (number | string)[] = [...numbers];
+  for (const [i, c] of all.entries())
+    if (typeof c !== "number") next.splice(Math.min(i, next.length), 0, c);
+  return next;
+};
 
 /** Top's Layout and cover screen. */
 export const TopScreen = ({ page, save }: EditorProps) => {

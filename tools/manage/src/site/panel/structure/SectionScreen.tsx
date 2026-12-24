@@ -46,7 +46,7 @@ import {
   shortWhen,
   tookOf,
 } from "./sections.ts";
-import { coversOf, coversWith } from "./TopScreen.tsx";
+import { coversOf, coversKept } from "./TopScreen.tsx";
 import { SECTION_SCREEN as W } from "./words.ts";
 
 /** The looks a section offers, in order. */
@@ -436,7 +436,7 @@ const SectionList = ({ ids, ...props }: EditorProps & { readonly ids: string }) 
       covers={coversOf(page.doc).filter((c): c is number => typeof c === "number")}
       onCover={(numbers) => {
         // A cover not sent yet, which the workspace doesn't list, stays a cover.
-        const next = coversWith(coversOf(page.doc), numbers);
+        const next = coversKept(coversOf(page.doc), numbers);
         save([next.length ? { path: ["covers"], value: next } : { path: ["covers"] }]);
       }}
       bare
