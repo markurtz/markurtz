@@ -315,6 +315,8 @@ export interface HostedPost {
   readonly section: string;
   readonly sub: string;
   readonly summary?: string | undefined;
+  /** The job or school it was written in, when its date picks the wrong one. */
+  readonly org?: string | undefined;
   /** Its picture: a file of its own by number, until assembled into its key. */
   readonly img?: number | string | undefined;
   readonly read?: number | undefined;

@@ -174,7 +174,7 @@ describe("the Site manager's panel", { tags: ["sanity"] }, () => {
         .toContain("Chasing Solar Maximum");
       await page.waitForLoadState("networkidle");
       const siteWidth = (): Promise<number> =>
-        page.evaluate(() => document.documentElement.getBoundingClientRect().width);
+        page.evaluate<number>("document.documentElement.getBoundingClientRect().width");
       const panelWidth = (): Promise<number> =>
         panel.evaluate((el) => el.getBoundingClientRect().width);
       await expect.poll(panelWidth).toBe(480);

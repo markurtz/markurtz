@@ -162,6 +162,9 @@ describe("experimentChips and relatedCards", { tags: ["sanity"] }, () => {
       "../../../blog/2022-state-of-competitive-ml-the-downfall-of-tensorflow/#intro",
     );
     expect(cards[3]?.title).toBe("About");
+    // Each one has a picture: a record's own, or an experiment drawing for any other page.
+    expect(cards.every((c) => c.media.img ?? c.media.cover)).toBeTruthy();
+    expect(cards[3]?.media.cover).toMatch(/^ex-/);
   });
 
   test("an address that is no page fails with the experiment's file", () => {

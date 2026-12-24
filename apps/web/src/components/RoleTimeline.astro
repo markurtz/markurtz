@@ -2,17 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
-// Roles or schools as a timeline: each one as a card beside the year it started in the rail.
+// Roles or schools as a timeline: each one as a card beside the year it started in the rail, with
+// what was built there as chips and one line of counts, each opening its list filtered to it.
 import Chip from "./Chip.astro";
 import Held from "./Held.astro";
-import Icon from "@markurtz/icons/Icon.astro";
 import RowCard from "./RowCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { builtCards, startYear } from "../lib/cards";
-import { content } from "../lib/content";
 import type { Role, School } from "../lib/content";
 import { roleTitles, roleWhen } from "../lib/entries";
 import { t as rich, unmark } from "../lib/html";
+import { roleCounts } from "../lib/roles";
 
 interface Props {
   list: readonly (Role | School)[];
@@ -22,27 +22,12 @@ const { list } = Astro.props;
 const { ctx } = Astro.locals;
 const t = useTranslations();
 const anchor = (r: Role | School): string => r.id;
-/**
- * The lists that hold work done in a role or at a school, each opened filtered to it: All software,
- * research, talks.
- */
-const lists = (r: Role | School): (readonly [href: string, words: string])[] =>
-  r.id
-    ? (
-        [
-          [content.software, "professional/software/", "role.allSoftware"],
-          [content.research, "professional/research/", "role.allResearch"],
-          [content.talks, "professional/speaking/", "role.allTalks"],
-        ] as const
-      )
-        .filter(([items]) => items.some((i: { org: string }) => i.org === r.id))
-        .map(([, path, key]) => [`${ctx.href(path)}?role=${r.id}`, t(key)] as const)
-    : [];
 ---
 
 <div class="roles">
   {list.map((r) => {
     const built = builtCards(ctx, r.built);
+    const counts = roleCounts(ctx, r);
     return (
       <section class="rail" id={anchor(r)} aria-label={unmark(r.title)}>
         <p class="rail-y" aria-hidden="true">
@@ -76,7 +61,7 @@ const lists = (r: Role | School): (readonly [href: string, words: string])[] =>
               ))}
             </ul>
           )}
-          {(built.length > 0 || lists(r).length > 0) && (
+          {(built.length > 0 || counts.length > 0) && (
             <div class="built">
               {built.length > 0 && (
                 <>
@@ -92,13 +77,10 @@ const lists = (r: Role | School): (readonly [href: string, words: string])[] =>
                   </ul>
                 </>
               )}
-              {lists(r).length > 0 && (
+              {counts.length > 0 && (
                 <p class="built-all">
-                  {lists(r).map(([href, words]) => (
-                    <a class="more" href={href}>
-                      {words}
-                      <Icon name="arrow-right" />
-                    </a>
+                  {counts.map(([href, words]) => (
+                    <a href={href}>{words}</a>
                   ))}
                 </p>
               )}

@@ -81,6 +81,22 @@ export const eventLabel = (k: {
   readonly eventKind?: "event" | "session" | "episode" | "post" | undefined;
 }): string => t(`talk.${k.eventKind ?? "event"}` as UiKey);
 
+/** A venue's part that names who else gave the talk: "with …", "co-presented …", "moderated …". */
+const PEOPLE = /^(with |co-presented|moderated|I moderated)/i;
+
+/**
+ * A talk's venue in two lines: where it was ("Red Hat AI Day of Learning"), and who I gave it with
+ * ("With Megan Flynn"), when the venue names anyone after a " · ".
+ *
+ * @param venue The talk's venue, as its file writes it.
+ */
+export const talkLines = (venue: string): { where: string; who?: string } => {
+  const parts = venue.split(" · ");
+  const people = parts.filter((p) => PEOPLE.test(p)).join(" · ");
+  const where = parts.filter((p) => !PEOPLE.test(p)).join(" · ");
+  return people ? { where, who: people.charAt(0).toUpperCase() + people.slice(1) } : { where };
+};
+
 /** Where a software card links: its repository on GitHub, or its own page when it isn't open source. */
 export const repoUrl = (r: {
   readonly repo?: string | undefined;

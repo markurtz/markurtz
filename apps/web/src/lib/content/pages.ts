@@ -172,6 +172,7 @@ export const hostedPost = (p: HostedPage): HostedPost => ({
   section: p.section,
   sub: p.sub,
   ...(p.summary && { summary: p.summary }),
+  ...(p.org && { org: p.org }),
   ...(p.img && { img: p.img }),
   ...(p.read && { read: p.read }),
   ...(p.pin && { pin: true }),

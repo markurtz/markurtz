@@ -221,16 +221,20 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     const list = await rows();
     // Software's run comes first; the lab's projects are three too.
     expect(list.getAllByRole("button", { name: /3 projects/ })).toHaveLength(2);
-    const card = list.getByRole("article", { name: "Shared on stage" });
+    const card = list.getByRole("article", { name: "Shared on stage and on air" });
     expect(within(card).getAllByRole("button", { name: /Cards/ }).length).toBeGreaterThan(0);
-    fireEvent.click(within(card).getByRole("button", { name: "Shared on stage: more" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Shared on stage and on air: more" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
     await waitFor(() =>
-      expect(body().filter((r) => "section" in r)[1]?.["section"]).toBe("Shared on stage"),
+      expect(body().filter((r) => "section" in r)[1]?.["section"]).toBe(
+        "Shared on stage and on air",
+      ),
     );
     // Its menu has the focus where it landed, as it will once the site's reload draws it anew.
     await waitFor(() =>
-      expect(document.activeElement?.getAttribute("aria-label")).toBe("Shared on stage: more"),
+      expect(document.activeElement?.getAttribute("aria-label")).toBe(
+        "Shared on stage and on air: more",
+      ),
     );
     // The focus going on elsewhere forgets it; the panel taken down (no next part) keeps it.
     const moved = document.activeElement as HTMLElement;
@@ -255,8 +259,10 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
   test("a card's title opens its section", async () => {
     open("/");
     const list = await rows();
-    fireEvent.click(list.getByRole("button", { name: "Shared on stage" }));
-    expect(await screen.findByRole("heading", { name: /Section|Shared on stage/ })).toBeTruthy();
+    fireEvent.click(list.getByRole("button", { name: "Shared on stage and on air" }));
+    expect(
+      await screen.findByRole("heading", { name: /Section|Shared on stage and on air/ }),
+    ).toBeTruthy();
   });
 
   test("+ Add a row: a section of one kind's cards, the newest three", async () => {

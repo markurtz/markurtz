@@ -11,7 +11,7 @@ import DetailTop from "../../../components/DetailTop.astro";
 import Held from "../../../components/Held.astro";
 import PostBody from "../../../components/PostBody.astro";
 import Section from "../../../components/Section.astro";
-import SmallCard from "../../../components/SmallCard.astro";
+import HomeCard from "../../../components/HomeCard.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
 import { absolute } from "../../../lib/config";
@@ -68,10 +68,10 @@ const result = e.result ? await md(e.result) : "";
   </article>
   {related.length > 0 && (
     <Section id="related-h" noSearch title={t("experiment.related")} cls="section--tint">
-      <ul class="view sc-grid" role="list">
+      <ul class="view hm-row" role="list">
         {related.map((card) => (
           <li>
-            <SmallCard card={card} />
+            <HomeCard card={card} />
           </li>
         ))}
       </ul>

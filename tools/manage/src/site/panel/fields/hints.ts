@@ -113,6 +113,11 @@ export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
   },
   post: {
     img: { label: "Picture", type: "picture" },
+    org: {
+      label: "Written at",
+      help: "Only when its date picks the wrong job. Left empty, a Professional post goes to the job its date falls in.",
+    },
+
     "first ran": {
       label: "First ran",
       help: "Where it first ran, as a Markdown link: [Medium](https://…).",
@@ -122,6 +127,10 @@ export const HINTS: Readonly<Record<string, Readonly<Record<string, Hint>>>> = {
     source: { label: "Published in" },
     archived: { label: "No copy online", help: "Listed with no link and an Archived label." },
     img: { label: "Picture" },
+    org: {
+      label: "Written at",
+      help: "Only when its date picks the wrong job. Left empty, a Professional post goes to the job its date falls in.",
+    },
   },
   toolkit: { updated: { label: "Updated", help: "Shown under the title, such as December 2026." } },
   colophon: {

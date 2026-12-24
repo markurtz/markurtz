@@ -26,6 +26,7 @@ import {
   postUrl,
   startYear,
   talkKind,
+  talkLines,
   projectField,
   profileOf,
   homeLevel,
@@ -458,5 +459,19 @@ describe("postCover", { tags: ["sanity"] }, () => {
     expect(postCover({}, 3)).toBe("post-text");
     expect(postCover({ list: "explainers" }, 1)).toBe("xp-book");
     expect(postCover({ list: "notes" }, 3)).toBe("nt-check");
+  });
+});
+
+describe("talkLines", { tags: ["sanity"] }, () => {
+  test("a venue splits into where it was and who I gave it with", () => {
+    expect(talkLines("Red Hat AI Day of Learning · with Megan Flynn")).toEqual({
+      where: "Red Hat AI Day of Learning",
+      who: "With Megan Flynn",
+    });
+    expect(talkLines("TechEx · I moderated · Panel")).toEqual({
+      where: "TechEx · Panel",
+      who: "I moderated",
+    });
+    expect(talkLines("ICML 2020")).toEqual({ where: "ICML 2020" });
   });
 });

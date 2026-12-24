@@ -22,6 +22,7 @@ import {
   type Work,
 } from "./content";
 import { yearOf, repoName } from "./entries";
+import { postRole } from "./roles";
 import type { PageContext } from "./html";
 import { plain } from "./html";
 import type { Filter, ListItem, OwnSort, SortKey } from "./list";
@@ -136,13 +137,8 @@ export const roleFilters = (ids: readonly string[]): Filter[] =>
 /** The kind facet value of software that isn't open source. */
 export const NOT_PUBLIC = "not-public";
 
-/** Software as list items; closed-source projects share one time group at the end. */
+/** Software as list items, each under the year I started it, closed-source ones too. */
 export const softwareItems = (): ListItem[] => {
-  const closed = content.software.filter((r) => r.closed).map((r) => yearOf(r.date));
-  /** The closed-source group's heading: its years, such as 2015 or 2015–2016. */
-  const closedYears = closed.length
-    ? [...new Set([Math.min(...closed), Math.max(...closed)])].join("–")
-    : "";
   return content.software.map((r) => {
     const { owner, name } = repoName(r);
     return {
@@ -156,7 +152,6 @@ export const softwareItems = (): ListItem[] => {
         role: [r.org],
         ...(r.lang && { lang: [r.lang] }),
       },
-      ...(r.closed && { time: { group: 0, label: closedYears } }),
       own: byCount(starsOf(r) ?? 0, STAR_BANDS, t("sort.starBand"), t("sort.starFew")),
     } satisfies ListItem;
   });
@@ -356,7 +351,7 @@ export const postItems = (list: readonly Post[] = content.posts, topics: Words =
     year: Number(p.date.slice(0, 4)),
     name: p.title,
     text: `${p.title} ${p.section} ${p.sub} ${p.source ?? ""}`,
-    facets: { section: [p.section], sub: [p.sub] },
+    facets: { section: [p.section], sub: [p.sub], role: [postRole(p) ?? []].flat() },
     own: byList(Object.keys(topics), p.sub, topics, i),
   }));
 

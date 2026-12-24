@@ -18,20 +18,21 @@ import DetailTabs from "../../../components/DetailTabs.astro";
 import DetailTop from "../../../components/DetailTop.astro";
 import PageTimeline from "../../../components/PageTimeline.astro";
 import Section from "../../../components/Section.astro";
-import SmallCard from "../../../components/SmallCard.astro";
+import RecipeCard from "../../../components/RecipeCard.astro";
 import ToolkitCard from "../../../components/ToolkitCard.astro";
 import VideoButton from "../../../components/VideoButton.astro";
 import { useTranslations } from "../../../i18n/utils";
 import Base from "../../../layouts/Base.astro";
-import { fill, recipeFactsLine } from "../../../lib/cards";
+import { fill } from "../../../lib/cards";
 import {
+  labels,
   pageCopy,
   recipes,
   weights,
   type Recipe,
   type RecipeIngredient,
 } from "../../../lib/content";
-import { hasRecipePhoto } from "../../../lib/items";
+import { hasRecipePhoto, recipeArt } from "../../../lib/items";
 import { absolute } from "../../../lib/config";
 import { pageCredit, recipeChips } from "../../../lib/details";
 import { pageContext } from "../../../lib/html";
@@ -52,6 +53,8 @@ const copy = pageCopy("recipes");
 const s = copy.strings ?? {};
 const photo = hasRecipePhoto(r) ? r.image : undefined;
 const related = recipes.filter((o) => o.slug !== r.slug).slice(0, 3);
+/** The drawing each related recipe without a photo shows, as the recipes list picks them. */
+const relatedArt = recipeArt(recipes, labels.recipes.course, labels.recipes.group);
 /** The recipe as Cook carries it; its grams in a cup cover each swap's ingredient too. */
 const cook = cookRecipe(r, weights);
 const page = absolute(`lab/recipes/${r.slug}/`);
@@ -267,16 +270,10 @@ const panel = photos
     cls="section--tint"
     more={[ctx.href("lab/recipes/"), copy.title]}
   >
-    <ul class="view sc-grid" role="list">
+    <ul class="view hm-row" role="list">
       {related.map((o) => (
         <li>
-          <SmallCard
-            card={{
-              href: ctx.href(`lab/recipes/${o.slug}/`),
-              eye: recipeFactsLine(o),
-              title: o.title,
-            }}
-          />
+          <RecipeCard recipe={o} art={relatedArt.get(o.slug)} withId={false} />
         </li>
       ))}
     </ul>
