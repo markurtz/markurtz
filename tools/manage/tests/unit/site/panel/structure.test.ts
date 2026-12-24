@@ -637,22 +637,35 @@ describe("the table", { tags: ["sanity"] }, () => {
     expect(screen.getByRole("radiogroup", { name: "Kind" })).toBeTruthy();
   });
 
-  test("at Wide an entry with a page of its own links to it; at Full it opens beside", async () => {
+  test("an entry with a page of its own is one link at every width; at Full a click opens it beside", async () => {
     localStorage.setItem("manage:dock", JSON.stringify("wide"));
     open("/blog/");
     const table = within(await screen.findByRole("table"));
-    expect(table.getAllByRole("link").length).toBeGreaterThan(0);
+    const links = table.getAllByRole("link");
+    expect(links.length).toBeGreaterThan(0);
+    // At Wide the site is beside the panel: the link goes there, and says so.
+    const wide = links[0] as HTMLAnchorElement;
+    expect(wide.getAttribute("href")).toMatch(/\/$/);
+    expect(wide.querySelector("svg")).toBeTruthy();
     cleanup();
     localStorage.setItem("manage:dock", JSON.stringify("full"));
     open("/blog/");
     const full = within(await screen.findByRole("table"));
-    expect(full.queryAllByRole("link")).toEqual([]);
-    const second = full.getAllByRole("button")[1] as HTMLElement;
+    const second = full.getAllByRole("link")[0] as HTMLAnchorElement;
+    // The same link, to the same page, with no mark of going elsewhere.
+    expect(second.getAttribute("href")).toMatch(/\/$/);
+    expect(second.querySelector("svg")).toBeNull();
     const title = second.textContent ?? "";
-    fireEvent.click(second);
+    // A click with a key held is the link's own (a new tab): the panel leaves it be.
+    const own = vi.fn<(e: Event) => void>((e) => e.preventDefault());
+    second.addEventListener("click", own);
+    fireEvent.click(second, { metaKey: true });
+    expect(own).toHaveBeenCalled();
+    expect(second.closest("tr")?.getAttribute("aria-current")).toBeNull();
+    second.removeEventListener("click", own);
+    expect(fireEvent.click(second)).toBe(false);
     expect(second.closest("tr")?.getAttribute("aria-current")).toBe("true");
     expect(await screen.findByRole("region", { name: title })).toBeTruthy();
-    expect(await screen.findByRole("group", { name: /^Card/ }).catch(() => null)).toBeDefined();
   });
 });
 

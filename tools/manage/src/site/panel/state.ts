@@ -10,6 +10,8 @@
  * @module
  */
 
+import { OPEN_KEY } from "../docked.ts";
+
 /** Which screen the panel shows. It is never more than two steps deep. */
 export type Screen =
   | { readonly name: "page" }
@@ -56,7 +58,6 @@ export const backOf = (screen: Screen): Screen | undefined =>
   screen.name === "page" ? undefined : { name: "page" };
 
 const PLACE_KEY = "manage:place";
-const OPEN_KEY = "manage:open";
 
 /** Reads JSON a key holds, or undefined for none or a broken one. */
 const readKey = (store: Storage, key: string): unknown => {

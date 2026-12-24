@@ -56,7 +56,7 @@ export const EntryTable = ({
   open,
   onOpen,
   label,
-  linksOut,
+  opensBeside,
 }: {
   readonly entries: readonly Entry[];
   readonly columns: readonly FieldSpec[];
@@ -65,8 +65,11 @@ export const EntryTable = ({
   readonly onOpen: (entry: Entry) => void;
   /** What the table lists, for a screen reader. */
   readonly label: string;
-  /** An entry with a page of its own is a link the site goes to, not a line that opens. */
-  readonly linksOut?: boolean;
+  /**
+   * An entry with a page of its own is a link to it at every width; where the entry opens beside the
+   * table (Full), a plain click opens it there, and a link's own ways (a new tab) still go to it.
+   */
+  readonly opensBeside?: boolean;
 }) => (
   <div className="entry-table-box">
     <table className="entry-table" aria-label={label}>
@@ -89,10 +92,25 @@ export const EntryTable = ({
         {entries.map((e) => (
           <tr key={e.folder} aria-current={e.folder === open || undefined}>
             <th scope="row">
-              {linksOut && e.page ? (
-                <a className="entry-table-open" href={`${e.address}/`} data-entry={e.folder}>
+              {e.page ? (
+                <a
+                  className="entry-table-open"
+                  href={`${e.address}/`}
+                  data-entry={e.folder}
+                  onClick={(click) => {
+                    const plain =
+                      click.button === 0 &&
+                      !click.metaKey &&
+                      !click.ctrlKey &&
+                      !click.shiftKey &&
+                      !click.altKey;
+                    if (!opensBeside || !plain) return;
+                    click.preventDefault();
+                    onOpen(e);
+                  }}
+                >
                   <span>{e.title}</span>
-                  <Icon name="external" />
+                  {opensBeside ? null : <Icon name="external" />}
                 </a>
               ) : (
                 <button
