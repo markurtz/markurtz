@@ -149,7 +149,10 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
             page
               .locator("main h2")
               .allTextContents()
-              .then((all) => all.indexOf("Shared on stage and on air") < all.indexOf("Built in the open")),
+              .then(
+                (all) =>
+                  all.indexOf("Shared on stage and on air") < all.indexOf("Built in the open"),
+              ),
           { timeout: 20_000 },
         )
         .toBe(true);
@@ -173,7 +176,10 @@ describe("the page's structure in the panel", { tags: ["sanity"] }, () => {
             page
               .locator("main h2")
               .allTextContents()
-              .then((all) => all.indexOf("Shared on stage and on air") > all.indexOf("Built in the open")),
+              .then(
+                (all) =>
+                  all.indexOf("Shared on stage and on air") > all.indexOf("Built in the open"),
+              ),
           { timeout: 20_000 },
         )
         .toBe(true);

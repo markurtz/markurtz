@@ -242,12 +242,16 @@ describe("Home's rows", { tags: ["sanity"] }, () => {
     key(grip, "x");
     key(grip, " ");
     await waitFor(() =>
-      expect(body().filter((r) => "section" in r)[1]?.["section"]).toBe("Shared on stage and on air"),
+      expect(body().filter((r) => "section" in r)[1]?.["section"]).toBe(
+        "Shared on stage and on air",
+      ),
     );
     expect(screen.getByText(/Shared on stage and on air: before Built in the open\./)).toBeTruthy();
     // Its grip has the focus where it landed, as it will once the site's reload draws it anew.
     await waitFor(() =>
-      expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Shared on stage and on air"),
+      expect(document.activeElement?.getAttribute("aria-label")).toBe(
+        "Move Shared on stage and on air",
+      ),
     );
     // The focus going on elsewhere forgets it; the panel taken down (no next part) keeps it.
     const moved = document.activeElement as HTMLElement;
