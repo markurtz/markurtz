@@ -386,6 +386,7 @@
   cursor: help;
 }
 
+/* 24px to tap, the least a target takes; the margins keep the chip its size. */
 .k-accept {
   display: inline-grid;
   place-items: center;
