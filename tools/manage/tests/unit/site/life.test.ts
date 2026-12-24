@@ -159,6 +159,33 @@ describe("what uses a page", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("says where each of a page's pictures shows: a cover, a card, a run in a section", () => {
+    const dir = content({
+      ...FILES,
+      "page.yaml": `covers: [1]\n${HOME}`,
+      "lab/recipes/rolls/page.yaml": "title: Dinner Rolls\nfacts:\n  img: home/02\n",
+      "lab/recipes/chili/page.yaml": "title: Chili\nfacts:\n  img: lab/projects/table/01\n",
+    });
+    expect(lifeOf(dir, "/").pictures).toEqual([
+      { n: 1, address: "/", title: "Mark Kurtz", as: "cover" },
+      { n: 2, address: "/lab/recipes/rolls/", title: "Dinner Rolls", as: "card" },
+    ]);
+    expect(lifeOf(dir, "/lab/projects/table/").pictures).toEqual([
+      { n: 1, address: "/lab/projects/table/", title: "Table", as: "cover" },
+      { n: 1, address: "/lab/projects/table/", title: "Table", as: "body" },
+      { n: 2, address: "/lab/projects/table/", title: "Table", as: "body" },
+      { n: 1, address: "/lab/recipes/chili/", title: "Chili", as: "card" },
+    ]);
+    const shown = content({
+      ...FILES,
+      "lab/projects/table/page.yaml":
+        "title: Table\nbody:\n  - nothing\n  - section: Glue up\n  - media: [3, other/01]\n",
+    });
+    expect(lifeOf(shown, "/lab/projects/table/").pictures).toEqual([
+      { n: 3, address: "/lab/projects/table/", title: "Table", as: "body", where: "Glue up" },
+    ]);
+  });
+
   test("a list page makes the kinds its cards rows list; a list of posts makes both kinds", () => {
     const dir = content();
     expect(lifeOf(dir, "/professional/software/")).toMatchObject({

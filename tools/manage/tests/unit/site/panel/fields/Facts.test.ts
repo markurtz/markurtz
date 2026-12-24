@@ -78,6 +78,10 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+/** The option of a segmented control by its value. */
+const pickOf = (group: HTMLElement, value: string): HTMLInputElement =>
+  group.querySelector<HTMLInputElement>(`input[value="${value}"]`) as HTMLInputElement;
+
 describe("the Facts row", { tags: ["smoke"] }, () => {
   test("says it is reading, then draws the kind's fields with the page's values", async () => {
     render(createElement(Facts, props()));
@@ -261,7 +265,8 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     expect(alert.textContent).toBe("Not saved: a project needs a build, a design or code");
     expect(add.getAttribute("aria-describedby")).toBe(alert.id);
     // Another change is written: it doesn't break the rule.
-    fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "3d-printing" } });
+    // A short choice is a segmented control: its option picked.
+    fireEvent.click(pickOf(screen.getByRole("radiogroup", { name: /^Type/ }), "3d-printing"));
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "type"], value: "3d-printing" }]);
   });
 
@@ -274,7 +279,8 @@ describe("lines, links and words in the Facts row", { tags: ["smoke"] }, () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "a project needs a build, a design or code",
     );
-    fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "3d-printing" } });
+    // A short choice is a segmented control: its option picked.
+    fireEvent.click(pickOf(screen.getByRole("radiogroup", { name: /^Type/ }), "3d-printing"));
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["facts", "type"], value: "3d-printing" }]);
   });
 
@@ -319,6 +325,7 @@ describe("an entry's facts from its list", { tags: ["smoke"] }, () => {
     vi.mocked(api.writePage)
       .mockResolvedValueOnce({ ok: true, page: next })
       .mockResolvedValueOnce({ ok: false, clash: true, page: { ...next, stamp: "s3" } })
+      .mockResolvedValueOnce({ ok: true, page: { ...next, stamp: "s4" } })
       .mockResolvedValueOnce({ ok: false, clash: false, message: "disk full" });
     const onTyping = vi.fn<(t: unknown) => void>();
     render(createElement(EntryFacts, { address: TALK.address, onTyping }));
@@ -328,13 +335,17 @@ describe("an entry's facts from its list", { tags: ["smoke"] }, () => {
     expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s1", [
       { path: ["facts", "org"], value: "washu" },
     ]);
+    // The file changed beside the panel: the value goes once more, over the file as it is now.
     fireEvent.change(org, { target: { value: "burst" } });
     await waitFor(() =>
-      expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s2", expect.anything()),
+      expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s3", [
+        { path: ["facts", "org"], value: "burst" },
+      ]),
     );
+    expect(api.writePage).toHaveBeenCalledWith(TALK.address, "s2", expect.anything());
     fireEvent.change(org, { target: { value: "answers" } });
     expect(await screen.findByText(/disk full/)).toBeTruthy();
-    expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s3", expect.anything());
+    expect(api.writePage).toHaveBeenLastCalledWith(TALK.address, "s4", expect.anything());
   });
 
   test("say why they can't be read, and when the entry has no page or no facts", async () => {
