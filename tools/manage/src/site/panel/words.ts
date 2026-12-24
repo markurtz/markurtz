@@ -129,6 +129,7 @@ export const LIVE_WORDS = {
   undoAll: "Undo all",
   chooseOf: (title: string): string => `Publish ${title}`,
   neededBy: (title: string): string => `Goes with ${title}, which needs it`,
+  goesWith: (title: string): string => `Goes with ${title}`,
   fillFirst: "Fill in first: a draft with facts to confirm stays here",
   fillIn: "Fill in first",
   staying: "These stay here for a later Publish:",
@@ -143,7 +144,6 @@ export const LIVE_WORDS = {
   deleted: (title: string): string => `${title} is in the trash. Activity can put it back.`,
   putBack: "Put back",
   putBackOf: (title: string): string => `Put back ${title}`,
-  putBackDone: (title: string): string => `${title} is back.`,
   keep: "Keep my changes",
   undoing: "Putting it back…",
   pageNew: "new page",
@@ -157,16 +157,13 @@ export const LIVE_WORDS = {
   added: "added",
   changed: "changed",
   removed: "removed",
-  rowsMoved: (r: { added: number; changed: number; removed: number }): string =>
-    [
-      r.added ? `${r.added} added` : "",
-      r.changed ? `${r.changed} changed` : "",
-      r.removed ? `${r.removed} removed` : "",
-    ]
-      .filter(Boolean)
-      .join(", "),
-  goLive: (n: number): string => (n === 1 ? "Publish 1 page" : `Publish ${n} pages`),
-  goLiveSettings: "Publish",
+  /** What Publish sends, said on its button: its pages, and the settings when they go. */
+  goLive: (n: number, settings = false): string =>
+    n === 0
+      ? settings
+        ? "Publish the site settings"
+        : "Publish"
+      : `Publish ${n === 1 ? "1 page" : `${n} pages`}${settings ? " and the site settings" : ""}`,
   pagesGo: "These go live:",
   staged: (n: number): string =>
     n === 1 ? "1 staged picture uploads first." : `${n} staged pictures upload first.`,

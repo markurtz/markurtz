@@ -70,6 +70,7 @@ describe("a record's changes, said", { tags: ["smoke"] }, () => {
     expect(placeWords({ pin: [-62.97, -60.65] })).toBe("62.97°S 60.65°W");
     expect(placeWords({ pin: [40.5, 2.25] })).toBe("40.50°N 2.25°E");
     expect(placeWords("odd")).toBeUndefined();
+    expect(placeWords({ pin: ["a", 2] })).toBeUndefined();
   });
 });
 
@@ -140,6 +141,27 @@ describe("undo of one line", { tags: ["smoke"] }, () => {
     ]);
   });
 
+  test("a part live never had is taken off; a record live never had keeps its pictures", () => {
+    const pinned = yaml(record([pic(1, { title: "Ice field" }), pic(4)]));
+    const content = folderWith(pinned);
+    undoSaid(content, FILE, stampOf(pinned), live, { kind: "aspect", aspect: "words", ns: [1, 4] });
+    const after = readFileSync(join(content, FILE), "utf8");
+    const files = (parse(after) as { files: Record<string, unknown>[] }).files;
+    expect(files.map((f) => [f["n"], f["title"]])).toEqual([
+      [1, undefined],
+      [4, undefined],
+    ]);
+    // Nothing live to go back to: the line's pictures stay as they are.
+    undoSaid(content, FILE, stampOf(after), undefined, {
+      kind: "aspect",
+      aspect: "words",
+      ns: [1],
+    });
+    expect(
+      (parse(readFileSync(join(content, FILE), "utf8")) as { files: unknown[] }).files,
+    ).toHaveLength(2);
+  });
+
   test("pictures added are taken off; pictures taken off come back in their place", () => {
     const content = folderWith(here);
     undoSaid(content, FILE, stampOf(here), live, { kind: "pictures", how: "added", ns: [4] });
@@ -148,6 +170,15 @@ describe("undo of one line", { tags: ["smoke"] }, () => {
     undoSaid(content, FILE, stampOf(after), live, { kind: "pictures", how: "removed", ns: [3] });
     const back = parse(readFileSync(join(content, FILE), "utf8")) as { files: { n: number }[] };
     expect(back.files.map((f) => f.n)).toEqual([1, 2, 3]);
+  });
+
+  test("once its pictures are as live has them, the record goes back whole, next number too", () => {
+    const was = "kind: album\nnext: 2\nfiles:\n  - n: 1\n    file: a.jpg\n";
+    const now =
+      "kind: album\nnext: 3\nfiles:\n  - n: 1\n    file: a.jpg\n  - n: 2\n    file: b.jpg\n";
+    const content = folderWith(now);
+    undoSaid(content, FILE, stampOf(now), was, { kind: "pictures", how: "added", ns: [2] });
+    expect(readFileSync(join(content, FILE), "utf8")).toBe(was);
   });
 
   test("refused over a changed file, outside a record, or climbing out", () => {
@@ -163,6 +194,15 @@ describe("undo of one line", { tags: ["smoke"] }, () => {
     expect(() =>
       undoSaid(content, FILE, stampOf(here), live, { kind: "setting", path: ["labels", "a"] }),
     ).toThrow(/isn't the site's settings/);
+    // A record here that doesn't read as one isn't undone line by line.
+    const torn = "files: 3\n";
+    expect(() => undoSaid(folderWith(torn), FILE, stampOf(torn), live, key)).toThrow(
+      /can't be read as a media record/,
+    );
+    const broken = "files: [\n";
+    expect(() => undoSaid(folderWith(broken), FILE, stampOf(broken), live, key)).toThrow(
+      /can't be read as a media record/,
+    );
   });
 
   test("a setting goes back as live has it, the rest of the file as written", () => {

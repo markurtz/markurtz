@@ -81,6 +81,24 @@ const settled = async (): Promise<Record<string, unknown>> => {
 };
 
 describe("the panel's live routes", { tags: ["smoke"] }, () => {
+  test("Needs you's pages with pictures to read; a line's undo needs its stamp", async () => {
+    expect((await call("/needs/pages")).body).toEqual(expect.any(Array));
+    const undo = await call("/changes/undo", {
+      file: "media.yaml",
+      said: { kind: "pictures", how: "added", ns: [1] },
+    });
+    expect([undo.status, undo.body["error"]]).toEqual([
+      400,
+      "a change's undo needs the file's stamp",
+    ]);
+    const late = await call("/changes/undo", {
+      file: "about/media.yaml",
+      stamp: "old",
+      said: { kind: "pictures", how: "added", ns: [1] },
+    });
+    expect(late.status).toBe(409);
+  });
+
   test("Changes lists what differs, with its checks and what's staged; Undo puts it back", async () => {
     expect((await call("/changes")).body).toMatchObject({
       changes: [],

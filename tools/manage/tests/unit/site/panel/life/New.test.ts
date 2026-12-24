@@ -233,22 +233,26 @@ describe("an album from its folder", { tags: ["sanity"] }, () => {
     facts: { date: "2025-01-04", until: "2025-01-06", camera: "Canon EOS R8" },
   };
   let local: unknown;
-  let picked: string[];
+  let picked: string[] | undefined;
   let reads: { status?: number; body: unknown };
+  let saves: number;
 
   beforeEach(() => {
     local = { albums: {} };
+    saves = 200;
     picked = ["/trips/patagonia"];
     reads = { body: FOUND };
     form = { body: { ...FORM, kind: "album", asks: [], folder: true, date: "day", starts: {} } };
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
-      if (url.endsWith("/pick-folders")) return Response.json({ paths: picked });
+      if (url.endsWith("/pick-folders"))
+        return picked ? Response.json({ paths: picked }) : Response.json({}, { status: 500 });
       if (url.endsWith("/site/new/folder")) {
         sent.push(body);
         return Response.json(reads.body, { status: reads.status ?? 200 });
       }
       if (url.endsWith("/local") && init?.method === "PUT") {
+        if (saves !== 200) return Response.json({ error: "refused" }, { status: saves });
         local = (body as { local: unknown }).local;
         return Response.json({});
       }
@@ -293,9 +297,42 @@ describe("an album from its folder", { tags: ["sanity"] }, () => {
     });
   });
 
+  test("a folder it has already is not added twice; one that can't be added is left to Pictures", async () => {
+    made = {
+      body: {
+        ok: true,
+        address: "/studio/albums/patagonia/",
+        folder: "studio/albums/patagonia",
+        shows: "/studio/albums/patagonia/",
+      },
+    };
+    const had = { albums: { "studio/albums/patagonia": [{ path: "/trips/patagonia", skip: [] }] } };
+    local = had;
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    await screen.findByText(LIFE.foundIn(FOUND.found));
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() => expect(went).toEqual(["/studio/albums/patagonia/"]));
+    expect(local).toEqual(had);
+    cleanup();
+    went.length = 0;
+    local = { albums: {} };
+    saves = 500;
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    await screen.findByText(LIFE.foundIn(FOUND.found));
+    fireEvent.click(screen.getByRole("button", { name: LIFE.newGo }));
+    await waitFor(() => expect(went).toEqual(["/studio/albums/patagonia/"]));
+    expect(local).toEqual({ albums: {} });
+  });
+
   test("a folder that can't be read says why; none chosen changes nothing", async () => {
     await open();
     picked = [];
+    fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
+    await new Promise((r) => setTimeout(r, 0));
+    // A picker that fails chooses nothing too.
+    picked = undefined;
     fireEvent.click(screen.getByRole("button", { name: LIFE.pickFolder }));
     await new Promise((r) => setTimeout(r, 0));
     expect(sent).toEqual([]);

@@ -447,6 +447,21 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     await waitFor(() =>
       expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Ice"),
     );
+    // Sent to the back, it reads nothing.
+    const reads = () => tool.calls.filter((c) => c.at === "GET /held").length;
+    const before = reads();
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(reads()).toBe(before);
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    // Words typed while the read is out stand over what it brings back.
+    tool.disk = { held: [], carried: [] };
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      wordsOf("a.jpg", "Brash ice");
+    });
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    expect((screen.getByLabelText("Words for a.jpg") as HTMLInputElement).value).toBe("Brash ice");
   });
 
   test("a read that comes late keeps both the machine's edits and this tab's", async () => {

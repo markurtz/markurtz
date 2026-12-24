@@ -34,7 +34,7 @@ import { dirname, join, posix, sep } from "node:path";
 import { parse } from "yaml";
 import { addressOf, kindAt } from "@markurtz/content/kinds";
 import { SITE_NAME } from "@markurtz/content/site";
-import { RECORD_NAME } from "@markurtz/media-contract/records";
+import { pathOfFolder, RECORD_NAME } from "@markurtz/media-contract/records";
 import { InputError } from "../shared/job.ts";
 import { pageFolders, shownAt, StaleError, stampOf, writePage } from "./document.ts";
 import { must, type Runner } from "./git.ts";
@@ -534,4 +534,36 @@ export const putBack = (content: string, trash: string, name: string): readonly 
   }
   rmSync(bin, { recursive: true, force: true });
   return files;
+};
+
+/** A page with picture edits held for Publish: they go into its originals when it goes. */
+export interface HeldPage {
+  readonly folder: string;
+  readonly address: string;
+  readonly title: string;
+  /** How many edits it holds. */
+  readonly held: number;
+}
+
+/**
+ * The pages with edits held, from how many each album holds: Changes counts them on the page's
+ * card, and lists a page whose only change they are.
+ */
+export const heldPages = (
+  content: string,
+  counts: Readonly<Record<string, number>>,
+): HeldPage[] => {
+  if (Object.keys(counts).length === 0) return [];
+  return pageFolders(content).flatMap((folder) => {
+    const held = counts[pathOfFolder(folder)] ?? 0;
+    if (held === 0) return [];
+    const data = parse(readFileSync(join(content, folder, "page.yaml"), "utf8")) as unknown;
+    const title =
+      typeof data === "object" &&
+      data !== null &&
+      typeof (data as { title?: unknown }).title === "string"
+        ? (data as { title: string }).title
+        : folder;
+    return [{ folder, address: shownAt(folder), title, held }];
+  });
 };

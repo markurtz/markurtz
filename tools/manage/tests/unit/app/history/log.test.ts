@@ -3,12 +3,13 @@
 
 // Each album's history: writes kept by album beside the local settings, read newest first, and
 // marked undone.
-import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import {
   albumsOf,
+  historyDir,
   historyFile,
   logEvent,
   logTo,
@@ -16,6 +17,8 @@ import {
   markUndone,
   readAll,
   readHistory,
+  recoverWriting,
+  startWriting,
   undoable,
 } from "../../../../src/app/history/log.ts";
 import { InputError } from "../../../../src/shared/job.ts";
@@ -123,5 +126,23 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
   test("reads no history before there is any", () => {
     const { file } = setUp();
     expect(readAll(file)).toEqual([]);
+  });
+
+  test("a write cut short as the app closed, its last line half written, lists nothing", () => {
+    const { file } = setUp();
+    startWriting(file, "Words on 1 picture");
+    const at = join(historyDir(file), `writing-${process.pid}-`);
+    appendFileSync(
+      readdirSync(historyDir(file))
+        .map((f) => join(historyDir(file), f))
+        .find((f) => f.startsWith(at)) as string,
+      '[{"file":',
+    );
+    expect(recoverWriting(file)).toEqual([]);
+    // One that hadn't come to a file yet lists nothing either.
+    startWriting(file, "Words on 2 pictures");
+    expect(recoverWriting(file)).toEqual([]);
+    // Taken off all the same: it isn't read again.
+    expect(readdirSync(historyDir(file)).filter((f) => f.startsWith("writing-"))).toEqual([]);
   });
 });

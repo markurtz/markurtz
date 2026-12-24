@@ -344,6 +344,17 @@ const undoRecordLine = (
       }
       return out;
     });
+  // Its pictures as live has them again: the whole record goes back, its next number and history
+  // too, so no line is left that means nothing.
+  const liveFiles = readYaml(live);
+  if (
+    live !== undefined &&
+    isRecord(liveFiles) &&
+    JSON.stringify(files) === JSON.stringify((liveFiles["files"] as unknown[] | undefined) ?? [])
+  ) {
+    writeYaml(path, live);
+    return;
+  }
   const record = { ...here, files } as Parameters<typeof recordText>[1];
   writeYaml(path, recordText(pathOfFolder(folder), record));
 };

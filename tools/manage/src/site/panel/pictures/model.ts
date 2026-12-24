@@ -294,6 +294,14 @@ const putHeld = async (album: string, body: Omit<OnDisk, "version">, over: strin
 /** How many times a write joins another tab's and tries again before it says so. */
 const TRIES = 5;
 
+/** What hears that the machine kept an album's edits: Changes, to count them again. */
+const keptHearers = new Set<() => void>();
+
+/** Hears, for the page's life, each time the machine keeps an album's edits. */
+export const onHeldKept = (hear: () => void): void => {
+  keptHearers.add(hear);
+};
+
 /**
  * Keeps an album's edits on this machine, after any write before it. Another tab's write in
  * between is read and joined to this tab's changes, then written again; a refusal is said.
@@ -311,6 +319,7 @@ const writeDisk = (album: string): void => {
         const version = await putHeld(album, body, d.base.version);
         d.base = { ...body, version };
         if (d.changes === at) setPending(album);
+        for (const hear of keptHearers) hear();
         return;
       } catch (error) {
         if (!(error instanceof Moved) || n >= TRIES) throw error;

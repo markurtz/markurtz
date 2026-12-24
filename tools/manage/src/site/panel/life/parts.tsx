@@ -44,6 +44,9 @@ export const NEW_TITLE_KEY = "manage:new-title";
 /** The id of + New's screen for a kind. */
 export const newScreen = (kind: string): string => `new-${kind}`;
 
+/** The head menu's New: every kind of page New makes. */
+export const NEW_MENU = "new";
+
 /** A page's life, read again whenever its file is (its stamp changes). */
 export const useLife = (address: string, stamp: string | undefined): Life | undefined => {
   const [life, setLife] = useState<Life>();
@@ -554,28 +557,48 @@ export const PageLife = ({ address, page, go }: ToolProps) => {
   );
 };
 
+/** The kinds New makes, each a button that opens its form, with the words typed as its title. */
+const NewKinds = ({ go, title }: { readonly go: ToolProps["go"]; readonly title?: string }) => (
+  <ul className="life-kinds">
+    {Object.entries(ONE).map(([kind, one]) => (
+      <li key={kind}>
+        <button
+          type="button"
+          className="life-new"
+          onClick={() => {
+            if (title) sessionStorage.setItem(NEW_TITLE_KEY, title);
+            else sessionStorage.removeItem(NEW_TITLE_KEY);
+            go({ name: "tool", tool: newScreen(kind) });
+          }}
+        >
+          {LIFE.makeNew(one)}
+        </button>
+      </li>
+    ))}
+  </ul>
+);
+
+/** New, in the head's menu: every kind of page it makes, from any page. */
+export const NewMenu = ({ go }: ToolProps) => <NewKinds go={go} />;
+
 /** Under Search's results: a new page from the words typed, of any kind of entry. */
 export const SearchNew = ({ query, go }: SearchProps) => {
-  if (!query) return null;
+  if (!query)
+    return (
+      <section className="life-part" aria-label={LIFE.newAny}>
+        <button
+          type="button"
+          className="life-new"
+          onClick={() => go({ name: "tool", tool: NEW_MENU })}
+        >
+          + {LIFE.newAny}
+        </button>
+      </section>
+    );
   return (
     <section className="life-part" aria-label={LIFE.searchNew(query)}>
       <h3 className="life-heading">{LIFE.searchNew(query)}</h3>
-      <ul className="life-kinds">
-        {Object.entries(ONE).map(([kind, one]) => (
-          <li key={kind}>
-            <button
-              type="button"
-              className="life-new"
-              onClick={() => {
-                sessionStorage.setItem(NEW_TITLE_KEY, query);
-                go({ name: "tool", tool: newScreen(kind) });
-              }}
-            >
-              {LIFE.makeNew(one)}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <NewKinds go={go} title={query} />
     </section>
   );
 };

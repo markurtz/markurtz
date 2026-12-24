@@ -62,6 +62,7 @@ export const LIFE = {
   changed: "A file changed since this was shown. Here is what it changes now.",
   failed: "Couldn't do it",
   makeNew: (one: string): string => `New ${one}`,
+  newAny: "New page",
   newHelp: "Made as a draft from its title and date. Fill in the rest on its page.",
   newTitle: "Title",
   newDate: "Date",

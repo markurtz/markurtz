@@ -3,7 +3,14 @@
 
 // How a row reads in the page's list.
 import { describe, expect, test } from "vitest";
-import { KIND_WORDS, PICTURE_WORDS, rowWords, WORDS } from "../../../../src/site/panel/words.ts";
+import {
+  CHANGED_WORDS,
+  KIND_WORDS,
+  PICTURE_WORDS,
+  rowWords,
+  TIME_WORDS,
+  WORDS,
+} from "../../../../src/site/panel/words.ts";
 
 describe("a row's words", { tags: ["smoke"] }, () => {
   test("its kind, then what it says or how many", () => {
@@ -45,5 +52,55 @@ describe("a gallery's Send", { tags: ["smoke"] }, () => {
     expect(PICTURE_WORDS.sendSays({ add: 2, change: 1, off: 3 })).toBe(
       "2 to add, 1 to change, 3 to take off.",
     );
+  });
+});
+
+describe("Changes, in words", { tags: ["smoke"] }, () => {
+  test("each part of a picture changed, and a list in the settings that gained or lost values", () => {
+    const W = CHANGED_WORDS;
+    expect(Object.values(W.aspect).map((say) => say(2))).toEqual([
+      "Words on 2 pictures",
+      "Place set on 2 pictures",
+      "Time changed on 2 pictures",
+      "Tags on 2 pictures",
+      "Camera or lens on 2 pictures",
+      "Credit on 2 pictures",
+      "Draft changed on 2 pictures",
+      "New web copies of 2 pictures",
+    ]);
+    expect(W.pictures.removed(1)).toBe("1 picture taken off the page");
+    expect([W.drafted(2), W.undrafted(1)]).toEqual([
+      "2 pictures kept as drafts",
+      "1 picture out of drafts",
+    ]);
+    expect(W.listValues(["labels", "album", "kind"], ["trip"], ["walk"])).toBe(
+      "trip, walk (taken out)",
+    );
+    const tags = ["labels", "media", "what"];
+    const kinds = ["labels", "album", "kind"];
+    expect([
+      W.list(tags, 1, 0),
+      W.list(tags, 3, 0),
+      W.list(kinds, 0, 1),
+      W.list(kinds, 0, 2),
+      W.list(tags, 1, 1),
+      W.list(kinds, 1, 1),
+    ]).toEqual([
+      "New tag in the site list",
+      "3 new tags in the site list",
+      expect.stringMatching(/^A label taken out of /),
+      expect.stringMatching(/^2 labels taken out of /),
+      "Tags changed in the site list",
+      expect.stringMatching(/^Labels changed in /),
+    ]);
+  });
+});
+
+describe("a clock's words", { tags: ["smoke"] }, () => {
+  test("GPS that meets a track once moved, at one picture or more", () => {
+    expect(TIME_WORDS.clockWhyTrack(1)).toBe(
+      "Its GPS meets your track at 1 picture only once moved",
+    );
+    expect(TIME_WORDS.clockWhyTrack(3)).toMatch(/at 3 pictures/);
   });
 });

@@ -38,6 +38,7 @@ import type { Jobs, News } from "./jobs.ts";
 import { cloudApiOf } from "./cloud.ts";
 import { placesApiOf } from "./places/routes.ts";
 import { timelineApiOf } from "./timeline.ts";
+import { heldCounts } from "./albums/held.ts";
 import { albumApiOf } from "./albums/routes.ts";
 import { syncApiOf } from "./sync/routes.ts";
 import { cloudEditApiOf } from "./cloud-edit/routes.ts";
@@ -315,6 +316,8 @@ const apiOf = (ctx: AppContext) => {
         host: hostFromEnv,
         ...keptBeside(ctx.localFile),
         ...(ctx.checkPage ? { check: ctx.checkPage } : {}),
+        // How many picture edits each album holds, read as Changes is: its count includes them.
+        held: heldCounts.bind(undefined, ctx.localFile),
       }),
     )
     .get("/events", (c) => {

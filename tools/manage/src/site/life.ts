@@ -53,13 +53,7 @@ import {
   pointersIn,
 } from "@markurtz/content/pointers";
 import { readPage as readShort, SHARED_KEYS } from "@markurtz/content/short";
-import {
-  readSite,
-  SITE_NAME,
-  type Site,
-  valuesOf,
-  wordsOf as wordsIn,
-} from "@markurtz/content/site";
+import { readSite, SITE_NAME, type Site, valuesOf } from "@markurtz/content/site";
 import { z } from "zod";
 import { keepLines } from "../catalog/items.ts";
 import { albumFacts, type FolderFacts, slugOf } from "../catalog/new.ts";
@@ -808,17 +802,6 @@ const labelOf = (schema: z.ZodType): { path: string; many: boolean } | undefined
   return typeof path === "string" ? { path, many: own instanceof z.ZodArray } : undefined;
 };
 
-/**
- * A label's words: site.yaml's, or, for an organization it lists by its slug alone, the title of
- * the role or school at that slug (`red-hat` reads Red Hat).
- */
-const labelWords = (pages: Pages, site: Site, path: string, value: string): string => {
-  const words = wordsIn(site, path, value);
-  if (words !== value || path !== "orgs") return words;
-  const role = pages.folders.find((f) => f.startsWith("professional/") && ownSlug(f) === value);
-  return role ? titleOf(pages, role) : value;
-};
-
 /** A key's value in an entry's page, at the top or under its facts. */
 const valueIn = (data: unknown, key: string): unknown =>
   isRecord(data)
@@ -904,15 +887,11 @@ export const newForm = (content: string, name: string, now: Date = new Date()): 
   const { left } = fillIn(kind, site, pages, { title: "-", ...starts });
   const asks = [...left, ...(EITHER[kind.name] ?? [])];
   const own = kind.facts(labelsFrom(site));
+  // A label is asked only when its list in the settings is empty, so there is nothing to guess.
   const choices = Object.fromEntries(
     asks.flatMap((key) => {
       const label = own[key] === undefined ? undefined : labelOf(own[key] as z.ZodType);
-      if (!label) return [];
-      const values = valuesOf(site, label.path).map((value) => ({
-        value,
-        words: labelWords(pages, site, label.path, value),
-      }));
-      return [[key, { values, many: label.many }]];
+      return label ? [[key, { values: [], many: label.many }]] : [];
     }),
   );
   const lists = asks.filter(
@@ -933,36 +912,26 @@ export const newForm = (content: string, name: string, now: Date = new Date()): 
   };
 };
 
+/** A date's precision by its length: a year, a month, or a day. */
+const PRECISION: Readonly<Record<number, NewForm["date"]>> = { 4: "year", 7: "month", 10: "day" };
+
 /**
  * How a kind dates its entries, by the date New starts it with: a kind with no rule of its own
  * starts with the year, and takes any day.
  */
 const dateOf = (date: unknown): NewForm["date"] =>
-  typeof date === "number"
-    ? "day"
-    : typeof date === "string"
-      ? date.length === 7
-        ? "month"
-        : date.length === 4
-          ? "year"
-          : "day"
-      : undefined;
+  typeof date === "string" ? PRECISION[date.length] : date === undefined ? undefined : "day";
 
-/** A date as typed at New, cut to what a kind's rule takes: a day, a month or a year. */
+/**
+ * A date as typed at New, cut to what a kind's rule takes (a day typed for a kind dated by the
+ * month keeps its month). Anything else is sent as typed, for the rule to say what is wrong.
+ */
 const dateFor = (start: unknown, typed: unknown): unknown => {
-  if (typeof typed !== "string" && typeof typed !== "number") return start;
-  const text = String(typed).trim();
-  if (!/^\d{4}(-\d{2}(-\d{2})?)?$/.test(text)) return typed;
-  switch (dateOf(start)) {
-    case "year":
-      return text.slice(0, 4);
-    case "month":
-      return text.length >= 7 ? text.slice(0, 7) : typed;
-    case "day":
-      return typeof start === "number" || text.length === 10 ? text : typed;
-    default:
-      return typed;
-  }
+  const text = typeof typed === "string" ? typed.trim() : "";
+  if (!text) return start;
+  return typeof start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(text)
+    ? text.slice(0, start.length)
+    : text;
 };
 
 /** How many a new recipe serves until its page says otherwise. */

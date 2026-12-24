@@ -223,6 +223,30 @@ const Search = ({
   const found = (pages ?? []).filter(
     (p) => !q || p.title.toLowerCase().includes(q) || p.address.includes(q),
   );
+  const results = useRef<HTMLUListElement>(null);
+  /** The results' links, in order. */
+  const links = (): HTMLAnchorElement[] => [...(results.current?.querySelectorAll("a") ?? [])];
+  // By keyboard: Enter in the box opens the first result, ↓ steps into them.
+  const fromBox = (e: KeyboardEvent<HTMLInputElement>): void => {
+    const [first] = links();
+    if (!first) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      first.click();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+  // ↑ and ↓ move through the results; ↑ from the first goes back to the box.
+  const inResults = (e: KeyboardEvent<HTMLUListElement>): void => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const all = links();
+    const at = all.indexOf(e.target as HTMLAnchorElement);
+    e.preventDefault();
+    const to = e.key === "ArrowDown" ? Math.min(at + 1, all.length - 1) : at - 1;
+    (to < 0 ? box.current : all[to])?.focus();
+  };
   return (
     <>
       <Back to={title} onBack={onBack} />
@@ -234,9 +258,10 @@ const Search = ({
         aria-label={WORDS.searchLabel}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={fromBox}
       />
       {pages && found.length === 0 ? <p className="quiet">{WORDS.searchNone}</p> : null}
-      <ul className="links" aria-label={WORDS.searchLabel}>
+      <ul className="links" aria-label={WORDS.searchLabel} ref={results} onKeyDown={inResults}>
         {found.slice(0, 50).map((p) => (
           <li key={p.address}>
             <a href={p.address}>

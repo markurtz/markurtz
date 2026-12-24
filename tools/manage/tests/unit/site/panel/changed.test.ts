@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { FieldChange, PageChanges } from "../../../../src/site/panel/api.ts";
 import { type Line, linesIn, linesOf, PageCard } from "../../../../src/site/panel/changed.tsx";
-import { forgetKept, keep } from "../../../../src/site/panel/pictures/model.ts";
+import { forgetKept } from "../../../../src/site/panel/pictures/model.ts";
 
 afterEach(() => {
   cleanup();
@@ -103,6 +103,25 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
       ],
     ]);
     expect(linesIn(PAGE)).toBe(8);
+    // A record changed in no way the panel names is one line for the record.
+    const record = {
+      ...PAGE,
+      files: [
+        { file: "studio/albums/drake/media.yaml", how: "changed", said: [{ kind: "record" }] },
+      ],
+    } as unknown as PageChanges;
+    expect(shown(record)).toEqual([["pictures", ["Picture order or history"]]]);
+    const laid = {
+      ...PAGE,
+      files: [
+        {
+          file: "studio/albums/drake/page.yaml",
+          how: "changed",
+          fields: [field(["layout"], "Layout")],
+        },
+      ],
+    } as unknown as PageChanges;
+    expect(shown(laid)).toEqual([["page", ["Layout changed"]]]);
   });
 
   test("the settings: a tag new in the site list, and any other setting", () => {
@@ -140,17 +159,14 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
   });
 
   test("a page's card: opened by its name, its checks on hover, every Undo in view, its held edits", () => {
-    keep("studio/albums/drake", (k) => ({
-      ...k,
-      held: [{ title: "Words of a.jpg", edit: { files: ["/f/a.jpg"], set: { alt: "Ice" } } }],
-    }));
     const onOpen = vi.fn<() => void>();
     const onOpenPictures = vi.fn<() => void>();
     const onUndo = vi.fn<(from: HTMLButtonElement, line: Line) => void>();
     const onChoose = vi.fn<(on: boolean) => void>();
     render(
       createElement(PageCard, {
-        page: PAGE,
+        // The tool keeps one edit for its originals.
+        page: { ...PAGE, held: 1 },
         name: "Drake Passage",
         title: "Drake Passage",
         checks: [
@@ -196,7 +212,7 @@ describe("Changes, in the panel's terms", { tags: ["smoke"] }, () => {
         busy: false,
         choosing: {
           chosen: true,
-          needed: "Goes with Drake Passage, which needs it",
+          needed: "Drake Passage",
           onChoose: vi.fn<(on: boolean) => void>(),
         },
         onOpen: undefined,

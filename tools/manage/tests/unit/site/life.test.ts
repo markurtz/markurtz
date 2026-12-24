@@ -395,6 +395,18 @@ describe("new", { tags: ["sanity"] }, () => {
       date: "day",
     });
     expect(newForm(dir, "recipe", NOW)).not.toHaveProperty("folder");
+    // A label whose list is empty can't be guessed: it is asked, with nothing to choose yet.
+    const bare = content({
+      ...FILES,
+      "site.yaml": SITE.replace(
+        "  projects:\n    type: [woodworking]\n",
+        "  projects:\n    type: []\n",
+      ),
+    });
+    expect(newForm(bare, "project", NOW)).toMatchObject({
+      asks: ["type"],
+      choices: { type: { values: [], many: false } },
+    });
     expect(() => newForm(dir, "home", NOW)).toThrow(/no kind of entry/);
   });
 
@@ -409,6 +421,11 @@ describe("new", { tags: ["sanity"] }, () => {
     expect(made.ok ? {} : made.problems).toEqual({});
     expect(made).toMatchObject({ ok: true, folder: "studio/albums/ice" });
     expect(readIn(dir, "studio/albums/ice/page.yaml")).toContain("date: 2025-01-04\n");
+    // Nothing typed: it keeps the day New started with.
+    expect(
+      newEntry(dir, { kind: "album", title: "Ice two", facts: { date: " " } }, NOW),
+    ).toMatchObject({ ok: true });
+    expect(readIn(dir, "studio/albums/ice-two/page.yaml")).toContain("date: 2026\n");
     // Its region is the one most albums take.
     expect(readIn(dir, "studio/albums/ice/page.yaml")).toContain(
       "region: Polar # [confirm the region]",

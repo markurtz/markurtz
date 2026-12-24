@@ -9,22 +9,29 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CatchUp, ChangesView, Publishing, Standing } from "../../../../src/site/panel/api.ts";
+import { withHeld } from "../../../../src/site/panel/api.ts";
 import {
   addLive,
   askChanges,
+  choiceOf,
   countOf,
   follow,
   forgetChanges,
   forgetChoice,
   forgetFollowing,
+  keptView,
 } from "../../../../src/site/panel/live.tsx";
 import { footOf, menuOf, screenOf, type ToolProps } from "../../../../src/site/panel/registry.ts";
+import { keep, loadHeld } from "../../../../src/site/panel/pictures/model.ts";
 import { setPublishAs } from "../../../../src/site/panel/publishAs.ts";
 import { readPlace } from "../../../../src/site/panel/state.ts";
 
 addLive();
 
 const TALK = "/professional/speaking/a-talk/";
+
+/** What the foot's Publish says it sends of the changes below: About and the settings. */
+const SENDS = "Publish 1 page and the site settings";
 
 const VIEW: ChangesView = {
   changes: [
@@ -118,6 +125,22 @@ beforeEach(() => {
     const path = url.replace("/_manage/api/site", "");
     tool.calls.push(`${init?.method ?? "GET"} ${path}`);
     if (init?.body) tool.bodies.push(JSON.parse(String(init.body)));
+    if (path === "/needs/pages")
+      return Response.json([
+        { album: "studio/albums/ice", address: "/studio/albums/ice/", title: "Ice" },
+        { album: "studio/albums/torn", address: "/studio/albums/torn/", title: "Torn" },
+      ]);
+    if (path === "/_manage/api/albums")
+      return Response.json({
+        albums: [
+          { id: "studio/albums/ice", folders: 1 },
+          { id: "studio/albums/torn", folders: 1 },
+        ],
+      });
+    if (path === "/_manage/api/albums/media?id=studio%2Falbums%2Fice")
+      return Response.json({ pictures: [] });
+    if (path === "/_manage/api/held" && init?.method === "PUT")
+      return Response.json({ kept: true, version: "v1" });
     if (path === "/changes")
       return "error" in tool.changes
         ? Response.json(tool.changes, { status: 500 })
@@ -181,6 +204,13 @@ beforeEach(() => {
           what: "content: update About",
           url: "https://github.com/x/y/pull/3",
         },
+        {
+          at: "2026-12-21T01:00:00Z",
+          kind: "deleted",
+          what: "Old notes",
+          folder: "about/notes",
+          trash: "t2",
+        },
       ]);
     if (path === "/activity")
       return Response.json([
@@ -234,6 +264,42 @@ const draw = (id: string, foot = false) => {
 };
 
 describe("the foot", { tags: ["smoke"] }, () => {
+  test("held picture edits count on their page's card, and a page with only those is listed", () => {
+    const view = withHeld({
+      ...VIEW,
+      held: [
+        { folder: "about", address: "/about/", title: "About me", held: 3 },
+        { folder: "studio/albums/ice", address: "/studio/albums/ice/", title: "Ice", held: 2 },
+      ],
+    });
+    expect(view.changes.map((p) => [p.folder, p.held])).toEqual([
+      ["about", 3],
+      ["studio/albums/ice", 2],
+      [undefined, undefined],
+    ]);
+    // One line each for the edits waiting, however many.
+    expect(countOf(view.changes)).toBe(countOf(VIEW.changes) + 2);
+    expect(withHeld(VIEW)).toBe(VIEW);
+  });
+
+  test("a part unticked before a page that goes came to need it goes all the same", () => {
+    const view: ChangesView = {
+      ...VIEW,
+      ties: [
+        { page: "about", needs: null, why: "settings" },
+        { page: null, needs: "about", why: "drops" },
+      ],
+    };
+    // Settings were unticked, then a page that goes came to need them: they go, and say why.
+    const choice = choiceOf(view, new Set(["\u0000settings"]));
+    expect(choice.going.map((p) => p.folder)).toEqual(["about", undefined]);
+    expect(choice.staying).toEqual([]);
+    expect([...choice.neededBy]).toEqual([
+      ["\u0000settings", "About me"],
+      ["about", "Site settings"],
+    ]);
+  });
+
   test("Changes says how many and how many checks fail; Publish opens its screen", async () => {
     expect(menuOf().map((s) => s.name)).toEqual(["Needs you", "History", "Activity"]);
     expect(countOf(VIEW.changes)).toBe(5);
@@ -251,10 +317,24 @@ describe("the foot", { tags: ["smoke"] }, () => {
     draw("changes", true);
     expect(await screen.findByRole("button", { name: "Changes: 5" })).toBeTruthy();
     const publish = draw("publish", true);
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    fireEvent.click(screen.getByRole("button", { name: SENDS }));
     expect(publish.go).toHaveBeenCalledWith({ name: "tool", tool: "publish" });
     // What the parts asked the tool for comes back before the test ends.
     await act(async () => undefined);
+  });
+
+  test("picture edits the machine keeps are counted again at once", async () => {
+    draw("changes", true);
+    await screen.findByRole("button", { name: /^Changes: \d/ });
+    const asked = tool.calls.filter((c) => c === "GET /changes").length;
+    await loadHeld("studio/albums/ice");
+    keep("studio/albums/ice", (k) => ({
+      ...k,
+      held: [{ title: "Words of a.jpg", edit: { files: ["/f/a.jpg"], set: { alt: "Ice" } } }],
+    }));
+    await waitFor(() =>
+      expect(tool.calls.filter((c) => c === "GET /changes").length).toBeGreaterThan(asked),
+    );
   });
 
   test("a client gallery open: Publish is its Send, until the gallery closes", async () => {
@@ -265,8 +345,17 @@ describe("the foot", { tags: ["smoke"] }, () => {
     expect(send).toHaveBeenCalledOnce();
     expect(go).not.toHaveBeenCalled();
     act(() => setPublishAs(undefined));
-    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: SENDS })).toBeTruthy();
     await act(async () => undefined);
+  });
+
+  test("a client gallery open: the site's Changes count is hidden, until the gallery closes", async () => {
+    act(() => setPublishAs({ label: "Send", go: vi.fn<() => void>() }));
+    draw("changes", true);
+    await act(async () => undefined);
+    expect(screen.queryByRole("button", { name: /^Changes/ })).toBeNull();
+    act(() => setPublishAs(undefined));
+    expect(await screen.findByRole("button", { name: /^Changes: \d/ })).toBeTruthy();
   });
 
   test("Publish says where its pull request stands until it is live, on any screen", async () => {
@@ -295,25 +384,25 @@ describe("the foot", { tags: ["smoke"] }, () => {
     draw("publish", true);
     // The tool's last Publish is followed from the start; at first its standing is unread.
     expect(
-      await screen.findByRole("button", { name: "Publish, pull request #9 checking" }),
+      await screen.findByRole("button", { name: `${SENDS}, pull request #9 checking` }),
     ).toBeTruthy();
     // A failure is followed on: checks can be run again.
     await act(() => vi.advanceTimersByTimeAsync(5000));
     const failed = await screen.findByRole("button", {
-      name: "Publish, pull request #9 checks failed",
+      name: `${SENDS}, pull request #9 checks failed`,
     });
     expect(failed.querySelector("[data-failed]")).toBeTruthy();
     const read = tool.calls.filter((c) => c === "GET /changes").length;
     await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(
-      await screen.findByRole("button", { name: "Publish, pull request #9 merged, deploying" }),
+      await screen.findByRole("button", { name: `${SENDS}, pull request #9 merged, deploying` }),
     ).toBeTruthy();
     // Merged: Changes is read again, against the new main.
     await waitFor(() =>
       expect(tool.calls.filter((c) => c === "GET /changes").length).toBeGreaterThan(read),
     );
     await act(() => vi.advanceTimersByTimeAsync(5000));
-    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: SENDS })).toBeTruthy();
     const asked = tool.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(tool.calls.length).toBe(asked);
@@ -324,11 +413,20 @@ describe("the foot", { tags: ["smoke"] }, () => {
     follow(3);
     follow(3);
     draw("publish", true);
-    expect(screen.getByRole("button", { name: "Publish, pull request #3 reading" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: `${SENDS}, pull request #3 reading` }),
+    ).toBeTruthy();
     tool.standing = [{ state: "closed" }];
     act(() => follow(4));
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: SENDS })).toBeTruthy();
+    // An answer for one followed no more is let go.
+    act(() => {
+      follow(5);
+      follow(6);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(await screen.findByRole("button", { name: SENDS })).toBeTruthy();
   });
 
   test("the tool can't say what it last published: nothing is followed", async () => {
@@ -338,9 +436,9 @@ describe("the foot", { tags: ["smoke"] }, () => {
       return answer(url, init);
     });
     draw("publish", true);
-    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: SENDS })).toBeTruthy();
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(screen.getByRole("button", { name: "Publish" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: SENDS })).toBeTruthy();
   });
 
   test("a tool that refuses (a wrong key) offers no Changes or Publish", async () => {
@@ -419,9 +517,17 @@ describe("the foot", { tags: ["smoke"] }, () => {
       true,
       "Goes with About me, which needs it",
     ]);
+    // Why it can't be unticked is said beside it, not only on hover.
+    expect(screen.getByText("Goes with About me").id).toBe(
+      settings.getAttribute("aria-describedby"),
+    );
+    // Ticked again, then not: the last choice stands.
+    fireEvent.click(fresh);
+    fireEvent.click(fresh);
+    expect(fresh.checked).toBe(true);
     fireEvent.click(fresh);
     cleanup();
-    draw("publish");
+    const published = draw("publish");
     const going = await screen.findByRole("list", { name: "These go live:" });
     expect([...going.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
       "About me · 4 changes",
@@ -432,7 +538,10 @@ describe("the foot", { tags: ["smoke"] }, () => {
       "Fresh · new page",
       "Draft · new page",
     ]);
-    fireEvent.click(screen.getByRole("button", { name: "Publish 1 page" }));
+    // Choosing again goes back to Changes, where the ticks are.
+    fireEvent.click(screen.getByRole("button", { name: "Choose in Changes" }));
+    expect(published.go).toHaveBeenCalledWith({ name: "tool", tool: "changes" });
+    fireEvent.click(screen.getByRole("button", { name: SENDS }));
     await waitFor(() =>
       expect(tool.bodies.at(-1)).toEqual({
         files: [
@@ -559,6 +668,39 @@ describe("Changes", { tags: ["smoke"] }, () => {
     expect(await screen.findByText("Couldn't read it: moved")).toBeTruthy();
   });
 
+  test("by keyboard: focus stays on an Undo while it runs, and a page load after it finds its place", async () => {
+    draw("changes");
+    const title = await screen.findByRole("button", { name: "Undo Title on About me" });
+    title.focus();
+    fireEvent.click(title);
+    // Still in reach and focused; a second press while it runs does nothing more.
+    expect(title.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(title);
+    fireEvent.click(title);
+    await idle();
+    expect(tool.calls.filter((c) => c.startsWith("POST /changes/undo"))).toHaveLength(1);
+    cleanup();
+    // The undo reloaded the page: Changes shows what it last read at once, focus on that Undo.
+    sessionStorage.setItem("manage:undo-land", JSON.stringify({ at: 1, t: Date.now() }));
+    tool.changes = { error: "not yet" };
+    draw("changes");
+    expect(screen.queryByText("Reading…")).toBeNull();
+    const undos = screen.getAllByRole("button", { name: /^Undo / });
+    await waitFor(() => expect(document.activeElement).toBe(undos[1]));
+    expect(sessionStorage.getItem("manage:undo-land")).toBeNull();
+    // What was read waits for the next page load while fresh, never once old or unreadable.
+    expect(keptView()).toMatchObject({ view: { staged: 2 } });
+    expect(keptView(Date.now() + 120_000)).toEqual({});
+    sessionStorage.setItem("manage:changes", "{");
+    expect(keptView()).toEqual({});
+    // Where focus was to land, unreadable, lands nowhere and is taken all the same.
+    cleanup();
+    sessionStorage.setItem("manage:undo-land", "{");
+    draw("changes");
+    expect(await screen.findAllByRole("button", { name: /^Undo/ })).not.toEqual([]);
+    expect(sessionStorage.getItem("manage:undo-land")).toBeNull();
+  });
+
   test("Undo all asks first; Keep leaves everything", async () => {
     draw("changes");
     fireEvent.click(await screen.findByRole("button", { name: "Undo all" }));
@@ -680,6 +822,16 @@ describe("Changes", { tags: ["smoke"] }, () => {
     expect(go).toHaveBeenLastCalledWith({ name: "page" });
   });
 
+  test("picture edits waiting on a page open its pictures", async () => {
+    tool.changes = {
+      ...VIEW,
+      held: [{ folder: "about", address: "/about/", title: "About me", held: 2 }],
+    };
+    const { go } = draw("changes");
+    fireEvent.click(await screen.findByRole("button", { name: "Open the pictures of About me" }));
+    expect(go).toHaveBeenLastCalledWith({ name: "row", row: "pictures" });
+  });
+
   test("Home and the settings are told apart, though neither has a folder name", async () => {
     const warned = vi.spyOn(console, "error").mockImplementation(() => undefined);
     tool.changes = {
@@ -740,7 +892,7 @@ describe("Changes", { tags: ["smoke"] }, () => {
 describe("Publish", { tags: ["smoke"] }, () => {
   test("waits on a failing check; nothing to publish; Settings alone", async () => {
     draw("publish");
-    const button = await screen.findByRole("button", { name: "Publish 1 page" });
+    const button = await screen.findByRole("button", { name: SENDS });
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("2 staged pictures upload first.")).toBeTruthy();
     cleanup();
@@ -772,9 +924,10 @@ describe("Publish", { tags: ["smoke"] }, () => {
     };
     draw("publish");
     expect(await screen.findByText("1 staged picture uploads first.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
+    expect(
+      (screen.getByRole("button", { name: "Publish the site settings" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
     // A file main changed too waits for this copy to be brought up to date.
     cleanup();
     forgetChanges();
@@ -783,9 +936,10 @@ describe("Publish", { tags: ["smoke"] }, () => {
     const clash = await screen.findByRole("list", { name: "Changed on main too" });
     expect(clash.textContent).toBe("site.yaml");
     expect(screen.getByText(/Bring this copy up to date, then Publish/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(
+      (screen.getByRole("button", { name: "Publish the site settings" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
     // A copy whose code isn't live's: content from it would go onto code it wasn't written for.
     cleanup();
     forgetChanges();
@@ -798,9 +952,10 @@ describe("Publish", { tags: ["smoke"] }, () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual(["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "and 2 more"]);
-    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(
+      (screen.getByRole("button", { name: "Publish the site settings" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
     // Dev on: the live site has no dev copy, so Publish waits for it to be off.
     cleanup();
     forgetChanges();
@@ -808,9 +963,10 @@ describe("Publish", { tags: ["smoke"] }, () => {
     draw("publish");
     expect(await screen.findByRole("heading", { name: "Dev is on" })).toBeTruthy();
     expect(screen.getByText(/Switch Dev off to publish/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(
+      (screen.getByRole("button", { name: "Publish the site settings" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
   });
 
   test("runs, then follows its pull request until it is live", async () => {
@@ -841,7 +997,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
       { state: "merged", live: false },
       { state: "merged", live: true },
     ];
-    fireEvent.click(await screen.findByRole("button", { name: "Publish 1 page" }));
+    fireEvent.click(await screen.findByRole("button", { name: SENDS }));
     expect(await screen.findByText(/^Publishing… /)).toBeTruthy();
     await act(() => vi.advanceTimersByTimeAsync(2000));
     const link = await screen.findByRole("link", { name: "Pull request #42 opened" });
@@ -869,7 +1025,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
     cleanup();
     forgetChanges();
     draw("publish");
-    expect(await screen.findByRole("button", { name: "Publish 1 page" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: SENDS })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Pull request #42/ })).toBeNull();
   });
 
@@ -916,7 +1072,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
     draw("publish");
     cleanup();
     draw("publish");
-    expect(await screen.findByRole("button", { name: "Publish 1 page" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: SENDS })).toBeTruthy();
     expect(screen.queryByText(/upload first/)).toBeNull();
     cleanup();
     tool.publishing = [
@@ -964,7 +1120,7 @@ describe("Publish", { tags: ["smoke"] }, () => {
         : real(url, init),
     );
     draw("publish");
-    fireEvent.click(await screen.findByRole("button", { name: "Publish 1 page" }));
+    fireEvent.click(await screen.findByRole("button", { name: SENDS }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Publish stopped: Publish is already running",
     );
@@ -983,6 +1139,21 @@ describe("the menu's screens", { tags: ["smoke"] }, () => {
     expect(go).toHaveBeenCalledWith({ name: "row", row: "pictures" });
     fireEvent.click(screen.getByRole("button", { name: /Check fails/ }));
     expect(assigned).toEqual([TALK]);
+    // Each album's pictures are read in turn; one that can't be read is passed over.
+    await waitFor(() =>
+      expect(tool.calls).toContain("GET /_manage/api/albums/media?id=studio%2Falbums%2Ftorn"),
+    );
+    await waitFor(() => expect(screen.queryByText(/Reading/)).toBeNull());
+  });
+
+  test("Needs you closed while its pictures are read reads no further", async () => {
+    draw("needs");
+    cleanup();
+    await waitFor(() =>
+      expect(tool.calls).toContain("GET /_manage/api/albums/media?id=studio%2Falbums%2Fice"),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(tool.calls).not.toContain("GET /_manage/api/albums/media?id=studio%2Falbums%2Ftorn");
   });
 
   test("History and Activity, newest first; Activity opens each page", async () => {
@@ -992,6 +1163,13 @@ describe("the menu's screens", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("link", { name: "content: update About" }).getAttribute("href")).toBe(
       "https://github.com/x/y/pull/3",
     );
+    // Put back from History reads History again.
+    const read = tool.calls.filter((c) => c.startsWith("GET /history")).length;
+    fireEvent.click(screen.getByRole("button", { name: "Put back Old notes" }));
+    await waitFor(() =>
+      expect(tool.calls.filter((c) => c.startsWith("GET /history")).length).toBeGreaterThan(read),
+    );
+    expect(tool.bodies.at(-1)).toEqual({ trash: "t2" });
     cleanup();
     const { go } = draw("activity");
     fireEvent.click(await screen.findByRole("button", { name: "About me" }));

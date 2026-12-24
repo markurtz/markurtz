@@ -13,6 +13,7 @@ import type { Failed } from "../../../src/site/checks.ts";
 import { RunError } from "../../../src/site/git.ts";
 import {
   bodyOf,
+  liveTextsOf,
   planPublish,
   publish,
   type PublishContext,
@@ -505,6 +506,60 @@ describe("what Publish leaves alone", { tags: ["smoke"] }, () => {
         `${PREFIX}/site.yaml`,
       ].toSorted(),
     );
+  });
+
+  test("a page moved or taken away goes with the pages that stop naming it, and values dropped", async () => {
+    // Live has About pointing at the talk, and a recipe using a tag the settings list.
+    write(repo.content, {
+      "about/page.yaml": "title: About\nsummary: See /professional/speaking/a-talk/\n",
+      "site.yaml": "labels:\n  media:\n    what: [Penguins]\n",
+      "lab/recipes/stew/page.yaml": "title: Stew\ntags: [Penguins]\n",
+    });
+    git(repo.root, "add", "-A");
+    git(repo.root, "commit", "--quiet", "-m", "live");
+    git(repo.root, "push", "--quiet", "origin", "HEAD:main");
+    git(repo.root, "fetch", "--quiet", "origin");
+    // Here: the talk moved to b-talk (About now names it there), and Penguins is dropped.
+    rmSync(join(repo.content, TALK), { recursive: true });
+    write(repo.content, {
+      "professional/speaking/b-talk/page.yaml": "title: A talk\ndate: 2026-10\n",
+      "about/page.yaml": "title: About\nsummary: See /professional/speaking/b-talk/\n",
+      "site.yaml": "labels:\n  media:\n    what: []\n",
+      "lab/recipes/stew/page.yaml": "title: Stew\n",
+    });
+    const plan = await planPublish(ctxOf(), () => [
+      "",
+      "about",
+      "professional/speaking/b-talk",
+      "lab/recipes/stew",
+    ]);
+    expect(plan.ties).toEqual(
+      expect.arrayContaining([
+        { page: "about", needs: "professional/speaking/b-talk", why: "page" },
+        { page: null, needs: "lab/recipes/stew", why: "drops" },
+        { page: TALK, needs: "about", why: "stops" },
+        { page: TALK, needs: "professional/speaking/b-talk", why: "moved" },
+        { page: "professional/speaking/b-talk", needs: TALK, why: "moved" },
+      ]),
+    );
+    const only = (folder: string | undefined) =>
+      plan.changes
+        .filter((p) => p.folder === folder)
+        .flatMap((p) => p.files.map((f) => ({ file: f.file, stamp: f.stamp })));
+    // Half of the move alone is refused, and so are the settings without the recipe.
+    await expect(publish(ctxOf(), all, {}, only(TALK))).rejects.toThrow(/must go too/);
+    await expect(publish(ctxOf(), all, {}, only(undefined))).rejects.toThrow(/Stew must go too/);
+  });
+
+  test("a page file live has that doesn't read names nothing", async () => {
+    const texts = await liveTextsOf(
+      { run: async () => ({ code: 0, out: "title: [\n", err: "" }), content: "", prefix: PREFIX },
+      [
+        { folder: "a", title: "A", files: [{ file: "a/page.yaml", how: "changed" }] },
+        { folder: undefined, title: "site.yaml", files: [{ file: "site.yaml", how: "changed" }] },
+      ],
+    );
+    expect(texts).toEqual(new Map([["a/page.yaml", new Set()]]));
   });
 
   test("a draft with facts still to confirm stays here until they are filled in", async () => {

@@ -42,9 +42,11 @@ import {
   putBack,
   undoAll,
   undoChange,
+  withHeld,
 } from "./api.ts";
 import { Icon } from "./icon.tsx";
 import { albumOf } from "./pictures.tsx";
+import { onHeldKept } from "./pictures/model.ts";
 import { type Choosing, type Line, linesIn, PageCard } from "./changed.tsx";
 import { allNeeds, usePictureNeeds } from "./needed.ts";
 import { usePublishAs } from "./publishAs.ts";
@@ -63,7 +65,35 @@ interface Shared {
   readonly error?: string;
 }
 
-let shared: Shared = {};
+/** Where the last Changes read waits for the next page load, and how long it serves there. */
+const KEPT_KEY = "manage:changes";
+const KEPT_MS = 60_000;
+
+/** The last Changes read in this tab, while fresh: a page load shows it while it reads again. */
+export const keptView = (now: number = Date.now()): Shared => {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(KEPT_KEY) ?? "null") as {
+      view?: ChangesView;
+      at?: number;
+    } | null;
+    return kept?.view && typeof kept.at === "number" && now - kept.at < KEPT_MS
+      ? { view: kept.view }
+      : {};
+  } catch {
+    return {};
+  }
+};
+
+/** Keeps a Changes read for the next page load. */
+const keepView = (view: ChangesView): void => {
+  try {
+    sessionStorage.setItem(KEPT_KEY, JSON.stringify({ view, at: Date.now() }));
+  } catch {
+    // Read afresh, then.
+  }
+};
+
+let shared: Shared = keptView();
 const hearers = new Set<() => void>();
 let asking: { key: number; done: Promise<void> } | undefined;
 let pending = false;
@@ -75,7 +105,8 @@ export const askChanges = (key: number): Promise<void> => {
   const done = readChanges()
     .then((view) => {
       if (!Array.isArray(view.changes)) throw new Error("Changes gave no list");
-      shared = { view };
+      shared = { view: withHeld(view) };
+      keepView(view);
       return undefined;
     })
     .catch((e: Error) => {
@@ -89,18 +120,54 @@ export const askChanges = (key: number): Promise<void> => {
   return settled;
 };
 
+/** Where focus goes after an undo, kept for a page load the undo causes. */
+const LAND_KEY = "manage:undo-land";
+
+/** Keeps, or forgets, which Undo focus lands on once an undo is done. */
+const landAfter = (at: number | undefined, now: number = Date.now()): void => {
+  if (at === undefined) sessionStorage.removeItem(LAND_KEY);
+  else sessionStorage.setItem(LAND_KEY, JSON.stringify({ at, t: now }));
+};
+
+/** The Undo an undo before this page load left focus for, while fresh; taken once. */
+const landing = (now: number = Date.now()): number | undefined => {
+  const text = sessionStorage.getItem(LAND_KEY);
+  sessionStorage.removeItem(LAND_KEY);
+  try {
+    const kept = JSON.parse(text ?? "null") as { at?: number; t?: number } | null;
+    return typeof kept?.at === "number" && typeof kept.t === "number" && now - kept.t < KEPT_MS
+      ? kept.at
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /** Forgets what was read, as a test starts afresh. */
 export const forgetChanges = (): void => {
+  sessionStorage.removeItem(KEPT_KEY);
   shared = {};
   asking = undefined;
   pending = false;
 };
 
-/** Changes, read again whenever `changed` moves. */
+/** Each read asked after held picture edits were kept: its own key, so it is read again. */
+let keptReads = 0;
+let hearingKept = false;
+
+/** Changes, read again whenever `changed` moves, and when picture edits are kept for Publish. */
 const useChanges = (changed: number): Shared => {
   useEffect(() => {
     void askChanges(changed);
   }, [changed]);
+  // One hearer for the tab, however many parts read Changes.
+  if (!hearingKept) {
+    hearingKept = true;
+    onHeldKept(() => {
+      keptReads -= 1;
+      void askChanges(keptReads);
+    });
+  }
   return useSyncExternalStore(
     (heard) => {
       hearers.add(heard);
@@ -209,7 +276,7 @@ const choosingOf = (
   const needer = c.neededBy.get(key);
   return {
     chosen: c.going.includes(p),
-    needed: needer === undefined ? undefined : W.neededBy(needer),
+    needed: needer,
     waits: p.folder !== undefined && c.unfilled.has(p.folder) ? W.fillFirst : undefined,
     onChoose: (on) => choose(key, on),
   };
@@ -502,10 +569,14 @@ const ChangesScreen = (props: ToolProps) => {
   const opener = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const said = useRef<HTMLOutputElement>(null);
-  /** Where focus lands once an undo is done: the Undo now in its place, or what is left. */
-  const land = useRef<number | "said" | undefined>(undefined);
+  /**
+   * Where focus lands once an undo is done: the Undo now in its place, or what is left. An undo
+   * that reloads the page leaves it for the page that comes: it is found there, while fresh.
+   */
+  const [landed] = useState(landing);
+  const land = useRef<number | "said" | undefined>(landed);
   useEffect(() => {
-    if (busy || land.current === undefined) return;
+    if (busy || land.current === undefined || !view) return;
     const at = land.current;
     land.current = undefined;
     const left = [
@@ -583,8 +654,10 @@ const ChangesScreen = (props: ToolProps) => {
     land.current = "said";
     setBusy(false);
   };
+  // Each card's Undo answers nothing while one runs.
   const undo = async (from: HTMLButtonElement, line: Line): Promise<void> => {
     const at = [...(root.current?.querySelectorAll("button[data-undo]") ?? [])].indexOf(from);
+    landAfter(Math.max(at, 0));
     setBusy(true);
     try {
       const after = await undoChange(line.file.file, line.file.stamp, line.field?.path, line.said);
@@ -596,6 +669,7 @@ const ChangesScreen = (props: ToolProps) => {
     }
     await askChanges(-Date.now());
     land.current = Math.max(at, 0);
+    landAfter(undefined);
     setBusy(false);
   };
   const all = async (): Promise<void> => {
@@ -891,7 +965,7 @@ const PublishScreen = (props: ToolProps) => {
           disabled={blocked}
           onClick={() => void go()}
         >
-          {pages.length ? W.goLive(pages.length) : W.goLiveSettings}
+          {W.goLive(pages.length, pages.length < going.length)}
         </button>
       </div>
     </>
@@ -916,8 +990,10 @@ export const inTheWay = (view: ChangesView, going: readonly PageChanges[]): Page
 /** Changes, at the foot: how many, and how many checks fail. */
 const ChangesPart = (props: ToolProps) => {
   const { view, error } = useChanges(props.changed);
+  // A client gallery's pictures go by Send, never by Publish: the site's count there misleads.
+  const as = usePublishAs();
   // The tool refused or can't read: nothing to count or publish; the screen says why.
-  if (error && !view) return null;
+  if (as || (error && !view)) return null;
   const n = view ? countOf(view.changes) : 0;
   const failing = view?.failed.length ?? 0;
   return (
@@ -954,6 +1030,7 @@ const footWords = (s: Standing | undefined): string | undefined => {
 const PublishPart = (props: ToolProps) => {
   const followed = useFollowing();
   const { view, error } = useChanges(props.changed);
+  const choice = useChoice();
   const as = usePublishAs();
   // A client gallery open: its Publish is Send.
   if (as)
@@ -964,17 +1041,19 @@ const PublishPart = (props: ToolProps) => {
     );
   if (error && !view) return null;
   const words = followed ? footWords(followed.standing) : undefined;
+  // It says what it sends: the pages ticked in Changes, and the settings when they go.
+  const going = view ? choiceOf(view, choice).going : [];
+  const pages = going.filter((p) => p.folder !== undefined).length;
+  const label = W.goLive(pages, pages < going.length);
   return (
     <button
       type="button"
       className="action"
       data-primary=""
-      aria-label={
-        words ? `${W.publish}, ${W.footPr(followed?.number as number, words)}` : undefined
-      }
+      aria-label={words ? `${label}, ${W.footPr(followed?.number as number, words)}` : undefined}
       onClick={() => props.go({ name: "tool", tool: "publish" })}
     >
-      {W.publish}
+      {label}
       {words ? (
         <span
           className="count"

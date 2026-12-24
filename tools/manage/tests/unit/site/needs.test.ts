@@ -56,6 +56,10 @@ describe("what needs you", { tags: ["smoke"] }, () => {
       "studio/albums/empty/page.yaml": "title: Empty\n",
       "studio/albums/full/page.yaml": "title: Full\n",
       "studio/albums/full/media.yaml": RECORD(1),
+      // A page that doesn't read is no draft; a record that doesn't read says nothing of it.
+      "lab/torn/page.yaml": "title: [\n",
+      "studio/albums/torn/page.yaml": "title: Torn\n",
+      "studio/albums/torn/media.yaml": "files: [\n",
     });
     const needs = needsOf(repo.content, pageFolders(repo.content)).filter(
       (n) => n.kind === "page" || n.kind === "empty",

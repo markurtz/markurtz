@@ -21,14 +21,17 @@
 }
 
 .ch-head h3 {
+  display: -webkit-box;
   flex: 1;
   min-width: 0;
   margin: 0;
   overflow: hidden;
   font-size: 0.88rem;
   font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  /* A long title takes two lines, then ends in an ellipsis; its whole text is on hover. */
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .ch-open {
@@ -99,16 +102,22 @@
 
 .ch-words small.ch-detail {
   display: block;
-  overflow: hidden;
   color: var(--k-faint);
   font-size: 0.74rem;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  /* Old and new are each cut short already: both show whole, wrapping at Panel. */
+  overflow-wrap: anywhere;
 }
 
 .ch-choose {
   flex: none;
   margin: 0;
+}
+
+/* Why a tick can't be taken off: a page going needs this one. */
+.ch-tied {
+  flex: none;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
 }
 
 .ch-undo {

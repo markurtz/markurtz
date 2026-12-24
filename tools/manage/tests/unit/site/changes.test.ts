@@ -10,7 +10,9 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
   changesOf,
+  deletePage,
   fieldsDiffer,
+  heldPages,
   rowsDiffer,
   undoField,
   undoFile,
@@ -261,5 +263,38 @@ describe("undo", { tags: ["smoke"] }, () => {
       "lab/page.yaml isn't a page's page.yaml",
     );
     expect(readFileSync(join(away, "page.yaml"), "utf8")).toBe("title: Away\n");
+  });
+});
+
+describe("pages with picture edits held", { tags: ["sanity"] }, () => {
+  test("names each page an album's held edits are for, by its title", () => {
+    const dir = mkdtempSync(join(tmpdir(), "held-"));
+    write(dir, {
+      "page.yaml": "title: Home\n",
+      "studio/albums/ice/page.yaml": "title: Ice\n",
+      "studio/albums/bare/page.yaml": "- a list\n",
+    });
+    expect(heldPages(dir, {})).toEqual([]);
+    expect(
+      heldPages(dir, { "studio/albums/ice": 2, "studio/albums/bare": 1, "studio/albums/gone": 4 }),
+    ).toEqual([
+      {
+        folder: "studio/albums/bare",
+        address: "/studio/albums/bare/",
+        title: "studio/albums/bare",
+        held: 1,
+      },
+      { folder: "studio/albums/ice", address: "/studio/albums/ice/", title: "Ice", held: 2 },
+    ]);
+    rmSync(dir, { recursive: true });
+  });
+
+  test("deleting a page is refused for Home and for a folder with no page", async () => {
+    const repo = scratchRepo({ "page.yaml": "title: Home\n" });
+    const bin = join(mkdtempSync(join(tmpdir(), "manage-bin-")), "t");
+    await expect(deletePage(ctxOf(repo), "", bin)).rejects.toThrow(/Home can't be deleted/);
+    await expect(deletePage(ctxOf(repo), "gone", bin)).rejects.toThrow(
+      /gone has no page to delete/,
+    );
   });
 });

@@ -32,6 +32,7 @@ import { catchUp } from "./catchup.ts";
 import {
   changesOf,
   deletePage,
+  heldPages,
   liveText,
   type PageChanges,
   putBack,
@@ -95,6 +96,8 @@ export interface SiteContext {
   readonly saves: string;
   /** Draws a page in the site's dev server, to say whether the site still can. */
   readonly check?: Check;
+  /** How many picture edits each album holds for Publish; none held when left out. */
+  readonly held?: () => Readonly<Record<string, number>>;
 }
 
 /** An address on the site. */
@@ -411,7 +414,11 @@ export const siteApiOf = (ctx: SiteContext) => {
       )
       .get("/changes", async (c) => {
         const plan = await planPublish(site, all);
-        return c.json({ ...plan, staged: (await stagedIn(site.staged)).length });
+        return c.json({
+          ...plan,
+          staged: (await stagedIn(site.staged)).length,
+          held: heldPages(ctx.content, ctx.held?.() ?? {}),
+        });
       })
       .post(
         "/changes/undo",

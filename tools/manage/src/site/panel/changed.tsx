@@ -14,10 +14,10 @@
 
 import type { ReactNode } from "react";
 import type { FieldChange, FileChange, PageChanges } from "../changes.ts";
+import type { ShownChanges } from "./api.ts";
 import type { PageCheck } from "../publish.ts";
 import type { Said, SaidKey } from "../said.ts";
 import { Icon, type IconName } from "./kit/icons.tsx";
-import { albumOf, heldFor } from "./pictures/model.ts";
 import { CHANGED_WORDS as W, LIVE_WORDS as L } from "./words.ts";
 
 /** A group of a page's changes, as Changes shows them. */
@@ -151,16 +151,22 @@ export const linesOf = (page: PageChanges): { group: Group; lines: Line[] }[] =>
   return GROUPS.flatMap((group) => (by.has(group) ? [{ group, lines: by.get(group) ?? [] }] : []));
 };
 
-/** How many edits wait in a page's pictures to be written into the originals. */
-export const heldOn = (page: PageChanges): number =>
-  page.folder === undefined ? 0 : heldFor(albumOf(page.folder)).length;
+/**
+ * How many edits wait in a page's pictures to be written into the originals, as the tool keeps
+ * them: the same whether or not this tab has opened the page's workspace.
+ */
+export const heldOn = (page: ShownChanges): number => page.held ?? 0;
 
 /**
  * How many changes a page has, as its card counts them: one for each line, and one for its
  * edits waiting to be written into the originals, however many.
  */
-export const linesIn = (page: PageChanges): number =>
+export const linesIn = (page: ShownChanges): number =>
   linesOf(page).reduce((n, g) => n + g.lines.length, 0) + (heldOn(page) ? 1 : 0);
+
+/** The id of the word that says why a part's tick can't be taken off. */
+const tiedId = (page: PageChanges): string =>
+  `ch-tied-${page.folder ?? "settings"}`.replaceAll("/", "-");
 
 /** Whether a page is new here: live has never had its page.yaml. */
 export const isNewPage = (page: PageChanges): boolean =>
@@ -171,7 +177,7 @@ export const isNewPage = (page: PageChanges): boolean =>
 /** Whether Publish takes a page, and whether that can be changed here. */
 export interface Choosing {
   readonly chosen: boolean;
-  /** Why it goes whatever is ticked: another chosen page needs it. */
+  /** The page going that needs it, by its name: it goes whatever is ticked. */
   readonly needed?: string | undefined;
   /** Why it stays here whatever is ticked: a draft with facts still to confirm. */
   readonly waits?: string | undefined;
@@ -192,7 +198,7 @@ export const PageCard = ({
   onDelete,
   children,
 }: {
-  readonly page: PageChanges;
+  readonly page: ShownChanges;
   /** Its name, and whether Publish brings it in or takes it away. */
   readonly name: ReactNode;
   /** The same name as plain words, for the buttons' names. */
@@ -225,12 +231,13 @@ export const PageCard = ({
             className="ch-choose"
             checked={choosing.chosen}
             disabled={busy || choosing.needed !== undefined || choosing.waits !== undefined}
-            title={choosing.needed ?? choosing.waits}
+            title={choosing.needed === undefined ? choosing.waits : L.neededBy(choosing.needed)}
             aria-label={L.chooseOf(title)}
+            aria-describedby={choosing.needed === undefined ? undefined : tiedId(page)}
             onChange={(e) => choosing.onChoose(e.currentTarget.checked)}
           />
         ) : null}
-        <h3>
+        <h3 title={title}>
           {onOpen ? (
             <button type="button" className="ch-open" onClick={onOpen}>
               {name}
@@ -250,6 +257,11 @@ export const PageCard = ({
             {L.fillIn}
           </button>
         ) : null}
+        {choosing?.needed === undefined ? null : (
+          <small className="ch-tied" id={tiedId(page)}>
+            {L.goesWith(choosing.needed)}
+          </small>
+        )}
         <span className="ch-count">{W.count(count)}</span>
       </header>
       <ul className="ch-parts">
@@ -268,10 +280,11 @@ export const PageCard = ({
                     <button
                       type="button"
                       className="ch-undo"
-                      disabled={busy}
+                      // Kept in reach while an undo runs, so focus and the next key stay here.
+                      aria-disabled={busy || undefined}
                       data-undo=""
                       aria-label={L.undoOf(line.name, title)}
-                      onClick={(e) => onUndo(e.currentTarget, line)}
+                      onClick={(e) => (busy ? undefined : onUndo(e.currentTarget, line))}
                     >
                       {L.undo}
                     </button>
@@ -294,9 +307,9 @@ export const PageCard = ({
                   <button
                     type="button"
                     className="ch-undo"
-                    disabled={busy}
+                    aria-disabled={busy || undefined}
                     aria-label={W.openPicturesOf(title)}
-                    onClick={onOpenPictures}
+                    onClick={busy ? undefined : onOpenPictures}
                   >
                     {W.openPictures}
                   </button>
@@ -314,9 +327,9 @@ export const PageCard = ({
             data-danger=""
             data-undo=""
             data-delete={page.folder}
-            disabled={busy}
+            aria-disabled={busy || undefined}
             aria-label={L.deleteNewOf(title)}
-            onClick={(e) => onDelete?.(e.currentTarget)}
+            onClick={(e) => (busy ? undefined : onDelete?.(e.currentTarget))}
           >
             {L.deleteNew}
           </button>

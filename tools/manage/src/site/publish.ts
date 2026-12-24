@@ -34,9 +34,16 @@ import { join, posix } from "node:path";
 import { isDev, refuseInDev } from "../shared/dev.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import type { Storage } from "../storage.ts";
-import { changesOf, type ChangesContext, LIVE, type PageChanges } from "./changes.ts";
+import {
+  changesOf,
+  type ChangesContext,
+  type FileChange,
+  LIVE,
+  liveText,
+  type PageChanges,
+} from "./changes.ts";
 import { type Failed, HELD } from "./checks.ts";
-import { pagesIn, shownAt } from "./document.ts";
+import { pageFileOf, pagesIn, shownAt } from "./document.ts";
 import { must, RunError } from "./git.ts";
 import { type Uploaded, uploadStaged } from "./stage.ts";
 import { pathOfFolder } from "@markurtz/media-contract/records";
@@ -98,10 +105,15 @@ export interface PublishPlan {
  * needs, and why.
  */
 export interface Tie {
-  readonly page: string;
-  /** The page it needs, by folder, or none for the settings. */
+  /** The part that needs another, by folder, or none for the settings. */
+  readonly page: string | null;
+  /** The part it needs, by folder, or none for the settings. */
   readonly needs: string | null;
-  readonly why: "settings" | "page";
+  /**
+   * Why: it uses a value the settings newly list; it names a new page; it is one half of a page
+   * moved; a page goes that it stops naming; the settings drop a value it stops using.
+   */
+  readonly why: "settings" | "page" | "moved" | "stops" | "drops";
 }
 
 /** A part's key in a choice: its folder, or `null` for the settings. */
@@ -113,6 +125,40 @@ const textsIn = (v: unknown, out: Set<string> = new Set()): Set<string> => {
   else if (Array.isArray(v)) for (const x of v) textsIn(x, out);
   else if (typeof v === "object" && v !== null) for (const x of Object.values(v)) textsIn(x, out);
   return out;
+};
+
+/** The texts of each changed page file as live has it, by file: what a page stops naming. */
+export type LiveTexts = ReadonlyMap<string, ReadonlySet<string>>;
+
+/** Reads, from live, the texts of each page file that changed or went. */
+export const liveTextsOf = async (
+  ctx: ChangesContext,
+  changes: readonly PageChanges[],
+): Promise<LiveTexts> => {
+  const files = changes.flatMap((p) =>
+    p.folder === undefined
+      ? []
+      : p.files.filter((f) => f.how !== "added" && posix.basename(f.file) === "page.yaml"),
+  );
+  const read = await Promise.all(
+    files.map(async (f): Promise<[string, Set<string>]> => {
+      const text = await liveText(ctx, f.file);
+      try {
+        return [f.file, textsIn(text === undefined ? undefined : parse(text))];
+      } catch {
+        return [f.file, new Set()];
+      }
+    }),
+  );
+  return new Map(read);
+};
+
+/** Whether texts name a page, by its address or its folder. */
+const names = (texts: Iterable<string>, folder: string): boolean => {
+  const address = shownAt(folder);
+  for (const t of texts)
+    if (t.includes(address) || t === folder || t.includes(`${folder}/`)) return true;
+  return false;
 };
 
 /** The texts of a page's changed files as they are here. */
@@ -131,34 +177,66 @@ const pageTexts = (content: string, p: PageChanges): Set<string> => {
 };
 
 /**
- * What each changed page needs to go with it: the settings when it uses a value they newly list,
- * and each new page whose address or folder it names.
+ * What each changed part needs to go with it, so no part goes live half made: a page using a value
+ * the settings newly list needs them, and a page naming a new page needs it. A page taken away
+ * needs every changed page that stops naming it, and the settings dropping a value need every
+ * page that stops using it. A page moved (taken away, and a new one named where it was) goes as
+ * one: each half needs the other.
  */
-export const tiesOf = (content: string, changes: readonly PageChanges[]): Tie[] => {
+export const tiesOf = (
+  content: string,
+  changes: readonly PageChanges[],
+  live: LiveTexts = new Map(),
+): Tie[] => {
   const settings = changes.find((p) => p.folder === undefined);
-  const added = new Set(
-    (settings?.files ?? []).flatMap((f) =>
-      (f.said ?? []).flatMap((s) => (s.kind === "list" ? s.added : [])),
+  const lists = (settings?.files ?? []).flatMap((f) =>
+    (f.said ?? []).flatMap((s) => (s.kind === "list" ? [s] : [])),
+  );
+  const added = new Set(lists.flatMap((s) => s.added));
+  const dropped = new Set(lists.flatMap((s) => s.removed));
+  const pageFile = (p: PageChanges, how: FileChange["how"]): boolean =>
+    p.folder !== undefined &&
+    p.files.some((f) => f.file === pageFileOf(p.folder as string) && f.how === how);
+  const fresh = changes.filter((p) => pageFile(p, "added"));
+  const gone = changes.filter((p) => pageFile(p, "removed"));
+  const here = new Map(
+    changes.flatMap((p) =>
+      p.folder === undefined ? [] : [[p.folder, [...pageTexts(content, p)]]],
     ),
   );
-  const fresh = changes.filter(
-    (p) => p.folder && p.files.some((f) => f.file === `${p.folder}/page.yaml` && f.how === "added"),
-  );
-  return changes.flatMap((p): Tie[] => {
-    if (p.folder === undefined) return [];
-    const texts = [...pageTexts(content, p)];
-    const ties: Tie[] = [];
+  const was = (p: PageChanges): readonly string[] =>
+    p.folder === undefined ? [] : [...(live.get(pageFileOf(p.folder)) ?? [])];
+  const ties: Tie[] = [];
+  for (const p of changes) {
+    if (p.folder === undefined) continue;
+    const texts = here.get(p.folder) ?? [];
     if (settings && texts.some((t) => added.has(t)))
       ties.push({ page: p.folder, needs: null, why: "settings" });
-    for (const q of fresh) {
-      const folder = q.folder as string;
-      if (folder === p.folder) continue;
-      const address = shownAt(folder);
-      if (texts.some((t) => t.includes(address) || t === folder || t.includes(`${folder}/`)))
-        ties.push({ page: p.folder, needs: folder, why: "page" });
-    }
-    return ties;
-  });
+    if (settings && was(p).some((t) => dropped.has(t)) && !texts.some((t) => dropped.has(t)))
+      ties.push({ page: null, needs: p.folder, why: "drops" });
+    for (const q of fresh)
+      if (q.folder !== p.folder && names(texts, q.folder as string))
+        ties.push({ page: p.folder, needs: q.folder as string, why: "page" });
+  }
+  for (const o of gone) {
+    const folder = o.folder as string;
+    const stoppers = changes.filter(
+      (p) =>
+        p.folder !== undefined &&
+        p.folder !== folder &&
+        names(was(p), folder) &&
+        !names(here.get(p.folder) ?? [], folder),
+    );
+    for (const p of stoppers) ties.push({ page: folder, needs: p.folder as string, why: "stops" });
+    // A page that stops naming the old one and names a new one in its place: the page moved.
+    for (const n of fresh)
+      if (stoppers.some((p) => names(here.get(p.folder as string) ?? [], n.folder as string)))
+        ties.push(
+          { page: folder, needs: n.folder as string, why: "moved" },
+          { page: n.folder as string, needs: folder, why: "moved" },
+        );
+  }
+  return ties;
 };
 
 /** Whether a page is a draft with facts still to confirm, held marks in its page file. */
@@ -236,7 +314,7 @@ export const planPublish = async (
   chosen?: ReadonlySet<string | null>,
 ) => {
   const whole = await changesOf(ctx);
-  const ties = tiesOf(ctx.content, whole);
+  const ties = tiesOf(ctx.content, whole, await liveTextsOf(ctx, whole));
   const unfilled = whole.flatMap((p) =>
     p.folder !== undefined && unfilledDraft(ctx.content, p) ? [p.folder] : [],
   );
@@ -440,7 +518,7 @@ const choiceOf = async (
     return new Set(whole.filter((p) => p.files.some((f) => named.has(f.file))).map(partOf));
   }
   const unfilled = new Set(whole.filter((p) => unfilledDraft(ctx.content, p)).map(partOf));
-  const ties = tiesOf(ctx.content, whole);
+  const ties = tiesOf(ctx.content, whole, await liveTextsOf(ctx, whole));
   return new Set(
     whole.map(partOf).filter((part) => ![...withTies([part], ties)].some((x) => unfilled.has(x))),
   );

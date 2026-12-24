@@ -21,7 +21,7 @@ import { storageFromEnv } from "../../storage.ts";
 import { type AppContext, checked } from "../server.ts";
 import { albumTitleOf, type Cloud, listAlbums, treeOf } from "./list.ts";
 import { InputError } from "../../shared/job.ts";
-import { readHeld, writeHeld } from "./held.ts";
+import { heldCounts, readHeld, writeHeld } from "./held.ts";
 import { readLocal, stampOf, writeLocal } from "./local.ts";
 import { moveOldSettings, waitingMove } from "./migrate.ts";
 import { albumMedia } from "./media.ts";
@@ -139,6 +139,7 @@ export const albumApiOf = (ctx: AppContext) => {
         });
       },
     )
+    .get("/held/all", (c) => c.json(heldCounts(ctx.localFile)))
     .get("/held", checked("query", z.strictObject({ album: z.string().min(1) })), (c) =>
       c.json(readHeld(ctx.localFile, c.req.valid("query").album)),
     )

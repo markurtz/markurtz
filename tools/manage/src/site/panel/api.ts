@@ -8,7 +8,7 @@
  * @module
  */
 
-import type { PageChanges } from "../changes.ts";
+import type { HeldPage, PageChanges } from "../changes.ts";
 import type { SaidKey } from "../said.ts";
 import type { Edit, NoPage, PageLink, PageView } from "../document.ts";
 import type { Happened } from "../history.ts";
@@ -18,7 +18,7 @@ import type { PageCheck } from "../integration.ts";
 import type { StagedFile } from "../stage.ts";
 
 export type { Edit, NoPage, PageLink, PageView, Row } from "../document.ts";
-export type { FieldChange, FileChange, PageChanges } from "../changes.ts";
+export type { FieldChange, FileChange, HeldPage, PageChanges } from "../changes.ts";
 export type { Said, SaidKey } from "../said.ts";
 export type { ToFill } from "../fill.ts";
 export type { Need } from "../needs.ts";
@@ -189,8 +189,45 @@ export const readLabels = async (): Promise<Labels> => {
 export const changeLabel = (stamp: string, list: string, change: LabelChange) =>
   put<Labels & { readonly changed: number }>("labels", { stamp, list, change }, "labels");
 /** Changes: what differs from live, the checks in the way, the held marks, the staged pictures. */
-export type ChangesView = Omit<PublishPlan, "ties" | "unfilled" | "every"> &
-  Partial<Pick<PublishPlan, "ties" | "unfilled" | "every">> & { readonly staged: number };
+export type ChangesView = Omit<PublishPlan, "ties" | "unfilled" | "every" | "changes"> &
+  Partial<Pick<PublishPlan, "ties" | "unfilled" | "every">> & {
+    readonly staged: number;
+    /** Each page's changes, with how many picture edits it holds for Publish. */
+    readonly changes: readonly ShownChanges[];
+    /** The pages with picture edits held, as the tool reads them. */
+    readonly held?: readonly HeldPage[];
+  };
+
+/** A page's changes as Changes shows them: its files, and the picture edits it holds. */
+export type ShownChanges = PageChanges & { readonly held?: number };
+
+/**
+ * Changes with the held picture edits on their pages' cards: a page whose only change they are is
+ * listed too, in its place by folder, the settings last.
+ */
+export const withHeld = (view: ChangesView): ChangesView => {
+  const held = new Map((view.held ?? []).map((h) => [h.folder, h]));
+  if (held.size === 0) return view;
+  const listed = new Set(view.changes.map((p) => p.folder));
+  const changes: ShownChanges[] = view.changes.map((p) => {
+    const h = p.folder === undefined ? undefined : held.get(p.folder);
+    return h ? Object.assign({}, p, { held: h.held }) : p;
+  });
+  for (const h of held.values())
+    if (!listed.has(h.folder))
+      changes.push({
+        folder: h.folder,
+        address: h.address,
+        title: h.title,
+        files: [],
+        held: h.held,
+      });
+  return Object.assign({}, view, {
+    changes: changes.toSorted((a, b) =>
+      a.folder === undefined ? 1 : b.folder === undefined ? -1 : a.folder.localeCompare(b.folder),
+    ),
+  });
+};
 
 /** A JSON call's answer, or its reason as an error; the panel's routes unless `base` says. */
 export const readJson = async <T>(
