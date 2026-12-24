@@ -92,17 +92,21 @@ const Step = ({
   open,
   controls,
   onToggle,
+  why,
 }: {
   readonly name: string;
   readonly open: boolean;
   readonly controls: string;
   readonly onToggle: () => void;
+  /** Why it can't be taken: the button is off, with this as its hint. */
+  readonly why?: string | undefined;
 }) => (
   <button
     type="button"
     className="life-toggle"
-    aria-expanded={open}
-    {...(open ? { "aria-controls": controls } : {})}
+    aria-expanded={why ? undefined : open}
+    {...(open && !why ? { "aria-controls": controls } : {})}
+    {...(why ? { disabled: true, title: why, "aria-description": why } : {})}
     onClick={onToggle}
   >
     {name}
@@ -110,12 +114,38 @@ const Step = ({
 );
 
 /** The part a step opens, brought into view as it opens. */
-const Opened = ({ id, children }: { readonly id: string; readonly children: ReactNode }) => {
+const Opened = ({
+  id,
+  children,
+  onClose,
+}: {
+  readonly id: string;
+  readonly children: ReactNode;
+  /** Escape in it closes it, and only it: the panel stays on its screen. */
+  readonly onClose?: () => void;
+}) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // scrollIntoView answers a Promise in some browsers: an effect must give nothing back.
     ref.current?.scrollIntoView({ block: "nearest" });
   }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !onClose) return undefined;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // The step it came from takes the focus back once it is shut.
+      const step = (el.getRootNode() as ParentNode).querySelector<HTMLElement>(
+        `[aria-controls="${id}"]`,
+      );
+      onClose();
+      requestAnimationFrame(() => step?.focus({ preventScroll: true }));
+    };
+    el.addEventListener("keydown", onKey);
+    return () => el.removeEventListener("keydown", onKey);
+  }, [id, onClose]);
   return (
     <div className="life-open" id={id} ref={ref}>
       {children}
@@ -474,6 +504,7 @@ export const EntryLife = ({
               open={open === "rename"}
               controls={part}
               onToggle={toggle("rename")}
+              why={life.fixed && LIFE.renameFixed(life.fixed)}
             />
             <Step
               name={LIFE.delete}
@@ -483,7 +514,7 @@ export const EntryLife = ({
             />
           </div>
           {open ? (
-            <Opened key={open} id={part}>
+            <Opened key={open} id={part} onClose={() => setOpen(undefined)}>
               {open === "duplicate" ? <Duplicate address={life.address} title={title} /> : null}
               {open === "rename" ? <Rename life={life} /> : null}
               {open === "delete" ? <Delete life={life} title={title} /> : null}

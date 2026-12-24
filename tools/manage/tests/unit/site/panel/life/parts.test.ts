@@ -229,6 +229,33 @@ describe("EntryLife", { tags: ["sanity"] }, () => {
     fireEvent.click(ren);
     expect(screen.queryByText(LIFE.renameHelp)).toBeNull();
   });
+
+  test("Escape in an open step closes the step only, and its button takes the focus", async () => {
+    entry();
+    const del = await screen.findByRole("button", { name: LIFE.delete });
+    fireEvent.click(del);
+    const part = document.getElementById(
+      del.getAttribute("aria-controls") as string,
+    ) as HTMLElement;
+    const outer = vi.fn<() => void>();
+    document.addEventListener("keydown", outer);
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((f) => {
+      f(0);
+      return 0;
+    });
+    fireEvent.keyDown(part.querySelector("button") as HTMLElement, { key: "Escape" });
+    expect(del.getAttribute("aria-expanded")).toBe("false");
+    // The panel never hears it, so it stays on its screen.
+    expect(outer).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(del);
+    // Another key does nothing.
+    fireEvent.click(del);
+    const again = document.getElementById(del.getAttribute("aria-controls") as string);
+    fireEvent.keyDown(again?.querySelector("button") as HTMLElement, { key: "a" });
+    expect(del.getAttribute("aria-expanded")).toBe("true");
+    raf.mockRestore();
+    document.removeEventListener("keydown", outer);
+  });
 });
 
 const openDuplicate = async () => {
@@ -310,8 +337,13 @@ describe("Rename", { tags: ["sanity"] }, () => {
   test("an entry that keeps its slug says why", async () => {
     answers = { "/life": { body: { ...LIFE_OF, fixed: "its files are on the media host" } } };
     entry();
-    fireEvent.click(await screen.findByRole("button", { name: LIFE.rename }));
-    expect(screen.getByText(`${LIFE.rename}: its files are on the media host.`)).toBeTruthy();
+    // Its Rename is off, with the reason as its hint: pressing it opens nothing.
+    const ren = await screen.findByRole<HTMLButtonElement>("button", { name: LIFE.rename });
+    expect(ren.disabled).toBe(true);
+    expect(ren.title).toBe("It can't be renamed: its files are on the media host.");
+    expect(ren.getAttribute("aria-expanded")).toBeNull();
+    fireEvent.click(ren);
+    expect(screen.queryByLabelText(LIFE.slug)).toBeNull();
   });
 
   test("shows the plan first, then moves it on its own step and goes there", async () => {
