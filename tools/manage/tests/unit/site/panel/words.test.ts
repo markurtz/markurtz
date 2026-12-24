@@ -53,6 +53,18 @@ describe("a gallery's Send", { tags: ["smoke"] }, () => {
       "2 to add, 1 to change, 3 to take off.",
     );
   });
+
+  test("says when none, or only some, of its photos are ticked to go", () => {
+    expect(PICTURE_WORDS.sendTicked({ ticked: 0, of: 1 })).toBe(
+      "Its photo isn't ticked yet. Tick it under Choose to send it.",
+    );
+    expect(PICTURE_WORDS.sendTicked({ ticked: 0, of: 6 })).toBe(
+      "None of its 6 photos is ticked yet. Tick the ones to send under Choose.",
+    );
+    expect(PICTURE_WORDS.sendTicked({ ticked: 2, of: 6 })).toBe(
+      "2 of its 6 photos are ticked to go. The rest stay off.",
+    );
+  });
 });
 
 describe("Changes, in words", { tags: ["smoke"] }, () => {

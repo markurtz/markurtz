@@ -207,6 +207,8 @@ export const syncApiOf = (ctx: AppContext) => {
         z.strictObject({
           path: z.string(),
           download: z.boolean().optional(),
+          shareOne: z.boolean().optional(),
+          shareSets: z.boolean().optional(),
           days: z.number().int().positive().optional(),
           note: z.string().optional(),
         }),

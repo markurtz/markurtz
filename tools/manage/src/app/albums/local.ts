@@ -175,6 +175,7 @@ export const checkLocal = (value: unknown): Local => {
     albums,
     timeline: [...new Set(got.data.timeline.map(absolute))],
     ...(got.data.places && Object.keys(got.data.places).length ? { places: got.data.places } : {}),
+    ...(got.data.writeRaw ? { writeRaw: true } : {}),
   };
 };
 

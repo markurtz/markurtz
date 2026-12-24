@@ -4,7 +4,7 @@
 /**
  * Settings' library-wide picture screens, over every attached folder: Faces, which tags every
  * picture a face is in, and Tags, which renames, merges or retires a tag across every picture and
- * the site's records. Like Save edits, nothing is written until its look is confirmed.
+ * the site's records, and files a plain keyword under Who, What or Scene in every picture with it. Like Save edits, nothing is written until its look is confirmed.
  *
  * @module
  */
@@ -364,9 +364,32 @@ export const Tags = () => {
             </fieldset>
           ))}
           {data.keywords.length ? (
-            <p className="quiet">
-              {W.keywords(data.keywords.map((k) => `${k.tag} (${k.pictures})`).join(", "))}
-            </p>
+            <fieldset className="lib-tree">
+              <legend>{W.keywords}</legend>
+              <ul className="lib-list">
+                {data.keywords.map((k) => (
+                  <li key={k.tag} className="lib-keyword">
+                    <span>{k.tag}</span> <span className="quiet">{W.count(k.pictures)}</span>
+                    <span className="lib-file">
+                      {GROUPS.map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          className="action"
+                          aria-label={W.fileUnder(k.tag, PICTURE_WORDS.group[g])}
+                          disabled={busy || open}
+                          onClick={() =>
+                            ask("/tags/change", { verb: "file", tags: [k.tag], into: g })
+                          }
+                        >
+                          {PICTURE_WORDS.group[g]}
+                        </button>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
           ) : null}
           {picked.length && !open ? (
             <fieldset className="lib-form" aria-label={W.change(picked.length)}>

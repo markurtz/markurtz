@@ -993,7 +993,7 @@ export const planGallery = async (
       `a client gallery is sent from one folder, with no subfolders; these files are in ${count(folders.length, "folder")}: ${folders.map((f) => f).join(", ")}`,
     );
   const folder = folders[0] as string;
-  const client = clientFromEnv(job.dev === true);
+  const client = job.client ?? clientFromEnv(job.dev === true);
   const { storage } = client;
   const page = await readTaggedJson<Gallery>(storage, keys.gallery(id));
   const previous = page.value;
@@ -1155,7 +1155,7 @@ export const sendGallery = async (
   });
   if (!plan.todo) return done(0);
   const yaml = plan.yaml as GalleryDetails;
-  const storage = stoppable(clientFromEnv(plan.dev).storage, job.signal);
+  const storage = stoppable((job.client ?? clientFromEnv(plan.dev)).storage, job.signal);
   const hosted = new Set(plan.hosted);
   const retired = retiredOf(runs);
   const today = new Date().toISOString().slice(0, 10);
@@ -1235,7 +1235,10 @@ export const sendGallery = async (
   });
   await pool(obsolete, POOL, (k) => storage.delete(k));
   let zipNote: GalleryResult["zipNote"];
-  const due = ZIPS.filter((kind) => changed.includes(kind) || !hosted.has(keys.zip(id, kind)));
+  // A preview's gallery makes no zips: its "Download all" goes photo by photo.
+  const due = job.client
+    ? []
+    : ZIPS.filter((kind) => changed.includes(kind) || !hosted.has(keys.zip(id, kind)));
   if (due.length > 0 && missing) zipNote = "missing";
   else
     for (const kind of due)

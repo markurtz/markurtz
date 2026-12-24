@@ -220,7 +220,9 @@ describe("Tags", { tags: ["smoke"] }, () => {
     expect(
       within(screen.getByRole("group", { name: "Scene" })).getByText("None yet."),
     ).toBeTruthy();
-    expect(screen.getByText("Plain keywords: old (1)")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Plain keywords" }).textContent).toContain(
+      "old 1 picture",
+    );
     const what = screen.getByRole("group", { name: "What" });
     fireEvent.click(within(what).getByRole("checkbox", { name: "Seal 4 pictures" }));
     const form = screen.getByRole("group", { name: "Change 1 tag" });
@@ -300,6 +302,27 @@ describe("Tags", { tags: ["smoke"] }, () => {
     ).toBe(true);
     expect(found.textContent).not.toContain("site records.");
     tool.wrote = { written: 1, failed: [] };
+  });
+
+  test("files a plain keyword under Who, What or Scene, on confirm", async () => {
+    tool.look = {
+      id: "p2",
+      title: "File old under who",
+      changes: [{ file: A, field: "who", from: [], to: ["old"], key: `${A}\u0000who` }],
+    };
+    render(createElement(Tags));
+    const plain = await screen.findByRole("group", { name: "Plain keywords" });
+    fireEvent.click(within(plain).getByRole("button", { name: "File old under Who" }));
+    const found = await screen.findByRole("group", { name: "File old under who" });
+    expect(tool.bodies["POST /tags/change"]).toEqual([
+      { verb: "file", tags: ["old"], into: "who" },
+    ]);
+    // While its look is open, nothing else is filed.
+    expect(disabled(within(plain).getByRole("button", { name: "File old under Scene" }))).toBe(
+      true,
+    );
+    expect(found.textContent).not.toContain("site records.");
+    tool.look = undefined;
   });
 
   test("lists who has a release, and who can't go public", async () => {

@@ -35,6 +35,7 @@ import { BASE, type Check, siteManager } from "../site/integration.ts";
 import { localBase, mediaApiOf, pointAtLocal } from "../site/media.ts";
 import { STAGED_ENV } from "../storage.ts";
 import { clientFromEnv } from "../shared/client.ts";
+import { drafter } from "../site/clients/draft.ts";
 import { previewOf, readingOf } from "../site/clients/preview.ts";
 
 /** The port the app takes unless told another. */
@@ -138,9 +139,12 @@ const main = async (): Promise<void> => {
     preview: previewOf({
       storage: () => readingOf(clientFromEnv(mode.dev).storage),
       site: (path) => fetch(`http://127.0.0.1:${launch.port}${path}`),
+      // A gallery not sent yet shows from a draft of its folder, never the client storage.
+      draft: (gallery, job) => draft(gallery, job),
     }),
     checkPage: async (address) => (check ? check(address) : { ok: true }),
   };
+  const draft = drafter({ scanner: ctx.scanner, localFile, dev: () => mode.dev });
   const app = appOf(ctx);
   // The dev site's pictures and downloads come through the tool. A Sync stages its copies here,
   // and Publish uploads them to the real host.

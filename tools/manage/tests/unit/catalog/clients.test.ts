@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { keys } from "@markurtz/media-contract/gallery";
-import { importSecret, verifyToken } from "@markurtz/media-contract/token";
+import { importSecret, newLinkId, toBase64Url, verifyToken } from "@markurtz/media-contract/token";
 import {
   isRevoked,
   linkGallery,
@@ -101,6 +101,8 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
       path: G,
       id: "",
       download: false,
+      shareOne: true,
+      shareSets: true,
     });
 
     const link = await linkGallery(G, { download: true, days: 30, note: "for Lee" });
@@ -117,6 +119,11 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
       id: link.id,
     });
     expect(await linkGallery(G, {})).not.toHaveProperty("expires");
+    // Every link made now writes all three of its rights into its token, defaults too.
+    const wire = JSON.parse(
+      Buffer.from(link.url?.split("#")[1]?.split(".")[0] as string, "base64url").toString(),
+    ) as Record<string, unknown>;
+    expect(wire).toMatchObject({ v: 2, d: 1, o: 1, m: 1 });
 
     // A share the client made, one they deleted, and an expired link.
     const kv = join(bucket, "kv.json");
@@ -135,21 +142,35 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
           value: "{}",
           metadata: { n: null, d: true, m: "2026-06-22T10:00:00Z" },
         },
+        // The day the client Worker keeps of a link's last opening.
+        [`seen:${link.id}`]: { value: "2026-06-23", metadata: { t: "2026-06-23" } },
       }),
     );
     const c = clientFromEnv(false);
-    await makeLink(c, "lee-party", { download: false, days: 1 }, Date.parse("2020-01-01"));
+    await makeLink(
+      c,
+      "lee-party",
+      { download: false, shareOne: true, shareSets: false, days: 1 },
+      Date.parse("2020-01-01"),
+    );
     const listed = await listLinks();
     expect(listed).toHaveLength(3);
     expect(listed[0]).toMatchObject({
       note: "for Lee",
       state: "live",
+      download: true,
+      shareOne: true,
+      shareSets: true,
+      opened: "2026-06-23",
       shares: [
         { id: "s1", download: false, photos: 3, made: "2026-06-20" },
         { id: "s3", download: true, photos: "all", made: "2026-06-22" },
       ],
     });
     expect(listed.map((l) => l.state)).toEqual(["live", "live", "expired"]);
+    // What each allows is in its own token; one never opened says nothing of it.
+    expect(listed[2]).toMatchObject({ download: false, shareOne: true, shareSets: false });
+    expect(listed[1]).not.toHaveProperty("opened");
     // A link that ends says the day; one that doesn't, nothing.
     expect(listed[2]?.ends).toBe("2020-01-02");
     expect(listed.filter((l) => l.ends === undefined).length).toBeGreaterThan(0);
@@ -165,6 +186,42 @@ describe("client links", { tags: ["smoke"], timeout: 60_000 }, () => {
     expect(
       JSON.parse(readFileSync(join(bucket, "galleries/lee-party/links.json"), "utf8")),
     ).toHaveLength(3);
+  });
+
+  test("a link made before sharing was asked shares both; an unread opening day is left out", async () => {
+    await gallery();
+    const id = newLinkId();
+    // Signed as links were before they said what they share: version 1, with no marks.
+    const body = toBase64Url(
+      new TextEncoder().encode(JSON.stringify({ v: 1, i: id, g: "lee-party", k: "c", d: 0 })),
+    );
+    const sig = await crypto.subtle.sign(
+      "HMAC",
+      await importSecret(LOCAL_SECRET),
+      new TextEncoder().encode(body),
+    );
+    const token = `${body}.${toBase64Url(new Uint8Array(sig))}`;
+    const at = join(bucket, "galleries/lee-party/links.json");
+    writeFileSync(
+      at,
+      JSON.stringify([
+        { id, token, download: false, made: "2026-06-01T00:00:00Z" },
+        // A token the ledger can't read back still lists, as its ledger says.
+        { id: newLinkId(), token: "x", download: true, made: "2026-06-02T00:00:00Z" },
+      ]),
+    );
+    const base = clientFromEnv(false);
+    const c = {
+      ...base,
+      kv: (args: readonly string[]) => {
+        if (args.includes("seen:")) throw new Error("offline");
+        return base.kv(args);
+      },
+    } as Client;
+    const rows = await linksOf(c, "lee-party");
+    expect(rows[0]).toMatchObject({ shareOne: true, shareSets: true });
+    expect(rows[1]).toMatchObject({ download: true, shareOne: true, shareSets: true });
+    expect(rows.some((r) => "opened" in r)).toBe(false);
   });
 
   test("lists none when there are no links yet", async () => {

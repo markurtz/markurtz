@@ -426,6 +426,13 @@ export const PICTURE_WORDS = {
         ]
           .filter(Boolean)
           .join(", ") + ".",
+  /** A gallery's photos ticked to go, said when some or all stay off. */
+  sendTicked: (t: { readonly ticked: number; readonly of: number }): string =>
+    t.ticked === 0
+      ? t.of === 1
+        ? "Its photo isn't ticked yet. Tick it under Choose to send it."
+        : `None of its ${t.of} photos is ticked yet. Tick the ones to send under Choose.`
+      : `${t.ticked} of its ${t.of} photos ${t.ticked === 1 ? "is" : "are"} ticked to go. The rest stay off.`,
   sendThen:
     "The photos go to the gallery now, and the client sees them on their link at once. Publish has nothing to do with it.",
   sendNow: "Send now",
@@ -561,7 +568,8 @@ export const CLIENT_WORDS = {
   show: "Show on the site",
   showHelp:
     "Shows it on this site's client page exactly as a client sees it, through a link that works only while the Site manager runs.",
-  sendFirst: "Send its photos first (Photos, then Send): then it can be shown and linked to.",
+  showDraft:
+    "Shows it on this site's client page as its first Send would send it, made from its folder. Nothing reaches a client until you Send.",
   photos: "Photos",
   details: "Details",
   title: "Title",
@@ -582,9 +590,20 @@ export const CLIENT_WORDS = {
   endless: "no end",
   downloads: "downloads",
   viewOnly: "view only",
+  sharing: (one: boolean, sets: boolean): string =>
+    one && sets
+      ? "shares photos and collections"
+      : one
+        ? "shares single photos"
+        : sets
+          ? "shares collections"
+          : "no sharing",
+  opened: (day: string | undefined): string => (day ? `last opened ${day}` : "never opened"),
   shares: (n: number): string => (n === 1 ? "1 share" : `${n} shares`),
   copy: "Copy",
   copyOf: (name: string): string => `Copy the link “${name}”`,
+  showAs: "Show on the site as this link's client sees it",
+  showAsOf: (name: string): string => `Show on the site as the link “${name}” sees it`,
   copied: "Copied.",
   copyFailed: "Couldn't copy: the browser refused.",
   revoke: "Revoke",
@@ -593,18 +612,32 @@ export const CLIENT_WORDS = {
     `Revoke the link “${name}”? It and every share it made stop working within a minute, for good.`,
   revokeIt: "Revoke it",
   revoked: "Revoked.",
-  onDev: "(On the dev bucket.)",
+  onDev: "(On the preview.)",
   newLink: "New link",
   addLink: "Add a link",
   cancel: "Cancel",
   allowDownloads: "Let the client download the originals",
+  allowShareOne: "Let the client share single photos",
+  allowShareSets: "Let the client make collections to share",
   days: "Days it works",
   noEnd: "No end",
   note: "Note",
   noteHelp: "Who it's for",
   lookFirst: "Look first",
-  newSays: (download: boolean, days: number | undefined): string =>
-    `A link that ${download ? "lets the client download the originals" : "shows the photos only"}${days ? `, for ${days} ${days === 1 ? "day" : "days"}` : ", with no end"}.`,
+  newSays: (
+    may: { readonly download: boolean; readonly shareOne: boolean; readonly shareSets: boolean },
+    days: number | undefined,
+  ): string => {
+    const lets = [
+      may.download ? "download the originals" : "",
+      may.shareOne ? "share single photos" : "",
+      may.shareSets ? "make collections to share" : "",
+    ].filter(Boolean);
+    const said = lets.length
+      ? `lets the client ${lets.length > 1 ? `${lets.slice(0, -1).join(", ")} and ${lets.at(-1)}` : lets[0]}`
+      : "shows the photos only";
+    return `A link that ${said}${days ? `, for ${days} ${days === 1 ? "day" : "days"}` : ", with no end"}.`;
+  },
   makeLink: "Make the link",
   linkMade: "Link made.",
   newLinkIs: "The new link:",
@@ -619,8 +652,8 @@ export const CLIENT_WORDS = {
   }): string =>
     [
       d.hosted
-        ? `Deletes its ${d.hosted === 1 ? "file" : `${d.hosted} files`} from the client bucket at once${d.links.length ? ` and revokes ${d.links.length === 1 ? "its link" : `its ${d.links.length} links`}` : ""}.`
-        : "Forgets it here: nothing of it is in the client bucket.",
+        ? `Deletes its ${d.hosted === 1 ? "file" : `${d.hosted} files`} from the client site at once${d.links.length ? ` and revokes ${d.links.length === 1 ? "its link" : `its ${d.links.length} links`}` : ""}.`
+        : "Forgets it here: none of it is on the client site.",
       d.folders.length ? "Its folders and their photos stay on this machine." : "",
       "This can't be undone.",
     ]
@@ -630,11 +663,17 @@ export const CLIENT_WORDS = {
   shortName: "Short name",
   fromTitle: "From the title",
   shortNameHelp:
-    "Its address in the client bucket. It can't change once made: a new name is a new gallery.",
-  noFolder: "No folder picked yet.",
+    "Its address on the client site. It can't change once made: a new name is a new gallery.",
   pickFolder: "Pick a folder",
-  newGallerySays: (path: string, folders: readonly string[], titled?: string): string =>
-    `Makes ${path} from ${folders.join(", ")}.${titled ? ` Its title goes in ${titled}.` : ""} Nothing goes to the client bucket until its first Send.`,
+  newGallerySays: (
+    path: string,
+    folders: readonly string[],
+    titled?: string,
+    found?: number,
+  ): string =>
+    `Makes ${path} from ${folders.join(", ")}${found === undefined ? "" : `, where it found ${found === 1 ? "1 photo or film" : `${found} photos and films`}`}.${titled ? ` Its title goes in ${titled}.` : ""} No photo is ticked yet: tick the ones to send under Photos. Nothing goes to the client site until Send.`,
+  folder: "Folder",
+  folderHelp: "Pick it, or paste its path",
   makeIt: "Make it",
 } as const;
 
@@ -776,7 +815,10 @@ export const UPKEEP_WORDS = {
   writesName: "Writes go to",
   production: "Production",
   dev: "Dev",
-  writesHelp: "Dev sends Sync and site edits to the dev site, to try them out.",
+  writesHelp: "Dev sends Sync and site edits to the preview, to try them out.",
+  rawName: "RAW files",
+  rawWrite: "Write edits into RAW files too",
+  rawHelp: "Off: a RAW is never changed, and its edits are kept in an .xmp file beside it.",
   storageName: "Storage",
   storageSays:
     "The site's file storage, for every album at once. Each looks first and changes nothing until you confirm.",
@@ -833,7 +875,8 @@ export const LIBRARY_WORDS = {
   loadingTags: "Loading tags…",
   noneYet: "None yet.",
   count: (n: number): string => many(n, "picture"),
-  keywords: (list: string): string => `Plain keywords: ${list}`,
+  keywords: "Plain keywords",
+  fileUnder: (keyword: string, group: string): string => `File ${keyword} under ${group}`,
   change: (n: number): string => `Change ${many(n, "tag")}`,
   newName: "New name",
   mergeInto: "Merge into",

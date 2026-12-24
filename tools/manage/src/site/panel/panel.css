@@ -1156,6 +1156,13 @@ label.chip:has(input:focus-visible) {
   flex-basis: 100%;
 }
 
+/* A plain keyword's three ways to file it sit at the line's end, wrapping under it when narrow. */
+.lib-file {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
 .lib-tree,
 .lib-pick {
   display: grid;
@@ -1400,4 +1407,19 @@ fieldset.lib-form {
 .card-box[data-open] > .k-card {
   background: var(--color-surface-hover);
   box-shadow: inset 2px 0 0 var(--color-mark);
+}
+
+/* Settings' index: its three sections in one line, each a button that moves to its heading. */
+.settings-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Settings' three sections stand apart from each other. */
+.settings > section + section {
+  margin-top: var(--space-3);
 }

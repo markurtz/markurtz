@@ -82,6 +82,8 @@ export const fakeWorker = ({
   zip = true,
   lag = false,
   countries,
+  shareOne,
+  shareSets,
 }: {
   download?: boolean;
   kind?: "client" | "share";
@@ -93,9 +95,19 @@ export const fakeWorker = ({
   lag?: boolean;
   /** The country outlines the site answers the map with; left out, it answers 404. */
   countries?: unknown;
+  /** What the link may share; left out, as a Worker that doesn't say: both. */
+  shareOne?: boolean;
+  shareSets?: boolean;
 } = {}) => {
   const session: Session = {
-    link: { id: LINK, kind, download, whole: true },
+    link: {
+      id: LINK,
+      kind,
+      download,
+      whole: true,
+      ...(shareOne === undefined ? {} : { shareOne }),
+      ...(shareSets === undefined ? {} : { shareSets }),
+    },
     gallery,
     base: BASE,
   };

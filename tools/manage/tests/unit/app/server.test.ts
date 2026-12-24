@@ -21,7 +21,7 @@ import {
   workerOf,
 } from "../../../src/app/server.ts";
 import { type Preview, NotSent } from "../../../src/site/clients/preview.ts";
-import { EMPTY, saveLocal } from "../../../src/app/albums/local.ts";
+import { EMPTY, readLocal, saveLocal } from "../../../src/app/albums/local.ts";
 import { galleryReader } from "../../../src/app/status.ts";
 import { isDev } from "../../../src/shared/dev.ts";
 import { InputError } from "../../../src/shared/job.ts";
@@ -140,6 +140,21 @@ describe("who it lets in", { tags: ["smoke"] }, () => {
 });
 
 describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
+  test("keeps whether edits are written into RAW files, off until turned on", async () => {
+    expect(await (await ask("/api/raw-writes")).json()).toEqual({ writeRaw: false });
+    const put = (writeRaw: unknown) =>
+      ask("/api/raw-writes", { method: "PUT", body: JSON.stringify({ writeRaw }) });
+    expect(await (await put(true)).json()).toEqual({ writeRaw: true });
+    expect(readLocal(ctx.localFile).writeRaw).toBe(true);
+    expect(await (await ask("/api/raw-writes")).json()).toEqual({ writeRaw: true });
+    // Off is said by leaving the key out, and the folders stay as they were.
+    const before = readLocal(ctx.localFile).albums;
+    expect(await (await put(false)).json()).toEqual({ writeRaw: false });
+    expect(readLocal(ctx.localFile)).not.toHaveProperty("writeRaw");
+    expect(readLocal(ctx.localFile).albums).toEqual(before);
+    expect((await put("yes")).status).toBe(400);
+  });
+
   test("says which host jobs use, and switches to dev", async () => {
     expect(await (await ask("/api/mode")).json()).toEqual({ dev: false });
     const dev = await ask("/api/dev", { method: "PUT", body: JSON.stringify({ dev: true }) });
@@ -372,6 +387,16 @@ describe("a client gallery on the dev site", { tags: ["smoke"] }, () => {
       body: JSON.stringify({ gallery: "alex-sam" }),
     });
     expect(await made.json()).toEqual({ url: "/studio/clients/#a.b" });
+    // Seen as one link: its rights go to the preview.
+    const seenAs = vi.spyOn(stand, "link");
+    const as = { download: false, shareOne: true, shareSets: false };
+    await ask("/api/clients/preview", {
+      method: "POST",
+      body: JSON.stringify({ gallery: "alex-sam", as }),
+    });
+    // It runs as a job, which a draft of a gallery not sent yet reports its steps to.
+    expect(seenAs).toHaveBeenCalledWith("alex-sam", as, expect.any(Object));
+    seenAs.mockRestore();
     const none = await ask("/api/clients/preview", {
       method: "POST",
       body: JSON.stringify({ gallery: "nobody" }),

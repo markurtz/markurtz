@@ -199,6 +199,15 @@ describe("asking it", { tags: ["smoke"] }, () => {
     expect(routesOf(both)("/p/x").map((r) => r.item)).toEqual([ANT, LEE]);
   });
 
+  test("keep whether edits are written into RAW files, and leave it out when off", () => {
+    expect(checkLocal({ albums: {}, timeline: [], writeRaw: true })).toEqual({
+      albums: {},
+      timeline: [],
+      writeRaw: true,
+    });
+    expect(checkLocal({ albums: {}, timeline: [], writeRaw: false })).toEqual(EMPTY);
+  });
+
   test("settings with folder skips still read: every file of a folder is listed now", () => {
     const old = checkLocal({
       albums: {
