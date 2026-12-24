@@ -321,6 +321,11 @@ export interface SyncInput {
    * read once they are, and its files stay as they are.
    */
   readonly held?: readonly FileEdit[];
+  /**
+   * Edits that waited and were dropped: what they set comes from the files again, not from the
+   * record the copies made with them wrote, so a Discard takes them off the site too.
+   */
+  readonly dropped?: readonly FileEdit[];
 }
 
 /** A file held back from a run, and why: as the Sync preview lists it, unticked. */
@@ -531,6 +536,42 @@ const withHeldEdits = <T extends { readonly uploads: readonly Upload[] }>(
       })
     : read;
 
+/** The record fields an edit's facts are written as. */
+const WORDS = ["title", "headline", "caption", "alt"] as const;
+
+/**
+ * A record with what the dropped edits set taken out of its entries for their files: their words
+ * and, for a tag added or taken away, the tags, so each comes from the file again.
+ */
+const withoutDropped = (
+  record: MediaRecord,
+  read: readonly Upload[],
+  dropped: readonly FileEdit[] | undefined,
+): { readonly record: MediaRecord; readonly undone: ReadonlySet<string> } => {
+  if (!dropped?.length) return { record, undone: new Set() };
+  const forget = new Map<string, Set<string>>();
+  for (const e of dropped) {
+    const fields = [...Object.keys(e.set ?? {}), ...(e.clear ?? [])].filter((k) =>
+      (WORDS as readonly string[]).includes(k),
+    );
+    if (e.add?.length || e.remove?.length) fields.push("tags");
+    for (const u of read.filter((x) => e.files.includes(x.file)))
+      forget.set(u.name, new Set([...(forget.get(u.name) ?? []), ...fields]));
+  }
+  const undone = new Set(record.files.filter((f) => forget.has(f.name)).map((f) => f.name));
+  if (!undone.size) return { record, undone };
+  return {
+    record: Object.assign({}, record, {
+      files: record.files.map((f) => {
+        const gone = forget.get(f.name);
+        if (!gone) return f;
+        return Object.fromEntries(Object.entries(f).filter(([k]) => !gone.has(k))) as RecordFile;
+      }),
+    }),
+    undone,
+  };
+};
+
 /** Whether a target is a client gallery. */
 const isGallery = (t: Target): boolean => t.to !== undefined && itemOf(t.to).kind === "gallery";
 
@@ -562,7 +603,11 @@ const planItem = async (
       record = emptyRecord("album", false);
     }
   }
-  const item = record as MediaRecord;
+  const { record: item, undone } = withoutDropped(
+    record as MediaRecord,
+    read.uploads,
+    input.dropped,
+  );
   const takes = ITEMS[item.kind].takes;
   const pick = (folderRule: string | undefined) => {
     try {
@@ -631,6 +676,9 @@ const planItem = async (
         ...(input.allowGaps === true ? [] : (allGaps[u.name] ?? []).map((g) => `no ${g}`)),
         ...(allUnsigned[u.name] ?? []).map((w) => `no release for ${w}`),
       ];
+      // One whose words came off with a dropped edit goes anyway, a draft off the site, so the
+      // words leave the site with the edit.
+      if (undone.has(u.name) && why.every((w) => w === "no alt text")) continue;
       if (why.length) held.push({ name: u.name, file: u.file, outcome: s.outcome, why });
     }
   const out = new Set(held.map((h) => h.file));
@@ -638,7 +686,12 @@ const planItem = async (
     ? { ...whole, steps: whole.steps.filter((s) => !out.has((s.candidate as Upload)?.file)) }
     : whole;
   const going = (k: string) => !held.some((h) => h.name === k);
-  const gaps = Object.fromEntries(Object.entries(allGaps).filter(([k]) => going(k)));
+  // A draft for a dropped edit lacks its alt text by design: no gap that blocks the run.
+  const gaps = Object.fromEntries(
+    Object.entries(allGaps).filter(
+      ([k, g]) => going(k) && !(undone.has(k) && g.every((w) => w === "alt text")),
+    ),
+  );
   const unsigned = Object.fromEntries(Object.entries(allUnsigned).filter(([k]) => going(k)));
   const todo = diff.steps.filter((s) => changes(s.outcome));
   const newTags = learnTags(

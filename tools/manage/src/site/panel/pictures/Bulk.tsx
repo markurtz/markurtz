@@ -11,7 +11,7 @@
  * @module
  */
 
-import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useDock } from "../kit/dock.ts";
 import { Icon, type IconName } from "../kit/icons.tsx";
 import { type OnEdit, parseTag, type TagGroup } from "./Cells.tsx";
@@ -81,8 +81,16 @@ export const Bulk = ({
           onCancel={close}
         />
       ) : null}
-      {tool === "place" && place ? <div className="pw-bulk-tool">{place}</div> : null}
-      {tool === "shift" && shift ? <div className="pw-bulk-tool">{shift}</div> : null}
+      {tool === "place" && place ? (
+        <Drawn tool="place" onClose={() => onTool(undefined)}>
+          {place}
+        </Drawn>
+      ) : null}
+      {tool === "shift" && shift ? (
+        <Drawn tool="shift" onClose={() => onTool(undefined)}>
+          {shift}
+        </Drawn>
+      ) : null}
       <div className="pw-bulk-bar">
         <b>{W.selected(ids.length)}</b>
         <span className="pw-bar-gap" />
@@ -92,6 +100,7 @@ export const Bulk = ({
             type="button"
             className="pw-tool inv"
             aria-pressed={tool === t.tool}
+            data-tool={t.tool}
             aria-label={t.label}
             title={t.label}
             onClick={() => onTool(tool === t.tool ? undefined : t.tool)}
@@ -135,6 +144,45 @@ export const Bulk = ({
         </button>
       </div>
     </section>
+  );
+};
+
+/**
+ * A tool handed in drawn. Escape in it closes it alone, the selection kept, and focus goes back
+ * to its button in the bar.
+ */
+const Drawn = ({
+  tool,
+  onClose,
+  children,
+}: {
+  readonly tool: BulkTool;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}) => {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  useEffect(() => {
+    const at = box.current;
+    if (!at) return undefined;
+    const key = (e: globalThis.KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      const bar = at.parentElement;
+      close.current();
+      bar?.querySelector<HTMLElement>(`[data-tool="${tool}"]`)?.focus();
+    };
+    at.addEventListener("keydown", key);
+    return () => at.removeEventListener("keydown", key);
+  }, [tool]);
+  return (
+    <div ref={box} className="pw-bulk-tool">
+      {children}
+    </div>
   );
 };
 

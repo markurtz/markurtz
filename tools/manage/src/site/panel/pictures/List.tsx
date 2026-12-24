@@ -10,7 +10,7 @@
  * @module
  */
 
-import { Fragment, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useDock } from "../kit/dock.ts";
 import { Tip } from "../kit/parts.tsx";
 import { GearCell, PlaceCell, TagsBox, TimeCell, WordsBox } from "./Cells.tsx";
@@ -249,6 +249,24 @@ const Head = ({ full, wantsAlt }: { readonly full: boolean; readonly wantsAlt: b
 );
 
 /** The List view, for the panel's width. */
+/** The width a table needs for a column per tag group and Gear, in px. */
+const ROOMY = 1100;
+
+/** Whether a box is roomy enough for every column: at Full beside the outline it may not be. */
+const useRoomy = (box: { readonly current: HTMLElement | null }): boolean => {
+  const [roomy, setRoomy] = useState(true);
+  useEffect(() => {
+    const at = box.current;
+    if (!at || typeof ResizeObserver === "undefined") return undefined;
+    const seen = new ResizeObserver(([e]) => {
+      if (e) setRoomy(e.contentRect.width >= ROOMY);
+    });
+    seen.observe(at);
+    return () => seen.disconnect();
+  }, [box]);
+  return roomy;
+};
+
 export const List = (props: ViewProps) => {
   const dock = useDock();
   const last = useRef<string>(undefined);
@@ -257,8 +275,11 @@ export const List = (props: ViewProps) => {
     props.onSelect(toggled(props.selected, id, order, range, last.current));
     last.current = id;
   };
-  // Every column at Full; with the drawer open beside them, its fields stand in for the tags.
-  const full = dock === "full" && !props.drawer;
+  // Every column at Full, given the room; with the drawer open beside them, its fields stand in
+  // for the tags.
+  const box = useRef<HTMLDivElement>(null);
+  const roomy = useRoomy(box);
+  const full = dock === "full" && !props.drawer && roomy;
   if (dock === "panel")
     return (
       <div className="pw-list" data-dock={dock}>
@@ -282,7 +303,7 @@ export const List = (props: ViewProps) => {
     );
   const columns = (props.wantsAlt ? 7 : 6) + (full ? 3 : 0);
   return (
-    <div className="pw-list" data-dock={dock}>
+    <div ref={box} className="pw-list" data-dock={dock}>
       <table className={full ? "pw-table full" : "pw-table"}>
         <Head full={full} wantsAlt={props.wantsAlt} />
         {props.groups.map((g) => (

@@ -15,6 +15,7 @@ import { parseItemPath } from "@markurtz/media-contract/records";
 import type { Picture } from "../../../app/albums/types.ts";
 import type { Lives, Syncing } from "../kit/parts.tsx";
 import { nameOf } from "./model.ts";
+import { degrees } from "../places/names.ts";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
 /** How the views group pictures. Section needs the page's sections. */
@@ -150,8 +151,10 @@ export const wordsOf = (p: Picture): string => p.facts.alt ?? "";
 
 /** A picture's place, in words: its town, else its state, then its country; short, the first alone. */
 export const placeOf = (p: Picture, short = false): string => {
-  const { town, state, country } = p.facts;
+  const { town, state, country, lat, lon } = p.facts;
   const all = [town ?? state, country].filter(Boolean);
+  // A point no town is named for reads as its degrees.
+  if (!all.length) return lat === undefined || lon === undefined ? "" : degrees({ lat, lon });
   return (short ? all.slice(0, 1) : all).join(", ");
 };
 

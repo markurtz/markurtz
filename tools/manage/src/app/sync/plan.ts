@@ -162,6 +162,8 @@ export interface AlbumSyncInput {
    * once they are written, so the site shows them now. Nothing is written into the files.
    */
   readonly held?: readonly FileEdit[] | undefined;
+  /** Edits that waited and were dropped: their words and tags come from the files again. */
+  readonly dropped?: readonly FileEdit[] | undefined;
 }
 
 /** Every step of a plan as a line, with its local file. */
@@ -329,6 +331,7 @@ export const planAlbum = async (
           ...(input.allowGaps === undefined ? {} : { allowGaps: input.allowGaps }),
           ...(input.force === undefined ? {} : { force: input.force }),
           ...(input.held?.length ? { held: input.held } : {}),
+          ...(input.dropped?.length ? { dropped: input.dropped } : {}),
           // What can't go is listed apart, unticked, and the rest goes.
           holdBlocked: true,
         },

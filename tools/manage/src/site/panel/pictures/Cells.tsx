@@ -227,6 +227,48 @@ const Filled = ({
   /** A guess as this cell says it, where it says less than the guess's own words. */
   readonly guessText?: (guess: Guess) => string;
 }) => {
+  // Accept takes its own button away: focus goes to the picture it is on first, not the page.
+  const accept = onAccept
+    ? (g: Guess): void => {
+        const at = focused()?.closest(".pw-row, .pw-line, .pw-one, .pw-tile");
+        at?.querySelector<HTMLElement>("[data-focus], .pw-one-name")?.focus();
+        onAccept(g);
+      }
+    : undefined;
+  return (
+    <span className="pw-filled">
+      {filledOf({ label, text, whole, guess, needed, from, guessText, onAccept: accept })}
+    </span>
+  );
+};
+
+/** The element with focus, inside the panel's shadow root too. */
+const focused = (): Element | null => {
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return at;
+};
+
+/** The mark a value as it was filled shows. */
+const filledOf = ({
+  label,
+  text,
+  whole,
+  guess,
+  needed,
+  from,
+  onAccept,
+  guessText,
+}: {
+  readonly label: string;
+  readonly text: string;
+  readonly whole: string | undefined;
+  readonly guess: Guess | undefined;
+  readonly needed: boolean;
+  readonly from: string | undefined;
+  readonly onAccept: ((guess: Guess) => void) | undefined;
+  readonly guessText: ((guess: Guess) => string) | undefined;
+}): ReactNode => {
   if (guess && (guess.how === "guess" || !text))
     return (
       <Fill
@@ -251,7 +293,7 @@ const Filled = ({
   return needed ? <Fill label={label} how="need" why={W.needed(label)} /> : null;
 };
 
-/** A picture's place, as it was filled. */
+/** A picture's place, as it was filled; a point with no town names its degrees, and needs one. */
 export const PlaceCell = ({
   picture,
   guess,
@@ -265,17 +307,28 @@ export const PlaceCell = ({
   readonly guess?: Guess | undefined;
   readonly needed: boolean;
   readonly onAccept?: (guess: Guess) => void;
-}) => (
-  <Filled
-    label={W.place}
-    text={placeOf(picture, short)}
-    whole={placeOf(picture)}
-    guess={guess}
-    needed={needed}
-    from={W.fromFile}
-    {...(onAccept ? { onAccept } : {})}
-  />
-);
+}) => {
+  const { town, state, country } = picture.facts;
+  const text = placeOf(picture, short);
+  if (needed && !guess && text && !(town || state || country))
+    return (
+      <span className="pw-filled">
+        <Fill label={W.place} how="file" value={text} why={W.fromFile} />
+        <Fill label={W.place} how="need" why={W.needTown} />
+      </span>
+    );
+  return (
+    <Filled
+      label={W.place}
+      text={text}
+      whole={placeOf(picture)}
+      guess={guess}
+      needed={needed}
+      from={W.fromFile}
+      {...(onAccept ? { onAccept } : {})}
+    />
+  );
+};
 
 /** A picture's time, as it was filled; short for the Panel's rows. */
 export const TimeCell = ({

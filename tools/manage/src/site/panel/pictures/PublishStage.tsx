@@ -19,6 +19,65 @@ import type { Item } from "./parts.tsx";
 import { Save } from "./Save.tsx";
 import { WORKSPACE_WORDS as W } from "./words.ts";
 
+/** Discard edits, asked once more: typed words go with it. Keep or Escape leaves them. */
+const Discard = ({
+  edits,
+  onDiscard,
+}: {
+  readonly edits: number;
+  readonly onDiscard: () => void;
+}) => {
+  // Asked, or back from asking: then focus is on Discard edits again.
+  const [sure, setSure] = useState<"asked" | "back">();
+  const back = (): void => {
+    setSure("back");
+  };
+  if (sure !== "asked")
+    return (
+      <button
+        type="button"
+        className="pw-link"
+        title={W.discardHow}
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- back from the question it asked
+        autoFocus={sure === "back"}
+        onClick={() => setSure("asked")}
+      >
+        {W.discard}
+      </button>
+    );
+  return (
+    <fieldset className="pw-sure">
+      <legend>{W.discardSure(edits)}</legend>
+      <button
+        type="button"
+        className="pw-link danger"
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the question's answer, asked by a click
+        autoFocus
+        onClick={onDiscard}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation();
+          back();
+        }}
+      >
+        {W.discard}
+      </button>
+      <button
+        type="button"
+        className="pw-link"
+        onClick={back}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation();
+          back();
+        }}
+      >
+        {W.keep}
+      </button>
+    </fieldset>
+  );
+};
+
 /** How many edits wait, and how many files they go into. */
 export const heldCounts = (held: readonly Held[]): { edits: number; files: number } => ({
   edits: held.length,
@@ -123,13 +182,7 @@ export const PublishStage = ({
       ) : null}
       <Group
         label={W.originals}
-        action={
-          edits ? (
-            <button type="button" className="pw-link" title={W.discardHow} onClick={onDiscard}>
-              {W.discard}
-            </button>
-          ) : undefined
-        }
+        action={edits ? <Discard edits={edits} onDiscard={onDiscard} /> : undefined}
       >
         <p className="pw-publish-line" title={W.originalsHow}>
           {edits ? W.originalsN(edits, files) : W.originalsNone}

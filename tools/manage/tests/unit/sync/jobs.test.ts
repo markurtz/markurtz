@@ -377,6 +377,19 @@ describe("sync", { tags: ["smoke"], timeout: 60_000 }, () => {
       "b.jpg",
     ]);
     expect(readFileSync(b).equals(before)).toBe(true);
+    // Sent with them, then the edit dropped: its words come off the site, the picture a draft.
+    const held = [{ files: [b], set: { alt: "A seal on the ice" } }];
+    await syncNow([d], { to, holdBlocked: true, held });
+    expect(readRecord(to)?.files[0]).toMatchObject({ alt: "A seal on the ice" });
+    expect(readRecord(to)?.files[0]?.draft).toBeUndefined();
+    // Asked without the edit alone, the record's words stand, and the picture is the same.
+    expect(only(await planSync([d], { to, holdBlocked: true })).counts).toEqual({ same: 1 });
+    const undone = await syncNow([d], { to, holdBlocked: true, dropped: held });
+    expect(only(undone.plan).held).toEqual([]);
+    const after = readRecord(to)?.files[0];
+    expect(after?.alt).toBeUndefined();
+    expect(after?.draft).toBe(true);
+    expect(readFileSync(b).equals(before)).toBe(true);
   });
 
   test(

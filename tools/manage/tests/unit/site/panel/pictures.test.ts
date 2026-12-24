@@ -30,6 +30,16 @@ import {
 
 const ALBUM = "studio/albums/drake";
 
+/** Discard edits, and yes to its question. */
+const discard = (): void => {
+  fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
+  fireEvent.click(
+    within(screen.getByRole("group", { name: /^Discard \d+ edits?\?$/ })).getByRole("button", {
+      name: "Discard edits",
+    }),
+  );
+};
+
 /** A picture's facts, with these. */
 const facts = (more: Record<string, unknown> = {}) =>
   ({ who: [], what: [], scene: [], keywords: [], ...more }) as Picture["facts"];
@@ -136,6 +146,7 @@ interface Tool {
   rule: unknown;
   wrote: unknown;
   conflicts: unknown[];
+  fill: unknown[];
 }
 let tool: Tool;
 
@@ -155,6 +166,7 @@ beforeEach(() => {
     rule: { gallery: false, recorded: true, site: "3+ stars, not private" },
     wrote: { written: 1, failed: [] },
     conflicts: [],
+    fill: [],
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/_manage/api", "").split("?")[0] as string;
@@ -175,7 +187,7 @@ beforeEach(() => {
       return Response.json({
         pictures: [{ n: 1, address: "/", title: "Home", as: "card", where: "home/01" }],
       });
-    if (path === "/places/fill") return Response.json({ suggestions: [] });
+    if (path === "/places/fill") return Response.json({ suggestions: tool.fill, gaps: [] });
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
     if (path === "/albums/tree") return Response.json(tool.tree);
@@ -562,7 +574,12 @@ describe("filling in", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("button", { name: /^Fill in/ }));
     wordsOf("a.jpg", "Berg");
     publishStage();
+    // Asked first: Keep leaves the edits, focus back on Discard edits.
     fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    expect(screen.getByText("1 edit to write into 1 file")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Discard edits" }));
+    discard();
     expect(await screen.findByText("Edits discarded")).toBeTruthy();
     expect(screen.getByText("No edits waiting")).toBeTruthy();
   });
@@ -703,6 +720,37 @@ describe("filling in", { tags: ["smoke"] }, () => {
   });
 });
 
+describe("best guesses", { tags: ["regression"] }, () => {
+  test("a place guessed as degrees alone shows in the row once accepted; focus stays on it", async () => {
+    // What the files lack is asked for: b.jpg alone has no place.
+    // The same for every picture asked; only b.jpg's row is looked at.
+    tool.fill = [0, 1, 2, 3].map((target) => ({
+      target,
+      set: { lat: "-64.8", lon: "-62.9" },
+      reasons: ["from a.jpg, 2 min after"],
+      notes: [{ reason: "from a.jpg, 2 min after", facts: ["place"] }],
+    }));
+    draw();
+    await grid();
+    const accept = await within(rowOf("b.jpg")).findByRole("button", { name: "Accept Place" });
+    accept.focus();
+    // Asked again with the place held, the fill has nothing more to say.
+    tool.fill = [];
+    fireEvent.click(accept);
+    expect(await screen.findByText(/saved for Publish$/)).toBeTruthy();
+    // The guess gone, the place held shows as the row's own.
+    await waitFor(() =>
+      expect(within(rowOf("b.jpg")).queryByRole("button", { name: "Accept Place" })).toBeNull(),
+    );
+    expect(within(rowOf("b.jpg")).getByText("64.80°S 62.90°W")).toBeTruthy();
+    // A point with no town still needs one: the site names a place by it.
+    expect(within(rowOf("b.jpg")).getByRole("button", { name: /needs one$/ })).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open b.jpg" })),
+    );
+  });
+});
+
 describe("one picture", { tags: ["smoke"] }, () => {
   test("at Panel, a screen of its own: words, a separate caption, its place; stepped and closed", async () => {
     draw();
@@ -838,12 +886,16 @@ describe("the site shows the edits now", { tags: ["smoke"] }, () => {
     // The site's own copy has no files here: its edit goes to the site at Publish instead.
     wordsOf("c.jpg", "Sea ice");
     publishStage();
-    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
+    discard();
     expect(await screen.findByText("Edits discarded")).toBeTruthy();
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(2), {
       timeout: COPIES_WAIT * 8,
     });
-    expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: ALBUM });
+    // The words the site's copies carry come off them too: from the file again.
+    expect(heard("POST /album-sync/preview")[0]?.body).toEqual({
+      album: ALBUM,
+      dropped: [{ files: ["/f/a.jpg"], set: { alt: "Pack ice" } }],
+    });
     // No file was written for any of it.
     expect(heard("POST /edits")).toHaveLength(0);
   });
@@ -970,6 +1022,44 @@ describe("several selected", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Select d.jpg" }));
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(screen.queryByRole("region", { name: /selected$/ })).toBeNull();
+  });
+});
+
+describe("a bulk tool", { tags: ["regression"] }, () => {
+  test("Escape in Shift time closes it alone: the selection stays, focus back on its button", async () => {
+    const timed = { taken: "2024-12-24 10:00:00", zone: "-03:00" };
+    tool.media = {
+      ...MEDIA,
+      pictures: MEDIA.pictures.map((p) =>
+        p.id === "/f/a.jpg"
+          ? Object.assign({}, p, { facts: Object.assign({}, p.facts, timed) })
+          : p,
+      ),
+    };
+    draw();
+    await grid();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select a.jpg" }));
+    const bulk = screen.getByRole("region", { name: "1 selected" });
+    fireEvent.click(within(bulk).getByRole("button", { name: "Shift time" }));
+    const form = await within(bulk).findByRole("form");
+    const field = within(form).getAllByRole("textbox")[0] ?? form;
+    field.focus();
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() => expect(within(bulk).queryByRole("form")).toBeNull());
+    expect(screen.getByRole("region", { name: "1 selected" })).toBe(bulk);
+    expect(document.activeElement).toBe(within(bulk).getByRole("button", { name: "Shift time" }));
+    // The workspace is still on its views.
+    expect(screen.getByRole("button", { name: "Open a.jpg" })).toBeTruthy();
+  });
+
+  test("a picture left off says why to the keyboard too", async () => {
+    draw();
+    await grid();
+    const why = within(rowOf("d.jpg")).getByRole("button", {
+      name: "Left off by you. Tick to put it back",
+    });
+    expect(why).toBeTruthy();
+    expect(within(rowOf("a.jpg")).queryByRole("button", { name: /^Left / })).toBeNull();
   });
 });
 
@@ -1281,12 +1371,12 @@ describe("edits made on the site while a folder was away", { tags: ["smoke"] }, 
     await screen.findByRole("button", { name: "Publish: 1 change" });
     publishStage();
     tool.fail.add("POST /cloud-edit/waiting/drop");
-    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
+    discard();
     expect(await screen.findByText("POST /cloud-edit/waiting/drop refused")).toBeTruthy();
     expect(screen.getByText("1 edit to write into 1 file")).toBeTruthy();
     tool.fail.delete("POST /cloud-edit/waiting/drop");
     tool.waiting = [];
-    fireEvent.click(screen.getByRole("button", { name: "Discard edits" }));
+    discard();
     expect(await screen.findByText("Edits discarded")).toBeTruthy();
     expect(heard("POST /cloud-edit/waiting/drop")[0]?.body).toEqual({ album: ALBUM, ids: ["w1"] });
     cleanup();

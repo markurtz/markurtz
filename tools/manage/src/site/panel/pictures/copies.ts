@@ -40,12 +40,22 @@ const NONE: readonly Held[] = [];
 /** How long a page's copies wait after the last change before they are made. */
 export const COPIES_WAIT = 800;
 
-/** Makes the copies once: looks at what a sync would do, and runs it when it does something. */
-export const makeCopies = async (album: string, held: readonly Held[] = []): Promise<number> => {
+/**
+ * Makes the copies once: looks at what a sync would do, and runs it when it does something.
+ *
+ * @param dropped Edits an earlier run's copies carried that no longer wait: what they set comes
+ *   from the files again.
+ */
+export const makeCopies = async (
+  album: string,
+  held: readonly Held[] = [],
+  dropped: readonly FileEditAsked[] = [],
+): Promise<number> => {
   const edits = heldEdits(held);
   const { id, sync } = await media<{ id: string; sync: AlbumSync }>("/album-sync/preview", {
     album,
     ...(edits.length ? { held: edits } : {}),
+    ...(dropped.length ? { dropped } : {}),
   });
   const c = countsOf(sync);
   const work = c.add + c.change + c.off;
@@ -73,6 +83,8 @@ export const useBackgroundCopies = (
   useEffect(() => {
     edits.current = held;
   }, [held]);
+  // The edits the copies on the site carry, by their words: one dropped since is undone there.
+  const carried = useRef(new Map<string, FileEditAsked>());
   const run = useCallback(async (): Promise<void> => {
     if (running.current) {
       asked.current = true;
@@ -83,8 +95,12 @@ export const useBackgroundCopies = (
     try {
       do {
         asked.current = false;
+        const now = edits.current;
+        const keys = new Set(heldEdits(now).map((e) => JSON.stringify(e)));
+        const dropped = [...carried.current].filter(([k]) => !keys.has(k)).map(([, e]) => e);
         // oxlint-disable-next-line no-await-in-loop -- one run at a time, by design
-        await makeCopies(album, edits.current);
+        await makeCopies(album, now, dropped);
+        carried.current = new Map(heldEdits(now).map((e) => [JSON.stringify(e), e]));
       } while (asked.current);
       setFailed(undefined);
     } catch (e) {

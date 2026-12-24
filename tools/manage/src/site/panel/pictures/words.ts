@@ -136,6 +136,7 @@ export const WORKSPACE_WORDS = {
     leaving: "Leaves the site at Publish",
     site: "On the site only: attach its folder to leave it off",
   },
+  needTown: "The site names a place by its town or country: this point needs one",
   need: { time: "a time", zone: "a time zone", place: "a place", words: "words" },
   needsWords: (needs: readonly string[]): string =>
     `Needs ${needs.length > 1 ? `${needs.slice(0, -1).join(", ")} and ${needs.at(-1) as string}` : needs[0]} before it can go up`,
@@ -172,6 +173,8 @@ export const WORKSPACE_WORDS = {
   discard: "Discard edits",
   discardHow: "Drop the edits waiting; the files stay as they are",
   discarded: "Edits discarded",
+  discardSure: (edits: number): string => `Discard ${n(edits, "edit")}?`,
+  keep: "Keep",
   blockedHead: "Blocked",
   writing: "Writing…",
   written: (files: number): string => `Written into ${n(files, "file")}`,

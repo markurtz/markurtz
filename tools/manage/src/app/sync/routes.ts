@@ -71,10 +71,11 @@ export const syncApiOf = (ctx: AppContext) => {
           force: z.boolean().optional(),
           sendWaiting: z.array(z.string()).optional(),
           held: z.array(editSchema).optional(),
+          dropped: z.array(editSchema).optional(),
         }),
       ),
       async (c) => {
-        const { album, held, ...asked } = c.req.valid("json");
+        const { album, held, dropped, ...asked } = c.req.valid("json");
         // Edits from the old media window lay a gallery's page out once it is converted: a Send
         // before then would leave them out.
         if (readDrafts(ctx.localFile)[album])
@@ -85,6 +86,7 @@ export const syncApiOf = (ctx: AppContext) => {
         const input = {
           ...asked,
           ...(held?.length ? { held: held as FileEdit[] } : {}),
+          ...(dropped?.length ? { dropped: dropped as FileEdit[] } : {}),
           waiting: readWaiting(ctx.localFile, album),
         };
         const local = readLocal(ctx.localFile);

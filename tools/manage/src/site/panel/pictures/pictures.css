@@ -671,8 +671,8 @@ textarea.pw-words {
 .pw-tag-add {
   display: inline-grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   color: var(--k-faint);
   background: none;
@@ -814,7 +814,7 @@ textarea.pw-words {
 }
 
 .pw-table .pw-c-tick {
-  width: 30px;
+  width: 52px;
 }
 
 .pw-table .pw-c-thumb {
@@ -1255,4 +1255,54 @@ textarea.pw-words {
   margin: 4px 0 0;
   color: var(--k-red);
   font-size: 0.8rem;
+}
+
+/* A filled value's own box, for focus after Accept; it takes no room of its own. */
+.pw-filled {
+  display: contents;
+}
+
+/* Ticks, Accept and add tag: at least 24 px to hit, however small they draw. */
+.pw-tick {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pw-tick .k-tick {
+  width: 24px;
+  height: 24px;
+}
+
+.pw-tick-why .k-hint-button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  color: var(--k-faint);
+}
+
+.pw-tick-why .ic {
+  width: 12px;
+  height: 12px;
+}
+
+.pw-filled .k-accept {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: -3px -4px -3px 0;
+}
+
+/* Discard edits, asked once more: the question and its answers on one line. */
+.pw-sure {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pw-sure legend {
+  float: left;
+  padding: 0;
+  color: var(--k-muted);
 }

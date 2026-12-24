@@ -12,7 +12,7 @@ import { type ReactNode, useState } from "react";
 import type { Picture } from "../../../app/albums/types.ts";
 import { useDock } from "../kit/dock.ts";
 import { Icon } from "../kit/icons.tsx";
-import { type MenuItem, Menu, PictureState as States, Tick } from "../kit/parts.tsx";
+import { Hint, type MenuItem, Menu, PictureState as States, Tick } from "../kit/parts.tsx";
 import type { OnEdit } from "./Cells.tsx";
 import { nameOf, thumbOf } from "./model.ts";
 import type { Grouped, Guess, Guesses, PictureState } from "./shape.ts";
@@ -186,12 +186,20 @@ export const PictureTick = ({
 }) =>
   // A client gallery takes every photo: there is nothing to tick.
   ticks ? (
-    <Tick
-      on={item.state.on}
-      label={W.tickOf(nameOf(item.picture))}
-      why={item.state.on ? W.goesOn : (item.state.offWhy ?? W.goesOn)}
-      {...(item.state.canTick ? { onChange: onTick } : {})}
-    />
+    <span className="pw-tick">
+      <Tick
+        on={item.state.on}
+        label={W.tickOf(nameOf(item.picture))}
+        why={item.state.on ? W.goesOn : (item.state.offWhy ?? W.goesOn)}
+        {...(item.state.canTick ? { onChange: onTick } : {})}
+      />
+      {/* Why it is left off, for the keyboard too: a hover alone can't be reached. */}
+      {!item.state.on && item.state.offWhy ? (
+        <Hint text={item.state.offWhy} className="pw-tick-why">
+          <Icon name="info" />
+        </Hint>
+      ) : null}
+    </span>
   ) : null;
 
 /**

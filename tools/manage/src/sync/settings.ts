@@ -52,7 +52,6 @@ export type Routes = (folder: string) => readonly Route[];
 /** No folder goes anywhere of its own: each goes to the item that has its files. */
 export const NO_ROUTES: Routes = () => [];
 
-/** Whether a file is on a route's skip list, by its name in any case, or the route takes none. */
 /**
  * Whether a file goes to a place whatever its rule says: on the place's take list and not on its
  * skip list, which wins. Sync and the files' standings both ask this.
@@ -67,6 +66,7 @@ export const goesAnyway = (
 ): boolean =>
   !skips(route, name) && (route.take ?? []).some((s) => s.toLowerCase() === name.toLowerCase());
 
+/** Whether a file is on a route's skip list, by its name in any case, or the route takes none. */
 export const skips = (
   route: { readonly skip: readonly string[]; readonly off?: true | undefined },
   name: string,
