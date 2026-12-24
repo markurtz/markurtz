@@ -27,6 +27,7 @@ import { useDock } from "../kit/dock.ts";
 import { Icon } from "../kit/icons.tsx";
 import { Chip, Tip } from "../kit/parts.tsx";
 import type { Pin } from "../map/pins.ts";
+import { Thumb as PictureThumb } from "../pictures/Details.tsx";
 import { type Held, media, thumbOf } from "../pictures/model.ts";
 import { TIME_WORDS as W } from "../words.ts";
 import { shortTime } from "./actions.tsx";
@@ -118,7 +119,11 @@ const Thumb = ({
       onDoubleClick={onOpen}
       onKeyDown={key}
     >
-      {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <Icon name="image" />}
+      {src || spot.picture.cloud?.preview ? (
+        <PictureThumb picture={spot.picture} className="tp-img" />
+      ) : (
+        <Icon name="image" />
+      )}
     </button>
   );
 };

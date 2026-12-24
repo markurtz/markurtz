@@ -53,6 +53,17 @@ describe("a picture's moment", { tags: ["smoke"] }, () => {
 });
 
 describe("the streams", { tags: ["smoke"] }, () => {
+  test("a picture only the site has joins the camera its record names", () => {
+    const onSite = {
+      id: "cloud#7",
+      where: "cloud",
+      facts: { taken: "2024-12-24 12:00:00", zone: "-03:00" },
+      cloud: { ref: { album: "a", entry: "7" }, name: "7.jpg", kind: "image", camera: "Cam R8" },
+    } as unknown as Picture;
+    const streams = streamsOf([...r8(R8_TIMES), onSite].map(spotOf), "Unknown camera");
+    expect(streams.map((s) => [s.key, s.spots.length])).toEqual([["R8", 8]]);
+  });
+
   test("one a camera, most pictures first, the unknown camera last, each with its zone", () => {
     const streams = streamsOf(
       [

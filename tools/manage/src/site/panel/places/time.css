@@ -259,7 +259,15 @@
   vertical-align: top;
 }
 
+.tp-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: center / cover no-repeat;
+}
+
 .tp-th img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;

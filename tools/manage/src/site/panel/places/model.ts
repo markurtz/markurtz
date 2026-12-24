@@ -77,7 +77,8 @@ export const spotOf = (picture: Picture): Spot => {
   const lat = numberOf(f.lat);
   const lon = numberOf(f.lon);
   const zone = f.zone ?? stamp?.zone;
-  const cameraName = picture.stack?.gear?.find((g) => g.kind === "camera")?.name;
+  const cameraName =
+    picture.stack?.gear?.find((g) => g.kind === "camera")?.name ?? picture.cloud?.camera;
   const camera = picture.stack?.camera ?? cameraName;
   return {
     picture,

@@ -177,9 +177,14 @@ export const NO_CAMERA = "";
  * a zone and the most pictures for its clock.
  */
 export const streamsOf = (spots: readonly Spot[], unnamed: string): Stream[] => {
+  // A site-only picture knows its camera by name only: it joins the camera of that name.
+  const named = new Map<string, string>();
+  for (const s of spots) {
+    if (s.camera && s.cameraName && s.camera !== s.cameraName) named.set(s.cameraName, s.camera);
+  }
   const by = new Map<string, Spot[]>();
   for (const s of spots) {
-    const key = s.camera ?? NO_CAMERA;
+    const key = (s.cameraName && named.get(s.cameraName)) || (s.camera ?? NO_CAMERA);
     by.set(key, [...(by.get(key) ?? []), s]);
   }
   const bare: Stream[] = [...by]
