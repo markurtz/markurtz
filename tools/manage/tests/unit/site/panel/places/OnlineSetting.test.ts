@@ -53,6 +53,15 @@ const draw = async () => {
 };
 
 describe("looking places up online", { tags: ["smoke"] }, () => {
+  test("an answer that comes after it closes is let go", async () => {
+    const view = render(createElement(PlacesOnline));
+    view.unmount();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(puts).toEqual([]);
+  });
+
   test("asks for an account, keeps it once left, and turns off", async () => {
     await draw();
     expect(screen.getByText("Add an account name to look places up online.")).toBeTruthy();

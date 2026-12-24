@@ -86,6 +86,16 @@ describe("the mini map", { tags: ["smoke"] }, () => {
     expect(screen.getByRole("region", { name: "Map of the place" }).className).toBe("pl-mini");
   });
 
+  test("with no outlines to read, it draws on", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("offline");
+    });
+    render(createElement(MiniMap, {}));
+    const map = seen.maps[0];
+    await act(async () => map?.fire("load"));
+    expect(screen.getByRole("region", { name: "Map of the place" })).toBeTruthy();
+  });
+
   test("says so when it can't be drawn", () => {
     seen.noWebGl = true;
     render(createElement(MiniMap, { onPoint: vi.fn<(p: { lat: number; lon: number }) => void>() }));

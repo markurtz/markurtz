@@ -111,6 +111,10 @@ describe("finding and naming places", { tags: ["smoke"], timeout: 60_000 }, () =
     const found = (await ask("/places/search?q=neko")).json["places"] as { name: string }[];
     expect(found[0]).toMatchObject({ kind: "yours", name: "Neko Harbor", country: "Antarctica" });
     expect((await ask("/places/yours")).json["places"]).toMatchObject([{ name: "Neko Harbor" }]);
+    // The site's pins find a named place the same way.
+    expect(await ctx.scanner.places.located("Neko Harbor")).toEqual({
+      at: { lat: -64.84, lon: -62.53 },
+    });
     // Asking the service without an account says why, and still gives what is here.
     expect((await ask("/places/search?q=neko&online=1")).json).toMatchObject({
       places: [{ name: "Neko Harbor" }],
@@ -142,6 +146,10 @@ describe("finding and naming places", { tags: ["smoke"], timeout: 60_000 }, () =
       state: "off",
       account: null,
       off: false,
+    });
+    expect((await ask("/places/online", { off: true }, "PUT")).json).toMatchObject({
+      account: null,
+      off: true,
     });
     expect((await ask("/places/online", { account: "mark-site" }, "PUT")).json).toMatchObject({
       account: "mark-site",

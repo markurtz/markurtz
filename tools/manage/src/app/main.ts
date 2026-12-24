@@ -13,14 +13,11 @@
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { availableParallelism } from "node:os";
-import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { getRequestListener, type HttpBindings } from "@hono/node-server";
 import { dev } from "astro";
 import { Hono } from "hono";
-import { GeoNamesService } from "../meta/online.ts";
-import { Gazetteer } from "../meta/places.ts";
-import { placesDir } from "./places/routes.ts";
+import { placesOf } from "./places/service.ts";
 import { fileHash } from "../sync/make/file.ts";
 import { hasGainMap } from "../sync/make/image.ts";
 import { isWide } from "../sync/read.ts";
@@ -41,29 +38,6 @@ import { clientFromEnv } from "../shared/client.ts";
 import { previewOf, readingOf } from "../site/clients/preview.ts";
 
 /** The port the app takes unless told another. */
-/**
- * The gazetteer, its answers kept beside the settings so a launch starts with the places it knew,
- * and the place service, on while the local settings name a GeoNames account (or MEDIA_GEONAMES
- * does) and don't turn it off.
- */
-const placesOf = (tool: CachedExifTool, localFile: string): Gazetteer => {
-  const places = new Gazetteer(tool, join(placesDir(localFile), "lookups.json"));
-  let read = { at: 0, account: undefined as string | undefined };
-  const account = (): string | undefined => {
-    // The settings are read again at most every few seconds: Settings may change them.
-    if (Date.now() - read.at > 3000) {
-      const own = readLocal(localFile).places;
-      read = {
-        at: Date.now(),
-        account: own?.off ? undefined : (own?.account ?? process.env["MEDIA_GEONAMES"]),
-      };
-    }
-    return read.account || undefined;
-  };
-  places.online = new GeoNamesService({ account, file: join(placesDir(localFile), "names.json") });
-  return places;
-};
-
 export const PORT = 5180;
 
 /** How many exiftools read side by side: half the cores, from 2 to 6. */

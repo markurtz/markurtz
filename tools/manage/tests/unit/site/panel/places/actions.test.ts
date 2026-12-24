@@ -189,6 +189,17 @@ describe("Shift time", { tags: ["smoke"] }, () => {
     expect(onHold).not.toHaveBeenCalled();
   });
 
+  test("says what went wrong when the tool can't give the zones", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ error: "The tool stopped." }, { status: 500 }),
+    );
+    const { onHold } = draw(ShiftTime, [pic("a.jpg", { taken: T.taken, lat: -54.8, lon: -68.3 })]);
+    fireEvent.click(screen.getByRole("radio", { name: "Zone" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zone from each picture's place" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("The tool stopped."));
+    expect(onHold).not.toHaveBeenCalled();
+  });
+
   test("with no place to read a zone from, nothing changes", () => {
     const { onHold } = draw(ShiftTime, [pic("c.jpg", T)]);
     fireEvent.click(screen.getByRole("radio", { name: "Zone" }));

@@ -399,6 +399,15 @@ describe("working through it", { tags: ["smoke"] }, () => {
     await act(async () =>
       m.fire("click clusters", { features: [{ properties: {} }], lngLat: { lat: 0, lng: 0 } }),
     );
+    // A cluster the map can no longer open changes nothing either.
+    vi.mocked(m.sources["pins"]?.getClusterLeaves)?.mockRejectedValueOnce(new Error("gone"));
+    await act(async () =>
+      m.fire("click clusters", {
+        features: [{ properties: { cluster_id: 8 } }],
+        lngLat: { lat: 0, lng: 0 },
+      }),
+    );
+    expect(screen.getByRole("region", { name: "2 pictures here" })).toBeTruthy();
     fireEvent.click(within(group).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "2 pictures here" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
