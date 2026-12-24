@@ -24,16 +24,17 @@ import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import type { Picture } from "../../../app/albums/types.ts";
 import { useDock } from "../kit/dock.ts";
 import { Icon } from "../kit/icons.tsx";
-import { Chip, Hint, Tip } from "../kit/parts.tsx";
-import type { Pin } from "../map/pins.ts";
+import { Chip, Hint, Menu, type MenuItem, Tip } from "../kit/parts.tsx";
+import { mainOf, type Pin } from "../map/pins.ts";
 import { Thumb as PictureThumb } from "../pictures/parts.tsx";
 import { type Held, media, thumbOf } from "../pictures/model.ts";
 import { TIME_WORDS as W } from "../words.ts";
-import { shortTime } from "./actions.tsx";
-import { type ClockFix, type Stream, NO_CAMERA, streamsOf } from "./clocks.ts";
+import { ShiftTime, shortTime } from "./actions.tsx";
+import { type ClockFix, type Stream, NO_CAMERA, oddTimes, streamsOf } from "./clocks.ts";
 import { type Guesses, useGuesses } from "./guesses.ts";
 import { type Spot, spotOf, spanOf, timeEdits } from "./model.ts";
-import { usePlaceNames } from "./names.ts";
+import { type LatLon, usePlaceNames } from "./names.ts";
+import { PlacePicker } from "./picker.tsx";
 import { PlaceMap } from "./PlaceMap.tsx";
 import { dayText, pointIn, type Row, rowsOf, rowsZone } from "./rows.ts";
 
@@ -94,9 +95,12 @@ const Thumb = ({
   on,
   onToggle,
   onOpen,
+  timed = false,
 }: {
   readonly spot: Spot;
   readonly on: boolean;
+  /** Says the time it shows now, as a column whose clock is off does. */
+  readonly timed?: boolean;
   readonly onToggle: () => void;
   readonly onOpen: () => void;
 }) => {
@@ -110,7 +114,7 @@ const Thumb = ({
   return (
     <button
       type="button"
-      className="tp-th"
+      className={timed ? "tp-th timed" : "tp-th"}
       aria-pressed={on}
       aria-label={`${spot.name}, ${when}`}
       title={`${spot.name} · ${when}`}
@@ -123,6 +127,9 @@ const Thumb = ({
       ) : (
         <Icon name="image" />
       )}
+      {timed && spot.taken ? (
+        <small className="tp-th-time">{spot.taken.slice(11, 16)}</small>
+      ) : null}
     </button>
   );
 };
@@ -224,32 +231,55 @@ const pinsOf = (spots: readonly Spot[], guesses: ReadonlyMap<string, Guesses>): 
     return at ? [{ id: s.picture.id, lat: at.lat, lon: at.lon, kind: "guess" }] : [];
   });
 
-/** The map beside the columns, with how many have no place. */
+/** The map beside the columns: clusters to select or place together, and those far away. */
 const TimeMap = ({
   spots,
   guesses,
   path,
   selected,
   onSelect,
+  onHold,
 }: {
   readonly spots: readonly Spot[];
   readonly guesses: ReadonlyMap<string, Guesses>;
   readonly path: PathAnswer | undefined;
   readonly selected: ReadonlySet<string>;
   readonly onSelect: (next: ReadonlySet<string>) => void;
+  readonly onHold: (edits: readonly Held[], words: string) => void;
 }) => {
   const pins = useMemo(() => pinsOf(spots, guesses), [spots, guesses]);
+  const { far } = useMemo(() => mainOf(pins), [pins]);
+  const [group, setGroup] = useState<{ ids: readonly string[]; at: LatLon }>();
+  const [placing, setPlacing] = useState(false);
+  const [focus, setFocus] = useState<LatLon>();
   const placed = new Set(pins.map((p) => p.id));
   const without = spots.filter((s) => !placed.has(s.picture.id));
+  const byId = new Map(spots.map((s) => [s.picture.id, s]));
   const toggle = (id: string): void => {
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     onSelect(next);
   };
+  const chosen = spots.filter((s) => selected.has(s.picture.id));
+  const names = (ids: readonly string[]): string =>
+    ids
+      .slice(0, GROUP_NAMES)
+      .map((id) => byId.get(id)?.name ?? id)
+      .join(", ") + (ids.length > GROUP_NAMES ? `, +${ids.length - GROUP_NAMES}` : "");
   return (
     <div className="tp-map">
-      <PlaceMap pins={pins} picked={selected} path={path?.points ?? []} onPick={toggle} />
+      <PlaceMap
+        pins={pins}
+        picked={selected}
+        path={path?.points ?? []}
+        onPick={toggle}
+        onCluster={(ids, at) => {
+          setGroup({ ids, at });
+          setPlacing(false);
+        }}
+        focus={focus}
+      />
       {without.length ? (
         <button
           type="button"
@@ -261,9 +291,70 @@ const TimeMap = ({
           {W.noPlaceCount(without.length)}
         </button>
       ) : null}
+      {group ? (
+        <section className="tp-group" aria-label={W.here(group.ids.length)}>
+          <b>{W.here(group.ids.length)}</b>
+          <span className="tp-fsp" />
+          <button
+            type="button"
+            className="tp-btn tiny"
+            onClick={() => onSelect(new Set([...selected, ...group.ids]))}
+          >
+            {W.selectThese}
+          </button>
+          <button
+            type="button"
+            className="tp-btn tiny"
+            disabled={!chosen.length}
+            aria-expanded={placing}
+            onClick={() => setPlacing(!placing)}
+          >
+            {W.setPlaceHere}
+          </button>
+          <Tip text={W.setPlaceHereTip} />
+          <button
+            type="button"
+            className="k-icon-button"
+            aria-label={W.closeGroup}
+            onClick={() => setGroup(undefined)}
+          >
+            <Icon name="close" />
+          </button>
+          <span className="tp-group-names">{names(group.ids)}</span>
+          {placing && chosen.length ? (
+            <PlacePicker
+              spots={chosen}
+              around={spots}
+              guesses={guesses}
+              point={group.at}
+              onHold={onHold}
+              onDone={() => setPlacing(false)}
+            />
+          ) : null}
+        </section>
+      ) : null}
+      {far.length ? (
+        <p className="tp-far">
+          <span>{W.far}</span>
+          {far.slice(0, GROUP_NAMES).map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className="k-chip"
+              onClick={() => setFocus({ lat: p.lat, lon: p.lon })}
+            >
+              {byId.get(p.id)?.name ?? p.id}
+            </button>
+          ))}
+          {far.length > GROUP_NAMES ? <span>{`+${far.length - GROUP_NAMES}`}</span> : null}
+        </p>
+      ) : null}
     </div>
   );
 };
+
+/** How many pictures' names a group lists. */
+const GROUP_NAMES = 6;
 
 /** The columns: a row an hour, each camera's pictures in its column, and where you were. */
 const Columns = ({
@@ -277,6 +368,8 @@ const Columns = ({
   onOpen,
   onApply,
   onDismiss,
+  onHold,
+  allSpots,
 }: {
   readonly streams: readonly Stream[];
   readonly rows: readonly Row[];
@@ -288,7 +381,44 @@ const Columns = ({
   readonly onOpen: (id: string) => void;
   readonly onApply: (stream: Stream, fix: ClockFix) => void;
   readonly onDismiss: (stream: Stream, fix: ClockFix) => void;
+  readonly onHold: (edits: readonly Held[], words: string) => void;
+  /** Every picture in the view, for the places the album uses. */
+  readonly allSpots: readonly Spot[];
 }) => {
+  const span = streams.length + (location ? 2 : 1);
+  // Days say their year when the rows span more than one.
+  const years = new Set(rows.map((r) => r.day.slice(0, 4))).size > 1;
+  // A day's Shift or Set place, open under its heading.
+  const [tool, setTool] = useState<{
+    readonly day: string;
+    readonly kind: "shift" | "place";
+    readonly spots: readonly Spot[];
+  }>();
+  const dayItems = (day: string): MenuItem[] => {
+    const of = (s: Stream): Spot[] =>
+      rows.filter((r) => r.day === day).flatMap((r) => r.cells.get(s.key) ?? []);
+    const each = streams.map((s) => ({ s, spots: of(s) })).filter((c) => c.spots.length);
+    const all = each.flatMap((c) => c.spots);
+    return [
+      {
+        label: W.shiftDay(all.length),
+        icon: "clock",
+        onPick: () => setTool({ day, kind: "shift", spots: all }),
+      },
+      ...(each.length > 1
+        ? each.map(({ s, spots }) => ({
+            label: W.shiftCamera(s.key === NO_CAMERA ? W.noCamera : s.name, spots.length),
+            icon: "camera" as const,
+            onPick: () => setTool({ day, kind: "shift", spots }),
+          }))
+        : []),
+      {
+        label: W.placeDay(all.length),
+        icon: "pin",
+        onPick: () => setTool({ day, kind: "place", spots: all }),
+      },
+    ];
+  };
   // Where the location history puts you each hour, else where most of that hour's pictures are.
   const where = useMemo(
     () =>
@@ -378,9 +508,32 @@ const Columns = ({
             return [
               r.firstOfDay ? (
                 <tr key={`${r.day}-day`} className="tp-day">
-                  <th scope="rowgroup" colSpan={streams.length + (location ? 2 : 1)}>
-                    {dayText(r.day)}
+                  <th scope="rowgroup" colSpan={span}>
+                    <span className="tp-day-head">
+                      {dayText(r.day, years)}
+                      <Menu label={W.dayActions(dayText(r.day, years))} items={dayItems(r.day)} />
+                    </span>
                   </th>
+                </tr>
+              ) : null,
+              r.firstOfDay && tool?.day === r.day ? (
+                <tr key={`${r.day}-tool`} className="tp-day-tool">
+                  <td colSpan={span}>
+                    {tool.kind === "shift" ? (
+                      <ShiftTime
+                        spots={tool.spots}
+                        onHold={onHold}
+                        onDone={() => setTool(undefined)}
+                      />
+                    ) : (
+                      <PlacePicker
+                        spots={tool.spots}
+                        around={allSpots}
+                        onHold={onHold}
+                        onDone={() => setTool(undefined)}
+                      />
+                    )}
+                  </td>
                 </tr>
               ) : null,
               <tr key={r.key}>
@@ -393,6 +546,7 @@ const Columns = ({
                       <Thumb
                         key={p.picture.id}
                         spot={p}
+                        timed={s.fix !== undefined}
                         on={selected.has(p.picture.id)}
                         onToggle={() => toggle(p.picture.id)}
                         onOpen={() => onOpen(p.picture.id)}
@@ -402,7 +556,11 @@ const Columns = ({
                 ))}
                 {location ? (
                   <td className={history ? "tp-loc" : "tp-loc pics"}>
-                    {place ? <span title={place}>{place}</span> : null}
+                    {place ? (
+                      <Hint text={place} className="tp-loc-name">
+                        <span>{place}</span>
+                      </Hint>
+                    ) : null}
                   </td>
                 ) : null}
               </tr>,
@@ -431,6 +589,7 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
     [spots, dismissed, path],
   );
   const zone = useMemo(() => rowsZone(streams), [streams]);
+  const odd = useMemo(() => oddTimes(spots), [spots]);
   const { rows, untimed } = useMemo(() => rowsOf(streams, zone), [streams, zone]);
   // A camera with no picture in the rows has no column: its pictures are among those without a time.
   const timed = streams.filter((s) => rows.some((r) => r.cells.has(s.key)));
@@ -481,14 +640,31 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
       onOpen={onOpen}
       onApply={apply}
       onDismiss={dismiss}
+      onHold={onHold}
+      allSpots={spots}
     />
   );
   const mapPart = (
-    <TimeMap spots={spots} guesses={guesses} path={path} selected={selected} onSelect={onSelect} />
+    <TimeMap
+      spots={spots}
+      guesses={guesses}
+      path={path}
+      selected={selected}
+      onSelect={onSelect}
+      onHold={onHold}
+    />
   );
+  // Escape clears the selection, unless something nearer (a field, a menu, a form) took it.
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape" || e.defaultPrevented || !selected.size) return;
+    const at = e.target as HTMLElement;
+    if (at.closest("input, textarea, select, form, [role=menu]")) return;
+    onSelect(new Set());
+  };
   if (!spots.length) return <p className="tp-quiet">{W.empty}</p>;
   return (
-    <section className="tp" data-dock={dock} aria-label={W.view}>
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape from any of its parts
+    <section className="tp" data-dock={dock} aria-label={W.view} onKeyDown={onKey}>
       <div className="tp-switch" role="toolbar" aria-label={W.camerasSwitch}>
         {dock === "panel" ? (
           <>
@@ -530,6 +706,16 @@ export const TimeView = ({ pictures, onHold, selected, onSelect, onOpen }: TimeV
           </span>
         )}
         <span className="tp-fsp" />
+        {odd.length ? (
+          <button
+            type="button"
+            className="tp-chip odd"
+            title={W.oddTip}
+            onClick={() => onSelect(new Set([...selected, ...odd.map((s) => s.picture.id)]))}
+          >
+            <Chip icon="alert">{W.oddCount(odd.length)}</Chip>
+          </button>
+        ) : null}
         {untimed.length ? (
           <button
             type="button"

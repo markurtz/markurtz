@@ -9,6 +9,7 @@ import {
   clockFix,
   FEWEST_MOMENTS,
   momentOf,
+  oddTimes,
   streamsOf,
 } from "../../../../../src/site/panel/places/clocks.ts";
 import { spotOf } from "../../../../../src/site/panel/places/model.ts";
@@ -217,6 +218,7 @@ describe("the rows", { tags: ["smoke"] }, () => {
 
   test("a day and the history's point in an hour", () => {
     expect(dayText("2024-12-24")).toBe("Tue, Dec 24");
+    expect(dayText("2024-12-24", true)).toBe("Tue, Dec 24, 2024");
     const from = Date.UTC(2024, 11, 24, 12);
     const path = [
       [from - 60_000, 1, 1],
@@ -332,5 +334,29 @@ describe("a camera's clock read against the track", { tags: ["smoke"] }, () => {
         port,
       )?.fix,
     ).toBeUndefined();
+  });
+});
+
+describe("clocks far off", { tags: ["smoke"] }, () => {
+  const NOW = Date.UTC(2026, 11, 24);
+  test("before 1990, in the future, or a year from the rest", () => {
+    const spots = [
+      ...r8(R8_TIMES),
+      pic("old.jpg", "R8", { taken: "1970-01-01 00:00:00" }),
+      pic("ahead.jpg", "R8", { taken: "2031-06-01 12:00:00" }),
+      pic("away.jpg", "R8", { taken: "2022-12-24 12:00:00" }),
+      pic("none.jpg", "R8", {}),
+    ].map(spotOf);
+    expect(oddTimes(spots, NOW).map((s) => s.name)).toEqual(["old.jpg", "ahead.jpg", "away.jpg"]);
+    expect(oddTimes(r8(R8_TIMES).map(spotOf), NOW)).toEqual([]);
+  });
+
+  test("a camera never set doesn't move the middle; with none right, all are off", () => {
+    const unset = Array.from({ length: 9 }, (_, i) =>
+      pic(`X_${i}.jpg`, "X", { taken: `1970-01-01 0${i}:00:00` }),
+    );
+    expect(oddTimes([...unset, ...r8(R8_TIMES)].map(spotOf), NOW)).toHaveLength(9);
+    expect(oddTimes(unset.map(spotOf), NOW)).toHaveLength(9);
+    expect(oddTimes([], NOW)).toEqual([]);
   });
 });

@@ -88,9 +88,10 @@
 
 /* ---------- The columns ---------- */
 
+/* One scroll, the panel's: the table clips to its corners but doesn't scroll on its own, so the
+   camera headers stick to the top of the panel as it scrolls. */
 .tp-scroll {
-  overflow: auto;
-  max-height: calc(100vh - 220px);
+  overflow: clip;
   border: 1px solid var(--k-line);
   border-radius: var(--k-radius);
 }
@@ -180,11 +181,11 @@ label.tp-all {
   cursor: pointer;
 }
 
+/* A camera's whole name, wrapped in a narrow column rather than cut. */
 .tp-all b {
-  overflow: hidden;
+  min-width: 0;
   font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .tp-all input {
@@ -337,6 +338,33 @@ label.tp-all {
 }
 
 /* ---------- The map ---------- */
+
+.pl-map {
+  position: relative;
+}
+
+.tp-group,
+.tp-far {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  font-size: 0.74rem;
+  background: var(--k-sunken);
+  border-radius: 7px;
+}
+
+.tp-group-names {
+  flex-basis: 100%;
+  color: var(--k-muted);
+  overflow-wrap: anywhere;
+}
+
+.tp-group .pl-pick {
+  flex-basis: 100%;
+}
 
 .tp-map {
   position: relative;
@@ -804,4 +832,61 @@ label.tp-all {
 
 .tf .tp-error {
   flex-basis: 100%;
+}
+
+/* A day's heading, with its menu. */
+.tp-day-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tp-day-head .k-menu {
+  margin-left: auto;
+  text-transform: none;
+}
+
+.tp-day-tool td {
+  padding: 8px;
+  background: var(--k-sunken);
+}
+
+/* The time a picture shows now, under it, in a column whose clock is off. */
+.tp-th-time {
+  display: block;
+  color: var(--k-amber);
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tp-loc-name .k-hint-button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-th.timed {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  width: auto;
+  min-width: 30px;
+  height: auto;
+  background: none;
+}
+
+.tp-th.timed .tp-img,
+.tp-th.timed > .ic {
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+}
+
+/* Clocks far off read at a glance. */
+.tp-chip.odd .k-chip {
+  color: var(--k-amber);
+  border-color: color-mix(in srgb, var(--k-amber) 60%, transparent);
 }

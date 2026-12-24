@@ -75,6 +75,8 @@ export interface PlacePickerProps {
   readonly guesses?: ReadonlyMap<string, Guesses>;
   /** The album's other pictures, for "In this album". */
   readonly around?: readonly Spot[];
+  /** Where the pin starts, such as a spot picked on a map; else the first picture's point. */
+  readonly point?: { readonly lat: number; readonly lon: number };
 }
 
 /** A place's facts from what was picked. */
@@ -173,11 +175,13 @@ export const PlacePicker = ({
   onDone,
   guesses,
   around = NONE,
+  point: at,
 }: PlacePickerProps) => {
   const id = useId();
   const reach = useMemo(() => reachable(spots), [spots]);
   const one = reach.length === 1 ? reach[0] : undefined;
-  const [q, setQ] = useState("");
+  // A spot it opens on is typed in, so its name is asked for and picked like any point.
+  const [q, setQ] = useState(at ? `${at.lat.toFixed(5)}, ${at.lon.toFixed(5)}` : "");
   // What was found, and for which words: here, or online too.
   const [results, setResults] = useState<{
     readonly for: string;
@@ -194,7 +198,11 @@ export const PlacePicker = ({
   // The first picture's point is where the pin starts.
   const start = reach.find((s) => s.lat !== undefined && s.lon !== undefined);
   const [pin, setPin] = useState(
-    start ? { lat: start.lat as number, lon: start.lon as number } : undefined,
+    at
+      ? { lat: at.lat, lon: at.lon }
+      : start
+        ? { lat: start.lat as number, lon: start.lon as number }
+        : undefined,
   );
 
   useEffect(() => {
