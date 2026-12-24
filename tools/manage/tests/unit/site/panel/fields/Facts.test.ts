@@ -182,6 +182,11 @@ describe("the Facts row", { tags: ["smoke"] }, () => {
     expect(p.save).toHaveBeenLastCalledWith([{ path: ["date"], value: 2020 }]);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(told).toHaveBeenLastCalledWith(expect.any(String), 0);
+    // A rule's message in zod's own words is said in the site's.
+    const at = screen.getByLabelText<HTMLInputElement>(/^Date/);
+    fireEvent.change(at, { target: { value: "" } });
+    act(() => vi.advanceTimersByTime(PAUSE_MS));
+    expect(screen.getByRole("alert").textContent).not.toMatch(/Invalid input|expected/);
   });
 
   test("holds a needed field emptied, saying it is needed", async () => {

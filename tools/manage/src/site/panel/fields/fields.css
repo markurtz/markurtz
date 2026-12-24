@@ -965,6 +965,29 @@ fieldset.field > legend .k-tip,
   font-size: var(--text-sm);
 }
 
+/* The other way, looked at before it is chosen: what it would show, then its button. */
+.cards-instead {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.cards-would {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--k-muted);
+  list-style: none;
+  border: 1px dashed var(--k-line);
+  border-radius: 6px;
+}
+
+.cards-choose {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .cards-value {
   margin: 0;
   padding: 6px 0;

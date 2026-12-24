@@ -29,7 +29,7 @@ import { Field, NamesContext, PagesContext, StageContext } from "./Field.tsx";
 import { checkFacts, type FieldSpec, type Short, specsOf, valueAt, withValue } from "./spec.ts";
 import { TypingContext } from "./typed.tsx";
 import { useUnsaved } from "../unsaved.ts";
-import { FIELD_WORDS, neededWords, noFileWords, noPictureWords } from "./words.ts";
+import { FIELD_WORDS, neededWords, noFileWords, noPictureWords, plainly } from "./words.ts";
 
 /** What a form reads once: the settings, every page, and the names other pages keep. */
 interface FormData {
@@ -237,7 +237,10 @@ export const FactsForm = ({
   // A value the site would refuse isn't written: the foot says so too.
   useUnsaved([...held.values()].filter((h) => h.refused).length);
   const errors = useMemo(() => {
-    const found = checkFacts(kindNamed(kind), site, checked);
+    // The site's messages, said plainly: never zod's own words.
+    const found = new Map(
+      [...checkFacts(kindNamed(kind), site, checked)].map(([k, m]) => [k, plainly(m)]),
+    );
     for (const spec of fields) {
       const refused = held.get(spec.id)?.refused === true;
       for (const [id, problem] of fileProblems(spec, valueAt(checked, spec.path), files, pictures))

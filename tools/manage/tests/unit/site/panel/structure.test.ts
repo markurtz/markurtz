@@ -306,6 +306,12 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     );
     // No grips: the order is the sort's.
     expect(await screen.findByText("Priority, then newest")).toBeTruthy();
+    // On Home, the count's hover says what a row holds.
+    expect(
+      screen.getByRole("button", {
+        name: "Home shows 3 cards to a row; a fourth starts a second row.",
+      }),
+    ).toBeTruthy();
     expect(screen.queryAllByRole("button", { name: /^Move / })).toEqual([]);
     fireEvent.click(await screen.findByRole("checkbox", { name: "speculators" }));
     await waitFor(() => expect(body()[5]?.["cards"]).toHaveLength(2));
@@ -384,16 +390,38 @@ describe("the cards screen", { tags: ["sanity"] }, () => {
     await waitFor(() => expect(body().at(-1)?.["limit"]).toBe(2));
     fireEvent.change(limit, { target: { value: "none" } });
     await waitFor(() => expect(body().at(-1)?.["limit"]).toBeUndefined());
-    // By hand starts from the cards the rule shows now, once the entries are read.
-    await waitFor(() => {
-      fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
-      expect(Array.isArray(body().at(-1)?.["cards"])).toBe(true);
-    });
+    // By hand shows the cards the rule shows now, and writes nothing until they are chosen.
+    fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
+    const would = await screen.findByRole("list", { name: "What it would show" });
+    expect(body().at(-1)?.["cards"]).toBe("talk");
+    // Looking back at the rule leaves it as it was.
+    fireEvent.click(screen.getByRole("radio", { name: "By rule" }));
+    expect(screen.queryByRole("list", { name: "What it would show" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("list", { name: "What it would show" })).getAllByRole("listitem")
+          .length,
+      ).toBeGreaterThan(0),
+    );
+    expect(would).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Pick these by hand" }));
+    await waitFor(() => expect(Array.isArray(body().at(-1)?.["cards"])).toBe(true));
     expect(body().at(-1)?.["where"]).toBeUndefined();
-    // And back to a rule of the same kind, as many as were picked.
-    const picked = (body().at(-1)?.["cards"] as unknown[] | undefined)?.length ?? 0;
+    const picks = body().at(-1)?.["cards"] as unknown[];
+    // A look at the rule keeps the picks; only Show by rule writes it, as many as were picked.
     fireEvent.click(await screen.findByRole("radio", { name: "By rule" }));
-    await waitFor(() => expect(body().at(-1)).toMatchObject({ cards: "talk", limit: picked }));
+    expect(
+      await screen.findByText(`The ${picks.length} newest talks, highest priority first`),
+    ).toBeTruthy();
+    expect(body().at(-1)?.["cards"]).toEqual(picks);
+    fireEvent.click(screen.getByRole("radio", { name: "By hand" }));
+    expect(body().at(-1)?.["cards"]).toEqual(picks);
+    fireEvent.click(screen.getByRole("radio", { name: "By rule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show by rule" }));
+    await waitFor(() =>
+      expect(body().at(-1)).toMatchObject({ cards: "talk", limit: picks.length }),
+    );
   });
 });
 

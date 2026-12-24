@@ -130,6 +130,10 @@ All notable changes to markurtz are documented in this file. The format follows 
 - every control in the Site manager's panel is at least 24 px to press, its hint icons, counts and placeholders read at 4.5:1 in both themes, and a hint's words draw over any row or panel edge. A window too narrow for the site beside the panel can set the panel aside to see the site, and a save's reload no longer shows the site full width for a moment
 - an album's Facts pick dates from a calendar beside the box, set its priority (1, 2 or 3, its hover saying what each does) and add its tags by typing from the site's list; every entry's Card group sets its priority too, with only the numbers its kind takes
 - a field's help is its info hover alone, never a sentence under it as well
+- a Home row's By hand and By rule show what the other way would hold, and change the row only when its button is pressed, so a look never drops the picks; the count's hover says a row holds three
+- a section's menu has Remove beside Edit and Move, Home's sections no longer offer album layouts or picture picks, and Add a row opens its form in sight
+- a field the site refuses says why in the site's words, never the rule's raw message
+- an album's Rename is off with the reason as its hint, the delete sheet names the files that go with it, and Escape in an open step closes that step only
 
 ## [0.4.0] - 2026-12-17
 

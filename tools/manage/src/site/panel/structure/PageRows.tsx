@@ -51,6 +51,7 @@ import type { Screen } from "../state.ts";
 import { rowWords, WORDS } from "../words.ts";
 import { AddRow } from "./AddRow.tsx";
 import { EntryList } from "./EntryList.tsx";
+import { keep, removingKey } from "./kept.ts";
 import { STRUCTURE } from "./words.ts";
 
 /** The n of a body row's id (`body.<n>`), or undefined for any other row. */
@@ -525,6 +526,19 @@ export const PageRows = ({
                         icon: "down" as const,
                         disabled: down === undefined,
                         onPick: () => down !== undefined && move(n, down),
+                      },
+                    ]
+                  : []),
+                // Remove opens the section's screen with its Remove asked, which says what goes.
+                ...(section && rules.removes
+                  ? [
+                      {
+                        label: STRUCTURE.remove,
+                        icon: "trash" as const,
+                        onPick: () => {
+                          keep(removingKey(page.address, section.id), true);
+                          go({ name: "row", row: section.id });
+                        },
                       },
                     ]
                   : []),

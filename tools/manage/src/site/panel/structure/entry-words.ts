@@ -50,4 +50,17 @@ export const CARDS = {
   picked: "picked",
   find: "Find",
   lastOne: "A row keeps one card at least",
+  would: "What it would show",
+  chooseRule: "Show by rule",
+  chooseHand: "Pick these by hand",
+  keepsRule: "The rule stays until you press the button.",
+  rowHolds: "Home shows 3 cards to a row; a fourth starts a second row.",
 } as const;
+
+/** What a run by rule would show in place of the picks. */
+export const ruleWould = (noun: string, n: number): string =>
+  `The ${n} newest ${noun}, highest priority first`;
+
+/** That a run's picks stay until the rule is chosen. */
+export const keepsPicks = (n: number): string =>
+  `Your ${n === 1 ? "pick stays" : `${n} picks stay`} until you press the button.`;

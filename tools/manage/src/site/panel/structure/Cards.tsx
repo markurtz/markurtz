@@ -17,7 +17,7 @@ import { kindAt, kindNamed } from "@markurtz/content/kinds";
 import { formOf, isDoor, listedKinds, pickedOf, PICKED } from "@markurtz/content/rows";
 import { Icon } from "../icon.tsx";
 import { Seg, Tip } from "../kit/parts.tsx";
-import { CARDS } from "./entry-words.ts";
+import { CARDS, keepsPicks, ruleWould } from "./entry-words.ts";
 import { type PageLink, type PageView, readPages } from "../api.ts";
 import type { EditorProps } from "../registry.ts";
 import { Typed, TypingContext } from "../fields/typed.tsx";
@@ -25,6 +25,7 @@ import type { Entry } from "./api.ts";
 import { useEntries, useSite } from "./EntryList.tsx";
 import { bodyIndex, bodyOf, kindOfPage, savingBy } from "./PageRows.tsx";
 import { RowActions, rowData } from "./editors.tsx";
+import { useKept } from "./kept.ts";
 import { STRUCTURE } from "./words.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -213,10 +214,14 @@ const Picks = (
       },
     ]);
   const searchId = useId();
+  const home = props.page.address === "/";
   return (
     <>
       <div className="cards-pick-head">
-        <span className="cards-count">{STRUCTURE.picks(picks.length, CARDS.picked)}</span>
+        <span className="cards-count">
+          {STRUCTURE.picks(picks.length, CARDS.picked)}
+          {home ? <Tip text={CARDS.rowHolds} /> : null}
+        </span>
         {pool.length > SEARCH_PAST ? (
           <label className="list-search" htmlFor={searchId}>
             <Icon name="search" />
@@ -543,11 +548,15 @@ const Rule = ({
   );
 };
 
-/** Which cards a run shows, by hand or by rule, and the sort they show in. */
+/**
+ * Which cards a run shows, by hand or by rule, and the sort they show in. Switching only shows the
+ * other way, with what it would show: the row is written when that way is chosen with its button,
+ * so a run of hand picks is never lost to a look at the rule, nor a rule to a look at the picks.
+ */
 const Which = (
   props: EditorProps & { readonly n: number; readonly data: Record<string, unknown> },
 ) => {
-  const { n, data, save } = props;
+  const { n, data, save, page } = props;
   const hand = Array.isArray(data["cards"]);
   const picks = hand ? picksIn(data["cards"]) : [];
   const doors = picks.length > 0 && picks.every((p) => isDoor(p.path));
@@ -557,15 +566,17 @@ const Which = (
     : String(data["cards"]);
   const { entries } = useEntries(kindName ? listedKinds(kindName) : []);
   const { cards: _, where: _w, limit: _l, filters: _f, ...keep } = data;
-  // The segmented control calls with the other way only.
-  const choose = (way: "hand" | "rule"): void => {
+  const written = hand ? "hand" : "rule";
+  // The way shown, kept across the site's reload; the row's own until the other is looked at.
+  const [looked, setLooked] = useKept<"hand" | "rule" | "">(`${page.address}#cards:${n}`, "");
+  const way = looked || written;
+  const limit = typeof data["limit"] === "number" ? data["limit"] : 3;
+  const shown = shownByRule(entries?.entries ?? [], limit);
+  const choose = (): void => {
+    setLooked("");
     if (way === "rule")
       save([{ path: ["body", n], value: { cards: kindName, limit: picks.length, ...keep } }]);
-    else {
-      const limit = typeof data["limit"] === "number" ? data["limit"] : 3;
-      const shown = shownByRule(entries?.entries ?? [], limit);
-      if (shown.length > 0) save([{ path: ["body", n], value: { cards: shown, ...keep } }]);
-    }
+    else if (shown.length > 0) save([{ path: ["body", n], value: { cards: shown, ...keep } }]);
   };
   return (
     <>
@@ -577,8 +588,8 @@ const Which = (
               { value: "hand", label: CARDS.byHand },
               { value: "rule", label: CARDS.byRule },
             ]}
-            value={hand ? "hand" : "rule"}
-            onChange={(way) => choose(way)}
+            value={way}
+            onChange={(next) => setLooked(next === written ? "" : next)}
           />
         )}
         <span className="cards-sort">
@@ -587,10 +598,59 @@ const Which = (
           <Tip text={CARDS.sortTip} />
         </span>
       </div>
-      {hand ? <Picks {...props} n={n} data={data} /> : <Rule n={n} data={data} save={save} />}
+      {way !== written ? (
+        <Instead
+          way={way}
+          titles={
+            way === "rule"
+              ? [ruleWould(nounsOf(kindName), picks.length)]
+              : shown.map((path) => entries?.entries.find((e) => e.path === path)?.title ?? path)
+          }
+          keeps={way === "rule" ? keepsPicks(picks.length) : CARDS.keepsRule}
+          ready={way === "rule" || shown.length > 0}
+          onChoose={choose}
+        />
+      ) : hand ? (
+        <Picks {...props} n={n} data={data} />
+      ) : (
+        <Rule n={n} data={data} save={save} />
+      )}
     </>
   );
 };
+
+/**
+ * The other way of choosing a run's cards, looked at before it is chosen: what it would show, and
+ * its button, which writes the row; until it is pressed the row stays as written.
+ */
+const Instead = ({
+  way,
+  titles,
+  keeps,
+  ready,
+  onChoose,
+}: {
+  readonly way: "hand" | "rule";
+  readonly titles: readonly string[];
+  /** The hover on what stays until the button is pressed. */
+  readonly keeps: string;
+  readonly ready: boolean;
+  readonly onChoose: () => void;
+}) => (
+  <div className="cards-instead">
+    <ul className="cards-would" aria-label={CARDS.would}>
+      {titles.map((t) => (
+        <li key={t}>{t}</li>
+      ))}
+    </ul>
+    <div className="cards-choose">
+      <button type="button" className="action" data-primary disabled={!ready} onClick={onChoose}>
+        {way === "rule" ? CARDS.chooseRule : CARDS.chooseHand}
+      </button>
+      <Tip text={keeps} />
+    </div>
+  </div>
+);
 
 /** A cards row's screen. */
 export const CardsEditor = (props: EditorProps) => {

@@ -173,7 +173,11 @@ export const AddRow = ({
   // A section on a page by time is written with its first rule: a day of its pictures.
   const byDay = choice?.id === "section" && formOf(kind) === "entry" && kind.shape.flow === "time";
   const [day, setDay] = useState<string>();
-  // The form opens for typing: its first box takes the focus, and again when the choice changes.
+  // The form opens in sight, for typing: its first box takes the focus, and again when the choice
+  // changes. It opens at the end of the page, often past the bottom of the panel.
+  useEffect(() => {
+    if (open) form.current?.scrollIntoView?.({ block: "nearest" });
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const box = form.current?.querySelector<HTMLElement>(

@@ -83,3 +83,39 @@ export const pickDay = (label: string): string => `Pick ${label.toLowerCase()} o
 
 /** A required field left empty. */
 export const neededWords = (label: string): string => `${label} is needed.`;
+
+/**
+ * zod's own messages, in the words the site's rules use: what the field takes ("a number"), as the
+ * site says "a day the calendar has, such as 2024-02-29".
+ */
+const PLAIN: readonly [RegExp, (m: RegExpExecArray) => string][] = [
+  [/^Invalid input: expected (?:number|int).*/i, () => "a number"],
+  [/^Invalid input: expected string.*/i, () => "words"],
+  [/^Invalid input: expected boolean.*/i, () => "on or off"],
+  [/^Invalid input: expected array.*/i, () => "one or more"],
+  [
+    /^Invalid (?:option|input): expected one of (.*)/i,
+    (m) => `one of ${(m[1] ?? "").replaceAll('"', "").replaceAll("|", ", ")}`,
+  ],
+  [/^Invalid input$/i, () => "a value the site takes"],
+  [/^Too small: expected string to have >=1 characters?$/i, () => "words"],
+  [/^Too small: expected array to have >=(\d+) items?$/i, (m) => `at least ${m[1] as string}`],
+  [/^Too small: expected number to be >=(-?[\d.]+)$/i, (m) => `${m[1] as string} or more`],
+  [/^Too small: expected number to be >(-?[\d.]+)$/i, (m) => `more than ${m[1] as string}`],
+  [/^Too big: expected number to be <=(-?[\d.]+)$/i, (m) => `${m[1] as string} or less`],
+  [/^Too big: expected number to be <(-?[\d.]+)$/i, (m) => `less than ${m[1] as string}`],
+  [
+    /^Too big: expected string to have <=(\d+) characters?$/i,
+    (m) => `${m[1] as string} letters at most`,
+  ],
+  [/^until is before date$/i, () => "a day on or after the date"],
+];
+
+/** A rule's message as the panel says it: zod's raw wording in the site's words, the rest as it is. */
+export const plainly = (message: string): string => {
+  for (const [re, say] of PLAIN) {
+    const m = re.exec(message.trim());
+    if (m) return say(m);
+  }
+  return message;
+};

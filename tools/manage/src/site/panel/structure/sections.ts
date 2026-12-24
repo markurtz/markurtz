@@ -65,8 +65,12 @@ export const sectionsOf = (page: PageView): readonly (Section & { readonly n: nu
 export const albumOfPage = (page: PageView): string =>
   page.kind === GALLERY ? page.address : albumOf(page.folder);
 
-/** Whether a page's body holds its pictures: a kind with pictures of its own. */
-export const hasPictures = (page: PageView): boolean => kindOfPage(page)?.media === true;
+/**
+ * Whether a page's body holds its pictures: a kind with pictures of its own, Home aside. Home's
+ * pictures are its portrait and page art, so its sections hold words and cards, never pictures.
+ */
+export const hasPictures = (page: PageView): boolean =>
+  page.kind !== "home" && kindOfPage(page)?.media === true;
 
 /**
  * Whether a picture goes on the page: on the site and staying there, or ticked to go up at the next

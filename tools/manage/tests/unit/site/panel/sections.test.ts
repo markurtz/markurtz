@@ -213,6 +213,8 @@ describe("sections over the page's pictures", { tags: ["smoke"] }, () => {
   test("each picture lands in the first section that takes it, the rest in Everything else", () => {
     const page = view(parse(PAGE) as Record<string, unknown>);
     expect(hasPictures(page)).toBe(true);
+    // Home's pictures are its portrait and art: its sections hold words and cards.
+    expect(hasPictures(view({}, "home"))).toBe(false);
     expect(sectionsOf(page).map((s) => s.n)).toEqual([1, 3, 4, 5]);
     const took = tookOf(page, SHOWN);
     expect(took.sections.get(1)?.pictures.map((p) => p.id)).toEqual(["/p/a.jpg", "/p/b.jpg"]);

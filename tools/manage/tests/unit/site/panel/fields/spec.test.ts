@@ -3,6 +3,7 @@
 
 // A kind's facts form, made from the rules the site builds with, and its values checked as the
 // site's build checks them.
+import { plainly } from "../../../../../src/site/panel/fields/words.ts";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
@@ -146,6 +147,27 @@ describe("a facts form", { tags: ["smoke"] }, () => {
     expect(priority("album")?.help).toContain("3 the whole row");
     // A page with no date of its own (Home) has none.
     expect(specsOf(kindNamed("about"), SITE).some((f) => f.id === "priority")).toBe(false);
+  });
+
+  test("says a rule's message in the site's words, never in zod's own", () => {
+    expect(plainly("Invalid input: expected number, received string")).toBe("a number");
+    expect(plainly("Invalid input: expected string, received number")).toBe("words");
+    expect(plainly("Too small: expected number to be >=0")).toBe("0 or more");
+    expect(plainly("Too small: expected number to be >0")).toBe("more than 0");
+    expect(plainly("Too big: expected number to be <=5")).toBe("5 or less");
+    expect(plainly("Too big: expected number to be <5")).toBe("less than 5");
+    expect(plainly("Too small: expected string to have >=1 characters")).toBe("words");
+    expect(plainly("Too big: expected string to have <=80 characters")).toBe("80 letters at most");
+    expect(plainly("Too small: expected array to have >=1 items")).toBe("at least 1");
+    expect(plainly('Invalid option: expected one of "a"|"b"')).toBe("one of a, b");
+    expect(plainly("Invalid input: expected boolean, received string")).toBe("on or off");
+    expect(plainly("Invalid input: expected array, received string")).toBe("one or more");
+    expect(plainly("Invalid input")).toBe("a value the site takes");
+    expect(plainly("until is before date")).toBe("a day on or after the date");
+    // The site's own words stay as they are.
+    expect(plainly("a day the calendar has, such as 2024-02-29")).toBe(
+      "a day the calendar has, such as 2024-02-29",
+    );
   });
 
   test("names a key with no hint from the key itself", () => {

@@ -10,7 +10,8 @@
  * @module
  */
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef } from "react";
+import { removingKey, useKept } from "./kept.ts";
 import { formOf, placesOf, rulesOf, spanOf } from "@markurtz/content/rows";
 import type { EditorProps } from "../registry.ts";
 import { Tip } from "../kit/parts.tsx";
@@ -33,7 +34,14 @@ export const rowData = (props: EditorProps): Record<string, unknown> => {
 /** Move up, Move down and Remove, as the page's form allows; Remove asks once more. */
 export const RowActions = (props: EditorProps & { readonly still?: boolean }) => {
   const { page, row, save, saveBy, go } = props;
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useKept(removingKey(page.address, row.id), false);
+  // Asked from the card's menu or here, the sheet comes into sight with its Remove in focus.
+  const sure = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!asking) return;
+    sure.current?.scrollIntoView({ block: "nearest" });
+    sure.current?.focus({ preventScroll: true });
+  }, [asking]);
   const saveNow = savingBy(page, save, saveBy);
   const n = bodyIndex(row.id);
   const kind = kindOfPage(page);
@@ -87,7 +95,9 @@ export const RowActions = (props: EditorProps & { readonly still?: boolean }) =>
           <button
             type="button"
             className="pill danger"
+            ref={sure}
             onClick={() => {
+              setAsking(false);
               saveNow((now) => {
                 const from = rowNow(body, n, bodyOf(now));
                 return from === undefined
