@@ -72,6 +72,7 @@ filters:
   album:
     region: {name: Region, values: [Polar, Europe, Americas, Africa and Middle East]}
   post:
+    role: {name: Written at, chip: "Written at {value}"}
     section: {name: Section, values: {professional: Professional, lab: Lab, studio: Studio}}
     sub: {name: Topic, values: {software: Software, research: Research, projects: Projects, recipes: Recipes, experiments: Experiments, travel: Travel}}
 weights:

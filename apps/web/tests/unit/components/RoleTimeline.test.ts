@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // Roles or schools as a timeline: a rail by start year, a current role
-// marked Now, titles with their own dates, bullets, what was built there as chips, and links to
-// all of a role's software, research and talks.
+// marked Now, titles with their own dates, bullets, what was built there as chips, and one line of
+// counts of a role's software, papers, patents, talks and posts, each linking to its list.
 import { describe, expect, test } from "vitest";
 import { mountSample } from "../../helpers/components";
 import { useTranslations } from "../../../src/i18n/utils";
@@ -13,6 +13,12 @@ import { content } from "../../../src/lib/content";
 
 const roles = async (list: unknown = content.roles): Promise<HTMLElement> =>
   mountSample("RoleTimeline.astro", { list }, "professional/");
+
+type Work = { readonly org: string; readonly kind?: string };
+/** How many of a list pass a test. */
+const count = (f: (x: Work) => boolean, list: readonly Work[]): number => list.filter(f).length;
+/** Whether a piece of work was done at Neural Magic. */
+const mine = (x: Work): boolean => x.org === "neural-magic";
 
 describe("RoleTimeline", { tags: ["sanity"] }, () => {
   test("the roles get a rail each, by start year, and no jump bar of their own", async () => {
@@ -36,14 +42,29 @@ describe("RoleTimeline", { tags: ["sanity"] }, () => {
     expect(chips.every((a) => a.querySelector(".chip-pic") !== null)).toBe(true);
   });
 
-  test("a role links to all its software, research and talks, filtered to the role", async () => {
+  test("a role counts its software, papers, patents, talks and posts, each filtered to it", async () => {
     const body = await roles();
-    const links = [...body.querySelectorAll<HTMLAnchorElement>(".built-all a")];
-    expect(links.map((a) => a.textContent?.trim())).toEqual(
-      expect.arrayContaining([t("role.allSoftware"), t("role.allResearch"), t("role.allTalks")]),
+    const nm = body.querySelector("section#neural-magic");
+    const links = [...(nm?.querySelectorAll<HTMLAnchorElement>(".built-all a") ?? [])];
+    const words = links.map((a) => a.textContent?.trim() ?? "");
+    expect(words[0]).toBe(`${count(mine, content.software)} projects`);
+    expect(words).toContain(
+      `${count((p) => mine(p) && p.kind === "Patent", content.research)} patents`,
     );
-    const id = links[0]?.closest("section.rail")?.id ?? "";
-    expect(links[0]?.getAttribute("href")).toMatch(new RegExp(`\\?role=${id}$`));
+    expect(words).toContain(`${count(mine, content.talks)} talks`);
+    expect(words.at(-1)).toMatch(/^\d+ posts?$/);
+    for (const a of links) expect(a.getAttribute("href")).toMatch(/\?role=neural-magic(&|$)/);
+    expect(links.find((a) => a.textContent?.includes("patent"))?.getAttribute("href")).toMatch(
+      /&kind=patent$/,
+    );
+  });
+
+  test("a kind with nothing in a role has no count", async () => {
+    const body = await roles();
+    const words = [...body.querySelectorAll("section#aisle411 .built-all a")].map((a) =>
+      a.textContent?.trim(),
+    );
+    expect(words).toEqual(["2 projects"]);
   });
 
   test("schools have no bullets, and show what was made there like roles", async () => {
@@ -58,7 +79,7 @@ describe("RoleTimeline", { tags: ["sanity"] }, () => {
     expect(chips.map((a) => a.getAttribute("href"))).toEqual(
       expect.arrayContaining([expect.stringContaining("lab/projects/morphing-wing-glider/")]),
     );
-    expect(washu?.querySelector(".built-all a")?.getAttribute("href")).toMatch(/\?role=washu$/);
+    expect(washu?.querySelector(".built-all a")?.getAttribute("href")).toMatch(/\?role=washu&/);
     expect(body.querySelector("section#fontbonne .built")).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ summary: Package versions taken straight from Git tags.
 date: 2026
 tags:
   - packaging
-order: 5
+order: 6
 facts:
   repo: markurtz/git-versioned
   kind: tool

@@ -17,12 +17,18 @@ const card = async (props: Record<string, unknown>, withId = true): Promise<HTML
   ) as HTMLElement;
 
 describe("RepoCard", { tags: ["sanity"] }, () => {
-  test("a public repo links GitHub and shows its role, language, status and year", async () => {
+  test("a public repo links GitHub and shows where I built it, my role, language, status and year", async () => {
     const c = await card({});
     expect(c.className).toBe("card row repo row--logo");
     expect(c.id).toBe("a-repo");
-    expect(c.querySelector("a")?.getAttribute("href")).toBe("https://github.com/someone/a-repo");
-    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe("someone · Creator");
+    expect(c.querySelector("a.stretch")?.getAttribute("href")).toBe(
+      "https://github.com/someone/a-repo",
+    );
+    // Where I built it is a chip to that role's card; my part follows.
+    const chip = c.querySelector("a.chip--role");
+    expect(chip?.textContent?.trim()).toBe("Red Hat");
+    expect(chip?.getAttribute("href")).toBe("professional/#red-hat");
+    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe("Creator");
     expect(c.querySelector(".dot")?.className).toBe("dot dot--python");
     expect(c.querySelector(".status")?.className).toBe("status status--active");
     expect(c.textContent).toContain(fill("repo.since", { year: 2024 }));
@@ -42,17 +48,17 @@ describe("RepoCard", { tags: ["sanity"] }, () => {
       url: "https://huggingface.co/someone",
     });
     expect(c.querySelector(".lang")).toBeNull();
-    expect(c.querySelector("a")?.getAttribute("href")).toBe("https://huggingface.co/someone");
+    expect(c.querySelector("a.stretch")?.getAttribute("href")).toBe(
+      "https://huggingface.co/someone",
+    );
   });
 
   test("a closed repo says Not public, links its page elsewhere, and has no GitHub mark", async () => {
     const c = await card({ closed: true, url: "https://x.test/", lang: "Go Lang" }, false);
     expect(c.className).toBe("card row repo repo--closed row--logo");
     expect(c.hasAttribute("id")).toBe(false);
-    expect(c.querySelector("a")?.getAttribute("href")).toBe("https://x.test/");
-    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe(
-      `Red Hat · ${t("repo.closedBadge")}`,
-    );
+    expect(c.querySelector("a.stretch")?.getAttribute("href")).toBe("https://x.test/");
+    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe(t("repo.closedBadge"));
     expect(c.querySelector(".ltile--icon .icon-lock")).not.toBeNull();
     expect(c.querySelector(".dot")?.className).toBe("dot dot--go-lang");
     expect(c.querySelector(".ext")).not.toBeNull();
@@ -60,19 +66,22 @@ describe("RepoCard", { tags: ["sanity"] }, () => {
 
   test("a closed repo with no page of its own is not a link", async () => {
     const c = await card({ closed: true, url: undefined, lang: "C#" });
-    expect(c.querySelector("a")).toBeNull();
+    expect(c.querySelector("a.stretch")).toBeNull();
     expect(c.querySelector(".ext")).toBeNull();
     expect(c.querySelector(".row-title")?.textContent?.trim()).toBe("a-repo");
-    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe(
-      `Red Hat · ${t("repo.closedBadge")}`,
-    );
+    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe(t("repo.closedBadge"));
     expect(c.querySelector(".dot")?.className).toBe("dot dot--csharp");
   });
 
   test("a closed project made in a role names the role's organization, not its owner id", async () => {
     const c = await card({ closed: true, owner: "mueller-prost", org: "mueller-prost" });
-    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe(
-      `Mueller Prost · ${t("repo.closedBadge")}`,
-    );
+    expect(c.querySelector("a.chip--role")?.textContent?.trim()).toBe("Mueller Prost");
+  });
+
+  test("a project of my own has no chip and names its owner", async () => {
+    const c = await card({ org: "personal" });
+    expect(c.querySelector(".chip--role")).toBeNull();
+    expect(c.querySelector(".row-eye")?.textContent?.trim()).toBe("someone");
+    expect(c.querySelector(".row-dot")?.textContent?.trim()).toBe("Creator");
   });
 });

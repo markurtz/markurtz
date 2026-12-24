@@ -157,5 +157,5 @@ export const siteConfig: SiteConfig = {
       icon: "file",
     },
   ],
-  metrics: { stars: 12495, citations: 836 },
+  metrics: { stars: 12495, citations: 849 },
 };

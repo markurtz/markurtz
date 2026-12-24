@@ -371,7 +371,7 @@ describe("Toolkit and the accessibility statement", { tags: ["sanity"] }, () => 
 
   test("the accessibility statement's words are its page's summary and facts", () => {
     const statement = accessibilityOf(readOwnPage(CONTENT_DIR, "accessibility", site));
-    expect(statement.lede).toMatch(/^Everyone should be able/);
+    expect(statement.lede).toMatch(/^I want everyone to be able/);
     expect(statement.testing.length).toBeGreaterThan(0);
     expect(statement.reviewed).toBeTruthy();
   });

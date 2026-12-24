@@ -3,16 +3,19 @@
 // SPDX-FileCopyrightText: Copyright contributors to the markurtz project
 
 // A repository as a full-width row, like a paper's: the project's mark in a tile, then a line with
-// its owner and my part in it, its language, status and first year, then its name and what it does.
+// where I built it (a chip to that role) and my part in it, its language, status and first year,
+// then its name and what it does. A project of my own names its owner in place of the chip.
 import Held from "./Held.astro";
 import LogoTile from "./LogoTile.astro";
+import RoleChip from "./RoleChip.astro";
 import RowCard from "./RowCard.astro";
 import { useTranslations } from "../i18n/utils";
 import { logoOf } from "../lib/assets";
 import { fill, repoUrl } from "../lib/cards";
-import { content, type Repo } from "../lib/content";
+import type { Repo } from "../lib/content";
 import { repoName, yearOf } from "../lib/entries";
 import { slug } from "../lib/html";
+import { roleChip } from "../lib/roles";
 
 interface Props {
   repo: Repo;
@@ -30,9 +33,9 @@ const LANG: Record<string, string> = {
 };
 const { repo: r, withId = true } = Astro.props;
 const t = useTranslations();
-/** Who it's under: a closed project's role's name (Mueller Prost), not its owner's id. */
 const { owner, name } = repoName(r);
-const who = (r.closed && content.roles.find((o) => o.id === r.org)?.title) || owner;
+/** Where I built it, as a chip; a project of my own names its owner instead. */
+const chip = roleChip(Astro.locals.ctx, r.org);
 ---
 
 <RowCard
@@ -45,9 +48,8 @@ const who = (r.closed && content.roles.find((o) => o.id === r.org)?.title) || ow
 >
   <LogoTile slot="logo" logo={r.closed ? "none" : logoOf(r.id)} icon={r.closed ? "lock" : "book"} />
   <Fragment slot="top">
-    <span class="row-eye">
-      {who} · {r.closed ? t("repo.closedBadge") : r.role}
-    </span>
+    {chip ? <RoleChip org={r.org} /> : <span class="row-eye">{owner}</span>}
+    <span class={chip ? "row-eye" : "row-dot"}>{r.closed ? t("repo.closedBadge") : r.role}</span>
     {r.lang && (
       <span class="lang">
         <i class={`dot dot--${LANG[r.lang] ?? slug(r.lang)}`}></i>
