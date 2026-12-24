@@ -150,11 +150,14 @@ export const albumApiOf = (ctx: AppContext) => {
           album: z.string().min(1),
           held: z.array(z.record(z.string(), z.unknown())).max(5000),
           carried: z.array(z.record(z.string(), z.unknown())).max(5000),
+          // The version the edits were made over: another tab's write since is a 409.
+          over: z.string(),
         }),
       ),
       (c) => {
-        const { album, held, carried } = c.req.valid("json");
-        return c.json(writeHeld(ctx.localFile, album, { held, carried }));
+        const { album, held, carried, over } = c.req.valid("json");
+        const wrote = writeHeld(ctx.localFile, album, { held, carried }, over);
+        return wrote.kept ? c.json(wrote) : c.json(wrote.now, 409);
       },
     )
     .get("/local", (c) => {

@@ -36,7 +36,7 @@ export type Wrote =
   | { readonly ok: false; readonly clash: false; readonly message: string };
 
 /** A failed call's reason, as the server said it. */
-const reasonOf = async (res: Response): Promise<string> => {
+export const reasonOf = async (res: Response): Promise<string> => {
   try {
     const body = (await res.json()) as { error?: unknown };
     return typeof body.error === "string" ? body.error : res.statusText;

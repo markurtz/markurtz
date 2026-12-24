@@ -234,16 +234,25 @@ describe("an album's Sync", { tags: ["smoke"], timeout: 60_000 }, () => {
     await call(app, `/cloud/${copies.id}/run`, {});
     expect(readRecord(ANT)?.files[0]?.alt).toBe("A seal");
     // Another window, or a sync that names no edits, reads the ones this machine keeps.
-    const res = await app.request("/api/held", {
-      method: "PUT",
-      headers: {
-        host: `127.0.0.1:${PORT}`,
-        cookie: `${KEY_COOKIE}=${KEY}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ album: ANT, held, carried: [] }),
-    });
+    const put = (over: string) =>
+      app.request("/api/held", {
+        method: "PUT",
+        headers: {
+          host: `127.0.0.1:${PORT}`,
+          cookie: `${KEY_COOKIE}=${KEY}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ album: ANT, held, carried: [], over }),
+      });
+    const res = await put("");
     expect(res.ok).toBe(true);
+    // A second write made over nothing held, as a window that never read the first would: refused.
+    const late = await put("");
+    expect(late.status).toBe(409);
+    expect(await late.json()).toMatchObject({
+      held,
+      version: ((await res.json()) as { version: string }).version,
+    });
     const plain = await call<SyncPreview>(app, "/album-sync/preview", { album: ANT });
     expect([plain.sync.send, plain.sync.update]).toEqual([[], []]);
   });

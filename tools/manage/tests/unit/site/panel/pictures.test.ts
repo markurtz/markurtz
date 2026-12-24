@@ -151,7 +151,7 @@ interface Tool {
   conflicts: unknown[];
   fill: unknown[];
   /** The edits held for Publish, as this machine keeps them. */
-  disk: { held: unknown; carried: unknown };
+  disk: { held: unknown; carried: unknown; version?: string };
 }
 let tool: Tool;
 
@@ -181,8 +181,12 @@ beforeEach(() => {
     if (tool.fail.has(at)) return Response.json({ error: `${at} refused` }, { status: 400 });
     if (path === "/held") {
       if (init?.method === "PUT") {
-        const { held, carried } = JSON.parse(String(init.body)) as Tool["disk"];
-        tool.disk = { held, carried };
+        const { held, carried, over } = JSON.parse(String(init.body)) as Tool["disk"] & {
+          over: string;
+        };
+        if (over !== (tool.disk.version ?? "")) return Response.json(tool.disk, { status: 409 });
+        tool.disk = { held, carried, version: `v${tool.calls.length}` };
+        return Response.json({ kept: true, version: tool.disk.version });
       }
       return Response.json(tool.disk);
     }
@@ -454,6 +458,39 @@ describe("the edits waiting, kept on this Mac", { tags: ["smoke"] }, () => {
     await grid();
     wordsOf("a.jpg", "Pack ice");
     await waitFor(() => expect(kept()).toEqual(["Words of b.jpg", "Words of a.jpg"]));
+  });
+
+  test("two windows on one album: neither writes over the other's edits", async () => {
+    draw();
+    await grid();
+    wordsOf("a.jpg", "Pack ice");
+    await waitFor(() => expect(kept()).toEqual(["Words of a.jpg"]));
+    // Another window, never brought to the front here, adds its own words over what it read.
+    const other = { title: "Words of b.jpg", edit: { files: ["/f/b.jpg"], set: { alt: "Seal" } } };
+    tool.disk = { held: [...(tool.disk.held as unknown[]), other], carried: [], version: "theirs" };
+    // This one changes its words: refused as made over an older copy, joined, written again.
+    wordsOf("a.jpg", "Sea ice");
+    await waitFor(() =>
+      expect(kept()).toEqual(["Words of a.jpg", "Words of b.jpg", "Words of a.jpg"]),
+    );
+    expect(JSON.stringify(tool.disk.held)).toContain("Sea ice");
+    expect(JSON.stringify(tool.disk.held)).toContain("Seal");
+    expect(tool.calls.filter((c) => c.at === "PUT /held").length).toBeGreaterThanOrEqual(3);
+  });
+
+  test("a tab's edits the machine never had are joined to what it keeps now, at the next load", async () => {
+    const mine = { title: "Words of a.jpg", edit: { files: ["/f/a.jpg"], set: { alt: "Ice" } } };
+    const theirs = { title: "Words of b.jpg", edit: { files: ["/f/b.jpg"], set: { alt: "Seal" } } };
+    // This tab kept its words, then closed before the machine had them; another tab wrote since.
+    sessionStorage.setItem(
+      `manage.pending.${ALBUM}`,
+      JSON.stringify({ base: { held: [], carried: [], version: "" }, held: [mine], carried: [] }),
+    );
+    tool.disk = { held: [theirs], carried: [], version: "theirs" };
+    draw();
+    await grid();
+    await waitFor(() => expect(kept()).toEqual(["Words of b.jpg", "Words of a.jpg"]));
+    await waitFor(() => expect(sessionStorage.getItem(`manage.pending.${ALBUM}`)).toBeNull());
   });
 
   test("a machine that refuses them says so", async () => {
