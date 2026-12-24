@@ -118,6 +118,7 @@ const cloudOf = async (
       ...(f.draft || record.draft ? { draft: true } : {}),
       ...(f.preview === undefined ? {} : { preview: f.preview }),
       ...(f.hdr ? { hdr: true as const } : {}),
+      ...(f.camera === undefined ? {} : { camera: f.camera }),
       ...(f.kind === "video" && side.url
         ? { film: side.url(filmFile(fileKey(item.path, f.n), f.version, 1080)) }
         : {}),

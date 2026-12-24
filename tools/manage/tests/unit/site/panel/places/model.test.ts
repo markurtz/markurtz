@@ -58,7 +58,7 @@ describe("where and when a picture is", { tags: ["smoke"] }, () => {
     expect(placeText(spotOf(pic("a", { town: "Ushuaia", country: "Argentina" })))).toBe(
       "Ushuaia, Argentina",
     );
-    expect(placeText(spotOf(pic("a", { lat: 1.23456, lon: 2 })))).toBe("1.2346, 2.0000");
+    expect(placeText(spotOf(pic("a", { lat: 1.23456, lon: 2 })))).toBe("1.23°N 2.00°E");
     expect(placeText(spotOf(pic("a")))).toBe("No place");
     expect(timeText(spotOf(pic("a", { taken: "2024-12-24 10:00:00", zone: "-03:00" })))).toBe(
       "2024-12-24 10:00:00 -03:00",
@@ -170,9 +170,9 @@ describe("a fill's suggestions", { tags: ["smoke"] }, () => {
     const spots = [spotOf(pic("a")), spotOf(pic("b"))];
     expect(
       fillEdits(spots, [
-        { target: 0, set: { lat: "1", lon: "2" }, reasons: ["Timeline", "neighbor"] },
-        { target: 1, set: {}, reasons: [] },
-        { target: 5, set: { lat: "1" }, reasons: [] },
+        { target: 0, set: { lat: "1", lon: "2" }, reasons: ["Timeline", "neighbor"], notes: [] },
+        { target: 1, set: {}, reasons: [], notes: [] },
+        { target: 5, set: { lat: "1" }, reasons: [], notes: [] },
       ]),
     ).toEqual([
       {

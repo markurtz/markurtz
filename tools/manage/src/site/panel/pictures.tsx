@@ -23,8 +23,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Change } from "../../app/albums/types.ts";
 import type { EditorProps } from "./registry.ts";
-import { Places } from "./places/Places.tsx";
-import { PICTURE_WORDS as W, PLACE_WORDS } from "./words.ts";
+import { TimeView, type TimeViewProps } from "./places/TimeView.tsx";
+import { PICTURE_WORDS as W, TIME_WORDS } from "./words.ts";
 import {
   albumOf,
   changeLocal,
@@ -49,7 +49,7 @@ import {
   waitingFor,
   withHeld,
 } from "./pictures/model.ts";
-import { Details, Picked, Thumb } from "./pictures/Details.tsx";
+import { Details, Picked, Thumb, useScreen } from "./pictures/Details.tsx";
 import { Add } from "./pictures/Add.tsx";
 import { Stage } from "./pictures/Stage.tsx";
 import { Save } from "./pictures/Save.tsx";
@@ -75,6 +75,19 @@ export interface GridProps {
    */
   readonly inner?: EditorProps["inner"];
 }
+
+/** Time and place as a screen of its own, headed and focused as it opens. */
+const TimeScreen = ({ onBack, ...props }: TimeViewProps & { readonly onBack: () => void }) => {
+  const heading = useScreen(onBack);
+  return (
+    <section>
+      <h3 className="live-head" tabIndex={-1} ref={heading}>
+        {TIME_WORDS.view}
+      </h3>
+      <TimeView {...props} />
+    </section>
+  );
+};
 
 /** The Pictures row's editor. */
 export const Pictures = ({ page, row, save, inner }: EditorProps) => (
@@ -242,11 +255,15 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner
 
   const body = (() => {
     if (view.name === "places")
+      // Until the picture views land: Time and place by itself, over every picture.
       return (
-        <Places
-          pictures={got?.pictures ?? []}
-          held={held}
+        <TimeScreen
           onBack={toGrid("places")}
+          pictures={(got?.pictures ?? []).map((p) => withHeld(p, held))}
+          held={held}
+          selected={picked}
+          onSelect={setPicked}
+          onOpen={(id) => open({ name: "one", id })}
           onHold={(edits, words) =>
             keep(album, (k) => ({ ...k, held: [...k.held, ...edits], said: words }))
           }
@@ -353,7 +370,7 @@ export const PictureGrid = ({ album, stamp, covers, onCover, send = false, inner
             data-focus="places"
             onClick={() => open({ name: "places" })}
           >
-            {PLACE_WORDS.open}
+            {TIME_WORDS.view}
           </button>
           <button
             type="button"
