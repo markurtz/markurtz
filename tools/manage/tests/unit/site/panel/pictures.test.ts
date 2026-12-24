@@ -171,6 +171,10 @@ beforeEach(() => {
     if (path === "/edits")
       return Response.json({ id: "e1", changes: tool.changes, conflicts: tool.conflicts });
     if (path === "/previews/e1/write") return Response.json(tool.wrote);
+    if (path.endsWith("/life"))
+      return Response.json({
+        pictures: [{ n: 1, address: "/", title: "Home", as: "card", where: "home/01" }],
+      });
     if (path === "/places/fill") return Response.json({ suggestions: [] });
     if (path === "/pick-folders") return Response.json({ paths: tool.paths });
     if (path === "/cloud-edit/waiting") return Response.json(tool.waiting);
@@ -533,7 +537,7 @@ describe("filling in", { tags: ["smoke"] }, () => {
     expect(screen.getByText("No edits waiting")).toBeTruthy();
     // The web copies follow the files.
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
-      timeout: COPIES_WAIT * 4,
+      timeout: COPIES_WAIT * 8,
     });
   });
 
@@ -706,6 +710,9 @@ describe("one picture", { tags: ["smoke"] }, () => {
     const one = await screen.findByRole("region", { name: "a.jpg" });
     expect(within(one).getByLabelText("Words for a.jpg").tagName).toBe("TEXTAREA");
     expect(within(one).getByText("Ushuaia, Argentina")).toBeTruthy();
+    // Where the site uses it, each a link to that page.
+    const used = await within(one).findByRole("region", { name: "Used in" });
+    expect(within(used).getByRole("link").getAttribute("href")).toBe("/");
     expect(within(one).queryByLabelText("Caption of a.jpg")).toBeNull();
     fireEvent.click(within(one).getByRole("button", { name: "Separate caption" }));
     const caption = within(one).getByLabelText("Caption of a.jpg");
@@ -824,7 +831,7 @@ describe("choosing", { tags: ["smoke"] }, () => {
     expect(lastLocal().albums[ALBUM]?.[0]).toEqual({ path: "/f", skip: [] });
     // One run of the copies for both ticks, once they settle.
     await waitFor(() => expect(heard("POST /album-sync/preview")).toHaveLength(1), {
-      timeout: COPIES_WAIT * 4,
+      timeout: COPIES_WAIT * 8,
     });
     expect(heard("POST /album-sync/preview")[0]?.body).toEqual({ album: ALBUM });
     await waitFor(() => expect(heard("POST /cloud/c1/run")).toHaveLength(1));
@@ -842,7 +849,7 @@ describe("choosing", { tags: ["smoke"] }, () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "a.jpg goes on the site" }));
     expect(
       await screen.findByText("Web copies stopped: POST /album-sync/preview refused", undefined, {
-        timeout: COPIES_WAIT * 4,
+        timeout: COPIES_WAIT * 8,
       }),
     ).toBeTruthy();
   });

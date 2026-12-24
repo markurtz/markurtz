@@ -106,6 +106,8 @@ export interface WorkspaceProps {
   readonly sectionOf?: (p: Picture) => string;
   /** The page's sections in order, for Group by section. */
   readonly sections?: readonly string[];
+  /** The page's address, for where the site uses each picture; none for a client gallery. */
+  readonly address?: string;
 }
 
 /** The Pictures row's editor. */
@@ -114,6 +116,7 @@ export const Pictures = ({ page, row, save, inner, go }: EditorProps) => (
     {...(inner ? { inner } : {})}
     {...(go ? { onPublish: () => go({ name: "tool", tool: "publish" }) } : {})}
     album={albumOf(page.folder)}
+    {...(page.address ? { address: page.address } : {})}
     stamp={page.stamp}
     covers={row.covers ?? []}
     // The last cover taken off takes the list off: a page's covers, when it has any, are one or more.
@@ -137,6 +140,7 @@ export const PictureWorkspace = ({
   view: firstView,
   sectionOf,
   sections,
+  address,
 }: WorkspaceProps) => {
   const dock = useDock();
   const { media: got, error, again } = usePictures(album, stamp);
@@ -349,6 +353,7 @@ export const PictureWorkspace = ({
           }
         }}
         usedIn={sectionOf?.(item.picture)}
+        page={address === undefined ? undefined : { address, stamp }}
         wantsAlt={wantsAlt}
         ticks={!send}
       />

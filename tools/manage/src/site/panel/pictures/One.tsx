@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MEDIA_API } from "../api.ts";
+import { UsedIn } from "../life/parts.tsx";
 import { Icon } from "../kit/icons.tsx";
 import { PictureState as States } from "../kit/parts.tsx";
 import { type OnEdit, Field, GearCell, PlaceCell, TagsBox, TimeCell, WordsBox } from "./Cells.tsx";
@@ -37,6 +38,7 @@ export const One = ({
   onStep,
   onClose,
   usedIn,
+  page,
   wantsAlt,
   ticks,
 }: {
@@ -54,6 +56,8 @@ export const One = ({
   readonly onClose: () => void;
   /** Where the page shows it beside its covers: the section it lands in. */
   readonly usedIn?: string | undefined;
+  /** The page the pictures are, for where the site uses each: none for a client gallery. */
+  readonly page?: { readonly address: string; readonly stamp: string } | undefined;
   readonly wantsAlt: boolean;
   readonly ticks: boolean;
 }) => {
@@ -247,12 +251,16 @@ export const One = ({
           <Field label={W.gear} how={W.gearHow}>
             <GearCell picture={p} />
           </Field>
-          {used.length ? (
+          {page && n !== undefined ? null : used.length ? (
             <Field label={W.usedIn}>
               <span className="pw-used">{used.join(" · ")}</span>
             </Field>
           ) : null}
         </div>
+        {/* Where the site shows it: the page's covers and cards, and every page's body. */}
+        {page && n !== undefined ? (
+          <UsedIn address={page.address} stamp={page.stamp} n={n} />
+        ) : null}
       </div>
     </section>
   );
