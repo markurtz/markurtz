@@ -546,7 +546,7 @@ describe("CopyRow", { tags: ["sanity"] }, () => {
   test("copies a row after itself, by its place in the body", async () => {
     answers["/row/duplicate"] = { body: PAGE };
     render(createElement(CopyRow, row("text")));
-    expect(screen.getByText(LIFE.copyBlock)).toBeTruthy();
+    expect(screen.getByRole("button", { name: LIFE.copyBlock })).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: LIFE.copyRow }));
     });
@@ -561,7 +561,7 @@ describe("CopyRow", { tags: ["sanity"] }, () => {
   test("a section says it copies the rows under it; a failure says why", async () => {
     answers["/row/duplicate"] = { status: 409, body: { error: "changed" } };
     render(createElement(CopyRow, row("section", "body.0")));
-    expect(screen.getByText(LIFE.copySection)).toBeTruthy();
+    expect(screen.getByRole("button", { name: LIFE.copySection })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: LIFE.copyRow }));
     expect((await screen.findByRole("alert")).textContent).toBe(`${LIFE.failed}: changed`);
   });

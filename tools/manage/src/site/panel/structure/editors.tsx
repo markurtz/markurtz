@@ -30,7 +30,7 @@ export const rowData = (props: EditorProps): Record<string, unknown> => {
 };
 
 /** Move up, Move down and Remove, as the page's form allows; Remove asks once more. */
-export const RowActions = (props: EditorProps) => {
+export const RowActions = (props: EditorProps & { readonly still?: boolean }) => {
   const { page, row, save, saveBy, go } = props;
   const [asking, setAsking] = useState(false);
   const saveNow = savingBy(page, save, saveBy);
@@ -38,7 +38,8 @@ export const RowActions = (props: EditorProps) => {
   const kind = kindOfPage(page);
   if (n === undefined || !kind) return null;
   const body = bodyOf(page);
-  const rules = rulesOf(kind, body, n);
+  // A page laid out by time keeps its sections in time: they don't move by hand.
+  const rules = { ...rulesOf(kind, body, n), ...(props.still === true && { moves: false }) };
   const span = spanOf(body, n);
   const stops = [...placesOf(kind, body, n), n].toSorted((a, b) => a - b);
   const at = stops.indexOf(n);

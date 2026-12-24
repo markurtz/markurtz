@@ -17,6 +17,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 import { formOf, listedKinds } from "@markurtz/content/rows";
 import type { PageView } from "../api.ts";
 import type { EditorProps, SearchProps, ToolProps } from "../registry.ts";
+import { Tip } from "../kit/parts.tsx";
 import { bodyOf, kindOfPage } from "../structure/PageRows.tsx";
 import {
   type Answer,
@@ -585,21 +586,20 @@ export const CopyRow = ({ page, row }: EditorProps) => {
   const n = Number(row.id.slice("body.".length));
   return (
     <div className="life-part">
-      <button
-        type="button"
-        className="life-toggle"
-        aria-describedby={`copy-${row.id}`}
-        onClick={() =>
-          void copyRow(page.address, page.stamp, n).then((got) =>
-            setProblem(got.ok ? undefined : failure(got)),
-          )
-        }
-      >
-        {LIFE.copyRow}
-      </button>
-      <p className="field-help" id={`copy-${row.id}`}>
-        {row.kind === "section" ? LIFE.copySection : LIFE.copyBlock}
-      </p>
+      <span className="life-line">
+        <button
+          type="button"
+          className="life-toggle"
+          onClick={() =>
+            void copyRow(page.address, page.stamp, n).then((got) =>
+              setProblem(got.ok ? undefined : failure(got)),
+            )
+          }
+        >
+          {LIFE.copyRow}
+        </button>
+        <Tip text={row.kind === "section" ? LIFE.copySection : LIFE.copyBlock} />
+      </span>
       <Problem text={problem} />
     </div>
   );

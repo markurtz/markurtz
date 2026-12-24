@@ -546,7 +546,7 @@ export const SectionScreen = (props: EditorProps) => {
             <p className="quiet">{W.reading}</p>
           )}
         </Group>
-        <RowActions {...props} />
+        <RowActions {...props} still={kindOfPage(page)?.shape.flow === "time"} />
       </div>
     </TypingContext>
   );

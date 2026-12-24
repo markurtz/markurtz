@@ -506,6 +506,8 @@ describe("a picture's details", { tags: ["smoke"] }, () => {
     const none = reload([]);
     fireEvent.click(await screen.findByRole("button", { name: "Set as cover" }));
     expect(none.save).toHaveBeenLastCalledWith([{ path: ["covers"], value: [2] }]);
+    // Its word comes once the write is done: the test waits for it, so nothing lands after.
+    expect(await screen.findByText("Cover set.")).toBeTruthy();
     expect(coversWith([3, 2], 2, "first")).toEqual([2, 3]);
   });
 

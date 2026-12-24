@@ -64,6 +64,7 @@ import {
   type InnerBack,
 } from "./registry.ts";
 import { isField } from "./reload.ts";
+import { dropFocus, focusHeld } from "./structure/kept.ts";
 import {
   backOf,
   keepPlace,
@@ -149,7 +150,7 @@ const useFocusOnDraw = <T extends HTMLElement>(focus: boolean) => {
     const root = ref.current?.getRootNode();
     const typing =
       root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null;
-    if (focus && !isField(typing)) ref.current?.focus({ preventScroll: true });
+    if (focus && !isField(typing) && !focusHeld()) ref.current?.focus({ preventScroll: true });
   }, [focus]);
   return ref;
 };
@@ -406,6 +407,8 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   const go = useCallback(
     (next: Screen): void => {
       const was = place.screen;
+      // A focus kept across the last reload was for the screen it came back to, not this one.
+      dropFocus();
       if (next.name === "tool" && was.name !== "tool") {
         let at = document.activeElement;
         while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;

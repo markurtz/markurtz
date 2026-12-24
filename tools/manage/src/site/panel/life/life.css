@@ -259,3 +259,10 @@ button.switch[aria-checked="true"] .switch-thumb {
     transition: left var(--duration-fast) var(--ease-out);
   }
 }
+
+/* A step and its hover help, on one line. */
+.life-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
