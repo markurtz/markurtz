@@ -16,6 +16,8 @@ import {
   ownPage,
   PICK_SCRIPT,
   pickFolders,
+  UNREADABLE_HEADER,
+  UNREADABLE_THUMB,
   workerOf,
 } from "../../../src/app/server.ts";
 import { type Preview, NotSent } from "../../../src/site/clients/preview.ts";
@@ -195,6 +197,21 @@ describe("the API", { tags: ["smoke"], timeout: 30_000 }, () => {
       `/api/thumb?${new URLSearchParams({ file: join(scratch(), "x.jpg"), size: "thumb" })}`,
     );
     expect(outside.status).toBe(400);
+    // A file that is there and can't be drawn: a stand-in picture, with the reason.
+    writeFileSync(join(lib, "empty.jpg"), "");
+    writeFileSync(join(lib, "words.jpg"), "not a picture");
+    writeFileSync(join(lib, "fake.CR3"), "not a raw");
+    for (const name of ["empty.jpg", "words.jpg", "fake.CR3"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one file at a time
+      const stand = await ask(
+        `/api/thumb?${new URLSearchParams({ file: join(lib, name), size: "thumb" })}`,
+      );
+      expect([name, stand.status]).toEqual([name, 200]);
+      expect(stand.headers.get("content-type")).toBe("image/svg+xml");
+      expect(stand.headers.get(UNREADABLE_HEADER)).toBe("This file can't be read");
+      // oxlint-disable-next-line no-await-in-loop -- one file at a time
+      expect(await stand.text()).toBe(UNREADABLE_THUMB);
+    }
   });
 
   test("serves an HDR photo's HDR preview as a JPEG, and refuses one for an SDR photo", async () => {
