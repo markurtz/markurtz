@@ -199,12 +199,14 @@ describe("Settings' weights", { tags: ["smoke"] }, () => {
     expect(api.writeSettings).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(grams);
     expect(grams.getAttribute("aria-invalid")).toBe("true");
-    // An ingredient here already is never weighed again unseen.
+    // One already listed is never written over: it says so, and its row takes the focus.
     fireEvent.change(name, { target: { value: "Flour" } });
+    fireEvent.change(grams, { target: { value: "100" } });
     fireEvent.click(add);
     expect(screen.getByRole("alert").textContent).toBe(
-      "flour is here already: remove it first to give it other grams.",
+      "flour is already here, at 120 g: take it out first to change it.",
     );
+    expect(document.activeElement).toBe(within(table).getByRole("rowheader", { name: "flour" }));
     expect(grams.getAttribute("aria-invalid")).toBeNull();
     fireEvent.change(name, { target: { value: " Sugar " } });
     fireEvent.change(grams, { target: { value: "200,5" } });

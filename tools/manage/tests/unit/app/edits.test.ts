@@ -282,6 +282,122 @@ describe("edits", { tags: ["smoke"], timeout: 60_000 }, () => {
   });
 });
 
+/** Six pictures, and a preview of new words and a rating for every one. */
+const six = async () => {
+  const files = await Promise.all(
+    [1, 2, 3, 4, 5, 6].map((n) =>
+      photo(
+        join(lib, "trip"),
+        `IMG_100${n}.jpg`,
+        { ...CAMERA, "XMP-dc:Title": "Old" },
+        {
+          color: `#${String(n).repeat(6)}`,
+        },
+      ),
+    ),
+  );
+  const preview = await ask("/api/edits", {
+    title: "Words and stars",
+    edits: files.map((f) => ({ files: [f], set: { title: "New", rating: "4" } })),
+  });
+  return { files, preview };
+};
+const title = (f: string) => fileTags(f, "-XMP-dc:Title")["XMP-dc:Title"];
+const history = async () =>
+  (await ask(`/api/history?album=${encodeURIComponent(WHOLE)}`)).json as {
+    id: string;
+    title: string;
+    files: number;
+  }[];
+/** Runs exiftool as it is, except as `fail` says for the nth write. */
+const failing = (fail: (n: number) => Promise<never> | undefined) => {
+  const run = tool.run.bind(tool);
+  let writes = 0;
+  return vi.spyOn(tool, "run").mockImplementation(async (args: readonly string[]) => {
+    if (args.includes("-overwrite_original")) {
+      writes += 1;
+      const broke = fail(writes);
+      if (broke) return broke;
+    }
+    return run(args);
+  });
+};
+/** Undoes a history entry, as History's Undo does. */
+const undoWrite = async (id: string) => {
+  const back = await ask(`/api/log/${id}/undo`, {});
+  return ask(`/api/previews/${back.json.id}/write`, {});
+};
+
+describe("a write stopped partway", { tags: ["smoke"], timeout: 60_000 }, () => {
+  test("by Stop, keeps what it wrote in History with its Undo, and says the rest wait", async () => {
+    const { files, preview } = await six();
+    const stopAfter = ctx.jobs.listen((news) => {
+      if (news.type === "job" && news.job.title === "Words and stars" && news.job.done === 2)
+        ctx.jobs.stop(news.job.id);
+    });
+    const done = await ask(`/api/previews/${preview.json.id}/write`, {});
+    stopAfter();
+    expect(done.json.error).toMatch(/stopped/);
+    expect(files.map(title)).toEqual(["New", "New", "Old", "Old", "Old", "Old"]);
+    const [entry] = await history();
+    expect(entry).toMatchObject({ title: "Words and stars (stopped partway)", files: 2 });
+    expect((await undoWrite(entry?.id as string)).json.written).toBe(2);
+    expect(files.map(title)).toEqual(["Old", "Old", "Old", "Old", "Old", "Old"]);
+  });
+
+  test("by exiftool failing, keeps the others' writes and names the one that failed", async () => {
+    const { files, preview } = await six();
+    const spy = failing((n) =>
+      n === 3 ? Promise.reject(new Error("exiftool exited")) : undefined,
+    );
+    const done = await ask(`/api/previews/${preview.json.id}/write`, {});
+    spy.mockRestore();
+    expect(done.json.written).toBe(5);
+    expect(done.json.failed).toEqual([{ file: files[2], error: "exiftool exited" }]);
+    const [entry] = await history();
+    expect(entry).toMatchObject({ title: "Words and stars", files: 5 });
+    expect((await undoWrite(entry?.id as string)).json.written).toBe(5);
+  });
+
+  test("by a fault between files, lists what it wrote in History at once", async () => {
+    const { files, preview } = await six();
+    // Something that hears the write's progress breaks after the second file.
+    const breaks = ctx.jobs.listen((news) => {
+      if (news.type === "job" && news.job.title === "Words and stars" && news.job.done === 2)
+        throw new Error("a listener broke");
+    });
+    await ask(`/api/previews/${preview.json.id}/write`, {});
+    breaks();
+    expect(files.map(title).slice(0, 2)).toEqual(["New", "New"]);
+    const [entry] = await history();
+    expect(entry).toMatchObject({ title: "Words and stars (stopped partway)" });
+    await undoWrite(entry?.id as string);
+    expect(files.map(title)).toEqual(["Old", "Old", "Old", "Old", "Old", "Old"]);
+  });
+
+  test("by the app closing, lists what it wrote in History at the next start", async () => {
+    const { files, preview } = await six();
+    // The third write never ends, as when the app is closed while exiftool writes.
+    const spy = failing((n) => (n === 3 ? new Promise<never>(() => undefined) : undefined));
+    void ask(`/api/previews/${preview.json.id}/write`, {});
+    await vi.waitFor(() => expect(spy.mock.calls.length).toBeGreaterThanOrEqual(3));
+    spy.mockRestore();
+    expect(files.map(title).slice(0, 2)).toEqual(["New", "New"]);
+    expect(await history()).toEqual([]);
+    // The next start finds the write that never ended.
+    app = appOf({ ...ctx, jobs: new Jobs() });
+    const [entry] = await history();
+    expect(entry).toMatchObject({ title: "Words and stars (stopped partway)" });
+    await undoWrite(entry?.id as string);
+    expect(files.map(title)).toEqual(["Old", "Old", "Old", "Old", "Old", "Old"]);
+    // Found once: the next start lists it no more.
+    app = appOf({ ...ctx, jobs: new Jobs() });
+    expect(
+      (await history()).filter((e) => e.title === "Words and stars (stopped partway)"),
+    ).toHaveLength(1);
+  });
+});
+
 describe("undoing", { tags: ["smoke"], timeout: 60_000 }, () => {
   test("an undo's edits leave out the fields changed since", () => {
     const undo = [

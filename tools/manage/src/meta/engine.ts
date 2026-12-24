@@ -244,8 +244,8 @@ const fitTrack = (
   items: readonly Planned[],
   track: readonly TrackPoint[],
   local: number | undefined,
-): { zone?: number; shiftHours?: number } => {
-  const out: { zone?: number; shiftHours?: number } = {};
+): { zone?: number; zones?: number[]; shiftHours?: number } => {
+  const out: { zone?: number; zones?: number[]; shiftHours?: number } = {};
   const zoneless = items.filter((i) => i.facts.taken && !i.facts.zone);
   if (zoneless.length) {
     const scored = ZONES.map((z) => {
@@ -260,7 +260,11 @@ const fitTrack = (
         b[2] - a[2],
     );
     const best = scored[0] as readonly [number, number, number];
-    if (fits(best[1], zoneless.length)) out.zone = best[0];
+    if (fits(best[1], zoneless.length)) {
+      out.zone = best[0];
+      // Every zone that fits as well, best first: a short span of pictures fits many.
+      out.zones = scored.filter((z) => z[1] === best[1]).map((z) => z[0]);
+    }
   }
   const zoned = items.filter((i) => i.facts.zone && momentOf(i) !== undefined);
   const onTrack = zoned.filter((i) => trackAt(track, momentOf(i) as number)).length;
@@ -273,6 +277,37 @@ const fitTrack = (
         if (out.shiftHours === undefined && fits(n, zoned.length)) out.shiftHours = s;
       }
   return out;
+};
+
+/**
+ * Of the zones a track fits some pictures at, best first, the one the track's own places keep: at
+ * that zone, the track puts each picture where the zone is kept (a town near enough to know its
+ * zone). One the places say nothing of (all at sea) stands only when it is the one zone that fits.
+ * None when none agrees, so a fit never guesses a zone hours from where it puts the pictures.
+ */
+const agreeingZone = async (
+  pictures: readonly Planned[],
+  zones: readonly number[],
+  track: readonly TrackPoint[],
+  gazetteer: Gazetteer,
+): Promise<string | undefined> => {
+  /* oxlint-disable no-await-in-loop -- the best zone first, stopping at the first that agrees */
+  for (const minutes of zones) {
+    const zone = zoneOf(minutes);
+    let known = 0;
+    let agree = 0;
+    for (const p of pictures) {
+      const at = instant(p.facts.taken as string, zone);
+      const where = trackAt(track, at);
+      const there = where ? await gazetteer.nearest(where) : undefined;
+      if (!there?.timeZone || (there.km ?? 0) > REGION_KM) continue;
+      known += 1;
+      if (offsetAt(there.timeZone, at) === zone) agree += 1;
+    }
+    if (known ? agree === known : zones.length === 1) return zone;
+  }
+  /* oxlint-enable no-await-in-loop */
+  return undefined;
 };
 
 /** The facts a fix kind covers, as a set. */
@@ -451,11 +486,13 @@ export const planFix = async (
       // A Timeline keeps the phone's own zones, which the zone round reads for each picture: a
       // track that long fits every zone, so a fit would only guess.
       if (fit.zone !== undefined && !options.track.zones.length) {
-        const zone = zoneOf(fit.zone);
-        for (const p of unplaced.filter((u) => u.facts.taken && !u.facts.zone)) {
-          p.facts.zone = zone;
-          guess(p, ["zone"], `the track fits these photos' times at ${zone}`);
-        }
+        const zoneless = unplaced.filter((u) => u.facts.taken && !u.facts.zone);
+        const zone = await agreeingZone(zoneless, fit.zones ?? [fit.zone], track, gazetteer);
+        if (zone !== undefined)
+          for (const p of zoneless) {
+            p.facts.zone = zone;
+            guess(p, ["zone"], `the track fits these photos' times at ${zone}`);
+          }
       }
       if (fit.shiftHours !== undefined) {
         const ms = fit.shiftHours * 3_600_000;
@@ -671,17 +708,41 @@ export interface Failure {
   readonly error: string;
 }
 
-/** Writes a plan's changes, a file at a time; a stopped job stops between files. */
+/** What a write of a plan did: the files written, those that failed, and why it stopped early. */
+export interface Written {
+  readonly written: number;
+  readonly failed: Failure[];
+  /** The files written whole, each with its sidecar if it has one. */
+  readonly done: readonly string[];
+  /** Why it stopped before the last file, when it was stopped: the files after wait. */
+  readonly stopped?: unknown;
+}
+
+/**
+ * Writes a plan's changes, a file at a time; a stopped job stops between files, and says what it
+ * did up to there rather than throwing it away. `before` hears each file just before it is
+ * written, so what puts it back can be kept first. A run of exiftool that fails, or dies, fails
+ * its file alone.
+ */
 export const writePlan = async (
   tool: ExifTool,
   plan: Plan,
   job: Job = {},
-): Promise<{ written: number; failed: Failure[] }> => {
+  before?: (write: Plan["writes"][number]) => void,
+): Promise<Written> => {
   const step = stepper(job, plan.writes.length);
   let written = 0;
   const failed: Failure[] = [];
+  const done: string[] = [];
   const write = async (file: string, args: readonly string[]): Promise<boolean> => {
-    const { out, err } = await tool.run(["-overwrite_original", "-m", ...args, file]);
+    let said: { out: string; err: string };
+    try {
+      said = await tool.run(["-overwrite_original", "-m", ...args, file]);
+    } catch (error) {
+      failed.push({ file, error: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+    const { out, err } = said;
     const error = err.split("\n").find((l) => l.startsWith("Error"));
     if (error || !/\b1 image files updated/.test(out)) {
       failed.push({
@@ -693,12 +754,22 @@ export const writePlan = async (
     return true;
   };
   /* oxlint-disable no-await-in-loop -- one file at a time, so progress names each */
-  for (const w of plan.writes) {
-    const ok = await write(w.file, w.args);
-    const sideOk = w.sidecar ? await write(w.sidecar.file, w.sidecar.args) : true;
-    if (ok && sideOk) written += 1;
-    step(w.file);
+  try {
+    for (const w of plan.writes) {
+      before?.(w);
+      const ok = await write(w.file, w.args);
+      const sideOk = w.sidecar ? await write(w.sidecar.file, w.sidecar.args) : true;
+      if (ok && sideOk) {
+        written += 1;
+        done.push(w.file);
+      }
+      step(w.file);
+    }
+  } catch (stop) {
+    // Asked to stop between files: what was written stands, and is said.
+    if (!job.signal?.aborted) throw stop;
+    return { written, failed, done, stopped: stop };
   }
   /* oxlint-enable no-await-in-loop */
-  return { written, failed };
+  return { written, failed, done };
 };

@@ -21,6 +21,7 @@ import type { ExifTool } from "../shared/exiftool.ts";
 import { InputError, type Job } from "../shared/job.ts";
 import {
   type Change,
+  type Failure,
   finish,
   merged,
   type Plan,
@@ -87,6 +88,8 @@ export interface EditResult extends FixResult {
   readonly wrote: readonly Change[];
   /** The folders whose files Lightroom should read again (Metadata > Read Metadata from Files). */
   readonly lightroom: readonly string[];
+  /** Why it stopped before its last file, when it did: the files after weren't written. */
+  readonly stopped?: unknown;
 }
 
 /** A typed value as a fact's value; an error names what it should be. */
@@ -297,13 +300,18 @@ export const planEdits = async (
   const byFile = new Map(reads.map((r) => [r.info.file, r]));
   const gazetteer = new Gazetteer(tool);
   // Each edit is about its own facts: one picture's edit never writes another's facts into it,
-  // even where its paired files disagree on them.
+  // even where its paired files disagree on them. Edits of the same picture build on each other,
+  // in order: a zone given after a shift writes the shifted time with it, never the file's.
+  const after = new Map<string, Facts>();
   const edited = wanted.flatMap((w) => {
     const members = ordered(w.files.flatMap((f) => (byFile.has(f) ? [byFile.get(f)!] : [])));
     if (!members.length) return [];
     const unit = { members, why: [] };
     const scope = new Set<Fact>();
-    const facts = withChecked(merged(unit), w);
+    const prior = members.map((m) => after.get(m.info.file));
+    const same = prior[0] !== undefined && prior.every((p) => p === prior[0]);
+    const facts = withChecked(same ? (prior[0] as Facts) : merged(unit), w);
+    for (const m of members) after.set(m.info.file, facts);
     for (const fact of w.clear) scope.add(fact);
     for (const [fact, v] of w.set) {
       scope.add(fact);
@@ -370,8 +378,47 @@ export const undoOf = (plan: Plan): FileEdit[] => {
   );
 };
 
+/** The facts read back after a write to see that they landed: times and place names. */
+const LANDED: ReadonlySet<string> = new Set([
+  "taken",
+  "zone",
+  "town",
+  "state",
+  "country",
+  "countryCode",
+]);
+
 /**
- * Writes a planned edit.
+ * Reads the written files back and names each time or place fact that didn't land as planned:
+ * the last change planned to each, as later edits of a picture build on earlier ones.
+ */
+const missedOf = async (
+  tool: ExifTool,
+  changes: readonly Change[],
+  files: ReadonlySet<string>,
+): Promise<Failure[]> => {
+  const last = new Map<string, Change>();
+  for (const c of changes)
+    if (files.has(c.file) && LANDED.has(c.field)) last.set(`${c.file}\n${c.field}`, c);
+  if (!last.size) return [];
+  const { reads } = await readFiles(tool, [...new Set([...last.values()].map((c) => c.file))]);
+  const now = new Map(reads.map((r) => [r.info.file, r.facts]));
+  return [...last.values()].flatMap((c) => {
+    const facts = now.get(c.file);
+    const there = facts ? factText(facts, c.field as Fact) : "";
+    return there === c.to
+      ? []
+      : [
+          {
+            file: c.file,
+            error: `${c.field} didn't land: the file reads "${there}", not "${c.to}"`,
+          },
+        ];
+  });
+};
+
+/**
+ * Writes a planned edit, then reads the files back: a time or place that didn't land is failed.
  *
  * @throws InputError when a file it read changed since it was planned: plan again and look.
  */
@@ -379,15 +426,22 @@ export const writeEdits = async (
   tool: ExifTool,
   edit: EditPlan,
   job: Job = {},
+  before?: (undo: readonly FileEdit[]) => void,
 ): Promise<EditResult> => {
   unchangedSince(edit.stamps);
   const { plan } = edit;
   const dryRun = job.dryRun === true;
-  const { written, failed } = dryRun
-    ? { written: 0, failed: [] }
-    : await writePlan(tool, plan, job);
-  const broke = new Set(failed.map((f) => f.file));
-  const done = plan.writes.filter((w) => !broke.has(w.file));
+  const {
+    written,
+    failed,
+    done: wroteFiles,
+    stopped,
+  } = dryRun
+    ? { written: 0, failed: [], done: [], stopped: undefined }
+    : await writePlan(tool, plan, job, before && ((w) => before(undoOf({ ...plan, writes: [w] }))));
+  const whole = new Set(wroteFiles);
+  const done = plan.writes.filter((w) => whole.has(w.file));
+  if (!dryRun && whole.size) failed.push(...(await missedOf(tool, plan.changes, whole)));
   return {
     ...resultOf(plan, {
       files: edit.files,
@@ -400,8 +454,9 @@ export const writeEdits = async (
     wrote: dryRun
       ? []
       : plan.changes.filter(
-          (c) => !broke.has(c.file) && (FACT_NAMES as readonly string[]).includes(c.field),
+          (c) => whole.has(c.file) && (FACT_NAMES as readonly string[]).includes(c.field),
         ),
     lightroom: dryRun ? [] : [...new Set(done.map((w) => dirname(w.file)))].toSorted(),
+    ...(stopped === undefined ? {} : { stopped }),
   };
 };

@@ -372,8 +372,9 @@
 }
 
 .k-guess {
+  flex: none;
   color: var(--k-amber);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
 }
 
@@ -385,12 +386,13 @@
   cursor: help;
 }
 
+/* 24px to tap, the least a target takes; the margins keep the chip its size. */
 .k-accept {
   display: inline-grid;
   place-items: center;
   width: var(--k-target);
   height: var(--k-target);
-  margin: -3px -6px -3px -3px;
+  margin: -3px -6px -3px 0;
   padding: 0;
   color: var(--k-amber);
   background: none;
@@ -480,6 +482,21 @@
 
 .k-state.sync.blocked {
   color: var(--k-red);
+}
+
+.k-state.sync.blocked .k-hint-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+}
+
+.k-state-word {
+  overflow: hidden;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* ---------- Small controls ---------- */

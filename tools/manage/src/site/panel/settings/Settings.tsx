@@ -24,14 +24,7 @@ import {
 } from "../api.ts";
 import { Icon } from "../icon.tsx";
 import { settingsOf, type ToolProps } from "../registry.ts";
-import {
-  listName,
-  pagesWords,
-  renamedWords,
-  SETTINGS_WORDS,
-  valueControl,
-  weighedWords,
-} from "./words.ts";
+import { listName, pagesWords, renamedWords, SETTINGS_WORDS, valueControl } from "./words.ts";
 
 /** The message of anything thrown. */
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -215,13 +208,14 @@ const Weights = ({
   const [name, setName] = useState("");
   const [grams, setGrams] = useState("");
   const [problem, setProblem] = useState<string>();
+  const table = useRef<HTMLTableElement>(null);
   return (
     <div>
       <h4 id="settings-weights" className="sub-title">
         {SETTINGS_WORDS.weights}
       </h4>
       <p className="field-help">{SETTINGS_WORDS.weightsHelp}</p>
-      <table className="weights">
+      <table className="weights" ref={table}>
         <thead>
           <tr>
             <th scope="col">{SETTINGS_WORDS.ingredient}</th>
@@ -234,7 +228,9 @@ const Weights = ({
         <tbody>
           {Object.entries(weights).map(([ingredient, g]) => (
             <tr key={ingredient}>
-              <th scope="row">{ingredient}</th>
+              <th scope="row" tabIndex={-1} data-ingredient={ingredient}>
+                {ingredient}
+              </th>
               <td>{g}</td>
               <td>
                 <button
@@ -258,8 +254,15 @@ const Weights = ({
           const n = Number(grams.trim().replace(",", "."));
           const ingredient = name.trim().toLowerCase();
           if (!ingredient) return setProblem(SETTINGS_WORDS.nameNeeded);
-          // An ingredient here already keeps its grams: a new number never replaces it unseen.
-          if (Object.hasOwn(weights, ingredient)) return setProblem(weighedWords(ingredient));
+          // One already listed is never written over: its row takes the focus.
+          if (Object.hasOwn(weights, ingredient)) {
+            [...(table.current?.querySelectorAll<HTMLElement>("[data-ingredient]") ?? [])]
+              .find((th) => th.dataset["ingredient"] === ingredient)
+              ?.focus();
+            return setProblem(
+              SETTINGS_WORDS.weightThere(ingredient, weights[ingredient] as number),
+            );
+          }
           if (!grams.trim() || !Number.isFinite(n) || n <= 0) {
             gramsBox.current?.focus();
             return setProblem(SETTINGS_WORDS.gramsNeeded);

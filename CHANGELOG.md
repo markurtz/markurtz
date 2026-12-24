@@ -88,7 +88,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - client photos are private and revalidated (no-cache with an ETag); originals, zips and share previews are never stored
 - the client API limits each link to 100 new shares a day on top of 30 an hour, and says when to try again
 - every CI job runs behind the firewall without sudo, except the ones that install browsers
-- the Site manager's Settings is one page in three sections with an index, Pictures first, then Site labels and Recipes. Each list of labels is named by its form field, an organization or a slug reads as its words, and a weight that is already there or not a number above 0 says why
+- the Site manager's Settings is one page in three sections with an index, Pictures first, then Site labels and Recipes. Each list of labels is named by its form field, an organization or a slug reads as its words, and a grams value that isn't a number above 0 says why
 
 ### Fixed
 
@@ -111,6 +111,26 @@ All notable changes to markurtz are documented in this file. The format follows 
 - the Site manager formats long YAML files, such as a large album's record, instead of failing past 1 MB
 - the Site manager answers a request it can't read with a plain refusal instead of a server error
 - every control in the Site manager's panel is at least 24 px to press, its hint icons, counts and placeholders read at 4.5:1 in both themes, and a hint's words draw over any row or panel edge. A window too narrow for the site beside the panel can set the panel aside to see the site, and a save's reload no longer shows the site full width for a moment
+- the Site manager judges a picture as blocked by its edits waiting as well as its file, and says why in a word beside the icon ("Needs a place and words"); a best guess reads "Guess"
+- a place or time set by hand reads "Set by you", one from the file "From GPS in the file", and Set place on a group keeps each picture's own GPS point, giving it only the town's names
+- a Save edits stopped partway, by Stop, a fault or the app closing, is listed in History with an Undo for the files it wrote
+- the picture edits waiting for Publish are kept on this machine, not in the tab, so a closed tab, a crash or a second window loses none of them, and two windows never write over each other's
+- each camera's clock says how it stands (agrees, a number of hours behind or ahead, or nothing to compare), read against your GPS track too, and a zone guess must agree with the places the track passes
+- a Sync reads the edits kept for Publish, and only one Sync of an album runs at a time
+- Undo in Changes on a page the site never had no longer deletes it for good: Delete this new page asks first, and it, like any new file an Undo takes away, waits in the trash for Activity's Put back
+- Save edits moves every capture time a photo keeps (taken, digitized and XMP) together, builds each edit of a picture on the ones before it, and reads the files back: a value that didn't land is listed as failed instead of shown as saved
+- Import on a recipe keeps its facts block, and a recipe without facts the site can read is never written
+- Set place refuses a point no place on Earth has, and 0, 0 (what a camera writes with no GPS fix) is no place, in Set place or in a file
+- Detach on a folder asks first, naming the settings that go with it, and the folder can be attached again with them
+- adding a weight Settings already lists says so and goes to its row, instead of writing over it
+- Duplicate on an entry from its list makes the copy and opens it, instead of reloading the page; a new entry shown only as a card opens on its list, on its own screen
+- a New that is refused puts the focus on the first problem, so the reason is never missed
+- after Delete the panel opens on the list, not on the screen of the entry that went
+- the foot says how many fields aren't saved while a form holds a value the site would refuse, instead of "Saved"
+- one Lightroom keyword is one tag: the paths of its parents and its flat copy no longer join the site's labels as tags of their own, and the parents' paths stay in the file when tags are written
+- a section card counts its pictures only when it has some, instead of "0 pictures" on every Home section
+- Top reads Details, the page art (or Layout and cover), then Facts on every page
+- a picture reaching the site no longer writes Toolkit or replaces an album's typed camera and lenses: a Sync lists gear Toolkit lacks in its notes, fills only empty facts, and the Facts row shows what the pictures say beside a typed fact as a guess to accept
 
 ## [0.4.0] - 2026-12-17
 

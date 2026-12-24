@@ -46,7 +46,17 @@ const underOf = (path: string): string =>
  * the group as the file spells it, and paths outside the three groups are left alone.
  */
 export const treeFor = (tree: readonly string[], facts: Facts): string[] => {
-  const out = tree.filter((p) => !groupOf(p));
+  // A parent's own path, as Lightroom writes it beside its child's, stays while the child does.
+  const parent = (p: string): boolean => {
+    const group = groupOf(p) as (typeof TAG_GROUPS)[number] | undefined;
+    const under = underOf(p);
+    return (
+      group !== undefined &&
+      under !== "" &&
+      facts[group].some((t) => t.toLowerCase().startsWith(`${under}|`))
+    );
+  };
+  const out = tree.filter((p) => !groupOf(p) || parent(p));
   for (const group of TAG_GROUPS)
     for (const tag of facts[group]) {
       const kept = tree.find((p) => groupOf(p) === group && underOf(p) === tag.toLowerCase());
@@ -100,6 +110,12 @@ export const writesFor = (info: FileInfo, facts: Facts, changed: ReadonlySet<Fac
       file.push(set("ExifIFD:DateTimeOriginal", t ? exifDate(t) : undefined));
       file.push(set("ExifIFD:OffsetTimeOriginal", zone));
       if (t && hundredthsOf(t)) file.push(set("ExifIFD:SubSecTimeOriginal", hundredthsOf(t)));
+      // The time it was made is the time it was taken: a file's own copies move with it.
+      also("ExifIFD:CreateDate", t ? exifDate(t) : undefined);
+      if (has("ExifIFD:CreateDate") || has("ExifIFD:OffsetTimeDigitized"))
+        file.push(set("ExifIFD:OffsetTimeDigitized", zone));
+      if (t && hundredthsOf(t)) also("ExifIFD:SubSecTimeDigitized", hundredthsOf(t));
+      also("XMP-xmp:CreateDate", xmpDate);
       also("XMP-exif:DateTimeOriginal", xmpDate);
       also("XMP-photoshop:DateCreated", xmpDate);
     }

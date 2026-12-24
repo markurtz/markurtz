@@ -28,6 +28,8 @@ interface Kept {
   readonly typed?: string;
   /** The job, told to `begin` as it starts to change things. */
   readonly run: (job: Job, begin: () => void) => Promise<unknown>;
+  /** What it writes that only one job may write at a time, such as an album. */
+  readonly claim?: string;
 }
 
 /** A preview as the page gets it: its id, title and host, and what the look found. */
@@ -45,6 +47,8 @@ const keepers = new WeakMap<AppContext, ReturnType<typeof makeKeeper>>();
 const makeKeeper = (ctx: AppContext) => {
   const kept = new Previews<Kept>("c");
   const keep = (preview: Kept): string => kept.keep(preview);
+  /** What running jobs write, one job each: an album has one writer at a time. */
+  const claimed = new Set<string>();
 
   /**
    * Previews a job as its dry run, and keeps the job that runs it.
@@ -53,6 +57,8 @@ const makeKeeper = (ctx: AppContext) => {
    * @param run The job for real, given what its preview found; it calls `begin` as it starts to
    *   change things, when a refusal can come after.
    * @param typed What a person must type to run it: a whole album's address, to delete it.
+   * @param claim What it writes that one job at a time may: another running job of the same
+   *   claim refuses it.
    */
   const preview = async <P>(
     signal: AbortSignal,
@@ -60,6 +66,7 @@ const makeKeeper = (ctx: AppContext) => {
     look: (job: Job) => Promise<P>,
     run: (job: Job, found: P, begin: () => void) => Promise<unknown>,
     typed?: string,
+    claim?: string,
   ): Promise<Looked<P>> => {
     let dev = false;
     const found = await ctx.jobs.run(
@@ -75,6 +82,7 @@ const makeKeeper = (ctx: AppContext) => {
       dev,
       run: (job, begin) => run({ ...job, dev }, found, begin),
       ...(typed === undefined ? {} : { typed }),
+      ...(claim === undefined ? {} : { claim }),
     });
     return { id, title, dev, found };
   };
@@ -88,12 +96,20 @@ const makeKeeper = (ctx: AppContext) => {
       const job = kept.peek(id);
       if (job.typed !== undefined && c.req.valid("json").typed !== job.typed)
         throw new InputError(`type ${job.typed} to delete it`);
-      // Run once: back only when it was refused before it did anything; a run that failed part
-      // way is previewed again, never replayed.
-      const done = await kept.run(id, (_, begin) =>
-        ctx.jobs.run(job.title, (j) => job.run(j, begin)),
-      );
-      return c.json({ title: job.title, done });
+      // One writer at a time: refused here, it stays kept and can run once the other ends.
+      if (job.claim !== undefined && claimed.has(job.claim))
+        throw new InputError(`${job.title} waits: another one is running for this album`);
+      if (job.claim !== undefined) claimed.add(job.claim);
+      try {
+        // Run once: back only when it was refused before it did anything; a run that failed part
+        // way is previewed again, never replayed.
+        const done = await kept.run(id, (_, begin) =>
+          ctx.jobs.run(job.title, (j) => job.run(j, begin)),
+        );
+        return c.json({ title: job.title, done });
+      } finally {
+        if (job.claim !== undefined) claimed.delete(job.claim);
+      }
     },
   );
   return { preview, routes };

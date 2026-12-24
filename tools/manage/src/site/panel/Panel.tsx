@@ -64,6 +64,7 @@ import {
   type InnerBack,
 } from "./registry.ts";
 import { isKept } from "./reload.ts";
+import { UnsavedContext } from "./unsaved.ts";
 import { dropFocus, focusHeld } from "./structure/kept.ts";
 import {
   backOf,
@@ -374,6 +375,20 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
   const [place, setPlace] = useState<Place>(() => readPlace(address));
   const [dock, setDock] = useState<Dock>(readDock);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  // Values the forms hold unsaved, by form: while any are held, the foot doesn't say Saved.
+  const [unsaved, setUnsaved] = useState<ReadonlyMap<string, number>>(new Map());
+  const tellUnsaved = useCallback(
+    (form: string, n: number) =>
+      setUnsaved((was) => {
+        if ((was.get(form) ?? 0) === n) return was;
+        const now = new Map(was);
+        if (n) now.set(form, n);
+        else now.delete(form);
+        return now;
+      }),
+    [],
+  );
+  const unsavedCount = [...unsaved.values()].reduce((a, b) => a + b, 0);
   // Each write made and each content file heard changing, for the screens that read again on it.
   const [changed, setChanged] = useState(0);
   const view = useViewWidth();
@@ -795,13 +810,18 @@ export const Panel = ({ address, onClose, onChanged, onKeys, onProblem }: PanelP
             {...(dock === "full" && row && { "data-split": "" })}
             key={`${screen.name}:${screen.name === "row" ? screen.row : ""}:${screen.name === "tool" ? screen.tool : ""}`}
           >
-            {body}
+            <UnsavedContext.Provider value={tellUnsaved}>{body}</UnsavedContext.Provider>
           </div>
           <footer className="foot">
             {problem ? (
               <output className="status" data-status="refused">
                 <Icon name="alert" />
                 <span>{WORDS.refused(problem.text)}</span>
+              </output>
+            ) : unsavedCount > 0 && (status.kind === "idle" || status.kind === "saved") ? (
+              <output className="status" data-status="refused">
+                <Icon name="alert" />
+                <span>{WORDS.unsaved(unsavedCount)}</span>
               </output>
             ) : (
               <output className="status" data-status={status.kind}>

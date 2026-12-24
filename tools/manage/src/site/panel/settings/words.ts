@@ -18,6 +18,8 @@ export const SETTINGS_WORDS = {
     "The only values pages may use, by list. Renaming one changes every page and filter that uses it; renaming it to one already in the list merges the two.",
   weights: "Weights",
   weightsHelp: "Grams in one US cup, for the metric switch on recipe pages.",
+  weightThere: (name: string, grams: number): string =>
+    `${name} is already here, at ${grams} g: take it out first to change it.`,
   ingredient: "Ingredient",
   grams: "Grams in a cup",
   gramsShort: "Grams",
@@ -41,10 +43,6 @@ export const pagesWords = (n: number): string =>
 /** What a rename did. */
 export const renamedWords = (from: string, to: string, merged: boolean, pages: number): string =>
   `${merged ? "Merged" : "Renamed"} ${from} ${merged ? "into" : "to"} ${to}${pages ? `, on ${pagesWords(pages).toLowerCase()}` : ""}.`;
-
-/** "milk is here already: remove it first to give it other grams." */
-export const weighedWords = (ingredient: string): string =>
-  `${ingredient} is here already: remove it first to give it other grams.`;
 
 /** The first letter in upper case. */
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);

@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * The picture edits a page's workspace holds for Publish, kept on this machine beside the local
+ * settings (`held/<album>.json`, never committed), so a closed tab, a crash or a second tab loses
+ * none of them: the edits waiting, and those its web copies carry. Publish and Discard empty it.
+ * Each write names the version it was made over, so two tabs never write over each other: the
+ * later one is refused, reads the machine's, and joins its own changes to them.
+ *
+ * @module
+ */
+
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { AlbumId } from "./types.ts";
+
+/** What a page's workspace holds: its edits waiting, and those its web copies carry. */
+export interface HeldEdits {
+  readonly held: readonly unknown[];
+  readonly carried: readonly unknown[];
+  /** Which write left them: none when nothing is held. */
+  readonly version: string;
+}
+
+/** Nothing held. */
+const NONE: HeldEdits = { held: [], carried: [], version: "" };
+
+/** The folder the held edits are kept in, beside the local settings. */
+export const heldDir = (localFile: string): string => join(dirname(localFile), "held");
+
+/** A page's held edits' file: its album made safe as a file name. */
+const heldFile = (localFile: string, album: AlbumId): string =>
+  join(heldDir(localFile), `${encodeURIComponent(album)}.json`);
+
+/** A page's held edits, or none when it has none or they can't be read. */
+export const readHeld = (localFile: string, album: AlbumId): HeldEdits => {
+  const file = heldFile(localFile, album);
+  if (!existsSync(file)) return NONE;
+  try {
+    const got = JSON.parse(readFileSync(file, "utf8")) as Partial<HeldEdits> | null;
+    return {
+      held: Array.isArray(got?.held) ? got.held : [],
+      carried: Array.isArray(got?.carried) ? got.carried : [],
+      version: typeof got?.version === "string" ? got.version : "old",
+    };
+  } catch {
+    return NONE;
+  }
+};
+
+/** A write's answer: kept, at its new version, or refused as made over an older one. */
+export type HeldWrite =
+  | { readonly kept: true; readonly version: string }
+  | { readonly kept: false; readonly now: HeldEdits };
+
+/**
+ * Keeps a page's held edits whole (written aside, then moved in place); none removes the file.
+ * Refused, changing nothing, unless the edits kept now are the `over` version they were made on.
+ */
+export const writeHeld = (
+  localFile: string,
+  album: AlbumId,
+  edits: Pick<HeldEdits, "held" | "carried">,
+  over: string,
+): HeldWrite => {
+  const now = readHeld(localFile, album);
+  if (now.version !== over) return { kept: false, now };
+  const file = heldFile(localFile, album);
+  if (!edits.held.length && !edits.carried.length) {
+    rmSync(file, { force: true });
+    return { kept: true, version: "" };
+  }
+  mkdirSync(heldDir(localFile), { recursive: true });
+  const version = randomUUID();
+  const aside = `${file}.${process.pid}.tmp`;
+  writeFileSync(
+    aside,
+    `${JSON.stringify({ held: edits.held, carried: edits.carried, version })}\n`,
+  );
+  renameSync(aside, file);
+  return { kept: true, version };
+};

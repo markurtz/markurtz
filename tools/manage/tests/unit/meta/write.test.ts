@@ -61,6 +61,16 @@ describe("write", { tags: ["sanity"] }, () => {
     ]);
   });
 
+  test("keeps the parents' own paths Lightroom writes while their child stays, and only then", () => {
+    const tree = ["What", "What|Birds", "What|Birds|Penguin", "What|Fish", "Scene|Old"];
+    expect(treeFor(tree, facts)).toEqual([
+      "What|Birds",
+      "Who|Mark",
+      "What|Birds|Penguin",
+      "What|Seal",
+    ]);
+  });
+
   test("a photo: EXIF, XMP, and the IPTC copies it already has", () => {
     const w = writesFor(
       info("/a.jpg", "image", [

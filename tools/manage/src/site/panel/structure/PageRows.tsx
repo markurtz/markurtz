@@ -435,27 +435,34 @@ export const PageRows = ({
     );
   };
 
+  /** The page's art the site draws, which Top shows as a locked line. */
+  const art = (
+    <li className="row-item">
+      <div className="k-row static">
+        <Icon name="image" />
+        <span className="k-row-label">{STRUCTURE.art}</span>
+        <span className="k-row-preview">{STRUCTURE.artDrawn}</span>
+        <span className="k-row-marks">
+          <Lock why={STRUCTURE.artWhy} />
+        </span>
+      </div>
+    </li>
+  );
+
   return (
     <section className="page-rows" aria-label={WORDS.rows}>
       {top.length || topFirst ? (
         <Group label={STRUCTURE.top}>
           {topFirst}
           <ul className="rows" aria-label={STRUCTURE.top}>
+            {/* Details, then the page's art (or its Layout and cover), then Facts, on every page. */}
             {top.map((r) => (
-              <PageRow key={r.id} row={r} focus={r.id === cameFrom} here={r.id === open} go={go} />
+              <Fragment key={r.id}>
+                <PageRow row={r} focus={r.id === cameFrom} here={r.id === open} go={go} />
+                {r.kind === "details" && kind?.top === "art" ? art : null}
+              </Fragment>
             ))}
-            {kind?.top === "art" ? (
-              <li className="row-item">
-                <div className="k-row static">
-                  <Icon name="image" />
-                  <span className="k-row-label">{STRUCTURE.art}</span>
-                  <span className="k-row-preview">{STRUCTURE.artDrawn}</span>
-                  <span className="k-row-marks">
-                    <Lock why={STRUCTURE.artWhy} />
-                  </span>
-                </div>
-              </li>
-            ) : null}
+            {top.some((r) => r.kind === "details") || kind?.top !== "art" ? null : art}
           </ul>
         </Group>
       ) : null}

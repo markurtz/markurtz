@@ -3,12 +3,20 @@
 
 // Each album's history: writes kept by album beside the local settings, read newest first, and
 // marked undone.
-import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { EMPTY, saveLocal } from "../../../../src/app/albums/local.ts";
 import {
   albumsOf,
+  historyDir,
   historyFile,
   logEvent,
   logTo,
@@ -16,6 +24,9 @@ import {
   markUndone,
   readAll,
   readHistory,
+  recoverWriting,
+  startWriting,
+  writingElsewhere,
   undoable,
 } from "../../../../src/app/history/log.ts";
 import { InputError } from "../../../../src/shared/job.ts";
@@ -123,5 +134,46 @@ describe("the albums' history", { tags: ["sanity"] }, () => {
   test("reads no history before there is any", () => {
     const { file } = setUp();
     expect(readAll(file)).toEqual([]);
+  });
+});
+
+/** What puts a file's title back, as a write keeps it before writing. */
+const undo = (file: string) => [{ files: [file], set: { title: "Old" }, clear: [] }];
+
+describe("a write that never ended", { tags: ["regression"] }, () => {
+  test("every whole line is listed, though its last was cut short as the app closed", () => {
+    const { trip, file: local } = setUp();
+    const w = startWriting(local, "Words");
+    w.add(undo(join(trip, "a.jpg")));
+    w.add(undo(join(trip, "b.jpg")));
+    const journal = readdirSync(historyDir(local)).find((f) => f.startsWith("writing-"));
+    appendFileSync(join(historyDir(local), journal as string), '[{"files":["/f/c.j');
+    const [entry] = recoverWriting(local);
+    expect(entry).toMatchObject({ title: "Words (stopped partway)", files: 2 });
+    expect(readdirSync(historyDir(local)).some((f) => f.startsWith("writing-"))).toBe(false);
+  });
+
+  test("a title cut short is listed by a plain name; nothing written, nothing listed", () => {
+    const { trip, file: local } = setUp();
+    mkdirSync(historyDir(local), { recursive: true });
+    // Kept by a process no longer running: no process has this id.
+    writeFileSync(
+      join(historyDir(local), "writing-99999999-1.json"),
+      `{"tit\n${JSON.stringify(undo(join(trip, "a.jpg")))}\n`,
+    );
+    writeFileSync(join(historyDir(local), "writing-99999999-2.json"), '{"title":"None"}\n');
+    expect(writingElsewhere(local)).toBe(false);
+    expect(recoverWriting(local).map((e) => e.title)).toEqual(["Edits (stopped partway)"]);
+  });
+
+  test("another copy of the tool, still running, keeps its own", () => {
+    const local = join(scratch(), "settings.yaml");
+    mkdirSync(historyDir(local), { recursive: true });
+    // The parent of this test's process: running, and not this one.
+    const theirs = join(historyDir(local), `writing-${process.ppid}-1.json`);
+    writeFileSync(theirs, `{"title":"Theirs"}\n${JSON.stringify(undo("/f/a.jpg"))}\n`);
+    expect(writingElsewhere(local)).toBe(true);
+    expect(recoverWriting(local)).toEqual([]);
+    expect(existsSync(theirs)).toBe(true);
   });
 });

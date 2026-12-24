@@ -232,6 +232,26 @@ describe("Import", { tags: ["smoke"] }, () => {
     expect(screen.queryByLabelText("Paste a recipe")).toBeNull();
   });
 
+  test("keeps the recipe's facts at the top in place of the import's", async () => {
+    const facts = "---\nservings: 8\ncuisine: American\n---\n\n";
+    vi.mocked(api.readCook).mockResolvedValue({ ...FILE, text: `${facts}${TEXT}` });
+    vi.mocked(api.writeCook).mockResolvedValue({ ok: true, file: { ...FILE, stamp: "c2" } });
+    render(createElement(Cook, props()));
+    await box();
+    fireEvent.click(screen.getByRole("button", { name: "Import a recipe" }));
+    fireEvent.change(screen.getByLabelText("Paste a recipe"), {
+      target: { value: "Serves 4\nIngredients\n2 cups flour\nSteps\nMix the flour." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Replace the recipe with this" }));
+    await waitFor(() =>
+      expect(api.writeCook).toHaveBeenCalledWith(
+        FILE.address,
+        "c1",
+        `${facts}Mix the @flour{2%cups}.\n`,
+      ),
+    );
+  });
+
   test("says Use this for an empty recipe, and closes on Cancel", async () => {
     vi.mocked(api.readCook).mockResolvedValue({ ...FILE, text: "" });
     render(createElement(Cook, props()));
