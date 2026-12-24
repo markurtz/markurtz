@@ -178,8 +178,12 @@ export const readFolder = async (
         continue;
       }
     }
-    // A town's center for the map: the town by name, else the one nearest the file's point.
-    const town = facts.town
+    // A town's center for the map: the town by name, else the one nearest the file's point. A
+    // named place with no town is put at the named place's own center, when the list has it.
+    const town = !facts.town && facts.location
+      ? // oxlint-disable-next-line no-await-in-loop -- one name at a time, from the lists in memory
+        await places.located(facts.location)
+      : facts.town
       ? // oxlint-disable-next-line no-await-in-loop -- the gazetteer asks exiftool, one at a time
         ((await places.named(
           [facts.town, facts.countryCode ?? facts.country].filter(Boolean).join(","),

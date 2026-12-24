@@ -26,6 +26,8 @@ export interface Facts {
   zone?: string;
   lat?: number;
   lon?: number;
+  /** A named place, with no town needed, such as "Neko Harbor": IPTC's sublocation. */
+  location?: string;
   town?: string;
   state?: string;
   country?: string;
@@ -62,6 +64,7 @@ export const FACT_NAMES: readonly Fact[] = [
   "zone",
   "lat",
   "lon",
+  "location",
   "town",
   "state",
   "country",
@@ -185,6 +188,7 @@ export const READ_TAGS = [
   "-Composite:GPSLatitude",
   "-Composite:GPSLongitude",
   "-ICC_Profile:ProfileDescription",
+  "-IPTC:Sub-location",
   "-IPTC:City",
   "-IPTC:Province-State",
   "-IPTC:Country-PrimaryLocationName",
@@ -194,6 +198,7 @@ export const READ_TAGS = [
   "-IPTC:Keywords",
   "-XMP-exif:DateTimeOriginal",
   "-XMP-photoshop:DateCreated",
+  "-XMP-iptcCore:Location",
   "-XMP-photoshop:City",
   "-XMP-photoshop:State",
   "-XMP-photoshop:Country",
@@ -357,6 +362,7 @@ export const readRow = (row: Row): Read => {
     const got = first(row, tags);
     if (got) set(fact, got[0] as never, got[1]);
   };
+  textFact("location", ["XMP-iptcCore:Location", "IPTC:Sub-location"]);
   textFact("town", ["XMP-photoshop:City", "IPTC:City"]);
   textFact("state", ["XMP-photoshop:State", "IPTC:Province-State"]);
   textFact("country", ["XMP-photoshop:Country", "IPTC:Country-PrimaryLocationName"]);

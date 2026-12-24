@@ -256,7 +256,7 @@ export const unchangedSince = (stamps: ReadonlyMap<string, Stamp>): void => {
 };
 
 /** The facts that name a place. */
-const PLACE_NAMES = ["town", "state", "country", "countryCode"] as const;
+const PLACE_NAMES = ["location", "town", "state", "country", "countryCode"] as const;
 
 /** Whether an edit moves a picture without naming where it now is. */
 const movedOnly = (w: Checked): boolean =>
@@ -274,7 +274,9 @@ const namesAt = async (gazetteer: Gazetteer, facts: Facts): Promise<readonly Fac
   const town = await gazetteer.nearest({ lat: facts.lat, lon: facts.lon });
   const km = town?.km ?? 0;
   for (const f of PLACE_NAMES) {
-    const value = town && km <= (f === "town" ? TOWN_KM : REGION_KM) ? town[f] : undefined;
+    // A named place belongs to the old point: a moved picture's is set again or goes.
+    const value =
+      f !== "location" && town && km <= (f === "town" ? TOWN_KM : REGION_KM) ? town[f] : undefined;
     if (value) facts[f] = value;
     else delete facts[f];
   }

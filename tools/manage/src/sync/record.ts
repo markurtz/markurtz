@@ -133,15 +133,16 @@ export const exposureOf = (e: Exposure): RecordFile["exposure"] => {
   return Object.keys(out).length ? out : undefined;
 };
 
-/** Where a picture was taken, at town level, or nothing when it doesn't say. */
+/** Where a picture was taken, at town level or by a named place, or nothing when it doesn't say. */
 export const placeOf = (p: Upload): RecordFile["place"] => {
   const f = p.facts;
   const out = {
+    ...(f.location ? { name: f.location } : {}),
     ...(f.town ? { town: f.town } : {}),
     ...(f.state ? { state: f.state } : {}),
     ...(f.country ? { country: f.country } : {}),
     ...(f.countryCode ? { code: f.countryCode.toUpperCase() } : {}),
-    ...(f.town && p.pin ? { pin: [p.pin[0], p.pin[1]] as [number, number] } : {}),
+    ...((f.town || f.location) && p.pin ? { pin: [p.pin[0], p.pin[1]] as [number, number] } : {}),
   };
   return Object.keys(out).length ? out : undefined;
 };
@@ -170,13 +171,13 @@ export const unreleasedIn = (
 ): string[] => (isShot(p.kind) ? unreleased(entryFor(p, n, { version: "" }, before, mode)) : []);
 
 const shotGaps = (p: Upload, before?: RecordFile, item?: ItemKind): string[] => [
-  // A trip's pictures need their time and place; the site's own, a talk's and a post's don't.
+  // A trip's pictures need their time; the site's own, a talk's and a post's don't. A place is
+  // never needed: a picture goes up with a named place, a region, or none.
   ...(UNPLACED_ITEMS.has(item)
     ? []
     : [
         ...(p.facts.taken ? [] : ["time"]),
         ...(p.facts.taken && !p.facts.zone ? ["time zone"] : []),
-        ...(p.facts.town || p.facts.country ? [] : ["place"]),
       ]),
   ...(p.facts.alt || before?.alt ? [] : ["alt text"]),
 ];

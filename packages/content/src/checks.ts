@@ -173,7 +173,9 @@ export const pageIssues = (
   links("intro", doc.intro);
   const places = new Set(
     known.items.flatMap((i) =>
-      [i.place?.town, i.place?.state, i.place?.country].filter((v) => v !== undefined),
+      [i.place?.name, i.place?.town, i.place?.state, i.place?.country].filter(
+        (v) => v !== undefined,
+      ),
     ),
   );
   const cameras = new Set(known.items.flatMap((i) => (i.camera ? [i.camera] : [])));

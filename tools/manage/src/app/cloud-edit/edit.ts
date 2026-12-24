@@ -53,6 +53,7 @@ export const CLOUD_FACTS = [
   "headline",
   "caption",
   "alt",
+  "location",
   "town",
   "state",
   "country",
@@ -242,6 +243,7 @@ export const fileWith = (f: RecordFile, v: Readonly<Record<CloudFact, FactValue>
   put("release", release);
   put("taken", takenOf(f.name, v.taken, v.zone));
   const place = {
+    ...(text(v.location) ? { name: text(v.location) } : {}),
     ...(text(v.town) ? { town: text(v.town) } : {}),
     ...(text(v.state) ? { state: text(v.state) } : {}),
     ...(text(v.country) ? { country: text(v.country) } : {}),
@@ -250,7 +252,10 @@ export const fileWith = (f: RecordFile, v: Readonly<Record<CloudFact, FactValue>
   // The pin is the town's center: kept while the town stays, dropped (for Fill in) when it moves.
   const old = f.place;
   const moved =
-    old?.town !== place.town || old?.state !== place.state || old?.country !== place.country;
+    old?.name !== place.name ||
+    old?.town !== place.town ||
+    old?.state !== place.state ||
+    old?.country !== place.country;
   put(
     "place",
     Object.keys(place).length
