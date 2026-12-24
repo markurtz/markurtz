@@ -28,7 +28,7 @@ const sources = (media: Storage, client: Storage): ThumbSources => ({
       path: ANT,
       record: recordSchema.parse({
         kind: "album",
-        next: 4,
+        next: 6,
         files: [
           imageEntry(1, { widths: [960, 480] }),
           {
@@ -40,6 +40,9 @@ const sources = (media: Storage, client: Storage): ThumbSources => ({
             draft: true,
           },
           imageEntry(3, { draft: true, widths: undefined }),
+          imageEntry(4, { widths: [480], preview: `data:image/webp;base64,${btoa("blur")}` }),
+          // A draft with no preview yet: nothing stands in for it.
+          { ...imageEntry(5, { draft: true, widths: [480] }), preview: undefined },
         ],
       }),
     },
@@ -66,6 +69,18 @@ describe("cloud thumbnails", { tags: ["smoke"] }, () => {
     expect(readFileSync(lee.file, "utf8")).toBe("galleries/lee-party/thumb/p1.webp");
   });
 
+  test("stand in with the record's blurred preview while the host has no copy, or can't be reached", async () => {
+    const media = bucket("media", []);
+    const from = sources(media.storage, bucket("client", []).storage);
+    const blurred = await cloudThumb({ album: ANT, entry: "4" }, from);
+    expect(blurred.file).toMatch(/\.preview\.webp$/);
+    expect(readFileSync(blurred.file, "utf8")).toBe("blur");
+    // Asked again, the host is tried again; one that throws is the same as one with no copy.
+    media.bytes.mockRejectedValueOnce(new Error("offline"));
+    expect((await cloudThumb({ album: ANT, entry: "4" }, from)).file).toBe(blurred.file);
+    expect(media.bytes).toHaveBeenCalledTimes(2);
+  });
+
   test("say why there is none", async () => {
     const from = sources(bucket("media", []).storage, bucket("client", []).storage);
     await expect(cloudThumb({ album: ANT, entry: "9" }, from)).rejects.toThrow(
@@ -74,7 +89,7 @@ describe("cloud thumbnails", { tags: ["smoke"] }, () => {
     await expect(cloudThumb({ album: ANT, entry: "3" }, from)).rejects.toThrow(
       "no picture to show",
     );
-    await expect(cloudThumb({ album: ANT, entry: "1" }, from)).rejects.toThrow(
+    await expect(cloudThumb({ album: ANT, entry: "5" }, from)).rejects.toThrow(
       "no copy in storage at",
     );
     await expect(cloudThumb({ album: "studio/albums/none", entry: "1" }, from)).rejects.toThrow(
