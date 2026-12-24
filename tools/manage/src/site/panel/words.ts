@@ -210,7 +210,7 @@ export const PICTURE_WORDS = {
   show: "Show",
   filter: {
     all: "All",
-    alt: "No alt text",
+    alt: "No words",
     draft: "Drafts",
     waiting: "Waiting for Stage",
     off: "Off the page",
@@ -218,7 +218,7 @@ export const PICTURE_WORDS = {
   mark: { new: "New", changed: "Changed", leaving: "Leaving" },
   off: "Off the page",
   draft: "Draft",
-  noAlt: "No alt text",
+  noAlt: "No words",
   here: "On this machine only",
   cover: "Cover",
   picked: (n: number): string => `${n} picked`,
@@ -280,7 +280,7 @@ export const PICTURE_WORDS = {
   sending: "Sending…",
   heldOut: (n: number): string =>
     `${n} ${n === 1 ? "picture is" : "pictures are"} left out of this Stage:`,
-  asDrafts: "Stage them anyway, as drafts the site doesn't show until they have alt text",
+  asDrafts: "Stage them anyway, as drafts the site doesn't show until they have words",
   besides: "Stage also changes:",
   newTags: (tags: readonly string[]): string =>
     `New tags join the site's labels: ${tags.join(", ")}`,

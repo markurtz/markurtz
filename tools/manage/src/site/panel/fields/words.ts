@@ -45,7 +45,7 @@ export const FIELD_WORDS = {
   dropPicture: "Drop a picture here, or choose one",
   staging: "Staging the picture…",
   sitePicture: "Or a site picture by its key, such as home/01",
-  noAlt: "It has no alt text yet, so it waits off the page: add it under Pictures.",
+  noAlt: "It has no words yet, so it waits off the page: add them under Pictures.",
 } as const;
 
 /** The picture a field names by number. */

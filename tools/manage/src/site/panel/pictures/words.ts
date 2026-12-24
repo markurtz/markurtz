@@ -105,7 +105,7 @@ export const WORKSPACE_WORDS = {
   wordsOf: (name: string): string => `Words for ${name}`,
   wordsHow: "Alt text and caption in one",
   needed: (what: string): string => `${what} needed`,
-  wordsNeeded: "Words needed: they are the alt text and caption",
+  wordsNeeded: "Words needed",
   separateCaption: "Separate caption",
   separateHow: "A caption that differs from the words",
   caption: "Caption",
@@ -138,9 +138,10 @@ export const WORKSPACE_WORDS = {
     site: "On the site only: attach its folder to leave it off",
   },
   needTown: "The site names a place by its town or country: this point needs one",
-  need: { time: "a time", zone: "a time zone", place: "a place", words: "words" },
+  need: { time: "a time", zone: "a zone", place: "a place", words: "words" },
   needsWords: (needs: readonly string[]): string =>
-    `Needs ${needs.length > 1 ? `${needs.slice(0, -1).join(", ")} and ${needs.at(-1) as string}` : needs[0]} before it can go up`,
+    `Needs ${needs.length > 1 ? `${needs.slice(0, -1).join(", ")} and ${needs.at(-1) as string}` : needs[0]}`,
+  needsRelease: (who: string): string => `Needs a release for ${who}`,
 
   none: "No pictures yet. Folders attaches one of yours.",
   noneShown: "None match. Clear filters to see every picture.",

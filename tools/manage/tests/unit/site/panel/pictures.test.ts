@@ -345,7 +345,7 @@ describe("the workspace", { tags: ["smoke"] }, () => {
     expect(within(rowOf("c.jpg")).getByRole("button", { name: "On the site only" })).toBeTruthy();
     expect(
       within(rowOf("b.jpg")).getByRole("button", {
-        name: "Blocked: Needs a time, a place and words before it can go up",
+        name: "Blocked: Needs a time, a place and words",
       }),
     ).toBeTruthy();
     expect(screen.getByLabelText("Words for b.jpg").hasAttribute("data-need")).toBe(true);
@@ -1704,7 +1704,7 @@ describe("every way through the stages", { tags: ["sanity"] }, () => {
     render(
       createElement(Send, { album: "studio/clients/lee", onBack: back, onDone: () => undefined }),
     );
-    expect(await screen.findByText("b.jpg: no alt text")).toBeTruthy();
+    expect(await screen.findByText("b.jpg: Needs words")).toBeTruthy();
     expect(screen.getByText("New tags join the site's labels: Scene: Harbor")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox"));
     await waitFor(() =>

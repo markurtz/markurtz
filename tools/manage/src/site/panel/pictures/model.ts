@@ -17,7 +17,7 @@ import type { AlbumSync } from "../../../app/sync/plan.ts";
 import { MEDIA_API, readJson } from "../api.ts";
 import { PICTURE_WORDS as W } from "../words.ts";
 import type { Stage } from "./Bar.tsx";
-import type { BarState } from "./shape.ts";
+import { blockWords, type BarState } from "./shape.ts";
 
 /**
  * Where the workspace stands: its views, one picture on a screen of its own (at the Panel width),
@@ -359,7 +359,7 @@ export const countsOf = (sync: AlbumSync) => ({
 /** The pictures a Stage leaves out, and why, by their names. */
 export const heldOf = (sync: AlbumSync): { name: string; why: string }[] =>
   [...sync.send, ...sync.update].flatMap((l) =>
-    l.held?.length ? [{ name: l.name, why: l.held.join(", ") }] : [],
+    l.held?.length ? [{ name: l.name, why: blockWords(l.held) }] : [],
   );
 
 /** A stored tag (`scene|Harbor`) as the panel words it: `Scene: Harbor`. */

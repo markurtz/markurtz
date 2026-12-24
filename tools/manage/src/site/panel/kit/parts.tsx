@@ -377,13 +377,16 @@ const CardOpen = ({
   );
 };
 
+/** The word a best guess shows beside its value, so it reads at a glance. */
+export const GUESS_WORD = "Guess";
+
 /** How a value was filled. */
 export type How = "file" | "typed" | "auto" | "guess" | "need";
 
 /**
  * A value with how it was filled: plain from the file or typed; a small teal spark when it was
  * filled for you (hover says where from); a soft amber chip with "?" for a best guess (hover gives
- * the reasons, ✓ accepts it); a dashed red box when it's needed and nothing can guess it.
+ * the reasons, ✓ accepts it), marked with the word Guess; a dashed red box when it's needed and nothing can guess it.
  */
 export const Fill = ({
   value,
@@ -415,7 +418,7 @@ export const Fill = ({
       ) : null}
       {how === "guess" ? (
         <Hint text={why ? `Best guess: ${why}` : "Best guess"}>
-          <b className="k-guess">?</b>
+          <b className="k-guess">{GUESS_WORD}</b>
         </Hint>
       ) : null}
       <span className="k-fill-value">{value}</span>
@@ -490,13 +493,17 @@ const SYNCS: Readonly<Record<Syncing, readonly [IconName, string]>> = {
   blocked: ["alert", "Blocked"],
 };
 
-/** A picture's sync state, as one icon: words on hover, and what a blocked one needs. */
+/**
+ * A picture's sync state, as one icon with words on hover; a blocked one also says what it needs
+ * beside the icon, in red, so it reads at a glance.
+ */
 export const Sync = ({ state, why }: { readonly state: Syncing; readonly why?: string }) => {
   const [icon, words] = SYNCS[state];
   const said = why ? `${words}: ${why}` : words;
   return (
     <Hint text={said} className={`k-state sync ${state}`}>
       <Icon name={icon} />
+      {state === "blocked" && why ? <span className="k-state-word">{why}</span> : null}
     </Hint>
   );
 };

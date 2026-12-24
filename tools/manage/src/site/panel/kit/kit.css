@@ -364,8 +364,10 @@
 
 .k-guess {
   color: var(--k-amber);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .k-fill.need {
@@ -471,6 +473,21 @@
 
 .k-state.sync.blocked {
   color: var(--k-red);
+}
+
+.k-state.sync.blocked .k-hint-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+}
+
+.k-state-word {
+  overflow: hidden;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* ---------- Small controls ---------- */
