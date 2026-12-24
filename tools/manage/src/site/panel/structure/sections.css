@@ -475,3 +475,32 @@
   gap: 8px;
   padding: 8px 0;
 }
+
+/* A picture that still needs something before it can go up: a red dot, read at a glance. */
+.k-strip-blocked {
+  position: relative;
+  flex: none;
+  display: flex;
+}
+.k-strip-blocked::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--color-surface-raised);
+  border-radius: 50%;
+  background: var(--k-red);
+}
+.k-strip-blocked > img {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 5px;
+  object-fit: cover;
+  background: var(--k-sunken);
+}
+.k-count-blocked {
+  color: var(--k-red);
+}

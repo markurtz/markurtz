@@ -137,6 +137,7 @@ All notable changes to markurtz are documented in this file. The format follows 
 - a tag a picture brings that the site's lists lack stays off its record and its web copies until the album's page has it added, so the site still builds; the page suggests it, and a camera or lens Toolkit lacks, with one press to add
 - Everything else splits into one titled section a day or a place, a map is a row of its own, and Full opens a page as its outline beside its first row
 - an entry's own page opens on the same entry screen as its row in the list (card preview, Card, Details, Page settings), then its body rows; at Full its rows sit beside it
+- sections count every ticked picture by its facts as they will be (edits held on this machine included), mark one that still needs something with a red dot and a count, say how many an earlier section took, and a new section takes its pictures by a day, place or tag straight away
 
 ## [0.4.0] - 2026-12-17
 

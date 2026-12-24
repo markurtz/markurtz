@@ -12,11 +12,20 @@
  * @module
  */
 
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AlbumMedia, Picture } from "../../../app/albums/types.ts";
 import type { PageView } from "../api.ts";
 import { Card, Chip, Tip } from "../kit/parts.tsx";
-import { isOff, media, thumbOf } from "../pictures/model.ts";
+import {
+  GALLERIES,
+  isOff,
+  loadHeld,
+  media,
+  thumbOf,
+  useKept,
+  withHeld,
+} from "../pictures/model.ts";
+import { needsPlace, stateOf } from "../pictures/shape.ts";
 import type { BodyPartProps, SectionMetaProps, SectionPartProps } from "../registry.ts";
 import { focusBack, useFocusBack } from "./kept.ts";
 import {
@@ -26,6 +35,7 @@ import {
   hasPictures,
   onPage,
   restHidden,
+  type Seen,
   sectionsOf,
   splitRows,
   tookOf,
@@ -47,6 +57,12 @@ export const usePagePictures = (page: PageView): readonly Picture[] | undefined 
   const album = albumOfPage(page);
   const key = `${album}#${page.stamp}`;
   const [got, setGot] = useState<{ key: string; pictures: readonly Picture[] }>();
+  // The edits held on this machine count before they are saved: a section by day, place or tag
+  // takes a picture as it will be.
+  const held = useKept(album).held;
+  useEffect(() => {
+    void loadHeld(album);
+  }, [album]);
   useEffect(() => {
     let live = true;
     const asked =
@@ -65,7 +81,25 @@ export const usePagePictures = (page: PageView): readonly Picture[] | undefined 
   }, [album, key]);
   // While a new version of the page is read, the album's last pictures stand: nothing open on
   // them (a picture, a list) closes and opens again with each write.
-  return got?.key.startsWith(`${album}#`) ? got.pictures : undefined;
+  const pictures = got?.key.startsWith(`${album}#`) ? got.pictures : undefined;
+  return useMemo(
+    () => pictures?.map((p) => ((p as Seen).view || held.length === 0 ? p : withHeld(p, held))),
+    [pictures, held],
+  );
+};
+
+/**
+ * Whether a picture on the page still needs something before it can go up: as the sync judges it
+ * once it serves one, else as the panel works it out from its facts as they will be.
+ */
+export const blockedOn = (page: PageView): ((p: Picture) => boolean) => {
+  const album = albumOfPage(page);
+  const wantsAlt = !album.startsWith(GALLERIES);
+  const judge = { album, wantsAlt, placed: wantsAlt && needsPlace(album) };
+  return (p) => {
+    const standing = (p as Seen).standing;
+    return standing ? standing.state === "blocked" : stateOf(p, judge).sync === "blocked";
+  };
 };
 
 /** How many thumbnails of a size fit across a box, kept as the box's width changes. */
@@ -89,7 +123,14 @@ const useFit = (box: RefObject<HTMLElement | null>, each: number): number => {
 const THUMB = 40;
 
 /** A strip of thumbnails as wide as its box, the last place saying "+N" for the rest. */
-export const Strip = ({ pictures }: { readonly pictures: readonly Picture[] }) => {
+export const Strip = ({
+  pictures,
+  blocked,
+}: {
+  readonly pictures: readonly Picture[];
+  /** Whether a picture still needs something: it has a red dot. */
+  readonly blocked?: (p: Picture) => boolean;
+}) => {
   const box = useRef<HTMLDivElement>(null);
   const fit = useFit(box, THUMB);
   const shown = pictures.length > fit ? pictures.slice(0, fit - 1) : pictures;
@@ -98,10 +139,17 @@ export const Strip = ({ pictures }: { readonly pictures: readonly Picture[] }) =
     <div className="k-strip" ref={box}>
       {shown.map((p) => {
         const src = thumbOf(p);
-        return src ? (
+        const pic = src ? (
           <img key={p.id} src={src} alt="" loading="lazy" decoding="async" />
         ) : (
           <span key={p.id} className="k-strip-none" />
+        );
+        return blocked?.(p) ? (
+          <span key={p.id} className="k-strip-blocked" data-blocked="">
+            {pic}
+          </span>
+        ) : (
+          pic
         );
       })}
       {more > 0 ? <span className="k-strip-more">{`+${more}`}</span> : null}
@@ -128,7 +176,7 @@ export const SectionPreview = ({ page, n }: SectionPartProps) => {
           ))}
         </div>
       ) : null}
-      {took?.pictures.length ? <Strip pictures={took.pictures} /> : null}
+      {took?.pictures.length ? <Strip pictures={took.pictures} blocked={blockedOn(page)} /> : null}
     </div>
   );
 };
@@ -140,7 +188,33 @@ export const SectionPreview = ({ page, n }: SectionPartProps) => {
 export const SectionMeta = ({ page, n, fallback }: SectionMetaProps) => {
   const pictures = usePagePictures(page);
   const took = hasPictures(page) && pictures ? tookOf(page, pictures).sections.get(n) : undefined;
-  return <>{took?.pictures.length ? SECTIONS.pictures(took.pictures.length) : fallback}</>;
+  if (!took?.pictures.length) return <>{fallback}</>;
+  return <Counts pictures={took.pictures} blocked={blockedOn(page)} earlier={took.earlier} />;
+};
+
+/**
+ * A card's count of its pictures, then how many still need something (in red, at a glance) and
+ * how many its rule matched that an earlier section took first.
+ */
+const Counts = ({
+  pictures,
+  blocked,
+  earlier = 0,
+}: {
+  readonly pictures: readonly Picture[];
+  readonly blocked: (p: Picture) => boolean;
+  readonly earlier?: number;
+}) => {
+  const needing = pictures.filter(blocked).length;
+  return (
+    <>
+      {SECTIONS.pictures(pictures.length)}
+      {needing ? (
+        <span className="k-count-blocked">{` · ${SECTIONS.blocked(needing)}`}</span>
+      ) : null}
+      {earlier ? <span>{` · ${SECTIONS.earlier(earlier)}`}</span> : null}
+    </>
+  );
 };
 
 /** A card's menu button. */
@@ -174,7 +248,11 @@ export const RestCard = ({ page, save, go }: BodyPartProps) => {
         rest
         meta={
           <>
-            {hidden ? SECTIONS.hidden : rest ? SECTIONS.pictures(rest.length) : null}
+            {hidden ? (
+              SECTIONS.hidden
+            ) : rest ? (
+              <Counts pictures={rest} blocked={blockedOn(page)} />
+            ) : null}
             <Tip text={hidden ? SECTIONS.restHidden : SECTIONS.restWhy} />
           </>
         }
@@ -195,7 +273,7 @@ export const RestCard = ({ page, save, go }: BodyPartProps) => {
             : []),
         ]}
       >
-        {rest?.length ? <Strip pictures={rest} /> : null}
+        {rest?.length ? <Strip pictures={rest} blocked={blockedOn(page)} /> : null}
       </Card>
     </div>
   );

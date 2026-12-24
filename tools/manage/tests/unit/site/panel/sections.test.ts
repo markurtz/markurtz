@@ -8,7 +8,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Hono } from "hono";
 import { createElement } from "react";
 import { parse } from "yaml";
@@ -26,6 +26,8 @@ import {
   readKept,
   useFocusBack,
 } from "../../../../src/site/panel/structure/kept.ts";
+import { forgetKept } from "../../../../src/site/panel/pictures/model.ts";
+import { ruleRow } from "../../../../src/site/panel/structure/AddRow.tsx";
 import { forgetRead } from "../../../../src/site/panel/structure/SectionCards.tsx";
 import {
   daysOf,
@@ -92,6 +94,8 @@ let content = "";
 let mediaFails = false;
 /** What the tool suggests for the album, when a test says; none by default. */
 let suggest: Record<string, unknown> | undefined;
+/** The edits held on this machine for the album, as the tool serves them. */
+let heldEdits: unknown[] = [];
 /** The suggestions accepted, as their calls' bodies. */
 let accepted: unknown[] = [];
 /** The album's pictures as the tool serves them. */
@@ -112,6 +116,7 @@ const serve = (): void => {
     )
     .onError((e, c) => c.json({ error: e.message }, e instanceof InputError ? 400 : 500));
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    if (url.includes("/held?")) return Promise.resolve(Response.json({ held: heldEdits }));
     if (url.includes("/albums/suggest")) {
       if (!suggest) return Promise.resolve(new Response("no", { status: 404 }));
       if (init?.method === "POST") {
@@ -189,6 +194,8 @@ beforeEach(() => {
   mediaFails = false;
   suggest = undefined;
   accepted = [];
+  heldEdits = [];
+  forgetKept();
   served = PICTURES;
   forgetRead();
   serve();
@@ -402,6 +409,53 @@ describe("the album's cards", { tags: ["sanity"] }, () => {
   });
 });
 
+describe("sections over every ticked picture", { tags: ["smoke"] }, () => {
+  test("a rule by day, place and tag counts ticked pictures by their held, unsaved edits", async () => {
+    // Three pictures ticked to go up, not on the site yet, whose files say nothing: the edits
+    // held on this machine give one a day, one a place and one a tag.
+    const fresh = (name: string): Picture => ({ ...pic(name, {}), mark: "new" }) as Picture;
+    served = [fresh("x.jpg"), fresh("y.jpg"), fresh("z.jpg"), pic("off.jpg", {})];
+    heldEdits = [
+      {
+        title: "Time",
+        edit: { files: ["/p/x.jpg"], set: { taken: "2024-12-24 09:00:00", zone: "-03:00" } },
+      },
+      {
+        title: "Place",
+        edit: { files: ["/p/y.jpg"], set: { town: "Port Lockroy", country: "Antarctica" } },
+      },
+      { title: "Tag", edit: { files: ["/p/z.jpg"], add: ["what|Animals|Penguins"] } },
+    ];
+    put(
+      "title: Silence\nbody:\n  - section: Day\n    from: 2024-12-24\n    to: 2024-12-24\n  - section: Place\n    places: [Port Lockroy]\n  - section: Tag\n    what: [Animals|Penguins]\n",
+    );
+    open();
+    await (await rows()).findByRole("button", { name: "Day" });
+    await waitFor(() => expect(card("Day").textContent).toContain("1 picture"));
+    expect(card("Place").textContent).toContain("1 picture");
+    expect(card("Tag").textContent).toContain("1 picture");
+    // Each still needs something to go up (a place, its words): a red dot and a count say so.
+    expect(card("Day").textContent).toContain("1 blocked");
+    expect(card("Day").querySelector("[data-blocked]")).toBeTruthy();
+    // Nothing is left for Everything else: the picture not ticked isn't on the page.
+    const rest = screen.getByText("Everything else").closest(".card-box") as HTMLElement;
+    expect(rest.textContent).toContain("0 pictures");
+  });
+
+  test("the sync's own view and standing win once it serves them", () => {
+    const seen = {
+      ...pic("w.jpg", {}),
+      view: { who: [], what: [], scene: [], town: "Ushuaia" },
+      standing: { state: "up", ticked: true },
+    } as unknown as Picture;
+    expect(onPage(seen)).toBe(true);
+    expect(itemOf(seen).place).toMatchObject({ town: "Ushuaia" });
+    expect(
+      onPage({ ...seen, standing: { state: "off", ticked: false } } as unknown as Picture),
+    ).toBe(false);
+  });
+});
+
 describe("splitting Everything else", { tags: ["sanity"] }, () => {
   test("makes one titled section a day, or a place, of its pictures on the site", async () => {
     put("title: Silence\nbody:\n  - text: Ending 2024 in Antarctica.\n  - section: Empty\n");
@@ -498,6 +552,40 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
     );
   });
 
+  test("takes its pictures by a place or a tag straight away, from every ticked picture", async () => {
+    open();
+    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Section" }));
+    const adding = within(screen.getByRole("form", { name: "Add a row" }));
+    fireEvent.change(adding.getByLabelText("Title"), { target: { value: "Crew" } });
+    fireEvent.click(await adding.findByRole("radio", { name: "Tag" }));
+    const tag = (await adding.findByLabelText("Its pictures from")) as HTMLSelectElement;
+    fireEvent.change(tag, { target: { value: "who:Crew|Ana" } });
+    fireEvent.submit(tag.closest("form") as HTMLFormElement);
+    await waitFor(() => expect(body().at(-1)).toEqual({ section: "Crew", who: ["Crew|Ana"] }));
+    // By place, from a picture ticked to go up but not on the site yet (Antarctica).
+    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
+    fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Section" }));
+    const again = within(screen.getByRole("form", { name: "Add a row" }));
+    fireEvent.change(again.getByLabelText("Title"), { target: { value: "Ice" } });
+    fireEvent.click(await again.findByRole("radio", { name: "Place" }));
+    const place = (await again.findByLabelText("Its pictures from")) as HTMLSelectElement;
+    expect([...place.options].map((o) => o.value)).toContain("Antarctica");
+    fireEvent.change(place, { target: { value: "Antarctica" } });
+    fireEvent.submit(place.closest("form") as HTMLFormElement);
+    await waitFor(() => expect(body().at(-1)).toEqual({ section: "Ice", places: ["Antarctica"] }));
+  });
+
+  test("a rule row for each way a section takes pictures", () => {
+    expect(ruleRow({ by: "day", value: "2024-12-24" })).toEqual({
+      from: "2024-12-24",
+      to: "2024-12-24",
+    });
+    expect(ruleRow({ by: "place", value: "Ushuaia" })).toEqual({ places: ["Ushuaia"] });
+    expect(ruleRow({ by: "tag", value: "scene:Sea" })).toEqual({ scene: ["Sea"] });
+  });
+
   test("a map is a row of its own, before the first section", async () => {
     open();
     fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
@@ -532,6 +620,8 @@ describe("a new section on an album", { tags: ["sanity"] }, () => {
     fireEvent.click(await (await rows()).findByRole("button", { name: "Add a row" }));
     fireEvent.click(screen.getByRole("radio", { name: "Section" }));
     expect(screen.getByText("Reading the pictures…")).toBeTruthy();
+    // The edits held on this machine still come in, with nothing to change.
+    await act(() => new Promise((done) => setTimeout(done, 0)));
   });
 });
 

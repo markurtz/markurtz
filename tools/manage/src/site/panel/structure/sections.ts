@@ -33,9 +33,25 @@ export const refOf = (p: Picture): number | string | undefined => {
   return PHOTO_ID.test(entry) ? entry : undefined;
 };
 
-/** A picture as compose() reads it: its time, town, tags and kind, from its facts. */
+/**
+ * A picture as the album's pictures come once the sync serves one view of each: its facts as they
+ * will be (the file's, then edits held on this machine, then accepted guesses) and its standing.
+ * Until then a picture has neither, and the panel works them out itself.
+ */
+export type Seen = Picture & {
+  readonly view?: Picture["facts"];
+  readonly standing?: {
+    readonly state: "on" | "up" | "blocked" | "off";
+    readonly ticked: boolean;
+  };
+};
+
+/** A picture's facts as they will be: the sync's view when it serves one, else its facts. */
+export const viewOf = (p: Picture): Picture["facts"] => (p as Seen).view ?? p.facts;
+
+/** A picture as compose() reads it: its time, place, tags and kind, from its facts as they will be. */
 export const itemOf = (p: Picture): ComposeItem => {
-  const f = p.facts;
+  const f = viewOf(p);
   const taken = f.taken && `${f.taken.slice(0, 19).replace(" ", "T")}${f.zone ?? ""}`;
   const who = publicPaths(f.who);
   const what = publicPaths(f.what);
@@ -77,8 +93,13 @@ export const hasPictures = (page: PageView): boolean =>
  * Whether a picture goes on the page: on the site and staying there, or ticked to go up at the next
  * Publish. Files in the attached folders that are neither don't count.
  */
-export const onPage = (p: Picture): boolean =>
-  p.mark === "new" || (p.cloud !== undefined && p.cloud.draft !== true && p.mark !== "leaving");
+export const onPage = (p: Picture): boolean => {
+  const standing = (p as Seen).standing;
+  if (standing) return standing.ticked;
+  return (
+    p.mark === "new" || (p.cloud !== undefined && p.cloud.draft !== true && p.mark !== "leaving")
+  );
+};
 
 /** Whether the page hides Everything else. */
 export const restHidden = (page: PageView): boolean => page.doc["rest"] === "hidden";
@@ -200,23 +221,26 @@ export const chipsOf = (rule: Rule | undefined): RuleChip[] => {
 export type SplitBy = "day" | "place";
 
 /** The day a picture was taken, or the most exact place it was taken in. */
-const splitKey = (by: SplitBy, p: Picture): string | undefined =>
-  by === "day" ? p.facts.taken?.slice(0, 10) : (p.facts.town ?? p.facts.state ?? p.facts.country);
+const splitKey = (by: SplitBy, p: Picture): string | undefined => {
+  const f = viewOf(p);
+  return by === "day" ? f.taken?.slice(0, 10) : (f.town ?? f.state ?? f.country);
+};
 
 /**
- * The sections that split a page's Everything else, one for each day (or place) of its pictures on
- * the site, in the order they were taken, each titled with its day (or place) to rename later.
+ * The sections that split a page's Everything else, one for each day of its pictures (or place of
+ * those on the site), in the order they were taken, each titled with its day (or place) to rename later.
  * A picture with no day (or place) stays in Everything else.
  *
  * @returns The rows to add, none when the pictures left hold fewer than two days (or places).
  */
 export const splitRows = (rest: readonly Picture[], by: SplitBy): Record<string, unknown>[] => {
   const keys = new Map<string, string>();
+  // A place the site's checks know only from its pictures on the site; a day needs none.
   for (const p of rest
-    .filter((x) => refOf(x) !== undefined)
-    .toSorted((a, b) => (a.facts.taken ?? "").localeCompare(b.facts.taken ?? ""))) {
+    .filter((x) => by === "day" || refOf(x) !== undefined)
+    .toSorted((a, b) => (viewOf(a).taken ?? "").localeCompare(viewOf(b).taken ?? ""))) {
     const key = splitKey(by, p);
-    if (key !== undefined && !keys.has(key)) keys.set(key, p.facts.taken ?? "");
+    if (key !== undefined && !keys.has(key)) keys.set(key, viewOf(p).taken ?? "");
   }
   if (keys.size < 2) return [];
   return [...keys.keys()].map((key) =>

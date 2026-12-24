@@ -47,7 +47,13 @@ export const STRUCTURE = {
   sectionTitle: "Title",
   sectionTitleHelp: "The heading, and its jump link.",
   sectionDay: "Its pictures from",
-  sectionNeedsPictures: "A section here takes its pictures by day: add pictures to the page first.",
+  sectionBy: "Takes pictures by",
+  byDay: "Day",
+  byPlace: "Place",
+  byTag: "Tag",
+  noneBy: "None of the page's pictures has one yet.",
+  sectionNeedsPictures:
+    "A section here takes its pictures by a day, place or tag: add pictures to the page first.",
   rowsUnder: (n: number): string =>
     n === 0 ? "Nothing under it yet." : n === 1 ? "1 row under it." : `${n} rows under it.`,
   // The words screen.
@@ -108,6 +114,8 @@ export const SECTIONS = {
   restHidden: "Hidden: these pictures are left off the page.",
   hide: "Hide on the page",
   show: "Show on the page",
+  blocked: (n: number): string => `${n} blocked`,
+  earlier: (n: number): string => `${n} taken earlier`,
   splitDay: "Split by day",
   splitPlace: "Split by place",
   // A rule's chips.
