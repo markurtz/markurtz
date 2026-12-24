@@ -31,7 +31,6 @@ import {
   timeEdits,
   timeText,
   townText,
-  withFiles,
 } from "./model.ts";
 import { PlaceMap } from "./PlaceMap.tsx";
 
@@ -45,6 +44,9 @@ export interface PlacesProps {
   readonly onHold: (edits: readonly Held[], said: string) => void;
   readonly onBack: () => void;
 }
+
+/** The pictures with files here: this screen edits only those. */
+const withFiles = (spots: readonly Spot[]): Spot[] => spots.filter((s) => s.files.length);
 
 /** A clock reading to check a zone's name against. */
 const ANY_TIME = "2000-01-01 12:00:00";

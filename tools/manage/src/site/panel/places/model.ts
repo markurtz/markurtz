@@ -20,7 +20,7 @@ import {
   zoneAt,
   zoneFor,
 } from "../../../meta/times.ts";
-import type { Held } from "../pictures/model.ts";
+import type { CloudRef, FileEdit, Held } from "../pictures/model.ts";
 import { PLACE_WORDS as W } from "../words.ts";
 
 /** The facts a place is, as one. */
@@ -41,7 +41,13 @@ export interface Spot {
   readonly picture: Picture;
   /** Its leading file first; none for a picture only in the cloud. */
   readonly files: readonly string[];
+  /** Its copy on the site, for a picture the site alone has: edits go there instead. */
+  readonly cloud?: CloudRef;
   readonly name: string;
+  /** The camera it came from, as the scan names it (its serial, else make and model). */
+  readonly camera?: string;
+  /** The camera's name as Toolkit would show it, such as "Canon EOS R8". */
+  readonly cameraName?: string;
   readonly lat?: number;
   readonly lon?: number;
   /** Its clock reading, `YYYY-MM-DD HH:MM:SS`. */
@@ -70,10 +76,15 @@ export const spotOf = (picture: Picture): Spot => {
   const lat = numberOf(f.lat);
   const lon = numberOf(f.lon);
   const zone = f.zone ?? stamp?.zone;
+  const cameraName = picture.stack?.gear?.find((g) => g.kind === "camera")?.name;
+  const camera = picture.stack?.camera ?? cameraName;
   return {
     picture,
     files: picture.stack?.files.map((s) => s.file) ?? [],
+    ...(!picture.stack && picture.cloud ? { cloud: picture.cloud.ref } : {}),
     name: fileName(picture),
+    ...(camera ? { camera } : {}),
+    ...(cameraName ? { cameraName } : {}),
     ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}),
     ...(stamp ? { taken: stamp.local.slice(0, 19) } : {}),
     ...(zone ? { zone } : {}),
@@ -121,29 +132,62 @@ export const townText = (town: Town): string =>
   [town.town, town.state, town.country].filter(Boolean).join(", ") ||
   `${town.lat ?? 0}, ${town.lon ?? 0}`;
 
-/** The pictures an edit can reach: those with files here. The rest are only in the cloud. */
-export const withFiles = (spots: readonly Spot[]): Spot[] => spots.filter((s) => s.files.length);
+/** The pictures an edit can reach: those with files here, and those the site alone has. */
+export const reachable = (spots: readonly Spot[]): Spot[] =>
+  spots.filter((s) => s.files.length || s.cloud);
+
+/** Where one picture's edit goes: its files, or its copy on the site. */
+const targetOf = (s: Spot): Pick<FileEdit, "files" | "cloud"> =>
+  s.files.length ? { files: s.files } : { files: [], cloud: s.cloud ? [s.cloud] : [] };
+
+/** The facts of a place the site keeps without the file: all but the exact point. */
+const SITE_PLACE = new Set(["town", "state", "country", "countryCode"]);
 
 /** The edits that put some pictures at a town: one for them all. */
 export const placeEdits = (spots: readonly Spot[], town: Town): Held[] => {
-  const reach = withFiles(spots);
+  const reach = reachable(spots);
   if (!reach.length) return [];
   const { set, clear } = townSet(town);
+  const title = W.placeSet(townText(town), reach.length);
+  const local = reach.filter((s) => s.files.length);
+  const site = reach.flatMap((s) => (!s.files.length && s.cloud ? [s.cloud] : []));
+  // The site keeps a town, not the exact point: that needs the picture's own file.
+  const siteSet = Object.fromEntries(Object.entries(set).filter(([f]) => SITE_PLACE.has(f)));
+  const siteClear = clear.filter((f) => SITE_PLACE.has(f));
   return [
-    {
-      title: W.placeSet(townText(town), reach.length),
-      edit: {
-        files: reach.flatMap((s) => s.files),
-        set,
-        ...(clear.length ? { clear } : {}),
-      },
-    },
+    ...(local.length
+      ? [
+          {
+            title,
+            edit: {
+              files: local.flatMap((s) => s.files),
+              set,
+              ...(clear.length ? { clear } : {}),
+            },
+          },
+        ]
+      : []),
+    ...(site.length
+      ? [
+          {
+            title,
+            edit: {
+              files: [],
+              cloud: site,
+              set: siteSet,
+              ...(siteClear.length ? { clear: siteClear } : {}),
+            },
+          },
+        ]
+      : []),
   ];
 };
 
 /** What a time becomes: shifted, or given a zone keeping the moment or the clock reading. */
 export type TimeOp =
   | { readonly kind: "shift"; readonly ms: number }
+  /** A camera's clock put right: moved, then given the zone it should have had (if one). */
+  | { readonly kind: "clock"; readonly ms: number; readonly zone?: string }
   | { readonly kind: "zone"; readonly zone: string; readonly keep: "moment" | "clock" };
 
 /** What one picture's time and zone become, or nothing when the op leaves it as it is. */
@@ -153,6 +197,10 @@ export const movedOf = (
 ): { readonly taken: string; readonly zone?: string } | undefined => {
   if (!s.taken) return undefined;
   if (op.kind === "shift") return { taken: shiftLocal(s.taken, op.ms) };
+  if (op.kind === "clock") {
+    const taken = shiftLocal(s.taken, op.ms);
+    return op.zone && op.zone !== s.zone ? { taken, zone: op.zone } : { taken };
+  }
   // A zone's name gives the offset it kept at the picture's moment, when the moment is known.
   const zone =
     op.keep === "moment" && s.zone
@@ -170,18 +218,22 @@ export const keepWords = (keep: "moment" | "clock"): string =>
 
 /** The op in words, for an edit's title. */
 export const opText = (op: TimeOp): string =>
-  op.kind === "shift" ? W.shifted(shiftText(op.ms)) : W.zoned(op.zone, keepWords(op.keep));
+  op.kind === "shift"
+    ? W.shifted(shiftText(op.ms))
+    : op.kind === "clock"
+      ? W.clocked(shiftText(op.ms), op.zone)
+      : W.zoned(op.zone, keepWords(op.keep));
 
 /** The edits a time op makes: one a picture, as each moves to its own time. */
 export const timeEdits = (spots: readonly Spot[], op: TimeOp, title = opText(op)): Held[] =>
-  withFiles(spots).flatMap((s): Held[] => {
+  reachable(spots).flatMap((s): Held[] => {
     const moved = movedOf(s, op);
     if (!moved) return [];
     const set: Record<string, string> = {};
     if (moved.taken !== s.taken) set["taken"] = moved.taken;
     if (moved.zone) set["zone"] = moved.zone;
     return Object.keys(set).length
-      ? [{ title: `${title}: ${s.name}`, edit: { files: s.files, set } }]
+      ? [{ title: `${title}: ${s.name}`, edit: { ...targetOf(s), set } }]
       : [];
   });
 

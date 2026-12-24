@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: Copyright contributors to the markurtz project
+
+/**
+ * What the meta engine fills in for a page's pictures, as each view marks it: a place or time
+ * filled for you (a teal spark, its source on hover), or a best guess (an amber "?", its reasons
+ * on hover, ✓ to accept). A value from the file or typed by hand has no entry.
+ *
+ * The guesses come from Fill in over the page's pictures with files here, laid over the edits
+ * waiting, so a time shifted by hand is the one the neighbors are lent from.
+ *
+ * @module
+ */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Picture } from "../../../app/albums/types.ts";
+import { type Held, media } from "../pictures/model.ts";
+import {
+  fillEdits,
+  PLACE_FACTS,
+  placeText,
+  type Spot,
+  spotOf,
+  type Suggestion,
+  timeText,
+} from "./model.ts";
+
+/** How a value was filled for you: surely (a spark), or as a best guess (a "?"). */
+export type GuessHow = "auto" | "guess";
+
+/** One filled value: what it would be, why, and the edits that keep a guess. */
+export interface Guessed {
+  readonly how: GuessHow;
+  /** The value in words, as the row shows it. */
+  readonly text: string;
+  /** Where it came from, or why it is the best guess, for the hover. */
+  readonly reasons: readonly string[];
+  /** The edits that accept it: only on a guess. */
+  readonly accept?: readonly Held[];
+}
+
+/** A picture's filled place and time. */
+export interface Guesses {
+  readonly place?: Guessed;
+  readonly time?: Guessed;
+}
+
+/** The time facts a fill sets. */
+const TIME_FACTS = ["taken", "zone"] as const;
+
+/** The reasons that are a sure source, not a guess: the track, the file's own GPS, a zone's place. */
+const SURE = [/^from the track at its time$/, /^the time zone where it was taken/, /^the phone's/];
+
+/** Whether a fill's reasons, all of them, are sure. */
+const sure = (reasons: readonly string[]): boolean =>
+  reasons.every((r) => SURE.some((s) => s.test(r)));
+
+/** A reason as a hover says it: a sentence. */
+const said = (reason: string): string => {
+  const r = reason
+    .replace(/^from the track at its time$/, "From your location history at its time")
+    .replace(
+      /^the phone's time zone in the Timeline then$/,
+      "Your phone's zone in your location history",
+    )
+    .replace(/^the time zone where it was taken/, "The time zone where it was taken");
+  return r.charAt(0).toUpperCase() + r.slice(1);
+};
+
+/** One part of a suggestion, place or time, as a filled value, or none when it sets neither. */
+export const guessedOf = (
+  spot: Spot,
+  found: Suggestion,
+  part: "place" | "time",
+): Guessed | undefined => {
+  const facts: readonly string[] = part === "place" ? PLACE_FACTS : TIME_FACTS;
+  const set = Object.fromEntries(Object.entries(found.set).filter(([f]) => facts.includes(f)));
+  if (!Object.keys(set).length) return undefined;
+  const after = spotOf({
+    ...spot.picture,
+    facts: { ...spot.picture.facts, ...set } as Picture["facts"],
+  });
+  // A town named from the file's own GPS, near enough, has no reason: it is from the file.
+  const reasons = found.reasons.length
+    ? found.reasons.filter((r) =>
+        part === "place" ? !/zone|clock|times at/.test(r) : /zone|clock|times at/.test(r),
+      )
+    : [];
+  const shown = reasons.length ? reasons : part === "place" ? ["from GPS in the file"] : [];
+  const how: GuessHow = !reasons.length || sure(reasons) ? "auto" : "guess";
+  const text = part === "place" ? placeText(after) : timeText(after);
+  const accept = fillEdits([spot], [{ ...found, target: 0, set }]);
+  return { how, text, reasons: shown.map(said), ...(how === "guess" ? { accept } : {}) };
+};
+
+/** The place and time facts a picture's edits waiting have changed, as the fill takes them. */
+const knownOf = (s: Spot): { file: string; set: Record<string, string> } | undefined => {
+  const own = s.picture.stack?.facts as Record<string, unknown> | undefined;
+  const now = s.picture.facts as unknown as Record<string, unknown>;
+  if (!own || !s.files[0]) return undefined;
+  const set: Record<string, string> = {};
+  for (const f of [...PLACE_FACTS, ...TIME_FACTS])
+    if (own[f] !== now[f]) set[f] = now[f] === undefined ? "" : String(now[f]);
+  return Object.keys(set).length ? { file: s.files[0], set } : undefined;
+};
+
+/** Whether a picture lacks a place or a time Fill in could give. */
+const lacks = (s: Spot): boolean =>
+  s.lat === undefined || !s.town || !s.country || !s.taken || !s.zone;
+
+/** Fill in's guesses for the pictures asked, the rest of the page lent from; none if it fails. */
+const guessesFor = async (
+  all: readonly Spot[],
+  asked: readonly Spot[],
+): Promise<ReadonlyMap<string, Guesses>> => {
+  const known = all.flatMap((s) => knownOf(s) ?? []);
+  const next = new Map<string, Guesses>();
+  let got: { suggestions: Suggestion[] };
+  try {
+    got = await media<{ suggestions: Suggestion[] }>("/places/fill", {
+      kind: "all",
+      targets: asked.map((s) => s.files),
+      context: all.filter((s) => !lacks(s)).flatMap((s) => s.files),
+      ...(known.length ? { known } : {}),
+    });
+  } catch {
+    // No guesses is the same as none found: the values stay as they are.
+    return next;
+  }
+  for (const f of got.suggestions) {
+    const s = asked[f.target];
+    if (!s) continue;
+    const place = guessedOf(s, f, "place");
+    const time = guessedOf(s, f, "time");
+    if (place || time)
+      next.set(s.picture.id, { ...(place ? { place } : {}), ...(time ? { time } : {}) });
+  }
+  return next;
+};
+
+/** How long to wait after a change before asking again, in ms. */
+export const GUESS_WAIT = 400;
+
+/** The page's pictures' filled places and times, by picture id. */
+export const useGuesses = (pictures: readonly Picture[]): ReadonlyMap<string, Guesses> => {
+  const spots = useMemo(() => pictures.map(spotOf).filter((s) => s.files.length), [pictures]);
+  // Ask again only when what the fill reads changes: the files and their place and time.
+  const key = useMemo(
+    () =>
+      JSON.stringify(
+        spots.map((s) => [s.files[0], s.taken, s.zone, s.lat, s.lon, s.town, s.country]),
+      ),
+    [spots],
+  );
+  const [found, setFound] = useState<ReadonlyMap<string, Guesses>>(new Map());
+  const latest = useRef(spots);
+  useEffect(() => {
+    latest.current = spots;
+  });
+  useEffect(() => {
+    const all = latest.current;
+    // A key of no files asks nothing.
+    const asked = key === "[]" ? [] : all.filter(lacks);
+    if (!asked.length) {
+      // oxlint-disable-next-line react/set-state-in-effect -- nothing to ask: no guesses
+      setFound(new Map());
+      return undefined;
+    }
+    let live = true;
+    const wait = setTimeout(async () => {
+      const next = await guessesFor(all, asked);
+      if (live) setFound(next);
+    }, GUESS_WAIT);
+    return () => {
+      live = false;
+      clearTimeout(wait);
+    };
+  }, [key]);
+  return found;
+};
